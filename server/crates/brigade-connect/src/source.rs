@@ -57,6 +57,8 @@ pub struct SourceBoard {
     pub lists: Vec<SourceList>,
     /// Its members, but for the account that reads it.
     pub people: Vec<SourcePerson>,
+    /// Those of them whose account there is closed: a card can still have one.
+    pub former: Vec<SourcePerson>,
     /// In their order there, list by list.
     pub cards: Vec<SourceCard>,
     /// The oldest first.
@@ -108,6 +110,8 @@ pub struct SourceCard {
     /// The ids of its members, in their order there. The account that reads the board is none of them.
     pub people: Vec<String>,
     pub labels: Vec<Label>,
+    /// How many more it has, of which the tool did not say what they are.
+    pub unknown_labels: usize,
     pub checklists: Vec<Checklist>,
     pub due: Option<Instant>,
     pub is_complete: bool,

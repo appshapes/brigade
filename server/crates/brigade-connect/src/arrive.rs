@@ -9,7 +9,7 @@ use brigade_board::change::{
 };
 use brigade_board::lists::List;
 use brigade_board::people::{Person, same_member};
-use brigade_board::text::{block, line, same_without_case};
+use brigade_board::text::{block, line, lower, same_without_case};
 use brigade_board::time::Instant;
 use brigade_board::write::{Author, File, Refused};
 use ring::digest::{Context, SHA256};
@@ -26,6 +26,8 @@ pub const MOST_CARDS: usize = 10_000;
 pub const MOST_PEOPLE: usize = 500;
 /// How many comments of one card come, the newest: a work item takes 2,000 changes in all.
 pub const MOST_COMMENTS: usize = 1_000;
+/// How many people of one card are named on it.
+pub const MOST_ON_CARD: usize = 50;
 /// How many ticks of one card come, in how many checklists and how many in one of them, and how long each is and its
 /// checklist's name. A work item holds no longer ones.
 pub const MOST_TICKS: usize = 300;
@@ -212,8 +214,10 @@ pub enum Why {
     EmptyLists,
     JoinedLists,
     CutList,
-    /// People who are on no card of a large board.
+    /// People for whom there is no room, those who are on no card first.
     TooManyPeople,
+    /// Cards that are given to somebody who does not come along, by who it is.
+    Unassigned,
     LongTitle,
     Password,
     LongText,
@@ -221,8 +225,13 @@ pub enum Why {
     /// Labels past the twelfth of a card, and one whose name is another as a tag.
     TooManyLabels,
     ChangedLabel,
+    /// Labels of which the tool did not say what they are.
+    MissingLabels,
     Files,
     DueDates,
+    /// Checklists, which stand beside the text here, and those that hold nothing, which do not come.
+    Checklists,
+    EmptyChecklists,
     /// Comments by somebody who is not on that board, those before the newest of a card with very many, those that the tool
     /// did not give, and those that this server's own account wrote.
     Strangers,
@@ -316,6 +325,7 @@ fn name_of(raw: &str, most: usize, or: &str) -> String {
 #[must_use]
 pub fn arrive(source: &Source, here: &Here<'_>, answers: &Answers) -> Arrival {
     let mut arriving = Arriving {
+        tags: BTreeMap::new(),
         source,
         here,
         answers,
@@ -329,6 +339,9 @@ pub fn arrive(source: &Source, here: &Here<'_>, answers: &Answers) -> Arrival {
         .filter(|(_, is)| is.comes)
         .map(|(of, _)| of)
         .collect();
+    if let Some(source) = once(source, &coming) {
+        return arrive(&source, here, answers);
+    }
     let plan = arriving.lists(&coming);
     let people = arriving.people(&coming);
     let (cards, colours) = arriving.cards(&coming, &plan, &people);
@@ -350,7 +363,27 @@ pub fn arrive(source: &Source, here: &Here<'_>, answers: &Answers) -> Arrival {
     }
 }
 
+/// The source with each card once, when one is in the answers of two boards that come: it was moved while they were read.
+/// The first of them has it.
+fn once(source: &Source, coming: &[&SourceBoard]) -> Option<Source> {
+    let mut seen = BTreeSet::new();
+    let all = coming.iter().flat_map(|board| &board.cards);
+    if all.fold(true, |is, card| seen.insert(card.id.as_str()) && is) {
+        return None;
+    }
+    let mut source = source.clone();
+    let mut seen = BTreeSet::new();
+    for board in &mut source.boards {
+        if coming.iter().any(|one| one.id == board.id) {
+            board.cards.retain(|card| seen.insert(card.id.clone()));
+        }
+    }
+    Some(source)
+}
+
 struct Arriving<'a> {
+    /// The label that each tag stands for, both in small letters.
+    tags: BTreeMap<String, String>,
     source: &'a Source,
     here: &'a Here<'a>,
     answers: &'a Answers,
@@ -490,6 +523,7 @@ impl Arriving<'_> {
                     to: None,
                     new: false,
                     by: None,
+                    named: false,
                 });
             }
         }
@@ -625,6 +659,7 @@ impl Arriving<'_> {
             let name = self.board_name(board);
             self.left_cards(board, &name);
             let mut notes = self.notes(board, &name);
+            let mut alone: BTreeMap<String, usize> = BTreeMap::new();
             for card in work(board) {
                 let (Some(list), Some(number)) = (to.get(card.list.as_str()), numbers.get(card.id.as_str()))
                 else {
@@ -632,7 +667,7 @@ impl Arriving<'_> {
                 };
                 let Some(key) = list.to.as_deref() else { continue };
                 let its = notes.remove(card.id.as_str()).unwrap_or_default();
-                let mut one = self.card(card, (&name, list), *number, its, &people);
+                let mut one = self.card(card, (board, &name, list), *number, its, &people);
                 one.fields.tags = self.tags(
                     card,
                     &name,
@@ -640,6 +675,11 @@ impl Arriving<'_> {
                     &mut colours,
                 );
                 one.elsewhere.board_id.clone_from(&board.id);
+                if one.fields.assignee.is_none()
+                    && let Some(first) = one.elsewhere.people.first()
+                {
+                    *alone.entry(first.name.clone()).or_default() += 1;
+                }
                 rows.entry(key).or_default().push(cards.len());
                 cards.push(one);
             }
@@ -649,10 +689,27 @@ impl Arriving<'_> {
                     Why::DueDates,
                     work(board).filter(|card| card.due.is_some()).count(),
                 ),
+                (
+                    Why::Checklists,
+                    work(board)
+                        .flat_map(|card| &card.checklists)
+                        .filter(|list| !list.items.is_empty())
+                        .count(),
+                ),
+                (
+                    Why::EmptyChecklists,
+                    work(board)
+                        .flat_map(|card| &card.checklists)
+                        .filter(|list| list.items.is_empty())
+                        .count(),
+                ),
             ] {
                 if count > 0 {
                     self.leave(why, &name, count);
                 }
+            }
+            for (who, count) in alone {
+                self.leave(Why::Unassigned, &name, count).name = who;
             }
         }
         for (key, row) in rows {
@@ -696,10 +753,12 @@ impl Arriving<'_> {
             }
         }
         let next = 1 + taken.last().copied().unwrap_or_default();
+        // Where a number is near the highest there can be, those that nobody has come after it.
+        let free = (next..MAX_NUMBER).chain((1..next).filter(|number| !taken.contains(number)));
         numbers.extend(
             others
                 .into_iter()
-                .zip(next..)
+                .zip(free)
                 .map(|(card, number)| (card.id.as_str(), number)),
         );
         numbers
@@ -708,13 +767,7 @@ impl Arriving<'_> {
     /// Names the cards that are no open work.
     fn left_cards(&mut self, board: &SourceBoard, name: &str) {
         let open = open_lists(board);
-        let count = |is: Is| {
-            board
-                .cards
-                .iter()
-                .filter(|card| card.is == is && is_open(card, &open))
-                .count()
-        };
+        let count = |is: Is| board.cards.iter().filter(|card| card.is == is).count();
         let archived = board
             .cards
             .iter()
@@ -774,7 +827,7 @@ impl Arriving<'_> {
     fn card(
         &mut self,
         card: &SourceCard,
-        (board, list): (&str, &ListGoes),
+        (from, board, list): (&SourceBoard, &str, &ListGoes),
         number: i64,
         (notes, strangers): (Vec<&SourceNote>, usize),
         people: &BTreeMap<&str, &PersonComes>,
@@ -852,19 +905,28 @@ impl Arriving<'_> {
             self.leave_of(Why::Password, board, of, held);
         }
 
-        let on_card: Vec<OnCard> = card
-            .people
-            .iter()
-            .filter_map(|id| {
-                let person = people.get(id.as_str())?;
-                Some(OnCard {
-                    id: id.clone(),
-                    name: person.name.clone(),
-                    person_id: person.person_id.clone(),
-                })
-            })
-            .collect();
-        let first = on_card.first();
+        // Somebody who does not come along is named all the same, and is nobody here.
+        let on_card = card.people.iter().map(|id| match people.get(id.as_str()) {
+            Some(person) => OnCard {
+                id: id.clone(),
+                name: person.name.clone(),
+                person_id: person.person_id.clone(),
+            },
+            None => OnCard {
+                id: id.clone(),
+                name: person_name(
+                    from.people
+                        .iter()
+                        .chain(&from.former)
+                        .find(|person| person.id == *id)
+                        .unwrap_or(&SourcePerson::default()),
+                    tool,
+                ),
+                person_id: String::new(),
+            },
+        });
+        let on_card: Vec<OnCard> = on_card.take(MOST_ON_CARD).collect();
+        let first = on_card.iter().find(|person| !person.person_id.is_empty());
         let fields = Fields {
             list: list.to.clone(),
             assignee: first.map(|person| person.name.clone()),
@@ -907,6 +969,22 @@ impl Arriving<'_> {
         }
     }
 
+    /// The tag of a label. Two labels that would come to one tag are told apart by a number.
+    fn tag(&mut self, label: &str) -> String {
+        let words = line(&label.replace(',', " "));
+        let mut tag = cut_at_a_word(&words, MAX_TAG);
+        let label = lower(label);
+        for nth in 2.. {
+            let stands_for = self.tags.entry(lower(&tag)).or_insert_with(|| label.clone());
+            if *stands_for == label {
+                break;
+            }
+            let behind = format!(" {nth}");
+            tag = format!("{}{behind}", cut_at_a_word(&words, MAX_TAG - behind.len()));
+        }
+        tag
+    }
+
     /// The labels of a card as tags, and the colour that each has there.
     fn tags(
         &mut self,
@@ -925,7 +1003,7 @@ impl Arriving<'_> {
             };
             let whole = clean(&line(&raw));
             // A comma parts two tags wherever tags are written.
-            let tag = cut_at_a_word(&line(&whole.text.replace(',', " ")), MAX_TAG);
+            let tag = self.tag(&whole.text);
             if tag.is_empty() || tags.iter().any(|had| same_without_case(had, &tag)) {
                 continue;
             }
@@ -946,6 +1024,9 @@ impl Arriving<'_> {
                 colours.entry(tag.clone()).or_insert_with(|| label.colour.clone());
             }
             tags.push(tag);
+        }
+        if card.unknown_labels > 0 {
+            self.leave_of(Why::MissingLabels, board, of, card.unknown_labels);
         }
         if !over.is_empty() {
             let count = over.len();

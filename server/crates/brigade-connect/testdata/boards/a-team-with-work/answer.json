@@ -382,6 +382,7 @@
       "cards": 1,
       "id": "6b2b4eac0000000000100005",
       "name": "Done",
+      "named": true,
       "to": "done"
     }
   ],

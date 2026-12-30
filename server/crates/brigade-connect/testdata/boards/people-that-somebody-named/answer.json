@@ -222,6 +222,12 @@
         "link": "https://trello.example/c/1-10",
         "list": "To do",
         "number": 4,
+        "people": [
+          {
+            "id": "aaaaaaaaaaaaaaaaaaaa0007",
+            "name": "Mira Lund"
+          }
+        ],
         "stands": "open",
         "tool": "trello"
       },
@@ -265,6 +271,12 @@
   ],
   "colours": {},
   "left": [
+    {
+      "board": "People",
+      "count": 1,
+      "name": "Mira Lund",
+      "why": "unassigned"
+    },
     {
       "board": "People",
       "count": 1,

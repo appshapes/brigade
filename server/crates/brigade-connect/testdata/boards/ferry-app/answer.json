@@ -1762,6 +1762,11 @@
     {
       "board": "Ferry app",
       "count": 2,
+      "why": "checklists"
+    },
+    {
+      "board": "Ferry app",
+      "count": 2,
       "name": "Per Holm",
       "why": "strangers"
     },

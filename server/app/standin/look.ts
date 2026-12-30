@@ -22,6 +22,8 @@ export function lookOf(name: LookName, of: Board, you: string, app: string, vers
   board.people = board.people.map((one) => of.people.find(({ id }) => id === one.id) ?? one);
 
   for (const person of beside.people) {
+    // The server takes for one who has the same name in both places, and nobody else.
+    if (person.guessed && !of.people.some(({ id, name }) => id === person.person_id && name === person.name)) delete person.guessed;
     const is = answers.people?.[person.id];
     if (is === undefined) continue;
     const was = person.person_id;

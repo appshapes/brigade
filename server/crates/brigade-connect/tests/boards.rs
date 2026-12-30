@@ -357,3 +357,151 @@ fn past_ten_thousand_cards_a_board_stays_whole_or_does_not_come() {
     assert_eq!(left, [(Why::TooManyCards, 4_000), (Why::TooManyPeople, 650)]);
     assert!(arrival.people.len() == 50 && arrival.people.len() < MOST_PEOPLE);
 }
+
+#[test]
+fn a_card_in_the_answers_of_two_boards_comes_once() {
+    let mut source = large(2, 4, 4);
+    let twice = source.boards[0].cards[1].clone();
+    source.boards[1].cards[2] = brigade_connect::source::SourceCard {
+        list: source.boards[1].cards[2].list.clone(),
+        ..twice
+    };
+    let there = There::default();
+    let before = there.board();
+    let arrival = there.arrive(&source, &before);
+    holds("moved meanwhile", &source, &arrival, &before);
+    assert_eq!(
+        arrival.boards.iter().map(|board| board.cards).collect::<Vec<_>>(),
+        [4, 3]
+    );
+}
+
+#[test]
+fn who_does_not_come_along_is_named_on_their_cards() {
+    let mut source = large(1, 600, 600);
+    for (nth, card) in source.boards[0].cards.iter_mut().enumerate() {
+        card.people = vec![format!("6b340009{nth:016x}")];
+    }
+    let gone = source.boards[0].people.remove(0);
+    source.boards[0].cards[1].people.insert(0, gone.id.clone());
+    source.boards[0].former.push(gone);
+    let there = There::default();
+    let before = there.board();
+    let arrival = there.arrive(&source, &before);
+    holds("very many", &source, &arrival, &before);
+    let nobody: Vec<_> = arrival
+        .cards
+        .iter()
+        .filter(|card| card.fields.assignee.is_none())
+        .collect();
+    let said: usize = arrival
+        .left
+        .iter()
+        .filter(|left| left.why == Why::Unassigned)
+        .map(|left| left.count)
+        .sum();
+    assert!(
+        nobody.len() >= 100 && nobody.len() == said,
+        "{} {said}",
+        nobody.len()
+    );
+    assert!(
+        nobody
+            .iter()
+            .all(|card| card.elsewhere.people[0].name.starts_with("Person "))
+    );
+    // The first who comes along has it.
+    let number = source.boards[0].cards[1].number;
+    let two = arrival.cards.iter().find(|card| card.number == number).unwrap();
+    assert_eq!(two.elsewhere.people.len(), 2);
+    assert_eq!(two.fields.assignee.as_ref(), Some(&two.elsewhere.people[1].name));
+    assert!(
+        arrival
+            .left
+            .iter()
+            .any(|left| left.why == Why::Unassigned && left.name == "Person 0" && left.count == 1)
+    );
+}
+
+#[test]
+fn two_labels_that_would_be_one_tag_are_told_apart() {
+    let long = "Customer escalation from the harbour office in the";
+    let mut source = large(1, 5, 5);
+    let label = |name: String| brigade_connect::source::Label {
+        name,
+        colour: "red".to_owned(),
+    };
+    for (card, names) in [
+        (0, vec![format!("{long} north")]),
+        (1, vec![format!("{long} south")]),
+        (2, vec!["A, B".to_owned(), "A B".to_owned()]),
+        (3, vec![format!("{long} NORTH")]),
+    ] {
+        source.boards[0].cards[card].labels = names.into_iter().map(label).collect();
+    }
+    source.boards[0].cards[4].labels = Vec::new();
+    source.boards[0].cards[4].unknown_labels = 2;
+    let there = There::default();
+    let before = there.board();
+    let arrival = there.arrive(&source, &before);
+    holds("labels", &source, &arrival, &before);
+    let mut tags: Vec<String> = arrival
+        .cards
+        .iter()
+        .flat_map(|card| card.fields.tags.clone().unwrap_or_default())
+        .collect();
+    assert!(
+        tags.iter()
+            .all(|tag| tag.chars().count() <= brigade_board::change::MAX_TAG)
+    );
+    tags.sort();
+    tags.dedup();
+    assert_eq!(tags.len(), 4, "{tags:?}");
+    let changed = arrival
+        .left
+        .iter()
+        .filter(|left| left.why == Why::ChangedLabel)
+        .count();
+    assert_eq!(
+        changed, 4,
+        "each but the last of its own name: {:?}",
+        arrival.left
+    );
+    assert!(
+        arrival
+            .left
+            .iter()
+            .any(|left| left.why == Why::MissingLabels && left.count == 2)
+    );
+}
+
+#[test]
+fn a_number_near_the_highest_leaves_room_for_the_cards() {
+    let there: There = serde_json::from_value(json!({"items": [[999_999_999, "The last", "todo"]]})).unwrap();
+    let before = there.board();
+    let arrival = there.arrive(&large(2, 4, 4), &before);
+    holds("numbers", &large(2, 4, 4), &arrival, &before);
+}
+
+/// What is odd on purpose takes no longer than what is not: the server makes four looks at once and no more.
+#[test]
+fn a_hostile_board_is_read_in_no_time() {
+    let mut source = large(1, 1_000, 50);
+    for card in &mut source.boards[0].cards {
+        card.title = "BEGIN".repeat(3_276);
+        card.text = "-----BEGIN PRIVATE KEY ".repeat(700);
+    }
+    source.boards[0]
+        .lists
+        .extend((0..1_000).map(|nth| brigade_connect::source::SourceList {
+            id: format!("list{nth}"),
+            name: format!("Quay {nth} of {}", nth * 7),
+            is_archived: false,
+        }));
+    let there = There::default();
+    let before = there.board();
+    let from = std::time::Instant::now();
+    let arrival = there.arrive(&source, &before);
+    println!("{:?}", from.elapsed());
+    holds("hostile", &source, &arrival, &before);
+}

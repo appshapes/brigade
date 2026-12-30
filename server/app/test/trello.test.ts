@@ -31,7 +31,8 @@ test("what does not come is said with its card and its reason, and by how many t
   assert.deepEqual(said(left(card(1, "A", 2))), ["2 passwords. “A” has them in its text. The card comes, and the passwords do not."]);
   assert.deepEqual(said(left(card(1, "A"), card(2, "B"), card(3, "C"), card(4, "D"))), ["4 passwords. “A”, “B” and 2 other cards have them in their text. The cards come, and the passwords do not."]);
   assert.deepEqual(said(left({ why: "strangers", name: "Per" }, { why: "strangers", name: "Ana", count: 1200 })), ["1,201 comments by Per and Ana, who are not on the Trello board. They stay on Trello."]);
-  assert.deepEqual(said(left({ why: "archived_cards" }, { why: "lines" })), ["One archived card. It stays on Trello, and you can bring it later.", "One line between cards. It is no work, and stays on Trello."]);
+  assert.deepEqual(said(left({ why: "missing_comments", card: 4, count: 2 })), ["2 comments did not come. Trello counts them on card 4 and does not hand them out."]);
+  assert.deepEqual(said(left({ why: "archived_cards" }, { why: "lines" })), ["One archived card. It stays on Trello, and you can bring it later.", "One separator between cards. It stays on Trello."]);
   assert.deepEqual(said({ ...left(), boards: [{ ...empty.beside.boards[0]!, uses: ["votes", "stickers"] }] }), ["With no place here: votes and stickers. They stay on Trello."]);
   // Every reason of the server has words, or a part of its own.
   const WHYS: Record<LeftThere["why"], true> = {
@@ -172,6 +173,19 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       assert.equal(new Set(heads).size, 1);
       assert.ok(await page.locator(".lists[data-long]").count());
       assert.equal(await page.getByTitle("Old ideas from the harbour office").first().count(), 1);
+    } finally {
+      await on.end();
+    }
+  });
+
+  withEachLetters(test, "on a phone all of it is one page, whose last line is above the two buttons at its end", async () => {
+    const { on, page } = await start("public");
+    try {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await until(() => page.locator(".stage").evaluate((stage) => (stage.scrollTo(0, 1e6), stage.scrollTop > 0)), "a page that scrolls");
+      const [last, buttons] = [await its(page).locator(".body p").last().boundingBox(), await its(page).locator("footer").boundingBox()];
+      assert.ok(last!.y > 0 && last!.y + last!.height <= buttons!.y && buttons!.y + buttons!.height <= 844, JSON.stringify([last, buttons]));
+      assert.ok(await its(page).evaluate((look) => [look, ...look.querySelectorAll("*")].every((one) => !["auto", "scroll"].includes(getComputedStyle(one).overflowY) || one.scrollHeight <= one.clientHeight)), "nothing in it scrolls by itself");
     } finally {
       await on.end();
     }

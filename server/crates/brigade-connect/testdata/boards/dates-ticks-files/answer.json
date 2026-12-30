@@ -816,6 +816,16 @@
       "board": "Dates, ticks and files",
       "count": 1,
       "why": "due_dates"
+    },
+    {
+      "board": "Dates, ticks and files",
+      "count": 2,
+      "why": "checklists"
+    },
+    {
+      "board": "Dates, ticks and files",
+      "count": 1,
+      "why": "empty_checklists"
     }
   ],
   "lists": [

@@ -224,12 +224,12 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
         .filter(|one| one.deactivated)
         .map(|one| one.member)
         .collect();
-    let people: Vec<SourcePerson> = of
+    let (former, people): (Vec<SourcePerson>, Vec<SourcePerson>) = of
         .members
         .into_iter()
-        .filter(|member| member.id != account && !gone.contains(&member.id))
+        .filter(|member| member.id != account)
         .map(SourcePerson::from)
-        .collect();
+        .partition(|person| gone.contains(&person.id));
 
     // Two pages overlap when somebody writes between them.
     let mut seen = BTreeSet::new();
@@ -274,6 +274,7 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
             .iter()
             .filter_map(|id| labels.get(id).cloned())
             .collect(),
+        unknown_labels: card.labels.iter().filter(|id| !labels.contains_key(*id)).count(),
         checklists: checklists.remove(&card.id).unwrap_or_default(),
         due: Instant::parse(&card.due),
         is_complete: card.complete,
@@ -307,6 +308,7 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
             })
             .collect(),
         people,
+        former,
         notes,
         uses,
     }

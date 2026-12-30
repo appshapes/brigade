@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use brigade_board::change::{MAX_LIST_NAME, MAX_LISTS};
 use brigade_board::lists::{List, Lists, by_key};
-use brigade_board::text::lower;
+use brigade_board::text::{lower, same_without_case};
 use serde::{Deserialize, Serialize};
 
 /// Where somebody said that a list goes.
@@ -47,6 +47,9 @@ pub struct ListGoes {
     pub new: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub by: Option<By>,
+    /// Whether the board has a list of that name, so that no other one can be made for it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub named: bool,
 }
 
 /// Lists there that become one here, though their names are not the same.
@@ -78,13 +81,18 @@ enum Means {
     Done,
 }
 
-/// A name in small letters, its words with one blank between them and no signs.
+/// A name in small letters, its words with one blank between them and no signs. One of signs alone is what it is.
 fn plain(name: &str) -> String {
     let small = lower(name);
     let words = small
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty());
-    words.collect::<Vec<_>>().join(" ")
+    let words = words.collect::<Vec<_>>().join(" ");
+    if words.is_empty() {
+        small.trim().to_owned()
+    } else {
+        words
+    }
 }
 
 /// Whether a word only counts: a number, a year, a month, a quarter.
@@ -118,11 +126,7 @@ fn counts(word: &str) -> bool {
 fn stem(name: &str) -> String {
     let kept: Vec<&str> = name.split_whitespace().filter(|word| !counts(word)).collect();
     let kept = kept.join(" ");
-    if plain(&kept).is_empty() {
-        name.to_owned()
-    } else {
-        kept
-    }
+    if kept.is_empty() { name.to_owned() } else { kept }
 }
 
 fn means(name: &str) -> Option<Means> {
@@ -200,10 +204,38 @@ struct Group {
     /// The key of one that the board has.
     key: Option<String>,
     name: String,
+    /// What the name comes to: they are asked for again and again.
+    plain: String,
+    stem: String,
+    means: Option<Means>,
     is_hidden: bool,
     of: Vec<usize>,
     /// Whether somebody said that a list there gets one of its own.
     is_asked: bool,
+}
+
+impl Group {
+    fn new(key: Option<&str>, name: &str, is_hidden: bool) -> Self {
+        let mut group = Self {
+            key: key.map(str::to_owned),
+            name: String::new(),
+            plain: String::new(),
+            stem: String::new(),
+            means: None,
+            is_hidden,
+            of: Vec::new(),
+            is_asked: false,
+        };
+        group.call(name);
+        group
+    }
+
+    fn call(&mut self, name: &str) {
+        name.clone_into(&mut self.name);
+        self.plain = plain(name);
+        self.stem = plain(&stem(name));
+        self.means = means(name);
+    }
 }
 
 struct Groups<'a> {
@@ -221,7 +253,7 @@ impl Groups<'_> {
         let name = plain(name);
         self.all
             .iter()
-            .position(|group| plain(&group.name) == name && !name.is_empty())
+            .position(|group| group.plain == name && !name.is_empty())
     }
 
     fn put(&mut self, list: usize, group: usize, by: Option<By>) {
@@ -231,11 +263,9 @@ impl Groups<'_> {
 
     fn put_new(&mut self, list: usize, is_asked: bool) {
         self.all.push(Group {
-            key: None,
-            name: self.there[list].name.clone(),
-            is_hidden: false,
             of: vec![list],
             is_asked,
+            ..Group::new(None, &self.there[list].name, false)
         });
         self.by[list] = None;
     }
@@ -273,12 +303,7 @@ impl Groups<'_> {
             .filter(|at| Some(*at) != but && !self.all[*at].is_hidden)
             .filter(|at| self.all[*at].key.is_some() || !self.all[*at].of.is_empty())
             .collect();
-        let meaning = |is: Means| {
-            others
-                .iter()
-                .copied()
-                .find(|at| means(&self.all[*at].name) == Some(is))
-        };
+        let meaning = |is: Means| others.iter().copied().find(|at| self.all[*at].means == Some(is));
         if let Some(same) = means(&self.there[list].name).and_then(meaning) {
             return Some((same, By::Meaning));
         }
@@ -320,11 +345,8 @@ pub(crate) fn plan(
         all: ours
             .iter()
             .map(|list| Group {
-                key: Some(list.key.clone()),
-                name: list.name.clone(),
-                is_hidden: list.hidden,
-                of: Vec::new(),
                 is_asked: true,
+                ..Group::new(Some(&list.key), &list.name, list.hidden)
             })
             .collect(),
     };
@@ -356,12 +378,22 @@ pub(crate) fn plan(
             Some((lists_after[at].key.clone(), groups.all[group].key.is_none()))
         })
         .collect();
+    let named: Vec<bool> = there
+        .iter()
+        .map(|list| {
+            groups
+                .named(&list.name)
+                .is_some_and(|group| groups.all[group].key.is_some())
+        })
+        .collect();
     let by = groups.by;
     let goes = there
         .into_iter()
         .zip(to)
         .zip(by)
-        .map(|((list, to), by)| ListGoes {
+        .zip(named)
+        .map(|(((list, to), by), named)| ListGoes {
+            named,
             new: to.as_ref().is_some_and(|(_, is_new)| *is_new),
             to: to.map(|(key, _)| key),
             by,
@@ -436,7 +468,7 @@ fn match_each(groups: &mut Groups<'_>, answers: &BTreeMap<String, Goes>) {
             groups
                 .all
                 .iter()
-                .position(|group| is_free(group) && means(&group.name) == Some(is))
+                .position(|group| is_free(group) && group.means == Some(is))
         });
         match same
             .map(|group| (group, By::Meaning))
@@ -472,7 +504,7 @@ fn match_each(groups: &mut Groups<'_>, answers: &BTreeMap<String, Goes>) {
 /// smallest go to one that is there.
 fn make_room(groups: &mut Groups<'_>, empty: &mut Vec<String>) {
     for group in groups.made().into_iter().rev() {
-        let is_finished = means(&groups.all[group].name) == Some(Means::Done);
+        let is_finished = groups.all[group].means == Some(Means::Done);
         if groups.over() > 0 && groups.cards(group) == 0 && !groups.all[group].is_asked && !is_finished {
             groups.all[group].of.clear();
             empty.insert(0, groups.all[group].name.clone());
@@ -487,7 +519,7 @@ fn make_room(groups: &mut Groups<'_>, empty: &mut Vec<String>) {
         }
         let name = stem(&groups.all[group].name);
         let is_same = |at: &usize| {
-            *at != group && !groups.all[*at].is_asked && plain(&stem(&groups.all[*at].name)) == plain(&name)
+            *at != group && !groups.all[*at].is_asked && groups.all[*at].stem == groups.all[group].stem
         };
         let same: Vec<usize> = groups.made().into_iter().filter(is_same).collect();
         let into = groups
@@ -501,13 +533,12 @@ fn make_room(groups: &mut Groups<'_>, empty: &mut Vec<String>) {
         }
         match into {
             Some(into) => groups.join(group, into, By::Name),
-            None => groups.all[group].name = name,
+            None => groups.all[group].call(&name),
         }
     }
     while groups.over() > 0 {
         let made = groups.made();
-        let is_open =
-            |at: &&usize| !groups.all[**at].is_asked && means(&groups.all[**at].name) != Some(Means::Done);
+        let is_open = |at: &&usize| !groups.all[**at].is_asked && groups.all[**at].means != Some(Means::Done);
         let smallest = |all: Vec<usize>| all.into_iter().rev().min_by_key(|at| groups.cards(*at));
         let open = made.iter().filter(is_open).copied().collect();
         let found = smallest(open).or_else(|| smallest(made));
@@ -520,17 +551,32 @@ fn make_room(groups: &mut Groups<'_>, empty: &mut Vec<String>) {
 
 /// The lists that the board has then, each with its key; and the one for finished work under another name than the key's.
 fn keys(groups: &Groups<'_>, order: &[usize], lists: &Lists, is_fresh: bool) -> (Vec<List>, Option<List>) {
-    let mut made: Vec<List> = Vec::with_capacity(order.len());
-    let mut words: Vec<String> = Vec::with_capacity(order.len());
-    for at in order {
+    // Those that stay are what they are, whatever they are called: two members can have given two of them one name.
+    let stays: Vec<&List> = order
+        .iter()
+        .filter_map(|at| by_key(&lists.current, groups.all[*at].key.as_deref()?))
+        .collect();
+    let is_theirs = |new: &List| {
+        stays.iter().any(|had| {
+            had.key == new.key
+                || same_without_case(&had.name, &new.name)
+                || had.key == lower(&new.name)
+                || new.key == lower(&had.name)
+        })
+    };
+    let mut new: Vec<List> = Vec::new();
+    let mut words: Vec<String> = Vec::new();
+    for at in order.iter().filter(|at| groups.all[**at].key.is_none()) {
         let group = &groups.all[*at];
-        let mut word = group.key.clone().unwrap_or_else(|| group.name.clone());
+        let mut word = group.name.clone();
         // A name that another list answers to, by its key: a number behind it tells the two apart.
         for nth in 2..=MAX_LISTS + 1 {
             let mut all: Vec<&str> = words.iter().map(String::as_str).collect();
             all.push(&word);
-            if let Ok(named) = lists.named(&all) {
-                made = named;
+            if let Ok(named) = lists.named(&all)
+                && !named.last().is_some_and(is_theirs)
+            {
+                new = named;
                 break;
             }
             word = format!(
@@ -540,11 +586,19 @@ fn keys(groups: &Groups<'_>, order: &[usize], lists: &Lists, is_fresh: bool) -> 
         }
         words.push(word);
     }
+    let mut new = new.into_iter();
+    let mut made: Vec<List> = order
+        .iter()
+        .filter_map(|at| match groups.all[*at].key.as_deref() {
+            Some(key) => by_key(&lists.current, key).cloned(),
+            None => new.next(),
+        })
+        .collect();
     // A list that the board had once comes back under the name it had then.
     let mut renamed = None;
     let finished = order
         .iter()
-        .rposition(|at| means(&groups.all[*at].name) == Some(Means::Done));
+        .rposition(|at| groups.all[*at].means == Some(Means::Done));
     if let Some(at) = finished.filter(|_| is_fresh && by_key(&made, "done").is_none()) {
         made[at].key = "done".to_owned();
         renamed = Some(made[at].clone());
@@ -595,6 +649,7 @@ mod tests {
             to: None,
             new: false,
             by: None,
+            named: false,
         };
         names.iter().enumerate().map(list).collect()
     }
@@ -691,6 +746,36 @@ mod tests {
         assert_eq!(
             keys_of(&made),
             ["doing", "doing", "in-progress", "review", "done"]
+        );
+    }
+
+    #[test]
+    fn two_lists_of_the_team_with_one_name_both_stay() {
+        let ours = lists(&[("todo", "Backlog"), ("doing", "Backlog"), ("done", "Done")]);
+        let made = plan(
+            there("a", &[("Backlog", 1), ("Quay", 1)]),
+            &BTreeMap::new(),
+            &ours,
+            false,
+        );
+        assert_eq!(names_of(&made), ["Backlog", "Quay", "Backlog", "Done"]);
+        assert_eq!(keys_of(&made), ["todo", "quay"]);
+        let named: Vec<bool> = made.goes.iter().map(|list| list.named).collect();
+        assert_eq!(named, [true, false]);
+    }
+
+    #[test]
+    fn lists_of_signs_alone_are_what_they_are() {
+        let names = [("🔥", 1), ("✅", 1), ("???", 1), ("🔥", 1)];
+        let made = plan(there("a", &names), &BTreeMap::new(), &Lists::default(), true);
+        assert_eq!(names_of(&made).len(), 3, "{:?}", made.lists);
+        let many: Vec<String> = (0..26).map(|nth| "?".repeat(nth + 1)).collect();
+        let many: Vec<(&str, usize)> = many.iter().map(|name| (name.as_str(), 1)).collect();
+        let made = plan(there("a", &many), &BTreeMap::new(), &Lists::default(), true);
+        assert_eq!(made.lists.len(), 24);
+        assert_eq!(
+            made.joined.iter().map(|one| one.names.len() - 1).sum::<usize>(),
+            2
         );
     }
 

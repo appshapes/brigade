@@ -243,6 +243,11 @@
         "pw: [password left out]"
       ],
       "why": "changed_label"
+    },
+    {
+      "board": "Passwords",
+      "count": 1,
+      "why": "checklists"
     }
   ],
   "lists": [
