@@ -20,7 +20,7 @@ use crate::apart::apart;
 use crate::lists::{self, Plan};
 pub use crate::lists::{By, Goes, ListGoes};
 use crate::source::{Commenters, Is, Source, SourceBoard, SourceCard, SourceNote, SourcePerson, Tool, Uses};
-use crate::withheld::clean;
+use crate::withheld::{Cleaned, clean};
 
 /// How many cards of another tool a board takes, so that a team is never full by them.
 pub const MOST_CARDS: usize = 10_000;
@@ -319,9 +319,18 @@ fn id_of(connection: &str, kind: &str, id: &str) -> String {
         .collect()
 }
 
-/// A name on one line, with nothing in it that is held back.
+/// A name on one line, with nothing in it that is held back. One over which there is a fault is none: a list, a person and a
+/// label are of many cards, and what they are called stops none of them.
+fn read_name(raw: &str) -> Cleaned {
+    apart(|| clean(&line(raw))).unwrap_or(Cleaned {
+        text: String::new(),
+        is_held: true,
+    })
+}
+
+/// The same, cut to what there is room for, and `or` where nothing is left.
 fn name_of(raw: &str, most: usize, or: &str) -> String {
-    let name = cut_at_a_word(&clean(&line(raw)).text, most);
+    let name = cut_at_a_word(&read_name(raw).text, most);
     if name.is_empty() { or.to_owned() } else { name }
 }
 
@@ -432,7 +441,10 @@ fn tags_of(coming: &[&SourceBoard]) -> BTreeMap<String, Tag> {
     let mut all: Vec<(bool, String, Tag)> = names
         .into_iter()
         .map(|name| {
-            let whole = clean(&name);
+            let mut whole = read_name(&name);
+            if whole.text.is_empty() {
+                "label".clone_into(&mut whole.text);
+            }
             let words = line(&whole.text.replace(',', " "));
             let tag = cut_at_a_word(&words, MAX_TAG);
             let is_changed = whole.is_held || tag != whole.text;
@@ -602,7 +614,7 @@ impl Arriving<'_> {
             }
             let of = self.board_name(board);
             for list in board.lists.iter().filter(|list| !list.is_archived) {
-                let whole = clean(&line(&list.name));
+                let whole = read_name(&list.name);
                 let name = name_of(&list.name, MAX_LIST_NAME, "List");
                 if whole.is_held || name != whole.text {
                     self.leave(Why::CutList, &of, whole.text.chars().count())
@@ -773,7 +785,10 @@ impl Arriving<'_> {
                     one
                 });
                 let mut one = read.unwrap_or_else(|| {
-                    self.left.truncate(left);
+                    // What was named of it is not said, and the next card with that label names it.
+                    for left in self.left.drain(left..) {
+                        self.said.remove(&(left.board, left.name));
+                    }
                     self.unread(card, (&name, list), *number)
                 });
                 one.elsewhere.board_id.clone_from(&board.id);
@@ -1322,10 +1337,8 @@ mod tests {
     use crate::source::{SourceList, Tick};
     use crate::withheld::tests::A_FAULT;
 
-    /// In whichever of its texts it is, the card is named and all the others are drawn.
-    #[test]
-    fn a_fault_over_the_texts_of_a_card_stops_at_that_card() {
-        let card = |number: i64| SourceCard {
+    fn card(number: i64) -> SourceCard {
+        SourceCard {
             id: format!("card{number}"),
             number,
             link: format!("https://trello.com/c/{number}"),
@@ -1344,7 +1357,59 @@ mod tests {
             comments: 0,
             made_at: Instant::default(),
             made_by: None,
+        }
+    }
+
+    #[test]
+    fn a_fault_over_a_name_stops_no_card() {
+        let named = |name: &str| (name.to_owned(), A_FAULT.to_owned());
+        let (list, person) = (named("list"), named("kim"));
+        let board = SourceBoard {
+            id: "board".to_owned(),
+            name: A_FAULT.to_owned(),
+            lists: vec![SourceList {
+                id: list.0,
+                name: list.1,
+                is_archived: false,
+            }],
+            people: vec![SourcePerson {
+                id: person.0,
+                name: person.1,
+                username: "kim".to_owned(),
+            }],
+            cards: vec![SourceCard {
+                people: vec!["kim".to_owned()],
+                labels: vec![crate::source::Label {
+                    name: A_FAULT.to_owned(),
+                    colour: "red".to_owned(),
+                }],
+                ..card(1)
+            }],
+            ..SourceBoard::default()
         };
+        let source = Source {
+            tool: crate::trello::TRELLO,
+            boards: vec![board],
+        };
+        let before = Board::default();
+        let here = Here {
+            board: &before,
+            people: &[],
+            connection: "00000000000000ab",
+            read_at: Instant::default(),
+        };
+        let arrival = arrive(&source, &here, &Answers::default());
+        let fields = &arrival.cards[0].fields;
+        assert_eq!(fields.title.as_deref(), Some("Quay 1"));
+        assert_eq!(fields.assignee.as_deref(), Some("kim"));
+        assert_eq!(fields.tags, Some(vec!["label".to_owned()]));
+        assert_eq!(arrival.lists[0].name, "List");
+        assert!(!format!("{arrival:?}").contains(A_FAULT));
+    }
+
+    /// In whichever of its texts it is, the card is named and all the others are drawn.
+    #[test]
+    fn a_fault_over_the_texts_of_a_card_stops_at_that_card() {
         let kim = SourcePerson {
             id: "kim".to_owned(),
             name: "Kim Ortiz".to_owned(),

@@ -1064,7 +1064,7 @@ struct Kept {
 /// The folds of the boards that somebody asked for lately.
 pub struct Folds {
     kept: Mutex<HashMap<String, Kept>>,
-    at_once: Semaphore,
+    at_once: Arc<Semaphore>,
     waiting: Mutex<HashMap<(String, String), usize>>,
     /// Which build of the app this server has.
     build: String,
@@ -1099,7 +1099,7 @@ impl Folds {
     pub fn new(build: &str) -> Self {
         Self {
             kept: Mutex::default(),
-            at_once: Semaphore::new(AT_ONCE),
+            at_once: Arc::new(Semaphore::new(AT_ONCE)),
             waiting: Mutex::default(),
             build: build.to_owned(),
             note: Box::new(note),
@@ -1109,6 +1109,17 @@ impl Folds {
     /// Lets go of the folds that nobody asked for in an hour.
     pub fn let_go(&self, now: Instant) {
         held(&self.kept).retain(|_, kept| now.duration_since(kept.asked_at) < KEPT);
+    }
+
+    /// Does `work` on a thread that answers no other request, with no more of them at once than there is room for. The place is
+    /// the work's own: whoever asked can hang up, and it goes on.
+    async fn at_once<T: Send + 'static>(&self, work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+        let place = Arc::clone(&self.at_once).acquire_owned().await;
+        let working = tokio::task::spawn_blocking(move || {
+            let _place = place;
+            work()
+        });
+        working.await.ok()
     }
 
     fn fold(&self, team_ref: &str) -> Arc<Turn<Fold>> {
@@ -1136,8 +1147,7 @@ impl Folds {
         let folded = Some((fold.name.clone(), fold.position));
         let mut board = engine.board(BoardAsk { folded, ..ask }).await?;
         let stand = board.stand.take().ok_or_else(Error::no_board)?;
-        let _one = self.at_once.acquire().await;
-        let working = tokio::task::spawn_blocking(move || {
+        let working = self.at_once(move || {
             let changes = board
                 .unread
                 .take()
@@ -1146,7 +1156,7 @@ impl Folds {
             let made = work(&fold, &board, &stand)?;
             Ok((fold, made))
         });
-        working.await.unwrap_or_else(|_| {
+        working.await.unwrap_or_else(|| {
             note("a board could not be folded");
             Err(Error::internal("the server could not read the team's board"))
         })
@@ -1236,12 +1246,11 @@ impl Folds {
         let (fold, looking) = taken.await?;
         drop(fold);
         let (build, team_ref) = (self.build.clone(), team_ref.to_owned());
-        let _one = self.at_once.acquire().await;
         // Nothing of the server's is changed in it, so a fault that is not of one card alone is this look's and no more.
-        let working = tokio::task::spawn_blocking(move || {
+        let working = self.at_once(move || {
             apart(|| looking.answer((&team_ref, &build), (&source, &answers, instant(now()))))
         });
-        working.await.ok().flatten().unwrap_or_else(|| {
+        working.await.flatten().unwrap_or_else(|| {
             note("a board of another tool could not be looked at");
             Err(Error::internal(
                 "the server could not make the look at that board",
@@ -1890,6 +1899,30 @@ mod tests {
 
     /// A session that died writes nothing: whoever waits hears that it is gone when its lease is over, and not at the end of
     /// the wait. One that asks for no sentences waits on.
+    /// Somebody who asks and hangs up again and again gets no more done at once than anybody.
+    #[tokio::test]
+    async fn work_keeps_its_place_when_whoever_asked_hangs_up() {
+        let folds = Folds::new("app");
+        let (begins, began) = std::sync::mpsc::channel();
+        let (ends, end) = std::sync::mpsc::channel::<()>();
+        {
+            let mut asked = Box::pin(folds.at_once(move || {
+                begins.send(()).unwrap();
+                end.recv().unwrap();
+            }));
+            // Asked once, and then let go of.
+            assert!(
+                std::future::poll_fn(|with| std::task::Poll::Ready(asked.as_mut().poll(with).is_pending()))
+                    .await
+            );
+        }
+        began.recv().unwrap();
+        assert_eq!(folds.at_once.available_permits(), AT_ONCE - 1);
+        ends.send(()).unwrap();
+        let all = folds.at_once.acquire_many(u32::try_from(AT_ONCE).unwrap()).await;
+        assert!(all.is_ok());
+    }
+
     #[tokio::test]
     async fn a_sentence_goes_with_the_lease_of_its_session() {
         let said = Sentence {
