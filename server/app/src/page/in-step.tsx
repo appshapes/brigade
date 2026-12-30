@@ -208,7 +208,7 @@ export function ItsWork({ board: its, came: all = [], isYours, isOne }: { board:
   const items = shown.items.filter(({ kind }) => !kind);
   const byNumber = new Map(items.map(({ number, id }) => [number, id]));
   // One that does not go there says why, and stands there alone.
-  const here = items.filter(({ elsewhere }) => elsewhere).flatMap((item) => {
+  const here = items.flatMap((item) => {
     const says = [...new Set(kept.filter(({ number }) => number === item.number).map(staysSaid))];
     return says.length > 0 ? [{ item, says: says.join(" ") }] : [];
   });
