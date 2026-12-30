@@ -90,6 +90,25 @@ fn a_file_says_nothing_of_who_is_here() {
     rig.done();
 }
 
+/// A team that moves in brings who is not here yet: they are the same person, they are not taken for gone, and the server
+/// knows them again by their id there.
+#[test]
+fn a_team_that_moves_in_brings_who_is_not_here_yet() {
+    let mut rig = Rig::moving();
+    let owner = rig.join("owner");
+    let mira = "00000000000000c7";
+    let mut file = super::access::person_file(mira, 400, "Mira Lund", &[]);
+    let says = r#""person":{"not_here":true,"elsewhere":[{"tool":"trello","id":"m1","name":"at-m1"}],"#;
+    file.content = file.content.replacen("\"person\":{", says, 1);
+    rig.push(&owner, vec![file]);
+    rig.confirm(&owner, json!({"all": true, "move_done": true}));
+    assert_eq!(shown(&rig, mira), named("Mira Lund", true));
+    assert_eq!(rig.gone(), Vec::<String>::new());
+    assert_eq!(rig.knows(&[("m1", "Mira Lund")]), [mira]);
+    assert_eq!(waiting(&rig.people(&owner)), Vec::<Value>::new());
+    rig.done();
+}
+
 /// The owner's link lets them in as who they are, with what was theirs.
 #[test]
 fn whoever_is_invited_and_signs_in_is_here() {
