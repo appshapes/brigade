@@ -55,7 +55,7 @@ look, and nowhere else. Nobody else in the team sees any of it yet.
 - **what did not come**, card by card, with the reason.
 - **who is who**, with the name that somebody has on Trello where it is another than here.
 
-An archived card ends its work item, and so does a deleted one, unless somebody worked on it here. What is written on an archived card comes when the card is open again.
+An archived card ends its work item: as done when it is marked complete on Trello or stands in the list for finished work, and otherwise with no word of how. A deleted card ends it too, unless somebody worked on it here. What is written on an archived card comes when the card is open again.
 
 **Pause** has it wait, and **Go on** brings what changed meanwhile. Turning Trello off here does the same.
 

@@ -1142,8 +1142,11 @@ impl<'a> Look<'a> {
             if is_as_it_was || was.stands == LET_GO && !is_awaited {
                 continue;
             }
-            let list = there.get(id).and_then(|card| lists.goes.get(&card.list));
-            let is_done = is_finished(Some(&item.list)) || is_finished(list.map(String::as_str));
+            let card = there.get(id);
+            let list = card.and_then(|card| lists.goes.get(&card.list));
+            // Many mark a card as complete and archive it in one step, from whatever list it is in.
+            let is_marked = now.stands == ARCHIVED && card.is_some_and(|card| card.is_complete);
+            let is_done = is_marked || is_finished(Some(&item.list)) || is_finished(list.map(String::as_str));
             // Somebody here worked on it, so that it was deleted there does not end it here.
             let is_ours = item.history.iter().any(|event| event.theirs.is_none());
             let is_open = goes_on(&item.state);
