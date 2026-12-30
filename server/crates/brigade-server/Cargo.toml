@@ -19,6 +19,7 @@ cavalry = ["brigade-log/cavalry"]
 [dependencies]
 base64.workspace = true
 brigade-board.workspace = true
+brigade-connect.workspace = true
 brigade-core.workspace = true
 brigade-gateway.workspace = true
 brigade-log.workspace = true

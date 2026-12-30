@@ -213,6 +213,7 @@ function Lists({ shown, view, all, chosen: items }: { shown: Shown; view: View; 
   }, [beside, go]);
 
   useMore(root, all.length, asList);
+  useLong(root, all.map(({ list }) => list.name).join("\n"), asList);
   // A work item that opens can stand over its own card.
   useLayoutEffect(() => {
     if (beside) showColumn(root.current?.querySelector(`[data-id="${CSS.escape(beside)}"]`) ?? null);
@@ -309,7 +310,7 @@ const isBack = ({ over, gap }: Held, list: string): boolean => over === undefine
 const showColumn = (card: Element | null): void => card?.closest(".column")?.scrollIntoView({ block: "nearest", inline: "nearest" });
 
 /** Says at which ends the board goes on, so that a list out of sight is known of. */
-function useMore(root: React.RefObject<HTMLElement | null>, lists: number, asList: boolean): void {
+export function useMore(root: React.RefObject<HTMLElement | null>, lists: number, asList: boolean): void {
   useLayoutEffect(() => {
     const box = root.current;
     if (!box || asList) return;
@@ -326,6 +327,26 @@ function useMore(root: React.RefObject<HTMLElement | null>, lists: number, asLis
       sizes.disconnect();
     };
   }, [root, lists, asList]);
+}
+
+/** The name of a list at the head of its column: at most two lines of it, and the whole of it for whoever rests there. */
+export const ListName = ({ id, name, count }: { id: string; name: string; count: number }) => <h2 id={id} title={name}><span className="its-words">{name}</span> <span className="quiet">{count.toLocaleString("en-US")}</span></h2>;
+
+/** Says when one of the names takes two lines, so that every head is as high as that one and the cards begin on one line. */
+export function useLong(root: React.RefObject<HTMLElement | null>, names: string, asList: boolean): void {
+  useLayoutEffect(() => {
+    const box = root.current;
+    if (!box || asList) return;
+    const look = () => {
+      const heads = [...box.querySelectorAll<HTMLElement>(".its-words")];
+      const line = heads[0] ? parseFloat(getComputedStyle(heads[0]).lineHeight) : 0;
+      box.toggleAttribute("data-long", heads.some(({ offsetHeight }) => offsetHeight > 1.5 * line));
+    };
+    look();
+    const sizes = new ResizeObserver(look);
+    sizes.observe(box);
+    return () => sizes.disconnect();
+  }, [root, names, asList]);
 }
 
 /** Brings the wanted card on the page, and gives it the focus once it is there. */
@@ -419,7 +440,7 @@ function ColumnOf({ column, ...common }: Common & { column: Column }) {
     <section className="column" data-list={past ? undefined : list.key} data-past={past ? list.key : undefined} data-aimed={isOver && (own < 0 || held.gap !== undefined) ? "" : undefined} aria-labelledby={name}>
       <header>
         <ListMark shown={shown} list={list.key} />
-        <h2 id={name}>{list.name} <span className="quiet">{items.length}</span></h2>
+        <ListName id={name} name={list.name} count={items.length} />
         <BoxOfAll column={column} chosen={common.chosen} />
         {!past && (
           <button type="button" className="quiet-act" aria-label={`Add a work item to ${list.name}`} title={`Add a work item to ${list.name}`} onClick={() => ui.setOver({ is: "add", list: list.key })}><Icon is="add" /></button>
@@ -515,7 +536,7 @@ const Card = memo(function Card(of: CardOf) {
   );
 });
 
-function About({ item, isChosen, under, who, waits, waitsOn, waitsMore }: Pick<CardOf, "item" | "isChosen" | "under" | "who" | "waits" | "waitsOn" | "waitsMore">) {
+export function About({ item, isChosen, under, who, waits, waitsOn, waitsMore }: Pick<CardOf, "item" | "isChosen" | "under" | "who" | "waits" | "waitsOn" | "waitsMore">) {
   const word = standWord(item);
   return (
     <>

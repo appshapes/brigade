@@ -1021,8 +1021,93 @@ export interface MeAnswer {
   left?: { team_ref: string; team_name: string }[];
 }
 
+/**
+ * `look`: how the work of another tool would look on this board. For whom that is on alone, and nothing of it is written. `answers` is
+ * what whoever looks has said so far, by the ids there: which boards come, where a list goes, and who somebody is, `""` for nobody of
+ * the team.
+ */
+export interface LookAsk {
+  team_ref: string;
+  answers?: LookAnswers;
+}
+export interface LookAnswers {
+  boards?: string[];
+  lists?: Record<string, { to: string } | { with: string } | "new">;
+  people?: Record<string, PersonId>;
+}
+export interface LookAnswer {
+  /** The board as it is then, with only the work that would come. */
+  board: BoardAnswer;
+  /** What the board itself does not say. */
+  beside: {
+    tool: string;
+    boards: BoardThere[];
+    lists: ListThere[];
+    people: PersonThere[];
+    /** The colour that a tag has there. */
+    colours: Record<string, string>;
+    left: LeftThere[];
+  };
+}
+export interface BoardThere {
+  id: string;
+  name: string;
+  link: string;
+  workspace?: string;
+  comes: boolean;
+  /** How many of its cards are open work there. */
+  cards: number;
+  public?: true;
+  /** Who may comment there beside its members. */
+  commenters?: string;
+  /** What it uses that has no place here. */
+  uses?: string[];
+}
+export interface ListThere {
+  board: string;
+  id: string;
+  name: string;
+  /** How many of its cards come. */
+  cards: number;
+  /** The key of the list here; none for an empty one that does not come. */
+  to?: string;
+  /** The list here is made for it. */
+  new?: true;
+  /** By what it was guessed, where nobody said it. */
+  by?: "name" | "meaning" | "place";
+  /** Another list has that name, in the team or there, so none of its own can be made for it. */
+  named?: true;
+}
+export interface PersonThere {
+  id: string;
+  name: string;
+  username: string;
+  /** Whose work theirs is: somebody of the team when `here`, and otherwise a person of the board who comes along. */
+  person_id: PersonId;
+  here: boolean;
+  /** By the name alone. */
+  guessed?: true;
+}
+/** One thing that does not come, or not whole. What was held back is never in it. */
+export interface LeftThere {
+  why:
+    | "closed_board" | "other_workspace" | "too_many_cards" | "empty_lists" | "joined_lists" | "cut_list" | "too_many_people" | "unassigned" | "too_many_on_card" | "unread" | "long_title" | "password"
+    | "long_text" | "long_ticks" | "too_many_labels" | "changed_label" | "missing_labels" | "files" | "due_dates" | "checklists" | "empty_checklists" | "strangers" | "old_comments" | "missing_comments"
+    | "own_comments" | "archived_cards" | "lines" | "mirrors" | "links" | "templates";
+  board: string;
+  /** The number of the work item here, and its title. */
+  card?: number;
+  title?: string;
+  /** Whose it is, or what it is called here. */
+  name?: string;
+  /** What it was called there. */
+  of?: string[];
+  /** How many it is, or how long. */
+  count: number;
+}
+
 /** The features in trial, by the names that the server has them under: one that leaves its trial leaves this line too. */
-export type TrialName = "timeline";
+export type TrialName = "timeline" | "trello";
 /** What is on for whoever asks: for everybody in the team, or for some of whom they are one. What is off for them is not here, nor who has it. */
 export type Trials = Partial<Record<TrialName, "everybody" | "some">>;
 /** `trials`: every feature in trial, and for whom each is on. The team's owner alone is told. */
@@ -1289,6 +1374,7 @@ export interface Requests {
   picture: { asks: PictureAsk; answers: PictureAnswer };
   trials: { asks: TrialsAsk; answers: TrialsAnswer };
   trial: { asks: TrialAsk; answers: TrialsAnswer };
+  look: { asks: LookAsk; answers: LookAnswer };
   star: { asks: StarAsk; answers: StarAnswer };
   "put-away": { asks: PutAwayAsk; answers: PutAwayAnswer };
   "note-away": { asks: NoteAwayAsk; answers: NoteAwayAnswer };

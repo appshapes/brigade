@@ -25,6 +25,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
+use brigade_connect::apart::is_apart;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::watch;
@@ -45,7 +46,29 @@ pub const VERSION: &str = match option_env!("BRIGADE_SERVER_VERSION") {
 /// How long the requests that are being answered are given once the server is told to stop.
 const DRAIN: Duration = Duration::from_secs(5);
 
+/// Has a panic end the process, whichever thread it is on: what is in memory cannot be trusted any more. Only one over a text
+/// of another tool goes no farther than that text ([`brigade_connect::apart`]), and nothing of the text is said: a panic's own
+/// words can have it in them.
+fn end_at_a_panic() {
+    let says = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        if is_apart() {
+            let at = panic
+                .location()
+                .map(|at| format!("{}:{}", at.file(), at.line()))
+                .unwrap_or_default();
+            note(&format!(
+                "a text of another tool could not be read: a fault at {at}"
+            ));
+        } else {
+            says(panic);
+            std::process::abort();
+        }
+    }));
+}
+
 fn main() -> ExitCode {
+    end_at_a_panic();
     match options::parse(std::env::args().skip(1)) {
         Ok(Asked::Help) => {
             print!("{}", options::USAGE);
@@ -681,6 +704,52 @@ mod tests {
             .build()
             .unwrap()
             .block_on(future)
+    }
+
+    /// The one thing that ends the server at a fault, now that the build does not: without it an engine that is gone
+    /// leaves the server listening.
+    #[test]
+    fn a_panic_ends_the_process_on_whichever_thread_it_is() {
+        use std::os::unix::process::ExitStatusExt;
+        // It is of no use to a `main` that does something else first.
+        assert!(include_str!("main.rs").contains("\nfn main() -> ExitCode {\n    end_at_a_panic();\n"));
+        const AT: &str = "BRIGADE_TEST_PANIC_AT";
+        let name = "tests::a_panic_ends_the_process_on_whichever_thread_it_is";
+        if let Ok(at) = std::env::var(AT) {
+            super::end_at_a_panic();
+            let fault = || panic!("a fault on purpose");
+            assert_eq!(brigade_connect::apart::apart(fault), None::<()>);
+            match at.as_str() {
+                "apart" => {}
+                "here" => fault(),
+                "thread" => drop(std::thread::spawn(fault).join()),
+                "task" => now(async { drop(tokio::spawn(async move { fault() }).await) }),
+                "beside" => drop(brigade_connect::apart::apart(|| {
+                    drop(std::thread::spawn(fault).join())
+                })),
+                _ => drop(now(async move { tokio::task::spawn_blocking(fault).await })),
+            }
+            return;
+        }
+        for (at, signal) in [
+            ("apart", None),
+            ("here", Some(6)),
+            ("thread", Some(6)),
+            ("task", Some(6)),
+            ("beside", Some(6)),
+            ("blocking", Some(6)),
+        ] {
+            let ended = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", name])
+                .env(AT, at)
+                .output()
+                .unwrap();
+            assert_eq!(
+                (ended.status.signal(), ended.status.success()),
+                (signal, signal.is_none()),
+                "{at}"
+            );
+        }
     }
 
     #[test]

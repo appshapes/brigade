@@ -1,0 +1,219 @@
+{
+ "id": "6b2b4d800000000000100000",
+ "name": "Labels",
+ "idOrganization": "cccccccccccccccccccccccc",
+ "organization": {
+  "displayName": "Strait Ferries"
+ },
+ "closed": false,
+ "prefs": {
+  "permissionLevel": "private",
+  "comments": "members"
+ },
+ "shortUrl": "https://trello.example/b/1",
+ "lists": [
+  {
+   "id": "6b2b4dbc0000000000100001",
+   "name": "To do",
+   "closed": false,
+   "pos": 1024.0
+  }
+ ],
+ "labels": [
+  {
+   "id": "6b2b4df80000000000100002",
+   "name": "Pier 1",
+   "color": "green"
+  },
+  {
+   "id": "6b2b4e340000000000100003",
+   "name": "Pier 2",
+   "color": "green"
+  },
+  {
+   "id": "6b2b4e700000000000100004",
+   "name": "Pier 3",
+   "color": "green"
+  },
+  {
+   "id": "6b2b4eac0000000000100005",
+   "name": "Pier 4",
+   "color": "green"
+  },
+  {
+   "id": "6b2b4ee80000000000100006",
+   "name": "Pier 5",
+   "color": "green"
+  },
+  {
+   "id": "6b2b4f240000000000100007",
+   "name": "Pier 6",
+   "color": "green"
+  },
+  {
+   "id": "6b2b4f600000000000100008",
+   "name": "Pier 7",
+   "color": "green"
+  },
+  {
+   "id": "6b2b4f9c0000000000100009",
+   "name": "Pier 8",
+   "color": "green"
+  },
+  {
+   "id": "6b2b4fd8000000000010000a",
+   "name": "Pier 9",
+   "color": "green"
+  },
+  {
+   "id": "6b2b5014000000000010000b",
+   "name": "Pier 10",
+   "color": "green"
+  },
+  {
+   "id": "6b2b5050000000000010000c",
+   "name": "Pier 11",
+   "color": "green"
+  },
+  {
+   "id": "6b2b508c000000000010000d",
+   "name": "Pier 12",
+   "color": "green"
+  },
+  {
+   "id": "6b2b50c8000000000010000e",
+   "name": "Pier 13",
+   "color": "green"
+  },
+  {
+   "id": "6b2b5104000000000010000f",
+   "name": "Pier 14",
+   "color": "green"
+  },
+  {
+   "id": "6b2b51400000000000100010",
+   "name": "",
+   "color": "yellow"
+  },
+  {
+   "id": "6b2b517c0000000000100011",
+   "name": "",
+   "color": "sky_dark"
+  },
+  {
+   "id": "6b2b51b80000000000100012",
+   "name": "Paying, card",
+   "color": "orange"
+  },
+  {
+   "id": "6b2b51f40000000000100013",
+   "name": "A label that is a good deal longer than forty-eight characters",
+   "color": "purple"
+  },
+  {
+   "id": "6b2b52a80000000000100016",
+   "name": "PIER 1",
+   "color": "red"
+  }
+ ],
+ "members": [
+  {
+   "id": "aaaaaaaaaaaaaaaaaaaaaa01",
+   "fullName": "Brigade (sync)",
+   "username": "brigade-sync"
+  }
+ ],
+ "memberships": [],
+ "cards": [
+  {
+   "id": "6b2b52300000000000100014",
+   "idShort": 1,
+   "name": "Fourteen",
+   "desc": "",
+   "closed": false,
+   "idList": "6b2b4dbc0000000000100001",
+   "idLabels": [
+    "6b2b4df80000000000100002",
+    "6b2b4e340000000000100003",
+    "6b2b4e700000000000100004",
+    "6b2b4eac0000000000100005",
+    "6b2b4ee80000000000100006",
+    "6b2b4f240000000000100007",
+    "6b2b4f600000000000100008",
+    "6b2b4f9c0000000000100009",
+    "6b2b4fd8000000000010000a",
+    "6b2b5014000000000010000b",
+    "6b2b5050000000000010000c",
+    "6b2b508c000000000010000d",
+    "6b2b50c8000000000010000e",
+    "6b2b5104000000000010000f"
+   ],
+   "idMembers": [],
+   "pos": 1024.0,
+   "due": null,
+   "dueComplete": false,
+   "shortUrl": "https://trello.example/c/1-20",
+   "cardRole": null,
+   "isTemplate": false,
+   "mirrorSourceId": null,
+   "badges": {
+    "attachments": 0,
+    "comments": 0,
+    "votes": 0
+   }
+  },
+  {
+   "id": "6b2b526c0000000000100015",
+   "idShort": 2,
+   "name": "Four that are not as here",
+   "desc": "",
+   "closed": false,
+   "idList": "6b2b4dbc0000000000100001",
+   "idLabels": [
+    "6b2b51400000000000100010",
+    "6b2b517c0000000000100011",
+    "6b2b51b80000000000100012",
+    "6b2b51f40000000000100013"
+   ],
+   "idMembers": [],
+   "pos": 2048.0,
+   "due": null,
+   "dueComplete": false,
+   "shortUrl": "https://trello.example/c/1-21",
+   "cardRole": null,
+   "isTemplate": false,
+   "mirrorSourceId": null,
+   "badges": {
+    "attachments": 0,
+    "comments": 0,
+    "votes": 0
+   }
+  },
+  {
+   "id": "6b2b52e40000000000100017",
+   "idShort": 3,
+   "name": "Two that read the same",
+   "desc": "",
+   "closed": false,
+   "idList": "6b2b4dbc0000000000100001",
+   "idLabels": [
+    "6b2b4df80000000000100002",
+    "6b2b52a80000000000100016"
+   ],
+   "idMembers": [],
+   "pos": 3072.0,
+   "due": null,
+   "dueComplete": false,
+   "shortUrl": "https://trello.example/c/1-23",
+   "cardRole": null,
+   "isTemplate": false,
+   "mirrorSourceId": null,
+   "badges": {
+    "attachments": 0,
+    "comments": 0,
+    "votes": 0
+   }
+  }
+ ],
+ "checklists": []
+}

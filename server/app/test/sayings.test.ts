@@ -72,17 +72,17 @@ for (const browser of BROWSERS) {
     session.board().say({ ...SAM, text: `${number}: half of it is built.`, at: at(20) });
     await session.open(`board/${id}`);
     await block(page).getByText(`“${number}: half of it is built.”`).waitFor();
-    assert.match(await block(page).locator("li .quiet").innerText(), /^sam’s session, 20 minutes ago · In Doing since /);
+    assert.match(await block(page).locator("li .quiet").innerText(), /^sam’s session, 20 minutes ago · In “Doing” since /);
     // It says something else, and then something of other work.
     session.board().say({ ...SAM, text: `${number}: all of it is built.`, at: at(0) });
     await block(page).getByText("all of it is built").waitFor();
     assert.match(await block(page).locator("li .quiet").innerText(), /^sam’s session, just now · /);
     session.board().say({ ...SAM, text: `${other.number}: begun.`, at: at(0) });
-    await block(page).getByText(/^In Doing since .+, last change /).waitFor();
+    await block(page).getByText(/^In “Doing” since .+, last change /).waitFor();
     assert.equal(await block(page).locator("li").count(), 0);
     // A session that the server knows no time of.
     session.board().say({ by: "pat@example.com", text: `#${number} is with me` });
-    await block(page).getByText(/^A session of pat \(name not confirmed\) · In Doing since /).waitFor();
+    await block(page).getByText(/^A session of pat \(name not confirmed\) · In “Doing” since /).waitFor();
     assert.equal(await page.locator(".card .at-work").count(), 0);
   });
 
@@ -96,10 +96,10 @@ for (const browser of BROWSERS) {
     await until(async () => (await block(page).count()) === 0, "gone with the list");
     session.board().act("again", { do: "move", id, list: "doing" }, by);
     await block(page).getByText("on it").waitFor();
-    await block(page).getByText("In Doing since today").waitFor();
+    await block(page).getByText("In “Doing” since today").waitFor();
     // Both days are the same: it is said once.
     session.board().say();
-    await until(async () => (await block(page).innerText()) === "In Doing since today", "since today, and no more");
+    await until(async () => (await block(page).innerText()) === "In “Doing” since today", "since today, and no more");
     session.board().act("done", { do: "state", id, is: "done" }, by);
     await until(async () => (await block(page).count()) === 0, "gone with the work");
   });
@@ -124,7 +124,7 @@ for (const browser of BROWSERS) {
   inEachZone(each, "work that is moved is in its new list since today, before the server has heard of it", async (session, page) => {
     const { id } = doing(session);
     await session.open(`board/${id}`);
-    await block(page).getByText(/^In Doing since (?!today)/).waitFor();
+    await block(page).getByText(/^In “Doing” since (?!today)/).waitFor();
     let go = () => {};
     const held = new Promise<void>((over) => (go = over));
     await page.route("**/app/api/act", async (route) => {
@@ -134,11 +134,11 @@ for (const browser of BROWSERS) {
     await page.locator(".beside").getByRole("button", { name: "Doing" }).click();
     await page.keyboard.type("Review");
     await page.keyboard.press("Enter");
-    await until(async () => (await block(page).innerText()).startsWith("In Review since today"), "since today");
+    await until(async () => (await block(page).innerText()).startsWith("In “Review” since today"), "since today");
     assert.equal(session.there(id).list, "doing");
     go();
     await until(() => session.there(id).list === "review", "moved");
-    assert.match(await block(page).innerText(), /^In Review since today/);
+    assert.match(await block(page).innerText(), /^In “Review” since today/);
   });
 
   each("three stand there, and the rest at a press, where a key goes on", async (session, page) => {
@@ -154,7 +154,7 @@ for (const browser of BROWSERS) {
     const texts = () => block(page).locator("li p").allInnerTexts();
     await block(page).getByText("built").waitFor();
     assert.deepEqual(await texts(), [`“Work item ${number}: built.”`, `“QA: ${number} passed.”`, `“Reading ${number}.”`]);
-    assert.match(await block(page).locator(".since").innerText(), /^In Doing since /);
+    assert.match(await block(page).locator(".since").innerText(), /^In “Doing” since /);
     await block(page).getByRole("button", { name: "Show 2 more" }).focus();
     await page.keyboard.press("Enter");
     await until(async () => (await texts()).length === 5, "all of them");

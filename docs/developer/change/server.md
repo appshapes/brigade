@@ -23,6 +23,7 @@ Server](../../project-owner/server/README.md).
 | --- | --- |
 | `brigade-core` | The rules, with no I/O and no clock. `answer` takes a request's path and body, checks it in the stand-in server's order, answers it against the `State` and makes its `Entry` of records; `State::replay` is what a restart and a standby run over the same entries. |
 | `brigade-board` | The rules of the Brigade Board, a second time: what a team's change files add up to, and the change file of each act, as `internal/harness/workitem` has them ([ADR 0055](../../decisions/0055-write-the-boards-rules-in-rust-too-held-to-go-by-one-set-of-test-boards.md)). "The board's rules" below says how the two are held together. |
+| `brigade-connect` | What the work of another tool becomes on the board, with no I/O: `trello.rs` reads what Trello answers, `arrive.rs` says what comes, where to, and what does not, and makes the board of it. "Another tool's board" below says more. |
 | `brigade-log` | The ordered log behind one trait, `Log`: `append` returns after the sync, `read_from` plays the entries after a position, `release` says what the kept snapshots cover. `FileLog` is one file, for tests; `CavalryLog` (feature `cavalry`) is a recorded Cavalry publication. `Sealer` seals each entry with AES-256-GCM. |
 | `brigade-gateway` | What the mail, Slack and Microsoft Teams gateways decide and what they write, with no I/O: the directives at the top of a text, which session an argument means, the Brigade body of a mail or a Slack message and the mail or the post of a session's message, the roster's text, the signature checks, and for Slack's Web API, Resend and Postmark the request to make and the reading of its answer. It is the Edge Functions' shared TypeScript ported text for text, and its tests are theirs. |
 | `brigade-server` | The binary: the options, the one thread that owns the state and the log (`engine.rs`), snapshots, HTTP and TLS, under `app/` the board's app (its files, its sign-in and the folded boards it reads), and under `gateway/` the gateways' I/O: their configuration and state, the HTTPS client, the loop and the two endpoints. |
@@ -437,6 +438,22 @@ off until `--app-config` names whom they sign in with.
 - **A provider is one entry of `Kind`** in `provider.rs`: its addresses, its issuer and what an account's key is made of.
 - **The tests' provider is a stand-in** on this machine (`tests/common/door.rs`, `testdata/app/`), which a configuration names with
   `stand_in`. A real sign-in is by hand: change `provider.rs`, and make one with each provider before a release.
+
+### Another tool's board
+
+How a Trello board would look on ours (work item 758, [ADR 0123](../../decisions/0123-show-another-tools-board-by-the-code-that-would-write-it.md)). Nothing is brought yet, and nothing asks Trello.
+
+- **`brigade-connect` decides, and does no I/O.** `trello.rs` is the one module that knows Trello's shapes, and gives a `Source`; another tool is another module beside it. `arrive()` makes an `Arrival` of a source, the
+  team's board and what a person chose: the lists, the people, each card with its comments, and by name everything that does not come, or not whole. `Arrival::board` makes the board with the writer that will write it.
+- **A new rule gets a made-up board** in `testdata/boards/<name>/`, with what Trello would answer (`1.board.json`, `1.actions.json`, `2.` for a second board), `here.json` for what the team has already, and `answer.json`, which
+  `BRIGADE_WRITE_ANSWERS=1 cargo test -p brigade-connect` writes. Read what is another than it was. No board there is anybody's, and no made-up password has the shape of a real key.
+- **What is taken out of a text is never said**, not in an answer, an error or a log: only on which card it was.
+- **What looks like a password never gets past `withheld.rs`.** A new way of writing one is a line in its tests: behind "password:" in doubt everything goes, and a test puts one there in thousands of mixes of signs, tags and line breaks.
+- **A stranger wrote it, so it is read in `apart()`** (`apart.rs`). A panic ends the server everywhere else (`end_at_a_panic` in `main.rs`). In there it stops: at its card, which is then named as one that could not be read, or at
+  the look. New code that reads what another tool sent belongs in it, and changes nothing of the server's there.
+- **The app asks `look`** (`Folds::look`). The team's board is copied, and the look is made beside it, so that nobody of the team waits. It is a feature in trial, and offered only where the app's configuration names a
+  made-up board: `"made_up_trello": {"directory": "<path>", "account": "<the id of a member there>"}`. That member has no name on our side; it is `aaaaaaaaaaaaaaaaaaaaaa01` in every board of `testdata/boards`. Only the
+  [development server](../build-and-test/development-server.md#the-made-up-trello-board) has one. It goes with the step that connects to Trello.
 
 ## The gateways
 

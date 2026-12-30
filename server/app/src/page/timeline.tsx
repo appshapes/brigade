@@ -9,7 +9,7 @@ import { dayBeside, dayFrom, hoursOf, isComment, isOfEntry, marksOf, rowsOfDay, 
 import { onTrials, trialOf } from "../core/trials.ts";
 import type { Item, TrialName, Trials, Written } from "../shapes.ts";
 import { useRows } from "./aim.ts";
-import { Empty, isPlain } from "./bar.tsx";
+import { Empty, isPlain, PAGES } from "./bar.tsx";
 import { Icon } from "./icons.tsx";
 import { called, ItemMark, numbered, signed } from "./looks.tsx";
 import { useSide } from "./sidebar.ts";
@@ -41,17 +41,18 @@ export function TimelinePage(): ReactNode {
     had.current = true;
     return <Timeline isForSome={on === "some"} />;
   }
-  if (had.current) return <NotOn />;
+  if (had.current) return <NotOn page="timeline" />;
   return item ? <Navigate to="/$team/board/$item" params={{ team, item }} replace /> : <Navigate to="/$team/board" params={{ team }} replace />;
 }
 
-function NotOn() {
+/** In place of a page in trial that was turned off for whoever has it open. */
+export function NotOn({ page }: { page: "timeline" | "trello" }) {
   const { team } = useWhere();
   const navigate = useNavigate();
   return (
     <div className="page">
-      <h1 className="said">Timeline</h1>
-      <Empty icon="timeline" title="This page is no longer on for you.">
+      <h1 className="said">{PAGES[page].name}</h1>
+      <Empty icon={PAGES[page].icon} title="This page is no longer on for you.">
         <p className="quiet">It is in trial, and your team’s owner says who has it. Nothing is gone from the board.</p>
         <button type="button" onClick={() => void navigate({ to: "/$team/home", params: { team } })}>To Home</button>
       </Empty>

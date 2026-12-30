@@ -1,0 +1,120 @@
+{
+  "board": [
+    {
+      "items": [
+        "1 Open it"
+      ],
+      "key": "to-do",
+      "name": "To do"
+    }
+  ],
+  "boards": [
+    {
+      "cards": 1,
+      "comes": true,
+      "commenters": "anybody",
+      "id": "6b2b4d800000000000100000",
+      "link": "https://trello.example/b/1",
+      "name": "A public board",
+      "public": true,
+      "workspace": "Strait Ferries"
+    }
+  ],
+  "cards": [
+    {
+      "changed": [],
+      "elsewhere": {
+        "board": "A public board",
+        "board_id": "6b2b4d800000000000100000",
+        "comments_left": 3,
+        "connection": "00000000000000ee",
+        "id": "6b2b4df80000000000100002",
+        "link": "https://trello.example/c/1-2",
+        "list": "To do",
+        "number": 1,
+        "stands": "open",
+        "tool": "trello"
+      },
+      "row": {
+        "comments": 1,
+        "created_at": "2026-12-23T04:28:40Z",
+        "id": "a259c68562ceb2bf",
+        "list": "to-do",
+        "number": 1,
+        "place": "5000000001a259c68562ceb2bf",
+        "stands": "done",
+        "state": "open",
+        "tags": [],
+        "title": "Open it",
+        "updated_at": "2026-12-23T04:29:40Z"
+      },
+      "whole": {
+        "comments": [
+          {
+            "at": "2026-12-23T04:29:40Z",
+            "by": "Kim Ortiz, on Trello",
+            "text": "Mine"
+          }
+        ],
+        "created_at": "2026-12-23T04:28:40Z",
+        "history": [
+          {
+            "at": "2026-12-23T04:28:40Z",
+            "what": "created in To do"
+          },
+          {
+            "at": "2026-12-23T04:29:40Z",
+            "by": "Kim Ortiz, on Trello",
+            "what": "commented"
+          }
+        ],
+        "id": "a259c68562ceb2bf",
+        "list": "to-do",
+        "list_name": "To do",
+        "number": 1,
+        "place": "5000000001a259c68562ceb2bf",
+        "stands": "done",
+        "state": "open",
+        "tags": [],
+        "title": "Open it",
+        "title_version": "ff63c5cd",
+        "updated_at": "2026-12-23T04:29:40Z"
+      }
+    }
+  ],
+  "colours": {},
+  "left": [
+    {
+      "board": "A public board",
+      "count": 2,
+      "name": "Per Holm",
+      "why": "strangers"
+    },
+    {
+      "board": "A public board",
+      "card": 1,
+      "count": 1,
+      "title": "Open it",
+      "why": "missing_comments"
+    }
+  ],
+  "lists": [
+    {
+      "board": "6b2b4d800000000000100000",
+      "cards": 1,
+      "id": "6b2b4dbc0000000000100001",
+      "name": "To do",
+      "new": true,
+      "to": "to-do"
+    }
+  ],
+  "people": [
+    {
+      "here": false,
+      "id": "aaaaaaaaaaaaaaaaaaaa0002",
+      "name": "Kim Ortiz",
+      "person_id": "7ff8e14ff6e3c1d4",
+      "username": "kim-ortiz"
+    }
+  ]
+}

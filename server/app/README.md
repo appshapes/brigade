@@ -168,6 +168,10 @@ compilers name what is left. `switches.trials` of the stand-in turns one on.
 The timeline is one of them (ADR 0121): `src/core/timeline.ts` has the days, the rows and the marks, `src/page/timeline.tsx` the page. It asks `written` for the entries between two moments, which are the reader's own day. A mark opens its
 work item with `seekEntry`, and `Story` finds the entry by its time and whoever wrote it. `test/written.ts` puts entries at the times that a test says.
 
+The look at a Trello board is another (ADR 0123): `src/core/look.ts` has the words for what does not come, who is who and where a list can go, `src/page/look.tsx` the page. It asks `look` with what was chosen so far, and gets a
+whole board and what stands beside it. The board is drawn by the parts of the board's page, with nothing on it to press. The stand-in offers it when `switches.look` names one of the boards of `standin/look.ts`; those come from
+`examples/look.json`, which the server's own test writes.
+
 What is said once is with the server too, once it is put away (`src/core/once.ts`, ADR 0078): the welcome to a team, and the three
 things that make the app quick. When one of the three is due is counted in the browser, at the third time of the long way and one a day.
 The stand-in takes whoever reads for somebody who was here before; `isFirst` of its switches makes it their first time.

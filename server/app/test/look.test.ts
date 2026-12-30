@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 import type { Browser, Page } from "playwright-core";
 import type { Project, Requirement } from "../src/shapes.ts";
 import { LANTERN, requirement, withProjects } from "../standin/made.ts";
+import type { LookName } from "../standin/look.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { BROWSERS, card, column, dialog, edit, hold, KINDS, panel, Session, until, waiting } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
@@ -212,6 +213,20 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.keyboard.press("Enter");
       await page.getByLabel("The link for Robin").waitFor();
     }, TEAMS.large);
+    const trello = (look: LookName) => {
+      on.server.switches.look = look;
+      on.server.switches.trials.set(`${TEAMS.ours} trello`, "everybody");
+    };
+    for (const look of ["work", "public"] as const) {
+      trello(look);
+      await see(`a Trello board, ${look}`, "trello");
+    }
+    await see("where a list goes", "trello", async (page) => {
+      await page.getByRole("button", { name: "Choose others" }).click();
+      await page.getByRole("button", { name: /^Where Done 2024 goes/ }).click();
+      await over(page);
+    });
+    on.server.switches.trials.clear();
     await see("menu", `board/${item.id}`, async (page) => {
       await panel(page).locator(".comment").first().waitFor();
       await page.keyboard.press("ControlOrMeta+k");
@@ -271,7 +286,9 @@ withEachLetters(test, "on a phone everything fits, and a card is moved with taps
   const { id } = on.some(({ list }) => list === "todo");
   const options = [{ text: "At noon, as everybody does who has a berth for the night in one of the harbours", why: "One rule." }, { text: "At midnight" }];
   elsewhere(on.board(), { do: "add-decision", in: `items/${id}`, question: "When does the code end?", options, of: { person_id: on.board().people[0]!.id } });
-  for (const path of ["home", "board", "board?tag=web&assignee=nobody", "board?as=list", `board/${id}`, "roadmap", "lists", "people", "search?words=customer"]) {
+  on.server.switches.look = "public";
+  on.server.switches.trials.set(`${TEAMS.ours} trello`, "everybody");
+  for (const path of ["trello", "home", "board", "board?tag=web&assignee=nobody", "board?as=list", `board/${id}`, "roadmap", "lists", "people", "search?words=customer"]) {
     const page = await on.open(path, path === "people" ? TEAMS.large : TEAMS.ours);
     await page.locator("#main :is([data-id], h1, h2)").first().waitFor({ state: "attached" });
     const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);

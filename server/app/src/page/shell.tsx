@@ -138,7 +138,7 @@ function Frame({ over }: { over: Open | undefined }) {
           <TopBar menu={menu} bring={bring} />
           <State />
           <Asked />
-          <div className={item ?? release ? "stage has-beside" : "stage"}><Outlet /></div>
+          <div className={(item ?? release) !== undefined || page === "trello" ? "stage has-beside" : "stage"}><Outlet /></div>
         </main>
         <Told />
         <Seeing />
