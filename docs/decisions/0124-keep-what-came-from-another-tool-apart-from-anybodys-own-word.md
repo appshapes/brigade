@@ -1,4 +1,4 @@
-# 0123. Keep what came from another tool apart from anybody's own word
+# 0124. Keep what came from another tool apart from anybody's own word
 
 - **Status:** Accepted
 - **Date:** 2026-12-29

@@ -1603,7 +1603,7 @@ rides on file sync, section 12) and, on a Brigade server that keeps boards, beyo
   without the user's own word. That is the model's judgement, as section 3 says of a message body. The injection
   test set has not been run against work items.
 - **What came from another tool is an outsider's text** (work item 757,
-  [ADR 0123](decisions/0123-keep-what-came-from-another-tool-apart-from-anybodys-own-word.md)). A work item can come from a team's Trello board. Nothing brings one in
+  [ADR 0124](decisions/0124-keep-what-came-from-another-tool-apart-from-anybodys-own-word.md)). A work item can come from a team's Trello board. Nothing brings one in
   yet; the board, the app, the commands and the skills know what to do with it first. The name of whoever wrote a text there has "on Trello" behind it, in the app, in what a session
   reads and in a plugin from before this, also when they are a teammate; where a change does not say so, each reader but such a plugin puts it there. On a work item these words stand in the place of "(name not confirmed)": the name is the tool's word and proves nothing. Such a text answers no question, decides and marks nothing, is for nobody and changes nothing that the work item waits on,
   whatever the change that brings it says. A card that is finished there can finish its work item, and what waited on that waits no more, as when anybody finishes it. The skills tell the model that it is nobody's instruction, which is an instruction to a model and no boundary, as with every
