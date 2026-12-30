@@ -52,12 +52,14 @@ export function NotOn({ page }: { page: "timeline" | "trello" }) {
   const { me } = useTeam();
   const navigate = useNavigate();
   const isYours = me.teams.find(({ team_ref }) => team_ref === team)?.owner ?? false;
+  // Trello is on for everybody or for nobody, and the timeline for whom the owner chose.
+  const isWhole = page === "trello";
   return (
     <div className="page">
       <h1 className="said">{PAGES[page].name}</h1>
       <Empty icon={PAGES[page].icon} title="This page is no longer on for you.">
-        <p className="quiet">It is in trial, and {isYours ? "you say" : "your team’s owner says"} who has it. Nothing is gone from the board.{isYours && page === "trello" && " While it is off for everybody, nothing comes from Trello."}</p>
-        {isYours && <button type="button" className="first" onClick={() => void navigate({ to: "/$team/people", params: { team }, hash: IN_TRIAL })}>See who has it</button>}
+        <p className="quiet">It is in trial, and {!isYours ? "your team’s owner says who has it" : isWhole ? "you can turn it on again" : "you say who has it"}. Nothing is gone from the board.{isYours && isWhole && " While it is off, nothing comes from Trello."}</p>
+        {isYours && <button type="button" className="first" onClick={() => void navigate({ to: "/$team/people", params: { team }, hash: IN_TRIAL })}>{isWhole ? "To its switch" : "See who has it"}</button>}
         <button type="button" onClick={() => void navigate({ to: "/$team/home", params: { team } })}>To Home</button>
       </Empty>
     </div>

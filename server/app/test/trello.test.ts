@@ -862,9 +862,9 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await choose(page, "Who Jonas Beck is", "pat");
       await page.getByText("This page is no longer on for you.").waitFor();
       // Who owns the team is told what they can do, and is taken there.
-      await page.getByText("It is in trial, and you say who has it. Nothing is gone from the board. While it is off for everybody, nothing comes from Trello.").waitFor();
-      assert.deepEqual(await page.locator(".empty button").allInnerTexts(), ["See who has it", "To Home"]);
-      await page.getByRole("button", { name: "See who has it" }).click();
+      await page.getByText("It is in trial, and you can turn it on again. Nothing is gone from the board. While it is off, nothing comes from Trello.").waitFor();
+      assert.deepEqual(await page.locator(".empty button").allInnerTexts(), ["To its switch", "To Home"]);
+      await page.getByRole("button", { name: "To its switch" }).click();
       await page.waitForURL(/\/people#in-trial$/);
       const title = page.getByRole("heading", { name: "In trial" });
       await title.waitFor();

@@ -478,6 +478,16 @@ for (const name of BROWSERS) describe(`the timeline, in ${name}`, () => {
       await page.getByRole("button", { name: "The day after" }).click();
       await page.getByRole("button", { name: "To Home" }).click();
       await page.waitForURL("**/home");
+      // Whoever owns the team says it themselves, and is taken there.
+      on.server.switches.owns = true;
+      on.server.switches.trials.set(`${TEAMS.ours} timeline`, "everybody");
+      await on.open(`timeline?day=${DAY}`);
+      await marks(page).first().waitFor();
+      on.server.switches.trials.clear();
+      await page.getByRole("button", { name: "The day after" }).click();
+      await page.getByText("It is in trial, and you say who has it. Nothing is gone from the board.", { exact: true }).waitFor();
+      await page.getByRole("button", { name: "See who has it" }).click();
+      await page.waitForURL("**/people#in-trial");
     } finally {
       await on.end();
     }
