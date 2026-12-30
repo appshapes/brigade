@@ -355,6 +355,13 @@ export function FileOver({ id: asked, file: at, close }: { id: string; file: str
   const file = all[nth];
   const isGone = !!whole && !file;
   const began = useRef<number>(undefined);
+  // What had the focus is gone with the file before, or is the arrow at the end: the keys go on all the same.
+  const stands = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const has = document.activeElement;
+    if (has instanceof HTMLButtonElement && !has.disabled && stands.current?.contains(has)) return;
+    stands.current?.querySelector<HTMLElement>("[data-first]")?.focus();
+  }, [file?.id]);
   // Somebody else has removed it.
   useEffect(() => void (isGone && close()), [isGone]);
   if (!file) return null;
@@ -388,7 +395,7 @@ export function FileOver({ id: asked, file: at, close }: { id: string; file: str
         <button type="button" className="plain" title="Remove it" onClick={remove}><Icon is="minus" /><span>Remove</span></button>
         <button type="button" className="quiet-act" aria-label="Close" title="Close (Esc)" onClick={close}><Icon is="close" /></button>
       </header>
-      <div className={isText ? "whole reads" : "whole"} onKeyDown={keys} {...swipe}>
+      <div ref={stands} className={isText ? "whole reads" : "whole"} onKeyDown={keys} {...swipe}>
         <button type="button" className="quiet-act" aria-label="The one before" title="The one before (←)" disabled={nth === 0} onClick={() => go(-1)}><Icon is="back" /></button>
         {isText ? <Reads key={file.id} file={file} /> : <div key={file.id} className="picture" tabIndex={-1} data-first><Shot file={file} isWhole /></div>}
         <button type="button" className="quiet-act" aria-label="The next one" title="The next one (→)" disabled={nth === all.length - 1} onClick={() => go(1)}><Icon is="next" /></button>
@@ -402,8 +409,6 @@ function Reads({ file }: { file: BoardFile }) {
   const { store } = useTeam();
   const [text, setText] = useState<string>();
   const [error, setError] = useState("");
-  const article = useRef<HTMLElement>(null);
-  useEffect(() => article.current?.focus(), []);
   useEffect(() => {
     const over = new AbortController();
     fetch(addressOf(store.team_ref, file.id), { signal: over.signal }).then(
@@ -413,7 +418,7 @@ function Reads({ file }: { file: BoardFile }) {
     return () => over.abort();
   }, [store, file.id]);
   return (
-    <article ref={article} tabIndex={0} data-first aria-busy={text === undefined && !error}>
+    <article tabIndex={0} data-first aria-busy={text === undefined && !error}>
       {error ? <p role="alert">{error}</p> : text === undefined ? <p className="quiet" role="status">Reading it…</p> : /\.(md|markdown)$/i.test(file.name) ? <Marks text={text} level={2} /> : <pre>{text}</pre>}
     </article>
   );
