@@ -611,6 +611,8 @@ for (const name of BROWSERS) {
       await owner.page.getByRole("button", { name: /^Yes , it is dana@example.com/ }).click();
       // Dana owns the team, so the computer would have an owner's place: that is asked by itself.
       await dialog(owner.page).getByRole("button", { name: "Yes, it is dana@example.com’s" }).click();
+      // The two stand in any order, and a press on the lower one misses when the upper one goes between its down and its up.
+      await owner.page.getByRole("button", { name: /^Yes , it is dana@example.com/ }).waitFor({ state: "detached" });
       await owner.page.getByRole("button", { name: /^No, somebody new is pat@example.com/ }).click();
       await owner.page.getByRole("heading", { name: "These wait for your word" }).waitFor({ state: "detached" });
       // Somebody whom the owner invites under the name of whoever is in already is asked about, and can be a second one.
