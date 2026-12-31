@@ -933,3 +933,40 @@ async fn an_owner_stops_them_on_the_way() {
         (2, vec!["quay.txt".to_owned()])
     );
 }
+
+/// A file can be long in coming from where it is kept, as from a bucket, or has to wait for one of the team's places. What an owner says
+/// meanwhile, that somebody removed the file, and that the card is on another board or in the archive there by now, holds for it all the
+/// same.
+#[tokio::test]
+async fn what_is_said_while_a_file_is_fetched_holds_for_it() {
+    for (nth, what) in ["off", "removed", "moved", "archived"].into_iter().enumerate() {
+        let site = that_gives(&format!("gives-fetched-{nth}")).await;
+        let id = site.adds(41, "tides.txt", b"high at noon").await;
+        let turns = site.with.store.as_ref().unwrap().turns_of(&site.rig.team_ref);
+        let all = u32::try_from(crate::app::filed::OF_A_TEAM).unwrap();
+        let taken = turns.acquire_many(all).await.unwrap();
+        let says = async {
+            // By then it waits for its bytes.
+            tokio::time::sleep(Duration::from_millis(1500)).await;
+            match what {
+                "removed" => site.removes(41, &id).await,
+                "moved" => {
+                    site.there(|there, _| there.mood.moves = Some("5f00000000000000000000ff".to_owned()));
+                }
+                "archived" => site.there(|there, board| {
+                    let card = there.numbered(board, 41);
+                    there.set(board, &card, KIM, "closed", json!(true));
+                }),
+                _ => {
+                    site.owner(|browser, team, tool, board| {
+                        ConnectionAsk::Files(browser, team, tool, board, FilesSay::Come(false))
+                    })
+                    .await;
+                }
+            }
+            drop(taken);
+        };
+        tokio::join!(site.looks(false), says);
+        assert_eq!(site.sent(), 0, "{what}");
+    }
+}

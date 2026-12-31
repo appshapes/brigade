@@ -788,7 +788,7 @@ impl Follower {
     }
 
     /// Puts one file on its card, at its turn. The owner can have it stop while many are on their way: it is asked right before each, and
-    /// again when Trello wanted a pause.
+    /// again when Trello wanted a pause, and so is where the card is.
     async fn puts_there(
         &self,
         with: &With,
@@ -797,9 +797,34 @@ impl Follower {
         card: &str,
         (file, name, kind): (&str, &str, &str),
     ) -> Result<One, Stopped> {
+        // It can be long in coming from where it is kept, so it is at hand before anybody is asked whether it goes.
+        let (team_ref, id) = (work.team_ref.clone(), file.to_owned());
+        let opened = aside(store, team_ref, move |store, team_ref| {
+            store.give(team_ref, &id, false)
+        })
+        .await;
+        let opened = match opened {
+            Ok(opened) => opened,
+            Err(error) if error.code == Code::NotFound => {
+                // It is not here, whatever the board says.
+                self.stays_here(with, work, file);
+                return Ok(One::Not);
+            }
+            // Where it is kept does not answer: another time.
+            Err(_) => return Ok(self.fails(with, work, file, Trouble::Down)),
+        };
         let mut tries = 0;
         loop {
             tries += 1;
+            // Somebody there can have moved or archived the card since it was read. Nobody said yes to another board.
+            match with.trello.attachments(card).await {
+                Ok((there, _)) if there.board == work.board && !there.is_archived => {}
+                Ok(_) => {
+                    self.at(with, work, |its| its.gives.is_new = true);
+                    return Ok(One::Not);
+                }
+                Err(trouble) => return Ok(self.fails(with, work, file, trouble)),
+            }
             with.trello.turn().await;
             if !may_give(with, work).await? {
                 return Ok(One::Stopped);
@@ -812,22 +837,7 @@ impl Follower {
                     return Ok(One::Not);
                 }
             }
-            let (team_ref, id) = (work.team_ref.clone(), file.to_owned());
-            let opened = aside(store, team_ref, move |store, team_ref| {
-                store.give(team_ref, &id, false)
-            })
-            .await;
-            let opened = match opened {
-                Ok(opened) => opened,
-                Err(error) if error.code == Code::NotFound => {
-                    // It is not here, whatever the board says.
-                    self.stays_here(with, work, file);
-                    return Ok(One::Not);
-                }
-                // Where it is kept does not answer: another time.
-                Err(_) => return Ok(self.fails(with, work, file, Trouble::Down)),
-            };
-            let going = Going::of(opened.file, opened.size);
+            let going = Going::of(Arc::clone(&opened.file), opened.size);
             let trouble = match with.trello.gives(card, (name, kind), going).await {
                 Ok(one) => {
                     self.at(with, work, |its| its.gives.failing.remove(file));
