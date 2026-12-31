@@ -170,8 +170,6 @@ pub struct Gateways {
     pub had: BTreeMap<String, Carries>,
     /// Whether these are all there are: where the team had another, that one is no more.
     pub all: bool,
-    /// Whether the team's people were made with this very request: nobody has done anything with their ids yet.
-    pub just_made: bool,
 }
 
 impl Gateways {
@@ -1743,26 +1741,6 @@ impl<'a> Work<'a> {
         was.map(str::to_owned).collect()
     }
 
-    /// Leads whom the making of the team's people made of a gateway's label to its entry, and says whether it did. That is no guess: they
-    /// are as old as this request, no file of the board has their label, and nobody but the gateway has a computer by it.
-    fn is_only_just(&mut self, entry: &str, id: &str, own: &BTreeSet<&str>) -> bool {
-        let label = self.people.persons[id].labels.first();
-        let Some((key, None)) = label.map(|label| (without_case(&label.label), label.first)) else {
-            return false;
-        };
-        let mut ties = self.people.ties.iter();
-        let is_its = ties.all(|(of, tie)| self.people.now(&tie.person_id) != id || own.contains(of.as_str()));
-        if !self.team.settled || !is_its || !self.is_label_alone(id, &key) || !self.joined_with(id).is_empty()
-        {
-            return false;
-        }
-        self.rename(id, |person| {
-            entry.clone_into(&mut person.into);
-            entry.clone_into(&mut person.said);
-        });
-        true
-    }
-
     /// Has the server's own installations be the entry's, whosever they were until now. It is no more certain than for whoever joins with
     /// a label of their own: nobody has said it for the owner's place.
     fn run_by(&mut self, id: &str, own: &BTreeSet<&str>) {
@@ -2978,11 +2956,7 @@ pub fn gateways(team: &Team, said: &Gateways, now: Timestamp, entropy: &mut dyn 
         if !own.iter().any(|of| team.active(of)) {
             own.clear();
         }
-        let mut was = work.make_entry(id, *carries, &own, entropy);
-        if said.just_made {
-            was.retain(|of| !work.is_only_just(id, of, &own));
-        }
-        alone.push(was);
+        alone.push(work.make_entry(id, *carries, &own, entropy));
     }
     work.part_entries(&mut apart);
     for ((id, carries), mut alone) in entries.into_iter().zip(alone) {

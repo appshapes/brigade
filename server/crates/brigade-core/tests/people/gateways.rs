@@ -32,7 +32,6 @@ impl Rig {
             running: of(running),
             had: of(had),
             all,
-            just_made: false,
         };
         let (now, team) = (self.now(), self.team.clone());
         let of_team = access::gateways(&mut self.state, &team, &said, now, &mut self.entropy);
@@ -437,42 +436,6 @@ fn a_team_whose_board_is_not_here_yet_has_no_gateway_on_it_until_it_is() {
     let id = rig.person(&mail).unwrap();
     assert_eq!(rig.on_board(&id).name, "Email");
     rig.done();
-}
-
-#[test]
-fn only_a_person_made_of_nothing_but_the_gateways_own_computer_is_the_gateway_from_the_boards_first_moment() {
-    // Nobody else, a colleague's computer by the same label, one that left, and work that has the label.
-    for (how, beside) in [(0, 0), (1, 1), (2, 1), (3, 1)] {
-        let (mut rig, dana) = Rig::new("dana");
-        let mail = rig.join("mail gateway");
-        let kim = (how == 1 || how == 2).then(|| rig.join("mail gateway"));
-        if how == 2 {
-            rig.leave(kim.as_ref().unwrap());
-        }
-        let by = if how == 3 { "mail gateway" } else { "dana" };
-        rig.push(&dana, vec![item(1, 150, by, None, None)]);
-        let said = Gateways {
-            running: BTreeMap::from([(mail.principal.clone(), Carries::Email)]),
-            all: true,
-            just_made: true,
-            ..Gateways::default()
-        };
-        let (now, team) = (rig.now(), rig.team.clone());
-        let of_team = access::gateways(&mut rig.state, &team, &said, now, &mut rig.entropy);
-        rig.log.extend(of_team.entry.into_iter().chain(of_team.more));
-        rig.holds(&said.running);
-        let names = rig.names(&dana);
-        let called = names.iter().filter(|name| *name == "mail gateway");
-        assert_eq!(called.count(), beside, "{how} {names:?}");
-        if how == 1 {
-            let entry = rig.entry(Carries::Email);
-            assert_ne!(rig.person(kim.as_ref().unwrap()), Some(entry));
-        }
-        // The word stands: the same again, as at the next start, finds nothing to say.
-        let entries = rig.log.len();
-        rig.runs(&[(&mail, Carries::Email)], true);
-        assert_eq!(rig.log.len(), entries, "{how}");
-    }
 }
 
 #[test]
