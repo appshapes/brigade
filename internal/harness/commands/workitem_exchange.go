@@ -44,12 +44,14 @@ const WorkItemNotReached = "this machine has nothing of the team's Brigade Board
 
 // boardNotWhole is said of what the board does not have, on a machine that
 // has not read all of the board; the other two say what to do then.
+// boardNothingYet is for a machine that has none of it, and
 // boardAskStands is for an ask that was made or closed all the same: the same
 // command again would ask the person twice.
 const (
-	boardNotWhole  = "This machine has not read all of the team's board yet, so that may not be so"
-	boardRunAgain  = ": run the command again in a moment, or once the team's Brigade server can be reached"
-	boardAskStands = "; what was asked or closed stands, so do not run the command again"
+	boardNotWhole   = "This machine has not read all of the team's board yet, so that may not be so"
+	boardNothingYet = "this machine has nothing of the team's board yet"
+	boardRunAgain   = ": run the command again in a moment, or once the team's Brigade server can be reached"
+	boardAskStands  = "; what was asked or closed stands, so do not run the command again"
 )
 
 // ReasonBoardArriving is the details.reason of WorkItemArriving and WorkItemNotReached.

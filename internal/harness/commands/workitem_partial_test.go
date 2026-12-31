@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/appshapes/brigade/internal/harness/boardexchange"
 	"github.com/appshapes/brigade/internal/harness/foldersync"
@@ -183,4 +184,40 @@ func TestAnAskOnAPartOfTheBoardIsMadeOnce(t *testing.T) {
 	f.rec.on("board changes", awayAnswer())
 	holds(true, 99)
 	holds(true, 1)
+}
+
+// TestAnAskWithNothingOfTheBoardIsMadeOnce: so it is on a machine that has none
+// of the board yet, where a close is refused and closes nothing.
+func TestAnAskWithNothingOfTheBoardIsMadeOnce(t *testing.T) {
+	t.Parallel()
+	for _, reads := range []bool{false, true} {
+		f := newFixture(t)
+		f.boardBudget = time.Millisecond
+		shared := f.withStateFolder(t)
+		place := f.withServedBoard(t)
+		m := f.byPID()
+		m.SyncAdapter, m.SyncRoot, m.LabelOption = "syncthing", filepath.Join(f.dirs.Root, "checkout"), "alice@example.com"
+		m.StateFolder, m.BoardFolder, m.BoardExchange = shared, place.Folder, true
+		f.writeMap(t, m)
+		f.rec.on("session list", okAnswer(rosterWith(false, false)))
+		f.rec.on("board changes", awayAnswer())
+		if reads {
+			x, err := boardexchange.Take(place, nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer x.Release()
+		}
+		out := f.decision(t, DecisionOptions{To: "dana@example.com", Card: 41}, "Which colour?\n")
+		if !strings.Contains(out, "not on the board: "+boardNothingYet+boardAskStands) || strings.Contains(out, "nothing was") || strings.Contains(out, "run the command again in") {
+			t.Errorf("a watcher reads %v, an ask: %s", reads, out)
+		}
+		id := regexp.MustCompile(`recorded: decision (\S+)`).FindStringSubmatch(out)[1]
+		if err := Decision(f.inv(f.sessionEnv(), "red\n"), DecisionOptions{Close: id}); reasonOf(err) != ReasonBoardArriving {
+			t.Errorf("a watcher reads %v, a close: %v", reads, err)
+		}
+		if d, err := state.ReadDecision(shared, id); err != nil || !d.Open() {
+			t.Errorf("a watcher reads %v: closed at %v, %v", reads, d.ClosedAt, err)
+		}
+	}
 }

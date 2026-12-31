@@ -99,6 +99,10 @@ func (inv Invocation) askOnBoard(m *sessionmap.ByPID, d *state.Decision) (on *de
 	if errors.As(server.missingSo(err, boardAskStands), &perr) {
 		why = perr.Message
 	}
+	if isReason(err, ReasonBoardArriving) {
+		// Its own words say that nothing was changed, and the ask goes out.
+		why = boardNothingYet + boardAskStands
+	}
 	return nil, []string{"not on the board: " + why}, why
 }
 
