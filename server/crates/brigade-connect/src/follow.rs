@@ -572,7 +572,9 @@ impl<'a> Look<'a> {
             _ => TextOf::Description(&item.id),
         };
         let mut had = None;
-        // What the account did before the board came here, it did for somebody else, and the bring took what stood there by then.
+        // What the account did before the board came here, it did for somebody else, and what stood there by then came with it. A team
+        // that lets go of a board and brings it again within minutes loses sight of what its own last write there was over: the tool's
+        // history has it.
         let since = self.following.since.seconds - CLOCKS;
         let ours = |deed: &&Deed| deed.is_own && deed.at.seconds >= since;
         kind().filter(ours).find_map(|ours| {
