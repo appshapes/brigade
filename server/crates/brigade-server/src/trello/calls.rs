@@ -12,7 +12,7 @@ use tokio::sync::Mutex;
 use tokio::time::Instant;
 
 use crate::gateway::config::Secret;
-use crate::outbound::{Lost, Outbound, Reply};
+use crate::outbound::{Lost, Outbound, Reply, Takes};
 
 /// The stretch in which Trello counts, and how many questions the server asks in one. Trello allows a hundred for a token.
 const STRETCH: Duration = Duration::from_secs(10);
@@ -292,6 +292,30 @@ impl Calls {
     pub async fn read<T>(&self, asks: &str, read: impl FnOnce(&str) -> Option<T>) -> Result<T, Trouble> {
         let text = self.text(asks).await?.ok_or(Trouble::TooLarge)?;
         apart(|| read(&text)).flatten().ok_or(Trouble::Unread)
+    }
+
+    /// Fetches the bytes of a file, or of a smaller version of it, and hands them on as they come: at most `most` of them. It is asked
+    /// once, and never at another address than Trello's own, which alone is told the token.
+    pub async fn fetch<T: Takes>(
+        &self,
+        asks: &str,
+        most: u64,
+        to: &mut T,
+    ) -> Result<Result<(), T::Refused>, Trouble> {
+        self.turn().await;
+        let mut request = self.request("GET", asks, None);
+        request.headers.retain(|(name, _)| *name != "Accept");
+        let fetched = self.outbound.fetch(&request, most, to).await;
+        let reply = match fetched {
+            Ok(Ok(reply)) => reply,
+            Ok(Err(refused)) => return Ok(Err(refused)),
+            Err(none) if none.lost == Lost::Late => return Err(Trouble::Late),
+            Err(_) => return Err(Trouble::Down),
+        };
+        if reply.status == 429 {
+            self.pace.lock().await.held = Some(Instant::now() + held_for(&reply));
+        }
+        judged(reply).map(|_| Ok(()))
     }
 
     /// Changes something on a board, at once and once: whoever asks has waited for its [`Self::turn`], and has to see again whether it may

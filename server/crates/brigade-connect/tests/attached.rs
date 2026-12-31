@@ -3,12 +3,12 @@
 #[allow(dead_code)]
 mod both;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use both::{Both, CONNECTION, at, card};
 use brigade_board::files::FileFields;
 use brigade_board::write::{File, Note};
-use brigade_connect::attached::{By, Stays, address, came, files, links, small, went};
+use brigade_connect::attached::{By, Hangs, Stays, address, came, files, links, small, to_do, went};
 use brigade_connect::follow::board_then;
 use brigade_connect::source::{Attached, Does, Kept, Smaller};
 use brigade_connect::trello::TRELLO;
@@ -150,7 +150,8 @@ fn what_stays_there_is_said_with_its_reason() {
     ];
     one.files = 4;
     let people = BTreeSet::from(PEOPLE);
-    let to_do = files(&one, None, TRELLO, &people, MOST);
+    let hangs = Hangs::from(&one);
+    let to_do = files(&hangs, None, TRELLO, &people, MOST);
     let come: Vec<_> = to_do.come.iter().map(|one| one.id.as_str()).collect();
     let stay: Vec<_> = to_do.stay.iter().map(|(one, why)| (one.id.as_str(), *why)).collect();
     assert_eq!(come, ["a"]);
@@ -160,7 +161,8 @@ fn what_stays_there_is_said_with_its_reason() {
     );
 
     one.attached = (0..102).map(|nth| file(&format!("{nth:03}"), "a.txt", 1)).collect();
-    let to_do = files(&one, None, TRELLO, &people, MOST);
+    let hangs = Hangs::from(&one);
+    let to_do = files(&hangs, None, TRELLO, &people, MOST);
     assert_eq!((to_do.come.len(), to_do.stay.len()), (100, 2));
 }
 
@@ -191,18 +193,20 @@ fn a_file_comes_once_and_goes_when_it_is_taken_off_there() {
     assert_eq!((here.name.as_str(), here.there.as_str(), here.by.as_str()), ("tides.txt", "a", "Kim Ortiz, on Trello"));
     assert_eq!(item.elsewhere.as_ref().unwrap().files, 1);
     let there = both.card(7).clone();
-    let to_do = files(&there, Some(&item), TRELLO, &people, MOST);
+    let hangs = Hangs::from(&there);
+    let to_do = files(&hangs, Some(&item), TRELLO, &people, MOST);
     assert_eq!((to_do.come.len(), to_do.gone.len()), (1, 0));
 
     // What is known only by its number says nothing of the one that is here.
     let mut counted = there.clone();
     (counted.attached, counted.files) = (Vec::new(), 2);
-    assert_eq!(files(&counted, Some(&item), TRELLO, &people, MOST).gone, [""; 0]);
+    assert_eq!(files(&Hangs::from(&counted), Some(&item), TRELLO, &people, MOST).gone, [""; 0]);
 
     attach(&mut both, 7, vec![file("b", "quay.txt", 12)]);
     both.looks();
     let (item, there) = (both.item(7).clone(), both.card(7).clone());
-    let to_do = files(&there, Some(&item), TRELLO, &people, MOST);
+    let hangs = Hangs::from(&there);
+    let to_do = files(&hangs, Some(&item), TRELLO, &people, MOST);
     assert_eq!(to_do.gone, ["00000000000000aa"]);
     let written = went(&item, (TRELLO, CONNECTION), &item.files[0], by(9));
     takes(&mut both, written.unwrap());
@@ -220,7 +224,41 @@ fn a_file_comes_once_and_goes_when_it_is_taken_off_there() {
     });
     let item = both.item(7).clone();
     assert_eq!(item.files.len(), 1);
-    assert_eq!(files(&there, Some(&item), TRELLO, &people, MOST).gone, [""; 0]);
+    assert_eq!(files(&Hangs::from(&there), Some(&item), TRELLO, &people, MOST).gone, [""; 0]);
+}
+
+#[test]
+fn of_a_whole_board_the_card_that_changed_last_is_first() {
+    let mut both = Both::new();
+    attach(&mut both, 7, vec![file("a", "tides.txt", 12)]);
+    attach(&mut both, 8, vec![file("b", "quay.txt", 20), file("c", "film.mov", MOST + 1)]);
+    both.looks();
+    let hangs = |nth: usize, active: i64, both: &mut Both| {
+        let card = both.card(nth).clone();
+        let hangs = Hangs {
+            active: at(active),
+            ..Hangs::from(&card)
+        };
+        (card.id, hangs)
+    };
+    let strange = Hangs {
+        all: vec![file("d", "late.txt", 5)],
+        count: 1,
+        active: at(3),
+    };
+    let cards = BTreeMap::from([
+        hangs(7, 1, &mut both),
+        hangs(8, 2, &mut both),
+        ("not-here".to_owned(), strange),
+    ]);
+    let people = BTreeSet::from(PEOPLE);
+    let to_do = |is_new| to_do(&cards, &both.here, (TRELLO, CONNECTION), (&people, MOST), is_new);
+    let its = to_do(false);
+    let come: Vec<_> = its.come.iter().map(|(_, _, one)| one.id.as_str()).collect();
+    assert_eq!((come, its.bytes(), its.cards), (vec!["b", "a"], 32, 2));
+    assert_eq!((its.stay.len(), its.gone.len(), its.here), (1, 0, (0, 0)));
+    let its = to_do(true);
+    assert_eq!((its.come[0].1, its.come[0].2.id.as_str(), its.cards), (0, "d", 3));
 }
 
 #[test]
@@ -246,7 +284,7 @@ fn one_that_was_taken_off_here_does_not_come_again() {
     });
     let (item, there) = (both.item(7).clone(), both.card(7).clone());
     assert_eq!(item.files.len(), 0);
-    assert_eq!(files(&there, Some(&item), TRELLO, &people, MOST).come, [&file("", "", 0); 0]);
+    assert_eq!(files(&Hangs::from(&there), Some(&item), TRELLO, &people, MOST).come, [&file("", "", 0); 0]);
 }
 
 #[test]

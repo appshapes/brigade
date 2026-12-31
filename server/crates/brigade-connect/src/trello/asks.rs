@@ -123,6 +123,17 @@ pub fn cards(board: &str, most: usize, last: Option<&str>) -> String {
     )
 }
 
+/// The bytes of a file on a card, or of a smaller version of it. None for what is no id of Trello's.
+#[must_use]
+pub fn file(card: &str, attachment: &str, preview: Option<&str>) -> Option<String> {
+    if !is_id(card) || !is_id(attachment) || !preview.is_none_or(is_id) {
+        return None;
+    }
+    let preview = preview.map(|id| format!("/previews/{id}")).unwrap_or_default();
+    // It wants a name at the end, and any will do.
+    Some(format!("/1/cards/{card}/attachments/{attachment}{preview}/download/file"))
+}
+
 /// One card, whole, with its comments and who made it, wherever it is by now.
 #[must_use]
 pub fn card(card: &str) -> String {

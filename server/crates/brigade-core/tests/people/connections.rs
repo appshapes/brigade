@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use brigade_board::people::PersonElsewhere;
 use brigade_core::access::Act;
 use brigade_core::connections::{
-    self, BETWEEN_TWO, Bringing, Cut, Followed, Found, Happened, Since, Stage, bring, done, let_go,
+    self, BETWEEN_TWO, Bringing, Cut, FilesCome, FilesSay, Followed, Found, Happened, Since, Stage, bring, done, let_go,
 };
 use brigade_core::people::Known;
 use brigade_core::trials::{For, TRELLO};
@@ -72,6 +72,7 @@ impl Rig {
             words: ["word".to_owned()].into(),
             added: "2026-12-30T08:00:00Z".to_owned(),
             above: 12,
+            files: None,
             people,
         }
     }
@@ -771,4 +772,50 @@ fn only_the_owner_has_the_archived_cards_of_a_board_come_and_once() {
         reason(&rig.brings_past("dana", (27, 1)).unwrap_err()),
         "not_followed"
     );
+}
+
+#[test]
+fn the_files_of_a_board_from_before_come_a_day_after_an_owner_saw_that_they_will() {
+    let (mut rig, _, sam) = Rig::with_a_board_here();
+    let link = rig.open(&sam).unwrap();
+    rig.sign_in("sam", Some(&link)).unwrap();
+    let says = |rig: &mut Rig, account: &str, says: FilesSay| {
+        let (now, team) = (rig.now(), rig.team.clone());
+        let of = (team.as_str(), "trello", BOARD);
+        let outcome = connections::files_come(&mut rig.state, Some(&is(account)), of, says, now)?;
+        rig.took(outcome);
+        Ok::<_, Error>(rig.its().files.clone())
+    };
+    assert_eq!((rig.its().files.clone(), rig.its().files.since()), (FilesCome::Unsaid, None));
+    assert_eq!(says(&mut rig, "sam", FilesSay::Seen).unwrap_err().message, Error::not_owner().message);
+
+    let seen = says(&mut rig, "dana", FilesSay::Seen).unwrap();
+    let FilesCome::Seen(at) = seen else {
+        panic!("{seen:?}");
+    };
+    assert_eq!(seen.since(), Some(at.plus_seconds(24 * 60 * 60)));
+    // Looking at it again moves nothing.
+    assert_eq!(says(&mut rig, "dana", FilesSay::Seen).unwrap(), seen);
+
+    let yes = says(&mut rig, "dana", FilesSay::Come(true)).unwrap();
+    let FilesCome::Yes(said) = &yes else {
+        panic!("{yes:?}");
+    };
+    assert_eq!(yes.since(), Some(said.since));
+    assert_eq!(says(&mut rig, "dana", FilesSay::Seen).unwrap(), yes);
+    assert_eq!(says(&mut rig, "dana", FilesSay::Come(true)).unwrap(), yes);
+    let no = says(&mut rig, "dana", FilesSay::Come(false)).unwrap();
+    assert!(matches!(no, FilesCome::No(_)) && no.since().is_none(), "{no:?}");
+    assert_eq!(says(&mut rig, "dana", FilesSay::Seen).unwrap(), no);
+
+    // Whoever brings a board says it at the first look.
+    for (files, comes) in [(Some(true), true), (Some(false), false)] {
+        let bringing = Bringing {
+            files,
+            ..rig.bringing(BOARD, Vec::new())
+        };
+        rig.brings_anew(&bringing);
+        assert_eq!(rig.its().files.since().is_some(), comes);
+        assert_ne!(rig.its().files, FilesCome::Unsaid);
+    }
 }

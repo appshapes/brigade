@@ -718,6 +718,7 @@ impl App {
                 trello: Arc::clone(trello),
                 arrivals: Arc::clone(&arrivals),
                 disk: Arc::new(disk),
+                store: self.store.clone(),
             };
             Some(Arc::clone(&self.follower).run(with, stopping.clone()))
         });

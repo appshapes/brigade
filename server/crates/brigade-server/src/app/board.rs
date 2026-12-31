@@ -1095,6 +1095,7 @@ impl Looking {
             words: reading.words.clone(),
             added: reading.added.clone(),
             above: numbers::above(&self.board),
+            files: answers.files,
             people: known.collect(),
         })
     }

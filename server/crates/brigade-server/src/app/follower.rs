@@ -5,6 +5,8 @@
 //! what is there is held against what was there last (`brigade_connect::follow`), so that a call that never came is no loss
 //! and one that came twice changes nothing.
 
+mod files;
+
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -31,9 +33,12 @@ use tokio::time::Instant;
 
 use super::arrivals::{Arrivals, Far, Held, Of, Stopped};
 use super::board::{Coming, Folds, Looking};
+use self::files::Files;
+pub use self::files::{Stand, Tried};
 use super::kept::{Disk, Kept};
 use crate::engine::{AtWork, Client, ConnectionAsk};
 use crate::note::{note, now};
+use crate::store::Store;
 use crate::trello::looks::{Bar, Look, Pulse, Rows, What};
 use crate::trello::{TRIES, Trello, Trouble};
 
@@ -92,6 +97,8 @@ pub struct Standing {
     pub stays: Vec<Stayed>,
     /// What keeps all of it from going there.
     pub bar: Option<Bar>,
+    /// How the files on its cards stand.
+    pub files: Stand,
 }
 
 /// What is known of one board since the server was started.
@@ -123,6 +130,7 @@ struct Its {
     /// The cards that something could not go to because no answer came: how often in a row, and until when each is left alone. That the
     /// board can be read does not end it.
     failing: BTreeMap<String, (u32, Instant)>,
+    files: Files,
 }
 
 /// How often in a row something fails for a card before its work item says so, and for how many cards one after the other before
@@ -172,6 +180,8 @@ pub struct With {
     pub trello: Arc<Trello>,
     pub arrivals: Arc<Arrivals>,
     pub disk: Arc<Disk>,
+    /// Where the files are, on a server that keeps any.
+    pub store: Option<Arc<Store>>,
 }
 
 /// For which boards the tool was told to call, and until when that is good.
@@ -432,13 +442,12 @@ impl Follower {
             // The numbers can wait for the minute, and what goes there does not.
             let is_asked = asks || work.followed.writes.is_some();
             let is_settled = settled == work.stands_at || !is_asked;
-            if what.is_none() && is_settled {
+            if what.is_none() && is_settled && !self.has_files_due(with, &work) {
                 continue;
             }
             let (this, with, mut stopping) = (Arc::clone(self), with.clone(), stopping.clone());
             let as_it_is = pulse.map(|pulse| pulse.as_it_is.clone());
             looks.push(tokio::spawn(async move {
-                let _busy = busy;
                 let does = async {
                     // First, so that a card which comes now meets no number that is another's only until then.
                     let mut goes = BTreeMap::new();
@@ -467,6 +476,18 @@ impl Follower {
                     Err(Stopped::Held(why)) => this.at(&with, &work, |its| its.fails(why)),
                     // One that was let go of meanwhile, or turned off, is no trouble.
                     Err(Stopped::NotFollowed) => drop(held(&this.its).remove(&of(&work))),
+                }
+                // The next look waits for no file.
+                drop(busy);
+                let seen_to = tokio::select! {
+                    seen_to = this.sees_to_files(&with, &work) => seen_to,
+                    _ = stopping.wait_for(|stopping| *stopping) => return,
+                };
+                if let Err(Stopped::Held(why)) = seen_to {
+                    note(&format!(
+                        "the files of a board of another tool do not come now: {}",
+                        why.name()
+                    ));
                 }
             }));
         }
@@ -988,9 +1009,14 @@ impl Follower {
         }
         let whole = look.source.boards.first().filter(|_| look.is_whole);
         let archived = whole.map(all_archived);
+        kept.tried = self.at(with, work, |its| its.kept.tried.clone());
         keeps(with, work, kept.clone()).await;
         self.at(with, work, |its| {
-            its.kept = kept;
+            its.kept = Kept {
+                tried: std::mem::take(&mut its.kept.tried),
+                ..kept
+            };
+            its.files.sees(&look);
             its.rows = Some(look.rows.clone());
             if look.is_whole {
                 its.whole = Some(Instant::now());
@@ -1321,6 +1347,8 @@ mod tests {
     use crate::trello::tests::{goes_by, setting};
     use crate::trello::{Asking, Looked, Reading};
 
+    mod files;
+
     /// Nothing is read for a board whose owner has just pressed: the server has it.
     struct Nothing;
 
@@ -1399,6 +1427,7 @@ mod tests {
                 trello,
                 arrivals: Arc::clone(&rig.arrivals),
                 disk: Arc::new(Disk::open(&rig.data, [7; 32]).unwrap()),
+                store: None,
             };
             Self {
                 rig,
@@ -1441,6 +1470,7 @@ mod tests {
                 its.silent.iter_mut().for_each(back);
                 its.failing.values_mut().for_each(|(_, until)| back(until));
                 its.barred.iter_mut().for_each(|(until, _)| back(until));
+                its.files.goes_by(time);
                 let read = its.stands.read.iter_mut();
                 read.for_each(|at| at.seconds -= i64::try_from(minutes * 60).unwrap());
             }

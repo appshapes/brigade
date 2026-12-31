@@ -4,9 +4,10 @@
 //! The bytes are the server's to fetch. What is here says of a card and its work item what there is to do, and writes the
 //! change once a file is here.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
+use brigade_board::Board;
 use brigade_board::change::Fields;
 use brigade_board::elsewhere::{Elsewhere, MAX_LINKS_ON_CARD, Theirs, WebLink, valid_web_link};
 use brigade_board::files::{File, FileFields, MAX_FILES_READ};
@@ -88,6 +89,30 @@ fn has_password(typed: &str) -> bool {
     host.contains('@') || clean(&line(typed)).is_held
 }
 
+/// The files on one card, as it was read last.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Hangs {
+    pub all: Vec<Attached>,
+    /// How many there are, also where nothing else of them was read.
+    pub count: usize,
+    /// When something of the card changed last.
+    pub active: Instant,
+}
+
+impl From<&SourceCard> for Hangs {
+    fn from(card: &SourceCard) -> Self {
+        let files = card.attached.iter();
+        Self {
+            all: files
+                .filter(|one| matches!(one.is, Kept::There { .. }))
+                .cloned()
+                .collect(),
+            count: card.files,
+            active: Instant::parse(&card.active).unwrap_or_default(),
+        }
+    }
+}
+
 /// Why a file stays there, whatever is tried.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Stays {
@@ -118,7 +143,7 @@ pub struct Files<'a> {
 /// taken off there stays here.
 #[must_use]
 pub fn files<'a>(
-    card: &'a SourceCard,
+    card: &'a Hangs,
     item: Option<&Item>,
     tool: Tool,
     people: &BTreeSet<&str>,
@@ -129,7 +154,7 @@ pub fn files<'a>(
     let mut out = Files::default();
     let mut has = here.len();
     let mut there: Vec<(&Attached, u64, bool)> = Vec::new();
-    for one in &card.attached {
+    for one in &card.all {
         if let Kept::There { size, is_harmful, .. } = &one.is {
             there.push((one, *size, *is_harmful));
         }
@@ -161,13 +186,93 @@ pub fn files<'a>(
         }
     }
     // A card of which only the number of its files is known says nothing of any of them.
-    if !card.attached.is_empty() || card.files == 0 {
-        let is_there = |file: &File| card.attached.iter().any(|one| one.id == file.there);
+    if !card.all.is_empty() || card.count == 0 {
+        let is_there = |file: &File| card.all.iter().any(|one| one.id == file.there);
         let gone = here.iter().filter(|file| is_theirs(file, tool) && !is_there(file));
         out.gone = gone
             .filter(|file| item.is_some_and(|item| !was_taken_off(item, file, tool)))
             .map(|file| file.id.clone())
             .collect();
+    }
+    out
+}
+
+/// What there is to do for the files of a whole board. Each names its card there and the number of its work item, which is 0 for a card
+/// that is not here yet.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ToDo {
+    /// Those that are to come: of the card that changed last first, and of one card the oldest.
+    pub come: Vec<(String, i64, Attached)>,
+    pub stay: Vec<(i64, Attached, Stays)>,
+    /// Those that were taken off there, by their ids here.
+    pub gone: Vec<(String, String)>,
+    /// How many are here, and their bytes.
+    pub here: (usize, u64),
+    /// How many cards have one that is here or is to come.
+    pub cards: usize,
+}
+
+impl ToDo {
+    /// How many bytes are to come.
+    #[must_use]
+    pub fn bytes(&self) -> u64 {
+        self.come.iter().map(|(_, _, one)| one.size()).sum()
+    }
+}
+
+impl Attached {
+    /// How many bytes a file has: none of a link.
+    #[must_use]
+    pub fn size(&self) -> u64 {
+        match self.is {
+            Kept::There { size, .. } => size,
+            Kept::Elsewhere(_) => 0,
+        }
+    }
+}
+
+/// The work item of each card there that is here.
+#[must_use]
+pub fn items<'a>(board: &'a Board, (tool, connection): (Tool, &str)) -> BTreeMap<&'a str, &'a Item> {
+    let all = board.items().filter_map(|item| {
+        let from = item.elsewhere.as_ref()?;
+        (from.tool == tool.key && from.connection == connection).then_some((from.id.as_str(), item))
+    });
+    all.collect()
+}
+
+/// [`files`] of all cards of a board. A card that is not here is passed over, but where the board `is_new`: then it is about to come.
+#[must_use]
+pub fn to_do(
+    cards: &BTreeMap<String, Hangs>,
+    board: &Board,
+    (tool, connection): (Tool, &str),
+    (people, most): (&BTreeSet<&str>, u64),
+    is_new: bool,
+) -> ToDo {
+    let items = items(board, (tool, connection));
+    let mut out = ToDo::default();
+    let mut all: Vec<_> = cards.iter().collect();
+    all.sort_by(|(one, a), (other, b)| (&b.active, one).cmp(&(&a.active, other)));
+    for (card, hangs) in all {
+        let item = items.get(card.as_str()).copied();
+        if item.is_none() && !is_new {
+            continue;
+        }
+        let number = item.map_or(0, |item| item.number);
+        let its = files(hangs, item, tool, people, most);
+        let here = item.map_or(&[][..], |item| &item.files).iter();
+        let here: Vec<&File> = here
+            .filter(|file| is_theirs(file, tool) && hangs.all.iter().any(|one| one.id == file.there))
+            .collect();
+        out.cards += usize::from(!here.is_empty() || !its.come.is_empty());
+        out.here.0 += here.len();
+        out.here.1 += here.iter().map(|file| file.size.unsigned_abs()).sum::<u64>();
+        let come = its.come.into_iter().map(|one| (card.clone(), number, one.clone()));
+        out.come.extend(come);
+        let stay = its.stay.into_iter().map(|(one, why)| (number, one.clone(), why));
+        out.stay.extend(stay);
+        out.gone.extend(its.gone.into_iter().map(|id| (card.clone(), id)));
     }
     out
 }
@@ -203,7 +308,7 @@ pub struct By<'a> {
 }
 
 /// Where a file comes from: the tool, the connection, and the id there of what it is.
-type From<'a> = (Tool, &'a str, &'a str);
+type FileThere<'a> = (Tool, &'a str, &'a str);
 
 /// The change that puts a file on its work item, once its bytes are here: `is` is what the server read from them.
 ///
@@ -211,7 +316,7 @@ type From<'a> = (Tool, &'a str, &'a str);
 /// When the work item is at a cap.
 pub fn came(
     item: &Item,
-    (tool, connection, there): From<'_>,
+    (tool, connection, there): FileThere<'_>,
     name: &str,
     is: FileFields,
     by: By<'_>,
@@ -245,7 +350,7 @@ pub fn went(
 
 fn says(
     item: &Item,
-    (tool, connection, there): From<'_>,
+    (tool, connection, there): FileThere<'_>,
     kind: &str,
     file: FileFields,
     by: By<'_>,

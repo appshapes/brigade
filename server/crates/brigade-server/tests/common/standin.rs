@@ -60,7 +60,7 @@ impl Asked {
 pub struct Said {
     status: u16,
     headers: Vec<(&'static str, String)>,
-    body: String,
+    body: Vec<u8>,
 }
 
 impl Said {
@@ -69,7 +69,7 @@ impl Said {
         Self {
             status,
             headers: Vec::new(),
-            body: body.to_string(),
+            body: body.to_string().into_bytes(),
         }
     }
 
@@ -79,7 +79,16 @@ impl Said {
         Self {
             status,
             headers: Vec::new(),
-            body: body.to_owned(),
+            body: body.as_bytes().to_vec(),
+        }
+    }
+
+    /// An answer that is a file.
+    #[allow(dead_code, reason = "Trello's stand-in alone gives any")]
+    pub fn bytes(body: &[u8]) -> Self {
+        Self {
+            body: body.to_vec(),
+            ..Self::text(200, "")
         }
     }
 
@@ -253,6 +262,6 @@ fn write(mut stream: &TcpStream, said: &Said) {
     }
     head.push_str("\r\n");
     let _ = stream.write_all(head.as_bytes());
-    let _ = stream.write_all(said.body.as_bytes());
+    let _ = stream.write_all(&said.body);
     let _ = stream.flush();
 }
