@@ -70,10 +70,10 @@ function FilesSwitch({ board, files, isYours }: { board: BoardFollowed; files: F
         </label>
       ) : <><h3>{files.is === "no" ? "Files stay where they are" : name}</h3><p>{words}</p></>}
       {isYours && going === "asks" && (
-        <p>
-          <button type="button" aria-disabled={isSent} onClick={() => sets("go")}>Let them go there too</button>
-          <span className="quiet small"> Everybody who can read {board.name} on Trello can open what is added here from then on.</span>
-        </p>
+        <>
+          <p className="quiet small">Let them go there too, and everybody who can read {board.name} on Trello can open what is added here from then on.</p>
+          <p><button type="button" aria-disabled={isSent} onClick={() => sets("go")}>Let them go there too</button></p>
+        </>
       )}
       {canHurry && <p><button type="button" aria-disabled={isSent} onClick={() => sets("yes")}>{files.files === 1 ? "Bring it now" : "Bring them now"}</button></p>}
       {failed && <p role="alert">{failed}</p>}

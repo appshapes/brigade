@@ -139,7 +139,7 @@ for (const name of BROWSERS) describe(`files that go to Trello, in ${name}`, () 
     try {
       await on.open("trello");
       await part(page).getByText("What is attached there later comes too. What is added here stays here.", { exact: false }).waitFor();
-      await part(page).getByText("Everybody who can read Ferry app on Trello can open what is added here from then on.").waitFor();
+      await part(page).getByText("Let them go there too, and everybody who can read Ferry app on Trello can open what is added here from then on.").waitFor();
       await part(page).getByRole("button", { name: "Let them go there too" }).click();
       await part(page).getByRole("switch", { name: /^Files go both ways/ }).waitFor();
       assert.equal(await part(page).getByRole("button").count(), 0);
