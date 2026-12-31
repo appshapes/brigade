@@ -336,10 +336,16 @@ impl Its {
 impl Follower {
     /// How the boards of a team stand that are here, by their ids there.
     pub fn stand(&self, team_ref: &str) -> HashMap<String, Standing> {
-        let its = held(&self.its);
-        let its = its.iter().filter(|((team, _), _)| team == team_ref);
-        its.map(|((_, board), its)| (board.clone(), its.stands.clone()))
-            .collect()
+        let all = held(&self.its);
+        let its = all.iter().filter(|((team, _), _)| team == team_ref);
+        its.map(|(of, its)| {
+            let mut stands = its.stands.clone();
+            if let Some(files) = &mut stands.files {
+                files.wanted = files::wanted_by_others(&all, of);
+            }
+            (of.1.clone(), stands)
+        })
+        .collect()
     }
 
     /// Somebody there changed something: a card, or the board.
@@ -558,6 +564,11 @@ impl Follower {
         let read = {
             let mut its = held(&self.its);
             its.retain(|of, _| followed.contains(of));
+            for work in all {
+                if let Some(its) = its.get_mut(&of(work)) {
+                    its.files.is_at_rest = !files::brings_any(work);
+                }
+            }
             let read = all.iter().filter_map(|work| {
                 let read = its.get(&of(work))?.stands.read?;
                 Some(((work.connection.clone(), work.board.clone()), read))

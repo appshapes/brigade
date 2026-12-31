@@ -1317,6 +1317,8 @@ export interface FilesCome {
   /** How many bytes there is room for, and how many one file may have. */
   room: number;
   most: number;
+  /** How much of that room the files of the team's other boards there want that are still to come. */
+  wanted?: number;
   /** What has no room for the others. */
   full?: "team" | "disk" | Unknown;
   items?: (FilesAt & { number: number })[];

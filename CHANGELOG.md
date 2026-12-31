@@ -17,7 +17,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 - **Team Member:** nothing.
 - **Team Admin:** nothing before the update. When you turn **Files** on for a team that has a Trello board here, the files on its open cards come too, a day after you or another owner saw the notice on Home. Press **Leave them on Trello** there if they are to stay
   ([The files on its cards](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md#the-files-on-its-cards)).
-- **Project Owner:** nothing before the update. Going back to 0.76.0 afterwards keeps the files on the work items and shows none of them until the next update. Whoever set an option for files, such as `--files`, takes it out first, or 0.76.0 does not start
+- **Project Owner:** nothing before the update. Going back to 0.76.0 afterwards keeps the files on the work items and shows none of them until the next update. It forgets what an owner said of the files of a Trello board, **Leave them on Trello** included: after the next update the notice is on Home again. Whoever set an option for files, such as `--files`, takes it out first, or 0.76.0 does not start
   ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
 
 ### Server and app

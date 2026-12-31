@@ -17,7 +17,7 @@ Boards were brought before that was so. What their owner was shown then said tha
 - **Of a new board an owner is told at the first look**, with the number, the size and a switch that is on.
 - **Of a board that is here already they come a day after an owner has had the notice in front of them**, on Home or on the page Trello. The look of any one owner begins the day for the team, and only the app's page in front of an owner who is signed in counts, never a session that read
   the board for them. "Bring them now" and "Leave them on Trello" are there from the first moment.
-- **Where they are more than there is room for, nothing comes until an owner says so.** Then the cards that changed last come first.
+- **Where they are more than there is room for, nothing comes until an owner says so.** What the team's other boards still have to come counts, unless an owner said that it stays there. Then the cards that changed last come first.
 - **The last tenth of a team's room is left to its people.** What the server brings stops before it.
 - **A file that is removed at Trello is removed here**, by the rules of ADR 0132, so it can be put back for 30 days. One that somebody removed here does not come again.
 - **"Files come too" off means that nothing of files follows any more**, a removal at Trello neither. What is here stays.

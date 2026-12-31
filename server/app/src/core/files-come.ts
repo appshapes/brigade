@@ -22,8 +22,10 @@ export const manyOf = ({ files, cards, bytes }: Pick<FilesCome, "files" | "cards
 
 /** Nobody has said yet whether they come. */
 export const isUnsaid = ({ is }: Pick<FilesCome, "is">): boolean => is === "unsaid" || is === "seen";
-/** There is less room than they need, so that none comes before an owner says so. */
-export const isOver = (files: Pick<FilesCome, "is" | "bytes" | "here_bytes" | "room">): boolean => isUnsaid(files) && files.bytes - files.here_bytes > files.room;
+type Needs = Pick<FilesCome, "is" | "bytes" | "here_bytes" | "room" | "wanted">;
+const needs = (files: Needs): number => files.bytes - files.here_bytes;
+/** There is less room than they need, with what the team's other boards want of it, so that none comes before an owner says so. */
+export const isOver = (files: Needs): boolean => isUnsaid(files) && needs(files) > files.room - (files.wanted ?? 0);
 
 const HOUR = 60 * 60_000;
 /** When they begin to come, by the server's clock. */
@@ -38,7 +40,7 @@ export interface FilesSaid {
   then?: string;
 }
 /** What the page Trello says of the files of a board that is here. */
-export function filesSaid(files: FilesCome, { paused, cut }: Pick<BoardFollowed, "paused" | "cut">, now: number): FilesSaid {
+export function filesSaid(files: FilesCome, { paused, cut }: Pick<BoardFollowed, "paused" | "cut">, now: number, beside: readonly string[] = []): FilesSaid {
   const { is, files: all, here, bytes, here_bytes, room, begins, full } = files;
   const rest = all - here;
   if (is === "no") {
@@ -47,6 +49,10 @@ export function filesSaid(files: FilesCome, { paused, cut }: Pick<BoardFollowed,
     return { says: `${filesOf(here)} ${here === 1 ? "is here and stays" : "are here and stay"}. ${rest > 0 ? `${count(rest)} more ${rest === 1 ? "stays" : "stay"} on Trello, and so does what is attached there later.` : "What is attached there later stays on Trello."}` };
   }
   if (all === 0) return { says: "No open card has a file now. What is attached there later comes too." };
+  if (isOver(files) && needs(files) <= room) {
+    const [wanted, theirs] = [files.wanted ?? 0, beside.length === 1 ? beside[0]! : "your other boards on Trello"];
+    return { says: `${manyOf(files)}. There is room here for ${inBytes(room)}, and the files of ${theirs} need ${inBytes(wanted)}${wanted < room ? " of it" : ""}. Turn this on, and the cards that changed last come first, until there is no more room.` };
+  }
   if (isOver(files)) return { says: `${manyOf(files)}. There is room here for ${inBytes(room)} of them. Turn this on, and the cards that changed last come first, until there is no more room.` };
   if (is === "unsaid") return { says: `${manyOf(files)}. They come a day after an owner has seen this.` };
   if (is === "seen" && begins && Date.parse(begins) > now) return { says: `${manyOf(files)}. ${all === 1 ? "It comes" : "They begin to come"} ${beginsIn(begins, now)}.` };
@@ -59,6 +65,10 @@ export function filesSaid(files: FilesCome, { paused, cut }: Pick<BoardFollowed,
   if (here === 0) return { says: `${manyOf(files)}. ${all === 1 ? "It is on its way" : "They come one after the other"}.` };
   return { says: `${some}, ${partOf(here_bytes, bytes)}. ${rest === 1 ? "The other one comes next." : "The others come one after the other."}` };
 }
+
+/** The boards beside one whose files are on their way, or will be, by their names. */
+export const othersBring = (boards: readonly BoardFollowed[], beside: string): string[] =>
+  boards.flatMap(({ id, name, is, paused, cut, files }) => (id !== beside && is === "here" && !paused && !cut && files && files.is !== "no" && needs(files) > 0 ? [name] : []));
 
 /** What an owner is told on Home before files come that nobody has spoken of yet. */
 export interface FilesWait {
@@ -81,8 +91,12 @@ export function filesWait(boards: readonly BoardFollowed[], now: number): FilesW
   const over = all.filter(({ files }) => isOver(files));
   if (over.length > 0) {
     const sum = sumOf(over);
-    const on = over.length === 1 ? over[0]!.name : `${count(over.length)} boards at Trello`;
-    lines.push({ isOver: true, boards: over.map(({ id }) => id), title: `${filesOf(sum.files)} on ${on} ${sum.files === 1 ? "is" : "are"} more than there is room for`, says: `${together(sum)} There is room here for ${inBytes(over[0]!.files.room)}. None comes until an owner says so.` });
+    // What boards want that are none of these is not free for them.
+    const [first] = over;
+    const theirs = over.slice(1).reduce((all, { files }) => all + needs(files), 0);
+    const room = Math.max(0, first!.files.room - Math.max(0, (first!.files.wanted ?? 0) - theirs));
+    const on = over.length === 1 ? first!.name : `${count(over.length)} boards at Trello`;
+    lines.push({ isOver: true, boards: over.map(({ id }) => id), title: `${filesOf(sum.files)} on ${on} ${sum.files === 1 ? "is" : "are"} more than there is room for`, says: `${together(sum)} There is room here for ${inBytes(room)}. None comes until an owner says so.` });
   }
   const others = all.filter(({ files }) => !isOver(files) && !(files.begins && Date.parse(files.begins) <= now));
   if (others.length > 0) {

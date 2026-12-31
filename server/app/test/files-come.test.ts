@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { beforeEach, test } from "node:test";
-import { FILES_ON_ONE, filesAt, filesDecided, filesFirst, filesSaid, filesStay, filesWait, hangsSaid, isOver, linksSaid } from "../src/core/files-come.ts";
+import { FILES_ON_ONE, filesAt, filesDecided, filesFirst, filesSaid, filesStay, filesWait, hangsSaid, isOver, linksSaid, othersBring } from "../src/core/files-come.ts";
 import { LINKS_ON_ONE } from "../src/core/look.ts";
 import type { BoardFollowed, FilesCome } from "../src/shapes.ts";
 import { inEachZone } from "./when.ts";
@@ -98,4 +98,19 @@ test("the most that a work item has of each is what the board's rules say", asyn
   const rules = (file: string) => readFile(new URL(`../../crates/brigade-board/src/${file}`, import.meta.url), "utf8");
   assert.match(await rules("act/filing.rs"), new RegExp(`MAX_FILES: usize = ${FILES_ON_ONE};`));
   assert.match(await rules("elsewhere.rs"), new RegExp(`MAX_LINKS_ON_CARD: usize = ${LINKS_ON_ONE};`));
+});
+
+test("boards that have room alone and not together wait for an owner, and each says so", () => {
+  const board = (id: string, more: Partial<FilesCome>): BoardFollowed => ({ id, name: id, is: "here", files: files({ is: "seen", bytes: 6e6, room: 9e6, begins: in_(24 * 60), ...more }) }) as BoardFollowed;
+  const two = [board("Ferry app", { wanted: 6e6 }), board("Harbour site", { wanted: 6e6 })];
+  const [line, ...more] = filesWait(two, NOW);
+  assert.deepEqual([line!.isOver, line!.boards, more.length], [true, ["Ferry app", "Harbour site"], 0]);
+  assert.equal(line!.says, "On 10 open cards at Trello, 12 MB together. There is room here for 9 MB. None comes until an owner says so.");
+  const says = (of: number, others: string[]) => filesSaid({ ...two[0]!.files!, wanted: of }, {}, NOW, others).says.split(". ")[1];
+  assert.equal(says(6e6, ["Harbour site", "Crew rota"]), "There is room here for 9 MB, and the files of your other boards on Trello need 6 MB of it");
+  assert.equal(says(12e6, ["Harbour site"]), "There is room here for 9 MB, and the files of Harbour site need 12 MB");
+  assert.deepEqual(othersBring([...two, board("Crew rota", { is: "no" }), { ...board("Old", {}), paused: { by: "p", since: in_(-1) } }], "Ferry app"), ["Harbour site"]);
+  // Of a third that an owner had come, the room is not free for these.
+  assert.match(filesWait([board("Ferry app", { wanted: 7e6 })], NOW)[0]!.says, /There is room here for 2 MB\./);
+  assert.ok(!filesWait([board("Ferry app", { wanted: 3e6 })], NOW)[0]!.isOver);
 });
