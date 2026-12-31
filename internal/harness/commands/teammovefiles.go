@@ -56,6 +56,8 @@ type movedFiles struct {
 	Removed int `json:"removed_not_copied"`
 
 	why error
+	// at is the host of the server that why is about.
+	at string
 }
 
 // A leftFile is one that was not copied.
@@ -116,17 +118,17 @@ func (inv Invocation) filesConsequence(m *serverMove) string {
 		out = " The " + howMany(len(files), "file") + " on its work items " + isOrAre(len(files)) + " then copied to " + m.toHost() + " through this machine."
 	}
 	if removed > 0 {
-		out += " " + removedStay(removed, m) + "."
+		out += " " + removedStay(removed, m) + ", so put back first what is still wanted."
 	}
 	return out
 }
 
 func removedStay(n int, m *serverMove) string {
-	stays, it := " that was removed from its work item in the last 30 days stays", "it"
-	if n > 1 {
-		stays, it = " that were removed from their work items in the last 30 days stay", "them"
+	stays := " that was removed from its work item in the last 30 days stays on "
+	if n != 1 {
+		stays = " that were removed from their work items in the last 30 days stay on "
 	}
-	return howMany(n, "file") + stays + " on " + m.fromHost() + ": nobody can put " + it + " back on " + m.toHost() + ", so put back before the move what is still wanted"
+	return howMany(n, "file") + stays + m.fromHost() + " and cannot be opened on " + m.toHost()
 }
 
 func howMany(n int, of string) string {
@@ -158,7 +160,7 @@ func (inv Invocation) moveFiles(m *serverMove, says func(string)) *movedFiles {
 		// What this machine has of it is all that there is to go by.
 		inv.logger().Info("team move: the board could not be brought up to date from the backend the team leaves", log.Err(err))
 		if board, err = workitem.Read(folder); err != nil {
-			return &movedFiles{Left: []leftFile{}, Stopped: stoppedBy(err), why: err}
+			return &movedFiles{Left: []leftFile{}, Stopped: stoppedBy(err), why: err, at: "this machine"}
 		}
 	}
 	files, removed := filesOn(board, inv.Deps.now())
@@ -169,28 +171,28 @@ func (inv Invocation) moveFiles(m *serverMove, says func(string)) *movedFiles {
 	if len(files) == 0 {
 		return res
 	}
-	stop := func(still int, err error) *movedFiles {
-		res.StillThere, res.Stopped, res.why = still, stoppedBy(err), err
+	stop := func(still int, at string, err error) *movedFiles {
+		res.StillThere, res.Stopped, res.why, res.at = still, stoppedBy(err), err, at
 		return res
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), budget)
 	defer cancel()
 	if err := boardexchange.PushAll(ctx, m.to.client, folder, inv.logger()); err != nil {
-		return stop(len(files), err)
+		return stop(len(files), m.toHost(), err)
 	}
-	missing, err := inv.missingFiles(m)
+	missing, err := missingFiles(m)
 	if err != nil {
-		return stop(len(files), err)
+		return stop(len(files), m.toHost(), err)
 	}
 	if len(missing) == 0 {
 		return res
 	}
 	if err := adapterkit.MkdirPrivate(fetched.Dir(m.from.stateDir)); err != nil {
-		return stop(len(missing), fileUnwritten())
+		return stop(len(missing), "this machine", fileUnwritten())
 	}
 	dir, err := os.MkdirTemp(fetched.Dir(m.from.stateDir), "moving-")
 	if err != nil {
-		return stop(len(missing), fileUnwritten())
+		return stop(len(missing), "this machine", fileUnwritten())
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	path := filepath.Join(dir, "file")
@@ -201,10 +203,10 @@ func (inv Invocation) moveFiles(m *serverMove, says func(string)) *movedFiles {
 	says("copying " + howMany(len(missing), "file") + ", " + fileSize(int(bytes)) + ", from " + m.fromHost() + " to " + m.toHost() + ". The move is done: when this is stopped, the same command run again goes on with the files that are left")
 	said := time.Now()
 	for i, id := range missing {
-		size, left, err := copyFile(m, id, path)
+		size, left, at, err := copyFile(m, id, path)
 		switch {
 		case err != nil:
-			return stop(len(missing)-i, err)
+			return stop(len(missing)-i, at, err)
 		case left != "":
 			res.Left = append(res.Left, leftFile{Item: files[id].item, Name: workItemText(files[id].Name), FileID: id, Reason: left})
 		default:
@@ -220,7 +222,7 @@ func (inv Invocation) moveFiles(m *serverMove, says func(string)) *movedFiles {
 }
 
 // missingFiles is the ids of the files that the new server lacks.
-func (inv Invocation) missingFiles(m *serverMove) ([]string, error) {
+func missingFiles(m *serverMove) ([]string, error) {
 	var all []string
 	for after := ""; ; {
 		ctx, cancel := context.WithTimeout(context.Background(), boardMoveBudget)
@@ -230,7 +232,7 @@ func (inv Invocation) missingFiles(m *serverMove) ([]string, error) {
 			return nil, err
 		}
 		all = append(all, some.FileIDs...)
-		if !some.More {
+		if !some.More || len(some.FileIDs) == 0 {
 			return all, nil
 		}
 		next := some.FileIDs[len(some.FileIDs)-1]
@@ -242,27 +244,28 @@ func (inv Invocation) missingFiles(m *serverMove) ([]string, error) {
 }
 
 // copyFile brings one file from the one server to the other. left is why this
-// file cannot come while others can, and err what holds for all of them.
-func copyFile(m *serverMove, id, path string) (size int64, left string, err error) {
+// file cannot come while others can, and err what holds for all of them, at
+// the server whose host is at.
+func copyFile(m *serverMove, id, path string) (size int64, left, at string, err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*fileBudget)
 	defer cancel()
 	if _, err := m.from.client.FileRead(ctx, &protocol.FileRead{FileID: id, Path: path}); err != nil {
 		if stoppedBy(err) == protocol.ReasonNoSuchFile {
-			return 0, reasonFileNotThere, nil
+			return 0, reasonFileNotThere, "", nil
 		}
-		return 0, "", err
+		return 0, "", m.fromHost(), err
 	}
 	defer func() { _ = os.Remove(path) }()
 	pushed, err := m.to.client.FilePush(ctx, &protocol.FilePush{Path: path, FileID: id})
 	switch reason := stoppedBy(err); {
 	case err == nil:
-		return pushed.File.Size, "", nil
+		return pushed.File.Size, "", "", nil
 	case reason == protocol.ReasonAnotherFile || reason == protocol.ReasonNoSuchFile:
-		return 0, reasonFileNotHeld, nil
+		return 0, reasonFileNotHeld, "", nil
 	case reason == protocol.ReasonFileTooLarge:
-		return 0, reason, nil
+		return 0, reason, "", nil
 	}
-	return 0, "", err
+	return 0, "", m.toHost(), err
 }
 
 // stoppedBy is a refusal's reason, else its code.
@@ -335,5 +338,5 @@ func (f *movedFiles) stillThere(m *serverMove) string {
 	if errors.As(f.why, &perr) {
 		why = perr.Message
 	}
-	return what + ": " + why + ". To go on, " + again
+	return what + ". At " + f.at + ": " + why + ". To go on, " + again
 }
