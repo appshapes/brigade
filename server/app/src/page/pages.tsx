@@ -323,7 +323,7 @@ export function PeoplePage(): ReactNode {
   }, [isRead]);
   /** Whether a link was made for them that nobody has opened yet. */
   const isInvited = (id: string) => !!people?.invitations?.some(({ person_id }) => person_id === id);
-  const names = useMemo(() => callEach(people?.people ?? []), [people]);
+  const names = useMemo(() => callEach(people?.people ?? [], (id) => !!shown.people.find((one) => one.id === id)?.gateway), [people, shown.people]);
   const nameOf = (id: string) => names.get(id) ?? "somebody";
   /** Where the owner settles who somebody is: with the label, since a name can be anything. */
   const fullOf = (id: string) => whose(shown, people?.people.find(({ person_id }) => person_id === id)?.name, id) ?? nameOf(id);
@@ -377,6 +377,8 @@ export function PeoplePage(): ReactNode {
   };
   const from = andOf([...new Set(apart.map((one) => cameWith(one)!))]);
   const gatewayOf = (id: string) => shown.people.find((one) => one.id === id)?.gateway;
+  /** Whether somebody's name is that gateway's too. */
+  const isOf = (name: string, gateway: string) => oneLine(name).toLowerCase() === oneLine(nameOf(gateway)).toLowerCase();
   /** Whether only its sign says that it is a gateway, because an owner wrote another line: that is no sign to who hears the page. */
   const isGateUnsaid = (id: string) => shown.people.some((one) => one.id === id && one.gateway && one.says);
   const persons = people?.people.filter(({ person_id }) => !gatewayOf(person_id)) ?? [];
@@ -496,7 +498,10 @@ export function PeoplePage(): ReactNode {
         {people && !own && (wasUnsure() || shown.people.some(({ waits }) => waits)) && <p className="quiet">Where the board says “name not confirmed”, no owner has said yet who that is.</p>}
         {own && people?.people.map(({ person_id, gateway }) => gateway?.apart && (
           <p key={person_id} className="quiet">
-            Until {day(gateway.apart.at)}, the board had {andOf([...gateway.apart.people.map(({ name, person_id }) => signed(shown, name, person_id)), `the gateway ${nameOf(person_id)}`])} as one person. Each is on its own again.
+            Until {day(gateway.apart.at)}, the board had {andOf([...gateway.apart.people.map((one) => `${isOf(one.name, person_id) ? "somebody called " : ""}${signed(shown, one.name, one.person_id)}`), `the gateway ${nameOf(person_id)}`])} as one person. Each is on its own again.
+            {gateway.apart.people.filter(({ named }) => named).map((one) => isOf(one.name, person_id)
+              ? ` Is that somebody the gateway? Then press “Edit…” beside the ${one.name} that has “${namedOf(one.person_id!)?.label}” below it, and empty its name. A question comes at the top of this page: answer “Yes” to it.`
+              : ` Is ${one.name} the gateway? Then press “Edit…” beside it and empty its name. A question comes at the top of this page: answer “Yes” to it. After that you can give ${nameOf(person_id)} the name ${one.name}.`)}
           </p>
         ))}
         <ul className={own ? "settings own folks" : "settings folks"}>
@@ -642,18 +647,23 @@ const BY_NAME = new Intl.Collator("en", { numeric: true });
 const inOrder = (people: TeamPerson[]): TeamPerson[] =>
   [...people].sort((a, b) => Number(!!a.removed) - Number(!!b.removed) || BY_NAME.compare(a.name || NO_NAME, b.name || NO_NAME));
 
-/** What each person is called on this page: with a number when several have one name, the same number everywhere on it. */
-function callEach(people: TeamPerson[]): Map<string, string> {
+/**
+ * What each person is called on this page: with a number when several have one name, the same number everywhere on it. A gateway is not
+ * counted with them: its sign and its line tell it from somebody who is called as it is.
+ */
+function callEach(everybody: TeamPerson[], isGateway: (id: string) => boolean): Map<string, string> {
+  const [gateways, people] = [true, false].map((is) => everybody.filter(({ person_id }) => isGateway(person_id) === is)) as [TeamPerson[], TeamPerson[]];
   const seen = new Map<string, number>();
   const names = people.map(({ name }) => name || NO_NAME);
-  return new Map(
-    people.map(({ person_id }, at) => {
+  return new Map([
+    ...gateways.map(({ person_id, name }) => [person_id, name] as const),
+    ...people.map(({ person_id }, at) => {
       const name = names[at]!;
       const nth = (seen.get(name) ?? 0) + 1;
       seen.set(name, nth);
-      return [person_id, names.filter((other) => other === name).length > 1 ? `${name} (${nth})` : name];
+      return [person_id, names.filter((other) => other === name).length > 1 ? `${name} (${nth})` : name] as const;
     }),
-  );
+  ]);
 }
 
 const day = (at: string): string => new Date(at).toLocaleDateString(undefined, { dateStyle: "long" });

@@ -1349,9 +1349,15 @@ fn an_owner_who_had_named_a_gateway_gives_its_name_to_the_entry() {
     named(&mut rig, &one, "Harbour mail");
     rig.runs(&[(&mail, Carries::Email)], true);
     let entry = rig.entry(Carries::Email);
-    assert_eq!(rig.told_apart(&dana, &entry), ["Harbour mail"]);
+    // The answer says that the name alone keeps them from the question.
+    let told = |rig: &mut Rig| listed(rig, &dana, &entry)["gateway"]["apart"]["people"].clone();
+    let was = json!([{"person_id": one, "name": "Harbour mail", "named": true}]);
+    assert_eq!(told(&mut rig), was);
     named(&mut rig, &one, "");
-    assert_eq!(rig.told_apart(&dana, &entry), ["mail gateway"]);
+    assert_eq!(
+        told(&mut rig),
+        json!([{"person_id": one, "name": "mail gateway"}])
+    );
     rig.all_were(&dana, &entry);
     // The gateway is not said to have been one person with itself.
     let gateway = listed(&mut rig, &dana, &entry)["gateway"].clone();

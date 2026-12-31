@@ -120,7 +120,7 @@ export class Board {
   }
 
   /** Whom the server set apart from a gateway, by the gateway's id. */
-  readonly apart = new Map<string, { people: By[]; at: string }>();
+  readonly apart = new Map<string, { people: (By & { named?: true })[]; at: string }>();
   /** Who may have been a gateway before, by its id. */
   readonly before = new Map<string, (By & { person_id: string })[]>();
 

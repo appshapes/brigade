@@ -262,13 +262,15 @@ func cleanBoardPeople(people []protocol.BoardPerson, lines []protocol.BoardLine)
 		p.Name, p.Says = protocol.SanitizeLabel(p.Name), cleanSays(p.Says)
 		if g := p.Gateway; g != nil {
 			g.Kind, g.Name, g.Says = sanitizeID(g.Kind), protocol.SanitizeLabel(g.Name), cleanSays(g.Says)
-			all := g.Before
-			if g.Apart != nil {
-				all = slices.Concat(all, g.Apart.People)
-				g.Before, g.Apart.People = all[:len(g.Before):len(g.Before)], all[len(g.Before):]
+			for j := range g.Before {
+				one := &g.Before[j]
+				one.PersonID, one.Name = sanitizeID(one.PersonID), protocol.SanitizeLabel(one.Name)
 			}
-			for j := range all {
-				all[j].PersonID, all[j].Name = sanitizeID(all[j].PersonID), protocol.SanitizeLabel(all[j].Name)
+			if g.Apart != nil {
+				for j := range g.Apart.People {
+					one := &g.Apart.People[j]
+					one.PersonID, one.Name = sanitizeID(one.PersonID), protocol.SanitizeLabel(one.Name)
+				}
 			}
 		}
 		cleanSince(p.OwnerSince)
@@ -493,6 +495,17 @@ func gatewayLines(list *protocol.BoardPeopleResult, p *protocol.BoardPerson) []s
 			names = append(names, personLine(list.People, one.PersonID))
 		}
 		out = append(out, "until "+boardDay(&a.At)+", the board had "+dashed(names)+" and the gateway "+boardWord(p.Name)+" as one person; each is on its own again")
+		for _, one := range a.People {
+			if !one.Named {
+				continue
+			}
+			// The way for an owner who had given the gateway a name: that name is what says now that this is somebody.
+			way := "if " + personLine(list.People, one.PersonID) + " is your name for the gateway: brigade board name " + short(one.PersonID) + " '', then brigade board join " + short(one.PersonID) + " " + short(p.PersonID)
+			if !strings.EqualFold(one.Name, p.Name) {
+				way += ", then brigade board name " + short(p.PersonID) + " '<that name>'"
+			}
+			out = append(out, way)
+		}
 	}
 	for _, one := range p.Gateway.Before {
 		out = append(out, personLine(list.People, one.PersonID)+" may be the gateway "+boardWord(p.Name)+"; if so: brigade board join "+short(one.PersonID)+" "+short(p.PersonID)+"; if it is somebody's computer: brigade board name "+short(one.PersonID)+" '<their name>'")

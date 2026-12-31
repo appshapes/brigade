@@ -526,12 +526,14 @@ func TestBoardDescribe(t *testing.T) {
 	// The list says it of each, and of a gateway what it is, until somebody says another thing or it is no more.
 	const line = "A gateway, not a person: carries email between people and sessions"
 	for more, want := range map[string]string{
-		`"says":"The <b>shop</b>",`:                                                                                               "alice (a11ce000): The ",
-		`"gateway":{"kind":"email","name":"Email","says":"` + line + `"},`:                                                        "alice (a11ce000): (gateway) " + line + "\n",
-		`"says":"Ours","gateway":{"kind":"email","name":"Email","says":"` + line + `"},`:                                          "alice (a11ce000): (gateway) Ours\n",
-		`"gateway":{"kind":"email","name":"Email","says":"` + line + `","ended":true},`:                                           "alice (a11ce000): (a gateway that the server has no more)\n",
-		`"gateway":{"kind":"email","before":[{"person_id":"` + bobID + `","name":"bob"}]},`:                                       "bob (b0b00000) may be the gateway alice; if so: brigade board join b0b00000 a11ce000; if it is somebody's computer: brigade board name b0b00000 '<their name>'\n",
-		`"gateway":{"kind":"email","apart":{"people":[{"person_id":"` + bobID + `","name":"bob"}],"at":"2026-12-31T12:00:00Z"}},`: ", the board had bob (b0b00000) and the gateway alice as one person; each is on its own again\n",
+		`"says":"The <b>shop</b>",`:                                                                                                              "alice (a11ce000): The ",
+		`"gateway":{"kind":"email","name":"Email","says":"` + line + `"},`:                                                                       "alice (a11ce000): (gateway) " + line + "\n",
+		`"says":"Ours","gateway":{"kind":"email","name":"Email","says":"` + line + `"},`:                                                         "alice (a11ce000): (gateway) Ours\n",
+		`"gateway":{"kind":"email","name":"Email","says":"` + line + `","ended":true},`:                                                          "alice (a11ce000): (a gateway that the server has no more)\n",
+		`"gateway":{"kind":"email","before":[{"person_id":"` + bobID + `","name":"bob"}]},`:                                                      "bob (b0b00000) may be the gateway alice; if so: brigade board join b0b00000 a11ce000; if it is somebody's computer: brigade board name b0b00000 '<their name>'\n",
+		`"gateway":{"kind":"email","apart":{"people":[{"person_id":"` + bobID + `","name":"bob"}],"at":"2026-12-31T12:00:00Z"}},`:                ", the board had bob (b0b00000) and the gateway alice as one person; each is on its own again\n",
+		`"gateway":{"kind":"email","apart":{"people":[{"person_id":"` + bobID + `","name":"bob","named":true}],"at":"2026-12-31T12:00:00Z"}},`:   "\nif bob (b0b00000) is your name for the gateway: brigade board name b0b00000 '', then brigade board join b0b00000 a11ce000, then brigade board name a11ce000 '<that name>'\n",
+		`"gateway":{"kind":"email","apart":{"people":[{"person_id":"` + bobID + `","name":"Alice","named":true}],"at":"2026-12-31T12:00:00Z"}},`: "\nif bob (b0b00000) is your name for the gateway: brigade board name b0b00000 '', then brigade board join b0b00000 a11ce000\n",
 	} {
 		f := boardFixture(t)
 		f.rec.on("board people", okAnswer(`{`+strings.Replace(people, `"name":"alice",`, `"name":"alice",`+more, 1)+`,"waiting":[]}`))

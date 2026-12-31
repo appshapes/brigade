@@ -1112,7 +1112,8 @@ such an entry `board join`, `board part`, `board owner` and `board invite`, and 
 `board join` into it of somebody behind whom nobody is, and who can be what that gateway was before the backend made its entry, or before it joined anew. Its members say the `kind`, which is `email`,
 `slack` or `msteams`, or another that a reader does not know yet; the `name` and `says` that it has while nobody gave it others; and `"ended": true` once the backend has it
 no more. For an owner it can also have `before`, the `person_id` and `name` of each whom that `board join` is open to, and for 30 days `apart`, `{"people", "at"}`: whom
-the backend set apart from the gateway, because an owner had said once that they are one. What the board shows of a person has both as well.
+the backend set apart from the gateway, because an owner had said once that they are one. One of those has `"named": true` when nothing but the name that an owner gave them
+keeps them out of `before`: that name may have been meant for the gateway. What the board shows of a person has both as well.
 
 **`board confirm`** confirms lines by their names, or with `all` every line that does not stand apart, and with
 `move_done` says that the team has moved in. At least one of the three is given.

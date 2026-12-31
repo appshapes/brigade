@@ -88,6 +88,23 @@
         "since"
       ]
     },
+    "BoardApart": {
+      "properties": {
+        "person_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "named": {
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "required": [
+        "name"
+      ]
+    },
     "BoardChange": {
       "properties": {
         "path": {
@@ -336,7 +353,7 @@
       "properties": {
         "people": {
           "items": {
-            "$ref": "#/$defs/BoardInviter"
+            "$ref": "#/$defs/BoardApart"
           },
           "type": "array"
         },

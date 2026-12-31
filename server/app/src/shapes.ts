@@ -1744,9 +1744,9 @@ export interface TeamPerson {
   removed?: true;
   /**
    * The owner's, of a gateway. `apart`: whom the server set apart from it, because an owner had said by mistake that they are one; it is told
-   * for a month. `before`: who may be what the gateway was before, which an owner alone can say. Nobody is behind them.
+   * for a month. `named`: only the name that an owner gave them keeps them out of `before`, and it may have been meant for the gateway. `before`: who may be what the gateway was before, which an owner alone can say. Nobody is behind them.
    */
-  gateway?: Gateway & { apart?: { people: By[]; at: Time }; before?: (By & { person_id: string })[] };
+  gateway?: Gateway & { apart?: { people: (By & { named?: true })[]; at: Time }; before?: (By & { person_id: string })[] };
 }
 /** Since when somebody is an owner. `made`: they made the team. `by`: by whose word, when it was somebody of the team's. */
 export interface OwnerSince {

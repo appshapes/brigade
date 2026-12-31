@@ -1648,6 +1648,11 @@ impl<'a> Work<'a> {
     /// because all of it holds as well for a colleague whose computer left. An owner who gave them a name has said that they are
     /// somebody, and is asked no more while they have it.
     fn was_gateway(&self, entry: &str, id: &str) -> bool {
+        self.people.persons[id].called.is_none() && self.was_but_for_name(entry, id)
+    }
+
+    /// The same of whoever has a name from an owner, which may have been meant for the gateway.
+    fn was_but_for_name(&self, entry: &str, id: &str) -> bool {
         let gateway = self
             .people
             .persons
@@ -1668,7 +1673,6 @@ impl<'a> Work<'a> {
         let mut all = persons.filter(|of| self.people.now(of) == id);
         self.is_entry(entry)
             && !self.is_entry(id)
-            && self.people.persons[id].called.is_none()
             && !self.team.is_removed(id)
             // The computer that owns the team can have left, and owns it still.
             && !self.team.is_shown_as_owner(id)
@@ -3532,8 +3536,14 @@ pub fn listing(team: &Team, now: Timestamp) -> Map<String, Value> {
                     // Whoever an owner said since to have been the gateway stands alone no more.
                     let stand: BTreeSet<&str> = apart.persons.iter().map(|of| people.now(of)).collect();
                     let stand = stand.into_iter().filter(|of| of != id);
-                    let names = stand.filter_map(|id| Some((id, people.persons.get(id)?.shown_name())));
-                    let names = names.map(|(id, name)| json!({"person_id": id, "name": name}));
+                    let stand = stand.filter_map(|of| Some((of, people.persons.get(of)?)));
+                    let names = stand.map(|(of, person)| {
+                        let mut one = json!({"person_id": of, "name": person.shown_name()});
+                        if person.called.is_some() && work.was_but_for_name(id, of) {
+                            one["named"] = json!(true);
+                        }
+                        one
+                    });
                     let names: Vec<Value> = names.collect();
                     if !names.is_empty() {
                         shown["gateway"]["apart"] = json!({"people": names, "at": apart.at.rfc3339()});

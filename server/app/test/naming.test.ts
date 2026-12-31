@@ -291,6 +291,51 @@ for (const browser of BROWSERS) {
     assert.deepEqual(mail.former_ids, [old.id]);
   });
 
+  inEachZone(each, "an owner who had named a gateway reads how it gets that name, also where it is the gateway's own word", async (session, page) => {
+    const at = "2026-12-31T12:00:00Z";
+    const day = new Date(at).toLocaleDateString("en-US", { dateStyle: "long" });
+    const waits = page.locator("section", { has: page.getByRole("heading", { name: "These wait for your word" }) });
+    for (const name of ["Harbour mail", "Email"]) {
+      const board = session.board(TEAMS.large);
+      const mail = board.people.find(({ gateway }) => gateway?.kind === "email") ?? board.carry("email");
+      const noor = board.people.find(({ name }) => name === "Noor Haddad")!;
+      const old = { id: name === "Email" ? "00000000000000ea" : "00000000000000e9", name, came: "2026-12-20T08:00:00Z", named: { label: "mail gateway", by: noor.name, by_id: noor.id, at: "2026-12-22T08:00:00Z" } };
+      board.people.push(old);
+      board.apart.set(mail.id, { people: [{ person_id: old.id, name, named: true }], at });
+      board.before.set(mail.id, [{ person_id: old.id, name: "mail gateway" }]);
+      await session.open("people", TEAMS.large);
+      const told = page.getByText(`Until ${day}, the board had`);
+      const isTold = (text: string) => until(async () => (await told.innerText()) === text, text);
+      await isTold(name === "Email"
+        ? `Until ${day}, the board had somebody called Email and the gateway Email as one person. Each is on its own again. Is that somebody the gateway? Then press “Edit…” beside the Email that has “mail gateway” below it, and empty its name. A question comes at the top of this page: answer “Yes” to it.`
+        : `Until ${day}, the board had Harbour mail and the gateway Email as one person. Each is on its own again. Is Harbour mail the gateway? Then press “Edit…” beside it and empty its name. A question comes at the top of this page: answer “Yes” to it. After that you can give Email the name Harbour mail.`);
+      // A gateway is not counted with the people: no number stands behind either.
+      assert.equal(await team(page).getByText(/Email \(\d\)/).count(), 0);
+      const row = team(page).filter({ hasText: "mail gateway, named by Noor Haddad" });
+      const its = team(page).filter({ hasText: "carries email" });
+      const reads = (one: Locator, name: string) => until(async () => (await one.locator(":scope > span:not(.face)").first().innerText()).split("\n")[0] === name, `it reads ${name}`);
+      await reads(row, name);
+      await reads(its, "Email");
+      // The way as it is told.
+      await row.getByRole("button", { name: /^Edit…/ }).click();
+      await field(page).fill("");
+      await save(page);
+      await isTold(`Until ${day}, the board had mail gateway and the gateway Email as one person. Each is on its own again.`);
+      await waits.getByRole("button", { name: /^Yes , mail gateway/ }).click();
+      await dialog(page).getByRole("button", { name: "Yes, it is" }).click();
+      await told.waitFor({ state: "detached" });
+      if (name === "Email") continue;
+      await its.getByRole("button", { name: /^Edit…/ }).click();
+      await field(page).fill(name);
+      await save(page);
+      await reads(its, name);
+      await its.getByRole("button", { name: /^Edit…/ }).click();
+      await field(page).fill("");
+      await save(page);
+      await reads(its, "Email");
+    }
+  });
+
   each("where a gateway's past alone waits for an owner's word, no name is said to be unconfirmed", async (session, page) => {
     const board = session.board(TEAMS.large);
     const mail = board.carry("email");

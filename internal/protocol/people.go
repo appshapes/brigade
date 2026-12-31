@@ -141,8 +141,17 @@ type BoardGateway struct {
 // A BoardGatewayApart says who stands alone again, and since when: an owner
 // had said by mistake that they and the gateway are one.
 type BoardGatewayApart struct {
-	People []BoardInviter `json:"people"`
-	At     time.Time      `json:"at"`
+	People []BoardApart `json:"people"`
+	At     time.Time    `json:"at"`
+}
+
+// A BoardApart is one of them. Named says that they can be what the gateway
+// was, but for the name that an owner gave them: with that taken away they
+// are in Before.
+type BoardApart struct {
+	PersonID string `json:"person_id,omitzero"`
+	Name     string `json:"name"`
+	Named    bool   `json:"named,omitzero"`
 }
 
 // A BoardNamed says who gave a person their name, and when. ByID is absent

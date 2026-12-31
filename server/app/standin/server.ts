@@ -576,6 +576,14 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     const before = board.before.get(id)?.filter(({ person_id }) => !board.people.find((one) => one.id === person_id)?.named);
     return before?.length ? { before } : {};
   };
+  const apartOf = (board: Board, id: string) => {
+    const apart = board.apart.get(id);
+    const people = apart?.people.flatMap(({ person_id, named }) => {
+      const one = board.people.find((person) => person.id === person_id);
+      return one ? [{ person_id: one.id, name: one.name, ...(named && one.named && { named }) }] : [];
+    });
+    return people?.length ? { apart: { people, at: apart!.at } } : {};
+  };
   const people = (board: Board): PeopleAnswer => {
     const mine = isOwners(board, you(board).id);
     const all = board.people.map((one) => ({
@@ -592,7 +600,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
           ? {}
           : { accounts: [{ provider: "google" as const, name: one.name, address: "somebody@example.com", since: "2026-03-01T08:00:00Z", ...(one.waits && { invited_by: { person_id: you(board).id, name: you(board).name } }) }] }),
         ...(removed.has(`${board.ref} ${one.id}`) ? { removed: true as const } : {}),
-        ...(one.gateway && { gateway: { ...one.gateway, ...(board.apart.has(one.id) && { apart: board.apart.get(one.id)! }), ...beforeOf(board, one.id) } }),
+        ...(one.gateway && { gateway: { ...one.gateway, ...apartOf(board, one.id), ...beforeOf(board, one.id) } }),
       }),
     }));
     const open = invitations.get(board.ref) ?? [];
