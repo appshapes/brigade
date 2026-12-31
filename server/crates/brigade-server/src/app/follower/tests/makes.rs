@@ -105,6 +105,31 @@ impl Site {
         })
     }
 
+    /// What the boards say of a work item, that it gets no card or waits for one.
+    async fn said_of(&self, item: &Value) -> Vec<String> {
+        let boards = self.followed().await["boards"].clone();
+        let all = boards.as_array().unwrap().iter();
+        all.flat_map(|board| board["stays"].as_array().cloned().unwrap_or_default())
+            .filter(|one| one["number"] == item["number"])
+            .map(|one| one["why"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    /// The files of the boards are lost, and the server's own cannot be read when it starts. What was in that one.
+    async fn starts_unread(&mut self) -> Vec<u8> {
+        let directory = self.with.disk.directory().to_owned();
+        let had = std::fs::read(directory.join("asked.json")).unwrap();
+        for file in std::fs::read_dir(&directory).unwrap() {
+            let file = file.unwrap();
+            if file.file_name().to_str().unwrap().contains('-') {
+                std::fs::write(file.path(), "{").unwrap();
+            }
+        }
+        std::fs::write(directory.join("asked.json"), "{").unwrap();
+        self.starts_again();
+        had
+    }
+
     /// How often a card was asked for.
     fn asked_for(&self) -> usize {
         let asked = self.at.stand_in.asked();

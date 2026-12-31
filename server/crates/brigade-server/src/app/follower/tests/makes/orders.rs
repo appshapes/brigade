@@ -9,6 +9,8 @@
 use std::fmt::Write as _;
 use std::sync::atomic::AtomicU64;
 
+use brigade_board::write::Author;
+
 use super::*;
 
 /// The seeds of the test, and how many events each run has.
@@ -193,7 +195,7 @@ impl Run {
     }
 
     async fn event(&mut self) {
-        match self.draws.to(33) {
+        match self.draws.to(35) {
             0..=5 if self.items.len() < 5 => {
                 let title = format!("Work {}", self.items.len());
                 let on = ["Ferry app", "Quays"][self.draws.to(2)];
@@ -204,6 +206,12 @@ impl Run {
                 if self.draws.is(75) {
                     self.answers_badly();
                 }
+            }
+            32 if self.items.len() < 5 => self.adds_by_another_clock().await,
+            33 if !self.older() && self.aside.is_none() && self.draws.is(30) => {
+                self.says("the whole folder is gone");
+                std::fs::remove_dir_all(self.site.with.disk.directory()).unwrap();
+                self.starts(false);
             }
             0..=2 => self.answers_badly(),
             3..=5 => self.moves(),
@@ -230,14 +238,17 @@ impl Run {
                 });
             }
             11 => {
-                let what = ["refuses", "is_down", "acts", "history", "nothing"][self.draws.to(5)];
-                self.says(&format!("Trello from now on: {what}"));
+                let all = ["refuses", "is_down", "acts", "history", "a board", "nothing"];
+                let what = all[self.draws.to(all.len())];
+                let (name, id) = self.boards[self.draws.to(3)].clone();
+                self.says(&format!("Trello from now on: {what}, of {name}"));
                 self.site.there(|there, _| {
                     there.mood.refuses = what == "refuses";
                     there.mood.is_down = what == "is_down";
                     there.mood.fails = match what {
                         "acts" => Some("members/me/actions".to_owned()),
                         "history" => Some("moveCardFromBoard,deleteCard".to_owned()),
+                        "a board" => Some(format!("/1/boards/{id}")),
                         _ => None,
                     };
                 });
@@ -430,6 +441,36 @@ impl Run {
                     });
                 });
             }
+        }
+    }
+
+    /// A session adds one, whose machine has a clock that is ahead, and somebody says where it goes.
+    async fn adds_by_another_clock(&mut self) {
+        let title = format!("Work {}", self.items.len());
+        let on = ["Ferry app", "Quays"][self.draws.to(2)];
+        let ahead = [30, 400, 86_400][self.draws.to(3)];
+        self.says(&format!("{title} is added, for {on}, by a clock {ahead} ahead"));
+        let number = 10_900 + i64::try_from(self.items.len()).unwrap();
+        let its = title.clone();
+        let adds = move |who: &mut Author<'_>, board: &brigade_board::Board| {
+            who.at = instant(now());
+            who.at.seconds += ahead;
+            let set = brigade_board::change::Fields {
+                title: Some(its),
+                list: Some("todo".to_owned()),
+                ..Default::default()
+            };
+            who.add_numbered(board, number, set).unwrap()
+        };
+        self.site.rig.pushes(adds).await;
+        let item = self.site.titled(&title).await;
+        let board = json!({"id": self.id_of(on), "name": on});
+        self.site
+            .acts(json!({"do": "onto", "id": item["id"], "board": board}))
+            .await;
+        self.items.push(item);
+        if self.draws.is(75) {
+            self.answers_badly();
         }
     }
 
@@ -685,7 +726,7 @@ impl Run {
     }
 
     /// Whatever is to go to a board has its card there, or the page says why not. How many have one, and of how many something is said.
-    async fn is_said(&self) -> Result<Ends, String> {
+    async fn is_said(&self, but: Option<&str>) -> Result<Ends, String> {
         let has = self.has().await;
         let mut ends = Ends::default();
         for item in &self.items {
@@ -698,7 +739,10 @@ impl Run {
             if item["state"] != "open" {
                 continue;
             }
-            let Some(board) = item["goes_to"]["board"].as_str().and_then(|name| has.get(name)) else {
+            let board = item["goes_to"]["board"]
+                .as_str()
+                .filter(|name| Some(*name) != but);
+            let Some(board) = board.and_then(|name| has.get(name)) else {
                 continue;
             };
             let stays = board["stays"].as_array().into_iter().flatten();
@@ -771,10 +815,26 @@ impl Run {
                 self.is_nobodys().await?;
             }
         }
-        self.says("all is put right");
+        // Now and then one board stays as it is, paused or not to be read, and what is meant for the others says so all the same.
+        if self.draws.is(35) {
+            let (name, id) = self.boards[self.draws.to(3)].clone();
+            let is_paused = self.draws.is(40);
+            self.ends((!is_paused).then_some(&id)).await?;
+            if is_paused && self.has().await.contains_key(name) {
+                self.pauses(name, &id, true).await;
+                self.ends_with(Some(name)).await?;
+            }
+        }
+        self.ends(None).await
+    }
+
+    /// All is put right but one board, which cannot be read.
+    async fn ends(&mut self, fails: Option<&str>) -> Result<Ends, String> {
+        self.says(&format!("all is put right but {fails:?}"));
         self.site.there(|there, _| {
             let mood = &mut there.mood;
-            (mood.refuses, mood.is_down, mood.fails) = (false, false, None);
+            (mood.refuses, mood.is_down) = (false, false);
+            mood.fails = fails.map(|id| format!("/1/boards/{id}"));
             (mood.makes_none, mood.makes_and_loses, mood.makes_after) = (0, 0, None);
         });
         for (_, id) in self.boards.clone() {
@@ -796,6 +856,13 @@ impl Run {
                 self.pauses(&name, &id, false).await;
             }
         }
+        let fails = self.boards.iter().find(|(_, id)| Some(id.as_str()) == fails);
+        let fails = fails.map(|(name, _)| *name);
+        self.ends_with(fails).await
+    }
+
+    /// Whatever is to go to a board but `but` has its card in the end, or something is said of it.
+    async fn ends_with(&mut self, but: Option<&str>) -> Result<Ends, String> {
         for _ in 0..8 {
             self.passes(61).await;
             self.tells().await;
@@ -806,7 +873,10 @@ impl Run {
         let unclear = self.site.with.disk.asking.now().unclear;
         for one in unclear {
             let item = self.site.asks(Question::Item(one.item)).await["item"].clone();
-            let on = item["goes_to"]["board"].as_str().and_then(|name| has.get(name));
+            let on = item["goes_to"]["board"]
+                .as_str()
+                .filter(|name| Some(*name) != but);
+            let on = on.and_then(|name| has.get(name));
             if item["state"] == "open"
                 && on.is_some_and(|on| on["is"] == "here" && on["cut"].is_null() && on["writes"].is_object())
                 && !self
@@ -826,7 +896,9 @@ impl Run {
         tokio::time::sleep(Duration::from_millis(1100)).await;
         for item in self.items.clone() {
             let item = self.site.now_of(&item).await;
-            let goes = has.iter().find(|(_, its)| its["writes"].is_object());
+            let goes = has
+                .iter()
+                .find(|(name, its)| its["writes"].is_object() && Some(name.as_str()) != but);
             if let (Value::Null, Some((name, its))) = (&item["elsewhere"], goes) {
                 let board = json!({"id": its["id"], "name": name});
                 self.says(&format!("{} goes to {name}", item["title"]));
@@ -844,13 +916,13 @@ impl Run {
             self.tells().await;
         }
         self.holds().await?;
-        let mut ends = self.is_said().await?;
+        let mut ends = self.is_said(but).await?;
         ends.made_anew = self.has_one_made().await;
         for _ in 0..4 {
             self.passes(61).await;
         }
         self.holds().await?;
-        self.is_said().await?;
+        self.is_said(but).await?;
         Ok(ends)
     }
 }

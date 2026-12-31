@@ -582,16 +582,8 @@ async fn the_first_one_of_all_is_asked_about_by_nobody() {
 async fn the_file_is_mended_while_the_server_runs() {
     let mut site = Site::with_new_work("ways-mended").await;
     let (item, card) = site.answered("Paint the gate").await;
+    let had = site.starts_unread().await;
     let directory = site.with.disk.directory().to_owned();
-    let had = std::fs::read(directory.join("asked.json")).unwrap();
-    for file in std::fs::read_dir(&directory).unwrap() {
-        let file = file.unwrap();
-        if file.file_name().to_str().unwrap().contains('-') {
-            std::fs::write(file.path(), "{").unwrap();
-        }
-    }
-    std::fs::write(directory.join("asked.json"), "{").unwrap();
-    site.starts_again();
     site.looks(true).await;
     assert!(site.now_of(&item).await["elsewhere"].is_null());
     std::fs::write(directory.join("asked.json"), had).unwrap();
@@ -746,4 +738,103 @@ async fn what_nobody_knew_of_is_forgotten_with_the_file() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+/// A session's machine has a clock that is ahead, and the server's file is lost after its answer was: the work item was there before that by the
+/// order of things, whatever its time says. One that is made after the loss gets its card.
+#[tokio::test]
+async fn a_clock_is_ahead_when_the_file_is_lost() {
+    for ahead in [0, 3600] {
+        let mut site = Site::with_new_work(&format!("ways-ahead-{ahead}")).await;
+        site.rig
+            .pushes(|who, board| {
+                who.at = instant(now());
+                who.at.seconds += ahead;
+                let set = brigade_board::change::Fields {
+                    title: Some("Paint the gate".to_owned()),
+                    list: Some("todo".to_owned()),
+                    ..Default::default()
+                };
+                who.add_numbered(board, 10_950, set).unwrap()
+            })
+            .await;
+        site.there(|there, _| there.mood.makes_and_loses = 1);
+        site.looks(false).await;
+        site.loses_its_file().await;
+        site.settles_down().await;
+        assert_eq!((ahead, site.asked_for()), (ahead, 1), "a second card");
+        assert!(site.unclear().await.contains_key(&10_950));
+        let new = site.adds("Oil the hinges", json!({})).await;
+        site.settles_down().await;
+        assert!(site.now_of(&new).await["elsewhere"]["id"].is_string());
+    }
+}
+
+/// The answer came, and from then on its board alone cannot be read. The work item is meant for another board by then, which says that it waits.
+#[tokio::test]
+async fn the_board_of_its_card_cannot_be_read() {
+    let site = Site::with_new_work("ways-first-board").await;
+    let quays = site.has_another("Quays").await;
+    let item = site.adds("Paint the gate", json!({})).await;
+    site.there(|there, _| there.mood.fails = Some("actions_limit".to_owned()));
+    site.looks(false).await;
+    let first = site.board.clone();
+    site.there(|there, _| there.mood.fails = Some(format!("/1/boards/{first}")));
+    let onto = json!({"id": quays, "name": "Quays"});
+    site.acts(json!({"do": "onto", "id": item["id"], "board": onto}))
+        .await;
+    site.settles_down().await;
+    assert_eq!(site.said_of(&item).await, ["waits"]);
+    site.there(|there, _| there.mood.fails = None);
+    site.settles_down().await;
+    assert!(site.now_of(&item).await["elsewhere"]["id"].is_string());
+    assert!(site.said_of(&item).await.is_empty());
+    assert_eq!(site.asked_for(), 1);
+}
+
+/// As when the file is mended while the server runs, with the board of the card paused meanwhile: it knows its card, however the board goes on, and
+/// also while it does not.
+#[tokio::test]
+async fn the_file_is_mended_while_its_board_is_paused() {
+    for how in ["goes on", "goes on after another card", "stays paused"] {
+        let mut site = Site::with_new_work(&format!("ways-paused-{}", how.len())).await;
+        let quays = site.has_another("Quays").await;
+        let (item, card) = site.answered("Paint the gate").await;
+        let had = site.starts_unread().await;
+        let pauses =
+            |is: bool| move |browser, team, tool, board| ConnectionAsk::Pause(browser, team, tool, board, is);
+        site.owner(pauses(true)).await;
+        site.looks(true).await;
+        std::fs::write(site.with.disk.directory().join("asked.json"), had).unwrap();
+        site.settles_down().await;
+        let onto = json!({"id": quays, "name": "Quays"});
+        if how != "stays paused" {
+            if how != "goes on" {
+                site.adds("Oil the hinges", json!({"onto": onto})).await;
+                site.settles_down().await;
+            }
+            site.owner(pauses(false)).await;
+        }
+        site.settles_down().await;
+        assert_eq!(
+            site.now_of(&item).await["elsewhere"]["id"],
+            card.as_str(),
+            "{how}"
+        );
+    }
+}
+
+/// The second file cannot be read, a request is open, and Trello is down: the board goes all the same.
+#[tokio::test]
+async fn a_board_goes_though_the_second_file_cannot_be_read() {
+    let mut site = Site::with_new_work("ways-goes").await;
+    let (item, _) = site.lost("Paint the gate").await;
+    std::fs::write(site.with.disk.directory().join("ever.json"), "{").unwrap();
+    site.starts_again();
+    site.there(|there, _| there.mood.is_down = true);
+    site.owner(ConnectionAsk::LetGo).await;
+    assert_eq!(site.rig.works(&site.board, &site.remembers()).await, None);
+    let asked = site.with.disk.asking.now();
+    let open = asked.open.expect("it is still open");
+    assert!(open.is_let_go && item["id"] == open.item.as_str());
 }

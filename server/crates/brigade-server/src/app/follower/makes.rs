@@ -12,8 +12,8 @@ use brigade_board::act::Act;
 use brigade_connect::Awaited;
 use brigade_connect::back::{Back, Stayed, Stays, Went};
 use brigade_connect::made::{
-    Making, New, OVER_AFTER, Settled, Unread, due_new, is_full, is_still_due, known_by_now, new_card,
-    not_known, on_unread,
+    Making, New, OVER_AFTER, Settled, Unread, due_new, is_full, is_still_due, known_by_now, made_after,
+    new_card, not_known, on_unread,
 };
 use brigade_connect::source::{Label, Source};
 use brigade_connect::trello::{TRELLO, made_at, writes};
@@ -441,6 +441,45 @@ impl Follower {
         on_disk(move || disk.asking.changes(does)).await
     }
 
+    /// After a lost file, notes once which work items of a team were there before it, whatever the clocks say.
+    pub(super) async fn knows_what_is_older(&self, with: &With, all: &[AtWork]) {
+        let before = with.disk.asking.now().before;
+        if before.is_over {
+            return;
+        }
+        let mut older = BTreeMap::new();
+        for work in all {
+            let team = &work.team_ref;
+            let can_have_asked = before.teams.contains(team) || before.any_until.is_some();
+            if !can_have_asked || before.older.contains_key(team) || older.contains_key(team) {
+                continue;
+            }
+            let at = before.at;
+            // What cannot be read now is read with the next look.
+            if let Ok(its) = reads(with, work, Went::default(), move |board, _| made_after(board, at)).await {
+                older.insert(team.clone(), its);
+            }
+        }
+        if !older.is_empty() {
+            self.writes_down(with, |asked| asked.before.older.extend(older))
+                .await;
+        }
+    }
+
+    /// Once the server's file can be read again, each board knows from it which cards were made there, also one that is not read now.
+    pub(super) fn knows_what_was_made(&self, with: &With, all: &[AtWork]) {
+        let mended = with.disk.asking.mended();
+        let mut its = held(&self.its);
+        for work in all {
+            // One that is not looked at yet reads it with its own file.
+            if let Some(its) = its.get_mut(&of(work)).filter(|its| its.mended != mended) {
+                let made = with.disk.asking.made_on(&work.connection, &work.board);
+                its.kept.went.making.extend(made);
+                (its.mended, its.settled) = (mended, None);
+            }
+        }
+    }
+
     /// Finds out what became of the card that was asked for and not answered for, whatever became of its board since: one after the other, all
     /// wait for that.
     pub(super) async fn settles_asked(self: &Arc<Self>, with: &With) {
@@ -848,10 +887,9 @@ impl Follower {
             // It is told to its work item, and then this board has none to make.
             let stays = |why| Stayed::new(new.number, why, None);
             if elsewhere.contains_key(&new.id) {
-                // One that is full can never say that it has it, so it says that here.
-                if new.is_full {
-                    self.at(with, work, |its| its.stays_here(stays(Stays::Full)));
-                }
+                // One that is full can never say that it has it, so it says that here. The board of another's card may not be read for long.
+                let why = if new.is_full { Stays::Full } else { Stays::Waits };
+                self.at(with, work, |its| its.stays_here(stays(why)));
                 is_left |= !new.is_full;
                 continue;
             }

@@ -280,6 +280,15 @@ pub fn due_new(board: &Board, back: &Back<'_>, new_work: Option<Instant>) -> Vec
     all
 }
 
+/// The work items without a card that say that they were made after `at`, by the clocks of the machines that made them.
+#[must_use]
+pub fn made_after(board: &Board, at: Instant) -> BTreeSet<String> {
+    { board.items() }
+        .filter(|item| item.elsewhere.is_none() && item.created_at > at)
+        .map(|item| item.id.clone())
+        .collect()
+}
+
 fn new_of(item: &Item, marks: &Marker) -> New {
     New {
         id: item.id.clone(),

@@ -436,6 +436,10 @@ impl Follower {
         };
         let mut heard = std::mem::take(&mut *held(&self.heard));
         self.forget(with, &all, is_minute).await;
+        if !self.is_older() {
+            self.knows_what_is_older(with, &all).await;
+            self.knows_what_was_made(with, &all);
+        }
         if is_minute && !self.is_older() {
             // Whatever became of its board since: everybody waits for it.
             self.settles_asked(with).await;
@@ -508,12 +512,6 @@ impl Follower {
             let (what, settled) = self.at(with, &work, |one| {
                 if one.yes != yes {
                     (one.settled, one.yes) = (None, yes);
-                }
-                if one.mended != with.disk.asking.mended() {
-                    one.mended = with.disk.asking.mended();
-                    let made = with.disk.asking.made_on(&work.connection, &work.board);
-                    one.kept.went.making.extend(made);
-                    one.settled = None;
                 }
                 if one.told_of != unclear {
                     one.settled = None;

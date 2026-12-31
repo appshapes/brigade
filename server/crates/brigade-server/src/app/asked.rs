@@ -107,6 +107,9 @@ pub struct Before {
     /// The teams that had asked by then, and until when any can have, because that was lost as well.
     pub teams: BTreeSet<String>,
     pub any_until: Option<Moment>,
+    /// By the teams that can have asked, the work items that were there already at the first look after that and yet say that they were made later:
+    /// the clock of the machine that made them is ahead, or the server's was set back.
+    pub older: BTreeMap<String, BTreeSet<String>>,
     /// What was asked for then is there by now, or never comes. Nothing is asked for before.
     pub is_over: bool,
     /// The work items from before of which somebody said since that they get a card, by their teams.
@@ -132,6 +135,7 @@ impl Default for Asked {
                 at: instant(now()),
                 teams: BTreeSet::new(),
                 any_until: None,
+                older: BTreeMap::new(),
                 is_over: false,
                 cleared: BTreeSet::new(),
             },
@@ -146,10 +150,15 @@ impl Asked {
     /// Whether a card can have been asked for of a work item before this file began, whatever became of the work item or was said of it since.
     pub fn is_from_before(&self, team_ref: &str, new: &New) -> bool {
         let before = &self.before;
-        let is_unknown = || before.any_until.is_some_and(|until| new.made <= until);
+        let is_older = { before.older.get(team_ref) }.is_some_and(|older| older.contains(&new.id));
+        let is_unknown = || {
+            before
+                .any_until
+                .is_some_and(|until| new.made <= until || is_older)
+        };
         let has_asked = before.teams.contains(team_ref) || is_unknown();
         let is_cleared = || before.cleared.contains(&(team_ref.to_owned(), new.id.clone()));
-        has_asked && new.made <= before.at && !is_cleared()
+        has_asked && (new.made <= before.at || is_older) && !is_cleared()
     }
 
     /// Whether a work item gets no card until somebody says so.
@@ -311,7 +320,8 @@ impl State {
         }
         Self {
             unread,
-            is_open_unread: read.is_err(),
+            // Without the first one nobody knows it either, and it is begun anew with the second alone.
+            is_open_unread: !matches!(read, Ok(Some(_))),
             ever,
             asked: read.unwrap_or_default().unwrap_or_default(),
             is_lost: true,
@@ -498,19 +508,20 @@ impl Asking {
         *state = State {
             asked: then,
             ever: Some(ever),
+            mended: state.mended,
             ..State::default()
         };
         Ok(())
     }
 
     /// Changes what is known, and writes it down. It is so here, too, where it cannot be written: after a stop the file has something open
-    /// that is settled again.
+    /// that is settled again. The second file is not needed for that, so a board can be let go of without it.
     ///
     /// # Errors
     /// A sentence without a word of the board.
     pub fn changes(&self, does: impl FnOnce(&mut Asked)) -> Result<(), String> {
         let mut state = self.state();
-        if state.unread.is_some() {
+        if state.is_open_unread {
             return Err(UNREAD.to_owned());
         }
         let had = state.asked.clone();
