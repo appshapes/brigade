@@ -471,7 +471,33 @@ pub fn said_there(comment: &Comment) -> String {
     } else {
         ", in a coding session"
     };
-    format!("{who}{how}:\n\n{}", comment.text)
+    format!("{who}{how}:\n\n{}", with_names(&comment.text))
+}
+
+/// A text of ours with the name of each file of ours in the place where it stands: `![quay-3.jpg](file:3f2a9c01d4e87b56)` leads
+/// nowhere there. What comes back of it is a form of our text and nobody's words.
+#[must_use]
+pub fn with_names(text: &str) -> String {
+    const BEHIND: &str = "](file:";
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("![") {
+        let (before, from) = rest.split_at(at);
+        out.push_str(before);
+        let named = from[2..].split_once(BEHIND).and_then(|(name, behind)| {
+            let (id, behind) = (behind.get(..16)?, behind.get(16..)?.strip_prefix(')')?);
+            let is_id = id.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
+            (is_id && !name.contains([']', '\n'])).then_some((name, behind))
+        });
+        if let Some((name, behind)) = named {
+            out.push_str(name);
+            rest = behind;
+        } else {
+            out.push_str("![");
+            rest = &from[2..];
+        }
+    }
+    out + rest
 }
 
 /// What goes to the cards that were read, which `there` has as they are now. `labels` are all that the board has, with their ids. A
@@ -636,8 +662,9 @@ impl One<'_> {
                 set.title = text(&item.title, &self.card.title, title, clean(&item.title).is_held)?;
             }
             Field::Text => {
-                let is_held = clean_under(&item.title, &item.description).is_held;
-                set.text = text(&item.description, &self.card.text, description, is_held)?;
+                let ours = with_names(&item.description);
+                let is_held = clean_under(&item.title, &ours).is_held;
+                set.text = text(&ours, &self.card.text, description, is_held)?;
             }
             Field::List => {
                 let list = self.list().ok_or(Stays::NoList)?;

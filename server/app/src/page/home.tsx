@@ -21,6 +21,7 @@ import type { Shown } from "../core/store.ts";
 import { Empty, isPlain, useSeen, useWhose } from "./bar.tsx";
 import { ToldOfOwners, useToldOfOwners } from "./owners.tsx";
 import { useDraft } from "./drafts.ts";
+import { FilesOnHome, useFilesWait } from "./files-come.tsx";
 import { AsksForTrello, useFollowed } from "./from-trello.tsx";
 import { useOnce } from "./once.ts";
 import { Icon, type IconName } from "./icons.tsx";
@@ -79,6 +80,7 @@ export function HomePage(): ReactNode {
   const asked = useAskedOfYou();
   const owners = useOwners();
   const own = useToldOfOwners();
+  const files = useFilesWait();
   const late = waiting.late + asked.late + owners.late + own.late;
   const take = () => (waiting.take(), asked.take(), owners.take(), own.take());
   const opens = useFocusBack();
@@ -100,7 +102,7 @@ export function HomePage(): ReactNode {
       <News late={late} take={take} />
       <div className="home-parts">
         <div>
-          <AskedOfYou shown={asked.shown} all={asked.all} owners={owners} told={own.told} />
+          <AskedOfYou shown={asked.shown} all={asked.all} owners={owners} told={own.told} files={files} />
           <Waits {...waiting} />
           <Mine shown={shown} items={mine} />
           <Changed lines={changed} since={since} isEmpty={shown.items.length === 0} />
@@ -206,20 +208,21 @@ function useIsNew(): (on: string, given: Pick<Given, "version" | "at" | "by_id">
 const New = () => <span className="fresh-dot"><span className="said">new</span></span>;
 
 /** What cannot go on until the person has done something about it. Nothing stands here when there is none. */
-function AskedOfYou({ shown, all, owners: { asks, hasRoom, isLooking }, told }: { shown: Shown; all: AskedLine[]; owners: Owners; told: readonly OwnerTold[] }) {
+function AskedOfYou({ shown, all, owners: { asks, hasRoom, isLooking }, told, files }: { shown: Shown; all: AskedLine[]; owners: Owners; told: readonly OwnerTold[]; files: ReturnType<typeof useFilesWait> }) {
   const isNew = useIsNew();
-  if (all.length === 0 && asks === 0 && !hasRoom && told.length === 0) return null;
+  if (all.length === 0 && asks === 0 && !hasRoom && told.length === 0 && files.lines.length === 0) return null;
   const isFresh = ({ id, words, question, is }: AskedLine): boolean => {
     if (is !== "waits") return false;
     if (question) return isNew(keptBy(id), shown.asked?.find(({ version }) => version === question));
     const item = shown.byId.get(id);
     return !!item && isNew(id, givenAsWait(item, shown.you, words));
   };
-  const waits = asks + told.length + all.filter(({ is }) => is === "waits").length;
+  const waits = asks + told.length + files.waits + all.filter(({ is }) => is === "waits").length;
   return (
     <Part name="Waiting on you" icon="waits" className="whole" count={isLooking || waits === 0 ? undefined : withNew(waits, all.filter(isFresh).length)}>
       <ul className="lines">
         <ToldOfOwners told={told} />
+        {files.lines.map((line) => <FilesOnHome key={line.boards.join(" ")} line={line} />)}
         {asks > 0 ? <Ask asks={asks} /> : hasRoom && <AskRoom>{isLooking ? "Looking for questions about who is who…" : waits > 0 ? "No questions about who is who." : "Nothing waits on you."}</AskRoom>}
         {all.map((line) => (line.question ? <Question key={line.key} shown={shown} line={line} version={line.question} fresh={isFresh(line)} /> : <Waited key={line.key} shown={shown} line={line} fresh={isFresh(line)} />))}
       </ul>

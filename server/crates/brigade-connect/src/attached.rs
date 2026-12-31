@@ -1,0 +1,475 @@
+//! What hangs on a card: which links come, which files are to be brought, which stay there and why, and which are to go here,
+//! because somebody took them off there.
+//!
+//! The bytes are the server's to fetch. What is here says of a card and its work item what there is to do, and writes the
+//! change once a file is here.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
+
+use brigade_board::Board;
+use brigade_board::change::{Fields, MAX_CHANGES};
+use brigade_board::elsewhere::{Elsewhere, MAX_LINKS_ON_CARD, Theirs, WebLink, valid_web_link};
+use brigade_board::files::{File, FileFields, MAX_FILES_READ};
+use brigade_board::item::Item;
+use brigade_board::text::line;
+use brigade_board::time::Instant;
+use brigade_board::write::{File as Written, Refused};
+
+use serde::Serialize;
+
+use crate::arrive::{Arrival, write_as};
+use crate::source::{Attached, Kept, Smaller, Source, SourceCard, Tool};
+use crate::withheld::clean;
+
+/// The most files on a work item.
+const MOST_FILES: usize = brigade_board::act::MAX_FILES;
+
+/// An address as a browser sends it: what no address can have in it is written with `%`. None for one that is no page's, and for one
+/// that is too long.
+#[must_use]
+pub fn address(typed: &str) -> Option<String> {
+    let typed = typed.trim();
+    let (scheme, rest) = typed.split_once("://")?;
+    let scheme = scheme.to_ascii_lowercase();
+    let end = rest.find(['/', '?', '#', '\\']).unwrap_or(rest.len());
+    let (host, page) = rest.split_at(end);
+    let mut out = format!("{scheme}://");
+    for byte in host.to_ascii_lowercase().bytes().chain(page.bytes()) {
+        if byte.is_ascii_graphic() && !b"<>\"'`\\".contains(&byte) {
+            out.push(char::from(byte));
+        } else {
+            let _ = write!(out, "%{byte:02X}");
+        }
+    }
+    (!host.is_empty() && valid_web_link(&out)).then_some(out)
+}
+
+/// How many of a card's links cannot be kept.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LinksLeft {
+    /// Those with a password in the address.
+    pub passwords: usize,
+    /// Those whose address is no page's, or is longer than one that is kept.
+    pub odd: usize,
+    /// Those past the most that a work item has.
+    pub too_many: usize,
+}
+
+/// The links on a card, and how many of them cannot be kept.
+#[must_use]
+pub fn links(card: &SourceCard) -> (Vec<WebLink>, LinksLeft) {
+    let (mut out, mut left): (Vec<WebLink>, LinksLeft) = (Vec::new(), LinksLeft::default());
+    for one in &card.attached {
+        let Kept::Elsewhere(typed) = &one.is else {
+            continue;
+        };
+        if has_password(typed) {
+            left.passwords += 1;
+            continue;
+        }
+        let Some(link) = address(typed) else {
+            left.odd += 1;
+            continue;
+        };
+        if out.len() == MAX_LINKS_ON_CARD {
+            left.too_many += 1;
+            continue;
+        }
+        // One that nobody gave a name has its address for one.
+        let name = if one.name.trim() == typed.trim() {
+            String::new()
+        } else {
+            clean(&line(&one.name)).text
+        };
+        out.push(WebLink { name, link });
+    }
+    (out, left)
+}
+
+/// How many of a card's files are there alone.
+#[must_use]
+pub fn stay(card: &SourceCard, item: Option<&Item>, tool: Tool) -> usize {
+    let here = item.map_or(&[][..], |item| &item.files);
+    let is_here = |one: &&Attached| {
+        here.iter()
+            .any(|file| is_theirs(file, tool) && file.there == one.id)
+    };
+    card.files - card.attached.iter().filter(is_here).count().min(card.files)
+}
+
+/// Whether a file on a work item came from there.
+fn is_theirs(file: &File, tool: Tool) -> bool {
+    let theirs = file.theirs.as_ref();
+    !file.there.is_empty() && theirs.is_some_and(|theirs| theirs.tool == tool.key)
+}
+
+/// Whether an address signs somebody in: with a name and a password before its host, or with what is found to be one in a text.
+fn has_password(typed: &str) -> bool {
+    let rest = typed.split_once("://").map_or("", |(_, rest)| rest);
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    host.contains('@') || clean(&line(typed)).is_held
+}
+
+/// The files on one card, as it was read last.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Hangs {
+    pub all: Vec<Attached>,
+    /// How many there are, also where nothing else of them was read.
+    pub count: usize,
+    /// When something of the card changed last.
+    pub active: Instant,
+}
+
+impl From<&SourceCard> for Hangs {
+    fn from(card: &SourceCard) -> Self {
+        let files = card.attached.iter();
+        Self {
+            all: files
+                .filter(|one| matches!(one.is, Kept::There { .. }))
+                .cloned()
+                .collect(),
+            count: card.files,
+            active: Instant::parse(&card.active).unwrap_or_default(),
+        }
+    }
+}
+
+/// Why a file stays there, whatever is tried.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Stays {
+    /// It is larger than the server takes.
+    TooLarge,
+    /// The tool marks it as harmful.
+    Harmful,
+    /// Whoever attached it is not on the board there.
+    Stranger,
+    /// The work item has as many as it can have.
+    TooMany,
+    /// The tool does not say how large it is.
+    NoSize,
+    /// The work item was changed as often as one can be.
+    NoChanges,
+}
+
+/// What there is to do for the files of one card.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Files<'a> {
+    /// Those that are to come, the oldest first.
+    pub come: Vec<&'a Attached>,
+    pub stay: Vec<(&'a Attached, Stays)>,
+    /// The ids here of those that were taken off there.
+    pub gone: Vec<String>,
+}
+
+/// Which files of a card are to come, stay and go. Those that are on the board there are `people`; `most` is the largest file that
+/// the server takes.
+///
+/// One that is on the work item, or was and was taken off here, does not come again. One that somebody put back here after it was
+/// taken off there stays here.
+#[must_use]
+pub fn files<'a>(
+    card: &'a Hangs,
+    item: Option<&Item>,
+    tool: Tool,
+    people: &BTreeSet<&str>,
+    most: u64,
+) -> Files<'a> {
+    let here = item.map_or(&[][..], |item| &item.files);
+    let was_here = item.map_or(&[][..], |item| &item.files_gone);
+    // What is at its cap takes nothing any more, and gives nothing away.
+    let is_full = item.is_some_and(|item| item.changes() >= MAX_CHANGES);
+    let mut out = Files::default();
+    let mut has = here.len();
+    let mut there: Vec<(&Attached, Option<u64>, bool)> = Vec::new();
+    for one in &card.all {
+        if let Kept::There { size, is_harmful, .. } = &one.is {
+            there.push((one, *size, *is_harmful));
+        }
+    }
+    there.sort_by(|(a, ..), (b, ..)| (a.at, &a.id).cmp(&(b.at, &b.id)));
+    for (one, size, is_harmful) in there {
+        if here
+            .iter()
+            .chain(was_here)
+            .any(|file| is_theirs(file, tool) && file.there == one.id)
+        {
+            continue;
+        }
+        let stays = if !people.contains(one.by.as_str()) {
+            Some(Stays::Stranger)
+        } else if is_harmful {
+            Some(Stays::Harmful)
+        } else if size.is_none_or(|size| size > most) {
+            Some(size.map_or(Stays::NoSize, |_| Stays::TooLarge))
+        } else if is_full {
+            Some(Stays::NoChanges)
+        } else {
+            (has >= MOST_FILES || has + was_here.len() >= MAX_FILES_READ).then_some(Stays::TooMany)
+        };
+        match stays {
+            Some(why) => out.stay.push((one, why)),
+            None => {
+                has += 1;
+                out.come.push(one);
+            }
+        }
+    }
+    // A card of which only the number of its files is known says nothing of any of them.
+    if !is_full && (!card.all.is_empty() || card.count == 0) {
+        let is_there = |file: &File| card.all.iter().any(|one| one.id == file.there);
+        let gone = here
+            .iter()
+            .filter(|file| is_theirs(file, tool) && !is_there(file));
+        out.gone = gone
+            .filter(|file| item.is_some_and(|item| !was_taken_off(item, file, tool)))
+            .map(|file| file.id.clone())
+            .collect();
+    }
+    out
+}
+
+/// What there is to do for the files of a whole board. Each names its card there and the number of its work item, which is 0 for a card
+/// that is not here yet.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ToDo {
+    /// Those that are to come: of the card that changed last first, and of one card the oldest.
+    pub come: Vec<(String, i64, Attached)>,
+    pub stay: Vec<(i64, Attached, Stays)>,
+    /// Those that were taken off there, by their ids here.
+    pub gone: Vec<(String, String)>,
+    /// How many are here, and their bytes.
+    pub here: (usize, u64),
+    /// How many cards have one that is here or is to come.
+    pub cards: usize,
+}
+
+impl ToDo {
+    /// How many bytes are to come.
+    #[must_use]
+    pub fn bytes(&self) -> u64 {
+        self.come.iter().map(|(_, _, one)| one.size()).sum()
+    }
+}
+
+impl Attached {
+    /// Its name as it is shown here: one line, and nothing in it that signs somebody in.
+    #[must_use]
+    pub fn shown(&self) -> String {
+        clean(&line(&self.name)).text
+    }
+
+    /// How many bytes a file has: none of a link, and where that is not known.
+    #[must_use]
+    pub fn size(&self) -> u64 {
+        match self.is {
+            Kept::There { size, .. } => size.unwrap_or_default(),
+            Kept::Elsewhere(_) => 0,
+        }
+    }
+}
+
+/// The work item of each card there that is here.
+#[must_use]
+pub fn items<'a>(board: &'a Board, (tool, connection): (Tool, &str)) -> BTreeMap<&'a str, &'a Item> {
+    let all = board.items().filter_map(|item| {
+        let from = item.elsewhere.as_ref()?;
+        (from.tool == tool.key && from.connection == connection).then_some((from.id.as_str(), item))
+    });
+    all.collect()
+}
+
+/// [`files`] of all cards of a board. A card that is not here is passed over, but where the board `is_new`: then it is about to come.
+#[must_use]
+pub fn to_do(
+    cards: &BTreeMap<String, Hangs>,
+    board: &Board,
+    (tool, connection): (Tool, &str),
+    (people, most): (&BTreeSet<&str>, u64),
+    is_new: bool,
+) -> ToDo {
+    let items = items(board, (tool, connection));
+    let mut out = ToDo::default();
+    let mut all: Vec<_> = cards.iter().collect();
+    all.sort_by(|(one, a), (other, b)| (&b.active, one).cmp(&(&a.active, other)));
+    for (card, hangs) in all {
+        let item = items.get(card.as_str()).copied();
+        if item.is_none() && !is_new {
+            continue;
+        }
+        let number = item.map_or(0, |item| item.number);
+        let its = files(hangs, item, tool, people, most);
+        let here = item.map_or(&[][..], |item| &item.files).iter();
+        let here: Vec<&File> = here
+            .filter(|file| is_theirs(file, tool) && hangs.all.iter().any(|one| one.id == file.there))
+            .collect();
+        out.cards += usize::from(!here.is_empty() || !its.come.is_empty());
+        out.here.0 += here.len();
+        out.here.1 += here.iter().map(|file| file.size.unsigned_abs()).sum::<u64>();
+        let come = its
+            .come
+            .into_iter()
+            .map(|one| (card.clone(), number, one.clone()));
+        out.come.extend(come);
+        let stay = its.stay.into_iter().map(|(one, why)| (number, one.clone(), why));
+        out.stay.extend(stay);
+        out.gone.extend(its.gone.into_iter().map(|id| (card.clone(), id)));
+    }
+    out
+}
+
+/// What hangs on the cards of a board that is about to come.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Hang {
+    /// How many files are to come, their bytes, and on how many cards they are.
+    pub files: usize,
+    pub bytes: u64,
+    pub cards: usize,
+    /// How many stay there for each reason, and the bytes of the largest of them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub stay: Vec<StayThere>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct StayThere {
+    pub why: Stays,
+    pub count: usize,
+    pub size: u64,
+}
+
+/// The files on the cards that come, on boards of `source`. What of them is here since the board came before is not among them.
+#[must_use]
+pub fn hang(source: &Source, arrival: &Arrival, board: &Board, most: u64) -> Hang {
+    let comes: BTreeSet<&str> = arrival
+        .cards
+        .iter()
+        .map(|card| card.elsewhere.id.as_str())
+        .collect();
+    let mut cards = BTreeMap::new();
+    let mut people = BTreeSet::new();
+    for board in &source.boards {
+        let its = { board.cards.iter() }.filter(|card| comes.contains(card.id.as_str()));
+        cards.extend(its.map(|card| (card.id.clone(), Hangs::from(card))));
+        let its = board.people.iter().chain(&board.former);
+        people.extend(its.map(|person| person.id.as_str()));
+    }
+    let of = (arrival.tool, arrival.connection.as_str());
+    let to_do = to_do(&cards, board, of, (&people, most), true);
+    let mut stay: BTreeMap<Stays, (usize, u64)> = BTreeMap::new();
+    for (_, one, why) in &to_do.stay {
+        let its = stay.entry(*why).or_default();
+        *its = (its.0 + 1, its.1.max(one.size()));
+    }
+    Hang {
+        files: to_do.come.len(),
+        bytes: to_do.bytes(),
+        cards: to_do
+            .come
+            .iter()
+            .map(|(card, ..)| card)
+            .collect::<BTreeSet<_>>()
+            .len(),
+        stay: stay
+            .into_iter()
+            .map(|(why, (count, size))| StayThere { why, count, size })
+            .collect(),
+    }
+}
+
+/// Whether the tool said already that a file was taken off there: what it says first of one is that it came.
+fn was_taken_off(item: &Item, file: &File, tool: Tool) -> bool {
+    let said = item.history.iter().filter(|event| {
+        let theirs = event.theirs.as_ref();
+        theirs.is_some_and(|theirs| theirs.tool == tool.key) && event.files.contains(&file.id)
+    });
+    said.count() > 1
+}
+
+/// The smaller version of a picture that stands in its place before somebody opens it: the largest of at most `most` bytes.
+#[must_use]
+pub fn small(all: &[Smaller], most: u64) -> Option<&Smaller> {
+    let fits = all.iter().filter(|small| small.size <= most);
+    fits.max_by_key(|small| small.size)
+}
+
+/// Who did something to a file there, as the tool names them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct By<'a> {
+    pub name: &'a str,
+    pub id: &'a str,
+    pub at: Instant,
+    /// Whether it was before the files of the board began to come, and is no news to anybody.
+    pub is_old: bool,
+}
+
+/// Where a file comes from: the tool, the connection, and the id there of what it is.
+type FileThere<'a> = (Tool, &'a str, &'a str);
+
+/// The change that puts a file on its work item, once its bytes are here: `is` is what the server read from them.
+///
+/// # Errors
+/// When the work item is at a cap.
+pub fn came(
+    item: &Item,
+    (tool, connection, there): FileThere<'_>,
+    name: &str,
+    is: FileFields,
+    by: By<'_>,
+) -> Result<Written, Refused> {
+    let file = FileFields {
+        name: clean(&line(name)).text,
+        there: there.to_owned(),
+        gone: None,
+        ..is
+    };
+    says(item, (tool, connection, there), "file", file, by)
+}
+
+/// The change that takes a file off its work item, because somebody took it off there.
+///
+/// # Errors
+/// As [`came`]'s.
+pub fn went(
+    item: &Item,
+    (tool, connection): (Tool, &str),
+    file: &File,
+    by: By<'_>,
+) -> Result<Written, Refused> {
+    let gone = FileFields {
+        id: file.id.clone(),
+        gone: Some(true),
+        ..FileFields::default()
+    };
+    says(item, (tool, connection, &file.there), "file gone", gone, by)
+}
+
+fn says(
+    item: &Item,
+    (tool, connection, there): FileThere<'_>,
+    kind: &str,
+    file: FileFields,
+    by: By<'_>,
+) -> Result<Written, Refused> {
+    let theirs = Theirs {
+        tool: tool.key.to_owned(),
+        by: by.id.to_owned(),
+        old: by.is_old,
+        ..Theirs::default()
+    };
+    // How many of the card's files are there alone is told with each that comes.
+    let stay = item.elsewhere.clone().map(|from| Elsewhere {
+        files: match file.gone {
+            None => (from.files - 1).max(0),
+            Some(_) => from.files,
+        },
+        ..from
+    });
+    let set = Fields {
+        elsewhere: stay.filter(|now| Some(now) != item.elsewhere.as_ref()),
+        ..Fields::default()
+    };
+    write_as(connection, (by.name, ""), by.at, (kind, there), |who| {
+        who.files_there(item, vec![file], set, theirs)
+    })
+}

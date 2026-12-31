@@ -29,6 +29,7 @@ use brigade_board::write::Refused;
 use brigade_board::write::{Author, File};
 use brigade_connect::apart::apart;
 use brigade_connect::arrive::{BoardComes, Here, Left, ListGoes, PersonComes, Why};
+use brigade_connect::attached::{Hang, hang};
 use brigade_connect::follow::{Apart, CameIn, came_in, differs};
 use brigade_connect::past::{MOST_ARCHIVED, Of as Past, archived_here, missing, room_for_archived};
 use brigade_connect::right::{KnownAs, goes_with, put_right};
@@ -171,6 +172,46 @@ struct Named<'a> {
     changed: u64,
 }
 
+/// Whether the files on the cards of a board that is looked at can come.
+#[derive(Clone, Copy, Debug)]
+pub enum FilesThere {
+    /// The server keeps no files.
+    None,
+    /// It does, and the team has them off.
+    Off,
+    /// They can: into so much room, and none that is larger than `most`.
+    Come { room: u64, most: u64 },
+}
+
+/// What hangs on the cards that would come.
+#[derive(Serialize)]
+struct HangsThere {
+    /// How many links come with them, and how many of those lead to a card that comes too.
+    #[serde(skip_serializing_if = "is_none")]
+    links: usize,
+    #[serde(skip_serializing_if = "is_none")]
+    links_here: usize,
+    /// Whether files could come, were they on for the team.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    is_off: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    files: Option<FilesToCome>,
+}
+
+#[derive(Serialize)]
+struct FilesToCome {
+    #[serde(flatten)]
+    hang: Hang,
+    room: u64,
+    most: u64,
+    /// Whether they come if the board is brought as it is shown.
+    comes: bool,
+}
+
+fn is_none(count: &usize) -> bool {
+    *count == 0
+}
+
 /// What stands beside the board that would come.
 #[derive(Serialize)]
 struct LookBeside<'a> {
@@ -188,6 +229,7 @@ struct LookBeside<'a> {
     numbers_anew: bool,
     /// Where each list goes, for whoever brings it as they see it.
     shown: Shown,
+    hangs: HangsThere,
 }
 
 /// The projects whose pages have something of a change in one of the board's directories.
@@ -523,10 +565,22 @@ impl Fold {
 
     fn item(&self, id: &str) -> Result<String, Error> {
         let item = self.board.item(id).ok_or_else(Error::no_such_work_item)?;
+        let mut whole = self.board.whole(item);
+        // A link that leads to a card which is here says which work item that is: a page does not have every card's address.
+        let links = item.elsewhere.as_ref().map_or(&[][..], |from| &from.links);
+        if !links.is_empty() {
+            let cards = self.board.cards();
+            for (at, link) in links.iter().enumerate() {
+                if let Some(to) = cards.linked_to(&link.link) {
+                    whole["elsewhere"]["links"][at]["to"] =
+                        json!({ "id": to.id, "number": to.number, "title": to.title });
+                }
+            }
+        }
         Ok(format!(
             "{{\"position\":{},\"item\":{}}}",
             self.position,
-            text(&self.board.whole(item))?
+            text(&whole)?
         ))
     }
 
@@ -885,6 +939,9 @@ fn is_here(one: &mut Value, board: &Followed, its: &Standing, others: &[Apart<'_
     if board.writes.is_some() && !its.stays.is_empty() {
         one["stays"] = json!(its.stays);
     }
+    if let Some(files) = &its.files {
+        one["files"] = files.told(&board.files);
+    }
     if let Some(went_on) = board.went_on {
         one["went_on"] = json!(went_on.rfc3339());
     }
@@ -1096,6 +1153,7 @@ impl Looking {
             words: reading.words.clone(),
             added: reading.added.clone(),
             above: numbers::above(&self.board),
+            files: answers.files,
             people: known.collect(),
         })
     }
@@ -1107,6 +1165,7 @@ impl Looking {
         &self,
         (team_ref, build): (&str, &str),
         (source, answers, read_at): (&Source, &Answers, Moment),
+        files: FilesThere,
     ) -> Result<String, Error> {
         let (people, connection) = (self.people(), connection_to(team_ref, source));
         let arrival = arrive(
@@ -1118,6 +1177,28 @@ impl Looking {
             .board(&self.board)
             .map_err(|_| Error::internal("a board that was to be looked at could not be made"))?;
         let comes: BTreeSet<String> = arrival.cards.iter().map(|card| arrival.item_of(card)).collect();
+        let cards = board.cards();
+        let links = arrival.cards.iter().flat_map(|card| &card.elsewhere.links);
+        let to = links.map(|link| {
+            cards
+                .linked_to(&link.link)
+                .is_some_and(|item| comes.contains(&item.id))
+        });
+        let to: Vec<bool> = to.collect();
+        let hangs = HangsThere {
+            links: to.len(),
+            links_here: to.iter().filter(|is_here| **is_here).count(),
+            is_off: matches!(files, FilesThere::Off),
+            files: match files {
+                FilesThere::Come { room, most } => Some(FilesToCome {
+                    hang: hang(source, &arrival, &self.board, most),
+                    room,
+                    most,
+                    comes: answers.files != Some(false),
+                }),
+                FilesThere::None | FilesThere::Off => None,
+            },
+        };
         let mut then = Fold {
             name: self.stand.board.clone(),
             board,
@@ -1136,6 +1217,7 @@ impl Looking {
             numbers_from: arrival.begin_at(&self.board),
             numbers_anew: !self.keeps(source),
             shown: arrival.shown(),
+            hangs,
         })?;
         Ok(format!("{{\"board\":{whole},\"beside\":{beside}}}"))
     }
@@ -1631,7 +1713,7 @@ impl Folds {
         engine: &Client,
         browser: Option<String>,
         team_ref: &str,
-        reading: Arc<Reading>,
+        (reading, files): (Arc<Reading>, FilesThere),
         answers: Answers,
     ) -> Result<String, Error> {
         let ask = BoardAsk {
@@ -1653,8 +1735,8 @@ impl Folds {
         // Nothing of the server's is changed in it, so a fault that is not of one card alone is this look's and no more.
         let working = self.at_once(move || {
             apart(|| {
-                let look =
-                    looking.answer((&team_ref, &build), (&reading.source, &answers, reading.read_at))?;
+                let of = (&*reading.source, &answers, reading.read_at);
+                let look = looking.answer((&team_ref, &build), of, files)?;
                 // The reading by which the same board is looked at again, or brought here.
                 Ok(format!("{{\"reading\":{},{}", text(&reading.id)?, &look[1..]))
             })
@@ -2154,11 +2236,46 @@ mod tests {
     /// change that is meant, `BRIGADE_WRITE_ANSWERS=1 cargo test -p brigade-server a_look` writes the example anew.
     #[test]
     fn a_look_is_as_the_apps_example_has_it() {
-        let of = |directory: &str| {
+        // Some files and links hang on its cards: each is on the first that has none.
+        let hung = |board: &str| {
+            let mut board: Value = serde_json::from_str(board).unwrap();
+            let link = |to: &Value| json!({"name": "", "url": to, "isUpload": false});
+            let to = [17, 21].map(|at: usize| link(&board["cards"][at]["shortUrl"]));
+            let file = |name: &str, bytes: u64, by: &str| json!({"name": name, "fileName": name, "bytes": bytes, "idMember": by, "isUpload": true, "previews": []});
+            let kim = board["members"][1]["id"].as_str().unwrap().to_owned();
+            let each = [
+                vec![
+                    file("quay-3.jpg", 210_000, &kim),
+                    file("tides.csv", 15_000, &kim),
+                    to[0].clone(),
+                ],
+                vec![file("drone-over-aurvik.mov", 31_000_000, &kim), to[1].clone()],
+                vec![
+                    file("boarding-pass.pdf", 240_000, &kim),
+                    link(&json!("https://ferry.example/plan")),
+                ],
+                vec![file("notes.txt", 900, "ffffffffffffffffffffff77")],
+            ];
+            let open = |card: &&mut Value| card["closed"] != true && card["cardRole"].is_null();
+            let cards = board["cards"].as_array_mut().unwrap().iter_mut().filter(open);
+            for (nth, (card, mut all)) in cards.zip(each).enumerate() {
+                for (at, one) in all.iter_mut().enumerate() {
+                    one["id"] = json!(format!("6b40000{nth}00000000000000{at:02}"));
+                    one["date"] = json!("2026-12-30T10:00:00.000Z");
+                }
+                card["badges"]["attachments"] = json!(all.len());
+                card["attachments"] = json!(all);
+            }
+            board.to_string()
+        };
+        let of = |directory: &str, files: FilesThere| {
             let path = format!("../brigade-connect/testdata/boards/{directory}");
             let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(path);
             let read = |kind: &str| std::fs::read_to_string(path.join(format!("1.{kind}.json"))).unwrap();
-            let (board, actions) = (read("board"), read("actions"));
+            let (mut board, actions) = (read("board"), read("actions"));
+            if matches!(files, FilesThere::Come { .. }) {
+                board = hung(&board);
+            }
             use brigade_connect::trello::{Answered, read as read_trello};
             let answered = Answered {
                 board: &board,
@@ -2226,10 +2343,17 @@ mod tests {
             owns: (false, false),
         };
         let team = "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10";
-        let told = |fold: &Fold, directory: &str, said: &Value| {
+        let come = FilesThere::Come {
+            room: 4_500_000_000,
+            most: 25_000_000,
+        };
+        let told = |fold: &Fold, directory: &str, said: &Value, files: FilesThere| {
             let answers: Answers = serde_json::from_value(said.clone()).unwrap();
-            let look = Looking::of(fold, &asked, &stand(1))
-                .answer((team, "app-4f1c09aa"), (&of(directory), &answers, at));
+            let look = Looking::of(fold, &asked, &stand(1)).answer(
+                (team, "app-4f1c09aa"),
+                (&of(directory, files), &answers, at),
+                files,
+            );
             let mut look: Value = serde_json::from_str(&look.unwrap()).unwrap();
             look["board"]["version"] = json!("0.19.0");
             look["reading"] = json!("5b0c7f1e9a3d42668f10c2b47d95ae31");
@@ -2247,7 +2371,7 @@ mod tests {
                 "answers": {"ok": true, "protocol_version": "1", "result": result}})
         };
         let none = json!({});
-        let first = told(&fold, "ferry-app", &none);
+        let first = told(&fold, "ferry-app", &none, come);
         let jonas = first["beside"]["people"][3]["id"].clone();
         let ideas = first["beside"]["lists"][0]["id"].clone();
         let mut said = json!({"lists": {}, "people": {}});
@@ -2262,17 +2386,17 @@ mod tests {
             example(
                 "The same for a team that has work.",
                 none.clone(),
-                told(&busy, "ferry-app", &none),
+                told(&busy, "ferry-app", &none, FilesThere::Off),
             ),
             example(
                 "The same once somebody said where a list goes and who somebody is.",
                 said.clone(),
-                told(&busy, "ferry-app", &said),
+                told(&busy, "ferry-app", &said, FilesThere::Off),
             ),
             example(
                 "A public board with thirty lists.",
                 none.clone(),
-                told(&fold, "thirty-lists", &none),
+                told(&fold, "thirty-lists", &none, FilesThere::None),
             ),
         ];
         let asks = examples[0]["asks"].clone();

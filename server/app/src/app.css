@@ -478,6 +478,10 @@ li:has(> .pick:checked) > .line:not([aria-current]):hover { background: var(--ch
 /* What is read here and changed elsewhere stands where a button's words would. */
 .beside dd .as-it-is { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: var(--control); padding-block: 3px; font-weight: var(--strong); overflow-wrap: anywhere; }
 .as-it-is .quiet { font-weight: var(--plain); }
+/* Several under each other: their name stands beside the first. */
+.beside dl > div:has(.links) { align-items: baseline; }
+.as-it-is .links { display: grid; gap: 6px; }
+.beside dd .links button { min-height: 0; margin: 0; padding: 0; border: 0; border-radius: var(--round-in); background: none; box-shadow: none; font-weight: var(--plain); }
 .as-it-is .somebody { display: inline-flex; align-items: center; gap: 6px; }
 .as-it-is a { color: inherit; font-weight: var(--plain); text-decoration: none; }
 .as-it-is a:hover b { text-decoration: underline; }
@@ -1115,6 +1119,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .beside dd { max-width: 100%; }
   .beside dd button { min-height: 34px; margin: 0; padding-inline: 10px; border-radius: var(--pill); background: var(--raised); box-shadow: var(--rests); }
   .beside dl > .none dt, .beside dl > :is([data-fact="Waits on"], :has(.as-it-is)) dt { position: static; width: auto; height: auto; clip-path: none; flex: none; align-self: center; margin-right: 6px; }
+  .beside dl > div:has(.links) dt { align-self: baseline; }
   .beside > header { padding-left: 16px; }
   .column { flex-basis: min(300px, 84vw); }
   .as-columns { scroll-snap-type: x proximity; scroll-padding-left: 10px; }
@@ -1457,6 +1462,17 @@ dialog .to-do .its-change { margin: 8px 0 0; overflow-wrap: anywhere; }
   .trello .archived > button { grid-column: 2; justify-self: start; margin-block: 4px; }
 }
 .trello .asks-trello { margin-top: 24px; }
+/* Whether files come too (work item 786): the words beside the switch, and under them what can be pressed. */
+.files-come { max-width: 28rem; margin-top: 22px; }
+.files-come label { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; }
+.files-come label b { display: block; font-weight: var(--strong); }
+.files-come .its-files { display: block; line-height: 1.5; }
+.trello .files-come > h3 { margin-top: 0; }
+.files-come label + .unfit { margin-top: 8px; }
+.files-wait > .acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 2px 9px 8px 34px; }
+.files-wait > [role="alert"] { margin: 0; padding: 0 9px 8px 34px; }
+.files-wait .change .small { white-space: normal; }
+.trello .lines .change .small { white-space: pre-line; }
 
 /* A board of another tool as it would look here, in trial (work item 758). Its cards are not on the board yet, and look it. */
 .look-bar { gap: 6px; }
@@ -1522,8 +1538,11 @@ dialog .to-do .its-change { margin: 8px 0 0; overflow-wrap: anywhere; }
 .files .others .icon { color: var(--quiet); }
 .files .others .words { flex: 1; min-width: 0; line-height: 1.45; }
 .files .others .words .quiet { white-space: nowrap; }
+.files .left .words > span { display: block; }
+.files .left .words .quiet { white-space: normal; }
 .files .others .name { min-width: 0; overflow-wrap: anywhere; font-weight: var(--strong); }
-.files .others .no .name { color: var(--quiet); }
+.files .others .no .name, .files .left .name { color: var(--quiet); }
+.files .others + .left { margin-top: 0; }
 .files .others .no .warn { flex-basis: 100%; padding-left: 24px; }
 .files .up { display: block; height: 3px; overflow: hidden; border-radius: var(--pill); background: var(--chosen); }
 .files .up i { display: block; height: 100%; border-radius: var(--pill); background: var(--act); }

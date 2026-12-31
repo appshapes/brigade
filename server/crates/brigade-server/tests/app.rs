@@ -2720,6 +2720,28 @@ fn a_board_that_is_here_follows_trello_and_can_wait() {
         one["writes"].is_null()
     });
 
+    // The files on its cards come on an owner's word alone, where the team has files on.
+    trello.with(|there| {
+        let card = there.numbered(&board, 38);
+        there.attach((&board, &card), KIM, ("tides.txt", b"high at noon"), None);
+    });
+    let says = |says: &str| json!({"team_ref": world.team, "board": board, "says": says});
+    assert_eq!(kim.ask(&world, "files-come", says("yes")).0, 403);
+    assert_eq!(Browser::default().ask(&world, "files-come", says("yes")).0, 401);
+    assert_eq!(dana.ask(&world, "files-come", says("later")).0, 400);
+    dana.ok(
+        &world,
+        "trial",
+        json!({"team_ref": world.team, "name": "files", "is": "everybody"}),
+    );
+    assert_eq!(call("POST", Some(signed(trello::SECRET))), 200);
+    let is = until(&mut kim, "it says what would come", &|one| {
+        one["files"]["files"] == 1
+    });
+    assert_eq!(is["boards"][0]["files"]["is"], "unsaid", "{is}");
+    dana.ok(&world, "files-come", says("yes"));
+    until(&mut kim, "the file is here", &|one| one["files"]["here"] == 1);
+
     // Brigade is taken off it, which the next call has the server see.
     let had = trello.with(|there| there.take_off(&board));
     assert_eq!(call("POST", Some(signed(trello::SECRET))), 200);

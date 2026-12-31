@@ -103,7 +103,7 @@ test("the longest hostile text is read in time that grows with its length and no
   const hostile = [
     "[", "[a](", "[a](b", "*", "**", "**a ", "*a", "_a ", "~~", "`", "``a", "` ", "\\", "> ", "- ", "  - a\n", " ", "|", "- |",
     "a|b\n", "https://", "http://a.b/(", "work item 1", "work item ", "#", "# ", "1. a\n", "1. a\n\n", "- a\n\n", "```\n", "~~~\na\n", "```a``` ",
-    "\n", "* * ", "-", "=", "[]()", "**a** ", "[a](https://b.c) ", "|-", "\t",
+    "![a](file:", "![a](https://trello.com/1/cards/", "\n", "* * ", "-", "=", "[]()", "**a** ", "[a](https://b.c) ", "|-", "\t",
   ];
   const nested = Array.from({ length: 360 }, (_, at) => `${" ".repeat(at)}- a`).join("\n");
   // The time that this thread had the processor. The clock counts what other programs do meanwhile, and the process's own time

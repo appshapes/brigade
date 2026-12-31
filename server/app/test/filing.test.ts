@@ -108,12 +108,25 @@ test("a text names a file by its id, whatever its name is, and everything else i
   for (const [name, is] of [["a.png", "a.png"], ["a [1] (2).png", "a  1  (2).png"], ["a\\]b.png", "a  b.png"], ["**b**.png", "**b**.png"]] as const) {
     assert.deepEqual(spans(nameIn({ id, name })), [{ is: "file", id, name: is }], name);
   }
-  assert.deepEqual([...shownIn([`- **see ![a.png](file:${id})**\n\n| a |\n| - |\n| ![b.png](file:00000000000000f2) |`, "`![c](file:00000000000000f3)`"])], [id, "00000000000000f2"]);
+  assert.deepEqual([...shownIn([`- **see ![a.png](file:${id})**\n\n| a |\n| - |\n| ![b.png](file:00000000000000f2) |`, "`![c](file:00000000000000f3)`"], [])], [id, "00000000000000f2"]);
   for (const text of ["![a](file:f1)", "![a](file:00000000000000F1)", "[a](file:00000000000000f1)", "![a](https://example.com/a.png)"]) {
     assert.ok(!JSON.stringify(read(text)).includes('"file"'), text);
   }
   // In a line of a list it is its name.
   assert.equal(inShort(`See ![a.png](file:${id}).`), "See a.png.");
+});
+
+test("a picture that a text from Trello shows is found by its id there", () => {
+  const [card, one, small] = ["a", "b", "c"].map((of) => of.repeat(24));
+  const to = `https://trello.com/1/cards/${card}/attachments/${one}/previews/${small}/download/image.webp`;
+  const pasted = `![image.webp](${to})`;
+  assert.deepEqual(spans(`See ${pasted}.`), ["See ", { is: "file-there", there: one, name: "image.webp", to }, "."]);
+  assert.deepEqual([...shownIn([pasted], [{ id: "f0" }, { id: "f1", there: one! }])], ["f1"]);
+  assert.deepEqual([...shownIn([pasted], [])], []);
+  assert.equal(inShort(`See ${pasted}.`), "See image.webp.");
+  for (const text of [pasted.replace("trello.com", "trello.example"), pasted.replace(one!, "b".repeat(23)), pasted.replace("https", "http"), pasted.slice(1), pasted.replace("/download/", "/")]) {
+    assert.ok(!JSON.stringify(read(text)).includes('"file-there"'), text);
+  }
 });
 
 test("a size is said as a person says it", () => {

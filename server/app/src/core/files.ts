@@ -32,17 +32,18 @@ export function inBytes(bytes: number): string {
   return `${unit === "KB" || value >= 9.95 ? Math.round(value) : Math.round(value * 10) / 10} ${unit}`;
 }
 
-const NAMED = /!\[[^\]\n]*\]\(file:[0-9a-f]{16}\)/;
+const NAMED = /!\[[^\]\n]*\]\((file:[0-9a-f]{16}\)|https:\/\/trello\.com\/1\/cards\/)/;
 /** How a text names a file. */
 export const nameIn = ({ id, name }: NewFile): string => `![${name.replace(/[[\]\\]/g, " ")}](file:${id})`;
 
-/** The ids of the files that texts show. */
-export function shownIn(texts: readonly string[]): Set<string> {
+/** The ids of those of the files that texts show, in the order of the texts. One from Trello can be named there by its id at Trello. */
+export function shownIn(texts: readonly string[], files: readonly Pick<BoardFile, "id" | "there">[]): Set<string> {
   const all = new Set<string>();
   const ofSpans = (spans: readonly Span[]): void => {
     for (const span of spans) {
       if (typeof span === "string") continue;
       if (span.is === "file") all.add(span.id);
+      else if (span.is === "file-there") for (const { id, there } of files) there === span.there && all.add(id);
       else if ("spans" in span) ofSpans(span.spans);
     }
   };
