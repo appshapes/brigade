@@ -35,6 +35,13 @@ export function FilesOf({ whole, children }: { whole: ItemWhole | null | undefin
   const isOn = useTrial("files") !== undefined;
   const id = whole?.id;
   const { files, files_gone } = whole ?? {};
+  const { store } = useTeam();
+  const isAway = isOn && !!files?.some((one) => one.is_away);
+  useEffect(() => {
+    if (!isAway) return;
+    const timer = setInterval(() => document.visibilityState === "visible" && store.looksForFiles(id!), 30_000);
+    return () => clearInterval(timer);
+  }, [isAway, store, id]);
   const here = useMemo<FilesHere | undefined>(() => (isOn && id !== undefined ? { id, files: files ?? [], gone: files_gone ?? [] } : undefined), [isOn, id, files, files_gone]);
   return <FilesContext value={here}>{children}</FilesContext>;
 }
@@ -278,10 +285,14 @@ function toNext(nth: number): void {
 }
 const placeOf = (id: string): number => Math.max(0, [...document.querySelectorAll<HTMLElement>(".files [data-file]")].findIndex(({ dataset }) => dataset.file === id));
 
+function Of({ file }: { file: BoardFile }) {
+  const shown = useShown();
+  return <span className="words"><span className="name">{file.name}</span> <span className="quiet small of-it">{inBytes(file.size)}, {called(shown, file.by) ?? "somebody"}, <When at={file.at} />{file.is_away && ", not on this server yet"}</span></span>;
+}
+
 /** Those that no text of the work item shows, and what is on its way to it. */
 export function Files({ whole }: { whole: ItemWhole }) {
   const { store, act } = useTeam();
-  const shown = useShown();
   const sees = useSees();
   const coming = useUploads(whole.id, "item");
   const isOn = useContext(FilesContext) !== undefined;
@@ -315,9 +326,9 @@ export function Files({ whole }: { whole: ItemWhole }) {
         <ul className="others">
           {others.map((file) => (
             <li key={file.id} className={file.is_away && "no"}>
-              {file.is_away ? <span className="as" data-file={file.id} tabIndex={-1}><Icon is="page" /><span className="words"><span className="name">{file.name}</span> <span className="quiet small of-it">{inBytes(file.size)}, not on this server yet</span></span></span> : <a href={addressOf(store.team_ref, file.id)} data-file={file.id} title={opens(file) ? "Read it" : "Download it"} {...(opens(file) ? { onClick: sees(file.id) } : { download: file.name })}>
+              {file.is_away ? <span className="as" data-file={file.id} tabIndex={-1}><Icon is="page" /><Of file={file} /></span> : <a href={addressOf(store.team_ref, file.id)} data-file={file.id} title={opens(file) ? "Read it" : "Download it"} {...(opens(file) ? { onClick: sees(file.id) } : { download: file.name })}>
                 <Icon is={opens(file) ? "page" : "down"} />
-                <span className="words"><span className="name">{file.name}</span> <span className="quiet small of-it">{inBytes(file.size)}, {called(shown, file.by) ?? "somebody"}, <When at={file.at} /></span></span>
+                <Of file={file} />
               </a>}
               <button type="button" className="quiet-act" aria-label={`Remove ${file.name}`} title="Remove it" onClick={() => remove(file)}><Icon is="close" /></button>
             </li>

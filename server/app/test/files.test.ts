@@ -233,13 +233,16 @@ for (const name of BROWSERS) describe(`the files on a work item, in ${name}`, ()
     const { on, page, id } = await start();
     try {
       const board = on.board();
-      const [shown, row, note, here] = [await drawn(page, "in-text.png", 60, 40), await drawn(page, "row.png", 70, 40), text("note.txt", "a line"), await drawn(page, "here.png", 80, 40)].map(({ name, buffer }) => ({ ...board.files.put(buffer), name }));
+      const chosen = [await drawn(page, "in-text.png", 60, 40), await drawn(page, "row.png", 70, 40), text("note.txt", "a line"), await drawn(page, "here.png", 80, 40)];
+      const bytes = chosen.map(({ buffer }) => buffer);
+      const [shown, row, note, here] = chosen.map(({ name, buffer }) => ({ ...board.files.put(buffer), name }));
       const act = (what: Act) => board.act(crypto.randomUUID(), what, { session: "worker" });
       act({ do: "files", id, add: [shown!, row!, note!, here!] });
       for (const one of [shown!, row!, note!]) board.files.kept.delete(one.id);
-      act({ do: "edit", id, description: { was: on.there(id).description!, is: `The page as it is now:\n\n![](file:${shown!.id})\n\nThe line below it goes.` } });
       const asked: string[] = [];
       page.on("request", (one) => void (one.url().includes("/app/file/") && asked.push(one.url())));
+      await page.clock.install();
+      act({ do: "edit", id, description: { was: on.there(id).description!, is: `The page as it is now:\n\n![](file:${shown!.id})\n\nThe line below it goes.` } });
       await panel(page).locator(".text.description").getByText("in-text.png is not on this server yet.").waitFor();
       await files(page).getByText("row.png").waitFor();
       assert.equal(await files(page).getByText("not on this server yet").count(), 2);
@@ -253,10 +256,11 @@ for (const name of BROWSERS) describe(`the files on a work item, in ${name}`, ()
       // It can be removed as every other can.
       await files(page).getByRole("button", { name: "Remove row.png" }).click();
       await files(page).getByText("row.png").waitFor({ state: "detached" });
-      // The copy goes on: it is there when the work item is read again.
-      board.files.put(Buffer.from("a line"));
-      await page.reload();
+      // The copy goes on: what arrives is there by itself.
+      for (const one of [bytes[0]!, bytes[2]!]) board.files.put(one);
+      await page.clock.runFor(31_000);
       await files(page).getByRole("link", { name: /note\.txt/ }).waitFor();
+      await panel(page).locator(".text.description .in-text img").waitFor();
     } finally {
       await on.end();
     }
