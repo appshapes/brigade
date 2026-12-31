@@ -1241,10 +1241,7 @@ mod tests {
         let off = Turns::members(None, &world.data).await;
         let of_team = &off[&world.ops.team_ref];
         assert_eq!((of_team.running.len(), of_team.had.len()), (0, 2));
-        engine
-            .gateways(Running::All(off))
-            .await
-            .unwrap();
+        engine.gateways(Running::All(off)).await.unwrap();
         let ended = [
             (email, json!("email"), json!(true)),
             (slack, json!("slack"), json!(true)),

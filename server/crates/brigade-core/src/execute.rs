@@ -196,7 +196,14 @@ pub fn answer(
         entropy,
     )?;
     if let (Some(carries), Command::TeamJoin(asked)) = (request.carries, &command) {
-        outcome = as_gateway(state, asked.join_secret.team_ref(), outcome, carries, now, entropy);
+        outcome = as_gateway(
+            state,
+            asked.join_secret.team_ref(),
+            outcome,
+            carries,
+            now,
+            entropy,
+        );
     }
     if let Some(app) = request.app {
         access::say_link(&mut outcome.result, app);

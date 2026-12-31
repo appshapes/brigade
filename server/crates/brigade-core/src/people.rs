@@ -1694,8 +1694,10 @@ impl<'a> Work<'a> {
         let is_given = self.people.is_waiting_id(id);
         // And a gateway's entry is the server's own word, which no file has. An id that a gateway wrote with on the server that the team
         // leaves is nobody either: the work keeps the label that it was done with.
-        let has_nothing = brought.labels.is_empty() && brought.named.is_none() && brought.elsewhere.is_empty();
-        let is_gateways = self.is_entry(&brought.into) && has_nothing && !self.people.persons.contains_key(id);
+        let has_nothing =
+            brought.labels.is_empty() && brought.named.is_none() && brought.elsewhere.is_empty();
+        let is_gateways =
+            self.is_entry(&brought.into) && has_nothing && !self.people.persons.contains_key(id);
         if is_given
             || is_gateways
             || self.is_entry(id)
@@ -2839,9 +2841,8 @@ pub fn gateways(team: &Team, said: &Gateways, now: Timestamp, entropy: &mut dyn 
         return Vec::new();
     }
     // The installation that owns the team is a person's, whatever the server runs by it.
-    let is_one = |principal_ref: &str| {
-        team.members.contains_key(principal_ref) && team.owner() != Some(principal_ref)
-    };
+    let is_one =
+        |principal_ref: &str| team.members.contains_key(principal_ref) && team.owner() != Some(principal_ref);
     let own_of = |carries: Carries| -> BTreeSet<&str> {
         let entry = team.people.persons.get(&id_of_gateway(&team.team_ref, carries));
         let before = entry.and_then(|person| person.gateway.as_ref());

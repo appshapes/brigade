@@ -79,10 +79,21 @@ impl Rig {
         let entries = self.log.len();
         let credential = who.map(|who| who.credential.clone());
         let joined = self.calls(Some(carries), credential.as_deref(), "/v1/team/join", &body)?;
-        assert!(self.log.len() <= entries + 1, "the join and the word are one entry");
+        assert!(
+            self.log.len() <= entries + 1,
+            "the join and the word are one entry"
+        );
         let principal = text(&joined, "principal_ref");
         self.holds(&BTreeMap::from([(principal.clone(), carries)]));
         Ok(who.cloned().unwrap_or_else(|| member(&joined)))
+    }
+
+    /// An owner says yes to every line that waits.
+    fn confirms_all(&mut self, owner: &Member) {
+        let lines = waiting(&self.people(owner));
+        let lines: Vec<Value> = lines.iter().map(|line| line["line"].clone()).collect();
+        self.of_member(owner, "/v1/board/confirm", json!({"lines": lines}))
+            .unwrap();
     }
 
     /// Somebody comes back on an older server, which left their computer with whom it had it.
@@ -807,8 +818,12 @@ fn a_computer_that_comes_back_is_never_the_gateway_that_it_was_joined_with() {
         assert_eq!(rig.on_board(&one).gateway, None);
         // An owner can say whose it is, as of any computer.
         let dana_id = rig.person(&dana).unwrap();
-        rig.owner(&dana, "/v1/board/join", json!({"into": dana_id, "person_id": one}))
-            .unwrap();
+        rig.owner(
+            &dana,
+            "/v1/board/join",
+            json!({"into": dana_id, "person_id": one}),
+        )
+        .unwrap();
         rig.done();
     }
 }
@@ -848,9 +863,12 @@ fn what_somebody_wrote_while_they_waited_is_theirs_and_no_gateways() {
         let waiting_id = rig.state.teams[&rig.team].people.waiting_id_of(&laptop.principal);
         let waiting_id = waiting_id.unwrap().to_owned();
         rig.clock = 400;
-        rig.push(&laptop, vec![item_of_waiting(2, 390, "mail gateway", &waiting_id)]);
-        let confirm = json!({"principal_ref": laptop.principal, "person_id": was});
-        rig.of_member(&dana, "/v1/board/confirm", confirm).unwrap();
+        rig.push(
+            &laptop,
+            vec![item_of_waiting(2, 390, "mail gateway", &waiting_id)],
+        );
+        rig.confirms_all(&dana);
+        assert_eq!(rig.person(&laptop).as_ref(), Some(&was));
         rig.runs(&[(&mail, Carries::Email)], true);
         let entry = rig.entry(Carries::Email);
         let one = rig.person(&laptop).unwrap();
@@ -868,11 +886,14 @@ fn a_gateways_own_past_that_moves_to_another_server_makes_nobody() {
     let past = "00000000000000ab";
     let one = json!({"name": "Email", "gateway": {"kind": "email"}});
     let led = json!({"name": "Email", "into": entry});
-    rig.push(&dana, vec![
-        claim(&entry, 3, one),
-        claim(past, 1, led),
-        item(2, 90, "mail gateway", Some(past), None),
-    ]);
+    rig.push(
+        &dana,
+        vec![
+            claim(&entry, 3, one),
+            claim(past, 1, led),
+            item(2, 90, "mail gateway", Some(past), None),
+        ],
+    );
     assert!(!rig.state.teams[&rig.team].people.persons.contains_key(past));
     assert_eq!(rig.names(&dana), ["dana"]);
     rig.done();
@@ -894,7 +915,9 @@ fn a_team_with_as_many_people_as_it_can_have_has_its_gateways_too() {
         let mut one = like.clone();
         (one.name, one.labels) = (format!("person {n}"), Vec::new());
         one.into.clear();
-        team.people.persons.insert(format!("{:016x}", 0xf000_0000 + n), one);
+        team.people
+            .persons
+            .insert(format!("{:016x}", 0xf000_0000_u64 + n), one);
     }
     rig.runs(&[(&mail, Carries::Email)], true);
     let entry = rig.entry(Carries::Email);
@@ -911,8 +934,8 @@ fn a_person_with_a_gateways_label_from_a_computer_of_theirs_stays_one() {
     rig.owner(&dana, "/v1/board/join", json!({"into": kim, "person_id": one}))
         .unwrap();
     let mail = rig.join("mail gateway");
-    let confirm = json!({"principal_ref": mail.principal, "person_id": kim});
-    rig.of_member(&dana, "/v1/board/confirm", confirm).unwrap();
+    rig.confirms_all(&dana);
+    assert_eq!(rig.person(&mail).as_ref(), Some(&kim));
     rig.runs(&[(&mail, Carries::Email)], true);
     assert_eq!(rig.person(&mail), Some(rig.entry(Carries::Email)));
     assert_eq!(rig.person(&old).as_ref(), Some(&kim));
@@ -950,7 +973,7 @@ fn in_no_order_does_a_person_become_a_gateway_or_a_gateway_a_person() {
         let mut is_off = [false; 3];
         let mut away: Vec<Member> = Vec::new();
         let mut is_older = seed % 2 == 0;
-        let mut accounts = Vec::new();
+        let mut accounts: Vec<String> = Vec::new();
         let mut given: Vec<String> = Vec::new();
         let mut did = Vec::new();
         for step in 0..30 {
@@ -987,10 +1010,15 @@ fn in_no_order_does_a_person_become_a_gateway_or_a_gateway_a_person() {
                     if !ids.contains(&entry) || one == entry {
                         continue;
                     }
-                    let is_here = |who: &Member| rig.person(who).as_ref() == Some(&one);
-                    let signs_in = |account: &String| rig.person_of(account).as_ref() == Some(&one);
+                    let signs_in = accounts
+                        .iter()
+                        .any(|account| rig.person_of(account).as_ref() == Some(&one));
+                    let is_here = |who: &Member| {
+                        let is_in = rig.state.teams[&rig.team].active(&who.principal);
+                        is_in && rig.person(who).as_ref() == Some(&one)
+                    };
                     let is_somebody = humans.iter().chain(gates.iter().flatten()).any(is_here)
-                        || accounts.iter().any(signs_in)
+                        || signs_in
                         || rig.state.teams[&rig.team].people.persons[&one]
                             .labels
                             .iter()
@@ -1047,11 +1075,12 @@ fn in_no_order_does_a_person_become_a_gateway_or_a_gateway_a_person() {
                 }
                 11 if humans.len() > 2 => {
                     let gone = humans.swap_remove(2);
-                    if draw.below(2) == 0 {
+                    let out = json!({"principal_ref": gone.principal});
+                    // An owner is not put out, but can leave.
+                    let is_out = draw.below(2) == 0
+                        && rig.of_member(&humans[0], "/v1/team/revoke-member", out).is_ok();
+                    if !is_out {
                         rig.leave(&gone);
-                    } else {
-                        let out = json!({"principal_ref": gone.principal});
-                        rig.of_member(&humans[0], "/v1/team/revoke-member", out).unwrap();
                     }
                     away.push(gone);
                 }
@@ -1097,7 +1126,8 @@ fn in_no_order_does_a_person_become_a_gateway_or_a_gateway_a_person() {
                         continue;
                     };
                     let person = rig.person(&to);
-                    let is_entry = person.is_some_and(|id| Carries::ALL.iter().any(|of| rig.entry(*of) == id));
+                    let is_entry =
+                        person.is_some_and(|id| Carries::ALL.iter().any(|of| rig.entry(*of) == id));
                     let give = json!({"principal_ref": to.principal});
                     match rig.of_member(&humans[0], "/v1/team/transfer", give) {
                         Ok(_) => {
@@ -1106,7 +1136,12 @@ fn in_no_order_does_a_person_become_a_gateway_or_a_gateway_a_person() {
                             rig.of_member(&to, "/v1/team/transfer", back).unwrap();
                         }
                         Err(error) if is_entry => {
-                            assert!(["is_a_gateway", ""].contains(&reason(&error)), "{seed}: {did:?}");
+                            // One that was put out is refused as nobody of the team.
+                            let is_in = rig.state.teams[&rig.team].active(&to.principal);
+                            assert!(
+                                !is_in || reason(&error) == "is_a_gateway",
+                                "{seed}: {did:?} {error:?}"
+                            );
                         }
                         Err(_) => {}
                     }
