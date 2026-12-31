@@ -105,10 +105,11 @@ function Under({ goal, work, isOut }: { goal: ReleaseGoal; work: Work[]; isOut: 
   const title = item?.title ?? goal.title;
   const { more = 0, unsaid = 0 } = goal;
   const none = shown.items.some((one) => !one.kind && one.roadmap === goal.id) ? "None of its work is in this release" : "Nothing under it";
-  const says = [
-    work.length === 0 ? unsaid === 0 && none : isOut ? `${work.length} done` : inWords(counts),
-    work.length > 0 && more > 0 && `${more} more under it ${more === 1 ? "is" : "are"} not in this release`,
-    unsaid > 0 && `Nobody has said of ${unsaid} whether ${unsaid === 1 ? "it was" : "they were"} in it`,
+  const were = unsaid === 1 ? "it was" : "they were";
+  const says = work.length === 0 ? [unsaid === 0 ? none : "Nobody has said whether its finished work was in this release"] : [
+    isOut ? `${work.length} done` : inWords(counts),
+    more > 0 && `${more} more under it ${more === 1 ? "is" : "are"} not in this release`,
+    unsaid > 0 && `Nobody has said of ${unsaid} more whether ${were}${more > 0 ? "" : " in this release"}`,
   ];
   return (
     <div className="lines in-goal" role="group" aria-label={title}>

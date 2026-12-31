@@ -101,7 +101,7 @@ for (const browser of BROWSERS) {
     Object.assign(board.held.get(work[0]!.id)!.whole, { state: "done", stands: "done" });
     const of = ({ id, number, title }: Item, more: object) => ({ id, number, title, ...more });
     one.releases[3] = { id: NEXT, name: "1.5", planned: [...[goal, empty, later].map((one) => ({ ...of(one, {}), stands: one.stands })), ...work.slice(0, 3)], roadmap: [of(goal, { work: work.slice(0, 2).map(({ id }) => id), more: 1 }), of(empty, {}), of(later, { more: 1 })] } as Release;
-    one.releases[1] = { ...one.releases[1]!, roadmap: [of(goal, { work: work.slice(0, 2).map(({ id }) => id), more: 2 }), of(later, { unsaid: 1 })] } as Release;
+    one.releases[1] = { ...one.releases[1]!, roadmap: [of(goal, { work: work.slice(0, 2).map(({ id }) => id), more: 2, unsaid: 3 }), of(later, { unsaid: 1 })] } as Release;
     await session.open(`${AT}/release-${NEXT}`);
     await says(page, "Lantern 1.5");
     const all = panel(page).getByRole("region", { name: "What is to go out with it" });
@@ -120,10 +120,10 @@ for (const browser of BROWSERS) {
     // Out, it has no bar; and the name of the roadmap item opens it.
     await session.open(`${AT}/release-${SECOND}`);
     const carried = panel(page).getByRole("region", { name: "What it carried" }).getByRole("group", { name: goal.title });
-    assert.match(await carried.locator(".goal-of").innerText(), /\n2 done\. 2 more under it are not in this release$/);
+    assert.match(await carried.locator(".goal-of").innerText(), /\n2 done\. 2 more under it are not in this release\. Nobody has said of 3 more whether they were$/);
     assert.equal(await carried.locator("progress").count(), 0);
     // What is not known is said as that.
-    assert.match(await panel(page).getByRole("group", { name: later.title }).innerText(), /\nNobody has said of 1 whether it was in it$/);
+    assert.match(await panel(page).getByRole("group", { name: later.title }).innerText(), /\nNobody has said whether its finished work was in this release$/);
     await carried.locator(".goal-of").click();
     await panel(page).getByRole("heading", { name: goal.title, exact: true }).waitFor();
   });

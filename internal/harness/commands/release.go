@@ -476,7 +476,7 @@ func (c *boardCall) goalLines(goals []releaseGoal, all []projectWork) []string {
 		}
 		switch {
 		case goal.Work == 0:
-			if goal.Under > 0 && goal.Unsaid == 0 {
+			if goal.Under > 0 {
 				words = "none of its work is in this release"
 			}
 		case goal.More == 1:
@@ -484,15 +484,14 @@ func (c *boardCall) goalLines(goals []releaseGoal, all []projectWork) []string {
 		case goal.More > 1:
 			words += "; " + itoa(goal.More) + " more under it are not in this release"
 		}
-		if goal.Unsaid > 0 {
-			asks := "nobody has said of " + itoa(goal.Unsaid) + " whether it was in it"
-			if goal.Unsaid > 1 {
-				asks = "nobody has said of " + itoa(goal.Unsaid) + " whether they were in it"
-			}
-			if goal.Work > 0 {
-				asks = words + "; " + asks
-			}
-			words = asks
+		switch were := map[bool]string{true: "it was", false: "they were"}[goal.Unsaid == 1]; {
+		case goal.Unsaid == 0:
+		case goal.Work == 0:
+			words = "nobody has said whether its finished work was in this release"
+		case goal.More > 0:
+			words += "; nobody has said of " + itoa(goal.Unsaid) + " more whether " + were
+		default:
+			words += "; nobody has said of " + itoa(goal.Unsaid) + " more whether " + were + " in this release"
 		}
 		out = append(out, "  "+itoa(goal.Number)+" "+strconv.Quote(protocol.TruncateRunes(workItemText(goal.Title), workItemTitleCell))+": "+words)
 		under(goal.ID, "      ")
