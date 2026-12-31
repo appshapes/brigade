@@ -54,7 +54,7 @@ type movedFiles struct {
 	StillThere int        `json:"still_there"`
 	Stopped    string     `json:"stopped,omitzero"`
 	// Unread says that the board on the server the team leaves could not be
-	// read to its end, so there may be files that this run knows nothing of.
+	// read to its end, and so nothing was copied.
 	Unread bool `json:"board_not_read,omitzero"`
 	// Unknown counts those that the new server lacks and that no work item
 	// had on the server the team leaves.
@@ -189,7 +189,9 @@ func (inv Invocation) moveFiles(m *serverMove, says func(string)) *movedFiles {
 		return nil
 	}
 	res := &movedFiles{Left: []leftFile{}, Removed: removed, Unread: unread}
-	if len(files) == 0 {
+	if len(files) == 0 || unread {
+		// The new server is given the whole board, or is not asked: what it
+		// lacks is what the board that it has names.
 		return res
 	}
 	stop := func(still int, at string, err error) *movedFiles {
@@ -333,7 +335,7 @@ func (f *movedFiles) lines(m *serverMove) []string {
 		out = append(out, "copied "+countFiles(f.Copied)+", "+fileSize(int(f.Bytes))+", to "+m.toHost())
 	}
 	if f.Unread {
-		out = append(out, "the board on "+m.fromHost()+" could not be read to its end, so it may have files that are not counted here. Keep "+m.fromHost()+" up, and run the same command again")
+		out = append(out, "the board on "+m.fromHost()+" could not be read to its end, so no file was copied. Keep "+m.fromHost()+" up, and run the same command again")
 	} else if f.Stopped == "" && len(f.Left) == 0 && f.StillThere == 0 && f.Unknown == 0 {
 		out = append(out, "every file on the team's work items is on "+m.toHost())
 	}
