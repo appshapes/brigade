@@ -45,7 +45,7 @@ const (
 	// fileBudget is how long a file may be on its way.
 	fileBudget = 10 * time.Minute
 	// mostShown is how much of a text `file show` prints.
-	mostShown = 64 << 10
+	mostShown = 64_000
 	// mostAdded is the largest file a session reads to add it. What the
 	// server takes is its operator's to say, and less.
 	mostAdded = 256 << 20
@@ -62,6 +62,7 @@ const (
 	WorkItemFileFrom = "a session adds a file of its own checkout or of Claude Code's scratch folder, and path is in neither, or a link leads out of it: nothing was sent. To add another file, your user copies it into the checkout"
 
 	ReasonNotInCheckout = "not_in_checkout"
+	ReasonBrigadesOwn   = "brigades_own"
 	ReasonNotAFile      = "not_a_file"
 	ReasonNotAText      = "not_a_text"
 	ReasonSeveralFiles  = "several_files"
@@ -163,7 +164,7 @@ func (f *fileCall) run(verb, named string, res *workItemResult) ([]string, error
 	res.Changed = true
 	line := said + strconv.Quote(name) + on
 	if gone {
-		line += "; nobody opens it from now on, and it is deleted after 30 days: until then brigade work-item file restore " + itoa(f.it.Number) + " " + file.ID + " puts it back"
+		line += "; nobody can open it once the team's server has this change, and it is deleted after 30 days: until then brigade work-item file restore " + itoa(f.it.Number) + " " + file.ID + " puts it back"
 	}
 	return []string{line}, nil
 }
@@ -199,7 +200,14 @@ func (f *fileCall) named(verb, name string) (*workitem.File, error) {
 // add gives the server the file, and then says on the board that the work
 // item has it.
 func (f *fileCall) add(path, on string, res *workItemResult) ([]string, error) {
-	content, err := f.inv.ownFile(path, f.m.Checkout, f.inv.temporaryFolders())
+	own := []string{f.m.ConfigDir}
+	if dir, err := config.BrigadeConfigDir(f.inv.Environ); err == nil {
+		own = append(own, dir)
+	}
+	if dir, err := config.BrigadeStateDir(f.inv.Environ); err == nil {
+		own = append(own, dir)
+	}
+	content, err := f.inv.ownFile(path, f.m.Checkout, f.inv.temporaryFolders(), own)
 	if err != nil {
 		return nil, err
 	}
@@ -237,7 +245,7 @@ func (f *fileCall) add(path, on string, res *workItemResult) ([]string, error) {
 	defer cancel()
 	pushed, err := client.FilePush(ctx, &protocol.FilePush{Path: copied})
 	if err != nil {
-		return nil, err
+		return nil, whenItGoesOn(err)
 	}
 	is := pushed.File
 	if is.Size > math.MaxInt32 {
@@ -283,7 +291,7 @@ func (f *fileCall) show(file *workitem.File, on string, res *workItemResult) ([]
 	lines := []string{"file: " + strconv.Quote(workItemText(file.Name)) + on + fileFacts(file) + workItemBy(f.board, file.By, file.ByID, file.Session, file.Theirs)}
 	lines = append(lines, workItemBlock(string(content))...)
 	if isLonger {
-		lines = append(lines, "longer: these are its first "+fileSize(len(content))+" of "+fileSize(file.Size)+"; "+get+" writes the whole of it to a folder of Brigade's and prints where")
+		lines = append(lines, "longer: only its first "+fileSize(len(content))+" are here; "+get+" writes the whole of it to a folder of Brigade's and prints where")
 	}
 	return lines, nil
 }
@@ -295,7 +303,7 @@ func (f *fileCall) fetch(file *workitem.File) (string, error) {
 		return "", err
 	}
 	fetched.Prune(stateDir, time.Now())
-	path, err := fetched.Place(stateDir, file.ID, file.Name)
+	path, err := fetched.Place(stateDir, file.ID, f.it.Number, file.Name)
 	if err != nil {
 		f.inv.logger().Debug("work-item: no folder for the file", log.Err(err))
 		return "", fileUnwritten()
@@ -331,9 +339,27 @@ func (f *fileCall) client() (*adapterclient.Client, string, error) {
 	return client, stateDir, nil
 }
 
+// whenItGoesOn adds to the refusal of a full hour when there is room again.
+func whenItGoesOn(err error) error {
+	var perr *protocol.Error
+	if !errors.As(err, &perr) || perr.Code != protocol.CodeRateLimited || perr.RetryAfterMS <= 0 {
+		return err
+	}
+	out := *perr
+	minutes := (time.Duration(perr.RetryAfterMS)*time.Millisecond + time.Minute - 1) / time.Minute
+	in := itoa(int(minutes)) + " minutes"
+	if minutes == 1 {
+		in = "a minute"
+	}
+	out.Message = strings.TrimRight(perr.Message, ".") + "; it can go on in " + in
+	return &out
+}
+
 // ownFile is the content of a file that a session may add: a regular one,
-// whose real place is in the session's checkout or in a scratch folder.
-func (inv Invocation) ownFile(path, checkout string, temporary []string) ([]byte, error) {
+// whose real place is in the session's checkout or in a scratch folder, and
+// in none of own, Brigade's folders, which hold this machine's credentials
+// and other people's files.
+func (inv Invocation) ownFile(path, checkout string, temporary, own []string) ([]byte, error) {
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(inv.mustGetwd(), path)
 	}
@@ -348,6 +374,11 @@ func (inv Invocation) ownFile(path, checkout string, temporary []string) ([]byte
 	in, isIn := ownFolder(at, checkout, temporary)
 	if !isIn {
 		return nil, refused(WorkItemFileFrom, ReasonNotInCheckout)
+	}
+	for _, folder := range own {
+		if folder != "" && isBelow(folder, at) {
+			return nil, refused("that is a file of Brigade's own folders, which hold this machine's credentials and teammates' files: nothing was sent. To add a teammate's file here, copy it into the checkout first", ReasonBrigadesOwn)
+		}
 	}
 	// From here on nothing leads out of the folder, whatever changes in it.
 	root, err := os.OpenRoot(in)
@@ -384,8 +415,9 @@ func (inv Invocation) ownFile(path, checkout string, temporary []string) ([]byte
 // path, is: its checkout, or a scratch folder of Claude Code's, which is
 // `<temporary folder>/claude…/…/scratchpad`. No harness says where a
 // session's own is. Everybody on a machine may write in some temporary
-// folders, so each folder on the way has to be this user's alone: nobody
-// else can then put a link in the place of one.
+// folders, so the first folder has to be one that nobody but this user can
+// enter, and each below it this user's: nobody else can then change what is
+// in there, or put a link in the place of a folder.
 func ownFolder(at, checkout string, temporary []string) (string, bool) {
 	if checkout != "" {
 		if resolved, err := filepath.EvalSymlinks(checkout); err == nil && isWithin(resolved, at) {
@@ -406,9 +438,9 @@ func ownFolder(at, checkout string, temporary []string) (string, bool) {
 		if i < 1 || i == len(parts)-1 || parts[0] != "claude" && !strings.HasPrefix(parts[0], "claude-") {
 			continue
 		}
-		for _, part := range parts[:i+1] {
+		for nth, part := range parts[:i+1] {
 			resolved = filepath.Join(resolved, part)
-			if info, err := os.Lstat(resolved); err != nil || !info.IsDir() || adapterkit.ForeignOwner(info) || adapterkit.WorldWritable(info) {
+			if info, err := os.Lstat(resolved); err != nil || !info.IsDir() || adapterkit.ForeignOwner(info) || nth == 0 && adapterkit.InsecureMode(info) {
 				return "", false
 			}
 		}
@@ -426,6 +458,24 @@ func (inv Invocation) temporaryFolders() []string {
 func isWithin(dir, at string) bool {
 	rest, err := filepath.Rel(dir, at)
 	return err == nil && rest != "." && filepath.IsLocal(rest)
+}
+
+// isBelow reports whether the file at is in the folder, by what the two are
+// and not by how they are written: a Mac and Windows take a name in other
+// letters for the same one.
+func isBelow(folder, at string) bool {
+	it, err := os.Stat(folder)
+	if err != nil {
+		return false
+	}
+	for above := filepath.Dir(at); ; above = filepath.Dir(above) {
+		if info, err := os.Stat(above); err == nil && os.SameFile(it, info) {
+			return true
+		}
+		if above == filepath.Dir(above) {
+			return false
+		}
+	}
 }
 
 // isText reports whether content is a text: UTF-8 with no zero byte in it.

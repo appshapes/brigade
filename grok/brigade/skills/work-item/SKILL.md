@@ -77,7 +77,7 @@ brigade work-item comment 41 --for '<member>' <<'EOF'   # for one person, or `me
 EOF
 brigade work-item file show 41 notes.md     # prints a text that is on it, up to 64 KB; a file is named by its name or its id, as show lists them
 brigade work-item file get 41 shot.png      # writes any file of it to a folder of Brigade's and prints the path: open that to see a picture
-brigade work-item file add 41 out/report.pdf   # puts a file of this checkout, or of your scratch folder, on it, FOR THE WHOLE TEAM
+brigade work-item file add 41 out/report.pdf   # puts a file of this checkout on it, FOR THE WHOLE TEAM
 brigade work-item file remove 41 report.pdf # closes it for everybody; `file restore` puts it back within 30 days
 brigade work-item close 41 done             # how it ended: done, or dropped for work that is not going to be done
 brigade work-item later 41                  # put off: not work now, and not ended; list --later shows it

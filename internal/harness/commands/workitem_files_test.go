@@ -23,7 +23,7 @@ func TestOwnFile(t *testing.T) {
 	f := newFixture(t)
 	base := t.TempDir()
 	checkout, scratch := filepath.Join(base, "checkout"), filepath.Join(base, "claude-501", "s", "1", "scratchpad")
-	for _, dir := range []string{filepath.Join(checkout, "sub"), scratch, filepath.Join(base, "claudia", "scratchpad"), filepath.Join(base, "claude-9", "scratchpad"), filepath.Join(base, "checkout-2")} {
+	for _, dir := range []string{filepath.Join(checkout, "sub"), scratch, filepath.Join(base, "claudia", "scratchpad"), filepath.Join(base, "claude-9", "scratchpad"), filepath.Join(checkout, "brigade", "p"), filepath.Join(base, "checkout-2")} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -45,7 +45,7 @@ func TestOwnFile(t *testing.T) {
 	}
 	temporary := []string{"", base}
 	open := put("claude-9", "scratchpad", "f.txt")
-	if err := os.Chmod(filepath.Join(base, "claude-9"), 0o777); err != nil { // #nosec G302 -- a folder that everybody may write in is what the case is about
+	if err := os.Chmod(filepath.Join(base, "claude-9"), 0o750); err != nil { // #nosec G302 -- a folder that others may enter is what the case is about
 		t.Fatal(err)
 	}
 	inside, outside := put("checkout", "sub", "a.txt"), put("claude-501", "s", "1", "b.txt")
@@ -68,14 +68,17 @@ func TestOwnFile(t *testing.T) {
 		open:                                                           ReasonNotInCheckout,
 		put("checkout-2", "e.txt"):                                     ReasonNotInCheckout,
 		filepath.Join("..", "checkout-2", "e.txt"):                     ReasonNotInCheckout,
-		checkout:                        ReasonNotInCheckout,
-		filepath.Join(checkout, "sub"):  ReasonNotAFile,
-		filepath.Join(checkout, "none"): ReasonNotAFile,
-		fifo:                            ReasonNotAFile,
+		checkout: ReasonNotInCheckout,
+		put("checkout", "brigade", "p", "credential.json"):                                               ReasonBrigadesOwn,
+		link(filepath.Join(checkout, "brigade", "p"), filepath.Join(checkout, "p")) + "/credential.json": ReasonBrigadesOwn,
+		filepath.Join(checkout, "sub"):                                                                   ReasonNotAFile,
+		filepath.Join(checkout, "none"):                                                                  ReasonNotAFile,
+		checkout + "/sub/../brigade/p/../p/credential.json":                                              ReasonBrigadesOwn,
+		fifo: ReasonNotAFile,
 	} {
 		inv := f.inv(f.sessionEnv(), "")
 		inv.Deps.Getwd = func() (string, error) { return checkout, nil }
-		content, err := inv.ownFile(path, checkout, temporary)
+		content, err := inv.ownFile(path, checkout, temporary, []string{"", filepath.Join(checkout, "none"), filepath.Join(checkout, "brigade")})
 		var refused *protocol.Error
 		switch {
 		case reason == "" && (err != nil || !strings.HasSuffix(string(content), ".txt")):
@@ -84,8 +87,23 @@ func TestOwnFile(t *testing.T) {
 			t.Errorf("%s: %q, %v, want it refused for %s", path, content, err, reason)
 		}
 	}
+	// On a Mac and on Windows a name in other letters is the same file.
+	for _, other := range []string{
+		filepath.Join(checkout, "BRIGADE", "p", "credential.json"),
+		filepath.Join("Sub", "..", "Brigade", "P", "credential.json"),
+		link(filepath.Join(checkout, "Brigade", "p"), filepath.Join(checkout, "letters")) + "/Credential.json",
+	} {
+		if _, err := os.Stat(filepath.Join(checkout, "BRIGADE")); err != nil {
+			break
+		}
+		inv := f.inv(f.sessionEnv(), "")
+		inv.Deps.Getwd = func() (string, error) { return checkout, nil }
+		if content, err := inv.ownFile(other, checkout, temporary, []string{filepath.Join(checkout, "brigade")}); err == nil || !strings.Contains(err.Error(), "Brigade's own") {
+			t.Errorf("%s: %q, %v", other, content, err)
+		}
+	}
 	// A session whose map names no checkout has its scratch folder alone.
-	if _, err := f.inv(f.sessionEnv(), "").ownFile(inside, "", temporary); err == nil {
+	if _, err := f.inv(f.sessionEnv(), "").ownFile(inside, "", temporary, nil); err == nil {
 		t.Error("a file was taken with no checkout to be in")
 	}
 }
@@ -172,5 +190,17 @@ func TestFilesOfAWorkItem(t *testing.T) {
 		if !errors.As(err, &refused) || refused.Code != protocol.CodeUsage {
 			t.Errorf("file %v: %v, want usage", args, err)
 		}
+	}
+}
+
+func TestAFullHourSaysWhenItGoesOn(t *testing.T) {
+	t.Parallel()
+	for wait, want := range map[int]string{3_600_000: "full; it can go on in 60 minutes", 60_001: "full; it can go on in 2 minutes", 500: "full; it can go on in a minute", 0: "full"} {
+		if got := whenItGoesOn(&protocol.Error{Code: protocol.CodeRateLimited, Message: "full", RetryAfterMS: wait}); got.(*protocol.Error).Message != want { //nolint:errorlint,forcetypeassert // it answers with the value itself
+			t.Errorf("%d ms: %q, want %q", wait, got, want)
+		}
+	}
+	if other := errors.New("other"); !errors.Is(whenItGoesOn(other), other) {
+		t.Error("another error was changed")
 	}
 }
