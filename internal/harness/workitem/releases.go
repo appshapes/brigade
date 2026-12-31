@@ -426,9 +426,10 @@ func (b *Board) WithRoadmap(it *Item) []string {
 }
 
 // closed is the step after which the item has been closed, for one that is.
+// Whoever says later how it ended does not close it anew.
 func (it *Item) closed() *footing {
 	i := len(it.trail) - 1
-	for i > 0 && it.trail[i-1].state == it.State {
+	for i > 0 && isEnd(it.trail[i-1].state) {
 		i--
 	}
 	return &it.trail[i]

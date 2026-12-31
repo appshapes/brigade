@@ -16,7 +16,7 @@ use crate::lists::{List, by_key};
 use crate::marks::{Footing, MAX_RELEASES_NAMED, Said, end_of, valid_day};
 use crate::people::{People, Who};
 use crate::projects::{Record, Text, Written, first, named, one_line, record, whole};
-use crate::stands::{DONE, ON_THE_LISTS};
+use crate::stands::{DONE, ON_THE_LISTS, is_end};
 use crate::text::same_without_case;
 use crate::time::Instant;
 use crate::versions::{clean_versions, valid_version};
@@ -371,9 +371,9 @@ impl<'a> Contents<'a> {
     }
 }
 
-/// When the item was closed, for one that is: the step after which its state has been what it is.
+/// When the item was closed, for one that is. Whoever says later how it ended does not close it anew.
 fn closed_at(item: &Item) -> Option<Instant> {
-    let since = item.trail.iter().rev().take_while(|had| had.state == item.state);
+    let since = item.trail.iter().rev().take_while(|had| is_end(&had.state));
     since.last().map(|had| had.said.at)
 }
 

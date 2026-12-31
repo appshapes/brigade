@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Item, ProjectRow } from "../src/shapes.ts";
-import { after, undo, type Seen } from "../src/core/acts.ts";
+import { after, said, undo, type Seen } from "../src/core/acts.ts";
 import { goesOutIn, marked } from "../src/core/view.ts";
 
 test("every word that was looked for is marked, as the server compares them, and no letter of the text is lost", () => {
@@ -71,5 +71,8 @@ test("what a release carried is what it carried before, once the item is opened 
   assert.deepEqual(after(item, { do: "state", id: item.id, is: "done" }, seen).in_releases, { f1: "carried" });
   const back = (stands: Item["stands"]) => undo({ do: "releases", id: item.id, add: [], remove: ["f2"] }, seen, { ...seen, byId: new Map([[item.id, { ...item, stands }]]) }, item.id);
   assert.deepEqual(back("lists"), { acts: [{ do: "releases", id: item.id, add: ["f2"], remove: [] }] });
+  const then = { ...seen, items: [item], projects: [{ id: "d1", name: "Mooring", releases: [{ id: "f2", name: "1.5" }, { id: "f3", name: "1.6" }] }] } as unknown as Parameters<typeof said>[2];
+  assert.equal(said({ do: "releases", id: item.id, add: ["f3"], remove: ["f2"] }, then, then), "7 goes out in 1.6 of Mooring");
+  assert.equal(said({ do: "releases", id: item.id, add: [], remove: ["f2"] }, then, then), "7 goes out in 1.5 of Mooring no more");
   assert.deepEqual(back("later"), { not: "What is put off or dropped goes out in no release." });
 });

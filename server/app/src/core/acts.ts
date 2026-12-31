@@ -733,7 +733,8 @@ export function said(act: Act, seen: Seen, then: Seen & { items: Item[] }, { amo
       if (typeof act.place !== "object") return `${name} stands ${act.place === "top" ? "first" : "last"} now`;
       return `${name} stands ${act.place.before ? "before" : "after"} ${requirementOf(then.pages, act.place.before ?? act.place.after!)?.one.label || "another one"} now`;
     case "releases":
-      return `${name} goes out in ${listed([...act.add, ...act.remove].map((id) => releaseWords(then, id)))}${act.add.length > 0 ? "" : " no more"}`;
+      // One that takes the place of another is what there is to say.
+      return `${name} goes out in ${listed((act.add.length > 0 ? act.add : act.remove).map((id) => releaseWords(then, id)))}${act.add.length > 0 ? "" : " no more"}`;
     case "in-project":
       return `${name} is of ${act.project === null ? "no project of its own" : (then.projects?.find(({ id }) => id === bareId(act.project!))?.name ?? "another project")}`;
     case "serves":
