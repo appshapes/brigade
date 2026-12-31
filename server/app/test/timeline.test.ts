@@ -301,10 +301,14 @@ for (const name of BROWSERS) describe(`the timeline, in ${name}`, () => {
       put({ on: three!, at: at("08:00") }, { on: one!, at: at("08:10") }, { on: two!, at: at("12:10") }, { on: one!, at: at("13:40") });
       for (const as of ["", "&as=list"]) {
         const page = await on.open(`timeline/${one!.id}?day=${DAY}${as}`);
-        await panel(page).getByRole("heading", { level: 1 }).waitFor();
+        // The keys go by what is drawn: the rows, and which work item is beside them.
+        const isOpen = (id: string) => page.locator(`.timeline .is-open [data-id="${id}"], .timeline [data-id="${id}"][aria-current]`).first().waitFor();
+        for (const { id } of [one!, two!, three!]) await page.locator(`.timeline [data-id="${id}"]`).first().waitFor();
+        await isOpen(one!.id);
         for (const [key, to] of [["j", two], ["j", three], ["k", two], ["k", one]] as const) {
           await page.keyboard.press(key);
           await page.waitForURL(`**/timeline/${to!.id}?**`);
+          await isOpen(to!.id);
         }
       }
     } finally {
