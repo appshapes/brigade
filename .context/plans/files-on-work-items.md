@@ -267,7 +267,7 @@ What the server of 782 does otherwise than the sections before say, or more exac
 - **An answer has the whole file**: no part of one can be asked for. A download that breaks off begins anew.
 - **Unfinished pieces** go after two days, and not after 30.
 - **A small file counts** in the hour as at least a four-thousandth of the bound.
-- **A server without the app opens no folder and counts no night.** A session has none there either (785, ADR 0133): what turns files on for a team is the app's.
+- **A server without the app opens no folder and counts no night.** A session has none there either (785, ADR 0134): what turns files on for a team is the app's.
 - **The act** is `files`, with what it adds, removes and puts back; an added work item, an edit and a comment take files along, for what is pasted into a text. The server fills in what a file is, whatever the app says of it.
 
 What the bucket of 784 has besides (ADR 0135):

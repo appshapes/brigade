@@ -140,7 +140,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0130. Number work made here far above the cards of a Trello board](0130-number-work-made-here-far-above-the-cards.md)
 - [0131. Write a board's changes to Trello after a yes of its own](0131-write-a-boards-changes-to-trello-after-a-yes-of-its-own.md)
 - [0132. Keep a board's files beside the board, and delete what no work item names](0132-keep-a-boards-files-beside-the-board-and-delete-what-no-work-item-names.md)
-- [0133. Let a session open and add files through the adapter, by path](0133-let-a-session-open-and-add-files-through-the-adapter-by-path.md)
+- [0134. Let a session open and add files through the adapter, by path](0134-let-a-session-open-and-add-files-through-the-adapter-by-path.md)
 - [0135. Keep the files in a bucket with the machine's role and no key](0135-keep-the-files-in-a-bucket-with-the-machines-role-and-no-key.md)
 
 ## Record a decision

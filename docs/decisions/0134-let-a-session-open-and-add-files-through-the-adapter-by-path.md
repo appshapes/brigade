@@ -1,4 +1,4 @@
-# 0133. Let a session open and add files through the adapter, by path
+# 0134. Let a session open and add files through the adapter, by path
 
 - **Status:** Accepted
 - **Date:** 2026-12-31
