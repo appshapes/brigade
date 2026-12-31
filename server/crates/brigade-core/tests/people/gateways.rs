@@ -1322,7 +1322,7 @@ fn whoever_has_a_name_of_their_own_is_no_gateways_past_while_they_have_it() {
     let entry = rig.entry(Carries::Email);
     let asked = rig.before(&dana, &entry);
     assert_eq!(asked[0]["person_id"], one.as_str());
-    let mut named = |rig: &mut Rig, name: &str| {
+    let named = |rig: &mut Rig, name: &str| {
         let name = json!({"person_id": one, "name": name});
         rig.owner(&dana, "/v1/board/name", name).unwrap();
     };
