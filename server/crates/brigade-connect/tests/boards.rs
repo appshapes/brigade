@@ -17,7 +17,7 @@ use brigade_board::write::Author;
 use brigade_connect::arrive::Goes;
 use brigade_connect::arrive::{Here, MOST_PEOPLE, Why};
 use brigade_connect::source::{Source, Stands};
-use brigade_connect::trello::{Answered, read};
+use brigade_connect::trello::{Answered, read, stands};
 use brigade_connect::{Answers, Arrival, arrive, connection_of, let_go};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -1108,6 +1108,7 @@ fn a_board_that_is_brought_again_changes_no_card() {
     let gone = with(&here, gone.iter());
     for card in &mut source.boards[0].cards {
         (card.says_done, card.due) = (!card.says_done, None);
+        card.stands = stands(!card.stands.is_open(), card.says_done);
         card.checklists.clear();
     }
     let again = there.arrive(&source, &gone).files(&gone).unwrap();

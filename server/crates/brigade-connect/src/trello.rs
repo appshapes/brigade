@@ -480,6 +480,7 @@ pub fn rows(text: &str) -> Option<Vec<Row>> {
     let row = |card: Standing| Row {
         id: card.id,
         list: card.list,
+        // Trello's are greater than nothing, and of two such numbers the greater one has the greater bits.
         order: card.pos.to_bits(),
         active: card.active,
     };

@@ -35,7 +35,7 @@ impl Places {
             }
         }
         for row in all.lists.values_mut() {
-            row.sort_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
+            in_order(row);
         }
         all
     }
@@ -59,9 +59,15 @@ impl Places {
             (None, Some(after)) => after / 2.0,
             (None, None) => STEP,
         };
-        row.insert(nth, (card.to_owned(), number));
+        // Between two of one number there is none, so it stands where that number has it, and the next one is counted from there.
+        row.push((card.to_owned(), number));
+        in_order(row);
         number
     }
+}
+
+fn in_order(row: &mut [(String, f64)]) {
+    row.sort_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
 }
 
 /// The number of each card that goes to another place, by its id, for several that go one after the other.
@@ -124,6 +130,18 @@ mod tests {
         assert_eq!(at("doing", &behind("c")).to_bits(), (40.0 + STEP).to_bits());
         assert_eq!(at("doing", &behind("gone")).to_bits(), (40.0 + STEP).to_bits());
         assert_eq!(at("todo", &InList::First).to_bits(), STEP.to_bits());
+    }
+
+    /// Two that go behind one of two with the same number stand behind each other all the same.
+    #[test]
+    fn beside_two_of_one_number_the_next_is_counted_from_where_the_last_stands() {
+        let mut both = there();
+        both.others.truncate(2);
+        both.others[0].order = 10.0_f64.to_bits();
+        let mut places = Places::of(&both);
+        let first = places.puts("k", "doing", &InList::Behind("a".to_owned()));
+        let second = places.puts("l", "doing", &InList::Behind("k".to_owned()));
+        assert_eq!((first, second), (10.0, 10.0 + STEP));
     }
 
     #[test]

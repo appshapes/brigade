@@ -70,8 +70,14 @@ impl Ways {
         )
     }
 
-    /// What Trello does with a request, and what its history has of it.
+    /// Trello takes what goes to one card alone.
     fn takes(&mut self, goes: &Goes) {
+        let numbers = numbers(&self.both.there, std::slice::from_ref(goes));
+        self.takes_at(goes, numbers.get(&goes.card).copied());
+    }
+
+    /// What Trello does with a request, and what its history has of it. `number` is the one of its new place.
+    fn takes_at(&mut self, goes: &Goes, number: Option<f64>) {
         self.both.minute += 1;
         let at = at(self.both.minute);
         let (labels, set) = (self.labels.clone(), &goes.set);
@@ -82,9 +88,6 @@ impl Ways {
             .iter()
             .position(|card| card.id == goes.card)
             .unwrap();
-        let number = numbers(&self.both.there, std::slice::from_ref(goes))
-            .get(&goes.card)
-            .copied();
         let card = &mut self.both.there.cards[nth];
         let mut does = Vec::new();
         if let Some(title) = &set.title {
@@ -180,8 +183,10 @@ impl Ways {
     /// One pass: what is due goes, and the cards are read again.
     fn goes(&mut self) -> Way {
         let way = self.way();
+        // Once for all of them, as the server does.
+        let numbers = numbers(&self.both.there, &way.goes);
         for goes in &way.goes {
-            self.takes(goes);
+            self.takes_at(goes, numbers.get(&goes.card).copied());
             if !goes.fields.is_empty() {
                 let had = self.both.went.fields.entry(goes.card.clone()).or_default();
                 had.extend(&goes.fields);
