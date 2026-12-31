@@ -41,7 +41,7 @@ export interface FilesSaid {
   then?: string;
 }
 /** What the page Trello says of the files of a board that is here, with what becomes of those that are added here. */
-export function filesSaid(files: FilesCome, board: Pick<BoardFollowed, "writes" | "paused" | "cut">, now: number, beside: readonly string[] = []): FilesSaid {
+export function filesSaid(files: FilesCome, board: Pick<BoardFollowed, "writes" | "paused" | "cut" | "went">, now: number, beside: readonly string[] = []): FilesSaid {
   const { is, files: all, here } = files;
   const going = goingOf({ ...board, files });
   const said = filesCome(files, board, now, beside);
@@ -49,8 +49,10 @@ export function filesSaid(files: FilesCome, board: Pick<BoardFollowed, "writes" 
   if (going === "off") {
     if (all === 0) return { says: "What is attached there stays there, and what is added here stays here." };
     if (here === 0) return { says: `${filesOf(all)} on ${cardsOf(files.cards)} ${all === 1 ? "stays" : "stay"} on Trello. Nothing goes either way.` };
-    const rest = all > here ? ` ${count(all - here)} more ${all - here === 1 ? "stays" : "stay"} on Trello.` : "";
-    return { says: `${filesOf(here)} ${here === 1 ? "is here and stays" : "are here and stay"}, and what went to Trello stays there.${rest} Nothing new goes either way.` };
+    const stay = `${filesOf(here)} ${here === 1 ? "is here and stays" : "are here and stay"}`;
+    const went = board.went ? "until somebody removes it here" : undefined;
+    if (all > here) return { says: `${stay}, and ${count(all - here)} more ${all - here === 1 ? "stays" : "stay"} on Trello.${went ? ` What went there from here stays ${went}.` : ""} Nothing new goes either way.` };
+    return { says: `${stay}${went ? `, and what went to Trello stays there ${went}` : ""}. Nothing new goes either way.` };
   }
   if (going === "asks") return { ...said, says: `${said.says} What is added here stays here.` };
   // All that is to come is here: one sentence for both ways.

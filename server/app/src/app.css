@@ -806,6 +806,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .switches li + li { border-top: 1px solid var(--line); }
 .switches .its-words { flex: 1 1 18rem; min-width: 0; max-width: 30rem; }
 .switches .its-words > * { display: block; }
+.switches .its-words > .small + .small { margin-top: 4px; }
 .switches .its-chosen { display: flex; flex: 1 0 100%; align-items: center; gap: 8px; min-width: 0; }
 .switches .faces { display: flex; flex: none; }
 .switches .faces > * + * { margin-left: -6px; }
@@ -1470,8 +1471,10 @@ dialog .to-do .its-change { margin: 8px 0 0; overflow-wrap: anywhere; }
 .trello .files-come > h3 { margin-top: 0; }
 .files-come label + .unfit { margin-top: 8px; }
 /* What a work item says of its files and its card on Trello (work item 788), under them. */
-.files > .goes { display: grid; gap: 2px; margin-top: 8px; }
+.files > .goes { display: grid; gap: 6px; margin-top: 8px; }
 .files > .goes p { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+/* As wide as the words above it, which have the switch beside them. */
+.files-come > .can-go { margin-top: 8px; padding-right: 42px; }
 .files-wait > .acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 2px 9px 8px 34px; }
 .files-wait > [role="alert"] { margin: 0; padding: 0 9px 8px 34px; }
 .files-wait .change .small { white-space: normal; }

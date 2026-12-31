@@ -121,7 +121,7 @@ On the page **Trello**, under **Changes made here stay here**, an owner of the t
 
 **Files go too, where your team has Files on.** The window then says so, and everybody who can read that board on Trello can open them.
 
-- **Only what is added after an owner said yes to files goes**, and nothing from before. When your team let changes go before files could, or before you had **Files** on, none goes by that. The page **Trello** says then that what is added here stays here, and **Let them go there too** has it go. When you turn **Files** on for the team, the switch names each board that files go to from then on.
+- **Only what is added after an owner said yes to files goes**, and nothing from before. When your team let changes go before files could, or before you had **Files** on, none goes by that. The page **Trello** says then that what is added here stays here, and **Let files go there too** has it go. When you turn **Files** on for the team, the switch names each board that files go to from then on.
 - **To stop it for one board,** turn **Files go both ways** off on the page **Trello**. Nothing new goes or comes then, and what is on each side stays there.
 - **What somebody removes here goes off the card too**, when it was put there from here, also with that switch off. It is on the card again when it is put back. Once you stop sending changes or let go of the board, it stays on Trello whatever is removed here, and the window says how many files that is.
 - **One that was put there from here and that somebody takes off its card is removed here**, where you can put it back for 30 days.

@@ -37,8 +37,10 @@ test("the page Trello says both ways in one sentence", () => {
   assert.equal(says({ is: "seen", begins: at(24 * 60), here: 0 }).endsWith(" What is added here goes there."), true);
   assert.equal(says({ here: 3 }, { paused: act }), "3 of 7 files are here. The others come once it goes on. What is added here goes there then too.");
   assert.equal(says({ goes: {} }), "7 files are here, 465 KB together. What is attached there later comes too. What is added here stays here.");
-  assert.equal(says({ is: "no" }), "7 files are here and stay, and what went to Trello stays there. Nothing new goes either way.");
-  assert.equal(says({ is: "no", here: 3 }), "3 files are here and stay, and what went to Trello stays there. 4 more stay on Trello. Nothing new goes either way.");
+  assert.equal(says({ is: "no" }), "7 files are here and stay. Nothing new goes either way.");
+  assert.equal(says({ is: "no" }, { went: 2 }), "7 files are here and stay, and what went to Trello stays there until somebody removes it here. Nothing new goes either way.");
+  assert.equal(says({ is: "no", here: 3 }), "3 files are here and stay, and 4 more stay on Trello. Nothing new goes either way.");
+  assert.equal(says({ is: "no", here: 3 }, { went: 1 }), "3 files are here and stay, and 4 more stay on Trello. What went there from here stays until somebody removes it here. Nothing new goes either way.");
   assert.equal(says({ is: "no", here: 0 }), "7 files on 5 open cards stay on Trello. Nothing goes either way.");
   assert.equal(says({}, { writes: undefined } as never), "7 files are here, 465 KB together. What is attached there later comes too.");
   const full = filesSaid(files({ here: 3, full: "team" }), { writes: act } as BoardFollowed, NOW);
@@ -115,7 +117,7 @@ for (const name of BROWSERS) describe(`files that go to Trello, in ${name}`, () 
       assert.ok(switches.stands.files?.goes?.since, "the server was told that files go too");
       await its(page).getByText("changes its card there too, and a file that is added here goes onto it. Everybody who can read that board there reads it. You allowed it on", { exact: false }).waitFor();
       await part(page).getByRole("switch").click();
-      await part(page).getByText("7 files are here and stay, and what went to Trello stays there. Nothing new goes either way.").waitFor();
+      await part(page).getByText("7 files are here and stay. Nothing new goes either way.").waitFor();
       await its(page).getByText("changes its card there too, and everybody who can read that board there reads it.", { exact: false }).waitFor();
       await part(page).getByRole("switch").click();
       await part(page).getByText("What is attached there comes here, and what is added here goes there.", { exact: false }).waitFor();
@@ -139,8 +141,8 @@ for (const name of BROWSERS) describe(`files that go to Trello, in ${name}`, () 
     try {
       await on.open("trello");
       await part(page).getByText("What is attached there later comes too. What is added here stays here.", { exact: false }).waitFor();
-      await part(page).getByText("Let them go there too, and everybody who can read Ferry app on Trello can open what is added here from then on.").waitFor();
-      await part(page).getByRole("button", { name: "Let them go there too" }).click();
+      await part(page).getByText("Files that are added here from now on can go there too. Everybody who can read Ferry app on Trello can open them then.").waitFor();
+      await part(page).getByRole("button", { name: "Let files go there too" }).click();
       await part(page).getByRole("switch", { name: /^Files go both ways/ }).waitFor();
       assert.equal(await part(page).getByRole("button").count(), 0);
       on.server.switches.owns = false;
