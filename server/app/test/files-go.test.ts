@@ -165,7 +165,7 @@ for (const name of BROWSERS) describe(`files that go to Trello, in ${name}`, () 
       const other = on.board().people.find(({ id, name }) => id !== on.server.switches.stands.files!.goes!.by && name)!;
       Object.assign(on.server.switches.stands.files!.goes!, { by: other.id });
       await on.open("trello");
-      await its(page).getByText(/ allowed it on .*, and .+ allowed it for files on [A-Z][a-z]+ \d+, \d+\.$/).waitFor();
+      await its(page).getByText(/ allowed it on .*, and .+ allowed it for files on [A-Z][a-z]+ \d+(, \d+)?\.$/).waitFor();
       // With too many that wait to come, the switch is on for those that go, and the rest has a press of its own.
       Object.assign(on.server.switches.stands.files!, { is: "seen", here: 0, here_bytes: 0, room: 100_000 });
       await on.open("trello");
