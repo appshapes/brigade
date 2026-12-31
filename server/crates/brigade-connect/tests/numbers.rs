@@ -10,7 +10,7 @@ use brigade_board::write::{Author, File};
 use brigade_connect::arrive::Here;
 use brigade_connect::follow::board_then;
 use brigade_connect::numbers::{above, begin_at, settle};
-use brigade_connect::source::{Is, Source, SourceBoard, SourceCard, SourceList};
+use brigade_connect::source::{Is, Source, SourceBoard, SourceCard, SourceList, Stands};
 use brigade_connect::trello::TRELLO;
 use brigade_connect::{Answers, Awaited, Following, Prints, arrive, follow};
 
@@ -33,7 +33,7 @@ fn card(board: &str, number: i64) -> SourceCard {
         text: String::new(),
         list: "Ideas".to_owned(),
         order: u64::try_from(number).unwrap() << 20,
-        is_archived: false,
+        stands: Stands::Open,
         is_in_part: false,
         active: String::new(),
         people: Vec::new(),
@@ -41,7 +41,7 @@ fn card(board: &str, number: i64) -> SourceCard {
         unknown_labels: 0,
         checklists: Vec::new(),
         due: None,
-        is_complete: false,
+        says_done: false,
         files: 0,
         attached: Vec::new(),
         comments: 0,
@@ -254,7 +254,7 @@ fn the_range_is_above_the_work_that_is_here() {
 #[test]
 fn a_card_that_stays_there_counts_as_well() {
     let mut board = there("a", [1, 2, 3, 9_500]);
-    board.cards[3].is_archived = true;
+    board.cards[3].stands = Stands::Away;
     let mut team = Team::default();
     team.brings(&board);
     assert_eq!(team.cards("a"), kept(1..=3));

@@ -1,12 +1,41 @@
 //! The work of another tool, in words of no tool.
 
+use std::collections::BTreeSet;
+
 use brigade_board::time::Instant;
 
-/// The tool: what a change calls it, and what a person does.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The tool: what a change calls it, what a person does, and what it takes of what is written here.
+#[derive(Clone, Copy, Debug)]
 pub struct Tool {
     pub key: &'static str,
     pub name: &'static str,
+    pub takes: Takes,
+}
+
+impl PartialEq for Tool {
+    fn eq(&self, other: &Self) -> bool {
+        self.key == other.key
+    }
+}
+
+impl Eq for Tool {}
+
+/// What a tool takes of what is written here. Each length is in characters.
+#[derive(Clone, Copy, Debug)]
+pub struct Takes {
+    /// The longest title.
+    pub title: usize,
+    /// The longest text of a card.
+    pub text: usize,
+    /// The longest comment; none where no comment goes there, and then none is due.
+    pub comment: Option<usize>,
+    /// Whether a text there can be written over by ours. Where the tool's own form of a text has more in it than comes here, that would be
+    /// taken away.
+    pub is_text_ours_to_write: bool,
+    /// The address by which a text there shows a file that hangs on the same card: of the card, the file and the file's name.
+    pub shows: fn(&str, &str, &str) -> Option<String>,
+    /// A text of a card with the name alone of each file that it shows so.
+    pub with_names: fn(&str, &str) -> String,
 }
 
 /// What was read, of one board or of several.
@@ -111,6 +140,27 @@ pub enum Is {
     Template,
 }
 
+/// How a card stands there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Stands {
+    /// On the board's lists.
+    #[default]
+    Open,
+    /// Off them, and the work was done.
+    Done,
+    /// Off them, and the work is not going to be done.
+    Dropped,
+    /// Off them, and the tool does not say how it ended.
+    Away,
+}
+
+impl Stands {
+    #[must_use]
+    pub fn is_open(self) -> bool {
+        self == Self::Open
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SourceCard {
     pub id: String,
@@ -121,10 +171,11 @@ pub struct SourceCard {
     pub text: String,
     /// The id of its list.
     pub list: String,
-    /// What the tool orders the cards of a list by. Only whether it is another than it was counts.
+    /// What the tool orders the cards of a list by: one behind another has the greater. Nothing else can be told from it.
     pub order: u64,
-    pub is_archived: bool,
-    /// Whether no more was asked of it than where it is and whether it is archived. The rest says nothing then.
+    /// How it stands by itself. In a list that is archived it is off the board all the same: [`Self::stands_in`].
+    pub stands: Stands,
+    /// Whether no more was asked of it than where it is and how it stands. The rest says nothing then.
     pub is_in_part: bool,
     /// When something about it was changed last, as the tool writes it, where it was asked for.
     pub active: String,
@@ -135,7 +186,8 @@ pub struct SourceCard {
     pub unknown_labels: usize,
     pub checklists: Vec<Checklist>,
     pub due: Option<Instant>,
-    pub is_complete: bool,
+    /// Whether the tool says of it that its work is done. It can say so of one that stands open.
+    pub says_done: bool,
     /// Its files and its links, in their order there. Of a card that was not asked for them it is only known how many there are.
     pub attached: Vec<Attached>,
     pub files: usize,
@@ -146,6 +198,19 @@ pub struct SourceCard {
     pub made_by: Option<SourcePerson>,
     /// Whether the tool's history says that the account that reads the board made it.
     pub is_own: bool,
+}
+
+impl SourceCard {
+    /// How it stands among the lists that are open: in one that was archived it is away, though the tool may call it open.
+    #[must_use]
+    pub fn stands_in(&self, open: &BTreeSet<&str>) -> Stands {
+        match self.stands {
+            Stands::Open if open.contains(self.list.as_str()) => Stands::Open,
+            Stands::Open if self.says_done => Stands::Done,
+            Stands::Open => Stands::Away,
+            ended => ended,
+        }
+    }
 }
 
 /// A file on a card, or a link that hangs there.

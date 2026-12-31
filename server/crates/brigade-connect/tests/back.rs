@@ -15,9 +15,11 @@ use brigade_connect::back::{
     Back, Field, Goes, Set, Stayed, Stays, Turns, Way, Went, due, marks, way, with_files,
 };
 use brigade_connect::follow::came_in;
-use brigade_connect::source::{Deed, Does, Label, SourceNote};
+use brigade_connect::source::{Deed, Does, Label, SourceNote, Takes, Tool};
 use brigade_connect::trello::TRELLO;
 use brigade_connect::trello::asks::with_names;
+use brigade_connect::trello::places::numbers;
+use brigade_connect::trello::switches;
 
 const OWN: &str = "brigade";
 const KEY: &[u8] = b"a key";
@@ -29,6 +31,7 @@ struct Ways {
     labels: Vec<(String, Label)>,
     /// The files that are on their way.
     waits: BTreeSet<String>,
+    tool: Tool,
 }
 
 impl Ways {
@@ -40,12 +43,13 @@ impl Ways {
                 .map(|name| (format!("id-{name}"), label(name)))
                 .into(),
             waits: BTreeSet::new(),
+            tool: TRELLO,
         }
     }
 
     fn back<'a>(&'a self, went: &'a Went) -> Back<'a> {
         Back {
-            tool: TRELLO,
+            tool: self.tool,
             connection: CONNECTION,
             board: "ferry",
             goes: &self.both.goes,
@@ -66,8 +70,14 @@ impl Ways {
         )
     }
 
-    /// What Trello does with a request, and what its history has of it.
+    /// Trello takes what goes to one card alone.
     fn takes(&mut self, goes: &Goes) {
+        let numbers = numbers(&self.both.there, std::slice::from_ref(goes));
+        self.takes_at(goes, numbers.get(&goes.card).copied());
+    }
+
+    /// What Trello does with a request, and what its history has of it. `number` is the one of its new place.
+    fn takes_at(&mut self, goes: &Goes, number: Option<f64>) {
         self.both.minute += 1;
         let at = at(self.both.minute);
         let (labels, set) = (self.labels.clone(), &goes.set);
@@ -95,8 +105,8 @@ impl Ways {
         if let Some(list) = &set.list {
             card.list.clone_from(list);
         }
-        if let Some(place) = set.place {
-            card.order = place.to_bits();
+        if let Some(number) = number {
+            card.order = number.to_bits();
         }
         if set.list.is_some() || set.place.is_some() {
             does.push((Does::Moves, None));
@@ -115,12 +125,13 @@ impl Ways {
             card.labels.retain(|had| *had != label);
         }
         card.labels.extend(set.labels.on.iter().map(of));
-        if let Some(complete) = set.complete.filter(|is| *is != card.is_complete) {
-            card.is_complete = complete;
+        let (archived, complete) = set.stands.map(switches).unzip();
+        if let Some(complete) = complete.filter(|is| *is != card.says_done) {
+            card.complete(complete);
             does.push((Does::Dates, None));
         }
-        if let Some(archived) = set.archived.filter(|is| *is != card.is_archived) {
-            card.is_archived = archived;
+        if let Some(archived) = archived.filter(|is| *is != card.is_archived()) {
+            card.archived(archived);
             does.push((if archived { Does::Archives } else { Does::Opens }, None));
         }
         let list = card.list.clone();
@@ -172,8 +183,10 @@ impl Ways {
     /// One pass: what is due goes, and the cards are read again.
     fn goes(&mut self) -> Way {
         let way = self.way();
+        // Once for all of them, as the server does.
+        let numbers = numbers(&self.both.there, &way.goes);
         for goes in &way.goes {
-            self.takes(goes);
+            self.takes_at(goes, numbers.get(&goes.card).copied());
             if !goes.fields.is_empty() {
                 let had = self.both.went.fields.entry(goes.card.clone()).or_default();
                 had.extend(&goes.fields);
@@ -298,7 +311,7 @@ fn what_was_so_before_the_owner_said_yes_stays_here() {
     way.goes();
     assert_eq!(way.own_notes(1), ["dana:\n\nFrom after."]);
     assert_eq!(way.both.card(1).title, "Quay 1");
-    assert!(!way.both.card(2).is_archived);
+    assert!(!way.both.card(2).is_archived());
 }
 
 #[test]
@@ -310,7 +323,7 @@ fn ended_work_is_put_away_there_and_opened_again() {
     way.goes();
     let is = |way: &mut Ways, nth| {
         let card = way.both.card(nth);
-        (card.is_archived, card.is_complete)
+        (card.is_archived(), card.says_done)
     };
     assert_eq!(
         [6, 7, 8].map(|nth| is(&mut way, nth)),
@@ -377,7 +390,7 @@ fn what_the_server_did_there_is_not_told_as_come_from_there() {
     // Somebody there opens a card that the server put away.
     way.both.minute += 5;
     let card = way.both.card(7);
-    card.is_archived = false;
+    card.archived(false);
     way.both.deed(7, Does::Opens, "kim");
     way.both.looks();
     let opened = came(&way);
@@ -390,7 +403,7 @@ fn what_the_server_did_there_is_not_told_as_come_from_there() {
     assert_eq!(came(&way).len(), 1);
     way.both.minute += 5;
     way.both.there.deeds.clear();
-    way.both.card(7).is_archived = false;
+    way.both.card(7).archived(false);
     way.both.looks();
     assert_eq!(came(&way).len(), 2, "{:?}", came(&way));
     // A mark of the server's and what somebody there does come in one look: each stays its own.
@@ -489,7 +502,7 @@ fn what_is_changed_here_again_meanwhile_is_not_undone() {
     way.goes();
     let card = way.both.card(6).clone();
     assert_eq!((card.title.as_str(), card.list.as_str()), ("The second", "Done"));
-    assert!(!way.both.card(7).is_archived);
+    assert!(!way.both.card(7).is_archived());
     way.is_in_step();
 }
 
@@ -587,6 +600,40 @@ fn what_would_take_something_away_there_stays_here() {
     );
     assert!(went.goes.is_empty());
     assert!(way.both.card(4).text.contains("hunter2"));
+}
+
+/// What a tool takes is the tool's own. This one takes short titles, no comment, and no text over the one that it has.
+#[test]
+fn a_tool_that_takes_less_gets_less() {
+    let mut way = Ways::new();
+    way.tool.takes = Takes {
+        title: 11,
+        comment: None,
+        is_text_ours_to_write: false,
+        ..TRELLO.takes
+    };
+    way.both.sets(4, title("A short one"));
+    way.both.sets(5, title("A longer one"));
+    way.both.sets(
+        6,
+        Fields {
+            description: Some("The door, once more.".to_owned()),
+            ..Fields::default()
+        },
+    );
+    way.comments(7, "Done.");
+    let went = way.goes();
+    let of = Stayed::new;
+    assert_eq!(
+        went.stays,
+        [
+            of(5, Stays::TooLong, Some(Field::Title)),
+            of(6, Stays::NotWhole, Some(Field::Text)),
+        ]
+    );
+    let titles: Vec<_> = went.goes.iter().map(|goes| goes.set.title.as_deref()).collect();
+    assert_eq!(titles, [Some("A short one")]);
+    assert!(way.own_notes(7).is_empty());
 }
 
 /// What looks like a password on its way in is not brought, and goes no more on its way out.
@@ -1426,7 +1473,7 @@ fn a_form_is_nobodys_also_after_its_card_was_put_away() {
         way.both.looks();
         way.settles();
         way.both.minute += 5;
-        way.both.card(6).is_archived = true;
+        way.both.card(6).archived(true);
         way.both.deed(6, Does::Archives, "kim");
         way.both.looks();
         way.settles();
@@ -1436,7 +1483,7 @@ fn a_form_is_nobodys_also_after_its_card_was_put_away() {
         }
         way.both.there.deeds.clear();
         way.both.minute += 5;
-        way.both.card(6).is_archived = false;
+        way.both.card(6).archived(false);
         way.both.deed(6, Does::Opens, "kim");
         way.both.looks();
         way.settles();
@@ -1468,12 +1515,12 @@ fn a_form_does_not_go_again_when_its_card_is_opened_again_soon() {
     way.both.looks();
     way.settles();
     way.both.minute += 1;
-    way.both.card(6).is_archived = true;
+    way.both.card(6).archived(true);
     way.both.deed(6, Does::Archives, "kim");
     way.both.looks();
     way.settles();
     way.both.minute += 1;
-    way.both.card(6).is_archived = false;
+    way.both.card(6).archived(false);
     way.both.deed(6, Does::Opens, "kim");
     way.both.looks();
     way.settles();
@@ -1507,4 +1554,35 @@ fn a_text_there_stands_beside_none_that_is_empty() {
         (item.description.as_str(), item.description_beside.len()),
         ("Theirs", 0)
     );
+}
+
+/// A card that is to move and cannot be told where yet stands where it stood until then, and one that goes beside it does not get its
+/// number: Trello would have the two in any order.
+#[test]
+fn one_that_goes_beside_a_card_that_still_waits_to_move_gets_a_number_of_its_own() {
+    let mut way = Ways::new();
+    // Here card 13 goes last, and card 2 right behind card 12, where card 13 still stands there.
+    let twelfth = way.both.item(12).id.clone();
+    for (nth, spot) in [(13, Spot::Bottom), (2, Spot::Beside(&twelfth, ""))] {
+        let (item, list) = (way.both.item(nth).clone(), way.both.goes["Doing"].clone());
+        let place = way.both.here.placed(&item, &list, spot).unwrap();
+        way.both.sets(
+            nth,
+            Fields {
+                place,
+                list: Some(list),
+                ..Fields::default()
+            },
+        );
+    }
+    assert_eq!(way.both.row("Doing"), [11, 12, 2, 14, 15, 13]);
+    way.both.card(13).is_in_part = true;
+    way.goes();
+    let orders = [2, 13].map(|nth| way.both.card(nth).order);
+    assert_ne!(orders[0], orders[1]);
+    assert_eq!(way.both.row_there("Doing"), [11, 12, 2, 13, 14, 15]);
+    way.both.card(13).is_in_part = false;
+    way.goes();
+    assert_eq!(way.both.row_there("Doing"), [11, 12, 2, 14, 15, 13]);
+    way.is_in_step();
 }

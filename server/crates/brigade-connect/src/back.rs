@@ -26,14 +26,8 @@ use crate::apart::apart;
 use crate::arrive::{come_whole, known_cards, tags_each};
 use crate::made::Making;
 use crate::right::KnownAs;
-use crate::source::{Label, SourceBoard, SourceCard, Tool};
-use crate::trello::asks::{shows, with_names};
+use crate::source::{Label, SourceBoard, SourceCard, Stands, Tool};
 use crate::withheld::{clean, clean_under};
-
-/// The longest text that a card or a comment there takes, in characters.
-pub const MOST_THERE: usize = 16_384;
-/// Between two cards that stand one behind the other there, and behind the last.
-const STEP: f64 = 65_536.0;
 
 /// A field of a work item that goes there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -219,25 +213,33 @@ pub struct Turns {
     pub off: Vec<String>,
 }
 
+/// Where a card is to stand in its list there.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum InList {
+    #[default]
+    First,
+    /// Right behind this card, by its id there. One that is made in the same go goes by the id of its work item.
+    Behind(String),
+}
+
 /// What is to be changed of a card.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Set {
     pub title: Option<String>,
     pub text: Option<String>,
     /// The id of the list that it goes to.
     pub list: Option<String>,
-    /// Where it stands there, among the numbers that the tool orders a list by.
-    pub place: Option<f64>,
+    /// Where it stands in that list, or in the one that it is in.
+    pub place: Option<InList>,
     pub people: Turns,
     /// Everybody who is on it then, in place of `people`, where somebody stays on it: the first there is whom it is given to.
     pub everybody: Option<Vec<String>>,
     pub labels: Turns,
-    pub archived: Option<bool>,
-    pub complete: Option<bool>,
+    pub stands: Option<Stands>,
 }
 
 /// What goes to one card.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Goes {
     pub card: String,
     /// The number of its work item here.
@@ -253,7 +255,7 @@ pub struct Goes {
 }
 
 /// What goes, what does not, and which comments are there already.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Way {
     pub goes: Vec<Goes>,
     pub stays: Vec<Stayed>,
@@ -447,6 +449,7 @@ pub fn due<'a>(board: &'a Board, back: &Back<'_>) -> Vec<Due<'a>> {
             .take_while(|one| !back.is_waiting(&one.text))
             .map(|one| (one, marks.note(card, &one.change)))
             .filter(|(_, mark)| !back.went.notes.contains(mark))
+            .filter(|_| back.tool.takes.comment.is_some())
             .collect();
         let due = Due {
             item,
@@ -544,8 +547,11 @@ impl Went {
     }
 }
 
-/// How a comment of ours stands there: under this server's name, so it says first who wrote it. `card` is where its work item is there.
-fn said_there(comment: &Comment, (item, card): (&Item, &str)) -> Forms {
+/// A work item, with the tool and the id of its card there.
+type Of<'a> = (&'a Item, Tool, &'a str);
+
+/// How a comment of ours stands there: under this server's name, so it says first who wrote it.
+fn said_there(comment: &Comment, of: Of<'_>) -> Forms {
     // A label can be a mail address, which is nobody's business there.
     let who = comment.by.split('@').next().filter(|who| !who.is_empty());
     let who = who.unwrap_or("Somebody");
@@ -555,7 +561,7 @@ fn said_there(comment: &Comment, (item, card): (&Item, &str)) -> Forms {
         ", in a coding session"
     };
     let says = |text: String| format!("{who}{how}:\n\n{text}");
-    let forms = forms(&comment.text, (item, card));
+    let forms = forms(&comment.text, of);
     Forms {
         shows: says(forms.shows),
         names: says(forms.names),
@@ -573,8 +579,8 @@ struct Forms {
 
 impl Forms {
     /// Whether it is the text that stands on that card, whatever addresses its files had when it went.
-    fn is(&self, card: &str, text: &str) -> bool {
-        let names = |text: &str| with_names(card, text).trim().to_owned();
+    fn is(&self, (tool, card): (Tool, &str), text: &str) -> bool {
+        let names = |text: &str| (tool.takes.with_names)(card, text).trim().to_owned();
         [&self.shows, &self.names]
             .iter()
             .any(|form| form.trim() == text.trim())
@@ -582,21 +588,21 @@ impl Forms {
     }
 
     /// The one that goes: that with the names where the other is too long.
-    fn goes(self) -> String {
-        match self.shows.chars().count() > MOST_THERE {
+    fn goes(self, most: usize) -> String {
+        match self.shows.chars().count() > most {
             true => self.names,
             false => self.shows,
         }
     }
 }
 
-fn forms(text: &str, (item, card): (&Item, &str)) -> Forms {
+fn forms(text: &str, (item, tool, card): Of<'_>) -> Forms {
     let address = |id: &str| {
         let file = item
             .files
             .iter()
             .find(|file| file.id == id && !file.went.is_empty())?;
-        shows(card, &file.went, &file.name)
+        (tool.takes.shows)(card, &file.went, &file.name)
     };
     Forms {
         shows: with_files(text, address),
@@ -605,9 +611,9 @@ fn forms(text: &str, (item, card): (&Item, &str)) -> Forms {
 }
 
 /// Whether what stands on a card is a text of ours with a file of ours in it: by its name, or as the tool shows one.
-pub(crate) fn shows_ours(ours: &str, (item, card): (&Item, &str), there: &str) -> bool {
-    let forms = forms(ours, (item, card));
-    forms.names != ours && forms.is(card, there)
+pub(crate) fn shows_ours(ours: &str, of: Of<'_>, there: &str) -> bool {
+    let forms = forms(ours, of);
+    forms.names != ours && forms.is((of.1, of.2), there)
 }
 
 /// A text of ours with the address that each file of ours has there, where it has one, and with its name alone where it has none:
@@ -685,10 +691,9 @@ pub fn way(board: &Board, back: &Back<'_>, there: &SourceBoard, labels: &[(Strin
             continue;
         };
         for Set { list, place, .. } in its.goes.iter().map(|goes| &goes.set) {
-            if list.is_some() || place.is_some() {
+            if let Some(place) = place {
                 let list = list.as_ref().unwrap_or(&card.list);
-                let place = place.unwrap_or(f64::from_bits(card.order));
-                row.placed.push((due.card, list.clone(), place));
+                row.placed.push((due.card, list.clone(), place.clone()));
             }
         }
         all.goes.extend(its.goes);
@@ -703,8 +708,8 @@ pub fn way(board: &Board, back: &Back<'_>, there: &SourceBoard, labels: &[(Strin
 pub(crate) struct Row<'a> {
     /// All that are to go to another place, by their ids.
     pub(crate) moving: BTreeSet<&'a str>,
-    /// Those of them that were told where: the list and the place there.
-    pub(crate) placed: Vec<(&'a str, String, f64)>,
+    /// Those of them that were told where: the list and the place there, in the order in which they go.
+    pub(crate) placed: Vec<(&'a str, String, InList)>,
 }
 
 /// The lists there that stand for one here, in their order there.
@@ -734,24 +739,33 @@ pub(crate) fn place_in(
     (board, back): (&Board, &Back<'_>),
     list: &str,
     item: &Item,
-) -> f64 {
+) -> InList {
     let its = stands_as(item, back);
-    let mut row: Vec<(&str, f64)> = Vec::new();
     let cards = { there.cards.iter() }
-        .filter(|card| !card.is_archived)
-        .map(|card| (card.id.as_str(), card.list.as_str(), card.order));
-    let others = { there.others.iter() }.map(|row| (row.id.as_str(), row.list.as_str(), row.order));
-    let stand = cards
-        .chain(others)
-        .filter(|(id, of, _)| *of == list && !batch.moving.contains(id));
-    let placed = { batch.placed.iter() }.filter(|(_, of, _)| of == list);
-    let stand = stand.map(|(id, _, order)| (id, f64::from_bits(order)));
-    for (id, order) in stand.chain(placed.map(|(id, _, order)| (*id, *order))) {
-        if id != its && !row.iter().any(|(had, _)| *had == id) {
-            row.push((id, order));
+        .filter(|card| card.stands.is_open())
+        .map(|card| (card.order, card.id.as_str(), card.list.as_str()));
+    let others = { there.others.iter() }.map(|row| (row.order, row.id.as_str(), row.list.as_str()));
+    let mut had = BTreeSet::new();
+    let mut stand: Vec<(u64, &str)> = { cards.chain(others) }
+        .filter(|(_, id, _)| *id != its && !batch.moving.contains(id) && had.insert(*id))
+        .filter(|(_, _, of)| *of == list)
+        .map(|(order, id, _)| (order, id))
+        .collect();
+    stand.sort_unstable();
+    let mut row: Vec<&str> = stand.into_iter().map(|(_, id)| id).collect();
+    for (id, _, at) in { batch.placed.iter() }.filter(|(_, of, _)| of == list) {
+        if *id == its || row.contains(id) {
+            continue;
         }
+        let nth = match at {
+            InList::First => 0,
+            InList::Behind(one) => row
+                .iter()
+                .position(|had| had == one)
+                .map_or(row.len(), |nth| nth + 1),
+        };
+        row.insert(nth, id);
     }
-    row.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(b.0)));
     let mut here: Vec<(String, &str)> = { board.items() }
         .filter(|one| one.list == item.list && [OPEN, LATER].contains(&one.state.as_str()))
         .map(|one| (one.standing(), stands_as(one, back)))
@@ -759,17 +773,11 @@ pub(crate) fn place_in(
     here.sort();
     let nth = here.iter().position(|(_, one)| *one == its);
     let (before, after) = here.split_at(nth.unwrap_or(here.len()));
-    let stands = |one: &str| row.iter().position(|(had, _)| *had == one);
+    let stands = |one: &str| row.iter().position(|had| *had == one);
     let before = before.iter().rev().find_map(|(_, one)| stands(one));
     let after = after.iter().find_map(|(_, one)| stands(one));
     let at = before.map(|at| at + 1).or(after).unwrap_or(row.len());
-    let lo = at.checked_sub(1).map(|at| row[at].1);
-    match (lo, row.get(at).map(|(_, order)| *order)) {
-        (Some(lo), Some(hi)) => lo + (hi - lo) / 2.0,
-        (Some(lo), None) => lo + STEP,
-        (None, Some(hi)) => hi / 2.0,
-        (None, None) => STEP,
-    }
+    { at.checked_sub(1) }.map_or(InList::First, |at| InList::Behind(row[at].to_owned()))
 }
 
 /// Who on the team's board an account there is, by the server's own word or by the board's.
@@ -821,7 +829,7 @@ struct One<'a> {
 impl One<'_> {
     fn goes(&self) -> Way {
         let mut all = Way::default();
-        let item = self.due.item;
+        let (item, tool) = (self.due.item, self.back.tool);
         let mut set = Set::default();
         let (mut fields, mut tags) = (BTreeMap::new(), BTreeSet::new());
         for (field, mark) in &self.due.fields {
@@ -839,22 +847,23 @@ impl One<'_> {
             one.theirs.is_none() && !self.due.notes.iter().any(|(due, _)| std::ptr::eq(*due, *one))
         });
         for one in known {
-            let text = said_there(one, (item, self.due.card));
-            if let Some(at) = there.iter().position(|had| text.is(&self.card.id, had)) {
+            let text = said_there(one, (item, tool, self.due.card));
+            if let Some(at) = there.iter().position(|had| text.is((tool, &self.card.id), had)) {
                 there.swap_remove(at);
             }
         }
         let mut notes = Vec::new();
         for (comment, mark) in &self.due.notes {
-            let text = said_there(comment, (item, self.due.card));
-            if let Some(at) = there.iter().position(|had| text.is(&self.card.id, had)) {
+            let text = said_there(comment, (item, tool, self.due.card));
+            if let Some(at) = there.iter().position(|had| text.is((tool, &self.card.id), had)) {
                 there.swap_remove(at);
                 all.are_there.push(*mark);
                 continue;
             }
-            let text = text.goes();
+            let most = tool.takes.comment.unwrap_or_default();
+            let text = text.goes(most);
             let why = match () {
-                () if text.chars().count() > MOST_THERE => Stays::TooLong,
+                () if text.chars().count() > most => Stays::TooLong,
                 () if clean_under(&item.title, &comment.text).is_held => Stays::Password,
                 () => {
                     notes.push((text, *mark));
@@ -881,29 +890,32 @@ impl One<'_> {
 
     fn set(&self, field: Field, (set, tags): (&mut Set, &mut BTreeSet<u64>)) -> Result<(), Stays> {
         let item = self.due.item;
-        let text = |text: &str, there: &str, is_whole: bool, is_held: bool| match () {
+        let takes = self.back.tool.takes;
+        let text = |text: &str, there: &str, most: usize, is_whole: bool, is_held: bool| match () {
             () if !is_whole => Err(Stays::NotWhole),
             () if is_held => Err(Stays::Password),
-            () if text.chars().count() > MOST_THERE => Err(Stays::TooLong),
+            () if text.chars().count() > most => Err(Stays::TooLong),
             // Somebody there wrote the same, or it was settled for what stands there.
             () => Ok((text != there).then(|| text.to_owned())),
         };
         let (title, description) = come_whole(self.card);
         match field {
             Field::Title => {
-                set.title = text(&item.title, &self.card.title, title, clean(&item.title).is_held)?;
+                let is_held = clean(&item.title).is_held;
+                set.title = text(&item.title, &self.card.title, takes.title, title, is_held)?;
             }
             Field::Text => {
-                let ours = forms(&item.description, (item, self.due.card));
+                let ours = forms(&item.description, (item, self.back.tool, self.due.card));
                 let is_held = clean_under(&item.title, &ours.names).is_held;
                 // One that went with the names alone does not go once more for its files.
                 let is_there = [&ours.shows, &ours.names].contains(&&self.card.text);
                 let ours = if is_there {
                     self.card.text.clone()
                 } else {
-                    ours.goes()
+                    ours.goes(takes.text)
                 };
-                set.text = text(&ours, &self.card.text, description, is_held)?;
+                let is_whole = description && takes.is_text_ours_to_write;
+                set.text = text(&ours, &self.card.text, takes.text, is_whole, is_held)?;
             }
             Field::List => {
                 let list = self.list().ok_or(Stays::NoList)?;
@@ -916,9 +928,11 @@ impl One<'_> {
             Field::Person => (set.people, set.everybody) = self.people()?,
             Field::Tags => (set.labels, *tags) = self.labels(),
             Field::State => {
-                let is_open = item.state == OPEN;
-                set.archived = Some(!is_open);
-                set.complete = Some(item.state == DONE);
+                set.stands = Some(match item.state.as_str() {
+                    OPEN => Stands::Open,
+                    DONE => Stands::Done,
+                    _ => Stands::Dropped,
+                });
             }
         }
         Ok(())
@@ -932,7 +946,7 @@ impl One<'_> {
         its.or(first)
     }
 
-    fn place(&self, list: &str) -> f64 {
+    fn place(&self, list: &str) -> InList {
         place_in(self.there, self.row, (self.board, self.back), list, self.due.item)
     }
 
