@@ -16,7 +16,7 @@
 //! A failed append ends the process: the state already holds what the log does not, and nothing may be
 //! answered from it. So does a board's file that could not be written ([`Boards`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -144,6 +144,9 @@ pub enum ConnectionAsk {
     Past(Option<String>, String, &'static str, String, (usize, usize)),
     /// Have the files of one come too, or stay, or go there, or say that an owner saw that they will come: as for letting go of one.
     Files(Option<String>, String, &'static str, String, FilesSay),
+    /// Right before those go that are added here: which are on the team's board already and bear a date that lies ahead. The browser, the
+    /// team and the tool.
+    Before(Option<String>, String, &'static str, BTreeSet<String>),
     /// So many of them have come: the team, the connection and the board there.
     PastCame(String, String, String, (usize, usize)),
     /// What the server found out about one that is here: the team, the connection and the board there.
@@ -1168,6 +1171,9 @@ impl Engine {
             ConnectionAsk::Files(browser, team_ref, tool, board, says) => {
                 let of = (team_ref.as_str(), *tool, board.as_str());
                 connections::files_come(state, browser.as_deref(), of, *says, now)
+            }
+            ConnectionAsk::Before(browser, team_ref, tool, ahead) => {
+                connections::were_before(state, browser.as_deref(), (team_ref, tool), ahead, now)
             }
             ConnectionAsk::PastCame(team_ref, connection, board, items) => {
                 let of = (team_ref.as_str(), connection.as_str(), board.as_str());

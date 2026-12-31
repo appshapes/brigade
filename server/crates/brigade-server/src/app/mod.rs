@@ -1212,6 +1212,9 @@ impl App {
             }
             // Whether the owner was told that a file which is added here goes there as well.
             let with_files = is_on && asked.says("with_files")?;
+            if with_files {
+                self.notes_ahead(engine, &team_ref, headers).await?;
+            }
             let of = ConnectionAsk::WriteBack(browser, team_ref, TRELLO.name, board, (is_on, with_files));
             let stands = engine.connection(of).await?;
             self.follower.look();
@@ -1227,6 +1230,9 @@ impl App {
                 "go" => FilesSay::Go,
                 _ => return Err(Error::refused_value("says", "seen, yes, no, both or go")),
             };
+            if matches!(says, FilesSay::Both | FilesSay::Go) {
+                self.notes_ahead(engine, &team_ref, headers).await?;
+            }
             let of = ConnectionAsk::Files(browser, team_ref, TRELLO.name, asked.must("board")?, says);
             let said = engine.connection(of).await?;
             self.follower.look();
@@ -1400,6 +1406,9 @@ impl App {
                     true => asked.0.required_shape("goes_to", "a list of the ids of boards")?,
                     false => BTreeSet::new(),
                 };
+                if !goes_to.is_empty() {
+                    self.notes_ahead(engine, &of.0, headers).await?;
+                }
                 Act::Trial(of.0, of.1, is, goes_to)
             }
             "invite" => Act::Invite(asked.must("team_ref")?, Invitation::read(&asked.0)?),
@@ -1438,6 +1447,20 @@ impl App {
                 browser: browser(headers),
                 act,
             })
+            .await
+    }
+
+    /// Right before an owner has the files go to a board at Trello that are added here: [`Folds::notes_ahead`], for nobody else.
+    async fn notes_ahead(&self, engine: &Client, team_ref: &str, headers: &HeaderMap) -> Result<(), Error> {
+        let act = Act::Trials(team_ref.to_owned());
+        let browser = browser(headers);
+        let is_owner = AppAsk::Act {
+            browser: browser.clone(),
+            act,
+        };
+        engine.app(is_owner).await?;
+        self.folds
+            .notes_ahead(engine, browser, (team_ref, TRELLO.name))
             .await
     }
 

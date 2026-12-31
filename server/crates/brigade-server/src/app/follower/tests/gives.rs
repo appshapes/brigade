@@ -410,17 +410,32 @@ async fn a_file_from_a_clock_that_is_ahead_waits_for_it() {
     }
 }
 
-/// What the board says of when a file was added is its writer's word. One whose bytes were here before an owner had files go stays here.
+/// What the board says of when a file was added is its writer's word. One that was here before an owner had files go stays here, also once
+/// the clock is past its date, and one that the same machine adds after that goes.
 #[tokio::test]
-async fn a_file_that_came_before_the_yes_stays_here_whatever_its_date() {
+async fn a_file_that_was_here_before_the_yes_stays_here_whatever_its_date() {
     let site = that_gives("gives-before").await;
-    let id = site.adds(41, "tides.txt", b"high at noon").await;
-    let store = site.with.store.as_ref().unwrap();
-    let opened = store.give(&site.rig.team_ref, &id, false).unwrap();
-    let before = std::time::SystemTime::now() - Duration::from_secs(60 * 60);
-    opened.file.set_modified(before).unwrap();
+    site.says(FilesSay::Come(false)).await;
+    let (before, after) = (
+        site.sends("tides.txt", b"high at noon"),
+        site.sends("quay.txt", b"ours"),
+    );
+    site.adds_ahead(41, &before, "tides.txt", 3).await;
+    let of = (site.rig.team_ref.as_str(), "trello");
+    let notes = site
+        .rig
+        .folds
+        .notes_ahead(site.engine(), Some(DANA.to_owned()), of);
+    notes.await.unwrap();
+    site.says(FilesSay::Both).await;
+    site.adds_ahead(41, &after, "quay.txt", 3).await;
     site.settles_down().await;
-    assert_eq!((site.sent(), site.hang(41).len()), (0, 0));
+    tokio::time::sleep(Duration::from_millis(4100)).await;
+    site.settles_down().await;
+    assert_eq!(
+        (site.sent(), site.hang_names(41)),
+        (1, vec!["quay.txt".to_owned()])
+    );
     assert!(!site.given().items.contains_key(&41));
 }
 

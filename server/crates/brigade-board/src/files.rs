@@ -196,6 +196,17 @@ impl Board {
         all.map(|file| file.id.clone()).collect()
     }
 
+    /// The ids of the files that some work item has, or had, and that were added after a moment, as their dates say.
+    #[must_use]
+    pub fn files_after(&self, moment: Instant) -> BTreeSet<String> {
+        let all = self
+            .items()
+            .flat_map(|item| item.files.iter().chain(&item.files_gone));
+        all.filter(|file| file.at > moment)
+            .map(|file| file.id.clone())
+            .collect()
+    }
+
     /// A file that some work item has, by its id.
     #[must_use]
     pub fn file(&self, id: &str) -> Option<&File> {

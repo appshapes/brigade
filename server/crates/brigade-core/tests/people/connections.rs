@@ -855,6 +855,36 @@ fn the_files_of_a_board_from_before_come_a_day_after_an_owner_saw_that_they_will
     }
 }
 
+/// What was here before an owner's yes, whatever its date says, is known as long as that yes stands, and what a later one adds beside it.
+#[test]
+fn the_files_from_before_a_yes_are_kept_beside_it() {
+    let (mut rig, _, _) = Rig::with_a_board_here();
+    rig.has_files(true, &[]);
+    let notes = |rig: &mut Rig, who: &str, ids: &[String]| {
+        let (now, team) = (rig.now(), rig.team.clone());
+        let of = (team.as_str(), TRELLO.name);
+        let ahead = ids.iter().cloned().collect();
+        let noted = connections::were_before(&mut rig.state, Some(&is(who)), of, &ahead, now);
+        noted.map(|outcome| rig.took(outcome))
+    };
+    let ids = |from: usize, to: usize| (from..to).map(|n| format!("{n:016x}")).collect::<Vec<_>>();
+    let before = |rig: &Rig| rig.its().before.iter().cloned().collect::<Vec<_>>();
+    assert!(notes(&mut rig, "kim", &ids(0, 1)).is_err());
+    notes(&mut rig, "dana", &ids(0, 2)).unwrap();
+    notes(&mut rig, "dana", &ids(2, 3)).unwrap();
+    assert_eq!(
+        before(&rig),
+        ids(2, 3),
+        "there was no yes that the first two were of"
+    );
+    rig.writes("dana", true).unwrap();
+    notes(&mut rig, "dana", &ids(3, 4)).unwrap();
+    assert_eq!(before(&rig), ids(2, 4));
+    let refused = notes(&mut rig, "dana", &ids(4, 1_003)).unwrap_err();
+    assert_eq!(refused.details["reason"], "clocks_ahead");
+    assert_eq!(before(&rig), ids(2, 4));
+}
+
 #[test]
 fn a_file_goes_there_by_an_act_of_an_owner_that_named_the_board() {
     let (mut rig, _, _) = Rig::with_a_board_here();
