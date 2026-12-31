@@ -10,6 +10,29 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 From 0.74.0 on a release is the plugin, the Brigade server and the board's app under one number, and its section has a part for the plugin and one for the server and its app. The
 server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGELOG.md).
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing before the update. Going back to 0.76.0 afterwards keeps the files on the work items and shows none of them until the next update. Whoever set an option for files, such as `--files`, takes it out first, or 0.76.0 does not start
+  ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
+
+### Server and app
+
+#### Added
+
+- **In trial: pictures and other files on a work item** (work item 783, ADR 0132). An owner of the team turns **Files** on for everybody. Then you add a file with **Add a file**, by dropping it on the open work item or by pasting it, also into the description and into a comment. A picture is seen large, a text is read in the page, and everything else is downloaded. What is removed can be put back for
+  30 days. A JPEG, a PNG and a WebP lose the place they were taken at before they leave the browser, a HEIC where the browser can draw it, and of any other picture or film the app says that it may show it ([Files](docs/team-member/use/board-in-a-browser.md#files-in-trial), [Try a new part of the app first](docs/team-admin/configure/features-in-trial.md)).
+- **The server can keep files on a team's work items, on its own disk** (work items 781 and 782, ADR 0132). The folder is `files/` in the data directory, or the one that `--files` names, and `--files off` keeps none. A file is at most 25 MB, a team's files 5 GB, and what a person adds in an hour 250 MB,
+  each with an option. A removed file is closed at once and deleted after 30 days, and the server never fills its disk. A nightly copy need not wait for the files
+  ([Files on work items](docs/project-owner/server/run-the-server.md#files-on-work-items), [Back it up](docs/project-owner/server/keep-the-server.md#back-it-up), [Security, section 23](docs/security.md#23-the-board-in-a-browser)).
+
+#### Fixed
+
+- **A wide table and a long line of code in a description of a work item are not cut off** (work item 783). Each is moved sideways, as in a comment.
+
 ## [0.76.0] — 2026-12-30
 
 **Who must act**
@@ -38,11 +61,6 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 - **A team can have several owners, all equal** (work item 773, ADR 0129). What waits for the owner no longer waits until that one person is back. An owner makes somebody else an owner on **People**, under **Owners**, and takes it away there, from themselves too. Somebody who only opens the board in a browser can be one. Home tells the other owners, and whom it is about.
   A team always keeps an owner who can act, and an owner is put out of the team in two steps. Read first what you hand over: an owner can take the place from you, though you made the team ([Have several owners](docs/team-admin/members/owners.md), [Security, section 20](docs/security.md#20-a-team-on-a-brigade-server)).
-- **In trial: pictures and other files on a work item** (work item 783, ADR 0132). An owner of the team turns **Files** on for everybody. Then you add a file with **Add a file**, by dropping it on the open work item or by pasting it, also into the description and into a comment. A picture is seen large, a text is read in the page, and everything else is downloaded. What is removed can be put back for
-  30 days. A JPEG, a PNG and a WebP lose the place they were taken at before they leave the browser, a HEIC where the browser can draw it, and of any other picture or film the app says that it may show it ([Files](docs/team-member/use/board-in-a-browser.md#files-in-trial), [Try a new part of the app first](docs/team-admin/configure/features-in-trial.md)).
-- **The server can keep files on a team's work items, on its own disk** (work items 781 and 782, ADR 0132). The folder is `files/` in the data directory, or the one that `--files` names, and `--files off` keeps none. A file is at most 25 MB, a team's files 5 GB, and what a person adds in an hour 250 MB,
-  each with an option. A removed file is closed at once and deleted after 30 days, and the server never fills its disk. A nightly copy need not wait for the files
-  ([Files on work items](docs/project-owner/server/run-the-server.md#files-on-work-items), [Back it up](docs/project-owner/server/keep-the-server.md#back-it-up), [Security, section 23](docs/security.md#23-the-board-in-a-browser)).
 - **The board's app shows a work item that comes from Trello, and the people who come with it** (work item 757, ADR 0124). The work item has a line with its card and the way there, and under its description the card's ticks and its date. **People** lists those who
   are on Trello and not in the team, and an owner of the team invites them there, as the very person who has the work already ([People who came with Trello](docs/team-admin/members/people.md#people-who-came-with-trello)).
 - **In trial: bring your team's Trello board here** (work items 765 and 759, ADRs 0125 and 0126). An owner of the team turns **Trello** on, adds Brigade to their board on Trello as they would a colleague, and the board shows up in the app by itself. On a server with several teams they first show that it is theirs, by a list there with a name that the app gives them. They see its cards in the lists
@@ -74,7 +92,6 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 #### Fixed
 
-- **A wide table and a long line of code in a description of a work item are not cut off** (work item 783). Each is moved sideways, as in a comment.
 - **The server keeps a large board in a third of the memory or less** (work item 789). A board from Trello with 75 open and about a thousand archived cards took 360 MB, and one with three thousand 1,000 MB: a server with 2 GB of memory could have been full after some months of a busy board.
   They take about 110 MB and 180 MB now. Nothing on the server's disk is another than before, so there is nothing to do.
 - **A full name shows whole while you write it** (work item 775). The field "Their name" under **Invite somebody** on the page **People** was as narrow as a browser makes one, and a long name was cut in it. It is about twice as wide on a computer now, and on a phone it takes the room beside the button. So does the field for a new list on the page **Lists**.
