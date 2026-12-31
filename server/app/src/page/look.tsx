@@ -143,12 +143,15 @@ function useLook(board: string) {
   const bring = async (look: LookAnswer): Promise<void> => {
     const { left } = look.beside;
     const { shown = {} } = last.current;
+    const files = look.beside.hangs?.files;
+    // What the switch showed is the owner's word, also where they left it as it was.
+    const answers: LookAnswers = { ...shown, ...(files && files.files > 0 && { files: files.comes }) };
     const archived = left.filter(({ why }) => why === "archived_cards").reduce((sum, { count }) => sum + count, 0);
     // Said before it is asked: the answer can be lost, and the board come all the same.
     isBringing(team_ref, board, archived);
     setAsked(({ failed: _, ...was }) => ({ ...was, isBringing: true }));
     try {
-      await ask("bring", { team_ref, reading: look.reading, ...(look.beside.shown && { shown: look.beside.shown }), ...(Object.keys(shown).length > 0 && { answers: shown }) }, AbortSignal.timeout(LOADS));
+      await ask("bring", { team_ref, reading: look.reading, ...(look.beside.shown && { shown: look.beside.shown }), ...(Object.keys(answers).length > 0 && { answers }) }, AbortSignal.timeout(LOADS));
       said.delete(whose);
       looksForFollowed();
       if (!isAway.current) toBoard();

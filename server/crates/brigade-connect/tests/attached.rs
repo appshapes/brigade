@@ -6,6 +6,7 @@ mod both;
 use std::collections::{BTreeMap, BTreeSet};
 
 use both::{Both, CONNECTION, at, card};
+use brigade_board::change::{Fields, MAX_CHANGES};
 use brigade_board::files::FileFields;
 use brigade_board::write::{File, Note};
 use brigade_connect::attached::{By, Hangs, Stays, address, came, files, links, small, to_do, went};
@@ -30,9 +31,8 @@ fn file(id: &str, name: &str, size: u64) -> Attached {
         id: id.to_owned(),
         name: name.to_owned(),
         is: Kept::There {
-            size,
+            size: Some(size),
             is_harmful: false,
-            smaller: Vec::new(),
         },
         by: "kim".to_owned(),
         at: at(1),
@@ -135,9 +135,8 @@ fn what_stays_there_is_said_with_its_reason() {
     let mut one = card(1, "Ideas");
     let mut harmful = file("c", "invoice.exe", 10);
     harmful.is = Kept::There {
-        size: 10,
+        size: Some(10),
         is_harmful: true,
-        smaller: Vec::new(),
     };
     let mut stranger = file("d", "from-outside.pdf", 10);
     "per".clone_into(&mut stranger.by);
@@ -289,22 +288,42 @@ fn one_that_was_taken_off_here_does_not_come_again() {
 
 #[test]
 fn the_largest_smaller_version_that_fits_stands_for_a_picture() {
-    let of = |size, all: &[u64]| {
-        let smaller = all.iter().map(|size| Smaller {
+    let of = |all: &[u64]| -> Vec<Smaller> {
+        let all = all.iter().map(|size| Smaller {
             id: size.to_string(),
             size: *size,
         });
-        Attached {
-            is: Kept::There {
-                size,
-                is_harmful: false,
-                smaller: smaller.collect(),
-            },
-            ..file("a", "quay.png", 0)
-        }
+        all.collect()
     };
-    let id = |one: &Attached| small(one, 200).map(|small| small.id.clone());
-    assert_eq!(id(&of(1000, &[20, 180, 300])).as_deref(), Some("180"));
-    assert_eq!(id(&of(1000, &[300])), None);
-    assert_eq!(id(&of(150, &[20, 100])), None);
+    assert_eq!(small(&of(&[20, 180, 300]), 200).map(|small| small.size), Some(180));
+    assert_eq!(small(&of(&[300]), 200), None);
+}
+
+/// A file of which the tool does not say how large it is would come as an empty one, and a work item at its cap takes none and gives
+/// none away.
+#[test]
+fn what_cannot_be_known_or_written_stays_with_its_reason() {
+    let mut both = Both::new();
+    let mut unsized_ = file("a", "a.txt", 0);
+    unsized_.is = Kept::There {
+        size: None,
+        is_harmful: false,
+    };
+    attach(&mut both, 6, vec![unsized_.clone(), file("b", "b.txt", 12)]);
+    let hangs = Hangs::from(&*both.card(6));
+    let people = BTreeSet::from(["kim"]);
+    let its = files(&hangs, Some(both.item(6)), TRELLO, &people, MOST);
+    assert_eq!(its.stay, [(&unsized_, Stays::NoSize)]);
+    assert_eq!(its.come.len(), 1);
+
+    for nth in both.item(6).changes()..MAX_CHANGES {
+        let title = Fields {
+            title: Some(format!("Quay {nth}")),
+            ..Fields::default()
+        };
+        both.sets(6, title);
+    }
+    let its = files(&hangs, Some(both.item(6)), TRELLO, &people, MOST);
+    assert_eq!(its.stay.last().map(|(_, why)| *why), Some(Stays::NoChanges));
+    assert_eq!(its.come.len() + its.gone.len(), 0);
 }

@@ -129,8 +129,13 @@ async fn files_come_once_an_owner_says_so() {
     let last = item["history"].as_array().unwrap().last().unwrap();
     assert_eq!((&last["theirs"]["by"], last["theirs"].get("old")), (&json!(KIM), None));
 
-    // Taken off there it is taken off here, by whoever did it.
+    // Taken off there it is taken off here, by whoever did it, and not by whoever attached something else since.
     site.takes_off(12, THEIR_DANA, &id);
+    site.there(|there, board| {
+        let card = there.numbered(board, 12);
+        let link = json!({"id": there.id(), "name": "", "url": "https://example.com/tides", "isUpload": false, "idMember": KIM});
+        there.hangs((board, &card), KIM, true, link);
+    });
     site.after(1).await;
     let item = site.item(12).await;
     assert_eq!(names(&item), ["tides.txt"]);
@@ -222,34 +227,71 @@ async fn what_is_not_given_is_asked_for_again() {
     assert_eq!(site.files().items, BTreeMap::<i64, AtItem>::new());
 }
 
-/// While more are to come than there is room for, a day that went by brings none: an owner has to say so.
+/// One that Trello lets nobody have is one file's trouble: the others come.
 #[tokio::test]
-async fn a_day_brings_only_what_there_is_room_for() {
-    let site = with_files("files-day", 10_000_000).await;
+async fn what_is_refused_alone_holds_up_no_other() {
+    let site = with_files("files-refused", 10_000_000).await;
+    site.attaches(12, KIM, "there.txt", b"two");
+    let refused = site.attaches(41, KIM, "refused.txt", b"one");
+    site.there(|there, _| there.mood.withheld.push(refused));
+    site.after(1).await;
+    site.says(FilesSay::Come(true)).await;
+    assert_eq!(names(&site.item(12).await), ["there.txt"]);
+    assert_eq!(site.files().items[&41].stay[0].why, Why::NotGiven);
+}
+
+/// An owner who says no while a file is on its way is obeyed.
+#[tokio::test]
+async fn a_file_on_its_way_does_not_come_after_a_no() {
+    let site = with_files("files-no", 10_000_000).await;
     site.attaches(41, KIM, "a.txt", b"one");
     site.after(1).await;
-    let work = site.engine().here().await.unwrap().remove(0);
-    let seen = |ago: i64| {
-        let mut work = work.clone();
-        work.followed.files = FilesCome::Seen(now().plus_seconds(-ago));
-        work
+    site.there(|there, _| there.mood.holds_files = true);
+    let says_no = async {
+        while site.fetched() == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        site.owner(|browser, team, tool, board| {
+            ConnectionAsk::Files(browser, team, tool, board, FilesSay::Come(false))
+        })
+        .await;
+        site.there(|there, _| there.mood.holds_files = false);
+    };
+    tokio::join!(site.says(FilesSay::Come(true)), says_no);
+    assert_eq!(names(&site.item(41).await), [""; 0]);
+}
+
+/// While more are to come than there is room for, a day that went by brings none, also where some are here: an owner has to say so.
+#[test]
+fn a_day_brings_only_what_there_is_room_for() {
+    let one = |id: &str| brigade_connect::source::Attached {
+        id: id.to_owned(),
+        name: String::new(),
+        is: brigade_connect::source::Kept::There {
+            size: Some(50),
+            is_harmful: false,
+        },
+        by: String::new(),
+        at: Moment::default(),
     };
     let to_do = brigade_connect::attached::ToDo {
-        come: vec![(String::new(), 41, brigade_connect::source::Attached {
-            id: String::new(),
-            name: String::new(),
-            is: brigade_connect::source::Kept::There {
-                size: 100,
-                is_harmful: false,
-                smaller: Vec::new(),
-            },
-            by: String::new(),
-            at: Moment::default(),
-        })],
+        come: vec![(String::new(), 41, one("a")), (String::new(), 41, one("b"))],
+        here: (3, 30),
         ..Default::default()
     };
-    let begun = |ago, room| super::super::files::begun(&seen(ago), &to_do, room).is_some();
-    assert!(!begun(FILES_COME_AFTER - 60, 100));
-    assert!(begun(FILES_COME_AFTER, 100));
-    assert!(!begun(FILES_COME_AFTER, 99));
+    let seen = |ago: i64| FilesCome::Seen(now().plus_seconds(-ago));
+    let none = BTreeMap::new();
+    let come = |said, room, tried: &BTreeMap<String, Tried>| super::super::files::come_now(&said, &to_do, room, tried);
+    assert!(!come(seen(FILES_COME_AFTER - 60), 100, &none));
+    assert!(come(seen(FILES_COME_AFTER), 100, &none));
+    assert!(!come(seen(FILES_COME_AFTER), 99, &none));
+    // One that is asked for no more needs no room. It takes a day and many tries: the time alone goes by while a board is paused.
+    let since = |ago| Moment {
+        seconds: instant(now()).seconds - ago,
+        nanos: 0,
+    };
+    let tried = |ago, times| BTreeMap::from([("a".to_owned(), Tried { first: since(ago), times })]);
+    assert!(come(seen(FILES_COME_AFTER), 50, &tried(86_400, 12)));
+    assert!(!come(seen(FILES_COME_AFTER), 50, &tried(86_400, 1)));
+    assert!(!come(seen(FILES_COME_AFTER), 50, &tried(3_600, 12)));
 }

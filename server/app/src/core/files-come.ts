@@ -54,7 +54,7 @@ export function filesSaid(files: FilesCome, { paused, cut }: Pick<BoardFollowed,
   const some = `${count(here)} of ${filesOf(all)} ${here === 1 ? "is" : "are"} here`;
   const [others, wait] = rest === 1 ? ["The other one", "waits"] : ["The others", "wait"];
   if (full === "disk") return { says: `${some}.`, then: `${others} ${wait}: the server has no room left. Whoever runs it can give it more.` };
-  if (full) return { says: `${some}.`, then: `${others} ${wait}: there is no more room for ${rest === 1 ? "it" : "them"}. Remove some files here, or ask whoever runs the server for more room.` };
+  if (full) return { says: `${some}.`, then: `${others} ${wait}: there is no more room for ${rest === 1 ? "it" : "them"}. Whoever runs the server can give your team more. A file that is removed here still takes its room for 30 days.` };
   if (paused || cut) return { says: `${some}. ${others} ${rest === 1 ? "comes" : "come"} once it goes on.` };
   if (here === 0) return { says: `${manyOf(files)}. ${all === 1 ? "It is on its way" : "They come one after the other"}.` };
   return { says: `${some}, ${partOf(here_bytes, bytes)}. ${rest === 1 ? "The other one comes next." : "The others come one after the other."}` };
@@ -113,6 +113,8 @@ function whyStays(why: FileStays["why"], n: number, size: number | undefined, mo
     case "too_large": return `${some} ${stays} on Trello: ${isNamed ? `it has ${inBytes(size)}, and ` : ""}this server takes files up to ${inBytes(most)}.`;
     case "harmful": return `${some} ${stays} on Trello, which marks ${them} as harmful.`;
     case "too_many": return `${some} ${stays} on Trello: a work item takes up to ${FILES_ON_ONE} files.`;
+    case "no_size": return `${some} ${stays} on Trello, which does not say how large ${n === 1 ? "it is" : "they are"}.`;
+    case "no_changes": return `${some} ${stays} on Trello: this work item was changed as often as one can be.`;
     case "team_full": return `${some} ${waits} on Trello: the team has no room for ${them}.`;
     case "disk_full": return `${some} ${waits} on Trello: the server has no room left.`;
     case "not_given": return `Trello did not give ${isNamed && it === "It" ? "it" : some}. ${n === 1 ? "It is" : "They are"} tried again within the hour.`;
@@ -173,6 +175,8 @@ export function hangsSaid({ files }: HangsThere, tool: string): Said[] {
       case "harmful": return { what: filesOf(n), then: `that ${tool} marks as harmful. ${stays}` };
       case "stranger": return { what: filesOf(n), then: `by ${n === 1 ? "somebody who is" : "people who are"} not on the ${tool} board. ${stays}` };
       case "too_many": return { what: filesOf(n), then: `on a card that has more than ${FILES_ON_ONE}. A work item takes up to ${FILES_ON_ONE}, so ${n === 1 ? "it stays" : "they stay"} on ${tool}.` };
+      case "no_size": return { what: filesOf(n), then: `of which ${tool} does not say how large ${n === 1 ? "it is" : "they are"}. ${stays}` };
+      case "no_changes": return { what: filesOf(n), then: `on a work item that was changed as often as one can be. ${stays}` };
       default: return { what: filesOf(n), then: `${n === 1 ? "stays" : "stay"} on ${tool}.` };
     }
   });

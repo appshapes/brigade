@@ -147,13 +147,13 @@ members!(Attachment {
     name: String,
     file = "fileName": String,
     link = "url": String,
-    bytes: u64,
+    bytes: Option<u64>,
     date: String,
     by = "idMember": String,
     is_file = "isUpload": bool,
     is_harmful = "isMalicious": bool,
-    smaller = "previews": Vec<Preview>,
 });
+members!(Previews { all = "previews": Vec<Preview> });
 members!(Preview { id: String, bytes: u64 });
 members!(Standing { id: String, list = "idList": String, pos: f64, active = "dateLastActivity": String });
 members!(Badges {
@@ -182,16 +182,30 @@ members!(Data {
     // Where it was moved to on its board, and where it is.
     then = "listAfter": OfList,
     list: OfList,
+    attachment: OfAttachment,
 });
 members!(OfCard {
     id: String,
     closed: bool
 });
 members!(OfList { id: String });
+members!(OfAttachment { id: String });
 members!(OfBoard {
     id: String,
     name: String
 });
+
+/// The smaller versions of one picture, as [`asks::smaller`] has them; none where the answer is not to be read.
+#[must_use]
+pub fn smaller(answer: &str) -> Option<Vec<Smaller>> {
+    let all = serde_json::from_str::<Previews>(answer).ok()?.all.into_iter();
+    let good = all.filter(|small| asks::is_id(&small.id) && small.bytes > 0);
+    let good = good.map(|small| Smaller {
+        id: small.id,
+        size: small.bytes,
+    });
+    Some(good.collect())
+}
 
 fn attached(one: Attachment) -> Attached {
     Attached {
@@ -202,15 +216,6 @@ fn attached(one: Attachment) -> Attached {
             true => Kept::There {
                 size: one.bytes,
                 is_harmful: one.is_harmful,
-                smaller: one
-                    .smaller
-                    .into_iter()
-                    .filter(|small| asks::is_id(&small.id) && small.bytes > 0)
-                    .map(|small| Smaller {
-                        id: small.id,
-                        size: small.bytes,
-                    })
-                    .collect(),
             },
             false => Kept::Elsewhere(one.link),
         },
@@ -407,6 +412,7 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
                 by: by.clone(),
                 at,
                 was: was.and_then(|was| was.as_str()).map(str::to_owned),
+                off: (action.is == "deleteAttachmentFromCard").then(|| action.data.attachment.id.clone()),
             });
         }
         match action.is.as_str() {

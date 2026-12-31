@@ -10,7 +10,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
-import type { Act, ActAnswer, BoardAtTrello, BoardFollowed, BoardTold, CameIn, DoorRequests, FollowedAnswer, FromTrelloAnswer, Held, Invitation, LinkAnswer, LookAnswer, MeAnswer, Once, OwnerSince, OwnerTold, OwnerWaits, PeopleAnswer, Person, Refusal, Requests, ShownLists, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
+import type { Act, ActAnswer, BoardAtTrello, BoardFollowed, BoardTold, CameIn, DoorRequests, FollowedAnswer, FromTrelloAnswer, Held, Invitation, LinkAnswer, LookAnswer, LookAnswers, MeAnswer, Once, OwnerSince, OwnerTold, OwnerWaits, PeopleAnswer, Person, Refusal, Requests, ShownLists, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
 import { build, type Built } from "../build.ts";
 import { Board, Refused, refuse } from "./board.ts";
 import { berths } from "./berths.ts";
@@ -89,6 +89,8 @@ interface Switches {
   listsChange?: (() => void) | undefined;
   /** Where the lists go, as the last press said it. */
   shown?: ShownLists | undefined;
+  /** What a press on "Bring it here" said with it. */
+  answers?: LookAnswers | undefined;
   /** Whoever looks made each team. */
   owns?: boolean;
   /** Who was made an owner beside whoever made a team, and since when, by the team and the person. */
@@ -249,6 +251,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     bring: ({ answers, shown }, board) => {
       ownersTrello(board);
       switches.shown = shown;
+      switches.answers = answers;
       if (switches.forgets) return (switches.forgets = false), refuse("conflict", "read_again", "Brigade does not have what it read of that board any more. Look at it again.");
       if (switches.listsChange) return switches.listsChange(), (switches.listsChange = undefined), refuse("conflict", "lists_changed", "The lists here have changed since you looked, so nothing has come yet. Look at it again.");
       if (switches.trello.boards?.length === 0) return refuse("conflict", "another_workspace", "This team follows Strait Ferries already, and it can follow one workspace. Let go of its boards first.");

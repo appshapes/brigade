@@ -4,6 +4,7 @@ use std::collections::VecDeque;
 use std::time::Duration;
 
 use brigade_connect::apart::apart;
+use brigade_connect::source::Smaller;
 use brigade_connect::trello::asks;
 use brigade_connect::trello::writes::Write;
 use brigade_core::Error;
@@ -336,6 +337,12 @@ impl Calls {
                 Err((trouble, _)) => return Err(trouble),
             }
         }
+    }
+
+    /// The smaller versions of a picture on a card.
+    pub async fn smaller(&self, card: &str, attachment: &str) -> Result<Vec<Smaller>, Trouble> {
+        let asks = asks::smaller(card, attachment).ok_or(Trouble::Unread)?;
+        self.read(&asks, brigade_connect::trello::smaller).await
     }
 
     /// Where Trello calls for this token.

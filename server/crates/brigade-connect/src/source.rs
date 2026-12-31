@@ -162,11 +162,10 @@ pub struct Attached {
 pub enum Kept {
     /// By the tool itself: a file of so many bytes.
     There {
-        size: u64,
+        /// None where the tool does not say it.
+        size: Option<u64>,
         /// Whether the tool marks it as harmful.
         is_harmful: bool,
-        /// The smaller versions that the tool made of a picture.
-        smaller: Vec<Smaller>,
     },
     /// Somewhere else: only its address, as it was typed.
     Elsewhere(String),
@@ -178,7 +177,7 @@ impl Default for Kept {
     }
 }
 
-/// A smaller version of a picture.
+/// A smaller version of a picture, which the tool made.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Smaller {
     pub id: String,
@@ -271,4 +270,6 @@ pub struct Deed {
     pub at: Instant,
     /// The title or the text that stood there before, where that is what it changed.
     pub was: Option<String>,
+    /// The id of what was attached to the card until this took it off.
+    pub off: Option<String>,
 }

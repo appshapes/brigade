@@ -38,6 +38,9 @@ const SLOWEST: u64 = 50_000;
 /// gateway asks for, and it is far below this.
 const MAX_ANSWER_BYTES: usize = 8 << 20;
 
+/// How much is read of an answer that is not the file that was asked for, in bytes.
+const MOST_WORDS: usize = 4 << 10;
+
 /// An answer to a request.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reply {
@@ -148,8 +151,8 @@ impl Outbound {
         })
     }
 
-    /// Makes one request, and hands the bytes of its answer on as they come, when its status is 200. Of every other answer the status
-    /// and the headers say enough.
+    /// Makes one request, and hands the bytes of its answer on as they come, when its status is 200. Of every other answer the first
+    /// words are read, which can say why.
     ///
     /// # Errors
     /// [`NoAnswer`], as it says: `TooLong` for one of more than `most` bytes. What was handed on until then is no whole file.
@@ -169,12 +172,21 @@ impl Outbound {
                 tokio::time::timeout(REQUEST_TIMEOUT, self.answered(request, &connected))
                     .await
                     .map_err(late)??;
-            let reply = Reply {
+            let mut reply = Reply {
                 status: answer.status().as_u16(),
                 headers: headers_of(&answer),
                 body: String::new(),
             };
             let mut body = answer.into_body();
+            let mut words = Vec::new();
+            while reply.status != 200 && words.len() < MOST_WORDS {
+                // What does not come of them is not said, and the status is.
+                let next = tokio::time::timeout(NEXT_TIMEOUT, body.frame()).await;
+                let Ok(Some(Ok(next))) = next else { break };
+                words.extend_from_slice(next.data_ref().map_or(&[][..], |bytes| &bytes[..]));
+            }
+            words.truncate(MOST_WORDS);
+            reply.body = String::from_utf8_lossy(&words).into_owned();
             let mut had = 0;
             while reply.status == 200 {
                 let next = tokio::time::timeout(NEXT_TIMEOUT, body.frame()).await.map_err(late)?;

@@ -1328,7 +1328,7 @@ export interface FilesAt {
 }
 /** Files that are not here for one reason, which are named where they are few. */
 export interface FileStays {
-  why: "too_large" | "harmful" | "too_many" | "team_full" | "disk_full" | "not_given" | "never_given" | Unknown;
+  why: "too_large" | "harmful" | "too_many" | "no_size" | "no_changes" | "team_full" | "disk_full" | "not_given" | "never_given" | Unknown;
   count: number;
   files?: { name: string; size: number }[];
 }
@@ -1448,7 +1448,7 @@ export interface HangsThere {
 }
 /** How many files stay there for one reason, and how large the largest of them is. */
 export interface StayThere {
-  why: "too_large" | "harmful" | "stranger" | "too_many" | Unknown;
+  why: "too_large" | "harmful" | "stranger" | "too_many" | "no_size" | "no_changes" | Unknown;
   count: number;
   size: number;
 }

@@ -46,6 +46,10 @@ pub struct Mood {
     pub locked: Vec<String>,
     /// A list that is made only once its board has been answered: by its id.
     pub makes_late: Option<String>,
+    /// The files that it gives to nobody, by their ids.
+    pub withheld: Vec<String>,
+    /// No file is answered until this is over.
+    pub holds_files: bool,
 }
 
 /// What is there.
@@ -440,6 +444,9 @@ const NESTED: [(&str, &str); 2] = [("customFieldItems", "true"), ("stickers", "t
 fn said(there: &Mutex<There>, asked: &Asked) -> Said {
     let slow = there.lock().unwrap().mood.slow;
     std::thread::sleep(slow);
+    while asked.target().contains("/download/") && there.lock().unwrap().mood.holds_files {
+        std::thread::sleep(Duration::from_millis(5));
+    }
     let mut there = there.lock().unwrap();
     let authorization = format!(r#"OAuth oauth_consumer_key="{KEY}", oauth_token="{TOKEN}""#);
     if there.mood.loses > 0 {
@@ -567,6 +574,18 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
             ok(json!({"id": id}))
         }
         ["cards", card, "attachments", ref more @ ..] => {
+            if let ([id], Some(&"previews")) = (more, query.get("fields")) {
+                let mut cards = there.boards.values().flat_map(|board| board["cards"].as_array().unwrap());
+                let card = cards.find(|one| one["id"] == card);
+                let hang = card.and_then(|card| card["attachments"].as_array()?.iter().find(|one| one["id"] == *id));
+                return match hang {
+                    Some(one) => ok(json!({"id": id, "previews": one["previews"]})),
+                    None => Said::text(404, "The requested resource was not found."),
+                };
+            }
+            if more.first().is_some_and(|id| there.mood.withheld.iter().any(|one| one == id)) {
+                return Said::text(401, "unauthorized permission requested");
+            }
             let (id, of) = match more {
                 [id, "download", _] => (*id, *id),
                 [id, "previews", small, "download", _] => (*id, *small),

@@ -80,7 +80,9 @@ export function useFilesWait(): { lines: readonly HomeLine[]; waits: number } {
   const boards = (isYours ? answer?.boards : undefined) ?? NONE;
   const now = Date.now() + clockOf(team_ref);
   const wait = filesWait(boards, now);
-  useSeenByOwner(boards);
+  // Of a board that no line speaks of, as while it is paused, nobody has seen anything here.
+  const spoken = wait.flatMap(({ boards }) => boards);
+  useSeenByOwner(boards.filter(({ id }) => spoken.includes(id)));
   const had = useRef<readonly FilesWait[]>([]);
   // What was said of the same boards before is that line still.
   const gone = had.current.filter((one) => !wait.some(({ boards }) => boards.some((id) => one.boards.includes(id))));

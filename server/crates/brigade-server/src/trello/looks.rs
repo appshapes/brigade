@@ -10,7 +10,7 @@ use std::sync::atomic::AtomicUsize;
 
 use brigade_board::time::Instant as Moment;
 use brigade_connect::apart::apart;
-use brigade_connect::source::{Gone, Label, Row, Source, SourceBoard};
+use brigade_connect::source::{Gone, Label, Row, Smaller, Source, SourceBoard};
 use brigade_connect::trello::way;
 use brigade_connect::trello::writes::Write;
 use brigade_connect::trello::{self, Answered, asks};
@@ -210,6 +210,11 @@ impl Trello {
     /// `NotTaken` or `Gone` where it is this one thing, else why nothing goes now. What was not answered for can have been done.
     pub async fn writes(&self, write: &Write) -> Result<(), Trouble> {
         self.calls.writes(write).await
+    }
+
+    /// The smaller versions of a picture on a card.
+    pub async fn smaller(&self, card: &str, attachment: &str) -> Result<Vec<Smaller>, Trouble> {
+        self.calls.smaller(card, attachment).await
     }
 
     /// Fetches the bytes that [`asks::file`] asks for, and hands them on as they come: at most `most` of them.

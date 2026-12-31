@@ -130,6 +130,7 @@ impl Ways {
                 is_own: true,
                 at,
                 was,
+                off: None,
             });
         }
         for (text, _) in &goes.notes {

@@ -200,6 +200,9 @@ pub struct Follower {
     /// The cards that calls from there named, by their boards there. None named is that something else of the board changed.
     heard: Mutex<BTreeMap<String, BTreeSet<String>>>,
     busy: Mutex<HashSet<Of>>,
+    /// What is remembered of a board is written down by whoever has this, from what is so then: a look and the files of a board go on
+    /// side by side.
+    keeping: tokio::sync::Mutex<()>,
     /// Those of them at which more was changed here meanwhile, or can have been.
     again: Mutex<HashSet<Of>>,
     called: Mutex<Called>,
@@ -858,6 +861,7 @@ impl Follower {
     }
 
     async fn remembers(&self, with: &With, work: &AtWork, does: impl FnOnce(&mut Went)) {
+        let _keeping = self.keeping.lock().await;
         let kept = self.at(with, work, |its| {
             let had = its.kept.went.clone();
             does(&mut its.kept.went);
@@ -1010,6 +1014,7 @@ impl Follower {
         }
         let whole = look.source.boards.first().filter(|_| look.is_whole);
         let archived = whole.map(all_archived);
+        let keeping = self.keeping.lock().await;
         kept.tried = self.at(with, work, |its| its.kept.tried.clone());
         keeps(with, work, kept.clone()).await;
         self.at(with, work, |its| {
@@ -1050,6 +1055,7 @@ impl Follower {
                 had => *had = Some(colours),
             }
         });
+        drop(keeping);
         Ok(Some(look))
     }
 

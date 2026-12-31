@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use brigade_board::Board;
-use brigade_board::change::Fields;
+use brigade_board::change::{Fields, MAX_CHANGES};
 use brigade_board::elsewhere::{Elsewhere, MAX_LINKS_ON_CARD, Theirs, WebLink, valid_web_link};
 use brigade_board::files::{File, FileFields, MAX_FILES_READ};
 use brigade_board::item::Item;
@@ -144,6 +144,10 @@ pub enum Stays {
     Stranger,
     /// The work item has as many as it can have.
     TooMany,
+    /// The tool does not say how large it is.
+    NoSize,
+    /// The work item was changed as often as one can be.
+    NoChanges,
 }
 
 /// What there is to do for the files of one card.
@@ -171,9 +175,11 @@ pub fn files<'a>(
 ) -> Files<'a> {
     let here = item.map_or(&[][..], |item| &item.files);
     let was_here = item.map_or(&[][..], |item| &item.files_gone);
+    // What is at its cap takes nothing any more, and gives nothing away.
+    let is_full = item.is_some_and(|item| item.changes() >= MAX_CHANGES);
     let mut out = Files::default();
     let mut has = here.len();
-    let mut there: Vec<(&Attached, u64, bool)> = Vec::new();
+    let mut there: Vec<(&Attached, Option<u64>, bool)> = Vec::new();
     for one in &card.all {
         if let Kept::There { size, is_harmful, .. } = &one.is {
             there.push((one, *size, *is_harmful));
@@ -192,8 +198,10 @@ pub fn files<'a>(
             Some(Stays::Stranger)
         } else if is_harmful {
             Some(Stays::Harmful)
-        } else if size > most {
-            Some(Stays::TooLarge)
+        } else if size.is_none_or(|size| size > most) {
+            Some(size.map_or(Stays::NoSize, |_| Stays::TooLarge))
+        } else if is_full {
+            Some(Stays::NoChanges)
         } else {
             (has >= MOST_FILES || has + was_here.len() >= MAX_FILES_READ).then_some(Stays::TooMany)
         };
@@ -206,7 +214,7 @@ pub fn files<'a>(
         }
     }
     // A card of which only the number of its files is known says nothing of any of them.
-    if !card.all.is_empty() || card.count == 0 {
+    if !is_full && (!card.all.is_empty() || card.count == 0) {
         let is_there = |file: &File| card.all.iter().any(|one| one.id == file.there);
         let gone = here.iter().filter(|file| is_theirs(file, tool) && !is_there(file));
         out.gone = gone
@@ -247,11 +255,11 @@ impl Attached {
         clean(&line(&self.name)).text
     }
 
-    /// How many bytes a file has: none of a link.
+    /// How many bytes a file has: none of a link, and where that is not known.
     #[must_use]
     pub fn size(&self) -> u64 {
         match self.is {
-            Kept::There { size, .. } => size,
+            Kept::There { size, .. } => size.unwrap_or_default(),
             Kept::Elsewhere(_) => 0,
         }
     }
@@ -370,15 +378,11 @@ fn was_taken_off(item: &Item, file: &File, tool: Tool) -> bool {
     said.count() > 1
 }
 
-/// The smaller version of a picture that stands in its place before somebody opens it: the largest of at most `most` bytes. None for a
-/// file that is no larger itself.
+/// The smaller version of a picture that stands in its place before somebody opens it: the largest of at most `most` bytes.
 #[must_use]
-pub fn small(one: &Attached, most: u64) -> Option<&Smaller> {
-    let Kept::There { size, smaller, .. } = &one.is else {
-        return None;
-    };
-    let fits = smaller.iter().filter(|small| small.size <= most);
-    fits.max_by_key(|small| small.size).filter(|_| *size > most)
+pub fn small(all: &[Smaller], most: u64) -> Option<&Smaller> {
+    let fits = all.iter().filter(|small| small.size <= most);
+    fits.max_by_key(|small| small.size)
 }
 
 /// Who did something to a file there, as the tool names them.

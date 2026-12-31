@@ -10,8 +10,9 @@ use std::time::Duration;
 
 use brigade_board::files::FileFields;
 use brigade_board::time::Instant as Moment;
+use brigade_board::write::{File as Written, Refused as NotMade};
 use brigade_connect::attached::{By, Hangs, Stays, ToDo, came, files, items, small, to_do, went};
-use brigade_connect::source::{Attached, Does, SourcePerson};
+use brigade_connect::source::{Attached, SourcePerson};
 use brigade_connect::trello::{TRELLO, asks};
 use brigade_core::connections::FilesCome;
 use brigade_core::people::instant;
@@ -34,6 +35,9 @@ use crate::trello::looks::Look;
 
 /// For how long a file is asked for that the tool does not give, in seconds.
 const TRIED_FOR: i64 = 24 * 60 * 60;
+
+/// How often it is asked for at least before that: the time also goes by while a board is paused or the server is stopped.
+const TRIED_AT_LEAST: u32 = 12;
 
 /// How many files in a row the tool does not give before nothing more is asked for now.
 const NONE_IN_A_ROW: usize = 2;
@@ -96,6 +100,8 @@ pub enum Why {
     TooLarge,
     Harmful,
     TooMany,
+    NoSize,
+    NoChanges,
     TeamFull,
     DiskFull,
     /// The tool did not give it, and is asked again within the hour.
@@ -126,8 +132,8 @@ pub struct Files {
     cards: Option<BTreeMap<String, Hangs>>,
     /// The names of whoever is on the board there, by their ids.
     people: BTreeMap<String, String>,
-    /// Who changed last what hangs on a card, and when.
-    changed: BTreeMap<String, (SourcePerson, Moment)>,
+    /// Who took off what hung on a card, and when, by its id.
+    off: BTreeMap<String, (SourcePerson, Moment)>,
     /// Something is another than when the plan was made.
     is_new: bool,
     /// The plan that was made last, by what was said of the files and where the team's board stood.
@@ -166,9 +172,10 @@ impl Files {
         let people = board.people.iter().chain(&board.former);
         self.people
             .extend(people.map(|person| (person.id.clone(), person.name.clone())));
-        for deed in board.deeds.iter().filter(|deed| deed.does == Does::Attaches) {
-            self.changed
-                .insert(deed.card.clone(), (deed.by.clone(), deed.at));
+        for deed in &board.deeds {
+            if let Some(id) = &deed.off {
+                self.off.insert(id.clone(), (deed.by.clone(), deed.at));
+            }
         }
         self.is_new = true;
     }
@@ -244,12 +251,16 @@ impl Follower {
         let _at_files = AtFiles(Arc::clone(self), of(work));
         let mut in_a_row = 0;
         while let Some(work) = stands(with, work).await? {
-            let (to_do, most) = self.plans(with, &work, store).await?;
-            let Some(since) = begun(&work, &to_do, self.room_of(with, &work)) else {
+            let Plan { to_do, most, comes } = self.plans(with, &work, store).await?;
+            let Some(since) = begun(&work.followed.files) else {
                 return Ok(());
             };
+            // What was taken off there goes also while there is too little room for more.
             for (card, id) in &to_do.gone {
                 self.takes_off(with, &work, (card, id), since).await?;
+            }
+            if !comes {
+                return Ok(());
             }
             let come = self.at(with, &work, |its| {
                 let now = Instant::now();
@@ -304,6 +315,8 @@ impl Follower {
                     One::Held => {}
                 });
                 if matches!(is, One::NotGiven) {
+                    // A look writes the same down, so one does after the other.
+                    let _keeping = self.keeping.lock().await;
                     let kept = self.at(with, &work, |its| its.kept.clone());
                     super::keeps(with, &work, kept).await;
                 }
@@ -318,13 +331,9 @@ impl Follower {
         Ok(())
     }
 
-    fn room_of(&self, with: &With, work: &AtWork) -> u64 {
-        self.at(with, work, |its| its.stands.files.as_ref().map_or(0, |stand| stand.room))
-    }
-
     /// What there is to do for the files of a board, of what the last look saw and the team's board as it stands, and how it stands
     /// with them.
-    async fn plans(&self, with: &With, work: &AtWork, store: &Arc<Store>) -> Result<(ToDo, u64), Stopped> {
+    async fn plans(&self, with: &With, work: &AtWork, store: &Arc<Store>) -> Result<Plan, Stopped> {
         let (cards, people) = self.at(with, work, |its| {
             its.files.is_new = false;
             its.files.planned = Some(work.followed.files.clone());
@@ -340,7 +349,7 @@ impl Follower {
             to_do(&cards, &here.board, (TRELLO, &connection), (&people, most), false)
         });
         let to_do = planned.await?;
-        self.at(with, work, |its| {
+        let comes = self.at(with, work, |its| {
             let waits: Vec<Instant> = its.files.until.values().copied().collect();
             let begins = work.followed.files.since().map(|since| instant(since).seconds - instant(now()).seconds);
             let begins = begins.and_then(|wait| u64::try_from(wait).ok()).filter(|wait| *wait > 0);
@@ -348,11 +357,12 @@ impl Follower {
             let next = waits.into_iter().chain(begins).min();
             let whole = Instant::now() + WHOLE_EVERY;
             its.files.next = Some(next.map_or(whole, |next| next.min(whole)));
-            let is_begun = begun(work, &to_do, room).is_some();
             let (tried, full) = (&its.kept.tried, &its.files.full);
-            its.stands.files = Some(Stand::of(&to_do, (room, most), is_begun, (tried, full)));
+            let comes = come_now(&work.followed.files, &to_do, room, tried);
+            its.stands.files = Some(Stand::of(&to_do, (room, most), comes, (tried, full)));
+            comes
         });
-        Ok((to_do, most))
+        Ok(Plan { to_do, most, comes })
     }
 
     /// Fetches one file and puts it on its work item.
@@ -376,15 +386,22 @@ impl Follower {
             Err(None_::Not(trouble)) if trouble.is_of_all() => return Ok(One::Held),
             Err(None_::Not(_)) => return Ok(One::NotGiven),
         };
-        // Without it the picture is shown by its name, and that is no reason to try again.
-        if let Some(small) = small(one, MAX_SMALL) {
-            let _ = fetches(with, work, store, (card, one), Some((&small.id, small.size))).await;
-        }
-        let team_ref = work.team_ref.clone();
-        let found = aside(store, move |store| store.new_ones(&team_ref, &[id])).await?;
-        let Some(is) = found.into_iter().next() else {
+        let Some(mut is) = found(store, work, &id).await? else {
             return Ok(One::NotGiven);
         };
+        if is.kind.starts_with("image/") && one.size() > MAX_SMALL {
+            // Without it the picture is shown by its name, and that is no reason to try again.
+            let all = with.trello.smaller(card, &one.id).await.unwrap_or_default();
+            if let Some(small) = small(&all, MAX_SMALL) {
+                let _ = fetches(with, work, store, (card, one), Some((&small.id, small.size))).await;
+                is = found(store, work, &id).await?.unwrap_or(is);
+            }
+        }
+        // It can have taken minutes, and an owner can have said meanwhile that the files stay there.
+        let is_wanted = |now: &AtWork| begun(&now.followed.files).is_some();
+        if !stands(with, work).await?.is_some_and(|now| is_wanted(&now)) {
+            return Ok(One::Other);
+        }
         let (names, people) = self.at(with, work, |its| {
             let people: BTreeSet<String> = its.files.people.keys().cloned().collect();
             (its.files.people.get(&one.by).cloned().unwrap_or_default(), people)
@@ -409,7 +426,7 @@ impl Follower {
                 is_old: one.at < since,
             };
             let is: FileFields = is.clone();
-            came(item, (TRELLO, &connection, &one.id), &one.name, is, by).map(Some)
+            or_full(came(item, (TRELLO, &connection, &one.id), &one.name, is, by))
         });
         Ok(if written.await? { One::Here } else { One::Other })
     }
@@ -422,7 +439,7 @@ impl Follower {
         (card, id): (&str, &str),
         since: Moment,
     ) -> Result<(), Stopped> {
-        let by = self.at(with, work, |its| its.files.changed.get(card).cloned());
+        let off = self.at(with, work, |its| its.files.off.clone());
         let (card, id, connection) = (card.to_owned(), id.to_owned(), work.connection.clone());
         writes(with, work, move |here, at| {
             let item = items(&here.board, (TRELLO, &connection)).remove(card.as_str());
@@ -430,7 +447,7 @@ impl Follower {
             let Some((item, file)) = file else {
                 return Ok(None);
             };
-            let (person, when) = match &by {
+            let (person, when) = match off.get(&file.there) {
                 Some((person, when)) => (person.clone(), *when),
                 None => (SourcePerson::default(), at),
             };
@@ -440,24 +457,55 @@ impl Follower {
                 at: when,
                 is_old: when < since,
             };
-            went(item, (TRELLO, &connection), file, by).map(Some)
+            or_full(went(item, (TRELLO, &connection), file, by))
         })
         .await?;
         Ok(())
     }
 }
 
-/// Since when the files come, where they do by now. Of a board that was here before they could, none comes before an owner says so
-/// while there are more than there is room for.
-pub fn begun(work: &AtWork, to_do: &ToDo, room: u64) -> Option<Moment> {
-    let since = work.followed.files.since().filter(|since| *since <= now())?;
-    let is_said = matches!(work.followed.files, FilesCome::Yes(_));
-    (is_said || to_do.here.0 > 0 || to_do.bytes() <= room).then(|| instant(since))
+/// What there is to do for the files of a board.
+struct Plan {
+    to_do: ToDo,
+    /// The largest file that the server takes.
+    most: u64,
+    /// Whether those that are to come do now.
+    comes: bool,
+}
+
+/// Since when the files of a board follow, where they do by now.
+fn begun(said: &FilesCome) -> Option<Moment> {
+    said.since().filter(|since| *since <= now()).map(instant)
+}
+
+/// Whether files come now. While there are more than there is room for, none does before an owner says so, also where some are here:
+/// what was attached since can be too much.
+pub fn come_now(said: &FilesCome, to_do: &ToDo, room: u64, tried: &BTreeMap<String, Tried>) -> bool {
+    let is_asked = |one: &Attached| !tried.get(&one.id).is_some_and(is_over);
+    let bytes = || to_do.come.iter().map(|(_, _, one)| one).filter(|one| is_asked(one));
+    begun(said).is_some()
+        && (matches!(said, FilesCome::Yes(_)) || bytes().map(Attached::size).sum::<u64>() <= room)
 }
 
 /// Whether a file is asked for no more.
 fn is_over(tried: &Tried) -> bool {
-    instant(now()).seconds - tried.first.seconds >= TRIED_FOR
+    tried.times >= TRIED_AT_LEAST && instant(now()).seconds - tried.first.seconds >= TRIED_FOR
+}
+
+/// A change of a work item, or none where it takes no more: that holds up no other.
+fn or_full(made: Result<Written, NotMade>) -> Result<Option<Written>, NotMade> {
+    match made {
+        Ok(written) => Ok(Some(written)),
+        Err(NotMade::Full) => Ok(None),
+        Err(why) => Err(why),
+    }
+}
+
+/// What the server read from the bytes of a file that is here.
+async fn found(store: &Arc<Store>, work: &AtWork, id: &str) -> Result<Option<FileFields>, Stopped> {
+    let (team_ref, id) = (work.team_ref.clone(), id.to_owned());
+    let found = aside(store, move |store| store.new_ones(&team_ref, &[id])).await?;
+    Ok(found.into_iter().next())
 }
 
 impl Stand {
@@ -512,6 +560,8 @@ impl Stand {
                 Stays::TooLarge => Why::TooLarge,
                 Stays::Harmful => Why::Harmful,
                 Stays::TooMany => Why::TooMany,
+                Stays::NoSize => Why::NoSize,
+                Stays::NoChanges => Why::NoChanges,
             };
             item.stays(one, why);
         }
@@ -681,7 +731,7 @@ async fn writes(
     made: impl Fn(
         &Looking,
         Moment,
-    ) -> Result<Option<brigade_board::write::File>, brigade_board::write::Refused>
+    ) -> Result<Option<Written>, NotMade>
     + Send
     + Sync
     + 'static,

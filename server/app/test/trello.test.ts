@@ -304,6 +304,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       // It fills up while somebody watches, and what is there is a work item like any other.
       const bar = page.locator(".state-bar").filter({ hasText: "Ferry app is on its way from Trello." });
       await bar.getByText("10 of 22 cards are here.").waitFor();
+      assert.equal(on.server.switches.answers?.files, true, "the switch that was left on was the owner's word");
       brings.stopsAt = undefined;
       await page.locator(".told").getByText("Ferry app is here, with 22 cards. Its 27 archived cards are on Trello still.").waitFor();
       await bar.waitFor({ state: "detached" });

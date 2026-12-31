@@ -37,7 +37,7 @@ test("off, what is here stays and the rest is on Trello", () => {
 });
 
 test("without room it says who can make some", () => {
-  assert.deepEqual(filesSaid(files({ here: 3, full: "team" }), {}, NOW), { says: "3 of 7 files are here.", then: "The others wait: there is no more room for them. Remove some files here, or ask whoever runs the server for more room." });
+  assert.deepEqual(filesSaid(files({ here: 3, full: "team" }), {}, NOW), { says: "3 of 7 files are here.", then: "The others wait: there is no more room for them. Whoever runs the server can give your team more. A file that is removed here still takes its room for 30 days." });
   assert.match(filesSaid(files({ here: 6, full: "disk" }), {}, NOW).then!, /^The other one waits: the server has no room left\. Whoever runs it can give it more\.$/);
   const over = files({ is: "seen", begins: in_(-60), files: 1230, bytes: 6_100_000_000 });
   assert.ok(isOver(over) && !isOver({ ...over, is: "yes" }));
@@ -73,6 +73,7 @@ test("a work item says what is on its way and why the rest is not", () => {
   assert.equal(filesStay({ coming: 3, stay: [{ why: "team_full", count: 40 }] }, 25_000_000), "");
   const film = { why: "too_large", count: 1, files: [{ name: "film.mov", size: 31_000_000 }] };
   assert.equal(filesStay({ coming: 3, stay: [film, { why: "not_given", count: 1, files: [{ name: "a.txt", size: 3 }] }], strangers: 1 }, 25_000_000), "film.mov stays on Trello: it has 31 MB, and this server takes files up to 25 MB.\n1 file by somebody who is not on that board stayed on Trello.");
+  assert.deepEqual(says({ stay: [{ why: "no_size", count: 2 }, { why: "no_changes", count: 1 }] }), ["2 files stay on Trello, which does not say how large they are.", "1 file stays on Trello: this work item was changed as often as one can be."]);
   for (const why of ["harmful", "too_many", "disk_full", "not_given", "never_given", "tomorrow"]) assert.ok(says({ stay: [{ why, count: 1, files: [{ name: "a", size: 1 }] }] })[0]!.length > 10);
 });
 

@@ -290,6 +290,20 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
     }
   });
 
+  test("of a board that waits Home says nothing of its files, and begins no day", async () => {
+    const { on, page } = await start();
+    try {
+      const { switches } = on.server;
+      switches.stands = { files: { ...FILES }, paused: { by: on.board().people[0]!.id, since: ago(60) } };
+      await on.open("home");
+      await until(() => (on.server.asked.get("followed") ?? 0) > 0, "Home knows of the board");
+      await line(page).waitFor();
+      assert.deepEqual([await wait(page).count(), on.server.asked.get("files-come") ?? 0, switches.stands.files?.is], [0, 0, "unsaid"]);
+    } finally {
+      await on.end();
+    }
+  });
+
   test("more files than there is room for wait for an owner's word, and no day begins", async () => {
     const { on, page } = await start();
     try {
