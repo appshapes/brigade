@@ -99,3 +99,15 @@ test("the most that a work item has of each is what the board's rules say", asyn
   assert.match(await rules("act/filing.rs"), new RegExp(`MAX_FILES: usize = ${FILES_ON_ONE};`));
   assert.match(await rules("elsewhere.rs"), new RegExp(`MAX_LINKS_ON_CARD: usize = ${LINKS_ON_ONE};`));
 });
+
+test("boards that have room alone and not together wait for an owner, and each says so", () => {
+  const board = (id: string, more: Partial<FilesCome>): BoardFollowed => ({ id, name: id, is: "here", files: files({ is: "seen", bytes: 6e6, room: 9e6, begins: in_(24 * 60), ...more }) }) as BoardFollowed;
+  const two = [board("Ferry app", { wanted: 6e6 }), board("Harbour site", { wanted: 6e6 })];
+  const [line, ...more] = filesWait(two, NOW);
+  assert.deepEqual([line!.isOver, line!.boards, more.length], [true, ["Ferry app", "Harbour site"], 0]);
+  assert.equal(line!.says, "On 10 open cards at Trello, 12 MB together. There is room here for 9 MB. None comes until an owner says so.");
+  assert.match(filesSaid(two[0]!.files!, {}, NOW).says, /With the files of your other boards on Trello that is more than there is room for here, which is 9 MB\./);
+  // Of a third that an owner had come, the room is not free for these.
+  assert.match(filesWait([board("Ferry app", { wanted: 7e6 })], NOW)[0]!.says, /There is room here for 2 MB\./);
+  assert.ok(!filesWait([board("Ferry app", { wanted: 3e6 })], NOW)[0]!.isOver);
+});

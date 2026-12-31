@@ -4,7 +4,7 @@
 //! It goes on beside the looks and holds none of them up. What it found out is in memory alone, but for how often the tool did not
 //! give a file: the plan is made anew of what the last look saw and of the team's board as it stands.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -54,6 +54,9 @@ pub struct Stand {
     /// How many bytes there is room for, and how many the largest file has that the server takes.
     pub room: u64,
     pub most: u64,
+    /// How many of these the files of the team's other boards there want that are still to come: together they can be too many where each
+    /// board has room alone.
+    pub wanted: u64,
     /// What has no more room for the others.
     pub full: Option<Full>,
     /// What there is to say at each work item, by its number.
@@ -295,6 +298,14 @@ impl Follower {
                     One::NotGiven => in_a_row + 1,
                     _ => 0,
                 };
+                if matches!(is, One::Here) {
+                    // The room is the team's.
+                    let mut its = held(&self.its);
+                    let its = its.iter_mut().filter(|((team, _), _)| *team == work.team_ref);
+                    for stand in its.filter_map(|(_, its)| its.stands.files.as_mut()) {
+                        stand.room = stand.room.saturating_sub(one.size());
+                    }
+                }
                 self.at(with, &work, |its| match is {
                     One::Here => {
                         its.kept.tried.remove(&one.id);
@@ -340,7 +351,12 @@ impl Follower {
 
     /// What there is to do for the files of a board, of what the last look saw and the team's board as it stands, and how it stands
     /// with them.
-    async fn plans(&self, with: &With, work: &AtWork, store: &Arc<Store>) -> Result<Plan, Stopped> {
+    pub(super) async fn plans(
+        &self,
+        with: &With,
+        work: &AtWork,
+        store: &Arc<Store>,
+    ) -> Result<Plan, Stopped> {
         let (cards, people) = self.at(with, work, |its| {
             its.files.is_new = false;
             its.files.planned = Some(work.followed.files.clone());
@@ -364,6 +380,20 @@ impl Follower {
             to_do(&cards, &here.board, (TRELLO, &connection), (&people, most), false)
         });
         let to_do = planned.await?;
+        let all = with.engine.here().await?;
+        let mut others = all.iter().filter(|other| {
+            let is_read = other.followed.paused.is_none() && other.followed.cut.is_none();
+            let its = other.team_ref == work.team_ref && other.board != work.board && is_read;
+            its && other.is_on && !matches!(other.followed.files, FilesCome::No(_))
+        });
+        // One that was not read yet since the server was started can want all the room there is.
+        let (is_unknown, wanted) = {
+            let its = held(&self.its);
+            let is_unread = |its: &super::Its| its.stands.files.is_none() && its.stands.held.is_none();
+            let is_unknown = others.any(|other| its.get(&of(other)).is_none_or(is_unread));
+            (is_unknown, wanted_by_others(&its, &of(work)))
+        };
+        let is_asked_for = matches!(work.followed.files, FilesCome::Yes(_));
         let comes = self.at(with, work, |its| {
             let waits: Vec<Instant> = its.files.until.values().copied().collect();
             let begins = work
@@ -377,9 +407,15 @@ impl Follower {
             let begins = begins.map(|wait| Instant::now() + Duration::from_secs(wait));
             let next = waits.into_iter().chain(begins).min();
             let whole = Instant::now() + WHOLE_EVERY;
-            its.files.next = Some(next.map_or(whole, |next| next.min(whole)));
             let (tried, full) = (&its.kept.tried, &its.files.full);
-            let comes = come_now(&work.followed.files, &to_do, room, tried);
+            let free = room.saturating_sub(wanted);
+            let comes = come_now(&work.followed.files, &to_do, free, tried) && (is_asked_for || !is_unknown);
+            // What another board wants can be here by then, or stay there.
+            let is_waiting = begun(&work.followed.files).is_some() && !comes && !to_do.come.is_empty();
+            let is_for_others = is_waiting && (is_unknown || wanted > 0);
+            let soon = is_for_others.then(|| Instant::now() + LEFT_FIRST);
+            let next = next.into_iter().chain(soon).min();
+            its.files.next = Some(next.map_or(whole, |next| next.min(whole)));
             its.stands.files = Some(Stand::of(&to_do, (room, most), comes, (tried, full)));
             comes
         });
@@ -486,17 +522,30 @@ impl Follower {
 }
 
 /// What there is to do for the files of a board.
-struct Plan {
+pub(super) struct Plan {
     to_do: ToDo,
     /// The largest file that the server takes.
     most: u64,
     /// Whether those that are to come do now.
-    comes: bool,
+    pub(super) comes: bool,
 }
 
 /// Since when the files of a board follow, where they do by now.
 fn begun(said: &FilesCome) -> Option<Moment> {
     said.since().filter(|since| *since <= now()).map(instant)
+}
+
+/// How many bytes are to come for the other boards of a team, of which nobody said that they stay there.
+pub fn wanted_by_others(all: &HashMap<Of, super::Its>, of: &Of) -> u64 {
+    let others = all
+        .iter()
+        .filter(|((team, board), _)| *team == of.0 && *board != of.1);
+    let wanted = others.filter_map(|(_, its)| {
+        let stand = its.stands.files.as_ref()?;
+        let stays = matches!(its.files.planned, None | Some(FilesCome::No(_)));
+        (!stays).then(|| stand.bytes.saturating_sub(stand.here.1))
+    });
+    wanted.sum()
 }
 
 /// Whether files come now. While there are more than there is room for, none does before an owner says so, also where some are here:
@@ -548,6 +597,9 @@ impl Stand {
             "files": self.files, "bytes": self.bytes, "cards": self.cards,
             "here": self.here.0, "here_bytes": self.here.1, "room": self.room, "most": self.most,
         });
+        if self.wanted > 0 {
+            all["wanted"] = json!(self.wanted);
+        }
         match said {
             FilesCome::Yes(said) | FilesCome::No(said) => {
                 all["by"] = json!(said.is);
@@ -622,6 +674,7 @@ impl Stand {
             here: to_do.here,
             room,
             most,
+            wanted: 0,
             full: no_room,
             items,
         }
@@ -630,7 +683,6 @@ impl Stand {
     /// One of them is here now.
     fn came(&mut self, number: i64, one: &Attached) {
         self.here = (self.here.0 + 1, self.here.1 + one.size());
-        self.room = self.room.saturating_sub(one.size());
         if let Some(item) = self.items.get_mut(&number) {
             item.coming = item.coming.saturating_sub(1);
         }

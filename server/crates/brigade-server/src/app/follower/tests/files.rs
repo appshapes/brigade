@@ -369,3 +369,86 @@ fn a_day_brings_only_what_there_is_room_for() {
     assert!(!come(seen(FILES_COME_AFTER), 50, &tried(86_400, 1)));
     assert!(!come(seen(FILES_COME_AFTER), 50, &tried(3_600, 12)));
 }
+
+/// Two boards that each have room alone can be too many together. Each is told what the other wants, until an owner speaks for one.
+#[tokio::test]
+async fn two_boards_share_the_room() {
+    let mut site = with_files("files-two", 1_000).await;
+    let first = site.board.clone();
+    site.attaches(41, KIM, "a.txt", &[b'a'; 600]);
+    let (other, list) = and_another(&site).await;
+    site.there(|there, _| {
+        let card = there.make(&other, &list, KIM, "The slip");
+        there.attach((&other, &card), KIM, ("b.txt", &[b'b'; 500]), None);
+    });
+    site.after(1).await;
+    site.after(1).await;
+    let of = |site: &Site, board: &str| {
+        let stands = site.follower.stand(&site.rig.team_ref);
+        let files = stands[board].files.clone().unwrap();
+        (files.room, files.wanted, files.here.1)
+    };
+    // A tenth of the thousand is the team's own.
+    assert_eq!(
+        (of(&site, &first), of(&site, &other)),
+        ((900, 500, 0), (900, 600, 0))
+    );
+    let told = site.followed().await["boards"].clone();
+    let wanted: BTreeSet<i64> = { told.as_array().unwrap().iter() }
+        .map(|board| board["files"]["wanted"].as_i64().unwrap())
+        .collect();
+    assert_eq!(wanted, BTreeSet::from([500, 600]));
+
+    site.says(FilesSay::Come(true)).await;
+    assert_eq!(
+        (of(&site, &first), of(&site, &other)),
+        ((300, 500, 600), (300, 0, 0))
+    );
+
+    // What an owner had stay there wants nothing.
+    site.board.clone_from(&other);
+    site.says(FilesSay::Come(false)).await;
+    assert_eq!(of(&site, &first), (300, 0, 600));
+}
+
+/// After a start the first board that is read does not know yet what the others want: nothing of it comes before that is known.
+#[tokio::test]
+async fn a_board_that_nobody_spoke_for_waits_until_the_others_are_read() {
+    let site = with_files("files-unread", 10_000_000).await;
+    site.attaches(41, KIM, "a.txt", b"one");
+    let (other, _) = and_another(&site).await;
+    site.after(1).await;
+    let work = |board: &str| {
+        let board = board.to_owned();
+        let all = site.engine().here();
+        async move {
+            { all.await.unwrap().into_iter() }
+                .find(|one| one.board == board)
+                .unwrap()
+        }
+    };
+    let store = site.with.store.clone().unwrap();
+    let day = |mut work: AtWork| {
+        work.followed.files = FilesCome::Seen(now().plus_seconds(-FILES_COME_AFTER - 1));
+        work
+    };
+    let its = day(work(&site.board).await);
+    site.follower
+        .its
+        .lock()
+        .unwrap()
+        .remove(&(its.team_ref.clone(), other.clone()));
+    assert!(
+        site.follower
+            .plans(&site.with, &its, &store)
+            .await
+            .is_ok_and(|plan| !plan.comes)
+    );
+    site.after(1).await;
+    assert!(
+        site.follower
+            .plans(&site.with, &its, &store)
+            .await
+            .is_ok_and(|plan| plan.comes)
+    );
+}
