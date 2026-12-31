@@ -455,6 +455,11 @@ func WorkItem(inv Invocation, opts WorkItemOptions) error {
 		return err
 	}
 	ask.partial = server.partial()
+	if !ask.mine {
+		if err := oneOfAlike(board, ask.to, "to"); err != nil {
+			return err
+		}
+	}
 	res := workItemResult{SelfSessionID: m.BrigadeSessionID, Verb: ask.verb, Renumbered: renumbered, Note: inv.boardNote(m, workItemNote(m))}
 	before := board.Questions()
 	lines, err := inv.runWorkItem(ask, store, board, who, &res)

@@ -132,7 +132,7 @@ struct Its {
     /// The labels that its cards had when it was read whole, and those that were read since.
     labels: Vec<Label>,
     /// Who was made known on the team's board.
-    met: BTreeSet<(String, String)>,
+    met: BTreeSet<(String, String, String)>,
     /// Until when it is left alone, how often it was, and when it first was not answered for.
     until: Option<Instant>,
     times: u32,
@@ -1235,14 +1235,17 @@ impl Follower {
             name: person.name.clone(),
             is: None,
         });
-        let is = |known: &Known| (known.elsewhere.id.clone(), known.name.clone());
+        let is = |known: &Known| {
+            let there = &known.elsewhere;
+            (there.id.clone(), known.name.clone(), there.name.clone())
+        };
         let known: Vec<Known> = self.at(with, work, |its| {
             known.filter(|known| !its.met.contains(&is(known))).collect()
         });
         if known.is_empty() {
             return Ok(());
         }
-        let met: Vec<(String, String)> = known.iter().map(is).collect();
+        let met: Vec<_> = known.iter().map(is).collect();
         let (team, connection, board) = (work.team_ref.clone(), work.connection.clone(), work.board.clone());
         let meet = ConnectionAsk::Meet(team, connection, board, known);
         with.engine.connection(meet).await?;
@@ -1921,6 +1924,71 @@ mod tests {
         site.follower.heard("6b3444be92b17fd20739d7ff", None);
         site.looks(false).await;
         assert_eq!(site.at.stand_in.asked().len(), asked);
+    }
+
+    /// Two of one name there are told apart by what they sign in with, whichever of them comes later and whatever is read again.
+    /// Once there is one of the name, that one has it alone.
+    #[tokio::test]
+    async fn two_of_one_name_there_are_told_apart_for_good() {
+        async fn kims(site: &Site) -> Vec<String> {
+            let board = site.asks(Question::Board).await;
+            let people = board["people"].as_array().unwrap().iter();
+            let names = people.map(|one| one["name"].as_str().unwrap().to_owned());
+            let kims: BTreeSet<String> = names.filter(|name| name.to_lowercase().contains("kim")).collect();
+            kims.into_iter().collect()
+        }
+        let becomes = |site: &Site, was: &str, name: &str, username: &str| {
+            site.there(|there, board| {
+                let all = there.boards.get_mut(board).unwrap()["members"]
+                    .as_array_mut()
+                    .unwrap();
+                let one = all.iter_mut().find(|one| one["username"] == was).unwrap();
+                (one["fullName"], one["username"]) = (json!(name), json!(username));
+            });
+        };
+        let both = ["Kim Ortiz (kim-ortiz)", "Kim Ortiz (sam.okafor)"];
+        // They are there when the board is brought.
+        let mut site = Site::with_board("alike", |there| {
+            let board = there.add("ferry-app", "Ferry app", KIM);
+            let all = there.boards.get_mut(&board).unwrap()["members"]
+                .as_array_mut()
+                .unwrap();
+            let sam = all
+                .iter_mut()
+                .find(|one| one["username"] == "sam.okafor")
+                .unwrap();
+            sam["fullName"] = json!("Kim Ortiz");
+            board
+        })
+        .await;
+        assert_eq!(kims(&site).await, both);
+        site.looks(true).await;
+        assert_eq!(kims(&site).await, both);
+        let cursor = site.cursor().await;
+        site.after(60).await;
+        assert_eq!(kims(&site).await, both);
+        site.starts_again();
+        site.looks(true).await;
+        assert_eq!(kims(&site).await, both);
+        assert_eq!(site.cursor().await, cursor, "nothing was written over it again");
+        // The username alone changes there.
+        becomes(&site, "sam.okafor", "Kim Ortiz", "samnew");
+        site.after(60).await;
+        assert_eq!(kims(&site).await, ["Kim Ortiz (kim-ortiz)", "Kim Ortiz (samnew)"]);
+        becomes(&site, "samnew", "Sam Okafor", "samnew");
+        site.after(60).await;
+        assert_eq!(kims(&site).await, ["Kim Ortiz"]);
+
+        // The second one of the name comes later.
+        let site = Site::new("alike-later").await;
+        site.looks(true).await;
+        assert_eq!(kims(&site).await, ["Kim Ortiz"]);
+        becomes(&site, "sam.okafor", "KIM ORTIZ", "sam.okafor");
+        site.after(60).await;
+        assert_eq!(
+            kims(&site).await,
+            ["KIM ORTIZ (sam.okafor)", "Kim Ortiz (kim-ortiz)"]
+        );
     }
 
     /// What moves no time there is so here within the hour.

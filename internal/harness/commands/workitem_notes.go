@@ -76,6 +76,9 @@ func (inv Invocation) noteFor(ask *workItemAsk, board *workitem.Board, who worki
 		}
 		switch len(ids) {
 		case 0:
+			if err := oneOfAlike(board, ask.noteFor, "for"); err != nil {
+				return workitem.Member{}, false, err
+			}
 			return refuse(ReasonNoSuchMember, "nobody on the board goes by that name: name a person as brigade board people prints them")
 		case 1:
 		default:

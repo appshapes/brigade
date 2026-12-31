@@ -462,6 +462,29 @@ func cleanPersonElsewhere(all []PersonElsewhere) []PersonElsewhere {
 	return out
 }
 
+// AlikeThere is the people whom another tool shows by that word, where it
+// names nobody here: of several who have one name there, each who is not in
+// the team is shown with what tells them apart behind it. None where nobody of
+// them is one of those.
+func (b *Board) AlikeThere(word string) []*Person {
+	if word == "" || len(b.Called(word)) > 0 {
+		return nil
+	}
+	ids := b.which(func(who *Person) bool {
+		return slices.ContainsFunc(who.Elsewhere, func(there PersonElsewhere) bool { return SameMember(there.Shown, word) })
+	})
+	out := make([]*Person, 0, len(ids))
+	isApart := false
+	for _, id := range ids {
+		who := b.Person(id)
+		out, isApart = append(out, who), isApart || who.NotHere
+	}
+	if !isApart {
+		return nil
+	}
+	return out
+}
+
 // NotHereYet is the person with that id, or the one person that a word names,
 // when they are known from another tool and nobody has let them in: they read
 // nothing here, so nothing is asked of them.
