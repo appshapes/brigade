@@ -621,8 +621,9 @@ Where both set the same field, the later change wins, but for a title and a desc
 ## Refusals
 
 A refusal that the board has no such thing, such as a work item, a file, a list, a person, a requirement or a decision,
-can also say that this machine has not read all of the team's board yet. Then the thing may be there: run the command again
-in a moment, or once the team's Brigade server can be reached, before you make it anew. `brigade decision --to` and
+can also say that the board on this machine may be behind the team's, and when its last change came. That is so while the
+board is still being read, and as soon as the team's Brigade server cannot be reached. Then the thing may be there: run the
+command again in a moment, or once the server can be reached, before you make it anew. `brigade decision --to` and
 `--close` say it of an ask that was made or closed all the same, and are not run again.
 
 | The refusal | What it means |

@@ -22,9 +22,9 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 #### Fixed
 
-- **A command says when it has not read all of the board, and not only that something is missing** (work item 818). On a machine whose copy of the board is still arriving, or that cannot
-  reach the team's Brigade server, "no such" work item, file, list, person, project, requirement, mark, release or decision may not be so. The refusal now says that too, and to run the
-  command again. `brigade decision --to` and `--close`, which go on without the board, say that what was asked or closed stands and is not to be run again. With `--json`, the refusal of a
+- **A command says when the board on its machine may be behind, and not only that something is missing** (work item 818). On a machine whose copy of the board is still arriving, or that cannot
+  reach the team's Brigade server, "no such" work item, file, list, person, project, requirement, mark, release or decision may not be so. The refusal now says that too, when the last
+  change came, and to run the command again. `brigade decision --to` and `--close`, which go on without the board, say that what was asked or closed stands and is not to be run again. With `--json`, the refusal of a
   release that was dropped, a file that was removed and a board name that two boards have carries `found`, how many the board has
   ([Refusals](docs/team-member/use/work-items.md#refusals)).
 

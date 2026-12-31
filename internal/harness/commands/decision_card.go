@@ -144,8 +144,8 @@ func (inv Invocation) closeOnBoard(m *sessionmap.ByPID, d *state.Decision, opts 
 		if on != nil {
 			on.Unshared = inv.boardUnshared(m)
 			lines = append(inv.boardUnsharedLines(m), lines...)
-		} else if n := len(lines); n > 0 && server != nil && server.behind {
-			lines[n-1] += ". " + boardNotWhole + boardAskStands
+		} else if n := len(lines); n > 0 && server.isBehind() {
+			lines[n-1] += ". " + server.behindWords() + boardAskStands
 		}
 		return on, outcome, lines, server, server.missing(err)
 	}

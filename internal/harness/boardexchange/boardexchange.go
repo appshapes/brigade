@@ -90,7 +90,9 @@ type State struct {
 	// Whole says that the server's board was read to its end.
 	Whole bool
 	size  int64
-	at    time.Time
+	// At is when something of the server's was written down last, the zero
+	// time where nothing was.
+	At time.Time
 }
 
 // State is that knowledge now. The holder says that the board is not whole
@@ -102,7 +104,33 @@ func (p Place) State() State {
 	if err != nil {
 		return State{}
 	}
-	return State{Whole: p.Arrived(), size: fi.Size(), at: fi.ModTime()}
+	return State{Whole: p.Arrived(), size: fi.Size(), At: fi.ModTime()}
+}
+
+// Behind asks the server, once and with nothing written, whether it has a
+// change that the folder lacks. It is for a command beside the process that
+// does the exchange: that one follows the server and learns nothing of a line
+// that is lost. A server that does not answer is the error.
+func (p Place) Behind(ctx context.Context, client Client) (bool, error) {
+	l, err := readList(filepath.Join(p.dir(), listName))
+	if err != nil {
+		return false, err
+	}
+	limit := firstLimit
+	res, err := client.BoardChanges(ctx, &protocol.BoardChangesRequest{After: l.cursor, Limit: &limit})
+	if err != nil {
+		return false, err
+	}
+	if res.More || res.Reset {
+		return true, nil
+	}
+	for i := range res.Changes {
+		// One that this machine pushed is there before it is read back.
+		if _, err := os.Lstat(filepath.Join(p.Folder, filepath.FromSlash(res.Changes[i].Path))); err != nil {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // Lacks reports whether the server has work items by the list and the

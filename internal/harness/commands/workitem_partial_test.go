@@ -86,7 +86,7 @@ func TestWhatIsMissingOnAPartOfTheBoard(t *testing.T) {
 			if reasonOf(err) != tc.reason {
 				t.Fatalf("%s, %s: %v", name, tc.name, err)
 			}
-			if says := strings.Contains(err.Error(), "may not be so"); says != behind || behind && !strings.HasSuffix(err.Error(), ". "+boardNotWhole+boardRunAgain) {
+			if says := strings.Contains(err.Error(), ". "+boardBehind+boardLastCame); says != behind || behind && !strings.HasSuffix(err.Error(), boardMayBeThere+boardRunAgain) {
 				t.Errorf("%s, %s: %v", name, tc.name, err)
 			}
 		}
@@ -116,7 +116,7 @@ func TestWhatIsMissingOnAPartOfTheBoard(t *testing.T) {
 		"a file that was removed":     {protocol.ReasonNoSuchFile, workItem(with, "", "file", "get", "1", "old.txt")},
 		"two boards of the same name": {ReasonNoSuchBoard, workItem(with, "", "onto", "1", "Quays")},
 	} {
-		if err := tc.run(); err == nil || tc.reason != "" && reasonOf(err) != tc.reason || strings.Contains(err.Error(), "may not be so") {
+		if err := tc.run(); err == nil || tc.reason != "" && reasonOf(err) != tc.reason || strings.Contains(err.Error(), boardBehind) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -134,11 +134,11 @@ func TestWhatIsMissingWithoutAWorkItem(t *testing.T) {
 	show := func() string {
 		return f.refused(t, Requirement(f.inv(f.sessionEnv(), "", "show", "Lantern", "R7"), ProjectOptions{}))
 	}
-	if got := show(); strings.Contains(got, boardNotWhole) {
+	if got := show(); strings.Contains(got, boardBehind) {
 		t.Errorf("on the whole of it: %s", got)
 	}
 	f.rec.on("board changes", awayAnswer())
-	if got := show(); !strings.HasSuffix(got, ". "+boardNotWhole+boardRunAgain) {
+	if got := show(); !strings.Contains(got, ". "+boardBehind) || !strings.HasSuffix(got, boardMayBeThere+boardRunAgain) {
 		t.Errorf("with the server away: %s", got)
 	}
 }
@@ -162,7 +162,7 @@ func TestAnAskOnAPartOfTheBoardIsMadeOnce(t *testing.T) {
 		t.Helper()
 		says := func(what, out string) {
 			t.Helper()
-			if !strings.Contains(out, "not on the board: ") || strings.Contains(out, boardNotWhole+boardAskStands) != behind || strings.Contains(out, boardRunAgain) {
+			if !strings.Contains(out, "not on the board: ") || strings.Contains(out, boardMayBeThere+boardAskStands) != behind || strings.Contains(out, boardRunAgain) {
 				t.Errorf("behind %v, %s: %s", behind, what, out)
 			}
 		}
@@ -219,5 +219,55 @@ func TestAnAskWithNothingOfTheBoardIsMadeOnce(t *testing.T) {
 		if d, err := state.ReadDecision(shared, id); err != nil || !d.Open() {
 			t.Errorf("a watcher reads %v: closed at %v, %v", reads, d.ClosedAt, err)
 		}
+	}
+}
+
+// TestWhatIsMissingBesideAWatcher: a watcher that has read the board to its end
+// learns nothing of a line that is lost, so a refusal asks the server itself,
+// once, and a command that finds what it was given asks nothing.
+func TestWhatIsMissingBesideAWatcher(t *testing.T) {
+	t.Parallel()
+	first, second := boardItem("00000000000000aa", "01", "First"), boardItem("00000000000000bb", "02", "Second")
+	for name, tc := range map[string]struct {
+		answers answer
+		behind  bool
+	}{
+		"nothing is new":            {changesDoc(t, "1", false), false},
+		"what this machine pushed":  {changesDoc(t, "2", false, first), false},
+		"a change that is not here": {changesDoc(t, "2", false, second), true},
+		"more than one answer":      {changesDoc(t, "2", true, first), true},
+		"the server is away":        {awayAnswer(), true},
+		"the server says nothing":   {answer{hangs: true}, true},
+		"the server keeps no board": {answer{errObj: &protocol.ErrorObject{Code: protocol.CodeConfig, Message: "none", Details: map[string]string{"reason": protocol.ReasonServerLacksBoard}}}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			f.boardBudget = 5 * time.Second
+			place := f.withServedBoard(t)
+			f.rec.on("board changes", changesDoc(t, "1", false, first))
+			f.workItem(t, WorkItemOptions{}, "", "list")
+			x, err := boardexchange.Take(place, nil, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer x.Release()
+			if tc.answers.hangs {
+				f.boardBudget = 50 * time.Millisecond
+			}
+			f.rec.on("board changes", tc.answers)
+			asked := f.rec.count()
+			f.workItem(t, WorkItemOptions{}, "", "show", "1")
+			if got := f.rec.count(); got != asked {
+				t.Errorf("a command that found its work item asked the server: %s", f.verbs())
+			}
+			err = WorkItem(f.inv(f.sessionEnv(), "", "show", "41"), WorkItemOptions{})
+			if reasonOf(err) != ReasonNoSuchWorkItem || strings.Contains(err.Error(), ". "+boardBehind+boardLastCame) != tc.behind {
+				t.Errorf("behind %v: %v", tc.behind, err)
+			}
+			if got := f.rec.count(); got != asked+1 {
+				t.Errorf("the refusal asked %d times: %s", got-asked, f.verbs())
+			}
+		})
 	}
 }
