@@ -2223,6 +2223,7 @@ mod tests {
             connected: None,
             told: BTreeMap::new(),
             known: BTreeMap::new(),
+            owns: (false, false),
         };
         let team = "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10";
         let told = |fold: &Fold, directory: &str, said: &Value| {
