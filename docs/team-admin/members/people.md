@@ -152,7 +152,7 @@ The person keeps their accounts, their computers, an owner's place and everythin
 So `People` asks you under **These wait for your word**: Is “mail gateway” the gateway Email? Look at what it did.
 
 - **`Yes`**: its work reads as the gateway's, and it leaves the list. This cannot be undone.
-- **`No…`**: give them their name. You are asked no more while they have it. With an empty name the question is there again, which is also the way when you had named the old gateway yourself.
+- **`No, name them…`**: give them their name. You are asked no more while they have it. With an empty name the question is there again, which is also the way when you had named the old gateway yourself.
 
 In a session or a terminal `brigade board people` shows the command for a yes:
 

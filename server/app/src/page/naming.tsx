@@ -17,7 +17,7 @@ export const labelOf = ({ name, named }: Pick<Person, "name" | "named">): string
 const MOST = 80;
 const FEW = 15;
 
-export function NameIt({ person: id, at, close }: { person: string; at?: At | undefined; close: () => void }): ReactNode {
+export function NameIt({ person: id, not, at, close }: { person: string; not?: string | undefined; at?: At | undefined; close: () => void }): ReactNode {
   const { store } = useTeam();
   const shown = useShown();
   const person = shown.people.find((one) => one.id === id);
@@ -34,9 +34,11 @@ export function NameIt({ person: id, at, close }: { person: string; at?: At | un
   const label = labelOf(person);
   const isOwn = id === shown.you;
   const { gateway } = person;
+  // As an answer, the window can be sent with a name alone: without one, and with their label, they have none of their own.
+  const isNone = !!not && ["", label].includes(oneLine(name));
   const send = async (event: FormEvent) => {
     event.preventDefault();
-    if (isSent) return;
+    if (isSent || isNone) return;
     const whom = { team_ref: store.team_ref, person_id: id, ...(oneLine(name) !== had.name && { name: oneLine(name) }) };
     const isSaid = oneLine(says) !== had.says;
     if (!isSaid && whom.name === undefined) return close();
@@ -70,6 +72,7 @@ export function NameIt({ person: id, at, close }: { person: string; at?: At | un
   return (
     <Dialog label={isOwn ? `You in ${shown.team_name}` : person.name} close={close} as="picker" at={at}>
       <form className="what-for" onSubmit={(event) => void send(event)}>
+        {not && <p className="quiet">With a name from you, “{person.name}” stays a person and is not the gateway {not}.</p>}
         <label htmlFor="person-name">{isOwn ? "Your name" : "Name"}</label>
         <input
           ref={field} id="person-name" type="text" autoFocus autoComplete="off" maxLength={128} value={name}
@@ -84,7 +87,7 @@ export function NameIt({ person: id, at, close }: { person: string; at?: At | un
         />
         <p id="person-line-says" className="quiet small">{ofLine}</p>
         {error && <p id="person-name-error" role="alert">{error}</p>}
-        <button type="submit" className="first">Save</button>
+        <button type="submit" className="first" disabled={isNone}>Save</button>
       </form>
     </Dialog>
   );

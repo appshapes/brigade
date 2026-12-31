@@ -55,7 +55,7 @@ export function Over({ commands }: { commands: () => Command[] }) {
     case "account":
       return <Account at={over.at} close={close} />;
     case "name":
-      return <NameIt key={over.person} person={over.person} at={over.at} close={close} />;
+      return <NameIt key={over.person} person={over.person} not={over.not} at={over.at} close={close} />;
     case "rename-project":
       return <RenameProject id={over.id} close={close} />;
     case "from-trello":

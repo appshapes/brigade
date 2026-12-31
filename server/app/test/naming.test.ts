@@ -252,12 +252,23 @@ for (const browser of BROWSERS) {
     const row = page.locator("section", { has: page.getByRole("heading", { name: "These wait for your word" }) }).locator("li").filter({ hasText: "Is “mail gateway” the gateway Email?" });
     await row.waitFor();
     // Whoever is given a name is somebody: nobody asks any more, until the name is taken away again.
-    await row.getByRole("button", { name: "No… Say who mail gateway is" }).click();
+    const no = row.getByRole("button", { name: "No, name them… mail gateway is not the gateway Email" });
+    const saves = dialog(page).getByRole("button", { name: "Save", exact: true });
+    const isOnMain = () => page.evaluate(() => document.activeElement?.id === "main");
+    await no.click();
+    await dialog(page).getByText("With a name from you, “mail gateway” stays a person and is not the gateway Email.").waitFor();
+    // Neither no name nor the label they have is an answer.
+    assert.ok(await saves.isDisabled());
+    await field(page).fill("mail gateway");
+    assert.ok(await saves.isDisabled());
     await field(page).fill("Robin Vale");
     await save(page);
     await row.waitFor({ state: "detached" });
+    await until(isOnMain, "the focus has a place");
     const robin = team(page).filter({ hasText: "Robin Vale" });
     await robin.getByRole("button", { name: /^Edit…/ }).click();
+    await field(page).waitFor();
+    assert.equal(await dialog(page).getByText("With a name from you").count(), 0);
     await field(page).fill("");
     await save(page);
     await row.waitFor();
@@ -272,6 +283,7 @@ for (const browser of BROWSERS) {
     await asked.getByRole("button", { name: "Yes, it is" }).click();
     await row.waitFor({ state: "detached" });
     await until(async () => (await team(page).filter({ hasText: /^.{0,3}mail gateway/ }).count()) === 0, "one row fewer");
+    await until(isOnMain, "the focus has a place");
     assert.equal(mail.name, "Email");
     assert.deepEqual(mail.former_ids, [old.id]);
   });

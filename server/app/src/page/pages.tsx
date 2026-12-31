@@ -259,6 +259,14 @@ export function PeoplePage(): ReactNode {
     owned.current = own;
   }, [own, asks]);
 
+  // A question about a gateway goes with its answer, and with it the button that had the focus.
+  const asked = people?.people.reduce((all, { gateway }) => all + (gateway?.before?.length ?? 0), 0) ?? 0;
+  const had = useRef(asked);
+  useEffect(() => {
+    if (asked < had.current && document.activeElement === document.body) document.getElementById("main")?.focus({ preventScroll: true });
+    had.current = asked;
+  }, [asked]);
+
   const isTold = !!useFollowed()?.boards.some(({ is }) => is === "here") && own;
 
   // A question that was answered since does not come back with what was asked before that.
@@ -434,7 +442,7 @@ export function PeoplePage(): ReactNode {
               <li key={id}>
                 <span>Is “{nameOf(id)}” the gateway {nameOf(into)}?<span className="quiet"> It stands among the people. Say no if it is somebody’s computer.</span></span>
                 <span className="space" />
-                <button type="button" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "name", person: id, at: atOf(event) })}>No…<span className="said"> Say who {nameOf(id)} is</span></button>
+                <button type="button" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "name", person: id, not: nameOf(into), at: atOf(event) })}>No, name them…<span className="said"> {nameOf(id)} is not the gateway {nameOf(into)}</span></button>
                 <button type="button" aria-haspopup="dialog" onClick={() => setAsks({ is: "join", person: id, into })}>Yes<span className="said">, {nameOf(id)} is the gateway {nameOf(into)}</span></button>
               </li>
             ))}
