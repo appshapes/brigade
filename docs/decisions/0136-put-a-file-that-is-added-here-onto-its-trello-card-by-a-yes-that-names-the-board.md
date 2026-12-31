@@ -1,0 +1,54 @@
+# 0136. Put a file that is added here onto its Trello card, by a yes that names the board
+
+- **Status:** Accepted
+- **Date:** 2026-12-31
+- **Supersedes:** none
+
+## Context
+
+What changes on a work item goes to its card on Trello once an owner of the team said so for that board (ADR 0131), and the files on the cards come here (ADR 0133). A file that somebody adds here stayed here, and a text that showed it went with its name alone.
+
+A card's files are open to everybody who can read the board there, on a public board to everybody. Whoever adds a picture here thinks of the team. An owner who let changes go to Trello before files could read nothing of files.
+
+## Decision
+
+- **A file goes by an act of an owner that says so and names the board**, and only one that was added after that. There are three such acts: letting changes go to a board while its files come, turning the board's files on, and turning "Files" on for the team. The switch "Files" names each board that it reaches before it is pressed, and what the owner's page did not name does not go by that press.
+- **A yes from before files could go carries none.** The page Trello says that files added here stay here, with a button that has them go.
+- **One switch for a board, for both ways.** Off, nothing new goes either way, and what is on each side stays.
+- **A file that is removed here is taken off its card, where it was put there from here**, for as long as changes go to that board, whatever the switches of files say, and also from an archived card. Put back, it goes there again. One that somebody attached at Trello stays there, and the work item says so.
+- **One of ours that somebody takes off its card is removed here too**, in their name, and can be put back for 30 days.
+- **Ending the changes and letting go of the board leave there what went**, and the window says how many files that is.
+- **It never goes twice.** The card is read before each file, and one that hangs there already is known by its name, its size and the account. The id it has there stands on the work item.
+- **A text that shows a file waits for it**, and goes with the address it has at Trello. Where the file does not go, or Trello gives no answer three times, the text goes with its name. A text that went before is not sent again.
+- **It never becomes the card's cover.**
+
+## Alternatives considered
+
+- **By the yes that is there.** It named no files, and pictures would have gone to a public board without anybody having been asked.
+- **A switch for each way.** Nobody wants the files of one side alone often enough for a second question on a page that has many.
+- **Off takes everything off the cards.** One press would then delete on Trello what people there use.
+- **What is removed here stays there while the switch is off.** Whoever removes a picture means that nobody shall see it. They do not know how a switch stands that only owners see.
+- **Take off a card what somebody there attached.** It is theirs, and ADR 0133 leaves it there.
+- **Look first how large a file may be there.** Trello does not say it of a board. It says so when a file is too large, so the smallest that it did not take is remembered for a day.
+
+## Evidence
+
+At the real Trello on 2026-12-31, on a made-up board:
+
+- An answer to an upload names the attachment's id. The name stays as it was sent, with quotes, brackets and an emoji in it, also at 234 characters. 10 MB and one byte more were refused with the status 413 on a board of a free workspace.
+- With `setCover=false` a picture did not become the cover.
+- A description and a comment with a file's address came back as they were sent.
+- A file was taken off an archived card.
+
+Tests against a stand-in hold the rest: that a lost answer and a new start send none twice, that a refused one holds up no other, and that an owner who takes the yes back stops what is on its way (`follower/tests/gives.rs`, `brigade-connect/tests/attached.rs`).
+
+## Consequences
+
+Whoever can write on that board there can take a file off a work item here, as with those that came from there. A copy that somebody at Trello downloaded, or put on another card, is out of reach.
+
+When the server ends between an upload and the moment that it writes the id down, and the file is removed here before it starts again, the file stays on the card and nobody is told. We look at this again if it is ever seen.
+
+## References
+
+Work item 788 of roadmap item 780, with the advisor's calls on it (decision `788 544d0f60`); the plan, [`.context/plans/files-on-work-items.md`](../../.context/plans/files-on-work-items.md), sections 7 and 14; ADRs [0131](0131-write-a-boards-changes-to-trello-after-a-yes-of-its-own.md) and [0133](0133-bring-the-files-of-a-trello-board-a-day-after-an-owner-saw-that-they-come.md);
+[Let changes go to Trello](../team-admin/configure/features-in-trial.md#let-changes-go-to-trello).
