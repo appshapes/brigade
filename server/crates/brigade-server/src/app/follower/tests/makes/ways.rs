@@ -250,3 +250,60 @@ async fn a_board_goes_though_another_has_the_turn() {
     assert_eq!(site.rig.works(&site.board, &site.remembers()).await, None);
     assert!(began.elapsed() < Duration::from_secs(20));
 }
+
+/// The server has another account by now, and cannot read what it asked for with the one before. The card of that one is known for ours all the
+/// same: it does not come with a board that is brought, and a person's does.
+#[tokio::test]
+async fn a_card_of_the_account_before_is_no_strangers() {
+    let mut site = Site::with_new_work("ways-account-before").await;
+    let (_, card) = site.lost("Paint the gate").await;
+    let other = site.there(|there, board| {
+        let other = there.add("labels", "Quays", KIM);
+        let list = there.boards[&other]["lists"][0]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        there.moves_to(board, &card, (&other, &list), KIM);
+        there.make(&other, &list, KIM, "Oil the hinges");
+        there.account = Some("aaaaaaaaaaaaaaaaaaaaaa77".to_owned());
+        for board in there.boards.values_mut() {
+            let all = board["memberships"].as_array_mut().unwrap();
+            all.push(json!({"idMember": "aaaaaaaaaaaaaaaaaaaaaa77", "memberType": "normal"}));
+        }
+        other
+    });
+    let file = site.with.disk.directory().join("asked.json");
+    let had = std::fs::read(&file).unwrap();
+    std::fs::write(&file, "{").unwrap();
+    site.with.trello = Arc::new(Trello::new(setting(&site.at)));
+    site.starts_again();
+    site.brings(&other).await;
+    site.after(1).await;
+    assert_eq!(site.has_it(&card).await, Vec::<String>::new());
+    let theirs = site.titled("Oil the hinges").await;
+    assert_eq!(theirs["elsewhere"]["board"], "Quays");
+    std::fs::write(&file, had).unwrap();
+    site.settles_down().await;
+    // Its first board waits for its owner, because the account was put on it anew, and says the rest once that is done.
+    let unclear = site.with.disk.asking.now().unclear.len();
+    assert_eq!((unclear, site.asked_for()), (1, 1));
+}
+
+/// Somebody has it stay here while no answer came for its card, the file is lost, and then somebody means it for the board again.
+#[tokio::test]
+async fn what_was_to_stay_here_is_not_known_either() {
+    let mut site = Site::with_new_work("ways-stay-here").await;
+    let (item, _) = site.lost("Paint the gate").await;
+    site.acts(json!({"do": "onto", "id": item["id"], "board": null}))
+        .await;
+    std::fs::remove_file(site.with.disk.directory().join("asked.json")).unwrap();
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    site.starts_again();
+    site.settles_down().await;
+    assert_eq!(site.unclear().await.len(), 0, "nobody asks for one");
+    let onto = json!({"id": site.board, "name": "Ferry app"});
+    site.acts(json!({"do": "onto", "id": item["id"], "board": onto}))
+        .await;
+    site.settles_down().await;
+    assert_eq!((site.unclear().await.len(), site.asked_for()), (1, 1));
+}

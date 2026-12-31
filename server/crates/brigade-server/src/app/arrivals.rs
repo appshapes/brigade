@@ -217,7 +217,7 @@ pub trait Reads: Send + Sync {
 /// A board as it was read, but for the cards that can be those of work items that are here. The first looks at it bring them, as they bring
 /// one that somebody made meanwhile.
 fn without(source: &Arc<Source>, awaited: &Awaited) -> Arc<Source> {
-    let waits = |card: &SourceCard| card.made_by.is_none() && awaited.has(&card.id, card.made_at);
+    let waits = |card: &SourceCard| awaited.has(&card.id, card.made_at, card.made_by.as_ref());
     if !source.boards.iter().any(|board| board.cards.iter().any(waits)) {
         return Arc::clone(source);
     }

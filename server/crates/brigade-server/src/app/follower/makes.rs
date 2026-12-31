@@ -885,7 +885,9 @@ impl Follower {
         let mut cards = self.at(with, work, |its| its.kept.left_alone.clone());
         if !cards.is_empty() {
             match self.awaited(with, work).await {
-                Ok(awaited) => cards.retain(|card| !awaited.has(card, made_at(card).unwrap_or_default())),
+                Ok(awaited) => {
+                    cards.retain(|card| !awaited.has(card, made_at(card).unwrap_or_default(), None))
+                }
                 Err(_) => cards.clear(),
             }
         }

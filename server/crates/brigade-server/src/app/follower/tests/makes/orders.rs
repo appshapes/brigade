@@ -617,7 +617,7 @@ impl Run {
         let mut new = new.filter(|id| ours.iter().any(|(_, card)| card == *id));
         // An older server knows nothing of it.
         let is_wrong = |id: &&String| {
-            awaited.has(id, brigade_connect::trello::made_at(id).unwrap()) || self.is_known(id)
+            awaited.has(id, brigade_connect::trello::made_at(id).unwrap(), None) || self.is_known(id)
         };
         if let Some(card) = new.find(is_wrong).filter(|_| !self.older()) {
             return Err(format!("{card} is somebody's while it can be what is asked for"));
@@ -674,9 +674,53 @@ impl Run {
         Ok(ends)
     }
 
+    /// With `BRIGADE_ORDERS_TELL`, what the server knows after each event.
+    async fn tells(&mut self) {
+        if std::env::var_os("BRIGADE_ORDERS_TELL").is_none() {
+            return;
+        }
+        let asked = self.site.with.disk.asking.now();
+        let mut says = format!(
+            "    asked: met {:?}, open {:?}, unclear {:?}",
+            asked.met, asked.open, asked.unclear
+        );
+        for (card, whose) in &asked.known {
+            let whose = whose.as_ref().map(|whose| (&whose.item, &whose.on));
+            let on = self.site.there(|there, _| there.board_of(card));
+            let _ = write!(says, "\n    known {card} of {whose:?}, now on {on:?}");
+        }
+        for file in self.board_files() {
+            let kept = std::fs::read(&file).unwrap();
+            let kept: Value = serde_json::from_slice(&kept).unwrap_or_default();
+            let _ = write!(says, "\n    {} making {}", kept["name"], kept["went"]["making"]);
+        }
+        for item in &self.items {
+            let item = self.site.now_of(item).await;
+            let e = &item["elsewhere"];
+            let _ = write!(
+                says,
+                "\n    {} {} {} card {} {} {} to {}",
+                item["id"], item["title"], item["state"], e["id"], e["board"], e["stands"], item["goes_to"]
+            );
+        }
+        let there = self
+            .site
+            .there(|there, _| (there.asked_for.clone(), there.twice.clone()));
+        let _ = write!(says, "\n    there {there:?}");
+        for (name, its) in self.has().await {
+            let _ = write!(
+                says,
+                "\n    {name}: {} cut {} writes {} stays {}",
+                its["is"], its["cut"], its["writes"]["since"], its["stays"]
+            );
+        }
+        self.says(&says);
+    }
+
     async fn goes(&mut self) -> Result<Ends, String> {
         for _ in 0..EVENTS {
             self.event().await;
+            self.tells().await;
             self.is_nobodys().await?;
             if self.draws.is(75) {
                 let seconds = if self.draws.is(45) {
@@ -686,6 +730,7 @@ impl Run {
                 };
                 self.says(&format!("{seconds} seconds"));
                 self.passes(u64::try_from(seconds).unwrap()).await;
+                self.tells().await;
                 self.is_nobodys().await?;
             }
         }
@@ -716,6 +761,7 @@ impl Run {
         }
         for _ in 0..8 {
             self.passes(61).await;
+            self.tells().await;
         }
         self.holds().await?;
         // Whatever nobody knows is said without anybody's doing.
@@ -751,6 +797,7 @@ impl Run {
         }
         for _ in 0..8 {
             self.passes(61).await;
+            self.tells().await;
         }
         self.holds().await?;
         let mut ends = self.is_said().await?;

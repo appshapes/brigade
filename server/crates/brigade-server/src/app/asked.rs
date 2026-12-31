@@ -25,6 +25,9 @@ use crate::note::{note, now};
 /// The file. No board's has such a name.
 const FILE: &str = "asked.json";
 
+/// The accounts that the server asked with, by their ids, so that a card of an earlier one is known for ours where the other file cannot be read.
+const ACCOUNTS: &str = "accounts.json";
+
 const UNREAD: &str = "what was asked for cannot be read, so nothing is written over it";
 
 /// How long before a request the cards of answers are still remembered, in seconds: nobody asks for what was made earlier.
@@ -217,6 +220,8 @@ struct State {
     unsaid: u32,
     /// The file is there and cannot be read, so nobody knows what is in it: for this reason.
     unread: Option<String>,
+    /// The accounts that something was asked for with; nothing where that is not known.
+    accounts: Option<BTreeSet<String>>,
 }
 
 impl State {
@@ -224,6 +229,7 @@ impl State {
     /// `said`: the reason that the log has already why the file cannot be read.
     fn start(path: &Path, said: Option<&String>) -> Self {
         let read = whole(path);
+        let accounts = whole(&path.with_file_name(ACCOUNTS)).ok().flatten();
         // It is there from now on, so that a later one is seen to be another.
         if let Ok(None) = &read {
             let asked = Asked::default();
@@ -233,6 +239,7 @@ impl State {
             }
             return Self {
                 asked,
+                accounts,
                 ..Self::default()
             };
         }
@@ -244,6 +251,7 @@ impl State {
         }
         Self {
             unread,
+            accounts,
             asked: read.unwrap_or_default().unwrap_or_default(),
             is_lost: true,
             lost_at: Some(Instant::now()),
@@ -331,14 +339,23 @@ impl Asking {
     /// yet, `cards` among them.
     pub fn awaited(&self, mut cards: BTreeSet<String>) -> Awaited {
         let state = self.state();
-        let open = state.asked.open.as_ref().map(|open| open.there);
+        let open = state.asked.open.as_ref();
+        let accounts = match open {
+            Some(open) => Some([open.by.clone()].into()),
+            None => state.accounts.clone(),
+        };
         let made = state.asked.known.iter().filter(|(_, whose)| whose.is_some());
         cards.extend(made.map(|(card, _)| card.clone()));
         Awaited {
             // Where it is not known what is open, it can be any.
-            since: state.unread.is_some().then(Moment::default).or(open),
+            since: state
+                .unread
+                .is_some()
+                .then(Moment::default)
+                .or(open.map(|open| open.there)),
             known: state.asked.known_cards(),
             cards,
+            accounts,
         }
     }
 
@@ -381,6 +398,10 @@ impl Asking {
         if state.unread.is_some() {
             return Err(UNREAD.to_owned());
         }
+        let mut accounts = state.accounts.clone().unwrap_or_default();
+        if accounts.insert(open.by.clone()) {
+            write(&self.path.with_file_name(ACCOUNTS), &accounts)?;
+        }
         let mut then = state.asked.clone();
         let since = open.there.seconds - REMEMBERED;
         then.known
@@ -389,6 +410,7 @@ impl Asking {
         write(&self.path, &then)?;
         *state = State {
             asked: then,
+            accounts: Some(accounts),
             ..State::default()
         };
         Ok(())

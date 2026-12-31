@@ -35,7 +35,7 @@ use crate::back::{Field, Marker, Seen, Went, set_at};
 use crate::lists::Plan;
 use crate::made::{self, Making};
 use crate::numbers;
-use crate::source::{Deed, Does, Is, Source, SourceBoard, SourceCard, SourceList, SourceNote};
+use crate::source::{Deed, Does, Is, Source, SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson};
 
 /// A field of a card there that can change by itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,13 +121,19 @@ pub struct Awaited {
     pub known: BTreeSet<String>,
     /// Those that were made for work items on other boards of the team, wherever they are by now.
     pub cards: BTreeSet<String>,
+    /// The accounts of the server that can have asked for it, as it has another one by now; nothing where that is not known.
+    pub accounts: Option<BTreeSet<String>>,
 }
 
 impl Awaited {
-    /// Whether nothing is said of a card yet, which was made at that moment and by nobody else that is known.
+    /// Whether nothing is said of a card yet, which was made at that moment. `by`: whoever made it, where that is somebody else than the
+    /// account that the server has now.
     #[must_use]
-    pub fn has(&self, card: &str, made_at: Instant) -> bool {
-        let can_be = |since: Instant| made_at.seconds >= since.seconds - CLOCKS && !self.known.contains(card);
+    pub fn has(&self, card: &str, made_at: Instant, by: Option<&SourcePerson>) -> bool {
+        let is_ours = |by: &SourcePerson| self.accounts.as_ref().is_none_or(|all| all.contains(&by.id));
+        let can_be = |since: Instant| {
+            made_at.seconds >= since.seconds - CLOCKS && !self.known.contains(card) && by.is_none_or(is_ours)
+        };
         self.cards.contains(card) || self.since.is_some_and(can_be)
     }
 }
@@ -343,8 +349,8 @@ pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Re
         .collect();
     let is_unsettled = |card: &&SourceCard| {
         let is_new = is_known(board, card) && !known.contains_key(card.id.as_str());
-        let is_whose = !made.contains_key(&card.id) && card.made_by.is_none();
-        is_new && is_whose && following.awaited.has(&card.id, card.made_at)
+        let is_whose = !made.contains_key(&card.id);
+        is_new && is_whose && { following.awaited }.has(&card.id, card.made_at, card.made_by.as_ref())
     };
     let left_alone = board.cards.iter().filter(is_unsettled);
     let left_alone: BTreeSet<&str> = left_alone.map(|card| card.id.as_str()).collect();

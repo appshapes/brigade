@@ -1119,7 +1119,10 @@ impl App {
             let act: brigade_board::act::Act = asked.0.required_shape("act", "an act of the app")?;
             let over = follower::makes::word_over(&act);
             let does = (act, self.store.as_ref());
-            let done = self.folds.act(engine, browser, (&team_ref, &act_id), does).await?;
+            let done = self
+                .folds
+                .act(engine, browser, (&team_ref, &act_id), does)
+                .await?;
             if let Some(((item, asked_at), disk)) = over.zip(self.disk.get()) {
                 let disk = Arc::clone(disk);
                 follower::makes::is_made_anew(disk, team_ref, item, asked_at).await;

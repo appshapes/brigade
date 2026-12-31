@@ -183,7 +183,15 @@ impl There {
         for Late { due, board, body } in due {
             // It has the time of when it was made.
             self.mood.ahead -= now - due;
-            self.on_any(&[&board], |there| there.makes(&board, &body));
+            // On the board where its list is by then.
+            let all = self.boards.iter().chain(&self.hidden);
+            let has = |board: &Value| {
+                let lists = board["lists"].as_array().unwrap();
+                lists.iter().any(|list| list["id"] == body["idList"])
+            };
+            let on = all.into_iter().find(|(_, board)| has(board));
+            let on = on.map_or(board, |(id, _)| id.clone());
+            self.on_any(&[&on], |there| there.makes(&on, &body));
             self.mood.ahead += now - due;
         }
     }
