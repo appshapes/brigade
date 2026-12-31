@@ -9,7 +9,9 @@ use brigade_board::item::Item;
 use brigade_board::place::Spot;
 use brigade_board::stands::{DONE, DROPPED, LATER, OPEN};
 use brigade_board::versions::Over;
-use brigade_connect::back::{Back, Field, Goes, Set, Stayed, Stays, Turns, Way, Went, due, marks, way};
+use brigade_connect::back::{
+    Back, Field, Goes, Set, Stayed, Stays, Turns, Way, Went, due, marks, way, with_names,
+};
 use brigade_connect::follow::came_in;
 use brigade_connect::source::{Deed, Does, Label, SourceNote};
 use brigade_connect::trello::TRELLO;
@@ -1134,6 +1136,51 @@ fn goes_as_a_form(way: &mut Ways, nth: usize) {
     way.takes(&goes);
     let card = way.both.card(nth);
     card.text = card.text.replace("* ", "- ");
+}
+
+/// A picture that stands in a text of ours goes by its name, in a comment too. What stands there then is nobody's edit, and somebody
+/// there who goes on from it means what they write.
+#[test]
+fn a_picture_in_a_text_goes_by_its_name() {
+    let mut way = Ways::new();
+    let ours = "The quay:\n![quay-3.jpg](file:3f2a9c01d4e87b56)\n![not one](file:3f2a)";
+    way.both.sets(6, words(ours));
+    let all = way.way();
+    let goes = all.goes[0].clone();
+    assert_eq!(goes.set.text.as_deref(), Some("The quay:\nquay-3.jpg\n![not one](file:3f2a)"));
+    (way.both.went.fields).insert(goes.card.clone(), goes.fields.clone());
+    way.takes(&goes);
+    way.both.looks();
+    way.settles();
+    let item = way.both.item(6).clone();
+    assert_eq!((item.description.as_str(), item.description_beside.len()), (ours, 0));
+    way.is_in_step();
+
+    way.both.minute += 5;
+    way.both.card(6).text = "The quay, at noon:\nquay-3.jpg".to_owned();
+    way.both.deed(6, Does::Describes, "kim");
+    way.both.looks();
+    assert_eq!(way.both.item(6).description, "The quay, at noon:\nquay-3.jpg");
+    way.is_in_step();
+}
+
+#[test]
+fn a_file_in_a_text_is_found_wherever_it_stands() {
+    let is = [
+        ("", ""),
+        ("a ![b.png](file:0123456789abcdef) c", "a b.png c"),
+        ("![a](file:0123456789abcdef)![b](file:0123456789abcdef)", "ab"),
+        ("![a ![b](file:0123456789abcdef)", "a ![b"),
+        ("![a](https://example.com/a.png)", "![a](https://example.com/a.png)"),
+        ("![a](https://example.com) ![b](file:0123456789abcdef)", "![a](https://example.com) b"),
+        ("![ä](file:0123456789ABCDEF)", "![ä](file:0123456789ABCDEF)"),
+        ("![a](file:0123456789äbcdef)", "![a](file:0123456789äbcdef)"),
+        ("![a\nb](file:0123456789abcdef)", "![a\nb](file:0123456789abcdef)"),
+        ("![", "!["),
+    ];
+    for (ours, there) in is {
+        assert_eq!(with_names(ours), there);
+    }
 }
 
 /// The title of a card changes long after its text went. The form that the tool gave to the text is no news then.

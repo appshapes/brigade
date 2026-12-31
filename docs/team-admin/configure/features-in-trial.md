@@ -108,6 +108,7 @@ On the page **Trello**, under **Changes made here stay here**, an owner of the t
 
 - **Everybody who can read that board on Trello reads it,** what coding sessions write among it. On a public board that is everybody.
 - **A release that ends many work items archives as many cards.**
+- **A file that is added here stays here.** Where a text shows a picture, its card has the picture's name in that place.
 - What was changed before your yes stays as it is, and so does work that has no card. What was written before a card came onto this board from another does not go either.
 - It goes within seconds, and later when Trello does not answer: nothing is lost, and what is there already does not go again.
 - **What does not go says why,** at the work item and on the page **Trello**: no list there goes with the one here, whoever has it is not on that board, a text is too long for Trello or has what looks like a password in it, or the card has a text of which not all is here. Trello keeps what it has then.
