@@ -1196,9 +1196,54 @@
         "retryable"
       ]
     },
+    "FileMissing": {
+      "properties": {
+        "after": {
+          "type": "string"
+        },
+        "cannot_come": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "FileMissingResult": {
+      "properties": {
+        "file_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "more": {
+          "type": "boolean"
+        },
+        "exempt": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object",
+      "required": [
+        "file_ids",
+        "more"
+      ]
+    },
     "FilePush": {
       "properties": {
         "path": {
+          "type": "string"
+        },
+        "file_id": {
           "type": "string"
         }
       },

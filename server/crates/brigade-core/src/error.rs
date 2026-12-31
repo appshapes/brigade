@@ -201,6 +201,13 @@ impl Error {
         Self::new(Code::NotFound, "no work item of the board has such a file").with("reason", "no_such_file")
     }
 
+    /// A file that a work item has and whose bytes are not here, as after the move of a team until they come.
+    #[must_use]
+    pub fn file_not_here() -> Self {
+        let said = "this server does not have that file, or does not have it yet";
+        Self::new(Code::NotFound, said).with("reason", "no_such_file")
+    }
+
     /// A project that the board has not.
     #[must_use]
     pub fn no_such_project() -> Self {

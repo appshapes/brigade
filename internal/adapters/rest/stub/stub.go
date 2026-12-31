@@ -266,6 +266,7 @@ var endpoints = map[string]endpoint{
 	"/v1/board/changes":      {board: true, reads: true, run: (*Server).boardChanges},
 	"/v1/file/push":          {board: true, run: (*Server).filePush},
 	"/v1/file/read":          {board: true, reads: true, run: (*Server).fileRead},
+	"/v1/file/missing":       {board: true, reads: true, run: (*Server).fileMissing},
 	"/v1/session/register":   {run: (*Server).sessionRegister},
 	"/v1/session/heartbeat":  {run: (*Server).sessionHeartbeat},
 	"/v1/session/list":       {reads: true, run: (*Server).sessionList},

@@ -3,6 +3,7 @@ package protocol
 import (
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -11,8 +12,8 @@ import (
 // bytes are with the backend. An adapter reads them from a path that it is
 // given and writes them to one, so that none pass over its stdout.
 
-// CapabilityBoardFiles is what an adapter with `file push` and `file read`
-// advertises (4.7), and what a registration's server_capabilities names when
+// CapabilityBoardFiles is what an adapter with `file push`, `file read` and
+// `file missing` advertises (4.7), and what a registration's server_capabilities names when
 // the backend it registered with keeps files (4.4.2).
 const CapabilityBoardFiles = "board.files"
 
@@ -33,7 +34,13 @@ const (
 	ReasonFilesFull     = "team_full"
 	ReasonFilesDiskFull = "disk_full"
 	ReasonFilesAnHour   = "files_an_hour"
+	// ReasonAnotherFile: the bytes are not those of the file that the board
+	// names by the push's file_id.
+	ReasonAnotherFile = "another_file"
 )
+
+// MaxMissingFiles is how many ids one `file missing` answers with at most.
+const MaxMissingFiles = 1000
 
 var (
 	fileID    = regexp.MustCompile(`^[0-9a-f]{16}$`)
@@ -72,10 +79,18 @@ func (f *BoardFile) validate(field string) error {
 // is given to the backend.
 type FilePush struct {
 	Path string `json:"path"`
+	// FileID is the id by which the team's board names the file already, for
+	// one whose bytes the backend lacks because the team came from another.
+	FileID string `json:"file_id,omitzero"`
 }
 
 // Validate implements Validator.
-func (p *FilePush) Validate() error { return absolutePath("path", p.Path) }
+func (p *FilePush) Validate() error {
+	if p.FileID != "" && !fileID.MatchString(p.FileID) {
+		return errInvalidValue("file_id", "sixteen hexadecimal digits")
+	}
+	return absolutePath("path", p.Path)
+}
 
 // FilePushResult is the result of `file push`. The file is on no work item
 // until a change of the board names it by File.ID.
@@ -111,6 +126,54 @@ type FileReadResult struct {
 
 // Validate implements Validator.
 func (r *FileReadResult) Validate() error { return r.File.validate("file") }
+
+// FileMissing is the stdin of `file missing`: which files that the board
+// names does the backend lack, of the ids after After. CannotCome is what an
+// owner who brings the files of a team that moved could not bring and never
+// will: none of these is exempt any more.
+type FileMissing struct {
+	After      string   `json:"after,omitzero"`
+	CannotCome []string `json:"cannot_come,omitempty"`
+}
+
+// Validate implements Validator.
+func (m *FileMissing) Validate() error {
+	if m.After != "" && !fileID.MatchString(m.After) {
+		return errInvalidValue("after", "sixteen hexadecimal digits")
+	}
+	if len(m.CannotCome) > MaxMissingFiles || slices.ContainsFunc(m.CannotCome, func(id string) bool { return !fileID.MatchString(id) }) {
+		return errInvalidValue("cannot_come", "at most 1000 ids of sixteen hexadecimal digits")
+	}
+	return nil
+}
+
+// FileMissingResult is the result of `file missing`: ids in their order, and
+// whether there are more after the last of them. Exempt is there for an owner
+// of a team that moved here, where the backend has a bound for an hour: how
+// many of the files that it lacked at the move still come without it.
+type FileMissingResult struct {
+	FileIDs []string `json:"file_ids"`
+	More    bool     `json:"more"`
+	Exempt  *int     `json:"exempt,omitempty"`
+}
+
+// Validate implements Validator.
+func (r *FileMissingResult) Validate() error {
+	last := ""
+	for _, id := range r.FileIDs {
+		if !fileID.MatchString(id) || id <= last {
+			return errInvalidValue("file_ids", "ids of sixteen hexadecimal digits, each after the one before")
+		}
+		last = id
+	}
+	if r.More && last == "" {
+		return errInvalidValue("more", "false where there are none")
+	}
+	if r.Exempt != nil && *r.Exempt < 0 {
+		return errInvalidValue("exempt", "0 or more")
+	}
+	return nil
+}
 
 func absolutePath(field, path string) error {
 	if err := requireString(field, path); err != nil {

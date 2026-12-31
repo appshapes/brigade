@@ -175,15 +175,15 @@ fn a_server_restored_from_an_older_copy_is_filled_again() {
     push(&server, &team, &files[..5]);
     let (_, early, _) = read(&server, &team, None);
     server.stop();
-    copy(&scratch.path("data"), &scratch.path("copy"));
+    copy(&scratch.join("data"), &scratch.join("copy"));
     let server = Server::start(&scratch, &arguments);
     push(&server, &team, &files[5..]);
     let (all, late, _) = read(&server, &team, Some(&early));
     assert_eq!(all, files[5..]);
     server.kill();
 
-    std::fs::rename(scratch.path("data"), scratch.path("lost")).unwrap();
-    std::fs::rename(scratch.path("copy"), scratch.path("data")).unwrap();
+    std::fs::rename(scratch.join("data"), scratch.join("lost")).unwrap();
+    std::fs::rename(scratch.join("copy"), scratch.join("data")).unwrap();
     let server = Server::start(&scratch, &arguments);
     // The cursor says that the server has what came before it, and nothing of what was pushed after: a caller goes by
     // what it read, and pushes the rest again (the contract's section 3d).
@@ -269,7 +269,7 @@ fn a_removed_team_takes_its_board_with_it() {
     push(&server, &gone, &[file(1), file(2)]);
     push(&server, &kept, &[file(3)]);
     server.stop();
-    let (status, said) = remove_team(&scratch.path("data"), &arguments, &gone.team_ref);
+    let (status, said) = remove_team(&scratch.join("data"), &arguments, &gone.team_ref);
     assert_eq!(status, Some(0), "{said}");
     let server = Server::start(&scratch, &arguments);
     let body = json!({"team_ref": gone.team_ref});
@@ -281,7 +281,7 @@ fn a_removed_team_takes_its_board_with_it() {
         push(&server, &kept, &[file(n)]);
     }
     assert_eq!(read(&server, &kept, None).0, (3..16).map(file).collect::<Files>());
-    let files = std::fs::read_dir(scratch.path("data").join("boards"))
+    let files = std::fs::read_dir(scratch.join("data").join("boards"))
         .unwrap()
         .count();
     assert_eq!(files, 1);

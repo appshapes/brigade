@@ -152,6 +152,16 @@ impl Document {
             .ok_or_else(|| Error::required(&self.field(name)))
     }
 
+    /// An optional list of texts the contract adds; empty when it is absent or `null`.
+    ///
+    /// # Errors
+    /// `invalid_input` naming the member when it is anything else.
+    pub fn named_texts(&self, name: &str) -> Result<Vec<String>, Error> {
+        self.raw(name).map_or(Ok(Vec::new()), |text| {
+            serde_json::from_str(text).map_err(|_| Error::wrong_type(&self.field(name), "a list of strings"))
+        })
+    }
+
     /// The member as a whole number, when its text is one. JSON writes a whole number as digits with an
     /// optional sign; anything else, a fraction and an exponent included, is not one.
     fn whole(&self, name: &str) -> Option<Result<i64, ()>> {

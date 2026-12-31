@@ -34,6 +34,7 @@ brigade-connect = { path = "crates/brigade-connect" }
 brigade-core = { path = "crates/brigade-core" }
 brigade-gateway = { path = "crates/brigade-gateway" }
 brigade-log = { path = "crates/brigade-log", default-features = false }
+brigade-scratch = { path = "crates/brigade-scratch" }
 # The app's files and a board's answers, in gzip: in Rust alone, with no C library.
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 http-body-util = "0.1"

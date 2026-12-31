@@ -148,7 +148,7 @@ fn everything_answered_survives(log: &str) {
 
     // A stop writes a snapshot, and a start from it holds the same.
     server.stop();
-    let snapshots = std::fs::read_dir(scratch.path("data").join("snapshots"))
+    let snapshots = std::fs::read_dir(scratch.join("data").join("snapshots"))
         .unwrap()
         .count();
     assert!(snapshots >= 1);
@@ -267,13 +267,13 @@ fn the_feed_is_rolled_and_let_go_of_as_snapshots_cover_it() {
             server.ok(&member.credential, "/v1/session/heartbeat", &beat);
         }
     }
-    let said = std::fs::read_to_string(scratch.path("stderr")).unwrap();
+    let said = std::fs::read_to_string(scratch.join("stderr")).unwrap();
     let rolls = said.matches("was rolled at position").count();
     assert!(rolls >= 10, "{rolls} rolls:\n{said}");
     assert!(said.contains("let go of"), "{said}");
     assert!(!said.contains("was not let go of"), "{said}");
     // Each recording has a file of its own. With none let go of there would be one for every roll.
-    let files = std::fs::read_dir(scratch.path("data").join("feed"))
+    let files = std::fs::read_dir(scratch.join("data").join("feed"))
         .unwrap()
         .count();
     assert!(
@@ -560,7 +560,7 @@ fn the_transport_is_the_contracts() {
 #[test]
 fn a_creation_token_is_needed_where_the_operator_set_one() {
     let scratch = Scratch::new("token");
-    let token_file = scratch.path("create-token");
+    let token_file = scratch.join("create-token");
     std::fs::write(&token_file, "let-me-make-a-team\n").unwrap();
     let mut arguments = log_arguments("file", &scratch);
     arguments.extend(["--create-token-file".to_owned(), token_file.display().to_string()]);
@@ -643,7 +643,7 @@ fn a_creation_token_is_needed_where_the_operator_set_one() {
     assert_eq!(closed["closed"], json!(true));
     // Nothing the server wrote about itself holds the token, the secret or the ticket. It is the server's
     // own lines that are read: they say that the team was taken in and that its move was opened.
-    let said = std::fs::read_to_string(scratch.path("stderr")).unwrap();
+    let said = std::fs::read_to_string(scratch.join("stderr")).unwrap();
     assert!(
         said.contains(&format!("took in team ops ({ELSEWHERE})")),
         "{said}"
@@ -671,12 +671,12 @@ struct Armed {
 impl Armed {
     fn start(test: &str) -> Self {
         let scratch = Scratch::new(test);
-        let stderr = std::fs::File::create(scratch.path("stderr")).unwrap();
+        let stderr = std::fs::File::create(scratch.join("stderr")).unwrap();
         let child = Command::new(env!("CARGO_BIN_EXE_brigade-server"))
             .arg("--data")
-            .arg(scratch.path("data"))
+            .arg(scratch.join("data"))
             .args(["--listen", "127.0.0.1:0", "--address-file"])
-            .arg(scratch.path("address"))
+            .arg(scratch.join("address"))
             .args(log_arguments("file", &scratch))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -691,7 +691,7 @@ impl Armed {
         let server = Server {
             child,
             url: String::new(),
-            stderr: scratch.path("stderr"),
+            stderr: scratch.join("stderr"),
         };
         Self {
             server,
@@ -701,12 +701,12 @@ impl Armed {
     }
 
     fn said(&self) -> String {
-        std::fs::read_to_string(self.scratch.path("stderr")).unwrap_or_default()
+        std::fs::read_to_string(self.scratch.join("stderr")).unwrap_or_default()
     }
 
     /// Whether the address file is there, whole.
     fn says_where_it_listens(&self) -> bool {
-        std::fs::read_to_string(self.scratch.path("address")).is_ok_and(|url| url.ends_with('\n'))
+        std::fs::read_to_string(self.scratch.join("address")).is_ok_and(|url| url.ends_with('\n'))
     }
 
     /// Sends the signal and answers how the server ended, within thirty seconds.
@@ -849,7 +849,7 @@ fn a_stop_answers_what_is_being_answered_and_a_lost_key_is_never_replaced() {
 
     // The key is what opens the log. A directory that holds a log and no key is refused, not given a new
     // key that opens nothing.
-    let key = scratch.path("data").join("record.key");
+    let key = scratch.join("data").join("record.key");
     let kept = std::fs::read(&key).unwrap();
     std::fs::remove_file(&key).unwrap();
     let refused = Server::try_start(&scratch, &arguments)
@@ -964,7 +964,7 @@ const ELSEWHERE: &str = "0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f";
 /// repository's secret scan refuses a file that holds a whole one.
 fn secret_file(scratch: &Scratch, team_ref: &str, random: &str) -> (PathBuf, String) {
     let secret = format!("brg1.{team_ref}.{random}");
-    let file = scratch.path(&format!("{random}.join-secret"));
+    let file = scratch.join(format!("{random}.join-secret"));
     std::fs::write(&file, format!("{secret}\n")).unwrap();
     (file, secret)
 }
@@ -977,7 +977,7 @@ fn a_team_that_lives_elsewhere_is_taken_in_and_joined_with_the_secret_it_has() {
 
     // On a directory that holds nothing yet, the command takes the team in, says so and ends. It listens on
     // nothing, and the engine leaves its snapshot behind as it does at every stop.
-    let (status, wrote) = import_team(&scratch.path("data"), &arguments, "ops", &file);
+    let (status, wrote) = import_team(&scratch.join("data"), &arguments, "ops", &file);
     assert_eq!(status, Some(0), "{wrote}");
     assert!(
         wrote.contains(&format!("took in team \"ops\" ({ELSEWHERE})")),
@@ -985,8 +985,8 @@ fn a_team_that_lives_elsewhere_is_taken_in_and_joined_with_the_secret_it_has() {
     );
     assert!(!wrote.contains("listening on"), "{wrote}");
     assert!(!wrote.contains("kept-from-the-other-backend"), "{wrote}");
-    assert!(!scratch.path("address").exists());
-    let snapshots = std::fs::read_dir(scratch.path("data").join("snapshots"))
+    assert!(!scratch.join("address").exists());
+    let snapshots = std::fs::read_dir(scratch.join("data").join("snapshots"))
         .unwrap()
         .count();
     assert_eq!(snapshots, 1);
@@ -1023,7 +1023,7 @@ fn a_team_that_lives_elsewhere_is_taken_in_and_joined_with_the_secret_it_has() {
         "1e1e1e1e-1e1e-4e1e-8e1e-1e1e1e1e1e1e",
         "never-taken-in-anywhere",
     );
-    let (status, wrote) = import_team(&scratch.path("data"), &arguments, "other", &other_file);
+    let (status, wrote) = import_team(&scratch.join("data"), &arguments, "other", &other_file);
     assert_eq!(status, Some(1), "{wrote}");
     assert!(wrote.contains("another server is running"), "{wrote}");
     assert!(!wrote.contains("took in team"), "{wrote}");
@@ -1033,13 +1033,13 @@ fn a_team_that_lives_elsewhere_is_taken_in_and_joined_with_the_secret_it_has() {
         (status, text(&envelope["error"], "code").as_str()),
         (403, "unauthorized")
     );
-    let said = std::fs::read_to_string(scratch.path("stderr")).unwrap();
+    let said = std::fs::read_to_string(scratch.join("stderr")).unwrap();
     assert!(!said.contains("kept-from-the-other-backend"), "{said}");
     assert!(!said.contains("never-taken-in-anywhere"), "{said}");
     server.stop();
 
     // The same secret again, under whatever name: the team is already here, and it is left as it is.
-    let (status, wrote) = import_team(&scratch.path("data"), &arguments, "renamed", &file);
+    let (status, wrote) = import_team(&scratch.join("data"), &arguments, "renamed", &file);
     assert_eq!(status, Some(0), "{wrote}");
     assert!(
         wrote.contains(&format!("team \"ops\" ({ELSEWHERE}) is already here")),
@@ -1055,7 +1055,7 @@ fn a_team_that_lives_elsewhere_is_taken_in_and_joined_with_the_secret_it_has() {
     // The command that was refused while the server ran left nothing behind either.
     let (status, _) = server.post(None, "/v1/team/join", &json!({"join_secret": other}));
     assert_eq!(status, 403);
-    let said = std::fs::read_to_string(scratch.path("stderr")).unwrap();
+    let said = std::fs::read_to_string(scratch.join("stderr")).unwrap();
     assert!(!said.contains("kept-from-the-other-backend"), "{said}");
     server.stop();
 }
@@ -1065,7 +1065,7 @@ fn a_team_is_not_taken_in_from_a_file_that_holds_no_join_secret_for_it() {
     let scratch = Scratch::new("import-refused");
     let arguments = log_arguments("file", &scratch);
     let refused = |file: &Path, why: &str| {
-        let (status, wrote) = import_team(&scratch.path("data"), &arguments, "ops", file);
+        let (status, wrote) = import_team(&scratch.join("data"), &arguments, "ops", file);
         assert_eq!(status, Some(1), "{wrote}");
         assert!(wrote.contains(why), "{wrote}");
         assert!(!wrote.contains("took in team"), "{wrote}");
@@ -1073,12 +1073,12 @@ fn a_team_is_not_taken_in_from_a_file_that_holds_no_join_secret_for_it() {
     };
 
     // A file that is not there, and one that holds nothing but the end of a line.
-    refused(&scratch.path("no-such-file"), "could not be read");
-    let empty = scratch.path("empty");
+    refused(&scratch.join("no-such-file"), "could not be read");
+    let empty = scratch.join("empty");
     std::fs::write(&empty, " \n").unwrap();
     refused(&empty, "holds no join secret");
     // A text that is no join secret is refused, and no sentence repeats what the file held.
-    let not_one = scratch.path("not-one");
+    let not_one = scratch.join("not-one");
     std::fs::write(&not_one, "what-the-file-held is no join secret\n").unwrap();
     let wrote = refused(
         &not_one,
@@ -1088,7 +1088,7 @@ fn a_team_is_not_taken_in_from_a_file_that_holds_no_join_secret_for_it() {
 
     // A team that is here under one secret is not taken in under another, and neither secret is repeated.
     let (file, secret) = secret_file(&scratch, ELSEWHERE, "kept-from-the-other-backend");
-    let (status, wrote) = import_team(&scratch.path("data"), &arguments, "ops", &file);
+    let (status, wrote) = import_team(&scratch.join("data"), &arguments, "ops", &file);
     assert_eq!(status, Some(0), "{wrote}");
     let (other_file, other) = secret_file(&scratch, ELSEWHERE, "another-secret-for-the-reference");
     let wrote = refused(
@@ -1101,7 +1101,7 @@ fn a_team_is_not_taken_in_from_a_file_that_holds_no_join_secret_for_it() {
     // The command serves nothing, so it is refused with what serving takes, before it touches a directory.
     let output = Command::new(env!("CARGO_BIN_EXE_brigade-server"))
         .arg("--data")
-        .arg(scratch.path("untouched"))
+        .arg(scratch.join("untouched"))
         .args([
             "--import-team",
             "ops",
@@ -1114,7 +1114,7 @@ fn a_team_is_not_taken_in_from_a_file_that_holds_no_join_secret_for_it() {
         .unwrap();
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("does not go with --listen"));
-    assert!(!scratch.path("untouched").exists());
+    assert!(!scratch.join("untouched").exists());
 
     // After all of it the team opens to the secret it was taken in with, and to no other.
     let server = Server::start(&scratch, &arguments);
@@ -1402,7 +1402,7 @@ fn the_owner_rotates_revokes_bans_and_transfers_and_all_of_it_survives_a_kill() 
         json!(4)
     );
     // Nothing the server wrote about itself holds a join secret.
-    let said = std::fs::read_to_string(scratch.path("stderr")).unwrap();
+    let said = std::fs::read_to_string(scratch.join("stderr")).unwrap();
     for secret in [&first, &second, &text(&third, "join_secret")] {
         assert!(!said.contains(secret.rsplit('.').next().unwrap()), "{said}");
     }
@@ -1484,7 +1484,7 @@ fn set_owner(
     principal_ref: &str,
 ) -> (Option<i32>, String) {
     let command = ["--set-owner", team_ref, "--principal", principal_ref];
-    told(&scratch.path("data"), log, &command)
+    told(&scratch.join("data"), log, &command)
 }
 
 #[test]
@@ -1492,7 +1492,7 @@ fn the_first_to_join_a_team_that_was_taken_in_owns_it_and_the_operator_can_name_
     let scratch = Scratch::new("owner");
     let arguments = log_arguments("file", &scratch);
     let (file, secret) = secret_file(&scratch, ELSEWHERE, "kept-from-the-other-backend");
-    let (status, wrote) = import_team(&scratch.path("data"), &arguments, "ops", &file);
+    let (status, wrote) = import_team(&scratch.join("data"), &arguments, "ops", &file);
     assert_eq!(status, Some(0), "{wrote}");
     let team = json!({"team_ref": ELSEWHERE});
 
@@ -1587,13 +1587,13 @@ fn the_first_to_join_a_team_that_was_taken_in_owns_it_and_the_operator_can_name_
     ] {
         let output = Command::new(env!("CARGO_BIN_EXE_brigade-server"))
             .arg("--data")
-            .arg(scratch.path("untouched"))
+            .arg(scratch.join("untouched"))
             .args(["--set-owner", ELSEWHERE, "--principal", &alice_ref])
             .args(others)
             .output()
             .unwrap();
         assert_eq!(output.status.code(), Some(2), "{others:?}");
-        assert!(!scratch.path("untouched").exists());
+        assert!(!scratch.join("untouched").exists());
     }
 
     // The server that starts again serves the owner the operator named, and the owner before him is a
@@ -1620,7 +1620,7 @@ fn the_first_to_join_a_team_that_was_taken_in_owns_it_and_the_operator_can_name_
 fn take_back(scratch: &Scratch, log: &[String], team_ref: &str, secret_file: &Path) -> (Option<i32>, String) {
     let file = secret_file.to_str().unwrap();
     told(
-        &scratch.path("data"),
+        &scratch.join("data"),
         log,
         &["--take-back", team_ref, "--secret-file", file],
     )
@@ -1633,7 +1633,7 @@ fn the_operator_takes_back_a_team_whose_first_joiner_put_everyone_else_out() {
     let scratch = Scratch::new("take-back");
     let arguments = log_arguments("file", &scratch);
     let (file, first) = secret_file(&scratch, ELSEWHERE, "kept-from-the-other-backend");
-    let (status, wrote) = import_team(&scratch.path("data"), &arguments, "ops", &file);
+    let (status, wrote) = import_team(&scratch.join("data"), &arguments, "ops", &file);
     assert_eq!(status, Some(0), "{wrote}");
     let team = json!({"team_ref": ELSEWHERE});
 
@@ -1665,8 +1665,8 @@ fn the_operator_takes_back_a_team_whose_first_joiner_put_everyone_else_out() {
 
     // While the server runs on the directory no team is taken back beside it, and nothing is left where
     // the secret was to go.
-    let new_secret = scratch.path("ops.new-secret");
-    let unfinished = scratch.path(".ops.new-secret.unfinished");
+    let new_secret = scratch.join("ops.new-secret");
+    let unfinished = scratch.join(".ops.new-secret.unfinished");
     let (status, wrote) = take_back(&scratch, &arguments, ELSEWHERE, &new_secret);
     assert_eq!(status, Some(1), "{wrote}");
     assert!(wrote.contains("another server is running"), "{wrote}");
@@ -1698,7 +1698,7 @@ fn the_operator_takes_back_a_team_whose_first_joiner_put_everyone_else_out() {
     );
     not_taken(
         ELSEWHERE,
-        &scratch.path("no-such-directory/ops.new-secret"),
+        &scratch.join("no-such-directory/ops.new-secret"),
         "the directory of the file --secret-file names is not there",
     );
     not_taken(
@@ -1798,7 +1798,7 @@ fn the_operator_takes_back_a_team_whose_first_joiner_put_everyone_else_out() {
         json!(4)
     );
     // Nothing the server wrote about itself holds a join secret.
-    let said = std::fs::read_to_string(scratch.path("stderr")).unwrap();
+    let said = std::fs::read_to_string(scratch.join("stderr")).unwrap();
     for secret in [&first, &second, third] {
         assert!(!said.contains(secret.rsplit('.').next().unwrap()), "{said}");
     }
@@ -1807,7 +1807,7 @@ fn the_operator_takes_back_a_team_whose_first_joiner_put_everyone_else_out() {
 
 /// The newest snapshot of a data directory, as a file.
 fn newest_snapshot(scratch: &Scratch) -> PathBuf {
-    let mut files: Vec<PathBuf> = std::fs::read_dir(scratch.path("data").join("snapshots"))
+    let mut files: Vec<PathBuf> = std::fs::read_dir(scratch.join("data").join("snapshots"))
         .unwrap()
         .map(|entry| entry.unwrap().path())
         .collect();
@@ -1852,7 +1852,7 @@ fn team_in(snapshot: &str, team_ref: &str) -> String {
 fn the_operator_frees_a_reference_that_a_stranger_took_in(log: &str) {
     let scratch = Scratch::new(&format!("remove-team-{log}"));
     let arguments = log_arguments(log, &scratch);
-    let data = scratch.path("data");
+    let data = scratch.join("data");
     let team = json!({"team_ref": ELSEWHERE});
     let server = Server::start(&scratch, &arguments);
 
@@ -1956,13 +1956,13 @@ fn the_operator_frees_a_reference_that_a_stranger_took_in(log: &str) {
     ] {
         let output = Command::new(env!("CARGO_BIN_EXE_brigade-server"))
             .arg("--data")
-            .arg(scratch.path("untouched"))
+            .arg(scratch.join("untouched"))
             .args(["--remove-team", ELSEWHERE])
             .args(others)
             .output()
             .unwrap();
         assert_eq!(output.status.code(), Some(2), "{others:?}");
-        assert!(!scratch.path("untouched").exists());
+        assert!(!scratch.join("untouched").exists());
     }
     // The option is given once. Given twice it is a usage error, whichever references the two name:
     // neither team is removed, nothing is said of either, and nothing in the directory is touched.
@@ -1997,8 +1997,8 @@ fn the_operator_frees_a_reference_that_a_stranger_took_in(log: &str) {
     // A directory that is no server's is refused before anything is made in it, in one line that names
     // the path and does not blame the reference. A path that was typed wrongly is not there afterwards,
     // and a directory that holds something else is as it was.
-    let mistyped = scratch.path("data-mistyped");
-    let not_a_servers = scratch.path("not-a-servers");
+    let mistyped = scratch.join("data-mistyped");
+    let not_a_servers = scratch.join("not-a-servers");
     std::fs::create_dir(&not_a_servers).unwrap();
     std::fs::write(not_a_servers.join("notes"), "kept as it is").unwrap();
     let kept = listing(&not_a_servers);
@@ -2101,7 +2101,7 @@ fn the_operator_frees_a_reference_that_a_stranger_took_in(log: &str) {
     };
     // A start from the snapshot the command wrote: nothing is read from the log.
     let server = Server::start(&scratch, &arguments);
-    let said = std::fs::read_to_string(scratch.path("stderr")).unwrap();
+    let said = std::fs::read_to_string(scratch.join("stderr")).unwrap();
     assert!(!said.contains("after the newest snapshot"), "{said}");
     gone(&server);
     server.stop();
@@ -2110,7 +2110,7 @@ fn the_operator_frees_a_reference_that_a_stranger_took_in(log: &str) {
     // record of the removal. It reaches the same state.
     std::fs::remove_file(newest_snapshot(&scratch)).unwrap();
     let server = Server::start(&scratch, &arguments);
-    let said = std::fs::read_to_string(scratch.path("stderr")).unwrap();
+    let said = std::fs::read_to_string(scratch.join("stderr")).unwrap();
     assert!(
         said.contains("read 1 records after the newest snapshot"),
         "{said}"
@@ -2209,7 +2209,7 @@ fn the_operator_frees_a_reference_that_a_stranger_took_in(log: &str) {
 
     // A kill, as a power cut is: the team that was taken in is there, owned by the caller that took it
     // in, and the stranger is as far from it as before.
-    let mut said = std::fs::read_to_string(scratch.path("stderr")).unwrap();
+    let mut said = std::fs::read_to_string(scratch.join("stderr")).unwrap();
     server.kill();
     let server = Server::start(&scratch, &arguments);
     assert_eq!(
@@ -2217,7 +2217,7 @@ fn the_operator_frees_a_reference_that_a_stranger_took_in(log: &str) {
         json!(true)
     );
     gone(&server);
-    said.push_str(&std::fs::read_to_string(scratch.path("stderr")).unwrap());
+    said.push_str(&std::fs::read_to_string(scratch.join("stderr")).unwrap());
     server.stop();
     // Nothing the server wrote about itself holds a join secret or a ticket.
     assert!(
@@ -2250,7 +2250,7 @@ fn the_operator_frees_a_reference_that_a_stranger_took_in_on_the_cavalry_feed() 
 fn a_freed_reference_is_kept_for_its_team_by_the_operators_take_in_or_by_a_creation_token() {
     let scratch = Scratch::new("remove-team-then");
     let mut arguments = log_arguments("file", &scratch);
-    let data = scratch.path("data");
+    let data = scratch.join("data");
     let invented = format!("brg1.{ELSEWHERE}.invented-by-a-stranger");
     let (file, real) = secret_file(&scratch, ELSEWHERE, "kept-from-the-other-backend");
     let strangers = json!({"join_secret": invented, "team_name": "ops"});
@@ -2307,10 +2307,10 @@ fn a_freed_reference_is_kept_for_its_team_by_the_operators_take_in_or_by_a_creat
     removed(&format!(
         "with its 1 member: it was owned by {mallory_ref}, and its reference is free"
     ));
-    let (status, wrote) = import_team(&scratch.path("data"), &arguments, "ops", &file);
+    let (status, wrote) = import_team(&scratch.join("data"), &arguments, "ops", &file);
     assert_eq!(status, Some(0), "{wrote}");
     removed("with no member: it had no owner, and its reference is free");
-    let (status, wrote) = import_team(&scratch.path("data"), &arguments, "ops", &file);
+    let (status, wrote) = import_team(&scratch.join("data"), &arguments, "ops", &file);
     assert_eq!(status, Some(0), "{wrote}");
     // The reference is the team's own when the server starts: the stranger's take-in is the one that is
     // refused, and the admin's joins the team it finds and owns it, as the first to join a team the
@@ -2336,7 +2336,7 @@ fn a_freed_reference_is_kept_for_its_team_by_the_operators_take_in_or_by_a_creat
     removed(&format!(
         "with its 1 member: it was owned by {admin_ref} (\"alice\"), and its reference is free"
     ));
-    let token_file = scratch.path("create-token");
+    let token_file = scratch.join("create-token");
     std::fs::write(&token_file, "let-me-make-a-team\n").unwrap();
     arguments.extend(["--create-token-file".to_owned(), token_file.display().to_string()]);
     let server = Server::start(&scratch, &arguments);
@@ -2379,13 +2379,13 @@ fn open_move(
     let file = ticket_file.to_str().unwrap();
     let mut command = vec!["--open-move", team_ref, "--ticket-file", file];
     command.extend(days.iter().flat_map(|days| ["--ticket-days", days]));
-    told(&scratch.path("data"), log, &command)
+    told(&scratch.join("data"), log, &command)
 }
 
 /// Runs the command that closes a team's move on `scratch`'s data directory, and returns its status and
 /// everything it wrote.
 fn close_move(scratch: &Scratch, log: &[String], team_ref: &str) -> (Option<i32>, String) {
-    told(&scratch.path("data"), log, &["--close-move", team_ref])
+    told(&scratch.join("data"), log, &["--close-move", team_ref])
 }
 
 /// Another program on the machine can take a port between the moment a test chose it and the moment it is used.
@@ -2397,14 +2397,14 @@ fn a_command_whose_port_was_taken_meanwhile_runs_on_another() {
     let mut arguments = log_arguments("cavalry", &scratch);
     let at = arguments.iter().position(|one| one == "--feed-control").unwrap() + 1;
     arguments[at] = taken.local_addr().unwrap().to_string();
-    std::fs::create_dir_all(scratch.path("data")).unwrap();
-    let secret = scratch.path("join.secret");
+    std::fs::create_dir_all(scratch.join("data")).unwrap();
+    let secret = scratch.join("join.secret");
     std::fs::write(
         &secret,
         format!("brg1.{ELSEWHERE}.a-secret-for-a-port-that-was-taken\n"),
     )
     .unwrap();
-    let (status, wrote) = import_team(&scratch.path("data"), &arguments, "ops", &secret);
+    let (status, wrote) = import_team(&scratch.join("data"), &arguments, "ops", &secret);
     assert_eq!(status, Some(0), "{wrote}");
 }
 
@@ -2432,11 +2432,11 @@ fn a_team_that_moves_is_joined_with_its_ticket_until_the_move_is_replaced_or_clo
     let scratch = Scratch::new("move");
     let arguments = log_arguments("file", &scratch);
     let (file, secret) = secret_file(&scratch, ELSEWHERE, "kept-from-the-other-backend");
-    let (status, wrote) = import_team(&scratch.path("data"), &arguments, "ops", &file);
+    let (status, wrote) = import_team(&scratch.join("data"), &arguments, "ops", &file);
     assert_eq!(status, Some(0), "{wrote}");
     let team = json!({"team_ref": ELSEWHERE});
-    let first_file = scratch.path("ops.move-ticket");
-    let unfinished = scratch.path(".ops.move-ticket.unfinished");
+    let first_file = scratch.join("ops.move-ticket");
+    let unfinished = scratch.join(".ops.move-ticket.unfinished");
 
     // The place of the ticket is checked before anything is changed: a path that is not absolute, a
     // directory that is not there and a file that is are refused in one line each, which does not repeat
@@ -2461,7 +2461,7 @@ fn a_team_that_moves_is_joined_with_its_ticket_until_the_move_is_replaced_or_clo
     );
     not_opened(
         ELSEWHERE,
-        &scratch.path("no-such-directory/ops.move-ticket"),
+        &scratch.join("no-such-directory/ops.move-ticket"),
         "the directory of the file --ticket-file names is not there",
     );
     not_opened(
@@ -2481,7 +2481,7 @@ fn a_team_that_moves_is_joined_with_its_ticket_until_the_move_is_replaced_or_clo
     for days in ["0", "366"] {
         let output = Command::new(env!("CARGO_BIN_EXE_brigade-server"))
             .arg("--data")
-            .arg(scratch.path("untouched"))
+            .arg(scratch.join("untouched"))
             .args(["--open-move", ELSEWHERE, "--ticket-days", days, "--ticket-file"])
             .arg(&first_file)
             .output()
@@ -2491,7 +2491,7 @@ fn a_team_that_moves_is_joined_with_its_ticket_until_the_move_is_replaced_or_clo
             String::from_utf8_lossy(&output.stderr)
                 .contains("--ticket-days takes a number of days from 1 to 365")
         );
-        assert!(!scratch.path("untouched").exists() && !first_file.exists());
+        assert!(!scratch.join("untouched").exists() && !first_file.exists());
     }
 
     // The move is opened: one line that names the team, the file and when the ticket ends, in UTC and to
@@ -2517,7 +2517,7 @@ fn a_team_that_moves_is_joined_with_its_ticket_until_the_move_is_replaced_or_clo
     assert!(!wrote.contains(&first_random), "{wrote}");
     // The command's own stop left a snapshot of the new format, with the ticket's hash and never the
     // ticket: it is what the server that starts next reads the move from.
-    let newest = std::fs::read_dir(scratch.path("data").join("snapshots"))
+    let newest = std::fs::read_dir(scratch.join("data").join("snapshots"))
         .unwrap()
         .map(|entry| entry.unwrap().path())
         .max()
@@ -2547,7 +2547,7 @@ fn a_team_that_moves_is_joined_with_its_ticket_until_the_move_is_replaced_or_clo
         json!(1)
     );
     // The server says who came in and how, and that the member the secret let in owns the team.
-    let said = std::fs::read_to_string(scratch.path("stderr")).unwrap();
+    let said = std::fs::read_to_string(scratch.join("stderr")).unwrap();
     for line in [
         format!("member {bob_ref} joined team ops ({ELSEWHERE}) with its move ticket, labelled \"bob\""),
         format!("member {alice_ref} joined team ops ({ELSEWHERE}), labelled \"alice\""),
@@ -2559,11 +2559,11 @@ fn a_team_that_moves_is_joined_with_its_ticket_until_the_move_is_replaced_or_clo
 
     // While the server runs on the directory no move is opened or closed beside it, and nothing is left
     // where a ticket was to go.
-    let second_file = scratch.path("ops.second-ticket");
+    let second_file = scratch.join("ops.second-ticket");
     let (status, wrote) = open_move(&scratch, &arguments, ELSEWHERE, &second_file, Some("1"));
     assert_eq!(status, Some(1), "{wrote}");
     assert!(wrote.contains("another server is running"), "{wrote}");
-    assert!(!second_file.exists() && !scratch.path(".ops.second-ticket.unfinished").exists());
+    assert!(!second_file.exists() && !scratch.join(".ops.second-ticket.unfinished").exists());
     let (status, wrote) = close_move(&scratch, &arguments, ELSEWHERE);
     assert_eq!(status, Some(1), "{wrote}");
     assert!(wrote.contains("another server is running"), "{wrote}");
@@ -2661,7 +2661,7 @@ fn a_team_that_moves_is_joined_with_its_ticket_until_the_move_is_replaced_or_clo
     server.stop();
 
     // A rotation of the team's join secret closes a move that is open, and the server says so.
-    let third_file = scratch.path("ops.third-ticket");
+    let third_file = scratch.join("ops.third-ticket");
     let (status, wrote) = open_move(&scratch, &arguments, ELSEWHERE, &third_file, Some("365"));
     assert_eq!(status, Some(0), "{wrote}");
     assert!(!wrote.contains("admits nobody"), "{wrote}");
@@ -2680,7 +2680,7 @@ fn a_team_that_moves_is_joined_with_its_ticket_until_the_move_is_replaced_or_clo
         rejected
     );
     join(&server, &text(&rotated, "join_secret"), "frank");
-    let said = std::fs::read_to_string(scratch.path("stderr")).unwrap();
+    let said = std::fs::read_to_string(scratch.join("stderr")).unwrap();
     assert!(
         said.contains(&format!(
             "the move of team ops ({ELSEWHERE}) is closed by the rotation of its join secret"
@@ -2704,13 +2704,13 @@ fn a_gateway_that_joins_a_team_that_was_taken_in_first_does_not_own_it() {
     let scratch = Scratch::new("gateway-first");
     let mut arguments = log_arguments("file", &scratch);
     let (file, secret) = secret_file(&scratch, ELSEWHERE, "kept-from-the-other-backend");
-    let (status, wrote) = import_team(&scratch.path("data"), &arguments, "ops", &file);
+    let (status, wrote) = import_team(&scratch.join("data"), &arguments, "ops", &file);
     assert_eq!(status, Some(0), "{wrote}");
 
     // A Slack gateway for the team. Every secret is an obvious fake, and its Slack is an address nothing
     // listens on: a gateway with nothing to carry asks Slack nothing.
     let put = |name: &str, held: &str| {
-        let path = scratch.path(name);
+        let path = scratch.join(name);
         std::fs::write(&path, format!("{held}\n")).unwrap();
         path.display().to_string()
     };
@@ -2720,17 +2720,17 @@ fn a_gateway_that_joins_a_team_that_was_taken_in_first_does_not_own_it() {
         "api": "http://127.0.0.1:1/api",
         "teams": [{"join_secret_file": file.display().to_string()}],
     }});
-    let gateways = scratch.path("gateways.json");
+    let gateways = scratch.join("gateways.json");
     std::fs::write(&gateways, config.to_string()).unwrap();
     arguments.extend(["--gateway-config".to_owned(), gateways.display().to_string()]);
 
     // The gateway takes its place before the server listens, so it is the team's first member. It joined
     // inside the server, and such a join never owns: the team still has no owner.
     let server = Server::start(&scratch, &arguments);
-    let said = std::fs::read_to_string(scratch.path("stderr")).unwrap();
+    let said = std::fs::read_to_string(scratch.join("stderr")).unwrap();
     assert!(said.contains("the slack gateway joined team ops"), "{said}");
     let state: Value =
-        serde_json::from_slice(&std::fs::read(scratch.path("data/gateway/state.json")).unwrap()).unwrap();
+        serde_json::from_slice(&std::fs::read(scratch.join("data/gateway/state.json")).unwrap()).unwrap();
     let gateway = text(&state["memberships"][0], "credential");
     let team = json!({"team_ref": ELSEWHERE});
     let roster = server.ok(&gateway, "/v1/team/members", &team);
@@ -2771,18 +2771,18 @@ fn the_listener_refuses_plain_http_off_loopback_before_it_touches_the_directory(
     let scratch = Scratch::new("listen");
     let output = Command::new(env!("CARGO_BIN_EXE_brigade-server"))
         .arg("--data")
-        .arg(scratch.path("data"))
+        .arg(scratch.join("data"))
         .args(["--listen", "0.0.0.0:0"])
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("loopback"));
-    assert!(!scratch.path("data").exists());
+    assert!(!scratch.join("data").exists());
 }
 
 /// A certificate for `localhost` and its key, made by the `openssl` command; `None` where there is none.
 fn self_signed(scratch: &Scratch) -> Option<(PathBuf, PathBuf)> {
-    let (certificate, key) = (scratch.path("certificate.pem"), scratch.path("key.pem"));
+    let (certificate, key) = (scratch.join("certificate.pem"), scratch.join("key.pem"));
     let made = Command::new("openssl")
         .args([
             "req",
@@ -2886,7 +2886,7 @@ fn the_server_serves_tls_itself_when_it_is_given_a_certificate() {
         .replace(':', "")
         .to_lowercase();
     assert_eq!(hex.len(), 64, "{printed}");
-    let said = std::fs::read_to_string(scratch.path("stderr")).unwrap();
+    let said = std::fs::read_to_string(scratch.join("stderr")).unwrap();
     assert!(said.contains(&format!("(certificate sha256:{hex})")), "{said}");
 
     // The same port does not answer plain HTTP.
@@ -2908,7 +2908,7 @@ fn said_fingerprint(scratch: &Scratch) -> String {
     // A hang catcher, and no bound on how fast the server starts: thirty seconds, as the others (work item 451).
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
-        let said = std::fs::read_to_string(scratch.path("stderr")).unwrap();
+        let said = std::fs::read_to_string(scratch.join("stderr")).unwrap();
         if let Some(at) = said.rfind("(certificate sha256:")
             && said.len() >= at + 13 + 71
         {
@@ -2929,7 +2929,7 @@ fn the_server_makes_its_own_certificate_once_and_keeps_it() {
     let scratch = Scratch::new("own-certificate");
     let mut arguments = log_arguments("file", &scratch);
     arguments.push("--tls-self-signed".to_owned());
-    let tls = scratch.path("data").join("tls");
+    let tls = scratch.join("data").join("tls");
     let (certificate, key) = (tls.join("certificate.pem"), tls.join("key.pem"));
 
     let first = {
@@ -2948,7 +2948,7 @@ fn the_server_makes_its_own_certificate_once_and_keeps_it() {
     };
     assert_eq!(first.len(), 71, "{first}");
     assert!(
-        std::fs::read_to_string(scratch.path("stderr"))
+        std::fs::read_to_string(scratch.join("stderr"))
             .unwrap()
             .contains("made the server's own certificate")
     );
@@ -3079,7 +3079,7 @@ fn a_team_taken_in_by_request_stays_owned(log: &str) {
         refused(&server, Some(&carol), "/v1/team/close-move", &team),
         uniform
     );
-    let mut said = std::fs::read_to_string(scratch.path("stderr")).unwrap();
+    let mut said = std::fs::read_to_string(scratch.join("stderr")).unwrap();
 
     // A kill, as a power cut is: what was answered is there. The team, its three members, its owner and
     // its move.
@@ -3126,7 +3126,7 @@ fn a_team_taken_in_by_request_stays_owned(log: &str) {
     );
     let (status, error) = refused(&server, None, "/v1/team/join", &json!({"join_secret": ticket}));
     assert_eq!((status, text(&error, "code").as_str()), (403, "unauthorized"));
-    said.push_str(&std::fs::read_to_string(scratch.path("stderr")).unwrap());
+    said.push_str(&std::fs::read_to_string(scratch.join("stderr")).unwrap());
 
     // A stop and a start, from the snapshot the stop wrote: the team is owned by the caller that took it
     // in, which administers it as the owner of a team that was created here does.
@@ -3154,7 +3154,7 @@ fn a_team_taken_in_by_request_stays_owned(log: &str) {
             .len(),
         5
     );
-    said.push_str(&std::fs::read_to_string(scratch.path("stderr")).unwrap());
+    said.push_str(&std::fs::read_to_string(scratch.join("stderr")).unwrap());
     server.stop();
 
     // What the server said of it: who took the team in and owns it, and that its owner opened and closed
@@ -3265,7 +3265,7 @@ fn where_a_team_went_is_kept(log: &str) {
     // A stop and a start before any record: the snapshot the stop wrote is of the format a server
     // before 0.8.0 reads, and holds nothing of a move.
     server.stop();
-    said.push_str(&std::fs::read_to_string(scratch.path("stderr")).unwrap());
+    said.push_str(&std::fs::read_to_string(scratch.join("stderr")).unwrap());
     let written = snapshots(&scratch);
     assert_eq!(format_of(written.last().unwrap()), 3);
     assert!(written.iter().all(|snapshot| !snapshot.contains("moved_to")));
@@ -3293,7 +3293,7 @@ fn where_a_team_went_is_kept(log: &str) {
     assert!(recorded.get("ticket").is_none(), "{recorded}");
     assert!(recorded["recorded_at"].is_string(), "{recorded}");
     server.kill();
-    said.push_str(&std::fs::read_to_string(scratch.path("stderr")).unwrap());
+    said.push_str(&std::fs::read_to_string(scratch.join("stderr")).unwrap());
     let server = Server::start(&scratch, &arguments);
     // Every active member reads it, and is handed the ticket only when it asks for it.
     assert_eq!(server.ok(&bob.credential, "/v1/team/moved", &team), recorded);
@@ -3316,7 +3316,7 @@ fn where_a_team_went_is_kept(log: &str) {
     // A stop: the snapshot holds the record, the ticket whole, and names format 4, which a server
     // before 0.8.0 passes over. A start from it has the record.
     server.stop();
-    said.push_str(&std::fs::read_to_string(scratch.path("stderr")).unwrap());
+    said.push_str(&std::fs::read_to_string(scratch.join("stderr")).unwrap());
     let written = snapshots(&scratch);
     let newest = written.last().unwrap();
     assert_eq!(format_of(newest), 4);
@@ -3334,7 +3334,7 @@ fn where_a_team_went_is_kept(log: &str) {
     assert_eq!(server.ok(&bob.credential, "/v1/team/moved", &with_ticket), none);
     server.ok(&alice.credential, "/v1/team/move", &record);
     server.stop();
-    said.push_str(&std::fs::read_to_string(scratch.path("stderr")).unwrap());
+    said.push_str(&std::fs::read_to_string(scratch.join("stderr")).unwrap());
 
     // What the server said of it: who recorded where the team went, and where, and who cleared it. No
     // line holds the ticket, whole or in part.
@@ -3352,7 +3352,7 @@ fn where_a_team_went_is_kept(log: &str) {
     // The operator takes the team back, with the server stopped: the record is cleared with it, and the
     // command says so. Whoever joins with the new secret reads no move, and the snapshot of that state
     // is format 3 again and holds no ticket.
-    let secret_file = scratch.path("ops.secret");
+    let secret_file = scratch.join("ops.secret");
     let (status, wrote) = take_back(&scratch, &arguments, &team_ref, &secret_file);
     assert_eq!(status, Some(0), "{wrote}");
     assert!(wrote.contains("cleared the record of where it went"), "{wrote}");
@@ -3363,7 +3363,7 @@ fn where_a_team_went_is_kept(log: &str) {
     assert_eq!(status, 403);
     let (dave, _) = join(&server, &new_secret, "dave");
     assert_eq!(server.ok(&dave, "/v1/team/moved", &with_ticket), none);
-    let journal = std::fs::read_to_string(scratch.path("stderr")).unwrap();
+    let journal = std::fs::read_to_string(scratch.join("stderr")).unwrap();
     assert!(!journal.contains(SECRET_PART), "{journal}");
     server.stop();
     let written = snapshots(&scratch);
@@ -3392,7 +3392,7 @@ const RETRY_KEY: &str = "Zm9yLXRoZS10YWtlLWluLW9mLXRoZS10ZXN0LW9ubHk";
 /// them. The server keeps a few snapshots, so one that was written before a change is still there after
 /// it: what the state is now is the newest.
 fn snapshots(scratch: &Scratch) -> Vec<String> {
-    let mut files: Vec<PathBuf> = std::fs::read_dir(scratch.path("data").join("snapshots"))
+    let mut files: Vec<PathBuf> = std::fs::read_dir(scratch.join("data").join("snapshots"))
         .unwrap()
         .map(|entry| entry.unwrap().path())
         .collect();
@@ -3434,7 +3434,7 @@ fn a_take_in_is_made_again_with_its_key(log: &str) {
         (&json!(true), &json!(true))
     );
     let (lost, alice_ref) = (text(taken, "credential"), text(taken, "principal_ref"));
-    let mut said = std::fs::read_to_string(scratch.path("stderr")).unwrap();
+    let mut said = std::fs::read_to_string(scratch.join("stderr")).unwrap();
     server.kill();
 
     // After the kill the team, its owner and the hash of the key are there. The credential of the lost
@@ -3517,7 +3517,7 @@ fn a_take_in_is_made_again_with_its_key(log: &str) {
         refused(&server, None, "/v1/team/take-in", &unkeyed_other),
         conflict
     );
-    said.push_str(&std::fs::read_to_string(scratch.path("stderr")).unwrap());
+    said.push_str(&std::fs::read_to_string(scratch.join("stderr")).unwrap());
 
     // A stop, and the snapshot the stop wrote holds the hash of the key and never the key. While the
     // server is stopped its operator opens the team's move from the command line, which is nobody's
@@ -3533,7 +3533,7 @@ fn a_take_in_is_made_again_with_its_key(log: &str) {
         written.iter().all(|snapshot| !snapshot.contains(RETRY_KEY)),
         "a snapshot holds the key in clear"
     );
-    let ticket_file = scratch.path("ops.ticket");
+    let ticket_file = scratch.join("ops.ticket");
     let (status, wrote) = open_move(&scratch, &arguments, ELSEWHERE, &ticket_file, None);
     assert_eq!(status, Some(0), "{wrote}");
     let ticket = std::fs::read_to_string(&ticket_file).unwrap().trim().to_owned();
@@ -3573,7 +3573,7 @@ fn a_take_in_is_made_again_with_its_key(log: &str) {
             .len(),
         5
     );
-    said.push_str(&std::fs::read_to_string(scratch.path("stderr")).unwrap());
+    said.push_str(&std::fs::read_to_string(scratch.join("stderr")).unwrap());
     // A kill does not bring the key back: the log says whose request opened the move.
     server.kill();
     let server = Server::start(&scratch, &arguments);
@@ -3587,7 +3587,7 @@ fn a_take_in_is_made_again_with_its_key(log: &str) {
     );
     // The owner's credential is the one it held: a key that ended replaces nothing.
     server.ok(&third, "/v1/team/close-move", &team);
-    said.push_str(&std::fs::read_to_string(scratch.path("stderr")).unwrap());
+    said.push_str(&std::fs::read_to_string(scratch.join("stderr")).unwrap());
     server.stop();
     let written = snapshots(&scratch);
     let newest = written.last().unwrap();
@@ -3679,7 +3679,7 @@ fn an_owners_own_request_ends_its_retry_key(name: &str, ask: impl Fn(&Server, &s
     assert_ne!(stranger_ref, alice_ref);
     let issued = text(stranger, "credential");
 
-    let said = std::fs::read_to_string(scratch.path("stderr")).unwrap();
+    let said = std::fs::read_to_string(scratch.join("stderr")).unwrap();
     let repeated = format!("member {alice_ref} made its take-in of team ops ({ELSEWHERE}) again");
     assert_eq!(said.matches(&repeated).count(), 1, "{said}");
     assert_eq!(
@@ -3755,7 +3755,7 @@ fn an_owner_that_rotates_the_secret_ends_its_retry_key() {
 /// Writes the newest snapshot again with `change` made to the state it holds, and with the checksum of
 /// what it holds then: what a build that wrote the state differently would have left in the directory.
 fn rewrite_the_newest_snapshot(scratch: &Scratch, change: impl Fn(&mut Value)) {
-    let mut files: Vec<PathBuf> = std::fs::read_dir(scratch.path("data").join("snapshots"))
+    let mut files: Vec<PathBuf> = std::fs::read_dir(scratch.join("data").join("snapshots"))
         .unwrap()
         .map(|entry| entry.unwrap().path())
         .collect();
@@ -3922,15 +3922,15 @@ fn conformance(log: &str, slow: bool) {
     );
     let scratch = Scratch::new(&format!("conformance-{log}"));
     // Case C-59 needs a server where people can sign in. It asks for links and opens none, so no provider is asked.
-    std::fs::write(scratch.path("secret"), "a-secret-of-no-provider").unwrap();
+    std::fs::write(scratch.join("secret"), "a-secret-of-no-provider").unwrap();
     std::fs::write(
-        scratch.path("app.json"),
+        scratch.join("app.json"),
         json!({
             "address": "https://brigade.example.com",
             "providers": [{
                 "name": "google",
                 "client_id": "a-client-of-no-provider",
-                "client_secret_file": scratch.path("secret"),
+                "client_secret_file": scratch.join("secret"),
             }],
         })
         .to_string(),
@@ -3939,7 +3939,7 @@ fn conformance(log: &str, slow: bool) {
     let mut arguments = log_arguments(log, &scratch);
     arguments.extend([
         "--app-config".to_owned(),
-        scratch.path("app.json").display().to_string(),
+        scratch.join("app.json").display().to_string(),
     ]);
     let server = Server::start(&scratch, &arguments);
     let mut suite = Command::new(bin.join("brigade-conformance"));
@@ -4094,7 +4094,7 @@ fn a_take_in_whose_answer_is_lost_is_run_again_by_the_built_adapter_and_owns_the
     let scratch = Scratch::new("take-in-again-built-adapter");
     let server = Server::start(&scratch, &log_arguments("file", &scratch));
     let (front, lost) = lossy_front(&server.url, "/v1/team/take-in");
-    let config = scratch.path("member");
+    let config = scratch.join("member");
     let profile = config.join("teams").join("default");
     let key_file = profile.join("take-in-key.json");
     let secret = format!("brg1.{ELSEWHERE}.kept-from-the-other-backend");
@@ -4126,7 +4126,7 @@ fn a_take_in_whose_answer_is_lost_is_run_again_by_the_built_adapter_and_owns_the
         (&json!(front), &json!(ELSEWHERE))
     );
     // The server did take the team in, and says who owns it: a principal nobody holds a credential for.
-    let said = std::fs::read_to_string(scratch.path("stderr")).unwrap();
+    let said = std::fs::read_to_string(scratch.join("stderr")).unwrap();
     assert!(
         said.contains(&format!("took in team ops ({ELSEWHERE})")),
         "{said}"
@@ -4153,14 +4153,14 @@ fn a_take_in_whose_answer_is_lost_is_run_again_by_the_built_adapter_and_owns_the
         "the key outlived the credential it stood in for"
     );
     assert_eq!(lost.load(Ordering::SeqCst), 1);
-    let said = std::fs::read_to_string(scratch.path("stderr")).unwrap();
+    let said = std::fs::read_to_string(scratch.join("stderr")).unwrap();
     assert!(
         said.contains("made its take-in of team ops") && said.contains("again with the retry key"),
         "{said}"
     );
 
     // The owner opens the move from its machine, and the ticket in its file admits a member.
-    let ticket_file = scratch.path("ops.ticket");
+    let ticket_file = scratch.join("ops.ticket");
     let ticket_argument = ticket_file.display().to_string();
     let (status, stdout, stderr) = adapter(
         &bin,
@@ -4205,7 +4205,7 @@ fn a_take_in_whose_answer_is_lost_is_run_again_by_the_built_adapter_and_owns_the
     // asked for something holds nothing of the key, its hash included.
     assert!(written.contains("\"level\":\"DEBUG\""), "{written}");
     assert!(!written.contains(&key), "{written}");
-    let said = std::fs::read_to_string(scratch.path("stderr")).unwrap();
+    let said = std::fs::read_to_string(scratch.join("stderr")).unwrap();
     assert!(!said.contains(&key), "{said}");
     server.stop();
     let stored = snapshots(&scratch);

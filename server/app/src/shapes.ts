@@ -493,6 +493,8 @@ export interface BoardFile {
   gone_at?: Time;
   /** The page's own, of one that was added in it: the server has not said yet that it is on the work item. */
   is_coming?: true;
+  /** The work item names it and the server has none of its bytes: the team came from another server, and its files are not all here yet. */
+  is_away?: true;
 }
 
 /** One change, said in the fold's own words. */

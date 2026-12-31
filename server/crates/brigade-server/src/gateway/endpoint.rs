@@ -262,7 +262,6 @@ mod tests {
             as_connector_path(received.after_provider("postmark")),
             "/webhook/a%20secret"
         );
-        let _ = std::fs::remove_dir_all(&data);
     }
 
     #[tokio::test]
@@ -355,6 +354,5 @@ mod tests {
             decided(&resend, Route::Mail, &head("POST", "/gateway/mail/resend", None)),
             None
         );
-        let _ = std::fs::remove_dir_all(&data);
     }
 }

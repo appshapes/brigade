@@ -29,6 +29,7 @@ import { ColoursContext, listName, PeopleContext, standWord } from "./looks.tsx"
 import { goneFrom, goneTo, isOffered, read, useTelling } from "./stores.ts";
 import { BUILD, NotLetIn, SignedOut, TeamContext, useAnother, useLastShown, useLine, useShown, useTeam, useWhole } from "./team.tsx";
 import { useNoFileOpens, useNoStepLeft } from "./files.tsx";
+import { useTabIcon } from "./picture.tsx";
 import { useTrial } from "./timeline.tsx";
 import { UiContext, useOpenItem, useSetView, useQuery, useToProject, useUi, useView, useWhere, type AnswerSought, type Over as Open, type Ui, type Writing } from "./ui.tsx";
 
@@ -137,6 +138,7 @@ function Frame({ over }: { over: Open | undefined }) {
     // A page that shows nothing of the board says nothing of it in its title either.
     return () => void (document.title = PRODUCT);
   }, [item, release, page, project, shown, isGone]);
+  useTabIcon(shown.team_ref, !isGone);
   if (isGone) return line.isLetGo && !isAnother ? <NotLetIn team_ref={shown.team_ref} again={again} /> : <SignedOut again={again} />;
   return (
     <PeopleContext value={shown.people}>

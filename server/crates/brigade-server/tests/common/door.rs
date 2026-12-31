@@ -139,17 +139,17 @@ impl Providers {
 
     /// Writes the app's configuration into `scratch`, and returns the arguments that a server reads it with.
     pub fn configured(&self, scratch: &Scratch) -> Vec<String> {
-        std::fs::write(scratch.path("secret"), format!("{SECRET}\n")).unwrap();
+        std::fs::write(scratch.join("secret"), format!("{SECRET}\n")).unwrap();
         let config = json!({"address": ADDRESS, "providers": [
-            {"name": "google", "client_id": "us-at-google", "client_secret_file": scratch.path("secret"),
+            {"name": "google", "client_id": "us-at-google", "client_secret_file": scratch.join("secret"),
              "stand_in": self.google.url},
-            {"name": "microsoft", "client_id": "us-at-microsoft", "client_secret_file": scratch.path("secret"),
+            {"name": "microsoft", "client_id": "us-at-microsoft", "client_secret_file": scratch.join("secret"),
              "client_secret_ends": "2000-01-01", "stand_in": self.microsoft.url},
         ]});
-        std::fs::write(scratch.path("app.json"), config.to_string()).unwrap();
+        std::fs::write(scratch.join("app.json"), config.to_string()).unwrap();
         vec![
             "--app-config".to_owned(),
-            scratch.path("app.json").display().to_string(),
+            scratch.join("app.json").display().to_string(),
         ]
     }
 }

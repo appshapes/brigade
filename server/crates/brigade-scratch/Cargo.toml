@@ -1,0 +1,12 @@
+[package]
+name = "brigade-scratch"
+description = "What the server's tests share: a folder for each that goes with it, and an order between those that start a process and those that open a locked file"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

@@ -162,7 +162,7 @@ impl World {
     }
 
     fn log(&self) -> String {
-        std::fs::read_to_string(self.scratch.path("stderr")).unwrap()
+        std::fs::read_to_string(self.scratch.join("stderr")).unwrap()
     }
 }
 
@@ -414,7 +414,7 @@ fn whom_a_team_let_go_is_told_so_and_is_let_in_nowhere() {
 fn a_fault_says_a_reference_that_the_log_has() {
     let world = World::new("app-fault");
     let mut kim = world.invited("kim");
-    let boards = world.scratch.path("data").join("boards");
+    let boards = world.scratch.join("data").join("boards");
     let files: Vec<_> = std::fs::read_dir(&boards)
         .unwrap()
         .map(|file| file.unwrap().path())
@@ -650,7 +650,7 @@ fn a_token_that_does_not_hold_signs_nobody_in() {
     assert_eq!(browser.sign_in(&world, "kim", what("google")).status, 303);
 
     // A secret the provider does not take any more is said to be that.
-    std::fs::write(world.scratch.path("secret"), "replaced").unwrap();
+    std::fs::write(world.scratch.join("secret"), "replaced").unwrap();
     let page = Browser::default().sign_in(&world, "kim", json!({"provider": "google"}));
     assert_eq!(page.status, 503);
     assert!(
@@ -660,7 +660,7 @@ fn a_token_that_does_not_hold_signs_nobody_in() {
         page.body
     );
     // And the new one is used without a restart.
-    std::fs::write(world.scratch.path("secret"), SECRET).unwrap();
+    std::fs::write(world.scratch.join("secret"), SECRET).unwrap();
     assert_eq!(
         Browser::default()
             .sign_in(&world, "kim", json!({"provider": "google"}))
@@ -668,12 +668,12 @@ fn a_token_that_does_not_hold_signs_nobody_in() {
         303
     );
     // A file that holds nothing, or is not there, is not told as the provider's refusal of the one before.
-    std::fs::write(world.scratch.path("secret"), "\n").unwrap();
+    std::fs::write(world.scratch.join("secret"), "\n").unwrap();
     for _ in 0..2 {
         let page = Browser::default().sign_in(&world, "kim", json!({"provider": "google"}));
         assert_eq!(page.status, 503);
         assert!(page.body.contains("did not confirm who you are"), "{}", page.body);
-        let _ = std::fs::remove_file(world.scratch.path("secret"));
+        let _ = std::fs::remove_file(world.scratch.join("secret"));
     }
     let log = world.log();
     assert!(log.contains("client secret holds nothing"), "{log}");
@@ -995,7 +995,7 @@ fn a_request_is_the_apps_own_page_s_and_nothing_personal_is_in_the_log() {
     ] {
         assert!(!log.contains(never), "{never}: {log}");
     }
-    let data = std::fs::read_dir(world.scratch.path("data")).unwrap();
+    let data = std::fs::read_dir(world.scratch.join("data")).unwrap();
     assert!(data.count() > 0);
 }
 
@@ -2260,9 +2260,9 @@ fn what_was_written_on_a_day_is_read_by_whom_the_timeline_is_on_for() {
 
 /// Turns Trello on for a server's stand-in of it, from its next start on, with what else is to stand in the file beside it.
 fn with_trello(mut world: World, trello: &Trello, more: &Value) -> World {
-    let path = world.scratch.path("app.json");
+    let path = world.scratch.join("app.json");
     let mut config: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    config["trello"] = trello.configured(&world.scratch.path(""));
+    config["trello"] = trello.configured(&world.scratch.join(""));
     for (name, is) in more.as_object().into_iter().flatten() {
         config["trello"][name] = is.clone();
     }
@@ -3063,14 +3063,14 @@ fn a_server_with_no_sign_in_has_no_app() {
     server.stop();
 
     std::fs::write(
-        scratch.path("app.json"),
+        scratch.join("app.json"),
         r#"{"address": "http://brigade.example.com", "providers": []}"#,
     )
     .unwrap();
     let mut arguments = log_arguments("file", &scratch);
     arguments.extend([
         "--app-config".to_owned(),
-        scratch.path("app.json").display().to_string(),
+        scratch.join("app.json").display().to_string(),
     ]);
     let refused = Server::try_start(&scratch, &arguments).err().unwrap();
     assert!(
@@ -3191,7 +3191,7 @@ fn a_session_has_the_files_of_its_team() {
         &json!({"team_name": "other", "human_label": "eve"}),
     );
     let eve = text(&other.1["result"], "credential");
-    for path in ["/v1/file/push", "/v1/file/read"] {
+    for path in ["/v1/file/push", "/v1/file/read", "/v1/file/missing"] {
         for (who, status) in [
             (None, 401),
             (Some("not-a-credential"), 401),
@@ -3203,9 +3203,10 @@ fn a_session_has_the_files_of_its_team() {
                 "{path}"
             );
         }
+        let status = if path == "/v1/file/missing" { 200 } else { 400 };
         assert_eq!(
             ask(owner, path, &json!({"team_ref": world.team})).0,
-            400,
+            status,
             "{path}"
         );
     }
@@ -3267,6 +3268,227 @@ fn a_session_has_the_files_of_its_team() {
     assert_eq!(ask(Some(&eve), "/v1/file/read", &read(&id, 0)).0, 403);
     change(3, json!({"id": id, "gone": true}));
     assert_eq!(ask(owner, "/v1/file/read", &read(&id, 0)).1, "no_such_file");
+    world.server.stop();
+}
+
+/// The files that a team's board had when it moved here come without the hour's bound, for an owner: a list that is made once, and
+/// is over when it is empty.
+#[test]
+fn a_team_that_moves_brings_its_files_in_one_go() {
+    let mut world = World::new("app-file-moves");
+    world.server.stop();
+    let mut arguments = world.arguments.clone();
+    for one in ["--file-bytes", "1000", "--hour-files-bytes", "1000"] {
+        arguments.push(one.to_owned());
+    }
+    world.server = Server::start(&world.scratch, &arguments);
+    let mut dana = world.owner_in();
+    world.with_files(&mut dana);
+    let add = act(&world, 1, json!({"do": "add", "title": "One", "files": []}));
+    let item = text(&dana.ok(&world, "act", add)["item"], "id");
+    let bytes = [7_u8; 900];
+    let piece = |nth: u32, id: Option<&str>| {
+        let mut piece = piece_of(&world, nth, &bytes, (0, &bytes));
+        if let Some(id) = id {
+            piece["file_id"] = json!(id);
+        }
+        piece
+    };
+    let print = piece(1, None)["print"].clone();
+    let names = |seq: u32, ids: &[&str], gone: Option<&str>| {
+        let mut files: Vec<Value> = ids
+            .iter()
+            .map(|id| json!({"id": id, "name": "a.bin", "size": 900, "print": print}))
+            .collect();
+        files.extend(gone.map(|id| json!({"id": id, "gone": true})));
+        let content = json!({"v": 1, "item": item, "seq": seq, "at": "2026-01-01T00:00:00Z", "by": "dana", "files": files});
+        let path = format!("items/{item}/{seq:09}-1767225600000-0000000a.json");
+        world.member(
+            "push",
+            json!({"changes": [{"path": path, "content": content.to_string()}]}),
+        );
+    };
+    let [one, two, three, late, dropped, lost] =
+        ["a", "b", "c", "d", "e", "f"].map(|digit| format!("{}{digit}", "0".repeat(15)));
+    names(2, &[&one, &two, &three, &dropped, &lost], None);
+
+    let push = |who: &str, body: &Value| {
+        let (_, envelope) = world.server.post(Some(who), "/v1/file/push", body);
+        let why = envelope["error"]["details"]["reason"].as_str();
+        why.unwrap_or_default().to_owned()
+    };
+    let team = json!({"team_ref": world.team});
+    let exempt = |who: &str| world.server.ok(who, "/v1/file/missing", &team)["exempt"].clone();
+    let join = json!({"team_ref": world.team, "join_secret": world.secret, "human_label": "eve"});
+    let joined = world.server.post(None, "/v1/team/join", &join).1;
+    let eve = text(&joined["result"], "credential");
+    // With no move there is no list, and the hour's bound is everybody's.
+    assert_eq!(exempt(&world.owner), Value::Null);
+    assert_eq!(push(&world.owner, &piece(1, Some(&one))), "");
+    assert_eq!(push(&world.owner, &piece(2, Some(&two))), "files_an_hour");
+
+    world.server.ok(&world.owner, "/v1/team/open-move", &team);
+    // It is made by an owner's question, and somebody else is told nothing of it.
+    assert_eq!(exempt(&eve), Value::Null);
+    assert_eq!(push(&world.owner, &piece(2, Some(&two))), "files_an_hour");
+    assert_eq!(exempt(&world.owner), json!(4));
+    assert_eq!(push(&world.owner, &piece(2, Some(&two))), "");
+    assert_eq!(exempt(&world.owner), json!(3));
+    // One that cannot come is off it at an owner's word, and at nobody else's.
+    let gives_up = |who: &str| {
+        let body = json!({"team_ref": world.team, "cannot_come": [lost]});
+        world.server.ok(who, "/v1/file/missing", &body)["exempt"].clone()
+    };
+    assert_eq!(gives_up(&eve), Value::Null);
+    assert_eq!(exempt(&world.owner), json!(3));
+    assert_eq!(gives_up(&world.owner), json!(2));
+    // One that no work item has any more is off it. What the board has only since then, and what it does not have, is as every file is.
+    names(3, &[&late], Some(&dropped));
+    assert_eq!(exempt(&world.owner), json!(1));
+    assert_eq!(push(&world.owner, &piece(3, Some(&late))), "files_an_hour");
+    assert_eq!(push(&world.owner, &piece(4, None)), "files_an_hour");
+    // And so is one of the list for somebody who does not own the team.
+    assert_eq!(push(&eve, &piece(5, None)), "");
+    assert_eq!(push(&eve, &piece(6, Some(&three))), "files_an_hour");
+
+    // It is over when the last one is here, also after a restart and with the move opened again.
+    assert_eq!(push(&world.owner, &piece(7, Some(&three))), "");
+    let (named, new) = (piece(8, Some(&late)), piece(9, None));
+    world.server.stop();
+    world.server = Server::start(&world.scratch, &arguments);
+    world.server.ok(&world.owner, "/v1/team/open-move", &team);
+    let push = |body: &Value| {
+        let (_, envelope) = world.server.post(Some(&world.owner), "/v1/file/push", body);
+        envelope["error"]["details"]["reason"].clone()
+    };
+    assert_eq!(
+        world.server.ok(&world.owner, "/v1/file/missing", &team),
+        json!({"file_ids": [late, lost], "more": false, "exempt": 0})
+    );
+    // The hour begins anew with the server.
+    assert_eq!(push(&named), Value::Null);
+    assert_eq!(push(&new), json!("files_an_hour"));
+    world.server.stop();
+}
+
+/// A team that moved here brings its board and not the files on it (the contract's section 3g): the server says which it lacks, and
+/// takes the bytes that the board describes and no others.
+#[test]
+fn a_file_that_the_board_names_already_is_brought_after_it() {
+    let world = World::new("app-file-brought");
+    let mut dana = world.owner_in();
+    world.with_files(&mut dana);
+    let owner = Some(world.owner.as_str());
+    let ask = |path: &str, body: &Value| {
+        let (status, envelope) = world.server.post(owner, path, body);
+        let why = envelope["error"]["details"]["reason"]
+            .as_str()
+            .unwrap_or_default();
+        (status, why.to_owned(), envelope["result"].clone())
+    };
+    let mut items = Vec::new();
+    for nth in 1..=2 {
+        let add = act(&world, nth, json!({"do": "add", "title": "One", "files": []}));
+        items.push(text(&dana.ok(&world, "act", add)["item"], "id"));
+    }
+    let change = |item: &str, seq: u32, files: Value| {
+        let content = json!({"v": 1, "item": item, "seq": seq, "at": "2026-01-01T00:00:00Z", "by": "dana", "files": files});
+        let path = format!("items/{item}/{seq:09}-1767225600000-0000000a.json");
+        world.member(
+            "push",
+            json!({"changes": [{"path": path, "content": content.to_string()}]}),
+        );
+    };
+    let bytes: Vec<u8> = (0..700_000_u32).map(|n| u8::try_from(n % 241).unwrap()).collect();
+    let (one, two) = ("00000000000000aa", "00000000000000bb");
+    let piece = |nth: u32, id: &str, at: usize, to: usize| {
+        let mut piece = piece_of(&world, nth, &bytes, (at, &bytes[at..to]));
+        piece["file_id"] = json!(id);
+        piece
+    };
+    // Nothing is brought that no work item has.
+    assert_eq!(ask("/v1/file/push", &piece(1, one, 0, 0)).1, "no_such_file");
+    let print = piece(1, one, 0, 0)["print"].clone();
+    let is = |id: &str, print: &Value| json!({"id": id, "name": "a.png", "size": 700_000, "kind": "image/png", "wide": 9, "high": 9, "small": true, "print": print});
+    change(&items[0], 2, json!([is(two, &print), is(one, &print)]));
+
+    let missing = |after: &str| {
+        ask(
+            "/v1/file/missing",
+            &json!({"team_ref": world.team, "after": after}),
+        )
+        .2
+    };
+    assert_eq!(missing(""), json!({"file_ids": [one, two], "more": false}));
+    assert_eq!(missing(one)["file_ids"], json!([two]));
+    let mut whole = |id: &str| {
+        let asked = json!({"team_ref": world.team, "id": id});
+        dana.ok(&world, "item", asked)["item"]["files"].clone()
+    };
+    for file in whole(&items[0]).as_array().unwrap() {
+        assert_eq!(
+            (&file["is_away"], &file["small"]),
+            (&json!(true), &Value::Null),
+            "{file}"
+        );
+    }
+
+    // Other bytes than the board describes, and a small version, of which it describes none.
+    let mut other = piece_of(&world, 1, b"other", (0, b"other"));
+    other["file_id"] = json!(one);
+    assert_eq!(ask("/v1/file/push", &other).1, "another_file");
+    let mut small = piece(1, one, 0, 0);
+    small["small"] = json!(true);
+    assert_eq!(ask("/v1/file/push", &small).1, "another_file");
+    let mut bad = piece(1, one, 0, 0);
+    bad["file_id"] = json!("AA");
+    assert_eq!(ask("/v1/file/push", &bad).0, 400);
+    let mut false_bytes = piece(9, one, 0, 0);
+    for at in [0, 350_000] {
+        false_bytes["at"] = json!(at);
+        false_bytes["bytes"] = json!(BASE64.encode(vec![1_u8; 350_000]));
+        let came = ask("/v1/file/push", &false_bytes);
+        assert_eq!(came.1, if at == 0 { "" } else { "not_as_sent" });
+    }
+
+    // One that is on its way under another upload is in nobody's way.
+    assert_eq!(ask("/v1/file/push", &piece(2, one, 0, 10)).2["here"], 10);
+    assert_eq!(
+        ask("/v1/file/push", &piece(1, one, 0, 400_000)).2["here"],
+        400_000
+    );
+    let came = ask("/v1/file/push", &piece(1, one, 400_000, 700_000)).2;
+    assert_eq!(
+        (&came["file"]["id"], &came["file"]["print"]),
+        (&json!(one), &print)
+    );
+    // It is here, so whoever else brings it has nothing more to send.
+    assert_eq!(ask("/v1/file/push", &piece(2, one, 0, 0)).2, came);
+    let read = ask(
+        "/v1/file/read",
+        &json!({"team_ref": world.team, "file_id": one, "at": 699_990}),
+    );
+    assert_eq!(read.2["bytes"], json!(BASE64.encode(&bytes[699_990..])));
+    assert_eq!(missing("")["file_ids"], json!([two]));
+    let files = whole(&items[0]);
+    let of = |id: &str| {
+        files
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|file| file["id"] == id)
+            .unwrap()["is_away"]
+            .clone()
+    };
+    assert_eq!((of(one), of(two)), (Value::Null, json!(true)));
+
+    // Two work items that describe it differently: nobody can say which is true, so nothing is taken.
+    change(
+        &items[1],
+        2,
+        json!([is(two, &json!(format!("sha256:{}", "0".repeat(64))))]),
+    );
+    assert_eq!(ask("/v1/file/push", &piece(3, two, 0, 0)).1, "another_file");
     world.server.stop();
 }
 
@@ -3398,13 +3620,13 @@ fn files_go_when_no_work_item_has_them_and_with_their_team() {
     );
     world.server.kill_in_place();
     // Thirty nights later, with a server that starts then.
-    let folder = std::fs::read_dir(world.scratch.path("data/files"))
+    let folder = std::fs::read_dir(world.scratch.join("data/files"))
         .unwrap()
         .flatten();
     let folder = folder.map(|one| one.path()).find(|path| path.is_dir()).unwrap();
     let nights = json!({text(&kept, "id"): 30, text(&left, "id"): 30});
     std::fs::write(folder.join("nights.json"), nights.to_string()).unwrap();
-    std::fs::write(world.scratch.path("data/files/night"), "1").unwrap();
+    std::fs::write(world.scratch.join("data/files/night"), "1").unwrap();
     world.server = Server::start(&world.scratch, &world.arguments);
     let from = Instant::now();
     while folder.join(text(&left, "id")).exists() {
@@ -3420,7 +3642,7 @@ fn files_go_when_no_work_item_has_them_and_with_their_team() {
         ..
     } = world;
     server.stop();
-    let (status, said) = common::remove_team(&scratch.path("data"), &log_arguments("file", &scratch), &team);
+    let (status, said) = common::remove_team(&scratch.join("data"), &log_arguments("file", &scratch), &team);
     assert_eq!(status, Some(0), "{said}");
     assert!(!folder.exists());
 }

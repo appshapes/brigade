@@ -82,6 +82,7 @@ const (
 	pathBoardRemove      = "/v1/board/remove"
 	pathFilePush         = "/v1/file/push"
 	pathFileRead         = "/v1/file/read"
+	pathFileMissing      = "/v1/file/missing"
 	pathInfo             = "/v1/info"
 )
 

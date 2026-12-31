@@ -903,27 +903,9 @@ mod tests {
     use std::os::unix::fs::FileExt as _;
     use std::process::{Child, Command, Stdio};
 
+    use brigade_scratch::Scratch;
+
     use super::*;
-
-    /// A directory of the test's own, removed when the test ends, however it ends. The driver directory is
-    /// in it, as in the tests of the running server, so the temporary directory needs the room `check_room`
-    /// asks for.
-    struct Scratch(PathBuf);
-
-    impl Scratch {
-        fn new(test: &str) -> Self {
-            let dir = std::env::temp_dir().join(format!("brigade-log-{test}-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&dir);
-            std::fs::create_dir_all(&dir).unwrap();
-            Self(dir)
-        }
-    }
-
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
 
     /// A UDP port nothing is bound to now, and that no other call of this run was given: the system hands a
     /// port out again as soon as it is free.
@@ -939,11 +921,12 @@ mod tests {
         }
     }
 
+    /// The driver directory is in the test's folder, so the temporary folder needs the room `check_room` asks for.
     fn options(scratch: &Scratch) -> FeedOptions {
         FeedOptions {
-            log_dir: scratch.0.join("log"),
-            driver_dir: Some(scratch.0.join("driver")),
-            data_dir: scratch.0.join("data"),
+            log_dir: scratch.join("log"),
+            driver_dir: Some(scratch.join("driver")),
+            data_dir: scratch.join("data"),
             control: free_udp(),
             own_endpoint: free_udp(),
             roll_bytes: u64::MAX,
@@ -973,6 +956,8 @@ mod tests {
     fn opened(options: &FeedOptions) -> CavalryLog {
         let (mut moved, mut tries) = (None, 1);
         loop {
+            // The feed may have been open before, and its driver's directory locked.
+            brigade_scratch::starts_are_over();
             match CavalryLog::open(moved.as_ref().unwrap_or(options)) {
                 Ok(log) => return log,
                 Err(failure) => {
@@ -1310,7 +1295,7 @@ mod tests {
 
     impl Answered {
         fn read(scratch: &Scratch) -> Self {
-            let text = std::fs::read_to_string(scratch.0.join("answered")).unwrap_or_default();
+            let text = std::fs::read_to_string(scratch.join("answered")).unwrap_or_default();
             // A last line that the kill cut short says nothing.
             let whole = text.rfind('\n').map_or("", |end| &text[..end + 1]);
             let mut answered = Self::default();
@@ -1395,11 +1380,11 @@ mod tests {
             module_path!().split_once("::").unwrap().1
         );
         let start = |options: &FeedOptions| {
-            let output = std::fs::File::create(scratch.0.join("output")).unwrap();
+            let output = std::fs::File::create(scratch.join("output")).unwrap();
             let mut command = Command::new(std::env::current_exe().unwrap());
             command
                 .args(["--exact", &test, "--nocapture"])
-                .env(APPENDS_IN, &scratch.0)
+                .env(APPENDS_IN, scratch.as_os_str())
                 .env(STARTED_BY, std::process::id().to_string())
                 .env(CONTROL, &options.control)
                 .env(OWN, &options.own_endpoint)
@@ -1412,7 +1397,7 @@ mod tests {
             if pads {
                 command.env(PADS, "1");
             }
-            Appender(command.spawn().unwrap())
+            Appender(brigade_scratch::start(&mut command).unwrap())
         };
         let mut appender = start(options);
         let (deadline, mut starts) = (Instant::now() + Duration::from_secs(90), 1);
@@ -1421,7 +1406,7 @@ mod tests {
             if enough(&answered, &appender.0) {
                 break;
             }
-            let output = || std::fs::read_to_string(scratch.0.join("output")).unwrap_or_default();
+            let output = || std::fs::read_to_string(scratch.join("output")).unwrap_or_default();
             if let Some(ended) = appender.0.try_wait().unwrap() {
                 // The process ended on its own. One that could not open the feed because a port was taken
                 // before its driver bound it has said nothing, and is started again on two new ports.
@@ -1555,10 +1540,9 @@ mod tests {
                         |answered, process| match held_at {
                             None if answered.batches.len() >= 20 => {
                                 let signal = |name: &str| {
-                                    let status = Command::new("kill")
-                                        .args([name, &process.id().to_string()])
-                                        .status()
-                                        .unwrap();
+                                    let mut kill = Command::new("kill");
+                                    kill.args([name, &process.id().to_string()]);
+                                    let status = brigade_scratch::start(&mut kill).unwrap().wait().unwrap();
                                     assert!(status.success());
                                 };
                                 signal("-STOP");

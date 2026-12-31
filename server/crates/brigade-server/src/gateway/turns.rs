@@ -800,7 +800,6 @@ mod tests {
         assert_eq!(members.len(), 2);
         assert_eq!(version("alice@example.com"), [&json!(1)]);
         assert_eq!(version("slack gateway"), [&json!(2)]);
-        let _ = std::fs::remove_dir_all(&files);
     }
 
     #[tokio::test]
@@ -941,7 +940,6 @@ mod tests {
         assert!(world.turns.slots[0].refused.is_none());
         assert_eq!(members(&world).await.len(), 2);
         assert_eq!(gateway_rows(&world.ops.roster().await, "gateway-slack").len(), 1);
-        let _ = std::fs::remove_dir_all(&files);
     }
 
     #[tokio::test]
@@ -1133,7 +1131,6 @@ mod tests {
             assert_eq!(on_roster(&world).await, 1);
         }
         assert_eq!(held(&world), before);
-        let _ = std::fs::remove_dir_all(&files);
     }
 
     #[tokio::test]

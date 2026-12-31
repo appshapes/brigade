@@ -87,6 +87,9 @@ const FILES_AN_HOUR: u64 = 4000;
 const TEAM: &str = "team";
 const NIGHTS: &str = "nights.json";
 
+/// In a team's folder: which files the server lacked when the team moved here, without those that have come since.
+const LACKED: &str = "lacked.json";
+
 /// How many bytes of a file are read at once.
 const READ_BYTES: usize = 128 << 10;
 
@@ -170,6 +173,8 @@ impl Most {
 pub enum Sender<'a> {
     /// Somebody, by their account, and the file's print as they gave it.
     Account(&'a str, &'a str),
+    /// An owner of the team, by the same two: what they bring of [`Store::exempt`]'s list is no bytes of their hour.
+    Owner(&'a str, &'a str),
     /// The server itself, which fetches it from another tool: nobody's bytes of an hour, and what its print is it reads itself.
     Server,
 }
@@ -181,6 +186,9 @@ pub struct Piece<'a> {
     pub by: Sender<'a>,
     /// The upload's own name: a UUID that whoever sends it made, or what the file is in the other tool.
     pub upload: &'a str,
+    /// The id under which the board names the file already, when it is one that this server lacks. The caller has held `by` to what
+    /// the board says of it.
+    pub named: Option<&'a str>,
     /// Whether it is the small version of a picture and not the picture.
     pub is_small: bool,
     pub size: u64,
@@ -327,6 +335,8 @@ fn lock(root: &Path) -> Result<File, String> {
         .mode(0o600)
         .open(root.join(LOCK));
     let file = file.map_err(failed)?;
+    #[cfg(test)]
+    brigade_scratch::starts_are_over();
     match file.try_lock() {
         Ok(()) => Ok(file),
         Err(TryLockError::WouldBlock) => Err(format!(
@@ -476,6 +486,21 @@ impl Team {
             self.nights = nights;
         }
         Ok(())
+    }
+
+    /// What the server lacked when the team moved here and lacks still; none for a team of which that was never asked. Read each time:
+    /// it is asked for once in each file that somebody brings along.
+    fn lacked(&self) -> Result<Option<BTreeSet<String>>, Error> {
+        let text = self.shelf.text(&format!("{}/{LACKED}", self.name));
+        let text = text.map_err(|error| failed(&error))?;
+        // One that cannot be read frees nothing.
+        Ok(text.map(|text| serde_json::from_str(&text).unwrap_or_default()))
+    }
+
+    fn write_lacked(&self, lacked: &BTreeSet<String>) -> Result<(), Error> {
+        let text = serde_json::to_string(lacked).map_err(|error| failed(&error.into()))?;
+        let written = self.shelf.write(&format!("{}/{LACKED}", self.name), &text);
+        written.map_err(|error| failed(&error))
     }
 
     /// What a file is that is here: read once, because reading one takes as long as it is large.
@@ -798,6 +823,10 @@ impl Store {
             nights.extend(gone.filter_map(|file| Some((id_in(file)?.to_owned(), KEPT_NIGHTS - 1))));
             let nights = serde_json::to_string(&nights).map_err(|error| failed(error.into()))?;
             shelf.write(&at, &nights).map_err(failed)?;
+            let lacked = format!("{name}/{LACKED}");
+            if let Some(text) = self.shelf.text(&lacked).map_err(failed)? {
+                shelf.write(&lacked, &text).map_err(failed)?;
+            }
         }
         if let Some(night) = self.shelf.text(NIGHT).map_err(failed)? {
             shelf.write(NIGHT, &night).map_err(failed)?;
@@ -841,7 +870,7 @@ impl Store {
     /// The id that an upload's file has: the same for each of its pieces, and nobody else's.
     fn id_of(piece: &Piece<'_>) -> String {
         let (kind, account) = match piece.by {
-            Sender::Account(account, _) => ("brigade file", account),
+            Sender::Account(account, _) | Sender::Owner(account, _) => ("brigade file", account),
             Sender::Server => ("brigade file of another tool", ""),
         };
         let of = format!("{kind}\n{}\n{account}\n{}", piece.team_ref, piece.upload);
@@ -915,7 +944,7 @@ impl Store {
             })
             .sum();
         let most = match piece.by {
-            Sender::Account(..) => self.most.team,
+            Sender::Account(..) | Sender::Owner(..) => self.most.team,
             Sender::Server => self.most_fetched(),
         };
         if team.bytes + coming + left > most {
@@ -959,7 +988,7 @@ impl Store {
             ));
         }
         let print = match piece.by {
-            Sender::Account(_, print) => print,
+            Sender::Account(_, print) | Sender::Owner(_, print) => print,
             Sender::Server => "",
         };
         let is_named = |is: &Facts| print.is_empty() || is.print == print;
@@ -972,12 +1001,22 @@ impl Store {
         }
         let team = self.team(piece.team_ref)?;
         let mut team = held(&team);
-        let (id, broken) = (Self::id_of(piece), |error: std::io::Error| failed(&error));
+        let (own, broken) = (Self::id_of(piece), |error: std::io::Error| failed(&error));
+        // Two who bring the same file that is lacking have each their own way in, so that neither spoils the other's.
+        let way = name_of(&own, piece.is_small);
+        let id = piece.named.map_or(own, str::to_owned);
         let name = name_of(&id, piece.is_small);
-        let coming = team.folder.join(COMING).join(&name);
+        let coming = team.folder.join(COMING).join(&way);
         if team.has(&id, piece.is_small)? {
             // The last piece came twice, or somebody asks how far a file is that is here.
             let is = team.is(&id, piece.is_small).map_err(broken)?;
+            // Somebody else was faster: what came of this one holds room for nothing.
+            if team.coming.remove(&way).is_some()
+                && let Ok(about) = fs::metadata(&coming)
+            {
+                fs::remove_file(&coming).map_err(broken)?;
+                team.bytes = team.bytes.saturating_sub(about.len());
+            }
             return if is_named(&is) {
                 Ok(Came::Whole(team.fields(&id, &is)?))
             } else {
@@ -985,7 +1024,7 @@ impl Store {
             };
         }
         let had = fs::metadata(&coming).map_or(0, |about| about.len());
-        match team.coming.get(&name) {
+        match team.coming.get(&way) {
             Some((size, had)) if (*size, had.as_str()) != (piece.size, print) => {
                 return Err(another());
             }
@@ -995,23 +1034,19 @@ impl Store {
             }
             None => {
                 self.has_room(&team, piece, had)?;
-                if let Sender::Account(account, _) = piece.by {
-                    self.count(account, piece.size, now)?;
+                match piece.by {
+                    Sender::Owner(..) if team.lacked()?.is_some_and(|lacked| lacked.contains(&id)) => {}
+                    Sender::Account(account, _) | Sender::Owner(account, _) => {
+                        self.count(account, piece.size, now)?;
+                    }
+                    Sender::Server => {}
                 }
                 if !self.is_used.load(Ordering::SeqCst) {
                     self.write_place(true).map_err(broken)?;
                     self.is_used.store(true, Ordering::SeqCst);
                 }
-                make_directory(&team.folder.join(COMING)).map_err(broken)?;
-                sync_directory(&self.root).map_err(broken)?;
-                let whose = team.folder.join(TEAM);
-                if !whose.is_file() {
-                    // In a bucket first: what is only there is found again at the next start.
-                    let name = format!("{}/{TEAM}", team.name);
-                    self.shelf.write(&name, piece.team_ref).map_err(broken)?;
-                    write(&whose, piece.team_ref.as_bytes()).map_err(broken)?;
-                }
-                team.coming.insert(name.clone(), (piece.size, print.to_owned()));
+                self.begins(&team, piece.team_ref).map_err(broken)?;
+                team.coming.insert(way.clone(), (piece.size, print.to_owned()));
             }
         }
         // What of the piece is not here yet.
@@ -1053,17 +1088,68 @@ impl Store {
         if let Some(refused) = refused {
             fs::remove_file(&coming).map_err(broken)?;
             team.bytes = team.bytes.saturating_sub(had);
-            team.coming.remove(&name);
+            team.coming.remove(&way);
             return Err(refused);
         }
         let is_kept = team.shelf.keep(&team.name, &name, &coming, &is.print);
         let is_kept = is_kept.map_err(broken)?;
-        team.coming.remove(&name);
+        team.coming.remove(&way);
         if !is_kept {
             return Err(another());
         }
         team.known.insert(name, is.clone());
+        if piece.named.is_some()
+            && let Some(mut lacked) = team.lacked()?
+            && lacked.remove(&id)
+        {
+            team.write_lacked(&lacked)?;
+        }
         Ok(Came::Whole(team.fields(&id, &is)?))
+    }
+
+    /// Makes a team's folder, with whose it is.
+    fn begins(&self, team: &Team, team_ref: &str) -> std::io::Result<()> {
+        make_directory(&team.folder.join(COMING))?;
+        sync_directory(&self.root)?;
+        let whose = team.folder.join(TEAM);
+        if !whose.is_file() {
+            // In a bucket first: what is only there is found again at the next start.
+            self.shelf.write(&format!("{}/{TEAM}", team.name), team_ref)?;
+            write(&whose, team_ref.as_bytes())?;
+        }
+        Ok(())
+    }
+
+    /// How many files an owner of a team that moved here can still bring without their hour's bound: those that were `lacking` when
+    /// this was first asked with `is_moving`, but for what has come since, and what was `given_up`. That list is made once, and a board that names more files
+    /// later adds nothing to it. None while there is no list.
+    ///
+    /// # Errors
+    /// `unavailable` when it cannot be read or written.
+    pub fn exempt(
+        &self,
+        team_ref: &str,
+        lacking: &[String],
+        given_up: &[String],
+        is_moving: bool,
+    ) -> Result<Option<usize>, Error> {
+        let team = self.team(team_ref)?;
+        let team = held(&team);
+        if let Some(mut lacked) = team.lacked()? {
+            // What cannot come would keep the list from its end: what no work item has any more, and what the owner's command gave up.
+            let before = lacked.len();
+            lacked.retain(|id| lacking.contains(id) && !given_up.contains(id));
+            if lacked.len() < before {
+                team.write_lacked(&lacked)?;
+            }
+            return Ok(Some(lacked.len()));
+        }
+        if !is_moving {
+            return Ok(None);
+        }
+        self.begins(&team, team_ref).map_err(|error| failed(&error))?;
+        team.write_lacked(&lacking.iter().cloned().collect())?;
+        Ok(Some(lacking.len()))
     }
 
     /// What those of the files are that are here, for whoever is about to put them on a work item: each is safe from the coming
@@ -1085,6 +1171,30 @@ impl Store {
         Ok(found)
     }
 
+    /// Which of the files that a board names are not here.
+    ///
+    /// # Errors
+    /// `unavailable` when that cannot be told.
+    pub fn lacks(&self, team_ref: &str, ids: BTreeSet<String>) -> Result<Vec<String>, Error> {
+        let team = self.team(team_ref)?;
+        let sizes = held(&team).shelf.sizes(&named(team_ref));
+        let sizes = sizes.map_err(|error| failed(&error))?;
+        let is_here = |id: &String| sizes.contains_key(&name_of(id, false));
+        Ok(ids.into_iter().filter(|id| !is_here(id)).collect())
+    }
+
+    /// Of each file whether it is here, and whether its small version is.
+    ///
+    /// # Errors
+    /// `unavailable` when that cannot be told.
+    pub fn are_here(&self, team_ref: &str, ids: &[String]) -> Result<Vec<(bool, bool)>, Error> {
+        let team = self.team(team_ref)?;
+        let team = held(&team);
+        ids.iter()
+            .map(|id| Ok((team.has(id, false)?, team.has(id, true)?)))
+            .collect()
+    }
+
     /// What a file is, and [`MAX_PIECE`] of its bytes from one on, for somebody who was found to be allowed to have them. None are
     /// left at its end.
     ///
@@ -1095,7 +1205,7 @@ impl Store {
             let team = self.team(team_ref)?;
             let mut team = held(&team);
             if !team.has(id, false)? {
-                return Err(Error::no_such_file());
+                return Err(Error::file_not_here());
             }
             let is = team.is(id, false).map_err(|error| failed(&error))?;
             team.fields(id, &is)?
@@ -1424,16 +1534,15 @@ fn new_mark() -> Result<String, String> {
 mod tests {
     use std::io::Read;
 
+    use brigade_scratch::Scratch;
+
     use super::*;
     use crate::bucket::standin::StandIn;
 
     const DAY: i64 = 24 * 60 * 60;
 
-    fn scratch(name: &str) -> PathBuf {
-        let data = std::env::temp_dir().join(format!("brigade-store-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&data);
-        make_directory(&data).unwrap();
-        data
+    fn scratch(name: &str) -> Scratch {
+        Scratch::new(&format!("store-{name}"))
     }
 
     fn setting(most: Most) -> Setting {
@@ -1459,6 +1568,7 @@ mod tests {
             team_ref: "team",
             by: Sender::Account("kim", &print),
             upload,
+            named: None,
             is_small: false,
             size: bytes.len() as u64,
             at: 0,
@@ -1503,6 +1613,7 @@ mod tests {
             team_ref: "team",
             by: Sender::Account("kim", &print),
             upload: "00000000-0000-0000-0000-000000000001",
+            named: None,
             is_small: false,
             size: bytes.len() as u64,
             at: at as u64,
@@ -1535,7 +1646,6 @@ mod tests {
             ..piece(0, 4000)
         };
         assert_ne!(whole(store.take(&theirs, at(0))).id, file.id);
-        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
@@ -1572,6 +1682,7 @@ mod tests {
                 team_ref: "team",
                 by: Sender::Account("kim", &print),
                 upload,
+                named: None,
                 is_small: true,
                 size: bytes.len() as u64,
                 at: 0,
@@ -1584,7 +1695,6 @@ mod tests {
         assert!(store.give("team", &id, true).is_ok());
         assert!(small(&upload(1), b"no picture").is_err());
         assert!(small(&upload(3), &vec![0; 300 << 10]).is_err());
-        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
@@ -1596,6 +1706,7 @@ mod tests {
             team_ref: "team",
             by: Sender::Account("kim", &print),
             upload: "00000000-0000-0000-0000-000000000001",
+            named: None,
             is_small: false,
             size: 5,
             at: 0,
@@ -1609,7 +1720,6 @@ mod tests {
             given(&store, &whole(store.take(&piece(b"right"), at(0))).id),
             b"right"
         );
-        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
@@ -1626,6 +1736,7 @@ mod tests {
             team_ref: "harbour",
             by: Sender::Server,
             upload,
+            named: None,
             is_small: false,
             size: size as u64,
             at: at as u64,
@@ -1690,6 +1801,7 @@ mod tests {
             team_ref: "team",
             by: Sender::Account("lee", &print),
             upload: "00000000-0000-0000-0000-000000000006",
+            named: None,
             is_small: false,
             size: 40,
             at: 0,
@@ -1705,7 +1817,6 @@ mod tests {
             "team_full"
         );
         whole(send(&again, &upload(8), &[1; 40], 60, at(19_000)));
-        fs::remove_dir_all(data).unwrap();
     }
 
     /// A team's files and the days that go by, as the server looks at them: once a day, with a clock that the test moves.
@@ -1773,7 +1884,6 @@ mod tests {
         assert!(days.is_here(&back));
         days.go_to(231);
         assert!(!days.is_here(&back) && days.is_here(&kept));
-        fs::remove_dir_all(data).unwrap();
     }
 
     /// The night reads the board first and looks at the files after: one that somebody puts on a work item in between is
@@ -1789,7 +1899,6 @@ mod tests {
         days.store.new_ones("team", std::slice::from_ref(&new)).unwrap();
         days.go_to(31);
         assert!(days.is_here(&back) && days.is_here(&new));
-        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
@@ -1825,7 +1934,6 @@ mod tests {
         assert!(days.is_here(&gone));
         days.go_to(61);
         assert!(!days.is_here(&gone));
-        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
@@ -1846,14 +1954,13 @@ mod tests {
         assert!(days.is_here(&file));
         days.store.remove("team").unwrap();
         assert!(!days.is_here(&file) && days.store.teams().is_empty() && !days.store.has_team("team"));
-        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
     fn a_data_directory_from_before_the_first_file_finds_the_files_again() {
         let data = scratch("before-files");
         let elsewhere = scratch("before-files-elsewhere");
-        for folder in [None, Some(elsewhere.clone())] {
+        for folder in [None, Some(elsewhere.to_path_buf())] {
             let setting = Setting {
                 at: folder.clone().map_or(At::Data, At::Folder),
                 most: Most::DEFAULT,
@@ -1880,7 +1987,6 @@ mod tests {
             fs::remove_dir_all(away).unwrap();
             fs::remove_file(data.join(PLACE)).unwrap();
         }
-        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
@@ -1901,7 +2007,6 @@ mod tests {
         ] {
             assert_eq!(store.night(at(seconds)).unwrap(), is_one, "{seconds}");
         }
-        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
@@ -1944,7 +2049,6 @@ mod tests {
         fs::remove_file(data.join(PLACE)).unwrap();
         let fourth = on(&data.join("fourth")).unwrap();
         assert!(fourth.give("team", &file.id, false).is_err());
-        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
@@ -1966,7 +2070,6 @@ mod tests {
             drop(store);
             assert!(Store::of(&copy).is_err());
             assert_eq!(given(&Store::of(&live).unwrap().unwrap(), &file.id), b"one");
-            fs::remove_dir_all(both).unwrap();
         }
     }
 
@@ -2041,7 +2144,6 @@ mod tests {
         assert_eq!(s3.names(), ["files/mark", "files/server"]);
         assert_eq!((s3.versions("files/mark"), s3.versions("files/server")), (1, 1));
         assert!(!store.has_team("team"));
-        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
@@ -2064,7 +2166,6 @@ mod tests {
                 .count(),
             0
         );
-        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
@@ -2077,12 +2178,15 @@ mod tests {
         for _ in 1..KEPT_NIGHTS {
             assert_eq!(store.a_night("team", &BTreeSet::new()).unwrap(), 0);
         }
-        let status = std::process::Command::new("cp")
-            .arg("-Rp")
-            .arg(&live)
-            .arg(&copy)
-            .status();
-        assert!(status.unwrap().success());
+        let mut copies = std::process::Command::new("cp");
+        copies.arg("-Rp").arg(&live).arg(&copy);
+        assert!(
+            brigade_scratch::start(&mut copies)
+                .unwrap()
+                .wait()
+                .unwrap()
+                .success()
+        );
         // Put on a work item again after the copy: its days begin anew.
         store.holds("team", &file.id).unwrap();
         drop(store);
@@ -2091,7 +2195,6 @@ mod tests {
         let store = open_far(&live, &s3).unwrap();
         assert_eq!(store.a_night("team", &BTreeSet::new()).unwrap(), 0);
         assert_eq!(given(&store, &file.id), b"one");
-        fs::remove_dir_all(both).unwrap();
     }
 
     #[test]
@@ -2128,7 +2231,6 @@ mod tests {
             s3.stumble(0);
             assert_eq!(given(&store, &file.id), b"one");
         }
-        fs::remove_dir_all(data).unwrap();
     }
 
     /// A count is what the bucket has of it, also when S3 fails in the moment that a file is put back.
@@ -2149,7 +2251,6 @@ mod tests {
         assert_eq!(store.a_night("team", &BTreeSet::new()).unwrap(), 0);
         assert_eq!(given(&store, &file.id), b"one");
         drop(store);
-        fs::remove_dir_all(data).unwrap();
     }
 
     /// One that started without S3 looks at what a start looks at once S3 answers: whose files are there, and who came after it.
@@ -2192,7 +2293,6 @@ mod tests {
             whose(&fs::read(live.join(PLACE)).unwrap())
         );
         assert_ne!(bucket.text(WHOSE).unwrap(), whose(&old));
-        fs::remove_dir_all(both).unwrap();
     }
 
     /// Back where the files were before, what was deleted since is there still: it goes in the first night, and what a work item has does
@@ -2233,7 +2333,6 @@ mod tests {
         assert_eq!(given(&store, &ids[1]), upload(2).as_bytes());
         assert!(store.give("team", &ids[2], false).is_err());
         drop(store);
-        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
@@ -2273,7 +2372,6 @@ mod tests {
         let shelf = Shelf::far(s3.bucket("others"), &other.at.root(&live));
         assert!(Store::on(&live, &other, shelf, true).is_err());
         assert!(s3.names().iter().all(|name| name.starts_with("files/")));
-        fs::remove_dir_all(both).unwrap();
     }
 
     #[test]
@@ -2347,8 +2445,6 @@ mod tests {
             upload(3).as_bytes()
         );
         assert!(open_far(&data, &s3).is_err());
-        fs::remove_dir_all(other).unwrap();
-        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
@@ -2381,12 +2477,11 @@ mod tests {
         s3.forbid("PUT");
         assert!(tried().unwrap_err().contains("s3:PutObject on stand-in/files/*"));
         assert!(
-            check(&At::Folder(data.clone()))
+            check(&At::Folder(data.to_path_buf()))
                 .unwrap()
                 .starts_with("files can be kept in")
         );
         assert!(check(&At::Folder(data.join("none"))).is_err());
         assert_eq!(fs::read_dir(&data).unwrap().count(), 0);
-        fs::remove_dir_all(data).unwrap();
     }
 }

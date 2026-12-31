@@ -779,6 +779,8 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicBool, Ordering};
 
+    use brigade_scratch::Scratch;
+
     use super::{Asking, MOVE_TICKET, NEW_SECRET, SecretPlace, before_a_stop};
 
     fn now<T>(future: impl Future<Output = T>) -> T {
@@ -822,10 +824,13 @@ mod tests {
             ("beside", Some(6)),
             ("blocking", Some(6)),
         ] {
-            let ended = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", name])
-                .env(AT, at)
-                .output()
+            let mut ends = std::process::Command::new(std::env::current_exe().unwrap());
+            ends.args(["--exact", name]).env(AT, at);
+            ends.stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped());
+            let ended = brigade_scratch::start(&mut ends)
+                .unwrap()
+                .wait_with_output()
                 .unwrap();
             assert_eq!(
                 (ended.status.signal(), ended.status.success()),
@@ -872,11 +877,8 @@ mod tests {
         assert!(finished.load(Ordering::SeqCst) && !went_on.load(Ordering::SeqCst));
     }
 
-    fn scratch(test: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("brigade-secret-place-{test}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    fn scratch(test: &str) -> Scratch {
+        Scratch::new(&format!("secret-place-{test}"))
     }
 
     fn mode(path: &Path) -> u32 {
@@ -932,7 +934,6 @@ mod tests {
             std::fs::read_to_string(&named).unwrap(),
             "the-secret-of-the-test\n"
         );
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -955,7 +956,6 @@ mod tests {
         }
         // A directory where the file is to be is there already, like any file.
         assert!(refused(&dir).contains("is there already"));
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -996,7 +996,6 @@ mod tests {
             std::fs::read_to_string(&named).unwrap(),
             "the-ticket-of-the-test\n"
         );
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -1014,6 +1013,5 @@ mod tests {
         assert!(place.keep("the-secret-of-the-test").is_err());
         assert!(!unfinished.exists());
         assert!(named.is_dir());
-        std::fs::remove_dir_all(dir).unwrap();
     }
 }

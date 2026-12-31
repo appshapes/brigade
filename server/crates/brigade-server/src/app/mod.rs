@@ -1343,7 +1343,13 @@ impl App {
             }
             _ => Question::Board,
         };
-        self.folds.answer(engine, browser, &team_ref, question).await
+        let is_item = matches!(question, Question::Item(_));
+        let said = self.folds.answer(engine, browser, &team_ref, question).await?;
+        Ok(if is_item {
+            self.with_away(&team_ref, said).await
+        } else {
+            said
+        })
     }
 
     /// Does what a request of the app's asks. `kept` is what the browser keeps while it is at the provider.

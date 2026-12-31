@@ -196,32 +196,11 @@ fn crc32(bytes: &[u8]) -> u32 {
 mod tests {
     use std::fs::OpenOptions;
     use std::io::Write;
-    use std::path::PathBuf;
+
+    use brigade_scratch::Scratch;
 
     use super::{FileLog, crc32};
     use crate::{Log, Position};
-
-    /// A directory of the test's own, removed when the test ends.
-    struct Scratch(PathBuf);
-
-    impl Scratch {
-        fn new(name: &str) -> Self {
-            let dir = std::env::temp_dir().join(format!("brigade-log-{name}-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&dir);
-            std::fs::create_dir_all(&dir).unwrap();
-            Self(dir)
-        }
-
-        fn log(&self) -> PathBuf {
-            self.0.join("records.log")
-        }
-    }
-
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
 
     fn read(log: &mut FileLog, from: Position) -> (Vec<(Vec<u8>, Position)>, Position) {
         let mut records = Vec::new();
@@ -243,7 +222,7 @@ mod tests {
     #[test]
     fn records_come_back_in_order_from_any_position() {
         let scratch = Scratch::new("order");
-        let mut log = FileLog::open(&scratch.log()).unwrap();
+        let mut log = FileLog::open(&scratch.join("records.log")).unwrap();
         assert_eq!(read(&mut log, 0), (vec![], 0));
         let first = log.append(&[b"one".to_vec(), b"".to_vec()]).unwrap();
         let second = log.append(&[b"three".to_vec()]).unwrap();
@@ -265,10 +244,10 @@ mod tests {
     fn a_log_is_the_same_after_it_is_opened_again() {
         let scratch = Scratch::new("reopen");
         let end = {
-            let mut log = FileLog::open(&scratch.log()).unwrap();
+            let mut log = FileLog::open(&scratch.join("records.log")).unwrap();
             log.append(&[b"kept".to_vec(), vec![0xff; 70_000]]).unwrap()
         };
-        let mut log = FileLog::open(&scratch.log()).unwrap();
+        let mut log = FileLog::open(&scratch.join("records.log")).unwrap();
         let (records, read_end) = read(&mut log, 0);
         assert_eq!(read_end, end);
         assert_eq!(records.len(), 2);
@@ -281,22 +260,25 @@ mod tests {
     #[test]
     fn a_torn_append_is_cut_off_and_the_log_goes_on() {
         let scratch = Scratch::new("torn");
-        let end = FileLog::open(&scratch.log())
+        let end = FileLog::open(&scratch.join("records.log"))
             .unwrap()
             .append(&[b"whole".to_vec()])
             .unwrap();
         // A frame that names ten bytes and has three, as a crash in the middle of a write leaves.
-        let mut file = OpenOptions::new().append(true).open(scratch.log()).unwrap();
+        let mut file = OpenOptions::new()
+            .append(true)
+            .open(scratch.join("records.log"))
+            .unwrap();
         file.write_all(&10_u32.to_le_bytes()).unwrap();
         file.write_all(&0_u32.to_le_bytes()).unwrap();
         file.write_all(b"abc").unwrap();
         drop(file);
 
-        let mut log = FileLog::open(&scratch.log()).unwrap();
+        let mut log = FileLog::open(&scratch.join("records.log")).unwrap();
         assert_eq!(read(&mut log, 0), (vec![(b"whole".to_vec(), end)], end));
         let next = log.append(&[b"after".to_vec()]).unwrap();
         drop(log);
-        let mut log = FileLog::open(&scratch.log()).unwrap();
+        let mut log = FileLog::open(&scratch.join("records.log")).unwrap();
         let (records, _) = read(&mut log, 0);
         assert_eq!(records, vec![(b"whole".to_vec(), end), (b"after".to_vec(), next)]);
     }
@@ -304,41 +286,41 @@ mod tests {
     #[test]
     fn a_damaged_record_ends_the_log_where_it_is() {
         let scratch = Scratch::new("damaged");
-        let mut log = FileLog::open(&scratch.log()).unwrap();
+        let mut log = FileLog::open(&scratch.join("records.log")).unwrap();
         let first = log.append(&[b"good".to_vec()]).unwrap();
         log.append(&[b"spoiled".to_vec()]).unwrap();
         drop(log);
-        let mut bytes = std::fs::read(scratch.log()).unwrap();
+        let mut bytes = std::fs::read(scratch.join("records.log")).unwrap();
         let last = bytes.len() - 1;
         bytes[last] ^= 1;
-        std::fs::write(scratch.log(), bytes).unwrap();
-        let mut log = FileLog::open(&scratch.log()).unwrap();
+        std::fs::write(scratch.join("records.log"), bytes).unwrap();
+        let mut log = FileLog::open(&scratch.join("records.log")).unwrap();
         assert_eq!(read(&mut log, 0), (vec![(b"good".to_vec(), first)], first));
     }
 
     #[test]
     fn damage_in_the_middle_refuses_the_log_and_cuts_nothing() {
         let scratch = Scratch::new("middle");
-        let mut log = FileLog::open(&scratch.log()).unwrap();
+        let mut log = FileLog::open(&scratch.join("records.log")).unwrap();
         let first = log.append(&[b"good".to_vec()]).unwrap();
         log.append(&[b"spoiled".to_vec()]).unwrap();
         log.append(&[b"after it".to_vec()]).unwrap();
         drop(log);
-        let mut bytes = std::fs::read(scratch.log()).unwrap();
+        let mut bytes = std::fs::read(scratch.join("records.log")).unwrap();
         let length = bytes.len();
         // One bit of the second record, which has a whole record after it.
         let inside_second = super::HEADER.len() + first as usize + super::FRAME_BYTES as usize + 2;
         bytes[inside_second] ^= 1;
-        std::fs::write(scratch.log(), &bytes).unwrap();
-        let error = FileLog::open(&scratch.log()).err().unwrap();
+        std::fs::write(scratch.join("records.log"), &bytes).unwrap();
+        let error = FileLog::open(&scratch.join("records.log")).err().unwrap();
         assert!(error.to_string().contains("damaged at position"), "{error}");
-        assert_eq!(std::fs::read(scratch.log()).unwrap().len(), length);
+        assert_eq!(std::fs::read(scratch.join("records.log")).unwrap().len(), length);
     }
 
     #[test]
     fn a_position_of_another_log_is_refused() {
         let scratch = Scratch::new("position");
-        let mut log = FileLog::open(&scratch.log()).unwrap();
+        let mut log = FileLog::open(&scratch.join("records.log")).unwrap();
         let end = log.append(&[b"record".to_vec()]).unwrap();
         assert!(log.read_from(end + 1, &mut |_, _| Ok(())).is_err());
         assert!(log.read_from(3, &mut |_, _| Ok(())).is_err());
@@ -347,8 +329,8 @@ mod tests {
     #[test]
     fn a_file_that_is_not_a_log_is_refused() {
         let scratch = Scratch::new("foreign");
-        std::fs::write(scratch.log(), b"something else entirely").unwrap();
-        let error = FileLog::open(&scratch.log()).err().unwrap();
+        std::fs::write(scratch.join("records.log"), b"something else entirely").unwrap();
+        let error = FileLog::open(&scratch.join("records.log")).err().unwrap();
         assert!(error.to_string().contains("not a Brigade file log"));
     }
 }

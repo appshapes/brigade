@@ -313,6 +313,5 @@ mod tests {
         let refused = served.send(&gone).await.unwrap_err();
         assert_eq!((refused.code.as_str(), detail(&refused)), ("not_found", ""));
         assert!(gone.sends_again_unthreaded(refused.code.as_str()));
-        let _ = std::fs::remove_dir_all(&data);
     }
 }

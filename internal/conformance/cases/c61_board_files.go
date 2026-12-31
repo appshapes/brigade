@@ -26,6 +26,10 @@ import (
 // profile names this one is unauthorized, byte-identical to its answer for a
 // team that does not exist, and leaves no file (4.4.14).
 //
+// A backend that lacks a file which the board names says so to `file missing`,
+// and takes it under the board's id from any member, but no other bytes than
+// those the board gives the fingerprint of; then it is read as any other.
+//
 // At a backend where a team has files only once somebody turned them on, the
 // case holds the refusal of both commands and says that it held no more.
 func c61BoardFiles() conformance.Case {
@@ -117,6 +121,55 @@ func runC61(t *conformance.T) {
 	names(3, map[string]any{"id": pushed.File.ID, "gone": true})
 	noFile("a file that its work item has no more")
 
+	// ---- a file that the board names and the backend lacks ----
+	const lacking, unnamed = "00000000000000aa", "00000000000000bb"
+	bring := func(p *conformance.Principal, id string) *conformance.Result {
+		return t.Exec(p, mustMarshal(t, &protocol.FilePush{Path: from, FileID: id}), "file", "push")
+	}
+	missing := func(p *conformance.Principal, after string) *conformance.Result {
+		return t.Exec(p, mustMarshal(t, &protocol.FileMissing{After: after}), "file", "missing")
+	}
+	lacks := func(want ...string) {
+		var said protocol.FileMissingResult
+		if t.OK(missing(m, ""), &said); !slices.Equal(said.FileIDs, want) || said.More {
+			t.Errorf("file missing: %v and more %t, want %v (4.4.14)", said.FileIDs, said.More, want)
+		}
+	}
+	lacks()
+	write(from, content[:1000])
+	sum = sha256.Sum256(content[:1000])
+	names(4, map[string]any{"id": lacking, "name": "moved.bin", "size": 1000, "print": "sha256:" + hex.EncodeToString(sum[:])})
+	lacks(lacking)
+	var after protocol.FileMissingResult
+	if t.OK(missing(m, lacking), &after); len(after.FileIDs) > 0 {
+		t.Errorf("file missing after the last: %v (4.4.14)", after.FileIDs)
+	}
+	noFile = func(what string) {
+		if e := t.Fail(read(m, lacking), protocol.CodeNotFound); e.Details["reason"] != protocol.ReasonNoSuchFile {
+			t.Errorf("file read of %s: details.reason %q, want %s (4.4.14)", what, e.Details["reason"], protocol.ReasonNoSuchFile)
+		}
+	}
+	noFile("a file that the backend lacks")
+	if e := t.Fail(bring(m, unnamed), protocol.CodeNotFound); e.Details["reason"] != protocol.ReasonNoSuchFile {
+		t.Errorf("file push of a file that the board does not name: details.reason %q, want %s (4.4.14)", e.Details["reason"], protocol.ReasonNoSuchFile)
+	}
+	write(from, content[:999])
+	if e := t.Fail(bring(m, lacking), protocol.CodeConflict); e.Details["reason"] != protocol.ReasonAnotherFile {
+		t.Errorf("file push of other bytes than the board names: details.reason %q, want %s (4.4.14)", e.Details["reason"], protocol.ReasonAnotherFile)
+	}
+	write(from, content[:1000])
+	for range 2 {
+		var brought protocol.FilePushResult
+		if t.OK(bring(m, lacking), &brought); brought.File.ID != lacking || brought.File.Size != 1000 {
+			t.Errorf("file push of a file that the board names: %+v (4.4.14)", brought.File)
+		}
+	}
+	lacks()
+	t.OK(read(o, lacking), &got)
+	if came, err := os.ReadFile(to); err != nil || !bytes.Equal(came, content[:1000]) {
+		t.Errorf("file read of a file that was brought: %d bytes at path, want 1000 (4.4.14)", len(came))
+	}
+
 	// ---- what is no file, and what is an empty one ----
 	empty := filepath.Join(dir, "empty")
 	write(empty, nil)
@@ -136,7 +189,7 @@ func runC61(t *conformance.T) {
 	for _, ask := range []struct {
 		command string
 		run     func() *conformance.Result
-	}{{"file push", func() *conformance.Result { return push(c, from) }}, {"file read", func() *conformance.Result { return read(c, pushed.File.ID) }}} {
+	}{{"file push", func() *conformance.Result { return push(c, from) }}, {"file read", func() *conformance.Result { return read(c, pushed.File.ID) }}, {"file missing", func() *conformance.Result { return missing(c, "") }}} {
 		t.Rebind(c, created.TeamRef)
 		foreign := ask.run()
 		t.Fail(foreign, protocol.CodeUnauthorized)

@@ -1146,6 +1146,7 @@ impl Looking {
                 connected: asked.connected.clone(),
                 told: BTreeMap::new(),
                 known: asked.known.clone(),
+                owns: (false, false),
             },
             stand: Stand {
                 board: stand.board.clone(),
@@ -1791,7 +1792,7 @@ impl Folds {
         Ok(answering.await?.1)
     }
 
-    /// The name of a file that some work item has, for a member's request.
+    /// The fingerprint that the board gives of a file that some work item has, for a member's request.
     ///
     /// # Errors
     /// As [`Client::board_for_member`]'s, `conflict` for a team that has no board, and `not_found` when none has it.
@@ -1800,9 +1801,21 @@ impl Folds {
         stand_of(&engine.board_for_member(ask.clone()).await?)?;
         let fold = self.fold(&ask.team_ref).lock_owned().await;
         let named = self.with_asked(engine, fold, Whose::Member(ask), move |fold, _, _| {
-            let file = fold.board.file(&id).ok_or_else(Error::no_such_file)?;
-            Ok(file.name.clone())
+            let print = fold.board.print_of(&id).ok_or_else(Error::no_such_file)?;
+            Ok(print.to_owned())
         });
+        Ok(named.await?.1)
+    }
+
+    /// The ids of the files that some work item has, for a member's request.
+    ///
+    /// # Errors
+    /// As [`Self::file_of`]'s, and none when there are none.
+    pub async fn files_of(&self, engine: &Client, ask: MemberAsk) -> Result<BTreeSet<String>, Error> {
+        stand_of(&engine.board_for_member(ask.clone()).await?)?;
+        let fold = self.fold(&ask.team_ref).lock_owned().await;
+        let whose = Whose::Member(ask);
+        let named = self.with_asked(engine, fold, whose, |fold, _, _| Ok(fold.board.files_named()));
         Ok(named.await?.1)
     }
 
@@ -2469,6 +2482,7 @@ mod tests {
             connected: None,
             told: BTreeMap::new(),
             known: BTreeMap::new(),
+            owns: (false, false),
         };
         let team = "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10";
         let come = FilesThere::Come {
