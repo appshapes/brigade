@@ -1353,7 +1353,7 @@ adapter that advertises `board.app` for a backend without it answers `config` wi
 
 ### 4.4.14 The files of work items
 
-Added on 2026-12-31 (work item 785, [ADR 0133](decisions/0133-let-a-session-open-and-add-files-through-the-adapter-by-path.md)).
+Added on 2026-12-31 (work item 785, [ADR 0134](decisions/0134-let-a-session-open-and-add-files-through-the-adapter-by-path.md)).
 
 A backend with the capability `board.files` keeps files that are on the work items of a team's board (4.4.11). Which work
 item has a file, under which name, and whether it was taken away is a change of the board, written by the harness. The

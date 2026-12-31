@@ -528,7 +528,7 @@ whose operator has not set the sign-in up answers its four paths, to a member, `
 
 ## 3g. The files of a team's work items
 
-Added on 2026-12-31 (work item 785, [ADR 0133](decisions/0133-let-a-session-open-and-add-files-through-the-adapter-by-path.md)).
+Added on 2026-12-31 (work item 785, [ADR 0134](decisions/0134-let-a-session-open-and-add-files-through-the-adapter-by-path.md)).
 A server may leave this section out (§5); one that has it has §3d too.
 
 A server with this section keeps files for the work items of a team's board, and gives them to whoever is in the team. Which work item has a file is said in the board's
