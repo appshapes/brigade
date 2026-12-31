@@ -10,10 +10,12 @@ use brigade_core::hash::sha256_hex_of;
 use super::{Address, Bucket, Places, runtime};
 use crate::outbound::Outbound;
 
+/// A version of a name: its number, and its bytes, or none for a mark that says it is deleted.
+type Version = (u32, Option<Vec<u8>>);
+
 #[derive(Default)]
 struct Has {
-    /// Each name's versions: its number and its bytes, or none for a mark that says it is deleted.
-    names: BTreeMap<String, Vec<(u32, Option<Vec<u8>>)>>,
+    names: BTreeMap<String, Vec<Version>>,
     next: u32,
     /// How many passes the machine's role had, and how many were given out.
     pass: u32,
@@ -23,6 +25,10 @@ struct Has {
     forbidden: Vec<String>,
     /// How many of the next calls get no good answer.
     stumbles: u32,
+    /// Whether the next file that is written gets no answer, though it is taken.
+    is_lost: bool,
+    /// After how many more files none is taken.
+    takes: Option<u32>,
 }
 
 pub struct StandIn {
@@ -194,9 +200,19 @@ impl Has {
                 if asked.headers.contains_key("if-none-match") && self.is(&name).is_some() {
                     return error(412, "PreconditionFailed");
                 }
+                let is_file = asked.headers.contains_key("if-none-match");
+                if let Some(takes) = self.takes.as_mut().filter(|_| is_file) {
+                    if *takes == 0 {
+                        return error(403, "AccessDenied");
+                    }
+                    *takes -= 1;
+                }
                 self.next += 1;
                 let version = (self.next, Some(asked.body.clone()));
                 self.names.entry(name).or_default().push(version);
+                if is_file && std::mem::take(&mut self.is_lost) {
+                    return error(500, "InternalError");
+                }
                 (200, Vec::new(), Vec::new())
             }
             "DELETE" => {
@@ -278,6 +294,29 @@ impl StandIn {
 
     pub fn forbid(&self, what: &str) {
         self.has().forbidden.push(what.to_owned());
+    }
+
+    /// Lets the role do everything again.
+    pub fn allow(&self) {
+        let mut has = self.has();
+        (has.forbidden, has.takes) = (Vec::new(), None);
+    }
+
+    /// Takes the next file, and answers as if it had not.
+    pub fn lose_the_next(&self) {
+        self.has().is_lost = true;
+    }
+
+    /// Takes so many files, and no more.
+    pub fn lose_after(&self, takes: u32) {
+        self.has().takes = Some(takes);
+    }
+
+    /// Every name that something has.
+    pub fn names(&self) -> Vec<String> {
+        let has = self.has();
+        let names = has.names.keys().filter(|name| has.is(name).is_some());
+        names.cloned().collect()
     }
 
     pub fn end_the_pass(&self) {

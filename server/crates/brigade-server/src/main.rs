@@ -16,6 +16,7 @@ mod note;
 mod options;
 mod outbound;
 mod said;
+mod shelf;
 mod snapshot;
 mod store;
 mod tls;
@@ -90,6 +91,10 @@ fn main() -> ExitCode {
         Ok(Asked::OpenMove(opened)) => ended(open_move(&opened)),
         Ok(Asked::CloseMove(closed)) => ended(close_move(&closed)),
         Ok(Asked::CheckTrello(path)) => ended(check_trello(&path)),
+        Ok(Asked::CheckFiles(at)) => ended(store::check(&at).map(|said| println!("{said}"))),
+        Ok(Asked::MoveFiles(data, at)) => {
+            ended(store::Store::move_to(&data, &at).map(|said| println!("{said}")))
+        }
         Err(why) => {
             eprintln!("brigade-server: {why}\n\n{}", options::USAGE);
             ExitCode::from(2)

@@ -293,11 +293,13 @@ impl Outbound {
             };
             let mut body = answer.into_body();
             let mut had = 0;
-            while reply.status == 200 {
-                let next = tokio::time::timeout(NEXT_TIMEOUT, body.frame())
-                    .await
-                    .map_err(late)?;
-                let Some(next) = next else { break };
+            if reply.status != 200 {
+                return Ok(Ok(reply));
+            }
+            while let Some(next) = tokio::time::timeout(NEXT_TIMEOUT, body.frame())
+                .await
+                .map_err(late)?
+            {
                 let broken = |_| (Lost::Broken, format!("the answer of {host} broke off"));
                 let Ok(bytes) = next.map_err(broken)?.into_data() else {
                     continue;

@@ -11,13 +11,15 @@
 //!   is wrong for an hour deletes nothing.
 //! - The folder has a mark, and the data directory the same one. A server whose folder is another, or a disk that is not
 //!   there, does not start: it would otherwise begin an empty one, and lose every file from sight.
+//! - The whole files can stand in a bucket of S3 instead ([`crate::shelf`]). The folder then has what comes and what is counted, and the
+//!   mark is in the bucket.
 //! - What is counted of the files is beside them and not in the data directory, which can be put back from a copy that knows
 //!   nothing of what was done since.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{ErrorKind, Read as _, Seek as _, SeekFrom, Write};
-use std::os::unix::fs::{DirBuilderExt, FileExt, OpenOptionsExt};
+use std::os::unix::fs::{FileExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -32,6 +34,9 @@ use ring::digest::{Context, SHA256};
 use ring::rand::{SecureRandom, SystemRandom};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+
+use crate::bucket::{Address, Bucket, Failed};
+use crate::shelf::{Shelf, Sizes, make_directory, sizes_in, sync_directory, write};
 
 /// The longest piece of a file, in bytes.
 pub const MAX_PIECE: usize = 512 << 10;
@@ -59,6 +64,9 @@ const FREE_BYTES: u64 = 2 << 30;
 
 /// The files' folder in the data directory, and what is noted there of the folder.
 const FILES: &str = "files";
+
+/// The folder in the data directory for what comes and what is counted, when the whole files are in a bucket.
+const STATE: &str = "file-state";
 const PLACE: &str = "file-place.json";
 
 /// In the folder: its mark, which data directory it belongs to, when the last night was, and what a server holds that uses it.
@@ -83,10 +91,56 @@ const READ_BYTES: usize = 128 << 10;
 /// What the operator set.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Setting {
-    /// The folder, where it is not the one in the data directory.
-    pub folder: Option<PathBuf>,
+    pub at: At,
     /// The most bytes of a file, of a team's files, and of those that somebody adds in an hour.
     pub most: Most,
+}
+
+/// Where the files are.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum At {
+    /// The folder in the data directory.
+    #[default]
+    Data,
+    /// Another folder.
+    Folder(PathBuf),
+    Bucket(Address),
+}
+
+impl At {
+    /// Its name in the note of the places that were left: a data directory that moves takes the folder in it along.
+    fn noted(&self, data: &Path) -> String {
+        match self {
+            Self::Bucket(address) => address.to_string(),
+            Self::Folder(folder) if *folder != data.join(FILES) => folder.display().to_string(),
+            _ => FILES.to_owned(),
+        }
+    }
+
+    /// The folder of the server's own disk that a server on `data` uses for them.
+    fn root(&self, data: &Path) -> PathBuf {
+        match self {
+            Self::Data => data.join(FILES),
+            Self::Folder(folder) => folder.clone(),
+            Self::Bucket(_) => data.join(STATE),
+        }
+    }
+
+    /// As the operator writes it.
+    pub fn says(&self, data: &Path) -> String {
+        match self {
+            Self::Bucket(address) => address.to_string(),
+            at => at.root(data).display().to_string(),
+        }
+    }
+
+    fn shelf(&self, data: &Path) -> Result<Shelf, String> {
+        let root = self.root(data);
+        match self {
+            Self::Bucket(address) => Bucket::at(address.clone()).map(|bucket| Shelf::far(bucket, &root)),
+            _ => Ok(Shelf::Folder(root)),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -144,22 +198,57 @@ struct Place {
     /// The folder, where it is not the one in the data directory: a copy of the directory has its own of those.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     folder: Option<PathBuf>,
+    /// The bucket, where it is one: `s3://<bucket>/<prefix>`. A server that knows of none finds no folder with the mark, and does not start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    bucket: Option<String>,
     /// Whether a file was ever kept there. Before that, nothing can be lost from sight.
     is_used: bool,
+    /// The places that the files were moved away from. They still have the mark, and what was there then.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    left: BTreeSet<String>,
+}
+
+impl Place {
+    fn of(at: &At, mark: String, is_used: bool, left: BTreeSet<String>) -> Self {
+        Self {
+            mark,
+            left,
+            folder: match at {
+                At::Folder(folder) => Some(folder.clone()),
+                _ => None,
+            },
+            bucket: match at {
+                At::Bucket(address) => Some(address.to_string()),
+                _ => None,
+            },
+            is_used,
+        }
+    }
+
+    fn at(&self) -> Result<At, String> {
+        match (&self.bucket, &self.folder) {
+            (Some(bucket), _) => Address::read(bucket).map(At::Bucket),
+            (None, Some(folder)) => Ok(At::Folder(folder.clone())),
+            (None, None) => Ok(At::Data),
+        }
+    }
 }
 
 /// What the server read of a file's bytes as it came.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct Facts {
+pub struct Facts {
     size: u64,
     kind: String,
-    print: String,
+    pub print: String,
     wide: u32,
     high: u32,
 }
 
 /// A team's files.
 struct Team {
+    shelf: Arc<Shelf>,
+    /// The name of its folder, which is `folder` on this disk.
+    name: String,
     folder: PathBuf,
     /// How many nights each had no work item, for those that had none in the last one.
     nights: BTreeMap<String, u32>,
@@ -175,7 +264,11 @@ struct Team {
 type Added = HashMap<String, Vec<(Timestamp, u64)>>;
 
 pub struct Store {
+    /// What comes and what is counted; with a folder, the whole files too.
     root: PathBuf,
+    shelf: Arc<Shelf>,
+    /// What the shelf has of the server that uses it: its data directory, its machine and this start.
+    whose: String,
     /// Held as long as the server uses the folder.
     _lock: File,
     place_at: PathBuf,
@@ -198,31 +291,8 @@ fn failed(error: &std::io::Error) -> Error {
     Error::unavailable("The server cannot keep or read files at the moment.")
 }
 
-fn make_directory(path: &Path) -> std::io::Result<()> {
-    DirBuilder::new().recursive(true).mode(0o700).create(path)
-}
-
-fn sync_directory(path: &Path) -> std::io::Result<()> {
-    File::open(path)?.sync_all()
-}
-
 fn read<T: DeserializeOwned>(path: &Path) -> Option<T> {
     serde_json::from_slice(&fs::read(path).ok()?).ok()
-}
-
-/// Writes a small file beside its name and moves it into place, so that one with that name is always whole.
-fn write(path: &Path, content: &[u8]) -> std::io::Result<()> {
-    let beside = path.with_extension("new");
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&beside)?;
-    file.write_all(content)?;
-    file.sync_all()?;
-    fs::rename(&beside, path)?;
-    path.parent().map_or(Ok(()), sync_directory)
 }
 
 /// Two servers on one folder would each delete what the other's work items have.
@@ -262,7 +332,7 @@ fn name_of(id: &str, is_small: bool) -> String {
 }
 
 /// The id of the file that has this name in its team's folder; none for what is no file of a work item.
-fn id_in(name: &str) -> Option<&str> {
+pub fn id_in(name: &str) -> Option<&str> {
     let id = name.strip_suffix(".small").unwrap_or(name);
     valid_id(id).then_some(id)
 }
@@ -295,10 +365,9 @@ fn first_of(file: &File) -> std::io::Result<Vec<u8>> {
 }
 
 /// What a whole file is, by its bytes alone.
-fn facts(path: &Path) -> std::io::Result<Facts> {
-    let file = File::open(path)?;
+pub fn facts(file: &File) -> std::io::Result<Facts> {
     let size = file.metadata()?.len();
-    let first = first_of(&file)?;
+    let first = first_of(file)?;
     let (kind, wide, high) = match picture::shown(&first) {
         Some((kind, wide, high)) => (kind, wide, high),
         None if size <= MAX_TEXT && is_text(&first) => ("text/plain", 0, 0),
@@ -356,24 +425,15 @@ fn in_words(bytes: u64) -> String {
 
 impl Team {
     fn open(store: &Store, team_ref: &str) -> Result<Self, Error> {
-        let folder = store.root.join(named(team_ref));
-        let mut bytes = 0;
-        for within in [folder.clone(), folder.join(COMING)] {
-            match fs::read_dir(&within) {
-                Ok(all) => {
-                    for one in all {
-                        let one = one.map_err(|error| failed(&error))?;
-                        let about = one.metadata().map_err(|error| failed(&error))?;
-                        let is_one = about.is_file() && id_in(&one.file_name().to_string_lossy()).is_some();
-                        bytes += if is_one { about.len() } else { 0 };
-                    }
-                }
-                Err(error) if error.kind() == ErrorKind::NotFound => {}
-                Err(error) => return Err(failed(&error)),
-            }
-        }
+        let name = named(team_ref);
+        let folder = store.root.join(&name);
+        let sum = |sizes: std::io::Result<Sizes>| sizes.map(|sizes| sizes.values().sum::<u64>());
+        let bytes = sum(store.shelf.sizes(&name)).map_err(|error| failed(&error))?
+            + sum(sizes_in(&folder.join(COMING))).map_err(|error| failed(&error))?;
         let nights = read(&folder.join(NIGHTS)).unwrap_or_default();
         Ok(Self {
+            shelf: Arc::clone(&store.shelf),
+            name,
             folder,
             nights,
             known: HashMap::new(),
@@ -393,108 +453,108 @@ impl Team {
         if let Some(is) = self.known.get(&name) {
             return Ok(is.clone());
         }
-        let is = facts(&self.folder.join(&name))?;
+        let is = facts(&self.shelf.open(&self.name, &name)?)?;
         self.known.insert(name, is.clone());
         Ok(is)
     }
 
-    fn has(&self, id: &str, is_small: bool) -> bool {
-        self.folder.join(name_of(id, is_small)).is_file()
+    fn has(&self, id: &str, is_small: bool) -> Result<bool, Error> {
+        let has = self.shelf.has(&self.name, &name_of(id, is_small));
+        has.map_err(|error| failed(&error))
     }
 
     /// Deletes a file with its small version.
     fn delete(&mut self, id: &str) -> std::io::Result<()> {
         for name in [name_of(id, true), name_of(id, false)] {
-            let path = self.folder.join(name);
-            let size = fs::metadata(&path).map_or(0, |about| about.len());
-            match fs::remove_file(&path) {
-                Ok(()) => self.bytes = self.bytes.saturating_sub(size),
-                Err(error) if error.kind() == ErrorKind::NotFound => {}
-                Err(error) => return Err(error),
+            if let Some(size) = self.shelf.sizes(&self.name)?.get(&name) {
+                self.shelf.delete(&self.name, &name)?;
+                self.bytes = self.bytes.saturating_sub(*size);
             }
         }
         Ok(())
     }
 
     /// What a whole file is that no work item names yet, as a change says it.
-    fn fields(&self, id: &str, facts: &Facts) -> FileFields {
+    fn fields(&self, id: &str, facts: &Facts) -> Result<FileFields, Error> {
         let number = |number: u64| i64::try_from(number).unwrap_or(i64::MAX);
-        FileFields {
+        Ok(FileFields {
             id: id.to_owned(),
             size: number(facts.size),
             kind: facts.kind.clone(),
             print: facts.print.clone(),
             wide: facts.wide.into(),
             high: facts.high.into(),
-            small: facts.wide > 0 && self.has(id, true),
+            small: facts.wide > 0 && self.has(id, true)?,
             ..FileFields::default()
-        }
+        })
     }
 }
 
 impl Store {
-    /// The files' folder of a server, made on its first start.
+    /// The files of a server, their folder made on its first start.
     ///
     /// # Errors
     /// A sentence for the operator, when it cannot be made, or is not the one that the server's files are in.
     pub fn open(data: &Path, setting: &Setting) -> Result<Self, String> {
-        let root = setting.folder.clone().unwrap_or_else(|| data.join(FILES));
-        let failed =
-            |error: std::io::Error| format!("{} could not be used for files: {error}", root.display());
+        Self::on(data, setting, setting.at.shelf(data)?)
+    }
+
+    fn on(data: &Path, setting: &Setting, shelf: Shelf) -> Result<Self, String> {
+        let root = setting.at.root(data);
+        let failed = |error: std::io::Error| format!("{} could not be used for files: {error}", shelf.says());
         let place_at = data.join(PLACE);
         let noted = read::<Place>(&place_at);
-        let there = match fs::read_to_string(root.join(MARK)) {
-            Ok(mark) => Some(mark),
-            Err(error) if error.kind() == ErrorKind::NotFound => None,
-            Err(error) => return Err(failed(error)),
-        };
+        let there = shelf.text(MARK).map_err(failed)?;
         // Refused before anything is made: a folder that is made where another belongs would stand in its way.
         if let Some(noted) = noted.as_ref().filter(|noted| noted.is_used)
-            && there.as_ref() != Some(&noted.mark)
+            && (there.as_ref() != Some(&noted.mark) || noted.left.contains(&setting.at.noted(data)))
         {
-            let before = noted.folder.clone().unwrap_or_else(|| data.join(FILES));
-            let what = if before == root {
+            let (before, now) = (noted.at()?.says(data), shelf.says());
+            let lost = format!(
+                "If the files are lost, delete {} and start again: the work items then say which files they had",
+                place_at.display()
+            );
+            return Err(if before == now {
                 format!(
-                    "the files of this server's work items are not in {}",
-                    root.display()
+                    "the files of this server's work items are not in {now}. If a disk is not there, mount it; if a copy of the data \
+                     directory was put back, put the files' folder back too. {lost}"
                 )
             } else {
                 format!(
-                    "the files of this server's work items are in {}, and not in {}",
-                    before.display(),
-                    root.display()
+                    "the files of this server's work items are in {before}, and not in {now}. Name that place again with --files, or \
+                     move them with brigade-server --move-files; if the folder was moved by hand, name its new place. {lost}"
                 )
-            };
-            return Err(format!(
-                "{what}. If a disk is not there, mount it; if the folder was moved, name its new place with --files; if a copy of \
-                 the data directory was put back, put the files' folder back too. If the files are lost, delete {} and start \
-                 again: the work items then say which files they had",
-                place_at.display()
-            ));
+            });
         }
         make_directory(&root).map_err(failed)?;
         let lock = lock(&root)?;
+        shelf.ready().map_err(failed)?;
         let mark = match there {
             Some(mark) => mark,
             None => {
                 let mark = new_mark()?;
-                write(&root.join(MARK), mark.as_bytes()).map_err(failed)?;
+                shelf.write(MARK, &mark).map_err(failed)?;
                 mark
             }
         };
-        let whose = fs::canonicalize(data).map_err(failed)?;
-        write(&root.join(WHOSE), whose.as_os_str().as_encoded_bytes()).map_err(failed)?;
-        let place = Place {
-            // An older copy of the data directory can be from before the first file.
-            is_used: noted.as_ref().is_some_and(|noted| noted.is_used) || !teams_in(&root).is_empty(),
-            folder: setting.folder.clone(),
-            mark,
+        let own = own(data, &shelf).map_err(failed)?;
+        let whose = match &shelf {
+            Shelf::Folder(_) => own,
+            Shelf::Bucket(_) => format!("{own}\n{}", new_mark()?),
         };
+        shelf.write(WHOSE, &whose).map_err(failed)?;
+        find_teams(&shelf, &root).map_err(failed)?;
+        // An older copy of the data directory can be from before the first file.
+        let is_used = noted.as_ref().is_some_and(|noted| noted.is_used) || !teams_in(&root).is_empty();
+        let left = noted.as_ref().map(|noted| noted.left.clone());
+        let place = Place::of(&setting.at, mark, is_used, left.unwrap_or_default());
         let store = Self {
             root,
+            shelf: Arc::new(shelf),
+            whose,
             _lock: lock,
             place_at,
-            is_used: AtomicBool::new(place.is_used),
+            is_used: AtomicBool::new(is_used),
             place,
             most: setting.most,
             teams: Mutex::default(),
@@ -502,7 +562,7 @@ impl Store {
         };
         if noted.as_ref() != Some(&store.place) {
             store
-                .write_place(store.place.is_used)
+                .write_place(is_used)
                 .map_err(|error| format!("{} could not be written: {error}", store.place_at.display()))?;
         }
         Ok(store)
@@ -518,7 +578,7 @@ impl Store {
 
     /// Where the files are, for the server's log.
     pub fn says(&self) -> String {
-        format!("the files on the work items are in {}", self.root.display())
+        format!("the files on the work items are in {}", self.shelf.says())
     }
 
     /// The files of a server that is not running, wherever it kept them; none for one that never kept any.
@@ -528,27 +588,128 @@ impl Store {
     /// one it was made of.
     pub fn of(data: &Path) -> Result<Option<Self>, String> {
         let place = read::<Place>(&data.join(PLACE)).unwrap_or_default();
-        let root = place.folder.clone().unwrap_or_else(|| data.join(FILES));
-        if !place.is_used && teams_in(&root).is_empty() {
+        let at = place.at()?;
+        if !place.is_used && teams_in(&at.root(data)).is_empty() {
             return Ok(None);
         }
-        if let Some(folder) = &place.folder {
-            let whose = fs::read(folder.join(WHOSE)).unwrap_or_default();
-            let own = fs::canonicalize(data).unwrap_or_default();
-            if whose != own.as_os_str().as_encoded_bytes() {
+        let shelf = at.shelf(data)?;
+        if at != At::Data {
+            let failed = |error| format!("{} could not be read: {error}", shelf.says());
+            let whose = shelf.text(WHOSE).map_err(failed)?.unwrap_or_default();
+            let own = own(data, &shelf).map_err(failed)?;
+            if whose != own && !whose.starts_with(&format!("{own}\n")) {
                 return Err(format!(
                     "its files are in {}, which is the folder of the server on {}. If that server was moved here, start it once \
                      first",
-                    folder.display(),
-                    String::from_utf8_lossy(&whose)
+                    shelf.says(),
+                    whose.lines().take(2).collect::<Vec<_>>().join(", on ")
                 ));
             }
         }
         let setting = Setting {
-            folder: place.folder,
+            at,
             most: Most::DEFAULT,
         };
-        Self::open(data, &setting).map(Some)
+        Self::on(data, &setting, shelf).map(Some)
+    }
+
+    /// Whether no other server has started on the same bucket since: two on one folder are told apart by its lock.
+    fn is_alone(&self) -> std::io::Result<bool> {
+        if matches!(*self.shelf, Shelf::Folder(_)) {
+            return Ok(true);
+        }
+        let whose = self.shelf.text(WHOSE)?.unwrap_or_default();
+        if whose != self.whose {
+            crate::note::note(&format!(
+                "no file is deleted: another server started on {} since, from {}. Each server has a prefix of its own; a copy of a data \
+                 directory is started with --files off",
+                self.shelf.says(),
+                whose.lines().take(2).collect::<Vec<_>>().join(", on ")
+            ));
+        }
+        Ok(whose == self.whose)
+    }
+
+    /// Takes the files of a server that is not running to another place, and notes it when all of them are there. What broke off goes on
+    /// when it is run again. Nothing is deleted in the old place.
+    ///
+    /// # Errors
+    /// A sentence for the operator.
+    pub fn move_to(data: &Path, at: &At) -> Result<String, String> {
+        let Some(from) = Self::of(data)? else {
+            return Err("this server never kept a file: start it with --files and the new place".to_owned());
+        };
+        from.copy_to(data, at, at.shelf(data)?)
+    }
+
+    fn copy_to(&self, data: &Path, at: &At, shelf: Shelf) -> Result<String, String> {
+        let (before, now) = (self.shelf.says(), shelf.says());
+        if before == now {
+            return Err(format!("the files are in {now} already"));
+        }
+        let failed = |error: std::io::Error| format!("the files were not moved to {now}: {error}");
+        let there = shelf.text(MARK).map_err(failed)?;
+        if there.is_some_and(|mark| mark != self.place.mark) {
+            return Err(format!(
+                "the files were not moved: {now} has another server's files. Name a place of this server's own"
+            ));
+        }
+        let root = at.root(data);
+        make_directory(&root).map_err(failed)?;
+        // From one bucket to another it is the same folder, which this store holds already.
+        let _lock = (root != self.root).then(|| lock(&root)).transpose()?;
+        shelf.ready().map_err(failed)?;
+        let teams = self.teams();
+        let mut count = 0;
+        for team_ref in &teams {
+            let name = named(team_ref);
+            let (old, new) = (self.root.join(&name), root.join(&name));
+            make_directory(&new).map_err(failed)?;
+            shelf.write(&format!("{name}/{TEAM}"), team_ref).map_err(failed)?;
+            write(&new.join(TEAM), team_ref.as_bytes()).map_err(failed)?;
+            let there = shelf.sizes(&name).map_err(failed)?;
+            for (file, size) in self.shelf.sizes(&name).map_err(failed)? {
+                if there.get(&file) != Some(&size) {
+                    if free_at(&root).map_err(failed)? < size {
+                        return Err(format!(
+                            "the files were not all moved: the disk of {} has no room for the next",
+                            root.display()
+                        ));
+                    }
+                    let beside = new.join("moving");
+                    let print =
+                        copy(&self.shelf.open(&name, &file).map_err(failed)?, &beside).map_err(failed)?;
+                    if !shelf.keep(&name, &file, &beside, &print).map_err(failed)? {
+                        return Err(format!(
+                            "the files were not all moved: {now} has another file of a name"
+                        ));
+                    }
+                }
+                count += 1;
+            }
+            if let Some(nights) = read::<BTreeMap<String, u32>>(&old.join(NIGHTS)) {
+                let text = serde_json::to_vec(&nights).map_err(|error| failed(error.into()))?;
+                write(&new.join(NIGHTS), &text).map_err(failed)?;
+            }
+        }
+        if let Ok(night) = fs::read(self.root.join(NIGHT)) {
+            write(&root.join(NIGHT), &night).map_err(failed)?;
+        }
+        // Last, in this order: a server starts on a place that has its mark.
+        let own = own(data, &shelf).map_err(failed)?;
+        shelf.write(WHOSE, &own).map_err(failed)?;
+        shelf.write(MARK, &self.place.mark).map_err(failed)?;
+        let mut left = self.place.left.clone();
+        left.insert(self.place.at()?.noted(data));
+        left.remove(&at.noted(data));
+        let place = Place::of(at, self.place.mark.clone(), true, left);
+        let place = serde_json::to_vec(&place).map_err(|error| failed(error.into()))?;
+        write(&self.place_at, &place).map_err(failed)?;
+        let teams = teams.len();
+        Ok(format!(
+            "{count} files of {teams} teams are in {now}. Start the server with --files {now}. What is in {before} is still there: delete it \
+             once the server runs, because a file that is removed on a board is deleted in the new place alone"
+        ))
     }
 
     fn team(&self, team_ref: &str) -> Result<Arc<Mutex<Team>>, Error> {
@@ -645,16 +806,8 @@ impl Store {
     }
 
     /// How many bytes more the disk has room for.
-    // The fields are 64 bits wide on Linux and narrower on macOS: idle on one, the conversions are needed on the other.
-    #[allow(clippy::useless_conversion)]
     fn free(&self) -> Result<u64, Error> {
-        let disk = statvfs(&self.root).map_err(|error| failed(&error.into()))?;
-        let block = u64::from(disk.fragment_size());
-        let (free, whole) = (
-            u64::from(disk.blocks_available()) * block,
-            u64::from(disk.blocks()) * block,
-        );
-        Ok(free.saturating_sub(FREE_BYTES.min(whole / 10)))
+        free_at(&self.root).map_err(|error| failed(&error))
     }
 
     /// Refuses that many bytes more when the disk has no room for them.
@@ -698,33 +851,24 @@ impl Store {
         let mut team = held(&team);
         let (id, broken) = (Self::id_of(piece), |error: std::io::Error| failed(&error));
         let name = name_of(&id, piece.is_small);
-        let (path, coming) = (team.folder.join(&name), team.folder.join(COMING).join(&name));
-        if path.is_file() {
+        let coming = team.folder.join(COMING).join(&name);
+        if team.has(&id, piece.is_small)? {
             // The last piece came twice, or somebody asks how far a file is that is here.
             let is = team.is(&id, piece.is_small).map_err(broken)?;
             return if is_named(&is) {
-                Ok(Came::Whole(team.fields(&id, &is)))
+                Ok(Came::Whole(team.fields(&id, &is)?))
             } else {
-                Err(Error::conflict(
-                    "Another file was sent under this name.",
-                    "another_file",
-                ))
+                Err(another())
             };
         }
         let had = fs::metadata(&coming).map_or(0, |about| about.len());
         match team.coming.get(&name) {
             Some((size, had)) if (*size, had.as_str()) != (piece.size, print) => {
-                return Err(Error::conflict(
-                    "Another file was sent under this name.",
-                    "another_file",
-                ));
+                return Err(another());
             }
             Some(_) => {}
             None if had > piece.size => {
-                return Err(Error::conflict(
-                    "Another file was sent under this name.",
-                    "another_file",
-                ));
+                return Err(another());
             }
             None => {
                 self.has_room(&team, piece, had)?;
@@ -739,6 +883,9 @@ impl Store {
                 sync_directory(&self.root).map_err(broken)?;
                 let whose = team.folder.join(TEAM);
                 if !whose.is_file() {
+                    // In a bucket first: what is only there is found again at the next start.
+                    let name = format!("{}/{TEAM}", team.name);
+                    self.shelf.write(&name, piece.team_ref).map_err(broken)?;
                     write(&whose, piece.team_ref.as_bytes()).map_err(broken)?;
                 }
                 team.coming.insert(name.clone(), (piece.size, print.to_owned()));
@@ -767,7 +914,9 @@ impl Store {
             return Ok(Came::Far(had));
         }
         file.sync_all().map_err(broken)?;
-        let is = facts(&coming).map_err(broken)?;
+        let is = File::open(&coming)
+            .and_then(|file| facts(&file))
+            .map_err(broken)?;
         let refused = if !is_named(&is) {
             Some(Error::conflict(
                 "The file did not come as it was sent.",
@@ -784,11 +933,14 @@ impl Store {
             team.coming.remove(&name);
             return Err(refused);
         }
-        fs::rename(&coming, &path).map_err(broken)?;
-        sync_directory(&team.folder).map_err(broken)?;
+        let is_kept = team.shelf.keep(&team.name, &name, &coming, &is.print);
+        let is_kept = is_kept.map_err(broken)?;
         team.coming.remove(&name);
+        if !is_kept {
+            return Err(another());
+        }
         team.known.insert(name, is.clone());
-        Ok(Came::Whole(team.fields(&id, &is)))
+        Ok(Came::Whole(team.fields(&id, &is)?))
     }
 
     /// What those of the files are that are here, for whoever is about to put them on a work item: each is safe from the coming
@@ -801,9 +953,9 @@ impl Store {
         let mut team = held(&team);
         let mut found = Vec::new();
         for id in ids.iter().filter(|id| valid_id(id)) {
-            if team.has(id, false) {
+            if team.has(id, false)? {
                 let is = team.is(id, false).map_err(|error| failed(&error))?;
-                found.push(team.fields(id, &is));
+                found.push(team.fields(id, &is)?);
             }
         }
         team.spare(ids)?;
@@ -819,11 +971,11 @@ impl Store {
         let is = {
             let team = self.team(team_ref)?;
             let mut team = held(&team);
-            if !team.has(id, false) {
+            if !team.has(id, false)? {
                 return Err(Error::no_such_file());
             }
             let is = team.is(id, false).map_err(|error| failed(&error))?;
-            team.fields(id, &is)
+            team.fields(id, &is)?
         };
         let mut bytes = Vec::new();
         let opened = self.give(team_ref, id, false)?;
@@ -841,7 +993,7 @@ impl Store {
     pub fn holds(&self, team_ref: &str, id: &String) -> Result<(), Error> {
         let team = self.team(team_ref)?;
         let mut team = held(&team);
-        if !team.has(id, false) {
+        if !team.has(id, false)? {
             return Err(not_here());
         }
         team.spare(std::slice::from_ref(id))
@@ -852,8 +1004,8 @@ impl Store {
     /// # Errors
     /// `not_found` when it is not here.
     pub fn give(&self, team_ref: &str, id: &str, is_small: bool) -> Result<Opened, Error> {
-        let path = self.root.join(named(team_ref)).join(name_of(id, is_small));
-        let opened = File::open(path).and_then(|file| {
+        let opened = self.shelf.open(&named(team_ref), &name_of(id, is_small));
+        let opened = opened.and_then(|file| {
             let first = first_of(&file)?;
             Ok(Opened {
                 size: file.metadata()?.len(),
@@ -872,6 +1024,15 @@ impl Store {
     /// # Errors
     /// `unavailable` when that cannot be written.
     pub fn night(&self, now: Timestamp) -> Result<bool, Error> {
+        let is_one = self.is_a_night(now)?;
+        if is_one {
+            // What was deleted while another copy of it was on its way is not at hand for longer than a day.
+            self.shelf.clear();
+        }
+        Ok(is_one && self.is_alone().map_err(|error| failed(&error))?)
+    }
+
+    fn is_a_night(&self, now: Timestamp) -> Result<bool, Error> {
         let path = self.root.join(NIGHT);
         let last = fs::read_to_string(&path)
             .ok()
@@ -897,12 +1058,12 @@ impl Store {
     pub fn a_night(&self, team_ref: &str, named: &BTreeSet<String>) -> Result<usize, Error> {
         let team = self.team(team_ref)?;
         let mut team = held(&team);
-        let mut here = BTreeSet::new();
-        for one in fs::read_dir(&team.folder).into_iter().flatten().flatten() {
-            if let Some(id) = id_in(&one.file_name().to_string_lossy()) {
-                here.insert(id.to_owned());
-            }
-        }
+        let sizes = team.shelf.sizes(&team.name).map_err(|error| failed(&error))?;
+        let here: BTreeSet<String> = sizes
+            .keys()
+            .filter_map(|name| id_in(name))
+            .map(str::to_owned)
+            .collect();
         let mut nights = BTreeMap::new();
         let mut gone = 0;
         for id in here.into_iter().filter(|id| !named.contains(id)) {
@@ -929,10 +1090,11 @@ impl Store {
     /// A sentence for the operator.
     pub fn remove(&self, team_ref: &str) -> Result<(), String> {
         held(&self.teams).remove(team_ref);
-        match fs::remove_dir_all(self.root.join(named(team_ref))) {
-            Err(error) if error.kind() != ErrorKind::NotFound => {
-                Err(format!("its files could not be deleted: {error}"))
-            }
+        let name = named(team_ref);
+        let gone = |error: std::io::Error| format!("its files could not be deleted: {error}");
+        self.shelf.remove(&name).map_err(gone)?;
+        match fs::remove_dir_all(self.root.join(name)) {
+            Err(error) if error.kind() != ErrorKind::NotFound => Err(gone(error)),
             _ => Ok(()),
         }
     }
@@ -974,11 +1136,138 @@ impl Team {
     }
 }
 
+/// How many bytes more the disk of a folder has room for.
+// The fields are 64 bits wide on Linux and narrower on macOS: idle on one, the conversions are needed on the other.
+#[allow(clippy::useless_conversion)]
+fn free_at(folder: &Path) -> std::io::Result<u64> {
+    let disk = statvfs(folder)?;
+    let block = u64::from(disk.fragment_size());
+    let (free, whole) = (
+        u64::from(disk.blocks_available()) * block,
+        u64::from(disk.blocks()) * block,
+    );
+    Ok(free.saturating_sub(FREE_BYTES.min(whole / 10)))
+}
+
+/// Which server uses a shelf: its data directory, and for a bucket the machine too, because that is the same from everywhere.
+fn own(data: &Path, shelf: &Shelf) -> std::io::Result<String> {
+    let data = fs::canonicalize(data)?.to_string_lossy().into_owned();
+    Ok(match shelf {
+        Shelf::Folder(_) => data,
+        Shelf::Bucket(_) => format!("{data}\n{}", nix::unistd::gethostname()?.to_string_lossy()),
+    })
+}
+
+/// Notes on this disk the teams that a bucket has files of, for a server whose disk is new.
+fn find_teams(shelf: &Shelf, root: &Path) -> std::io::Result<()> {
+    if matches!(shelf, Shelf::Folder(_)) {
+        return Ok(());
+    }
+    for name in shelf.teams()? {
+        let whose = root.join(&name).join(TEAM);
+        if whose.is_file() {
+            continue;
+        }
+        if let Some(team_ref) = shelf.text(&format!("{name}/{TEAM}"))?
+            && named(&team_ref) == name
+        {
+            make_directory(&root.join(&name))?;
+            write(&whose, team_ref.as_bytes())?;
+        }
+    }
+    Ok(())
+}
+
+/// Copies a file, and says its print once the copy is on the disk and has the same.
+fn copy(from: &File, to: &Path) -> std::io::Result<String> {
+    let mut copy = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(to)?;
+    let mut read = from;
+    std::io::copy(&mut read, &mut copy)?;
+    copy.sync_all()?;
+    let (print, is) = (facts(&copy)?.print, facts(from)?.print);
+    if print == is {
+        Ok(print)
+    } else {
+        Err(std::io::Error::other("a file did not come whole"))
+    }
+}
+
+/// Whether files can be kept in a place: writes, finds, reads and deletes one small one there.
+///
+/// # Errors
+/// A sentence for the operator that says what failed.
+pub fn check(at: &At) -> Result<String, String> {
+    // It keeps nothing at hand, and so needs no data directory.
+    check_on(&at.shelf(Path::new(""))?)
+}
+
+fn check_on(shelf: &Shelf) -> Result<String, String> {
+    let (says, name) = (shelf.says(), format!("check-{}", &new_mark()?[..16]));
+    let far = match shelf {
+        Shelf::Bucket(far) => far,
+        Shelf::Folder(folder) => {
+            let failed = |error| format!("{} cannot be used for files: {error}", folder.display());
+            let free = free_at(folder).map_err(failed)?;
+            let path = folder.join(name);
+            write(&path, b"brigade").map_err(failed)?;
+            fs::remove_file(&path).map_err(failed)?;
+            return Ok(format!(
+                "files can be kept in {says}: its disk has room for {} of them",
+                in_words(free)
+            ));
+        }
+    };
+    let bucket = &far.bucket;
+    let step = |what: &str, right: &str, done: Result<(), Failed>| {
+        done.map_err(|failed| {
+            format!("{says} cannot be used for files: {what} did not work ({right}): {failed}")
+        })
+    };
+    let objects = format!("{}/*", says.trim_start_matches("s3://"));
+    step(
+        "writing",
+        &format!("s3:PutObject on {objects}"),
+        bucket.write(&name, "brigade"),
+    )?;
+    let listed = bucket.list(&name, false).map(|_| ());
+    let read = bucket.text(&name).map(|_| ());
+    // It is taken away in any case before anything is said.
+    let deleted = bucket.delete(&name);
+    let of_bucket = format!("s3:ListBucket on {}", bucket.address.bucket);
+    step("listing", &of_bucket, listed)?;
+    step("reading", &format!("s3:GetObject on {objects}"), read)?;
+    let is_gone = deleted.as_ref().is_ok_and(|is_gone| *is_gone);
+    step(
+        "deleting",
+        &format!("s3:DeleteObject on {objects}"),
+        deleted.map(|_| ()),
+    )?;
+    let kept = if is_gone {
+        ""
+    } else {
+        ". But the bucket keeps versions, and the role may not delete one (s3:DeleteObjectVersion): the bytes of a file that is deleted \
+         stay in it until a rule of the bucket ends them"
+    };
+    Ok(format!(
+        "files can be kept in {says}: one was written, listed, read and deleted{kept}"
+    ))
+}
+
 /// The teams that have a folder in the files' folder.
 fn teams_in(root: &Path) -> Vec<String> {
     let all = fs::read_dir(root).into_iter().flatten().flatten();
     all.filter_map(|one| fs::read_to_string(one.path().join(TEAM)).ok())
         .collect()
+}
+
+fn another() -> Error {
+    Error::conflict("Another file was sent under this name.", "another_file")
 }
 
 fn not_here() -> Error {
@@ -997,6 +1286,7 @@ mod tests {
     use std::io::Read;
 
     use super::*;
+    use crate::bucket::standin::StandIn;
 
     const DAY: i64 = 24 * 60 * 60;
 
@@ -1008,7 +1298,7 @@ mod tests {
     }
 
     fn setting(most: Most) -> Setting {
-        Setting { folder: None, most }
+        Setting { at: At::Data, most }
     }
 
     fn at(seconds: i64) -> Timestamp {
@@ -1191,7 +1481,7 @@ mod tests {
             team: 1000,
             hour: 1,
         };
-        let store = Store::open(&data, &Setting { folder: None, most }).unwrap();
+        let store = Store::open(&data, &Setting { at: At::Data, most }).unwrap();
         let bytes = [7_u8; 600];
         let piece = |upload: &'static str, size: usize, at: usize, end: usize| Piece {
             team_ref: "harbour",
@@ -1426,7 +1716,7 @@ mod tests {
         let elsewhere = scratch("before-files-elsewhere");
         for folder in [None, Some(elsewhere.clone())] {
             let setting = Setting {
-                folder: folder.clone(),
+                at: folder.clone().map_or(At::Data, At::Folder),
                 most: Most::DEFAULT,
             };
             let store = Store::open(&data, &setting).unwrap();
@@ -1481,7 +1771,7 @@ mod tests {
         let (first, second) = (data.join("first"), data.join("second"));
         let on = |folder: &Path| {
             let setting = Setting {
-                folder: Some(folder.to_owned()),
+                at: At::Folder(folder.to_owned()),
                 most: Most::DEFAULT,
             };
             Store::open(&data, &setting)
@@ -1526,7 +1816,7 @@ mod tests {
             make_directory(&live).unwrap();
             make_directory(&copy).unwrap();
             let setting = Setting {
-                folder: is_apart.then_some(apart),
+                at: if is_apart { At::Folder(apart) } else { At::Data },
                 most: Most::DEFAULT,
             };
             let store = Store::open(&live, &setting).unwrap();
@@ -1539,5 +1829,239 @@ mod tests {
             assert_eq!(given(&Store::of(&live).unwrap().unwrap(), &file.id), b"one");
             fs::remove_dir_all(both).unwrap();
         }
+    }
+
+    fn far(s3: &StandIn) -> Setting {
+        Setting {
+            at: At::Bucket(s3.bucket("files").address.clone()),
+            most: Most::DEFAULT,
+        }
+    }
+
+    /// A server on `data` that keeps its files in the stand-in's bucket.
+    fn open_far(data: &Path, s3: &StandIn) -> Result<Store, String> {
+        let setting = far(s3);
+        let shelf = Shelf::far(s3.bucket("files"), &setting.at.root(data));
+        Store::on(data, &setting, shelf)
+    }
+
+    fn near(data: &Path) -> usize {
+        fs::read_dir(data.join(STATE).join("near")).unwrap().count()
+    }
+
+    #[test]
+    fn a_bucket_has_the_whole_files_and_the_disk_those_that_were_asked_for_last() {
+        let (data, s3) = (scratch("far"), StandIn::start());
+        let store = open_far(&data, &s3).unwrap();
+        assert_eq!(
+            store.says(),
+            "the files on the work items are in s3://stand-in/files"
+        );
+        let files: Vec<String> = (1..=3_u8)
+            .map(|nth| whole(send(&store, &upload(nth.into()), &[nth; 60], 25, at(0))).id)
+            .collect();
+        let name = |id: &str| format!("files/{}/{id}", named("team"));
+        assert!(files.iter().all(|id| s3.versions(&name(id)) == 1));
+        // The stand-in for a gigabyte is 100 bytes: one file of 60.
+        assert_eq!(near(&data), 1);
+        for (id, nth) in files.iter().zip(1_u8..) {
+            assert_eq!(given(&store, id), [nth; 60]);
+        }
+        assert_eq!(near(&data), 1);
+        // A second look at the last needs no bucket.
+        s3.forbid("GET");
+        assert_eq!(given(&store, &files[2]), [3; 60]);
+        assert!(store.give("team", &files[0], false).is_err());
+        s3.allow();
+
+        // Started again, also on a disk that is new: which files there are, the bucket says.
+        drop(store);
+        fs::remove_dir_all(data.join(STATE)).unwrap();
+        let store = open_far(&data, &s3).unwrap();
+        assert_eq!((store.teams(), near(&data)), (vec!["team".to_owned()], 0));
+        assert_eq!(given(&store, &files[0]), [1; 60]);
+        let piece = store.piece("team", &files[1], 50).unwrap();
+        assert_eq!((piece.0.size, piece.1), (60, vec![2; 10]));
+
+        // What no work item names goes, and its bytes with it, on the server's disk too.
+        let named_ones = BTreeSet::from([files[1].clone(), files[2].clone()]);
+        for night in 1..=KEPT_NIGHTS {
+            assert_eq!(
+                store.a_night("team", &named_ones).unwrap(),
+                usize::from(night == KEPT_NIGHTS)
+            );
+        }
+        assert!(store.give("team", &files[0], false).is_err());
+        assert_eq!(
+            (s3.versions(&name(&files[0])), s3.versions(&name(&files[1]))),
+            (0, 1)
+        );
+        assert_eq!(held(&store.team("team").unwrap()).bytes, 120);
+
+        store.remove("team").unwrap();
+        assert_eq!(s3.names(), ["files/mark", "files/server"]);
+        assert!(!store.has_team("team"));
+        fs::remove_dir_all(data).unwrap();
+    }
+
+    #[test]
+    fn a_file_that_the_bucket_did_not_take_is_sent_again_and_one_whose_answer_was_lost_is_there() {
+        let (data, s3) = (scratch("far-lost"), StandIn::start());
+        let store = open_far(&data, &s3).unwrap();
+        whole(send(&store, &upload(1), b"first", 9, at(0)));
+        s3.forbid("PUT");
+        assert!(send(&store, &upload(2), b"second", 9, at(0)).is_err());
+        s3.allow();
+        let id = whole(send(&store, &upload(2), b"second", 9, at(0))).id;
+        assert_eq!(given(&store, &id), b"second");
+        // The bucket has it, and this server heard nothing of that.
+        s3.lose_the_next();
+        let id = whole(send(&store, &upload(3), b"third", 9, at(0))).id;
+        assert_eq!(given(&store, &id), b"third");
+        assert_eq!(
+            fs::read_dir(data.join(STATE).join(named("team")).join(COMING))
+                .unwrap()
+                .count(),
+            0
+        );
+        fs::remove_dir_all(data).unwrap();
+    }
+
+    #[test]
+    fn a_bucket_is_one_servers_and_the_last_that_started_on_it_deletes() {
+        let (both, s3) = (scratch("far-two"), StandIn::start());
+        let (live, copy) = (both.join("live"), both.join("copy"));
+        make_directory(&live).unwrap();
+        make_directory(&copy).unwrap();
+        let store = open_far(&live, &s3).unwrap();
+        assert!(
+            open_far(&live, &s3)
+                .err()
+                .unwrap()
+                .contains("another server keeps its files in")
+        );
+        let file = whole(send(&store, &upload(1), b"one", 9, at(0)));
+        assert!(!store.night(at(0)).unwrap());
+        assert!(store.night(at(DAY)).unwrap());
+        fs::copy(live.join(PLACE), copy.join(PLACE)).unwrap();
+        let second = open_far(&copy, &s3).unwrap();
+        assert_eq!(given(&second, &file.id), b"one");
+        assert!(!store.night(at(2 * DAY)).unwrap());
+        // Started again, the first has it back.
+        drop(store);
+        let store = open_far(&live, &s3).unwrap();
+        assert!(store.night(at(3 * DAY)).unwrap());
+        assert!(!second.night(at(0)).unwrap() && !second.night(at(DAY)).unwrap());
+
+        // Another prefix has not its files, and neither has the folder in the data directory.
+        drop(store);
+        let why = Store::open(&live, &setting(Most::DEFAULT)).err().unwrap();
+        assert!(
+            why.contains("are in s3://stand-in/files, and not in") && why.contains("--move-files"),
+            "{why}"
+        );
+        let other = far(&s3);
+        let shelf = Shelf::far(s3.bucket("others"), &other.at.root(&live));
+        assert!(Store::on(&live, &other, shelf).is_err());
+        assert!(s3.names().iter().all(|name| name.starts_with("files/")));
+        fs::remove_dir_all(both).unwrap();
+    }
+
+    #[test]
+    fn the_files_move_to_a_bucket_and_back_and_what_broke_off_goes_on() {
+        let (data, s3) = (scratch("move"), StandIn::start());
+        let folder = setting(Most::DEFAULT);
+        let store = Store::open(&data, &folder).unwrap();
+        let files: Vec<String> = (1..=3)
+            .map(|nth| whole(send(&store, &upload(nth), upload(nth).as_bytes(), 9, at(0))).id)
+            .collect();
+        store.night(at(0)).unwrap();
+        store
+            .a_night("team", &BTreeSet::from([files[0].clone()]))
+            .unwrap();
+        let to = far(&s3).at;
+        let shelf = || Shelf::far(s3.bucket("files"), &to.root(&data));
+        assert!(
+            Store::move_to(&data, &to)
+                .unwrap_err()
+                .contains("another server keeps its files in")
+        );
+
+        s3.lose_after(2);
+        assert!(store.copy_to(&data, &to, shelf()).is_err());
+        s3.allow();
+        // Until all are there, the server starts where they were, and nowhere else.
+        assert!(open_far(&data, &s3).is_err());
+        let said = store.copy_to(&data, &to, shelf()).unwrap();
+        assert!(
+            said.starts_with("3 files of 1 teams are in s3://stand-in/files."),
+            "{said}"
+        );
+        drop(store);
+        assert!(
+            Store::open(&data, &folder)
+                .err()
+                .unwrap()
+                .contains("s3://stand-in/files, and not in")
+        );
+
+        let store = open_far(&data, &s3).unwrap();
+        for (nth, id) in files.iter().enumerate() {
+            assert_eq!(given(&store, id), upload(nth + 1).as_bytes());
+        }
+        // The nights went along.
+        assert_eq!(held(&store.team("team").unwrap()).nights.len(), 2);
+        assert!(store.night(at(DAY)).unwrap());
+
+        // Back into a folder of its own, but into none that another server has.
+        let other = scratch("move-other");
+        drop(Store::open(&other, &folder).unwrap());
+        let theirs = At::Folder(other.join(FILES));
+        let why = store
+            .copy_to(&data, &theirs, theirs.shelf(&data).unwrap())
+            .unwrap_err();
+        assert!(why.contains("another server's files"), "{why}");
+        let apart = At::Folder(data.join("apart"));
+        store.copy_to(&data, &apart, apart.shelf(&data).unwrap()).unwrap();
+        drop(store);
+        let back = Store::of(&data).unwrap().unwrap();
+        assert_eq!(given(&back, &files[2]), upload(3).as_bytes());
+        // Both places that were left are refused, until the files are moved there again.
+        assert!(open_far(&data, &s3).is_err() && Store::open(&data, &folder).is_err());
+        back.copy_to(&data, &At::Data, At::Data.shelf(&data).unwrap())
+            .unwrap();
+        drop(back);
+        assert_eq!(
+            given(&Store::open(&data, &folder).unwrap(), &files[2]),
+            upload(3).as_bytes()
+        );
+        assert!(open_far(&data, &s3).is_err());
+        fs::remove_dir_all(other).unwrap();
+        fs::remove_dir_all(data).unwrap();
+    }
+
+    #[test]
+    fn a_place_is_tried_before_it_is_used() {
+        let (data, s3) = (scratch("check"), StandIn::start());
+        let tried = || check_on(&Shelf::far(s3.bucket("files"), &data));
+        assert!(
+            tried()
+                .unwrap()
+                .ends_with("one was written, listed, read and deleted")
+        );
+        s3.forbid("DELETE versionId");
+        assert!(tried().unwrap().contains("s3:DeleteObjectVersion"));
+        s3.forbid("GET list-type");
+        assert!(tried().unwrap_err().contains("s3:ListBucket on stand-in"));
+        s3.forbid("PUT");
+        assert!(tried().unwrap_err().contains("s3:PutObject on stand-in/files/*"));
+        assert!(
+            check(&At::Folder(data.clone()))
+                .unwrap()
+                .starts_with("files can be kept in")
+        );
+        assert!(check(&At::Folder(data.join("none"))).is_err());
+        assert_eq!(fs::read_dir(&data).unwrap().count(), 0);
+        fs::remove_dir_all(data).unwrap();
     }
 }
