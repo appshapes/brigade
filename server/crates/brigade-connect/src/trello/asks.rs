@@ -255,6 +255,30 @@ pub fn deeds(board: &str, since: Instant, last: Option<&str>) -> String {
     )
 }
 
+/// What can hide a card of a board since a moment, the newest first: cards and lists that were taken off it, whoever came onto it, and what the
+/// board itself was changed to. Beside that, who made its cards.
+#[must_use]
+pub fn left(board: &str, since: Instant, last: Option<&str>) -> String {
+    format!(
+        "/1/boards/{board}/actions?filter=createCard,copyCard,convertToCardFromCheckItem,moveCardFromBoard,deleteCard,\
+         moveListFromBoard,addMemberToBoard,updateBoard&since={}\
+         &limit={MOST_ON_A_PAGE}&fields=id,type,date,data,idMemberCreator&member=false&memberCreator=false{}",
+        since.rfc3339(),
+        before(last)
+    )
+}
+
+/// The cards that the account made since a moment, on whatever board each of them is, the newest first.
+#[must_use]
+pub fn own_cards(since: Instant, last: Option<&str>) -> String {
+    format!(
+        "/1/members/me/actions?filter=createCard&since={}&limit={MOST_ON_A_PAGE}\
+         &fields=id,type,date,data,idMemberCreator&member=false&memberCreator=false{}",
+        since.rfc3339(),
+        before(last)
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -291,6 +315,8 @@ mod tests {
             super::board(board),
             cards(board, 1, None),
             all_cards(board, None),
+            own_cards(Instant::default(), None),
+            left(board, Instant::default(), None),
             history(board, 1, None),
             card(board),
             rows(board, None),

@@ -53,7 +53,7 @@ impl Site {
     }
 
     fn files(&self) -> Stand {
-        let stands = self.follower.stand(&self.rig.team_ref);
+        let stands = self.follower.stand(&self.rig.team_ref, None);
         stands[&self.board].files.clone().unwrap()
     }
 
@@ -401,7 +401,7 @@ async fn two_boards_share_the_room() {
     site.after(1).await;
     site.after(1).await;
     let of = |site: &Site, board: &str| {
-        let stands = site.follower.stand(&site.rig.team_ref);
+        let stands = site.follower.stand(&site.rig.team_ref, None);
         let files = stands[board].files.clone().unwrap();
         (files.room, files.wanted, files.here.1)
     };

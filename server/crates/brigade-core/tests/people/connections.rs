@@ -398,6 +398,14 @@ impl Rig {
         Ok(())
     }
 
+    fn new_work(&mut self, account: &str, board: &str, is_on: bool) -> Result<(), Error> {
+        let (now, team) = (self.now(), self.team.clone());
+        let of = (team.as_str(), TRELLO.name, board);
+        let outcome = connections::new_work(&mut self.state, Some(&is(account)), of, is_on, now)?;
+        self.took(outcome);
+        Ok(())
+    }
+
     /// Turns the files on for the team or off, by its owner, who was told of `goes_to`. The answer has the switch.
     fn has_files(&mut self, is_on: bool, goes_to: &[&str]) -> Value {
         let now = self.now();
@@ -524,6 +532,44 @@ fn only_the_owner_has_what_is_written_here_go_there() {
     rig.brings("dana", &bringing).unwrap();
     rig.is_done(BOARD, Stage::Arriving, goes("next"));
     assert_eq!(rig.its().writes, None);
+}
+
+#[test]
+fn new_work_goes_there_on_a_second_word_of_the_owner() {
+    let (mut rig, _, sam) = Rig::with_a_board_here();
+    let link = rig.open(&sam).unwrap();
+    rig.sign_in("sam", Some(&link)).unwrap();
+    let why = |refused: Result<(), Error>| refused.unwrap_err().details["reason"].clone();
+    assert_eq!(why(rig.new_work("dana", BOARD, true)), "not_written");
+    rig.writes("dana", true).unwrap();
+    assert_eq!(rig.its().new_work, None, "the first word is none for new work");
+    assert!(rig.new_work("sam", BOARD, true).is_err());
+    rig.new_work("dana", BOARD, true).unwrap();
+    let said = rig.its().new_work.clone().unwrap();
+    rig.new_work("dana", BOARD, true).unwrap();
+    assert_eq!(rig.its().new_work.as_ref(), Some(&said), "once");
+    // A work item has one card, so new work goes to one board: the last one that its owner said.
+    let mut second = rig.its().clone();
+    second.new_work = None;
+    let team = rig.state.teams.get_mut(&rig.team).unwrap();
+    let had = team.connections.get_mut(CONNECTION).unwrap();
+    had.boards.insert("b2".to_owned(), second);
+    rig.new_work("dana", "b2", true).unwrap();
+    assert_eq!(rig.its().new_work, None);
+    assert!(rig.its().writes.is_some());
+    rig.new_work("dana", "b2", false).unwrap();
+    // It ends with the first word, and a new one does not bring it back.
+    rig.new_work("dana", BOARD, true).unwrap();
+    rig.writes("dana", false).unwrap();
+    assert_eq!(rig.its().new_work, None);
+    rig.writes("dana", true).unwrap();
+    assert_eq!(rig.its().new_work, None);
+    rig.new_work("dana", BOARD, true).unwrap();
+    rig.finds(&cut(Some(Cut::AddedAgain)));
+    rig.takes_again("dana", "2026-12-31T08:00:00Z").unwrap();
+    assert_eq!(rig.its().new_work, None);
+    rig.lets_go("dana", BOARD).unwrap();
+    assert_eq!(why(rig.new_work("dana", BOARD, true)), "not_followed");
 }
 
 #[test]

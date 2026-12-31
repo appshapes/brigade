@@ -112,7 +112,7 @@ On the page **Trello**, under **Changes made here stay here**, an owner of the t
 
 - **Everybody who can read that board on Trello reads it,** what coding sessions write among it. On a public board that is everybody.
 - **A release that ends many work items archives as many cards.**
-- What was changed before your yes stays as it is, and so does work that has no card. What was written before a card came onto this board from another does not go either.
+- What was changed before your yes stays as it is, and so does work that has no card, until somebody [puts it there](#put-new-work-on-trello). What was written before a card came onto this board from another does not go either.
 - It goes within seconds, and later when Trello does not answer: nothing is lost, and what is there already does not go again.
 - **What does not go says why,** at the work item and on the page **Trello**: no list there goes with the one here, whoever has it is not on that board, a text is too long for Trello or has what looks like a password in it, or the card has a text of which not all is here. Trello keeps what it has then.
 - When somebody changes the title or the description there in the same moment, both texts stand here until somebody here says which it is to be. That one goes to the card.
@@ -130,6 +130,25 @@ On the page **Trello**, under **Changes made here stay here**, an owner of the t
 
 When your server's key may only read, or another team on it writes to that board already, the window says so. When Brigade loses its right to write there later, the page **Trello** says so and whom to ask, and the dot in the side bar turns red.
 
+### Put new work on Trello
+
+Once changes go to a board, work that is made here can get a card there:
+
+- **All new work.** An owner of the team turns on **New work goes there too** on the page **Trello**, under **Changes made here go to …**, and reads who will read it. Whoever adds something can still keep it here. A team has this on for one board: turning it on for another takes it from the first.
+- **One work item.** Anybody says it while they add it, or later at its line **Trello**: **On Ferry app too**, or **Only here**. In a session it is `brigade work-item onto 10012 'Ferry app'`, or `none`, and `--onto` with `add`.
+
+The server makes the card within seconds. It has the title, the description, whoever has the work where they are on that board, and the labels of its tags.
+
+- It stands in the list there that goes with the one here. Where none does, it goes to the first list there, and the work item stays where it is here.
+- **The work item gets the number of its card** where no other work has that number, and is found by the one that it had. On a second board, whose cards have other numbers here, it keeps its own.
+- Only open work goes, and no roadmap item. Comments and files from before the card do not go; later ones do. A picture from before stands in the text there by its name, and the work item says that the file is only here.
+- When it cannot go, the work item says why: **Not on Ferry app yet**. While the board is paused or closed, it waits.
+- **When Trello's answer is lost,** the server first finds out what became of that card, and the next ones wait for that. It takes a minute or two, about ten when Trello answers everything but that, or as long as Trello does not answer at all, and what waits says so. Now and then nothing tells whether there is a card, also after your server lost what it had written down. Then the work item says that, and it gets no card before somebody says so. Look on the board: a card that is there comes here as a work item of its own, and you say **Only here** at this one. If there is none, press **Make a card**. That is asked in the app alone: `brigade work-item onto` does not answer it.
+- **Whatever else keeps a work item from its card,** it says so after five minutes: **It has no card yet, and Brigade does not know why**, or that it waits, while Trello comes and goes. Look on the board, and press **Make a card** or say **Only here**, as above.
+- When somebody moves the new card, gives it to somebody or labels it there at once, that comes here like any later change. When they take it to another board, the work item goes along where your team has that board here, and says that its card was moved away where not, or deleted when they took a whole list there. No second card is made.
+- What somebody meant for the board before you let changes go there stays here. Say it again, and it goes.
+- **Once the card is there, it stays there.** Turning the switch off, or **Only here**, does not take it back. End the work here, or delete the card on Trello.
+
 ### When something changes on Trello's side
 
 **When Brigade is taken off your board on Trello,** or the board is moved to another workspace there, nothing more is read and everything here stays as it was. The dot in the side bar turns red, and you, as an owner of the team, are told over every page. Add Brigade to the board again, or move the board back, and press **Bring it back**.
@@ -138,7 +157,8 @@ It waits for your press, because whoever took Brigade off may have meant it. Whe
 **Who came with it** stands on **People** ([People who came with Trello](../members/people.md#people-who-came-with-trello)). They are not let in until you invite them.
 
 **Let go of it** on the page **Trello**. Every work item stays, with its comments and its number, and each says that it is followed no more. That is no change of theirs: they keep their place in every order, and Home says it once, of the board. Nothing more comes from there. From then on nothing changes on Trello, and Brigade stays on your board there until somebody takes it off.
-You can bring boards of one workspace at a time: let go of what is here before you bring one of another. Turning Trello off here lets go of nothing. The work items stay as well, and a board that was on its way waits until you turn it on again.
+You can bring boards of one workspace at a time: let go of what is here before you bring one of another. When a card is being made at that moment and Trello does not say what became of it, you can let go all the same. You read before you press which work item can have a card there then. Whoever wants to put it on a board later is asked first whether it has one.
+Turning Trello off here lets go of nothing. The work items stay as well, and a board that was on its way waits until you turn it on again.
 
 **Take the board back** by removing Brigade from it on Trello. Turning the part off here leaves Brigade on your board. It reads nothing of it then.
 

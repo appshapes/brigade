@@ -150,6 +150,8 @@ pub enum ConnectionAsk {
     /// Have what is changed here go to one too, or no more, and the files that are added here with it where that was said: as for letting
     /// go of one.
     WriteBack(Option<String>, String, &'static str, String, (bool, bool)),
+    /// Have new work go to one too, or no more: as for letting go of one.
+    NewWork(Option<String>, String, &'static str, String, bool),
     /// Take one back that the server's account was added to again, and when that was.
     TakeAgain(Option<String>, String, &'static str, String, String),
     /// Have the archived cards of one come too: as for letting go of one, with how many of them are here and how many more come.
@@ -238,6 +240,8 @@ enum Done {
 enum Which {
     /// Those on their way or being let go of.
     Unfinished,
+    /// Every one.
+    Followed,
     /// Those that are here.
     Here,
 }
@@ -508,6 +512,14 @@ impl Client {
     /// `unavailable` when the server is stopping.
     pub async fn here(&self) -> Result<Vec<AtWork>, Error> {
         self.boards_of(Which::Here).await
+    }
+
+    /// The boards of other tools that teams follow, whatever becomes of them now and whether the tool is on.
+    ///
+    /// # Errors
+    /// `unavailable` when the server is stopping.
+    pub async fn followed(&self) -> Result<Vec<AtWork>, Error> {
+        self.boards_of(Which::Followed).await
     }
 
     async fn boards_of(&self, which: Which) -> Result<Vec<AtWork>, Error> {
@@ -1253,6 +1265,10 @@ impl Engine {
                 let of = (team_ref.as_str(), *tool, board.as_str());
                 connections::write_back(state, browser.as_deref(), of, *is_on, now)
             }
+            ConnectionAsk::NewWork(browser, team_ref, tool, board, is_on) => {
+                let of = (team_ref.as_str(), *tool, board.as_str());
+                connections::new_work(state, browser.as_deref(), of, *is_on, now)
+            }
             ConnectionAsk::Past(browser, team_ref, tool, board, cards) => {
                 let of = (team_ref.as_str(), *tool, board.as_str());
                 connections::bring_past(state, browser.as_deref(), of, *cards, now)
@@ -1355,6 +1371,7 @@ impl Engine {
                             is_on && (followed.is != Stage::Here || followed.past_that_comes().is_some())
                         }
                         Which::Here => followed.is == Stage::Here,
+                        Which::Followed => true,
                     };
                     if is_wanted {
                         all.push(AtWork {

@@ -2760,6 +2760,13 @@ fn a_board_that_is_here_follows_trello_and_can_wait() {
     until(&mut kim, "it writes there", &|one| {
         one["writes"]["by"].is_string()
     });
+    assert_eq!(kim.ask(&world, "new-work", writes(true)).0, 403);
+    assert_eq!(Browser::default().ask(&world, "new-work", writes(true)).0, 401);
+    let new_work = dana.ok(&world, "new-work", writes(true));
+    assert_eq!(new_work, json!({"new_work": true}));
+    until(&mut kim, "new work goes there", &|one| {
+        one["new_work"]["by"].is_string()
+    });
     assert_eq!(
         dana.ok(&world, "write-back", writes(false)),
         json!({"writes": false})

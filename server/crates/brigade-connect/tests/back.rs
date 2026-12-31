@@ -421,11 +421,7 @@ fn a_list_that_is_put_away_there_takes_no_card_that_is_opened_again() {
     way.both.looks();
     way.both.sets(6, state(OPEN));
     let went = way.goes();
-    let no_list = Stayed {
-        number: 6,
-        why: Stays::NoList,
-        field: Some(Field::List),
-    };
+    let no_list = Stayed::new(6, Stays::NoList, Some(Field::List));
     assert_eq!(went.stays, [no_list]);
 }
 
@@ -579,7 +575,7 @@ fn what_would_take_something_away_there_stays_here() {
     );
     way.comments(7, &"word ".repeat(3300));
     let went = way.goes();
-    let of = |number, why, field| Stayed { number, why, field };
+    let of = Stayed::new;
     assert_eq!(
         went.stays,
         [
@@ -608,11 +604,7 @@ fn what_looks_like_a_password_does_not_go() {
     way.comments(6, "Take password: hunter2-Blue! for the door.");
     way.comments(6, "I have told you the password.");
     let went = way.goes();
-    let of = |number, field| Stayed {
-        number,
-        why: Stays::Password,
-        field,
-    };
+    let of = |number, field| Stayed::new(number, Stays::Password, field);
     let all = [of(4, Some(Field::Text)), of(5, Some(Field::Title)), of(6, None)];
     assert_eq!(went.stays, all);
     assert_eq!(way.own_notes(6).len(), 1);

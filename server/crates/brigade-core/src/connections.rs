@@ -145,6 +145,10 @@ pub struct Followed {
     /// The owner who said that what is changed here goes there too, and when: nothing from before does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub writes: Option<Since<String>>,
+    /// The owner who said that new work goes there too, and when: work from before it does not, and none that somebody keeps here. It
+    /// ends with the word above.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_work: Option<Since<String>>,
     /// When that was so before, the latest last: what the server's account did there then, it did for this team.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub wrote: Vec<Wrote>,
@@ -231,6 +235,7 @@ impl Followed {
     /// The same, with nothing that is changed here going there any more.
     fn writes_no_more(self, now: Timestamp) -> Self {
         let mut then = self;
+        then.new_work = None;
         then.gives = None;
         if let Some(writes) = then.writes.take() {
             then.wrote.push(Wrote {
@@ -557,6 +562,7 @@ pub fn bring(
                 paused: None,
                 cut: None,
                 writes: None,
+                new_work: None,
                 wrote: Vec::new(),
                 past: None,
                 files: match bringing.files {
@@ -773,6 +779,60 @@ pub fn write_back(
     Ok(crate::access::outcome(state, events, result, now))
 }
 
+/// An owner of the team has new work go to a board there too, or no more. Of one that stands so already it changes nothing.
+///
+/// # Errors
+/// `not_member`, `not_owner` or `not_on` for whoever may not; `conflict` for a board that is not here, for one that nothing that is
+/// changed here goes to.
+pub fn new_work(
+    state: &mut State,
+    browser: Option<&str>,
+    (team_ref, tool, board): (&str, &str, &str),
+    is_on: bool,
+    now: Timestamp,
+) -> Result<Outcome, Error> {
+    let (team, by) = owner(state, browser, team_ref, now)?;
+    let had = team.connected(tool).and_then(|(connection, had)| {
+        let followed = had.boards.get(board).filter(|board| board.is == Stage::Here)?;
+        Some((connection, followed))
+    });
+    let Some((connection, followed)) = had else {
+        return Err(Error::conflict(
+            "This team does not follow that board any more. Bring it again.",
+            "not_followed",
+        ));
+    };
+    if is_on && followed.writes.is_none() {
+        return Err(Error::conflict(
+            "Nothing that is changed here goes to that board. Turn that on first.",
+            "not_written",
+        ));
+    }
+    let mut events = Vec::new();
+    // A work item has one card, so another board gives it up.
+    let others = { team.connections.iter() }
+        .flat_map(|(connection, had)| had.boards.iter().map(move |(id, one)| (connection, id, one)))
+        .filter(|(_, id, one)| is_on && *id != board && one.new_work.is_some());
+    for (connection, id, one) in others {
+        let then = Followed {
+            new_work: None,
+            ..one.clone()
+        };
+        events.extend(team.says(connection, id, Some(then), None));
+    }
+    if followed.new_work.is_some() != is_on {
+        let then = Followed {
+            new_work: is_on.then_some(Since { is: by, since: now }),
+            ..followed.clone()
+        };
+        events.extend(team.says(connection, board, Some(then), None));
+    }
+    let result = json!({"new_work": is_on});
+    Ok(crate::access::outcome(state, events, result, now))
+}
+
+/// An owner of the team has the files of a board there come, or stay, or has it in front of them that they will come. Of one that
+/// stands so already, and of one that somebody spoke for when it is only seen, it changes nothing.
 /// Right before an owner has the files go that are added here: those on the team's board whose dates lie `ahead` are from before that, and go
 /// to none of the boards that they go to by it. Where files go by a yes that stands, that one goes on.
 ///

@@ -582,6 +582,7 @@ dialog .refused { display: flex; align-items: start; gap: 8px; margin-top: 10px;
 .chip { max-width: 100%; border-radius: var(--pill); font-weight: var(--plain); }
 .chip.none { color: var(--quiet); }
 .chip .cut { max-width: 20rem; }
+.composer .who-reads { margin: 0; }
 .chip .tag { box-shadow: none; padding: 0 2px; color: inherit; }
 
 /* Over the page */
@@ -607,6 +608,8 @@ dialog [role="combobox"] { flex: 1; min-width: 0; min-height: 42px; padding: 0 1
 .options { flex: 1; min-height: 0; max-height: 46vh; padding: 5px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .options li { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; min-height: 32px; padding: 4px 9px; border-radius: var(--round); cursor: pointer; }
 .options li.active { background: var(--over); }
+.options li[aria-disabled="true"] { color: var(--faint); cursor: default; }
+dialog.picker .inside > .lost { flex: none; margin: 10px; }
 .options li[data-group]::before { content: attr(data-group); flex: 0 0 100%; padding-top: 6px; color: var(--quiet); font-size: var(--small); }
 .options li > .icon { color: var(--quiet); }
 .options .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -1126,7 +1129,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .beside dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .beside dd { max-width: 100%; }
   .beside dd button { min-height: 34px; margin: 0; padding-inline: 10px; border-radius: var(--pill); background: var(--raised); box-shadow: var(--rests); }
-  .beside dl > .none dt, .beside dl > :is([data-fact="Waits on"], :has(.as-it-is)) dt { position: static; width: auto; height: auto; clip-path: none; flex: none; align-self: center; margin-right: 6px; }
+  .beside dl > .none dt, .beside dl > :is([data-fact="Waits on"], [data-fact="Trello"], :has(.as-it-is)) dt { position: static; width: auto; height: auto; clip-path: none; flex: none; align-self: center; margin-right: 6px; }
   .beside dl > div:has(.links) dt { align-self: baseline; }
   .beside > header { padding-left: 16px; }
   .column { flex-basis: min(300px, 84vw); }
@@ -1454,6 +1457,9 @@ dialog .to-do .its-change { margin: 8px 0 0; overflow-wrap: anywhere; }
 .trello .lines .number { color: var(--quiet); font-weight: var(--plain); }
 .trello .who-is-who { max-width: 28rem; }
 .trello .more { margin-top: 4px; }
+/* Its words begin where the sentence over it does. */
+.trello .new-work { max-width: 28rem; margin-top: 10px; padding-inline: 0; }
+.trello .new-work:hover { background: none; }
 .its-state p:has(> button) { margin-top: 10px; }
 .its-state h2 + p { margin: 2px 0 0; }
 @media (max-width: 760px) {

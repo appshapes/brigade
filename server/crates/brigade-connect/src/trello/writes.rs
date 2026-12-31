@@ -7,6 +7,7 @@ use serde_json::{Map, Value, json};
 
 use super::asks::is_id;
 use crate::back::{Field, Goes, Set};
+use crate::made::{Made, NewCard};
 use crate::source::Label;
 
 /// One request that changes something there.
@@ -89,6 +90,53 @@ pub fn card(goes: &Goes) -> Vec<(BTreeSet<Field>, Write)> {
         all.extend(on.chain(off).map(|write| (BTreeSet::from([field]), write)));
     }
     all
+}
+
+/// Whether Trello would show a card of this title as something else: as a line between cards, or as what a link leads to.
+fn is_no_card(title: &str) -> bool {
+    let title = title.trim();
+    let is_line = !title.is_empty() && title.bytes().all(|byte| byte == b'-');
+    let is_link = ["http://", "https://"].iter().any(|scheme| {
+        let start = title.get(..scheme.len()).unwrap_or_default();
+        start.eq_ignore_ascii_case(scheme) && !title.contains(char::is_whitespace)
+    });
+    is_line || is_link
+}
+
+/// A new card, all of it in one request, so that nobody sees half of it there. None for one that would be no card, or has an id that is none.
+#[must_use]
+pub fn makes(card: &NewCard) -> Option<Write> {
+    let NewCard {
+        title,
+        text,
+        list,
+        place,
+        people,
+        labels,
+    } = card;
+    let mut ids = people.iter().chain(labels).chain([list]);
+    if is_no_card(title) || !ids.all(|id| is_id(id)) {
+        return None;
+    }
+    let body = json!({
+        "name": title, "desc": text, "idList": list, "pos": place, "idMembers": people, "idLabels": labels,
+    });
+    Some(Write {
+        method: "POST",
+        path: "/1/cards".to_owned(),
+        body: body.to_string(),
+    })
+}
+
+/// What Trello says of a card that it just made; none where that cannot be read, and then the card is looked for.
+#[must_use]
+pub fn made(card: &str) -> Option<Made> {
+    let of: super::Card = serde_json::from_str(card).ok()?;
+    is_id(&of.id).then_some(Made {
+        id: of.id,
+        number: of.number,
+        link: of.link,
+    })
 }
 
 /// A comment on a card.
@@ -192,6 +240,56 @@ mod tests {
         let write = comment(CARD, "Dana:\n\nIt is \"under way\".").unwrap();
         assert!(!write.path.contains("Dana"));
         assert_eq!(write.body, r#"{"text":"Dana:\n\nIt is \"under way\"."}"#);
+    }
+
+    #[test]
+    fn a_card_is_made_in_one_request_with_its_words_in_the_body() {
+        let new = NewCard {
+            title: "Paint the gate".to_owned(),
+            text: "Both sides.".to_owned(),
+            list: LIST.to_owned(),
+            place: 65536.5,
+            people: vec![CARD.to_owned()],
+            labels: Vec::new(),
+        };
+        let write = makes(&new).unwrap();
+        assert_eq!((write.method, write.path.as_str()), ("POST", "/1/cards"));
+        let body: Value = serde_json::from_str(&write.body).unwrap();
+        let then = json!({
+            "name": "Paint the gate", "desc": "Both sides.", "idList": LIST, "pos": 65536.5, "idMembers": [CARD],
+            "idLabels": [],
+        });
+        assert_eq!(body, then);
+        let titled = |title: &str| {
+            makes(&NewCard {
+                title: title.to_owned(),
+                ..new.clone()
+            })
+        };
+        for title in ["---", " ----- ", "https://example.com/a", "HTTP://example.com"] {
+            assert!(titled(title).is_none(), "{title}");
+        }
+        for title in [
+            "- the gate",
+            "https://example.com is down",
+            "Look at https://example.com",
+        ] {
+            assert!(titled(title).is_some(), "{title}");
+        }
+        let nowhere = NewCard {
+            list: "../x".to_owned(),
+            ..new.clone()
+        };
+        assert!(makes(&nowhere).is_none());
+
+        let answer =
+            format!(r#"{{"id":"{CARD}","idShort":312,"shortUrl":"https://trello.com/c/a","name":"x"}}"#);
+        let of = made(&answer).unwrap();
+        assert_eq!(
+            (of.id.as_str(), of.number, of.link.as_str()),
+            (CARD, 312, "https://trello.com/c/a")
+        );
+        assert!(made("{}").is_none() && made("no").is_none());
     }
 
     #[test]

@@ -197,15 +197,16 @@ function Here({ board, answer, lets, end, isLast }: { board: BoardFollowed; /** 
       <ItsWork board={board} came={answer.came} isYours={isYours} isOne={answer.boards.filter(({ is }) => is === "here").length === 1} />
       {isLast && <WhoIsWho isYours={isYours} canChange={isYours && answer.boards.every(({ is }) => is === "here")} />}
       <FilesThere board={board} isYours={isYours} />
-      <Changes board={board} isYours={isYours} />
+      <Changes board={board} isYours={isYours} others={answer.boards.filter((one) => one !== board)} />
       <p className="quiet small">{end}{numbers && <> {numbers}</>}</p>
       {isYours && !isWaiting && <p className="acts">{!board.paused && <Pauses board={board} />}{lets}</p>}
     </section>
   );
 }
 
-function LetGo({ board: { id, name, is, cards, went }, close, gone }: { board: BoardFollowed; close: () => void; gone: () => void }) {
+function LetGo({ board: { id, name, is, cards, waits_for, went }, close, gone }: { board: BoardFollowed; close: () => void; gone: () => void }) {
   const { store: { team_ref }, refused } = useTeam();
+  const { items } = useShown();
   const [isSent, setSent] = useState(false);
   const [failed, setFailed] = useState<string>();
   const lets = async () => {
@@ -228,6 +229,7 @@ function LetGo({ board: { id, name, is, cards, went }, close, gone }: { board: B
     <Dialog label={`Let go of ${name}?`} close={close}>
       <h2>Let go of {name}?</h2>
       <p>The board here and the board on Trello go their own ways from now on. {is === "arriving" ? "What is here by now stays here, and the rest does not come. Nothing on Trello changes." : `${stay}, and nothing on Trello changes.`}</p>
+      {waits_for !== undefined && <p>Trello has not said yet whether <b>{[waits_for, items.find(({ kind, number }) => !kind && number === waits_for)?.title].filter(Boolean).join(" ")}</b> got a card there. Mostly it does within a few minutes. If you let go now, Brigade does not find out any more, and you have to look on {name} yourself.</p>}
       {wentStays(went) && <p>{wentStays(went)}</p>}
       <p className="quiet small">Brigade stays a member of the board on Trello until somebody takes it off there. If you bring {name} here again, Brigade finds the cards that are here already.</p>
       {failed && <p role="alert">{failed}</p>}

@@ -12,7 +12,7 @@ use brigade_connect::follow::board_then;
 use brigade_connect::numbers::{above, begin_at, settle};
 use brigade_connect::source::{Is, Source, SourceBoard, SourceCard, SourceList};
 use brigade_connect::trello::TRELLO;
-use brigade_connect::{Answers, Following, Prints, arrive, follow};
+use brigade_connect::{Answers, Awaited, Following, Prints, arrive, follow};
 
 const CONNECTION: &str = "00000000000000ee";
 
@@ -47,6 +47,7 @@ fn card(board: &str, number: i64) -> SourceCard {
         comments: 0,
         made_at: at(-9000),
         made_by: None,
+        is_own: false,
     }
 }
 
@@ -162,6 +163,7 @@ impl Team {
     fn looks(&mut self, board: &SourceBoard) -> usize {
         let followed = BTreeSet::new();
         let following = Following {
+            awaited: &Awaited::default(),
             goes: &self.goes,
             since: at(0),
             prints: &self.prints,

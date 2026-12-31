@@ -1,7 +1,7 @@
 // How a board of another tool stands that is here, in trial (work item 760): in step, behind, paused or cut off, what of it is another here
 // than there, and what stayed there. The server says what is so and since when; the sentences are made here.
 
-import type { ApartFrom, BoardFollowed, CameIn, Event, FilesCome, FollowedAnswer, LeftThere, Person, StaysHere, Theirs } from "../shapes.ts";
+import type { ApartFrom, BoardFollowed, CameIn, Event, FilesCome, FollowedAnswer, ItemWhole, LeftThere, Person, StaysHere, Theirs } from "../shapes.ts";
 import { toolName } from "./elsewhere.ts";
 import { filesStay } from "./files-come.ts";
 import { ago } from "./from-trello.ts";
@@ -170,12 +170,30 @@ export interface Has {
   isYou: boolean;
 }
 /** All the reasons why changes of one work item did not go to its card, each once. */
-export const allStays = (all: readonly Pick<StaysHere, "why" | "field">[], has: Has): string =>
+export const allStays = (all: readonly Pick<StaysHere, "why" | "field" | "on">[], has: Has): string =>
   // Whoever had it can have been taken off here since.
   [...new Set(all.filter(({ why }) => why !== "nobody_there" || has.who !== undefined).map((one) => staysSaid(one, has)))].join(" ");
 
+/** Whether somebody has to say what is to be done: nobody knows if it has a card, or why it has none. */
+export const isAsked = ({ why }: Pick<StaysHere, "why">): boolean => why === "unclear" || why === "not_made";
+
+/** The same, and nobody here has said it since. */
+export const isUnclear = ({ why, goes_to_at: then }: Pick<StaysHere, "why" | "goes_to_at">, { goes_to, goes_to_at }: Pick<ItemWhole, "goes_to" | "goes_to_at">): boolean =>
+  // What was said in this tab a moment ago has no time yet.
+  isAsked({ why }) && !(goes_to && goes_to_at === undefined) && (goes_to_at === undefined || (then !== undefined && Date.parse(goes_to_at) <= Date.parse(then)));
+
+/** What the page says once for all that wait for Trello's answer. */
+export const waitSaid = (n: number): string => `${count(n)} work items wait for their cards. Trello has not answered yet. They come after that, mostly within a few minutes.`;
+const UNREAD = "Brigade’s server cannot read its own list of the cards it asked for. Please tell whoever runs the server. The reason is in its log.";
+/** What it says once for all that get no card because of a fault of the server's own. */
+export const unreadSaid = (n: number): string => `${n === 1 ? "1 work item waits for its card" : `${count(n)} work items wait for their cards`}: ${UNREAD} Once that is put right, this goes on by itself.`;
+const NOT_MADE = "It has no card yet, and Brigade does not know why.";
+/** What it says of one of which somebody has to say what is to be done. */
+export const askedSaid = ({ why }: Pick<StaysHere, "why">): string =>
+  `${why === "not_made" ? NOT_MADE : "Trello’s answer was lost, so it is not known whether this has a card."} Open it to look, and to make one.`;
+
 /** Why a change of a work item did not go to its card, though what changes here goes there. */
-export function staysSaid({ why, field }: Pick<StaysHere, "why" | "field">, { board, list, who, isYou }: Has): string {
+export function staysSaid({ why, field, on }: Pick<StaysHere, "why" | "field" | "on">, { board, list, who, isYou }: Has): string {
   const what = field === "title" ? "title" : "description";
   switch (why) {
     case "no_list": return list ? `No list on ${board} goes with “${list}”.` : `No list on ${board} goes with the one it is in here.`;
@@ -183,6 +201,12 @@ export function staysSaid({ why, field }: Pick<StaysHere, "why" | "field">, { bo
     case "not_whole": return `Its ${what} is not whole here, so the one on Trello is left as it is.`;
     case "too_long": return `${field ? `Its ${what}` : "A comment on it"} is too long for Trello.`;
     case "password": return `${field ? `Its ${what}` : "A comment on it"} has what looks like a password, which stays here.`;
+    case "waits": return "Trello has not answered yet. Its card comes after that, mostly within a few minutes.";
+    case "unread": return `It cannot get a card now: ${UNREAD} Once that is put right, this goes on by itself.`;
+    case "unclear": return `Trello’s answer was lost, so it is not known whether this has a card on ${on || board}. Look there first: a card that is there comes here as a work item of its own. If there is none, make one.`;
+    case "not_made": return `${NOT_MADE} Look on ${on || board} first: a card that is there comes here as a work item of its own. If there is none, make one.`;
+    case "no_card": return "Its title is only a line or a link, and Trello makes something else of that than a card. With another title it gets one.";
+    case "full": return "It can take no more changes, so it gets no card.";
     case "refused": return "Trello did not take the change. It is tried again within the hour.";
     default: return "It is another on Trello.";
   }

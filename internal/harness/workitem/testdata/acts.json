@@ -427,6 +427,10 @@
     {
       "path": "items/00000000000000b9/000000003-1767225820000-00000502.json",
       "text": "{\"v\":1,\"seq\":3,\"at\":\"2026-01-01T00:03:40Z\",\"item\":\"00000000000000b9\",\"by\":\"alice@example.com\",\"files\":[{\"id\":\"00000000000000f2\",\"gone\":true}]}"
+    },
+    {
+      "path": "items/000000000000010b/000000001-1767225820000-00000310.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-01-01T00:03:40Z\",\"item\":\"000000000000010b\",\"set\":{\"number\":28,\"title\":\"From Ferry app\",\"list\":\"todo\",\"elsewhere\":{\"tool\":\"trello\",\"id\":\"6b3444be92b17fd2073900c1\",\"board\":\"Ferry app\",\"board_id\":\"6b3444be92b17fd20739d7ca\",\"stands\":\"open\"}},\"theirs\":{\"tool\":\"trello\"}}"
     }
   ],
   "acts": [
@@ -447,7 +451,7 @@
           "seq": 1,
           "set": {
             "list": "todo",
-            "number": 28,
+            "number": 29,
             "title": "A new one"
           }
         }
@@ -489,7 +493,7 @@
             "assignee_id": "00000000000000c1",
             "description": "one\ntwo",
             "list": "later",
-            "number": 28,
+            "number": 29,
             "tags": [
               "a",
               "b",
@@ -525,7 +529,7 @@
             "assignee": "BOB@old.example",
             "assignee_id": "00000000000000c2",
             "list": "todo",
-            "number": 28,
+            "number": 29,
             "title": "x"
           }
         }
@@ -1064,7 +1068,7 @@
           "seq": 2,
           "set": {
             "place": {
-              "at": "50000000240001",
+              "at": "50000000280001",
               "list": "todo"
             }
           }
@@ -8522,7 +8526,7 @@
           "set": {
             "description": "Why.",
             "kind": "roadmap",
-            "number": 28,
+            "number": 29,
             "title": "A goal"
           }
         }
@@ -8550,7 +8554,7 @@
           "seq": 1,
           "set": {
             "kind": "roadmap",
-            "number": 28,
+            "number": 29,
             "project": "00000000000000d1",
             "title": "A goal"
           }
@@ -8585,7 +8589,7 @@
           "seq": 1,
           "set": {
             "kind": "roadmap",
-            "number": 28,
+            "number": 29,
             "project": "00000000000000d2",
             "serves": {
               "add": [
@@ -8626,7 +8630,7 @@
           "seq": 1,
           "set": {
             "kind": "roadmap",
-            "number": 28,
+            "number": 29,
             "project": "00000000000000d1",
             "serves": {
               "add": [
@@ -8703,7 +8707,7 @@
           "seq": 1,
           "set": {
             "list": "todo",
-            "number": 28,
+            "number": 29,
             "project": "00000000000000d1",
             "title": "A step"
           }
@@ -10377,6 +10381,199 @@
       ],
       "gives": {
         "refused": "no_such_file"
+      }
+    },
+    {
+      "rule": "A work item goes on a board in another tool too.",
+      "act": {
+        "do": "onto",
+        "id": "00000000000000b1",
+        "board": {
+          "id": "6b3444be92b17fd20739d7ca",
+          "name": "Ferry app"
+        }
+      },
+      "command": [
+        "work-item",
+        "onto",
+        "4",
+        "Ferry app"
+      ],
+      "gives": {
+        "in": "items/00000000000000b1",
+        "change": {
+          "item": "00000000000000b1",
+          "seq": 2,
+          "set": {
+            "goes_to": {
+              "board": "Ferry app",
+              "board_id": "6b3444be92b17fd20739d7ca"
+            }
+          }
+        }
+      }
+    },
+    {
+      "rule": "One stays here alone.",
+      "act": {
+        "do": "onto",
+        "id": "00000000000000b1",
+        "board": null
+      },
+      "command": [
+        "work-item",
+        "onto",
+        "4",
+        "none"
+      ],
+      "gives": {
+        "in": "items/00000000000000b1",
+        "change": {
+          "item": "00000000000000b1",
+          "seq": 2,
+          "set": {
+            "goes_to": {}
+          }
+        }
+      }
+    },
+    {
+      "rule": "A roadmap item goes on none.",
+      "act": {
+        "do": "onto",
+        "id": "00000000000000a1",
+        "board": {
+          "id": "6b3444be92b17fd20739d7ca",
+          "name": "Ferry app"
+        }
+      },
+      "command": [
+        "work-item",
+        "onto",
+        "1",
+        "Ferry app"
+      ],
+      "gives": {
+        "refused": "is_a_roadmap_item"
+      }
+    },
+    {
+      "rule": "One that has its card there is on it already.",
+      "act": {
+        "do": "onto",
+        "id": "000000000000010b",
+        "board": {
+          "id": "6b3444be92b17fd20739d7ca",
+          "name": "Ferry app"
+        }
+      },
+      "command": [
+        "work-item",
+        "onto",
+        "28",
+        "Ferry app"
+      ],
+      "gives": {
+        "refused": "has_a_card"
+      }
+    },
+    {
+      "rule": "And from here it is not taken off it.",
+      "act": {
+        "do": "onto",
+        "id": "000000000000010b",
+        "board": null
+      },
+      "command": [
+        "work-item",
+        "onto",
+        "28",
+        "none"
+      ],
+      "gives": {
+        "refused": "has_a_card"
+      }
+    },
+    {
+      "rule": "What is no board goes nowhere.",
+      "act": {
+        "do": "onto",
+        "id": "00000000000000b1",
+        "board": {
+          "id": "a/b",
+          "name": "Quays"
+        }
+      },
+      "command": [
+        "work-item",
+        "onto",
+        "4",
+        "Quays"
+      ],
+      "gives": {
+        "refused": "no_such_board"
+      }
+    },
+    {
+      "rule": "A new one goes on a board there too.",
+      "act": {
+        "do": "add",
+        "title": "New there too",
+        "onto": {
+          "id": "6b3444be92b17fd20739d7ca",
+          "name": "Ferry app"
+        }
+      },
+      "command": [
+        "work-item",
+        "add"
+      ],
+      "stdin": "New there too\n",
+      "flags": {
+        "onto": "Ferry app"
+      },
+      "gives": {
+        "in": "items",
+        "change": {
+          "seq": 1,
+          "set": {
+            "goes_to": {
+              "board": "Ferry app",
+              "board_id": "6b3444be92b17fd20739d7ca"
+            },
+            "list": "todo",
+            "number": 29,
+            "title": "New there too"
+          }
+        }
+      }
+    },
+    {
+      "rule": "A new one that stays here.",
+      "act": {
+        "do": "add",
+        "title": "New and only here",
+        "onto": null
+      },
+      "command": [
+        "work-item",
+        "add"
+      ],
+      "stdin": "New and only here\n",
+      "flags": {
+        "onto": "none"
+      },
+      "gives": {
+        "in": "items",
+        "change": {
+          "seq": 1,
+          "set": {
+            "goes_to": {},
+            "list": "todo",
+            "number": 29,
+            "title": "New and only here"
+          }
+        }
       }
     }
   ]

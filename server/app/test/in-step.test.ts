@@ -6,7 +6,7 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { cardWords, isNobodys, lastOf } from "../src/core/elsewhere.ts";
 import { coloursOf, heardFollowed, isNews, nextIn } from "../src/core/followed.ts";
-import { allStays, alsoThere, apartName, apartSaid, barSaid, cameSaid, isBehind, isCut, numberSaid, numbersSaid, standsOf, stayed, staysSaid, wordsThere } from "../src/core/in-step.ts";
+import { allStays, alsoThere, apartName, apartSaid, askedSaid, barSaid, cameSaid, isBehind, isCut, isUnclear, numberSaid, numbersSaid, standsOf, stayed, staysSaid, waitSaid, wordsThere } from "../src/core/in-step.ts";
 import { hueOf } from "../src/core/look.ts";
 import type { ApartFrom, BoardFollowed, FollowedAnswer, LeftThere } from "../src/shapes.ts";
 import { TEAMS, THERE } from "../standin/server.ts";
@@ -131,12 +131,35 @@ test("why something does not go there is said of what it is", () => {
   const said = (["not_whole", "too_long"] as const).flatMap((why) => [staysSaid({ why, field: "title" }, HAS), staysSaid({ why, field: "text" }, HAS)]);
   assert.deepEqual(said, ["Its title is not whole here, so the one on Trello is left as it is.", "Its description is not whole here, so the one on Trello is left as it is.", "Its title is too long for Trello.", "Its description is too long for Trello."]);
   assert.equal(staysSaid({ why: "password" }, HAS), "A comment on it has what looks like a password, which stays here.");
+  assert.equal(staysSaid({ why: "waits" }, HAS), "Trello has not answered yet. Its card comes after that, mostly within a few minutes.");
+  const unclear = (on: string) => `Trello’s answer was lost, so it is not known whether this has a card on ${on}. Look there first: a card that is there comes here as a work item of its own. If there is none, make one.`;
+  assert.equal(staysSaid({ why: "unclear", on: "Quays" }, HAS), unclear("Quays"), "the board that was asked, wherever it goes now");
+  assert.equal(staysSaid({ why: "unclear" }, HAS), unclear("Ferry app"));
+  assert.equal(staysSaid({ why: "not_made", on: "Quays" }, HAS), "It has no card yet, and Brigade does not know why. Look on Quays first: a card that is there comes here as a work item of its own. If there is none, make one.");
+  assert.equal(askedSaid({ why: "not_made" }), "It has no card yet, and Brigade does not know why. Open it to look, and to make one.");
+  assert.equal(staysSaid({ why: "no_card" }, HAS), "Its title is only a line or a link, and Trello makes something else of that than a card. With another title it gets one.");
+  assert.equal(staysSaid({ why: "full" }, HAS), "It can take no more changes, so it gets no card.");
   assert.equal(staysSaid({ why: "refused", field: "state" }, HAS), "Trello did not take the change. It is tried again within the hour.");
   assert.equal(staysSaid({ why: "tomorrow" }, HAS), "It is another on Trello.");
   const both = [{ why: "nobody_there", field: "person" }, { why: "no_list", field: "list" }, { why: "no_list", field: "state" }] as const;
   assert.equal(allStays(both, HAS), "Kim Ortiz is not on Ferry app. No list on Ferry app goes with “Doing”.");
   assert.equal(allStays(both.slice(0, 1), { ...HAS, isYou: true }), "You are not on Ferry app.");
   assert.equal(allStays(both.slice(0, 1), { ...HAS, who: undefined }), "", "somebody took it off them since");
+});
+
+test("it is unclear whether something has a card until somebody says what is to be done", () => {
+  const to = { goes_to: { board_id: "b", board: "Ferry app" } };
+  const said = "2026-12-30T10:00:00Z";
+  const one = { why: "unclear", goes_to_at: said } as const;
+  assert.equal(isUnclear(one, { ...to, goes_to_at: said }), true);
+  assert.equal(isUnclear(one, { ...to, goes_to_at: "2026-12-30T10:00:05Z" }), false);
+  assert.equal(isUnclear(one, to), false, "in this tab a moment ago");
+  assert.equal(isUnclear({ why: "unclear" }, {}), true, "it goes by the team's switch");
+  assert.equal(isUnclear({ why: "unclear" }, { ...to, goes_to_at: said }), false);
+  assert.equal(isUnclear({ ...one, why: "not_made" }, { ...to, goes_to_at: said }), true);
+  assert.equal(isUnclear({ ...one, why: "not_made" }, { ...to, goes_to_at: "2026-12-30T10:00:05Z" }), false);
+  assert.equal(isUnclear({ why: "waits" }, {}), false);
+  assert.equal(waitSaid(12), "12 work items wait for their cards. Trello has not answered yet. They come after that, mostly within a few minutes.");
 });
 
 test("whoever goes by another name there has it behind their own", () => {
@@ -712,6 +735,24 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
         await until(() => page.getByRole("heading", { name: "Trello", exact: true }).evaluate((of) => of === document.activeElement), "the focus is on the heading");
         assert.equal(await its(page).locator(".acts button").count(), 0);
       }
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("whoever lets go of a board while Trello has not answered reads which work item that is of, for as long as it is so", async () => {
+    const { on, page } = await start();
+    try {
+      const { switches } = on.server;
+      const item = [...on.board().held.values()].map(({ whole }) => whole).find((one) => !one.kind && one.state === "open")!;
+      switches.stands = { waits_for: item.number };
+      await on.open("trello");
+      await its(page).getByRole("button", { name: "Let go of it…" }).click();
+      const said = dialog(page).getByText(`Trello has not said yet whether ${item.number} ${item.title} got a card there. Mostly it does within a few minutes. If you let go now, Brigade does not find out any more, and you have to look on Ferry app yourself.`);
+      await said.waitFor();
+      switches.stands = {};
+      await said.waitFor({ state: "detached" });
+      await dialog(page).getByRole("button", { name: "Let go of it", exact: true }).waitFor();
     } finally {
       await on.end();
     }

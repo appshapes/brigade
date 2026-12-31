@@ -10,9 +10,10 @@ use std::sync::atomic::AtomicUsize;
 
 use brigade_board::time::Instant as Moment;
 use brigade_connect::apart::apart;
+use brigade_connect::made::{Made, Told};
 use brigade_connect::source::{Attached, Gone, Label, Row, Smaller, Source, SourceBoard};
 use brigade_connect::trello::way;
-use brigade_connect::trello::writes::Write;
+use brigade_connect::trello::writes::{self, Write};
 use brigade_connect::trello::{self, Answered, Hung, asks};
 use brigade_core::Error;
 use ring::rand::{SecureRandom, SystemRandom};
@@ -212,6 +213,73 @@ impl Trello {
     /// `NotTaken` or `Gone` where it is this one thing, else why nothing goes now. What was not answered for can have been done.
     pub async fn writes(&self, write: &Write) -> Result<(), Trouble> {
         self.calls.writes(write).await
+    }
+
+    /// Makes a card, once, for whoever has waited for its turn. None where Trello took it and did not say which it is.
+    ///
+    /// # Errors
+    /// As [`Self::writes`]'s: what was not answered for can have been made.
+    pub async fn makes(&self, write: &Write) -> Result<Option<Made>, Trouble> {
+        let answer = self.calls.makes(write).await?;
+        Ok(apart(|| writes::made(&answer)).flatten())
+    }
+
+    /// What time it is there, by its own answers.
+    pub fn time_there(&self) -> Option<Moment> {
+        self.calls.time_there()
+    }
+
+    /// When it last answered what it was asked.
+    pub fn answered(&self) -> Option<Instant> {
+        self.calls.answered()
+    }
+
+    /// The id of the server's account there.
+    ///
+    /// # Errors
+    /// Why Trello did not say.
+    pub async fn own_id(&self) -> Result<String, Trouble> {
+        Ok(self.own().await?.id)
+    }
+
+    /// The cards that the account made since a moment, on whatever board they are. It tells of none on a board that the account may not
+    /// read.
+    ///
+    /// # Errors
+    /// Why Trello did not say.
+    pub async fn own_cards(&self, since: Moment) -> Result<Vec<Told>, Trouble> {
+        let mut room = MOST_BYTES;
+        let mut pages = Pages::new(&self.calls, &mut room);
+        let asks = |_, last: Option<&str>| asks::own_cards(since, last);
+        let (pages, is_all) = pages.read(usize::MAX, asks, |_| ()).await?;
+        if !is_all {
+            return Err(Trouble::TooLarge);
+        }
+        let read = || pages.iter().map(|page| trello::own_cards(page)).collect();
+        let read: Option<Vec<Vec<_>>> = apart(read).flatten();
+        Ok(read.ok_or(Trouble::Unread)?.into_iter().flatten().collect())
+    }
+
+    /// What can hide a card that was made on a board since a moment, by the board's own history. That is looked through from `looked` on.
+    ///
+    /// # Errors
+    /// Why Trello did not say.
+    pub async fn left(
+        &self,
+        board: &str,
+        (looked, since): (Moment, Moment),
+    ) -> Result<trello::Left, Trouble> {
+        let account = self.own_id().await?;
+        let mut room = MOST_BYTES;
+        let mut pages = Pages::new(&self.calls, &mut room);
+        let asks = |_, last: Option<&str>| asks::left(board, looked, last);
+        let (pages, is_all) = pages.read(usize::MAX, asks, |_| ()).await?;
+        if !is_all {
+            return Err(Trouble::TooLarge);
+        }
+        apart(|| trello::left(&pages, &account, since))
+            .flatten()
+            .ok_or(Trouble::Unread)
     }
 
     /// What hangs on one card now, and the account's own id, by which its own are known.

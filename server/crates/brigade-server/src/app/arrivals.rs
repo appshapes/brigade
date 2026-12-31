@@ -5,6 +5,7 @@
 //! stopped.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -12,10 +13,13 @@ use brigade_board::elsewhere::LET_GO;
 use brigade_board::item::Item;
 use brigade_board::write::Refused;
 use brigade_connect::arrive::Why;
+use brigade_connect::back::{Back, Went as Sent};
+use brigade_connect::made::let_go_of_made;
 use brigade_connect::past::{Of as Past, archived_here, archived_there, past, room_for_archived};
-use brigade_connect::source::Source;
+use brigade_connect::source::{Source, SourceCard};
 use brigade_connect::trello::TRELLO as THERE;
-use brigade_connect::{Answers, Arrival, Shown, arrive_among, let_go};
+use brigade_connect::whose::one_each;
+use brigade_connect::{Answers, Arrival, Awaited, Shown, arrive_among, let_go};
 use brigade_core::connections::Stage;
 use brigade_core::error::{Code, Error};
 use brigade_core::people::instant;
@@ -24,6 +28,8 @@ use tokio::sync::{Notify, Semaphore, SemaphorePermit, watch};
 use tokio::time::Instant;
 
 use super::board::{Carrying, Coming, Folds, Looking, Went};
+use super::follower::makes::Settles;
+use super::kept::{Disk, on_disk};
 use crate::engine::{AtWork, Client, ConnectionAsk};
 use crate::note::note;
 use crate::trello::archive::AT_ONCE as CARDS_AT_ONCE;
@@ -146,6 +152,8 @@ pub struct Arrivals {
     places: Semaphore,
     wake: Notify,
     came: Notify,
+    /// What says for which work items cards were made, where the server has an account there.
+    disk: Mutex<Option<Arc<Disk>>>,
 }
 
 impl Default for Arrivals {
@@ -158,6 +166,7 @@ impl Default for Arrivals {
             places: Semaphore::new(AT_ONCE),
             wake: Notify::new(),
             came: Notify::new(),
+            disk: Mutex::default(),
         }
     }
 }
@@ -193,6 +202,38 @@ pub trait Reads: Send + Sync {
         of: &AtWork,
         cards: Option<&[String]>,
     ) -> impl Future<Output = Result<Source, Held>> + Send;
+
+    /// The cards that were made there and that their work items do not know yet.
+    fn asked(&self, _: &AtWork) -> impl Future<Output = Result<Unsettled, Held>> + Send {
+        std::future::ready(Ok(Unsettled::default()))
+    }
+
+    /// The cards that can be those of work items that are here, and do not come before that is settled.
+    fn awaited(&self, _: &Client, _: &AtWork) -> impl Future<Output = Result<Awaited, Stopped>> + Send {
+        std::future::ready(Ok(Awaited::default()))
+    }
+}
+
+/// A board as it was read, but for the cards that can be those of work items that are here. The first looks at it bring them, as they bring
+/// one that somebody made meanwhile.
+fn without(source: &Arc<Source>, awaited: &Awaited) -> Arc<Source> {
+    let waits = |card: &SourceCard| awaited.has(&card.id, card.made_at, card.made_by.as_ref());
+    if !source.boards.iter().any(|board| board.cards.iter().any(waits)) {
+        return Arc::clone(source);
+    }
+    let mut source = Source::clone(source);
+    for board in &mut source.boards {
+        board.cards.retain(|card| !waits(card));
+    }
+    Arc::new(source)
+}
+
+/// What went to a board that is let go of, and what is to be written down once its work items know their cards.
+#[derive(Default)]
+pub struct Unsettled {
+    pub went: Sent,
+    pub key: [u8; 32],
+    pub settles: Option<Settles>,
 }
 
 /// The archived cards of a board as [`Reads::archive`] has them, of one that is still open there and where it was.
@@ -382,8 +423,23 @@ impl Arrivals {
             Stage::Leaving => {
                 held(&self.given).remove(&(work.team_ref.clone(), work.board.clone()));
                 let (connection, board) = (work.connection.clone(), work.board.clone());
-                self.write(folds, engine, (work, place), move |here, at| {
-                    let files = let_go(&here.board, (THERE, &connection, &board), at)?;
+                let mut asked = reads.asked(work).await.map_err(Stopped::Held)?;
+                let settles = asked.settles.take();
+                let (name, goes_there) = (work.followed.name.clone(), work.followed.goes.clone());
+                let goes = self.write(folds, engine, (work, place), move |here, at| {
+                    let mut files = let_go(&here.board, (THERE, &connection, &board), at)?;
+                    let back = Back {
+                        waits: &BTreeSet::new(),
+                        tool: THERE,
+                        connection: &connection,
+                        board: &board,
+                        goes: &goes_there,
+                        since: at,
+                        went: &asked.went,
+                        known: Some(here.known()),
+                        key: &asked.key,
+                    };
+                    files.extend(let_go_of_made(&here.board, &back, &name)?);
                     let is_its = |item: &&Item| {
                         let from = item.elsewhere.as_ref();
                         from.is_some_and(|from| from.tool == THERE.key && from.board_id == board)
@@ -397,8 +453,12 @@ impl Arrivals {
                         is_ours: false,
                         is_past: false,
                     })
-                })
-                .await?
+                });
+                let goes = goes.await?;
+                if let Some(settles) = settles {
+                    settles.settled().await;
+                }
+                goes
             }
             Stage::Arriving => self.arrives(folds, engine, reads, (work, place)).await?,
         };
@@ -427,6 +487,7 @@ impl Arrivals {
         };
         let of = (work.team_ref.clone(), work.board.clone());
         let all = Arc::new(archive(reads, work, None).await?);
+        let all = without(&all, &reads.awaited(engine, work).await?);
         let since = instant(work.followed.since);
         // Those that were asked for. One that is gone there, or open by now, does not come, and is asked for once.
         let mut tried: BTreeSet<String> = BTreeSet::new();
@@ -522,6 +583,7 @@ impl Arrivals {
         if reading.added != work.followed.added {
             return Err(Stopped::Held(Held::Again));
         }
+        let source = without(&reading.source, &reads.awaited(engine, work).await?);
         let stopped = Arc::new(Mutex::new(None));
         let says = Arc::clone(&stopped);
         let (connection, board, followed) =
@@ -543,7 +605,7 @@ impl Arrivals {
             };
             let people = here.people();
             let arrival: Arrival = arrive_among(
-                &reading.source,
+                &source,
                 &here.here(&people, &connection, reading.read_at, keeps),
                 &answers,
             );
@@ -599,8 +661,14 @@ impl Arrivals {
         written.map_err(|stopped| why.map_or(stopped, Stopped::Held))
     }
 
+    /// Has it be known for which work items cards were made.
+    pub fn knows(&self, disk: &Arc<Disk>) {
+        *held(&self.disk) = Some(Arc::clone(disk));
+    }
+
     /// Writes what `made` makes of the team's board as it stands, a step at a time, and makes it anew each time that the
-    /// board went on under it. What was written is not made again.
+    /// board went on under it. What was written is not made again. Everything that the server writes of another tool's boards goes through
+    /// here, and nothing that would give a card a second work item is written ([`one_each`]).
     pub async fn write(
         &self,
         folds: &Folds,
@@ -609,7 +677,24 @@ impl Arrivals {
         made: impl Fn(&Looking, brigade_board::time::Instant) -> Result<Coming, Refused> + Send + Sync + 'static,
     ) -> Result<Went, Stopped> {
         let of = (work.team_ref.clone(), work.board.clone());
-        let made = Arc::new(made);
+        let disk = held(&self.disk).clone();
+        let (is_two, have) = (Arc::new(AtomicBool::new(false)), Arc::new(Mutex::default()));
+        let made = {
+            let (is_two, have, disk, team) =
+                (Arc::clone(&is_two), Arc::clone(&have), disk.clone(), of.0.clone());
+            Arc::new(move |here: &Looking, at: brigade_board::time::Instant| {
+                let coming = made(here, at)?;
+                let (cards, waiting) = { disk.as_ref() }
+                    .map(|disk| disk.asking.waits(&team))
+                    .unwrap_or_default();
+                let Ok(has_one) = one_each(&here.board, THERE, &coming.files, &cards, &waiting) else {
+                    is_two.store(true, Ordering::Release);
+                    return Ok(Coming::default());
+                };
+                *held(&have) = has_one;
+                Ok(coming)
+            })
+        };
         let mut between = 0;
         for _ in 0..PASSES {
             let made = Arc::clone(&made);
@@ -626,7 +711,19 @@ impl Arrivals {
                 .carry(engine, carrying, move |here, at| made(here, at))
                 .await
             {
-                Ok((Some(goes), _)) => return Ok(goes),
+                Ok(_) if is_two.load(Ordering::Acquire) => {
+                    note(
+                        "a card would have had two work items, so nothing of that was written, and it is tried again",
+                    );
+                    return Err(Stopped::Held(Held::Fault));
+                }
+                Ok((Some(goes), _)) => {
+                    let have: BTreeSet<String> = std::mem::take(&mut *held(&have));
+                    if let Some(disk) = disk.filter(|_| !have.is_empty()) {
+                        on_disk(move || disk.asking.changes(|asked| asked.have_one(&of.0, &have))).await;
+                    }
+                    return Ok(goes);
+                }
                 Ok((None, wrote)) => {
                     held(&self.left).remove(&(of.clone(), work.followed.is));
                     between = if wrote { 0 } else { between + 1 };
@@ -650,7 +747,7 @@ impl Arrivals {
 #[cfg(test)]
 pub mod tests {
     use std::path::PathBuf;
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::AtomicUsize;
 
     use brigade_board::Board;
     use brigade_board::change::Fields;
@@ -696,6 +793,7 @@ pub mod tests {
             comments: 0,
             made_at: at,
             made_by: None,
+            is_own: false,
         };
         let of = SourceBoard {
             id: board.to_owned(),

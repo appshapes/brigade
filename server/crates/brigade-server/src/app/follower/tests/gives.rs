@@ -22,7 +22,7 @@ async fn that_gives(name: &str) -> Site {
         ConnectionAsk::WriteBack(browser, team, tool, board, (true, true))
     })
     .await;
-    tokio::time::sleep(Duration::from_millis(1100)).await;
+    in_the_next_second().await;
     site.looks(true).await;
     site
 }
@@ -59,7 +59,7 @@ impl Site {
         is.id
     }
 
-    async fn adds(&self, number: i64, name: &str, bytes: &[u8]) -> String {
+    async fn adds_a_file(&self, number: i64, name: &str, bytes: &[u8]) -> String {
         let id = self.sends(name, bytes);
         let item = self.item(number).await["id"].clone();
         self.files_act(json!({"do": "files", "id": item, "add": [{"id": id, "name": name}]}))
@@ -134,12 +134,12 @@ impl Site {
     }
 
     fn given(&self) -> Given {
-        let stands = self.follower.stand(&self.rig.team_ref);
+        let stands = self.follower.stand(&self.rig.team_ref, None);
         stands[&self.board].given.clone().unwrap()
     }
 
     /// Looks until nothing more comes of it.
-    async fn settles_down(&self) {
+    async fn all_is_there(&self) {
         for _ in 0..3 {
             self.looks(false).await;
         }
@@ -158,7 +158,7 @@ async fn a_file_goes_onto_its_card_once() {
     let mut site = that_gives("gives").await;
     let bytes = picture(300_000);
     let name = "a [1] \"quay\" & käse.png";
-    let id = site.adds(41, name, &bytes).await;
+    let id = site.adds_a_file(41, name, &bytes).await;
     let before = site.item(41).await["history"].as_array().unwrap().len();
     site.looks(false).await;
     let [(there, hangs, by)] = &site.hang(41)[..] else {
@@ -172,11 +172,11 @@ async fn a_file_goes_onto_its_card_once() {
     assert_eq!(site.given().items, BTreeMap::new());
 
     let cursor = site.cursor().await;
-    site.settles_down().await;
+    site.all_is_there().await;
     site.after(61).await;
     site.starts_again();
     site.after(1).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     assert_eq!((site.sent(), site.cursor().await), (1, cursor));
     assert_eq!(names(&site.item(41).await), [name]);
     assert_eq!(site.hang(41).len(), 1);
@@ -189,8 +189,8 @@ async fn a_file_goes_onto_its_card_once() {
 async fn an_answer_that_is_lost_sends_nothing_twice() {
     let mut site = that_gives("gives-lost").await;
     site.there(|there, _| there.mood.says_nothing = 1);
-    let id = site.adds(41, "tides.txt", b"high at noon").await;
-    site.settles_down().await;
+    let id = site.adds_a_file(41, "tides.txt", b"high at noon").await;
+    site.all_is_there().await;
     assert_eq!((site.sent(), site.hang(41).len()), (1, 1));
     // Also where the server was started again meanwhile and knows nothing of it.
     site.starts_again();
@@ -202,9 +202,9 @@ async fn an_answer_that_is_lost_sends_nothing_twice() {
     assert_eq!(names(&item), ["tides.txt"]);
 
     // Two that are alike are two.
-    site.adds(12, "tides.txt", b"low at six!!").await;
-    site.adds(12, "tides.txt", b"low at seven").await;
-    site.settles_down().await;
+    site.adds_a_file(12, "tides.txt", b"low at six!!").await;
+    site.adds_a_file(12, "tides.txt", b"low at seven").await;
+    site.all_is_there().await;
     assert_eq!(site.hang_names(12), ["tides.txt", "tides.txt"]);
 }
 
@@ -213,10 +213,10 @@ async fn an_answer_that_is_lost_sends_nothing_twice() {
 #[tokio::test]
 async fn one_that_is_removed_while_others_go_does_not_go() {
     let site = that_gives("gives-meanwhile").await;
-    let old = site.adds(12, "old.txt", b"there already").await;
-    site.settles_down().await;
+    let old = site.adds_a_file(12, "old.txt", b"there already").await;
+    site.all_is_there().await;
     for name in ["one.txt", "two.txt", "three.txt"] {
-        site.adds(41, name, name.as_bytes()).await;
+        site.adds_a_file(41, name, name.as_bytes()).await;
     }
     let item = site.item(41).await;
     let two = item["files"]
@@ -235,7 +235,7 @@ async fn one_that_is_removed_while_others_go_does_not_go() {
         site.removes(12, &old).await;
     };
     tokio::join!(site.looks(false), removes);
-    site.settles_down().await;
+    site.all_is_there().await;
     assert_eq!(site.hang_names(41).len(), 2);
     assert!(!site.hang_names(41).contains(&"two.txt".to_owned()));
     assert_eq!(site.hang_names(12), [""; 0]);
@@ -259,12 +259,12 @@ async fn one_that_is_removed_while_others_go_does_not_go() {
 async fn one_whose_answer_was_lost_goes_off_when_it_was_removed_meanwhile() {
     let site = that_gives("gives-lost-off").await;
     site.there(|there, _| there.mood.says_nothing = 1);
-    let id = site.adds(41, "tides.txt", b"high at noon").await;
+    let id = site.adds_a_file(41, "tides.txt", b"high at noon").await;
     site.looks(false).await;
     assert_eq!(site.hang(41).len(), 1);
     site.removes(41, &id).await;
     site.after(61).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     assert_eq!((site.sent(), site.hang(41).len()), (1, 0));
     assert_eq!(site.given().items, BTreeMap::new());
 }
@@ -274,12 +274,12 @@ async fn one_whose_answer_was_lost_goes_off_when_it_was_removed_meanwhile() {
 async fn nothing_goes_to_a_card_that_was_moved_away() {
     let site = that_gives("gives-moved").await;
     site.there(|there, _| there.mood.moves = Some("5f00000000000000000000ff".to_owned()));
-    site.adds(41, "tides.txt", b"high at noon").await;
-    site.settles_down().await;
+    site.adds_a_file(41, "tides.txt", b"high at noon").await;
+    site.all_is_there().await;
     assert_eq!(site.sent(), 0);
     site.there(|there, _| there.mood.moves = None);
     site.after(61).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     assert_eq!(site.hang_names(41), ["tides.txt"]);
 }
 
@@ -290,7 +290,7 @@ async fn what_somebody_there_attached_is_never_taken_off() {
     let theirs = site.attaches(41, KIM, "plan.txt", b"theirs");
     site.says(FilesSay::Come(false)).await;
     site.after(1).await;
-    let id = site.adds(41, "mine.txt", b"never went").await;
+    let id = site.adds_a_file(41, "mine.txt", b"never went").await;
     let all = site.engine().here().await.ok().unwrap();
     let work = all.into_iter().find(|one| one.board == site.board).unwrap();
     let (connection, file, there) = (work.connection.clone(), id.clone(), theirs.clone());
@@ -308,7 +308,7 @@ async fn what_somebody_there_attached_is_never_taken_off() {
     assert!(written.await.is_ok_and(|is| is));
     assert_eq!(file_of(&site, 41, &id).await["went"], json!(theirs));
     site.removes(41, &id).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     site.after(61).await;
     assert_eq!(site.hang_names(41), ["plan.txt"]);
     // It says so, and asks no more about it.
@@ -321,9 +321,9 @@ async fn what_somebody_there_attached_is_never_taken_off() {
             .count()
     };
     let before = asked(&site);
-    site.adds(12, "other.txt", b"other").await;
+    site.adds_a_file(12, "other.txt", b"other").await;
     site.after(61).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     assert_eq!(asked(&site), before);
 }
 
@@ -332,8 +332,8 @@ async fn what_somebody_there_attached_is_never_taken_off() {
 async fn a_removal_that_is_refused_is_said() {
     for (nth, what) in ["the file", "its card", "all"].into_iter().enumerate() {
         let site = that_gives(&format!("gives-refused-off-{nth}")).await;
-        let id = site.adds(41, "quay.txt", b"ours").await;
-        site.settles_down().await;
+        let id = site.adds_a_file(41, "quay.txt", b"ours").await;
+        site.all_is_there().await;
         let there = site.hang(41)[0].1.clone();
         let card = site.there(|there, board| there.numbered(board, 41));
         site.there(|all, _| match what {
@@ -345,13 +345,13 @@ async fn a_removal_that_is_refused_is_said() {
         for wait in [1, 61, 121, 241] {
             site.after(wait).await;
         }
-        site.settles_down().await;
+        site.all_is_there().await;
         assert_eq!(site.hang_names(41), ["quay.txt"], "{what}");
         assert_eq!(site.given().items[&41].still, 1, "{what}");
 
         site.there(|all, _| (all.mood.fails, all.writes) = (None, true));
         site.after(3600).await;
-        site.settles_down().await;
+        site.all_is_there().await;
         assert_eq!(site.hang(41).len(), 0, "{what}");
         assert_eq!(site.given().items, BTreeMap::new(), "{what}");
     }
@@ -364,22 +364,22 @@ async fn a_file_on_its_way_at_a_stop_does_not_go_twice() {
     let mut site = that_gives("gives-stopped").await;
     let card = site.there(|there, board| there.numbered(board, 41));
     site.there(|there, _| there.mood.fails = Some(format!("cards/{card}?fields=idBoard,closed")));
-    let id = site.adds(41, "tides.txt", b"high at noon").await;
-    site.settles_down().await;
+    let id = site.adds_a_file(41, "tides.txt", b"high at noon").await;
+    site.all_is_there().await;
     site.there(|there, _| there.mood.fails = None);
     site.starts_again();
     site.after(1).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     assert_eq!(site.sent(), 0);
     assert_eq!(site.given().items[&41].going, 1);
     // One that is added now goes at once.
-    site.adds(12, "quay.txt", b"ours").await;
-    site.settles_down().await;
+    site.adds_a_file(12, "quay.txt", b"ours").await;
+    site.all_is_there().await;
     assert_eq!((site.hang(12).len(), site.sent()), (1, 1));
     // It arrives.
     site.attaches(41, ACCOUNT, "tides.txt", b"high at noon");
     site.after(61).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     assert_eq!((site.hang(41).len(), site.sent()), (1, 1));
     assert!(file_of(&site, 41, &id).await.get("went").is_some());
 }
@@ -395,14 +395,14 @@ async fn a_file_from_a_clock_that_is_ahead_waits_for_it() {
         let item = site.item(41).await["id"].clone();
         site.files_act(json!({"do": "comment", "id": item, "text": format!("![quay.png](file:{id})")}))
             .await;
-        site.settles_down().await;
+        site.all_is_there().await;
         assert_eq!(site.sent(), 0);
         let card = site.there(|there, board| there.numbered(board, 41));
         let given = site.given().items.get(&41).map(|item| item.going);
         if ahead == 3 {
             assert_eq!((given, site.own_notes(&card).len()), (Some(1), 0));
             tokio::time::sleep(Duration::from_millis(4100)).await;
-            site.settles_down().await;
+            site.all_is_there().await;
             assert_eq!(site.hang_names(41), ["quay.png"]);
         } else {
             assert_eq!((given, site.own_notes(&card).len()), (None, 1));
@@ -429,9 +429,9 @@ async fn a_file_that_was_here_before_the_yes_stays_here_whatever_its_date() {
     notes.await.unwrap();
     site.says(FilesSay::Both).await;
     site.adds_ahead(41, &after, "quay.txt", 3).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     tokio::time::sleep(Duration::from_millis(4100)).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     assert_eq!(
         (site.sent(), site.hang_names(41)),
         (1, vec!["quay.txt".to_owned()])
@@ -445,7 +445,7 @@ async fn a_yes_said_again_lets_a_waiting_file_go() {
     let site = that_gives("gives-again").await;
     let id = site.sends("quay.txt", b"ours");
     site.adds_ahead(41, &id, "quay.txt", 3).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     let of = (site.rig.team_ref.as_str(), "trello");
     let notes = site
         .rig
@@ -454,7 +454,7 @@ async fn a_yes_said_again_lets_a_waiting_file_go() {
     notes.await.unwrap();
     site.says(FilesSay::Both).await;
     tokio::time::sleep(Duration::from_millis(4100)).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     assert_eq!(site.hang_names(41), ["quay.txt"]);
 }
 
@@ -483,15 +483,15 @@ fn one_with_a_date_far_ahead_waits_for_it() {
 #[tokio::test]
 async fn what_was_taken_off_there_while_files_were_off_stays_here() {
     let site = that_gives("gives-off-meanwhile").await;
-    let id = site.adds(41, "quay.txt", b"ours").await;
-    site.settles_down().await;
+    let id = site.adds_a_file(41, "quay.txt", b"ours").await;
+    site.all_is_there().await;
     site.says(FilesSay::Come(false)).await;
     site.takes_off(41, KIM, &site.hang(41)[0].1);
     site.after(1).await;
-    tokio::time::sleep(Duration::from_millis(1100)).await;
+    in_the_next_second().await;
     site.says(FilesSay::Both).await;
     site.after(1).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     assert_eq!(names(&site.item(41).await), ["quay.txt"]);
     assert!(file_of(&site, 41, &id).await.get("went").is_none());
     assert_eq!((site.hang(41).len(), site.sent()), (0, 1));
@@ -509,11 +509,11 @@ async fn only_what_was_added_since_an_owner_said_so_goes() {
         let card = there.numbered(board, 41);
         there.set(board, &card, KIM, "badges", json!({"attachments": 0}));
     });
-    site.adds(41, "old.txt", b"from before").await;
+    site.adds_a_file(41, "old.txt", b"from before").await;
     site.writes_back().await;
     site.looks(true).await;
-    site.adds(41, "between.txt", b"no owner was told").await;
-    site.settles_down().await;
+    site.adds_a_file(41, "between.txt", b"no owner was told").await;
+    site.all_is_there().await;
     assert_eq!(site.sent(), 0);
     let told = site.stands().await["files"]["goes"].clone();
     assert!(
@@ -522,15 +522,15 @@ async fn only_what_was_added_since_an_owner_said_so_goes() {
     );
 
     site.says(FilesSay::Go).await;
-    tokio::time::sleep(Duration::from_millis(1100)).await;
-    site.adds(41, "new.txt", b"one").await;
-    site.settles_down().await;
+    in_the_next_second().await;
+    site.adds_a_file(41, "new.txt", b"one").await;
+    site.all_is_there().await;
     assert_eq!(site.hang_names(41), ["new.txt"]);
 
     // Off, nothing new goes any more in either direction, and what is there stays.
     site.says(FilesSay::Come(false)).await;
-    site.adds(41, "later.txt", b"two").await;
-    site.settles_down().await;
+    site.adds_a_file(41, "later.txt", b"two").await;
+    site.all_is_there().await;
     site.after(61).await;
     assert_eq!(
         (site.sent(), site.hang_names(41)),
@@ -559,14 +559,14 @@ async fn what_is_removed_here_goes_off_whatever_the_switch_says() {
         (41, "three.txt"),
         (12, "four.txt"),
     ] {
-        all.push(site.adds(number, name, name.as_bytes()).await);
+        all.push(site.adds_a_file(number, name, name.as_bytes()).await);
     }
-    site.settles_down().await;
+    site.all_is_there().await;
     assert_eq!(site.stands().await["went"], json!(4));
 
     site.says(FilesSay::Come(false)).await;
     site.removes(41, &all[0]).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     assert_eq!(site.hang_names(41), ["three.txt"]);
     assert!(file(&site.item(41).await, &all[0]).get("went").is_none());
 
@@ -577,13 +577,13 @@ async fn what_is_removed_here_goes_off_whatever_the_switch_says() {
     site.after(61).await;
     assert_eq!(site.item(12).await["elsewhere"]["stands"], "archived");
     site.removes(12, &all[1]).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     assert_eq!(site.hang_names(12), ["four.txt"]);
 
     // The team turned them off before it went.
     site.removes(41, &all[2]).await;
     site.turns_files(false).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     assert_eq!(site.hang_names(41), [""; 0]);
 
     site.turns_files(true).await;
@@ -592,7 +592,7 @@ async fn what_is_removed_here_goes_off_whatever_the_switch_says() {
     })
     .await;
     site.removes(12, &all[3]).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     site.after(61).await;
     assert_eq!(site.hang_names(12), ["four.txt"]);
     assert_eq!(site.given().items[&12].still, 1);
@@ -605,8 +605,8 @@ async fn what_is_removed_here_goes_off_the_card() {
     let theirs = site.attaches(41, KIM, "plan.txt", b"theirs");
     site.says(FilesSay::Both).await;
     site.after(1).await;
-    let id = site.adds(41, "quay.txt", b"ours").await;
-    site.settles_down().await;
+    let id = site.adds_a_file(41, "quay.txt", b"ours").await;
+    site.all_is_there().await;
     assert_eq!(site.hang_names(41), ["plan.txt", "quay.txt"]);
     let item = site.item(41).await;
     assert_eq!(names(&item), ["plan.txt", "quay.txt"]);
@@ -615,7 +615,7 @@ async fn what_is_removed_here_goes_off_the_card() {
 
     site.removes(41, &id).await;
     site.removes(41, &came).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     assert_eq!(
         site.hang_names(41),
         ["plan.txt"],
@@ -626,7 +626,7 @@ async fn what_is_removed_here_goes_off_the_card() {
     assert!(file(&item, &id).get("went").is_none(), "{item}");
 
     site.puts_back(41, &id).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     site.after(61).await;
     assert_eq!(site.hang_names(41), ["plan.txt", "quay.txt"]);
     let item = site.item(41).await;
@@ -643,18 +643,18 @@ async fn what_is_removed_here_goes_off_the_card() {
 #[tokio::test]
 async fn one_of_ours_that_is_taken_off_there_goes_here_too() {
     let site = that_gives("gives-theirs").await;
-    let id = site.adds(41, "quay.txt", b"ours").await;
-    site.settles_down().await;
+    let id = site.adds_a_file(41, "quay.txt", b"ours").await;
+    site.all_is_there().await;
     site.takes_off(41, KIM, &site.hang(41)[0].1);
     site.after(1).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     let item = site.item(41).await;
     assert_eq!(names(&item), [""; 0], "{item}");
     let last = item["history"].as_array().unwrap().last().unwrap();
     assert_eq!(last["theirs"]["by"], json!(KIM), "{last}");
     assert_eq!(site.sent(), 1);
     site.puts_back(41, &id).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     site.after(61).await;
     assert_eq!(
         (site.sent(), site.hang_names(41)),
@@ -668,10 +668,10 @@ async fn one_of_ours_that_is_taken_off_there_goes_here_too() {
 async fn one_that_is_too_large_there_stays_here() {
     let site = that_gives("gives-large").await;
     site.there(|there, _| there.mood.takes_up_to = Some(400));
-    site.adds(41, "film.mov", &[7; 500]).await;
-    site.adds(41, "quay.txt", b"small").await;
-    site.adds(12, "longer.mov", &[7; 500]).await;
-    site.settles_down().await;
+    site.adds_a_file(41, "film.mov", &[7; 500]).await;
+    site.adds_a_file(41, "quay.txt", b"small").await;
+    site.adds_a_file(12, "longer.mov", &[7; 500]).await;
+    site.all_is_there().await;
     assert_eq!(
         (site.sent(), site.hang_names(41)),
         (2, vec!["quay.txt".to_owned()])
@@ -698,7 +698,7 @@ async fn one_that_is_too_large_there_stays_here() {
 #[tokio::test]
 async fn one_that_cannot_be_read_just_now_goes_later() {
     let site = that_gives("gives-unread").await;
-    let id = site.adds(41, "tides.txt", b"high at noon").await;
+    let id = site.adds_a_file(41, "tides.txt", b"high at noon").await;
     let mut teams = std::fs::read_dir(site.rig.data.join("files")).unwrap();
     let kept = teams
         .find_map(|team| Some(team.unwrap().path().join(&id)).filter(|file| file.is_file()))
@@ -707,12 +707,12 @@ async fn one_that_cannot_be_read_just_now_goes_later() {
     std::fs::rename(&kept, &aside).unwrap();
     // It is there, and cannot be read.
     std::fs::create_dir(&kept).unwrap();
-    site.settles_down().await;
+    site.all_is_there().await;
     assert_eq!(site.sent(), 0);
     std::fs::remove_dir(&kept).unwrap();
     std::fs::rename(&aside, &kept).unwrap();
     site.after(61).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     assert_eq!(
         (site.sent(), site.hang_names(41)),
         (1, vec!["tides.txt".to_owned()])
@@ -742,7 +742,7 @@ async fn a_text_waits_for_the_file_that_it_shows() {
         json!({"do": "edit", "id": item, "description": {"was": was, "is": text}, "files": files}),
     )
     .await;
-    site.settles_down().await;
+    site.all_is_there().await;
     let hang = site.hang(41);
     let card = site.there(|there, board| there.numbered(board, 41));
     let shows = |name: &str| {
@@ -776,7 +776,7 @@ async fn a_text_does_not_wait_for_a_file_that_stays() {
     };
     let card = site.there(|there, board| there.numbered(board, 41));
     says("large.png", 90).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     let notes = site.own_notes(&card);
     assert!(notes.len() == 1 && notes[0].ends_with("large.png"), "{notes:?}");
     assert!(!notes[0].contains("]("), "{notes:?}");
@@ -786,18 +786,18 @@ async fn a_text_does_not_wait_for_a_file_that_stays() {
         there.mood.fails = Some(format!("cards/{card}?fields=idBoard,closed"));
     });
     says("slow.png", 5).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     assert_eq!(site.own_notes(&card).len(), 1, "it is waited for");
     for minutes in [2, 3, 5] {
         site.after(minutes).await;
-        site.settles_down().await;
+        site.all_is_there().await;
     }
     let notes = site.own_notes(&card);
     assert!(notes.len() == 2 && notes[1].ends_with("slow.png"), "{notes:?}");
     // It goes all the same once Trello takes it, and the text does not a second time.
     site.there(|there, _| there.mood.fails = None);
     site.after(61).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     assert_eq!(site.hang_names(41), ["slow.png"]);
     assert_eq!(site.own_notes(&card).len(), 2);
 }
@@ -814,10 +814,10 @@ async fn a_text_that_went_does_not_go_again_with_its_file() {
         json!({"do": "comment", "id": item, "text": format!("![quay.png](file:{id})"), "files": files}),
     )
     .await;
-    site.settles_down().await;
+    site.all_is_there().await;
     assert_eq!((site.own_notes(&card).len(), site.hang(41).len()), (1, 1));
     site.removes(41, &id).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     assert_eq!(site.hang(41).len(), 0);
 
     // While it waits to go again, something else goes.
@@ -826,12 +826,12 @@ async fn a_text_that_went_does_not_go_again_with_its_file() {
     let other = site.item(12).await["id"].clone();
     site.files_act(json!({"do": "comment", "id": other, "text": "At noon."}))
         .await;
-    site.settles_down().await;
+    site.all_is_there().await;
     let other = site.there(|there, board| there.numbered(board, 12));
     assert_eq!(site.own_notes(&other).len(), 1);
     site.there(|there, _| there.mood.fails = None);
     site.after(2).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     site.after(61).await;
     assert_eq!((site.own_notes(&card).len(), site.hang(41).len()), (1, 1));
 
@@ -841,15 +841,15 @@ async fn a_text_that_went_does_not_go_again_with_its_file() {
         all.retain(|one| one["type"] != "commentCard" || one["data"]["card"]["id"] != json!(card));
     });
     site.removes(41, &id).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     site.there(|there, _| there.mood.fails = Some(format!("cards/{card}?fields=idBoard,closed")));
     site.puts_back(41, &id).await;
     let act = json!({"do": "comment", "id": site.item(12).await["id"], "text": "And at six."});
     site.files_act(act).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     site.there(|there, _| there.mood.fails = None);
     site.after(2).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     assert_eq!((site.own_notes(&card).len(), site.hang(41).len()), (0, 1));
 }
 
@@ -863,15 +863,15 @@ async fn a_text_is_known_there_whatever_address_its_file_had() {
     let act = json!({"do": "comment", "id": item, "text": format!("![quay.png](file:{id})"),
         "files": [{"id": id, "name": "quay.png"}]});
     site.files_act(act).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     site.removes(41, &id).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     site.puts_back(41, &id).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     std::fs::remove_dir_all(site.rig.data.join("trello")).unwrap();
     site.starts_again();
     site.after(1).await;
-    site.settles_down().await;
+    site.all_is_there().await;
     assert_eq!(site.own_notes(&card).len(), 1);
 }
 
@@ -887,14 +887,14 @@ async fn a_text_goes_once_files_go_no_more() {
         let act = json!({"do": "comment", "id": item, "text": format!("![quay.png](file:{id})"),
             "files": [{"id": id, "name": "quay.png"}]});
         site.files_act(act).await;
-        site.settles_down().await;
+        site.all_is_there().await;
         assert_eq!(site.own_notes(&card).len(), 0);
         if is_whole_team {
             site.turns_files(false).await;
         } else {
             site.says(FilesSay::Come(false)).await;
         }
-        site.settles_down().await;
+        site.all_is_there().await;
         assert_eq!(site.own_notes(&card).len(), 1);
     }
 }
@@ -908,15 +908,15 @@ async fn an_owner_stops_them_on_the_way() {
             .await;
     };
     pause(true).await;
-    site.adds(41, "quay.txt", b"one").await;
-    site.settles_down().await;
+    site.adds_a_file(41, "quay.txt", b"one").await;
+    site.all_is_there().await;
     assert_eq!(site.sent(), 0);
     pause(false).await;
     site.after(1).await;
     assert_eq!(site.sent(), 1);
     // Trello has them wait, and while they do the owner takes it back.
     site.there(|there, _| there.mood.busy_writes = (1, 1));
-    site.adds(41, "pier.txt", b"two").await;
+    site.adds_a_file(41, "pier.txt", b"two").await;
     let stops = async {
         while site.sent() < 2 {
             tokio::time::sleep(Duration::from_millis(5)).await;
@@ -926,7 +926,7 @@ async fn an_owner_stops_them_on_the_way() {
         })
         .await;
     };
-    tokio::join!(site.settles_down(), stops);
+    tokio::join!(site.all_is_there(), stops);
     site.after(61).await;
     assert_eq!(
         (site.sent(), site.hang_names(41)),
@@ -941,7 +941,7 @@ async fn an_owner_stops_them_on_the_way() {
 async fn what_is_said_while_a_file_is_fetched_holds_for_it() {
     for (nth, what) in ["off", "removed", "moved", "archived"].into_iter().enumerate() {
         let site = that_gives(&format!("gives-fetched-{nth}")).await;
-        let id = site.adds(41, "tides.txt", b"high at noon").await;
+        let id = site.adds_a_file(41, "tides.txt", b"high at noon").await;
         let turns = site.with.store.as_ref().unwrap().turns_of(&site.rig.team_ref);
         let all = u32::try_from(crate::app::filed::OF_A_TEAM).unwrap();
         let taken = turns.acquire_many(all).await.unwrap();
@@ -969,4 +969,40 @@ async fn what_is_said_while_a_file_is_fetched_holds_for_it() {
         tokio::join!(site.looks(false), says);
         assert_eq!(site.sent(), 0, "{what}");
     }
+}
+
+/// A work item that is made here with a picture in its text gets a card there. As a comment does, a file from before the card stays here, and
+/// a later one goes.
+#[tokio::test]
+async fn a_new_card_gets_the_files_that_are_added_once_it_is_there() {
+    let site = that_gives("gives-new-card").await;
+    site.new_work_goes(true).await;
+    let item = site.adds("Paint the gate", json!({})).await;
+    let number = item["number"].as_i64().unwrap();
+    let id = site.adds_a_file(number, "quay.png", &picture(300_000)).await;
+    let text = format!("As on ![quay.png](file:{id}), both sides.");
+    site.acts(json!({"do": "edit", "id": item["id"], "description": {"was": "", "is": text}}))
+        .await;
+    site.all_is_there().await;
+    let card = || {
+        let cards = site.cards_titled("Paint the gate");
+        let [card] = &cards[..] else { panic!("{cards:?}") };
+        card.clone()
+    };
+    assert_eq!(card()["desc"], "As on quay.png, both sides.");
+    assert_eq!(site.sent(), 0);
+
+    in_the_next_second().await;
+    let now = site.titled("Paint the gate").await;
+    let number = now["number"].as_i64().unwrap();
+    site.adds_a_file(number, "gate.png", &picture(200_000)).await;
+    site.all_is_there().await;
+    let hang = card()["attachments"].clone();
+    let names: Vec<_> = { hang.as_array().unwrap().iter() }
+        .map(|one| &one["name"])
+        .collect();
+    assert_eq!((names, site.sent()), (vec![&json!("gate.png")], 1));
+    let now = site.titled("Paint the gate").await;
+    assert_eq!(now["description"], json!(text), "{now}");
+    assert_eq!(now["files"].as_array().unwrap().len(), 2, "{now}");
 }

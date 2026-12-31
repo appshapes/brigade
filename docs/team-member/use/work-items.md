@@ -451,6 +451,8 @@ The board can hold work items that are cards of a Trello board. An owner of your
   - Work from before keeps its number. A card whose number it has gets another one here, and says its own beside it: `Ferry app, card 12`. You find it by both.
   - Work that you add while your machine is offline can get a number of a card. It is given another one once your machine is back, and `was 2743:` in the commands says so, as for [two machines that took one number](#two-machines-one-number).
 - **Complete on Trello.** Somebody marked the card as complete there and left it open. Here that ends nothing: the app asks at the work item whether it is done here too, `list` says `complete on Trello` under it, and a session that looks for work passes it over.
+- **Work that you make here** has no card, until somebody puts it there: you, with `brigade work-item onto 10012 'Ferry app'`, with `--onto 'Ferry app'` on `add`, or at the line **Trello** of the work item in the app; or an owner of the team, who [lets all new work go there](../../team-admin/configure/features-in-trial.md#put-new-work-on-trello).
+  `none` keeps one here. **Everybody who can read that board on Trello then reads it.** It gets the number of its card, and you find it by the one that it had too.
 - **What you moved or changed here** and did not go to Trello. The card stays where it is, and the app says so at the work item: `still in Next up`. The app's page **Trello** lists all such work items. When somebody moves that card on Trello later, the work item goes there too.
 - **When the card is archived on Trello**, the work item ends. It ends as done when the card is marked complete there or stands in the list for finished work, and otherwise reads `ended, not said how`.
 - **What the card says beside the description**, its ticks and its date, stands under the description. You change it on Trello. The rest of the work item is changed here like any other's.
@@ -628,6 +630,8 @@ Where both set the same field, the later change wins, but for a title and a desc
 | `config`, `label_needed` | `--mine` in a session with no roster label: name the member with `--to` |
 | `invalid_input`, `not_here_yet` | `waits --to` or `brigade decision --to`: the person is known from Trello and cannot read the board yet ([Work that comes from Trello](#work-that-comes-from-trello)) |
 | `not_found`, `no_such_work_item` | no work item carries that number |
+| `not_found`, `no_such_board` | `onto` or `--onto`: no work item here is on a board of that name in another tool, or two boards have it; the message names the ones there are |
+| `invalid_input`, `has_a_card` | `onto`: the work item has its card there already |
 | `invalid_input`, `no_such_list` | the board has no list of that name or key; the message names the ones it has |
 | `invalid_input`, `name_taken` | a list cannot take a name another list answers to |
 | `invalid_input`, `not_a_roadmap_item` | `roadmap put` or `roadmap order` named a work item where a roadmap item belongs |
