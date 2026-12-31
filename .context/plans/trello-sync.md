@@ -556,7 +556,17 @@ Points 1, 2 and 4 are work item 793. Points 3 and 5 are the first step of Jira, 
 - **Whose service account?** One for the server, as at Trello, fits when the server and the Jira are one organisation's. Only an organisation's admin can make it. For its API token Atlassian's staff said no; for its id and secret no page says yes or no, so that is a question for Atlassian ([jira-way-in.md](../../docs/research/jira-way-in.md), part 2).
 - **Names of people**: whether what we keep has to be reported every seven days. The plan names it as the owner's question.
 - **Mail**: Jira writes to everybody who watches an issue at each change. The page of the yes has to say so, and a session that writes ten comments sends ten rounds of mail.
-- **Epics and sub-tasks** have a parent; a card here has none. An epic could be a roadmap item. That is a question of what a team wants to see, not of code.
+- **Epics and sub-tasks** have a parent; a card here has none. An epic could be a roadmap item, or both come as work items. That is a question of what a team wants to see, not of code.
+- **Jira's keys beside our numbers**: each space counts from 1, and a key changes when a work item moves to another space.
+- **Finished work**: whether it stays at Jira until somebody brings it, as archived cards do at Trello.
+
+**What the way in at Jira has to say, and what is to be tried first** (2026-12-31)
+
+- **Which Jira the server works with.** Its account belongs to one organisation, so our page names it.
+- **What the account sees.** At Trello it sees only the boards that it was added to. At Jira it can open every space that is open to everybody there. The page says so, and that Brigade reads only the spaces that somebody brings.
+- **Whether everybody on a Jira is an admin**, as on a Free plan. Our own account would then administer a space that nobody made it an admin of. It looks the same when somebody did make it one by hand. So this is tried before the page's words about it are final.
+- **What the account may do.** To follow a space, a role that can only read is enough. To write back it needs more, so the page of the yes needs the state "Brigade may only read there", as for Trello.
+- **The names in Jira's menus** (Space settings, Access, Details, Releases, Features) are read on the real pages before anybody builds with them. Nothing here was tried at a real Jira.
 
 **What the way back taught**
 

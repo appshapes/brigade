@@ -284,6 +284,14 @@ How a team that moves takes its files along (787, ADR 0136):
 - **Removed files stay behind**, and the command says how many before it asks. Small versions are not copied: the app shows the picture itself.
 - **Without the trial on the new server nothing is copied.** The command says what to turn on, and is run again.
 
+What 786 does otherwise than section 7 says, or more exactly (ADR 0133):
+
+- **A board that is in step already** gets its files a day after an owner had the notice in front of them, and not at the first whole look after the update. Where they are more than there is room for, with those that the team's other boards still have to come, an owner is asked, and the last tenth of the room stays free.
+- **No answer to another address is followed.** Trello gave the bytes in the same answer each time that we asked, also of a smaller picture. If it ever answers with `files.trello.com`, such a file reads "Trello does not give it", and then the step is built.
+- **What there is to do is worked out anew each time**, from what the last look saw and the board as it stands (`to_do`, in `brigade-connect/src/attached.rs`), so nothing is kept of what waits. A file that Trello does not give is asked for again for a day.
+- **Both parts in trial have to be on**, "Trello" and "Files".
+- **The drawing** is `files-from-trello.png` beside this file.
+
 ## 15. Open
 
 - The page Trello with how many files there are, how much, and the switch: the designer draws it for the sixth work item. Before it begins the server knows, from one look at the board: how many files the open cards have and their size together, how many are too large, how many are a

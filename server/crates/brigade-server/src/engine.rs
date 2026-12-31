@@ -26,7 +26,7 @@ use std::thread::JoinHandle;
 use brigade_connect::right::KnownAs;
 use brigade_core::access::{self, Act, Reader, SignIn};
 use brigade_core::board::{BoardRequest, Change};
-use brigade_core::connections::{self, Bringing, Connection, Followed, Found, Stage, Told};
+use brigade_core::connections::{self, Bringing, Connection, FilesSay, Followed, Found, Stage, Told};
 use brigade_core::hash::hex;
 use brigade_core::people::{self, Known, Seen};
 use brigade_core::record::LONGEST_ENCODED_BYTES;
@@ -153,6 +153,8 @@ pub enum ConnectionAsk {
     TakeAgain(Option<String>, String, &'static str, String, String),
     /// Have the archived cards of one come too: as for letting go of one, with how many of them are here and how many more come.
     Past(Option<String>, String, &'static str, String, (usize, usize)),
+    /// Have the files of one come too, or stay, or say that an owner saw that they will: as for letting go of one.
+    Files(Option<String>, String, &'static str, String, FilesSay),
     /// So many of them have come: the team, the connection and the board there.
     PastCame(String, String, String, (usize, usize)),
     /// What the server found out about one that is here: the team, the connection and the board there.
@@ -191,6 +193,8 @@ pub struct AtWork {
     pub workspace: String,
     /// Whether the team has the tool on: nothing is read or written where it does not.
     pub is_on: bool,
+    /// Whether it has files on, which those of this board come to.
+    pub has_files: bool,
     /// The position that the team's board stands at.
     pub stands_at: Option<u64>,
     pub followed: Followed,
@@ -1204,6 +1208,10 @@ impl Engine {
                 let of = (team_ref.as_str(), *tool, board.as_str());
                 connections::bring_past(state, browser.as_deref(), of, *cards, now)
             }
+            ConnectionAsk::Files(browser, team_ref, tool, board, says) => {
+                let of = (team_ref.as_str(), *tool, board.as_str());
+                connections::files_come(state, browser.as_deref(), of, *says, now)
+            }
             ConnectionAsk::PastCame(team_ref, connection, board, items) => {
                 let of = (team_ref.as_str(), connection.as_str(), board.as_str());
                 Ok(connections::past_came(state, of, *items, now))
@@ -1252,6 +1260,7 @@ impl Engine {
                             board: board.clone(),
                             workspace: connection.workspace.clone(),
                             is_on,
+                            has_files: team.trials.contains_key(FILES.name),
                             stands_at: self.stands(&team.team_ref).map(|(_, position)| position),
                             followed: followed.clone(),
                             for_others: connections::written_for_others(

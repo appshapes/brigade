@@ -173,7 +173,7 @@ test("what stayed there stands card by card, and the rest by its reason", () => 
     left({ why: "password", card: 48, title: "Test shop login" }), left({ why: "too_many_labels", card: 48, title: "Test shop login", count: 2 }),
   ]);
   assert.deepEqual(all.map(({ card, title, says }) => [card, title, says]), [
-    [48, "Test shop login", "A password in it was left out. Nobody here can read it. 2 more labels are on it than a work item can have."],
+    [48, "Test shop login", "A password in it was left out. Nobody here can read it.\n2 more labels are on it than a work item can have."],
     [60, "Long", "There is no room here for all of its text. The rest is on Trello."],
     [undefined, "31 separators between cards", "They stay on Trello."],
   ]);
@@ -224,7 +224,8 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
   /** The board has come, and somebody looks at the page of it. */
   async function start(owns = true) {
     const on = await Session.start({ browser });
-    on.server.switches.trials.set(`${TEAMS.ours} trello`, "everybody");
+    for (const name of ["trello", "files"]) on.server.switches.trials.set(`${TEAMS.ours} ${name}`, "everybody");
+    on.server.switches.fileBytes = 25_000_000;
     Object.assign(on.server.switches, { look: "empty", owns: true });
     on.server.switches.brings.cards = 22;
     const page = await on.open(`trello?board=${THERE.id}`);
@@ -248,6 +249,103 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
       assert.equal(await line(page).locator(".dot").count(), 0);
       await its(page).getByRole("button", { name: "Go on" }).click();
       await its(page).getByRole("heading", { name: "Ferry app is in step" }).waitFor();
+    } finally {
+      await on.end();
+    }
+  });
+
+  const FILES = { is: "unsaid", files: 7, cards: 5, bytes: 465_000, here: 0, here_bytes: 0, room: 4_800_000_000, most: 25_000_000 } as const;
+  const wait = (page: Page) => page.locator(".files-wait");
+  const files = (page: Page) => its(page).locator(".files-come");
+
+  test("an owner sees on Home that files will come, which begins the day, and can have them come at once", async () => {
+    const { on, page } = await start();
+    try {
+      const { switches } = on.server;
+      switches.stands = { files: { ...FILES } };
+      await on.open("home");
+      await wait(page).getByText("7 files come from Ferry app tomorrow").waitFor();
+      await wait(page).getByText("On 5 open cards at Trello, 465 KB together.").waitFor();
+      await until(() => switches.stands.files?.is === "seen", "the server was told that an owner saw it");
+      await wait(page).getByRole("link").click();
+      await files(page).getByText("7 files on 5 open cards, 465 KB together. They begin to come tomorrow.").waitFor();
+      assert.ok(await files(page).getByRole("switch", { name: /^Files come too/ }).isChecked());
+      await page.goBack();
+      await wait(page).getByRole("button", { name: "Bring them now" }).click();
+      // The line says what became of it until they leave the page, and counts no more.
+      await wait(page).getByText("7 files come from Ferry app now").waitFor();
+      await wait(page).getByText("You said so.").waitFor();
+      assert.equal(await wait(page).getByRole("button").count(), 0);
+      switches.stands = { files: { ...switches.stands.files!, here: 3, here_bytes: 180_000 } };
+      await on.open("trello");
+      await files(page).getByText("3 of 7 files are here, 180 of 465 KB. The others come one after the other.").waitFor();
+      await files(page).getByRole("switch").click();
+      await files(page).getByText("3 files are here and stay. 4 more stay on Trello, and so does what is attached there later.").waitFor();
+      assert.equal(await files(page).getByRole("switch").isChecked(), false);
+      await on.open("home");
+      await page.getByRole("heading", { name: "Home" }).waitFor({ state: "attached" });
+      assert.equal(await wait(page).count(), 0);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("of a board that waits Home says nothing of its files, and begins no day", async () => {
+    const { on, page } = await start();
+    try {
+      const { switches } = on.server;
+      switches.stands = { files: { ...FILES }, paused: { by: on.board().people[0]!.id, since: ago(60) } };
+      await on.open("home");
+      await until(() => (on.server.asked.get("followed") ?? 0) > 0, "Home knows of the board");
+      await line(page).waitFor();
+      assert.deepEqual([await wait(page).count(), on.server.asked.get("files-come") ?? 0, switches.stands.files?.is], [0, 0, "unsaid"]);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("more files than there is room for wait for an owner's word, and no day begins", async () => {
+    const { on, page } = await start();
+    try {
+      const { switches } = on.server;
+      switches.stands = { files: { ...FILES, files: 1230, cards: 410, bytes: 6_100_000_000 } };
+      await on.open("trello");
+      await files(page).getByText(/There is room here for 4\.8 GB of them\. Turn this on/).waitFor();
+      assert.equal(await files(page).getByRole("switch").isChecked(), false);
+      assert.equal(await files(page).getByRole("button").count(), 0);
+      await on.open("home");
+      await wait(page).getByText("1,230 files on Ferry app are more than there is room for").waitFor();
+      assert.equal(switches.stands.files?.is, "unsaid");
+      await wait(page).getByRole("button", { name: "Leave them on Trello" }).click();
+      await wait(page).getByText("1,230 files stay on Trello").waitFor();
+      assert.equal(switches.stands.files?.is, "no");
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("a file that cannot come is said at its work item, and whoever is no owner has nothing to press", async () => {
+    const { on, page } = await start(false);
+    try {
+      const { switches } = on.server;
+      const film = { why: "too_large", count: 1, files: [{ name: "drone.mov", size: 31_000_000 }] };
+      switches.stands = { files: { ...FILES, is: "yes", items: [{ number: 41, coming: 2, stay: [film] }] }, left: [{ why: "files", board: THERE.id, count: 9 }] };
+      await on.open("trello");
+      const none = its(page).getByRole("region", { name: "What did not come" });
+      await none.getByText("drone.mov stays on Trello: it has 31 MB, and this server takes files up to 25 MB.").waitFor();
+      assert.equal(await none.getByText(/A card that has some says so/).count(), 0);
+      await files(page).getByText("They come one after the other.").waitFor();
+      assert.equal(await files(page).getByRole("switch").count(), 0);
+      await none.getByRole("link").first().click();
+      const left = panel(page).getByRole("list", { name: "Files that are not here" });
+      await left.getByText("2 files are on their way from Trello.").waitFor();
+      const lines = await left.getByRole("listitem").allInnerTexts();
+      assert.deepEqual(lines.map((line) => line.replace(/\s+/g, " ").trim()), ["drone.mov It stays on Trello: it has 31 MB, and this server takes files up to 25 MB.", "2 files are on their way from Trello."]);
+      assert.match((await left.getByRole("link", { name: /^drone\.mov/ }).getAttribute("href"))!, /^https:\/\/trello\.com\/c\//);
+      assert.equal(await left.getByRole("link").count(), 1, "what is on its way is no way to the card");
+      assert.equal(await left.getByText(/^It stays on Trello/).evaluate((says) => getComputedStyle(says).whiteSpace), "normal", "the whole reason is seen");
+      await on.open("home");
+      assert.equal(await wait(page).count(), 0);
     } finally {
       await on.end();
     }

@@ -23,7 +23,7 @@ pub const MAX_FILE_NAME: usize = 200;
 pub const MAX_FILE_SIZE: i64 = 1 << 40;
 const MAX_KIND: usize = 64;
 /// How many files a work item is read to have or to have had.
-pub(crate) const MAX_FILES_READ: usize = 1000;
+pub const MAX_FILES_READ: usize = 1000;
 
 /// What a line of the history says of the files of one change: the first few by name, and not all of a long name. Written small,
 /// a change can do something to many.

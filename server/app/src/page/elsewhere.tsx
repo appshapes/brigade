@@ -1,7 +1,7 @@
 // What a work item says of the card that it comes from in another tool, such as Trello, and what is said of whoever is known from there alone.
 
 import { useNavigate } from "@tanstack/react-router";
-import type { MouseEvent, ReactNode } from "react";
+import { useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { andOf, cameWith, cardWords, dueWords, markedThere, toolName } from "../core/elsewhere.ts";
 import { allStays, type Has } from "../core/in-step.ts";
 import type { Shown } from "../core/store.ts";
@@ -12,7 +12,7 @@ import { called, Face } from "./looks.tsx";
 import { useOwns } from "./owners.tsx";
 import { useShown, When } from "./team.tsx";
 import { useTrial } from "./timeline.tsx";
-import { useWhere } from "./ui.tsx";
+import { useOpenItem, useWhere } from "./ui.tsx";
 
 const Is = ({ name, children }: { name: string; children: ReactNode }) => (
   <div data-fact={name}>
@@ -50,6 +50,44 @@ export function OfCard({ id, number, of, list, history }: { id: string; number: 
     </Is>
   );
 }
+
+/** How many links stand there before somebody asks for all of them: a card can have dozens. */
+const FIRST = 6;
+
+/** The links on the card. One that leads to a card which is here too opens the work item, by its title here. */
+export function LinksOf({ of: { links = [] } }: { of: Elsewhere }) {
+  const shown = useShown();
+  const open = useOpenItem();
+  const [isWhole, setWhole] = useState(false);
+  const list = useRef<HTMLSpanElement>(null);
+  if (links.length === 0) return null;
+  const some = isWhole || links.length <= FIRST ? links : links.slice(0, FIRST - 1);
+  const all = () => {
+    setWhole(true);
+    // The button is gone then, and whoever pressed it goes on at the first that it brought.
+    requestAnimationFrame(() => list.current?.querySelectorAll<HTMLElement>("a")[FIRST - 1]?.focus());
+  };
+  return (
+    <Is name="Links to">
+      <span className="links" ref={list}>
+        {some.map(({ name, link, to }, at) => {
+          const item = to && (shown.byId.get(to.id) ?? to);
+          return (
+            <span key={at}>
+              {item
+                ? <a href={open.address(item.id)} data-id={item.id} onClick={(event) => open.click(event, item.id)}><span className="quiet">{item.number}</span> <b>{item.title}</b></a>
+                : <a href={link} target="_blank" rel="noopener noreferrer" title={link}><b>{name || cutAt(link.replace(/^https?:\/\//, ""))}</b><Icon is="out" /></a>}
+            </span>
+          );
+        })}
+        {some.length < links.length && <span><button type="button" className="quiet-link how-much" onClick={all}>{links.length - some.length} more links</button></span>}
+      </span>
+    </Is>
+  );
+}
+
+/** An address that is no longer than two lines here. */
+const cutAt = (address: string): string => (address.length > 60 ? `${address.slice(0, 59)}…` : address);
 
 /** Somebody marked it as complete there, and here it stands on the lists: whoever reads it says whether it is done here too. */
 export function MarkedThere({ of, history, yes }: { of: Elsewhere; history: readonly Event[]; yes: (event: MouseEvent) => void }) {
