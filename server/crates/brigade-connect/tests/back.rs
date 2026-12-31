@@ -1555,3 +1555,34 @@ fn a_text_there_stands_beside_none_that_is_empty() {
         ("Theirs", 0)
     );
 }
+
+/// A card that is to move and cannot be told where yet stands where it stood until then, and one that goes beside it does not get its
+/// number: Trello would have the two in any order.
+#[test]
+fn one_that_goes_beside_a_card_that_still_waits_to_move_gets_a_number_of_its_own() {
+    let mut way = Ways::new();
+    // Here card 13 goes last, and card 2 right behind card 12, where card 13 still stands there.
+    let twelfth = way.both.item(12).id.clone();
+    for (nth, spot) in [(13, Spot::Bottom), (2, Spot::Beside(&twelfth, ""))] {
+        let (item, list) = (way.both.item(nth).clone(), way.both.goes["Doing"].clone());
+        let place = way.both.here.placed(&item, &list, spot).unwrap();
+        way.both.sets(
+            nth,
+            Fields {
+                place,
+                list: Some(list),
+                ..Fields::default()
+            },
+        );
+    }
+    assert_eq!(way.both.row("Doing"), [11, 12, 2, 14, 15, 13]);
+    way.both.card(13).is_in_part = true;
+    way.goes();
+    let orders = [2, 13].map(|nth| way.both.card(nth).order);
+    assert_ne!(orders[0], orders[1]);
+    assert_eq!(way.both.row_there("Doing"), [11, 12, 2, 13, 14, 15]);
+    way.both.card(13).is_in_part = false;
+    way.goes();
+    assert_eq!(way.both.row_there("Doing"), [11, 12, 2, 14, 15, 13]);
+    way.is_in_step();
+}
