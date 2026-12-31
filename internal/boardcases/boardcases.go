@@ -193,6 +193,9 @@ type Item struct {
 	// InProject is the id of the project it is in, its own or its roadmap
 	// item's, when the board has that.
 	InProject string `json:"in_project,omitzero"`
+	// LinksTo is the ids of the work items that links on its card lead to, by
+	// the link.
+	LinksTo map[string]string `json:"links_to,omitempty"`
 	// Standing is what orders the item within its list, on a board where
 	// any item was placed by hand.
 	Standing string `json:"standing,omitzero"`
@@ -374,6 +377,7 @@ func boardOf(b *workitem.Board, counts bool) Board {
 		out.People = append(out.People, person)
 	}
 	placed := slices.ContainsFunc(b.Items, func(it *workitem.Item) bool { return it.Place != workitem.Place{} })
+	cards := b.Cards()
 	for _, it := range b.Items {
 		item := Item{Item: *it, Stands: b.Stands(it), InProgress: b.InProgress(it.List), Waits: b.Waits(it), Part: b.Part(it)}
 		for i, w := range item.Waits {
@@ -403,9 +407,20 @@ func boardOf(b *workitem.Board, counts bool) Board {
 		// A time is an instant here: the offset a writer gave it says
 		// nothing about the board.
 		item.CreatedAt, item.UpdatedAt = it.CreatedAt.UTC(), it.UpdatedAt.UTC()
-		if e := it.Elsewhere; e != nil && e.Added != nil {
-			e.Added.Due = e.Added.Due.UTC()
+		if e := it.Elsewhere; e != nil {
+			if e.Added != nil {
+				e.Added.Due = e.Added.Due.UTC()
+			}
+			for _, l := range e.Links {
+				if to := cards.LinkedTo(l.Link); to != nil {
+					if item.LinksTo == nil {
+						item.LinksTo = map[string]string{}
+					}
+					item.LinksTo[l.Link] = to.ID
+				}
+			}
 		}
+		item.Files, item.FilesGone = utcFiles(it.Files), utcFiles(it.FilesGone)
 		item.TitleBeside, item.DescriptionBeside = utcTexts(it.TitleBeside), utcTexts(it.DescriptionBeside)
 		item.Comments, item.History = utcSaid(it.Comments, it.History)
 		out.Items = append(out.Items, item)
@@ -518,6 +533,14 @@ func utcSaid(comments []workitem.Comment, history []workitem.Event) ([]workitem.
 		history[i].At = history[i].At.UTC()
 	}
 	return comments, history
+}
+
+func utcFiles(files []workitem.File) []workitem.File {
+	files = slices.Clone(files)
+	for i := range files {
+		files[i].At, files[i].GoneAt = files[i].At.UTC(), files[i].GoneAt.UTC()
+	}
+	return files
 }
 
 func utcTexts(beside []workitem.TextVersion) []workitem.TextVersion {

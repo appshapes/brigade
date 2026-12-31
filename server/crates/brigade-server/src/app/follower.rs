@@ -1633,6 +1633,7 @@ mod tests {
         async fn may_act(&self, act: Value) -> Result<(), Error> {
             let act = serde_json::from_value(act).unwrap();
             let over = super::makes::word_over(&act);
+            let act = (act, None);
             // Each is one of its own: the same id again would be the same act, sent twice.
             static NEXT: AtomicU64 = AtomicU64::new(1);
             let id = format!(
@@ -2855,7 +2856,7 @@ mod tests {
         let id = site.item(41).await["id"].clone();
         let act = json!({"do": "move", "id": id, "list": "done"});
         let of = (site.rig.team_ref.as_str(), "6f1d2c3b-4a59-4687-9786-a5b4c3d2e1f0");
-        let act = serde_json::from_value(act).unwrap();
+        let act = (serde_json::from_value(act).unwrap(), None);
         let done = site.rig.folds.act(site.engine(), Some(DANA.to_owned()), of, act);
         done.await.unwrap();
         let apart = site.stands().await["apart"].clone();

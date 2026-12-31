@@ -121,6 +121,28 @@ No point means only that nothing was written on a work item then. It does not me
 
 `Only some of the team have this page` stands there when an owner of your team chose people. A link to it that you send to somebody without it opens the board, with the work item that the link has open beside the page.
 
+## Files, in trial
+
+Pictures and other files stand on a work item when an owner of your team has turned **Files** on, on a Brigade server from 0.77.0 on ([Try a new part of the app first](../../team-admin/configure/features-in-trial.md)). Everybody in the team can open them, add some and remove them.
+
+- **Add one** with `Add a file` beside `Edit`, or drop it on the open work item. A picture that you copied is added by pasting it there.
+- **Paste a picture into the description** while you write it, and it stands where the cursor was. **Into the box for a comment**, and it goes with your comment, as every other file does that you paste there. It stands under the box until you send it, and you can leave it out again.
+- **See it large, or read it:** press a picture, or a text such as a log or a `.md` file. The arrow keys, or a swipe, go to the next one, and the way back closes it. Every other file is downloaded, a PDF and an SVG among them.
+- **Remove it** there, or with the cross in its line. It is closed for everybody at once. `Put it back` stands in the history of the work item for 30 days; then the file is deleted.
+- **A card with a clip** beside its number has files.
+
+The server says how large a file can be, 25 MB unless whoever runs it chose otherwise. One that is on its way shows how far it is. When it breaks off, `Go on` sends the rest. Keep the page open until it is there.
+
+**What a camera wrote into a picture**, such as the place it was taken at, is taken out before the picture leaves your browser:
+
+- Out of a JPEG, a PNG and a WebP, in every browser.
+- Out of a HEIC, which is how an iPhone keeps its photos, where your browser can draw one, as Safari can. It is added as a JPEG then, which everybody on the board can see.
+- Out of nothing else. A HEIC that stays one, a film, and any other kind of picture, such as a GIF, a TIFF, an AVIF or a camera's raw file, go up as they are, and the app tells you that such a file may show where it was taken. It goes by the kind alone and looks for nothing in the file.
+- An SVG, a PDF and every other document go up as they are too, with whatever is written in them, and nothing is said of it.
+- Not out of what a session adds.
+
+Look at what you add as you would at a comment: everybody who can read the board can open it and keep a copy.
+
 ## What you can do there
 
 Everything that `brigade work-item` and `brigade roadmap` do: add, edit, move, place, assign, tag, comment, close, put off and reopen a

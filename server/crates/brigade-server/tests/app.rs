@@ -10,6 +10,8 @@ use std::net::TcpStream;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use serde_json::{Value, json};
 
 #[allow(dead_code, reason = "shared with tests that need more of it")]
@@ -24,7 +26,7 @@ mod standin;
 mod trello;
 
 use common::{Scratch, Server, Wrote, log_arguments, text};
-use door::{ADDRESS, Browser, Providers, SECRET, Site, a_png, members, secret_of};
+use door::{ADDRESS, Browser, Page, Providers, SECRET, Site, a_png, members, secret_of};
 use trello::{KIM, Trello};
 
 const PERSONAL: &str = "9188040d-6c67-4c5b-b112-36a304b66dad";
@@ -2244,7 +2246,7 @@ fn an_owner_sees_their_board_at_trello_as_it_would_be_here_and_nothing_is_writte
     // A server with no account there offers none: not in the owner's switches, and not where it was on before.
     dana.ok(&world, "trial", on("everybody"));
     let count = |answer: Value| answer["trials"].as_array().unwrap().len();
-    assert_eq!(count(dana.ok(&world, "trials", asked.clone())), 1);
+    assert_eq!(count(dana.ok(&world, "trials", asked.clone())), 2);
     assert_eq!(dana.me(&world)["teams"][0].get("trials"), None);
     refused(&mut dana, &world);
     dana.ok(&world, "trial", on("off"));
@@ -3039,4 +3041,207 @@ fn an_open_page_is_told_who_is_gone() {
     assert!(!people.to_string().contains("removed"), "{people}");
     // Nothing is told twice.
     assert_eq!(kim.ok(&world, "changes", ask(changed, 0)).get("gone"), None);
+}
+
+/// Sends a file as the app does, in pieces of `long` bytes, and says what the server says it is.
+fn uploaded(world: &World, browser: &mut Browser, nth: u32, bytes: &[u8], long: usize) -> Value {
+    let mut here = 0;
+    loop {
+        let piece = &bytes[here..bytes.len().min(here + long)];
+        let came = browser.ok(world, "file", piece_of(world, nth, bytes, (here, piece)));
+        if let Some(file) = came.get("file") {
+            return file.clone();
+        }
+        here = usize::try_from(came["here"].as_u64().unwrap()).unwrap();
+    }
+}
+
+fn piece_of(world: &World, nth: u32, whole: &[u8], (at, piece): (usize, &[u8])) -> Value {
+    let print: String = ring::digest::digest(&ring::digest::SHA256, whole)
+        .as_ref()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    json!({"team_ref": world.team, "upload": format!("0b5c1a52-7d0e-4c55-9b1e-{nth:012x}"), "size": whole.len(),
+           "print": format!("sha256:{print}"), "at": at, "bytes": BASE64.encode(piece)})
+}
+
+impl World {
+    /// Turns files on for the team.
+    fn with_files(&self, owner: &mut Browser) {
+        let on = json!({"team_ref": self.team, "name": "files", "is": "everybody"});
+        owner.ok(self, "trial", on);
+    }
+
+    fn file_at(&self, file: &Value) -> String {
+        format!("/app/file/{}?team_ref={}", text(file, "id"), self.team)
+    }
+}
+
+/// Every answer to a request for a file has these, the refusals too.
+fn is_held(page: &Page) {
+    for (name, value) in [
+        ("x-content-type-options", "nosniff"),
+        ("cross-origin-resource-policy", "same-origin"),
+        ("content-security-policy", "default-src 'none'; sandbox"),
+        ("cache-control", "no-store"),
+        ("strict-transport-security", "max-age=31536000"),
+    ] {
+        assert_eq!(page.header(name), Some(value), "{}", page.head);
+    }
+}
+
+#[test]
+fn a_file_is_on_a_work_item_for_whoever_reads_the_board() {
+    let world = World::new("app-file");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    let html = b"<script>alert(document.cookie)</script>";
+    // Nobody has it before the owner turns it on.
+    let first = piece_of(&world, 1, html, (0, html));
+    assert_eq!(kim.ask(&world, "file", first.clone()).0, 404);
+    world.with_files(&mut dana);
+    assert!(kim.me(&world)["file_bytes"].as_u64() > Some(1_000_000));
+    assert_eq!(Browser::default().ask(&world, "file", first.clone()).0, 401);
+
+    let page = uploaded(&world, &mut kim, 1, html, 10);
+    assert_eq!((&page["kind"], &page["size"]), (&json!("text/plain"), &json!(39)));
+    // No work item has it: nobody opens it, whoever sent it neither.
+    let refused = kim.get(&world, &world.file_at(&page));
+    assert_eq!(refused.status, 404);
+    is_held(&refused);
+
+    let mut picture = BASE64.decode(a_png(64, 40)).unwrap();
+    picture.resize(700_000, 7);
+    let shot = uploaded(&world, &mut kim, 2, &picture, 300_000);
+    assert_eq!(
+        (&shot["kind"], &shot["wide"], &shot["high"]),
+        (&json!("image/png"), &json!(64), &json!(64))
+    );
+    let files = json!([{"id": page["id"], "name": "../a \"note\".html"}, {"id": shot["id"], "name": "shot.png", "size": 1, "kind": "text/html"}]);
+    let add = act(&world, 1, json!({"do": "add", "title": "One", "files": files}));
+    let added = kim.ok(&world, "act", add.clone());
+    let id = text(&added["item"], "id");
+    let item = |browser: &mut Browser| {
+        browser.ok(&world, "item", json!({"team_ref": world.team, "id": id}))["item"].clone()
+    };
+    let has = item(&mut dana)["files"].clone();
+    assert_eq!(
+        (&has[0]["name"], &has[1]["name"]),
+        (&json!("a \"note\".html"), &json!("shot.png"))
+    );
+    assert_eq!(
+        (&has[1]["size"], &has[1]["kind"]),
+        (&json!(700_000), &json!("image/png"))
+    );
+
+    // What runs in a browser is given as a download, whatever anybody says that it is.
+    let given = dana.get(&world, &world.file_at(&page));
+    assert_eq!((given.status, given.body.as_bytes()), (200, html.as_slice()));
+    is_held(&given);
+    assert_eq!(given.header("content-type"), Some("application/octet-stream"));
+    assert_eq!(
+        given.header("content-disposition"),
+        Some("attachment; filename=\"a _note_.html\"; filename*=UTF-8''a%20%22note%22.html")
+    );
+    let given = dana.get(&world, &world.file_at(&shot));
+    is_held(&given);
+    assert_eq!(
+        (given.header("content-type"), given.header("content-length")),
+        (Some("image/png"), Some("700000"))
+    );
+    assert!(
+        given
+            .header("content-disposition")
+            .unwrap()
+            .starts_with("inline; ")
+    );
+    // All of its bytes, and the next answer on the same connection.
+    let mut line = Line::to(&world, &dana);
+    let ask = format!("GET {} HTTP/1.1\r\n{}\r\n", world.file_at(&shot), line.head);
+    line.write("the picture", ask.as_bytes());
+    assert_eq!(line.answer().1, picture);
+
+    // Whoever is not of the team has none of it, and neither does an address that names no file.
+    assert_eq!(Browser::default().get(&world, &world.file_at(&page)).status, 401);
+    for address in ["", "../../record.key", "%2e%2e", "0000000000000001", "mark"] {
+        let refused = dana.get(&world, &format!("/app/file/{address}?team_ref={}", world.team));
+        assert_eq!(refused.status, 404, "{address}");
+        is_held(&refused);
+    }
+    assert_eq!(
+        dana.get(&world, &format!("/app/file/{}", text(&shot, "id")))
+            .status,
+        400
+    );
+
+    // Taken away it is gone for everybody at once, and comes back as it was.
+    let change = |nth: u32, member: &str| {
+        let mut change = json!({"do": "files", "id": id});
+        change[member] = json!([page["id"]]);
+        act(&world, nth, change)
+    };
+    dana.ok(&world, "act", change(2, "remove"));
+    assert_eq!(kim.get(&world, &world.file_at(&page)).status, 404);
+    assert_eq!(item(&mut kim)["files_gone"][0]["name"], "a \"note\".html");
+    kim.ok(&world, "act", change(3, "back"));
+    assert_eq!(kim.get(&world, &world.file_at(&page)).body.as_bytes(), html);
+    let unknown = act(
+        &world,
+        4,
+        json!({"do": "comment", "id": id, "text": "See.", "files": [{"id": "0000000000000001", "name": "x"}]}),
+    );
+    let (status, refused) = kim.ask(&world, "act", unknown);
+    assert_eq!(
+        (status, &refused["message"]),
+        (
+            404,
+            &json!("The file is not on the server any more. Add it again.")
+        )
+    );
+    // The act that made the work item is done once, also when its answer was lost.
+    assert_eq!(kim.ok(&world, "act", add)["item"]["id"], json!(id));
+    assert!(!world.log().contains("note"), "{}", world.log());
+}
+
+/// What no work item has goes after its nights, what one has stays, and a team that is removed takes its files along.
+#[test]
+fn files_go_when_no_work_item_has_them_and_with_their_team() {
+    let mut world = World::new("app-file-nights");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    world.with_files(&mut dana);
+    let kept = uploaded(&world, &mut kim, 1, b"kept", 9);
+    let left = uploaded(&world, &mut kim, 2, b"left", 9);
+    let files = json!([{"id": kept["id"], "name": "kept.txt"}]);
+    kim.ok(
+        &world,
+        "act",
+        act(&world, 1, json!({"do": "add", "title": "One", "files": files})),
+    );
+    world.server.kill_in_place();
+    // Thirty nights later, with a server that starts then.
+    let folder = std::fs::read_dir(world.scratch.path("data/files"))
+        .unwrap()
+        .flatten();
+    let folder = folder.map(|one| one.path()).find(|path| path.is_dir()).unwrap();
+    let nights = json!({text(&kept, "id"): 30, text(&left, "id"): 30});
+    std::fs::write(folder.join("nights.json"), nights.to_string()).unwrap();
+    std::fs::write(world.scratch.path("data/files/night"), "1").unwrap();
+    world.server = Server::start(&world.scratch, &world.arguments);
+    let from = Instant::now();
+    while folder.join(text(&left, "id")).exists() {
+        assert!(from.elapsed() < Duration::from_secs(60), "{}", world.log());
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(kim.get(&world, &world.file_at(&kept)).body, "kept");
+
+    let World {
+        server,
+        scratch,
+        team,
+        ..
+    } = world;
+    server.stop();
+    let (status, said) = common::remove_team(&scratch.path("data"), &log_arguments("file", &scratch), &team);
+    assert_eq!(status, Some(0), "{said}");
+    assert!(!folder.exists());
 }

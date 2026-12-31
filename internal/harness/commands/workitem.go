@@ -1523,7 +1523,7 @@ func showWorkItem(it *workitem.Item, board *workitem.Board) []string {
 			out = append(out, "  "+itoa(w.Number)+" ("+state+") "+protocol.TruncateRunes(workItemText(w.Title), workItemTitleCell))
 		}
 	}
-	out = append(out, elsewhereLines(board, it)...)
+	out = append(out, elsewhereLines(board, board.Cards(), it)...)
 	out = append(out, "created: "+it.CreatedAt.UTC().Format(workItemStamp)+workItemBy(board, it.CreatedBy, it.CreatedByID, "", it.CreatedTheirs))
 	out = append(out, "updated: "+it.UpdatedAt.UTC().Format(workItemStamp))
 	if it.Description != "" {

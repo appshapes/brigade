@@ -1,6 +1,8 @@
 package commands
 
 import (
+	"cmp"
+	"strconv"
 	"strings"
 
 	"github.com/appshapes/brigade/internal/harness/workitem"
@@ -43,7 +45,7 @@ func askable(board *workitem.Board, m workitem.Member, field string) error {
 
 // elsewhereLines is where a work item comes from, for `show`. Whoever it is
 // assigned to has a line of their own, so they are not named on the card again.
-func elsewhereLines(board *workitem.Board, it *workitem.Item) []string {
+func elsewhereLines(board *workitem.Board, cards workitem.Cards, it *workitem.Item) []string {
 	e := it.Elsewhere
 	if e == nil {
 		return nil
@@ -84,6 +86,15 @@ func elsewhereLines(board *workitem.Board, it *workitem.Item) []string {
 	}
 	if len(names) > 0 {
 		out = append(out, "  also on it there: "+strings.Join(names, ", "))
+	}
+	for _, l := range e.Links {
+		says := workItemText(cmp.Or(l.Name, l.Link))
+		if to := cards.LinkedTo(l.Link); to != nil {
+			says = itoa(to.Number) + " " + strconv.Quote(workItemText(to.Title))
+		} else if l.Name != "" && l.Name != l.Link {
+			says += " (" + l.Link + ")"
+		}
+		out = append(out, "  links to: "+says)
 	}
 	if e.Files > 0 {
 		out = append(out, "  stayed there: "+counted(e.Files, "file", "files"))
@@ -171,8 +182,8 @@ func assignedLine(board *workitem.Board, it *workitem.Item) string {
 }
 
 // elsewhereText is all of it as one text, for the page.
-func elsewhereText(board *workitem.Board, it *workitem.Item) string {
-	lines := elsewhereLines(board, it)
+func elsewhereText(board *workitem.Board, cards workitem.Cards, it *workitem.Item) string {
+	lines := elsewhereLines(board, cards, it)
 	for i, l := range lines {
 		lines[i] = strings.TrimSpace(l)
 	}

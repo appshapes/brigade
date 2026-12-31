@@ -10,7 +10,7 @@
 // board. So nothing here needs a person's token.
 //
 // The command makes no card. The server knows a card for its own by its account
-// having made it (ADR 0132), so nothing else may make one with that account. It
+// having made it (ADR 0133), so nothing else may make one with that account. It
 // only reads, changes what is there and takes comments off, and may run while
 // the server does.
 //

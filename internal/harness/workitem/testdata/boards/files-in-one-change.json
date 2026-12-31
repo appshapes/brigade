@@ -1,0 +1,295 @@
+{
+  "rule": "One change speaks of 20 files at most: what comes after them is left out. The history names the first five, and says how many more there are.",
+  "files": [
+    {
+      "path": "people/00000000000000a1/000000001-1796083200000-00000001.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a1\", \"seq\": 1, \"at\": \"2026-12-01T00:00:00Z\", \"person\": {\"name\": \"Dana Whitfield\", \"labels\": [{\"label\": \"dana@example.com\"}]}}"
+    },
+    {
+      "path": "items/0000000000000001/000000001-1796083260000-00000002.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 1, \"at\": \"2026-12-01T00:01:00Z\", \"set\": {\"number\": 41, \"title\": \"Many files\", \"list\": \"doing\"}, \"by\": \"dana@example.com\", \"by_id\": \"00000000000000a1\", \"session\": \"worker\", \"files\": [{\"id\": \"0000000000000001\", \"name\": \"1.txt\", \"print\": \"sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\"}, {\"id\": \"0000000000000002\", \"name\": \"2.txt\", \"print\": \"sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\"}, {\"id\": \"0000000000000003\", \"name\": \"3.txt\", \"print\": \"sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\"}, {\"id\": \"0000000000000004\", \"name\": \"4.txt\", \"print\": \"sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\"}, {\"id\": \"0000000000000005\", \"name\": \"5.txt\", \"print\": \"sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\"}, {\"id\": \"0000000000000006\", \"name\": \"6.txt\", \"print\": \"sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\"}, {\"id\": \"0000000000000007\", \"name\": \"7.txt\", \"print\": \"sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\"}, {\"id\": \"0000000000000008\", \"name\": \"8.txt\", \"print\": \"sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\"}, {\"id\": \"0000000000000009\", \"name\": \"9.txt\", \"print\": \"sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\"}, {\"id\": \"000000000000000a\", \"name\": \"10.txt\", \"print\": \"sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\"}, {\"id\": \"000000000000000b\", \"name\": \"11.txt\", \"print\": \"sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\"}, {\"id\": \"000000000000000c\", \"name\": \"12.txt\", \"print\": \"sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\"}, {\"id\": \"000000000000000d\", \"name\": \"13.txt\", \"print\": \"sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\"}, {\"id\": \"000000000000000e\", \"name\": \"14.txt\", \"print\": \"sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\"}, {\"id\": \"000000000000000f\", \"name\": \"15.txt\", \"print\": \"sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\"}, {\"id\": \"0000000000000010\", \"name\": \"16.txt\", \"print\": \"sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\"}, {\"id\": \"0000000000000011\", \"name\": \"17.txt\", \"print\": \"sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\"}, {\"id\": \"0000000000000012\", \"name\": \"18.txt\", \"print\": \"sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\"}, {\"id\": \"0000000000000013\", \"name\": \"19.txt\", \"print\": \"sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\"}, {\"id\": \"0000000000000014\", \"name\": \"20.txt\", \"print\": \"sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\"}, {\"id\": \"0000000000000015\", \"name\": \"21.txt\", \"print\": \"sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\"}, {\"id\": \"0000000000000016\", \"name\": \"22.txt\", \"print\": \"sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f\"}]}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 41,
+        "title": "Many files",
+        "title_version": "00000002",
+        "list": "doing",
+        "list_name": "Doing",
+        "tags": [],
+        "state": "open",
+        "files": [
+          {
+            "id": "0000000000000001",
+            "name": "1.txt",
+            "size": 0,
+            "print": "sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker"
+          },
+          {
+            "id": "0000000000000002",
+            "name": "2.txt",
+            "size": 0,
+            "print": "sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker"
+          },
+          {
+            "id": "0000000000000003",
+            "name": "3.txt",
+            "size": 0,
+            "print": "sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker"
+          },
+          {
+            "id": "0000000000000004",
+            "name": "4.txt",
+            "size": 0,
+            "print": "sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker"
+          },
+          {
+            "id": "0000000000000005",
+            "name": "5.txt",
+            "size": 0,
+            "print": "sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker"
+          },
+          {
+            "id": "0000000000000006",
+            "name": "6.txt",
+            "size": 0,
+            "print": "sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker"
+          },
+          {
+            "id": "0000000000000007",
+            "name": "7.txt",
+            "size": 0,
+            "print": "sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker"
+          },
+          {
+            "id": "0000000000000008",
+            "name": "8.txt",
+            "size": 0,
+            "print": "sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker"
+          },
+          {
+            "id": "0000000000000009",
+            "name": "9.txt",
+            "size": 0,
+            "print": "sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker"
+          },
+          {
+            "id": "000000000000000a",
+            "name": "10.txt",
+            "size": 0,
+            "print": "sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker"
+          },
+          {
+            "id": "000000000000000b",
+            "name": "11.txt",
+            "size": 0,
+            "print": "sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker"
+          },
+          {
+            "id": "000000000000000c",
+            "name": "12.txt",
+            "size": 0,
+            "print": "sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker"
+          },
+          {
+            "id": "000000000000000d",
+            "name": "13.txt",
+            "size": 0,
+            "print": "sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker"
+          },
+          {
+            "id": "000000000000000e",
+            "name": "14.txt",
+            "size": 0,
+            "print": "sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker"
+          },
+          {
+            "id": "000000000000000f",
+            "name": "15.txt",
+            "size": 0,
+            "print": "sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker"
+          },
+          {
+            "id": "0000000000000010",
+            "name": "16.txt",
+            "size": 0,
+            "print": "sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker"
+          },
+          {
+            "id": "0000000000000011",
+            "name": "17.txt",
+            "size": 0,
+            "print": "sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker"
+          },
+          {
+            "id": "0000000000000012",
+            "name": "18.txt",
+            "size": 0,
+            "print": "sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker"
+          },
+          {
+            "id": "0000000000000013",
+            "name": "19.txt",
+            "size": 0,
+            "print": "sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker"
+          },
+          {
+            "id": "0000000000000014",
+            "name": "20.txt",
+            "size": 0,
+            "print": "sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker"
+          }
+        ],
+        "created_at": "2026-12-01T00:01:00Z",
+        "created_by": "Dana Whitfield",
+        "created_by_id": "00000000000000a1",
+        "updated_at": "2026-12-01T00:01:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker",
+            "what": "created in Doing; added 1.txt; added 2.txt; added 3.txt; added 4.txt; added 5.txt; and 15 more files",
+            "files": [
+              "0000000000000001",
+              "0000000000000002",
+              "0000000000000003",
+              "0000000000000004",
+              "0000000000000005",
+              "0000000000000006",
+              "0000000000000007",
+              "0000000000000008",
+              "0000000000000009",
+              "000000000000000a",
+              "000000000000000b",
+              "000000000000000c",
+              "000000000000000d",
+              "000000000000000e",
+              "000000000000000f",
+              "0000000000000010",
+              "0000000000000011",
+              "0000000000000012",
+              "0000000000000013",
+              "0000000000000014"
+            ]
+          }
+        ],
+        "stands": "lists",
+        "in_progress": true
+      }
+    ],
+    "skipped": 0,
+    "next_number": 42,
+    "finished_list": "done",
+    "people": [
+      {
+        "id": "00000000000000a1",
+        "name": "Dana Whitfield",
+        "labels": [
+          {
+            "label": "dana@example.com"
+          }
+        ]
+      }
+    ]
+  }
+}

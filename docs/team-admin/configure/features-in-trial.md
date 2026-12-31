@@ -6,7 +6,7 @@ on, and is done in the app and nowhere else: there is no command for it.
 
 1. Open **People** in the app. **In trial**, at the foot of the page, has each part with a sentence that says what it shows. When no part is in trial,
    nothing stands there.
-2. Press **Chosen people**, tick who is to have it, and press **Done**. You are ticked already the first time. Or press **Everybody**. A part that does something for the whole team, such as Trello, has **Everybody** alone.
+2. Press **Chosen people**, tick who is to have it, and press **Done**. You are ticked already the first time. Or press **Everybody**. A part that does something for the whole team, such as Trello or Files, has **Everybody** alone.
 3. **Off** takes it away from everybody again. Nothing that is on the board is deleted.
 
 A page that somebody has open follows when it is loaded again, or when they come back to it.
@@ -17,6 +17,7 @@ A page that somebody has open follows when it is loaded again, or when they come
 | --- | --- |
 | Timeline, from 0.75.0 on | A page that shows which work items were written on along a day, and who wrote what when you point at a mark ([The timeline](../../team-member/use/board-in-a-browser.md#the-timeline-in-trial)). |
 | Trello, from 0.76.0 on | You bring a board of yours on Trello here, with its cards, comments and people, and see before how it will look ([below](#a-board-from-trello)). It is there when whoever runs the server has given it an account at Trello, and only an owner of the team can look and bring. |
+| Files, from 0.77.0 on | Pictures and other files stand on a work item, and everybody in the team can add, open and remove them ([Files](../../team-member/use/board-in-a-browser.md#files-in-trial)). It has **Everybody** alone, and is there unless whoever runs the server turned files off. |
 
 The timeline shows what every member can read on the board already, in a new form. That form makes it easy to see at which hours something was written, so tell your team before you turn it on.
 
@@ -84,6 +85,7 @@ On the page **Trello**, under **Changes made here stay here**, an owner of the t
 
 - **Everybody who can read that board on Trello reads it,** what coding sessions write among it. On a public board that is everybody.
 - **A release that ends many work items archives as many cards.**
+- Files stay here ([Files](../../team-member/use/board-in-a-browser.md#files-in-trial)). Where a text shows one, the card has the file's name and a mark in that place, and no picture.
 - What was changed before your yes stays as it is, and so does work that has no card, until somebody [puts it there](#put-new-work-on-trello). What was written before a card came onto this board from another does not go either.
 - It goes within seconds, and later when Trello does not answer: nothing is lost, and what is there already does not go again.
 - **What does not go says why,** at the work item and on the page **Trello**: no list there goes with the one here, whoever has it is not on that board, a text is too long for Trello or has what looks like a password in it, or the card has a text of which not all is here. Trello keeps what it has then.
@@ -140,7 +142,7 @@ Only you see who is chosen. Somebody who is not sees nothing of the part, but ca
 ## What a switch is not
 
 A switch decides what the app shows somebody. It protects nothing: a member reads and changes the same things on the board with a part on
-and off ([security](../../security.md)).
+and off ([security](../../security.md)). Files are the exception: while they are off, the server gives no file to anybody and takes none.
 
 When a trial ends, the part is there for every team or is gone, and its switch goes. The changelog says which. After a move to
 another server, set the switches again there ([Move the team to a server](../members/move-the-team.md)).

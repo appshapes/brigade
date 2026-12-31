@@ -1,0 +1,253 @@
+//! What the board holds of a file on a work item: its name, its size and what tells its bytes from any others. The bytes are
+//! on the team's Brigade server alone, which gives out what they are and never what a change says of them: like all of the
+//! folder, this is anyone's text. The Go side's `files.go` has the same.
+//!
+//! A file's bytes never change, so what the first change that adds it says of it holds, and a second one that adds the same
+//! says nothing.
+
+use std::collections::BTreeSet;
+
+use serde::Serialize;
+
+use crate::board::Board;
+use crate::change::{Change, MAX_NUMBER, valid_id};
+use crate::elsewhere::{Theirs, valid_elsewhere_id};
+use crate::item::Item;
+use crate::json::{Malformed, Members};
+use crate::people::Who;
+use crate::text::{cut, line};
+use crate::time::Instant;
+
+pub const MAX_FILES_IN_CHANGE: usize = 20;
+pub const MAX_FILE_NAME: usize = 200;
+pub const MAX_FILE_SIZE: i64 = 1 << 40;
+const MAX_KIND: usize = 64;
+/// How many files a work item is read to have or to have had.
+pub(crate) const MAX_FILES_READ: usize = 1000;
+
+/// What a line of the history says of the files of one change: the first few by name, and not all of a long name. Written small,
+/// a change can do something to many.
+const MAX_FILES_NAMED: usize = 5;
+const MAX_FILE_NAME_NAMED: usize = 60;
+
+/// The name of a file whose own cannot be used.
+const NO_NAME: &str = "file";
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_zero(number: &i64) -> bool {
+    *number == 0
+}
+
+/// What a change says of one file: all of it, when it adds the file, or with `gone` that it takes the file away (true) or puts
+/// it back (false).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct FileFields {
+    pub id: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub size: i64,
+    /// A media type, `image/png`, as the server read it from the bytes.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub kind: String,
+    /// The bytes' SHA-256: `sha256:` and 64 hexadecimal digits.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub print: String,
+    /// A picture's sides, and whether the server has a small version of it too.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub wide: i64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub high: i64,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub small: bool,
+    /// Its id in the tool that it came from: a text from there names it by that.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub there: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gone: Option<bool>,
+}
+
+/// A file of a work item, and who added it when.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct File {
+    pub id: String,
+    pub name: String,
+    pub size: i64,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub kind: String,
+    pub print: String,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub wide: i64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub high: i64,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub small: bool,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub there: String,
+    pub at: Instant,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub by: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub by_id: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub session: String,
+    /// That it was added in another tool.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub theirs: Option<Theirs>,
+    /// When it was taken away, for one that is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gone_at: Option<Instant>,
+}
+
+/// The name a file goes by: on one line, and nothing of a path.
+#[must_use]
+pub fn file_name(name: &str) -> String {
+    let name = line(name);
+    let name = name.rsplit(['/', '\\']).next().unwrap_or_default().trim();
+    if ["", ".", ".."].contains(&name) {
+        return NO_NAME.to_owned();
+    }
+    cut(name.to_owned(), MAX_FILE_NAME)
+}
+
+/// Whether it can be a media type without parameters.
+fn valid_kind(kind: &str) -> bool {
+    let plain = |b: u8| matches!(b, b'0'..=b'9' | b'a'..=b'z' | b'-' | b'+' | b'.');
+    let word = |word: &str| !word.is_empty() && word.bytes().all(plain);
+    kind.len() <= MAX_KIND
+        && kind
+            .split_once('/')
+            .is_some_and(|(of, one)| word(of) && word(one))
+}
+
+/// Whether it can be a file's print.
+#[must_use]
+pub fn valid_print(print: &str) -> bool {
+    let digit = |b: u8| matches!(b, b'0'..=b'9' | b'a'..=b'f');
+    let digits = print.strip_prefix("sha256:");
+    digits.is_some_and(|digits| digits.len() == 64 && digits.bytes().all(digit))
+}
+
+impl FileFields {
+    pub(crate) fn read(members: &Members<'_>) -> Result<Self, Malformed> {
+        Ok(Self {
+            id: members.text("id")?,
+            name: members.text("name")?,
+            size: members.integer("size")?.unwrap_or_default(),
+            kind: members.text("kind")?,
+            print: members.text("print")?,
+            wide: members.integer("wide")?.unwrap_or_default(),
+            high: members.integer("high")?.unwrap_or_default(),
+            small: members.get("small")?.unwrap_or_default(),
+            there: members.text("there")?,
+            gone: members.get("gone")?,
+        })
+    }
+
+    /// What can be used of a change's files, each once.
+    pub(crate) fn clean(all: Vec<Self>) -> Vec<Self> {
+        let mut out: Vec<Self> = Vec::new();
+        for mut file in all {
+            let is_one = valid_id(&file.id) && (file.gone.is_some() || valid_print(&file.print));
+            if !is_one || out.len() >= MAX_FILES_IN_CHANGE || out.iter().any(|had| had.id == file.id) {
+                continue;
+            }
+            if file.gone.is_some() {
+                out.push(Self {
+                    id: file.id,
+                    gone: file.gone,
+                    ..Self::default()
+                });
+                continue;
+            }
+            file.name = file_name(&file.name);
+            file.size = file.size.clamp(0, MAX_FILE_SIZE);
+            if !valid_kind(&file.kind) {
+                file.kind.clear();
+            }
+            (file.wide, file.high) = (file.wide.clamp(0, MAX_NUMBER), file.high.clamp(0, MAX_NUMBER));
+            if file.wide == 0 || file.high == 0 {
+                (file.wide, file.high) = (0, 0);
+            }
+            if !valid_elsewhere_id(&file.there) {
+                file.there.clear();
+            }
+            out.push(file);
+        }
+        out
+    }
+}
+
+impl Board {
+    /// The ids of the files that some work item has. The bytes of every other can go.
+    #[must_use]
+    pub fn files_named(&self) -> BTreeSet<String> {
+        let all = self.items().flat_map(|item| &item.files);
+        all.map(|file| file.id.clone()).collect()
+    }
+
+    /// A file that some work item has, by its id.
+    #[must_use]
+    pub fn file(&self, id: &str) -> Option<&File> {
+        self.items()
+            .flat_map(|item| &item.files)
+            .find(|file| file.id == id)
+    }
+}
+
+impl Item {
+    /// Does to the item's files what a change says, and says what that changed, and of which files.
+    pub(crate) fn keep_files(&mut self, change: &Change, by: &Who) -> (Vec<String>, Vec<String>) {
+        let (mut what, mut of) = (Vec::new(), Vec::new());
+        for file in &change.files {
+            let had = self.all_files.iter().position(|had| had.id == file.id);
+            let (done, at) = match (file.gone, had) {
+                (None, None) if self.all_files.len() < MAX_FILES_READ => {
+                    self.all_files.push(File {
+                        id: file.id.clone(),
+                        name: file.name.clone(),
+                        size: file.size,
+                        kind: file.kind.clone(),
+                        print: file.print.clone(),
+                        wide: file.wide,
+                        high: file.high,
+                        small: file.small,
+                        there: file.there.clone(),
+                        at: change.at,
+                        by: by.name.clone(),
+                        by_id: by.id.clone(),
+                        session: change.session.clone(),
+                        theirs: change.theirs.clone(),
+                        gone_at: None,
+                    });
+                    ("added", self.all_files.len() - 1)
+                }
+                (Some(gone), Some(at)) if gone != self.all_files[at].gone_at.is_some() => {
+                    self.all_files[at].gone_at = gone.then_some(change.at);
+                    (if gone { "removed" } else { "put back" }, at)
+                }
+                _ => continue,
+            };
+            // What follows after "; " in a line of the history is another thing that was done.
+            if what.len() < MAX_FILES_NAMED {
+                let name = cut(self.all_files[at].name.clone(), MAX_FILE_NAME_NAMED);
+                what.push(format!("{done} {}", name.replace(';', ",")));
+            }
+            of.push(file.id.clone());
+        }
+        match of.len() - what.len() {
+            0 => {}
+            1 => what.push("and 1 more file".to_owned()),
+            more => what.push(format!("and {more} more files")),
+        }
+        (what, of)
+    }
+
+    /// Sets which files the item has, and which it had: the one that was taken away last is the first of those.
+    pub(crate) fn tell_files(&mut self) {
+        let all = std::mem::take(&mut self.all_files);
+        (self.files_gone, self.files) = all.into_iter().partition(|file| file.gone_at.is_some());
+        self.files_gone
+            .sort_by_key(|file| std::cmp::Reverse(file.gone_at));
+    }
+}

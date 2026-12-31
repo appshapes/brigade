@@ -18,7 +18,7 @@ use brigade_core::hash::{same, sha256_hex};
 use brigade_core::limits::MAX_REQUEST_BYTES;
 use brigade_core::{Code, Command, Error, board, capabilities, envelope_error, envelope_ok};
 use brigade_gateway::Answer;
-use http_body_util::{BodyExt, Full};
+use http_body_util::{BodyExt, Either, Full};
 use hyper::body::{Bytes, Incoming};
 use hyper::header::{AUTHORIZATION, CONNECTION, CONTENT_LENGTH, CONTENT_TYPE, HeaderMap};
 use hyper::server::conn::http1;
@@ -32,6 +32,7 @@ use tokio::sync::{Semaphore, SemaphorePermit, watch};
 use tokio::time::Instant;
 use tokio_rustls::TlsAcceptor;
 
+use crate::app::filed::Answered;
 use crate::app::{self, App};
 use crate::engine::Client;
 use crate::gateway::Gateways;
@@ -468,26 +469,30 @@ where
     let mut stopping = shared.stopping.clone();
     let service = service_fn(move |request| {
         let shared = Arc::clone(&shared);
+        let until = until.clone();
         let _ = until.send(Instant::now() + times.request);
         async move {
-            let response = match gateway_route(&shared, &request) {
-                Some((gateways, route)) => gateway_answer(gateways, route, request).await,
+            let mut response: Response<Answered> = match gateway_route(&shared, &request) {
+                Some((gateways, route)) => gateway_answer(gateways, route, request).await.map(Either::Left),
                 None if shared.app.is_some() && App::takes(&request) => match &shared.app {
                     Some(app) => app.answer(&shared.engine, &shared.stopping, request).await,
-                    None => respond(Err(Error::no_such_endpoint())),
+                    None => respond(Err(Error::no_such_endpoint())).map(Either::Left),
                 },
                 None => match app::not_set_up(&request) {
-                    Some(page) => page,
+                    Some(page) => page.map(Either::Left),
                     None => {
                         let kept = keeps_the_connection(request.uri().path());
                         let mut response = respond(answer(&shared, request).await);
                         if kept {
                             response.headers_mut().remove(CONNECTION);
                         }
-                        response
+                        response.map(Either::Left)
                     }
                 },
             };
+            if let Either::Right(going) = response.body_mut() {
+                going.holds(until, times.idle);
+            }
             Ok::<_, Infallible>(response)
         }
     });

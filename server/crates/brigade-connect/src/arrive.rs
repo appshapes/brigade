@@ -1297,6 +1297,7 @@ impl Arriving<'_> {
                 tags: Vec::new(),
                 stands: STANDS_OPEN.to_owned(),
                 people: on_card,
+                links: Vec::new(),
                 files: count_of(card.files),
                 comments_left: count_of(strangers + old + missing),
                 added: Some(Added {
@@ -1340,6 +1341,7 @@ impl Arriving<'_> {
                 tags: Vec::new(),
                 stands: STANDS_OPEN.to_owned(),
                 people: Vec::new(),
+                links: Vec::new(),
                 files: count_of(card.files),
                 comments_left: count_of(card.comments),
                 added: None,

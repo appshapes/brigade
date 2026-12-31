@@ -66,8 +66,8 @@ interface Frame {
   wide?: boolean;
   /** Whether what is in it tells of that refusal itself. */
   tells?: (refused: Refused) => boolean;
-  /** `picker`: what is chosen from, which leaves the page behind it as bright as it was. */
-  as?: "picker" | undefined;
+  /** `picker`: what is chosen from, which leaves the page behind it as bright as it was. `seen-large`: it has the whole page. */
+  as?: "picker" | "seen-large" | undefined;
   at?: At | undefined;
   children: ReactNode;
 }

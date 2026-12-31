@@ -39,6 +39,8 @@ const (
 	MaxTicks           = 200
 	MaxTickChars       = 1000
 	MaxPersonElsewhere = 8
+	MaxElsewhereLinks  = 50
+	MaxWebLink         = 2048
 )
 
 // An Elsewhere says where a work item comes from: a card, or whatever the
@@ -67,12 +69,20 @@ type Elsewhere struct {
 	// People are those on the card, whoever it was assigned to when it came
 	// among them.
 	People []ElsewherePerson `json:"people,omitzero"`
-	// Files is how many files the card has there, and CommentsLeft how many
-	// comments stayed there. None of either is fetched.
+	// Links are the links that are attached to the card.
+	Links []WebLink `json:"links,omitempty"`
+	// Files is how many files stayed on the card there, and CommentsLeft how
+	// many comments.
 	Files        int `json:"files,omitzero"`
 	CommentsLeft int `json:"comments_left,omitzero"`
 	// Added is what the card says that has no place in a work item.
 	Added *ElsewhereAdded `json:"added,omitzero"`
+}
+
+// A WebLink is a link on a card, with its name there.
+type WebLink struct {
+	Name string `json:"name,omitzero"`
+	Link string `json:"link"`
 }
 
 // An ElsewherePerson is somebody on a card, with the id of their person here.
@@ -153,13 +163,61 @@ func elsewhereID(id string) string {
 // elsewhereLink is a link to another tool, or none for what a page or a
 // terminal could take for more than one.
 func elsewhereLink(link string) string {
-	const start = "https://"
-	if len(link) <= len(start) || len(link) > MaxElsewhereLink || !strings.HasPrefix(link, start) ||
-		strings.ContainsFunc(link, func(c rune) bool { return c <= ' ' || c > '~' || strings.ContainsRune("<>\"'`\\", c) }) {
+	if !strings.HasPrefix(link, "https://") || len(link) > MaxElsewhereLink || !validWebLink(link) {
 		return ""
 	}
 	return link
 }
+
+// validWebLink reports whether link leads to a page, and to one alone wherever
+// it is shown.
+func validWebLink(link string) bool {
+	rest, ok := strings.CutPrefix(link, "https://")
+	if !ok {
+		rest, ok = strings.CutPrefix(link, "http://")
+	}
+	return ok && rest != "" && len(link) <= MaxWebLink &&
+		!strings.ContainsFunc(link, func(c rune) bool { return c <= ' ' || c > '~' || strings.ContainsRune("<>\"'`\\", c) })
+}
+
+// leadsTo is what of a link says which page it leads to, so that two that lead
+// to one card are the same: Trello writes the card's title behind its code.
+// Empty when it says none.
+func leadsTo(link string) string {
+	_, page, _ := strings.Cut(link, "://")
+	const card = "trello.com/c/"
+	if code, ok := strings.CutPrefix(page, card); ok {
+		if i := strings.IndexAny(code, "/?#"); i >= 0 {
+			code = code[:i]
+		}
+		if code == "" {
+			return ""
+		}
+		return card + code
+	}
+	return strings.TrimRight(page, "/")
+}
+
+// Cards is a board's work items by the page of their card in another tool.
+type Cards map[string]*Item
+
+// Cards is made once for all links that are looked up: a board can have many
+// of both.
+func (b *Board) Cards() Cards {
+	all := Cards{}
+	for _, it := range b.Items {
+		if e := it.Elsewhere; e != nil {
+			if page := leadsTo(e.Link); page != "" && all[page] == nil {
+				all[page] = it
+			}
+		}
+	}
+	return all
+}
+
+// LinkedTo is the work item whose card the link leads to: nil for any other
+// page.
+func (c Cards) LinkedTo(link string) *Item { return c[leadsTo(link)] }
 
 func elsewhereName(name string) string { return protocol.TruncateRunes(Line(name), MaxElsewhereName) }
 
@@ -190,6 +248,13 @@ func (e *Elsewhere) clean() *Elsewhere {
 		}
 	}
 	e.People = people
+	var links []WebLink
+	for _, l := range e.Links {
+		if validWebLink(l.Link) && len(links) < MaxElsewhereLinks {
+			links = append(links, WebLink{Name: elsewhereName(l.Name), Link: l.Link})
+		}
+	}
+	e.Links = links
 	e.Added = e.Added.clean()
 	return e
 }
@@ -307,7 +372,7 @@ func (it *Item) fromElsewhere(e *Elsewhere) []string {
 			what = append(what, "no longer marked complete"+on)
 		}
 	}
-	if !was.Added.same(e.Added) {
+	if !was.Added.same(e.Added) || !slices.Equal(was.Links, e.Links) {
 		what = append(what, "changed"+on)
 	}
 	return what

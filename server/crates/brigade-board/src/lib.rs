@@ -18,6 +18,7 @@ pub mod change;
 pub mod changed;
 pub mod decisions;
 pub mod elsewhere;
+pub mod files;
 pub mod given;
 pub mod goesto;
 pub mod item;

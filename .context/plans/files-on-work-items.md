@@ -44,7 +44,8 @@ One new member of a change, `files`, beside `comment` and `set`:
 - **A link at Trello is a link here**: a member `links` of `elsewhere`, at most 50, each with a name and an address, shown with the card's other facts. One whose address has the short code of a card that is here reads as that work item, with
   its number and title. On the first real board that we counted, most links are such. We add no links of our own: they belong in the description.
 - Roadmap items have files too, being work items. Requirements, projects and decisions have none.
-- At most 100 files on a work item (a work item holds 2,000 changes).
+- A line of the history names the first five files of a change, each name up to 60 characters, and counts the rest.
+- At most 100 files on a work item (a work item holds 2,000 changes). That is the writer's to hold; a reader takes 1,000, the removed ones among them.
 
 **An older reader** passes over a member that it does not know: a plugin from before shows no file and no line of history for it, and everything else as before. A picture in a text reads there as its Markdown.
 The rules go into `internal/harness/workitem` and `crates/brigade-board` in one commit, with `make board-cases`.
@@ -102,7 +103,7 @@ What the server itself fetches from Trello counts for the team and for no person
 - Every answer with a file has `nosniff`, `Cross-Origin-Resource-Policy: same-origin` and a policy of its own, `default-src 'none'; sandbox`, so that a file that is opened by its address alone runs nothing either.
 - **`no-store`**, as every page of the app: nothing of a file stays in the browser when somebody signs out. A download is on their machine, as with any download.
 - **The server decodes no picture** (ADR 0119 stands). It reads the size of one from its first bytes. A page asks for a picture when it comes into view, and one over 5 MB when somebody presses it.
-- **Where a photo was taken** does not leave the browser: the app cuts it out of a JPEG before it sends it, without touching the picture, and keeps only which side is up. A file that a session adds, or that comes from Trello, stays as it is, and
+- **Where a photo was taken** does not leave the browser: the app cuts it out of a JPEG, a PNG and a WebP before it sends it (and makes a JPEG of a HEIC where the browser draws one; of any other kind that may show it, whoever adds it is told), without touching the picture, and keeps only which side is up. A file that a session adds, or that comes from Trello, stays as it is, and
   `docs/security.md` says so.
 
 ## 5. A removed file
@@ -166,6 +167,8 @@ brigade work-item file remove 41 report.pdf
   it can answer with an address at `files.trello.com` instead (the researcher, on a public board): if that comes, the server follows it once, to that host alone and without the header, and keeps no such address. A file that Trello marks as malicious stays there.
 - **The kind** comes from the bytes: Trello named none for 115 of the 141 files that the researcher read, and none for a text of ours **(seen)**.
 - One file at a time for a board, within Trello's 100 requests in ten seconds, beside the look for changes and never in its way.
+- **A link that is attached or taken away later** has to come too: `From::take` (`brigade-connect`, `follow.rs`) copies no `links` yet, and `go_on` (`arrive.rs`) takes them from the new card, which it should compare first.
+- **A link's address is written as a browser sends it**, with every character outside plain ASCII and the apostrophe percent-encoded and the scheme and the host in small letters: a reader leaves out any other (QA on 781). One that still cannot be kept is counted and said, as a comment that stayed there is.
 - **Back to Trello** is a step of its own, under the board's own yes. The attachment that Trello then makes is noted with our file, so that it does not come back as a second one.
 - **A picture that is sent to Trello becomes the card's cover** when it has none **(seen)**, so the step back sends `setCover=false`, which keeps the cover as it is **(seen)**.
 
@@ -255,7 +258,19 @@ Not tried: what a picture's address does after the card moves to another board, 
 
 **The first real board**, counts alone: 79 open cards, 9 with an attachment, 13 in all: 7 files, 465 KB together, the largest 185 KB (5 Markdown texts, a PNG, a PDF), and 6 links, 4 of them to another card. No picture in a text. 35 to 110 are added a month.
 
-## 14. Open
+## 14. As built
+
+What the server of 782 does otherwise than the sections before say, or more exactly (ADR 0132):
+
+- **The place** is known by a mark, the same one in the folder and in `file-place.json` in the data directory. The nights are counted in the folder, beside the files. A folder that was moved by hand has it still, so its new path is enough. `--check-files` and `--move-files` come with the bucket (784).
+- **The 30 days** are nights that the server counts, and a file goes in the first one after the thirtieth. A night on which the server was off, or the team's board could not be read, does not count.
+- **An answer has the whole file**: no part of one can be asked for. A download that breaks off begins anew.
+- **Unfinished pieces** go after two days, and not after 30.
+- **A small file counts** in the hour as at least a four-thousandth of the bound.
+- **A server without the app opens no folder and counts no night.** A session's files (785) come without the app too, so that step opens the folder there.
+- **The act** is `files`, with what it adds, removes and puts back; an added work item, an edit and a comment take files along, for what is pasted into a text. The server fills in what a file is, whatever the app says of it.
+
+## 15. Open
 
 - The page Trello with how many files there are, how much, and the switch: the designer draws it for the sixth work item. Before it begins the server knows, from one look at the board: how many files the open cards have and their size together, how many are too large, how many are a
   stranger's, and how many links.

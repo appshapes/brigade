@@ -65,13 +65,13 @@ test("a member too many, one missing and a word that is none are found", async (
 
 test("every request has an example, and every act", async () => {
   const requests: Record<keyof Requests, true> = {
-    board: true, item: true, changes: true, search: true, act: true, project: true, "project-since": true, written: true, look: true, requirement: true, release: true, texts: true, me: true, owner: true, "owners-seen": true, star: true, picture: true, trials: true, trial: true, "from-trello": true, bring: true, followed: true, "let-go": true, pause: true, "take-back": true, "write-back": true, "new-work": true, "who-is": true, "bring-archived": true, "put-away": true, "note-away": true, "sign-out": true, people: true,
+    board: true, item: true, changes: true, search: true, act: true, file: true, project: true, "project-since": true, written: true, look: true, requirement: true, release: true, texts: true, me: true, owner: true, "owners-seen": true, star: true, picture: true, trials: true, trial: true, "from-trello": true, bring: true, followed: true, "let-go": true, pause: true, "take-back": true, "write-back": true, "new-work": true, "who-is": true, "bring-archived": true, "put-away": true, "note-away": true, "sign-out": true, people: true,
     invite: true, withdraw: true, remove: true, "name-person": true, "join-persons": true, "part-installation": true, "confirm-list": true, fault: true,
   };
   const all = (await examples()).map(([, one]) => one);
   assert.deepEqual(new Set(all.map((one) => one.request)), new Set(Object.keys(requests)));
   const acts = [
-    "add", "edit", "move", "assign", "tag", "urgent", "onto", "comment", "state", "waits", "put", "order", "lists", "rename-list",
+    "add", "edit", "move", "assign", "tag", "urgent", "onto", "comment", "files", "state", "waits", "put", "order", "lists", "rename-list",
     "hide-list", "unhide-list", "add-project", "rename-project", "edit-project", "drop-project", "comment-project", "add-requirement",
     "edit-requirement", "mark-requirement", "same-requirement", "take-back-mark", "place-requirement", "comment-requirement", "in-project", "serves", "breaks",
     "add-decision", "answer-decision", "withdraw-decision", "take-back-decision",
@@ -82,7 +82,7 @@ test("every request has an example, and every act", async () => {
 
 test("the features in trial are the server's", async () => {
   // The compiler holds this to the names that the app has, and a test of the server holds the example to its own list.
-  const names: Record<TrialName, true> = { timeline: true, trello: true };
+  const names: Record<TrialName, true> = { timeline: true, trello: true, files: true };
   const [, one] = (await examples()).findLast(([, one]) => one.request === "trials")!;
   const theirs = (one.answers as { result: TrialsAnswer }).result.trials;
   assert.deepEqual(theirs.map(({ name }) => name), Object.keys(names));

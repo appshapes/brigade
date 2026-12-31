@@ -12,6 +12,11 @@ use std::path::PathBuf;
 
 use brigade_core::{MOVE_TICKET_DEFAULT_DAYS, MOVE_TICKET_MAX_DAYS};
 
+use crate::store::{Most, Setting};
+
+/// The most that a limit of the files can be: what a change can say of a file's size.
+const MOST_FILE_BYTES: u64 = brigade_board::files::MAX_FILE_SIZE.unsigned_abs();
+
 /// The address the server listens on when the operator names none.
 pub const DEFAULT_LISTEN: &str = "127.0.0.1:8743";
 
@@ -61,6 +66,11 @@ A Brigade backend that keeps a team on the file system: docs/backend-rest-v1.md,
   --check-trello               ask Trello whether it takes the key and the token that --app-config names, say
                                which account they are of and what they may do, and end. It reads nothing of a
                                board, and can be run beside a server that runs
+  --files <dir>|off            the folder for the files on the work items (default: files in --data); with off the
+                               server keeps none and gives none out
+  --file-bytes <bytes>         the largest file it takes (default 25000000)
+  --team-files-bytes <bytes>   what all files of a team have together at most (default 5000000000)
+  --hour-files-bytes <bytes>   what somebody adds in an hour at most (default 250000000)
   --log cavalry|file           the ordered log: a Cavalry feed (default) or one file (for tests)
   --feed-control <ip:port>     the UDP address of the Cavalry feed (default 127.0.0.1:8744)
   --feed-self <ip:port>        the UDP address the server reads its own feed on (default 127.0.0.1:8745)
@@ -148,6 +158,8 @@ pub struct Options {
     pub gateway_config: Option<PathBuf>,
     /// The file that sets up who signs in to the board's app, when anyone does.
     pub app_config: Option<PathBuf>,
+    /// Where the files on the work items are kept and how much of them; none when the server keeps none.
+    pub files: Option<Setting>,
     /// The ordered log.
     pub log: LogKind,
     /// The UDP address of the Cavalry feed.
@@ -277,6 +289,7 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Asked, Strin
     let (mut gateway_config, mut app_config) = (None, None);
     let (mut feed_control, mut feed_self, mut log, mut snapshot_every) = (None, None, None, None);
     let mut feed_roll_bytes = None;
+    let (mut files, mut file_bytes, mut team_bytes, mut hour_bytes) = (None, None, None, None);
     let (mut import_team, mut join_secret_file) = (None, None);
     let (mut set_owner, mut principal) = (None, None);
     let (mut take_back, mut secret_file) = (None, None);
@@ -304,6 +317,10 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Asked, Strin
             "--address-file" => address_file = Some(PathBuf::from(value("--address-file")?)),
             "--gateway-config" => gateway_config = Some(PathBuf::from(value("--gateway-config")?)),
             "--app-config" => app_config = Some(PathBuf::from(value("--app-config")?)),
+            "--files" => files = Some(value("--files")?),
+            "--file-bytes" => file_bytes = Some(value("--file-bytes")?),
+            "--team-files-bytes" => team_bytes = Some(value("--team-files-bytes")?),
+            "--hour-files-bytes" => hour_bytes = Some(value("--hour-files-bytes")?),
             "--driver-dir" => driver_dir = Some(PathBuf::from(value("--driver-dir")?)),
             "--feed-control" => feed_control = Some(value("--feed-control")?),
             "--feed-self" => feed_self = Some(value("--feed-self")?),
@@ -402,6 +419,10 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Asked, Strin
             ("--address-file", address_file.is_some()),
             ("--gateway-config", gateway_config.is_some()),
             ("--app-config", app_config.is_some()),
+            ("--files", files.is_some()),
+            ("--file-bytes", file_bytes.is_some()),
+            ("--team-files-bytes", team_bytes.is_some()),
+            ("--hour-files-bytes", hour_bytes.is_some()),
         ];
         if let Some((option, _)) = serving.iter().find(|(_, given)| *given) {
             return Err(format!(
@@ -464,6 +485,30 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Asked, Strin
             .filter(|bytes| *bytes > 0)
             .ok_or("--feed-roll-bytes takes a number of bytes above zero")?,
     };
+    let bytes = |name: &str, given: Option<String>, default: u64| {
+        let Some(text) = given else { return Ok(default) };
+        let number = text.parse::<u64>().ok();
+        let fits = number.filter(|bytes| (1..=MOST_FILE_BYTES).contains(bytes));
+        fits.ok_or_else(|| format!("{name} takes a number of bytes from 1 to {MOST_FILE_BYTES}"))
+    };
+    let most = Most {
+        file: bytes("--file-bytes", file_bytes, Most::DEFAULT.file)?,
+        team: bytes("--team-files-bytes", team_bytes, Most::DEFAULT.team)?,
+        hour: bytes("--hour-files-bytes", hour_bytes, Most::DEFAULT.hour)?,
+    };
+    // A file between the two would be put off from hour to hour.
+    if most.file > most.hour || most.file > most.team {
+        return Err(
+            "a file as large as --file-bytes has to fit into --hour-files-bytes and --team-files-bytes"
+                .to_owned(),
+        );
+    }
+    let folder = match files.as_deref() {
+        None => Some(None),
+        Some("off") => None,
+        Some(folder) if folder.starts_with('/') => Some(Some(PathBuf::from(folder))),
+        Some(_) => return Err("--files takes a folder's whole path, or off".to_owned()),
+    };
     let options = Options {
         data,
         listen,
@@ -473,6 +518,7 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Asked, Strin
         address_file,
         gateway_config,
         app_config,
+        files: folder.map(|folder| Setting { folder, most }),
         log,
         feed_control: feed_control.unwrap_or_else(|| DEFAULT_FEED_CONTROL.to_owned()),
         feed_self: feed_self.unwrap_or_else(|| DEFAULT_FEED_SELF.to_owned()),
@@ -520,6 +566,7 @@ mod tests {
     use super::{
         Asked, CloseMove, Import, LogKind, OpenMove, Options, RemoveTeam, SetOwner, TakeBack, Tls, parse,
     };
+    use crate::store::{Most, Setting};
 
     fn run(arguments: &[&str]) -> Result<Options, String> {
         match parse(arguments.iter().map(|argument| (*argument).to_owned()))? {
@@ -550,6 +597,45 @@ mod tests {
             }
         );
         assert!(run(&[]).unwrap_err().contains("--data"));
+    }
+
+    #[test]
+    fn the_files_have_a_folder_and_limits_or_are_off() {
+        let files = |more: &[&str]| run(&[&["--data", "d"], more].concat()).map(|options| options.files);
+        let most = Most::DEFAULT;
+        assert_eq!(files(&[]), Ok(Some(Setting { folder: None, most })));
+        assert_eq!(files(&["--files", "off"]), Ok(None));
+        let folder = Some("/srv/files".into());
+        assert_eq!(
+            files(&[
+                "--files",
+                "/srv/files",
+                "--file-bytes",
+                "7",
+                "--team-files-bytes",
+                "8",
+                "--hour-files-bytes",
+                "9"
+            ]),
+            Ok(Some(Setting {
+                folder,
+                most: Most {
+                    file: 7,
+                    team: 8,
+                    hour: 9
+                }
+            }))
+        );
+        for not in [
+            &["--files", "srv/files"][..],
+            &["--file-bytes", "0"],
+            &["--hour-files-bytes", "25 MB"],
+            &["--hour-files-bytes", "24000000"],
+            &["--team-files-bytes", "24000000"],
+        ] {
+            assert!(files(not).is_err(), "{not:?}");
+        }
+        assert!(run(&["--data", "d", "--remove-team", "t", "--files", "off"]).is_err());
     }
 
     #[test]

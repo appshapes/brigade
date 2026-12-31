@@ -243,6 +243,7 @@ fn board_of(board: &Board, counts: bool) -> Value {
     );
     let parts = board.parts();
     let placed = board.items().any(|item| item.place.is_some());
+    let cards = board.cards();
     let items = board.by_number().into_iter().map(|item| {
         let mut value = json!(item);
         value["stands"] = board.stands(item).into();
@@ -282,6 +283,11 @@ fn board_of(board: &Board, counts: bool) -> Value {
         }
         if let Some(project) = board.project_of(item) {
             value["in_project"] = project.record.id.as_str().into();
+        }
+        for one in item.elsewhere.iter().flat_map(|from| &from.links) {
+            if let Some(to) = cards.linked_to(&one.link) {
+                value["links_to"][&one.link] = to.id.as_str().into();
+            }
         }
         value
     });

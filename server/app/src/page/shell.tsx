@@ -28,6 +28,7 @@ import { sideIsOver, useSide } from "./sidebar.ts";
 import { ColoursContext, listName, PeopleContext, standWord } from "./looks.tsx";
 import { goneFrom, goneTo, isOffered, read, useTelling } from "./stores.ts";
 import { BUILD, NotLetIn, SignedOut, TeamContext, useAnother, useLastShown, useLine, useShown, useTeam, useWhole } from "./team.tsx";
+import { useNoFileOpens, useNoStepLeft } from "./files.tsx";
 import { useTrial } from "./timeline.tsx";
 import { UiContext, useOpenItem, useSetView, useQuery, useToProject, useUi, useView, useWhere, type AnswerSought, type Over as Open, type Ui, type Writing } from "./ui.tsx";
 
@@ -108,6 +109,9 @@ function Frame({ over }: { over: Open | undefined }) {
   const looks = typeof useQuery().board === "string";
   const colours = useSyncExternalStore(onFollowed, () => coloursOf(shown.team_ref));
   const isFollowing = useTrial("trello") !== undefined;
+  const hasFiles = useTrial("files") !== undefined;
+  useNoFileOpens();
+  useNoStepLeft();
   const { out, side, menu, bring, putAway, leave } = useDrawer();
   const commands = useCommands();
   // Once it is gone it comes back with the board read again, and never as it was.
@@ -137,7 +141,7 @@ function Frame({ over }: { over: Open | undefined }) {
   return (
     <PeopleContext value={shown.people}>
     <ColoursContext value={isFollowing ? colours : NO_COLOURS}>
-      <div className="app">
+      <div className="app" data-files={hasFiles || undefined}>
         <a className="skip" href="#main">To the page</a>
         <SideBar out={out} bar={side} leave={leave} />
         {out && <div className="behind" onClick={putAway} />}

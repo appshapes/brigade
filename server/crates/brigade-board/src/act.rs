@@ -5,6 +5,7 @@
 //! `tests/acts.rs` holds each to the command that does the same, by the file it writes or the reason it is refused with.
 
 mod deciding;
+mod filing;
 
 use serde::Deserialize;
 
@@ -35,6 +36,7 @@ use crate::versions::{Over, Standing, TextVersion};
 use crate::write::{Author, File, Note, Refused, clean_block, clean_line, hexadecimal};
 
 pub use deciding::{AddDecision, AnswerDecision, Decides};
+pub use filing::{MAX_FILES, NewFile};
 
 /// Whom a work item is assigned to.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -135,11 +137,26 @@ pub enum Act {
         /// The board in another tool that it goes on too, or `null`: it stays here alone. Left out, nothing is said of it.
         #[serde(default, deserialize_with = "is_said")]
         onto: Option<Option<BoardThere>>,
+        #[serde(default)]
+        files: Vec<NewFile>,
     },
+    /// The files are those that the new description shows: both are one change.
     Edit {
         id: String,
         title: Option<NewText>,
         description: Option<NewText>,
+        #[serde(default)]
+        files: Vec<NewFile>,
+    },
+    /// Files that are on the server already are added, taken away or put back.
+    Files {
+        id: String,
+        #[serde(default)]
+        add: Vec<NewFile>,
+        #[serde(default)]
+        remove: Vec<String>,
+        #[serde(default)]
+        back: Vec<String>,
     },
     Move {
         id: String,
@@ -180,6 +197,8 @@ pub enum Act {
         r#for: Option<String>,
         #[serde(default)]
         answers: Vec<String>,
+        #[serde(default)]
+        files: Vec<NewFile>,
     },
     /// How it is said to stand: open, put off, done or dropped.
     State {
@@ -482,6 +501,8 @@ pub enum Reason {
     NoSuchWorkItem,
     NoSuchList,
     NoSuchPerson,
+    /// The work item never had it, or it is taken away or here already.
+    NoSuchFile,
     NotARoadmapItem,
     IsARoadmapItem,
     RoadmapItemClosed,
@@ -568,6 +589,7 @@ impl Reason {
             Self::NoSuchWorkItem => "no_such_work_item",
             Self::NoSuchList => "no_such_list",
             Self::NoSuchPerson => "no_such_person",
+            Self::NoSuchFile => "no_such_file",
             Self::NotARoadmapItem => "not_a_roadmap_item",
             Self::IsARoadmapItem => "is_a_roadmap_item",
             Self::RoadmapItemClosed => "roadmap_item_closed",
@@ -1189,6 +1211,7 @@ impl Act {
             | Self::Urgent { id, .. }
             | Self::Onto { id, .. }
             | Self::Comment { id, .. }
+            | Self::Files { id, .. }
             | Self::State { id, .. }
             | Self::Waits { id, .. }
             | Self::Put { id, .. }
@@ -1242,6 +1265,7 @@ impl Act {
             | Self::Urgent { .. }
             | Self::Onto { .. }
             | Self::Comment { .. }
+            | Self::Files { .. }
             | Self::State { .. }
             | Self::Waits { .. }
             | Self::Put { .. }
@@ -1689,6 +1713,7 @@ impl Act {
             project,
             serves,
             onto,
+            files,
         } = self
         else {
             return no(Reason::NoSuchWorkItem, "do");
@@ -1741,7 +1766,8 @@ impl Act {
             goes_to: onto,
             ..Fields::default()
         };
-        let file = who.add(board, set).map_err(of("title"))?;
+        let files = filing::new(files, None)?;
+        let file = who.add_with(board, set, files).map_err(of("title"))?;
         let item = file.path.split('/').nth(1).map(str::to_owned);
         // One work item is never made a part of another.
         if item.as_ref().is_some_and(|id| board.has_entry(id)) {
@@ -1763,6 +1789,7 @@ impl Act {
                 id,
                 title,
                 description: text,
+                files,
             } => {
                 let is = title
                     .as_ref()
@@ -1785,6 +1812,7 @@ impl Act {
                     description: text_settled.or(shown.description),
                     ..shown
                 });
+                note.files = filing::new(files, Some(item))?;
                 item
             }
             Self::Move { id, list, place } => {
@@ -1857,9 +1885,11 @@ impl Act {
                 text,
                 r#for,
                 answers,
+                files,
             } => {
                 note.text = clean_block(text, MAX_COMMENT).map_err(of("text"))?;
                 let item = board.item_of(id)?;
+                note.files = filing::new(files, Some(item))?;
                 if let Some(person) = r#for {
                     let to = board.assignee(&To::PersonId(person.clone()));
                     let (name, person) = to.map_err(|refused| Refusal {
@@ -1873,6 +1903,16 @@ impl Act {
                     let label = board.people.label_now(&hand);
                     note.answers = answered_by_hand(&item.comments, (&label, &hand.id), answers);
                 }
+                item
+            }
+            Self::Files {
+                id,
+                add,
+                remove,
+                back,
+            } => {
+                let item = board.item_of(id)?;
+                note.files = filing::change(item, add, remove, back)?;
                 item
             }
             Self::State { id, is } => {
@@ -1942,7 +1982,7 @@ impl Act {
             _ => return no(Reason::NoSuchWorkItem, "do"),
         };
         let set = (set != Fields::default()).then_some(set);
-        let changes = set.is_some() || !note.text.is_empty();
+        let changes = set.is_some() || !note.text.is_empty() || !note.files.is_empty();
         let file = changes.then(|| who.change_note(item, set, note)).transpose();
         Ok(Made {
             file: file.map_err(of("id"))?,

@@ -74,8 +74,9 @@ const (
 	// sets a title, a description and the tags and adds a comment, every
 	// one at its cap; written with every code point an escaped surrogate
 	// pair (`\uD83D\uDE00`, 12 bytes), which any JSON encoder may do and
-	// a reader has to take, it fits (changeFits). Brigade's own writer
-	// spends at most 4 bytes on a code point.
+	// a reader has to take, it fits (changeFits). Of files beside them,
+	// filesFit says what does. Brigade's own writer spends at most 4 bytes
+	// on a code point.
 	MaxChangeBytes = 1 << 20
 	// MaxTitleChars caps a title, MaxDescriptionChars a description and
 	// MaxCommentChars a comment (work item 304 raised the last two from
@@ -198,6 +199,9 @@ type Change struct {
 	Decided  *DecisionRef    `json:"decided,omitzero"`
 	// Theirs says that the change was made in another tool (elsewhere.go).
 	Theirs *Theirs `json:"theirs,omitzero"`
+	// Files, in a change of an item, is the files that it adds, takes away or
+	// puts back (files.go). A reader from before work item 781 shows none.
+	Files []FileFields `json:"files,omitempty"`
 
 	// name is the file's name, the last key of the fold's order.
 	name string
@@ -332,6 +336,10 @@ type Item struct {
 	// GoesTo is what was said last of whether it goes on a board there, nil
 	// when nobody said.
 	GoesTo *GoesTo `json:"goes_to,omitzero"`
+	// Files is the files that it has, in the order they were added, and
+	// FilesGone those that were taken away, the last one first (files.go).
+	Files     []File `json:"files,omitempty"`
+	FilesGone []File `json:"files_gone,omitempty"`
 	// CreatedAt and CreatedBy are the first change's time and writer, by
 	// name as Assignee is; UpdatedAt the latest change's time.
 	CreatedAt   time.Time `json:"created_at"`
@@ -352,6 +360,8 @@ type Item struct {
 	// settledNext is the decisions whose next a later list of what it waits on
 	// took the place of (decisions.go).
 	settledNext []string
+	// files is all that it has or had.
+	files []File
 }
 
 // A Comment is one comment on a work item, or a decision, which has no text of
@@ -394,6 +404,8 @@ type Event struct {
 	Decided *DecisionRef `json:"decided,omitzero"`
 	// Theirs is there for one that was made in another tool.
 	Theirs *Theirs `json:"theirs,omitzero"`
+	// Files is the ids of the files that it added, took away or put back.
+	Files []string `json:"files,omitempty"`
 }
 
 // A Board is the team's board as one machine holds it now.
@@ -685,6 +697,7 @@ func (c *Change) sanitize() {
 	c.Order = cleanOrder(c.Order)
 	c.ByID, c.WaitingID = personID(c.ByID), personID(c.WaitingID)
 	c.Decision, c.Decided = c.Decision.clean(), cited(c.Decided)
+	c.Files = cleanFiles(c.Files)
 	if c.Person != nil {
 		c.Person.sanitize()
 	}
@@ -908,6 +921,8 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 				what = append(what, "assigned to "+it.Assignee)
 			}
 		}
+		filed, files := it.keepFiles(c, by, byID)
+		what = append(what, filed...)
 		if said, done := it.theirs(c); done {
 			if said != "" {
 				what = append(what, said)
@@ -929,7 +944,7 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 			it.UpdatedAt = c.At
 		}
 		if len(what) > 0 {
-			it.History = append(it.History, Event{At: c.At, By: by, ByID: byID, Session: c.Session, What: strings.Join(what, "; "), Decided: c.Decided, Theirs: c.Theirs})
+			it.History = append(it.History, Event{At: c.At, By: by, ByID: byID, Session: c.Session, What: strings.Join(what, "; "), Decided: c.Decided, Theirs: c.Theirs, Files: files})
 		}
 	}
 	if it.Number == 0 || it.Title == "" || it.List == "" && !it.IsRoadmap() {
@@ -954,6 +969,7 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 	}
 	readDecisions(Decisions(it.Comments))
 	readNotes(it.Comments)
+	it.tellFiles()
 	return it
 }
 

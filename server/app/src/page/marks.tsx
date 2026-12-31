@@ -2,6 +2,7 @@
 
 import { memo, useMemo, type MouseEvent, type ReactNode } from "react";
 import { read, type Block, type Span } from "../core/marks.ts";
+import { InText } from "./files.tsx";
 import { useOpenItem } from "./ui.tsx";
 import { useTeam } from "./team.tsx";
 
@@ -74,6 +75,8 @@ function span(of: Span, key: number): ReactNode {
       return <code key={key}>{of.text}</code>;
     case "link":
       return <a key={key} href={of.to} target="_blank" rel="noopener noreferrer">{of.spans.map(span)}</a>;
+    case "file":
+      return <InText key={key} id={of.id} name={of.name} />;
     case "item":
       return <ToItem key={key} number={of.number}>{of.text}</ToItem>;
   }

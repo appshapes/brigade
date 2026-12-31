@@ -1,4 +1,4 @@
-//! The one card that the server asks Trello for, and those that it had an answer for (work item 762, ADR 0132).
+//! The one card that the server asks Trello for, and those that it had an answer for (work item 762, ADR 0133).
 //!
 //! Trello takes no name of ours for a request, so after an answer that was lost only its own account's acts say which card came of it. That is
 //! told by one thing: it is the only card that the account made and that no answer was had for. So one card is asked for at a time, over all

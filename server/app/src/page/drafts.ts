@@ -3,6 +3,7 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 import { oneLine } from "../core/acts.ts";
+import type { Added } from "../core/files.ts";
 import { dropOld, isAnyKept, letGoOf, OwnEntry, standing, wordsOf, type Entry, type KeptAct } from "../core/kept.ts";
 
 export interface Draft {
@@ -259,6 +260,8 @@ export function useUnanswered(): string[] {
 /** Whom a comment is for that is not sent, beside its text. */
 export interface ForWhom {
   person?: string;
+  /** What goes with it, which is at the server and on no work item yet. */
+  files?: Added[];
 }
 export const chosen = <Of extends object>(key: string): Partial<Of> => (choices.get(key) as Partial<Of>) ?? {};
 export function choose(key: string, choice: object | undefined): void {
