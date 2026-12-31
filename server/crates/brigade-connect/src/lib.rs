@@ -23,6 +23,7 @@ pub mod arrive;
 pub mod attached;
 pub mod back;
 pub mod follow;
+pub mod jira;
 mod lists;
 pub mod made;
 pub mod numbers;
