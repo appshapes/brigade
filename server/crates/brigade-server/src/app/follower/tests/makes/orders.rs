@@ -44,7 +44,7 @@ struct Run {
     items: Vec<Value>,
     /// The file of what is asked for, while an older server runs or while it cannot be read.
     aside: Option<Vec<u8>>,
-    /// The cards that work items had when that was looked at last.
+    /// The cards that other work items than theirs had when that was looked at last.
     had: BTreeSet<String>,
     trace: Arc<Mutex<String>>,
 }
@@ -520,9 +520,13 @@ impl Run {
         }
     }
 
-    /// Nobody gets a card that can be the one that is asked for.
+    /// Nobody else than the one that it was made for gets a card that can be the one that is asked for.
     async fn is_nobodys(&mut self) -> Result<(), String> {
-        let has: BTreeSet<String> = self.whose().await?.into_keys().collect();
+        let whose = self.whose().await?;
+        let others = whose
+            .into_iter()
+            .filter(|(_, all)| all.iter().any(|(_, is_ours)| !is_ours));
+        let has: BTreeSet<String> = others.map(|(card, _)| card).collect();
         let awaited = self.site.with.disk.asking.awaited(BTreeSet::new());
         let ours = self.site.there(|there, _| there.asked_for.clone());
         let new = has.difference(&self.had);
@@ -536,11 +540,11 @@ impl Run {
         Ok(())
     }
 
-    /// The cards of the work items, with their titles.
-    async fn whose(&self) -> Result<BTreeMap<String, Vec<String>>, String> {
+    /// The cards of the work items, with their titles, and whether each was made here.
+    async fn whose(&self) -> Result<BTreeMap<String, Vec<(String, bool)>>, String> {
         let asked_for = self.site.there(|there, _| there.asked_for.clone());
         let board = self.site.asks(Question::Board).await;
-        let mut whose: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut whose: BTreeMap<String, Vec<(String, bool)>> = BTreeMap::new();
         for row in board["items"].as_array().unwrap() {
             let id = row["id"].as_str().unwrap().to_owned();
             let item = self.site.asks(Question::Item(id)).await["item"].clone();
@@ -551,7 +555,7 @@ impl Run {
                 if is_ours && !asked_for.iter().any(is_its) {
                     return Err(format!("{title} has the card {card}, which was not made for it"));
                 }
-                whose.entry(card.to_owned()).or_default().push(title);
+                whose.entry(card.to_owned()).or_default().push((title, is_ours));
             }
         }
         Ok(whose)
