@@ -1,0 +1,125 @@
+{
+  "rule": "A gateway of the server's own is no person: its file says what it carries, what it is called and said to be where nobody gave it another name or other words, and whether the server has it no more. One that does not say what it carries in small letters is a person like any other.",
+  "files": [
+    {
+      "path": "people/00000000000000a1/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000a1\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\"Email\",\"labels\":[{\"label\":\"mail gateway\"}],\"gateway\":{\"kind\":\"email\",\"name\":\"Email\",\"says\":\"A gateway, not a person: carries email between people and sessions\"}}}"
+    },
+    {
+      "path": "people/00000000000000b2/000000001-1767225600000-00000002.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b2\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\"Chat\",\"named\":{\"label\":\"slack gateway\",\"by_id\":\"00000000000000a1\",\"at\":\"2026-01-01T00:00:00Z\"},\"labels\":[{\"label\":\"slack gateway\"}],\"says\":\"For the shop\",\"gateway\":{\"kind\":\"slack\",\"name\":\" Sl\\nack \",\"says\":\" Carries\\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"ended\":true}}}"
+    },
+    {
+      "path": "people/00000000000000c3/000000001-1767225600000-00000003.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000c3\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\"Kim\",\"gateway\":{\"kind\":\"E-mail\",\"name\":\"Email\"}}}"
+    },
+    {
+      "path": "people/00000000000000d4/000000001-1767225600000-00000004.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000d4\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\"Lee\",\"gateway\":{\"name\":\"Email\"}}}"
+    },
+    {
+      "path": "people/00000000000000e5/000000001-1767225600000-00000005.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000e5\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\"Pat\",\"gateway\":null}}"
+    },
+    {
+      "path": "items/0000000000000001/000000001-1767225605000-0000002f.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":1,\"at\":\"2026-01-01T00:00:05Z\",\"by\":\"mail gateway\",\"set\":{\"number\":1,\"title\":\"Item 1\",\"list\":\"todo\",\"assignee\":\"slack gateway\"}}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 1,
+        "title": "Item 1",
+        "title_version": "0000002f",
+        "list": "todo",
+        "list_name": "Todo",
+        "assignee": "Chat",
+        "assignee_id": "00000000000000b2",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-01-01T00:00:05Z",
+        "created_by": "Email",
+        "created_by_id": "00000000000000a1",
+        "updated_at": "2026-01-01T00:00:05Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-01T00:00:05Z",
+            "by": "Email",
+            "by_id": "00000000000000a1",
+            "what": "created in Todo; assigned to Chat"
+          }
+        ],
+        "stands": "lists"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 2,
+    "finished_list": "done",
+    "people": [
+      {
+        "id": "00000000000000a1",
+        "name": "Email",
+        "labels": [
+          {
+            "label": "mail gateway"
+          }
+        ],
+        "gateway": {
+          "kind": "email",
+          "name": "Email",
+          "says": "A gateway, not a person: carries email between people and sessions"
+        }
+      },
+      {
+        "id": "00000000000000b2",
+        "name": "Chat",
+        "labels": [
+          {
+            "label": "slack gateway"
+          }
+        ],
+        "named": {
+          "label": "slack gateway",
+          "by_id": "00000000000000a1",
+          "at": "2026-01-01T00:00:00Z"
+        },
+        "says": "For the shop",
+        "gateway": {
+          "kind": "slack",
+          "name": "Sl ack",
+          "says": "Carries xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...",
+          "ended": true
+        }
+      },
+      {
+        "id": "00000000000000c3",
+        "name": "Kim"
+      },
+      {
+        "id": "00000000000000d4",
+        "name": "Lee"
+      },
+      {
+        "id": "00000000000000e5",
+        "name": "Pat"
+      }
+    ]
+  }
+}

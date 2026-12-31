@@ -94,6 +94,7 @@ unless this table adds a member.
 | `board part` | `/v1/board/part` | `{"team_ref": <team>, "principal_ref"}` or `{"team_ref": <team>, "person_id"}` | 4.4.12 (§3e) |
 | `board owner` | `/v1/board/owner` | `{"team_ref": <team>, "person_id", "owner"}` or `{"team_ref": <team>, "principal_ref", "owner": false}` | 4.4.12 (§3e) |
 | `board name` | `/v1/board/name` | `{"team_ref": <team>, "person_id"?, "name"?}` | 4.4.12 (§3e) |
+| `board describe` | `/v1/board/describe` | `{"team_ref": <team>, "person_id"?, "says"}` | 4.4.12 (§3e) |
 | `board open` | `/v1/board/open` | `{"team_ref": <team>}` | 4.4.13 (§3f) |
 | `board invite` | `/v1/board/invite` | `{"team_ref": <team>, "name"}` or `{"team_ref": <team>, "person_id"}` | 4.4.13 (§3f) |
 | `board withdraw` | `/v1/board/withdraw` | `{"team_ref": <team>, "invitation_id"}` | 4.4.13 (§3f) |
@@ -475,7 +476,8 @@ an owner's place, and a line that would give one is `apart`, unless the owning i
 - A team that moves to another server arrives with one owner, whoever moves it. No file of the board says who owns a team.
 
 **`"board.people"`** is in the two lists of capabilities of a server with this section, as `board.exchange` is, and
-**`"board.owners"`** in those of one with `/v1/board/owner`.
+**`"board.owners"`** in those of one with `/v1/board/owner`, and **`"board.describe"`** in those of one with `/v1/board/describe`, which says in
+`/v1/board/people` and in the persons' files which of them is a gateway of its own.
 
 ## 3f. Who opens a team's board in a browser
 
@@ -640,7 +642,8 @@ Section 3f is a sixth addition, left out in the same way: a server that does not
 answers `app_not_set_up` it is `config` with that reason. Every `brigade-server` before 0.11.0 leaves it out.
 
 `/v1/board/owner` of §3e can be left out by itself: such a server answers `not_found` and does not list `board.owners`, and the adapter answers `config`
-with `details.reason = "server_lacks_board_owners"`. Every `brigade-server` before 0.76.0 is such a server.
+with `details.reason = "server_lacks_board_owners"`. Every `brigade-server` before 0.76.0 is such a server. So can `/v1/board/describe`, with
+`board.describe` and `"server_lacks_board_describe"`, and every `brigade-server` before 0.77.0 is one without it.
 
 Section 3g is a seventh addition, left out in the same way: a server that does not carry it answers its two paths
 `not_found`, and the adapter then answers `config` with `details.reason = "server_lacks_board_files"`. Every `brigade-server` before 0.77.0 leaves it out, and
@@ -658,7 +661,7 @@ A server is correct when the suite is green, `--slow` included. The suite makes 
 must let the run create them. A server that leaves out the administration endpoints adds
 `--skip C-48,C-49,C-50`, one that leaves out the endpoints of §3b adds `--skip C-53,C-54,C-55`, and one that
 leaves out the endpoints of §3c adds `--skip C-51,C-52`. One that leaves out §3f, or
-has nobody to sign in with, adds `--skip C-59`, one with a single owner for each team adds `--skip C-60`, one that leaves out §3e adds `--skip C-58,C-59,C-60`, as the stand-in
-server of `make test` does, one that leaves out §3g adds `--skip C-61`, and one that leaves out §3d adds `--skip C-56,C-57,C-58,C-59,C-60,C-61`. At a server where a new team has files not on,
+has nobody to sign in with, adds `--skip C-59`, one with a single owner for each team adds `--skip C-60`, one without `/v1/board/describe` adds `--skip C-62`, one that leaves out §3e adds `--skip C-58,C-59,C-60,C-62`, as the stand-in
+server of `make test` does, one that leaves out §3g adds `--skip C-61`, and one that leaves out §3d adds `--skip C-56,C-57,C-58,C-59,C-60,C-61,C-62`. At a server where a new team has files not on,
 C-61 holds that both commands are refused and no more, and says so in a note; `TestFilesOfTheBuiltServer` (`internal/harness/e2e/rest_files_test.go`) then does the rest on `brigade-server`. C-56 and C-57 see §3d as an adapter does; `TestTheBoardsRequests` (`internal/adapters/rest/stub/board_test.go`) asks it all of
 the rest, on the stand-in server and, with `BRIGADE_E2E_SERVER` naming a server's binary, on that one.

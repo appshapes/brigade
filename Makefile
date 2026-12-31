@@ -233,13 +233,13 @@ lint-fix: ## golangci-lint --fix and fmt
 # internal/adapters/rest/stub, which answers every request of docs/backend-rest-v1.md by running the fs adapter
 # in-process. brigade-rest-stub starts that server on a loopback port in a temporary directory, runs the command after
 # its `--` with {url} replaced by the server's base url, and exits with the command's status; the suite's own `--`
-# (the adapter's fixed arguments) is part of that command. C-58, C-59 and C-60 are left out there: the stand-in does not carry the
+# (the adapter's fixed arguments) is part of that command. C-58, C-59, C-60 and C-62 are left out there: the stand-in does not carry the
 # contract's sections 3e and 3f, whose rules brigade-server has, and server-test runs them against that one. No Docker and no local stack, like the fs line.
 .PHONY: test
 test: build ## Unit + testscript + harness + conformance(fs) + conformance(rest) with -race; no Docker and no local stack (what `make commit` runs) (CI)
 	go test $(go_test_flags) -covermode=atomic -coverprofile=cover.out ./...
 	$(bin_dir)/brigade-conformance --shared-env BRIGADE_FS_ROOT $(cover_env) --adapter $(bin_dir)/brigade-adapter-fs
-	$(bin_dir)/brigade-rest-stub -- $(bin_dir)/brigade-conformance --env BRIGADE_REST_URL={url} --skip C-58,C-59,C-60 $(cover_env) --adapter $(bin_dir)/brigade -- adapter rest
+	$(bin_dir)/brigade-rest-stub -- $(bin_dir)/brigade-conformance --env BRIGADE_REST_URL={url} --skip C-58,C-59,C-60,C-62 $(cover_env) --adapter $(bin_dir)/brigade -- adapter rest
 
 .PHONY: vuln
 vuln: build ## govulncheck on the source tree and on the built binary (pinned in tools.mod) (CI)

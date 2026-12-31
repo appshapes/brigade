@@ -12,7 +12,7 @@ is a new major version, not an edit to this one.
 
 - **Normative words.** MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are used as RFC 2119 defines them. Everything else
   is description.
-- **Every MUST cites a conformance case.** The suite (plan section 9.2) has 61 cases: `C-01`..`C-59` plus `C-03b`,
+- **Every MUST cites a conformance case.** The suite (plan section 9.2) has 64 cases: `C-01`..`C-62` plus `C-03b`,
   `C-19b` and `C-29b` (the numbering skips 09). A MUST that no case checks yet is marked `[no case: B-n]` and listed in
   Appendix B, which is an input to the suite's implementation (P1-6). No citation here names a case that does not
   exist; Appendix A is the index.
@@ -171,6 +171,7 @@ so that every adapter uses the same words, gated by capability, and permitted ex
 | `board part` | `{principal_ref}` or `{person_id}` | `{team_ref, principal_ref?, person_id}` | convention, capability `board.people`; the team's owner only; an installation is a person of its own from now on, or a person is nobody else (4.4.12, C-58) |
 | `board owner` | `{person_id, owner}` or `{principal_ref, owner: false}` | `{team_ref, person_id?, principal_ref?, name, owner, changed}` | convention, capability `board.owners`; an owner of the team only; a person owns the team from now on, or owns it no more (4.4.12, C-60) |
 | `board name` | `{person_id?, name?}` | `{team_ref, person_id, name, changed}` | convention, capability `board.people`; a member for themselves, the team's owner for anybody; the name a person is shown with in place of their label (4.4.12, C-58) |
+| `board describe` | `{person_id?, says}` | `{team_ref, person_id, says, changed}` | convention, capability `board.describe`; a member for themselves, the team's owner for anybody; one line on what a person does (4.4.12, C-62) |
 | `board open` | none | `{team_ref, app_url, link?, ends_at?}` | convention, capability `board.app`; every active member; the address of the board's app, and a one-use link of the member's own (4.4.13, C-59) |
 | `board invite` | `{name}` or `{person_id}` | `{team_ref, invitation_id, name, person_id?, link, ends_at, waits?}` | convention, capability `board.app`; every active member, with `person_id` the team's owner only; a link that lets one person in, once (4.4.13, C-59) |
 | `board withdraw` | `{invitation_id}` | `{team_ref, invitation_id, name}` | convention, capability `board.app`; whoever made the invitation, and the team's owner (4.4.13, C-59) |
@@ -1014,7 +1015,7 @@ the board changes it, and neither does any member but the team's owner. A member
 `session register` (4.4.2).
 
 The four answer the team's owner, and `unauthorized` to anyone else, a member included (4.5.7), and so does `board owner`.
-`board name` answers every member.
+`board name` and `board describe` answer every member.
 
 **`board people`** lists the persons, and what waits for the owner. No stdin. Result (C-58):
 
@@ -1027,6 +1028,7 @@ The four answer the team's owner, and `unauthorized` to anyone else, a member in
       "person_id": "0123456789abcdef",
       "name": "dana",
       "labels": ["dana", "dana@example.com"],
+      "says": "Design, and the app",
       "installations": [
         {"principal_ref": "5b0f7c52-6f0e-4d43-8f1c-2a9b6f0d7e11", "human_label": "dana", "active": true, "confirmed": false}
       ],
@@ -1035,6 +1037,15 @@ The four answer the team's owner, and `unauthorized` to anyone else, a member in
           "provider": "google", "name": "Dana Li", "address": "dana@example.com", "since": "2026-12-24T09:00:00Z",
           "invited_by": {"person_id": "fedcba9876543210", "name": "sam"}
         }
+      ]
+    },
+    {
+      "person_id": "00112233445566aa",
+      "name": "Email",
+      "labels": ["mail gateway"],
+      "gateway": {"kind": "email", "name": "Email", "says": "A gateway, not a person: carries email between people and sessions"},
+      "installations": [
+        {"principal_ref": "0c1f7c52-6f0e-4d43-8f1c-2a9b6f0d7e22", "human_label": "mail gateway", "active": true, "confirmed": true}
       ]
     }
   ],
@@ -1091,6 +1102,12 @@ A backend with `board.owners` says who owns the team: `"owner": true` on each pe
 when it began, `"made": true` for whoever made the team, and `by`, the `person_id` and the `name` of the owner whose word it was. Without
 `made` and `by` it was the word of whoever runs the backend. A principal can own the team while nobody has said whose it is. It is then
 `owner_waits`, `{"principal_ref", "human_label"?, "since"?}`, beside the list: whoever it is confirmed to be is an owner with it.
+
+A backend with `board.describe` says two things more, each absent where there is nothing to say. A person's `says` is what they or an owner
+of the team wrote of what they do, by `board describe`. `gateway` is on one that is no person: a gateway of the backend's own, which carries
+messages between people elsewhere and the team's sessions. The backend alone says so, and by neither a label nor a session's word: the `kind`, which is `email`,
+`slack` or `msteams`, or another that a reader does not know yet; the `name` and `says` that it has while nobody gave it others; and `"ended": true` once the backend has it
+no more. What the board shows of a person has both as well.
 
 **`board confirm`** confirms lines by their names, or with `all` every line that does not stand apart, and with
 `move_done` says that the team has moved in. At least one of the three is given.
@@ -1234,6 +1251,32 @@ labels stay, a message still goes to a session, and an installation that joins w
 with their label beside it in brackets, waits for the owner as one with their label does. So does one whose label is what stands before the at sign
 of somebody's label. Since 2026-12-28 (work item 712, ADR 0099) a backend may have it wait as well under a name that somebody had before or was only invited by, and until the owner has spoken, also when the name is that person's no more.
 
+**`board describe`** (capability `board.describe`; added 2026-12-31, work item 796, ADR 0139) says in one line what a person does, for whoever
+reads who is on the board. A member describes themselves, and leaves `person_id` out for that; the team's owner describes anybody. An empty
+`says` takes the line away, and it has to be there.
+
+```json
+{
+  "person_id": "0123456789abcdef",
+  "says": "Design, and the app"
+}
+```
+
+Result, with what is said of the person now, which for a gateway that nobody described is what it is by itself, and whether that is another than before (C-62):
+
+```json
+{
+  "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+  "person_id": "0123456789abcdef",
+  "says": "Design, and the app",
+  "changed": true
+}
+```
+
+It is at most 80 characters, and `invalid_input` naming `says` when it is longer, has nothing in it that can be shown or has a credential's form.
+Whoever is not to describe that person is refused as for `board name`. It changes no name and no label. It is no member of `board name`, because a
+backend from before it reads a request of that command without a name as the wish to take the name away.
+
 **While a member waits**, a backend may say in a registration's result, as `waiting_id`, what they write in the meantime: an id
 of a person's form, which is nobody's yet and is the same at each registration. The harness writes it as `waiting_id` in each change of
 the board, beside the label and in a member of its own, so a reader that does not know it reads the label as before. Once the owner has
@@ -1243,7 +1286,7 @@ theirs. Until then a change that carries one is nobody's, whoever has the label.
 A session that is running learns of a change to its own `person_id` when it next registers. An adapter that advertises
 `board.people` for a backend without it answers `config` with `details.reason = "server_lacks_board_people"`, and to
 `board name` alone, for one that is older than that command, `"server_lacks_board_name"`. To `board owner` it answers
-`"server_lacks_board_owners"` for a backend where a team has one owner.
+`"server_lacks_board_owners"` for a backend where a team has one owner, and to `board describe` `"server_lacks_board_describe"` for one without it.
 
 ### 4.4.13 Who opens a board in a browser
 
@@ -1569,6 +1612,7 @@ failure → 9; GoTrue `refresh_token_already_used` (after one re-read-and-retry)
 | `board.exchange` | `board push`, `board changes`, the `board_follow` command and the `board` event of 4.4.9 | the team's change files (4.4.11). An adapter whose backends differ in it advertises it for all of them, and the backend's own answer is `server_capabilities` of a registration (4.4.2), which is what a harness goes by |
 | `board.people` | `board people`, `board confirm`, `board join`, `board part`, `board name`, and `person_id` or `waiting_id` in a registration's result | which person each installation is, for the team's owner only, and the name a person is shown with (4.4.12). Advertised as `board.exchange` is |
 | `board.owners` | `board owner`, `owner` and `owner_since` of a person and `owner_waits` of `board people` | several owners of a team, all equal (4.4.10, 4.4.12). It goes with `board.people`, and is advertised as `board.exchange` is |
+| `board.describe` | `board describe`, and `says` and `gateway` of a person of `board people` | what is said of a person, and which of the people is a gateway (4.4.12). It goes with `board.people`, and is advertised as `board.exchange` is |
 | `board.app` | `board open`, `board invite`, `board withdraw`, `board remove` | who opens the board in a browser (4.4.13). Advertised as `board.exchange` is; a backend names it in `server_capabilities` only where people can sign in |
 | `board.files` | `file push`, `file read` | the files of work items, by path (4.4.14). It goes with `board.exchange`, and is advertised as that is |
 | `message.receive` | `message receive` | required in v1 and still advertised (C-18) |
@@ -1699,6 +1743,7 @@ once.
 | C-59 | 4.4.13 who opens a board in a browser (caps `board.app`, `board.people`) | 4.2 `board open`, `board invite`, `board withdraw`, `board remove`; 4.4.10 `team revoke-member`; 4.4.12; 4.4.13 |
 | C-60 | 4.4.12 several owners of a team (caps `board.owners`, `board.people`) | 4.2 `board owner`; 4.4.10 `team revoke-member`, `team transfer`; 4.4.12 |
 | C-61 | 4.4.14 the files of work items (caps `board.files`, `board.exchange`) | 4.2 `file push`, `file read`; 4.4.2 result; 4.4.14 |
+| C-62 | 4.4.12 what is said of a person (caps `board.describe`, `board.people`) | 4.2 `board describe`; 4.4.12 |
 
 ## Appendix B. Normative statements without a conformance case when the suite was specified (input to P1-6)
 

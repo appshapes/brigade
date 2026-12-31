@@ -13,7 +13,7 @@ pub use crate::elsewhere::PersonElsewhere;
 use crate::elsewhere::Theirs;
 use crate::json::{Malformed, Members};
 use crate::stands::Wait;
-use crate::text::{same_without_case, without_case};
+use crate::text::{cut, line, same_without_case, without_case};
 use crate::time::Instant;
 
 pub const MAX_PEOPLE: usize = 1000;
@@ -41,6 +41,46 @@ pub struct Named {
     pub at: Option<Instant>,
 }
 
+/// What a gateway is, for a person that is one: nobody who reads, but what carries messages to and from people elsewhere. The server
+/// says so of the gateways that it runs itself.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Gateway {
+    /// What it carries: `email`, `slack` or `msteams`.
+    pub kind: String,
+    /// What it is called where nobody gave it a name.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// What is said of it where nobody described it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub says: String,
+    /// Whether the server has it no more.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ended: bool,
+}
+
+impl Gateway {
+    /// Cleans one, or answers none where it does not say what it is.
+    fn clean(self) -> Option<Self> {
+        let is_kind =
+            |all: &str| !all.is_empty() && all.len() <= 32 && all.bytes().all(|one| one.is_ascii_lowercase());
+        is_kind(&self.kind).then(|| Self {
+            name: clean_label(&self.name),
+            says: clean_says(&self.says),
+            kind: self.kind,
+            ended: self.ended,
+        })
+    }
+}
+
+/// The most characters of what is said of a person.
+pub const MAX_SAYS: usize = 80;
+
+/// What is said of a person, on one line and no longer than it may be.
+#[must_use]
+pub fn clean_says(text: &str) -> String {
+    cut(line(text), MAX_SAYS)
+}
+
 /// One person as its latest change states it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Person {
@@ -65,6 +105,11 @@ pub struct Person {
     pub elsewhere: Vec<PersonElsewhere>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub not_here: bool,
+    /// What they or an owner of the team wrote of what they do.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub says: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gateway: Option<Gateway>,
 }
 
 /// What the board's app shows of an address: what is before its first at sign that begins it not. Any other name as it is.
@@ -118,6 +163,18 @@ impl Person {
                 .map(PersonElsewhere::read)
                 .collect::<Result<_, _>>()?,
             not_here: members.get("not_here")?.unwrap_or_default(),
+            says: members.text("says")?,
+            gateway: members
+                .get::<Members<'_>>("gateway")?
+                .map(|gateway| {
+                    Ok(Gateway {
+                        kind: gateway.text("kind")?,
+                        name: gateway.text("name")?,
+                        says: gateway.text("says")?,
+                        ended: gateway.get("ended")?.unwrap_or_default(),
+                    })
+                })
+                .transpose()?,
         })
     }
 
@@ -134,6 +191,8 @@ impl Person {
             self.into.clear();
         }
         self.elsewhere = PersonElsewhere::clean(std::mem::take(&mut self.elsewhere));
+        self.says = clean_says(&self.says);
+        self.gateway = self.gateway.take().and_then(Gateway::clean);
         if let Some(named) = &mut self.named {
             named.label = clean_label(&named.label);
             if !valid_id(&named.by_id) {

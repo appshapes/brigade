@@ -223,6 +223,49 @@
         "confirmed"
       ]
     },
+    "BoardDescribe": {
+      "properties": {
+        "person_id": {
+          "type": "string"
+        },
+        "says": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object",
+      "required": [
+        "says"
+      ]
+    },
+    "BoardDescribeResult": {
+      "properties": {
+        "team_ref": {
+          "type": "string"
+        },
+        "person_id": {
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        },
+        "changed": {
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "required": [
+        "team_ref",
+        "person_id",
+        "changed"
+      ]
+    },
     "BoardFile": {
       "properties": {
         "id": {
@@ -251,6 +294,26 @@
       "required": [
         "id",
         "print"
+      ]
+    },
+    "BoardGateway": {
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        },
+        "ended": {
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "required": [
+        "kind"
       ]
     },
     "BoardInstallation": {
@@ -741,6 +804,19 @@
           "anyOf": [
             {
               "$ref": "#/$defs/BoardNamed"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "says": {
+          "type": "string"
+        },
+        "gateway": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoardGateway"
             },
             {
               "type": "null"

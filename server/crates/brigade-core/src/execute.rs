@@ -64,13 +64,14 @@ use crate::wire::{
 
 /// What this server carries beyond the contract's required surface, as `/v1/info` and the answer to a
 /// registration name it: the endpoints of the contract's sections 3a, 3b, 3c, 3d and 3e.
-const CAPABILITIES: [&str; 6] = [
+const CAPABILITIES: [&str; 7] = [
     "team.admin",
     "team.take_in",
     "team.move",
     "board.exchange",
     "board.people",
     "board.owners",
+    "board.describe",
 ];
 
 /// What a server carries beyond the required surface: with an address for its app, people sign in to it there (section
@@ -247,16 +248,15 @@ pub fn execute(
             owned_team(state, team_ref, &owner)?;
             owners::set(state, team_ref, &Maker::Installation(owner), asked, now)
         }
-        Command::BoardName(team_ref, asked) => {
-            let principal_ref = member_of(state, caller, team_ref)?;
-            access::name(
-                state,
-                team_ref,
-                &Maker::Installation(principal_ref),
-                asked,
-                now,
-                entropy,
-            )
+        Command::BoardName(team_ref, asked) | Command::BoardDescribe(team_ref, asked) => {
+            let by = Maker::Installation(member_of(state, caller, team_ref)?);
+            let mut outcome = access::name(state, team_ref, &by, asked, now, entropy)?;
+            // Each answers what it is of, and the app, which may ask for both, is told both.
+            let other = if asked.name.is_some() { "says" } else { "name" };
+            if let Value::Object(result) = &mut outcome.result {
+                result.remove(other);
+            }
+            Ok(outcome)
         }
         Command::BoardOpen(team_ref) => {
             let principal_ref = member_of(state, caller, team_ref)?;

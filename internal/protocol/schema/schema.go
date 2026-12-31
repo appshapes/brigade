@@ -114,6 +114,8 @@ func rootTypes() []any {
 		protocol.BoardOwnerResult{},          // 4.4.12, board.owners
 		protocol.BoardName{},                 // 4.4.12, board.people
 		protocol.BoardNameResult{},           // 4.4.12, board.people
+		protocol.BoardDescribe{},             // 4.4.12, board.describe
+		protocol.BoardDescribeResult{},       // 4.4.12, board.describe
 		protocol.BoardOpenResult{},           // 4.4.13, board.app
 		protocol.BoardInvite{},               // 4.4.13, board.app
 		protocol.BoardInviteResult{},         // 4.4.13, board.app

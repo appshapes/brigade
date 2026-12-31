@@ -23,7 +23,7 @@ use crate::marks::{
     Behind, Cause, HOLDS, IN_PART, MAX_MARK_TEXT, MAX_RELEASES_NAMED, Mark, Question, Reading, Said, Still,
 };
 use crate::notes::{Waiting, waiting};
-use crate::people::{Named, Person, short_of};
+use crate::people::{Gateway, Named, Person, short_of};
 use crate::projects::{
     MAX_HEADING, MAX_LABEL_OF_REQUIREMENT, MAX_LINKS, MAX_OUT_OF_SCOPE, MAX_PROJECT_NAME, MAX_PROJECT_TEXT,
     MAX_REQUIREMENT_TEXT, Project, Requirement, Text,
@@ -218,6 +218,12 @@ pub struct Somebody<'a> {
     /// Whether they are known from there alone, and cannot read the board yet.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub not_here: bool,
+    /// What they or an owner of the team wrote of what they do.
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub says: &'a str,
+    /// For one that is no person but a gateway of the server's own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gateway: Option<&'a Gateway>,
 }
 
 /// What of a board is no work item's.
@@ -1313,6 +1319,8 @@ impl Board {
                         came_as: came.map(|(_, id)| id).filter(|id| *id != who.id),
                         elsewhere: &who.elsewhere,
                         not_here: who.not_here,
+                        says: &who.says,
+                        gateway: who.gateway.as_ref(),
                     }
                 })
                 .collect(),

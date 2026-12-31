@@ -28,7 +28,7 @@ use brigade_core::access::{self, Act, Reader, SignIn};
 use brigade_core::board::{BoardRequest, Change};
 use brigade_core::connections::{self, Bringing, Connection, FilesSay, Followed, Found, Stage, Told};
 use brigade_core::hash::hex;
-use brigade_core::people::{self, Known, Seen};
+use brigade_core::people::{self, Carries, Known, Seen};
 use brigade_core::record::LONGEST_ENCODED_BYTES;
 use brigade_core::state::{Sentence, Team};
 use brigade_core::trials::{FILES, TRELLO, Trial};
@@ -272,6 +272,8 @@ enum Work {
     Carry(Carried),
     /// To say which boards of other tools the teams follow.
     Boards(Which),
+    /// To say which installations are gateways of the server's own.
+    Gateways(Running),
     /// To take in a team that exists elsewhere, with the join secret it has there, and with no owner. It is
     /// a kind of its own and not a request, so no path of the contract reaches it: only the operator's
     /// command line asks it. A request that takes a team in is a request like any other.
@@ -315,6 +317,14 @@ enum Work {
         /// The team.
         team_ref: String,
     },
+}
+
+/// The gateways that the server runs, by their installations.
+pub enum Running {
+    /// All there are, by team: where a team had another, that one is no more.
+    All(BTreeMap<String, BTreeMap<String, Carries>>),
+    /// One of a team.
+    One(String, String, Carries),
 }
 
 /// One piece of work for the engine, and where its answer goes.
@@ -509,6 +519,14 @@ impl Client {
             principal_ref: principal_ref.to_owned(),
         };
         self.hand(named).await
+    }
+
+    /// Has the engine say on the teams' boards which of their installations are gateways of the server's own.
+    ///
+    /// # Errors
+    /// `unavailable` when the server is stopping.
+    pub async fn gateways(&self, running: Running) -> Result<(), Error> {
+        self.hand(Work::Gateways(running)).await.map(|_| ())
     }
 
     /// Has the engine take the team `team_ref` back: it gets a new join secret, every membership ends and
@@ -1247,6 +1265,29 @@ impl Engine {
         }
     }
 
+    /// Says of the installations that they are gateways: the entries that it takes, none where the boards say so already.
+    fn gateways(&mut self, running: &Running, now: Timestamp) -> Vec<Entry> {
+        let none = BTreeMap::new();
+        let asked: Vec<(String, BTreeMap<String, Carries>)> = match running {
+            Running::All(running) => { self.state.teams.keys() }
+                .map(|team_ref| (team_ref.clone(), running.get(team_ref).unwrap_or(&none).clone()))
+                .collect(),
+            Running::One(team_ref, principal_ref, carries) => {
+                vec![(
+                    team_ref.clone(),
+                    BTreeMap::from([(principal_ref.clone(), *carries)]),
+                )]
+            }
+        };
+        let is_all = matches!(running, Running::All(_));
+        let said = asked.into_iter().flat_map(|(team_ref, running)| {
+            let running = (&running, is_all);
+            let said = access::gateways(&mut self.state, &team_ref, running, now, &mut self.entropy);
+            said.entry.into_iter().chain(said.more)
+        });
+        said.collect()
+    }
+
     /// Those boards of other tools.
     fn at_work(&self, which: Which) -> Vec<AtWork> {
         let mut all = Vec::new();
@@ -1404,6 +1445,7 @@ impl Engine {
                         answers.push(Ok(Done::AtWork(self.at_work(*which))));
                         continue;
                     }
+                    Work::Gateways(running) => Ok((Value::Null, self.gateways(running, now))),
                     Work::Import {
                         team_name,
                         join_secret,

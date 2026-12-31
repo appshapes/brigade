@@ -3,11 +3,15 @@ package commands
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/appshapes/brigade/internal/harness/adapterclient"
+	"github.com/appshapes/brigade/internal/harness/doing"
 	"github.com/appshapes/brigade/internal/harness/sessionmap"
 	"github.com/appshapes/brigade/internal/harness/workitem"
 	"github.com/appshapes/brigade/internal/protocol"
@@ -20,11 +24,12 @@ import (
 
 // The verbs of `brigade board`.
 const (
-	boardPeople  = "people"
-	boardConfirm = "confirm"
-	boardJoin    = "join"
-	boardPart    = "part"
-	boardName    = "name"
+	boardPeople   = "people"
+	boardConfirm  = "confirm"
+	boardJoin     = "join"
+	boardPart     = "part"
+	boardName     = "name"
+	boardDescribe = "describe"
 	// Who opens the board in a browser (board_app.go).
 	boardOpen     = "open"
 	boardInvite   = "invite"
@@ -33,13 +38,13 @@ const (
 )
 
 var (
-	boardVerbs    = []string{boardPeople, boardConfirm, boardJoin, boardPart, boardName, boardOpen, boardInvite, boardWithdraw, boardRemove}
-	boardAppVerbs = boardVerbs[5:]
+	boardVerbs    = []string{boardPeople, boardConfirm, boardJoin, boardPart, boardName, boardDescribe, boardOpen, boardInvite, boardWithdraw, boardRemove}
+	boardAppVerbs = boardVerbs[6:]
 )
 
 const (
 	// BoardUsage is the whole `usage` message for words that are none.
-	BoardUsage = "board takes one verb: people; confirm [<line>…] [--move-done]; join <person> <the person they are>; part <installation or person>; name me <name>; name <person> <name>; " +
+	BoardUsage = "board takes one verb: people; confirm [<line>…] [--move-done]; join <person> <the person they are>; part <installation or person>; name me <name>; name <person> <name>; describe <me or person>, the words on stdin; " +
 		"open [--no-open]; invite <name> [--email <address> | --slack <name> | --msteams <name>]; invite --person <person>; withdraw <invitation>; remove <person>. " +
 		"`brigade board people` prints the lines, the persons and the installations, and each is named by the first characters of its id, or by a name that is one's alone"
 	// BoardPartOldServer is the message for a server that parts installations
@@ -64,6 +69,8 @@ const (
 	// boardNameOwn is the refusal of a name for somebody else by anyone but
 	// an owner of the team, who alone is told who the people are.
 	boardNameOwn = "only an owner of the team gives somebody else a name; your own is `brigade board name me <name>`"
+	// boardDescribeOwn is the same of what is said of a person.
+	boardDescribeOwn = "only an owner of the team describes somebody else; your own is `brigade board describe me`"
 	// boardLater says when a running session has its new id.
 	boardLater = "a session that runs now goes on as it began; one that starts from now on writes with the new id"
 )
@@ -110,6 +117,10 @@ type (
 	}
 	boardNameResult struct {
 		protocol.BoardNameResult
+		Note string `json:"note"`
+	}
+	boardDescribeResult struct {
+		protocol.BoardDescribeResult
 		Note string `json:"note"`
 	}
 	boardPersonResult struct {
@@ -180,18 +191,32 @@ func Board(inv Invocation, opts BoardOptions) error {
 			Details: map[string]string{"reason": protocol.ReasonServerLacksPeople},
 		}
 	}
-	if verb == boardName && strings.EqualFold(args[0], givenByMe) {
-		return inv.namePerson(t.client, "", args[1])
+	// say does to a person what any member may do for themselves.
+	var say func(id string) error
+	own := boardNameOwn
+	switch verb {
+	case boardName:
+		say = func(id string) error { return inv.namePerson(t.client, id, args[1]) }
+	case boardDescribe:
+		says, err := inv.readSays()
+		if err != nil {
+			return err
+		}
+		own = boardDescribeOwn
+		say = func(id string) error { return inv.describePerson(t.client, id, says) }
+	}
+	if say != nil && strings.EqualFold(args[0], givenByMe) {
+		return say("")
 	}
 	list, err := boardPeopleOf(t.client)
 	if err != nil {
 		var perr *protocol.Error
-		if verb == boardName && errors.As(err, &perr) && perr.Code == protocol.CodeUnauthorized {
+		if say != nil && errors.As(err, &perr) && perr.Code == protocol.CodeUnauthorized {
 			// The list, which would say whose word it is, is the owner's.
 			if inv.isOwnWord(t.session, args[0]) {
-				return inv.namePerson(t.client, "", args[1])
+				return say("")
 			}
-			return &protocol.Error{Code: protocol.CodeUnauthorized, Message: boardNameOwn, Details: map[string]string{"reason": "not_yours"}}
+			return &protocol.Error{Code: protocol.CodeUnauthorized, Message: own, Details: map[string]string{"reason": "not_yours"}}
 		}
 		return adminRefused(err)
 	}
@@ -202,12 +227,12 @@ func Board(inv Invocation, opts BoardOptions) error {
 		return inv.joinPeople(t.client, list, args[0], args[1])
 	case boardPart:
 		return inv.partOne(t.client, list, args[0])
-	case boardName:
+	case boardName, boardDescribe:
 		id, err := onePerson(list, args[0])
 		if err != nil {
 			return err
 		}
-		return inv.namePerson(t.client, id, args[1])
+		return say(id)
 	}
 	asks := inv.inSession() && len(list.Waiting) > 0
 	if inv.JSON {
@@ -228,7 +253,10 @@ func Board(inv Invocation, opts BoardOptions) error {
 func cleanBoardPeople(people []protocol.BoardPerson, lines []protocol.BoardLine) {
 	for i := range people {
 		p := &people[i]
-		p.Name = protocol.SanitizeLabel(p.Name)
+		p.Name, p.Says = protocol.SanitizeLabel(p.Name), cleanSays(p.Says)
+		if g := p.Gateway; g != nil {
+			g.Kind, g.Name, g.Says = sanitizeID(g.Kind), protocol.SanitizeLabel(g.Name), cleanSays(g.Says)
+		}
 		cleanSince(p.OwnerSince)
 		for j := range p.Labels {
 			p.Labels[j] = protocol.SanitizeLabel(p.Labels[j])
@@ -424,6 +452,11 @@ func peopleLines(list *protocol.BoardPeopleResult) []string {
 				by = personLine(list.People, p.Named.ByID)
 			}
 			out = append(out, personLine(list.People, p.PersonID)+" was named by "+by+", "+boardDay(&p.Named.At))
+		}
+	}
+	for i := range list.People {
+		if p := &list.People[i]; saidOf(p) != "" {
+			out = append(out, personLine(list.People, p.PersonID)+": "+neutralizeCell(saidOf(p)))
 		}
 	}
 	return slices.Concat(out, ownerLines(list), appLines(list), waitingLines(list))
@@ -659,6 +692,70 @@ func (inv Invocation) namePerson(c *adapterclient.Client, id, name string) error
 		line += " from now on, in everything they did too"
 	}
 	return writeLines(inv.Out, line+"; teammates are still messaged by their label")
+}
+
+// readSays is what `describe` reads of a person from stdin: one line of at
+// most protocol.MaxPersonSaysRunes characters, and none to take it away.
+func (inv Invocation) readSays() (string, error) {
+	refused := func(reason, message string) error {
+		return &protocol.Error{Code: protocol.CodeInvalidInput, Message: message, Details: map[string]string{"field": "says", "reason": reason}}
+	}
+	if inv.In == nil || inv.Deps.isTerminal(inv.In) {
+		return "", usage("the description is read from stdin: use a quoted heredoc (<<'EOF'), or an empty one (</dev/null) to take it away")
+	}
+	data, err := io.ReadAll(io.LimitReader(inv.In, doingReadLimit+1))
+	if err != nil {
+		return "", refused("read_error", "the description could not be read")
+	}
+	says := workitem.Line(string(data))
+	switch n := utf8.RuneCountInString(says); {
+	case !utf8.Valid(data):
+		return "", refused("not_utf8", "the description is not valid UTF-8")
+	case says == "" && strings.TrimSpace(string(data)) != "":
+		return "", boardNotOne("says", "the description has nothing in it that can be shown")
+	case len(data) > doingReadLimit:
+		return "", refused("too_long", fmt.Sprintf("a description is one line of at most %d characters; say it in fewer words", protocol.MaxPersonSaysRunes))
+	case n > protocol.MaxPersonSaysRunes:
+		return "", refused("too_long", fmt.Sprintf("a description is one line of at most %d characters, and this has %d; say it in fewer words", protocol.MaxPersonSaysRunes, n))
+	case doing.CarriesCredential(says, inv.secret()):
+		return "", refused(doing.ReasonSecretShaped, "the description looks like it carries a credential; leave the token out")
+	}
+	return says, nil
+}
+
+// describePerson writes what is said of a person, or with an empty one takes
+// it from them. No id is whoever runs the command.
+func (inv Invocation) describePerson(c *adapterclient.Client, id, says string) error {
+	req := &protocol.BoardDescribe{PersonID: id, Says: &says}
+	res, err := call(func(ctx context.Context) (*protocol.BoardDescribeResult, error) { return c.BoardDescribe(ctx, req) })
+	if err != nil {
+		return err
+	}
+	res.TeamRef, res.Says = sanitizeID(res.TeamRef), cleanSays(res.Says)
+	if inv.JSON {
+		return writeJSON(inv.Out, boardDescribeResult{BoardDescribeResult: *res, Note: BoardPeopleNote})
+	}
+	line := "the board says of " + res.PersonID[:8] + ": " + neutralizeCell(res.Says)
+	if res.Says == "" {
+		line = "the board says nothing of " + res.PersonID[:8]
+	}
+	if !res.Changed {
+		return writeLines(inv.Out, line+" (as before)")
+	}
+	return writeLines(inv.Out, line)
+}
+
+// cleanSays is what is said of a person, as every reader of it cuts it.
+func cleanSays(says string) string {
+	return protocol.TruncateRunes(workitem.Line(says), workitem.MaxSays)
+}
+
+// saidOf is what is said of them: what somebody wrote, or what a gateway is.
+func saidOf(p *protocol.BoardPerson) string {
+	if p.Says == "" && p.Gateway != nil && !p.Gateway.Ended {
+		return p.Gateway.Says
+	}
+	return p.Says
 }
 
 // isOwnWord reports whether a word is this session's own member: their label,

@@ -616,6 +616,14 @@ impl Team {
             let may_be = people::may_be_here(self);
             gone.retain(|id| !may_be.contains(id));
         }
+        // A gateway is nobody whom something can be given to or asked of, whether the server has it still or not.
+        let gateways = self.people.persons.iter();
+        let gateways =
+            gateways.filter(|(id, person)| person.gateway.is_some() && self.people.now(id) == id.as_str());
+        let gateways: Vec<String> = gateways.map(|(id, _)| id.clone()).collect();
+        gone.retain(|id| !gateways.contains(id));
+        gone.extend(gateways);
+        gone.sort();
         gone
     }
 
@@ -1094,20 +1102,40 @@ pub fn name(
         Maker::Installation(principal_ref) => principal_ref,
         Maker::Account(_) => "",
     };
-    let events = people::name(
-        team,
-        (installation, &by_person, team.is_owner(by)),
-        (person_id, &asked.name),
-        now,
-        entropy,
-    )?;
+    let asked = people::Naming {
+        person_id: person_id.to_owned(),
+        ..asked.clone()
+    };
+    let person_id = asked.person_id.as_str();
+    let by = (installation, by_person.as_str(), team.is_owner(by));
+    let events = people::name(team, by, &asked, now, entropy)?;
     let changed = !events.is_empty();
     let mut outcome = settled(state, events, Value::Null, now);
     let people = &state.teams[team_ref].people;
     let person_id = people.now(person_id);
-    let shown = people.persons[person_id].shown_name();
-    outcome.result = json!({"team_ref": team_ref, "person_id": person_id, "name": shown, "changed": changed});
+    let shown = &people.persons[person_id];
+    outcome.result = json!({
+        "team_ref": team_ref,
+        "person_id": person_id,
+        "name": shown.shown_name(),
+        "says": shown.shown_says(),
+        "changed": changed,
+    });
     Ok(outcome)
+}
+
+/// Says which installations of a team are gateways of the server's own ([`people::gateways`]). No request reaches it.
+#[must_use]
+pub fn gateways(
+    state: &mut State,
+    team_ref: &str,
+    (running, all): (&BTreeMap<String, people::Carries>, bool),
+    now: Timestamp,
+    entropy: &mut dyn Entropy,
+) -> Outcome {
+    let team = state.teams.get(team_ref);
+    let events = team.map(|team| people::gateways(team, running, all, now, entropy));
+    settled(state, events.unwrap_or_default(), Value::Null, now)
 }
 
 /// Withdraws an invitation that nobody has opened: its maker, or the team's owner.

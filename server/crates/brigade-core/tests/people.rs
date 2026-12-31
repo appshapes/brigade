@@ -19,6 +19,8 @@ mod any_order;
 mod connections;
 #[path = "people/elsewhere.rs"]
 mod elsewhere;
+#[path = "people/gateways.rs"]
+mod gateways;
 #[path = "people/owners.rs"]
 mod owners;
 

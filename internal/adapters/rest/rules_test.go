@@ -217,7 +217,7 @@ func TestReadEnvelopePassesTheServersErrorOn(t *testing.T) {
 func TestCapabilitiesAreTheContracts(t *testing.T) {
 	t.Parallel()
 	want := []string{
-		"team.create", "team.join", "team.roster", "team.admin", "team.take_in", "team.move", "board.exchange", "board.people", "board.owners", "board.app", "board.files",
+		"team.create", "team.join", "team.roster", "team.admin", "team.take_in", "team.move", "board.exchange", "board.people", "board.owners", "board.describe", "board.app", "board.files",
 		"message.receive", "message.watch.push", "message.watch.stdin_commands",
 		"session.description", "session.resume", "session.workspace_label", "session.inbound",
 		"session.model", "session.context_used_tokens", "session.human_label",

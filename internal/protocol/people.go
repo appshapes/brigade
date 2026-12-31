@@ -20,6 +20,18 @@ const CapabilityBoardPeople = "board.people"
 // one of the four commands at a server without them (4.4.12).
 const ReasonServerLacksPeople = "server_lacks_board_people"
 
+// CapabilityBoardDescribe is what an adapter with `board describe`
+// advertises, and what a backend that keeps what is said of a person names
+// in a registration's server_capabilities (4.4.2). It goes with board.people.
+const CapabilityBoardDescribe = "board.describe"
+
+// ReasonServerLacksDescribe is the details.reason of the `config` failure of
+// `board describe` at a server without it (4.4.12).
+const ReasonServerLacksDescribe = "server_lacks_board_describe"
+
+// MaxPersonSaysRunes caps what is said of a person (4.4.12).
+const MaxPersonSaysRunes = 80
+
 // ReasonServerLacksNames is that of `board name` at a server that keeps the
 // people of a board and gives nobody a name (4.4.12).
 const ReasonServerLacksNames = "server_lacks_board_name"
@@ -95,7 +107,11 @@ type BoardPerson struct {
 	Labels   []string `json:"labels"`
 	// Named says who gave them the name they are shown with, and when. It
 	// is absent for one who is shown with their label.
-	Named         *BoardNamed         `json:"named,omitzero"`
+	Named *BoardNamed `json:"named,omitzero"`
+	// Says is what they or an owner wrote of what they do, and Gateway is
+	// there for one that is no person but a gateway of the backend's own.
+	Says          string              `json:"says,omitzero"`
+	Gateway       *BoardGateway       `json:"gateway,omitzero"`
 	Installations []BoardInstallation `json:"installations"`
 	// Accounts are what they sign in to the board's app with, and Removed
 	// says that the owner lets them in no more (4.4.13).
@@ -104,6 +120,17 @@ type BoardPerson struct {
 	// Owner says that they own the team, and OwnerSince since when.
 	Owner      bool             `json:"owner,omitzero"`
 	OwnerSince *BoardOwnerSince `json:"owner_since,omitzero"`
+}
+
+// A BoardGateway says what a gateway carries: "email", "slack" or
+// "msteams", or another that a backend to come has. Name and Says are what it
+// is called and said to be where nobody gave it another name or other words,
+// and Ended says that the backend has it no more.
+type BoardGateway struct {
+	Kind  string `json:"kind"`
+	Name  string `json:"name,omitzero"`
+	Says  string `json:"says,omitzero"`
+	Ended bool   `json:"ended,omitzero"`
 }
 
 // A BoardNamed says who gave a person their name, and when. ByID is absent
@@ -154,7 +181,7 @@ func (r *BoardPeopleResult) Validate() error {
 		if !ValidPersonID(p.PersonID) {
 			return errInvalidValue("people", personForm)
 		}
-		if !utf8.ValidString(p.Name) {
+		if !utf8.ValidString(p.Name) || !utf8.ValidString(p.Says) {
 			return errNotUTF8("people")
 		}
 		if p.Named != nil && p.Named.ByID != "" && !ValidPersonID(p.Named.ByID) {
@@ -393,6 +420,51 @@ func (r *BoardNameResult) Validate() error {
 	}
 	if err := requireString("name", r.Name); err != nil {
 		return err
+	}
+	return requirePersonID("person_id", r.PersonID)
+}
+
+// BoardDescribe is the stdin of `board describe`: what is said of a person,
+// on one line, where an empty Says takes it from them. PersonID is absent for
+// whoever asks. It is a command of its own because a backend from before it
+// would read a `board name` with no name as the wish to take the name away.
+type BoardDescribe struct {
+	PersonID string  `json:"person_id,omitzero"`
+	Says     *string `json:"says"`
+}
+
+// Validate implements Validator.
+func (d *BoardDescribe) Validate() error {
+	if d.PersonID != "" && !ValidPersonID(d.PersonID) {
+		return errInvalidValue("person_id", personForm)
+	}
+	if d.Says == nil {
+		return errRequired("says")
+	}
+	if !utf8.ValidString(*d.Says) {
+		return errNotUTF8("says")
+	}
+	return capRunes("says", *d.Says, MaxPersonSaysRunes)
+}
+
+// BoardDescribeResult is the result of `board describe`: what is said of the
+// person now, which for a gateway with no words of anybody's is its own.
+type BoardDescribeResult struct {
+	TeamRef  string `json:"team_ref"`
+	PersonID string `json:"person_id"`
+	// Says is absent where nothing is said of them.
+	Says string `json:"says,omitzero"`
+	// Changed says that something else was said of them before.
+	Changed bool `json:"changed"`
+}
+
+// Validate implements Validator.
+func (r *BoardDescribeResult) Validate() error {
+	if err := requireString("team_ref", r.TeamRef); err != nil {
+		return err
+	}
+	if !utf8.ValidString(r.Says) {
+		return errNotUTF8("says")
 	}
 	return requirePersonID("person_id", r.PersonID)
 }

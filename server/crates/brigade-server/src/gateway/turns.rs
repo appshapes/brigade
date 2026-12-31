@@ -16,9 +16,11 @@
 //! Before the first pass, and before the server listens, every gateway takes its place: it joins and
 //! registers, and carries nothing. A request that comes in then finds a session to be carried from.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use brigade_core::people::Carries;
 use brigade_core::wire::JoinSecret;
 use brigade_core::{Code, Error};
 use brigade_gateway::{Sending, msteams, resolve, slack as rules};
@@ -30,6 +32,7 @@ use super::presence::{self, Failure};
 use super::served::Served;
 use super::state::Kind;
 use super::{Gateways, Team, mail_out, msteams_out, plain, slack_out};
+use crate::engine::Running;
 use crate::note::{self, note};
 
 /// How long the loop rests between two passes over the gateways.
@@ -389,6 +392,13 @@ impl Slot {
             )
             .await?;
             self.kept = Some(Instant::now());
+            // With every heartbeat, because a team's people may be made later than its gateway joined.
+            let said = Running::One(
+                team.team_ref.clone(),
+                membership.principal_ref.clone(),
+                team.kind.into(),
+            );
+            gateways.engine.gateways(said).await?;
             if session_id != membership.session_id {
                 note(&format!("{} registered its session", self.who(team)));
             }
@@ -448,6 +458,22 @@ impl Turns {
         for slot in &mut self.slots {
             slot.take_place(gateways).await;
         }
+    }
+
+    /// Every gateway that is a member of its team, by the team. One that could not join yet is among them once it has.
+    pub async fn members(gateways: Option<&Gateways>) -> BTreeMap<String, BTreeMap<String, Carries>> {
+        let mut members: BTreeMap<String, BTreeMap<String, Carries>> = BTreeMap::new();
+        let Some(gateways) = gateways else {
+            return members;
+        };
+        for team in &gateways.teams {
+            let store = gateways.store_of(team.kind).lock().await;
+            if let Some(membership) = store.membership(&team.team_ref, team.kind) {
+                let of_team = members.entry(team.team_ref.clone()).or_default();
+                of_team.insert(membership.principal_ref.clone(), team.kind.into());
+            }
+        }
+        members
     }
 
     /// One pass: every gateway has its turn, in the order the configuration names them, and what each turn

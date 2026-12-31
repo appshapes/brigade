@@ -670,6 +670,10 @@ fn run(options: &Options) -> Result<(), String> {
                 }
                 None => None,
             };
+            // The boards say which of the people are gateways, and of one that the configuration no longer names that it is gone.
+            let members = gateway::turns::Turns::members(shared.gateways.as_deref()).await;
+            let said = shared.engine.gateways(engine::Running::All(members)).await;
+            said.map_err(|error| format!("the gateways could not be said on the boards: {}", error.message))?;
             let listener = TcpListener::bind(options.listen)
                 .await
                 .map_err(|error| format!("{} could not be listened on: {error}", options.listen))?;

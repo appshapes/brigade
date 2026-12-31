@@ -83,6 +83,12 @@ func (c *command) boardCommand() (any, error) {
 			return nil, lacksNames(err)
 		}
 		return out, nil
+	case "describe":
+		in := &protocol.BoardDescribe{}
+		if err := c.readBoardInput(in); err != nil {
+			return nil, err
+		}
+		return c.boardAsk(protocol.CapabilityBoardDescribe, pathBoardDescribe, &boardDescribeBody{TeamRef: c.profile.TeamRef, BoardDescribe: *in}, &protocol.BoardDescribeResult{})
 	case "open":
 		if err := c.parse(newFlags()); err != nil {
 			return nil, err
@@ -174,6 +180,8 @@ func boardRefusal(capability string, err error) error {
 			return errConfig("the team's server has no app for the board; it needs brigade-server 0.11.0 or later", protocol.ReasonServerLacksApp)
 		case protocol.CapabilityBoardOwners:
 			return errConfig("a team has one owner on the team's server; several need brigade-server 0.76.0 or later", protocol.ReasonServerLacksOwners)
+		case protocol.CapabilityBoardDescribe:
+			return errConfig("the team's server keeps no description of a person; it needs brigade-server 0.77.0 or later", protocol.ReasonServerLacksDescribe)
 		case protocol.CapabilityBoardPeople:
 			return errConfig("the team's server does not know the people of a board; it needs brigade-server 0.11.0 or later", protocol.ReasonServerLacksPeople)
 		}
