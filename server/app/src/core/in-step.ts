@@ -1,7 +1,7 @@
 // How a board of another tool stands that is here, in trial (work item 760): in step, behind, paused or cut off, what of it is another here
 // than there, and what stayed there. The server says what is so and since when; the sentences are made here.
 
-import type { ApartFrom, BoardFollowed, CameIn, Event, FollowedAnswer, LeftThere, Person, StaysHere, Theirs } from "../shapes.ts";
+import type { ApartFrom, BoardFollowed, CameIn, Event, FollowedAnswer, ItemWhole, LeftThere, Person, StaysHere, Theirs } from "../shapes.ts";
 import { toolName } from "./elsewhere.ts";
 import { ago } from "./from-trello.ts";
 import { count, differences } from "./look.ts";
@@ -169,20 +169,22 @@ export interface Has {
   isYou: boolean;
 }
 /** All the reasons why changes of one work item did not go to its card, each once. */
-export const allStays = (all: readonly Pick<StaysHere, "why" | "field" | "on" | "is_paused" | "cut">[], has: Has): string =>
+export const allStays = (all: readonly Pick<StaysHere, "why" | "field" | "on">[], has: Has): string =>
   // Whoever had it can have been taken off here since.
   [...new Set(all.filter(({ why }) => why !== "nobody_there" || has.who !== undefined).map((one) => staysSaid(one, has)))].join(" ");
 
-const cutSince = (cut: string): string => {
-  switch (cut) {
-    case "closed": return "was closed on Trello since";
-    case "moved_away": return "was moved to another workspace on Trello since";
-    default: return "Brigade was taken off it since";
-  }
-};
+/** Whether nobody can say if it has a card, and nobody here has said since what is to be done. */
+export const isUnclear = ({ why, goes_to_at: then }: Pick<StaysHere, "why" | "goes_to_at">, { goes_to, goes_to_at }: Pick<ItemWhole, "goes_to" | "goes_to_at">): boolean =>
+  // What was said in this tab a moment ago has no time yet.
+  why === "unclear" && !(goes_to && goes_to_at === undefined) && (goes_to_at === undefined || (then !== undefined && Date.parse(goes_to_at) <= Date.parse(then)));
+
+/** What the page says once for all that wait for Trello's answer. */
+export const waitSaid = (n: number): string => `${count(n)} work items wait for their cards. Trello has not answered yet. They come after that, mostly within a few minutes.`;
+/** What it says of one of which it is not known whether it has a card. */
+export const UNCLEAR = "Trello’s answer was lost, so it is not known whether this has a card. Open it to look, and to make one.";
 
 /** Why a change of a work item did not go to its card, though what changes here goes there. */
-export function staysSaid({ why, field, on, is_paused, cut }: Pick<StaysHere, "why" | "field" | "on" | "is_paused" | "cut">, { board, list, who, isYou }: Has): string {
+export function staysSaid({ why, field, on }: Pick<StaysHere, "why" | "field" | "on">, { board, list, who, isYou }: Has): string {
   const what = field === "title" ? "title" : "description";
   switch (why) {
     case "no_list": return list ? `No list on ${board} goes with “${list}”.` : `No list on ${board} goes with the one it is in here.`;
@@ -190,8 +192,8 @@ export function staysSaid({ why, field, on, is_paused, cut }: Pick<StaysHere, "w
     case "not_whole": return `Its ${what} is not whole here, so the one on Trello is left as it is.`;
     case "too_long": return `${field ? `Its ${what}` : "A comment on it"} is too long for Trello.`;
     case "password": return `${field ? `Its ${what}` : "A comment on it"} has what looks like a password, which stays here.`;
-    case "on_another": if (cut !== undefined && !is_paused) return `${on || "Another board"} was asked for a card, and ${cutSince(cut)}. If none was made there, this gets one on ${board} in a few minutes.`;
-      return `${on || "Another board"} was asked for a card and ${is_paused ? "is paused. Until it goes on, this" : "has not answered yet. Until then it"} gets none on ${board}.`;
+    case "waits": return "Trello has not answered yet. Its card comes after that, mostly within a few minutes.";
+    case "unclear": return `Trello’s answer was lost, so it is not known whether this has a card on ${on || board}. Look there first: a card that is there comes here as a work item of its own. If there is none, make one.`;
     case "no_card": return "Its title is only a line or a link, and Trello makes something else of that than a card. With another title it gets one.";
     case "full": return "It can take no more changes, so it gets no card.";
     case "refused": return "Trello did not take the change. It is tried again within the hour.";

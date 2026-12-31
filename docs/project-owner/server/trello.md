@@ -21,6 +21,8 @@ users' consent and for a privacy policy (sections 9.2 and 9.5). If the access en
 
 1. **Make a Trello account for Brigade**, with a mail address that you hold and a name that people will know on their board, `Brigade` for one. That address is what the
    teams add. The account itself is free.
+   - **One account is for one Brigade server.** A second server needs an account of its own.
+   - **Nobody makes cards on Trello with that account.** When an answer of Trello's was lost, the server knows its own card by being the only one that the account made and that it had no answer for ([ADR 0132](../../decisions/0132-put-work-made-here-on-trello-by-a-second-yes-or-one-by-one.md)).
 2. **Make a board with that account**, if Trello has not made one, so that it has a workspace. No team is ever offered the account's own boards.
 3. Signed in as that account, open [Trello's page for apps](https://trello.com/apps/admin) and press **New**. The app belongs to the account's own workspace and uses no
    Power-Up capabilities, so it needs no address for a connector.

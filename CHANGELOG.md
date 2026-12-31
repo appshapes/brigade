@@ -16,7 +16,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 - **Team Member:** nothing.
 - **Team Admin:** nothing.
-- **Project Owner:** nothing before the update. Going back to 0.76.0 afterwards keeps every work item and card, and loses which teams let new work go to Trello
+- **Project Owner:** nothing before the update, but where the server has an account at Trello: that account is for this one server, and nobody makes cards on Trello with it. Going back to 0.76.0 afterwards keeps every work item and card, and loses which teams let new work go to Trello
   ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
 
 ### Plugin
@@ -31,7 +31,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 #### Added
 
 - **Work that is made here can get a card there** (work item 762, ADR 0132). An owner of the team turns on **New work goes there too** for a board that changes go to, after reading who will read it, and whoever adds something can still keep it here. Without that, anybody puts a single work item there. It takes the number of its card and is found by its first one too.
-  An answer that Trello never gave makes no second card, also when somebody there took the card to another board meanwhile, and what cannot go says why ([Put new work on Trello](docs/team-admin/configure/features-in-trial.md#put-new-work-on-trello)).
+  When an answer of Trello's is lost, the server finds out which card it made, wherever somebody took it meanwhile, before it makes another. Where nothing tells, the work item says so, and one press makes a card. What cannot go says why ([Put new work on Trello](docs/team-admin/configure/features-in-trial.md#put-new-work-on-trello)).
 
 ## [0.76.0] — 2026-12-30
 

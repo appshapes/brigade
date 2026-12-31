@@ -9,6 +9,11 @@
 // The token is that of the server's own account at Trello, which is on the
 // board. So nothing here needs a person's token.
 //
+// The command makes no card. The server knows a card for its own by its account
+// having made it (ADR 0132), so nothing else may make one with that account. It
+// only reads, changes what is there and takes comments off, and may run while
+// the server does.
+//
 // The story's cards get its labels and dates too. They are opened again where
 // they were archived or marked complete. Three of them have a person, who is
 // whoever is on the board beside that account, and nobody else stays on any. No

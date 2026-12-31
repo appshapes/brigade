@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import type { MouseEvent, ReactNode } from "react";
 import { andOf, cameWith, cardWords, dueWords, markedThere, toolName } from "../core/elsewhere.ts";
 import { becomes, goingTo, readBy, takesNew } from "../core/goes-there.ts";
-import { allStays, type Has } from "../core/in-step.ts";
+import { allStays, isUnclear, staysSaid, type Has } from "../core/in-step.ts";
 import type { Shown } from "../core/store.ts";
 import type { BoardFollowed, Elsewhere, Event, Item, ItemWhole } from "../shapes.ts";
 import { Pick, type At, type Option } from "./dialog.tsx";
@@ -67,13 +67,26 @@ export function MarkedThere({ of, history, yes }: { of: Elsewhere; history: read
   );
 }
 
-/** Why something that changed here is another on its card, on a board where what changes here goes there. */
-export function StaysOf({ item }: { item: Item }) {
+/** Why something that changed here is another on its card, on a board where what changes here goes there, and why it has none yet. */
+export function StaysOf({ item, whole, then }: { item: Item; whole: ItemWhole; /** Before something is pressed that goes with it. */ then: (event: MouseEvent) => void }) {
   const shown = useShown();
-  const followed = useFollowed();
-  const isOn = useTrial("trello") !== undefined;
-  const says = (isOn ? followed : undefined)?.boards.map(({ name, stays = [] }) => allStays(stays.filter(({ number }) => number === item.number), hasHere(shown, item, name))).filter(Boolean).join(" ");
-  return says ? <p className="quiet small when-done"><b>Does not go to Trello:</b> {says}</p> : null;
+  const { act } = useTeam();
+  const boards = useBoards();
+  const all = boards.flatMap(({ name, stays = [] }) => stays.filter(({ number }) => number === item.number).map((one) => ({ ...one, board: name })));
+  const says = [...new Set(all.map(({ board }) => board))].map((board) => allStays(all.filter((one) => one.board === board && one.why !== "waits" && one.why !== "unclear"), hasHere(shown, item, board))).filter(Boolean).join(" ");
+  const card = whole.elsewhere ? undefined : all.find((one) => one.why === "waits" || isUnclear(one, whole));
+  const to = goingTo(item, whole, boards)?.board;
+  if (!card) return says ? <p className="quiet small when-done"><b>Does not go to Trello:</b> {says}</p> : null;
+  const words = staysSaid(card, hasHere(shown, item, card.board));
+  if (card.why === "waits") return <p className="quiet small when-done">{words}</p>;
+  const link = boards.find(({ name }) => name === card.on)?.link;
+  return (
+    <div className="lost" role="note">
+      <p>{words}</p>
+      {link && <a className="button" href={link} target="_blank" rel="noopener noreferrer">Look on {card.on} <Icon is="out" /></a>}
+      {to && <button type="button" onClick={(event) => (then(event), act({ do: "onto", id: item.id, board: { id: to.id, name: to.name } }))}>Make a card</button>}
+    </div>
+  );
 }
 
 /** The boards of another tool that are followed, while that is on. */
@@ -91,7 +104,7 @@ export function whetherItGoes(item: Item, whole: ItemWhole, boards: readonly Boa
   if (!to) return boards.some(takesNew) ? "Only here" : undefined;
   const { board: { name, stays = [] }, waits } = to;
   // Why stands under it.
-  if (stays.some(({ number }) => number === item.number)) return `Not on ${name} yet`;
+  if (stays.some((one) => one.number === item.number && (one.why !== "unclear" || isUnclear(one, whole)))) return `Not on ${name} yet`;
   return waits ? `Waits to go to ${name}` : `On its way to ${name}`;
 }
 

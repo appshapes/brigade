@@ -163,6 +163,9 @@ pub struct Stayed {
     /// The name of the board that was asked for its card, where that is unclear.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub on: Option<String>,
+    /// When it was said last where it goes, as that was then: a later word settles it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub goes_to_at: Option<String>,
 }
 
 impl Stayed {
@@ -173,6 +176,7 @@ impl Stayed {
             why,
             field,
             on: None,
+            goes_to_at: None,
         }
     }
 }

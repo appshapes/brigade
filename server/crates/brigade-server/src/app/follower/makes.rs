@@ -622,10 +622,11 @@ impl Follower {
             }
             let stays = |why| Stayed::new(new.number, why, None);
             if let Some(unclear) = asked.is_unclear(&work.team_ref, &new.id, new.word) {
-                let on = Some(unclear.on.clone());
+                let (on, goes_to_at) = (Some(unclear.on.clone()), new.word.map(|at| at.rfc3339()));
                 self.at(with, work, |its| {
                     its.stays_here(Stayed {
                         on,
+                        goes_to_at,
                         ..stays(Stays::Unclear)
                     })
                 });

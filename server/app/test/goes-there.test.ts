@@ -241,4 +241,52 @@ for (const name of BROWSERS) describe(`work that goes on a board of Trello too, 
       await on.end();
     }
   });
+
+  test("where an answer was lost it says so, and one press makes a card or keeps it here", async () => {
+    const { on, page } = await start();
+    try {
+      const { switches } = on.server;
+      const held = on.server.boards.get(TEAMS.ours)!.held;
+      const free = [...held.values()].map(({ whole }) => whole).filter((one) => !one.kind && !one.elsewhere && one.state === "open");
+      const [item, other, third] = free as [(typeof free)[0], (typeof free)[0], (typeof free)[0]];
+      const goes = { goes_to: { board_id: THERE.id, board: THERE.name }, goes_to_at: new Date(Date.now() - 60_000).toISOString() };
+      for (const one of [item, other, third]) Object.assign(one, goes);
+      const unclear = { number: item.number, why: "unclear", on: THERE.name, goes_to_at: goes.goes_to_at };
+      switches.stands = { writes, stays: [unclear, { number: other.number, why: "waits" }] };
+      const part = its(page).getByRole("region", { name: "Does not go to Trello" });
+      await on.open("trello");
+      const lost = "Trello’s answer was lost, so it is not known whether this has a card";
+      await part.getByText(`${lost}. Open it to look, and to make one.`).waitFor();
+      await part.getByText("Trello has not answered yet. Its card comes after that, mostly within a few minutes.").waitFor();
+      switches.stands = { writes, stays: [unclear, { number: other.number, why: "waits" }, { number: third.number, why: "waits" }] };
+      await its(page).getByText("2 work items wait for their cards. Trello has not answered yet. They come after that, mostly within a few minutes.").waitFor();
+      assert.equal(await part.getByRole("link").count(), 1, "those that wait have one line for all");
+      await part.getByRole("link").click();
+      await fact(page).getByText("Not on Ferry app yet").waitFor();
+      const note = panel(page).getByRole("note").filter({ hasText: lost });
+      await note.getByText("Look there first: a card that is there comes here as a work item of its own. If there is none, make one.").waitFor();
+      assert.equal(await note.getByRole("link", { name: "Look on Ferry app" }).getAttribute("href"), "https://trello.com/b/MadeUp");
+      await note.getByRole("button", { name: "Make a card" }).click();
+      await fact(page).getByText("On its way to Ferry app").waitFor();
+      assert.equal(await note.count(), 0, "at once, before the server says more");
+      await until(() => fact(page).evaluate((of) => of.contains(document.activeElement)), "whoever pressed is at what it says now");
+      await until(() => item.goes_to_at !== goes.goes_to_at, "the board has it");
+      assert.equal(await note.count(), 0);
+
+      // Whoever found the card there says that this one stays here.
+      switches.stands = { writes, stays: [{ ...unclear, number: other.number }, { number: third.number, why: "waits" }] };
+      await on.open(`board/${other.id}`);
+      await note.waitFor();
+      await fact(page).getByRole("button").click();
+      await page.getByRole("option", { name: "Only here" }).click();
+      await fact(page).getByText("Only here").waitFor();
+      assert.equal(await note.count(), 0);
+      await until(() => other.goes_to?.board_id === undefined, "the board has it");
+      await on.open(`board/${third.id}`);
+      await panel(page).getByText("Trello has not answered yet. Its card comes after that, mostly within a few minutes.").waitFor();
+      assert.equal(await panel(page).getByText("Does not go to Trello:").count(), 0);
+    } finally {
+      await on.end();
+    }
+  });
 });

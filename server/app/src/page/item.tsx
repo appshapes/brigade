@@ -170,7 +170,7 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
         </dl>
         {atMove && <WhenDone {...atMove} list={listName(shown, item.list)} go={() => setSought({ comment: atMove.comment, from: document.activeElement })} />}
         {whole?.elsewhere && !item.kind && item.stands === "lists" && <MarkedThere of={whole.elsewhere} history={whole.history} yes={(event) => (toFact(event, "Stands"), act({ do: "state", id: item.id, is: "done" }))} />}
-        {whole && !item.kind && <StaysOf item={item} />}
+        {whole && !item.kind && <StaysOf item={item} whole={whole} then={(event) => toFact(event, "Trello")} />}
         {/* What is asked on work that ended or is put off waits for nobody. */}
         {item.stands === "lists" && <AsksYou on={item.id} comments={whole?.comments ?? NOTHING} />}
         <Waiting item={item} />
