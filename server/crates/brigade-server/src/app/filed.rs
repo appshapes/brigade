@@ -315,7 +315,10 @@ impl App {
             let after = asked.text("after")?.unwrap_or_default();
             let mut named = self.folds.files_of(engine, ask).await?;
             named.retain(|id| *id > after);
-            let mut lacks = aside(store, move |store| store.lacks(&team_ref, named)).await?;
+            let mut lacks = aside(store, team_ref, move |store, team_ref| {
+                store.lacks(team_ref, named)
+            })
+            .await?;
             let more = lacks.len() > MOST_MISSING;
             lacks.truncate(MOST_MISSING);
             return Ok(json!({"file_ids": lacks, "more": more}));
@@ -411,7 +414,7 @@ impl App {
         };
         let (of, asked) = (team_ref.to_owned(), ids(&answer));
         // A server that cannot tell says nothing of it.
-        let Ok(here) = aside(store, move |store| store.are_here(&of, &asked)).await else {
+        let Ok(here) = aside(store, of, move |store, of| store.are_here(of, &asked)).await else {
             return said;
         };
         let files = answer["item"]["files"].as_array_mut().into_iter().flatten();
