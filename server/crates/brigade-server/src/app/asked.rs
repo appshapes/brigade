@@ -168,21 +168,23 @@ struct State {
     /// When Trello was last asked in vain what came of it, and how often it answered something else in between.
     unsaid_at: Option<Instant>,
     unsaid: u32,
-    /// The file is there and cannot be read, so nobody knows what is in it.
-    is_unread: bool,
+    /// The file is there and cannot be read, so nobody knows what is in it: for this reason.
+    unread: Option<String>,
 }
 
 impl State {
     /// As after a start: whatever is open, no answer comes for it any more, and whatever comes of it can still be on its way.
-    fn start(path: &Path) -> Self {
+    /// `said`: the reason that the log has already why the file cannot be read.
+    fn start(path: &Path, said: Option<&String>) -> Self {
         let read = whole(path);
-        if let Err(error) = &read {
+        let unread = read.as_ref().err().map(ToString::to_string);
+        if let Some(error) = unread.as_ref().filter(|error| Some(*error) != said) {
             note(&format!(
                 "the server cannot read what it wrote down of the cards that it asked Trello for, and makes none until it can: {FILE}: {error}"
             ));
         }
         Self {
-            is_unread: read.is_err(),
+            unread,
             asked: read.unwrap_or_default().unwrap_or_default(),
             is_lost: true,
             lost_at: Some(Instant::now()),
@@ -201,7 +203,7 @@ pub struct Asking {
 impl Asking {
     pub fn open(directory: &Path) -> Self {
         let path = directory.join(FILE);
-        let state = State::start(&path);
+        let state = State::start(&path, None);
         Self {
             path,
             state: Mutex::new(state),
@@ -230,16 +232,16 @@ impl Asking {
     /// Whether everybody waits for what became of a card.
     pub fn is_lost(&self) -> bool {
         let state = self.state();
-        state.is_lost && (state.asked.open.is_some() || state.is_unread)
+        state.is_lost && (state.asked.open.is_some() || state.unread.is_some())
     }
 
     /// Whether nobody knows what was asked for, because the file cannot be read. It is tried again.
     pub fn is_unread(&self) -> bool {
         let mut state = self.state();
-        if state.is_unread {
-            *state = State::start(&self.path);
+        if state.unread.is_some() {
+            *state = State::start(&self.path, state.unread.as_ref());
         }
-        state.is_unread
+        state.unread.is_some()
     }
 
     /// What a board says nothing of: the cards that can be what is asked for.
@@ -248,7 +250,7 @@ impl Asking {
         let open = state.asked.open.as_ref().map(|open| open.there);
         Awaited {
             // Where it is not known what is open, it can be any.
-            since: state.is_unread.then(Moment::default).or(open),
+            since: state.unread.is_some().then(Moment::default).or(open),
             known: state.asked.known_cards(),
             cards,
         }
@@ -290,7 +292,7 @@ impl Asking {
     /// A sentence without a word of the board.
     pub fn begins(&self, open: Open) -> Result<(), String> {
         let mut state = self.state();
-        if state.is_unread {
+        if state.unread.is_some() {
             return Err(UNREAD.to_owned());
         }
         let mut then = state.asked.clone();
@@ -313,7 +315,7 @@ impl Asking {
     /// A sentence without a word of the board.
     pub fn changes(&self, does: impl FnOnce(&mut Asked)) -> Result<(), String> {
         let mut state = self.state();
-        if state.is_unread {
+        if state.unread.is_some() {
             return Err(UNREAD.to_owned());
         }
         let had = state.asked.clone();

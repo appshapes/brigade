@@ -183,7 +183,9 @@ fn the_only_card_without_an_answer_is_the_one() {
     // What does not fit is taken for none, and says that something is there. It is not said before the other can have come.
     let early = told("early", "ferry", "ideas", since.seconds - MADE_WITHIN);
     let other = told("other", "ferry", "doing", since.seconds + 1);
-    for all in [vec![early.clone()], vec![other], vec![early, its]] {
+    // Asked for much later by somebody else, as after a copy of the server's data was put back.
+    let late = told("late", "ferry", "ideas", since.seconds + 3600);
+    for all in [vec![early.clone()], vec![other], vec![late], vec![early, its]] {
         assert_eq!(is(&all, false), Settled::NotYet, "{all:?}");
         assert_eq!(is(&all, true), Settled::Unclear, "{all:?}");
     }

@@ -32,6 +32,10 @@ use crate::withheld::{clean, clean_under};
 /// How long after a request that was not answered the card can still come to be there, in seconds.
 pub const MADE_WITHIN: i64 = 60;
 
+/// How long after a request was written down its card can come, in seconds: until it goes, with the wait that Trello may want before, until its
+/// answer is given up, and that minute. What came later was asked for by somebody else, as after a copy of the server's data was put back.
+const CAME_WITHIN: i64 = 180;
+
 /// From how long before the request the account's acts are looked through, in seconds: a card that is there and was made too early for it is seen
 /// then, and not taken for one that is not there.
 pub const LOOKED_BACK: i64 = 10 * 60;
@@ -191,7 +195,8 @@ pub enum Settled {
 }
 
 /// Which of the cards that the account made is the one that was asked for: the only one that no answer was had for. Where there are more it is
-/// none of them, and where that one was there before the request began (`since`, by the tool's clock), or was made on another list of that very board.
+/// none of them, and where that one was there before the request began (`since`, by the tool's clock) or came too long after it, or was made on
+/// another list of that very board.
 /// `known` are those that an answer was had for, or that were there when another was settled. `is_over`: it would be there by now.
 #[must_use]
 pub fn settled(
@@ -206,7 +211,8 @@ pub fn settled(
     let can_be = |told: &Told| {
         // Of one that is on another board by now, that says nothing.
         let is_list_said = told.board == board && !told.list.is_empty();
-        told.at.seconds >= since.seconds - CLOCKS && (!is_list_said || told.list == list)
+        let is_in_time = (-CLOCKS..=CAME_WITHIN).contains(&(told.at.seconds - since.seconds));
+        is_in_time && (!is_list_said || told.list == list)
     };
     match &left.values().collect::<Vec<_>>()[..] {
         [told] if can_be(told) => Settled::Is(told.card.clone()),
