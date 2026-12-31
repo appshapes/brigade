@@ -67,8 +67,9 @@ type fileReadBody struct {
 }
 
 type fileMissingBody struct {
-	TeamRef string `json:"team_ref"`
-	After   string `json:"after,omitzero"`
+	TeamRef    string   `json:"team_ref"`
+	After      string   `json:"after,omitzero"`
+	CannotCome []string `json:"cannot_come,omitempty"`
 }
 
 type fileReadAnswer struct {
@@ -102,7 +103,7 @@ func (c *command) fileCommand() (any, error) {
 			return nil, err
 		}
 		answer := &protocol.FileMissingResult{}
-		if err := fileRefusal(c.call(pathFileMissing, &fileMissingBody{TeamRef: c.profile.TeamRef, After: in.After}, answer)); err != nil {
+		if err := fileRefusal(c.call(pathFileMissing, &fileMissingBody{TeamRef: c.profile.TeamRef, After: in.After, CannotCome: in.CannotCome}, answer)); err != nil {
 			return nil, err
 		}
 		return answer, nil

@@ -3,6 +3,7 @@ package protocol
 import (
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -127,15 +128,21 @@ type FileReadResult struct {
 func (r *FileReadResult) Validate() error { return r.File.validate("file") }
 
 // FileMissing is the stdin of `file missing`: which files that the board
-// names does the backend lack, of the ids after After.
+// names does the backend lack, of the ids after After. CannotCome is what an
+// owner who brings the files of a team that moved could not bring and never
+// will: none of these is exempt any more.
 type FileMissing struct {
-	After string `json:"after,omitzero"`
+	After      string   `json:"after,omitzero"`
+	CannotCome []string `json:"cannot_come,omitempty"`
 }
 
 // Validate implements Validator.
 func (m *FileMissing) Validate() error {
 	if m.After != "" && !fileID.MatchString(m.After) {
 		return errInvalidValue("after", "sixteen hexadecimal digits")
+	}
+	if len(m.CannotCome) > MaxMissingFiles || slices.ContainsFunc(m.CannotCome, func(id string) bool { return !fileID.MatchString(id) }) {
+		return errInvalidValue("cannot_come", "at most 1000 ids of sixteen hexadecimal digits")
 	}
 	return nil
 }

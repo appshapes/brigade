@@ -44,10 +44,10 @@ func TestWhatAMoveSaysOfTheFiles(t *testing.T) {
 		left[i] = leftFile{Item: i, Name: "a.pdf", Reason: protocol.ReasonFileTooLarge}
 	}
 	got := strings.Join((&movedFiles{Left: left}).lines(m), "\n")
-	if !strings.Contains(got, "12 files could not be copied:") || strings.Count(got, "a.pdf") != leftShown || !strings.Contains(got, "and 2 more") || strings.Contains(got, "every file") {
+	if !strings.Contains(got, "12 files did not come and cannot:") || strings.Count(got, "a.pdf") != leftShown || !strings.Contains(got, "and 2 more") || strings.Contains(got, "every file") {
 		t.Errorf("files that did not come:\n%s", got)
 	}
-	const over = "what new.example lacked at the move is all there: its limit for an hour holds for you again"
+	const over = "the copy is over: from now on the limit for an hour on new.example holds for you again"
 	if got := (&movedFiles{Copied: 1, HourHolds: true}).lines(m); !slices.Contains(got, over) {
 		t.Errorf("the end of what the hour's limit does not hold up is not said: %q", got)
 	}

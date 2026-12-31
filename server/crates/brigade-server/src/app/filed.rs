@@ -309,12 +309,13 @@ impl App {
         let board = engine.board_for_member(ask.clone()).await?;
         if path == FILE_MISSING_PATH {
             let after = asked.text("after")?.unwrap_or_default();
+            let given_up = asked.0.named_texts("cannot_come")?;
             let named = self.folds.files_of(engine, ask).await?;
             let (is_owner, is_moving) = board.owns;
             let (mut lacks, exempt) = aside(store, move |store| {
                 let lacks = store.lacks(&team_ref, named)?;
                 let exempt = is_owner
-                    .then(|| store.exempt(&team_ref, &lacks, is_moving))
+                    .then(|| store.exempt(&team_ref, &lacks, &given_up, is_moving))
                     .transpose()?;
                 Ok((lacks, exempt.flatten()))
             })

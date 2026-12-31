@@ -118,6 +118,8 @@ func TestValidatePeople(t *testing.T) {
 		"a file by another name":                 {"file_id", &FilePush{Path: "/a", FileID: "a.txt"}},
 		"what is missing":                        {"", &FileMissing{}},
 		"what is missing after a name":           {"after", &FileMissing{After: "a.txt"}},
+		"what cannot come":                       {"", &FileMissing{CannotCome: []string{id}}},
+		"a name that cannot come":                {"cannot_come", &FileMissing{CannotCome: []string{id, "a.txt"}}},
 		"nothing is missing":                     {"", &FileMissingResult{}},
 		"one is missing twice":                   {"file_ids", &FileMissingResult{FileIDs: []string{id, id}}},
 		"nothing is missing, and more":           {"more", &FileMissingResult{More: true}},

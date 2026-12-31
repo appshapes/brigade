@@ -62,7 +62,7 @@ type movedFiles struct {
 	// Removed counts the files that were removed from their work items and
 	// could still be put back on the server the team leaves: they stay there.
 	Removed int `json:"removed_not_copied"`
-	// HourHolds says that all that the new server lacked at the move is there:
+	// HourHolds says that nothing more can come of what the new server lacked at the move:
 	// from now on its bound for an hour holds for this member too.
 	HourHolds bool `json:"hour_holds_again,omitzero"`
 
@@ -210,9 +210,10 @@ func (inv Invocation) moveFiles(m *serverMove, says func(string)) *movedFiles {
 	if err != nil {
 		return stop(len(files), m.toHost(), err)
 	}
-	missing := lacks.known
-	res.Unknown, res.HourHolds = lacks.unknown, lacks.hourHolds()
+	missing, cannot := lacks.known, lacks.unknown
+	res.Unknown, res.HourHolds = len(lacks.unknown), lacks.hourHolds()
 	if len(missing) == 0 {
+		res.HourHolds = res.HourHolds || giveUp(m, lacks, cannot)
 		return res
 	}
 	if err := adapterkit.MkdirPrivate(fetched.Dir(m.from.stateDir)); err != nil {
@@ -237,6 +238,7 @@ func (inv Invocation) moveFiles(m *serverMove, says func(string)) *movedFiles {
 		case err != nil:
 			return stop(len(missing)-i, at, err)
 		case left != "":
+			cannot = append(cannot, id)
 			res.Left = append(res.Left, leftFile{Item: files[id].item, Name: workItemText(files[id].Name), FileID: id, Reason: left})
 		default:
 			res.Copied++
@@ -247,25 +249,42 @@ func (inv Invocation) moveFiles(m *serverMove, says func(string)) *movedFiles {
 			says("copied " + itoa(res.Copied) + " of " + countFiles(len(missing)))
 		}
 	}
-	if lacks.exempt != nil && !res.HourHolds {
-		// Everything is copied by now: what cannot be told is not said.
-		lacks, err = missingFiles(m, files)
-		res.HourHolds = err == nil && lacks.hourHolds()
-	}
+	res.HourHolds = res.HourHolds || giveUp(m, lacks, cannot)
 	return res
 }
 
 // lackedFiles is what the new server lacks: the ids of the files that the
-// board which was read has too, how many others, and how many come without
+// board which was read has too, those of others, and how many come without
 // the server's bound for an hour, where it says so.
 type lackedFiles struct {
 	known   []string
-	unknown int
+	unknown []string
 	exempt  *int
 }
 
 // hourHolds reports whether the server said that none does any more.
 func (l lackedFiles) hourHolds() bool { return l.exempt != nil && *l.exempt == 0 }
+
+// giveUp tells the new server, after a copy that nothing stopped, which files
+// will never come, and reports whether its bound for an hour holds for this
+// member again. A failure is not said: every file that could come is there.
+func giveUp(m *serverMove, lacks lackedFiles, cannot []string) bool {
+	if lacks.exempt == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), boardMoveBudget)
+	defer cancel()
+	for {
+		n := min(len(cannot), protocol.MaxMissingFiles)
+		some, err := m.to.client.FileMissing(ctx, &protocol.FileMissing{CannotCome: cannot[:n]})
+		if err != nil {
+			return false
+		}
+		if cannot = cannot[n:]; len(cannot) == 0 {
+			return some.Exempt != nil && *some.Exempt == 0
+		}
+	}
+}
 
 // missingFiles asks the new server which files it lacks.
 func missingFiles(m *serverMove, files map[string]boardFile) (lacks lackedFiles, err error) {
@@ -280,7 +299,7 @@ func missingFiles(m *serverMove, files map[string]boardFile) (lacks lackedFiles,
 			if _, has := files[id]; has {
 				lacks.known = append(lacks.known, id)
 			} else {
-				lacks.unknown++
+				lacks.unknown = append(lacks.unknown, id)
 			}
 		}
 		if !some.More || len(some.FileIDs) == 0 {
@@ -364,7 +383,7 @@ func (f *movedFiles) lines(m *serverMove) []string {
 		out = append(out, m.toHost()+" lacks "+countFiles(f.Unknown)+" that no work item had on "+m.fromHost()+": nothing here can copy "+itOrThem(f.Unknown))
 	}
 	if len(f.Left) > 0 {
-		out = append(out, countFiles(len(f.Left))+" could not be copied:")
+		out = append(out, countFiles(len(f.Left))+" did not come and cannot:")
 		why := map[string]string{
 			reasonFileNotThere:          m.fromHost() + " does not have it any more",
 			reasonFileNotHeld:           "the board does not describe the file that " + m.fromHost() + " has, or its work items describe it differently",
@@ -381,7 +400,7 @@ func (f *movedFiles) lines(m *serverMove) []string {
 		out = append(out, f.stillThere(m))
 	}
 	if f.HourHolds {
-		out = append(out, "what "+m.toHost()+" lacked at the move is all there: its limit for an hour holds for you again")
+		out = append(out, "the copy is over: from now on the limit for an hour on "+m.toHost()+" holds for you again")
 	}
 	if f.Removed > 0 {
 		out = append(out, removedStay(f.Removed, m))

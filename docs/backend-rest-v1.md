@@ -100,7 +100,7 @@ unless this table adds a member.
 | `board remove` | `/v1/board/remove` | `{"team_ref": <team>, "person_id"}` | 4.4.13 (§3f) |
 | `file push` | `/v1/file/push` | `{"team_ref": <team>, "upload", "file_id"?, "size", "print", "at", "bytes"}`, one request for each piece | `{"here", "file"?}` (§3g) |
 | `file read` | `/v1/file/read` | `{"team_ref": <team>, "file_id", "at"}`, one request for each piece | `{"file", "at", "bytes"}` (§3g) |
-| `file missing` | `/v1/file/missing` | `{"team_ref": <team>, "after"?}` | `{"file_ids": […], "more", "exempt"?}` (§3g) |
+| `file missing` | `/v1/file/missing` | `{"team_ref": <team>, "after"?, "cannot_come"?}` | `{"file_ids": […], "more", "exempt"?}` (§3g) |
 | `profile revoke-credentials` | `/v1/credential/revoke` | `{}` | `{"revoked": true}` |
 | (none) | `/v1/info` | `{}` | `{"contract_version": "1", "server": {"name", "version"}, "capabilities"?: […]}` |
 
@@ -562,7 +562,7 @@ the request has it, 1000 at most; `more` says that there are others. A team that
 board: `print` has to be the fingerprint that the board gives, in every work item that has the file, else `conflict` with `another_file`; and an id that no work item has
 is `not_found` with `no_such_file`. `file` in the answer has that `file_id` as its `id`. A file that is there already is answered at once, and is not changed. The bounds are
 those of every file, but that a server may take what the team lacked when it moved there without the hour's, from an owner of the team. `brigade-server` does: it writes the list down when an
-owner first asks `/v1/file/missing` while the team's move is open there, adds nothing to it later, and takes off it what came and what no work item has any more. It tells an owner, and nobody
+owner first asks `/v1/file/missing` while the team's move is open there, adds nothing to it later, and takes off it what came, what no work item has any more, and what the owner names in `cannot_come`: up to 1000 ids of files that will never come. It tells an owner, and nobody
 else, how many are left in `exempt`. Without the member there is no such list.
 
 **Who is answered.** The three paths answer every active member of the team, by §3's rule. A server that has files for some teams only answers the others, to a member, `conflict` with

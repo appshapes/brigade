@@ -1039,7 +1039,7 @@ impl Store {
     }
 
     /// How many files an owner of a team that moved here can still bring without their hour's bound: those that were `lacking` when
-    /// this was first asked with `is_moving`, but for what has come since. That list is made once, and a board that names more files
+    /// this was first asked with `is_moving`, but for what has come since, and what was `given_up`. That list is made once, and a board that names more files
     /// later adds nothing to it. None while there is no list.
     ///
     /// # Errors
@@ -1048,14 +1048,15 @@ impl Store {
         &self,
         team_ref: &str,
         lacking: &[String],
+        given_up: &[String],
         is_moving: bool,
     ) -> Result<Option<usize>, Error> {
         let team = self.team(team_ref)?;
         let team = held(&team);
         if let Some(mut lacked) = team.lacked()? {
-            // Also one that no work item has any more: it cannot come, and would keep the list from its end.
+            // What cannot come would keep the list from its end: what no work item has any more, and what the owner's command gave up.
             let before = lacked.len();
-            lacked.retain(|id| lacking.contains(id));
+            lacked.retain(|id| lacking.contains(id) && !given_up.contains(id));
             if lacked.len() < before {
                 team.write_lacked(&lacked)?;
             }

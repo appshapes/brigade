@@ -3231,9 +3231,9 @@ fn a_team_that_moves_brings_its_files_in_one_go() {
             json!({"changes": [{"path": path, "content": content.to_string()}]}),
         );
     };
-    let [one, two, three, late, dropped] =
-        ["a", "b", "c", "d", "e"].map(|digit| format!("{}{digit}", "0".repeat(15)));
-    names(2, &[&one, &two, &three, &dropped], None);
+    let [one, two, three, late, dropped, lost] =
+        ["a", "b", "c", "d", "e", "f"].map(|digit| format!("{}{digit}", "0".repeat(15)));
+    names(2, &[&one, &two, &three, &dropped, &lost], None);
 
     let push = |who: &str, body: &Value| {
         let (_, envelope) = world.server.post(Some(who), "/v1/file/push", body);
@@ -3254,9 +3254,17 @@ fn a_team_that_moves_brings_its_files_in_one_go() {
     // It is made by an owner's question, and somebody else is told nothing of it.
     assert_eq!(exempt(&eve), Value::Null);
     assert_eq!(push(&world.owner, &piece(2, Some(&two))), "files_an_hour");
-    assert_eq!(exempt(&world.owner), json!(3));
+    assert_eq!(exempt(&world.owner), json!(4));
     assert_eq!(push(&world.owner, &piece(2, Some(&two))), "");
-    assert_eq!(exempt(&world.owner), json!(2));
+    assert_eq!(exempt(&world.owner), json!(3));
+    // One that cannot come is off it at an owner's word, and at nobody else's.
+    let gives_up = |who: &str| {
+        let body = json!({"team_ref": world.team, "cannot_come": [lost]});
+        world.server.ok(who, "/v1/file/missing", &body)["exempt"].clone()
+    };
+    assert_eq!(gives_up(&eve), Value::Null);
+    assert_eq!(exempt(&world.owner), json!(3));
+    assert_eq!(gives_up(&world.owner), json!(2));
     // One that no work item has any more is off it. What the board has only since then, and what it does not have, is as every file is.
     names(3, &[&late], Some(&dropped));
     assert_eq!(exempt(&world.owner), json!(1));
@@ -3278,7 +3286,7 @@ fn a_team_that_moves_brings_its_files_in_one_go() {
     };
     assert_eq!(
         world.server.ok(&world.owner, "/v1/file/missing", &team),
-        json!({"file_ids": [late], "more": false, "exempt": 0})
+        json!({"file_ids": [late, lost], "more": false, "exempt": 0})
     );
     // The hour begins anew with the server.
     assert_eq!(push(&named), Value::Null);

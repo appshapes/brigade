@@ -1089,6 +1089,12 @@
       "properties": {
         "after": {
           "type": "string"
+        },
+        "cannot_come": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         }
       },
       "type": "object"
