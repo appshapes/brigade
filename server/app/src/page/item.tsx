@@ -239,7 +239,7 @@ function ItsRelease({ item, change }: { item: Item; change: (event: MouseEvent) 
   }[isAsked ? "unsaid" : by === "carried" ? "carried" : item.in_releases?.[one.id] || "carried"];
   return (
     <Fact name="Release" none={releases.length === 0} change={change}>
-      {releases.length === 0 ? "None" : listed(releases.map(releaseName))}{by === "roadmap" && !isAsked && ", as its roadmap item"}{how && <span className="quiet">, {how}</span>}
+      <span>{releases.length === 0 ? "None" : listed(releases.map(releaseName))}{by === "roadmap" && !isAsked && ", as its roadmap item"}{how && <span className="quiet">, {how}</span>}</span>
     </Fact>
   );
 }

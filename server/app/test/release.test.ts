@@ -175,6 +175,21 @@ for (const browser of BROWSERS) {
     await page.locator(`[data-id="${goal.id}"]`).getByText("Lantern 1.5", { exact: true }).waitFor();
   });
 
+  withEachLetters(each, "what a work item says of its release is one text, with no gap before its comma", async (session, page) => {
+    const { work } = withReleases(session);
+    const item = session.board().held.get(work[1]!.id)!.whole;
+    Object.assign(item, { in_project: LANTERN, project: LANTERN, releases: [SECOND], in_releases: { [SECOND]: "carried" } });
+    await session.open(`board/${item.id}`);
+    const quiet = panel(page).locator('[data-fact="Release"] span.quiet');
+    await quiet.waitFor();
+    const gap = await quiet.evaluate((one) => {
+      const name = document.createRange();
+      name.selectNodeContents(one.previousSibling!);
+      return one.getBoundingClientRect().left - name.getBoundingClientRect().right;
+    });
+    assert.ok(Math.abs(gap) < 1, `${gap}`);
+  });
+
   inEachZone(each, "a release opens from a doubt with several causes and from what changed, and the focus comes back", async (session, page) => {
     withReleases(session);
     const kept = (session.board().projects as unknown as { all: Map<string, { requirements: { id: string; doubt?: unknown }[] }> }).all.get(LANTERN)!.requirements.find(({ id }) => id === requirement(5))!;
