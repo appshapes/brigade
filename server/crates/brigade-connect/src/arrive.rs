@@ -839,7 +839,13 @@ impl Arriving<'_> {
                 });
                 continue;
             }
-            let mut same = self.here.people.iter().filter(|(_, had)| same_member(had, name));
+            // Whoever is somebody else there is not them, whatever they are called.
+            let is_another = |id: &str| {
+                let had = self.here.board.people.now(id);
+                had.is_some_and(|had| had.elsewhere.iter().any(|of| of.tool == tool))
+            };
+            let mut same =
+                { self.here.people.iter() }.filter(|(id, had)| same_member(had, name) && !is_another(id));
             let guess = same.next().filter(|_| same.next().is_none() && alike(name) == 1);
             let (person_id, guessed) = match said {
                 Some(id) if is_here(id) => (Some(id.as_str()), false),
@@ -865,7 +871,8 @@ impl Arriving<'_> {
             });
         }
         // Two people of one name are told apart, and nobody new has the name of somebody who is here. It is what `told_apart` of
-        // `brigade-core` makes of them once they are here, so that whoever looks before they bring a board reads the same names.
+        // `brigade-core` makes of them once they are here, as far as the names on the board say it: only the server's own list has
+        // who waits under a name, or had it before.
         let tool = self.source.tool.key;
         for person in people.iter_mut().filter(|person| !person.here) {
             let mut others = everyone.iter().filter(|had| had.id != person.person_id);

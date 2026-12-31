@@ -455,7 +455,9 @@ func WorkItem(inv Invocation, opts WorkItemOptions) error {
 		return err
 	}
 	ask.partial = server.partial()
-	if !ask.mine {
+	// A list shows what the board has under the name alone, where it has any.
+	isListed := func(it *workitem.Item) bool { return board.AssignedTo(it, workitem.Member{Label: ask.to, Typed: true}) }
+	if !ask.mine && (ask.verb != workItemList || !slices.ContainsFunc(board.Items, isListed)) {
 		if err := oneOfAlike(board, ask.to, "to"); err != nil {
 			return err
 		}

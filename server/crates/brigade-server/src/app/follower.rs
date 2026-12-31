@@ -131,8 +131,9 @@ struct Its {
     whole: Option<Instant>,
     /// The labels that its cards had when it was read whole, and those that were read since.
     labels: Vec<Label>,
-    /// Who was made known on the team's board.
-    met: BTreeSet<(String, String, String)>,
+    /// Who was made known on the team's board, by their ids there, and as what: the name that they are shown by, and the one that
+    /// they sign in with.
+    met: BTreeMap<String, (String, String)>,
     /// Until when it is left alone, how often it was, and when it first was not answered for.
     until: Option<Instant>,
     times: u32,
@@ -1237,10 +1238,11 @@ impl Follower {
         });
         let is = |known: &Known| {
             let there = &known.elsewhere;
-            (there.id.clone(), known.name.clone(), there.name.clone())
+            (there.id.clone(), (known.name.clone(), there.name.clone()))
         };
         let known: Vec<Known> = self.at(with, work, |its| {
-            known.filter(|known| !its.met.contains(&is(known))).collect()
+            let is_met = |(id, is): (String, _)| its.met.get(&id) == Some(&is);
+            known.filter(|known| !is_met(is(known))).collect()
         });
         if known.is_empty() {
             return Ok(());
@@ -1993,7 +1995,11 @@ mod tests {
         becomes(&site, "sam.okafor", "Kim Ortiz", "samnew");
         site.after(60).await;
         assert_eq!(kims(&site).await, ["Kim Ortiz (kim-ortiz)", "Kim Ortiz (samnew)"]);
-        becomes(&site, "samnew", "Sam Okafor", "samnew");
+        // And back again.
+        becomes(&site, "samnew", "Kim Ortiz", "sam.okafor");
+        site.after(60).await;
+        assert_eq!(kims(&site).await, both);
+        becomes(&site, "sam.okafor", "Sam Okafor", "samnew");
         site.after(60).await;
         assert_eq!(kims(&site).await, ["Kim Ortiz"]);
 

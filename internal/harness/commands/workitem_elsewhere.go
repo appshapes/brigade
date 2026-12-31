@@ -33,10 +33,7 @@ func toolOf(who *workitem.Person) string {
 func askable(board *workitem.Board, m workitem.Member, field string) error {
 	who := board.NotHereYet(m)
 	if who == nil {
-		if m.ID != "" {
-			return nil
-		}
-		return oneOfAlike(board, m.Label, field)
+		return nil
 	}
 	return &protocol.Error{
 		Code: protocol.CodeInvalidInput,

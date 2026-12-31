@@ -1111,7 +1111,11 @@ fn two_of_one_name_read_apart_before_a_board_is_brought() {
         let source = both.source();
         let here = brigade_connect::arrive::Here {
             board: &both.here,
-            people: &[],
+            people: if known.is_some() {
+                &[("00000000000000c3", "Kim Ortiz")]
+            } else {
+                &[]
+            },
             known: None,
             connection: CONNECTION,
             read_at: at(0),

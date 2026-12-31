@@ -225,6 +225,17 @@ func TestTwoOfOneNameElsewhere(t *testing.T) {
 		t.Errorf("%d files were written", after-before)
 	}
 
+	// What has the name alone, from before, is listed under it.
+	put := filepath.Join(folder, "items", miraItem)
+	if err := os.MkdirAll(put, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	doc := `{"v":1,"item":"` + miraItem + `","seq":1,"at":"2026-01-01T00:00:00Z","by":"dana","set":{"number":77,"title":"From before","list":"todo","assignee":"Kim Ortiz"}}`
+	if err := os.WriteFile(filepath.Join(put, "000000001-1767225600000-00000001.json"), []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	hasAll(t, f.workItem(t, WorkItemOptions{To: "Kim Ortiz"}, "", "list"), "From before")
+
 	// One of the two is somebody of the team, who has the name alone here.
 	person(kim, "Kim Ortiz", "kim-ortiz", "")
 	f.workItem(t, WorkItemOptions{To: "Kim Ortiz"}, "", "assign", "1")
@@ -237,5 +248,29 @@ func TestTwoOfOneNameElsewhere(t *testing.T) {
 	err := WorkItem(f.inv(f.sessionEnv(), "", "assign", "1"), WorkItemOptions{To: "Kim Ortiz"})
 	if !errors.As(err, &is) || !strings.Contains(is.Message, `"Kim from the quay" or "Kim Ortiz (sam.okafor)"`) {
 		t.Errorf("one of them goes by another name here: %v", err)
+	}
+}
+
+// TestTheNameOfSomebodyWhoWaits (work item 813): one person of another tool
+// has the tool behind the name, because a colleague joined under it and waits
+// for the owner. The board has nobody for that one, and the name means them.
+func TestTheNameOfSomebodyWhoWaits(t *testing.T) {
+	t.Parallel()
+	f, folder := withNotes(t)
+	dir := filepath.Join(folder, "people", mira)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	doc := `{"v":1,"item":"` + mira + `","seq":1,"at":"2026-01-01T00:00:00Z","person":{"name":"Mira Lund (Trello)","elsewhere":[{"tool":"trello","id":"m1","name":"miralund","shown":"Mira Lund"}],"not_here":true}}`
+	if err := os.WriteFile(filepath.Join(dir, "000000001-1767225600000-00000001.json"), []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.workItem(t, WorkItemOptions{To: "Mira Lund"}, "", "list")
+	f.workItem(t, WorkItemOptions{To: "Mira Lund"}, "", "assign", "1")
+	if it := readBoard(t, folder).ByNumber(1)[0]; it.Assignee != "Mira Lund" || it.AssigneeID != "" {
+		t.Errorf("it is given to %q (%s)", it.Assignee, it.AssigneeID)
+	}
+	if err := Decision(f.inv(f.sessionEnv(), "Which?"), DecisionOptions{To: "Mira Lund", Card: 1}); err != nil {
+		t.Errorf("they can be asked: %v", err)
 	}
 }

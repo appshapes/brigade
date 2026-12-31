@@ -631,7 +631,7 @@ Where both set the same field, the later change wins, but for a title and a desc
 | `config`, `not_in_session` | a verb other than `page` was run outside a session |
 | `config`, `label_needed` | `--mine` in a session with no roster label: name the member with `--to` |
 | `invalid_input`, `not_here_yet` | `waits --to` or `brigade decision --to`: the person is known from Trello and cannot read the board yet ([Work that comes from Trello](#work-that-comes-from-trello)) |
-| `invalid_input`, `several_members` | `--to`, `--for` or `brigade decision --to`: several people have that name, on this board or on Trello; the message says how to name the one you mean |
+| `invalid_input`, `several_members` | `--to`, `--for`, `waits` or `brigade decision --to`: several people on Trello have that name, and the message names them as they are shown here. `--for` also where several people on this board have it |
 | `not_found`, `no_such_work_item` | no work item carries that number |
 | `not_found`, `no_such_board` | `onto` or `--onto`: no work item here is on a board of that name in another tool, or two boards have it; the message names the ones there are |
 | `invalid_input`, `has_a_card` | `onto`: the work item has its card there already |
