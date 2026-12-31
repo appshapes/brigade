@@ -3,12 +3,12 @@
 
 use std::collections::BTreeSet;
 
-use brigade_connect::made::{CLOCKS, LOOKED_BACK, Settled, Told, settled};
+use brigade_connect::made::{CLOCKS, LOOKED_BACK, New, Settled, Told, settled};
 use brigade_connect::trello::made_at;
-use brigade_core::people::instant;
 
 use super::super::asked::{Asking, Open};
 use super::Moment;
+use super::makes::new_work;
 use crate::engine::AtWork;
 use crate::trello::{Trello, Trouble};
 
@@ -17,7 +17,7 @@ use crate::trello::{Trello, Trouble};
 pub enum Hidden {
     /// The server's own file of what it asked for cannot be read.
     OwnFileUnread,
-    /// That file is younger than the owner's yes, so the one before it is gone, with whatever was asked for then.
+    /// That file is younger than the work item, and the one before it is gone, with whatever was asked for then.
     OwnFileNew,
     /// The server has another account by now. What that made says nothing of what the one before it made.
     AnotherAccount,
@@ -28,7 +28,7 @@ pub enum Hidden {
     CardTaken,
     /// A whole list was, and nothing says what was in it.
     ListTaken,
-    /// The account was off the board for a while.
+    /// The account is off the board, though that can be read, or was for a while.
     WasOff,
     /// The board was closed for a while.
     WasClosed,
@@ -39,8 +39,8 @@ const UNSAID_AT_MOST: u32 = 10;
 
 /// Where a card can be hidden.
 pub enum Where<'a> {
-    /// In what the server wrote down itself, of a board.
-    Here(&'a AtWork),
+    /// In what the server wrote down itself, of a work item that is meant for a board.
+    Here(&'a AtWork, &'a New),
     /// At Trello, which is asked for the card of a request.
     There(&'a Trello, &'a Request<'a>),
 }
@@ -72,8 +72,8 @@ pub async fn hides(asking: &Asking, of: Where<'_>) -> Result<(Option<Hidden>, Ve
     let only = |hidden| Ok((Some(hidden), Vec::new()));
     let (trello, request) = match of {
         _ if asking.is_unread() => return only(Hidden::OwnFileUnread),
-        Where::Here(work) => {
-            let is_new = is_new(asking, work).then_some(Hidden::OwnFileNew);
+        Where::Here(work, new) => {
+            let is_new = is_new(asking, work, new).then_some(Hidden::OwnFileNew);
             return Ok((is_new, Vec::new()));
         }
         Where::There(trello, request) => (trello, request),
@@ -98,8 +98,11 @@ pub async fn hides(asking: &Asking, of: Where<'_>) -> Result<(Option<Hidden>, Ve
             Some(Hidden::ListTaken)
         } else if left.was_off {
             Some(Hidden::WasOff)
+        } else if left.was_closed {
+            Some(Hidden::WasClosed)
         } else {
-            left.was_closed.then_some(Hidden::WasClosed)
+            let is_off = !trello.is_on(&request.open.board).await?;
+            is_off.then_some(Hidden::WasOff)
         };
         Ok((hidden, all))
     };
@@ -118,11 +121,10 @@ pub async fn hides(asking: &Asking, of: Where<'_>) -> Result<(Option<Hidden>, Ve
     Err(trouble)
 }
 
-/// Whether the file of what was asked for began after what is changed here goes to a board, and nobody was told that yet.
-fn is_new(asking: &Asking, work: &AtWork) -> bool {
-    let since = work.followed.writes.as_ref().map(|writes| instant(writes.since));
-    let of = (work.connection.as_str(), work.board.as_str());
-    since.is_some_and(|since| asking.now().is_new_to(of, since))
+/// Whether a card can have been asked for of a work item before the file began that says so.
+fn is_new(asking: &Asking, work: &AtWork, new: &New) -> bool {
+    let since = new.word.or(new_work(work));
+    asking.now().is_from_before(&work.team_ref, new, since)
 }
 
 fn back_by(at: Moment, seconds: i64) -> Moment {

@@ -260,6 +260,10 @@ pub struct New {
     pub words: u64,
     /// When somebody said last where it goes.
     pub word: Option<Instant>,
+    /// When the work item was made.
+    pub made: Instant,
+    /// It can say nothing any more, also not that it has a card.
+    pub is_full: bool,
 }
 
 /// The work items that are to have a card on that board and that were given none yet, the lowest number first.
@@ -282,36 +286,21 @@ fn new_of(item: &Item, marks: &Marker) -> New {
         number: item.number,
         words: marks.words(item),
         word: item.ours.goes_to,
+        made: item.created_at,
+        is_full: is_full(item),
     }
 }
 
 /// One of which nobody knows whether it has a card on that board, where that is still to be said: somebody can have ended it meanwhile, put it on
-/// another board, or said that it stays here.
+/// another board, which says it then, or said that it stays here. `asked`: the board that was asked for it, which says it of one that is meant for
+/// none.
 #[must_use]
-pub fn not_known(board: &Board, back: &Back<'_>, id: &str) -> Option<New> {
+pub fn not_known(board: &Board, back: &Back<'_>, id: &str, asked: &str) -> Option<New> {
     let item = board.item(id)?;
-    let is_there = item.goes_to.as_ref().is_none_or(|to| to.board_id == back.board);
+    let meant_for = item.goes_to.as_ref().map_or(asked, |to| &to.board_id);
+    let is_there = meant_for == back.board;
     let is_said = is_there && item.elsewhere.is_none() && item.state == OPEN && !item.is_roadmap();
     is_said.then(|| new_of(item, &Marker::new(back.key)))
-}
-
-/// Those that a card can have been asked for on that board, where nothing says any more which: the ones that are due, and every other one that
-/// is meant for it, whenever that was said.
-#[must_use]
-pub fn maybe_asked(board: &Board, back: &Back<'_>, new_work: Option<Instant>) -> Vec<New> {
-    // One that is to stay here can have been meant for it when it was asked for, and be meant for it again.
-    let names_it = |item: &&Item| {
-        let to = item.goes_to.as_ref();
-        to.is_some_and(|to| to.board_id == back.board || to.is_only_here())
-    };
-    let has_none = |item: &&Item| item.elsewhere.is_none() && item.state == OPEN && !item.is_roadmap();
-    let marks = Marker::new(back.key);
-    let named = { board.items() }.filter(names_it).filter(has_none);
-    let mut all: Vec<New> = named.map(|item| new_of(item, &marks)).collect();
-    let due = due_new(board, back, new_work).into_iter();
-    all.extend(due.filter(|new| board.item(&new.id).is_some_and(|item| item.goes_to.is_none())));
-    all.sort_by_key(|new| new.number);
-    all
 }
 
 /// Whether one that a card is being made for is still to have it.

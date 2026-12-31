@@ -193,7 +193,7 @@ impl Run {
     }
 
     async fn event(&mut self) {
-        match self.draws.to(31) {
+        match self.draws.to(33) {
             0..=5 if self.items.len() < 5 => {
                 let title = format!("Work {}", self.items.len());
                 let on = ["Ferry app", "Quays"][self.draws.to(2)];
@@ -247,6 +247,7 @@ impl Run {
                 let is_older = self.older();
                 self.site.there(|there, _| {
                     there.account = Some("aaaaaaaaaaaaaaaaaaaaaa77".to_owned());
+                    there.off_public.clear();
                     let boards: Vec<String> = there.boards.keys().cloned().collect();
                     for board in boards {
                         let all = there.boards.get_mut(&board).unwrap()["memberships"].as_array_mut();
@@ -259,6 +260,9 @@ impl Run {
             }
             13 => {
                 let (name, id) = self.boards[self.draws.to(4)].clone();
+                if self.site.there(|there, _| there.off_public.contains(&id)) {
+                    return;
+                }
                 let is_on = self.site.there(|there, _| {
                     if let Some(board) = there.hidden.remove(&id) {
                         there.boards.insert(id.clone(), board);
@@ -364,13 +368,34 @@ impl Run {
                     });
                 });
             }
-            28 if self.draws.is(50) => {
+            28 | 30 => {
                 let Some(item) = self.draws.one(&self.items).cloned() else {
                     return;
                 };
-                self.says(&format!("{} ends", item["title"]));
-                let ends = json!({"do": "state", "id": item["id"], "is": "done"});
-                drop(self.site.may_act(ends).await);
+                let is = ["done", "dropped", "later", "open", "open"][self.draws.to(5)];
+                self.says(&format!("{} is {is}", item["title"]));
+                let is = json!({"do": "state", "id": item["id"], "is": is});
+                drop(self.site.may_act(is).await);
+            }
+            31 => {
+                let (name, id) = self.boards[self.draws.to(3)].clone();
+                let is_on = self.site.there(|there, _| {
+                    let account = there.account();
+                    let all = there.boards.get_mut(&id)?["memberships"].as_array_mut().unwrap();
+                    all.retain(|one| one["idMember"] != account);
+                    if there.off_public.insert(id.clone()) {
+                        return Some(false);
+                    }
+                    there.off_public.remove(&id);
+                    let all = there.boards.get_mut(&id)?["memberships"].as_array_mut();
+                    all.unwrap()
+                        .push(json!({"idMember": account, "memberType": "normal"}));
+                    there.add_again(&id, KIM);
+                    Some(true)
+                });
+                self.says(&format!(
+                    "the account is on {name}, which everybody can read: {is_on:?}"
+                ));
             }
             29 => {
                 let (name, id) = self.boards[self.draws.to(4)].clone();
@@ -509,7 +534,8 @@ impl Run {
         }
         let is_there = self.site.there(|there, _| {
             let mood = &there.mood;
-            let is_open = there.boards.get(&id).is_some_and(|board| board["closed"] != true);
+            let is_on = |board: &Value| board["closed"] != true && !there.off_public.contains(&id);
+            let is_open = there.boards.get(&id).is_some_and(is_on);
             is_open && !mood.refuses && !mood.is_down && mood.fails.is_none()
         });
         if is_there {
@@ -682,7 +708,7 @@ impl Run {
         let asked = self.site.with.disk.asking.now();
         let mut says = format!(
             "    asked: met {:?}, open {:?}, unclear {:?}",
-            asked.met, asked.open, asked.unclear
+            asked.before, asked.open, asked.unclear
         );
         for (card, whose) in &asked.known {
             let whose = whose.as_ref().map(|whose| (&whose.item, &whose.on));
@@ -778,7 +804,10 @@ impl Run {
                     .await
                     .contains_key(&item["number"].as_i64().unwrap())
             {
-                return Err(format!("nobody knows of {}, and nothing says so", item["title"]));
+                return Err(format!(
+                    "nobody knows of {}, and nothing says so: {on:?}",
+                    item["title"]
+                ));
             }
         }
         // What was meant for a board before its owner's yes stays here, so it is said again.
@@ -790,6 +819,10 @@ impl Run {
             if let (Value::Null, Some((name, its))) = (&item["elsewhere"], goes) {
                 let board = json!({"id": its["id"], "name": name});
                 self.says(&format!("{} goes to {name}", item["title"]));
+                if item["state"] != "open" {
+                    let is_open = json!({"do": "state", "id": item["id"], "is": "open"});
+                    self.site.acts(is_open).await;
+                }
                 self.site
                     .acts(json!({"do": "onto", "id": item["id"], "board": board}))
                     .await;

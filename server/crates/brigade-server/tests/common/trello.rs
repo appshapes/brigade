@@ -88,6 +88,8 @@ pub struct There {
     /// Another account that the token is of, instead of the first.
     pub account: Option<String>,
     late: Vec<Late>,
+    /// Boards that everybody can read and that it is not on: they are read, and it is told of none of its cards there.
+    pub off_public: BTreeSet<String>,
     /// The cards that it was asked for, by their first titles.
     pub asked_for: Vec<(String, String)>,
     /// Those of them that somebody knew of who had another one made all the same.
@@ -262,7 +264,8 @@ impl There {
             let cards = self.boards[*board]["cards"].as_array().unwrap();
             cards.iter().any(|one| one["id"] == card)
         };
-        self.boards.keys().find(has).cloned()
+        let on = self.boards.keys().find(has)?;
+        (!self.off_public.contains(on)).then(|| on.clone())
     }
 
     fn told(&mut self, board: &str, card: &str) -> Value {
@@ -666,7 +669,8 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
         }
         ["members", "me", "actions"] => {
             assert_eq!(query["filter"], "createCard");
-            let open = { there.boards.iter() }.filter(|(_, one)| one["closed"] != true);
+            let open = { there.boards.iter() }
+                .filter(|(id, one)| one["closed"] != true && !there.off_public.contains(*id));
             let all = open.flat_map(|(board, _)| there.history.get(board).into_iter().flatten());
             let is_its = |entry: &&Value| {
                 entry["type"] == "createCard"
@@ -676,7 +680,11 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
             ok(Value::Array(page(all.filter(is_its).cloned().collect(), &query)))
         }
         ["members", "me", "boards"] => {
-            let boards = there.boards.values();
+            let boards = there
+                .boards
+                .iter()
+                .filter(|(id, _)| !there.off_public.contains(*id));
+            let boards = boards.map(|(_, board)| board);
             assert_eq!((query["filter"], query["lists"]), ("all", "all"));
             ok(boards
                 .map(|board| {
@@ -727,7 +735,7 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
             };
             let only_looks = |of: &Value| of["idMember"] == *account && of["memberType"] == "observer";
             let members = there.boards[&board]["memberships"].as_array().unwrap();
-            if !there.writes || members.iter().any(only_looks) {
+            if !there.writes || members.iter().any(only_looks) || there.off_public.contains(&board) {
                 return Said::text(401, "unauthorized permission requested");
             }
             for (field, kind) in [("idMembers", "members"), ("idLabels", "labels")] {

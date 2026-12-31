@@ -146,6 +146,9 @@ struct Its {
     full: BTreeSet<String>,
     /// The numbers of those of which nobody knows whether they have a card.
     unclear: BTreeSet<i64>,
+    /// The work items of which that was so when the settled numbers were looked through, by their ids, with the boards that
+    /// were asked: one that is found out later is said then.
+    told_of: BTreeMap<String, String>,
     /// By which words of the team's owner the settled numbers were looked through: what goes there, and what is made here.
     yes: [Option<Timestamp>; 2],
     files: Files,
@@ -499,9 +502,13 @@ impl Follower {
             let busy = Busy(Arc::clone(self), of(&work));
             let yes = [&work.followed.writes, &work.followed.new_work];
             let yes = yes.map(|word| word.as_ref().map(|word| word.since));
+            let unclear = with.disk.asking.now().unclear_of(&work.team_ref);
             let (what, settled) = self.at(with, &work, |one| {
                 if one.yes != yes {
                     (one.settled, one.yes) = (None, yes);
+                }
+                if one.told_of != unclear {
+                    one.settled = None;
                 }
                 (one.what(pulse, its), one.settled)
             });
@@ -1562,7 +1569,11 @@ mod tests {
                 engine: rig.engine.clone(),
                 trello,
                 arrivals: Arc::clone(&rig.arrivals),
-                disk: Arc::new(Disk::open(&rig.data, [7; 32]).unwrap()),
+                disk: {
+                    let disk = Disk::open(&rig.data, [7; 32]).unwrap();
+                    disk.asking.is_old();
+                    Arc::new(disk)
+                },
                 store: None,
             };
             with.arrivals.knows(&with.disk);

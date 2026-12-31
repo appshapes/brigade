@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use brigade_board::time::Instant as Moment;
 use brigade_connect::Awaited;
-use brigade_connect::made::Making;
+use brigade_connect::made::{Making, New};
 use brigade_connect::trello::made_at;
 use brigade_core::people::instant;
 use serde::{Deserialize, Serialize};
@@ -25,8 +25,9 @@ use crate::note::{note, now};
 /// The file. No board's has such a name.
 const FILE: &str = "asked.json";
 
-/// The accounts that the server asked with, by their ids, so that a card of an earlier one is known for ours where the other file cannot be read.
-const ACCOUNTS: &str = "accounts.json";
+/// Who ever asked for a card, for when the other file is lost or cannot be read. It is written before anything is asked for. A name with a hyphen
+/// is a board's, and is removed with it.
+const EVER: &str = "ever.json";
 
 const UNREAD: &str = "what was asked for cannot be read, so nothing is written over it";
 
@@ -88,14 +89,32 @@ pub enum Then {
     Unclear,
 }
 
+/// Who ever asked.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Ever {
+    /// The accounts there, by their ids: a card of an earlier one is ours, too.
+    pub accounts: BTreeSet<String>,
+    pub teams: BTreeSet<String>,
+}
+
+/// What was asked for before this file began, of which nobody knows anything any more.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Before {
+    /// When this file began, by the server's clock.
+    pub at: Moment,
+    /// The teams that had asked by then; nothing where that is lost as well.
+    pub teams: Option<BTreeSet<String>>,
+    /// What was asked for then is there by now, or never comes. Nothing is asked for before.
+    pub is_over: bool,
+    /// The work items from before of which somebody said since that they get a card, by their teams.
+    pub cleared: BTreeSet<(String, String)>,
+}
+
 /// What is written down.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Asked {
-    /// When this began, by the server's clock: of what was asked for before, it says nothing.
-    pub began: Moment,
-    /// The boards that something could have been asked for on before, and of which that was said since, by their connections and their ids.
-    pub met: BTreeSet<(String, String)>,
+    pub before: Before,
     pub open: Option<Open>,
     /// The cards that an answer was had for, or that were there when another was settled, by their ids: each with its work item while that does
     /// not know it, so that this is not forgotten with the file of its board.
@@ -106,8 +125,12 @@ pub struct Asked {
 impl Default for Asked {
     fn default() -> Self {
         Self {
-            began: instant(now()),
-            met: BTreeSet::new(),
+            before: Before {
+                at: instant(now()),
+                teams: None,
+                is_over: false,
+                cleared: BTreeSet::new(),
+            },
             open: None,
             known: BTreeMap::new(),
             unclear: Vec::new(),
@@ -116,15 +139,28 @@ impl Default for Asked {
 }
 
 impl Asked {
-    /// Whether something can have been asked for on a board before this began, and nobody was told so yet. `since`: from when on that could be.
-    pub fn is_new_to(&self, (connection, board): (&str, &str), since: Moment) -> bool {
-        since < self.began && !self.met.contains(&(connection.to_owned(), board.to_owned()))
+    /// Whether a card can have been asked for of a work item before this file began, whatever became of the work item or was said of it since.
+    /// `since`: when it was said that it goes to the board that it is meant for now.
+    pub fn is_from_before(&self, team_ref: &str, new: &New, since: Option<Moment>) -> bool {
+        let before = &self.before;
+        let has_asked = match &before.teams {
+            Some(teams) => teams.contains(team_ref),
+            None => since.is_some_and(|since| since <= before.at),
+        };
+        let is_cleared = || before.cleared.contains(&(team_ref.to_owned(), new.id.clone()));
+        has_asked && new.made <= before.at && !is_cleared()
     }
 
     /// Whether a work item gets no card until somebody says so.
     pub fn is_unclear(&self, team_ref: &str, item: &str) -> Option<&Unclear> {
         let mut unclear = self.unclear.iter();
         unclear.find(|one| one.team_ref == team_ref && one.item == item)
+    }
+
+    /// Those of a team for which that is so, by their ids, each with the board that was asked.
+    pub fn unclear_of(&self, team_ref: &str) -> BTreeMap<String, String> {
+        let its = self.unclear.iter().filter(|one| one.team_ref == team_ref);
+        its.map(|one| (one.item.clone(), one.board.clone())).collect()
     }
 
     /// The card that was made for a work item which does not know it yet.
@@ -220,8 +256,8 @@ struct State {
     unsaid: u32,
     /// The file is there and cannot be read, so nobody knows what is in it: for this reason.
     unread: Option<String>,
-    /// The accounts that something was asked for with; nothing where that is not known.
-    accounts: Option<BTreeSet<String>>,
+    /// Nothing where that is not known.
+    ever: Option<Ever>,
 }
 
 impl State {
@@ -229,17 +265,20 @@ impl State {
     /// `said`: the reason that the log has already why the file cannot be read.
     fn start(path: &Path, said: Option<&String>) -> Self {
         let read = whole(path);
-        let accounts = whole(&path.with_file_name(ACCOUNTS)).ok().flatten();
+        let ever: Option<Ever> = whole(&path.with_file_name(EVER)).ok().flatten();
         // It is there from now on, so that a later one is seen to be another.
         if let Ok(None) = &read {
-            let asked = Asked::default();
+            let mut asked = Asked::default();
+            asked.before.teams = ever.as_ref().map(|ever| ever.teams.clone());
             let kept = write(path, &asked);
             if let Err(why) = &kept {
                 note(why);
             }
             return Self {
                 asked,
-                accounts,
+                ever,
+                is_lost: true,
+                lost_at: Some(Instant::now()),
                 ..Self::default()
             };
         }
@@ -251,7 +290,7 @@ impl State {
         }
         Self {
             unread,
-            accounts,
+            ever,
             asked: read.unwrap_or_default().unwrap_or_default(),
             is_lost: true,
             lost_at: Some(Instant::now()),
@@ -299,7 +338,12 @@ impl Asking {
     /// Whether everybody waits for what became of a card.
     pub fn is_lost(&self) -> bool {
         let state = self.state();
-        state.is_lost && (state.asked.open.is_some() || state.unread.is_some())
+        state.is_lost && (state.asked.open.is_some() || state.unread.is_some()) || !state.asked.before.is_over
+    }
+
+    /// Whether what was asked for before the file began can still be on its way, though it had its time.
+    pub fn is_before_over(&self, time: Duration) -> bool {
+        !self.now().before.is_over && !self.is_unread() && !self.is_lost_since(time)
     }
 
     /// Whether nobody knows what was asked for, because the file cannot be read. It is tried again.
@@ -342,7 +386,7 @@ impl Asking {
         let open = state.asked.open.as_ref();
         let accounts = match open {
             Some(open) => Some([open.by.clone()].into()),
-            None => state.accounts.clone(),
+            None => state.ever.as_ref().map(|ever| ever.accounts.clone()),
         };
         let made = state.asked.known.iter().filter(|(_, whose)| whose.is_some());
         cards.extend(made.map(|(card, _)| card.clone()));
@@ -398,9 +442,10 @@ impl Asking {
         if state.unread.is_some() {
             return Err(UNREAD.to_owned());
         }
-        let mut accounts = state.accounts.clone().unwrap_or_default();
-        if accounts.insert(open.by.clone()) {
-            write(&self.path.with_file_name(ACCOUNTS), &accounts)?;
+        let mut ever = state.ever.clone().unwrap_or_default();
+        let is_new = ever.accounts.insert(open.by.clone());
+        if ever.teams.insert(open.team_ref.clone()) || is_new {
+            write(&self.path.with_file_name(EVER), &ever)?;
         }
         let mut then = state.asked.clone();
         let since = open.there.seconds - REMEMBERED;
@@ -410,7 +455,7 @@ impl Asking {
         write(&self.path, &then)?;
         *state = State {
             asked: then,
-            accounts: Some(accounts),
+            ever: Some(ever),
             ..State::default()
         };
         Ok(())
@@ -432,6 +477,12 @@ impl Asking {
             return Ok(());
         }
         write(&self.path, &state.asked)
+    }
+
+    /// The server was started long ago.
+    #[cfg(test)]
+    pub fn is_old(&self) {
+        self.changes(|asked| asked.before.is_over = true).unwrap();
     }
 
     /// So many seconds pass here.

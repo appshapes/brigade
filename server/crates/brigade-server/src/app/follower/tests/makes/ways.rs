@@ -307,3 +307,329 @@ async fn what_was_to_stay_here_is_not_known_either() {
     site.settles_down().await;
     assert_eq!((site.unclear().await.len(), site.asked_for()), (1, 1));
 }
+
+impl Site {
+    /// The file of what is asked for is taken away and the server is started: it begins another one.
+    async fn loses_its_file(&mut self) {
+        std::fs::remove_file(self.with.disk.directory().join("asked.json")).unwrap();
+        tokio::time::sleep(Duration::from_millis(1100)).await;
+        self.starts_again();
+    }
+}
+
+/// A request is on its way when the file is lost. The new file knows nothing of it, so the next one is asked for at once, and gets the
+/// card of the first.
+#[tokio::test]
+async fn a_card_that_was_on_its_way_when_the_file_was_lost() {
+    let mut site = Site::with_new_work("ways-late").await;
+    site.adds("Paint the gate", json!({})).await;
+    site.there(|there, _| there.mood.makes_after = Some(10));
+    site.looks(false).await;
+    assert_eq!(
+        (site.asked_for(), site.cards_titled("Paint the gate").len()),
+        (1, 0)
+    );
+    site.loses_its_file().await;
+    site.looks(true).await;
+    let second = site.adds("Oil the hinges", json!({})).await;
+    site.there(|there, _| there.mood.makes_none = 1);
+    site.looks(false).await;
+    site.made_before(15);
+    site.there(|there, _| there.comes_late());
+    let card = site.the_card("Paint the gate");
+    site.settles_down().await;
+    assert_ne!(site.now_of(&second).await["elsewhere"]["id"], card.as_str());
+}
+
+/// No answer came, the file is lost while the work item is not open or is meant for another board, and then it is meant for this one again.
+#[tokio::test]
+async fn what_was_not_open_when_the_file_was_lost() {
+    let mut wrong = Vec::new();
+    for how in ["later", "done", "dropped", "another board"] {
+        let mut site = Site::with_new_work(&format!("ways-{}", how.replace(' ', "-"))).await;
+        let (item, _) = site.lost("Paint the gate").await;
+        let id = &item["id"];
+        if how == "another board" {
+            let other = site.at.with(|there| there.add("labels", "Quays", KIM));
+            site.acts(json!({"do": "onto", "id": id, "board": {"id": other, "name": "Quays"}}))
+                .await;
+        } else {
+            site.acts(json!({"do": "state", "id": id, "is": how})).await;
+        }
+        site.loses_its_file().await;
+        site.settles_down().await;
+        assert_eq!(site.asked_for(), 1, "{how}");
+        if how == "another board" {
+            let onto = json!({"id": site.board, "name": "Ferry app"});
+            site.acts(json!({"do": "onto", "id": id, "board": onto})).await;
+        } else {
+            site.acts(json!({"do": "state", "id": id, "is": "open"})).await;
+        }
+        site.settles_down().await;
+        if site.asked_for() != 1 {
+            wrong.push(how);
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+/// The account is taken off a board that everybody can read, and stays off it: its history can be read, and nobody was added.
+#[tokio::test]
+async fn the_account_is_off_a_public_board() {
+    let site = Site::with_new_work("ways-public").await;
+    let quays = site.has_another("Quays").await;
+    let (item, _) = site.lost("Paint the gate").await;
+    site.there(|there, board| {
+        there.boards.get_mut(board).unwrap()["prefs"]["permissionLevel"] = json!("public");
+        let all = there.boards.get_mut(board).unwrap()["memberships"].as_array_mut();
+        all.unwrap()
+            .retain(|one| one["idMember"] != crate::gateway::trello::ACCOUNT);
+        there.off_public.insert(board.to_owned());
+    });
+    site.settles_down().await;
+    site.acts(json!({"do": "onto", "id": item["id"], "board": {"id": quays, "name": "Quays"}}))
+        .await;
+    site.settles_down().await;
+    assert_eq!(site.asked_for(), 1);
+}
+
+/// The work item takes no more changes before it knows its card, and its last one says another board: neither board says anything.
+#[tokio::test]
+async fn one_that_is_full_and_meant_for_another_board() {
+    let site = Site::with_new_work("ways-full").await;
+    let quays = site.has_another("Quays").await;
+    let item = site.adds("Paint the gate", json!({})).await;
+    let note = json!({"do": "comment", "id": item["id"], "text": "On it."});
+    for _ in 1..1985 {
+        site.acts(note.clone()).await;
+    }
+    site.there(|there, _| there.mood.makes_and_loses = 1);
+    site.looks(false).await;
+    assert_eq!(site.asked_for(), 1);
+    for _ in 0..13 {
+        site.acts(note.clone()).await;
+    }
+    site.acts(json!({"do": "onto", "id": item["id"], "board": {"id": quays, "name": "Quays"}}))
+        .await;
+    site.settles_down().await;
+    let boards = site.followed().await["boards"].clone();
+    let now = site.now_of(&item).await;
+    let is_said = |board: &Value| {
+        let all = board["stays"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .cloned()
+            .collect::<Vec<_>>();
+        all.iter().any(|one| one["number"] == item["number"])
+    };
+    assert!(
+        now["elsewhere"]["id"].is_string() || boards.as_array().unwrap().iter().any(is_said),
+        "it waits and nothing says so"
+    );
+}
+
+/// The answer had come and the look after it had not when the file is lost. The next one is asked for on another board, and gets that card.
+#[tokio::test]
+async fn a_card_that_was_answered_for_when_the_file_was_lost() {
+    let mut site = Site::with_new_work("ways-answered").await;
+    let quays = site.has_another("Quays").await;
+    let (_, card) = site.answered("Paint the gate").await;
+    // The board's own look goes on failing for these minutes.
+    site.there(|there, _| there.mood.fails = Some("actions_limit".to_owned()));
+    site.loses_its_file().await;
+    site.looks(true).await;
+    let second = site.adds("Oil the hinges", json!({})).await;
+    site.acts(json!({"do": "onto", "id": second["id"], "board": {"id": quays, "name": "Quays"}}))
+        .await;
+    site.there(|there, _| there.mood.makes_none = 1);
+    site.looks(true).await;
+    site.looks(true).await;
+    site.there(|there, _| there.mood.fails = None);
+    site.settles_down().await;
+    assert_ne!(site.now_of(&second).await["elsewhere"]["id"], card.as_str());
+}
+
+/// The card is there and its board is paused before it was read, and the work item is meant for another board: it is not silent.
+#[tokio::test]
+async fn a_paused_board_has_its_card() {
+    let mut wrong = Vec::new();
+    for how in ["nothing", "archived", "deleted", "taken away"] {
+        let site = Site::with_new_work(&format!("ways-paused-{}", how.replace(' ', "-"))).await;
+        let quays = site.has_another("Quays").await;
+        let (item, card) = site.answered("Paint the gate").await;
+        site.owner(|browser, team, tool, board| ConnectionAsk::Pause(browser, team, tool, board, true))
+            .await;
+        site.there(|there, board| match how {
+            "archived" => there.set(board, &card, KIM, "closed", json!(true)),
+            "deleted" => there.delete(board, &card, KIM),
+            "taken away" => {
+                let other = there.add("labels", "Private", KIM);
+                let list = there.boards[&other]["lists"][0]["id"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned();
+                there.moves_to(board, &card, (&other, &list), KIM);
+                let gone = there.take_off(&other);
+                there.hidden.insert(other, gone);
+            }
+            _ => {}
+        });
+        site.acts(json!({"do": "onto", "id": item["id"], "board": {"id": quays, "name": "Quays"}}))
+            .await;
+        site.settles_down().await;
+        let (now, unclear) = (site.now_of(&item).await, site.unclear().await);
+        if now["elsewhere"]["id"] != card.as_str() && unclear.is_empty() {
+            wrong.push(how);
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+/// Nobody knows whether it has a card on the board that was asked, and somebody says that it goes to another one, to which nothing may go yet.
+/// That says it once something may, though what was meant for it before is to have no card by itself.
+#[tokio::test]
+async fn it_is_meant_for_a_board_that_nothing_went_to() {
+    let mut site = Site::with_new_work("ways-elsewhere").await;
+    let quays = site.has_another("Quays").await;
+    let changes = |to: bool| {
+        let board = quays.clone();
+        move |browser, team, tool, _| ConnectionAsk::WriteBack(browser, team, tool, board, to)
+    };
+    let (item, _) = site.lost("Paint the gate").await;
+    site.owner(changes(false)).await;
+    site.loses_its_file().await;
+    site.settles_down().await;
+    let number = item["number"].as_i64().unwrap();
+    assert!(site.unclear().await.contains_key(&number));
+    let onto = json!({"id": quays, "name": "Quays"});
+    site.acts(json!({"do": "onto", "id": item["id"], "board": onto}))
+        .await;
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    site.settles_down().await;
+    site.owner(changes(true)).await;
+    site.settles_down().await;
+    let boards = site.followed().await["boards"].clone();
+    let its = { boards.as_array().unwrap().iter() }.find(|board| board["name"] == "Quays");
+    assert_eq!(its.unwrap()["stays"][0]["why"], "unclear");
+    assert_eq!(site.asked_for(), 1);
+}
+
+/// No answer came, an owner has new work go there no more, the file is lost, and then somebody says of that one that it goes there.
+#[tokio::test]
+async fn new_work_goes_there_no_more_when_the_file_was_lost() {
+    let mut site = Site::with_new_work("ways-no-more").await;
+    let (item, _) = site.lost("Paint the gate").await;
+    site.owner(|browser, team, tool, board| ConnectionAsk::NewWork(browser, team, tool, board, false))
+        .await;
+    site.loses_its_file().await;
+    site.settles_down().await;
+    let board = json!({"id": site.board, "name": "Ferry app"});
+    site.acts(json!({"do": "onto", "id": item["id"], "board": board}))
+        .await;
+    site.settles_down().await;
+    assert_eq!(site.asked_for(), 1, "a second card");
+    assert!(
+        site.unclear()
+            .await
+            .contains_key(&item["number"].as_i64().unwrap())
+    );
+}
+
+/// No answer came, and the team lets go of the board and brings it again while the server's file cannot be read. What was made here before the new
+/// yes is to have no card by itself, so the board has nothing to do when it is found out that nobody knows of that one.
+#[tokio::test]
+async fn its_board_was_brought_again_meanwhile() {
+    let mut site = Site::with_new_work("ways-again").await;
+    let (item, card) = site.lost("Paint the gate").await;
+    let file = site.with.disk.directory().join("asked.json");
+    let had = std::fs::read(&file).unwrap();
+    std::fs::write(&file, "{").unwrap();
+    site.starts_again();
+    site.owner(ConnectionAsk::LetGo).await;
+    assert_eq!(site.rig.works(&site.board, &site.remembers()).await, None);
+    std::fs::write(&file, had).unwrap();
+    site.starts_again();
+    // The account does not see the card any more, and nothing tells where it went.
+    site.there(|there, board| {
+        there.takes_history = true;
+        let other = there.add("labels", "Private", KIM);
+        let list = there.boards[&other]["lists"][0]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        there.moves_to(board, &card, (&other, &list), KIM);
+        let gone = there.take_off(&other);
+        there.hidden.insert(other, gone);
+    });
+    site.brings(&site.board).await;
+    for ask in [ConnectionAsk::WriteBack, ConnectionAsk::NewWork] {
+        site.owner(|browser, team, tool, board| ask(browser, team, tool, board, true))
+            .await;
+    }
+    site.looks(true).await;
+    site.settles_down().await;
+    assert!(
+        { site.unclear().await }.contains_key(&item["number"].as_i64().unwrap()),
+        "nobody knows of it, and nothing says so"
+    );
+    assert_eq!(site.asked_for(), 1);
+}
+
+/// No answer came, the board is paused or was closed there when the file is lost, and then the work item is meant for another board.
+#[tokio::test]
+async fn its_board_was_not_looked_at_when_the_file_was_lost() {
+    let mut wrong = Vec::new();
+    for how in ["paused", "closed"] {
+        let mut site = Site::with_new_work(&format!("ways-unlooked-{how}")).await;
+        let quays = site.has_another("Quays").await;
+        let (item, _) = site.lost("Paint the gate").await;
+        if how == "paused" {
+            site.owner(|browser, team, tool, board| ConnectionAsk::Pause(browser, team, tool, board, true))
+                .await;
+        } else {
+            site.there(|there, board| there.closes(board, true, KIM));
+        }
+        site.loses_its_file().await;
+        site.settles_down().await;
+        site.acts(json!({"do": "onto", "id": item["id"], "board": {"id": quays, "name": "Quays"}}))
+            .await;
+        site.settles_down().await;
+        if site.asked_for() != 1 {
+            wrong.push(how);
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+/// Nobody knows whether it has a card, and it is put off. The file is lost at any time after that, and then it is open again.
+#[tokio::test]
+async fn what_nobody_knew_of_is_forgotten_with_the_file() {
+    let mut wrong = Vec::new();
+    for how in ["open", "later"] {
+        let mut site = Site::with_new_work(&format!("ways-forgotten-{how}")).await;
+        let (item, card) = site.lost("Paint the gate").await;
+        site.there(|there, board| {
+            there.closes(board, true, KIM);
+            there.closes(board, false, KIM);
+            let made = there.history.get_mut(board).unwrap();
+            made.retain(|entry| entry["type"] != "createCard" || entry["data"]["card"]["id"] != card);
+        });
+        site.settles_down().await;
+        assert_eq!(site.with.disk.asking.now().unclear.len(), 1);
+        site.acts(json!({"do": "state", "id": item["id"], "is": how}))
+            .await;
+        for _ in 0..3 {
+            site.settles_down().await;
+        }
+        site.loses_its_file().await;
+        site.settles_down().await;
+        site.acts(json!({"do": "state", "id": item["id"], "is": "open"}))
+            .await;
+        site.settles_down().await;
+        if site.asked_for() != 1 {
+            wrong.push(how);
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
