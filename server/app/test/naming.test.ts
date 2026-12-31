@@ -273,7 +273,7 @@ for (const browser of BROWSERS) {
     await save(page);
     await row.waitFor();
     // The window before a join changes nothing by itself, and its first button is the one that closes it.
-    const yes = row.getByRole("button", { name: "Yes, mail gateway is the gateway Email" });
+    const yes = row.getByRole("button", { name: /^Yes , mail gateway is the gateway Email/ });
     const asked = page.getByRole("dialog", { name: "Is “mail gateway” the gateway Email?" });
     await yes.click();
     await asked.getByRole("button", { name: "Cancel" }).click();
@@ -289,20 +289,22 @@ for (const browser of BROWSERS) {
   });
 
   each("where a gateway's past alone waits for an owner's word, no name is said to be unconfirmed", async (session, page) => {
-    session.server.switches.owns = true;
-    const board = session.board(TEAMS.ours);
+    const board = session.board(TEAMS.large);
     const mail = board.carry("email");
     const heading = page.getByRole("heading", { name: "These wait for your word" });
-    await session.open("people", TEAMS.ours);
-    await team(page).filter({ hasText: "carries email" }).waitFor();
-    assert.equal(await heading.count(), 0);
+    const says = page.getByText("names on the board can read “name not confirmed”");
+    await session.open("people", TEAMS.large);
+    await says.waitFor();
+    await page.getByRole("button", { name: /^Yes , it is sam@example.com/ }).click();
+    await page.getByRole("button", { name: /^No, somebody new/ }).click();
+    await heading.waitFor({ state: "detached" });
     const old = { id: "00000000000000e9", name: "mail gateway", came: "2026-12-20T08:00:00Z" };
     board.people.push(old);
     board.before.set(mail.id, [{ person_id: old.id, name: old.name }]);
-    await session.open("people", TEAMS.ours);
+    await session.open("people", TEAMS.large);
     await heading.waitFor();
     await page.getByText("Is “mail gateway” the gateway Email?").waitFor();
-    assert.equal(await page.getByText("name not confirmed").count(), 0);
+    assert.equal(await says.count(), 0);
   });
 
   each("the last character of a description can be an emoji, and one that is pasted is not cut in two", async (session, page) => {
