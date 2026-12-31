@@ -1,6 +1,6 @@
 # A team's Jira space on its Brigade Board, in step
 
-Status: **a plan, 2026-12-31**. Work item 817, under roadmap item 754. Nothing of it is built, and nothing was tried at a real Jira yet.
+Status: **a plan, 2026-12-31**. Work item 817, under roadmap item 754. Nothing of it is built. At a made-up Jira the reading is tried, with a person's account and with the server's own. The writing as the server is not (section 12).
 
 A team that keeps its work in Jira gets the same work on its Brigade Board, and the two stay in step. This plan comes after [the Trello plan](trello-sync.md) and says **only what is
 different at Jira**. What it does not name is as at Trello. Where the Trello plan is older than a decision of the owner, this plan follows the decision.
@@ -10,6 +10,7 @@ Our code was read on `master` at `6ece4a04`. Each statement on Jira has a mark:
 - **[read]**: it stands in Atlassian's description of Jira's interface, version 3 (read on 2026-12-31), or in our research: [jira-way-in.md](../../docs/research/jira-way-in.md) and
   [board-sync.md](../../docs/research/board-sync.md).
 - **[concluded]**: no page says it.
+- **[tried]**: a made-up Jira showed it on 2026-12-31. Section 12 has the results that a decision rests on; a small one stands only where it is used. Each write was tried with a person's account, and none yet with the server's own.
 - **[to try]**: nothing is built on it before a real Jira has shown it. Section 12 says how each is tried.
 
 **Words.** Jira now calls a project a *space* and an issue a *work item*. Here a **space** and an **issue** are Jira's, and a **work item** is always ours.
@@ -72,12 +73,12 @@ The same three parts, the same kind of connection, the same switch for a feature
 | Due date | a line of that table |
 | Sprint, components, versions that an issue was found in, estimates, logged time, votes, watchers, fields that a company made | no place. The look names those that the space uses |
 | Description | Markdown, made from Jira's own form of text (section 2.3) |
-| A comment | the same, but for one that only some may read: it stays at Jira and is counted |
-| **An issue with a security level** | does not come, and is counted. The count has only those that Brigade can open. When an issue gets a level later, nothing more of it comes, and the work item says so. What was here already stays |
+| A comment | the same, but for one that only some may read: it stays at Jira. Jira marks it with the field `visibility`, in each way to read comments [tried]. It is counted when Brigade can read it. One that Brigade cannot read is not in Jira's own number of comments either [tried] |
+| **An issue with a security level** | does not come. Those that Brigade can open are counted. One that it cannot open answers as if it did not exist [tried]. The page says "up to" how many of those there are (section 4.3). **When an issue that is here gets a level later,** its work item stays with what was here, and nothing more comes. If Brigade can still open the issue, the work item says that Jira shows it only to some people now. If not, it reads like an issue that is not there any more |
 | An issue that was finished before the space came | comes with the first press when it would still be on the lists by the rule of section 2.5: finished in the last 14 days, or in a version that is still to be released. The rest is counted, and comes with a second press, as archived cards do |
-| An issue that is finished while connected | stands in the list of its status, and leaves the lists by section 2.5 |
+| An issue that is finished while connected | stands in the one list for finished work, and leaves the lists by section 2.5 |
 | An archived issue | ends here, as an archived card does. It can no longer be edited there [read] |
-| An issue that is not there any more | Jira does not say if it was deleted or hidden from Brigade [read], so the work item says "cannot be read there any more". Otherwise as a deleted card. With an issue its sub-tasks are deleted [read] |
+| An issue that is not there any more | Jira does not say if it was deleted or hidden from Brigade [tried], so the work item says "cannot be read there any more". Otherwise as a deleted card. With an issue its sub-tasks are deleted [read] |
 | Files | later, by the rules that were built for Trello |
 
 **The priority always has its line,** also when it is the one that Jira gives by itself. An account that may only read has no lasting way to learn which one that is: Jira tells it for company-managed spaces alone, and has announced the end of that
@@ -86,12 +87,14 @@ The same three parts, the same kind of connection, the same switch for a feature
 **Which kinds of space.** Jira has four: software, business, service, and product discovery [read]. The first version takes **software and business**. In a service space, customers of the company
 write issues and comments, and some of its comments are for the company's own people alone. That is another question of whose text comes in, and it is not answered here. The look says why such a space is not offered.
 
+**Not in the first version: an issue that comes as its title and link alone.** An issue that not everybody may read gets a security level at Jira, and stays there. A team that needs such an issue on its board all the same, without its text, would bring this back.
+
 ### 2.2 New things that the board has to be able to hold
 
 | | What | What has to be shown before it lands |
 | --- | --- | --- |
 | a | **`key`** in `elsewhere`: the whole key as a text, beside `number` | see below |
-| b | **`lines`** in `elsewhere.added`: a row of a name and a text, for priority, reporter, links, the issue that a sub-task belongs to, and the resolution. One member for all of them, so that the next one needs no change of the board. The rows and their lengths have limits, as `links` has | the same |
+| b | **`lines`** in `elsewhere.added`: a row of a name and a text, for priority, reporter, links and the issue that a sub-task belongs to. The resolution is kept there too, and is shown on the line "Jira" (section 2.5). One member for all of them, so that the next one needs no change of the board. The rows and their lengths have limits, as `links` has | the same |
 | c | **`elsewhere` on a release**: which epic or version it is, with the link | that the app and `brigade release show` print it, and that a session reads the release's text as an outsider's; an ADR; a case on each run of `versions-apart.sh` |
 | d | **An act that says that a release is not out after all.** Both readers know such a change already. At first the server alone writes it, when Jira says so. A person's command for it is not in this work | the same as c |
 | e | **One more word in `elsewhere.stands`: `done`.** The issue is finished there and has left our lists. It is not "archived", because it can still be written to there | the board's cases on both sides. Today both readers take a word that they do not know as "open". So an older plugin shows the work item as ended and its card as open |
@@ -123,10 +126,10 @@ The people are as at Trello, with four differences.
   the text, as at Trello.
 - **Who comes:** the people of the issues that come, as creator, assignee or writer. Not everybody who can open the space: that can be a whole company.
 - **Two people of one name.** Jira gives no user name that tells them apart. So each gets a number and keeps it, such as "Mira Lund (Jira 1)", and "Who is who" names some of their work. One alone beside somebody of the team with that name
-  reads "Mira Lund (Jira)". Before the owner makes two people one, the page links to that person's page at Jira. If that link can be made from the id that we keep [to try].
+  reads "Mira Lund (Jira)". Before the owner makes two people one, the page links to that person's page at Jira. That link can be made from the id that we keep [tried].
 - **Jira's list of a space's people cannot be read** with the right to read alone [read]. So the rule for Trello, "a comment comes in when its writer is a member of the board", cannot be kept word for word.
   What Jira says of each writer is the kind of account and whether it is active [read]. Recommendation (section 9, question 2): a comment comes in when its writer is a **person's account that is active**. A customer's, a program's and a
-  closed account's comments stay there and are counted, and so do comments without an account. The comments of **our own account** are read all the same: by them the server knows which of ours went out, and sends none twice.
+  closed account's comments stay there and are counted, and so do comments without an account. Our own account is of the kind "app", as other programs are [tried]. The comments of **our own account** are read all the same: by them the server knows which of ours went out, and sends none twice.
 
 **This is weaker than at Trello:** where a space is open to the whole company, everybody in it can write what our sessions read. The look says who can write there, as far as Jira tells. All of it is an outsider's text to a session, as
 at Trello.
@@ -145,7 +148,7 @@ ends would keep it there.
 | The epic's name | is a tag on its work | is the release's name |
 | The release's text | the version's description | the epic's text, with a link. The epic's comments, status and assignee stay at Jira |
 | It is out | when Jira says "released" | when the epic's status is in the group "done" |
-| Unfinished work then | stays on the lists. Jira can move it to another version [read], and then it is in that release | stays on the lists, in no release |
+| Unfinished work then | stays on the lists. Whoever releases the version at Jira can move it to another one, and then it is in that release [tried] | stays on the lists, in no release |
 | Finished work leaves the lists | when its version is out. An issue can have several versions [read], and then all of them are out | 14 days after it was finished, or earlier when its epic is out |
 | Finished work in no release | leaves after 14 days | leaves after 14 days |
 
@@ -158,8 +161,11 @@ ends would keep it there.
 - **How a release comes out:** first the unfinished work is taken out of it, and then it is written as out, as `brigade release publish` does it (`release.go`). One change that wants all of its work done would be refused as a whole.
 - **When it comes out a second time,** the server says anew of every work item that it ever named if it went out with it. Otherwise an old "carried" would still count for work that was taken out meanwhile (`carried_by`).
 - **A version that was never released and is archived, or is gone from Jira's list,** is a release that was dropped. "Gone" holds only while the space itself can be read. The release counts for nothing then, and the other versions of its work still do.
+- **An epic that is deleted, or cannot be read any more,** is a release that was dropped as well. This too holds only while the space itself can be read. Its work stays on the lists, in no release.
 - **The board's own commands** refuse to publish, rename or drop such a release, and name Jira. An older plugin does not know that. What it writes is put right when the versions are read the next time.
 - **The release's text begins with a line of ours:** that it was written at Jira, the whole name, and the link. An older plugin shows a release's text without a mark, so its session reads it there.
+- **If a version is out is read from the list of versions,** never from the issue. The issue said it a second late [tried].
+- **The link to a version** opens only where the space has "Releases" turned on. A space that a team manages itself begins without it, and can have versions all the same [tried]. Then the release has no link.
 - **More than 1,000 finished issues in one release** are written in several changes, because one change names at most 1,000 (`MAX_SAID`).
 
 **When a finished issue leaves the lists, in one rule.** Jira's module says of each issue how it stands, from what is so at Jira now:
@@ -171,10 +177,10 @@ ends would keep it there.
 The follower does the rest with the rules that it has: a work item whose issue stands done or dropped has ended there, and one whose issue stands open again is opened. So there is no clock that ends work on our side, and nothing goes
 to Jira. What follows from it:
 
-- **From when the 14 days count:** from the day on which the issue last came into the group. A step inside the group does not count anew. The day is known from Jira's history [read]. Where the history does not say it, it is the day on which our server first saw the issue there.
+- **From when the 14 days count:** from the day on which the issue last came into the group. A step inside the group does not count anew. Jira has a field with that moment, `statuscategorychangedate`, so no history is read for it. A step from one finished status to another leaves it as it was. To open the issue and finish it again sets it anew [both tried].
 - **An issue that leaves the group on day 20** stands open, so its work item is opened again.
 - **Jira takes a version back, or an epic is opened again:** the release is not out any more, under the same name. Only what was finished in the last 14 days comes back to the lists. The rest stays ended. That is why the rule says "released once":
-  the server knows from the board which release was out once.
+  the server knows from the board which release was out once. Jira does not say who took a version back, or when [read]. For an epic its history can say it. **A version that was taken back keeps its release date** [tried], so only the word "released" says that it is out.
 - **Somebody opens such a work item here** while the issue is still done there. It is back on our list for finished work, and nothing goes to Jira, because that list means "done" there as well. When it is moved to another list, that
   goes as one transition. When that transition is refused, or the way back is off, the work item stays open here all the same, also after 14 days.
 - **Somebody ends the work item here first,** and the issue is taken up again at Jira later: the work item is opened again.
@@ -186,7 +192,7 @@ to Jira. What follows from it:
 - **What was dropped is not counted** among what a release carried.
 
 An issue can also end with a word of its own, its *resolution*, such as "Won't do" [read]. Each site makes its own list of these words, so they decide nothing here. Such an issue is done here, and the line "Jira" on the work item has the
-word.
+word. Jira's simple workflow sets "Done" by itself at each end. A workflow that a company made can leave the word out, and then the line has none. It can also leave the old word on an issue that is open again [both tried]. So the word is shown only while the issue is in the group "done". The word stands there only when it is another than the name of the status. Otherwise each finished work item would read "Done, as “Done”".
 
 **A name that does not fit.** The name of a release has at most 48 characters and no comma. It cannot be a day, an id, `none` or `before`. No other release of its project has it, in capitals or not (`release_name` and `free_release` in `act.rs`). A version's name can have 255
 [read], and two epics can have one title. The limit stays, and the server makes the name fit (settled by the advisor on 2026-12-31).
@@ -201,7 +207,7 @@ because a tag has at most 48 characters too.
 
 ## 3. How it writes
 
-The same. What arrives is written as old, so nobody gets a message and nothing is marked as new. Jira's arrival has to write the same mark. For the first reading, 1,000 issues are about 1,010 points of Jira's allowance [concluded from its formula], and comments can cost more [to try].
+The same. What arrives is written as old, so nobody gets a message and nothing is marked as new. Jira's arrival has to write the same mark. For the first reading, 1,000 issues are about 1,010 points of Jira's allowance [concluded from its formula], and comments can cost more. Jira's answers do not say what a call cost [tried], so the first large space will show it.
 
 ## 4. The way in
 
@@ -210,18 +216,20 @@ The same. What arrives is written as old, so nobody gets a message and nothing i
 Three people can be needed, and the page for each has to be something that can be sent on:
 
 1. **The organization admin** makes the service account and its id and secret. Nobody else can [read]. Atlassian has to have moved the organization to its newer way of looking after people ("centralized user management") [read]. Five are free, and it takes no paid seat [read].
+   The rights are chosen when the id and secret are made, and cannot be changed later [tried]. So whoever runs that Jira decides first if changes may go there too. Otherwise the way back needs a second id and secret, with the rights to write. The operator's page says how to put them in place later. Jira shows the id and the secret once.
 2. **The operator** puts the id into the configuration, the secret into a file of its own, and the name of the site beside them. `--check-jira` says which site it is, as whom the server signs in and what it may do. It never prints
    the secret.
 3. **The space's admin** gives the account a role in a private space. The right to read is enough to follow it. On a Free site there are no roles, and the account can open and administer every space [concluded].
 
 ### 4.2 Whose space it is
 
-**A code in the space is what lets Brigade in**, on every server, also on one with a single team. Some spaces are open to all, and to others somebody gave the account a role. An account that can only read cannot tell the two apart [concluded from
-the rights that the calls ask for]. A Free site cannot show it, because everybody is an admin there. The code is right in both cases, so nothing waits for that try.
+**A code in the space is what lets Brigade in**, on every server, also on one with a single team. Some spaces are open to all, and to others somebody gave the account a role. An account that can only read cannot tell the two apart:
+both give it the same rights, and it may not read who has which role [tried]. A Free site cannot show it, because everybody is an admin there. The code is right in both cases.
 
-1. The team's owner names the space on our page, by its key. The page shows the address of the service account, so that the space's admin can let it in.
+1. The team's owner names the space on our page, by its key. The page shows the name and the address of the service account, so that the space's admin can let it in.
+   Jira finds the account by its address and by its name. The page for it is called "Access" in a space that a team manages itself, and "People" in one that the company manages. The address is the safe way. To whoever types the name, Jira also offers to invite a mail address that it makes up from that name [all tried]. That could be a stranger's.
 2. The page gives a code, made for this team and this space, in the form that it has for Trello (ADR 0125). It is good for one hour and one use.
-3. The space's admin puts the code into the **description** of the space. Only an admin of the space can change it, in both kinds of space, and a program with the right to read can read it [read].
+3. The space's admin puts the code into the **description** of the space. Only an admin of the space can change it, or an admin of the whole Jira without any role in the space [tried]. It can be read as soon as it is saved [tried]. The server's own account can read it with the right to read alone [tried].
 4. The server looks at that one space until the code is there. The owner sees the look, and presses.
 5. The page asks to take the code out again. The server cannot do that itself.
 
@@ -234,7 +242,7 @@ the rights that the calls ask for]. A Free site cannot show it, because everybod
   so (section 9, question 1).
 - **A Free site that once was on a paid plan** keeps its old permissions, locked [read]. There it can be that nobody can change the description. The page has a sentence for that.
 - **A space that was out of sight and is seen again** waits for the owner and a new code. Jira does not say since when the account can open it. If access is taken and given back between two looks, nobody notices.
-- **A version with a name of ours** could be the code's place too. It needs a feature that not every space has turned on, and people who are no admins can have the right to make one [read]. It stays out unless try 2 speaks against the description.
+- **A version with a name of ours** could be the code's place too. It needs a feature that not every space has turned on, and people who are no admins can have the right to make one [read]. It stays out, because try 2 speaks for the description.
 - **Two teams may follow one space**, and one of them writes back, as at Trello.
 
 ### 4.3 The look, and several spaces
@@ -243,12 +251,22 @@ The look is the same. Beside what stands there for Trello it says:
 
 - whether epics or versions become the releases, and how many there are;
 - how many finished issues stay behind, because they would have left the lists by now (section 2.5);
-- how many issues have a security level, and how many comments are for some only;
+- how many issues have a security level, and how many comments are for some only. Both numbers are of what Brigade can open;
+- how many issues Jira does not show to Brigade, as "up to so many" (below). For comments there is no such number, so the look says only that there can be more;
 - how many comments stay behind because of who wrote them, and who can write in the space (section 2.4);
 - how many texts cannot go back;
 - which types and fields the space uses.
 
 It also asks which statuses end work as done and which as dropped (section 2.5).
+
+**What Jira does not show can be counted only as "up to so many".** The space's total has every issue, also those that our account cannot open. A search gives only those that it can open. The difference was 1 where one issue was hidden [tried].
+
+- **It can be too high for a long time.** After an issue was moved to another space, the total of the old space still had it. That changed only with the next change of an issue there [tried]. In a quiet space this can take days, so a second reading does not help.
+- **It is too low for about a second at most,** right after an issue was made [tried].
+- **The search is for everything in the space,** before we leave anything out: finished issues, epics and sub-tasks too. Otherwise what we choose not to bring would count as hidden.
+- So the page says "up to" when the two differ, and says nothing of it when they are equal. The total is read before the search and after it. When something changed between, both are read again.
+- **Nothing but this line of the page is built on the two being equal.** The difference can be too low for a moment, and something that was not tried could do the same. So it never decides what comes or who may read it.
+- **The page adds up the two kinds of issues that stay at Jira:** those that Brigade can open and leaves behind, and those that Jira does not show to it. When there are any of the second kind, the sum is an "up to" as well.
 
 Jira gives a count of issues before anything is read, as an estimate [read]. So the look says at once when a space is too large for our bounds.
 
@@ -256,24 +274,35 @@ Our bounds are the same: 24 lists, and 10,000 work items from other tools. A lar
 
 ## 5. Staying in step
 
-**We ask, and Jira does not call.** A service account could not register for calls, as developers report [read]. So a change is here after a minute, plus the delay of Jira's search, which can be seconds or minutes [read; to try]. The page says when Jira was
+**We ask, and Jira does not call.** A service account could not register for calls, as developers report [read]. So a change is here after a minute, plus the delay of Jira's search. That was under a second on a site with few issues [tried], and can be minutes on a large one [read]. The page says when Jira was
 last read, as for Trello.
 
 | How often | What is asked | What it costs |
 | --- | --- | --- |
 | Each minute | one question for all spaces: when was the last change in each? | one call |
 | When a space has a change | which issues changed since the last complete search, and then those issues | about one point for each issue |
-| Each minute | the versions of each space that uses them. To release one changes no issue [concluded], so the first question does not tell of it [to try] | 60 calls an hour for each space |
+| Each minute | the versions of each space that uses them. To release one, take it back, rename it or archive it changes no issue and not the time of the space [tried] | 60 calls an hour for each space |
 | Each hour | the versions of each space that uses epics, so that its page can offer the change (section 2.5) | one call for each space |
-| Each hour, less often for large spaces | the status, rank and time of change of every issue. It finds what the search missed, such as a deleted issue | one point for each issue |
+| Each hour, less often for large spaces, and when a space has fewer issues than before | the status, rank and time of change of every issue. It finds what the search missed, such as an issue that was moved to another space | one point for each issue |
 
-- **Jira counts by the hour:** 65,000 points for a program [read; whether that holds for our account is not said]. The hourly reading takes a quarter of that at most, for all spaces together. Above some 16,000 issues it comes
-  less often, and the page says how often. When Jira says "too often", the server waits as long as the answer says.
-- **The start of a search is given as "since so many minutes"** and not as a time of day. Jira reads a time of day in the time zone of the account [read]. Whether the form with minutes holds for long gaps [to try].
-- **What does not move an issue's time of change** is seen with the hourly reading or not at all. Which acts those are is try 4.
+- **Jira counts by the hour:** 65,000 points for a program [read; whether that holds for our account is not said]. The hourly reading takes a quarter of that at most, for all spaces together. A reading of all rows that a deletion asks for (10.2, group 1) counts in that quarter. When the quarter is used up, the deletion is found with the next hourly reading. Above some 16,000 issues it comes
+  less often, and the page says how often. When Jira says "too often", the server waits as long as the answer says, and ten seconds when it says nothing, as at Trello (`held_for`).
+- **Jira also counts by the second,** for each kind of call by itself. Each answer says how many are left: 100 for most calls, 150 for one issue, 200 for its history [tried]. The server stays far below that.
+- **The start of a search is given as "since so many minutes"** and not as a time of day. Jira reads a time of day in the time zone of the account [read]. Jira takes the form with minutes for a gap of years as well [tried].
+- **What moves an issue's time of change** [tried]: title, text, status, person, label, due date, rank, parent, version, file, link, and a comment that is written, edited or deleted. A sub-task that is new or finished moves its own time and not that of the issue above it.
+- **What does not move the time of the space** [tried]: a link to another issue or to a page, and an issue that was moved away. The first is here with the next change in that space, and both at the latest with the hourly reading.
+- **A change of an issue that Brigade cannot open** moves the time of the space too, also as our account sees it [tried]. Then one search finds nothing, and the server asks again only when the time is another once more.
+- **A deleted issue shows at once** [tried]: the space has one issue less, and its time of the last change goes *back* to that of another issue. So the server asks if the two values are other than before, never if the time is later.
 - **When Jira takes the id and secret no more**, the page says so and names the operator, who needs the organization admin.
 
 ## 6. The way back
+
+Two things have to be there first: an id and secret with the rights to write, from the operator, and the right to write in the space. Some spaces that are open to all give it to everybody, and so does a Free site. Otherwise the space's admin gives our account a role that may write. The page says which is missing, the operator's part first.
+
+- **How the server knows its own rights:** the answer that gives the pass has a field `scope` [tried]. No call to Jira is needed.
+- **How it knows what its role allows:** `GET /mypermissions` for the space. That answer looks at the role alone. To an id that may only read it said that the account may edit [tried]. So the server asks both, its own rights first.
+- **The page says what Brigade may do there, and not which role it has.** Our account cannot read the names of the roles [tried]. By the rights that Jira tells us, "Viewer" may write comments and nothing else [tried]. Try 8b has to show that a refusal agrees.
+- **When it could write and cannot any more,** what changes at Jira still comes, and what is changed here waits. The page says which of the two is missing then as well.
 
 The same yes for each space, and the same rules: only what somebody changed here after the yes, and only what is another than Jira said last. The page of the yes says three things more:
 
@@ -283,6 +312,13 @@ The same yes for each space, and the same rules: only what somebody changed here
 
 **A move takes one step or none.** In a person's words: *Brigade moves an issue when Jira allows that move from where the issue stands now. If Jira wants another step first, or a field filled in, the move stays here and the work item says
 why.* Brigade never goes through a status that nobody chose, because people get mail about it and rules start from it.
+
+**A move that Jira did not take is tried again when somebody changes the issue there, and with each reading of the whole space.** That is each hour for most spaces (section 5). So whoever fills in the field that was missing has nothing more to do here. The second is for what is mended elsewhere, such as a sub-task that had to be finished first. This also helps where a company's own words stand in the refusal, and nobody can tell from them what is missing.
+
+- What is tried is what the work item says at that moment. A work item that was opened again meanwhile owes nothing.
+- When somebody makes the move at Jira by hand, the two agree, and nothing is owed.
+- A refused try changes nothing at Jira, not even the issue's time [tried]. So it never starts the next try.
+- A move that Brigade itself holds back sends no request. It is judged anew when the issue changes there. So it goes once somebody has taken the step between at Jira, and it goes on waiting while a resolution has to be chosen.
 
 | Here | At Jira |
 | --- | --- |
@@ -296,8 +332,10 @@ why.* Brigade never goes through a status that nobody chose, because people get 
 | Put off | nothing changes there |
 | A new work item | as at Trello, by a second yes or one by one. The owner picks the type for them, of the space's own but for epics and sub-tasks. "Task" is proposed where there is one. Where the space wants a field that we do not have, no issue is made, and the work item says so |
 
-The yes proposes both statuses from what the owner said on the look. Only the named status is tried, and no other one of the group "done". The statuses belong to the type of the issue, so a type can lack the named one. The look says for which types that is so, and
-an end of such a work item stays here. It also stays when Jira's move wants a resolution, because nobody named one. Tries 5 and 7 show how common that is.
+The yes proposes both statuses from what the owner said on the look. Only the named status is tried, and no other one of the group "done". The statuses belong to the type of the issue, so a type can lack the named one. The yes says under the choice for which types that is so, and
+an end of such a work item stays here. It also stays when Jira's move wants a resolution, because nobody named one.
+
+**We have to look for that ourselves.** Jira refuses a move only when a rule of the workflow wants the field. When only the form of the move marks a field as needed, Jira takes a move without it when it comes by the interface [tried]. The issue would be finished with no resolution, which no person can do on Jira's page. So we hold such a move back.
 
 **Never:** ticks, dates, priority, security levels, which epic or version an issue is in, that a version is released, and what never goes to Trello. A work item that somebody here puts into another release is there on our side alone.
 
@@ -307,7 +345,7 @@ an end of such a work item stays here. It also stays when Jira's move wants a re
 
 1. **An id and a secret that reach more than at Trello.** The account can open every space that is open to its whole company, and on a Free site it administers all of them. That Brigade reads only spaces with a code is **our** promise,
    and Jira does not hold us to it. An operator who wants Jira to hold it gives the id the right to read alone.
-2. **Whoever can open the Brigade Board reads the whole space**, but for issues with a security level and comments for some.
+2. **Whoever can open the Brigade Board reads the whole space**, but for issues with a security level and comments for some. That something stays at Jira is shown to everybody in the team, also to those who cannot read it there. The page has the number of what Brigade can read, and "up to so many" for the issues that it cannot. Of comments that it cannot read it says only that there can be some. Otherwise the list would look whole and would not be.
 3. **Names of people are stored** as at Trello (`754 8af2931e`), and no mail address is.
 4. **Who can write what sessions read** can be a whole company (section 2.4).
 5. **With the way back**, each change here can send mail to people at Jira.
@@ -316,7 +354,7 @@ The sentences in `docs/security.md` come with the step that brings each behaviou
 
 ## 8. The pages and the demo
 
-The pages are drawn: the designer's second sheet of 2026-12-31. Their words are the designer's and are not repeated here. This plan was held against that sheet. The demo comes with the pages and uses the made-up site.
+The pages are drawn on the designer's sheet, in its newest version. Their words are the designer's and are not repeated here. This plan and that sheet were held against each other. The demo comes with the pages and uses the made-up site.
 
 ## 9. Open
 
@@ -324,10 +362,9 @@ The pages are drawn: the designer's second sheet of 2026-12-31. Their words are 
 | --- | --- | --- | --- |
 | 1 | How does somebody show that a space is theirs, also on a Free site? | the code in the description, and on a Free site the same with a sentence that says what it proves there | the owner |
 | 2 | Whose comments come in, when Jira gives no list of members? | those of active accounts of people; not of customers, programs and closed accounts. It is weaker than at Trello (section 2.4) | the owner |
-| 3 | May an issue come as its title and link alone, when it has a label that the owner of the team named? | yes. It serves a team whose members may not all read each text. Whatever came before the label was put on stays in the files | the owner |
-| 4 | The server's id and secret reach every space that is open to the whole company. On a Free site they administer all of them (section 7). Is that taken on? | yes, with the code for each space as our own bound, and with a sentence for operators on how Jira can hold it as well | the owner, before the way in is built |
-| 5 | Many moves to "done" at Jira may want a resolution. Does the yes ask for one then? | not in the first version; the tries say how common it is | the advisor and the designer |
-| 6 | Finished work does not go to Jira, as a choice at the yes | a candidate for later, for Trello too | the advisor and the designer |
+| 3 | The server's id and secret reach every space that is open to the whole company. On a Free site they administer all of them (section 7). Is that taken on? | yes, with the code for each space as our own bound, and with a sentence for operators on how Jira can hold it as well | the owner, before the way in is built |
+| 4 | Many moves to "done" at Jira may want a resolution. Does the yes ask for one then? | not in the first version. Such a move is held back, and the work item says why (section 6) | the advisor and the designer |
+| 5 | Finished work does not go to Jira, as a choice at the yes | a candidate for later, for Trello too | the advisor and the designer |
 
 Settled by the advisor on 2026-12-31:
 
@@ -376,10 +413,10 @@ constant `TRELLO`.
 
 | The shared code asks | Trello | Jira |
 | --- | --- | --- |
-| Which of all followed boards changed, and is each still there? | one call for all boards | one call for up to 50 spaces, named by their ids: `GET /project/search?id=…&expand=insight` has `lastIssueUpdateTime` for each [read; marked experimental]. Whether a comment or a deletion moves it [to try]. If it does not serve, one search for each space |
-| What is on this board that is other than it was? | the row of every open card, then each changed card by itself | search `updated >= …` for the ids, then `POST /issue/bulkfetch`, up to 100 issues a call when comments are asked for [read]. How many comments of one issue come with it [to try] |
-| What of these cards, named by their ids? | one call a card | the same `bulkfetch`. It finds a moved issue as well [read] |
-| What is on the whole board? | about six calls for 1,000 cards | the status, the rank and the time of change of every issue, which is the `Row` of today, then the issues whose row is another [concluded]. Ids alone show no changed text. What moves that time, such as a deleted comment [to try] |
+| Which of all followed boards changed, and is each still there? | one call for all boards | one call for up to 50 spaces, named by their ids: `GET /project/search?id=…&expand=insight` has `lastIssueUpdateTime` for each and the number of its issues [read; marked experimental]. Both serve [tried]; sections 4.3 and 5 have what they do not show |
+| What is on this board that is other than it was? | the row of every open card, then each changed card by itself | search `updated >= …` for the ids, then `POST /issue/bulkfetch`, up to 100 issues a call when comments are asked for [read]. With each issue come its 20 newest comments and how many there are. The others are asked for by themselves, 100 at a time [tried] |
+| What of these cards, named by their ids? | one call a card | the same `bulkfetch`. It finds a moved issue as well, also by its old key [tried] |
+| What is on the whole board? | about six calls for 1,000 cards | the status, the rank and the time of change of every issue, which is the `Row` of today, then the issues whose row is another [concluded]. Ids alone show no changed text. A deleted comment moves that time too [tried] |
 
 What follows for the interface:
 
@@ -392,9 +429,10 @@ What follows for the interface:
 - **A card that is gone must leave those rows at once.** `follow` passes over a word that a card is gone while `others` still has it (`follow.rs:1668`).
 - **"Not in the answer" is not "gone".** An issue that is missing from a search is asked for by its id. `bulkfetch` lists apart those that it could not give for now [read]; they are asked for again. An issue that is in a space without a code has moved away. `follow` writes the name of the other board today, and
   must not for such a space. An issue that is in neither list was deleted or is hidden from us [read], and nothing is written to it.
-- **A deleted issue** is seen at the next whole reading [concluded], unless the count of issues beside `lastIssueUpdateTime` tells of it sooner [to try].
+- **"Changed" means other than before, never later.** When an issue is deleted, the space's time goes back to that of another issue [tried]. A link and an issue that was moved away change neither the time nor the count (sections 4.3 and 5).
+- **A deleted issue** changes the count of its space at once [tried]. Which one it was is found with a reading of all rows, so such a change asks for one, within the limit of section 5.
 - **`order` has to be the card's own.** It is part of the print of a card, with its list. A position counted in a list would give every issue below a new one another print.
-  Jira's rank is a text that sorts [concluded; to try]. `order` is a `u64` today.
+  Jira's rank is a text that sorts, and a move changes the rank of the moved issue alone [tried]. A sub-task has a rank of its own, though Jira's search puts it behind the issue above it [tried]. `order` is a `u64` today.
 - **How often** is the tool's: each minute for the first question, each hour for the whole. A space of 10,000 issues read each hour costs about 10,000 of 65,000 points, if that
   limit holds for our account [read; whether it holds is not said].
 
@@ -405,17 +443,31 @@ What follows for the interface:
 | `TakenOff` | the account is not on the board | the space is not among those that the account sees |
 | `AddedAgain` | it is on the board since another moment than before | it was not seen, and is seen again. That it was away between two looks is not seen. **This is what keeps the server from a board that can be another team's by now.** It hangs on what the server kept when it found the code (section 4.2) |
 | `MovedAway`, `MovedBack` | another workspace, and back | never: a space stays on its site [concluded] |
-| `Closed` | the board is closed | the space is archived or in the bin. The search can ask for each of the two [read; marked experimental]. Whether our account gets an answer [to try] |
+| `Closed` | the board is closed | the space is archived or in the bin. The search can ask for each of the two [read; marked experimental]. Our account gets the space in the bin that way [tried]. An archived one could not be tried (section 12) |
 
 **2. May it write, and write**
 
 | The shared code asks | Trello | Jira |
 | --- | --- | --- |
-| What bars us from writing here? | the token's rights, then the role on the board | `GET /mypermissions` for the space, which needs no permission [read]. A single issue can still say no, so a refusal stays an ordinary answer |
-| Do this for one card | `writes::card` makes the requests, the shared code sends them | up to three requests: an edit (title, text, labels, assignee), a transition (the list), a rank (the place, before or after another issue) [read]. The rank is not in the same interface as the rest but in Jira Software's, so it can need a right of its own [to try] |
+| What bars us from writing here? | the token's rights, then the role on the board | the field `scope` in the answer that gives the pass, then `GET /mypermissions` for the space, which looks at the role alone [tried]. A single issue can still say no, so a refusal stays an ordinary answer |
+| Do this for one card | `writes::card` makes the requests, the shared code sends them | up to three requests: an edit (title, text, labels, assignee), a transition (the list), a rank (the place, before or after another issue) [read]. The rank is not in the same interface as the rest but in Jira Software's, so it needs a right of its own, `write:issue:jira-software` [read] |
 
-The cut of today stays: the tool makes a list of requests, each with its fields, and the shared code sends them and remembers what has gone. Four rules are new:
+The cut of today stays: the tool makes a list of requests, each with its fields, and the shared code sends them and remembers what has gone. These rules are new:
 
+- **When a change that was not taken is tried again.** One rule holds for both tools. All that is owed to a card is tried again, but for its files, which wait a day after a refusal as today (`REFUSED_FOR`):
+
+  | When | Trello today (`Its.tried`) |
+  | --- | --- |
+  | something else of the work item is to go there | yes |
+  | somebody else changed the card there | **no: this is new** |
+  | the whole board was read, each hour | yes |
+  | the server started again | yes, because `tried` is in memory alone |
+
+  - **Why the change:** whoever mends a card at the tool does not wait an hour.
+  - **Why the hour:** some things are mended with no change of the card. A sub-task that is finished does not move the time of the issue above it [tried]. Yet Jira has a ready rule by which an issue waits for its sub-tasks [read].
+    A changed role or workflow is no change of an issue either [concluded].
+  - **What it costs:** each hour one request for each work item that owes a move, with a reading of its card before and after it. A refused try moves no issue's time, in 14 tries at 10 issues [tried].
+  - **Our own writes** never count as a change there (`is_own`).
 - **A rank that failed after its move is still owed, or is said on the page.** A move with a new place is two requests at Jira. That both name `List` is needed and not enough: once the move
   went, the next reading finds the card in its list, so `others()` in `back.rs` has no `List` to send any more. It has a `Place` only when the work item has a place of its own.
   A refusal is said only while something is still to go. So today's code would lose this place without a word. What is owed is written down in `Went`, on the disk, **before the move goes**, in a form that an older server can read. A newer place
@@ -428,7 +480,10 @@ The cut of today stays: the tool makes a list of requests, each with its fields,
   - *Behind a card whose own move was refused:* a rank behind an issue that stands in another status is taken and means nothing [concluded]. So the place is behind the nearest card above it that is in that list, or
     first. This is settled right before the request, and not when the places are judged.
     An issue that stands there already gets no rank.
-- **What was written is read again by its id,** to learn the form that the tool gave our text. At Jira that is `bulkfetch` and never the search, which answers late. Whether `bulkfetch` shows a write at once [to try].
+- **What was written is read again by its id,** to learn the form that the tool gave our text. At Jira that is `bulkfetch` and never the search, which answers late. `bulkfetch` shows a write at once [tried].
+- **The code 401 does not always mean that the pass is over.** Jira also gives it when the id may not do this ("scope does not match") [tried]. And it gives it when our account may not ask for one thing, such as the roles of a space [tried]. So the server
+  gets a new pass once. A second 401 is about that one call, and never stops the space or the tool.
+- **Jira takes about 20 writes to one issue in two seconds,** and refuses the next with the code 429 and no time to wait [tried]. So a session that writes many comments here is sent on slowly.
 
 **3. Make a card, and find one whose answer was lost.** The two questions stay: *make this*, and *what became of the one that was not answered for* (`Settled`: not yet, not made, is this
 one, unclear). The way to the answers moves behind the interface.
@@ -439,8 +494,8 @@ one, unclear). The way to the answers moves behind the interface.
   a place for the mark in `Open`. It is set before the request is built, so that it is the same after a restart.
 - **"Not found" is not "not made".** Jira's search answers late [read]. While that can be the reason, the answer is *not yet*, and then *unclear*. An empty search alone never lets a second issue be made.
 - **When a card was made** comes from the tool with the card. Today it is worked out from Trello's id (`made_at`, in `asked.rs`, `makes.rs` and `hidden.rs`). A Jira id has no time in it.
-- **A new issue begins in its workflow's first status**, not in any list. The request that makes it can carry a transition [read]. Which one is allowed before the issue is there [to try]. If
-  that does not serve, the move is a second request, and the issue is remembered as made before it goes.
+- **A new issue begins in its workflow's first status**, not in any list. The request that makes it can carry a transition [read]. Jira makes the issue also when it refuses that transition, and says so inside an answer that reads as a success [tried].
+  So the answer is read to its end. After such a refusal the issue is remembered as made, and stands in the first status.
 
 **4. Files** follow 780 and 788. The four methods, `asks::takes_off` and the largest size go into the interface as they are. Jira's calls for them are read when that step is planned.
 
@@ -461,17 +516,21 @@ when Brigade was let in. For Jira that proof is what the server kept when it fou
 **What `follow` needs of each change, from any tool:**
 
 - **Whose act it was** (`Deed.is_own`). Without it our own write is told as somebody's. Jira's history names the account that made each change [read], and our account's own id can be asked for [read].
-- **What stood there before** (`Deed.was`). Without it, a text of theirs that we wrote over is not kept beside ours. Jira's history gives the value before a change "as a string" [read]. Whether that is the whole text of a description, and
-  in which form, is try 3. The tool therefore says one of four things: this is the text, this is the text in another form, this is a part of it, or it is not known.
+- **What stood there before** (`Deed.was`). Without it, a text of theirs that we wrote over is not kept beside ours. Jira's history gives the whole text from before, tried with 33,000 characters. It has it in Jira's older form of text, the same
+  string that version 2 of the interface gives for a description [tried]. So Jira's module answers "in another form". The tool says one of four things: this is the text, this is the text in another form, this is a part of it, or it is not known.
   - *That* something was written over is seen from the order of the changes: somebody else changed this field after our last reading and before our write. The texts are not compared for it.
   - The text is then kept as Jira gives it, and marked with what it is. Where it is not known, the work item says that a text was written over and links to Jira's history.
+- **The history is asked for by field, and never for comments.** When somebody deletes an open comment, Jira keeps its whole text in the history, for everybody who can open the issue. Of a comment that only some could read it says only that one was
+  removed [tried]. So a text that somebody took back must not come here by that way.
 - **If a text came here whole**, said for each text. `Takes` says it for a whole tool, and `come_whole` in `arrive.rs` works it out for each card from passwords and lengths alone. At Jira a panel is enough to lose
   something. So `SourceCard` gets a word from the tool: *this text has something that did not come here*. The way back then says `NotWhole`, which is there already.
 
 ### 10.3 A move that needs a way (point 3)
 
 **Jira:** `GET /issue/{id}/transitions` gives the moves that are open to our account from where the issue stands. With each come the status that it leads to and, when asked, the fields of its screen
-[read]. Without the right to move, the list is empty and is no error [read]. `bulkfetch` can give them too, by `expand=transitions` [read; that they are those of our account alone, to try].
+[read]. Without the right to move, the list is empty and is no error [read]. `bulkfetch` gives them too, by `expand=transitions`. A step that a condition of the workflow bars for our account is not among them [tried].
+
+**The list does not say all that a step wants.** It has the fields of a form. It does not have what a rule of the workflow wants [tried]. That shows only in the refusal: either "Field Due date is required.", one sentence for each field, or words that somebody at that company wrote.
 
 **Where it fits:** `goes_back` reads up to 20 cards right before it writes to them. The ways come with that reading. A card then says one of three things:
 
@@ -497,10 +556,10 @@ when Brigade was let in. For Jira that proof is what the server kept when it fou
 - **Gone on with here, while the issue is done there.** Somebody here moved the work item back to a list of open work, and the move did not go to Jira. The end of day 14 must not end it. So the module gives the day on which the issue came
   into the group as the time of that end. The shared part holds it against `ours.list` as well as `ours.state`. What was moved here after that day stays open.
 - **When the end comes:** up to an hour after the 14 days, with the hourly reading, because nothing changes at Jira. That is enough.
-- **Two reasons join `Stays`:** *no way there*, and *asks for something first*, with the name of the field that must be filled. The second has two kinds. Some fields can be filled in on the issue before, such as the fix version, and then the
+- **Two reasons join `Stays`:** *no way there*, and *asks for something first*, with the name of the field that must be filled, or with Jira's own sentence when only the refusal says it. The second has two kinds. Some fields can be filled in on the issue before, such as the fix version, and then the
   move goes by itself. Others can be filled in only during the move, often the resolution, and then a person has to make the move at Jira. We fill in nothing that nobody said. The other fields of the card still go, as today.
 - **Never two steps for one.** If "Done" is reached only through "Review", the move stays here and says so. People get mail about each step, and rules start from it.
-- **Several transitions can lead to one status.** The first that asks for nothing is taken. What such a one sets by itself, such as the resolution [to try].
+- **Several transitions can lead to one status.** The first that asks for nothing is taken. Jira's simple workflow sets the resolution "Done" by itself; one that a company made can set none [tried].
 - **Somebody can move the issue between the reading and the write.** Jira then refuses, which is `NotTaken` as today, or takes the move from where the issue stands now. So the issue is read again after each move, whatever the answer was.
 - **The pages** need a sentence for each of the two reasons. Those are the designer's.
 
@@ -522,13 +581,16 @@ to 1,000 issues a call, by field [read], which serves `deeds`.
 
 ### 10.5 How the lane knows that it is right
 
-1. Every test of the Trello sync passes with none edited to fit, `tests/stays_so.rs` of 793 among them. The made-up board shows the same as before.
+1. Every test of the Trello sync passes with none edited to fit, `tests/stays_so.rs` of 793 among them. One gets more to hold: `what_trello_refuses_is_said_and_keeps_nothing_else` holds the hour today, and then the try at a change there as well (10.2, group 2). The made-up board shows the same as before.
 2. No shared file names Trello, but for the words on a page, the configuration and the tool's name in stored data.
 3. A second, made-up tool runs beside Trello in the tests and answers as Jira does: it names only what changed, opens only some moves, never calls, and finds a lost card by a mark. The follower passes with it.
 4. With that tool, each of these is a test, because each is a loss that nobody would see:
    - A changes, then a write reads only B, and the overlap passes: A's change still comes.
    - The move goes and the rank fails, for a work item with a place of its own and for one without: the place goes the next time, or the page says that it did not.
    - The move is refused: no rank goes, and the title of the same card does.
+   - The move is refused, and nothing changes: no second request goes before the hour, and one goes with the hourly reading. Somebody else changes the card there: one goes with that look. That our own comment moved the card's time starts none.
+   - The move is refused, and the work item is opened again here before the card changes: no request goes. The same when somebody makes the move at the tool by hand.
+   - The move is held back because a step is between: no request goes. Somebody takes that step at the tool: the move goes. One that waits for a resolution sends none, however often the card changes.
    - Three places: a new card behind one that was made in the same go, a card first in an empty list, and a card behind one whose move was refused. Each stands where the work item stands, as far as the tool allows it.
    - A text with something that did not come here is changed here: it stays, and the work item says why.
    - An issue is finished for 14 days with nothing else said of it: its work item ends, and nothing goes to the tool. It leaves the group on day 20: the work item is open again.
@@ -536,19 +598,21 @@ to 1,000 issues a call, by field [read], which serves `deeds`.
    - A work item is ended here on day 3 and taken up at the tool on day 5: it is open again. One is moved here to a list of open work while the tool says done: it is still open on day 15.
    - The server stops right after the issue was made, and the search does not know it yet: no second issue is made.
    - A card is gone while the rows of the last look have it: its work item hears of it.
+   - The tool says that a board changed, and shows no change, because the card is hidden from us: exactly one reading starts, and nothing is written here.
+   - What a release stands for is gone at the tool, while the space can be read: the release is dropped. Its work stays on the lists, in no release but its other versions. When the space cannot be read either, no release is dropped.
    - The made-up tool gives no answer for an hour, and a new card there is unsettled: Trello's boards stay in step, and new cards are made there.
 
 ## 11. The steps
 
-Each is a work item that ends with something to look at, and all of it is behind the switch. The advisor's session cuts them.
+Each is a work item that ends with something to look at. All of it is behind the switch, but for one thing in step 2. The advisor's session cuts them.
 
 | | Step | To be seen at its end | Needs |
 | --- | --- | --- | --- |
-| 1 | **The tries** (section 12) | a table of what a real Jira answered, in place of the marks **[to try]** | the made-up site |
-| 2 | **One interface to a tool** (section 10), in the general part's lane | the Trello demo as before; the second, made-up tool passes beside it | 793 |
+| 1 | **The tries** (section 12) | a table of what a real Jira answered, in place of the marks **[to try]**. What is left needs an id that may write | the made-up site |
+| 2 | **One interface to a tool** (section 10), in the general part's lane | the Trello demo as before; the second, made-up tool passes beside it. One thing changes for teams at Trello, and is not behind the switch: what a card did not take is tried again as soon as somebody changes that card (10.2, group 2) | 793 |
 | 3 | **The board can hold it** (section 2.2), Go and Rust in one commit | a work item made by hand shows its whole key and its lines, in the app and in a session; a release says which epic or version it is, a work item names its release, and the project's page has "Comes out next"; an older plugin shows the work item and the release without that | |
-| 4 | **What becomes what**: Jira's module in `brigade-connect`, held to made-up spaces in files | two made-up spaces from files, one with versions and one with epics alone, drawn as our board with its releases and what stays behind | 2, 3, questions 2 and 3 |
-| 5 | **The way in**: the operator's files, `--check-jira`, the code, the look, one press | a space of the made-up site on the development server | 1, 4, questions 1 and 4 |
+| 4 | **What becomes what**: Jira's module in `brigade-connect`, held to made-up spaces in files | two made-up spaces from files, one with versions and one with epics alone, drawn as our board with its releases and what stays behind. No comment that only some may read is in the files, and no text of a deleted one. A made-up space with finished issues, an epic and a sub-task, and with nothing hidden, says nothing of hidden issues. One with a hidden issue says "up to 1" | 2, 3, question 2 |
+| 5 | **The way in**: the operator's files, `--check-jira`, the code, the look, one press | a space of the made-up site on the development server | 1, 4, questions 1 and 3 |
 | 6 | **In step** | an issue moved at Jira moves here; the network goes and comes back; a deleted issue is seen; an epic that is done at Jira is out here, finished work leaves after 14 days, and a release that is taken back stands on Home as one line | 5 |
 | 7 | **Copies that are here already**: a team that copied its space by script has the key at the start of each title and no `elsewhere`. The look finds them by that key and shows how many, and the owner's press ties them, by the issue's id from then on. Where two work items have one key, or a title was changed, the look names them and ties none. Such scripts made roadmap items of epics. Those stay, the look says how many there are, and the team ends them | such a board, brought without one issue twice | 5 |
 | 8 | **The way back, first half**: comments, moves, ended, opened again | a move that Jira allows, and one that it does not, with its reason | 6 |
@@ -558,32 +622,54 @@ Each is a work item that ends with something to look at, and all of it is behind
 
 One way is finished with step 6. From step 5 on each step has a stand-in for Jira on the machine's own address, and is tried at the made-up site as well.
 
-## 12. What is to be tried at a real Jira
+## 12. What a real Jira answered, and what is still to be tried
 
-**Nothing was tried yet.** The site has made-up content alone. It is on a trial of the Standard plan that costs nothing, and goes to the Free plan by 2027-01-25.
+The tries run at a made-up Jira with made-up content alone. It is on a trial of the Standard plan that costs nothing, and goes to the Free plan by 2027-01-25. What needs roles or private spaces is tried before that day, because a Free site has neither.
 
-| | Try | How | With whose account | It decides |
-| --- | --- | --- | --- | --- |
-| 1 | **Let in** | ask for the spaces, for `mypermissions` and for the roles. Do it in a space where the account was given a place, and in one where it was not. See if a space takes in such an account as it takes in a person, and which address the account has. See how a program can tell that everybody is an admin | the service account | questions 1 and 4; section 4.2 |
-| 2 | **The code** | change a description, then ask for the space each second until the new text is there. Then once more as the service account | a person's, then the service account | section 4.2, and how long the page waits |
-| 3 | **The text from before** | change a long description with a panel in it, then read the issue's history | a person's | section 10.2, `Deed.was` |
-| 4 | **What changed** | do each act once (edit, comment, edit and delete a comment, label, rank, parent, link, file, delete, move to another space). After each, read the issue's time, the space's time, the search and `bulkfetch` | a person's | sections 5 and 10.2 |
-| 5 | **Moves** | in a space with a workflow of its own: read the transitions from each status, then take one that is allowed, one that is not, and one that wants a field. See which wanted fields can be filled in before the move | a person's | sections 6 and 10.3 |
-| 6 | **Versions** | put an issue into a version and into two; release a version with unfinished work in it, with and without a version to move that work to; take the release back; archive one; delete one. After each read three things: what the version says, what the unfinished issue names, and if the time of any issue moved | a person's | sections 2.5 and 5: that a release changes no issue, and what an unfinished issue names afterwards |
-| 7 | **When it was finished, and how** | finish an issue, open it again, finish it again; read the history, and look for a field with that moment. Do it with a resolution and without one, by a move with a screen and by one without. Do it in a team-managed space and in a company-managed one | a person's | section 2.5: the 14 days, done or dropped. A field with the moment would spare a reading of the history |
-| 8 | **Writing as the program** | the same edits as the service account; see whose name stands there, who gets mail, and how a text looks after its way here and back | the service account | sections 2.3 and 6 |
-| 9 | **Links** | make the address of an issue, an epic, a version and a person's page from the ids alone, and open each | a person's | sections 2.4 and 2.5 |
+**Tried on 2026-12-31**, with a person's account that administers that Jira, in both kinds of space:
 
-Try 3 comes first. Nobody waits for it: the shared part takes any of the four answers for `Deed.was`, and the try says which one Jira's module gives.
+| | Try | What came out | It is used in |
+| --- | --- | --- | --- |
+| 2 | **The code** | a new description can be read 0.1 seconds after it is saved. An admin of the whole Jira can change it without a role in the space | 4.2 |
+| 3 | **The text from before** | the history has it whole, also with 33,000 characters, in Jira's older form of text. Version 2 of the interface gives a description in the same form, and the two are equal to the letter | 10.2, `Deed.was` |
+| 4 | **What changed** | each act on an issue moves its time, and the search, `bulkfetch` and the issue itself show it in less than a second. To release, take back, rename or archive a version does not; to delete one does (try 6). The space's time does not show a link, nor an issue that was moved away. A deletion shows in the count at once, and the space's time goes back to that of another issue. The text of an open comment that was deleted stays whole in the history | 5, 10.2 |
+| 5 | **Moves** | a step that a condition bars is not in the list. What a rule of the workflow wants is not in the list either, and is said only by the refusal. A field that only the form wants is not held to at all. A field that is not on the form of a step cannot be sent with it, so it is filled in before. An issue is made also when Jira refuses the step that comes with it, in an answer that reads as a success. After about 20 writes to one issue in two seconds comes a 429 that names no time to wait | 6, 10.2, 10.3 |
+| 6 | **Versions** | to release, take back, rename or archive one moves no issue's time. Unfinished work keeps the name of the released version, unless whoever releases it moves that work. An issue in two versions then keeps the other one. A version that was deleted is gone from its issues, and their time moves | 2.5, 5 |
+| 7 | **When it was finished, and how** | `statuscategorychangedate` has the moment, with a resolution and without one. In Jira's simple workflow each end sets the resolution "Done", and to open the issue takes it away. In a workflow of a company's own an end can have none, and an issue that is open again can keep the old one. A step from one finished status to another leaves the moment as it was, and to finish the issue anew sets it anew | 2.5 |
+| 9 | **Links** | `/browse/<key>` opens an issue and an epic, also by the key from before a move. The number of an issue does not open it. A version opens by the key of the space and its number, where "Releases" is on. A person's page opens by the id of the account | 2.4, 2.5 |
 
-**Only while the trial runs.** These need roles and private spaces, which a Free site does not have. So they are tried before 2027-01-25.
+The numbers 0.1 and "less than a second" are those of a site with some 50 issues. A large one can be slower [read].
+
+**Tried on the same day with the server's own account,** whose id may only read. It made 51 calls and wrote nothing. The spaces are these:
+
+| Space | Who can open it | Our account |
+| --- | --- | --- |
+| `FERRY`, `QUAY`, `CREW`, `DOCK` | everybody on that Jira. The last three are of the kind that the company manages | has no role, but for a made-up one in `CREW` for try 8d |
+| `TIDE` | everybody can read and comment | has no role |
+| `PIER` | those with a role | has the role "Viewer" |
+| `BUOY` | those with a role | has none |
+
+| | Try | What came out | It is used in |
+| --- | --- | --- | --- |
+| 1 | **Let in** | `BUOY` is missing from the list of spaces, and all others are there. `PIER` and `TIDE` give the same rights, so a private space cannot be told from an open one. The roles of a space answer 401. The rights in `FERRY` include "edit", although the id may only read | 4.2, 6 |
+| 2 | **The code, once more** | the description of `PIER` can be read, with the code at its end | 4.2 |
+| 8a | **Reading** | versions, statuses, features, history and the content of a file can be read. A space in the bin comes when the search asks for it. The answer that gives the pass says in `scope` what the id may do. The content comes from another address, which needs no pass. The list of transitions is empty, because "Viewer" may take none. A comment for admins alone is neither shown nor counted. An issue whose level leaves our account out answers 404, and no search counts it | 2.1, 4.3, 10.2, 10.3 |
+| 8d | **A comment that only some may read, and our account is one of them** | it comes, and has `visibility` with the kind and the name of the role. That is so in the issue, in the list of comments and in the bulk reading. One for a role that our account does not have does not come, and Jira's number of comments leaves it out | 2.1 |
+| 8e | **Hidden issues** | `CREW` has 7 in the total and 6 in a search, and one issue there is hidden from our account. After a move to another space the total stayed too high until the next change. A change of the hidden issue moved the time of the space, to the millisecond | 4.3, 5 |
+| 8b | **Refusals, first half** | a comment that the space allows and the id does not: 401, "Unauthorized; scope does not match". Nothing was written | 6, 10.2 |
+
+**Still to be tried:**
+
+| | Try | How | It decides |
+| --- | --- | --- | --- |
+| 8b | **Refusals, second half** | with an id that may write, change the title of `PIER-2`, which "Viewer" may not. Compare the answer with the first half | 6 |
+| 8c | **Writing as the program** | with the same id: the edits of try 4, a rank, a file. See whose name stands there, who gets mail, and how a text looks after its way here and back | 2.3, 6 |
+| 10 | **A new id and secret** | give the same service account a second one, and look if it still has its role in `PIER`. That the rights of an id cannot be changed is known: Jira's page says so where it is made | 4.1, 6 |
+
+Three things stay open, and nothing waits for them:
+
+- Can an account that is no admin wish for no mail? Try 8c shows it. Until then the plan takes that mail goes out.
+- Who may release a version without being an admin of the space? For us only the result counts.
+- Does our account see that a space is archived? Jira refused to archive one for an admin of the whole Jira, on the Standard plan: 403, "You cannot archive this project."
 
 **Not to be tried here: a site that was always Free.** This one keeps its permissions from the trial when it goes to Free [read]. So what this plan says of such a site stays as it was read or concluded.
-
-| What | How | Until then the plan takes |
-| --- | --- | --- |
-| Can an account that can only read tell a space that it was let into from one that is open to all? | try 1, with two spaces and a role in one of them | no: the code decides |
-| Can such an account read the description? | try 2, as an account with the right to read alone | yes, as Atlassian's description says [read] |
-| What becomes of a wish for no mail without the right to administer? | try 8, with that right taken away | mail goes out |
-| Is a private space out of the account's sight? | ask for all spaces before and after it gets a role | yes, as Atlassian's description says [read] |
-| Who may release a version without being an admin of the space? | try 6, as somebody who has "Manage versions" alone | whoever Jira lets do it. For us only the result counts |
