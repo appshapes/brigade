@@ -69,7 +69,13 @@ start. What happened after the copy is gone: the messages, a member who joined s
 join secret rotated since: the earlier one joins again, so rotate it again. A team's board is as it was at the copy
 too, and the machines of its members have what came after: from the plugin that exchanges the board with the server,
 their sessions push it again by themselves.
-Where new work goes to Trello, the server does not know the cards that it made after the copy. They come as work items of their own, and a work item from before the copy that got its card after it gets a second one. So have each team look at its board on Trello: archive there what is twice, or say **Only here** at the work item.
+
+**When teams put new work on Trello,** the copy does not know the cards that were made after it. Work from before the copy can then get a second card, and a card that was made since comes back as a new work item. The server makes cards as soon as it starts, so pausing a board comes too late. Do this in its place:
+
+1. Take `trello` out of the app's file ([Let teams bring their board from Trello](trello.md)), and start the server on the copy. It makes no card then.
+2. Ask each team to start a session on the machines that they worked on last. Those machines give the server what was written after the copy, and with it which work item has which card. Wait until work from after the copy is on each team's board again.
+3. Put `trello` back into the file and start the server again.
+4. Ask each team to look at its board on Trello. What no machine had, such as work that was written in the browser while nobody had a session, can be there twice now: archive one of the two cards.
 
 **A board's file that is damaged.** The server holds each file in `boards/` against the newest snapshot at a start, and
 ends with status 1 at one that does not match: `the board file <file> does not hold what the snapshot says of it: …`.
