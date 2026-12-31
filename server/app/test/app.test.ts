@@ -1239,10 +1239,13 @@ test("a letter is kept when an answer comes between two listeners of its key pre
       if (!String(asks[0]).endsWith("/people")) return answer;
       const said = await answer.json();
       const typed = new Promise((then) => addEventListener("input", () => then(said), { capture: true, once: true }));
+      Object.assign(window, { isHeld: true });
       return Object.assign(answer, { json: () => typed });
     };
   });
   const page = await on.open("people", TEAMS.ours);
+  // A letter that came before the answer would leave it waiting for a second one.
+  await page.waitForFunction(() => "isHeld" in window);
   await page.getByLabel("Their name").pressSequentially("R");
   await page.getByRole("heading", { name: "In the team" }).locator("xpath=..").locator("li").first().waitFor();
   assert.equal(await page.getByLabel("Their name").inputValue(), "R");
