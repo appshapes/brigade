@@ -179,10 +179,25 @@ func (c *Client) BoardRemove(ctx context.Context, req *protocol.BoardRemove) (*p
 	return boardCall(ctx, c, "remove", req, &protocol.BoardRemoveResult{})
 }
 
+// FilePush runs `file push` (4.4.14). The caller sets ctx's deadline, for as
+// long as a file may take.
+func (c *Client) FilePush(ctx context.Context, req *protocol.FilePush) (*protocol.FilePushResult, error) {
+	return groupCall(ctx, c, "file", "push", req, &protocol.FilePushResult{})
+}
+
+// FileRead runs `file read` (4.4.14), as FilePush does its own.
+func (c *Client) FileRead(ctx context.Context, req *protocol.FileRead) (*protocol.FileReadResult, error) {
+	return groupCall(ctx, c, "file", "read", req, &protocol.FileReadResult{})
+}
+
 // boardCall runs one command of the board with its bounds.
 func boardCall[T protocol.Validator](ctx context.Context, c *Client, verb string, req any, out T) (T, error) {
+	return groupCall(ctx, c, "board", verb, req, out)
+}
+
+func groupCall[T protocol.Validator](ctx context.Context, c *Client, group, verb string, req any, out T) (T, error) {
 	var none T
-	env, err := c.callWithin(ctx, protocol.MaxBoardDocumentBytes, "board", verb, nil, req)
+	env, err := c.callWithin(ctx, protocol.MaxBoardDocumentBytes, group, verb, nil, req)
 	if err != nil {
 		return none, err
 	}
@@ -190,7 +205,7 @@ func boardCall[T protocol.Validator](ctx context.Context, c *Client, verb string
 		return none, derr
 	}
 	if out.Validate() != nil {
-		return none, resultInvalid("board " + verb)
+		return none, resultInvalid(group + " " + verb)
 	}
 	return out, nil
 }

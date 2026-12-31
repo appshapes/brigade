@@ -26,9 +26,9 @@ validates what it sends as a courtesy; a server never relies on it.
 - **Requests.** `POST`, `Content-Type: application/json`, one JSON object of at most 1 MiB, but for one path whose
   cap is 8 MiB (§3d). A command with no input sends `{}`.
 - **Connections.** A server may close the connection after any answer. It may keep it after an answer of
-  `/v1/message/receive`, `/v1/board/push` and `/v1/board/changes`, and of no other path. A request sent on a kept
+  `/v1/message/receive`, `/v1/board/push`, `/v1/board/changes`, `/v1/file/push` and `/v1/file/read`, and of no other path. A request sent on a kept
   connection just as the server closes it fails with no answer, and the client cannot tell whether it was carried
-  out. So a client sends on a kept connection only what does no harm when it is made twice, such as those three, a
+  out. So a client sends on a kept connection only what does no harm when it is made twice, such as those five, a
   heartbeat and an `ack`, and makes it again. A `/v1/message/send` without an `idempotency_key` goes on a new one.
 - **Credential.** `Authorization: Bearer <credential>` on every request once the adapter holds one. A credential
   is an opaque string of 16 to 512 characters from `A-Z a-z 0-9 . _ ~ + / = -`, issued by the server (§3) and
@@ -98,6 +98,8 @@ unless this table adds a member.
 | `board invite` | `/v1/board/invite` | `{"team_ref": <team>, "name"}` or `{"team_ref": <team>, "person_id"}` | 4.4.13 (§3f) |
 | `board withdraw` | `/v1/board/withdraw` | `{"team_ref": <team>, "invitation_id"}` | 4.4.13 (§3f) |
 | `board remove` | `/v1/board/remove` | `{"team_ref": <team>, "person_id"}` | 4.4.13 (§3f) |
+| `file push` | `/v1/file/push` | `{"team_ref": <team>, "upload", "size", "print", "at", "bytes"}`, one request for each piece | `{"here", "file"?}` (§3g) |
+| `file read` | `/v1/file/read` | `{"team_ref": <team>, "file_id", "at"}`, one request for each piece | `{"file", "at", "bytes"}` (§3g) |
 | `profile revoke-credentials` | `/v1/credential/revoke` | `{}` | `{"revoked": true}` |
 | (none) | `/v1/info` | `{}` | `{"contract_version": "1", "server": {"name", "version"}, "capabilities"?: […]}` |
 
@@ -524,6 +526,38 @@ whose chain began at the owner's installation. `/v1/team/revoke-member` answers 
 **`"board.app"`** is in the two lists of capabilities only where people can sign in. A server that has this section and
 whose operator has not set the sign-in up answers its four paths, to a member, `conflict` with `reason` `app_not_set_up`.
 
+## 3g. The files of a team's work items
+
+Added on 2026-12-31 (work item 785, [ADR 0134](decisions/0134-let-a-session-open-and-add-files-through-the-adapter-by-path.md)).
+A server may leave this section out (§5); one that has it has §3d too.
+
+A server with this section keeps files for the work items of a team's board, and gives them to whoever is in the team. Which work item has a file is said in the board's
+changes, by the file's id. So a server with this section reads the changes of a work item, as one with §3e reads the labels.
+
+**`/v1/file/push`** gives the server one piece of a file.
+
+- **`upload`** is a UUID of the caller's own, a new one for each file. `size` and `print`, `sha256:` with the 64 hexadecimal digits of the bytes' SHA-256, are the
+  whole file's, and the same in every request of one upload.
+- **`at`** is where in the file the piece begins, and `bytes` is the piece, in base64: 512 KiB at most, and none at all in a request that only asks how
+  far the file is.
+- **`here`** in the answer is how much of the file the server has, from its beginning. The next piece begins there. A piece that the server has
+  already does no harm, and one that begins after `here` is not taken: the answer says where to go on.
+- **`file`** is in the answer once the server has the whole: what BAP/1's 4.4.14 has of a file. Any request of that upload made again gets the same answer.
+- The caller's first request has none of the bytes, so that what is refused is refused before they are sent.
+
+What does not fit is `invalid_input` with `reason` `too_large`, `conflict` with `team_full` or `disk_full`, and `rate_limited` with `files_an_hour`. `conflict` with
+`another_file` answers an `upload` that began with another `size` or `print`, and with `not_as_sent` one whose bytes, once all are here, do not have the `print` that was said. The numbers are the
+server's own: `brigade-server` takes 25 MB for a file, 5 GB for a team and 250 MB in an hour from one principal, unless its operator set others.
+
+**`/v1/file/read`** answers the piece of a file that begins at `at`, 512 KiB at most, with what the file is. The caller asks again from where the piece ended, until
+it has `size` bytes. A file is there while a work item of the team's board has it: any other is `not_found` with `reason` `no_such_file`, whether the server has its
+bytes or not, and it is judged at every piece.
+
+**Who is answered.** Both paths answer every active member of the team, by §3's rule. A server that has files for some teams only answers the others, to a member, `conflict` with
+`reason` `files_not_on`. `brigade-server` does so while files are in trial, until an owner of the team turns them on in the app.
+
+**`"board.files"`** is in the two lists of capabilities of a server with this section.
+
 ## 4. Receiving and watching
 
 `/v1/message/receive` is BAP/1's `message receive` with two additions that make a watch cheap.
@@ -608,6 +642,10 @@ answers `app_not_set_up` it is `config` with that reason. Every `brigade-server`
 `/v1/board/owner` of §3e can be left out by itself: such a server answers `not_found` and does not list `board.owners`, and the adapter answers `config`
 with `details.reason = "server_lacks_board_owners"`. Every `brigade-server` before 0.76.0 is such a server.
 
+Section 3g is a seventh addition, left out in the same way: a server that does not carry it answers its two paths
+`not_found`, and the adapter then answers `config` with `details.reason = "server_lacks_board_files"`. Every `brigade-server` before 0.77.0 leaves it out, and
+so does a later one that has no app or whose operator turned files off.
+
 ## 6. Proving a server
 
 Run Brigade's conformance suite through the bundled adapter against the server:
@@ -621,6 +659,6 @@ must let the run create them. A server that leaves out the administration endpoi
 `--skip C-48,C-49,C-50`, one that leaves out the endpoints of §3b adds `--skip C-53,C-54,C-55`, and one that
 leaves out the endpoints of §3c adds `--skip C-51,C-52`. One that leaves out §3f, or
 has nobody to sign in with, adds `--skip C-59`, one with a single owner for each team adds `--skip C-60`, one that leaves out §3e adds `--skip C-58,C-59,C-60`, as the stand-in
-server of `make test` does, and one that leaves out §3d adds `--skip C-56,C-57,C-58,C-59,C-60`. The first two of those
-cases see §3d as an adapter does; `TestTheBoardsRequests` (`internal/adapters/rest/stub/board_test.go`) asks it all of
+server of `make test` does, one that leaves out §3g adds `--skip C-61`, and one that leaves out §3d adds `--skip C-56,C-57,C-58,C-59,C-60,C-61`. At a server where a new team has files not on,
+C-61 holds that both commands are refused and no more, and says so in a note; `TestFilesOfTheBuiltServer` (`internal/harness/e2e/rest_files_test.go`) then does the rest on `brigade-server`. C-56 and C-57 see §3d as an adapter does; `TestTheBoardsRequests` (`internal/adapters/rest/stub/board_test.go`) asks it all of
 the rest, on the stand-in server and, with `BRIGADE_E2E_SERVER` naming a server's binary, on that one.

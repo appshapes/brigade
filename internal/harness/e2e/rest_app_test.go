@@ -216,6 +216,26 @@ func (a *appBrowser) who() (person string, owner bool, reason string) {
 	return me.Teams[0].PersonID, me.Teams[0].Owner, ""
 }
 
+// startServerWithApp starts the built server with its app, where people sign
+// in through the stand-in for a provider.
+func startServerWithApp(t *testing.T, bin, provider, clientSecret string) restBackend {
+	t.Helper()
+	dir := t.TempDir()
+	write := func(name, content string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	return startServerOn(t, bin, dir, "--app-config", write("app.json", string(jsonOf(map[string]any{
+		"address": appAddress,
+		"providers": []map[string]string{{
+			"name": "google", "client_id": "us", "client_secret_file": write("client-secret", clientSecret+"\n"), "stand_in": provider,
+		}},
+	}))))
+}
+
 // TestWhoOpensABoardInABrowserThroughTheRealBinary is work item 586 with the
 // real binaries, the real server, and a stand-in for the provider alone.
 //
@@ -248,21 +268,7 @@ func TestWhoOpensABoardInABrowserThroughTheRealBinary(t *testing.T) {
 	needsServer(t, "0.17.0")
 	const clientSecret = "the-clients-secret-MUST-NOT-LEAK"
 	provider, code := startProvider(t)
-	dir := t.TempDir()
-	write := func(name, content string) string {
-		path := filepath.Join(dir, name)
-		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		return path
-	}
-	app := write("app.json", string(jsonOf(map[string]any{
-		"address": appAddress,
-		"providers": []map[string]string{{
-			"name": "google", "client_id": "us", "client_secret_file": write("client-secret", clientSecret+"\n"), "stand_in": provider,
-		}},
-	})))
-	backend := startServerOn(t, bin, dir, "--app-config", app)
+	backend := startServerWithApp(t, bin, provider, clientSecret)
 	b := newBoardTeam(t, backend, map[string]any{"board": true}, false)
 	terminal := b.terminalEnv(b.configDir)
 	board := func(args ...string) result {
@@ -444,7 +450,7 @@ func TestWhoOpensABoardInABrowserThroughTheRealBinary(t *testing.T) {
 	apart := filepath.Join(b.stateDirOf(alice), "app") + string(filepath.Separator)
 	nowhere(b.stateDirOf(alice), func(path string) bool { return strings.HasPrefix(path, apart) })
 	nowhere(folder, func(string) bool { return false })
-	nowhere(filepath.Join(dir, "server.log"), func(string) bool { return false })
+	nowhere(filepath.Join(backend.dir, "server.log"), func(string) bool { return false })
 
 	// --- 5 ---
 	if res := session("remove", danaID[:8]); res.exit != 0 {

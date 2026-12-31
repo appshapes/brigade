@@ -195,6 +195,12 @@ impl Error {
         Self::new(Code::NotFound, "the board has no such work item").with("reason", "no_such_work_item")
     }
 
+    /// A file that no work item of the team's board has.
+    #[must_use]
+    pub fn no_such_file() -> Self {
+        Self::new(Code::NotFound, "no work item of the board has such a file").with("reason", "no_such_file")
+    }
+
     /// A project that the board has not.
     #[must_use]
     pub fn no_such_project() -> Self {
@@ -218,6 +224,12 @@ impl Error {
     #[must_use]
     pub fn not_on() -> Self {
         Self::new(Code::NotFound, "This page is not on for you.").with("reason", "not_on")
+    }
+
+    /// The files of a team that has them not on, for a member's request (the contract's section 3g).
+    #[must_use]
+    pub fn files_not_on() -> Self {
+        Self::conflict("files on work items are not on for this team", "files_not_on")
     }
 
     /// A send budget, an inbox cap or a principal's bound that is exhausted, with the reason token of BAP/1

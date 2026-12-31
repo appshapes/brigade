@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -111,6 +112,17 @@ func TestValidatePeople(t *testing.T) {
 		"nothing to withdraw":                    {"invitation_id", &BoardWithdraw{}},
 		"withdrawn":                              {"", &BoardWithdrawResult{TeamRef: "t", InvitationID: "0a0b0c0d", Name: "a"}},
 		"withdrawn in no team":                   {"team_ref", &BoardWithdrawResult{InvitationID: "0a0b0c0d", Name: "a"}},
+		"a file to give":                         {"", &FilePush{Path: "/a"}},
+		"a file nowhere":                         {"path", &FilePush{}},
+		"a file somewhere":                       {"path", &FilePush{Path: "a"}},
+		"a file to have":                         {"", &FileRead{FileID: id, Path: "/a"}},
+		"no file to have":                        {"file_id", &FileRead{Path: "/a"}},
+		"a file by its name":                     {"file_id", &FileRead{FileID: "a.txt", Path: "/a"}},
+		"a file to nowhere":                      {"path", &FileRead{FileID: id, Path: "../a"}},
+		"a file that is there":                   {"", &FilePushResult{File: BoardFile{ID: id, Print: "sha256:" + strings.Repeat("0", 64)}}},
+		"a file of no id":                        {"file.id", &FilePushResult{File: BoardFile{Print: "sha256:" + strings.Repeat("0", 64)}}},
+		"a file of no print":                     {"file.print", &FileReadResult{File: BoardFile{ID: id}}},
+		"a file of less than nothing":            {"file", &FileReadResult{File: BoardFile{ID: id, Size: -1, Print: "sha256:" + strings.Repeat("0", 64)}}},
 		"nobody to remove":                       {"person_id", &BoardRemove{}},
 		"removed":                                {"", &BoardRemoveResult{TeamRef: "t", PersonID: id, Name: "a", Installations: []BoardRemains{{PrincipalRef: "p"}}}},
 		"removed in no team":                     {"team_ref", &BoardRemoveResult{PersonID: id, Name: "a"}},

@@ -55,7 +55,7 @@ use super::arrivals::{Far, Stands};
 use super::filed::say_files;
 use super::follower::Standing;
 use crate::boards::Stand;
-use crate::engine::{self, AtWork, BoardAsk, Carried, Client, ConnectionAsk, Put};
+use crate::engine::{self, AtWork, BoardAsk, Carried, Client, ConnectionAsk, MemberAsk, Put};
 use crate::note::{note, now};
 use crate::said;
 use crate::store::Store;
@@ -1666,6 +1666,7 @@ impl Folds {
         let mut board = match whose {
             Whose::Browser(ask) => engine.board(BoardAsk { folded, ..ask }).await?,
             Whose::Connection(team_ref) => engine.board_for_connection(&team_ref, folded).await?,
+            Whose::Member(ask) => engine.board_for_member(MemberAsk { folded, ..ask }).await?,
         };
         let stand = board.stand.take().ok_or_else(Error::no_board)?;
         let working = self.at_once(move || {
@@ -1745,6 +1746,21 @@ impl Folds {
             }
         });
         Ok(answering.await?.1)
+    }
+
+    /// The name of a file that some work item has, for a member's request.
+    ///
+    /// # Errors
+    /// As [`Client::board_for_member`]'s, `conflict` for a team that has no board, and `not_found` when none has it.
+    pub async fn file_of(&self, engine: &Client, ask: MemberAsk, id: String) -> Result<String, Error> {
+        // Before a fold is made or kept for anybody.
+        stand_of(&engine.board_for_member(ask.clone()).await?)?;
+        let fold = self.fold(&ask.team_ref).lock_owned().await;
+        let named = self.with_asked(engine, fold, Whose::Member(ask), move |fold, _, _| {
+            let file = fold.board.file(&id).ok_or_else(Error::no_such_file)?;
+            Ok(file.name.clone())
+        });
+        Ok(named.await?.1)
     }
 
     /// How the work of another tool would look on a team's board, for whom that is on: the text of the answer's `result`. The
@@ -2123,9 +2139,10 @@ impl Folds {
     }
 }
 
-/// Who reads a team's board: a browser, or the server for the team's connection to another tool.
+/// Who reads a team's board: a browser, a member's request about a file, or the server for the team's connection to another tool.
 enum Whose {
     Browser(BoardAsk),
+    Member(MemberAsk),
     Connection(String),
 }
 

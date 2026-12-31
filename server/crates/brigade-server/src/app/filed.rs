@@ -17,6 +17,8 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use brigade_board::act::Act;
 use brigade_board::files::MAX_FILES_IN_CHANGE;
+use brigade_core::board::FILE_PUSH_PATH;
+use brigade_core::json::Document;
 use brigade_core::trials::FILES;
 use brigade_core::{Code, Error, Timestamp};
 use http_body_util::{Either, Full};
@@ -32,7 +34,7 @@ use tokio::time::Instant;
 
 use super::board::Question;
 use super::{App, Asked, asked_for, browser, file, head, is_uuid, words};
-use crate::engine::{BoardAsk, Client};
+use crate::engine::{BoardAsk, Client, MemberAsk};
 use crate::note::{note, now};
 use crate::store::{Came, MAX_PIECE, Opened, Piece, Sender, Store};
 
@@ -215,9 +217,9 @@ pub(super) async fn say_files(
     }
     let store = store.ok_or_else(keeps_none)?;
     let team_ref = team_ref.to_owned();
-    let found = aside(store, move |store| {
-        let missing = back.iter().try_for_each(|id| store.holds(&team_ref, id)).err();
-        Ok((store.new_ones(&team_ref, &new)?, missing))
+    let found = aside(store, team_ref, move |store, team_ref| {
+        let missing = back.iter().try_for_each(|id| store.holds(team_ref, id)).err();
+        Ok((store.new_ones(team_ref, &new)?, missing))
     });
     let (all, missing) = found.await?;
     act.say_files(&all);
@@ -231,18 +233,23 @@ fn keeps_none() -> Error {
 /// How much is done with files at once. The boards of all teams are folded on the same threads, and wait for none of this.
 static AT_ONCE: Semaphore = Semaphore::const_new(8);
 
-/// Does something with the store on a thread that answers no other request.
+/// How much of that one team can have: with files that come slowly from S3, it does not hold up the others.
+pub const OF_A_TEAM: usize = 4;
+
+/// Does something with a team's files on a thread that answers no other request.
 pub(super) async fn aside<T: Send + 'static>(
     store: &Arc<Store>,
-    work: impl FnOnce(&Store) -> Result<T, Error> + Send + 'static,
+    team_ref: String,
+    work: impl FnOnce(&Store, &str) -> Result<T, Error> + Send + 'static,
 ) -> Result<T, Error> {
     let store = Arc::clone(store);
-    // Nobody closes it.
+    // Nobody closes either. A team's own first: whoever waits for it has none of the others'.
+    let own = store.turns_of(&team_ref).acquire_owned().await;
     let turn = AT_ONCE.acquire().await;
     let working = tokio::task::spawn_blocking(move || {
         // Kept until it is done, also when whoever asked is gone meanwhile.
-        let _turn = turn;
-        work(&store)
+        let _turns = (own, turn);
+        work(&store, &team_ref)
     });
     let broken = |_| Err(Error::internal("the server could not keep or read a file"));
     working.await.unwrap_or_else(broken)
@@ -254,6 +261,47 @@ impl App {
         self.store.as_ref().ok_or_else(keeps_none)
     }
 
+    /// Whether the server keeps files.
+    pub fn keeps_files(&self) -> bool {
+        self.store.is_some()
+    }
+
+    /// Answers a member's request about a file (the contract's section 3g): a piece of one that is given, or of one that is asked
+    /// for.
+    pub async fn of_a_member(
+        &self,
+        engine: &Client,
+        credential: Option<String>,
+        path: &str,
+        body: &[u8],
+    ) -> Result<Value, Error> {
+        let asked = Asked(Document::parse(body)?);
+        let ask = MemberAsk {
+            credential,
+            // Whose request it is comes before what is wrong with it.
+            team_ref: asked.text("team_ref").ok().flatten().unwrap_or_default(),
+            folded: None,
+        };
+        let team_ref = ask.team_ref.clone();
+        if path == FILE_PUSH_PATH {
+            let board = engine.board_for_member(ask).await?;
+            return self.take_of(team_ref, board.reader.account, &asked).await;
+        }
+        let store = self.store()?;
+        engine.board_for_member(ask.clone()).await?;
+        let id = asked.must("file_id")?;
+        if !brigade_board::change::valid_id(&id) {
+            return Err(Error::refused_value("file_id", "sixteen hexadecimal digits"));
+        }
+        let at = asked.0.named_integer("at", 0, 0, i64::MAX)?.unsigned_abs();
+        self.folds.file_of(engine, ask, id.clone()).await?;
+        let read = aside(store, team_ref, move |store, team_ref| {
+            store.piece(team_ref, &id, at)
+        });
+        let (file, bytes) = read.await?;
+        Ok(json!({"file": file, "at": at, "bytes": STANDARD.encode(bytes)}))
+    }
+
     /// Takes a piece of a file for somebody who may read the team's board: how far it is, or what it is once all of it is here.
     pub(super) async fn take_piece(
         &self,
@@ -261,7 +309,7 @@ impl App {
         asked: &Asked,
         headers: &HeaderMap,
     ) -> Result<Value, Error> {
-        let store = self.store()?;
+        self.store()?;
         let team_ref = asked.must("team_ref")?;
         let ask = BoardAsk {
             browser: browser(headers),
@@ -274,7 +322,12 @@ impl App {
         if board.stand.is_none() {
             return Err(Error::no_board());
         }
-        let account = board.reader.account;
+        self.take_of(team_ref, board.reader.account, asked).await
+    }
+
+    /// Takes a piece of a file for an account or an installation.
+    async fn take_of(&self, team_ref: String, account: String, asked: &Asked) -> Result<Value, Error> {
+        let store = self.store()?;
         let upload = asked.must("upload")?.to_ascii_lowercase();
         if !is_uuid(&upload) {
             return Err(Error::refused_value("upload", "a UUID"));
@@ -288,9 +341,9 @@ impl App {
         if bytes.len() > MAX_PIECE {
             return Err(Error::too_long("bytes", MAX_PIECE, bytes.len(), "bytes"));
         }
-        let came = aside(store, move |store| {
+        let came = aside(store, team_ref, move |store, team_ref| {
             let piece = Piece {
-                team_ref: &team_ref,
+                team_ref,
                 by: Sender::Account(&account, &print),
                 upload: &upload,
                 is_small,
@@ -327,7 +380,10 @@ impl App {
                 .folds
                 .answer(engine, browser(headers), &team_ref, question)
                 .await?;
-            let opened = aside(store, move |store| store.give(&team_ref, &id, is_small)).await?;
+            let opened = aside(store, team_ref, move |store, team_ref| {
+                store.give(team_ref, &id, is_small)
+            })
+            .await?;
             Ok((opened, name))
         };
         answered(given.await, self.address.starts_with("https://"))
@@ -348,7 +404,7 @@ impl App {
 
     /// One look. Nothing goes of a team whose board cannot be read now.
     async fn night(&self, store: &Arc<Store>, engine: &Client, now: Timestamp) {
-        let teams = aside(store, move |store| {
+        let teams = aside(store, String::new(), move |store, _| {
             Ok(if store.night(now)? {
                 store.teams()
             } else {
@@ -359,7 +415,10 @@ impl App {
             let Ok(named) = self.folds.files_named(engine, &team_ref).await else {
                 continue;
             };
-            let gone = aside(store, move |store| store.a_night(&team_ref, &named)).await;
+            let gone = aside(store, team_ref, move |store, team_ref| {
+                store.a_night(team_ref, &named)
+            })
+            .await;
             if let Ok(gone @ 1..) = gone {
                 note(&format!(
                     "deleted {gone} {} that no work item has had for 30 days",
@@ -379,7 +438,8 @@ mod tests {
     use tokio::sync::watch;
     use tokio::time::Instant;
 
-    use super::{Going, READ_BYTES, disposition};
+    use super::{Going, OF_A_TEAM, READ_BYTES, aside, disposition};
+    use crate::store::{At, Most, Setting, Store};
 
     #[tokio::test]
     async fn a_connection_keeps_its_place_as_long_as_its_file_is_taken() {
@@ -403,6 +463,46 @@ mod tests {
             before = now;
         }
         assert!(going.frame().await.is_none());
+    }
+
+    /// A team whose files take long leaves places for the others.
+    #[tokio::test]
+    async fn one_team_does_not_take_every_place() {
+        let data = std::env::temp_dir().join(format!("brigade-places-{}", std::process::id()));
+        std::fs::create_dir_all(&data).unwrap();
+        let setting = Setting {
+            at: At::Data,
+            most: Most::DEFAULT,
+        };
+        let store = Arc::new(Store::open(&data, &setting).unwrap());
+        let (end, ends) = std::sync::mpsc::channel::<()>();
+        let ends = Arc::new(std::sync::Mutex::new(ends));
+        let slow: Vec<_> = (0..20)
+            .map(|_| {
+                let (store, ends) = (Arc::clone(&store), Arc::clone(&ends));
+                tokio::spawn(async move {
+                    aside(&store, "slow".to_owned(), move |_, _| {
+                        let _ = ends.lock().unwrap().recv();
+                        Ok(())
+                    })
+                    .await
+                })
+            })
+            .collect();
+        while store.turns_of("slow").available_permits() > 0 {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(
+            aside(&store, "another".to_owned(), |_, _| Ok(1)).await.unwrap(),
+            1
+        );
+        drop(end);
+        for one in slow {
+            one.await.unwrap().unwrap();
+        }
+        assert_eq!(store.turns_of("slow").available_permits(), OF_A_TEAM);
+        drop(store);
+        std::fs::remove_dir_all(data).unwrap();
     }
 
     #[test]

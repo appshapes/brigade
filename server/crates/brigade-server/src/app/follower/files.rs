@@ -378,8 +378,8 @@ impl Follower {
             )
         });
         let team_ref = work.team_ref.clone();
-        let (room, most) = aside(store, move |store| {
-            Ok((store.room(&team_ref)?, store.most_of_a_file()))
+        let (room, most) = aside(store, team_ref, move |store, team_ref| {
+            Ok((store.room(team_ref)?, store.most_of_a_file()))
         })
         .await?;
         let connection = work.connection.clone();
@@ -585,7 +585,10 @@ fn or_full(made: Result<Written, NotMade>) -> Result<Option<Written>, NotMade> {
 /// What the server read from the bytes of a file that is here.
 async fn found(store: &Arc<Store>, work: &AtWork, id: &str) -> Result<Option<FileFields>, Stopped> {
     let (team_ref, id) = (work.team_ref.clone(), id.to_owned());
-    let found = aside(store, move |store| store.new_ones(&team_ref, &[id])).await?;
+    let found = aside(store, team_ref, move |store, team_ref| {
+        store.new_ones(team_ref, &[id])
+    })
+    .await?;
     Ok(found.into_iter().next())
 }
 
@@ -795,9 +798,9 @@ impl Into<'_> {
         let bytes = std::mem::replace(&mut self.had, rest);
         let (team_ref, upload) = (self.team_ref.to_owned(), self.upload.clone());
         let (is_small, size, at) = (self.is_small, self.size, self.at);
-        let took = aside(self.store, move |store| {
+        let took = aside(self.store, team_ref, move |store, team_ref| {
             let piece = Piece {
-                team_ref: &team_ref,
+                team_ref,
                 by: Sender::Server,
                 upload: &upload,
                 is_small,

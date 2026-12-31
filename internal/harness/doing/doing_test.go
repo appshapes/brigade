@@ -194,3 +194,40 @@ func TestValidMode(t *testing.T) {
 		}
 	}
 }
+
+func TestFileCarriesCredential(t *testing.T) {
+	t.Parallel()
+	const token = "ghp_" + "0123456789abcdefghijklmnopqrstuvwxyz"
+	wide := func(s string) string {
+		var out strings.Builder
+		for _, c := range []byte(s) {
+			out.Write([]byte{c, 0})
+		}
+		return "\xff\xfe" + out.String()
+	}
+	body := strings.Repeat("MIIEvQIBADANBgkqhkiG9w0B", 4)
+	for name, c := range map[string]struct {
+		content string
+		want    bool
+	}{
+		"a text":                    {"key " + token, true},
+		"the bare prefix in a text": {"starts with ghp_", true},
+		"Latin-1":                   {"caf\xe9 " + token, true},
+		"a zero byte at the end":    {token + "\x00", true},
+		"two bytes a letter":        {wide("key " + token), true},
+		"the session's own secret":  {"\xe9 of-this-session", true},
+		"a private key":             {"-----BEGIN PRIVATE " + "KEY-----\n" + body, true},
+		"one of OpenSSH":            {"-----BEGIN OPENSSH PRIVATE " + "KEY-----\r\n" + body, true},
+		"one in a line of JSON":     {`{"k":"-----BEGIN PRIVATE ` + `KEY-----\n` + body + `"}`, true},
+		"one with a password":       {"-----BEGIN RSA PRIVATE " + "KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,00\n\n" + body, true},
+		"one, two bytes a letter":   {wide("-----BEGIN PRIVATE " + "KEY-----\n" + body), true},
+		"a text about keys":         {"It begins with -----BEGIN PRIVATE " + "KEY-----, and then come many lines of it, which are not here.", false},
+		"a public key":              {"-----BEGIN PUBLIC KEY-----\n" + body, false},
+		"the prefix by chance":      {"\xff\x00ghp_\x01\x02 and more of a picture", false},
+		"nothing":                   {"", false},
+	} {
+		if got := doing.FileCarriesCredential([]byte(c.content), "", "of-this-session"); got != c.want {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+}

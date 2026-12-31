@@ -38,6 +38,7 @@ impl Rig {
             may_create: true,
             may_own: true,
             app: Some("https://brigade.example.com"),
+            keeps_files: false,
             path,
             body: body.as_bytes(),
         };
@@ -61,6 +62,7 @@ impl Rig {
                 may_create: false,
                 may_own: true,
                 app: Some("https://brigade.example.com"),
+                keeps_files: false,
                 path,
                 body,
             },
