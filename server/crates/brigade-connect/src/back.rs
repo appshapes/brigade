@@ -157,6 +157,17 @@ pub enum Stays {
     Fault,
 }
 
+impl Stays {
+    /// Whether that says why a work item has no card yet, and nothing of one that has.
+    #[must_use]
+    pub fn is_of_none(self) -> bool {
+        matches!(
+            self,
+            Self::NoCard | Self::Waits | Self::Unclear | Self::Unread | Self::NotMade
+        )
+    }
+}
+
 /// One field, or a comment where there is none, that does not go.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub struct Stayed {

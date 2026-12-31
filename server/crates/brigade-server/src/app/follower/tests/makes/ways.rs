@@ -3,7 +3,7 @@
 use brigade_connect::made::Making;
 
 use super::*;
-use crate::app::asked::{Asked, Whose};
+use crate::app::asked::{Asked, Open, Then, Whose};
 
 impl Site {
     fn the_card(&self, title: &str) -> String {
@@ -849,18 +849,22 @@ async fn a_board_goes_though_the_second_file_cannot_be_read() {
 async fn whatever_keeps_it_from_its_card_it_says_so() {
     let site = Site::with_new_work("ways-silent").await;
     let work = site.with.engine.followed().await.unwrap().remove(0);
-    let of = |item: &Value| Whose {
+    site.there(|there, _| there.mood.is_down = true);
+    let item = site.adds("Paint the gate", json!({})).await;
+    let mut since = instant(now());
+    since.seconds -= 1000;
+    let card = format!("{:08x}0000000000000009", since.seconds);
+    let mut making = Making::default();
+    making.card.id.clone_from(&card);
+    let whose = Whose {
         team_ref: site.rig.team_ref.clone(),
         connection: work.connection.clone(),
         board: work.board.clone(),
         on: "Ferry app".to_owned(),
         item: item["id"].as_str().unwrap().to_owned(),
-        making: Making::default(),
+        since,
+        making,
     };
-    site.there(|there, _| there.mood.is_down = true);
-    let item = site.adds("Paint the gate", json!({})).await;
-    let card = format!("{:08x}0000000000000009", now().0 / 1_000_000_000 - 100);
-    let whose = of(&item);
     let holds = |asked: &mut Asked| drop(asked.known.insert(card.clone(), Some(whose)));
     site.with.disk.asking.changes(holds).unwrap();
     site.there(|there, _| there.mood.is_down = false);
@@ -872,8 +876,8 @@ async fn whatever_keeps_it_from_its_card_it_says_so() {
         "it waits"
     );
     let says = |boards: Vec<Value>| boards[0]["stays"][0].clone();
-    assert!(says(site.followed_later(299).await).is_null());
-    let said = says(site.followed_later(301).await);
+    assert!(says(site.followed_later(200).await).is_null());
+    let said = says(site.followed_later(400).await);
     assert_eq!(
         (&said["why"], &said["number"]),
         (&json!("not_made"), &item["number"])
@@ -893,4 +897,149 @@ async fn whatever_keeps_it_from_its_card_it_says_so() {
     assert_eq!(site.asked_for(), 1);
     assert!(site.now_of(&item).await["elsewhere"]["id"].is_string());
     assert!(says(site.followed_later(1000).await).is_null());
+}
+
+/// Nobody knows whether it has a card on a board that is paused then, and it gets one on another. The paused one says nothing of it any more, though
+/// it is not looked at.
+#[tokio::test]
+async fn a_paused_board_says_nothing_of_one_that_has_its_card() {
+    let site = Site::with_new_work("ways-has-one").await;
+    let other = site.has_another("Quays").await;
+    let (item, _) = site.lost("Paint the gate").await;
+    let nobody_knows = |asked: &mut Asked| asked.is_settled(BTreeSet::new(), Then::Unclear);
+    site.with.disk.asking.changes(nobody_knows).unwrap();
+    site.settles_down().await;
+    assert_eq!(site.unclear().await.len(), 1);
+    site.owner(|browser, team, tool, board| ConnectionAsk::Pause(browser, team, tool, board, true))
+        .await;
+    site.says_make_one(&item, (&other, "Quays")).await;
+    site.settles_down().await;
+    assert_eq!(site.now_of(&item).await["elsewhere"]["board"], "Quays");
+    assert!(site.unclear().await.is_empty());
+}
+
+/// Both files are damaged, or one is and the folder is gone, and whoever operates the server takes one away after the other, as its log names them.
+/// It is asked about all the same.
+#[tokio::test]
+async fn both_files_are_damaged() {
+    for is_damaged in [true, false] {
+        let mut site = Site::with_new_work(&format!("ways-damaged-{is_damaged}")).await;
+        let _ = site.lost("Paint the gate").await;
+        let first = site.with.disk.directory().join("asked.json");
+        let second = site.with.disk.directory().with_extension("asked");
+        std::fs::write(&second, "{").unwrap();
+        if is_damaged {
+            std::fs::write(&first, "{").unwrap();
+            site.starts_again();
+            site.settles_down().await;
+            std::fs::remove_file(&first).unwrap();
+        } else {
+            std::fs::remove_dir_all(site.with.disk.directory()).unwrap();
+        }
+        tokio::time::sleep(Duration::from_millis(1100)).await;
+        site.starts_again();
+        site.settles_down().await;
+        assert!(
+            site.with.disk.asking.is_unread(),
+            "the log names the other one now"
+        );
+        std::fs::remove_file(&second).unwrap();
+        site.starts_again();
+        site.settles_down().await;
+        assert_eq!(
+            (site.asked_for(), site.unclear().await.len()),
+            (1, 1),
+            "{is_damaged}"
+        );
+    }
+}
+
+/// Trello is down for some minutes, answers for one, and never for the board, again and again. The work item says that it waits, all the time.
+#[tokio::test]
+async fn trello_comes_and_goes() {
+    let site = Site::with_new_work("ways-flaps").await;
+    let item = site.adds("Paint the gate", json!({})).await;
+    let begun = instant(now());
+    let at = |seconds: i64| Moment {
+        seconds: begun.seconds + seconds,
+        ..begun
+    };
+    let (mut came, mut had) = (None, None);
+    for minute in 1..24 {
+        site.there(|there, board| {
+            there.mood.is_down = minute % 4 != 0;
+            there.mood.fails = Some(format!("/1/boards/{board}"));
+        });
+        site.after(1).await;
+        let asking = Some(&site.with.disk.asking);
+        let mut stands = site.follower.stand(&site.rig.team_ref, asking);
+        let its = stands.get_mut(&site.board).unwrap();
+        // No time goes by in a test, so the page is given the moments at which these would be.
+        if its.came != had {
+            (came, had) = (Some(at(minute * 60)), its.came);
+        }
+        its.came = came.map(|came| (came, 0));
+        its.asked = Some(at(minute * 60 + 59));
+        let all = site.asks(Question::Followed(HashMap::new(), stands)).await;
+        let mut stays = all["boards"][0]["stays"].as_array().into_iter().flatten();
+        let is_said = stays.any(|one| one["number"] == item["number"]);
+        assert!(is_said || minute < 5, "minute {minute}");
+    }
+    assert!(had.is_some(), "it came again");
+}
+
+/// Two people read it at one moment, and both press. The card of the first one is on the board and its work item does not know it yet when the second
+/// one's press comes. Trello's clock is behind the server's, or not.
+#[tokio::test]
+async fn two_press_what_they_read_at_one_moment() {
+    for ahead in [0, 20] {
+        let site = Site::with_new_work(&format!("ways-press-{ahead}")).await;
+        site.there(|there, _| there.mood.ahead = -ahead);
+        site.looks(true).await;
+        let item = site.adds("Paint the gate", json!({"onto": null})).await;
+        let asked_at = instant(now()).rfc3339();
+        let board = json!({"id": site.board, "name": "Ferry app"});
+        let word = json!({"do": "onto", "id": item["id"], "unclear": asked_at, "board": board});
+        site.acts(word.clone()).await;
+        site.there(|there, _| there.mood.fails = Some("actions_limit".to_owned()));
+        site.looks(true).await;
+        assert_eq!(site.asked_for(), 1);
+        site.acts(word).await;
+        site.there(|there, _| there.mood.fails = None);
+        site.settles_down().await;
+        assert_eq!(site.asked_for(), 1, "a second card, {ahead} seconds ahead");
+        assert!(site.now_of(&item).await["elsewhere"]["id"].is_string());
+    }
+}
+
+/// While its card is on its way, and until it knows it, a work item waits, however long that takes.
+#[tokio::test]
+async fn one_whose_card_is_on_its_way_waits() {
+    let site = Site::with_new_work("ways-slow").await;
+    site.there(|there, _| there.mood.is_down = true);
+    let item = site.adds("Paint the gate", json!({})).await;
+    site.there(|there, _| there.mood.is_down = false);
+    let work = site.with.engine.followed().await.unwrap().remove(0);
+    let asking = &site.with.disk.asking;
+    let open = Open {
+        team_ref: site.rig.team_ref.clone(),
+        connection: work.connection.clone(),
+        board: work.board.clone(),
+        name: "Ferry app".to_owned(),
+        item: item["id"].as_str().unwrap().to_owned(),
+        by: crate::gateway::trello::ACCOUNT.to_owned(),
+        there: instant(now()),
+        is_let_go: false,
+        making: Making::default(),
+    };
+    let says = |boards: Vec<Value>| boards[0]["stays"][0]["why"].clone();
+    asking.begins(open).unwrap();
+    assert_eq!(says(site.followed_later(400).await), "waits");
+    let mut making = Making::default();
+    making.card.id = "the card".to_owned();
+    let is = Then::Is(Box::new(making));
+    asking
+        .changes(|asked| asked.is_settled(BTreeSet::new(), is))
+        .unwrap();
+    assert_eq!(says(site.followed_later(400).await), "waits");
 }

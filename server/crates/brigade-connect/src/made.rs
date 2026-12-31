@@ -258,7 +258,7 @@ fn is_due(item: &Item, back: &Back<'_>, new_work: Option<Instant>) -> bool {
 }
 
 /// After so many seconds without a card, a work item says so, whatever the reason.
-pub const SILENT_AT_MOST: i64 = 300;
+pub const QUIET_AT_MOST: i64 = 300;
 
 /// How a board stands for the work that waits for a card on it.
 pub struct Silent<'a> {
@@ -267,10 +267,10 @@ pub struct Silent<'a> {
     /// Since when what changes here goes there, and what is made here.
     pub since: Instant,
     pub new_work: Option<Instant>,
-    /// Since when the server looks at it without a break.
-    pub looks: Instant,
-    /// Cards are being made there, or it is known that Trello does not answer for it.
+    /// The server began to look at it, was in step with it again or made a card there within these minutes, or it cannot be read now.
     pub is_known: bool,
+    /// The work items whose card is on its way, by their ids.
+    pub on_their_way: &'a BTreeSet<String>,
     pub now: Instant,
 }
 
@@ -284,12 +284,13 @@ pub fn silent(board: &Board, said: &[Stayed], of: &Silent<'_>) -> Vec<Stayed> {
         if is_said.contains(&item.number) {
             return None;
         }
-        let waits = of.now.seconds - since.max(of.looks).seconds;
+        let is_known = of.is_known || of.on_their_way.contains(&item.id);
+        let waits = of.now.seconds - since.seconds;
         // Of one from a machine whose clock is ahead nobody can tell how long it waits.
-        if waits < -SILENT_AT_MOST || waits >= SILENT_AT_MOST && of.is_known {
+        if waits < -QUIET_AT_MOST || waits >= QUIET_AT_MOST && is_known {
             return Some(Stayed::new(item.number, Stays::Waits, None));
         }
-        (waits >= SILENT_AT_MOST).then(|| Stayed {
+        (waits >= QUIET_AT_MOST).then(|| Stayed {
             on: Some(of.name.to_owned()),
             asked_at: Some(of.now.rfc3339()),
             goes_to_at: item.ours.goes_to.map(Instant::rfc3339),

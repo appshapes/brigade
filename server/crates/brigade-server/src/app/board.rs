@@ -32,7 +32,7 @@ use brigade_connect::arrive::{BoardComes, Here, Left, ListGoes, PersonComes, Why
 use brigade_connect::attached::{Hang, hang};
 use brigade_connect::back::Stayed;
 use brigade_connect::follow::{Apart, CameIn, came_in, differs};
-use brigade_connect::made::{SILENT_AT_MOST, Silent, silent};
+use brigade_connect::made::{QUIET_AT_MOST, Silent, silent};
 use brigade_connect::past::{MOST_ARCHIVED, Of as Past, archived_here, missing, room_for_archived};
 use brigade_connect::right::{KnownAs, goes_with, put_right};
 use brigade_connect::source::{Source, Tool};
@@ -832,10 +832,12 @@ impl Fold {
         let (mut here, mut let_go) = (HashMap::<&str, usize>::new(), 0);
         let mut renumbered = HashMap::<&str, usize>::new();
         let mut others = HashMap::<&str, Vec<Apart<'_>>>::new();
+        let mut has_one = BTreeSet::new();
         for item in self.board.items() {
             let Some(from) = item.elsewhere.as_ref() else {
                 continue;
             };
+            has_one.insert(item.number);
             if from.stands == LET_GO {
                 let_go += 1;
             } else {
@@ -847,6 +849,10 @@ impl Fold {
                     others.entry(from.board_id.as_str()).or_default().push(apart);
                 }
             }
+        }
+        // Two can have one number for a moment.
+        for item in self.board.items().filter(|item| item.elsewhere.is_none()) {
+            has_one.remove(&item.number);
         }
         let boards = connected.into_iter().flat_map(|connected| &connected.boards);
         let boards: Vec<Value> = boards
@@ -872,6 +878,9 @@ impl Fold {
                     let mut others = others.remove(id.as_str()).unwrap_or_default();
                     others.sort_by_key(|one| one.number);
                     let mut its = follow.get(id).cloned().unwrap_or_default();
+                    // A board that is not read now has what was so then: its work item can have a card since, on another one.
+                    its.stays
+                        .retain(|one| !(one.why.is_of_none() && has_one.contains(&one.number)));
                     its.stays.extend(self.is_silent((id, board), &its));
                     is_here(&mut one, board, &its, &others);
                     let waits_for = its.waits_for.as_ref().and_then(|id| self.board.item(id));
@@ -943,16 +952,23 @@ impl Fold {
             return Vec::new();
         };
         let now = its.asked.unwrap_or_else(|| instant(now()));
-        let is_lately = |at: Moment| now.seconds - at.seconds < SILENT_AT_MOST;
-        // One that was behind goes on from when it was in step again.
-        let since = [its.looks, board.went_on.map(instant), its.came.map(|(at, _)| at)];
+        // One that was behind has its cards made now. None of that is a reason to say nothing: Trello can come and go for hours.
+        let lately = [
+            its.looks,
+            its.made,
+            board.went_on.map(instant),
+            its.came.map(|(at, _)| at),
+        ];
+        let mut lately = lately.into_iter().flatten();
         let of = Silent {
             board: id,
             name: &board.name,
             since: instant(writes.since),
             new_work: board.new_work.as_ref().map(|new| instant(new.since)),
-            looks: since.into_iter().flatten().max().unwrap_or_default(),
-            is_known: its.held.is_some() || its.looks.is_none() || its.made.is_some_and(is_lately),
+            is_known: its.held.is_some()
+                || its.looks.is_none()
+                || lately.any(|at| now.seconds - at.seconds < QUIET_AT_MOST),
+            on_their_way: &its.on_their_way,
             now,
         };
         silent(&self.board, &its.stays, &of)

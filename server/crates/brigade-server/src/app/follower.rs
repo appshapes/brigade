@@ -18,7 +18,7 @@ use brigade_board::people::PersonElsewhere;
 use brigade_board::time::Instant as Moment;
 use brigade_connect::arrive::{Left, board_name, labels_of};
 use brigade_connect::back::{Back, Goes, Marks, Stayed, Stays, Way, Went, due, marks, way as way_back};
-use brigade_connect::made::New;
+use brigade_connect::made::{New, QUIET_AT_MOST};
 use brigade_connect::numbers::settle;
 use brigade_connect::past::all_archived;
 use brigade_connect::source::{Label, Source};
@@ -102,6 +102,8 @@ pub struct Standing {
     pub stays: Vec<Stayed>,
     /// What keeps all of it from going there.
     pub bar: Option<Bar>,
+    /// The work items of the team whose card is on its way, by their ids.
+    pub on_their_way: BTreeSet<String>,
     /// Since when it is looked at, when this was asked, and when a card was made there last.
     pub looks: Option<Moment>,
     pub asked: Option<Moment>,
@@ -382,8 +384,11 @@ impl Follower {
     pub fn stand(&self, team_ref: &str, asking: Option<&Asking>) -> HashMap<String, Standing> {
         let all = held(&self.its);
         let its = all.iter().filter(|((team, _), _)| team == team_ref);
+        let on_their_way = asking.map(|asking| asking.now().on_their_way(team_ref, QUIET_AT_MOST));
+        let on_their_way = on_their_way.unwrap_or_default();
         its.map(|(of, its)| {
             let mut stands = its.stands.clone();
+            stands.on_their_way.clone_from(&on_their_way);
             stands.asked = Some(instant(now()));
             stands.waits_for = asking.and_then(|asking| asking.is_waited_for(team_ref, &of.1));
             if let Some(files) = &mut stands.files {

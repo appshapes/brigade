@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use brigade_board::time::Instant as Moment;
 use brigade_connect::Awaited;
-use brigade_connect::made::{CLOCKS, Making, New};
+use brigade_connect::made::{Making, New};
 use brigade_connect::trello::made_at;
 use brigade_core::people::instant;
 use serde::{Deserialize, Serialize};
@@ -71,6 +71,8 @@ pub struct Whose {
     pub connection: String,
     pub board: String,
     pub on: String,
+    /// Since when the server knows that, by its own clock.
+    pub since: Moment,
     pub making: Making,
 }
 
@@ -180,6 +182,19 @@ impl Asked {
         known.find_map(|(card, whose)| whose.as_ref().is_some_and(is_its).then_some(card))
     }
 
+    /// The work items of a team whose card is asked for now, or is known for less than so many seconds: they are to know it in a moment.
+    pub fn on_their_way(&self, team_ref: &str, seconds: i64) -> BTreeSet<String> {
+        let now = instant(now());
+        let open = self.open.iter().filter(|open| open.team_ref == team_ref);
+        let is_new =
+            |whose: &&Whose| whose.team_ref == team_ref && now.seconds - whose.since.seconds < seconds;
+        let made = self.known.values().flatten().filter(is_new);
+        { open.map(|open| &open.item) }
+            .chain(made.map(|whose| &whose.item))
+            .cloned()
+            .collect()
+    }
+
     pub fn known_cards(&self) -> BTreeSet<String> {
         self.known.keys().cloned().collect()
     }
@@ -200,6 +215,7 @@ impl Asked {
                     connection: open.connection,
                     board: open.board,
                     on: open.name,
+                    since: instant(now()),
                     making: *making,
                 };
                 self.known.insert(card, Some(whose));
@@ -223,24 +239,21 @@ impl Asked {
 
     /// Somebody read at a time that a work item has no card and that nobody knows why, and has one made: what was made for it before is nobody's.
     /// `held` are the cards that its boards hold for it.
-    pub fn gives_up(&mut self, team_ref: &str, item: &str, at: Moment, held: BTreeSet<String>) {
+    pub fn gives_up(&mut self, team_ref: &str, item: &str, at: Moment, held: &BTreeSet<String>) {
         let is_open = { self.open.as_ref() }.is_some_and(|open| open.item == item);
         // One that is asked about, or is on its way: this was no answer to that.
         if is_open || self.is_unclear(team_ref, item).is_some() {
             return;
         }
         let is_its = |whose: &Whose| whose.team_ref == team_ref && whose.item == item;
-        let its = self
-            .known
-            .iter()
-            .filter(|(_, whose)| whose.as_ref().is_some_and(is_its));
-        // Whoever pressed read nothing of a card that was made since.
-        let is_before = |card: &String| made_at(card).is_none_or(|made| made.seconds < at.seconds - CLOCKS);
-        let cards = held
-            .into_iter()
-            .chain(its.map(|(card, _)| card.clone()))
-            .filter(is_before);
-        for card in cards.collect::<Vec<String>>() {
+        // Whoever pressed read nothing of a card that the server knows since then. All of it is told by the server's own clock, because Trello's is
+        // another. What a board holds and this file does not know is from before the file.
+        let is_before = |card: &String| match self.known.get(card) {
+            Some(Some(whose)) => is_its(whose) && whose.since < at,
+            _ => held.contains(card) && self.before.at < at,
+        };
+        let cards = { held.iter().chain(self.known.keys()) }.filter(|card| is_before(card));
+        for card in cards.cloned().collect::<Vec<String>>() {
             self.known.insert(card.clone(), None);
             self.given_up.insert(card);
         }
@@ -331,18 +344,18 @@ impl State {
                 ever
             })
         });
-        if let (Ok(None), Some(its)) = (&read, &ever) {
-            let mut asked = Asked::default();
-            (asked.before.teams, asked.before.any_until) = (its.teams.clone(), its.lost);
-            begins(write(path, &asked));
-            return Self {
-                asked,
-                ever,
-                is_lost: true,
-                lost_at: Some(Instant::now()),
-                ..Self::default()
-            };
-        }
+        let read = read.map(|read| {
+            read.unwrap_or_else(|| {
+                let mut asked = Asked::default();
+                // Where the other one is there and cannot be read, any team can have asked. It is written down now: that one can be taken away next.
+                (asked.before.teams, asked.before.any_until) = match &ever {
+                    Some(its) => (its.teams.clone(), its.lost),
+                    None => (BTreeSet::new(), Some(instant(now()))),
+                };
+                begins(write(path, &asked));
+                asked
+            })
+        });
         if let Some(error) = unread.as_ref().filter(|error| Some(*error) != said) {
             note(&format!(
                 "the server cannot read what it wrote down of the cards that it asked Trello for, and makes none until it can: {error}"
@@ -350,10 +363,9 @@ impl State {
         }
         Self {
             unread,
-            // Without the first one nobody knows it either, and it is begun anew with the second alone.
-            is_open_unread: !matches!(read, Ok(Some(_))),
+            is_open_unread: read.is_err(),
             ever,
-            asked: read.unwrap_or_default().unwrap_or_default(),
+            asked: read.unwrap_or_default(),
             is_lost: true,
             lost_at: Some(Instant::now()),
             ..Self::default()
@@ -660,40 +672,45 @@ mod tests {
     /// The press for a work item of which nobody knows why it has no card gives up what was made for it before that was read, and nothing else.
     #[test]
     fn what_was_made_before_is_given_up() {
-        let at = instant(now());
-        let card = |ago: i64| format!("{:08x}0000000000000001", at.seconds - ago);
-        let whose = |item: &str| {
+        let at = |ago: i64| {
+            let mut at = instant(now());
+            at.seconds -= ago;
+            at
+        };
+        let whose = |item: &str, ago: i64| {
             Some(Whose {
                 team_ref: "t".to_owned(),
                 connection: "c".to_owned(),
                 board: "b".to_owned(),
                 on: "Ferry app".to_owned(),
                 item: item.to_owned(),
+                since: at(ago),
                 making: Making::default(),
             })
         };
+        // The one that is known since then can be older than the press by Trello's clock.
         let known = [
-            (card(100), whose("i")),
-            (card(-5), whose("i")),
-            (card(101), whose("other")),
+            ("old", whose("i", 100)),
+            ("new", whose("i", 5)),
+            ("others", whose("other", 100)),
         ];
+        let known = known.map(|(card, whose)| (card.to_owned(), whose));
         let mut asked = Asked {
             known: known.clone().into(),
             open: Some(open("t", "i")),
             ..Asked::default()
         };
-        let held = || BTreeSet::from([card(200)]);
+        asked.before.at = at(1000);
+        let held = BTreeSet::from(["new".to_owned(), "held".to_owned()]);
         // It is on its way.
-        asked.gives_up("t", "i", at, held());
+        asked.gives_up("t", "i", at(50), &held);
         assert_eq!((asked.known.clone(), asked.given_up.len()), (known.into(), 0));
+        assert_eq!(asked.on_their_way("t", 0), ["i".to_owned()].into());
         asked.open = None;
-        asked.gives_up("t", "i", at, held());
-        assert_eq!(asked.given_up, [card(100), card(200)].into());
-        let its = |ago: i64| asked.known[&card(ago)].is_some();
-        assert_eq!(
-            [its(100), its(200), its(-5), its(101)],
-            [false, false, true, true]
-        );
+        assert_eq!(asked.on_their_way("t", 10), ["i".to_owned()].into());
+        asked.gives_up("t", "i", at(50), &held);
+        assert_eq!(asked.given_up, ["held".to_owned(), "old".to_owned()].into());
+        assert!(asked.known["new"].is_some() && asked.known["others"].is_some());
     }
 
     /// Either file can be lost, both, or one after the other: a team that asked is known, or any can have.
@@ -750,5 +767,9 @@ mod tests {
         std::fs::write(beside(&at.join(FILE)), had).unwrap();
         assert!(!asking.is_unread());
         assert_eq!(asking.now().open.unwrap().item, "i");
+        // The boards hear that it was mended, also when another card is asked for before they look.
+        asking.changes(|asked| asked.open = None).unwrap();
+        asking.begins(open("t", "k")).unwrap();
+        assert_eq!(asking.mended(), 1);
     }
 }

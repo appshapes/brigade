@@ -457,8 +457,18 @@ impl Run {
             };
             who.add_numbered(board, number, set).unwrap()
         };
+        // A person's card can have the same title, and the number.
+        let ids = |board: &Value| -> BTreeSet<String> {
+            let items = board["items"].as_array().unwrap().iter();
+            items
+                .map(|item| item["id"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        let had = ids(&self.site.asks(Question::Board).await);
         self.site.rig.pushes(adds).await;
-        let item = self.site.titled(&title).await;
+        let has = ids(&self.site.asks(Question::Board).await);
+        let new = has.difference(&had).next().unwrap();
+        let item = self.site.now_of(&json!({"id": new})).await;
         let board = json!({"id": self.id_of(on), "name": on});
         self.site
             .acts(json!({"do": "onto", "id": item["id"], "board": board}))
@@ -644,6 +654,10 @@ impl Run {
             let Some(asked_at) = unclear.get(&item["number"].as_i64().unwrap()) else {
                 continue;
             };
+            // Another one can have its number for a moment.
+            if !item["elsewhere"].is_null() {
+                continue;
+            }
             let on = item["goes_to"].clone();
             let Some(board) = on["board_id"].as_str() else {
                 continue;

@@ -224,7 +224,7 @@ pub async fn is_made_anew(
             if !asked.unclear.iter().any(is_it) {
                 // Nobody read anything later than now.
                 if let Some(at) = Moment::parse(&asked_at) {
-                    asked.gives_up(&team_ref, &item, at.min(instant(now())), held);
+                    asked.gives_up(&team_ref, &item, at.min(instant(now())), &held);
                 }
                 return;
             }
