@@ -20,8 +20,8 @@ import { useWhere } from "./ui.tsx";
 
 /** As much of the words is all of them, with what a browser rounds. */
 const WHOLE = 0.95;
-/** The boards of which the server was told in this tab that an owner has seen that their files will come. */
-const told = new Set<string>();
+/** The boards of which the server is being told that an owner has seen that their files will come. Not for longer: one can be let go of and brought again. */
+const telling = new Set<string>();
 /**
  * The day before files come begins when an owner has had that in front of them. A page in the background is in front of nobody, and neither
  * are words further down than the window reaches: `words` is where it stands.
@@ -37,10 +37,10 @@ function useSeenByOwner(boards: readonly BoardFollowed[], words: RefObject<Eleme
       if (!isInView || document.visibilityState !== "visible") return;
       for (const board of ids.split(" ")) {
         const key = `${team_ref} ${board}`;
-        if (told.has(key)) continue;
-        told.add(key);
+        if (telling.has(key)) continue;
+        telling.add(key);
         // One that did not get there is told the next time.
-        ask("files-come", { team_ref, board, says: "seen" }, undefined, true).then(looksForFollowed, () => told.delete(key));
+        ask("files-come", { team_ref, board, says: "seen" }, undefined, true).then(looksForFollowed, () => undefined).finally(() => telling.delete(key));
       }
     };
     const looks = new IntersectionObserver((all) => {

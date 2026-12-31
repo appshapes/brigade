@@ -26,7 +26,7 @@ export const isUnsaid = ({ is }: Pick<FilesCome, "is">): boolean => is === "unsa
 type Needs = Pick<FilesCome, "is" | "bytes" | "here_bytes" | "room" | "wanted">;
 const needs = (files: Needs): number => files.bytes - files.here_bytes;
 /** There is less room than they need, with what the team's other boards want of it, so that none comes before an owner says so. */
-export const isOver = (files: Needs): boolean => isUnsaid(files) && needs(files) > files.room - (files.wanted ?? 0);
+export const isOver = (files: Needs): boolean => isUnsaid(files) && needs(files) > 0 && needs(files) > files.room - (files.wanted ?? 0);
 
 const HOUR = 60 * 60_000;
 /** When they begin to come, by the server's clock. */

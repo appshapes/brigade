@@ -115,6 +115,9 @@ test("boards that have room alone and not together wait for an owner, and each s
   assert.equal(says(6e6, ["Harbour site", "Crew rota"]), "There is room here for 9 MB, and the files of your other boards on Trello need 6 MB of it");
   assert.equal(says(12e6, ["Harbour site"]), "There is room here for 9 MB, and the files of Harbour site need 12 MB");
   assert.deepEqual(othersBring([...two, board("Crew rota", { is: "no" }), { ...board("Old", {}), paused: { by: "p", since: in_(-1) } }], "Ferry app"), ["Harbour site"]);
+  // One whose files are all here needs no room, whatever the others want.
+  const here = { ...two[0]!.files!, here: 7, here_bytes: 6e6, wanted: 12e6 };
+  assert.ok(!isOver(here) && filesSaid(here, {}, NOW).says.startsWith("7 files are here, 6 MB together."));
   // Of a third that an owner had come, the room is not free for these.
   assert.match(filesWait([board("Ferry app", { wanted: 7e6 })], NOW)[0]!.says, /There is room here for 2 MB\./);
   assert.ok(!filesWait([board("Ferry app", { wanted: 3e6 })], NOW)[0]!.isOver);
