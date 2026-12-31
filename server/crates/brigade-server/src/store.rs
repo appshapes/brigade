@@ -179,6 +179,9 @@ pub struct Piece<'a> {
     pub by: Sender<'a>,
     /// The upload's own name: a UUID that whoever sends it made, or what the file is in the other tool.
     pub upload: &'a str,
+    /// The id under which the board names the file already, when it is one that this server lacks. The caller has held `by` to what
+    /// the board says of it.
+    pub named: Option<&'a str>,
     /// Whether it is the small version of a picture and not the picture.
     pub is_small: bool,
     pub size: u64,
@@ -895,9 +898,12 @@ impl Store {
         }
         let team = self.team(piece.team_ref)?;
         let mut team = held(&team);
-        let (id, broken) = (Self::id_of(piece), |error: std::io::Error| failed(&error));
+        let (own, broken) = (Self::id_of(piece), |error: std::io::Error| failed(&error));
+        // Two who bring the same file that is lacking have each their own way in, so that neither spoils the other's.
+        let way = name_of(&own, piece.is_small);
+        let id = piece.named.map_or(own, str::to_owned);
         let name = name_of(&id, piece.is_small);
-        let coming = team.folder.join(COMING).join(&name);
+        let coming = team.folder.join(COMING).join(&way);
         if team.has(&id, piece.is_small)? {
             // The last piece came twice, or somebody asks how far a file is that is here.
             let is = team.is(&id, piece.is_small).map_err(broken)?;
@@ -908,7 +914,7 @@ impl Store {
             };
         }
         let had = fs::metadata(&coming).map_or(0, |about| about.len());
-        match team.coming.get(&name) {
+        match team.coming.get(&way) {
             Some((size, had)) if (*size, had.as_str()) != (piece.size, print) => {
                 return Err(another());
             }
@@ -934,7 +940,7 @@ impl Store {
                     self.shelf.write(&name, piece.team_ref).map_err(broken)?;
                     write(&whose, piece.team_ref.as_bytes()).map_err(broken)?;
                 }
-                team.coming.insert(name.clone(), (piece.size, print.to_owned()));
+                team.coming.insert(way.clone(), (piece.size, print.to_owned()));
             }
         }
         // What of the piece is not here yet.
@@ -976,12 +982,12 @@ impl Store {
         if let Some(refused) = refused {
             fs::remove_file(&coming).map_err(broken)?;
             team.bytes = team.bytes.saturating_sub(had);
-            team.coming.remove(&name);
+            team.coming.remove(&way);
             return Err(refused);
         }
         let is_kept = team.shelf.keep(&team.name, &name, &coming, &is.print);
         let is_kept = is_kept.map_err(broken)?;
-        team.coming.remove(&name);
+        team.coming.remove(&way);
         if !is_kept {
             return Err(another());
         }
@@ -1006,6 +1012,30 @@ impl Store {
         }
         team.spare(ids)?;
         Ok(found)
+    }
+
+    /// Which of the files that a board names are not here.
+    ///
+    /// # Errors
+    /// `unavailable` when that cannot be told.
+    pub fn lacks(&self, team_ref: &str, ids: BTreeSet<String>) -> Result<Vec<String>, Error> {
+        let team = self.team(team_ref)?;
+        let sizes = held(&team).shelf.sizes(&named(team_ref));
+        let sizes = sizes.map_err(|error| failed(&error))?;
+        let is_here = |id: &String| sizes.contains_key(&name_of(id, false));
+        Ok(ids.into_iter().filter(|id| !is_here(id)).collect())
+    }
+
+    /// Of each file whether it is here, and whether its small version is.
+    ///
+    /// # Errors
+    /// `unavailable` when that cannot be told.
+    pub fn are_here(&self, team_ref: &str, ids: &[String]) -> Result<Vec<(bool, bool)>, Error> {
+        let team = self.team(team_ref)?;
+        let team = held(&team);
+        ids.iter()
+            .map(|id| Ok((team.has(id, false)?, team.has(id, true)?)))
+            .collect()
     }
 
     /// What a file is, and [`MAX_PIECE`] of its bytes from one on, for somebody who was found to be allowed to have them. None are
@@ -1364,6 +1394,7 @@ mod tests {
             team_ref: "team",
             by: Sender::Account("kim", &print),
             upload,
+            named: None,
             is_small: false,
             size: bytes.len() as u64,
             at: 0,
@@ -1408,6 +1439,7 @@ mod tests {
             team_ref: "team",
             by: Sender::Account("kim", &print),
             upload: "00000000-0000-0000-0000-000000000001",
+            named: None,
             is_small: false,
             size: bytes.len() as u64,
             at: at as u64,
@@ -1477,6 +1509,7 @@ mod tests {
                 team_ref: "team",
                 by: Sender::Account("kim", &print),
                 upload,
+                named: None,
                 is_small: true,
                 size: bytes.len() as u64,
                 at: 0,
@@ -1501,6 +1534,7 @@ mod tests {
             team_ref: "team",
             by: Sender::Account("kim", &print),
             upload: "00000000-0000-0000-0000-000000000001",
+            named: None,
             is_small: false,
             size: 5,
             at: 0,
@@ -1531,6 +1565,7 @@ mod tests {
             team_ref: "harbour",
             by: Sender::Server,
             upload,
+            named: None,
             is_small: false,
             size: size as u64,
             at: at as u64,
@@ -1595,6 +1630,7 @@ mod tests {
             team_ref: "team",
             by: Sender::Account("lee", &print),
             upload: "00000000-0000-0000-0000-000000000006",
+            named: None,
             is_small: false,
             size: 40,
             at: 0,

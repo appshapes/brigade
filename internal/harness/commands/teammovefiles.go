@@ -1,0 +1,339 @@
+package commands
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/appshapes/brigade/internal/adapterkit"
+	"github.com/appshapes/brigade/internal/adapterkit/log"
+	"github.com/appshapes/brigade/internal/harness/boardexchange"
+	"github.com/appshapes/brigade/internal/harness/config"
+	"github.com/appshapes/brigade/internal/harness/fetched"
+	"github.com/appshapes/brigade/internal/harness/foldersync"
+	"github.com/appshapes/brigade/internal/harness/workitem"
+	"github.com/appshapes/brigade/internal/protocol"
+)
+
+// The files of a team's work items, at a move from one Brigade server to
+// another (work item 787, ADR 0136). The board comes to the new server from
+// the members' machines, and no machine has a file's bytes: they are copied
+// here, from server to server through the administrator's machine, once the
+// move itself is done. The new server says which it lacks, so a copy that
+// broke off goes on where it was when the command is run again.
+
+const (
+	// boardMoveBudget is how long the board may take to one server.
+	boardMoveBudget = 2 * time.Minute
+	// movingSaidEvery is how often a long copy says how far it is.
+	movingSaidEvery = 20 * time.Second
+	// leftShown is how many files that were not copied a report names.
+	leftShown = 10
+)
+
+// The values of a leftFile's reason that no backend gives.
+const (
+	reasonFileNotThere = "not_at_source"
+	reasonFileNotHeld  = "not_as_the_board_says"
+)
+
+// movedFiles is what became of the files: the `files` of the --json result.
+type movedFiles struct {
+	// Copied and Bytes are this run's.
+	Copied int   `json:"copied"`
+	Bytes  int64 `json:"bytes"`
+	// Left are the files that this one run could not copy, each for a reason
+	// of its own, and StillThere counts those it did not come to, because of
+	// Stopped, the reason that held for all of them.
+	Left       []leftFile `json:"left"`
+	StillThere int        `json:"still_there"`
+	Stopped    string     `json:"stopped,omitzero"`
+	// Removed counts the files that were removed from their work items and
+	// could still be put back on the server the team leaves: they stay there.
+	Removed int `json:"removed_not_copied"`
+
+	why error
+}
+
+// A leftFile is one that was not copied.
+type leftFile struct {
+	Item   int    `json:"item"`
+	Name   string `json:"name"`
+	FileID string `json:"file_id"`
+	Reason string `json:"reason"`
+}
+
+// A boardFile is a file of the board with the work item that has it.
+type boardFile struct {
+	workitem.File
+	item int
+}
+
+// boardOfMove is the folder of the team's board on this machine.
+func (m *serverMove) boardOfMove() string {
+	return foldersync.BoardPath(m.from.stateDir, m.file.TeamRef)
+}
+
+// filesOn is the files of a board by their ids, and how many were removed
+// and could be put back still.
+func filesOn(board *workitem.Board, now time.Time) (files map[string]boardFile, removed int) {
+	files = map[string]boardFile{}
+	gone := map[string]bool{}
+	for _, it := range board.Items {
+		for _, f := range it.Files {
+			files[f.ID] = boardFile{File: f, item: it.Number}
+		}
+		for _, f := range it.FilesGone {
+			if now.Sub(f.GoneAt) <= keptGone {
+				gone[f.ID] = true
+			}
+		}
+	}
+	for id := range gone {
+		if _, has := files[id]; !has {
+			removed++
+		}
+	}
+	return files, removed
+}
+
+// filesConsequence is what the administrator is told of the files before
+// anything is changed, from what this machine has of the board.
+func (inv Invocation) filesConsequence(m *serverMove) string {
+	if m.source.Adapter != config.BundledRestName {
+		return ""
+	}
+	board, err := workitem.Read(m.boardOfMove())
+	if err != nil {
+		return ""
+	}
+	files, removed := filesOn(board, inv.Deps.now())
+	out := ""
+	if len(files) > 0 {
+		out = " The " + howMany(len(files), "file") + " on its work items " + isOrAre(len(files)) + " then copied to " + m.toHost() + " through this machine."
+	}
+	if removed > 0 {
+		out += " " + removedStay(removed, m) + "."
+	}
+	return out
+}
+
+func removedStay(n int, m *serverMove) string {
+	stays, it := " that was removed from its work item in the last 30 days stays", "it"
+	if n > 1 {
+		stays, it = " that were removed from their work items in the last 30 days stay", "them"
+	}
+	return howMany(n, "file") + stays + " on " + m.fromHost() + ": nobody can put " + it + " back on " + m.toHost() + ", so put back before the move what is still wanted"
+}
+
+func howMany(n int, of string) string {
+	if n != 1 {
+		of += "s"
+	}
+	return itoa(n) + " " + of
+}
+
+func isOrAre(n int) string {
+	if n == 1 {
+		return "is"
+	}
+	return "are"
+}
+
+// moveFiles is step g: the files. The move is done, whatever becomes of
+// them. nil is a team that has none. says hears how far it is.
+func (inv Invocation) moveFiles(m *serverMove, says func(string)) *movedFiles {
+	if m.source.Adapter != config.BundledRestName {
+		return nil
+	}
+	folder := m.boardOfMove()
+	budget := cmp.Or(inv.Deps.BoardBudget, boardMoveBudget)
+	old := inv.newBoardServer(boardexchange.Place{Folder: folder, StateDir: m.from.stateDir, TeamKey: m.sourceKey}, m.from.client)
+	old.deadline = time.Now().Add(budget)
+	board, err := old.read(folder)
+	if err != nil {
+		// What this machine has of it is all that there is to go by.
+		inv.logger().Info("team move: the board could not be brought up to date from the backend the team leaves", log.Err(err))
+		if board, err = workitem.Read(folder); err != nil {
+			return &movedFiles{Left: []leftFile{}, Stopped: stoppedBy(err), why: err}
+		}
+	}
+	files, removed := filesOn(board, inv.Deps.now())
+	if len(files) == 0 && removed == 0 {
+		return nil
+	}
+	res := &movedFiles{Left: []leftFile{}, Removed: removed}
+	if len(files) == 0 {
+		return res
+	}
+	stop := func(still int, err error) *movedFiles {
+		res.StillThere, res.Stopped, res.why = still, stoppedBy(err), err
+		return res
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), budget)
+	defer cancel()
+	if err := boardexchange.PushAll(ctx, m.to.client, folder, inv.logger()); err != nil {
+		return stop(len(files), err)
+	}
+	missing, err := inv.missingFiles(m)
+	if err != nil {
+		return stop(len(files), err)
+	}
+	if len(missing) == 0 {
+		return res
+	}
+	if err := adapterkit.MkdirPrivate(fetched.Dir(m.from.stateDir)); err != nil {
+		return stop(len(missing), fileUnwritten())
+	}
+	dir, err := os.MkdirTemp(fetched.Dir(m.from.stateDir), "moving-")
+	if err != nil {
+		return stop(len(missing), fileUnwritten())
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	path := filepath.Join(dir, "file")
+	var bytes int64
+	for _, id := range missing {
+		bytes += int64(files[id].Size)
+	}
+	says("copying " + howMany(len(missing), "file") + ", " + fileSize(int(bytes)) + ", from " + m.fromHost() + " to " + m.toHost() + ". The move is done: when this is stopped, the same command run again goes on with the files that are left")
+	said := time.Now()
+	for i, id := range missing {
+		size, left, err := copyFile(m, id, path)
+		switch {
+		case err != nil:
+			return stop(len(missing)-i, err)
+		case left != "":
+			res.Left = append(res.Left, leftFile{Item: files[id].item, Name: workItemText(files[id].Name), FileID: id, Reason: left})
+		default:
+			res.Copied++
+			res.Bytes += size
+		}
+		if time.Since(said) >= movingSaidEvery && i+1 < len(missing) {
+			said = time.Now()
+			says("copied " + itoa(res.Copied) + " of " + howMany(len(missing), "file"))
+		}
+	}
+	return res
+}
+
+// missingFiles is the ids of the files that the new server lacks.
+func (inv Invocation) missingFiles(m *serverMove) ([]string, error) {
+	var all []string
+	for after := ""; ; {
+		ctx, cancel := context.WithTimeout(context.Background(), boardMoveBudget)
+		some, err := m.to.client.FileMissing(ctx, &protocol.FileMissing{After: after})
+		cancel()
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, some.FileIDs...)
+		if !some.More {
+			return all, nil
+		}
+		next := some.FileIDs[len(some.FileIDs)-1]
+		if next <= after {
+			return nil, errors.New("the server says there are more files and does not go on")
+		}
+		after = next
+	}
+}
+
+// copyFile brings one file from the one server to the other. left is why this
+// file cannot come while others can, and err what holds for all of them.
+func copyFile(m *serverMove, id, path string) (size int64, left string, err error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*fileBudget)
+	defer cancel()
+	if _, err := m.from.client.FileRead(ctx, &protocol.FileRead{FileID: id, Path: path}); err != nil {
+		if stoppedBy(err) == protocol.ReasonNoSuchFile {
+			return 0, reasonFileNotThere, nil
+		}
+		return 0, "", err
+	}
+	defer func() { _ = os.Remove(path) }()
+	pushed, err := m.to.client.FilePush(ctx, &protocol.FilePush{Path: path, FileID: id})
+	switch reason := stoppedBy(err); {
+	case err == nil:
+		return pushed.File.Size, "", nil
+	case reason == protocol.ReasonAnotherFile || reason == protocol.ReasonNoSuchFile:
+		return 0, reasonFileNotHeld, nil
+	case reason == protocol.ReasonFileTooLarge:
+		return 0, reason, nil
+	}
+	return 0, "", err
+}
+
+// stoppedBy is a refusal's reason, else its code.
+func stoppedBy(err error) string {
+	var perr *protocol.Error
+	switch {
+	case err == nil:
+		return ""
+	case !errors.As(err, &perr):
+		return string(protocol.CodeInternal)
+	}
+	return cmp.Or(perr.Details["reason"], string(perr.Code))
+}
+
+// lines is what the report says of the files.
+func (f *movedFiles) lines(m *serverMove) []string {
+	if f == nil {
+		return nil
+	}
+	var out []string
+	if f.Copied > 0 {
+		out = append(out, "copied "+howMany(f.Copied, "file")+", "+fileSize(int(f.Bytes))+", to "+m.toHost())
+	} else if f.Stopped == "" && len(f.Left) == 0 && f.StillThere == 0 {
+		out = append(out, "every file on the team's work items is on "+m.toHost())
+	}
+	if len(f.Left) > 0 {
+		out = append(out, howMany(len(f.Left), "file")+" could not be copied:")
+		why := map[string]string{
+			reasonFileNotThere:          m.fromHost() + " does not have it any more",
+			reasonFileNotHeld:           "the board does not describe the file that " + m.fromHost() + " has, or its work items describe it differently",
+			protocol.ReasonFileTooLarge: "it is larger than " + m.toHost() + " takes, which its operator can change",
+		}
+		for _, one := range f.Left[:min(len(f.Left), leftShown)] {
+			out = append(out, "  "+one.Name+", on work item "+itoa(one.Item)+": "+why[one.Reason])
+		}
+		if more := len(f.Left) - leftShown; more > 0 {
+			out = append(out, "  and "+itoa(more)+" more, which --json lists")
+		}
+	}
+	if f.StillThere > 0 || f.Stopped != "" {
+		out = append(out, f.stillThere(m))
+	}
+	if f.Removed > 0 {
+		out = append(out, removedStay(f.Removed, m))
+	}
+	return out
+}
+
+// stillThere says what is left, why, and what brings it.
+func (f *movedFiles) stillThere(m *serverMove) string {
+	again := "run the same command again"
+	what := "the team's files are still on " + m.fromHost()
+	if f.StillThere > 0 {
+		what = howMany(f.StillThere, "file") + " " + isOrAre(f.StillThere) + " still on " + m.fromHost()
+	}
+	switch f.Stopped {
+	case protocol.ReasonFilesNotOn:
+		return what + ": files are in trial on " + m.toHost() + ". Turn Files on in the board's app there, as an owner of the team, and " + again
+	case protocol.ReasonServerLacksFiles:
+		return what + ": " + m.toHost() + " keeps no files. Its operator updates it, sets its app up or takes --files off away; then " + again
+	case protocol.ReasonFilesAnHour:
+		return what + ": " + m.toHost() + " takes only so many bytes from one member in an hour. In an hour, " + again + ", or have its operator raise --hour-files-bytes for the move"
+	case protocol.ReasonFilesFull:
+		return what + ": the team's room on " + m.toHost() + " is full. Its operator raises --team-files-bytes; then " + again
+	case protocol.ReasonFilesDiskFull:
+		return what + ": the disk of " + m.toHost() + " is full. When its operator has made room, " + again
+	}
+	why := "the copy was stopped"
+	var perr *protocol.Error
+	if errors.As(f.why, &perr) {
+		why = perr.Message
+	}
+	return what + ": " + why + ". To go on, " + again
+}

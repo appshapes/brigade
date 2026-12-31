@@ -190,6 +190,11 @@ func (c *Client) FileRead(ctx context.Context, req *protocol.FileRead) (*protoco
 	return groupCall(ctx, c, "file", "read", req, &protocol.FileReadResult{})
 }
 
+// FileMissing runs `file missing` (4.4.14).
+func (c *Client) FileMissing(ctx context.Context, req *protocol.FileMissing) (*protocol.FileMissingResult, error) {
+	return groupCall(ctx, c, "file", "missing", req, &protocol.FileMissingResult{})
+}
+
 // boardCall runs one command of the board with its bounds.
 func boardCall[T protocol.Validator](ctx context.Context, c *Client, verb string, req any, out T) (T, error) {
 	return groupCall(ctx, c, "board", verb, req, out)

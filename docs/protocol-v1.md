@@ -175,8 +175,9 @@ so that every adapter uses the same words, gated by capability, and permitted ex
 | `board invite` | `{name}` or `{person_id}` | `{team_ref, invitation_id, name, person_id?, link, ends_at, waits?}` | convention, capability `board.app`; every active member, with `person_id` the team's owner only; a link that lets one person in, once (4.4.13, C-59) |
 | `board withdraw` | `{invitation_id}` | `{team_ref, invitation_id, name}` | convention, capability `board.app`; whoever made the invitation, and the team's owner (4.4.13, C-59) |
 | `board remove` | `{person_id}` | `{team_ref, person_id, name, changed, installations}` | convention, capability `board.app`; the team's owner only; the app lets that person in no more (4.4.13, C-59) |
-| `file push` | `{path}` | `{file: {id, size, kind?, print, wide?, high?, small?}}` | convention, capability `board.files`; every active member; gives the backend the file at a path, for a work item (4.4.14, C-61) |
+| `file push` | `{path, file_id?}` | `{file: {id, size, kind?, print, wide?, high?, small?}}` | convention, capability `board.files`; every active member; gives the backend the file at a path, for a work item (4.4.14, C-61) |
 | `file read` | `{file_id, path}` | `{file: {id, size, kind?, print, wide?, high?, small?}}` | convention, capability `board.files`; every active member; writes a file that a work item has to a path, with mode 0600, and nothing of it to stdout (4.4.14, C-61) |
+| `file missing` | `{after?}` | `{file_ids, more}` | convention, capability `board.files`; every active member; which files that the board names the backend lacks (4.4.14, C-61) |
 | `profile init` / `profile status` / `profile reset` / `profile revoke-credentials` | adapter-specific | adapter-specific, never a secret | convention, adapter-defined; `profile reset` invalidates the credential at the backend when the adapter can (best effort) and deletes the local credential and profile; `profile revoke-credentials` only invalidates the credential (so a leaked copy of the credential file stops working) and leaves the profile in place for a rejoin; `profile init` on a configured profile is `conflict` unless the adapter's own `--force` is given |
 
 Result objects that have a Go type in `internal/protocol` are named in the table; the composite results of
@@ -1415,12 +1416,47 @@ Result, with the same members as that of `file push` (C-61); this file is of a k
 ```
 
 A file that no work item has, or has no more, is `not_found` with `details.reason =
-"no_such_file"`, whoever added it.
+"no_such_file"`, whoever added it. So is one that a work item has and whose bytes the backend lacks.
+
+**`file missing`** says which files that work items have the backend lacks, for every active member. A team that came from
+another backend has them: its board came on its members' machines, and the files' bytes are on none of those
+(work item 787, [ADR 0136](decisions/0136-bring-a-moved-teams-files-by-the-fingerprint-its-board-has.md)).
+
+```json
+{
+  "after": "0f1e2d3c4b5a6978"
+}
+```
+
+Result (C-61): the ids in their order, 1000 at most, and `more` when there are others after the last. `after` asks for those
+behind an id, and without it the answer begins at the first.
+
+```json
+{
+  "file_ids": [
+    "8796a5b4c3d2e1f0"
+  ],
+  "more": false
+}
+```
+
+Such a file is given with `file push` and the id that the board has for it, by any active member who has the bytes:
+
+```json
+{
+  "path": "/home/dana/.local/state/brigade/files/moving-1/file",
+  "file_id": "0f1e2d3c4b5a6978"
+}
+```
+
+The backend takes it only if the bytes have the fingerprint that the board gives, and answers with that `file_id` as `id`. Other bytes are `conflict` with
+`details.reason = "another_file"`, and so are any when work items give that id different fingerprints. An id that no work item has is `not_found` with
+`no_such_file`. A file that the backend has already is answered as it is, and nothing of it is changed.
 
 A `path` that names nothing that can be read or written is `invalid_input` naming `path`. What a backend does not take is `invalid_input`
 or `conflict` with a `details.reason`: `too_large`, `team_full`, `disk_full`; and `rate_limited` with `files_an_hour` once a member gave as many bytes as it takes in an
 hour. An adapter that advertises `board.files` answers `config` for a backend without it, with `details.reason =
-"server_lacks_board_files"`, and with `"files_not_on"` where the backend has files and the team does not. Both commands may take minutes: a harness gives them a longer deadline than others.
+"server_lacks_board_files"`, and with `"files_not_on"` where the backend has files and the team does not. `file push` and `file read` may take minutes: a harness gives them a longer deadline than others.
 
 ## 4.5 Semantics
 
@@ -1570,7 +1606,7 @@ failure → 9; GoTrue `refresh_token_already_used` (after one re-read-and-retry)
 | `board.people` | `board people`, `board confirm`, `board join`, `board part`, `board name`, and `person_id` or `waiting_id` in a registration's result | which person each installation is, for the team's owner only, and the name a person is shown with (4.4.12). Advertised as `board.exchange` is |
 | `board.owners` | `board owner`, `owner` and `owner_since` of a person and `owner_waits` of `board people` | several owners of a team, all equal (4.4.10, 4.4.12). It goes with `board.people`, and is advertised as `board.exchange` is |
 | `board.app` | `board open`, `board invite`, `board withdraw`, `board remove` | who opens the board in a browser (4.4.13). Advertised as `board.exchange` is; a backend names it in `server_capabilities` only where people can sign in |
-| `board.files` | `file push`, `file read` | the files of work items, by path (4.4.14). It goes with `board.exchange`, and is advertised as that is |
+| `board.files` | `file push`, `file read`, `file missing` | the files of work items, by path (4.4.14). It goes with `board.exchange`, and is advertised as that is |
 | `message.receive` | `message receive` | required in v1 and still advertised (C-18) |
 | `message.watch.push` | — | events arrive without polling: the `ready` event's `mode` is `push` and the harness expects a message within 5 s; an adapter that omits it MUST send `mode: polling` (C-33) and the harness expects two poll intervals of latency (C-35) |
 | `message.watch.stdin_commands` | NDJSON commands on `message watch` stdin (4.4.9) | without it the adapter ignores stdin's content and exits on its EOF |
@@ -1698,7 +1734,7 @@ once.
 | C-58 | 4.4.12 the people of a board (caps `board.people`, `board.exchange`) | 4.2 `board people`, `board confirm`, `board join`, `board part`, `board name`; 4.4.2 result; 4.4.12 |
 | C-59 | 4.4.13 who opens a board in a browser (caps `board.app`, `board.people`) | 4.2 `board open`, `board invite`, `board withdraw`, `board remove`; 4.4.10 `team revoke-member`; 4.4.12; 4.4.13 |
 | C-60 | 4.4.12 several owners of a team (caps `board.owners`, `board.people`) | 4.2 `board owner`; 4.4.10 `team revoke-member`, `team transfer`; 4.4.12 |
-| C-61 | 4.4.14 the files of work items (caps `board.files`, `board.exchange`) | 4.2 `file push`, `file read`; 4.4.2 result; 4.4.14 |
+| C-61 | 4.4.14 the files of work items (caps `board.files`, `board.exchange`) | 4.2 `file push`, `file read`, `file missing`; 4.4.2 result; 4.4.14 |
 
 ## Appendix B. Normative statements without a conformance case when the suite was specified (input to P1-6)
 

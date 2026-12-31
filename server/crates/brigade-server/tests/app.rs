@@ -3114,7 +3114,7 @@ fn a_session_has_the_files_of_its_team() {
         &json!({"team_name": "other", "human_label": "eve"}),
     );
     let eve = text(&other.1["result"], "credential");
-    for path in ["/v1/file/push", "/v1/file/read"] {
+    for path in ["/v1/file/push", "/v1/file/read", "/v1/file/missing"] {
         for (who, status) in [
             (None, 401),
             (Some("not-a-credential"), 401),
@@ -3126,9 +3126,10 @@ fn a_session_has_the_files_of_its_team() {
                 "{path}"
             );
         }
+        let status = if path == "/v1/file/missing" { 200 } else { 400 };
         assert_eq!(
             ask(owner, path, &json!({"team_ref": world.team})).0,
-            400,
+            status,
             "{path}"
         );
     }
@@ -3190,6 +3191,127 @@ fn a_session_has_the_files_of_its_team() {
     assert_eq!(ask(Some(&eve), "/v1/file/read", &read(&id, 0)).0, 403);
     change(3, json!({"id": id, "gone": true}));
     assert_eq!(ask(owner, "/v1/file/read", &read(&id, 0)).1, "no_such_file");
+    world.server.stop();
+}
+
+/// A team that moved here brings its board and not the files on it (the contract's section 3g): the server says which it lacks, and
+/// takes the bytes that the board describes and no others.
+#[test]
+fn a_file_that_the_board_names_already_is_brought_after_it() {
+    let world = World::new("app-file-brought");
+    let mut dana = world.owner_in();
+    world.with_files(&mut dana);
+    let owner = Some(world.owner.as_str());
+    let ask = |path: &str, body: &Value| {
+        let (status, envelope) = world.server.post(owner, path, body);
+        let why = envelope["error"]["details"]["reason"]
+            .as_str()
+            .unwrap_or_default();
+        (status, why.to_owned(), envelope["result"].clone())
+    };
+    let mut items = Vec::new();
+    for nth in 1..=2 {
+        let add = act(&world, nth, json!({"do": "add", "title": "One", "files": []}));
+        items.push(text(&dana.ok(&world, "act", add)["item"], "id"));
+    }
+    let change = |item: &str, seq: u32, files: Value| {
+        let content = json!({"v": 1, "item": item, "seq": seq, "at": "2026-01-01T00:00:00Z", "by": "dana", "files": files});
+        let path = format!("items/{item}/{seq:09}-1767225600000-0000000a.json");
+        world.member(
+            "push",
+            json!({"changes": [{"path": path, "content": content.to_string()}]}),
+        );
+    };
+    let bytes: Vec<u8> = (0..700_000_u32).map(|n| u8::try_from(n % 241).unwrap()).collect();
+    let (one, two) = ("00000000000000aa", "00000000000000bb");
+    let piece = |nth: u32, id: &str, at: usize, to: usize| {
+        let mut piece = piece_of(&world, nth, &bytes, (at, &bytes[at..to]));
+        piece["file_id"] = json!(id);
+        piece
+    };
+    // Nothing is brought that no work item has.
+    assert_eq!(ask("/v1/file/push", &piece(1, one, 0, 0)).1, "no_such_file");
+    let print = piece(1, one, 0, 0)["print"].clone();
+    let is = |id: &str, print: &Value| json!({"id": id, "name": "a.png", "size": 700_000, "kind": "image/png", "wide": 9, "high": 9, "small": true, "print": print});
+    change(&items[0], 2, json!([is(two, &print), is(one, &print)]));
+
+    let missing = |after: &str| {
+        ask(
+            "/v1/file/missing",
+            &json!({"team_ref": world.team, "after": after}),
+        )
+        .2
+    };
+    assert_eq!(missing(""), json!({"file_ids": [one, two], "more": false}));
+    assert_eq!(missing(one)["file_ids"], json!([two]));
+    let mut whole = |id: &str| {
+        let asked = json!({"team_ref": world.team, "id": id});
+        dana.ok(&world, "item", asked)["item"]["files"].clone()
+    };
+    for file in whole(&items[0]).as_array().unwrap() {
+        assert_eq!(
+            (&file["is_away"], &file["small"]),
+            (&json!(true), &Value::Null),
+            "{file}"
+        );
+    }
+
+    // Other bytes than the board describes, and a small version, of which it describes none.
+    let mut other = piece_of(&world, 1, b"other", (0, b"other"));
+    other["file_id"] = json!(one);
+    assert_eq!(ask("/v1/file/push", &other).1, "another_file");
+    let mut small = piece(1, one, 0, 0);
+    small["small"] = json!(true);
+    assert_eq!(ask("/v1/file/push", &small).1, "another_file");
+    let mut bad = piece(1, one, 0, 0);
+    bad["file_id"] = json!("AA");
+    assert_eq!(ask("/v1/file/push", &bad).0, 400);
+    let mut false_bytes = piece(9, one, 0, 0);
+    for at in [0, 350_000] {
+        false_bytes["at"] = json!(at);
+        false_bytes["bytes"] = json!(BASE64.encode(vec![1_u8; 350_000]));
+        let came = ask("/v1/file/push", &false_bytes);
+        assert_eq!(came.1, if at == 0 { "" } else { "not_as_sent" });
+    }
+
+    // One that is on its way under another upload is in nobody's way.
+    assert_eq!(ask("/v1/file/push", &piece(2, one, 0, 10)).2["here"], 10);
+    assert_eq!(
+        ask("/v1/file/push", &piece(1, one, 0, 400_000)).2["here"],
+        400_000
+    );
+    let came = ask("/v1/file/push", &piece(1, one, 400_000, 700_000)).2;
+    assert_eq!(
+        (&came["file"]["id"], &came["file"]["print"]),
+        (&json!(one), &print)
+    );
+    // It is here, so whoever else brings it has nothing more to send.
+    assert_eq!(ask("/v1/file/push", &piece(2, one, 0, 0)).2, came);
+    let read = ask(
+        "/v1/file/read",
+        &json!({"team_ref": world.team, "file_id": one, "at": 699_990}),
+    );
+    assert_eq!(read.2["bytes"], json!(BASE64.encode(&bytes[699_990..])));
+    assert_eq!(missing("")["file_ids"], json!([two]));
+    let files = whole(&items[0]);
+    let of = |id: &str| {
+        files
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|file| file["id"] == id)
+            .unwrap()["is_away"]
+            .clone()
+    };
+    assert_eq!((of(one), of(two)), (Value::Null, json!(true)));
+
+    // Two work items that describe it differently: nobody can say which is true, so nothing is taken.
+    change(
+        &items[1],
+        2,
+        json!([is(two, &json!(format!("sha256:{}", "0".repeat(64))))]),
+    );
+    assert_eq!(ask("/v1/file/push", &piece(3, two, 0, 0)).1, "another_file");
     world.server.stop();
 }
 

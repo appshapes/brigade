@@ -25,9 +25,11 @@ pub const PUSH_PATH: &str = "/v1/board/push";
 /// The path of a read of what is new.
 pub const CHANGES_PATH: &str = "/v1/board/changes";
 
-/// The paths of a file on a work item: a piece of one that is given, and a piece of one that is asked for (section 3g).
+/// The paths of a file on a work item: a piece of one that is given, a piece of one that is asked for, and which of those that the
+/// board names are not here (section 3g).
 pub const FILE_PUSH_PATH: &str = "/v1/file/push";
 pub const FILE_READ_PATH: &str = "/v1/file/read";
+pub const FILE_MISSING_PATH: &str = "/v1/file/missing";
 
 /// One change file: its path below the board's folder, and its content.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -320,10 +322,10 @@ pub fn known_path(path: &str) -> bool {
     matches!(path, PUSH_PATH | CHANGES_PATH)
 }
 
-/// Whether a path is one of the two about files.
+/// Whether a path is one of the three about files.
 #[must_use]
 pub fn is_of_files(path: &str) -> bool {
-    matches!(path, FILE_PUSH_PATH | FILE_READ_PATH)
+    matches!(path, FILE_PUSH_PATH | FILE_READ_PATH | FILE_MISSING_PATH)
 }
 
 /// The longest body a request may have (the contract's sections 1 and 3d).

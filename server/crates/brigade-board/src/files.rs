@@ -193,6 +193,20 @@ impl Board {
             .flat_map(|item| &item.files)
             .find(|file| file.id == id)
     }
+
+    /// The fingerprint that the board gives of a file that some work item has, by its id. Work items that differ in it give none: one
+    /// of them is not true, and nobody can say which.
+    #[must_use]
+    pub fn print_of(&self, id: &str) -> Option<&str> {
+        let all = self.items().flat_map(|item| &item.files);
+        let mut prints = all.filter(|file| file.id == id).map(|file| file.print.as_str());
+        let first = prints.next()?;
+        Some(if prints.all(|print| print == first) {
+            first
+        } else {
+            ""
+        })
+    }
 }
 
 impl Item {

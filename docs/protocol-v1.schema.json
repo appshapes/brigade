@@ -1085,9 +1085,38 @@
         "retryable"
       ]
     },
+    "FileMissing": {
+      "properties": {
+        "after": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "FileMissingResult": {
+      "properties": {
+        "file_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "more": {
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "required": [
+        "file_ids",
+        "more"
+      ]
+    },
     "FilePush": {
       "properties": {
         "path": {
+          "type": "string"
+        },
+        "file_id": {
           "type": "string"
         }
       },
