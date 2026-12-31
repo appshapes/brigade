@@ -481,7 +481,7 @@ li:has(> .pick:checked) > .line:not([aria-current]):hover { background: var(--ch
 /* Several under each other: their name stands beside the first. */
 .beside dl > div:has(.links) { align-items: baseline; }
 .as-it-is .links { display: grid; gap: 6px; }
-.beside dd .links button { min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 4px; background: none; box-shadow: none; font-weight: var(--plain); }
+.beside dd .links button { min-height: 0; margin: 0; padding: 0; border: 0; border-radius: var(--round-in); background: none; box-shadow: none; font-weight: var(--plain); }
 .as-it-is .somebody { display: inline-flex; align-items: center; gap: 6px; }
 .as-it-is a { color: inherit; font-weight: var(--plain); text-decoration: none; }
 .as-it-is a:hover b { text-decoration: underline; }
