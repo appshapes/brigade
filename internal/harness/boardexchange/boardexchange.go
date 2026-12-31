@@ -124,13 +124,11 @@ func (p Place) Behind(ctx context.Context, client Client) (bool, error) {
 	if res.More || res.Reset {
 		return true, nil
 	}
-	for i := range res.Changes {
-		// One that this machine pushed is there before it is read back.
-		if _, err := os.Lstat(filepath.Join(p.Folder, filepath.FromSlash(res.Changes[i].Path))); err != nil {
-			return true, nil
-		}
-	}
-	return false, nil
+	// One that this machine pushed is there before it is read back.
+	return slices.ContainsFunc(res.Changes, func(c protocol.BoardChange) bool {
+		_, err := os.Lstat(filepath.Join(p.Folder, filepath.FromSlash(c.Path)))
+		return err != nil
+	}), nil
 }
 
 // Lacks reports whether the server has work items by the list and the
