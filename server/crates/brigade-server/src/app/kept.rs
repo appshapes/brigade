@@ -251,9 +251,9 @@ mod tests {
             (Some(at), None)
         );
 
-        fs::write(again.directory.join("ever.json"), "{}").unwrap();
+        fs::write(again.directory.join("asked.json"), "{}").unwrap();
         again.read_now(&BTreeMap::new(), &[of("b2")].into()).unwrap();
-        assert!(again.directory.join("ever.json").exists(), "it is no board's");
+        assert!(again.directory.join("asked.json").exists(), "it is no board's");
         assert_eq!(
             (again.kept("c1", "b1"), again.read_at("c1", "b1")),
             (Kept::default(), None)

@@ -317,14 +317,9 @@ impl Run {
                 }
             }
             21 if !self.older() && self.aside.is_none() && self.draws.is(30) => {
-                let is_both = self.draws.is(40);
-                self.says(&format!(
-                    "the file of who ever asked is gone, the other one too: {is_both}"
-                ));
-                std::fs::remove_file(self.asked_file().with_file_name("ever.json")).unwrap();
-                if is_both {
-                    std::fs::remove_file(self.asked_file()).unwrap();
-                }
+                self.says("the file of who ever asked is gone");
+                let ever = self.site.with.disk.directory().with_extension("asked");
+                std::fs::remove_file(ever).unwrap();
                 self.starts(false);
             }
             21 if !self.older() => {

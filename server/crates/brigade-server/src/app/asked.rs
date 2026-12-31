@@ -25,10 +25,6 @@ use crate::note::{note, now};
 /// The file. No board's has such a name.
 const FILE: &str = "asked.json";
 
-/// Who ever asked for a card, for when the other file is lost or cannot be read. It is written before anything is asked for. A name with a hyphen
-/// is a board's, and is removed with it.
-const EVER: &str = "ever.json";
-
 const UNREAD: &str = "what was asked for cannot be read, so nothing is written over it";
 
 /// How long before a request the cards of answers are still remembered, in seconds: nobody asks for what was made earlier.
@@ -305,10 +301,14 @@ impl State {
     /// As after a start: whatever is open, no answer comes for it any more, and whatever comes of it can still be on its way.
     /// `said`: the reason that the log has already why the file cannot be read.
     fn start(path: &Path, said: Option<&String>) -> Self {
-        let (read, of_ever) = (whole::<Asked>(path), whole::<Ever>(&path.with_file_name(EVER)));
+        let (read, of_ever) = (whole::<Asked>(path), whole::<Ever>(&beside(path)));
         let named = |file: &str, error: &dyn std::fmt::Display| format!("{file}: {error}");
-        let unread = { read.as_ref().err().map(|error| named(FILE, error)) }
-            .or_else(|| of_ever.as_ref().err().map(|error| named(EVER, error)));
+        let unread = { read.as_ref().err().map(|error| named(FILE, error)) }.or_else(|| {
+            of_ever
+                .as_ref()
+                .err()
+                .map(|error| named("the file beside its folder", error))
+        });
         let begins = |kept: Result<(), String>| {
             if let Err(why) = kept {
                 note(&why);
@@ -317,14 +317,12 @@ impl State {
         // Both are there from now on, so that a later one is seen to be another. This one first, because the other says since when it knows.
         let ever = of_ever.ok().map(|ever| {
             ever.unwrap_or_else(|| {
-                let was_there = !matches!(read, Ok(None))
-                    || mark(path).is_none_or(|mark| mark.try_exists().unwrap_or(true));
                 let ever = Ever {
-                    lost: was_there.then(|| instant(now())),
+                    lost: (!matches!(read, Ok(None))).then(|| instant(now())),
                     accounts: BTreeSet::new(),
                     teams: BTreeSet::new(),
                 };
-                begins(write(&path.with_file_name(EVER), &ever));
+                begins(write(&beside(path), &ever));
                 ever
             })
         });
@@ -358,10 +356,10 @@ impl State {
     }
 }
 
-/// The file that says that a card was ever asked for. It is beside the directory of the others and not in it, so that it is there still when all of
-/// them are gone: by it a server that lost them is told from one that never asked.
-fn mark(path: &Path) -> Option<PathBuf> {
-    path.parent().map(|directory| directory.with_extension("asked"))
+/// The second file: who ever asked for a card, for when the first one is lost or cannot be read, so it is no part of that. It is written before anything
+/// is asked for, and is beside the directory of the others and not in it: by it a server that lost all of them is told from one that never asked.
+fn beside(path: &Path) -> PathBuf {
+    path.parent().unwrap_or(path).with_extension("asked")
 }
 
 fn is_given_up(given_up: &BTreeMap<String, Moment>, item: &str, card: &str) -> bool {
@@ -523,13 +521,9 @@ impl Asking {
         let Some(mut ever) = state.ever.clone() else {
             return Err(UNREAD.to_owned());
         };
-        let mark = mark(&self.path).ok_or_else(|| UNREAD.to_owned())?;
-        if !mark.try_exists().unwrap_or(false) {
-            write(&mark, &true)?;
-        }
         let is_new = ever.accounts.insert(open.by.clone());
         if ever.teams.insert(open.team_ref.clone()) || is_new {
-            write(&self.path.with_file_name(EVER), &ever)?;
+            write(&beside(&self.path), &ever)?;
         }
         let mut then = state.asked.clone();
         let since = open.there.seconds - REMEMBERED;
@@ -667,35 +661,34 @@ mod tests {
     #[test]
     fn whoever_asked_is_known_after_a_loss() {
         let at = directory("loss");
-        let starts = |lost: &[&str]| {
+        let (file, ever) = (at.join(FILE), beside(&at.join(FILE)));
+        let starts = |lost: &[&PathBuf]| {
             for file in lost {
-                std::fs::remove_file(at.join(file)).unwrap();
+                std::fs::remove_file(file).unwrap();
             }
             Asking::open(&at)
         };
         // The first of all: nobody ever asked, however old a work item is.
         assert!(!is_from_before(&Asking::open(&at), "t", 5));
-        let first = starts(&[FILE, EVER]);
+        let first = starts(&[&file, &ever]);
         assert!(!is_from_before(&first, "t", 5));
         first.begins(open("t", "i")).unwrap();
-        let second = starts(&[FILE]);
+        // The whole directory goes, and the other one is beside it.
+        std::fs::remove_dir_all(&at).unwrap();
+        std::fs::create_dir_all(&at).unwrap();
+        let second = starts(&[]);
         assert!(is_from_before(&second, "t", 5) && !is_from_before(&second, "t", -5));
         assert!(!is_from_before(&second, "other", 5));
 
         // The other one goes, somebody else asks, and then the first goes too: that one alone is in it.
-        let third = starts(&[EVER]);
+        let third = starts(&[&ever]);
         assert_eq!(third.awaited(BTreeSet::new()).accounts, None);
         third.begins(open("other", "i")).unwrap();
-        let fourth = starts(&[FILE]);
+        let fourth = starts(&[&file]);
         assert!(is_from_before(&fourth, "other", 5) && is_from_before(&fourth, "t", 5));
         assert!(!is_from_before(&fourth, "t", -5));
-
-        // With all of it gone, the directory too, the mark beside it says that something was asked for once.
-        std::fs::remove_dir_all(&at).unwrap();
-        std::fs::create_dir_all(&at).unwrap();
-        assert!(is_from_before(&starts(&[]), "t", 5));
-        std::fs::remove_file(at.with_extension("asked")).unwrap();
-        assert!(!is_from_before(&starts(&[FILE, EVER]), "t", 5));
+        // With both gone it is a server that never asked.
+        assert!(!is_from_before(&starts(&[&file, &ever]), "t", 5));
     }
 
     /// The second file is like the first: while it cannot be read, nothing is asked for and nothing is written over it.
@@ -703,8 +696,8 @@ mod tests {
     fn the_second_file_cannot_be_read() {
         let at = directory("second");
         Asking::open(&at).begins(open("t", "i")).unwrap();
-        let had = std::fs::read(at.join(EVER)).unwrap();
-        std::fs::write(at.join(EVER), "{").unwrap();
+        let had = std::fs::read(beside(&at.join(FILE))).unwrap();
+        std::fs::write(beside(&at.join(FILE)), "{").unwrap();
         let asking = Asking::open(&at);
         assert!(asking.is_unread());
         asking.begins(open("t", "j")).unwrap_err();
@@ -714,8 +707,8 @@ mod tests {
             Some(asking.now().open.unwrap().there),
             "what is open is known"
         );
-        assert_eq!(std::fs::read(at.join(EVER)).unwrap(), b"{");
-        std::fs::write(at.join(EVER), had).unwrap();
+        assert_eq!(std::fs::read(beside(&at.join(FILE))).unwrap(), b"{");
+        std::fs::write(beside(&at.join(FILE)), had).unwrap();
         assert!(!asking.is_unread());
         assert_eq!(asking.now().open.unwrap().item, "i");
     }

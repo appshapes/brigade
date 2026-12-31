@@ -509,10 +509,10 @@ async fn it_is_asked_once_after_the_file_was_lost() {
     assert!(site.unclear().await.is_empty());
 }
 
-/// No answer came, new work goes there no more, and both files are gone. Then it goes there again, by a new yes or by a word of its own: the new
+/// No answer came, new work goes there no more, and the whole folder is gone. Then it goes there again, by a new yes or by a word of its own: the new
 /// one says nothing of what was asked for before it.
 #[tokio::test]
-async fn both_files_are_gone_and_the_word_is_a_new_one() {
+async fn the_folder_is_gone_and_the_word_is_a_new_one() {
     for is_yes in [true, false] {
         let mut site = Site::with_new_work(&format!("ways-both-{is_yes}")).await;
         let item = if is_yes {
@@ -525,8 +525,9 @@ async fn both_files_are_gone_and_the_word_is_a_new_one() {
         site.looks(false).await;
         let onto = |board: Value| json!({"do": "onto", "id": item["id"], "board": board});
         site.acts(onto(Value::Null)).await;
-        std::fs::remove_file(site.with.disk.directory().join("ever.json")).unwrap();
-        site.loses_its_file().await;
+        std::fs::remove_dir_all(site.with.disk.directory()).unwrap();
+        tokio::time::sleep(Duration::from_millis(1100)).await;
+        site.starts_again();
         site.settles_down().await;
         site.acts(onto(json!({"id": site.board, "name": "Ferry app"})))
             .await;
@@ -572,7 +573,7 @@ async fn the_first_one_of_all_is_asked_about_by_nobody() {
     let mut site = Site::with_new_work("ways-first").await;
     let onto = json!({"id": site.board, "name": "Ferry app"});
     let item = site.adds("Paint the gate", json!({"onto": onto})).await;
-    std::fs::remove_file(site.with.disk.directory().join("ever.json")).unwrap();
+    std::fs::remove_file(site.with.disk.directory().with_extension("asked")).unwrap();
     site.loses_its_file().await;
     site.settles_down().await;
     assert!(site.unclear().await.is_empty());
@@ -832,7 +833,7 @@ async fn the_file_is_mended_while_its_board_is_paused() {
 async fn a_board_goes_though_the_second_file_cannot_be_read() {
     let mut site = Site::with_new_work("ways-goes").await;
     let (item, _) = site.lost("Paint the gate").await;
-    std::fs::write(site.with.disk.directory().join("ever.json"), "{").unwrap();
+    std::fs::write(site.with.disk.directory().with_extension("asked"), "{").unwrap();
     site.starts_again();
     site.there(|there, _| there.mood.is_down = true);
     site.owner(ConnectionAsk::LetGo).await;

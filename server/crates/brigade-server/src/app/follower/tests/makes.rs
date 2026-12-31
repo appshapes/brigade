@@ -119,8 +119,12 @@ impl Site {
     async fn followed_later(&self, seconds: i64) -> Vec<Value> {
         let asking = Some(&self.with.disk.asking);
         let mut stands = self.follower.stand(&self.rig.team_ref, asking);
-        for its in stands.values_mut() {
-            its.asked.as_mut().unwrap().seconds += seconds;
+        // One that was not looked at since a start has nothing there.
+        for board in self.followed().await["boards"].as_array().unwrap() {
+            let its = stands.entry(board["id"].as_str().unwrap().to_owned());
+            let mut at = instant(now());
+            at.seconds += seconds;
+            its.or_default().asked = Some(at);
         }
         let all = self.asks(Question::Followed(HashMap::new(), stands)).await;
         all["boards"].as_array().unwrap().clone()
