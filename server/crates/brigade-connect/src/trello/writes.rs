@@ -101,6 +101,16 @@ pub fn comment(card: &str, text: &str) -> Option<Write> {
     })
 }
 
+/// Takes a file off a card.
+#[must_use]
+pub fn takes_off(card: &str, attachment: &str) -> Option<Write> {
+    (is_id(card) && is_id(attachment)).then(|| Write {
+        method: "DELETE",
+        path: format!("/1/cards/{card}/attachments/{attachment}"),
+        body: String::new(),
+    })
+}
+
 /// The labels of a board with their ids, of the answer that has the board itself; none that cannot be read.
 #[must_use]
 pub fn labels(board: &str) -> Vec<(String, Label)> {

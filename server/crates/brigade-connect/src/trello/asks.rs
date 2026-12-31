@@ -136,6 +136,34 @@ pub fn file(card: &str, attachment: &str, preview: Option<&str>) -> Option<Strin
     ))
 }
 
+/// What hangs on one card.
+#[must_use]
+pub fn attachments(card: &str) -> Option<String> {
+    is_id(card).then(|| {
+        format!("/1/cards/{card}/attachments?fields=id,name,fileName,url,bytes,date,idMember,isUpload,isMalicious")
+    })
+}
+
+/// Where a file is put on a card.
+#[must_use]
+pub fn gives(card: &str) -> Option<String> {
+    is_id(card).then(|| format!("/1/cards/{card}/attachments"))
+}
+
+/// The address by which a text there shows a file that hangs on the same card, and by which a person who can read the board opens it.
+/// Trello takes any name at its end, so this one is made of the file's own, of letters that every address can have.
+#[must_use]
+pub fn shows(card: &str, attachment: &str, name: &str) -> Option<String> {
+    let plain = |letter: char| match letter {
+        'a'..='z' | 'A'..='Z' | '0'..='9' | '.' | '-' => letter,
+        _ => '_',
+    };
+    let name: String = name.chars().map(plain).collect();
+    let name = if name.is_empty() { "file" } else { &name };
+    let is_good = is_id(card) && is_id(attachment);
+    is_good.then(|| format!("https://trello.com/1/cards/{card}/attachments/{attachment}/download/{name}"))
+}
+
 /// The smaller versions of a picture on a card. Each has an address of its own, so of a whole board they are a long answer.
 #[must_use]
 pub fn smaller(card: &str, attachment: &str) -> Option<String> {

@@ -23,6 +23,7 @@ fn link(id: &str, name: &str, to: &str) -> Attached {
         is: Kept::Elsewhere(to.to_owned()),
         by: "kim".to_owned(),
         at: at(1),
+        is_own: false,
     }
 }
 
@@ -36,6 +37,7 @@ fn file(id: &str, name: &str, size: u64) -> Attached {
         },
         by: "kim".to_owned(),
         at: at(1),
+        is_own: false,
     }
 }
 

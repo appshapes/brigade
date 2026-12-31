@@ -33,7 +33,7 @@ use crate::arrive::{
 };
 use crate::back::{Field, Marker, Seen, Went, set_at};
 use crate::lists::Plan;
-use crate::source::{Deed, Does, Is, Kept, Source, SourceBoard, SourceCard, SourceList, SourceNote};
+use crate::source::{Deed, Does, Is, Kept, Source, SourceBoard, SourcePerson, SourceCard, SourceList, SourceNote};
 
 /// A field of a card there that can change by itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -116,7 +116,8 @@ const CLOCKS: i64 = 10;
 const LATE: i64 = 30;
 
 /// The same, with what the account did for another team told as that of a person who is on the board. None where it did nothing for one.
-fn with_others(source: &Source, times: &[(Instant, Option<Instant>)]) -> Option<Source> {
+#[must_use]
+pub fn with_others(source: &Source, times: &[(Instant, Option<Instant>)]) -> Option<Source> {
     let near = |at: Instant, by: i64| Instant {
         seconds: at.seconds + by,
         ..at
@@ -128,7 +129,10 @@ fn with_others(source: &Source, times: &[(Instant, Option<Instant>)]) -> Option<
     };
     let [board] = &source.boards[..] else { return None };
     let deeds = board.deeds.iter().any(|deed| deed.is_own && is_others(deed.at));
-    if !deeds && !board.notes.iter().any(|note| note.is_own && is_others(note.at)) {
+    let files = { board.cards.iter() }
+        .flat_map(|card| &card.attached)
+        .any(|one| one.is_own && is_others(one.at));
+    if !deeds && !files && !board.notes.iter().any(|note| note.is_own && is_others(note.at)) {
         return None;
     }
     let mut source = source.clone();
@@ -137,6 +141,18 @@ fn with_others(source: &Source, times: &[(Instant, Option<Instant>)]) -> Option<
         deed.is_own = false;
     }
     let mut account = None;
+    let all = board.cards.iter_mut().flat_map(|card| &mut card.attached);
+    for one in all.filter(|one| one.is_own && is_others(one.at)) {
+        one.is_own = false;
+        // Its name is in the history, as far as that was read.
+        let by = board.deeds.iter().map(|deed| &deed.by).find(|by| by.id == one.by);
+        account = by.cloned().or_else(|| {
+            Some(SourcePerson {
+                id: one.by.clone(),
+                ..SourcePerson::default()
+            })
+        });
+    }
     for note in board
         .notes
         .iter_mut()
@@ -1842,6 +1858,7 @@ mod tests {
             went: &went,
             known: None,
             key: b"a key",
+            waits: &BTreeSet::new(),
         };
         let there = source(card("Doing", "It is mended."));
         let way = crate::back::way(&board, &back, &there.boards[0], &[]);

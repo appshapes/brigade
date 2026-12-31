@@ -22,6 +22,9 @@ use crate::arrive::{Arrival, write_as};
 use crate::source::{Attached, Kept, Smaller, Source, SourceCard, Tool};
 use crate::withheld::clean;
 
+/// How far the tool's clock can be from the server's, in seconds.
+const CLOCKS: i64 = 60;
+
 /// The most files on a work item.
 const MOST_FILES: usize = brigade_board::act::MAX_FILES;
 
@@ -87,13 +90,14 @@ pub fn links(card: &SourceCard) -> (Vec<WebLink>, LinksLeft) {
     (out, left)
 }
 
-/// How many of a card's files are there alone.
+/// How many of a card's files are there alone. One of ours is none of them.
 #[must_use]
 pub fn stay(card: &SourceCard, item: Option<&Item>, tool: Tool) -> usize {
     let here = item.map_or(&[][..], |item| &item.files);
     let is_here = |one: &&Attached| {
         here.iter()
             .any(|file| is_theirs(file, tool) && file.there == one.id)
+            || one.is_own && matches!(one.is, Kept::There { .. })
     };
     card.files - card.attached.iter().filter(is_here).count().min(card.files)
 }
@@ -190,6 +194,10 @@ pub fn files<'a>(
     }
     there.sort_by(|(a, ..), (b, ..)| (a.at, &a.id).cmp(&(b.at, &b.id)));
     for (one, size, is_harmful) in there {
+        // Ours went there from here.
+        if one.is_own {
+            continue;
+        }
         if here
             .iter()
             .chain(was_here)
@@ -226,6 +234,104 @@ pub fn files<'a>(
             .filter(|file| item.is_some_and(|item| !was_taken_off(item, file, tool)))
             .map(|file| file.id.clone())
             .collect();
+    }
+    out
+}
+
+/// Which files of a work item are to go to its card, or off it, and which of ours were taken off there.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Gives<'a> {
+    /// Those that are to go, the oldest first.
+    pub go: Vec<&'a File>,
+    /// Those that are there, though the answer that said so was lost, each with its id there.
+    pub are_there: Vec<(&'a File, String)>,
+    /// Those that stay for the password that their name has the form of.
+    pub held: Vec<&'a File>,
+    /// Those of ours that somebody took off there.
+    pub off_here: Vec<&'a File>,
+    /// Those of ours that somebody here removed.
+    pub off_there: Vec<&'a File>,
+    /// Those of ours that are on neither side any more.
+    pub gone: Vec<&'a File>,
+    /// How many were removed here and hang there still, and stay.
+    pub still: usize,
+}
+
+impl Gives<'_> {
+    /// Whether there is anything to do.
+    #[must_use]
+    pub fn is_due(&self) -> bool {
+        let all = [&self.go, &self.off_here, &self.off_there, &self.gone];
+        !self.are_there.is_empty() || all.iter().any(|some| !some.is_empty())
+    }
+}
+
+/// What of a work item's files is to go to its card, which is open there: those that somebody added here `since` its board has them go.
+/// None where it does not, and then nothing goes either way.
+///
+/// One that came from there is there already. One that was removed here goes off the card where we put it there, and stays where somebody
+/// there did.
+#[must_use]
+pub fn gives<'a>(card: &Hangs, item: &'a Item, tool: Tool, since: Option<Instant>) -> Gives<'a> {
+    let mut out = Gives::default();
+    // A card of which only the number of its files is known says nothing of any of them.
+    let is_read = !card.all.is_empty() || card.count == 0;
+    if !is_read {
+        return out;
+    }
+    let hangs = |id: &str| card.all.iter().any(|one| one.id == id);
+    let removed = item.files_gone.iter();
+    let since = since.map(|since| item.said.on_since.map_or(since, |on| on.max(since)));
+    // What is at its cap takes nothing any more, so that nobody could say here what went.
+    let since = since.filter(|_| item.changes() + 1 < MAX_CHANGES);
+    for file in removed {
+        let is_after = since.is_some_and(|since| file.gone_at.is_some_and(|at| at > since));
+        match () {
+            () if !file.went.is_empty() && !hangs(&file.went) => {
+                if since.is_some() {
+                    out.gone.push(file);
+                }
+            }
+            () if !file.went.is_empty() && is_after => out.off_there.push(file),
+            () => {
+                let is_there = !file.went.is_empty() || is_theirs(file, tool) && hangs(&file.there);
+                out.still += usize::from(is_there);
+            }
+        }
+    }
+    let Some(since) = since else { return out };
+    // Which of ours hang there without anybody here knowing it.
+    let named = |id: &String| {
+        let all = item.files.iter().chain(&item.files_gone);
+        all.clone().any(|file| file.went == *id)
+    };
+    let mut lost: Vec<&Attached> = { card.all.iter() }
+        .filter(|one| one.is_own && !named(&one.id))
+        .collect();
+    let mut here: Vec<&File> = item.files.iter().collect();
+    here.sort_by_key(|file| (file.at, &file.id));
+    for file in here {
+        if !file.went.is_empty() {
+            if !hangs(&file.went) {
+                out.off_here.push(file);
+            }
+            continue;
+        }
+        if file.theirs.is_some() || file.at <= since {
+            continue;
+        }
+        let is_it = |one: &&Attached| {
+            // An older one of the same name and size is another file.
+            let is_since = one.at.seconds + CLOCKS >= file.at.seconds;
+            is_since && one.name == file.name && one.size() == file.size.unsigned_abs()
+        };
+        if let Some(at) = lost.iter().position(is_it) {
+            out.are_there.push((file, lost.swap_remove(at).id.clone()));
+        } else if clean(&file.name).is_held {
+            out.held.push(file);
+        } else {
+            out.go.push(file);
+        }
     }
     out
 }
@@ -439,9 +545,38 @@ pub fn went(
     let gone = FileFields {
         id: file.id.clone(),
         gone: Some(true),
+        // Of one of ours it is nowhere any more, so that it goes there again when somebody puts it back.
+        went: (!file.went.is_empty()).then(String::new),
         ..FileFields::default()
     };
-    says(item, (tool, connection, &file.there), "file gone", gone, by)
+    let there = if file.went.is_empty() { &file.there } else { &file.went };
+    says(item, (tool, connection, there), "file gone", gone, by)
+}
+
+/// The change that says of a file of ours under which id it hangs on its card, or, with none, that it does no more. It is nobody's act and
+/// no news.
+///
+/// # Errors
+/// As [`came`]'s.
+pub fn hung(
+    item: &Item,
+    (tool, connection): (Tool, &str),
+    file: &File,
+    (went, at): (&str, Instant),
+) -> Result<Written, Refused> {
+    let says_so = FileFields {
+        id: file.id.clone(),
+        went: Some(went.to_owned()),
+        ..FileFields::default()
+    };
+    let by = By {
+        at,
+        is_old: true,
+        ..By::default()
+    };
+    // The same file can go there, be taken off and go once more.
+    let of = format!("{} {} {went}", file.id, file.went);
+    says(item, (tool, connection, &of), "file went", says_so, by)
 }
 
 fn says(
@@ -459,9 +594,9 @@ fn says(
     };
     // How many of the card's files are there alone is told with each that comes.
     let stay = item.elsewhere.clone().map(|from| Elsewhere {
-        files: match file.gone {
-            None => (from.files - 1).max(0),
-            Some(_) => from.files,
+        files: match (file.gone, &file.went) {
+            (None, None) => (from.files - 1).max(0),
+            _ => from.files,
         },
         ..from
     });

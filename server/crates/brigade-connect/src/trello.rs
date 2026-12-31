@@ -210,8 +210,28 @@ pub fn smaller(answer: &str) -> Option<Vec<Smaller>> {
     Some(good.collect())
 }
 
-fn attached(one: Attachment) -> Attached {
+/// What hangs on one card, as [`asks::attachments`] has it; none where the answer is not to be read.
+#[must_use]
+pub fn attachments(answer: &str, account: &str) -> Option<Vec<Attached>> {
+    let all: Vec<Attachment> = serde_json::from_str(answer).ok()?;
+    let good = all.into_iter().filter(|one| asks::is_id(&one.id));
+    Some(good.map(|one| attached(one, account)).collect())
+}
+
+/// What hangs on a card since a file of ours was put there, as Trello answers that; none where the answer is not to be read.
+#[must_use]
+pub fn given(answer: &str, account: &str) -> Option<Attached> {
+    let one: Attachment = serde_json::from_str(answer).ok()?;
+    asks::is_id(&one.id).then(|| Attached {
+        // Whoever puts it there is told the rest in the same answer, and this one is ours whatever it says.
+        is_own: true,
+        ..attached(one, account)
+    })
+}
+
+fn attached(one: Attachment, account: &str) -> Attached {
     Attached {
+        is_own: one.by == account,
         at: Instant::parse(&one.date)
             .or_else(|| made(&one.id))
             .unwrap_or_default(),
@@ -483,7 +503,7 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
             true => card.badges.attachments,
             false => card.attached.iter().filter(|one| one.is_file).count(),
         },
-        attached: card.attached.into_iter().map(attached).collect(),
+        attached: { card.attached.into_iter() }.map(|one| attached(one, account)).collect(),
         comments: card.badges.comments,
         made_at: made(&card.id).unwrap_or_default(),
         made_by: makers.remove(&card.id),

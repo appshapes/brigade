@@ -3,6 +3,8 @@
 #[allow(dead_code)]
 mod both;
 
+use std::collections::BTreeSet;
+
 use both::*;
 use brigade_board::change::Fields;
 use brigade_board::item::Item;
@@ -10,7 +12,7 @@ use brigade_board::place::Spot;
 use brigade_board::stands::{DONE, DROPPED, LATER, OPEN};
 use brigade_board::versions::Over;
 use brigade_connect::back::{
-    Back, Field, Goes, Set, Stayed, Stays, Turns, Way, Went, due, marks, way, with_names,
+    Back, Field, Goes, Set, Stayed, Stays, Turns, Way, Went, due, marks, way, with_files,
 };
 use brigade_connect::follow::came_in;
 use brigade_connect::source::{Deed, Does, Label, SourceNote};
@@ -24,6 +26,8 @@ struct Ways {
     both: Both,
     since: i64,
     labels: Vec<(String, Label)>,
+    /// The files that are on their way.
+    waits: BTreeSet<String>,
 }
 
 impl Ways {
@@ -34,6 +38,7 @@ impl Ways {
             labels: ["bug", "paid"]
                 .map(|name| (format!("id-{name}"), label(name)))
                 .into(),
+            waits: BTreeSet::new(),
         }
     }
 
@@ -47,6 +52,7 @@ impl Ways {
             went,
             known: Some(&self.both.known),
             key: KEY,
+            waits: &self.waits,
         }
     }
 
@@ -1211,7 +1217,7 @@ fn a_file_in_a_text_is_found_wherever_it_stands() {
         ("![", "!["),
     ];
     for (ours, there) in is {
-        assert_eq!(with_names(ours), there);
+        assert_eq!(with_files(ours, |_| None), there);
     }
 }
 
