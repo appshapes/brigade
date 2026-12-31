@@ -159,7 +159,7 @@ func (r *run) finishEnd(f facts, in input) int {
 		return 0
 	}
 	client := r.client(adapter, m.TeamKey, m.ConfigDir, f.stateDir)
-	cctx, ccancel := context.WithTimeout(ctx, adapterclient.CloseTimeout)
+	cctx, ccancel := context.WithTimeout(ctx, r.callWait(adapterclient.CloseTimeout))
 	defer ccancel()
 	if _, err := client.Close(cctx, m.BrigadeSessionID); err != nil {
 		r.log.Info("session-end: close did not complete; lease expiry is authoritative", log.Err(err))

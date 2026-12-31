@@ -81,7 +81,11 @@ func (inv Invocation) boardServerOf(m *sessionmap.ByPID) (*boardServer, error) {
 }
 
 func (inv Invocation) newBoardServer(place boardexchange.Place, client *adapterclient.Client) *boardServer {
-	return &boardServer{inv: inv, place: place, client: client, deadline: time.Now().Add(boardBudget)}
+	budget := inv.Deps.BoardBudget
+	if budget == 0 {
+		budget = boardBudget
+	}
+	return &boardServer{inv: inv, place: place, client: client, deadline: time.Now().Add(budget)}
 }
 
 // budget is the context of what is left of the command's 2 seconds.
