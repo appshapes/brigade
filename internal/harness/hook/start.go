@@ -442,7 +442,7 @@ func (r *run) connect(ctx context.Context, f facts, in input, pidfileWait time.D
 		r.stay(ctx, f, in, res, existing, now, watcherOfExisting, toldUnreached, moveUnreachedLine)
 	}
 
-	dctx, dcancel := context.WithTimeout(ctx, adapterclient.DescribeTimeout)
+	dctx, dcancel := context.WithTimeout(ctx, r.callWait(adapterclient.DescribeTimeout))
 	desc, err := res.client.Describe(dctx)
 	dcancel()
 	if err != nil {
@@ -1569,7 +1569,7 @@ func (r *run) checkPidfile(f facts) pidfile.Verdict {
 // connect's (blankDoingLine): this function sees neither the document nor
 // the existing map, and the member is otherwise absent, never "".
 func (r *run) heartbeat(ctx context.Context, res resolved, sessionID, inbound string, blankDoing bool) error {
-	hctx, cancel := context.WithTimeout(ctx, adapterclient.WatchRequestTimeout)
+	hctx, cancel := context.WithTimeout(ctx, r.callWait(adapterclient.WatchRequestTimeout))
 	defer cancel()
 	name, activity := res.id.name, res.id.activity
 	// brigade_version rides this heartbeat too (C-46): a session that
@@ -1606,13 +1606,13 @@ func (r *run) heartbeat(ctx context.Context, res resolved, sessionID, inbound st
 // resumed.
 func (r *run) register(ctx context.Context, c *adapterclient.Client, reg *protocol.SessionRegistration, ended bool) (*adapterclient.RegisterResult, error) {
 	try := func() (*adapterclient.RegisterResult, error) {
-		rctx, cancel := context.WithTimeout(ctx, adapterclient.RegisterTimeout)
+		rctx, cancel := context.WithTimeout(ctx, r.callWait(adapterclient.RegisterTimeout))
 		defer cancel()
 		return c.Register(rctx, reg)
 	}
 	result, err := try()
 	if ended && reg.Resume != nil && isCode(err, protocol.CodeConflict) {
-		cctx, cancel := context.WithTimeout(ctx, adapterclient.RegisterTimeout)
+		cctx, cancel := context.WithTimeout(ctx, r.callWait(adapterclient.RegisterTimeout))
 		_, cerr := c.Close(cctx, reg.Resume.SessionID)
 		cancel()
 		if cerr == nil {

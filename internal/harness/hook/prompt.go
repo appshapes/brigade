@@ -232,7 +232,7 @@ func (r *run) resolveDoingMode(ctx context.Context, f facts, in input, store ses
 		r.log.Warn("prompt: the map's adapter command is unusable; the doing mode stays unresolved", log.Err(err))
 		return
 	}
-	dctx, dcancel := context.WithTimeout(ctx, doingDescribeTimeout)
+	dctx, dcancel := context.WithTimeout(ctx, r.callWait(doingDescribeTimeout))
 	desc, err := r.client(adapter, m.TeamKey, m.ConfigDir, f.stateDir).Describe(dctx)
 	dcancel()
 	if err != nil {
@@ -690,7 +690,7 @@ func (r *run) poll(ctx context.Context, f facts, m *sessionmap.ByPID) {
 		return
 	}
 	client := r.client(adapter, m.TeamKey, m.ConfigDir, f.stateDir)
-	rctx, rcancel := context.WithTimeout(ctx, receiveTimeout)
+	rctx, rcancel := context.WithTimeout(ctx, r.callWait(receiveTimeout))
 	received, err := client.Receive(rctx, m.BrigadeSessionID, pollLimit)
 	rcancel()
 	if err != nil {

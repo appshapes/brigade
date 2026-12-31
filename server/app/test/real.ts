@@ -91,6 +91,8 @@ export class Real {
   team = "";
   /** Whom the provider signs in. */
   who = "Kim";
+  /** What the server wrote to its log since it started. */
+  said = "";
   #owner = "";
   #secret = "";
   #port = 0;
@@ -98,10 +100,13 @@ export class Real {
   #process: ChildProcess | undefined;
   #provider: Server | undefined;
   #scratch = "";
+  #log: string[] = [];
 
-  /** `at` is the address people know the server by, when something stands before it, and `more` what else its configuration of the app has. */
-  static async start(files: File[], at: (port: number) => Promise<string> = async (port) => `https://localhost:${port}`, more: object = {}): Promise<Real> {
+  /** `at` is the address people know the server by, when something stands before it, `more` what else its configuration of the app has, and `log` where it
+   * writes: the feed is what a real one has. */
+  static async start(files: File[], at: (port: number) => Promise<string> = async (port) => `https://localhost:${port}`, more: object = {}, log: "file" | "feed" = "file"): Promise<Real> {
     const real = new Real();
+    real.#log = log === "file" ? ["--log", "file"] : [];
     try {
       await real.#starts(files, at, more);
     } catch (error) {
@@ -121,26 +126,51 @@ export class Real {
     await writeFile(join(scratch, "secret"), SECRET);
     const provider = { name: "google", client_id: "us-at-google", client_secret_file: join(scratch, "secret"), stand_in: url };
     await writeFile(join(scratch, "app.json"), JSON.stringify({ address: this.address, providers: [provider], ...more }));
-    this.#process = spawn(
-      resolve(BINARY!),
-      ["--data", join(scratch, "data"), "--listen", `127.0.0.1:${port}`, "--address-file", join(scratch, "address"),
-        "--log", "file", "--tls-self-signed", "--app-config", join(scratch, "app.json")],
-      { stdio: ["ignore", "ignore", "pipe"] },
-    );
-    let said = "";
-    this.#process.on("error", (error) => (said += error.message));
-    this.#process.stderr!.on("data", (part) => (said += part));
-    const end = Date.now() + 30_000;
-    while (!(await readFile(join(scratch, "address"), "utf8").catch(() => "")).endsWith("\n")) {
-      assert.ok(this.#process.exitCode === null && Date.now() < end, `the server did not start:\n${said}`);
-      await new Promise((then) => setTimeout(then, 20));
-    }
     this.#port = port;
+    await this.runs();
     const made = await this.#ask("/v1/team/create", { team_name: "harbour", human_label: "dana@example.com" });
     this.#owner = made.credential as string;
     this.team = made.team_ref as string;
     this.#secret = made.join_secret as string;
     await this.push(files);
+  }
+
+  /** Starts the server on its data, and says how long that took, in milliseconds. */
+  async runs(): Promise<number> {
+    const [scratch, from] = [this.#scratch, Date.now()];
+    await rm(join(scratch, "address"), { force: true });
+    this.#process = spawn(
+      resolve(BINARY!),
+      ["--data", this.data, "--listen", `127.0.0.1:${this.#port}`, "--address-file", join(scratch, "address"),
+        ...this.#log, "--tls-self-signed", "--app-config", join(scratch, "app.json")],
+      { stdio: ["ignore", "ignore", "pipe"] },
+    );
+    this.said = "";
+    this.#process.on("error", (error) => (this.said += error.message));
+    this.#process.stderr!.on("data", (part) => (this.said += part));
+    const end = Date.now() + 30_000;
+    while (!(await readFile(join(scratch, "address"), "utf8").catch(() => "")).endsWith("\n")) {
+      assert.ok(this.#process.exitCode === null && Date.now() < end, `the server did not start:\n${this.said}`);
+      await new Promise((then) => setTimeout(then, 20));
+    }
+    return Date.now() - from;
+  }
+
+  /** Ends the server, as a crash does unless `signal` is another. */
+  async ends(signal: NodeJS.Signals = "SIGKILL"): Promise<void> {
+    // One that never started, or has ended, tells of no end.
+    if (!this.#process || this.#process.exitCode !== null || this.#process.signalCode !== null) return;
+    const ended = new Promise((then) => this.#process!.once("exit", then));
+    this.#process.kill(signal);
+    await ended;
+  }
+
+  get pid(): number {
+    return this.#process!.pid!;
+  }
+
+  get data(): string {
+    return join(this.#scratch, "data");
   }
 
   /** Asks as the Brigade of the team's owner does, or as one that is in no team yet. */
@@ -200,12 +230,7 @@ export class Real {
   async close(): Promise<void> {
     this.#agent.destroy();
     this.#provider?.close();
-    // One that never started, or has ended, tells of no end.
-    if (this.#process?.exitCode === null && this.#process.signalCode === null) {
-      const ended = new Promise((then) => this.#process!.once("exit", then));
-      this.#process.kill("SIGTERM");
-      await ended;
-    }
+    await this.ends("SIGTERM");
     await rm(this.#scratch, { recursive: true, force: true });
   }
 }

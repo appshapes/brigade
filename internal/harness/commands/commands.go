@@ -122,6 +122,10 @@ type Deps struct {
 	// move that holds this machine's lock before it goes on without it
 	// (work item 327); zero is the ten seconds a follow waits.
 	FollowLockWait time.Duration
+	// BoardBudget is how long one command of the board waits for the team's
+	// server; zero is boardBudget. Only a test raises it: whether the server
+	// was read must not be for a busy machine to decide.
+	BoardBudget time.Duration
 	// OpenPage gives a page `work-item page` wrote to the member's
 	// browser (work item 548); nil is the package's own opener, which
 	// starts the platform's program. A test injects a recorder: no test

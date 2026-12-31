@@ -261,6 +261,9 @@ type fixture struct {
 	rec         *spawnRecorder
 	sleeps      []time.Duration
 	out, errb   bytes.Buffer
+	// boardBudget is a minute: a test that waits for its end sets it to zero,
+	// for the command's own.
+	boardBudget time.Duration
 }
 
 // newFixture lays out the directories and writes a valid by-pid map for
@@ -277,6 +280,7 @@ func newFixture(t *testing.T) *fixture {
 		stateDir:    filepath.Join(d.XDGState, "brigade"),
 		adapterPath: filepath.Join(d.Root, "fake-adapter-"+strconv.Itoa(fixturePID)),
 		rec:         newRecorder(),
+		boardBudget: time.Minute,
 	}
 	f.writeMap(t, f.byPID())
 	return f
@@ -348,6 +352,8 @@ func (f *fixture) inv(environ []string, stdin string, args ...string) Invocation
 			Now:   func() time.Time { return fixtureNow },
 			Spawn: f.rec.spawn,
 			Sleep: func(d time.Duration) { f.sleeps = append(f.sleeps, d) },
+
+			BoardBudget: f.boardBudget,
 		},
 	}
 }

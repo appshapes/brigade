@@ -66,6 +66,7 @@ type seenRequest struct {
 	UserAgent     string
 	Body          map[string]any
 	Raw           string
+	Gone          <-chan struct{} // closed once the client has given the request up
 }
 
 // A canned answer replaces the stub's for one request.
@@ -105,6 +106,7 @@ func newBackendServing(t *testing.T, o stub.Options, overTLS bool) *backend {
 			Path: r.URL.Path, Authorization: r.Header.Get("Authorization"),
 			CreateToken: r.Header.Get("Brigade-Create-Token"),
 			ContentType: r.Header.Get("Content-Type"), UserAgent: r.Header.Get("User-Agent"), Raw: string(raw),
+			Gone: r.Context().Done(),
 		}
 		_ = json.Unmarshal(raw, &seen.Body)
 		b.mu.Lock()
