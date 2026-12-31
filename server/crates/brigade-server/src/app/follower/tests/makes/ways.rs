@@ -486,6 +486,26 @@ async fn a_paused_board_has_its_card() {
     assert!(wrong.is_empty(), "{wrong:?}");
 }
 
+/// After a lost file each older one is asked about once: whoever has a card made for it gets it, and the question does not come back.
+#[tokio::test]
+async fn it_is_asked_once_after_the_file_was_lost() {
+    let mut site = Site::with_new_work("ways-once").await;
+    // The team has asked for one before.
+    site.adds("Oil the hinges", json!({})).await;
+    site.looks(false).await;
+    site.there(|there, _| there.mood.makes_none = 1);
+    let item = site.adds("Paint the gate", json!({})).await;
+    site.looks(false).await;
+    site.loses_its_file().await;
+    site.settles_down().await;
+    assert_eq!(site.unclear().await.len(), 1);
+    site.says_make_one(&item, (&site.board, "Ferry app")).await;
+    let now = site.now_of(&item).await;
+    assert!(now["elsewhere"]["id"].is_string(), "{now}");
+    site.settles_down().await;
+    assert!(site.unclear().await.is_empty());
+}
+
 /// The file of the board is lost, and the server's own cannot be read when it starts. That one is mended while the server runs: it knows again
 /// whose card that is, and so does the board.
 #[tokio::test]
