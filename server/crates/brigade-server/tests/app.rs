@@ -3194,6 +3194,63 @@ fn a_session_has_the_files_of_its_team() {
     world.server.stop();
 }
 
+/// The hour's bound does not hold up an owner whose team is moving here, for the files that the board has already, and holds
+/// for everybody and everything else.
+#[test]
+fn a_team_that_moves_brings_its_files_in_one_go() {
+    let mut world = World::new("app-file-moves");
+    world.server.stop();
+    let mut arguments = world.arguments.clone();
+    for one in ["--file-bytes", "1000", "--hour-files-bytes", "1000"] {
+        arguments.push(one.to_owned());
+    }
+    world.server = Server::start(&world.scratch, &arguments);
+    let mut dana = world.owner_in();
+    world.with_files(&mut dana);
+    let add = act(&world, 1, json!({"do": "add", "title": "One", "files": []}));
+    let item = text(&dana.ok(&world, "act", add)["item"], "id");
+    let bytes = [7_u8; 900];
+    let piece = |nth: u32, id: Option<&str>| {
+        let mut piece = piece_of(&world, nth, &bytes, (0, &bytes));
+        if let Some(id) = id {
+            piece["file_id"] = json!(id);
+        }
+        piece
+    };
+    let ids = ["00000000000000aa", "00000000000000bb", "00000000000000cc"];
+    let print = piece(1, None)["print"].clone();
+    let files = Vec::from(ids.map(|id| json!({"id": id, "name": "a.bin", "size": 900, "print": print})));
+    let content =
+        json!({"v": 1, "item": item, "seq": 2, "at": "2026-01-01T00:00:00Z", "by": "dana", "files": files});
+    let path = format!("items/{item}/000000002-1767225600000-0000000a.json");
+    world.member(
+        "push",
+        json!({"changes": [{"path": path, "content": content.to_string()}]}),
+    );
+
+    let push = |who: &str, body: &Value| {
+        let (_, envelope) = world.server.post(Some(who), "/v1/file/push", body);
+        let why = envelope["error"]["details"]["reason"].as_str();
+        why.unwrap_or_default().to_owned()
+    };
+    let join = json!({"team_ref": world.team, "join_secret": world.secret, "human_label": "eve"});
+    let eve = text(
+        &world.server.post(None, "/v1/team/join", &join).1["result"],
+        "credential",
+    );
+    assert_eq!(push(&world.owner, &piece(1, Some(ids[0]))), "");
+    assert_eq!(push(&world.owner, &piece(2, Some(ids[1]))), "files_an_hour");
+    let team = json!({"team_ref": world.team});
+    world.server.ok(&world.owner, "/v1/team/open-move", &team);
+    assert_eq!(push(&world.owner, &piece(2, Some(ids[1]))), "");
+    // A file that the board does not have is one like every other.
+    assert_eq!(push(&world.owner, &piece(3, None)), "files_an_hour");
+    // And so is every file for somebody who does not own the team.
+    assert_eq!(push(&eve, &piece(4, None)), "");
+    assert_eq!(push(&eve, &piece(5, Some(ids[2]))), "files_an_hour");
+    world.server.stop();
+}
+
 /// A team that moved here brings its board and not the files on it (the contract's section 3g): the server says which it lacks, and
 /// takes the bytes that the board describes and no others.
 #[test]

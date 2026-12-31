@@ -302,6 +302,7 @@ impl App {
                     ));
                 }
             }
+            let named = named.map(|id| (id, board.moves_in));
             return self.take_of(team_ref, board.reader.account, named, &asked).await;
         }
         let store = self.store()?;
@@ -346,12 +347,13 @@ impl App {
         self.take_of(team_ref, board.reader.account, None, asked).await
     }
 
-    /// Takes a piece of a file for an account or an installation; `named` is the id that the board has for it already.
+    /// Takes a piece of a file for an account or an installation; `named` is the id that the board has for it already, and
+    /// whether an owner of a team that is moving here brings it.
     async fn take_of(
         &self,
         team_ref: String,
         account: String,
-        named: Option<String>,
+        named: Option<(String, bool)>,
         asked: &Asked,
     ) -> Result<Value, Error> {
         let store = self.store()?;
@@ -371,9 +373,13 @@ impl App {
         let came = aside(store, move |store| {
             let piece = Piece {
                 team_ref: &team_ref,
-                by: Sender::Account(&account, &print),
+                by: if matches!(named, Some((_, true))) {
+                    Sender::Mover(&account, &print)
+                } else {
+                    Sender::Account(&account, &print)
+                },
                 upload: &upload,
-                named: named.as_deref(),
+                named: named.as_ref().map(|(id, _)| id.as_str()),
                 is_small,
                 size,
                 at,

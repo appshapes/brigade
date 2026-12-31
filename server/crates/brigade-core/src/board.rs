@@ -412,6 +412,18 @@ pub fn member(state: &State, credential: Option<&str>, team_ref: &str) -> Result
     Ok(principal_ref.to_owned())
 }
 
+/// Whether an installation is an owner's of a team that is moving here from another backend: its move is open.
+#[must_use]
+pub fn moves_in(state: &State, principal_ref: &str, team_ref: &str, now: Timestamp) -> bool {
+    state.teams.get(team_ref).is_some_and(|team| {
+        team.is_owner_installation(principal_ref)
+            && team
+                .move_ticket
+                .as_ref()
+                .is_some_and(|ticket| now < ticket.ends_at)
+    })
+}
+
 fn waits(document: &Document) -> Result<i64, Error> {
     document.named_integer("wait_seconds", 0, 0, limits::RECEIVE_MAX_WAIT_SECONDS)
 }

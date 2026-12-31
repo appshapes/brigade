@@ -168,6 +168,8 @@ impl Most {
 pub enum Sender<'a> {
     /// Somebody, by their account, and the file's print as they gave it.
     Account(&'a str, &'a str),
+    /// An owner, by the same two, who brings a file along that the board of a team moving here has: no bytes of their hour.
+    Mover(&'a str, &'a str),
     /// The server itself, which fetches it from another tool: nobody's bytes of an hour, and what its print is it reads itself.
     Server,
 }
@@ -767,7 +769,7 @@ impl Store {
     /// The id that an upload's file has: the same for each of its pieces, and nobody else's.
     fn id_of(piece: &Piece<'_>) -> String {
         let (kind, account) = match piece.by {
-            Sender::Account(account, _) => ("brigade file", account),
+            Sender::Account(account, _) | Sender::Mover(account, _) => ("brigade file", account),
             Sender::Server => ("brigade file of another tool", ""),
         };
         let of = format!("{kind}\n{}\n{account}\n{}", piece.team_ref, piece.upload);
@@ -841,7 +843,7 @@ impl Store {
             })
             .sum();
         let most = match piece.by {
-            Sender::Account(..) => self.most.team,
+            Sender::Account(..) | Sender::Mover(..) => self.most.team,
             Sender::Server => self.most_fetched(),
         };
         if team.bytes + coming + left > most {
@@ -885,7 +887,7 @@ impl Store {
             ));
         }
         let print = match piece.by {
-            Sender::Account(_, print) => print,
+            Sender::Account(_, print) | Sender::Mover(_, print) => print,
             Sender::Server => "",
         };
         let is_named = |is: &Facts| print.is_empty() || is.print == print;

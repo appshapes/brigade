@@ -18,13 +18,15 @@ A server that takes a file gives it an id of its own. The board of a moved team 
 - **`brigade team move` copies them, after the move is done and said to be done**, through the machine that it runs on, one at a time. What becomes of the files does not undo a move. The command says how many are left, why, and what brings them, which is always the same command once more.
 - **Files that were removed are not copied**, and the command says so before it asks, with how many could still be put back.
 - **Until a file is there, the app says that it is not on this server yet**, and shows it by itself once it is.
-- **The bounds hold for a move as for everybody**: the largest file, the team's room and the hour's bound of the server that takes the files.
+- **The hour's bound does not hold up a move**: while the team's move is open on the new server, an owner of the team there brings the files that the board has already without it. The largest file, the team's room and the disk's bound hold as for everybody, and the hour's for every other file and every other member (the owner's decision on work item 787).
 
 ## Alternatives considered
 
 - **From server to server, with no machine in between.** The new server would need a right on the old one, and the two may be in networks that do not reach each other. The machine that moves the team reaches both, because it has just moved it.
 - **The files on every member's machine, as the board is.** Up to 5 GB on each, for something that happens once.
 - **New ids on the new server.** Each work item would need a change that names the new id, and every text that a picture stands in too. A member who had not followed yet would go on naming the old ones.
+- **The hour's bound for a move too.** A team with 3 GB of files would take 12 hours, with somebody who runs the command each hour, or an operator who raises the bound for everybody meanwhile.
+- **No hour's bound for an owner at any time.** More than a move needs.
 - **Taking bytes for an id without looking at the fingerprint.** Then any member could put another picture under a name that people trust.
 - **The files before the move is recorded.** The new server judges each file by the board, which arrives with the move, and a team with much to copy would stand between two servers for as long as it takes.
 - **An archive that the two operators hand over.** It would need both of them, and a team that moves needs no operator today.
@@ -37,7 +39,7 @@ A server that takes a file gives it an id of its own. The board of a moved team 
 
 ## Consequences
 
-A team with more files than the new server takes in an hour is moved in several goes, an hour apart, unless its operator raises `--hour-files-bytes` for that time. The old server has to stay up until the command says that no file is left there.
+The new server cannot tell a move from an owner who adds files: it knows that the asker owns the team there, that the board names the very file, that its bytes are the ones the board describes, and that it does not have it yet. An owner who writes changes by hand could so fill the team's room at once and not in a day. The old server has to stay up until the command says that no file is left there.
 
 Files are in trial, so an owner turns them on at the new server before they can be copied. The command says that too.
 
