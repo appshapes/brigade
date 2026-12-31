@@ -23,7 +23,7 @@ users' consent and for a privacy policy (sections 9.2 and 9.5). If the access en
    teams add. The account itself is free.
    - **One account is for one Brigade server.** A second server needs an account of its own.
    - **Nobody makes cards on Trello with that account.** When an answer of Trello's was lost, the server knows its own card by being the only one that the account made and that it had no answer for ([ADR 0138](../../decisions/0138-put-work-made-here-on-trello-by-a-second-yes-or-one-by-one.md)).
-   - **To give the server another account,** add it to the boards first, then change the files and start the server again. The card that was being made then, if there was one, is asked about at its work item: only the account that made a card can say so.
+   - **To give the server another account,** add it to the boards first, then change the files and start the server again. The card that was being made then, if there was one, is asked about at its work item: only the account that made a card can say so. Every board then waits until an owner of its team brings it back and says again what may go there, so tell them before.
 2. **Make a board with that account**, if Trello has not made one, so that it has a workspace. No team is ever offered the account's own boards.
 3. Signed in as that account, open [Trello's page for apps](https://trello.com/apps/admin) and press **New**. The app belongs to the account's own workspace and uses no
    Power-Up capabilities, so it needs no address for a connector.
