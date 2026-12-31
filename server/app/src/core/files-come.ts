@@ -104,7 +104,7 @@ export interface FilesWait {
 }
 type Its = Pick<BoardFollowed, "id" | "name"> & { files: FilesCome };
 /** To leave them there is a no for both ways. */
-const alsoStays = (all: readonly { goes: boolean }[]): string => (all.some(({ goes }) => goes) ? " Leave them there, and what is added here stays here too." : "");
+const alsoStays = (all: readonly { goes: boolean }[]): string => (all.some(({ goes }) => goes) ? " If you leave them there, what is added here stays here too." : "");
 const sumOf = (all: readonly Its[]): { files: number; cards: number; bytes: number } =>
   all.reduce((sum, { files: { files, cards, bytes } }) => ({ files: sum.files + files, cards: sum.cards + cards, bytes: sum.bytes + bytes }), { files: 0, cards: 0, bytes: 0 });
 const together = ({ files, cards, bytes }: ReturnType<typeof sumOf>): string => `On ${cardsOf(cards)} at Trello, ${inBytes(bytes)}${files === 1 ? "" : " together"}.`;
