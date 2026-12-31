@@ -276,12 +276,14 @@ func TestTheNameOfSomebodyWhoWaits(t *testing.T) {
 	if it := readBoard(t, folder).ByNumber(1)[0]; it.Assignee != "Mira Lund" || it.AssigneeID != "" {
 		t.Errorf("it is given to %q (%s)", it.Assignee, it.AssigneeID)
 	}
-	if err := Decision(f.inv(f.sessionEnv(), "Which?"), DecisionOptions{To: "Mira Lund", Card: 1}); err != nil {
-		t.Errorf("they can be asked: %v", err)
+	for _, question := range []string{"Which?", "When?"} {
+		if err := Decision(f.inv(f.sessionEnv(), question), DecisionOptions{To: "Mira Lund", Card: 1}); err != nil {
+			t.Errorf("they can be asked: %v", err)
+		}
 	}
 
-	// Two on Trello have the name afterwards. The question was put to the one
-	// who waits, and their answer is written down.
+	// Two on Trello have the name afterwards. The questions were put to the
+	// one who waits, and their answers are written down.
 	for id, username := range map[string]string{mira: "miralund", "00000000000000c2": "mira.lund"} {
 		dir := filepath.Join(folder, "people", id)
 		if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -293,7 +295,7 @@ func TestTheNameOfSomebodyWhoWaits(t *testing.T) {
 		}
 	}
 	asked := workitem.Decisions(readBoard(t, folder).ByNumber(1)[0].Comments)
-	if len(asked) != 1 {
+	if len(asked) != 2 {
 		t.Fatalf("%d questions on the board", len(asked))
 	}
 	says := func(form string, args ...string) error {
@@ -305,4 +307,6 @@ func TestTheNameOfSomebodyWhoWaits(t *testing.T) {
 	if err := says("answer: North\nnext: nothing\n", "answer", "1", asked[0].Version); err != nil {
 		t.Errorf("their answer is written down: %v", err)
 	}
+	// So is one with which the session closes what it asked.
+	hasAll(t, f.decision(t, DecisionOptions{Close: asked[1].Ask, GivenBy: "Mira Lund"}, "Noon\n"), "answered on 1 as ")
 }
