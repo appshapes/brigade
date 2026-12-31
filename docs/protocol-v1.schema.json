@@ -309,11 +309,46 @@
         },
         "ended": {
           "type": "boolean"
+        },
+        "before": {
+          "items": {
+            "$ref": "#/$defs/BoardInviter"
+          },
+          "type": "array"
+        },
+        "apart": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoardGatewayApart"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "type": "object",
       "required": [
         "kind"
+      ]
+    },
+    "BoardGatewayApart": {
+      "properties": {
+        "people": {
+          "items": {
+            "$ref": "#/$defs/BoardInviter"
+          },
+          "type": "array"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "type": "object",
+      "required": [
+        "people",
+        "at"
       ]
     },
     "BoardInstallation": {

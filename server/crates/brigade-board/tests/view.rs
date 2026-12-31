@@ -1046,9 +1046,7 @@ fn a_project_counts_what_awaits_a_release() {
 #[test]
 fn what_a_gateway_is_called_by_itself_is_nobodys_label() {
     let id = "00000000000000a1";
-    let person = json!({
-        "name": "Slack", "labels": [{"label": "slack gateway"}], "gateway": {"kind": "slack", "name": "Slack"},
-    });
+    let person = json!({"name": "Slack", "gateway": {"kind": "slack", "name": "Slack"}});
     let of = |id: &str, person: &Value| {
         let file = json!({"v": 1, "item": id, "seq": 1, "at": "2026-01-01T00:00:00Z", "person": person});
         (
@@ -1061,11 +1059,8 @@ fn what_a_gateway_is_called_by_itself_is_nobodys_label() {
     };
     let board = read(&[of(id, &person)]);
     let gateway = board.people.now(id).unwrap();
-    assert_eq!(
-        (gateway.name.as_str(), gateway.label()),
-        ("Slack", "slack gateway")
-    );
-    assert!(gateway.goes_by("slack gateway") && !gateway.goes_by("Slack"));
+    assert_eq!(gateway.name, "Slack");
+    assert!(!gateway.goes_by("Slack"));
     let called = |board: &Board| -> Vec<String> {
         let found = board.people.called("slack");
         found.iter().map(|who| who.id.clone()).collect()

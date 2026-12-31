@@ -804,6 +804,8 @@ struct Engine {
     position: Position,
     /// Records appended since the last snapshot.
     since_snapshot: u64,
+    /// What the server said of its gateways in a team that has no people yet. It is said again in the moment that they are made.
+    unsaid: BTreeMap<String, Gateways>,
     /// Entries the start applied after the snapshot.
     replayed: u64,
 }
@@ -1006,6 +1008,7 @@ impl Engine {
             snapshot_every: settings.snapshot_every,
             position: end,
             since_snapshot: replayed,
+            unsaid: BTreeMap::new(),
             replayed,
         };
         engine.make_people()?;
@@ -1306,6 +1309,33 @@ impl Engine {
                 vec![(team_ref.clone(), one)]
             }
         };
+        for (team_ref, of_team) in &asked {
+            let team = self.state.teams.get(team_ref);
+            if team.is_some_and(|team| !team.people.made)
+                && !(of_team.running.is_empty() && of_team.had.is_empty())
+            {
+                let unsaid = self.unsaid.entry(team_ref.clone()).or_default();
+                unsaid.running.extend(of_team.running.clone());
+                unsaid.had.extend(of_team.had.clone());
+                unsaid.all |= of_team.all;
+            }
+        }
+        self.say(asked, now)
+    }
+
+    /// Says of the gateways of the teams whose people were made meanwhile what was said of them before.
+    fn say_late(&mut self, now: Timestamp) -> Vec<Entry> {
+        let has_people = |team_ref: &String| {
+            let team = self.state.teams.get(team_ref);
+            team.is_none_or(|team| team.people.made)
+        };
+        let late: Vec<String> = self.unsaid.keys().filter(|of| has_people(of)).cloned().collect();
+        let late = late.into_iter().filter_map(|of| self.unsaid.remove_entry(&of));
+        let late: Vec<_> = late.collect();
+        self.say(late, now)
+    }
+
+    fn say(&mut self, asked: Vec<(String, Gateways)>, now: Timestamp) -> Vec<Entry> {
         let said = asked.into_iter().flat_map(|(team_ref, of_team)| {
             let said = access::gateways(&mut self.state, &team_ref, &of_team, now, &mut self.entropy);
             said.entry.into_iter().chain(said.more)
@@ -1490,6 +1520,10 @@ impl Engine {
                     }
                     Work::CloseMove { team_ref } => close_move(&mut self.state, team_ref, now).map(one),
                 };
+                let outcome = outcome.map(|(result, mut entries)| {
+                    entries.extend(self.say_late(now));
+                    (result, entries)
+                });
                 // A request that may make its caller an owner came over HTTP and is a member's own. What it
                 // changed about a team is said once the log holds it. A gateway's turns say what the
                 // gateway did, and an operator's command prints its own line.

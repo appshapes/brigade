@@ -172,6 +172,13 @@ pub struct Gateways {
     pub all: bool,
 }
 
+impl Gateways {
+    /// Whether it says anything of the gateway of that kind.
+    fn is_of(&self, carries: Carries) -> bool {
+        self.all || self.running.values().any(|of| *of == carries)
+    }
+}
+
 impl Gateway {
     fn new(carries: Carries, ended: bool) -> Self {
         Self {
@@ -1518,13 +1525,23 @@ impl<'a> Work<'a> {
         self.is_beyond = false;
     }
 
+    /// Whether a computer in the team that is no gateway's stands at that id itself, by any label or by that one.
+    fn has_other(&self, id: &str, own: &BTreeSet<&str>, key: Option<&str>) -> bool {
+        let mut ties = self.people.ties.iter();
+        ties.any(|(of, tie)| {
+            let is_other = tie.person_id == id && !own.contains(of.as_str()) && self.team.active(of);
+            is_other && key.is_none_or(|key| self.installations[of].key == key)
+        })
+    }
+
     /// Hands the past over to an entry that is made in this moment, and in no other: the person that the gateway's installation was
     /// until now is the entry from then on, when they are nothing but its label. Where an owner had joined them with a person, that person
     /// stands alone again first. The mark that says so ([`Person::is_handed_to`]) is one that an older server keeps.
     fn hand_over(
         &mut self,
         entry: &str,
-        (principal_ref, own): (&str, &BTreeSet<&str>),
+        principal_ref: &str,
+        (own, of_any): (&BTreeSet<&str>, &BTreeSet<&str>),
         apart: &mut Vec<Event>,
         entropy: &mut dyn Entropy,
     ) -> Vec<String> {
@@ -1538,10 +1555,17 @@ impl<'a> Work<'a> {
         let mut alone = Vec::new();
         let others = self.joined_with(&was);
         let gateways: Vec<String> = if others.is_empty() && self.is_label_alone(&was, &key) {
-            // Where another computer is theirs, they are a person with that label.
-            let mut ties = self.people.ties.iter();
-            let has_other = ties.any(|(of, tie)| tie.person_id == was && !own.contains(of.as_str()));
-            if has_other { Vec::new() } else { vec![was] }
+            // Where another computer is theirs, they are a person with that label. One that left can be the gateway's own from before.
+            if self.has_other(&was, of_any, None) {
+                alone.push(was);
+                Vec::new()
+            } else {
+                vec![was]
+            }
+        } else if self.has_one_label(&was, &key) && self.has_other(&was, of_any, Some(&key)) {
+            // The same of one whom an owner joined with somebody.
+            alone.push(was);
+            Vec::new()
         } else if self.has_one_label(&was, &key) && others.iter().any(|of| !self.is_label_alone(of, &key)) {
             alone.extend(self.set_apart(&was, own, apart, entropy));
             vec![was]
@@ -1552,9 +1576,10 @@ impl<'a> Work<'a> {
             });
             let joined: Vec<String> = joined.map(|(id, _)| id.clone()).collect();
             // Where another computer of theirs has that label, it may be what made that person.
-            let has_other = self.people.ties.iter().any(|(of, tie)| {
-                let is_so = !own.contains(of.as_str()) && self.people.now(&tie.person_id) == was;
-                is_so && self.installations.get(of).is_some_and(|of| of.key == key)
+            let of_label = |of: &str| self.installations.get(of).is_some_and(|of| of.key == key);
+            let mut ties = self.people.ties.iter();
+            let has_other = ties.any(|(of, tie)| {
+                !of_any.contains(of.as_str()) && self.people.now(&tie.person_id) == was && of_label(of)
             });
             if !joined.is_empty() && !has_other && !self.has_one_label(&was, &key) {
                 // Whoever was joined into one of them stays with whom that one was joined into.
@@ -1591,14 +1616,22 @@ impl<'a> Work<'a> {
     /// invited as them or was put out of the app, and they own nothing. The label makes nobody a gateway here. It is asked on top of that,
     /// because all of it holds as well for a colleague whose computer left.
     fn was_gateway(&self, entry: &str, id: &str) -> bool {
-        let ties = || self.people.ties.iter();
-        let of_entry = ties().filter(|(_, tie)| tie.person_id == entry);
-        let keys: BTreeSet<&str> = of_entry
-            .filter_map(|(of, _)| self.installations.get(of))
+        let gateway = self
+            .people
+            .persons
+            .get(entry)
+            .and_then(|person| person.gateway.as_ref());
+        let own = gateway.into_iter().flat_map(|gateway| &gateway.own);
+        let keys: BTreeSet<&str> = own
+            .filter_map(|of| self.installations.get(of))
             .map(|of| of.key.as_str())
             .collect();
         let is_alone = |of: &str| keys.iter().any(|key| self.is_label_alone(of, key));
-        let mut theirs = ties().filter(|(_, tie)| self.people.now(&tie.person_id) == id);
+        let mut theirs = self
+            .people
+            .ties
+            .iter()
+            .filter(|(_, tie)| self.people.now(&tie.person_id) == id);
         let persons = self.people.persons.keys();
         let mut all = persons.filter(|of| self.people.now(of) == id);
         self.is_entry(entry)
@@ -1610,6 +1643,14 @@ impl<'a> Work<'a> {
 
     /// An owner says that somebody was that gateway: they are it from now on, with what they wrote.
     fn is_gateways(&mut self, entry: &str, id: &str) {
+        // What it wrote with while it waited, on the server that the team came from, is nobody by itself and says so of them.
+        let persons = self.people.persons.keys();
+        let wrote =
+            persons.filter(|of| self.is_said(of) == Some(id) && !self.has_anything(of) && !self.is_tied(of));
+        let wrote: Vec<String> = wrote.cloned().collect();
+        for one in wrote {
+            self.lead_to(&one, entry);
+        }
         let ties = self.people.ties.iter();
         let theirs = ties.filter(|(_, tie)| self.people.now(&tie.person_id) == id);
         let theirs: Vec<String> = theirs.map(|(of, _)| of.clone()).collect();
@@ -1635,7 +1676,7 @@ impl<'a> Work<'a> {
     fn make_entry(
         &mut self,
         (id, carries): (&str, Carries),
-        own: &BTreeSet<&str>,
+        (own, of_any): (&BTreeSet<&str>, &BTreeSet<&str>),
         apart: &mut Vec<Event>,
         entropy: &mut dyn Entropy,
     ) -> Vec<String> {
@@ -1652,7 +1693,7 @@ impl<'a> Work<'a> {
         }
         let mut alone = Vec::new();
         for principal_ref in own {
-            alone.extend(self.hand_over(id, (principal_ref, own), apart, entropy));
+            alone.extend(self.hand_over(id, principal_ref, (own, of_any), apart, entropy));
         }
         alone
     }
@@ -2796,7 +2837,7 @@ pub fn name(
         }
         let labels = person.labels.iter().map(|label| &label.label);
         // What a gateway is called by itself is a name that somebody else can have.
-        let own = Some(&person.name).filter(|_| gateway_of(&team.team_ref, id).is_none());
+        let own = gateway_of(&team.team_ref, id).is_none().then_some(&person.name);
         let mut had = person.was_called.iter().chain(labels).chain(own);
         had.any(|had| is_one(had)) || team.people.given_keys(id).iter().any(|had| keys.contains(had))
     };
@@ -2863,6 +2904,7 @@ pub fn gateways(team: &Team, said: &Gateways, now: Timestamp, entropy: &mut dyn 
     work.is_beyond = true;
     let mut apart = Vec::new();
     let entries = work.entries.clone();
+    let of_any: BTreeSet<&str> = Carries::ALL.into_iter().flat_map(own_of).collect();
     // Every entry that is missing is made first, so that two gateways that were joined with each other are each their own.
     let mut alone: Vec<Vec<String>> = Vec::new();
     for (id, carries) in &entries {
@@ -2870,15 +2912,17 @@ pub fn gateways(team: &Team, said: &Gateways, now: Timestamp, entropy: &mut dyn 
         if !own.iter().any(|of| team.active(of)) {
             own.clear();
         }
-        alone.push(work.make_entry((id, *carries), &own, &mut apart, entropy));
+        alone.push(work.make_entry((id, *carries), (&own, &of_any), &mut apart, entropy));
     }
-    let of_any: BTreeSet<&str> = Carries::ALL.into_iter().flat_map(own_of).collect();
     for ((id, carries), mut alone) in entries.into_iter().zip(alone) {
         let own = own_of(carries);
-        if work.people.persons.contains_key(&id) && work.is_mixed(&id, &of_any) {
-            alone.extend(work.set_apart(&id, &of_any, &mut apart, entropy));
+        // A word about one gateway says nothing of which installations are another's: an older server can have lost that meanwhile.
+        if said.is_of(carries) {
+            if work.people.persons.contains_key(&id) && work.is_mixed(&id, &of_any) {
+                alone.extend(work.set_apart(&id, &of_any, &mut apart, entropy));
+            }
+            work.run_by(&id, &own);
         }
-        work.run_by(&id, &own);
         let mut running = said.running.iter().filter(|(_, of)| **of == carries);
         let is_running = running.any(|(of, _)| own.contains(of.as_str()) && team.active(of));
         let is_there = is_running || !said.all && own.iter().any(|of| team.active(of));

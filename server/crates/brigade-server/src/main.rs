@@ -660,6 +660,11 @@ fn run(options: &Options) -> Result<(), String> {
         // a stream keeps its signal, so without this the server would finish the start, write the address
         // file and the `listening on` line, and only then stop.
         let start = async {
+            // The boards say which of the people are gateways, and of one that the configuration no longer names that it is gone.
+            // It is said of all of them before any takes its place: a word about one cannot know the others' installations.
+            let members = gateway::turns::Turns::members(shared.gateways.as_deref(), &options.data).await;
+            let said = shared.engine.gateways(engine::Running::All(members)).await;
+            said.map_err(|error| format!("the gateways could not be said on the boards: {}", error.message))?;
             // Every gateway is a member with a session before anything can be asked of it: a request that
             // came before that could not be carried.
             let turns = match &shared.gateways {
@@ -670,10 +675,6 @@ fn run(options: &Options) -> Result<(), String> {
                 }
                 None => None,
             };
-            // The boards say which of the people are gateways, and of one that the configuration no longer names that it is gone.
-            let members = gateway::turns::Turns::members(shared.gateways.as_deref(), &options.data).await;
-            let said = shared.engine.gateways(engine::Running::All(members)).await;
-            said.map_err(|error| format!("the gateways could not be said on the boards: {}", error.message))?;
             let listener = TcpListener::bind(options.listen)
                 .await
                 .map_err(|error| format!("{} could not be listened on: {error}", options.listen))?;
