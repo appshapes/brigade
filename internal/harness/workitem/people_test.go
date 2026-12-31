@@ -86,3 +86,21 @@ func TestAssignedToFollowsThePerson(t *testing.T) {
 		}
 	}
 }
+
+// TestWhatAGatewayIsCalledIsNobodysLabel: a session with that label is somebody
+// else, and the gateway's own label is what stands behind its name.
+func TestWhatAGatewayIsCalledIsNobodysLabel(t *testing.T) {
+	folder := t.TempDir()
+	const gateway = `"labels":[{"label":"slack gateway"}],"gateway":{"kind":"slack","name":"Slack"}}`
+	person(t, folder, aliceID, `{"name":"Slack",`+gateway)
+	b := read(t, folder)
+	if got := b.Called("slack"); len(got) != 1 || got[0] != aliceID {
+		t.Errorf("Slack is %v, want the gateway", got)
+	}
+	if got := b.GoBy("slack"); len(got) != 0 {
+		t.Errorf("%v go by Slack, want nobody", got)
+	}
+	if got := b.LabelFor("Slack"); got != "slack gateway" {
+		t.Errorf("the label for Slack is %q", got)
+	}
+}

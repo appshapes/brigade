@@ -241,3 +241,121 @@ fn a_person_or_the_teams_owner_says_what_somebody_does() {
     assert_eq!(rig.on_board(&sam_id).says, "");
     rig.done();
 }
+
+#[test]
+fn what_a_gateway_is_called_by_itself_is_free_for_somebody_else() {
+    let (mut rig, dana, mail) = Rig::with_mail();
+    rig.runs(&[(&mail, Carries::Email)], true);
+    let gateway = rig.person(&mail).unwrap();
+    // Whoever joins with it as their label is somebody at once, and a colleague can be given it.
+    let laptop = rig.join("email");
+    let theirs = rig.person(&laptop).unwrap();
+    assert_ne!(theirs, gateway);
+    let sam = rig.join("lee");
+    let sam_id = rig.person(&sam).unwrap();
+    rig.runs(&[], true);
+    let named = json!({"person_id": sam_id, "name": "Slack"});
+    assert_eq!(
+        rig.owner(&dana, "/v1/board/name", named).unwrap()["name"],
+        "Slack"
+    );
+    // What somebody called it is its name, and nobody else's.
+    let post = json!({"person_id": gateway, "name": "Post"});
+    rig.owner(&dana, "/v1/board/name", post).unwrap();
+    let error = rig
+        .owner(
+            &dana,
+            "/v1/board/name",
+            json!({"person_id": sam_id, "name": "Post"}),
+        )
+        .unwrap_err();
+    assert_eq!(reason(&error), "name_taken");
+    // Its own label can be what it is called, too.
+    let label = json!({"person_id": gateway, "name": "mail gateway"});
+    let named = rig.owner(&dana, "/v1/board/name", label).unwrap();
+    assert_eq!(
+        (&named["name"], &named["changed"]),
+        (&json!("mail gateway"), &json!(true))
+    );
+    rig.done();
+}
+
+#[test]
+fn a_gateway_that_was_put_out_of_the_team_is_there_no_more() {
+    let (mut rig, dana, mail) = Rig::with_mail();
+    rig.runs(&[(&mail, Carries::Email)], true);
+    let id = rig.person(&mail).unwrap();
+    let ban = json!({"principal_ref": mail.principal, "ban": true});
+    rig.of_member(&dana, "/v1/team/revoke-member", ban).unwrap();
+    assert!(rig.on_board(&id).gateway.unwrap().ended);
+    // The server that runs it all the same says so each minute, and it changes nothing.
+    let entries = rig.log.len();
+    rig.runs(&[(&mail, Carries::Email)], true);
+    rig.runs(&[(&mail, Carries::Email)], false);
+    assert_eq!(rig.log.len(), entries);
+    assert!(rig.on_board(&id).gateway.unwrap().ended);
+    rig.done();
+}
+
+#[test]
+fn a_gateway_whose_installation_was_parted_from_it_is_another_from_then_on() {
+    let (mut rig, dana, mail) = Rig::with_mail();
+    rig.runs(&[(&mail, Carries::Email)], true);
+    let id = rig.person(&mail).unwrap();
+    rig.of_member(&dana, "/v1/board/part", json!({"principal_ref": mail.principal}))
+        .unwrap();
+    let other = rig.person(&mail).unwrap();
+    assert_ne!(other, id);
+    assert!(rig.on_board(&id).gateway.unwrap().ended);
+    rig.runs(&[(&mail, Carries::Email)], true);
+    let is_there = |rig: &Rig, id: &str| rig.on_board(id).gateway.is_some_and(|gateway| !gateway.ended);
+    assert_eq!((is_there(&rig, &id), is_there(&rig, &other)), (false, true));
+    rig.done();
+}
+
+#[test]
+fn a_gateway_owns_no_team() {
+    let (mut rig, dana, mail) = Rig::with_mail();
+    rig.runs(&[(&mail, Carries::Email)], true);
+    let id = rig.person(&mail).unwrap();
+    let to_it = json!({"person_id": id, "owner": true});
+    let error = rig.of_member(&dana, "/v1/board/owner", to_it).unwrap_err();
+    assert_eq!(refused(&error), (Code::InvalidInput, "person_id"));
+    // An owner whose computer runs under a gateway's name stays the person they are.
+    let dana_id = rig.person(&dana).unwrap();
+    rig.runs(&[(&dana, Carries::Slack), (&mail, Carries::Email)], true);
+    assert_eq!(rig.on_board(&dana_id).gateway, None);
+    rig.done();
+}
+
+#[test]
+fn what_somebody_does_goes_along_when_two_turn_out_to_be_one() {
+    let (mut rig, dana, sam) = with_a_board();
+    let laptop = rig.join("samuel");
+    let (sam_id, other) = (rig.person(&sam).unwrap(), rig.person(&laptop).unwrap());
+    rig.describe(&dana, &other, "Design").unwrap();
+    let join = json!({"into": sam_id, "person_id": other});
+    rig.owner(&dana, "/v1/board/join", join).unwrap();
+    assert_eq!(rig.on_board(&sam_id).says, "Design");
+    // What the one they are had already stays.
+    let third = rig.join("sammy");
+    let third_id = rig.person(&third).unwrap();
+    rig.describe(&dana, &third_id, "Something else").unwrap();
+    let join = json!({"into": sam_id, "person_id": third_id});
+    rig.owner(&dana, "/v1/board/join", join).unwrap();
+    assert_eq!(rig.on_board(&sam_id).says, "Design");
+    rig.done();
+}
+
+#[test]
+fn a_line_that_only_the_board_has_is_taken_away_as_well() {
+    let (mut rig, dana, sam) = with_a_board();
+    let id = rig.person(&sam).unwrap();
+    rig.describe(&dana, &id, "Design").unwrap();
+    // A server from before this one ran on its data in between, and kept nothing that it did not know.
+    let team = rig.state.teams.get_mut(&rig.team).unwrap();
+    team.people.persons.get_mut(&id).unwrap().says = None;
+    assert_eq!(rig.on_board(&id).says, "Design");
+    rig.describe(&sam, &id, "").unwrap();
+    assert_eq!(rig.on_board(&id).says, "");
+}

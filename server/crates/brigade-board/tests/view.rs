@@ -1042,3 +1042,21 @@ fn a_project_counts_what_awaits_a_release() {
     ));
     assert_eq!(row(&dropped), [2, 1, 5, 1]);
 }
+
+#[test]
+fn what_a_gateway_is_called_by_itself_is_nobodys_label() {
+    let id = "00000000000000a1";
+    let person = json!({
+        "name": "Slack", "labels": [{"label": "slack gateway"}], "gateway": {"kind": "slack", "name": "Slack"},
+    });
+    let file =
+        json!({"v": 1, "item": id, "seq": 1, "at": "2026-01-01T00:00:00Z", "person": person}).to_string();
+    let path = format!("people/{id}/000000001-1767225600000-00000001.json");
+    let board = Board::of([(path.as_str(), file.as_bytes())].into_iter());
+    let gateway = board.people.now(id).unwrap();
+    assert_eq!(
+        (gateway.name.as_str(), gateway.label()),
+        ("Slack", "slack gateway")
+    );
+    assert!(gateway.goes_by("slack gateway") && !gateway.goes_by("Slack"));
+}

@@ -260,16 +260,16 @@ impl Person {
         self.was_called.push(name);
     }
 
-    /// The name to show.
+    /// The name to show: what somebody gave them, or what a gateway is called by itself, or their label.
     #[must_use]
     pub fn shown_name(&self) -> &str {
-        self.given_name().unwrap_or(&self.name)
+        let of_gateway = || self.gateway.as_ref().map(|gateway| gateway.name.as_str());
+        self.given_name().or_else(of_gateway).unwrap_or(&self.name)
     }
 
-    /// The name that is shown in place of the label: what somebody gave them, or what a gateway is called.
+    /// The name that somebody gave them. What a gateway is called by itself is none: somebody else can have it.
     fn given_name(&self) -> Option<&str> {
-        let called = self.called.as_ref().map(|called| called.name.as_str());
-        called.or_else(|| self.gateway.as_ref().map(|gateway| gateway.name.as_str()))
+        self.called.as_ref().map(|called| called.name.as_str())
     }
 
     /// What the page People says of them: what somebody wrote, or what a gateway is.
@@ -345,7 +345,7 @@ impl Person {
     /// Whether they have the name, or had it on this server, as a label or not.
     fn has_had(&self, name: &str) -> bool {
         let key = without_case(name);
-        let shown = [self.shown_name(), &self.name];
+        let shown = [self.given_name().unwrap_or(&self.name), &self.name];
         let mut names = shown
             .into_iter()
             .chain(self.was_called.iter().map(String::as_str));
@@ -1155,11 +1155,17 @@ impl<'a> Work<'a> {
         ties.any(|tie| self.people.now(&tie.person_id) == id)
     }
 
-    /// Whether a gateway's person has an account, or an installation in the team that is not the gateway's.
-    fn is_person_too(&self, id: &str) -> bool {
-        let own = self.people.persons[id].gateway.as_ref();
-        let own = own.map(|gateway| gateway.principal_ref.as_str());
-        self.team.has_account(id) || self.has_other(id, own)
+    /// Whether somebody is a person beside the gateway that joined with that installation: with an account, with another
+    /// installation in the team, or as an owner of it.
+    fn is_person_too(&self, id: &str, principal_ref: &str) -> bool {
+        self.team.has_account(id)
+            || self.has_other(id, Some(principal_ref))
+            || self.team.is_shown_as_owner(id)
+    }
+
+    /// Whether a gateway's installation is in the team still, and that person's.
+    fn has_gateway(&self, id: &str, gateway: &Gateway) -> bool {
+        is_there(self.team, &self.people, id, gateway)
     }
 
     /// Whether an installation that is in the team is theirs, beside that one.
@@ -1181,6 +1187,13 @@ impl<'a> Work<'a> {
             return;
         };
         let had = self.people.person_of(principal_ref).map(str::to_owned);
+        // Whose computer it reads as by its label is a person for certain, and this is no word about them.
+        if had
+            .as_ref()
+            .is_some_and(|id| self.is_person_too(id, principal_ref))
+        {
+            return;
+        }
         let id = had.or_else(|| {
             let is_free = |id: &str| !self.has_other(id, None) && !self.team.has_account(id);
             let mut persons = self.people.persons.iter();
@@ -1285,9 +1298,15 @@ impl<'a> Work<'a> {
                 at: named.at.map_or(self.now, timestamp),
             });
             let had = self.people.persons[id].shown_name().to_owned();
+            let says = (!brought.says.is_empty()).then(|| Called {
+                name: brought.says.clone(),
+                by: String::new(),
+                at: self.now,
+            });
             self.rename(id, |person| {
                 person.name = plain(brought.label());
                 person.called = called;
+                person.says = says;
             });
             self.had_by_file(id, &had);
         }
@@ -1520,11 +1539,29 @@ impl<'a> Work<'a> {
         }
         // Whoever has a computer or an account of their own beside it is a person.
         let both: Vec<String> = { self.people.persons.iter() }
-            .filter(|(id, person)| person.gateway.is_some() && self.is_person_too(id))
+            .filter(|(id, person)| {
+                let gateway = person.gateway.as_ref();
+                gateway.is_some_and(|gateway| self.is_person_too(id, &gateway.principal_ref))
+            })
             .map(|(id, _)| id.clone())
             .collect();
         for id in both {
             self.rename(&id, |person| person.gateway = None);
+        }
+        // One whose installation was put out, or is somebody else by now, is there no more.
+        let over: Vec<String> = { self.people.persons.iter() }
+            .filter(|(id, person)| {
+                person
+                    .is_gateway()
+                    .is_some_and(|gateway| !self.has_gateway(id, gateway))
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in over {
+            let person = self.people.persons.get_mut(&id);
+            if let Some(gateway) = person.and_then(|person| person.gateway.as_mut()) {
+                gateway.ended = true;
+            }
         }
         let of_two = self.told_apart();
         for (id, person) in &mut self.people.persons {
@@ -1681,7 +1718,7 @@ impl<'a> Work<'a> {
             .filter(|(_, tie)| self.people.now(&tie.person_id) == person_id)
             .map(|(principal_ref, _)| principal_ref.clone())
             .collect();
-        let mut called = None;
+        let (mut called, mut says) = (None, None);
         self.rename(person_id, |person| {
             into.clone_into(&mut person.into);
             if person.waits {
@@ -1691,7 +1728,11 @@ impl<'a> Work<'a> {
             }
             person.settled();
             called = person.called.take();
+            says = person.says.take();
         });
+        if let Some(person) = self.people.persons.get_mut(into) {
+            person.says = person.says.take().or(says);
+        }
         // What was theirs in another tool is the other one's now. Who is not here yet stays so, unless one of the two is or was.
         let left = left_untied(self.team);
         let was_here = [into, person_id]
@@ -2285,6 +2326,10 @@ pub fn name(
     }
     let mut work = Work::new(team, now);
     let person_id = team.people.now(person_id);
+    if asked.says.as_deref() == Some("") && team.people.persons[person_id].says.is_none() {
+        // The board can have a line that this server knows nothing of: one from before 0.77.0 ran on its data in between.
+        work.again.insert(person_id.to_owned());
+    }
     if let Some(says) = asked.says.as_deref()
         && let Some(person) = work.people.persons.get_mut(person_id)
         && person.says.as_ref().map_or("", |had| &had.name) != says
@@ -2345,7 +2390,8 @@ pub fn name(
             .gateway
             .as_ref()
             .is_some_and(|gateway| gateway.name == name);
-        let called = (!name.is_empty() && person.name != name && !is_default).then(|| Called {
+        let is_label = person.name == name && person.gateway.is_none();
+        let called = (!name.is_empty() && !is_label && !is_default).then(|| Called {
             name: name.to_owned(),
             by: by_person.to_owned(),
             at: now,
@@ -2361,6 +2407,11 @@ pub fn name(
     Ok(work.events(by, entropy))
 }
 
+/// Whether a gateway's installation is an active member of the team, and that person's.
+fn is_there(team: &Team, people: &People, id: &str, gateway: &Gateway) -> bool {
+    team.active(&gateway.principal_ref) && people.person_of(&gateway.principal_ref) == Some(id)
+}
+
 /// Says which installations of the team are gateways of the server's own: those in `running`, and of whoever was one and is none of
 /// them, that there is no such gateway any more, where that is `all` there are. Nobody else says so, neither a label nor a session.
 #[must_use]
@@ -2371,7 +2422,10 @@ pub fn gateways(
     now: Timestamp,
     entropy: &mut dyn Entropy,
 ) -> Vec<Event> {
-    let had = || team.people.persons.values().filter_map(Person::is_gateway);
+    let had = || {
+        let persons = team.people.persons.iter();
+        persons.filter_map(|(id, person)| Some((id, person.is_gateway()?)))
+    };
     // It is asked once a minute, and nearly always all of it is so already.
     let is_said = |(principal_ref, carries): (&String, &Carries)| {
         let person = team.people.person_of(principal_ref);
@@ -2384,7 +2438,9 @@ pub fn gateways(
                 && gateway.says == carries.says()
         })
     };
-    let is_over = all && had().any(|gateway| !running.contains_key(&gateway.principal_ref));
+    let is_over = had().any(|(id, gateway)| {
+        all && !running.contains_key(&gateway.principal_ref) || !is_there(team, &team.people, id, gateway)
+    });
     if !team.people.made || !is_over && running.iter().all(is_said) {
         return Vec::new();
     }

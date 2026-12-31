@@ -479,7 +479,7 @@ export function PeoplePage(): ReactNode {
             <li key={person.person_id} className={gatewayOf(person.person_id) ? "gate" : person.removed ? "removed" : undefined}>
               <Face name={person.name} id={person.person_id} isUnsure={waits(person.person_id)} />
               <span>
-                {nameOf(person.person_id)}{waits(person.person_id) && <NotConfirmed />}{person.person_id === shown.you && " (you)"}
+                {nameOf(person.person_id)}{gatewayOf(person.person_id) && <span className="said">, a gateway</span>}{waits(person.person_id) && <NotConfirmed />}{person.person_id === shown.you && " (you)"}
                 {person.owner && <span className="quiet"> owns the team</span>}
                 {person.removed && <span className="quiet"> was removed, and cannot open the board here</span>}
                 {lineOf(shown, person.person_id) && <span className="small its-line">{lineOf(shown, person.person_id)}</span>}
@@ -536,7 +536,7 @@ export function PeoplePage(): ReactNode {
           </ul>
         </section>
       )}
-      {own && isOwners && <Owners people={inTeam!} computer={people.owner_waits} nameOf={nameOf} set={(of) => void run(ask("owner", { team_ref: team, ...of }))} />}
+      {own && isOwners && <Owners people={[...inTeam!, ...gateways.filter(({ owner }) => owner)]} computer={people.owner_waits} nameOf={nameOf} set={(of) => void run(ask("owner", { team_ref: team, ...of }))} />}
       {own && isOwners && <TeamPicture />}
       {own && isOwners && <TrialSwitches people={inTeam!} nameOf={nameOf} again={read} />}
       {asks?.is === "same" && people && (

@@ -102,10 +102,13 @@ type PersonNamed struct {
 }
 
 // Label is the one they go by now, which is their name for one who was
-// given none.
+// given none. What a gateway is called by itself is no label of anybody.
 func (p *Person) Label() string {
 	if p.Named != nil && p.Named.Label != "" {
 		return p.Named.Label
+	}
+	if n := len(p.Labels); p.Gateway != nil && p.Named == nil && n > 0 {
+		return p.Labels[n-1].Label
 	}
 	return p.Name
 }

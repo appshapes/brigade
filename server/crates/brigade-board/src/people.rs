@@ -206,6 +206,8 @@ impl Person {
     pub fn label(&self) -> &str {
         match &self.named {
             Some(named) if !named.label.is_empty() => &named.label,
+            // What a gateway is called by itself is no label of anybody.
+            None if self.gateway.is_some() => self.labels.last().map_or(&self.name, |had| &had.label),
             _ => &self.name,
         }
     }

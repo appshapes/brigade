@@ -129,7 +129,7 @@ In the app it is the second field behind `Edit…`. In a session or a terminal, 
 ```sh
 printf 'Runs the booking pages' | brigade board describe me
 printf 'Harbour offices and timetables' | brigade board describe 484045be   # anybody's, for an owner of the team
-brigade board describe 484045be < /dev/null                                  # no line any more
+brigade board describe 484045be --clear                                      # no line any more
 ```
 
 `brigade board people` prints it for an owner. It needs a server and a plugin from 0.77.0 on.
@@ -138,9 +138,9 @@ brigade board describe 484045be < /dev/null                                  # n
 
 The [gateways](../../project-owner/server/gateways.md) that the team's server runs stand after the people, as `Email`, `Slack` and `Microsoft Teams`, each with a line that says what it carries. They are no people: none is offered where you
 choose an owner, whose work something is or who is asked, and none waits for your word. An owner can give one another name or another line with `Edit…`, and an empty field gives back what it had.
-When the server's operator turns one off, it goes from the list, and what it wrote keeps its name. In the roster and in messages it stays `mail-gateway`, `slack-gateway` or `teams-gateway`.
+When the server's operator turns one off, or you put it out of the team, it goes from the list, and what it wrote keeps its name. In the roster and in messages it stays `mail-gateway`, `slack-gateway` or `teams-gateway`.
 
-A gateway of a Supabase project, and the webhook gateway, are in the list as members, because the server does not run them. A server before 0.77.0 lists its own so too.
+In `brigade board people` each has `(gateway)` before its line. None can be made an owner. A gateway of a Supabase project, and the webhook gateway, are in the list as members, because the server does not run them. A server before 0.77.0 lists its own so too.
 
 ## People who came with Trello
 

@@ -44,7 +44,7 @@ var (
 
 const (
 	// BoardUsage is the whole `usage` message for words that are none.
-	BoardUsage = "board takes one verb: people; confirm [<line>…] [--move-done]; join <person> <the person they are>; part <installation or person>; name me <name>; name <person> <name>; describe <me or person>, the words on stdin; " +
+	BoardUsage = "board takes one verb: people; confirm [<line>…] [--move-done]; join <person> <the person they are>; part <installation or person>; name me <name>; name <person> <name>; describe <me or person>, the words on stdin, or --clear; " +
 		"open [--no-open]; invite <name> [--email <address> | --slack <name> | --msteams <name>]; invite --person <person>; withdraw <invitation>; remove <person>. " +
 		"`brigade board people` prints the lines, the persons and the installations, and each is named by the first characters of its id, or by a name that is one's alone"
 	// BoardPartOldServer is the message for a server that parts installations
@@ -84,6 +84,8 @@ type BoardOptions struct {
 	Team string
 	// MoveDone is confirm's: everyone has moved in.
 	MoveDone bool
+	// Clear is describe's: the line goes, and stdin is not read.
+	Clear bool
 	// NoOpen is open's: no browser is started.
 	NoOpen bool
 	// Person is invite's: somebody the board has already, in place of a new
@@ -148,6 +150,7 @@ func boardWordsFit(verb string, args []string, opts BoardOptions) bool {
 	}
 	return len(args) >= words && len(args) <= most &&
 		(!opts.MoveDone || verb == boardConfirm) &&
+		(!opts.Clear || verb == boardDescribe) &&
 		(!opts.NoOpen || verb == boardOpen) &&
 		(opts.Person == "" && opts.gateways() == 0 || verb == boardInvite) &&
 		opts.gateways() <= 1
@@ -198,9 +201,12 @@ func Board(inv Invocation, opts BoardOptions) error {
 	case boardName:
 		say = func(id string) error { return inv.namePerson(t.client, id, args[1]) }
 	case boardDescribe:
-		says, err := inv.readSays()
-		if err != nil {
-			return err
+		var says string
+		if !opts.Clear {
+			var err error
+			if says, err = inv.readSays(); err != nil {
+				return err
+			}
 		}
 		own = boardDescribeOwn
 		say = func(id string) error { return inv.describePerson(t.client, id, says) }
@@ -695,13 +701,14 @@ func (inv Invocation) namePerson(c *adapterclient.Client, id, name string) error
 }
 
 // readSays is what `describe` reads of a person from stdin: one line of at
-// most protocol.MaxPersonSaysRunes characters, and none to take it away.
+// most protocol.MaxPersonSaysRunes characters. Nothing at all is refused: a
+// session that only wanted to read the line would take it away.
 func (inv Invocation) readSays() (string, error) {
 	refused := func(reason, message string) error {
 		return &protocol.Error{Code: protocol.CodeInvalidInput, Message: message, Details: map[string]string{"field": "says", "reason": reason}}
 	}
 	if inv.In == nil || inv.Deps.isTerminal(inv.In) {
-		return "", usage("the description is read from stdin: use a quoted heredoc (<<'EOF'), or an empty one (</dev/null) to take it away")
+		return "", usage("the description is read from stdin: use a quoted heredoc (<<'EOF'), or --clear to take it away")
 	}
 	data, err := io.ReadAll(io.LimitReader(inv.In, doingReadLimit+1))
 	if err != nil {
@@ -711,7 +718,9 @@ func (inv Invocation) readSays() (string, error) {
 	switch n := utf8.RuneCountInString(says); {
 	case !utf8.Valid(data):
 		return "", refused("not_utf8", "the description is not valid UTF-8")
-	case says == "" && strings.TrimSpace(string(data)) != "":
+	case strings.TrimSpace(string(data)) == "":
+		return "", usage("the description is empty: `brigade board describe <me or person> --clear` takes it away")
+	case says == "":
 		return "", boardNotOne("says", "the description has nothing in it that can be shown")
 	case len(data) > doingReadLimit:
 		return "", refused("too_long", fmt.Sprintf("a description is one line of at most %d characters; say it in fewer words", protocol.MaxPersonSaysRunes))
@@ -750,12 +759,18 @@ func cleanSays(says string) string {
 	return protocol.TruncateRunes(workitem.Line(says), workitem.MaxSays)
 }
 
-// saidOf is what is said of them: what somebody wrote, or what a gateway is.
+// saidOf is what is said of them: that they are a gateway, for one that is,
+// and what somebody wrote, or what a gateway is by itself.
 func saidOf(p *protocol.BoardPerson) string {
-	if p.Says == "" && p.Gateway != nil && !p.Gateway.Ended {
-		return p.Gateway.Says
+	switch {
+	case p.Gateway == nil:
+		return p.Says
+	case p.Gateway.Ended:
+		return strings.TrimSuffix("(a gateway that the server has no more) "+p.Says, " ")
+	case p.Says == "":
+		return "(gateway) " + p.Gateway.Says
 	}
-	return p.Says
+	return "(gateway) " + p.Says
 }
 
 // isOwnWord reports whether a word is this session's own member: their label,

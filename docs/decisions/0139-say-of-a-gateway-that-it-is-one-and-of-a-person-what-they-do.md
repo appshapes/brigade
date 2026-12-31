@@ -6,17 +6,17 @@
 
 ## Context
 
-A gateway of the server's own joins a team as a member (`mail gateway`, `slack gateway`, `teams gateway`), and the board makes a person of every member. So the app's page People listed it among the people, with two letters for a face, "1 computer in the team" and the buttons "The same as…" and "Remove". Whoever read the page had to know what it was, and it was offered wherever somebody is chosen: as an owner, as whose work something is, as whom a decision waits for.
+A gateway of the server's own joins a team as a member (`mail gateway`, `slack gateway`, `Microsoft Teams gateway`), and the board makes a person of every member. So the app's page People listed it among the people, with two letters for a face, "1 computer in the team" and the buttons "The same as…" and "Remove". Whoever read the page had to know what it was, and it was offered wherever somebody is chosen: as an owner, as whose work something is, as whom a decision waits for.
 
 Nothing said either what a person does in the team.
 
 ## Decision
 
 - **The server says which people are its own gateways**, from what it runs: at each start for every team, and with a gateway's first heartbeat after it joined a team. It goes by the installation that the gateway joined with. No label says it, no word of a session and no request: anybody can call themselves "slack gateway".
-- **A person with an account of the board's app, or with another installation in the team, is no gateway** whatever else is theirs, so that nobody loses their place by a wrong join.
+- **A person with an account of the board's app, with another installation in the team, or who owns the team is no gateway** whatever else is theirs, so that nobody loses their place by a wrong join. A gateway cannot be made an owner.
 - **A gateway is offered nowhere that a person is chosen.** The server puts it among those who are gone, which every such list of the app leaves out already. It is not counted with the people, and nothing asks an owner whose computer it is. `brigade work-item assign` takes its name as before.
-- **It is called "Email", "Slack" or "Microsoft Teams"** and has a line that says what it carries. Both are what is shown while nobody said otherwise. They are not kept as a given name, so nobody is said to have given them, and a later version can word them better.
-- **A gateway that joins the team anew is the same one**, and waits for nobody. One that the server has no more goes from the list, and what it wrote keeps its name.
+- **It is called "Email", "Slack" or "Microsoft Teams"** and has a line that says what it carries. Both are what is shown while nobody said otherwise. They are not kept as a given name: nobody is said to have given them, somebody whose name is Slack can have it, and a later version can word them better.
+- **A gateway that joins the team anew is the same one**, and waits for nobody. One that the server has no more, or that was put out of the team, goes from the list, and what it wrote keeps its name.
 - **Each person has a line of 80 characters at most on what they do**, written by themselves or by an owner, as with a name (ADR 0091). It stands on People alone.
 - **The two frozen contracts gain what an older side does not notice**: the members `says` and `gateway` of a person, and one operation, `board describe` with `/v1/board/describe` and the capability `board.describe`. The roster, the messages and the frames of messages keep the label.
 
@@ -31,7 +31,9 @@ Nothing said either what a person does in the team.
 
 A gateway of a Supabase project and the webhook gateway are members like any other, because no server of ours runs them: they are listed as people, and can be given a name and a line.
 
-A plugin or a server from before this reads the new members and passes over them. A server that is taken back to 0.76.0 lists the gateways as people again and forgets the lines.
+A plugin or a server from before this reads the new members and passes over them. A server that is taken back to 0.76.0 lists the gateways as people again and forgets the lines, though the board's files keep them: after the next update they are shown, and can be taken away. A gateway that was turned off meanwhile stays in the list until its line is taken away.
+
+A team that moves to another server takes the lines along. Whether somebody is a gateway it does not take along, because a file of the board is a member's word: a gateway that the new server runs is known there as soon as it has joined, and one that it does not run is in the list by its label.
 
 ## References
 

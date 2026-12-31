@@ -464,7 +464,8 @@ func TestBoardDescribe(t *testing.T) {
 	t.Parallel()
 	describe := func(f *fixture, stdin string, args ...string) (string, error) {
 		f.out.Reset()
-		err := Board(f.inv(f.terminalEnv(), stdin, append([]string{"describe"}, args...)...), BoardOptions{Team: fixtureTeamRef})
+		clear := len(args) == 2
+		err := Board(f.inv(f.terminalEnv(), stdin, "describe", args[0]), BoardOptions{Team: fixtureTeamRef, Clear: clear})
 		return f.out.String(), err
 	}
 	said := func(says string, changed bool) answer {
@@ -479,7 +480,6 @@ func TestBoardDescribe(t *testing.T) {
 	}{
 		{"me", " Design,\nand the app \n", map[string]any{"says": "Design, and the app"}, "Design, and the app", true, "the board says of a11ce000: Design, and the app\n"},
 		{"alice@old", "Design", map[string]any{"person_id": aliceID, "says": "Design"}, "Design", false, "the board says of a11ce000: Design (as before)\n"},
-		{"ME", "\n", map[string]any{"says": ""}, "", true, "the board says nothing of a11ce000\n"},
 	} {
 		f := boardFixture(t)
 		f.rec.on("board describe", said(c.says, c.changed))
@@ -506,6 +506,16 @@ func TestBoardDescribe(t *testing.T) {
 		_, err := describe(f, stdin, "me")
 		wantBoardError(t, err, protocol.CodeInvalidInput, words)
 	}
+	for _, stdin := range []string{"", " \n"} {
+		_, err := describe(f, stdin, "me")
+		wantBoardError(t, err, protocol.CodeUsage, "--clear` takes it away")
+	}
+	cleared := boardFixture(t)
+	cleared.rec.on("board describe", said("", true))
+	if got, err := describe(cleared, "not read", "ME", "--clear"); err != nil || got != "the board says nothing of a11ce000\n" {
+		t.Errorf("--clear: %v %q", err, got)
+	}
+	wantDoc(t, cleared.rec.specsOf("board describe")[0].Stdin, map[string]any{"says": ""})
 	_, err := describe(f, "Kim", "nobody")
 	wantBoardError(t, err, protocol.CodeInvalidInput, "no one person")
 	f.rec.on("board people", failAnswer(protocol.CodeUnauthorized, "not an active member of this team"))
@@ -518,9 +528,9 @@ func TestBoardDescribe(t *testing.T) {
 	const line = "A gateway, not a person: carries email between people and sessions"
 	for more, want := range map[string]string{
 		`"says":"The <b>shop</b>",`:                                                      "alice (a11ce000): The ",
-		`"gateway":{"kind":"email","name":"Email","says":"` + line + `"},`:               "alice (a11ce000): " + line + "\n",
-		`"says":"Ours","gateway":{"kind":"email","name":"Email","says":"` + line + `"},`: "alice (a11ce000): Ours\n",
-		`"gateway":{"kind":"email","name":"Email","says":"` + line + `","ended":true},`:  "",
+		`"gateway":{"kind":"email","name":"Email","says":"` + line + `"},`:               "alice (a11ce000): (gateway) " + line + "\n",
+		`"says":"Ours","gateway":{"kind":"email","name":"Email","says":"` + line + `"},`: "alice (a11ce000): (gateway) Ours\n",
+		`"gateway":{"kind":"email","name":"Email","says":"` + line + `","ended":true},`:  "alice (a11ce000): (a gateway that the server has no more)\n",
 	} {
 		f := boardFixture(t)
 		f.rec.on("board people", okAnswer(`{`+strings.Replace(people, `"name":"alice",`, `"name":"alice",`+more, 1)+`,"waiting":[]}`))

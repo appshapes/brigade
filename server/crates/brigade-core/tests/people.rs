@@ -1153,6 +1153,8 @@ fn a_name_that_was_given_moves_with_the_team_and_has_nobody_wait() {
         old.owner(&owner, "/v1/board/name", json!({"person_id": id, "name": name}))
             .unwrap();
     }
+    let says = json!({"person_id": dana_id, "says": "Design"});
+    old.owner(&owner, "/v1/board/describe", says).unwrap();
     let mut rig = Rig::moving();
     (rig.team, rig.secret) = (old.team.clone(), old.secret.clone());
     (rig.state, rig.log, rig.clock) = (State::default(), Vec::new(), 1000);
@@ -1167,6 +1169,7 @@ fn a_name_that_was_given_moves_with_the_team_and_has_nobody_wait() {
         "the owner waits for nobody"
     );
     let theirs = listed(&mut rig, &owner, &dana_id);
+    assert_eq!(theirs["says"], json!("Design"));
     assert_eq!(
         (&theirs["name"], &theirs["named"]["by_id"]),
         (&json!("Dana"), &json!(owner_id))

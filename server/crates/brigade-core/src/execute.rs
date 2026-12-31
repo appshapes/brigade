@@ -223,10 +223,16 @@ pub fn execute(
     match command {
         Command::TeamCreate(request) => team_create(state, caller, request, now, entropy),
         Command::TeamJoin(request) => team_join(state, failures, caller, may_own, request, now, entropy),
-        Command::TeamLeave(team_ref) => team_leave(state, caller, team_ref, now),
+        Command::TeamLeave(team_ref) => {
+            let left = team_leave(state, caller, team_ref, now)?;
+            Ok(without_gateways(state, team_ref, left, now, entropy))
+        }
         Command::TeamMembers(team_ref) => team_members(state, caller, team_ref, now),
         Command::TeamRotateSecret(team_ref) => team_rotate_secret(state, caller, team_ref, now, entropy),
-        Command::TeamRevokeMember(request) => team_revoke_member(state, caller, request, now),
+        Command::TeamRevokeMember(request) => {
+            let revoked = team_revoke_member(state, caller, request, now)?;
+            Ok(without_gateways(state, &request.team_ref, revoked, now, entropy))
+        }
         Command::TeamTransfer(request) => team_transfer(state, caller, request, now),
         Command::TeamTakeIn(request) => team_take_in(state, failures, caller, may_own, request, now, entropy),
         Command::TeamOpenMove(request) => team_open_move(state, caller, request, now, entropy),
@@ -1291,6 +1297,21 @@ fn team_moved(state: &State, caller: Option<&str>, request: &TeamMoved) -> Resul
     let principal_ref = authenticate(state, caller)?;
     let team = member_team(state, &request.team_ref, &principal_ref)?;
     Ok(Outcome::read(moved_result(team, request.with_ticket)))
+}
+
+/// Says of a gateway that was put out of the team that it is there no more.
+fn without_gateways(
+    state: &mut State,
+    team_ref: &str,
+    mut outcome: Outcome,
+    now: Timestamp,
+    entropy: &mut dyn Entropy,
+) -> Outcome {
+    if outcome.entry.is_some() {
+        let over = access::gateways(state, team_ref, (&BTreeMap::new(), false), now, entropy);
+        outcome.more.extend(over.entry.into_iter().chain(over.more));
+    }
+    outcome
 }
 
 fn team_leave(

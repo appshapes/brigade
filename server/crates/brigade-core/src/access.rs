@@ -1109,17 +1109,22 @@ pub fn name(
     let person_id = asked.person_id.as_str();
     let by = (installation, by_person.as_str(), team.is_owner(by));
     let events = people::name(team, by, &asked, now, entropy)?;
-    let changed = !events.is_empty();
+    let shown = |state: &State| {
+        let people = &state.teams[team_ref].people;
+        let person = &people.persons[people.now(person_id)];
+        [person.shown_name().to_owned(), person.shown_says().to_owned()]
+    };
+    let had = shown(state);
     let mut outcome = settled(state, events, Value::Null, now);
-    let people = &state.teams[team_ref].people;
-    let person_id = people.now(person_id);
-    let shown = &people.persons[person_id];
+    let is = shown(state);
+    let person_id = state.teams[team_ref].people.now(person_id);
+    let [name, says] = &is;
     outcome.result = json!({
         "team_ref": team_ref,
         "person_id": person_id,
-        "name": shown.shown_name(),
-        "says": shown.shown_says(),
-        "changed": changed,
+        "name": name,
+        "says": says,
+        "changed": is != had,
     });
     Ok(outcome)
 }
