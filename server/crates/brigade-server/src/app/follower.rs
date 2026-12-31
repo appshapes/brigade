@@ -1971,6 +1971,24 @@ mod tests {
         site.looks(true).await;
         assert_eq!(kims(&site).await, both);
         assert_eq!(site.cursor().await, cursor, "nothing was written over it again");
+        // Whichever of them somebody picks here is on the card there.
+        site.writes_back().await;
+        let card = site.there(|there, board| there.numbered(board, 41));
+        for (name, username) in both.iter().zip(["kim-ortiz", "sam.okafor"]) {
+            let people = site.asks(Question::Board).await["people"].clone();
+            let mut all = people.as_array().unwrap().iter();
+            let person = all.find(|one| one["name"] == *name).unwrap()["id"].clone();
+            let item = site.item(41).await["id"].clone();
+            site.acts(json!({"do": "assign", "id": item, "to": {"person_id": person}}))
+                .await;
+            site.looks(false).await;
+            assert_eq!(site.item(41).await["assignee"], *name);
+            let member = site.there(|there, board| {
+                let mut all = there.boards[board]["members"].as_array().unwrap().iter();
+                all.find(|one| one["username"] == username).unwrap()["id"].clone()
+            });
+            assert_eq!(site.card(&card)["idMembers"], json!([member]), "{name}");
+        }
         // The username alone changes there.
         becomes(&site, "sam.okafor", "Kim Ortiz", "samnew");
         site.after(60).await;
