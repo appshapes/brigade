@@ -19,6 +19,7 @@ mod provider;
 mod right;
 mod words;
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -1209,7 +1210,9 @@ impl App {
                     return Err(bar.error());
                 }
             }
-            let of = ConnectionAsk::WriteBack(browser, team_ref, TRELLO.name, board, is_on);
+            // Whether the owner was told that a file which is added here goes there as well.
+            let with_files = is_on && asked.says("with_files")?;
+            let of = ConnectionAsk::WriteBack(browser, team_ref, TRELLO.name, board, (is_on, with_files));
             let stands = engine.connection(of).await?;
             self.follower.look();
             return Ok(stands.to_string());
@@ -1220,7 +1223,9 @@ impl App {
                 "seen" => FilesSay::Seen,
                 "yes" => FilesSay::Come(true),
                 "no" => FilesSay::Come(false),
-                _ => return Err(Error::refused_value("says", "seen, yes or no")),
+                "both" => FilesSay::Both,
+                "go" => FilesSay::Go,
+                _ => return Err(Error::refused_value("says", "seen, yes, no, both or go")),
             };
             let of = ConnectionAsk::Files(browser, team_ref, TRELLO.name, asked.must("board")?, says);
             let said = engine.connection(of).await?;
@@ -1389,7 +1394,13 @@ impl App {
                     )),
                     _ => return Err(Error::invalid_value("is", "off, some, everybody")),
                 };
-                Act::Trial(asked.must("team_ref")?, asked.must("name")?, is)
+                let of = (asked.must("team_ref")?, asked.must("name")?);
+                // The boards that the owner was told of where the files go that are added here.
+                let goes_to = match asked.0.has_value("goes_to") {
+                    true => asked.0.required_shape("goes_to", "a list of the ids of boards")?,
+                    false => BTreeSet::new(),
+                };
+                Act::Trial(of.0, of.1, is, goes_to)
             }
             "invite" => Act::Invite(asked.must("team_ref")?, Invitation::read(&asked.0)?),
             "withdraw" => Act::Withdraw(asked.must("team_ref")?, asked.must("invitation_id")?),

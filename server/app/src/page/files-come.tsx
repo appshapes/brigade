@@ -6,6 +6,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { ask, LOADS } from "../core/ask.ts";
 import { clockOf } from "../core/followed.ts";
 import { filesAt, filesDecided, filesSaid, filesWait, isOver, isUnsaid, othersBring, type FilesWait } from "../core/files-come.ts";
+import { goingOf } from "../core/files-go.ts";
 import type { BoardFollowed, FilesAt, FilesCome, ItemWhole } from "../shapes.ts";
 import { isPlain } from "./bar.tsx";
 import { looksForFollowed } from "./followed.tsx";
@@ -54,18 +55,26 @@ function FilesSwitch({ board, files, isYours }: { board: BoardFollowed; files: F
   useSeenByOwner(isYours ? [board] : NONE);
   const { says, then } = filesSaid(files, board, now, othersBring(useFollowed()?.boards ?? NONE, board.id));
   const isOn = files.is === "yes" || (isUnsaid(files) && !isOver(files));
-  const sets = (says: "yes" | "no") => void run(() => ask("files-come", { team_ref, board: board.id, says }, AbortSignal.timeout(LOADS)));
+  const going = goingOf(board);
+  const name = going === "goes" || going === "off" ? "Files go both ways" : "Files come too";
+  const sets = (says: "yes" | "no" | "both" | "go") => void run(() => ask("files-come", { team_ref, board: board.id, says }, AbortSignal.timeout(LOADS)));
   const words = <><span className="quiet small">{says}</span>{then && <span className="small warn"> {then}</span>}</>;
   // Before they begin by themselves, or while the day of it has not begun.
   const canHurry = isYours && isUnsaid(files) && !isOver(files) && files.files > files.here && !(files.begins && Date.parse(files.begins) <= now);
   return (
-    <section aria-label="Files come too" className="files-come">
+    <section aria-label={name} className="files-come">
       {isYours ? (
         <label>
-          <span><b>Files come too</b><span className="its-files">{words}</span></span>
-          <input type="checkbox" role="switch" checked={isOn} aria-disabled={isSent} onChange={() => sets(isOn ? "no" : "yes")} />
+          <span><b>{name}</b><span className="its-files">{words}</span></span>
+          <input type="checkbox" role="switch" checked={isOn} aria-disabled={isSent} onChange={() => sets(isOn ? "no" : going === "off" || going === "goes" ? "both" : "yes")} />
         </label>
-      ) : <><h3>{files.is === "no" ? "Files stay on Trello" : "Files come too"}</h3><p>{words}</p></>}
+      ) : <><h3>{files.is === "no" ? "Files stay where they are" : name}</h3><p>{words}</p></>}
+      {isYours && going === "asks" && (
+        <p>
+          <button type="button" aria-disabled={isSent} onClick={() => sets("go")}>Let them go there too</button>
+          <span className="quiet small"> Everybody who can read {board.name} on Trello can open what is added here from then on.</span>
+        </p>
+      )}
       {canHurry && <p><button type="button" aria-disabled={isSent} onClick={() => sets("yes")}>{files.files === 1 ? "Bring it now" : "Bring them now"}</button></p>}
       {failed && <p role="alert">{failed}</p>}
     </section>

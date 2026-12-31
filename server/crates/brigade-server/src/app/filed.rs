@@ -70,7 +70,7 @@ struct Held {
 
 impl Going {
     /// Reads the file as fast as it is taken, on threads that answer no other request.
-    fn of(file: Arc<File>, size: u64) -> Self {
+    pub fn of(file: Arc<File>, size: u64) -> Self {
         let (to, pieces) = mpsc::channel(WAITING);
         tokio::spawn(async move {
             let mut at = 0;
@@ -92,6 +92,11 @@ impl Going {
                 }
             }
         });
+        Self::from_pieces(pieces, size)
+    }
+
+    /// One of `size` bytes, of what comes in these pieces.
+    pub fn from_pieces(pieces: mpsc::Receiver<std::io::Result<Bytes>>, size: u64) -> Self {
         Self {
             pieces,
             left: size,

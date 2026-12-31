@@ -6,6 +6,7 @@
 //! and one that came twice changes nothing.
 
 mod files;
+mod gives;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -33,6 +34,7 @@ use tokio::time::Instant;
 
 use self::files::Files;
 pub use self::files::{Stand, Tried};
+use self::gives::{Given, Gives, Waits};
 use super::arrivals::{Arrivals, Far, Held, Of, Stopped};
 use super::board::{Coming, Folds, Looking};
 use super::kept::{Disk, Kept};
@@ -99,6 +101,8 @@ pub struct Standing {
     pub bar: Option<Bar>,
     /// How the files on its cards stand; none where the team has files off, and before it was read whole.
     pub files: Option<Stand>,
+    /// How those stand that were added here; none where the team has files off, and before it was read whole.
+    pub given: Option<Given>,
 }
 
 /// What is known of one board since the server was started.
@@ -131,6 +135,7 @@ struct Its {
     /// board can be read does not end it.
     failing: BTreeMap<String, (u32, Instant)>,
     files: Files,
+    gives: Gives,
 }
 
 /// How often in a row something fails for a card before its work item says so, and for how many cards one after the other before
@@ -451,7 +456,7 @@ impl Follower {
             // The numbers can wait for the minute, and what goes there does not.
             let is_asked = asks || work.followed.writes.is_some();
             let is_settled = settled == work.stands_at || !is_asked;
-            let has_files_due = self.has_files_due(with, &work);
+            let has_files_due = self.has_files_due(with, &work) | self.has_gives_due(with, &work);
             if what.is_none() && is_settled && !has_files_due {
                 continue;
             }
@@ -489,15 +494,19 @@ impl Follower {
                 }
                 // The next look waits for no file.
                 drop(busy);
-                let seen_to = tokio::select! {
-                    seen_to = this.sees_to_files(&with, &work) => seen_to,
+                let both =
+                    async { tokio::join!(this.sees_to_files(&with, &work), this.gives_files(&with, &work)) };
+                let (come, go) = tokio::select! {
+                    both = both => both,
                     _ = stopping.wait_for(|stopping| *stopping) => return,
                 };
-                if let Err(Stopped::Held(why)) = seen_to {
-                    note(&format!(
-                        "the files of a board of another tool do not come now: {}",
-                        why.name()
-                    ));
+                for (seen_to, what) in [(come, "come"), (go, "go there")] {
+                    if let Err(Stopped::Held(why)) = seen_to {
+                        note(&format!(
+                            "the files of a board of another tool do not {what} now: {}",
+                            why.name()
+                        ));
+                    }
                 }
             }));
         }
@@ -661,7 +670,8 @@ impl Follower {
             true => self.at(with, work, |its| its.kept.went.unsent()),
             false => self.at(with, work, |its| its.kept.went.clone()),
         };
-        reads(with, work, went, |board, back| marks(&due(board, back))).await
+        let waits = self.waits(with, work);
+        reads(with, work, (went, waits), |board, back| marks(&due(board, back))).await
     }
 
     /// Has what was changed here be so there, some cards at a time: each is read before, because what was changed there meanwhile comes
@@ -730,7 +740,8 @@ impl Follower {
     async fn ways(&self, with: &With, work: &AtWork, look: &Look) -> Result<Way, Stopped> {
         let (source, labels) = (Arc::clone(&look.source), look.labels());
         let went = self.at(with, work, |its| its.kept.went.clone());
-        let ways = reads(with, work, went, move |board, back| {
+        let waits = self.waits(with, work);
+        let ways = reads(with, work, (went, waits), move |board, back| {
             let there = source.boards.first();
             there.map_or_else(Way::default, |there| way_back(board, back, there, &labels))
         });
@@ -1034,6 +1045,7 @@ impl Follower {
                 ..kept
             };
             its.files.sees(&look);
+            its.gives.is_new = true;
             its.rows = Some(look.rows.clone());
             if look.is_whole {
                 its.whole = Some(Instant::now());
@@ -1160,7 +1172,7 @@ async fn may_go(with: &With, work: &AtWork) -> Result<Option<AtWork>, Stopped> {
 async fn reads<T: Send + 'static>(
     with: &With,
     work: &AtWork,
-    went: Went,
+    (went, waits): (Went, Waits),
     does: impl Fn(&Board, &Back<'_>) -> T + Send + Sync + 'static,
 ) -> Result<T, Stopped> {
     let Some(writes) = &work.followed.writes else {
@@ -1172,7 +1184,9 @@ async fn reads<T: Send + 'static>(
     let read = Arc::new(Mutex::new(None));
     let says = Arc::clone(&read);
     let made = move |here: &Looking, _: Moment| {
+        let waits = waits.on(&here.board, &connection);
         let back = Back {
+            waits: &waits,
             tool: TRELLO,
             connection: &connection,
             board: &board,
@@ -1366,6 +1380,7 @@ mod tests {
     use crate::trello::{Asking, Looked, Reading};
 
     mod files;
+    mod gives;
 
     /// Nothing is read for a board whose owner has just pressed: the server has it.
     struct Nothing;
@@ -1489,6 +1504,7 @@ mod tests {
                 its.failing.values_mut().for_each(|(_, until)| back(until));
                 its.barred.iter_mut().for_each(|(until, _)| back(until));
                 its.files.goes_by(time);
+                its.gives.goes_by(time);
                 let read = its.stands.read.iter_mut();
                 read.for_each(|at| at.seconds -= i64::try_from(minutes * 60).unwrap());
             }
@@ -1932,7 +1948,7 @@ mod tests {
         async fn writes_back(&self) {
             self.there(|there, _| there.writes = true);
             self.owner(|browser, team, tool, board| {
-                ConnectionAsk::WriteBack(browser, team, tool, board, true)
+                ConnectionAsk::WriteBack(browser, team, tool, board, (true, false))
             })
             .await;
             tokio::time::sleep(Duration::from_millis(1100)).await;
@@ -2187,7 +2203,7 @@ mod tests {
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
             site.owner(|browser, team, tool, board| {
-                ConnectionAsk::WriteBack(browser, team, tool, board, false)
+                ConnectionAsk::WriteBack(browser, team, tool, board, (false, false))
             })
             .await;
             site.written().len()
@@ -2219,7 +2235,7 @@ mod tests {
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
             site.owner(|browser, team, tool, board| {
-                ConnectionAsk::WriteBack(browser, team, tool, board, false)
+                ConnectionAsk::WriteBack(browser, team, tool, board, (false, false))
             })
             .await;
         };
@@ -2417,8 +2433,10 @@ mod tests {
         let site = Site::new("back-off").await;
         site.looks(true).await;
         site.writes_back().await;
-        site.owner(|browser, team, tool, board| ConnectionAsk::WriteBack(browser, team, tool, board, false))
-            .await;
+        site.owner(|browser, team, tool, board| {
+            ConnectionAsk::WriteBack(browser, team, tool, board, (false, false))
+        })
+        .await;
         let item = site.item(41).await;
         site.acts(json!({"do": "comment", "id": item["id"], "text": "Only here."}))
             .await;

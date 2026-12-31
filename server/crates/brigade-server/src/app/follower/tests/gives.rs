@@ -1,0 +1,480 @@
+//! The files that somebody adds here, on the cards of a board there that they go to.
+
+use brigade_core::connections::FilesSay;
+
+use super::files::{names, picture, with_files};
+use super::*;
+use crate::gateway::trello::ACCOUNT;
+use crate::store::{Came, Piece, Sender};
+
+/// A board that files go to by its owner's yes.
+async fn that_gives(name: &str) -> Site {
+    let site = with_files(name, 10_000_000).await;
+    site.there(|there, board| {
+        there.writes = true;
+        // The example says of a card how many files it has, and not which.
+        for number in [12, 41] {
+            let card = there.numbered(board, number);
+            there.set(board, &card, KIM, "badges", json!({"attachments": 0}));
+        }
+    });
+    site.owner(|browser, team, tool, board| {
+        ConnectionAsk::WriteBack(browser, team, tool, board, (true, true))
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    site.looks(true).await;
+    site
+}
+
+impl Site {
+    /// Dana does something with a file that they sent before. The answer is its id here.
+    async fn files_act(&self, act: Value) {
+        let act = serde_json::from_value(act).unwrap();
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let id = format!(
+            "7f1d2c3b-4a59-4687-9786-{:012x}",
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        );
+        let of = (self.rig.team_ref.as_str(), id.as_str());
+        let act = (act, self.with.store.as_ref());
+        let acted = self.rig.folds.act(self.engine(), Some(DANA.to_owned()), of, act);
+        acted.await.unwrap();
+    }
+
+    fn sends(&self, name: &str, bytes: &[u8]) -> String {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let upload = format!("{name} {}", NEXT.fetch_add(1, Ordering::Relaxed));
+        let piece = Piece {
+            team_ref: &self.rig.team_ref,
+            by: Sender::Server,
+            upload: &upload,
+            is_small: false,
+            size: bytes.len() as u64,
+            at: 0,
+            bytes,
+        };
+        let came = self.with.store.as_ref().unwrap().take(&piece, now()).unwrap();
+        let Came::Whole(is) = came else { panic!("{came:?}") };
+        is.id
+    }
+
+    async fn adds(&self, number: i64, name: &str, bytes: &[u8]) -> String {
+        let id = self.sends(name, bytes);
+        let item = self.item(number).await["id"].clone();
+        self.files_act(json!({"do": "files", "id": item, "add": [{"id": id, "name": name}]}))
+            .await;
+        id
+    }
+
+    async fn removes(&self, number: i64, id: &str) {
+        let item = self.item(number).await["id"].clone();
+        self.files_act(json!({"do": "files", "id": item, "remove": [id]}))
+            .await;
+    }
+
+    async fn puts_back(&self, number: i64, id: &str) {
+        let item = self.item(number).await["id"].clone();
+        self.files_act(json!({"do": "files", "id": item, "back": [id]}))
+            .await;
+    }
+
+    /// The name and the id of each file on a card there, and whose it is.
+    fn hang(&self, number: i64) -> Vec<(String, String, String)> {
+        let card = self.there(|there, board| there.numbered(board, number));
+        let all = self.card(&card)["attachments"].clone();
+        let all = all.as_array().into_iter().flatten();
+        let text = |one: &Value, of: &str| one[of].as_str().unwrap().to_owned();
+        all.map(|one| (text(one, "name"), text(one, "id"), text(one, "idMember")))
+            .collect()
+    }
+
+    fn hang_names(&self, number: i64) -> Vec<String> {
+        self.hang(number).into_iter().map(|(name, ..)| name).collect()
+    }
+
+    /// How often a file was sent there.
+    fn sent(&self) -> usize {
+        let asked = self.at.stand_in.asked();
+        let is_it = |one: &&crate::gateway::standin::Asked| {
+            one.named().starts_with("POST ") && one.named().ends_with("/attachments")
+        };
+        asked.iter().filter(is_it).count()
+    }
+
+    fn given(&self) -> Given {
+        let stands = self.follower.stand(&self.rig.team_ref);
+        stands[&self.board].given.clone().unwrap()
+    }
+
+    /// Looks until nothing more comes of it.
+    async fn settles_down(&self) {
+        for _ in 0..3 {
+            self.looks(false).await;
+        }
+    }
+}
+
+fn file<'a>(item: &'a Value, id: &str) -> &'a Value {
+    let all = ["files", "files_gone"].into_iter();
+    let mut all = all.flat_map(|kind| item[kind].as_array().into_iter().flatten());
+    all.find(|file| file["id"] == id).unwrap()
+}
+
+/// A file that is added here hangs on its card, once and under its name, is nobody's news and does not come back as another one.
+#[tokio::test]
+async fn a_file_goes_onto_its_card_once() {
+    let mut site = that_gives("gives").await;
+    let bytes = picture(300_000);
+    let name = "a [1] \"quay\" & käse.png";
+    let id = site.adds(41, name, &bytes).await;
+    let before = site.item(41).await["history"].as_array().unwrap().len();
+    site.looks(false).await;
+    let [(there, hangs, by)] = &site.hang(41)[..] else {
+        panic!("{:?}", site.hang(41))
+    };
+    assert_eq!((there.as_str(), by.as_str()), (name, ACCOUNT));
+    assert_eq!(site.there(|there, _| there.bytes[hangs].clone()), bytes);
+    let item = site.item(41).await;
+    assert_eq!(file(&item, &id)["went"], json!(hangs), "{item}");
+    assert_eq!(item["history"].as_array().unwrap().len(), before, "{item}");
+    assert_eq!(site.given().items, BTreeMap::new());
+
+    let cursor = site.cursor().await;
+    site.settles_down().await;
+    site.after(61).await;
+    site.starts_again();
+    site.after(1).await;
+    site.settles_down().await;
+    assert_eq!((site.sent(), site.cursor().await), (1, cursor));
+    assert_eq!(names(&site.item(41).await), [name]);
+    assert_eq!(site.hang(41).len(), 1);
+    let told = site.stands().await["files"]["goes"].clone();
+    assert!(told["since"].is_string() && told["by"].is_string(), "{told}");
+}
+
+/// Trello has the file, and the answer that says so is lost: its card is read before it goes again, and it does not.
+#[tokio::test]
+async fn an_answer_that_is_lost_sends_nothing_twice() {
+    let mut site = that_gives("gives-lost").await;
+    site.there(|there, _| there.mood.says_nothing = 1);
+    let id = site.adds(41, "tides.txt", b"high at noon").await;
+    site.settles_down().await;
+    assert_eq!((site.sent(), site.hang(41).len()), (1, 1));
+    // Also where the server was started again meanwhile and knows nothing of it.
+    site.starts_again();
+    site.after(1).await;
+    site.after(2).await;
+    assert_eq!((site.sent(), site.hang(41).len()), (1, 1));
+    let item = site.item(41).await;
+    assert_eq!(file(&item, &id)["went"], json!(site.hang(41)[0].1));
+    assert_eq!(names(&item), ["tides.txt"]);
+
+    // Two that are alike are two.
+    site.adds(12, "tides.txt", b"low at six!!").await;
+    site.adds(12, "tides.txt", b"low at seven").await;
+    site.settles_down().await;
+    assert_eq!(site.hang_names(12), ["tides.txt", "tides.txt"]);
+}
+
+/// Nothing goes that was here before, by a yes that did not say so, or where its owner had files stay.
+#[tokio::test]
+async fn only_what_was_added_since_an_owner_said_so_goes() {
+    let site = with_files("gives-since", 10_000_000).await;
+    site.there(|there, board| {
+        let card = there.numbered(board, 41);
+        there.set(board, &card, KIM, "badges", json!({"attachments": 0}));
+    });
+    site.adds(41, "old.txt", b"from before").await;
+    site.writes_back().await;
+    site.looks(true).await;
+    site.adds(41, "between.txt", b"no owner was told").await;
+    site.settles_down().await;
+    assert_eq!(site.sent(), 0);
+    let told = site.stands().await["files"]["goes"].clone();
+    assert_eq!(told, json!({}), "an owner can say so");
+
+    site.says(FilesSay::Go).await;
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    site.adds(41, "new.txt", b"one").await;
+    site.settles_down().await;
+    assert_eq!(site.hang_names(41), ["new.txt"]);
+
+    // Off, nothing new goes any more in either direction, and what is there stays.
+    site.says(FilesSay::Come(false)).await;
+    site.adds(41, "later.txt", b"two").await;
+    site.settles_down().await;
+    site.after(61).await;
+    assert_eq!(
+        (site.sent(), site.hang_names(41)),
+        (1, vec!["new.txt".to_owned()])
+    );
+    let stands = site.stands().await["files"].clone();
+    assert_eq!(stands["goes"], Value::Null, "{stands}");
+    assert_eq!(site.stands().await["went"], json!(1));
+}
+
+/// What was put there from here goes off its card when somebody removes it here, as long as changes go to that board: also where files go no
+/// more, where the card is archived, and where the team has its files off by then. After an owner ended the changes it stays there.
+#[tokio::test]
+async fn what_is_removed_here_goes_off_whatever_the_switch_says() {
+    let site = that_gives("gives-off-after").await;
+    let mut all = Vec::new();
+    for (number, name) in [
+        (41, "one.txt"),
+        (12, "two.txt"),
+        (41, "three.txt"),
+        (12, "four.txt"),
+    ] {
+        all.push(site.adds(number, name, name.as_bytes()).await);
+    }
+    site.settles_down().await;
+    assert_eq!(site.stands().await["went"], json!(4));
+
+    site.says(FilesSay::Come(false)).await;
+    site.removes(41, &all[0]).await;
+    site.settles_down().await;
+    assert_eq!(site.hang_names(41), ["three.txt"]);
+    assert!(file(&site.item(41).await, &all[0]).get("went").is_none());
+
+    site.there(|there, board| {
+        let card = there.numbered(board, 12);
+        there.set(board, &card, KIM, "closed", json!(true));
+    });
+    site.after(61).await;
+    assert_eq!(site.item(12).await["elsewhere"]["stands"], "archived");
+    site.removes(12, &all[1]).await;
+    site.settles_down().await;
+    assert_eq!(site.hang_names(12), ["four.txt"]);
+
+    // The team turned them off before it went.
+    site.removes(41, &all[2]).await;
+    site.turns_files(false).await;
+    site.settles_down().await;
+    assert_eq!(site.hang_names(41), [""; 0]);
+
+    site.turns_files(true).await;
+    site.owner(|browser, team, tool, board| {
+        ConnectionAsk::WriteBack(browser, team, tool, board, (false, false))
+    })
+    .await;
+    site.removes(12, &all[3]).await;
+    site.settles_down().await;
+    site.after(61).await;
+    assert_eq!(site.hang_names(12), ["four.txt"]);
+    assert_eq!(site.given().items[&12].still, 1);
+}
+
+/// What Brigade put there goes off the card when it is removed here, comes there again when it is put back, and is not a second one here.
+#[tokio::test]
+async fn what_is_removed_here_goes_off_the_card() {
+    let site = that_gives("gives-off").await;
+    let theirs = site.attaches(41, KIM, "plan.txt", b"theirs");
+    site.says(FilesSay::Both).await;
+    site.after(1).await;
+    let id = site.adds(41, "quay.txt", b"ours").await;
+    site.settles_down().await;
+    assert_eq!(site.hang_names(41), ["plan.txt", "quay.txt"]);
+    let item = site.item(41).await;
+    assert_eq!(names(&item), ["plan.txt", "quay.txt"]);
+    let came = item["files"][0]["id"].as_str().unwrap().to_owned();
+    assert_eq!(item["files"][0]["there"], json!(theirs));
+
+    site.removes(41, &id).await;
+    site.removes(41, &came).await;
+    site.settles_down().await;
+    assert_eq!(
+        site.hang_names(41),
+        ["plan.txt"],
+        "what somebody there put there stays"
+    );
+    assert_eq!(site.given().items[&41].still, 1);
+    let item = site.item(41).await;
+    assert!(file(&item, &id).get("went").is_none(), "{item}");
+
+    site.puts_back(41, &id).await;
+    site.settles_down().await;
+    site.after(61).await;
+    assert_eq!(site.hang_names(41), ["plan.txt", "quay.txt"]);
+    let item = site.item(41).await;
+    assert_eq!(names(&item), ["quay.txt"]);
+    assert_eq!(file(&item, &id)["went"], json!(site.hang(41)[1].1));
+
+    // It does not come back once it is off there too.
+    site.takes_off(41, KIM, &theirs);
+    site.after(1).await;
+    assert_eq!(site.given().items, BTreeMap::new());
+}
+
+/// Somebody there takes one of ours off its card: it is removed here in their name, where it can be put back, and goes there again then.
+#[tokio::test]
+async fn one_of_ours_that_is_taken_off_there_goes_here_too() {
+    let site = that_gives("gives-theirs").await;
+    let id = site.adds(41, "quay.txt", b"ours").await;
+    site.settles_down().await;
+    site.takes_off(41, KIM, &site.hang(41)[0].1);
+    site.after(1).await;
+    site.settles_down().await;
+    let item = site.item(41).await;
+    assert_eq!(names(&item), [""; 0], "{item}");
+    let last = item["history"].as_array().unwrap().last().unwrap();
+    assert_eq!(last["theirs"]["by"], json!(KIM), "{last}");
+    assert_eq!(site.sent(), 1);
+    site.puts_back(41, &id).await;
+    site.settles_down().await;
+    site.after(61).await;
+    assert_eq!(
+        (site.sent(), site.hang_names(41)),
+        (2, vec!["quay.txt".to_owned()])
+    );
+    assert_eq!(names(&site.item(41).await), ["quay.txt"]);
+}
+
+/// One that is larger than Trello takes there stays here, is said so with its size, holds up no other and is not tried again that day.
+#[tokio::test]
+async fn one_that_is_too_large_there_stays_here() {
+    let site = that_gives("gives-large").await;
+    site.there(|there, _| there.mood.takes_up_to = Some(400));
+    site.adds(41, "film.mov", &[7; 500]).await;
+    site.adds(41, "quay.txt", b"small").await;
+    site.adds(12, "longer.mov", &[7; 500]).await;
+    site.settles_down().await;
+    assert_eq!(
+        (site.sent(), site.hang_names(41)),
+        (2, vec!["quay.txt".to_owned()])
+    );
+    let given = site.given();
+    let large = |number: i64| {
+        let all = given.items[&number].large.iter();
+        all.map(|one| (one.name.as_str(), one.size)).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        (large(41), large(12)),
+        (vec![("film.mov", 500)], vec![("longer.mov", 500)])
+    );
+    assert_eq!(given.limit, None, "that is no limit of Trello's that we know");
+    site.after(61).await;
+    assert_eq!(site.sent(), 2);
+    site.there(|there, _| there.mood.takes_up_to = None);
+    site.after(24 * 60).await;
+    assert_eq!(site.hang_names(12), ["longer.mov"]);
+    assert_eq!(site.given(), Given::default());
+}
+
+/// A text that shows a file waits for it, and then goes with the address that it has there. What comes back of it is no change of
+/// anybody's.
+#[tokio::test]
+async fn a_text_waits_for_the_file_that_it_shows() {
+    let site = that_gives("gives-text").await;
+    let (quay, pier) = (
+        site.sends("quay.png", &picture(50)),
+        site.sends("pier.png", &picture(60)),
+    );
+    let item = site.item(41).await["id"].clone();
+    let text = format!("Look:\n\n![quay.png](file:{quay})");
+    let files = json!([{"id": quay, "name": "quay.png"}]);
+    site.files_act(json!({"do": "comment", "id": item, "text": text, "files": files}))
+        .await;
+    let (text, files) = (
+        format!("As it is.\n\n![pier.png](file:{pier})\n\nTurn it."),
+        json!([{"id": pier, "name": "pier.png"}]),
+    );
+    let was = site.item(41).await["description"].clone();
+    site.files_act(
+        json!({"do": "edit", "id": item, "description": {"was": was, "is": text}, "files": files}),
+    )
+    .await;
+    site.settles_down().await;
+    let hang = site.hang(41);
+    let card = site.there(|there, board| there.numbered(board, 41));
+    let shows = |name: &str| {
+        let (_, id, _) = hang.iter().find(|(is, ..)| is == name).unwrap();
+        format!("![{name}](https://trello.com/1/cards/{card}/attachments/{id}/download/{name})")
+    };
+    let notes = site.own_notes(&card);
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].ends_with(&shows("quay.png")), "{notes:?}");
+    let desc = site.card(&card)["desc"].clone();
+    assert_eq!(desc, format!("As it is.\n\n{}\n\nTurn it.", shows("pier.png")));
+
+    let (cursor, written) = (site.cursor().await, site.written().len());
+    site.after(1).await;
+    site.after(61).await;
+    assert_eq!((site.cursor().await, site.written().len()), (cursor, written));
+    assert_eq!(site.item(41).await["description"], text);
+}
+
+/// Where the file does not go, or not for long, the text goes with its name.
+#[tokio::test]
+async fn a_text_does_not_wait_for_a_file_that_stays() {
+    let site = that_gives("gives-text-stays").await;
+    site.there(|there, _| there.mood.takes_up_to = Some(40));
+    let item = site.item(41).await["id"].clone();
+    let says = async |name: &str, more: usize| {
+        let id = site.sends(name, &picture(more));
+        let act = json!({"do": "comment", "id": item, "text": format!("![{name}](file:{id})"),
+            "files": [{"id": id, "name": name}]});
+        site.files_act(act).await;
+    };
+    let card = site.there(|there, board| there.numbered(board, 41));
+    says("large.png", 90).await;
+    site.settles_down().await;
+    let notes = site.own_notes(&card);
+    assert!(notes.len() == 1 && notes[0].ends_with("large.png"), "{notes:?}");
+    assert!(!notes[0].contains("]("), "{notes:?}");
+
+    site.there(|there, _| {
+        there.mood.takes_up_to = None;
+        there.mood.fails = Some(format!("cards/{card}/attachments"));
+    });
+    says("slow.png", 5).await;
+    site.settles_down().await;
+    assert_eq!(site.own_notes(&card).len(), 1, "it is waited for");
+    for minutes in [2, 3, 5] {
+        site.after(minutes).await;
+        site.settles_down().await;
+    }
+    let notes = site.own_notes(&card);
+    assert!(notes.len() == 2 && notes[1].ends_with("slow.png"), "{notes:?}");
+    // It goes all the same once Trello takes it, and the text does not a second time.
+    site.there(|there, _| there.mood.fails = None);
+    site.after(61).await;
+    site.settles_down().await;
+    assert_eq!(site.hang_names(41), ["slow.png"]);
+    assert_eq!(site.own_notes(&card).len(), 2);
+}
+
+/// An owner who takes the yes back while files are on their way stops them, and a board that is paused keeps them until it goes on.
+#[tokio::test]
+async fn an_owner_stops_them_on_the_way() {
+    let site = that_gives("gives-stops").await;
+    let pause = async |is_paused| {
+        site.owner(|browser, team, tool, board| ConnectionAsk::Pause(browser, team, tool, board, is_paused))
+            .await;
+    };
+    pause(true).await;
+    site.adds(41, "quay.txt", b"one").await;
+    site.settles_down().await;
+    assert_eq!(site.sent(), 0);
+    pause(false).await;
+    site.after(1).await;
+    assert_eq!(site.sent(), 1);
+    // Trello has them wait, and while they do the owner takes it back.
+    site.there(|there, _| there.mood.busy_writes = (1, 1));
+    site.adds(41, "pier.txt", b"two").await;
+    let stops = async {
+        while site.sent() < 2 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        site.owner(|browser, team, tool, board| {
+            ConnectionAsk::WriteBack(browser, team, tool, board, (false, false))
+        })
+        .await;
+    };
+    tokio::join!(site.settles_down(), stops);
+    site.after(61).await;
+    assert_eq!(
+        (site.sent(), site.hang_names(41)),
+        (2, vec!["quay.txt".to_owned()])
+    );
+}

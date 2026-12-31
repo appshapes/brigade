@@ -266,13 +266,78 @@ impl Gives<'_> {
     }
 }
 
+/// Since when something goes to a board there from here.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Goes {
+    /// The files that are added here. What somebody there takes off of them goes here too then.
+    pub files: Option<Instant>,
+    /// What is changed here, and so also that a file which was put there from here is removed, whether files go or not.
+    pub changes: Option<Instant>,
+}
+
+/// Since when that is so of one work item: what was done here before it was followed goes nowhere.
+fn of_item(item: &Item, since: Instant) -> Instant {
+    item.said.on_since.map_or(since, |on| on.max(since))
+}
+
+/// What is at its cap takes nothing any more, so that nobody could say here what went.
+fn is_at_cap(item: &Item) -> bool {
+    item.changes() + 1 >= MAX_CHANGES
+}
+
+/// Since when files that somebody adds to a work item go to its card, where those of its board do `since` then.
+fn goes_since(item: &Item, since: Instant) -> Option<Instant> {
+    (!is_at_cap(item)).then(|| of_item(item, since))
+}
+
+/// Whether a file of ours that was removed here is to be taken off its card.
+fn is_to_go_off(item: &Item, file: &File, changes: Option<Instant>) -> bool {
+    let since = changes.map(|since| of_item(item, since));
+    !file.went.is_empty() && since.is_some_and(|since| file.gone_at.is_some_and(|at| at > since))
+}
+
+/// Of a work item whose card was not looked at, because it is archived for one: how many files of ours were removed here that hang there as
+/// far as the board says, those that are to be taken off first, and then those that stay.
+#[must_use]
+pub fn removed_here(item: &Item, changes: Option<Instant>) -> (usize, usize) {
+    let ours = item.files_gone.iter().filter(|file| !file.went.is_empty());
+    let off = ours
+        .clone()
+        .filter(|file| is_to_go_off(item, file, changes))
+        .count();
+    (off, ours.count() - off)
+}
+
+/// Whether a file on a work item is to go to its card, unless its name keeps it here.
+fn is_to_go(file: &File, since: Instant) -> bool {
+    file.went.is_empty() && file.theirs.is_none() && file.at > since
+}
+
+/// The files that are on their way to those cards of a board that are `open`, by their ids here, as the team's board says alone.
+#[must_use]
+pub fn on_their_way(
+    board: &Board,
+    of: (Tool, &str),
+    open: &BTreeSet<String>,
+    since: Instant,
+) -> BTreeSet<String> {
+    let items = items(board, of).into_iter();
+    let items = items.filter(|(card, _)| open.contains(*card));
+    let files = items.filter_map(|(_, item)| Some((item, goes_since(item, since)?)));
+    let files = files.flat_map(|(item, since)| item.files.iter().filter(move |file| is_to_go(file, since)));
+    files
+        .filter(|file| !clean(&file.name).is_held)
+        .map(|file| file.id.clone())
+        .collect()
+}
+
 /// What of a work item's files is to go to its card, which is open there: those that somebody added here `since` its board has them go.
-/// None where it does not, and then nothing goes either way.
+/// None where it does not. One that was put there from here and is removed here goes off it in any case, while changes go there.
 ///
 /// One that came from there is there already. One that was removed here goes off the card where we put it there, and stays where somebody
 /// there did.
 #[must_use]
-pub fn gives<'a>(card: &Hangs, item: &'a Item, tool: Tool, since: Option<Instant>) -> Gives<'a> {
+pub fn gives<'a>(card: &Hangs, item: &'a Item, tool: Tool, since: Goes) -> Gives<'a> {
     let mut out = Gives::default();
     // A card of which only the number of its files is known says nothing of any of them.
     let is_read = !card.all.is_empty() || card.count == 0;
@@ -281,24 +346,21 @@ pub fn gives<'a>(card: &Hangs, item: &'a Item, tool: Tool, since: Option<Instant
     }
     let hangs = |id: &str| card.all.iter().any(|one| one.id == id);
     let removed = item.files_gone.iter();
-    let since = since.map(|since| item.said.on_since.map_or(since, |on| on.max(since)));
-    // What is at its cap takes nothing any more, so that nobody could say here what went.
-    let since = since.filter(|_| item.changes() + 1 < MAX_CHANGES);
     for file in removed {
-        let is_after = since.is_some_and(|since| file.gone_at.is_some_and(|at| at > since));
         match () {
             () if !file.went.is_empty() && !hangs(&file.went) => {
-                if since.is_some() {
+                if since.changes.is_some() && !is_at_cap(item) {
                     out.gone.push(file);
                 }
             }
-            () if !file.went.is_empty() && is_after => out.off_there.push(file),
+            () if is_to_go_off(item, file, since.changes) => out.off_there.push(file),
             () => {
                 let is_there = !file.went.is_empty() || is_theirs(file, tool) && hangs(&file.there);
                 out.still += usize::from(is_there);
             }
         }
     }
+    let since = since.files.and_then(|since| goes_since(item, since));
     let Some(since) = since else { return out };
     // Which of ours hang there without anybody here knowing it.
     let named = |id: &String| {
@@ -317,7 +379,7 @@ pub fn gives<'a>(card: &Hangs, item: &'a Item, tool: Tool, since: Option<Instant
             }
             continue;
         }
-        if file.theirs.is_some() || file.at <= since {
+        if !is_to_go(file, since) {
             continue;
         }
         let is_it = |one: &&Attached| {
@@ -549,7 +611,11 @@ pub fn went(
         went: (!file.went.is_empty()).then(String::new),
         ..FileFields::default()
     };
-    let there = if file.went.is_empty() { &file.there } else { &file.went };
+    let there = if file.went.is_empty() {
+        &file.there
+    } else {
+        &file.went
+    };
     says(item, (tool, connection, there), "file gone", gone, by)
 }
 

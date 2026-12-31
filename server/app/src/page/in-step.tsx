@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ask, Failed, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
 import { clockOf } from "../core/followed.ts";
+import { goingOf, largeAt } from "../core/files-go.ts";
 import { allStays, apartName, apartSaid, barOf, cameSaid, standsOf, stayed } from "../core/in-step.ts";
 import { count } from "../core/look.ts";
 import { nameThere } from "../core/elsewhere.ts";
@@ -105,18 +106,20 @@ export function Changes({ board, isYours }: { board: BoardFollowed; isYours: boo
   return (
     <section aria-label="Changes made here">
       <h3 ref={heading} tabIndex={-1}>{waits ? "Changes made here wait" : goes ? `Changes made here go to ${name}` : "Changes made here stay here"}</h3>
-      <p className="quiet">{waits || (goes ? `What is moved, written, assigned or ended here changes its card there too, and everybody who can read that board there reads it. ${by} allowed it on ${dayOf(writes.since)}.` : writes ? `Nothing goes to Trello while ${name} is cut off, and what is changed here meanwhile stays here. Once the board is back, an owner of the team can let changes go there again.` : "A work item that is moved or commented on here keeps its place on Trello.")}</p>
+      <p className="quiet">{waits || (goes ? `What is moved, written, assigned or ended here changes its card there too${goingOf(board) === "goes" ? ", and a file that is added here goes onto it. Everybody who can read that board there reads it." : ", and everybody who can read that board there reads it."} ${by} allowed it on ${dayOf(writes.since)}.` : writes ? `Nothing goes to Trello while ${name} is cut off, and what is changed here meanwhile stays here. Once the board is back, an owner of the team can let changes go there again.` : "A work item that is moved or commented on here keeps its place on Trello.")}</p>
       {isYours && (goes || !cut) && <p><button ref={button} type="button" aria-haspopup="dialog" onClick={() => setAsks(true)}>{writes ? "Stop sending changes…" : "Let them go to Trello…"}</button></p>}
       {asks && <LetsThemGo board={board} isToGo={!goes} waits={Boolean(waits || board.held)} isRead={!paused && !cut} close={close} />}
     </section>
   );
 }
 
-function LetsThemGo({ board: { id, name: called }, isToGo: now, waits, isRead, close }: { board: BoardFollowed; isToGo: boolean; /** That something can wait here to go there. */ waits: boolean; isRead: boolean; close: () => void }) {
+function LetsThemGo({ board: { id, name: called, files }, isToGo: now, waits, isRead, close }: { board: BoardFollowed; isToGo: boolean; /** That something can wait here to go there. */ waits: boolean; isRead: boolean; close: () => void }) {
   const { store: { team_ref } } = useTeam();
+  const hasFiles = files !== undefined && files.is !== "no";
   // Another owner may press it meanwhile, and what is read here stays what it was asked.
   const [isToGo] = useState(now);
   const [name] = useState(called);
+  const [withFiles] = useState(hasFiles);
   const { isSent, failed, run } = useAct((failed) => failed || close());
   const label = isToGo ? `Let changes go to ${name}?` : `Stop sending changes to ${name}?`;
   return (
@@ -124,7 +127,7 @@ function LetsThemGo({ board: { id, name: called }, isToGo: now, waits, isRead, c
       <h2>{label}</h2>
       {isToGo ? (
         <>
-          <p>What is moved, written, assigned or ended here from now on changes its card there too. Everybody who can read {name} on Trello reads it: also what the team’s coding sessions write, with the name of whoever they work for.</p>
+          <p>What is moved, written, assigned or ended here from now on changes its card there too{withFiles && ", and a file that is added here goes onto it"}. Everybody who can read {name} on Trello reads it: also what the team’s coding sessions write, with the name of whoever they work for.</p>
           <p><b>What ends here is archived there.</b> A release that ends many work items archives as many cards.</p>
           <p className="quiet small">What was changed here before now does not go there, and new work stays here. You can stop it at any time.</p>
         </>
@@ -132,7 +135,7 @@ function LetsThemGo({ board: { id, name: called }, isToGo: now, waits, isRead, c
       {failed && <p role="alert">{failed}</p>}
       <div className="acts">
         <button type="button" autoFocus onClick={close}>{isToGo ? "Not now" : "Go on sending them"}</button>
-        <button type="button" className="first" aria-disabled={isSent} onClick={() => void run(() => ask("write-back", { team_ref, board: id, is_on: isToGo }, AbortSignal.timeout(LOADS)))}>{isToGo ? "Let them go there" : "Stop sending them"}</button>
+        <button type="button" className="first" aria-disabled={isSent} onClick={() => void run(() => ask("write-back", { team_ref, board: id, is_on: isToGo, ...(isToGo && withFiles && { with_files: true }) }, AbortSignal.timeout(LOADS)))}>{isToGo ? "Let them go there" : "Stop sending them"}</button>
       </div>
     </Dialog>
   );
@@ -203,7 +206,8 @@ export function ItsWork({ board: its, came: all = [], isYours, isOne }: { board:
   const byNumber = new Map(items.map(({ number, id }) => [number, id]));
   // One that does not go there says why, and stands there alone.
   const here = items.flatMap((item) => {
-    const says = allStays(kept.filter(({ number }) => number === item.number), hasHere(shown, item, its.name));
+    const large = its.files?.goes?.items?.find(({ number }) => number === item.number);
+    const says = [allStays(kept.filter(({ number }) => number === item.number), hasHere(shown, item, its.name)), large && largeAt(large, its.files?.goes?.limit)].filter(Boolean).join(" ");
     return says ? [{ item, says }] : [];
   });
   const apart = others.filter(({ number }) => !kept.some((one) => one.number === number));

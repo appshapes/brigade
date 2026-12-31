@@ -832,7 +832,12 @@ pub mod tests {
                 ..SignIn::default()
             };
             engine.app(AppAsk::SignIn(Box::new(who))).await.unwrap();
-            let act = Act::Trial(team_ref.clone(), TRELLO.name.to_owned(), Some(For::Everybody));
+            let act = Act::Trial(
+                team_ref.clone(),
+                TRELLO.name.to_owned(),
+                Some(For::Everybody),
+                BTreeSet::new(),
+            );
             let browser = Some(DANA.to_owned());
             engine.app(AppAsk::Act { browser, act }).await.unwrap();
             Self {

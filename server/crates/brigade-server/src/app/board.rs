@@ -818,6 +818,8 @@ impl Fold {
         let (mut here, mut let_go) = (HashMap::<&str, usize>::new(), 0);
         let mut renumbered = HashMap::<&str, usize>::new();
         let mut others = HashMap::<&str, Vec<Apart<'_>>>::new();
+        // The files that were put on cards from here, as far as they are there still.
+        let mut went = HashMap::<&str, usize>::new();
         for item in self.board.items() {
             let Some(from) = item.elsewhere.as_ref() else {
                 continue;
@@ -826,6 +828,11 @@ impl Fold {
                 let_go += 1;
             } else {
                 *here.entry(from.board_id.as_str()).or_default() += 1;
+                let files = item.files.iter().chain(&item.files_gone);
+                match files.filter(|file| !file.went.is_empty()).count() {
+                    0 => {}
+                    some => *went.entry(from.board_id.as_str()).or_default() += some,
+                }
                 if from.number != item.number {
                     *renumbered.entry(from.board_id.as_str()).or_default() += 1;
                 }
@@ -859,6 +866,9 @@ impl Fold {
                     others.sort_by_key(|one| one.number);
                     let its = follow.get(id).cloned().unwrap_or_default();
                     is_here(&mut one, board, &its, &others);
+                    if let Some(went) = went.get(id.as_str()) {
+                        one["went"] = json!(went);
+                    }
                     if let Some(archived) = its_past(&self.board, (id, board), &its.archived, stands) {
                         one["archived"] = archived;
                     }
@@ -941,6 +951,13 @@ fn is_here(one: &mut Value, board: &Followed, its: &Standing, others: &[Apart<'_
     }
     if let Some(files) = &its.files {
         one["files"] = files.told(&board.files);
+        if board.may_give() {
+            // An owner's yes from before files could go names none, and none goes by it.
+            let since = board.gives.as_ref();
+            one["files"]["goes"] = its.given.as_ref().map_or(json!({}), |given| given.told(since));
+        } else if let Some(given) = its.given.as_ref().filter(|given| !given.items.is_empty()) {
+            one["files"]["stays"] = given.told(None);
+        }
     }
     if let Some(went_on) = board.went_on {
         one["went_on"] = json!(went_on.rfc3339());

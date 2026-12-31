@@ -50,6 +50,10 @@ pub struct Mood {
     pub withheld: Vec<String>,
     /// No file is answered until this is over.
     pub holds_files: bool,
+    /// The largest file that it takes, where it is not 10 MB.
+    pub takes_up_to: Option<usize>,
+    /// So many files are put on their cards without an answer that says so.
+    pub says_nothing: usize,
 }
 
 /// What is there.
@@ -578,6 +582,57 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
             let id = there.comment(&board, id, ACCOUNT, body["text"].as_str().unwrap());
             ok(json!({"id": id}))
         }
+        ["cards", card, "attachments"] if asked.named().starts_with("GET ") => {
+            assert!(query["fields"].contains("isUpload"));
+            let mut cards = { there.boards.values() }.flat_map(|board| board["cards"].as_array().unwrap());
+            match cards.find(|one| one["id"] == card) {
+                Some(card) => ok(match &card["attachments"] {
+                    Value::Null => json!([]),
+                    all => all.clone(),
+                }),
+                None => Said::text(404, "The requested resource was not found."),
+            }
+        }
+        ["cards", card, "attachments"] if asked.named().starts_with("POST ") => {
+            let (parts, kind) = form(asked);
+            let text = |name: &str| {
+                parts
+                    .get(name)
+                    .map(|part| String::from_utf8(part.clone()).unwrap())
+            };
+            assert_eq!(text("setCover").as_deref(), Some("false"), "it is nobody's cover");
+            let (name, bytes) = (text("name").unwrap(), &parts["file"]);
+            if bytes.len() > there.mood.takes_up_to.unwrap_or(10 << 20) {
+                return Said::text(413, "File too large");
+            }
+            let Some(board) = there.may_change(card) else {
+                return Said::text(401, "unauthorized card permission requested");
+            };
+            let id = there.attach((&board, card), ACCOUNT, (&name, bytes), None);
+            if there.mood.says_nothing > 0 {
+                there.mood.says_nothing -= 1;
+                return Said::lost();
+            }
+            let all = there.card(&board, card)["attachments"].clone();
+            let one = all.as_array().unwrap().iter().find(|one| one["id"] == id);
+            let mut one = one.unwrap().clone();
+            one["mimeType"] = json!(kind);
+            ok(one)
+        }
+        ["cards", card, "attachments", id] if asked.named().starts_with("DELETE ") => {
+            let Some(board) = there.may_change(card) else {
+                return Said::text(401, "unauthorized card permission requested");
+            };
+            let hangs = |all: &Value| {
+                all.as_array()
+                    .is_some_and(|all| all.iter().any(|one| one["id"] == id))
+            };
+            if !hangs(&there.card(&board, card)["attachments"]) {
+                return Said::text(404, "The requested resource was not found.");
+            }
+            there.hangs((&board, card), ACCOUNT, false, json!({"id": id}));
+            ok(json!({"limits": {}}))
+        }
         ["cards", card, "attachments", ref more @ ..] => {
             if let ([id], Some(&"previews")) = (more, query.get("fields")) {
                 let mut cards = there
@@ -645,6 +700,29 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
         },
         _ => Said::text(404, "Cannot GET"),
     }
+}
+
+/// The parts of a form by their names, and the kind that its file is said to be of.
+fn form(asked: &Asked) -> (BTreeMap<String, Vec<u8>>, String) {
+    let kind = asked.header("content-type").unwrap();
+    let boundary = kind.strip_prefix("multipart/form-data; boundary=").unwrap();
+    let find = |all: &[u8], what: &[u8]| all.windows(what.len()).position(|some| some == what);
+    let (between, mut rest) = (format!("\r\n--{boundary}"), asked.bytes());
+    let (mut parts, mut kind) = (BTreeMap::new(), String::new());
+    rest = rest.strip_prefix(&between.as_bytes()[2..]).unwrap();
+    while let Some(part) = rest.strip_prefix(b"\r\n") {
+        let end = find(part, between.as_bytes()).unwrap();
+        let head = find(part, b"\r\n\r\n").unwrap();
+        let says = std::str::from_utf8(&part[..head]).unwrap();
+        let name = says.split_once("; name=\"").unwrap().1.split_once('"').unwrap().0;
+        if let Some((_, is)) = says.split_once("Content-Type: ") {
+            is.clone_into(&mut kind);
+        }
+        parts.insert(name.to_owned(), part[head + 4..end].to_vec());
+        rest = &part[end + between.len()..];
+    }
+    assert_eq!(rest, b"--\r\n");
+    (parts, kind)
 }
 
 /// A card with what it was asked with.

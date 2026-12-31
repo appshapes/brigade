@@ -116,7 +116,9 @@ pub struct Back<'a> {
 
 impl Back<'_> {
     fn is_waiting(&self, text: &str) -> bool {
-        self.waits.iter().any(|id| text.contains(&format!("](file:{id})")))
+        self.waits
+            .iter()
+            .any(|id| text.contains(&format!("](file:{id})")))
     }
 }
 
@@ -501,7 +503,9 @@ struct Forms {
 
 impl Forms {
     fn is(&self, text: &str) -> bool {
-        [&self.shows, &self.names].iter().any(|form| form.trim() == text.trim())
+        [&self.shows, &self.names]
+            .iter()
+            .any(|form| form.trim() == text.trim())
     }
 
     /// The one that goes: that with the names where the other is too long.
@@ -515,7 +519,10 @@ impl Forms {
 
 fn forms(text: &str, (item, card): (&Item, &str)) -> Forms {
     let address = |id: &str| {
-        let file = item.files.iter().find(|file| file.id == id && !file.went.is_empty())?;
+        let file = item
+            .files
+            .iter()
+            .find(|file| file.id == id && !file.went.is_empty())?;
         shows(card, &file.went, &file.name)
     };
     Forms {
@@ -720,7 +727,11 @@ impl One<'_> {
                 let is_held = clean_under(&item.title, &ours.names).is_held;
                 // One that went with the names alone does not go once more for its files.
                 let is_there = [&ours.shows, &ours.names].contains(&&self.card.text);
-                let ours = if is_there { self.card.text.clone() } else { ours.goes() };
+                let ours = if is_there {
+                    self.card.text.clone()
+                } else {
+                    ours.goes()
+                };
                 set.text = text(&ours, &self.card.text, description, is_held)?;
             }
             Field::List => {

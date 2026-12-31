@@ -2,6 +2,7 @@
 // server says what is so; the sentences are made here.
 
 import type { BoardFollowed, FileStays, FilesAt, FilesCome, HangsThere } from "../shapes.ts";
+import { goingOf } from "./files-go.ts";
 import { inBytes } from "./files.ts";
 import { count, type Said } from "./look.ts";
 
@@ -39,8 +40,25 @@ export interface FilesSaid {
   /** Nothing more comes until somebody made room: what they can do about it. */
   then?: string;
 }
-/** What the page Trello says of the files of a board that is here. */
-export function filesSaid(files: FilesCome, { paused, cut }: Pick<BoardFollowed, "paused" | "cut">, now: number, beside: readonly string[] = []): FilesSaid {
+/** What the page Trello says of the files of a board that is here, with what becomes of those that are added here. */
+export function filesSaid(files: FilesCome, board: Pick<BoardFollowed, "writes" | "paused" | "cut">, now: number, beside: readonly string[] = []): FilesSaid {
+  const { is, files: all, here } = files;
+  const going = goingOf({ ...board, files });
+  const said = filesCome(files, board, now, beside);
+  if (going === undefined) return said;
+  if (going === "off") {
+    if (all === 0) return { says: "What is attached there stays there, and what is added here stays here." };
+    if (here === 0) return { says: `${filesOf(all)} on ${cardsOf(files.cards)} ${all === 1 ? "stays" : "stay"} on Trello. Nothing goes either way.` };
+    const rest = all > here ? ` ${count(all - here)} more ${all - here === 1 ? "stays" : "stay"} on Trello.` : "";
+    return { says: `${filesOf(here)} ${here === 1 ? "is here and stays" : "are here and stay"}, and what went to Trello stays there.${rest} Nothing new goes either way.` };
+  }
+  if (going === "asks") return { ...said, says: `${said.says} What is added here stays here.` };
+  // All that is to come is here: one sentence for both ways.
+  const isAll = !isOver(files) && all <= here && is !== "unsaid" && is !== "seen" || all === 0;
+  if (isAll) return { says: `${said.says.split(". ")[0]}. What is attached there comes here, and what is added here goes there.` };
+  return { ...said, says: `${said.says} What is added here goes there${board.paused || board.cut ? " then too" : ""}.` };
+}
+function filesCome(files: FilesCome, { paused, cut }: Pick<BoardFollowed, "paused" | "cut">, now: number, beside: readonly string[]): FilesSaid {
   const { is, files: all, here, bytes, here_bytes, room, begins, full } = files;
   const rest = all - here;
   if (is === "no") {

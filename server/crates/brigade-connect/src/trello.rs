@@ -503,7 +503,9 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
             true => card.badges.attachments,
             false => card.attached.iter().filter(|one| one.is_file).count(),
         },
-        attached: { card.attached.into_iter() }.map(|one| attached(one, account)).collect(),
+        attached: { card.attached.into_iter() }
+            .map(|one| attached(one, account))
+            .collect(),
         comments: card.badges.comments,
         made_at: made(&card.id).unwrap_or_default(),
         made_by: makers.remove(&card.id),

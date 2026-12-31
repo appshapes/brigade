@@ -33,7 +33,9 @@ use crate::arrive::{
 };
 use crate::back::{Field, Marker, Seen, Went, set_at};
 use crate::lists::Plan;
-use crate::source::{Deed, Does, Is, Kept, Source, SourceBoard, SourcePerson, SourceCard, SourceList, SourceNote};
+use crate::source::{
+    Deed, Does, Is, Kept, Source, SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson,
+};
 
 /// A field of a card there that can change by itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,18 +117,22 @@ const CLOCKS: i64 = 10;
 /// on its way, and the clocks.
 const LATE: i64 = 30;
 
-/// The same, with what the account did for another team told as that of a person who is on the board. None where it did nothing for one.
+/// Whether what the server's account did at a time, it did for another team, which wrote there in `times`.
 #[must_use]
-pub fn with_others(source: &Source, times: &[(Instant, Option<Instant>)]) -> Option<Source> {
+pub fn is_for_others(at: Instant, times: &[(Instant, Option<Instant>)]) -> bool {
     let near = |at: Instant, by: i64| Instant {
         seconds: at.seconds + by,
         ..at
     };
-    let is_others = |at: Instant| {
-        times.iter().any(|(since, until)| {
-            near(*since, -CLOCKS) <= at && until.is_none_or(|until| at <= near(until, LATE))
-        })
-    };
+    times.iter().any(|(since, until)| {
+        near(*since, -CLOCKS) <= at && until.is_none_or(|until| at <= near(until, LATE))
+    })
+}
+
+/// The same, with what the account did for another team told as that of a person who is on the board. None where it did nothing for one.
+#[must_use]
+pub fn with_others(source: &Source, times: &[(Instant, Option<Instant>)]) -> Option<Source> {
+    let is_others = |at: Instant| is_for_others(at, times);
     let [board] = &source.boards[..] else { return None };
     let deeds = board.deeds.iter().any(|deed| deed.is_own && is_others(deed.at));
     let files = { board.cards.iter() }

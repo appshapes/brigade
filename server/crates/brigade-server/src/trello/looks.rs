@@ -10,17 +10,19 @@ use std::sync::atomic::AtomicUsize;
 
 use brigade_board::time::Instant as Moment;
 use brigade_connect::apart::apart;
-use brigade_connect::source::{Gone, Label, Row, Smaller, Source, SourceBoard};
+use brigade_connect::source::{Attached, Gone, Label, Row, Smaller, Source, SourceBoard};
 use brigade_connect::trello::way;
 use brigade_connect::trello::writes::Write;
 use brigade_connect::trello::{self, Answered, asks};
 use brigade_core::Error;
+use ring::rand::{SecureRandom, SystemRandom};
 use tokio::time::Instant;
 
 use super::calls::Trouble;
 use super::reading::{self, Pages, Whole};
 use super::{ASKED_EVERY, Added, Asking, State, Trello, since};
-use crate::outbound::Takes;
+use crate::app::filed::Going;
+use crate::outbound::{Between, Takes};
 
 /// How many cards are read one by one: with more, the whole board takes no longer.
 const ONE_BY_ONE: usize = 30;
@@ -210,6 +212,43 @@ impl Trello {
     /// `NotTaken` or `Gone` where it is this one thing, else why nothing goes now. What was not answered for can have been done.
     pub async fn writes(&self, write: &Write) -> Result<(), Trouble> {
         self.calls.writes(write).await
+    }
+
+    /// What hangs on one card now, and the account's own id, by which its own are known.
+    ///
+    /// # Errors
+    /// Why Trello did not say.
+    pub async fn attachments(&self, card: &str) -> Result<(Vec<Attached>, String), Trouble> {
+        let account = self.own().await?.id;
+        let asks = asks::attachments(card).ok_or(Trouble::Unread)?;
+        let its = account.clone();
+        let read = move |text: &str| brigade_connect::trello::attachments(text, &its);
+        Ok((self.calls.read(&asks, read).await?, account))
+    }
+
+    /// Puts a file on a card, once, for whoever has waited for its turn. It does not become the card's picture.
+    ///
+    /// # Errors
+    /// `TooLarge` where Trello takes none so large there, and else as [`Self::writes`].
+    pub async fn gives(
+        &self,
+        card: &str,
+        (name, kind): (&str, &str),
+        file: Going,
+    ) -> Result<Attached, Trouble> {
+        let account = self.own().await?.id;
+        let asks = asks::gives(card).ok_or(Trouble::Unread)?;
+        let boundary = boundary().ok_or(Trouble::Down)?;
+        let (before, after) = form(&boundary, name, kind);
+        let body = Between {
+            before: before.into(),
+            file,
+            after: after.into(),
+        };
+        let answer = self.calls.gives(&asks, &boundary, body).await?;
+        apart(|| brigade_connect::trello::given(&answer, &account))
+            .flatten()
+            .ok_or(Trouble::Unread)
     }
 
     /// The smaller versions of a picture on a card.
@@ -621,6 +660,35 @@ pub(super) async fn parsed(
         })
     });
     read.await.ok().flatten().flatten().ok_or(Trouble::Unread)
+}
+
+/// What stands between the parts of a form: nothing that a file has in it, whoever made that.
+fn boundary() -> Option<String> {
+    let mut bytes = [0; 16];
+    SystemRandom::new().fill(&mut bytes).ok()?;
+    let digits: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    Some(format!("brigade-{digits}"))
+}
+
+/// The form with which a file is put on a card: what stands before its bytes, and what behind them.
+fn form(boundary: &str, name: &str, kind: &str) -> (String, String) {
+    let part = |of: &str, says: &str| {
+        format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{of}\"\r\n\r\n{says}\r\n")
+    };
+    let kind = if kind.is_empty() {
+        "application/octet-stream"
+    } else {
+        kind
+    };
+    // The name goes as a text of its own: in the file's own part it could end the line that it stands in.
+    let before = [
+        part("name", name),
+        part("setCover", "false"),
+        format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"file\"\r\nContent-Type: {kind}\r\n\r\n"
+        ),
+    ];
+    (before.concat(), format!("\r\n--{boundary}--\r\n"))
 }
 
 async fn sourced(whole: Whole, account: String, words: BTreeSet<String>) -> Result<Source, Trouble> {

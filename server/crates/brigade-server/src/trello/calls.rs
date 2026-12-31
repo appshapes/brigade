@@ -13,7 +13,7 @@ use tokio::sync::Mutex;
 use tokio::time::Instant;
 
 use crate::gateway::config::Secret;
-use crate::outbound::{Lost, Outbound, Reply, Takes};
+use crate::outbound::{Between, Lost, Outbound, Reply, Takes};
 
 /// The stretch in which Trello counts, and how many questions the server asks in one. Trello allows a hundred for a token.
 const STRETCH: Duration = Duration::from_secs(10);
@@ -337,6 +337,33 @@ impl Calls {
                 Err((trouble, _)) => return Err(trouble),
             }
         }
+    }
+
+    /// Puts a file on a card, at once and once, as [`Self::writes`] does: `body` is a form whose parts `boundary` stands between. What Trello
+    /// says of it then is the answer; [`Trouble::TooLarge`] is that it takes none so large there.
+    pub async fn gives<File>(
+        &self,
+        asks: &str,
+        boundary: &str,
+        body: Between<File>,
+    ) -> Result<String, Trouble>
+    where
+        File: hyper::body::Body<Data = hyper::body::Bytes, Error = std::io::Error> + Send + Unpin + 'static,
+    {
+        let mut request = self.request("POST", asks, None);
+        let kind = format!("multipart/form-data; boundary={boundary}");
+        request.headers.push(("Content-Type", kind));
+        let sent = self.outbound.sends(&request, body).await;
+        let reply = sent.map_err(|none| match none.lost {
+            Lost::Late => Trouble::Late,
+            Lost::Broken | Lost::TooLong => Trouble::Down,
+        })?;
+        match reply.status {
+            413 => return Err(Trouble::TooLarge),
+            429 => self.pace.lock().await.held = Some(Instant::now() + held_for(&reply)),
+            _ => {}
+        }
+        judged_of_a_change(reply)
     }
 
     /// The smaller versions of a picture on a card.

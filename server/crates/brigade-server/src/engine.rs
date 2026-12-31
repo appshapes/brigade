@@ -135,13 +135,14 @@ pub enum ConnectionAsk {
     Done(String, String, String, Stage, (BTreeMap<String, String>, usize)),
     /// Stop reading one for a while, or go on: as for letting go of one.
     Pause(Option<String>, String, &'static str, String, bool),
-    /// Have what is changed here go to one too, or no more: as for letting go of one.
-    WriteBack(Option<String>, String, &'static str, String, bool),
+    /// Have what is changed here go to one too, or no more, and the files that are added here with it where that was said: as for letting
+    /// go of one.
+    WriteBack(Option<String>, String, &'static str, String, (bool, bool)),
     /// Take one back that the server's account was added to again, and when that was.
     TakeAgain(Option<String>, String, &'static str, String, String),
     /// Have the archived cards of one come too: as for letting go of one, with how many of them are here and how many more come.
     Past(Option<String>, String, &'static str, String, (usize, usize)),
-    /// Have the files of one come too, or stay, or say that an owner saw that they will: as for letting go of one.
+    /// Have the files of one come too, or stay, or go there, or say that an owner saw that they will come: as for letting go of one.
     Files(Option<String>, String, &'static str, String, FilesSay),
     /// So many of them have come: the team, the connection and the board there.
     PastCame(String, String, String, (usize, usize)),

@@ -1469,6 +1469,9 @@ dialog .to-do .its-change { margin: 8px 0 0; overflow-wrap: anywhere; }
 .files-come .its-files { display: block; line-height: 1.5; }
 .trello .files-come > h3 { margin-top: 0; }
 .files-come label + .unfit { margin-top: 8px; }
+/* What a work item says of its files and its card on Trello (work item 788), under them. */
+.files > .goes { display: grid; gap: 2px; margin-top: 8px; }
+.files > .goes p { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
 .files-wait > .acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 2px 9px 8px 34px; }
 .files-wait > [role="alert"] { margin: 0; padding: 0 9px 8px 34px; }
 .files-wait .change .small { white-space: normal; }

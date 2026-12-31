@@ -140,7 +140,9 @@ pub fn file(card: &str, attachment: &str, preview: Option<&str>) -> Option<Strin
 #[must_use]
 pub fn attachments(card: &str) -> Option<String> {
     is_id(card).then(|| {
-        format!("/1/cards/{card}/attachments?fields=id,name,fileName,url,bytes,date,idMember,isUpload,isMalicious")
+        format!(
+            "/1/cards/{card}/attachments?fields=id,name,fileName,url,bytes,date,idMember,isUpload,isMalicious"
+        )
     })
 }
 

@@ -132,11 +132,11 @@ pub struct Tried {
 #[derive(Default)]
 pub struct Files {
     /// Those of its open cards, by the cards' ids; none before the board was read whole.
-    cards: Option<BTreeMap<String, Hangs>>,
+    pub(super) cards: Option<BTreeMap<String, Hangs>>,
     /// The names of whoever is on the board there, by their ids.
     people: BTreeMap<String, String>,
     /// Who took off what hung on a card, and when, by its id.
-    off: BTreeMap<String, (SourcePerson, Moment)>,
+    pub(super) off: BTreeMap<String, (SourcePerson, Moment)>,
     /// Something is another than when the plan was made.
     is_new: bool,
     /// The plan that was made last, by what was said of the files and where the team's board stood.
@@ -574,7 +574,7 @@ fn is_over(tried: &Tried) -> bool {
 }
 
 /// A change of a work item, or none where it takes no more: that holds up no other.
-fn or_full(made: Result<Written, NotMade>) -> Result<Option<Written>, NotMade> {
+pub(super) fn or_full(made: Result<Written, NotMade>) -> Result<Option<Written>, NotMade> {
     match made {
         Ok(written) => Ok(Some(written)),
         Err(NotMade::Full) => Ok(None),
@@ -721,12 +721,17 @@ impl AtItem {
 
 /// The board as it stands now, where its files are seen to.
 async fn stands(with: &With, work: &AtWork) -> Result<Option<AtWork>, Stopped> {
+    Ok(is_read(with, work).await?.filter(|now| now.has_files))
+}
+
+/// The same where it is read, whether the team has files on or not.
+pub(super) async fn is_read(with: &With, work: &AtWork) -> Result<Option<AtWork>, Stopped> {
     let all = with.engine.here().await?;
     let mut all = all.into_iter();
     let now = all.find(|one| one.connection == work.connection && one.board == work.board);
     Ok(now.filter(|now| {
         let is_read = now.followed.paused.is_none() && now.followed.cut.is_none();
-        now.is_on && now.has_files && is_read
+        now.is_on && is_read
     }))
 }
 
@@ -816,7 +821,7 @@ impl Into<'_> {
 }
 
 /// Writes one change on the team's board as it stands, where `made` makes one. Whether it did.
-async fn writes(
+pub(super) async fn writes(
     with: &With,
     work: &AtWork,
     made: impl Fn(&Looking, Moment) -> Result<Option<Written>, NotMade> + Send + Sync + 'static,
@@ -838,7 +843,7 @@ async fn writes(
 }
 
 /// Reads the team's board as it stands.
-async fn with_board<T: Send + 'static>(
+pub(super) async fn with_board<T: Send + 'static>(
     with: &With,
     work: &AtWork,
     does: impl Fn(&Looking) -> T + Send + Sync + 'static,
