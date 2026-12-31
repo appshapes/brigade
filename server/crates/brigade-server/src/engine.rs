@@ -1347,7 +1347,11 @@ impl Engine {
         };
         let late: Vec<String> = self.unsaid.keys().filter(|of| has_people(of)).cloned().collect();
         let late = late.into_iter().filter_map(|of| self.unsaid.remove_entry(&of));
-        let late: Vec<_> = late.collect();
+        let just_made = |of_team| Gateways {
+            just_made: true,
+            ..of_team
+        };
+        let late: Vec<_> = late.map(|(of, of_team)| (of, just_made(of_team))).collect();
         self.say(late, now)
     }
 
@@ -1764,7 +1768,17 @@ pub mod tests {
     /// A gateway can be there before the team's board, and be turned off before it: nothing says it again then.
     #[test]
     fn a_gateway_is_one_from_the_moment_that_the_board_is_made() {
-        let data = scratch("gateway-before-board");
+        with_a_gateway_before_the_board("gateway-before-board", "dana", 0);
+    }
+
+    /// Work that has the gateway's label can be somebody's who had it: they stand beside the entry, and an owner says.
+    #[test]
+    fn whoever_wrote_by_the_gateways_label_before_the_board_was_here_stands_beside_it() {
+        with_a_gateway_before_the_board("label-before-board", "mail gateway", 1);
+    }
+
+    fn with_a_gateway_before_the_board(name: &str, by: &str, beside: usize) {
+        let data = scratch(name);
         let mut engine = open(&data, 1000).unwrap();
         let (owner, team) = create(&mut engine);
         let secret = ask(
@@ -1792,7 +1806,7 @@ pub mod tests {
             "items/00000000000000a1",
             1,
             json!({
-                "v": 1, "item": "00000000000000a1", "seq": 1, "at": "2026-01-01T00:00:00Z", "by": "dana",
+                "v": 1, "item": "00000000000000a1", "seq": 1, "at": "2026-01-01T00:00:00Z", "by": by,
                 "set": {"number": 1, "title": "First", "list": "todo"},
             })
             .to_string(),
@@ -1808,10 +1822,9 @@ pub mod tests {
             .collect();
         assert_eq!(its.len(), 1, "{listed}");
         assert_eq!(its[0]["gateway"]["ended"], json!(true), "{listed}");
-        assert!(
-            people.iter().all(|person| person["name"] != "mail gateway"),
-            "{listed}"
-        );
+        let called = people.iter().filter(|person| person["name"] == "mail gateway");
+        assert_eq!(called.count(), beside, "{listed}");
+        assert_eq!(its[0]["gateway"].get("before").is_some(), beside > 0, "{listed}");
     }
 
     /// Lets somebody in by an invitation, in a browser of their name, and says which person they are.
