@@ -41,7 +41,7 @@ Nothing said either what a person does in the team.
 
 A gateway of a Supabase project and the webhook gateway are members like any other, because no server of ours runs them: they are listed as people, and can be given a name and a line.
 
-**Work that a gateway did with a person's id, while the two were joined, stays the person's.** The board's files are signed with the id alone, and nothing says any more which of the two it was. It is the same where the id was the gateway's from the start, and a person was joined into it. A name that was given while they were joined can have been meant for either: the entry has none then, and whoever wants one gives it.
+**Work that a gateway did with a person's id, while the two were joined, stays the person's.** The board's files are signed with the id alone, and nothing says any more which of the two it was. It is the same where the id was the gateway's from the start, and a person was joined into it. A name that was given while they were joined can have been meant for either: the entry has none then, and whoever wants one gives it. The same person's account, computers and place as an owner come out with them. The stars that they set while the two were joined do not, because they stand under the gateway's id: they set them again.
 
 Of an account that ended by itself, because its person's computer left, the server keeps no word on whose it was ([Security, section 23](../security.md#23-the-board-in-a-browser)). So an owner can say that somebody was the mail gateway who once signed in through a computer that called itself exactly that, and who has neither any more. Nobody can act as them.
 

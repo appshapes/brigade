@@ -129,6 +129,36 @@ impl Rig {
         theirs
     }
 
+    /// Somebody signs in by their own computer's link, and the account is kept as an older server does: under who the computer is.
+    fn signs_in_from(&mut self, owner: &Member, who: &Member, name: &str) {
+        let id = self.person(who).unwrap();
+        self.lets_in_there(owner, name, &id);
+        let team = self.state.teams.get_mut(&self.team).unwrap();
+        let mut accounts = team.access.accounts.values_mut();
+        let account = accounts.find(|account| account.person_id == id && account.name == name);
+        let account = account.unwrap();
+        account.invited = None;
+        account.through = BTreeSet::from([who.principal.clone()]);
+        // A sign-in by the computer's own link says for certain whose it is.
+        team.people.ties.get_mut(&who.principal).unwrap().confirmed = true;
+    }
+
+    /// None of these accounts was let go of by a word of the server's.
+    fn has_accounts(&self, accounts: &[String], when: &str) {
+        let has = &self.state.teams[&self.team].access.accounts;
+        assert!(accounts.iter().all(|account| has.contains_key(account)), "{when}");
+    }
+
+    /// The accounts that the server lets in.
+    fn let_in(&self) -> Vec<String> {
+        let team = &self.state.teams[&self.team];
+        let accounts = team.access.accounts.keys();
+        accounts
+            .filter(|account| team.let_in(account).is_some())
+            .cloned()
+            .collect()
+    }
+
     fn entry(&self, carries: Carries) -> String {
         id_of_gateway(&self.team, carries)
     }
@@ -1228,6 +1258,78 @@ fn an_account_comes_out_of_two_gateways_that_were_one_as_the_person_it_was() {
 }
 
 #[test]
+fn whoever_signed_in_from_their_own_computer_keeps_their_account_and_stars_when_they_are_taken_out() {
+    // Each into another entry, both into one, and the entry into the one with the other in it.
+    for how in 0..3 {
+        let (mut rig, dana, mail) = Rig::with_mail();
+        let (slack, kim, lee) = (rig.join("slack gateway"), rig.join("kim"), rig.join("lee"));
+        let running = [(&mail, Carries::Email), (&slack, Carries::Slack)];
+        rig.runs(&running, true);
+        let (one, other) = (rig.person(&kim).unwrap(), rig.person(&lee).unwrap());
+        let (mail_is, slack_is) = (rig.entry(Carries::Email), rig.entry(Carries::Slack));
+        rig.on_an_older_server();
+        rig.signs_in_from(&dana, &kim, "account of kim");
+        rig.signs_in_from(&dana, &lee, "account of lee");
+        // What goes with an account that ends, if only for a moment.
+        let team = rig.state.teams.get_mut(&rig.team).unwrap();
+        for id in [&one, &other] {
+            team.access.stars.insert(id.clone(), vec!["item:1".to_owned()]);
+        }
+        rig.joined_there(if how == 0 { &slack_is } else { &mail_is }, &other);
+        if how == 2 {
+            rig.joined_there(&one, &mail_is);
+        } else {
+            rig.joined_there(&mail_is, &one);
+        }
+        let had = rig.let_in();
+        assert_eq!(had.len(), 2, "{how}");
+        rig.runs(&running, true);
+        assert_eq!(rig.let_in(), had, "{how}");
+        let signed_in = ["account of kim", "account of lee"].map(|account| rig.person_of(account).unwrap());
+        assert_eq!(rig.person(&kim).as_ref(), Some(&signed_in[0]), "{how}");
+        assert_eq!(rig.person(&lee).as_ref(), Some(&signed_in[1]), "{how}");
+        assert!(
+            !signed_in.iter().any(|id| [&mail_is, &slack_is].contains(&id)),
+            "{how}"
+        );
+        let access = &rig.state.teams[&rig.team].access;
+        assert_eq!(access.stars.len(), 2, "{how}");
+        let accounts = access.accounts.values();
+        assert!(
+            accounts.into_iter().all(|account| account.invited.is_none()),
+            "{how}"
+        );
+    }
+}
+
+#[test]
+fn whoever_owned_the_team_and_left_is_no_gateways_past() {
+    let (mut rig, dana, sam) = with_a_board();
+    let sams = rig.person(&sam).unwrap();
+    let owner = rig.join("mail gateway");
+    let one = rig.person(&owner).unwrap();
+    // Sam is an owner by name, so the team has one when its owning computer has left.
+    let team = rig.state.teams.get_mut(&rig.team).unwrap();
+    team.people.ties.get_mut(&sam.principal).unwrap().confirmed = true;
+    team.owners.persons.insert(
+        sams,
+        serde_json::from_value(json!({"at": 1_800_000_300_000_000_000_i64, "by": {}})).unwrap(),
+    );
+    let give = json!({"principal_ref": owner.principal});
+    rig.of_member(&dana, "/v1/team/transfer", give).unwrap();
+    rig.leave(&owner);
+    let mail = rig.join("mail gateway");
+    rig.runs(&[(&mail, Carries::Email)], true);
+    let entry = rig.entry(Carries::Email);
+    assert_eq!(rig.state.teams[&rig.team].owner(), Some(owner.principal.as_str()));
+    assert_eq!(rig.before(&sam, &entry), Value::Null);
+    let join = json!({"into": entry, "person_id": one});
+    let error = rig.owner(&sam, "/v1/board/join", join).unwrap_err();
+    assert_eq!(reason(&error), "is_a_gateway");
+    assert!(!rig.state.teams[&rig.team].is_shown_as_owner(&entry));
+}
+
+#[test]
 fn nothing_of_a_colleague_whose_computer_left_goes_to_a_gateway_by_itself() {
     // The entry was joined into them on an older server.
     let (mut rig, dana, mail) = Rig::with_mail();
@@ -1456,7 +1558,7 @@ fn in_no_order_does_a_person_become_a_gateway_or_a_gateway_a_person() {
                 .cloned()
                 .collect();
             let (one, other) = (draw.of(&ids), draw.of(&ids));
-            let what = draw.below(23);
+            let what = draw.below(24);
             did.push((what, is_older, one.clone(), other.clone()));
             match what {
                 0 | 1 => humans.push(rig.join(draw.of(&LABELS))),
@@ -1593,6 +1695,14 @@ fn in_no_order_does_a_person_become_a_gateway_or_a_gateway_a_person() {
                         }
                     }
                 }
+                // Somebody signs in from their own computer.
+                23 => {
+                    let who = draw.of(&humans);
+                    let tie = rig.state.teams[&rig.team].people.ties.get(&who.principal);
+                    if tie.is_some() {
+                        rig.signs_in_from(&humans[0], &who, &format!("own {step}"));
+                    }
+                }
                 // Whoever runs the server turns one off, or on again.
                 19 => {
                     let at = draw.below(3);
@@ -1659,9 +1769,13 @@ fn in_no_order_does_a_person_become_a_gateway_or_a_gateway_a_person() {
             // Sometimes one of them is said alone first.
             if !running.is_empty() && draw.below(3) == 0 {
                 let (gate, carries) = draw.of(&running);
+                let signed_in = rig.let_in();
                 rig.says_one(gate, carries);
+                rig.has_accounts(&signed_in, &format!("{seed}: {did:?}"));
             }
+            let signed_in = rig.let_in();
             rig.runs_of(&running, &had, true);
+            rig.has_accounts(&signed_in, &format!("{seed}: {did:?}"));
             let entries = Carries::ALL.map(|carries| rig.entry(carries));
             let everyone = rig.people(&humans[0])["people"].as_array().unwrap().clone();
             for gateway in everyone.iter().filter(|one| one.get("gateway").is_some()) {

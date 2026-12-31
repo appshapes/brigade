@@ -37,7 +37,7 @@ use brigade_board::time::Instant;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::access::Account;
+use crate::access::{Account, Ground, Invited, Maker};
 use crate::board::Change;
 use crate::error::Error;
 use crate::hash::{Entropy, hex, sha256_hex};
@@ -1327,6 +1327,37 @@ impl<'a> Work<'a> {
         }
     }
 
+    /// The accounts of whoever stood at an entry, or it at them, each as whose it is from now on. One that came by a computer's
+    /// own link ends when that computer is somebody else's, with the stars and the invitations of whose it is, and the people and the
+    /// computers are written one after another. So it stands as an invited one does while they are, which is the first of the two,
+    /// and as itself after that.
+    fn accounts_through(&self) -> (Vec<Event>, Vec<Event>) {
+        let was = &self.team.people;
+        let there: BTreeSet<&str> = self.entries.iter().map(|(id, _)| was.now(id)).collect();
+        let accounts = self.team.access.accounts.iter();
+        let theirs = accounts.filter(|(_, access)| there.contains(was.now(&access.person_id)));
+        let of = |(account, access): (&String, &Account)| {
+            let whose = self.moved.get(account).unwrap_or(&access.person_id);
+            let nobodys = Invited {
+                by: Maker::Installation(String::new()),
+                by_person: String::new(),
+                ground: Ground {
+                    root: String::new(),
+                    version: 0,
+                },
+            };
+            let held = Account {
+                invited: Some(access.invited.clone().unwrap_or(nobodys)),
+                ..access.clone()
+            };
+            (
+                self.let_in(&held, whose, account),
+                self.let_in(access, whose, account),
+            )
+        };
+        theirs.map(of).unzip()
+    }
+
     fn owns(&self, person_id: &str, is: bool) -> Event {
         Event::TeamOwnerSet {
             team_ref: self.team.team_ref.clone(),
@@ -1414,9 +1445,8 @@ impl<'a> Work<'a> {
             });
             // An owner's place and an account stand under the id that they were given to, which is no way to whom it is by now.
             let accounts: Vec<_> = self.accounts_of(&id).collect();
-            for (account, access) in accounts {
-                apart.push(self.let_in(access, &outer, account));
-                self.moved.insert(account.clone(), outer.clone());
+            for account in accounts.into_iter().map(|(account, _)| account.clone()) {
+                self.moved.insert(account, outer.clone());
             }
             if self.is_an_owner(&id) {
                 apart.extend([self.owns(&outer, true), self.owns(&id, false)]);
@@ -1551,13 +1581,8 @@ impl<'a> Work<'a> {
         for principal_ref in &ties {
             self.tie(principal_ref, &who, true);
         }
-        for (account, access) in accounts {
-            apart.push(self.let_in(access, &who, account));
-            self.moved.insert(account.clone(), who.clone());
-        }
-        // The accounts of the others that were joined with it stand on computers that go to the first one before they are that one.
-        for of in led.iter().filter(|of| **of != who) {
-            apart.extend({ self.accounts_of(of) }.map(|(account, access)| self.let_in(access, of, account)));
+        for account in accounts.into_iter().map(|(account, _)| account.clone()) {
+            self.moved.insert(account, who.clone());
         }
         if is_owner {
             apart.extend([self.owns(&who, true), self.owns(id, false)]);
@@ -1643,6 +1668,8 @@ impl<'a> Work<'a> {
         self.is_entry(entry)
             && !self.is_entry(id)
             && !self.team.is_removed(id)
+            // The computer that owns the team can have left, and owns it still.
+            && !self.team.is_shown_as_owner(id)
             && all.all(|of| is_alone(of) || keys.iter().any(|key| self.is_nobody(of, key)))
             && !theirs.any(|(of, _)| self.team.active(of))
     }
@@ -2973,8 +3000,10 @@ pub fn gateways(team: &Team, said: &Gateways, now: Timestamp, entropy: &mut dyn 
         return Vec::new();
     }
     work.wait_for_nobody(entropy);
+    let (held, accounts) = work.accounts_through();
     let mut events = work.events("", entropy);
     events.extend(apart);
+    events.extend(held);
     // What stands on an installation's tie is let go of when it loses it: a person is there before anything comes to them, their
     // account and their own computers come first, and whoever turned out to be the gateway is led there last.
     events.sort_by_key(|event| match event {
@@ -2988,6 +3017,7 @@ pub fn gateways(team: &Team, said: &Gateways, now: Timestamp, entropy: &mut dyn 
         Event::PersonTied { .. } => 3,
         _ => 0,
     });
+    events.extend(accounts);
     events
 }
 
