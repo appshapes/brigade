@@ -408,7 +408,9 @@ manual way in which the operator registers a copy [X4].
 ### 4. Limits
 
 - **65,000 points an hour for the whole app, over all its customers** [J19]. An issue read is a point and a call is one more; a
-  write is one. With an app for each operator, the allowance is that operator's alone.
+  write is one. With an app for each operator, do not count on an allowance of its own: Atlassian groups copies of one app made for each
+  customer and gives them one quota [J24]. The post calls such copies against its policy; staff said in 2025 that the notice is not meant
+  for apps on customers' own servers [J6]. (Corrected 2026-12-31: this page said that such an app has an allowance of its own.)
 - For each address, 100 calls a second on paid sites and 25 on free ones, some addresses other.
 - For one issue, 20 writes in 2 seconds and 100 in 30.
 - **1,000 issues are about 1,000 to 3,000 points** (inferred; comments may need calls of their own).
@@ -635,6 +637,7 @@ All read 2026-12-29. "Changed" is the day the page itself gives.
 | J21 | Data Center, [Personal access tokens](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html) | not given |
 | J22 | Data Center, [OAuth 2.0 provider](https://confluence.atlassian.com/adminjiraserver/jira-oauth-2-0-provider-api-1115659070.html) | not given |
 | J23 | Data Center, [Webhooks](https://developer.atlassian.com/server/jira/platform/webhooks/) | not noted |
+| J24 | Atlassian, [Evolving our API rate limits](https://www.atlassian.com/blog/development/evolving-api-rate-limits) (read 2026-12-30) | 2026-10-22 |
 
 **The other tools.** Each vendor's own page, but for those marked "users".
 
