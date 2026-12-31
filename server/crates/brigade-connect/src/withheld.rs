@@ -899,25 +899,21 @@ impl Lines<'_> {
         let inside = inside
             .into_iter()
             .filter(|line| !text[line.clone()].trim().is_empty());
-        let mut inside: Vec<Range<usize>> = inside
+        let inside: Vec<Range<usize>> = inside
             .map(|line| line.start + of(&text[line.clone()], is_blank)..line.end)
             .collect();
-        if inside.is_empty() {
-            // The word behind the marks of a block with nothing in it is no language.
-            let kind = line.start + begins.rfind('`').map_or(begins.len(), |at| at + 1)..line.end;
-            inside.extend(Some(kind).filter(|kind| has_word(&text[kind.clone()])));
-        }
-        let mut inside = inside.into_iter();
+        // With nothing in the block, what stands behind its marks is no language either.
+        let behind = line.start + begins.rfind('`').map_or(begins.len(), |at| at + 1)..line.end;
+        let behind = behind.start + of(&text[behind.clone()], is_blank)..behind.end;
+        let is_word = has_word(&text[behind.clone()]);
+        let is_one = is_word && (inside.is_empty() || !is_language(text[behind.clone()].trim()));
+        let behind = Some(behind).filter(|_| is_one);
         if label == Label::Password {
-            let first = inside.next();
-            let last = inside.next_back().or_else(|| first.clone());
-            return first
-                .zip(last)
-                .map(|(first, last)| first.start..last.end)
-                .into_iter()
-                .collect();
+            let all = inside.first().zip(inside.last());
+            let all = all.map(|(first, last)| first.start..last.end);
+            return behind.into_iter().chain(all).collect();
         }
-        inside
+        { behind.into_iter().chain(inside) }
             .filter_map(|line| value(text, line, label, Place::Apart))
             .collect()
     }
@@ -1009,13 +1005,13 @@ enum Place {
     Apart,
 }
 
-/// Whether a line begins a block of code, with at most the name of its language.
+/// Whether a line begins a block of code. What stands behind the marks can be the name of its language, or anything else.
 fn is_fence(line: &str) -> bool {
-    line.strip_prefix("```")
-        .is_some_and(|kind| is_language(kind.trim_start_matches('`').trim()))
+    let behind = line.strip_prefix("```").map(|line| line.trim_start_matches('`'));
+    behind.is_some_and(|behind| !behind.contains('`'))
 }
 
-/// Whether a word can be the name of a language, or none. One with a sign in it is one only where it is known: it can be a password.
+/// Whether what stands behind the marks of a block is the name of a language, or nothing. One with a sign is one only where it is known.
 pub(crate) fn is_language(word: &str) -> bool {
     const WITH_SIGNS: [&str; 10] = [
         "c++",
@@ -1029,7 +1025,7 @@ pub(crate) fn is_language(word: &str) -> bool {
         "asp.net",
         "vb.net",
     ];
-    word.chars().all(char::is_alphanumeric) || WITH_SIGNS.contains(&lower(word).as_str())
+    word.chars().all(char::is_alphabetic) || WITH_SIGNS.contains(&lower(word).as_str())
 }
 
 /// Where the line of a table is parted into cells. One right behind a backslash is a cell's own.
@@ -1516,6 +1512,11 @@ pub(crate) mod tests {
             "Password:\n```correct-horse",
             "Password:\n```correct-horse\nthat is it\n```",
             "Password:\n```hunter2\n```",
+            "Password:\n```hunter2\nthat is it\n```",
+            "Password:\n```correct-horse staple\nhunter2\n```",
+            "Password:\n```ssh-config\ncorrect horse battery staple\n```",
+            "Token:\n```ssh-config\nhunter2harbour\n```",
+            "Token:\n``` c++ \nhunter2harbour\n```",
             "Token:\n```hunter2-of-9\n```",
             "Password: ```correct-horse\n```",
             "Password:\n````\n```\nx\n```\nhunter2\n````",
@@ -1530,6 +1531,11 @@ pub(crate) mod tests {
                 "{text:?} left {left:?}"
             );
         }
+        let kept = clean("Password:\n```objective-c\nhunter2\n```\nand so on");
+        assert_eq!(
+            kept.text,
+            format!("Password:\n```objective-c\n{LEFT_OUT}\n```\nand so on")
+        );
     }
 
     /// Any text is read, whatever is in it: one that is not would end the server.
