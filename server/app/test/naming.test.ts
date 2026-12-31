@@ -8,6 +8,7 @@ import { LANTERN, withProjects } from "../standin/made.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { BROWSERS, dialog, KINDS, panel, saysToo, Session, until } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
+import { inEachZone } from "./when.ts";
 
 const PHONE: BrowserContextOptions = { viewport: { width: 390, height: 844 }, hasTouch: true };
 const team = (page: Page): Locator => page.locator("section", { has: page.getByRole("heading", { name: "In the team" }) }).locator("li");
@@ -229,13 +230,14 @@ for (const browser of BROWSERS) {
     assert.equal(email.name, "Email");
   });
 
-  each("an owner is told whom the server set apart from a gateway, and nobody else is", async (session, page) => {
-    const told = page.getByText(/^Until (December 31, 2026|January 1, 2027), the board had sam@example\.com and the gateway Slack as one person\. Each is on its own again\.$/);
+  inEachZone(each, "an owner is told whom the server set apart from a gateway, and nobody else is", async (session, page) => {
+    const at = "2026-12-31T12:00:00Z";
+    const told = page.getByText(`Until ${new Date(at).toLocaleDateString("en-US", { dateStyle: "long" })}, the board had sam@example.com and the gateway Slack as one person. Each is on its own again.`, { exact: true });
     for (const [ref, is] of [[TEAMS.large, 1], [TEAMS.ours, 0]] as const) {
       const board = session.board(ref);
       const slack = board.carry("slack");
       const sam = board.people.find(({ name }) => name === "sam@example.com")!;
-      board.apart.set(slack.id, { people: [{ person_id: sam.id, name: sam.name }], at: "2026-12-31T12:00:00Z" });
+      board.apart.set(slack.id, { people: [{ person_id: sam.id, name: sam.name }], at });
       await session.open("people", ref);
       await team(page).filter({ hasText: "carries Slack messages" }).waitFor();
       assert.equal(await told.count(), is);
