@@ -1526,7 +1526,7 @@ dialog .to-do .its-change { margin: 8px 0 0; overflow-wrap: anywhere; }
 .files .others .no .name { color: var(--quiet); }
 .files .others .no .warn { flex-basis: 100%; padding-left: 24px; }
 .files .up { display: block; height: 3px; overflow: hidden; border-radius: var(--pill); background: var(--chosen); }
-.files .up i { display: block; height: 100%; border-radius: inherit; background: var(--act); }
+.files .up i { display: block; height: 100%; border-radius: var(--pill); background: var(--act); }
 .files .shots .up { position: absolute; inset: auto 6px 6px; }
 .files .others .up { flex-basis: calc(100% - 24px); margin: 5px 0 0 24px; }
 .grey { display: flex; flex-direction: column; justify-content: center; gap: 2px; width: 100%; height: 100%; padding: 6px; color: var(--quiet); font-size: var(--small); font-weight: var(--plain); white-space: normal; overflow-wrap: anywhere; }

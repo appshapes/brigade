@@ -214,7 +214,7 @@ export function AddFile({ id }: { id: string }) {
     <>
       <button type="button" className="plain" data-add-file onClick={() => input.current!.click()}><Icon is="clip" />Add a file</button>
       <input
-        ref={input} type="file" multiple hidden tabIndex={-1} aria-hidden="true"
+        ref={input} type="file" hidden multiple tabIndex={-1} aria-hidden="true"
         onChange={({ currentTarget }) => {
           addTo(store, id, [...currentTarget.files!]);
           // The same file can be chosen again.

@@ -74,7 +74,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 #### Fixed
 
-- **A long word and a wide table in a description of a work item are not cut off** (work item 783). The word goes on in the next line, and the table is moved sideways, as in a comment.
+- **A wide table and a long line of code in a description of a work item are not cut off** (work item 783). Each is moved sideways, as in a comment.
 - **The server keeps a large board in a third of the memory or less** (work item 789). A board from Trello with 75 open and about a thousand archived cards took 360 MB, and one with three thousand 1,000 MB: a server with 2 GB of memory could have been full after some months of a busy board.
   They take about 110 MB and 180 MB now. Nothing on the server's disk is another than before, so there is nothing to do.
 - **A full name shows whole while you write it** (work item 775). The field "Their name" under **Invite somebody** on the page **People** was as narrow as a browser makes one, and a long name was cut in it. It is about twice as wide on a computer now, and on a phone it takes the room beside the button. So does the field for a new list on the page **Lists**.
