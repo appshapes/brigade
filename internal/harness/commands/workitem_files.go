@@ -49,6 +49,8 @@ const (
 	// mostAdded is the largest file a session reads to add it. What the
 	// server takes is its operator's to say, and less.
 	mostAdded = 256 << 20
+	// keptGone is how long a server keeps a file that was removed.
+	keptGone = 30 * 24 * time.Hour
 )
 
 const (
@@ -63,6 +65,7 @@ const (
 	ReasonNotAFile      = "not_a_file"
 	ReasonNotAText      = "not_a_text"
 	ReasonSeveralFiles  = "several_files"
+	ReasonFileGone      = "file_gone"
 )
 
 // workItemFiles is `brigade work-item file`.
@@ -151,6 +154,9 @@ func (f *fileCall) run(verb, named string, res *workItemResult) ([]string, error
 	if is == gone {
 		return []string{"unchanged: " + strconv.Quote(name) + on + " is as asked already"}, nil
 	}
+	if !gone && f.inv.Deps.now().Sub(file.GoneAt) > keptGone {
+		return nil, &protocol.Error{Code: protocol.CodeConflict, Message: "that file was removed more than 30 days ago, and is deleted: nothing was changed", Details: map[string]string{"field": "file", "reason": ReasonFileGone}}
+	}
 	if err := f.store.ChangeFile(f.it, workitem.FileFields{ID: file.ID, Gone: &gone}, f.who); err != nil {
 		return nil, workItemWriteError(err)
 	}
@@ -193,13 +199,13 @@ func (f *fileCall) named(verb, name string) (*workitem.File, error) {
 // add gives the server the file, and then says on the board that the work
 // item has it.
 func (f *fileCall) add(path, on string, res *workItemResult) ([]string, error) {
-	content, err := f.inv.ownFile(path, f.m.Checkout)
+	content, err := f.inv.ownFile(path, f.m.Checkout, f.inv.temporaryFolders())
 	if err != nil {
 		return nil, err
 	}
 	name := workitem.FileName(filepath.Base(path))
 	secret := adapterkit.Getenv(f.inv.Environ, envMessagingToken)
-	if doing.CarriesCredential(name, secret) || isText(content) && doing.CarriesCredential(string(content), secret) {
+	if doing.CarriesCredential(name, secret) || doing.FileCarriesCredential(content, secret) {
 		return nil, &protocol.Error{Code: protocol.CodeInvalidInput, Message: "the file, or its name, holds something in the form of a credential, and whoever reads the board could read it: nothing was sent", Details: map[string]string{"field": "path", "reason": doing.ReasonSecretShaped}}
 	}
 	sum := sha256.Sum256(content)
@@ -273,7 +279,7 @@ func (f *fileCall) show(file *workitem.File, on string, res *workItemResult) ([]
 	if !isText(content) {
 		return nil, notAText
 	}
-	res.Text, res.IsLonger = string(content), isLonger
+	res.Text, res.IsLonger = protocol.Sanitize(string(content)), isLonger
 	lines := []string{"file: " + strconv.Quote(workItemText(file.Name)) + on + fileFacts(file) + workItemBy(f.board, file.By, file.ByID, file.Session, file.Theirs)}
 	lines = append(lines, workItemBlock(string(content))...)
 	if isLonger {
@@ -327,7 +333,7 @@ func (f *fileCall) client() (*adapterclient.Client, string, error) {
 
 // ownFile is the content of a file that a session may add: a regular one,
 // whose real place is in the session's checkout or in a scratch folder.
-func (inv Invocation) ownFile(path, checkout string) ([]byte, error) {
+func (inv Invocation) ownFile(path, checkout string, temporary []string) ([]byte, error) {
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(inv.mustGetwd(), path)
 	}
@@ -339,7 +345,7 @@ func (inv Invocation) ownFile(path, checkout string) ([]byte, error) {
 	if err != nil {
 		return nil, notAFile
 	}
-	in, isIn := inv.ownFolder(at, checkout)
+	in, isIn := ownFolder(at, checkout, temporary)
 	if !isIn {
 		return nil, refused(WorkItemFileFrom, ReasonNotInCheckout)
 	}
@@ -361,6 +367,9 @@ func (inv Invocation) ownFile(path, checkout string) ([]byte, error) {
 		return nil, notAFile
 	}
 	defer func() { _ = file.Close() }()
+	if info, err := file.Stat(); err != nil || !info.Mode().IsRegular() || adapterkit.ForeignOwner(info) {
+		return nil, notAFile
+	}
 	content, err := io.ReadAll(io.LimitReader(file, mostAdded+1))
 	if err != nil {
 		return nil, notAFile
@@ -374,16 +383,18 @@ func (inv Invocation) ownFile(path, checkout string) ([]byte, error) {
 // ownFolder is the folder that a session adds files from in which at, a real
 // path, is: its checkout, or a scratch folder of Claude Code's, which is
 // `<temporary folder>/claude…/…/scratchpad`. No harness says where a
-// session's own is.
-func (inv Invocation) ownFolder(at, checkout string) (string, bool) {
+// session's own is. Everybody on a machine may write in some temporary
+// folders, so each folder on the way has to be this user's alone: nobody
+// else can then put a link in the place of one.
+func ownFolder(at, checkout string, temporary []string) (string, bool) {
 	if checkout != "" {
 		if resolved, err := filepath.EvalSymlinks(checkout); err == nil && isWithin(resolved, at) {
 			return resolved, true
 		}
 	}
-	for _, temporary := range []string{adapterkit.Getenv(inv.Environ, "TMPDIR"), os.TempDir(), "/tmp"} {
-		resolved, err := filepath.EvalSymlinks(temporary)
-		if temporary == "" || err != nil || !isWithin(resolved, at) {
+	for _, folder := range temporary {
+		resolved, err := filepath.EvalSymlinks(folder)
+		if folder == "" || err != nil || !isWithin(resolved, at) {
 			continue
 		}
 		rest, err := filepath.Rel(resolved, at)
@@ -395,9 +406,20 @@ func (inv Invocation) ownFolder(at, checkout string) (string, bool) {
 		if i < 1 || i == len(parts)-1 || parts[0] != "claude" && !strings.HasPrefix(parts[0], "claude-") {
 			continue
 		}
-		return filepath.Join(resolved, filepath.Join(parts[:i+1]...)), true
+		for _, part := range parts[:i+1] {
+			resolved = filepath.Join(resolved, part)
+			if info, err := os.Lstat(resolved); err != nil || !info.IsDir() || adapterkit.ForeignOwner(info) || adapterkit.WorldWritable(info) {
+				return "", false
+			}
+		}
+		return resolved, true
 	}
 	return "", false
+}
+
+// temporaryFolders is where Claude Code may have its scratch folders.
+func (inv Invocation) temporaryFolders() []string {
+	return []string{adapterkit.Getenv(inv.Environ, "TMPDIR"), os.TempDir(), "/tmp"}
 }
 
 // isWithin reports whether at is in the folder dir, at any depth.

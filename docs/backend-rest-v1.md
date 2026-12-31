@@ -545,7 +545,8 @@ changes, by the file's id. So a server with this section reads the changes of a 
 - **`file`** is in the answer once the server has the whole: what BAP/1's 4.4.14 has of a file. Any request of that upload made again gets the same answer.
 - The caller's first request has none of the bytes, so that what is refused is refused before they are sent.
 
-What does not fit is `invalid_input` with `reason` `too_large`, `conflict` with `team_full` or `disk_full`, and `rate_limited` with `files_an_hour`. The numbers are the
+What does not fit is `invalid_input` with `reason` `too_large`, `conflict` with `team_full` or `disk_full`, and `rate_limited` with `files_an_hour`. `conflict` with
+`another_file` answers an `upload` that began with another `size` or `print`, and with `not_as_sent` one whose bytes, once all are here, do not have the `print` that was said. The numbers are the
 server's own: `brigade-server` takes 25 MB for a file, 5 GB for a team and 250 MB in an hour from one principal, unless its operator set others.
 
 **`/v1/file/read`** answers the piece of a file that begins at `at`, 512 KiB at most, with what the file is. The caller asks again from where the piece ended, until

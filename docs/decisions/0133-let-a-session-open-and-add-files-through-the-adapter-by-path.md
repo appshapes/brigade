@@ -9,7 +9,7 @@
 From work item 782 on a server keeps files on the work items of a team's board (ADR 0132), and from 783 on a person in the app adds, opens and removes them. A session had no part in it: `brigade work-item show` did not name a file, and work whose
 description says "see the picture" could not be done by the session that took it.
 
-Both contracts a session goes through are frozen: the adapter protocol BAP/1 and the REST contract. BAP/1 said in 4.8 that it has no file transfer. An adapter answers on stdout with one JSON document, which is read whole, and a request to a server has at most 1 MiB, for which its reader has five seconds.
+Both contracts a session goes through are frozen: the adapter protocol BAP/1 and the REST contract. BAP/1 said in 4.8 that it has no file transfer. An adapter answers on stdout with one JSON document, which is read whole, and a request to a server has at most 1 MiB, for which its reader has 15 seconds.
 
 A file on a work item is also a way out of a machine and a way into a session. What a session adds, the whole team can read, people who only sign in among them. What it opens was written by anybody who may write on the board.
 
@@ -19,7 +19,7 @@ A file on a work item is also a way out of a machine and a way into a session. W
 - **Two paths of the REST contract, `/v1/file/push` and `/v1/file/read`, with a file in pieces of 512 KiB.** They are section 3g, which a server may leave out. An upload is named by its caller, so a piece can be sent twice and an upload that broke off goes on.
 - **A server gives out a file only while a work item has it**, judged at every piece, to a member's credential as to an account.
 - **The trial holds for sessions too.** A team that has files not turned on is refused both, with `files_not_on`: otherwise a session could put on a work item what nobody in the team sees in the app.
-- **A session adds a file without its user's word, within bounds that the harness holds**: a regular file whose real place is in the session's checkout or in a scratch folder of Claude Code's, with no link that leads out, and no text that has a credential's form. What was looked at is copied to a private folder first, and the adapter is given the copy, so that nothing can be exchanged in between.
+- **A session adds a file without its user's word, within bounds that the harness holds**: a regular file whose real place is in the session's checkout or in a scratch folder of Claude Code's, with no symbolic link that leads out, and nothing readable in it that has a credential's form or is a private key. The bound is on the path: what a session can copy into its checkout it can add too. What was looked at is copied to a private folder first, and the adapter is given the copy, so that nothing can be exchanged in between.
 - **A session opens a file outside every checkout**: `file get` writes it under Brigade's state directory, under a name cleaned to letters, digits, `.`, `-` and `_`, and prints the path. It is deleted 7 days after it was last fetched. `file show` prints a text of up to 64 KB, with the marks and control characters taken out as from a comment. Brigade opens and runs none.
 - **An installation's hour is its own**, 250 MB as an account's is.
 

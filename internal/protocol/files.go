@@ -116,7 +116,8 @@ func absolutePath(field, path string) error {
 	if err := requireString(field, path); err != nil {
 		return err
 	}
-	if !filepath.IsAbs(path) || strings.ContainsRune(path, 0) {
+	// The one system's paths are read on the other too, in the examples.
+	if !filepath.IsAbs(path) && !strings.HasPrefix(path, "/") || strings.ContainsRune(path, 0) {
 		return errInvalidValue(field, "an absolute path")
 	}
 	return nil

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/appshapes/brigade/internal/harness/workitem"
 	"github.com/appshapes/brigade/internal/protocol"
@@ -22,7 +23,7 @@ func TestOwnFile(t *testing.T) {
 	f := newFixture(t)
 	base := t.TempDir()
 	checkout, scratch := filepath.Join(base, "checkout"), filepath.Join(base, "claude-501", "s", "1", "scratchpad")
-	for _, dir := range []string{filepath.Join(checkout, "sub"), scratch, filepath.Join(base, "claudia", "scratchpad"), filepath.Join(base, "checkout-2")} {
+	for _, dir := range []string{filepath.Join(checkout, "sub"), scratch, filepath.Join(base, "claudia", "scratchpad"), filepath.Join(base, "claude-9", "scratchpad"), filepath.Join(base, "checkout-2")} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -42,6 +43,11 @@ func TestOwnFile(t *testing.T) {
 		}
 		return at
 	}
+	temporary := []string{"", base}
+	open := put("claude-9", "scratchpad", "f.txt")
+	if err := os.Chmod(filepath.Join(base, "claude-9"), 0o777); err != nil { // #nosec G302 -- a folder that everybody may write in is what the case is about
+		t.Fatal(err)
+	}
 	inside, outside := put("checkout", "sub", "a.txt"), put("claude-501", "s", "1", "b.txt")
 	fifo := filepath.Join(checkout, "fifo")
 	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
@@ -59,6 +65,7 @@ func TestOwnFile(t *testing.T) {
 		link(outside, filepath.Join(scratch, "out")):                   ReasonNotInCheckout,
 		filepath.Join(checkout, "up", "claude-501", "s", "1", "b.txt"): ReasonNotInCheckout,
 		put("claudia", "scratchpad", "d.txt"):                          ReasonNotInCheckout,
+		open:                                                           ReasonNotInCheckout,
 		put("checkout-2", "e.txt"):                                     ReasonNotInCheckout,
 		filepath.Join("..", "checkout-2", "e.txt"):                     ReasonNotInCheckout,
 		checkout:                        ReasonNotInCheckout,
@@ -66,9 +73,9 @@ func TestOwnFile(t *testing.T) {
 		filepath.Join(checkout, "none"): ReasonNotAFile,
 		fifo:                            ReasonNotAFile,
 	} {
-		inv := f.inv(f.sessionEnv("TMPDIR="+base), "")
+		inv := f.inv(f.sessionEnv(), "")
 		inv.Deps.Getwd = func() (string, error) { return checkout, nil }
-		content, err := inv.ownFile(path, checkout)
+		content, err := inv.ownFile(path, checkout, temporary)
 		var refused *protocol.Error
 		switch {
 		case reason == "" && (err != nil || !strings.HasSuffix(string(content), ".txt")):
@@ -78,7 +85,7 @@ func TestOwnFile(t *testing.T) {
 		}
 	}
 	// A session whose map names no checkout has its scratch folder alone.
-	if _, err := f.inv(f.sessionEnv("TMPDIR="+base), "").ownFile(inside, ""); err == nil {
+	if _, err := f.inv(f.sessionEnv(), "").ownFile(inside, "", temporary); err == nil {
 		t.Error("a file was taken with no checkout to be in")
 	}
 }
@@ -144,6 +151,12 @@ func TestFilesOfAWorkItem(t *testing.T) {
 		}
 	}
 	run("remove", "1", "b.png")
+	late := f.inv(f.sessionEnv(), "", "file", "restore", "1", "b.png")
+	late.Deps.Now = func() time.Time { return time.Now().Add(31 * 24 * time.Hour) }
+	var refused *protocol.Error
+	if err := WorkItem(late, WorkItemOptions{}); !errors.As(err, &refused) || refused.Details["reason"] != ReasonFileGone {
+		t.Errorf("a file that is deleted by now is put back: %v", err)
+	}
 	shown := f.workItem(t, WorkItemOptions{}, "", "show", "1")
 	for _, line := range []string{
 		"\nfiles (brigade work-item file show | get 1 <name or id>):\n  \"a.txt\", 1 KB, image/png, 3 by 4, id aaaaaaaaaaaaaaaa, ",

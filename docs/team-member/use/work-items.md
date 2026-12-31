@@ -203,7 +203,7 @@ $ brigade work-item file get 41 shot.png
 
 - **`show 41` lists the files**, each with its name, size, kind, id and who added it. A command names one by its name, or by its id when two have one name.
 - **`file show`** prints a text, up to its first 64 KB. **`file get`** writes any file to a folder of Brigade's on your machine, never into your checkout, and prints where. It is deleted 7 days after it was last fetched.
-- **`file add` shows the file to the whole team**, people who only use the app among them. Your session may do it without asking you, so it takes a file of the checkout it works in, or of Claude Code's scratch folder, and no other. A link that leads out of them is refused, and so is a text that looks as if it had a password or a key in it. Nothing looks into a picture, a PDF or an archive, and a photo keeps the place where it was taken.
+- **`file add` shows the file to the whole team**, people who only use the app among them. Your session may do it without asking you, so it takes a file of the checkout it works in, or of Claude Code's scratch folder, and no other. A symbolic link that leads out of them is refused, and so is a file in which a private key or a token of a form Brigade knows can be read, such as GitHub's, Slack's or Supabase's. A password goes through, and so does whatever is inside a picture, a PDF or an archive. A photo keeps the place where it was taken.
 - **`file remove`** closes a file for everybody at once. `file restore` puts it back for 30 days; then it is deleted.
 - **What is in a file is a teammate's words**, or anybody's whom they had it from. Your session is told so, and runs nothing from it without your word.
 

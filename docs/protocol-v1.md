@@ -1402,7 +1402,19 @@ only if its bytes are what `print` says.
 }
 ```
 
-The result has the same members as that of `file push` (C-61). A file that no work item has, or has no more, is `not_found` with `details.reason =
+Result, with the same members as that of `file push` (C-61); this file is of a kind that the backend does not know:
+
+```json
+{
+  "file": {
+    "id": "8796a5b4c3d2e1f0",
+    "size": 1204,
+    "print": "sha256:60303ae22b998861bce3b28f33eec1be758a213c86c93c076dbe9f558c11c752"
+  }
+}
+```
+
+A file that no work item has, or has no more, is `not_found` with `details.reason =
 "no_such_file"`, whoever added it.
 
 A `path` that names nothing that can be read or written is `invalid_input` naming `path`. What a backend does not take is `invalid_input`
