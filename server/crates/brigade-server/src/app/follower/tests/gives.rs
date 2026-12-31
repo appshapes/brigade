@@ -49,6 +49,7 @@ impl Site {
             team_ref: &self.rig.team_ref,
             by: Sender::Server,
             upload: &upload,
+            named: None,
             is_small: false,
             size: bytes.len() as u64,
             at: 0,
