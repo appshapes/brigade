@@ -572,7 +572,10 @@ impl<'a> Look<'a> {
             _ => TextOf::Description(&item.id),
         };
         let mut had = None;
-        kind().filter(|deed| deed.is_own).find_map(|ours| {
+        // What the account did before the board came here, it did for somebody else, and the bring took what stood there by then.
+        let since = self.following.since.seconds - CLOCKS;
+        let ours = |deed: &&Deed| deed.is_own && deed.at.seconds >= since;
+        kind().filter(ours).find_map(|ours| {
             let was = ours.was.as_ref()?;
             let was = crate::apart::apart(|| match does {
                 Does::Titles => as_here(was, "").0,

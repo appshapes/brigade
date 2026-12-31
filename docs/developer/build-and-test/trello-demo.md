@@ -20,10 +20,10 @@ The sync with Trello (roadmap item 754) is shown in three minutes on [the develo
 | --- | --- | --- |
 | 0:00 | The Trello board, as everybody knows it, beside an empty Brigade Board | |
 | 0:15 | Their board drawn as ours, with nothing written yet | On **Home**: **Bring it from Trello**. The account that the app names is on the board already. At Trello, make the list that it names |
-| 0:50 | The cards with their numbers, people and comments | **Bring it here** |
+| 0:50 | The cards with their numbers, people and comments | Under **Who is who**, say that you are the person at Trello, then **Bring it here** |
 | 1:15 | What moves there moves here, with nobody touching the page | At Trello, move card 41 and comment on it |
 | 1:35 | The way back, with a yes of its own | **Let them go to Trello…** on the page **Trello** |
-| 1:50 | Both texts stand, and one press settles them on both sides | Change the description of card 38 on both sides within a few seconds, then choose |
+| 1:50 | Both texts stand, and one press settles them on both sides | Begin to write in the description of 38 here and change it at Trello meanwhile. The page says so; send yours, and press **Use mine** |
 | 2:15 | A session does work, and Trello follows | Tell the session "take 38, and say on it that you have begun". Then add "Say on the ticket when the money comes" with **On Ferry app too**: its card is there with the next number |
 | 2:45 | It can be left again | **Let go of it…**, open and not pressed |
 
