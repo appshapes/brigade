@@ -766,8 +766,7 @@ impl Follower {
                 making: making.clone(),
             };
             let disk = Arc::clone(&with.disk);
-            let is_marked = self.remembers(with, &work, |went| went.asks = true).await;
-            if !is_marked || !on_disk(move || disk.asking.begins(open)).await {
+            if !on_disk(move || disk.asking.begins(open)).await {
                 // After a stop nobody would know that it was asked for.
                 return Err(Stopped::Held(Held::Fault));
             }

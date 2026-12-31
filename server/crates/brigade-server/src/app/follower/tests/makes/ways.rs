@@ -534,6 +534,34 @@ async fn both_files_are_gone_and_the_word_is_a_new_one() {
     }
 }
 
+/// No answer came, an owner lets go of the board while Trello is silent, and then the whole folder of what the server remembers is gone. It is
+/// asked about all the same when the board is here again.
+#[tokio::test]
+async fn the_folder_is_gone_after_its_board_was_let_go_of() {
+    let mut site = Site::with_new_work("ways-folder").await;
+    let item = site.adds("Paint the gate", json!({})).await;
+    site.there(|there, _| there.mood.makes_and_loses = 1);
+    site.looks(false).await;
+    site.owner(ConnectionAsk::LetGo).await;
+    let directory = site.with.disk.directory().to_owned();
+    std::fs::remove_dir_all(&directory).unwrap();
+    site.starts_again();
+    assert_eq!(site.rig.works(&site.board, &site.remembers()).await, None);
+    site.brings(&site.board).await;
+    site.owner(|browser, team, tool, board| ConnectionAsk::WriteBack(browser, team, tool, board, true))
+        .await;
+    site.settles_down().await;
+    site.acts(json!({"do": "onto", "id": item["id"], "board": {"id": site.board, "name": "Ferry app"}}))
+        .await;
+    site.settles_down().await;
+    assert_eq!(site.asked_for(), 1, "a second card");
+    assert!(
+        site.unclear()
+            .await
+            .contains_key(&item["number"].as_i64().unwrap())
+    );
+}
+
 /// On a server that never asked for a card nobody is asked whether there is one, however old the word is: a member's machine can have the
 /// newer plugin first.
 #[tokio::test]

@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::OwnedMutexGuard;
 use tokio::time::Instant;
 
-use super::kept::{has_asked, whole, write};
+use super::kept::{whole, write};
 use crate::note::{note, now};
 
 /// The file. No board's has such a name.
@@ -281,7 +281,8 @@ impl State {
         // Both are there from now on, so that a later one is seen to be another. This one first, because the other says since when it knows.
         let ever = of_ever.ok().map(|ever| {
             ever.unwrap_or_else(|| {
-                let was_there = !matches!(read, Ok(None)) || path.parent().is_none_or(has_asked);
+                let was_there = !matches!(read, Ok(None))
+                    || mark(path).is_none_or(|mark| mark.try_exists().unwrap_or(true));
                 let ever = Ever {
                     lost: was_there.then(|| instant(now())),
                     accounts: BTreeSet::new(),
@@ -318,6 +319,12 @@ impl State {
             ..Self::default()
         }
     }
+}
+
+/// The file that says that a card was ever asked for. It is beside the directory of the others and not in it, so that it is there still when all of
+/// them are gone: by it a server that lost them is told from one that never asked.
+fn mark(path: &Path) -> Option<PathBuf> {
+    path.parent().map(|directory| directory.with_extension("asked"))
 }
 
 /// Has one card be asked for at a time.
@@ -398,12 +405,6 @@ impl Asking {
         self.state().mended
     }
 
-    /// Whether a card was ever asked for, as far as anybody knows.
-    pub fn has_asked(&self) -> bool {
-        let state = self.state();
-        { state.ever.as_ref() }.is_some_and(|ever| !ever.teams.is_empty() || ever.lost.is_some())
-    }
-
     /// The cards that were made on a board for work items which do not know them yet, by those.
     pub fn made_on(&self, connection: &str, board: &str) -> Vec<(String, Making)> {
         let state = self.state();
@@ -480,6 +481,10 @@ impl Asking {
         let Some(mut ever) = state.ever.clone() else {
             return Err(UNREAD.to_owned());
         };
+        let mark = mark(&self.path).ok_or_else(|| UNREAD.to_owned())?;
+        if !mark.try_exists().unwrap_or(false) {
+            write(&mark, &true)?;
+        }
         let is_new = ever.accounts.insert(open.by.clone());
         if ever.teams.insert(open.team_ref.clone()) || is_new {
             write(&self.path.with_file_name(EVER), &ever)?;
@@ -548,6 +553,7 @@ mod tests {
     fn directory(name: &str) -> PathBuf {
         let at = std::env::temp_dir().join(format!("brigade-asked-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&at);
+        let _ = std::fs::remove_file(at.with_extension("asked"));
         std::fs::create_dir_all(&at).unwrap();
         at
     }
@@ -629,12 +635,6 @@ mod tests {
         let first = starts(&[FILE, EVER]);
         assert!(!is_from_before(&first, "t", 5));
         first.begins(open("t", "i")).unwrap();
-        let board = |asks: bool| {
-            let mut kept = super::super::kept::Kept::default();
-            kept.went.asks = asks;
-            write(&at.join("c-b.json"), &kept).unwrap();
-        };
-        board(true);
         let second = starts(&[FILE]);
         assert!(is_from_before(&second, "t", 5) && !is_from_before(&second, "t", -5));
         assert!(!is_from_before(&second, "other", 5));
@@ -647,11 +647,11 @@ mod tests {
         assert!(is_from_before(&fourth, "other", 5) && is_from_before(&fourth, "t", 5));
         assert!(!is_from_before(&fourth, "t", -5));
 
-        // With both gone, a board's own file says that something was asked for once, also one that cannot be read.
-        assert!(is_from_before(&starts(&[FILE, EVER]), "t", 5));
-        std::fs::write(at.join("c-b.json"), "{").unwrap();
-        assert!(is_from_before(&starts(&[FILE, EVER]), "t", 5));
-        board(false);
+        // With all of it gone, the directory too, the mark beside it says that something was asked for once.
+        std::fs::remove_dir_all(&at).unwrap();
+        std::fs::create_dir_all(&at).unwrap();
+        assert!(is_from_before(&starts(&[]), "t", 5));
+        std::fs::remove_file(at.with_extension("asked")).unwrap();
         assert!(!is_from_before(&starts(&[FILE, EVER]), "t", 5));
     }
 

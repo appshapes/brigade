@@ -165,8 +165,6 @@ impl Disk {
         for (item, making) in self.asking.made_on(connection, board) {
             kept.went.making.entry(item).or_insert(making);
         }
-        // An older server writes the file without that.
-        kept.went.asks |= self.asking.has_asked();
         kept
     }
 
@@ -215,16 +213,6 @@ impl Disk {
         }
         Ok(())
     }
-}
-
-/// Whether a board's own file says that a card was asked for there once, or cannot be read.
-pub fn has_asked(directory: &Path) -> bool {
-    let files = fs::read_dir(directory).into_iter().flatten().flatten();
-    let mut boards = files.map(|file| file.path()).filter(|file| {
-        let name = file.file_name().and_then(|name| name.to_str());
-        name.is_some_and(|name| name.contains('-') && name.ends_with(".json"))
-    });
-    boards.any(|file| whole::<Kept>(&file).map_or(true, |kept| kept.is_some_and(|kept| kept.went.asks)))
 }
 
 #[cfg(test)]

@@ -488,7 +488,6 @@ impl Run {
             kept.as_object_mut().unwrap().remove("left_alone");
             if let Some(went) = kept["went"].as_object_mut() {
                 went.remove("making");
-                went.remove("asks");
             }
             std::fs::write(file, kept.to_string()).unwrap();
         }

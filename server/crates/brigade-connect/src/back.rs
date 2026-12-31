@@ -74,9 +74,6 @@ pub struct Went {
     /// By the id of a work item that was made here, the card that is made for it there, until the work item says that it has one.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub making: BTreeMap<String, Making>,
-    /// A card was asked for on this board once: by that a server that has lost what else it knew of it is told from one that never asked.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub asks: bool,
 }
 
 /// Whom a change of ours takes off a card.
