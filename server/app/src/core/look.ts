@@ -190,10 +190,11 @@ export const isAlone = ({ lists }: Beside, of: ListThere): boolean => !!of.new &
 export const canBeNew = (board: BoardAnswer, beside: Beside, of: ListThere): boolean =>
   isAlone(beside, of) || (!of.named && board.lists.filter(({ key }) => !beside.lists.some((one) => one.new && one.to === key)).length < board.limits.lists);
 
-/** The names that people are called by in a sentence: the first of each, and the whole of two that would be alike. */
+/** The names that people are called by in a sentence: the first of each, the whole of two that would be alike, and what they sign in with too where that is alike as well. */
 function names(people: readonly PersonThere[], all: readonly PersonThere[]): string[] {
   const first = ({ name }: PersonThere) => name.split(/\s/)[0]!;
-  return people.map((one) => (all.some((other) => other.id !== one.id && first(other) === first(one)) ? one.name : first(one)));
+  const isAlike = (one: PersonThere, by: (of: PersonThere) => string) => all.some((other) => other.id !== one.id && by(other).toLowerCase() === by(one).toLowerCase());
+  return people.map((one) => (isAlike(one, ({ name }) => name) && one.username ? `${one.name} (${one.username})` : isAlike(one, first) ? one.name : first(one)));
 }
 
 /** What is said of whom the server took for somebody of the team by their name, and of those who are nobody of it. `isYours`: whoever looks owns the team. */

@@ -681,29 +681,33 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
     }
   });
 
-  test("two of one name there are told apart in the rows, in the question and in what is said after it", async () => {
+  withEachLetters(test, "two of one name there are told apart in the rows, in the question and in what is said after it", async () => {
+    const LONG = "mira.lund_of_the_harbour_ferries";
     const { on, page } = await start();
     try {
       const { people } = on.board();
       const [one, other] = people.filter(({ not_here, elsewhere }) => not_here && elsewhere);
-      for (const [of, username] of [[one!, "miralund"], [other!, "mira.lund"]] as const) {
+      for (const [of, username] of [[one!, "miralund"], [other!, LONG]] as const) {
         of.name = `Mira Lund (${username})`;
         of.elsewhere = [{ ...of.elsewhere![0]!, name: username, shown: "Mira Lund" }];
       }
+      // On a phone there is no room for both names on one line.
+      await page.setViewportSize({ width: 320, height: 800 });
       await on.open("trello");
-      for (const username of ["miralund", "mira.lund"]) {
+      for (const username of ["miralund", LONG]) {
         const of = row(page, `Mira Lund, @${username}`);
         await of.waitFor();
         assert.equal(await of.getByRole("button", { name: `Who Mira Lund (${username}) is` }).count(), 1);
-        // It is on a line of its own where there is no room for both, and none of it is cut.
-        assert.ok(await of.locator(".who-there").evaluate((words) => words.scrollWidth <= words.clientWidth + 1));
+        // It goes on in the next line then, and none of it is cut.
+        const { isWhole, lines } = await of.locator(".who-there").evaluate((words) => ({ isWhole: words.scrollWidth <= words.clientWidth + 1, lines: words.clientHeight / parseFloat(getComputedStyle(words).lineHeight) }));
+        assert.ok(isWhole && (username !== LONG || lines > 1.5), `${username}: ${lines} lines`);
       }
-      await row(page, "Mira Lund, @mira.lund").getByRole("button").click();
-      await page.getByRole("dialog", { name: "Who Mira Lund (mira.lund) is" }).getByRole("option", { name: "pat" }).click();
-      await dialog(page).getByRole("heading", { name: "Is Mira Lund (mira.lund) the same person as pat?" }).waitFor();
-      await dialog(page).getByText("Everything Mira Lund (mira.lund) did and is assigned to goes to pat. This cannot be undone.").waitFor();
+      await row(page, `Mira Lund, @${LONG}`).getByRole("button").click();
+      await page.getByRole("dialog", { name: `Who Mira Lund (${LONG}) is` }).getByRole("option", { name: "pat" }).click();
+      await dialog(page).getByRole("heading", { name: `Is Mira Lund (${LONG}) the same person as pat?` }).waitFor();
+      await dialog(page).getByText(`Everything Mira Lund (${LONG}) did and is assigned to goes to pat. This cannot be undone.`).waitFor();
       await dialog(page).getByRole("button", { name: "Yes, one person" }).click();
-      await its(page).getByText("Mira Lund (mira.lund) on Trello is pat now.").waitFor();
+      await its(page).getByText(`Mira Lund (${LONG}) on Trello is pat now.`).waitFor();
     } finally {
       await on.end();
     }

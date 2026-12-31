@@ -10,6 +10,7 @@ import { Invites } from "./elsewhere.tsx";
 import { Its, useAct } from "./in-step.tsx";
 import { called, Face } from "./looks.tsx";
 import { useShown, useTeam } from "./team.tsx";
+import { peopleOf } from "./waiting.tsx";
 
 const NOBODY = "";
 /** The place of somebody there on the page, which an address can lead to. */
@@ -44,7 +45,7 @@ export function WhoIsWho({ isYours, canChange }: { isYours: boolean; canChange: 
     could.current = canChange;
   }, [canChange, asks]);
   if (!isAny) return null;
-  const team = shown.people.filter(({ id, not_here }) => !not_here && !shown.gone.includes(id));
+  const team = peopleOf(shown).filter(({ key }) => !shown.people.some(({ id, not_here }) => id === key && not_here));
   // Also of somebody who is in the team no more.
   const nameOf = (id: PersonId) => called(shown, shown.people.find((one) => one.id === id)?.name) ?? "somebody";
   const change = (of: OneThere, to: PersonId) => {
@@ -78,7 +79,7 @@ export function WhoIsWho({ isYours, canChange }: { isYours: boolean; canChange: 
                       label={`Who ${who} is`} hint="Find somebody…" at={at} close={close} chosen={is}
                       options={[
                         { key: NOBODY, name: "Not in the team" },
-                        ...team.map((of) => ({ key: of.id, name: called(shown, of.name), mark: <Face name={of.name} id={of.id} />, ...(of.id === shown.you && { hint: "you" }) })),
+                        ...team,
                       ]}
                       pick={(to) => to !== is && !isSent && setAsks({ of: one, to })}
                     />

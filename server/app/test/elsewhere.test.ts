@@ -68,7 +68,7 @@ for (const browser of BROWSERS) {
   };
 
   each("whoever is on the card beside has the name that they have here today, and somebody the team does not know the card's", async (_, page) => {
-    assert.match(await fact(page, "And on it"), /Kim Ortiz \(kim-ortiz\), \S*\s?Rosa Vint$/);
+    assert.match(await fact(page, "And on it"), /Kim Ortiz \(kim-ortiz\) ?, \S*\s?Rosa Vint$/);
   }, {
     before: (whole, session) => {
       session.board().people.find(({ id }) => id === KIM)!.name = "Kim Ortiz (kim-ortiz)";

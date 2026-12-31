@@ -24,6 +24,7 @@ import { useFollowed, useFromTrello } from "./from-trello.tsx";
 import { FollowedPage, looksForFollowed, useToBoard } from "./followed.tsx";
 import { NotOn, useTrial } from "./timeline.tsx";
 import { useQuery, useUi, useWhere } from "./ui.tsx";
+import { peopleOf } from "./waiting.tsx";
 
 export function LookPage(): ReactNode {
   const { team } = useWhere();
@@ -420,7 +421,7 @@ function PersonRow({ of, isOneOfTwo, look: { board }, say }: Panel & { of: Perso
             label={`Who ${who} is`} hint="Find somebody…" at={at} close={close} chosen={of.here ? of.person_id : NOBODY}
             options={[
               { key: NOBODY, name: "Not in the team" },
-              ...people.map(({ id, name }) => ({ key: id, name: called(now, name) ?? name, mark: <Face name={name} id={id} />, ...(id === board.you && { hint: "you" }) })),
+              ...peopleOf(now),
             ]}
             pick={(id) => say((was) => ({ ...was, people: { ...was.people, [of.id]: id } }))}
           />

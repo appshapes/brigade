@@ -214,6 +214,12 @@ func TestTwoOfOneNameElsewhere(t *testing.T) {
 		"a question": func() error {
 			return Decision(f.inv(f.sessionEnv(), "Which?"), DecisionOptions{To: "Kim Ortiz", Card: 1})
 		},
+		"whose word a decision is": func() error {
+			return Decision(f.inv(f.sessionEnv(), "question: Which?\noption: North\nanswer: North\nnext: nothing\n", "record", "1"), DecisionOptions{GivenBy: "Kim Ortiz"})
+		},
+		"what a decision waits for": func() error {
+			return Decision(f.inv(f.sessionEnv(), "question: Which?\noption: North\nanswer: North\nnext: Kim Ortiz | the papers\n", "record", "1"), DecisionOptions{BySession: true})
+		},
 	} {
 		var is *protocol.Error
 		if err := run(); !errors.As(err, &is) || is.Details["reason"] != ReasonManyMembers ||
@@ -272,5 +278,31 @@ func TestTheNameOfSomebodyWhoWaits(t *testing.T) {
 	}
 	if err := Decision(f.inv(f.sessionEnv(), "Which?"), DecisionOptions{To: "Mira Lund", Card: 1}); err != nil {
 		t.Errorf("they can be asked: %v", err)
+	}
+
+	// Two on Trello have the name afterwards. The question was put to the one
+	// who waits, and their answer is written down.
+	for id, username := range map[string]string{mira: "miralund", "00000000000000c2": "mira.lund"} {
+		dir := filepath.Join(folder, "people", id)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		doc := `{"v":1,"item":"` + id + `","seq":2,"at":"2026-01-02T00:00:00Z","person":{"name":"Mira Lund (` + username + `)","elsewhere":[{"tool":"trello","id":"` + username + `","name":"` + username + `","shown":"Mira Lund"}],"not_here":true}}`
+		if err := os.WriteFile(filepath.Join(dir, "000000002-1767312000000-00000002.json"), []byte(doc), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	asked := workitem.Decisions(readBoard(t, folder).ByNumber(1)[0].Comments)
+	if len(asked) != 1 {
+		t.Fatalf("%d questions on the board", len(asked))
+	}
+	says := func(form string, args ...string) error {
+		return Decision(f.inv(f.sessionEnv(), form, args...), DecisionOptions{GivenBy: "Mira Lund"})
+	}
+	if err := says("question: And then?\nanswer: North\nnext: nothing\n", "record", "1"); err == nil {
+		t.Error("a decision that nobody was asked for is given to neither")
+	}
+	if err := says("answer: North\nnext: nothing\n", "answer", "1", asked[0].Version); err != nil {
+		t.Errorf("their answer is written down: %v", err)
 	}
 }

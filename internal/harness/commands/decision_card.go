@@ -160,7 +160,7 @@ func (inv Invocation) closeAt(c *boardCall, at *decisionSpot, d *state.Decision,
 	if opts.DefaultTaken || opts.NotNeeded {
 		return c.closeUnanswered(at, q, opts, raw, inv.secret())
 	}
-	ask := &decisionAsk{verb: decisionAnswer}
+	ask := &decisionAsk{verb: decisionAnswer, of: d.To}
 	if err := inv.whose(ask, opts); err != nil {
 		var perr *protocol.Error
 		if errors.As(err, &perr) && perr.Details["reason"] == ReasonWhoseNeeded {

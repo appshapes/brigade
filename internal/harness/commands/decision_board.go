@@ -72,6 +72,9 @@ type decisionAsk struct {
 	by       string
 	form     *decisionForm
 	why      string
+	// of is whom the question was put to by the name alone. The same word is
+	// them again when the answer is theirs.
+	of string
 }
 
 // decisionShown is a decision and where it stands.
@@ -263,6 +266,17 @@ func (inv Invocation) whose(ask *decisionAsk, opts DecisionOptions) error {
 		return markRefused("given", ReasonDayAhead, "that day has not come")
 	}
 	return nil
+}
+
+// oneNamed is giver for a word that is to be written: it never means one of
+// several people whom another tool shows by it.
+func (c *boardCall) oneNamed(label, field string) (workitem.Member, error) {
+	if !strings.EqualFold(label, givenByMe) {
+		if err := oneOfAlike(c.board, label, field); err != nil {
+			return workitem.Member{}, err
+		}
+	}
+	return c.giver(label)
 }
 
 // giver is who that is on the board.
@@ -848,7 +862,7 @@ func (c *boardCall) nextOf(f *decisionForm, at *decisionSpot) (*[]workitem.Wait,
 		case n.why == "":
 			return nil, formRefused(n.line, formNext, ReasonWordsNeeded, "say what is waited for from a member after ` | `; a work item is named by its number, and `next: nothing` says that nothing is waited on")
 		default:
-			m, err := c.giver(workitem.Line(n.who))
+			m, err := c.oneNamed(workitem.Line(n.who), "next")
 			if err != nil {
 				return nil, err
 			}
@@ -868,7 +882,11 @@ func (c *boardCall) nextOf(f *decisionForm, at *decisionSpot) (*[]workitem.Wait,
 func (c *boardCall) decisionFields(ask *decisionAsk, at *decisionSpot, put []workitem.DecisionOption) (workitem.DecisionFields, error) {
 	f := workitem.DecisionFields{Options: ask.form.answered(put), Answer: ask.form.answer, BySession: ask.bySelf, Given: ask.given, Links: ask.form.links}
 	if !ask.bySelf {
-		m, err := c.giver(ask.givenBy)
+		named := c.oneNamed
+		if ask.of != "" && workitem.SameMember(ask.of, ask.givenBy) {
+			named = func(label, _ string) (workitem.Member, error) { return c.giver(label) }
+		}
+		m, err := named(ask.givenBy, "given_by")
 		if err != nil {
 			return f, err
 		}
@@ -1098,6 +1116,9 @@ func (c *boardCall) answerFields(ask *decisionAsk, at *decisionSpot, q *workitem
 		if !slices.ContainsFunc(q.Settled, func(r workitem.DecisionRef) bool { return r.Version == v }) {
 			return none, decisionRefused("over", ReasonVersion, v+" is none of what stands to "+q.Version+"; nothing was written")
 		}
+	}
+	if ask.of == "" && q.OfID == "" {
+		ask.of = q.Of
 	}
 	f, err := c.decisionFields(ask, at, q.Options)
 	if err != nil {
