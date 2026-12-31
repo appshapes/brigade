@@ -295,6 +295,10 @@ impl Follower {
     /// that is said of it, because the same is asked before each is made.
     async fn says_from_before(&self, with: &With, work: &AtWork, all: &[New], unclear: &mut Vec<New>) {
         let asked = with.disk.asking.now();
+        // Whatever was asked for then can still come: whoever looked for it now would see none. Until then it waits, and says so.
+        if !asked.before.is_over {
+            return;
+        }
         let mut these = Vec::new();
         for new in all {
             let is_said = asked.is_unclear(&work.team_ref, &new.id).is_some();

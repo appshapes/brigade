@@ -1043,3 +1043,18 @@ async fn one_whose_card_is_on_its_way_waits() {
         .unwrap();
     assert_eq!(says(site.followed_later(400).await), "waits");
 }
+
+/// The server's file is gone while a card is still on its way at Trello. Nobody is asked whether there is one before it is there or never comes, since
+/// whoever looked for it would see none.
+#[tokio::test]
+async fn nobody_is_asked_before_it_can_be_seen() {
+    let mut site = Site::with_new_work("ways-too-soon").await;
+    let _ = site.lost("Paint the gate").await;
+    site.loses_its_file().await;
+    site.looks(true).await;
+    let says = |boards: Vec<Value>| boards[0]["stays"][0]["why"].clone();
+    assert_eq!(says(site.followed_later(0).await), "waits");
+    site.settles_down().await;
+    assert_eq!(says(site.followed_later(0).await), "unclear");
+    assert_eq!(site.asked_for(), 1);
+}
