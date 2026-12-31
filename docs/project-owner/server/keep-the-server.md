@@ -227,6 +227,9 @@ teams have more than one owner, ask their owners: only they read the list whole.
 Who became an owner, or none any more, is an entry of the log that 0.75.0 does not know, so after a 0.76.0 that was killed it can end with status 1: `the log could not be read from the
 snapshot's position, <n>: not an entry: unknown variant `team.owner_set`, expected one of …`. To go back all the same, start the 0.76.0 once, stop it, and then start the 0.75.0. With [the script](#update-it-with-the-script) that is a second `back`, as for 0.75.0 above.
 
+From 0.77.0: work that is made here can get a card on Trello ([Put new work on Trello](../../team-admin/configure/features-in-trial.md#put-new-work-on-trello)). 0.76.0 starts on the directory and keeps every work item, card and number. **Going back loses the owners' second yes**, so nothing new gets a card until an owner gives it again after the next update. What was meant for a board one by one stays on the
+work item, and goes with that update when changes still go to the board.
+
 ## Update it with the script
 
 `scripts/server-update.sh`, in a clone of the repository, does the update above and goes back by itself when the new
