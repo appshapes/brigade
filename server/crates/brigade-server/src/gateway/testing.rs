@@ -254,7 +254,7 @@ pub struct World {
     config: config::Gateways,
     /// Says the server is not stopping; kept so that the loop's side of it stays open.
     stop: watch::Sender<bool>,
-    /// The test's directory. It goes last, after what writes there.
+    /// The test's directory.
     pub data: Scratch,
 }
 

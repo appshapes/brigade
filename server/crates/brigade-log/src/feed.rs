@@ -907,9 +907,6 @@ mod tests {
 
     use super::*;
 
-    /// A directory of the test's own, removed when the test ends, however it ends. The driver directory is
-    /// in it, as in the tests of the running server, so the temporary directory needs the room `check_room`
-    /// asks for.
     /// A UDP port nothing is bound to now, and that no other call of this run was given: the system hands a
     /// port out again as soon as it is free.
     fn free_udp() -> String {
@@ -924,6 +921,7 @@ mod tests {
         }
     }
 
+    /// The driver directory is in the test's folder, so the temporary folder needs the room `check_room` asks for.
     fn options(scratch: &Scratch) -> FeedOptions {
         FeedOptions {
             log_dir: scratch.join("log"),

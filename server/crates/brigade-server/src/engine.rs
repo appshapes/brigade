@@ -723,7 +723,18 @@ impl Entropy for SystemEntropy {
 /// Ends the process, because what it holds in memory is no longer what a file holds: a start reads both again.
 fn stop(why: &str) -> ! {
     note(&format!("{why}; the server stops"));
+    end()
+}
+
+#[cfg(not(test))]
+fn end() -> ! {
     std::process::exit(1);
+}
+/// A test's folder may be gone while its engine still closes: then its thread ends, and not the process with every other
+/// test in it.
+#[cfg(test)]
+fn end() -> ! {
+    std::panic::resume_unwind(Box::new("the engine stops"));
 }
 
 /// A place between two steps of the engine's work. A test looks at the directory there, as a kill would leave it.
@@ -1042,7 +1053,7 @@ impl Engine {
             note(&format!(
                 "the log could not be shortened, and the server stops: {error}"
             ));
-            std::process::exit(1);
+            end();
         }
         for sentence in self.log.notes() {
             note(&sentence);
@@ -1457,7 +1468,7 @@ impl Engine {
                     Err(error) => {
                         // The state holds what the log does not. Nothing may be answered from it.
                         note(&format!("an append failed, and the server stops: {error}"));
-                        std::process::exit(1);
+                        end();
                     }
                 }
                 for sentence in self.log.notes() {

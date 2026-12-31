@@ -202,7 +202,6 @@ mod tests {
     use super::{FileLog, crc32};
     use crate::{Log, Position};
 
-    /// A directory of the test's own, removed when the test ends.
     fn read(log: &mut FileLog, from: Position) -> (Vec<(Vec<u8>, Position)>, Position) {
         let mut records = Vec::new();
         let end = log

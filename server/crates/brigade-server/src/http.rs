@@ -613,7 +613,6 @@ mod tests {
         stop: watch::Sender<bool>,
         credential: String,
         team_ref: String,
-        /// It goes last, after what writes there.
         _data: Scratch,
     }
 

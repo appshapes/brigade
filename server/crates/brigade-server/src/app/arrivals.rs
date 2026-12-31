@@ -766,7 +766,7 @@ pub mod tests {
         /// Whoever pushes for a member, and what they pushed.
         owner: String,
         board: Board,
-        /// The server's directory. It goes last, after what writes there.
+        /// The server's directory.
         pub data: Scratch,
     }
 

@@ -983,7 +983,8 @@ mod tests {
 
     #[test]
     fn a_persons_chat_is_the_one_microsoft_said_is_theirs() {
-        let mut store = Store::open(&scratch("places")).unwrap();
+        let data = scratch("places");
+        let mut store = Store::open(&data).unwrap();
         let place = |person: &str, conversation: &str| Place {
             person: person.to_owned(),
             user: format!("29:{person}"),
