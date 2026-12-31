@@ -213,6 +213,22 @@ pub struct Follower {
     /// What is changed here goes to a board somewhere, so what the teams write is of interest.
     writes: AtomicBool,
     wake: Notify,
+    /// It goes as a server from before new work had cards: a test starts one on the same directory.
+    #[cfg(test)]
+    is_older: AtomicBool,
+}
+
+impl Follower {
+    #[cfg(test)]
+    fn is_older(&self) -> bool {
+        self.is_older.load(Ordering::Relaxed)
+    }
+
+    #[cfg(not(test))]
+    #[expect(clippy::unused_self, reason = "only a test has one")]
+    const fn is_older(&self) -> bool {
+        false
+    }
 }
 
 /// What a lock holds. Nothing here is half done when its holder ends.
@@ -399,7 +415,7 @@ impl Follower {
         };
         let mut heard = std::mem::take(&mut *held(&self.heard));
         self.forget(with, &all, is_minute).await;
-        if is_minute {
+        if is_minute && !self.is_older() {
             // Whatever became of its board since: everybody waits for it.
             self.settles_asked(with).await;
         }
@@ -1487,8 +1503,12 @@ mod tests {
 
     impl Site {
         async fn new(name: &str) -> Self {
+            Self::with_board(name, |there| there.add("ferry-app", "Ferry app", KIM)).await
+        }
+
+        async fn with_board(name: &str, board: impl FnOnce(&mut There) -> String) -> Self {
             let (rig, at) = (Rig::new(name).await, StandIn::start());
-            let board = at.with(|there| there.add("ferry-app", "Ferry app", KIM));
+            let board = at.with(board);
             let trello = Arc::new(Trello::new(setting(&at)));
             let of = Asking {
                 team_ref: &rig.team_ref,
@@ -1543,6 +1563,12 @@ mod tests {
         async fn after(&self, minutes: u64) {
             let time = Duration::from_secs(minutes * 60);
             goes_by(&self.with.trello, time);
+            self.goes_by(time);
+            self.looks(true).await;
+        }
+
+        /// So much time goes by for what the server has in its memory of the boards.
+        fn goes_by(&self, time: Duration) {
             let back = |at: &mut Instant| *at = at.checked_sub(time).unwrap();
             for its in held(&self.follower.its).values_mut() {
                 its.whole.iter_mut().for_each(back);
@@ -1551,10 +1577,9 @@ mod tests {
                 its.failing.values_mut().for_each(|(_, until)| back(until));
                 its.barred.iter_mut().for_each(|(until, _)| back(until));
                 let read = its.stands.read.iter_mut();
-                read.for_each(|at| at.seconds -= i64::try_from(minutes * 60).unwrap());
+                read.for_each(|at| at.seconds -= i64::try_from(time.as_secs()).unwrap());
             }
             held(&self.follower.called).until.iter_mut().for_each(back);
-            self.looks(true).await;
         }
 
         /// The server is started again on the same directory.
@@ -1605,6 +1630,11 @@ mod tests {
 
         /// Dana does something on the board here.
         async fn acts(&self, act: Value) {
+            self.may_act(act).await.unwrap();
+        }
+
+        /// The same where it can be refused.
+        async fn may_act(&self, act: Value) -> Result<(), Error> {
             let act = serde_json::from_value(act).unwrap();
             let over = super::makes::word_over(&act);
             // Each is one of its own: the same id again would be the same act, sent twice.
@@ -1615,14 +1645,12 @@ mod tests {
             );
             let of = (self.rig.team_ref.as_str(), id.as_str());
             let folds = &self.rig.folds;
-            folds
-                .act(self.engine(), Some(DANA.to_owned()), of, act)
-                .await
-                .unwrap();
+            folds.act(self.engine(), Some(DANA.to_owned()), of, act).await?;
             if let Some((item, asked_at)) = over {
                 let disk = Arc::clone(&self.with.disk);
                 super::makes::is_made_anew(disk, self.rig.team_ref.clone(), item, asked_at).await;
             }
+            Ok(())
         }
 
         async fn owner(

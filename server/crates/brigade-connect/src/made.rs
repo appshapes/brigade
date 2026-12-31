@@ -383,6 +383,8 @@ pub struct Unread {
     pub files: Vec<File>,
     /// Those that know by now that they have a card, or have another one.
     pub known: BTreeSet<String>,
+    /// Those whose card is another one's by now, with the card's id: they learn nothing.
+    pub anothers: BTreeMap<String, String>,
     /// What tells the comments that do not go there.
     pub stay: BTreeSet<u64>,
 }
@@ -403,6 +405,7 @@ pub fn on_unread(
         let made = &making.card;
         let is_known = board.item(id).is_some_and(|item| item.elsewhere.is_some());
         if !is_known && is_anothers(board, making) {
+            out.anothers.insert(id.clone(), made.id.clone());
             continue;
         }
         out.known.insert(id.clone());
@@ -494,7 +497,8 @@ pub fn let_go_of_made(board: &Board, back: &Back<'_>, name: &str) -> Result<Vec<
     let mut files = Vec::new();
     let marks = Marker::new(back.key);
     for (id, making) in &back.went.making {
-        let Some(item) = board.item(id).filter(|item| item.elsewhere.is_none()) else {
+        let item = board.item(id).filter(|item| item.elsewhere.is_none());
+        let Some(item) = item.filter(|_| !is_anothers(board, making)) else {
             continue;
         };
         let whose = (back.tool.key, back.connection);

@@ -265,7 +265,7 @@ fn new_work(work: &AtWork) -> Option<Moment> {
 impl Follower {
     /// The work items that are to have a card there, the lowest number first; none that was refused one as it is.
     pub(super) async fn news(&self, with: &With, work: &AtWork) -> Result<Vec<New>, Stopped> {
-        if work.followed.writes.is_none() {
+        if work.followed.writes.is_none() || self.is_older() {
             return Ok(Vec::new());
         }
         let went = self.at(with, work, |its| its.kept.went.clone());
@@ -293,22 +293,7 @@ impl Follower {
             })
             .await;
         }
-        if !anothers.is_empty() {
-            let (ids, team): (BTreeSet<_>, _) = (anothers.keys().cloned().collect(), work.team_ref.clone());
-            let on = work.followed.name.clone();
-            let is_written = self.writes_down(with, move |asked| {
-                for (item, card) in anothers {
-                    let (team_ref, on) = (team.clone(), on.clone());
-                    let whose = Whose { team_ref, item, on };
-                    asked.known.insert(card.clone(), Some(whose));
-                    asked.is_forgotten(&card);
-                }
-            });
-            if is_written.await {
-                self.remembers(with, work, |went| went.making.retain(|id, _| !ids.contains(id)))
-                    .await;
-            }
-        }
+        self.gives_up(with, work, anothers).await;
         let asked = with.disk.asking.now();
         if !asked.unclear.is_empty() || asked.known.values().any(Option::is_some) {
             let team = work.team_ref.clone();
@@ -316,6 +301,30 @@ impl Follower {
                 .await;
         }
         Ok(all)
+    }
+
+    /// The card that was made for each of these is another work item's by now, so nobody knows whether it has one of its own, and it says so.
+    async fn gives_up(&self, with: &With, work: &AtWork, anothers: BTreeMap<String, String>) {
+        if anothers.is_empty() {
+            return;
+        }
+        let ids: BTreeSet<String> = anothers.keys().cloned().collect();
+        let (team, on) = (work.team_ref.clone(), work.followed.name.clone());
+        let is_written = self.writes_down(with, move |asked| {
+            for (item, card) in anothers {
+                let whose = Whose {
+                    team_ref: team.clone(),
+                    item,
+                    on: on.clone(),
+                };
+                asked.known.insert(card.clone(), Some(whose));
+                asked.is_forgotten(&card);
+            }
+        });
+        if is_written.await {
+            self.remembers(with, work, |went| went.making.retain(|id, _| !ids.contains(id)))
+                .await;
+        }
     }
 
     /// Has them get their cards, some at a time. False when something is left for the next time.
@@ -537,9 +546,11 @@ impl Follower {
             let files = std::mem::take(&mut unread.files);
             // Once they are written, there is nothing left to say, and this is asked again for that.
             let mut says = held(&says);
-            let (known, stay): &mut (BTreeSet<String>, BTreeSet<u64>) = says.get_or_insert_default();
-            known.append(&mut unread.known);
-            stay.append(&mut unread.stay);
+            let of: &mut (BTreeSet<String>, BTreeSet<u64>, BTreeMap<String, String>) =
+                says.get_or_insert_default();
+            of.0.append(&mut unread.known);
+            of.1.append(&mut unread.stay);
+            of.2.append(&mut unread.anothers);
             Ok(Coming {
                 files,
                 goes: BTreeMap::new(),
@@ -553,7 +564,8 @@ impl Follower {
         with.arrivals
             .write(&with.folds, &with.engine, (work, None), made)
             .await?;
-        let (known, stay) = held(&done).take().unwrap_or_default();
+        let (known, stay, anothers) = held(&done).take().unwrap_or_default();
+        self.gives_up(with, work, anothers).await;
         self.remembers(with, work, |went| {
             went.making.retain(|id, _| !known.contains(id));
             went.notes.extend(&stay);

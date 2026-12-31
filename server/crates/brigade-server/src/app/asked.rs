@@ -324,6 +324,14 @@ impl Asking {
         write(&self.path, &state.asked)
     }
 
+    /// So many seconds pass here.
+    #[cfg(test)]
+    pub fn time_goes_by(&self, time: Duration) {
+        let mut state = self.state();
+        state.lost_at = state.lost_at.and_then(|at| at.checked_sub(time));
+        state.unsaid_at = state.unsaid_at.and_then(|at| at.checked_sub(time));
+    }
+
     /// So many seconds pass for what is asked for.
     #[cfg(test)]
     pub fn goes_by(&self, seconds: i64) {

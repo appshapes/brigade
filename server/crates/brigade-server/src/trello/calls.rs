@@ -275,6 +275,19 @@ impl Calls {
         })
     }
 
+    /// So many seconds pass there and here.
+    #[cfg(test)]
+    pub fn goes_by(&self, time: Duration) {
+        let back = |at: &mut Instant| *at = at.checked_sub(time).unwrap();
+        let mut there = self.there.lock().unwrap_or_else(PoisonError::into_inner);
+        there.iter_mut().for_each(|(_, came)| back(came));
+        let mut answered = self.answered.lock().unwrap_or_else(PoisonError::into_inner);
+        answered.iter_mut().for_each(back);
+        let mut pace = self.pace.try_lock().expect("nothing is asked meanwhile");
+        pace.asked.iter_mut().for_each(back);
+        pace.held.iter_mut().for_each(back);
+    }
+
     pub fn answered(&self) -> Option<Instant> {
         *self.answered.lock().unwrap_or_else(PoisonError::into_inner)
     }

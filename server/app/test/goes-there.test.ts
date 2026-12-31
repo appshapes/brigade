@@ -273,6 +273,12 @@ for (const name of BROWSERS) describe(`work that goes on a board of Trello too, 
       const off = window.getByRole("option", { name: "On Ferry app too" });
       assert.equal(await off.getAttribute("aria-disabled"), "true");
       await off.dispatchEvent("click");
+      assert.equal(await window.locator('[aria-selected="true"]').count(), 0, "Enter is no answer to it");
+      await page.keyboard.press("Enter");
+      for (const key of ["ArrowDown", "ArrowDown", "ArrowUp"]) {
+        await page.keyboard.press(key);
+        assert.equal(await window.locator('[aria-selected="true"]').innerText().then((text) => text.startsWith("Only here")), true);
+      }
       assert.equal(await window.getByRole("option", { name: "Only here" }).getAttribute("aria-disabled"), null);
       assert.equal(await window.getByRole("link", { name: "Look on Ferry app" }).count(), 1);
       await window.getByRole("button", { name: "Make a card" }).waitFor();

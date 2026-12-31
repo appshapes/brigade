@@ -7,7 +7,7 @@
 
 #![allow(dead_code, reason = "each test uses a part of it")]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -52,6 +52,15 @@ pub struct Mood {
     pub ahead: i64,
     /// A list that is made only once its board has been answered: by its id.
     pub makes_late: Option<String>,
+    /// The next card that it is asked for is there so many seconds later, and no answer comes.
+    pub makes_after: Option<i64>,
+}
+
+/// A card that was asked for and is not there yet.
+struct Late {
+    due: i64,
+    board: String,
+    body: Value,
 }
 
 /// What is there.
@@ -70,6 +79,17 @@ pub struct There {
     pub takes_history: bool,
     /// The most cards that it gives in one answer before that is longer than the server reads: for a test of long ones.
     pub longest: Option<usize>,
+    /// Those that it is not on, as one that it was taken off: nobody tells it of them.
+    pub hidden: BTreeMap<String, Value>,
+    /// Another account that the token is of, instead of the first.
+    pub account: Option<String>,
+    late: Vec<Late>,
+    /// The cards that it was asked for, by their first titles.
+    pub asked_for: Vec<(String, String)>,
+    /// Those of them that somebody knew of who had another one made all the same.
+    pub excused: BTreeSet<String>,
+    /// The titles of which a card was made while another one was there.
+    pub twice: Vec<String>,
     made: u32,
     /// When something changed last, in milliseconds.
     last: u128,
@@ -102,6 +122,70 @@ impl There {
             "memberCreator": {"id": by, "fullName": name, "username": name.to_lowercase().replace(' ', "")}});
         self.history.entry(board.to_owned()).or_default().insert(0, entry);
         id
+    }
+
+    pub fn account(&self) -> String {
+        self.account.clone().unwrap_or_else(|| ACCOUNT.to_owned())
+    }
+
+    /// Whether a card is anywhere there, and on which board.
+    pub fn board_of(&self, card: &str) -> Option<String> {
+        let all = self.boards.iter().chain(&self.hidden);
+        let has = |board: &Value| {
+            let mut cards = board["cards"].as_array().unwrap().iter();
+            cards.any(|one| one["id"] == card)
+        };
+        all.into_iter()
+            .find_map(|(id, board)| has(board).then(|| id.clone()))
+    }
+
+    /// Does something on a board, whether or not the account is on it.
+    pub fn on_any<T>(&mut self, boards: &[&str], does: impl FnOnce(&mut Self) -> T) -> T {
+        let hidden = boards.iter().filter_map(|id| self.hidden.remove_entry(*id));
+        let hidden: Vec<(String, Value)> = hidden.collect();
+        self.boards.extend(hidden.iter().cloned());
+        let done = does(self);
+        for (id, _) in hidden {
+            let board = self.boards.remove(&id).unwrap();
+            self.hidden.insert(id, board);
+        }
+        done
+    }
+
+    /// A card that it was asked for is made.
+    fn makes(&mut self, board: &str, body: &Value) -> Value {
+        let (list, name) = (
+            body["idList"].as_str().unwrap(),
+            body["name"].as_str().unwrap().trim(),
+        );
+        let had = self.asked_for.iter().filter(|(title, _)| title == name);
+        let mut had = had.filter(|(_, card)| !self.excused.contains(card));
+        if had.any(|(_, card)| self.board_of(card).is_some()) {
+            self.twice.push(name.to_owned());
+        }
+        let account = self.account();
+        let id = self.make(board, list, &account, name);
+        self.asked_for.push((name.to_owned(), id.clone()));
+        let card = self.card(board, &id);
+        for field in ["desc", "pos", "idMembers", "idLabels"] {
+            card[field] = body[field].clone();
+        }
+        card.clone()
+    }
+
+    /// The cards are made that are there by now.
+    pub fn comes_late(&mut self) {
+        let now = self.seconds();
+        let (due, late) = std::mem::take(&mut self.late)
+            .into_iter()
+            .partition(|late| late.due <= now);
+        self.late = late;
+        for Late { due, board, body } in due {
+            // It has the time of when it was made.
+            self.mood.ahead -= now - due;
+            self.on_any(&[&board], |there| there.makes(&board, &body));
+            self.mood.ahead += now - due;
+        }
     }
 
     /// The seconds there, since 1970.
@@ -152,7 +236,7 @@ impl There {
 
     /// The board of a card that the token may change.
     fn may_change(&self, card: &str) -> Option<String> {
-        let only_looks = |of: &&Value| of["idMember"] == ACCOUNT && of["memberType"] == "observer";
+        let only_looks = |of: &&Value| of["idMember"] == *self.account() && of["memberType"] == "observer";
         let mut members = { self.boards.values() }.flat_map(|board| board["memberships"].as_array().unwrap());
         if members.any(|one| only_looks(&one))
             || !self.writes
@@ -346,7 +430,7 @@ impl There {
     }
 
     pub fn add_again(&mut self, board: &str, by: &str) {
-        let data = json!({"idMemberAdded": ACCOUNT, "memberType": "normal", "board": {"id": board}});
+        let data = json!({"idMemberAdded": self.account(), "memberType": "normal", "board": {"id": board}});
         self.entry(board, "addMemberToBoard", by, data);
     }
 
@@ -427,6 +511,8 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
     let slow = there.lock().unwrap().mood.slow;
     std::thread::sleep(slow);
     let mut there = there.lock().unwrap();
+    there.comes_late();
+    let account = there.account();
     let authorization = format!(r#"OAuth oauth_consumer_key="{KEY}", oauth_token="{TOKEN}""#);
     if there.mood.loses > 0 {
         there.mood.loses -= 1;
@@ -457,7 +543,7 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
     let ok = |body: Value| Said::json(200, &body);
     match parts[..] {
         ["members", "me"] => {
-            ok(json!({"id": ACCOUNT, "username": "brigadesync", "fullName": "Brigade (sync)"}))
+            ok(json!({"id": account, "username": "brigadesync", "fullName": "Brigade (sync)"}))
         }
         ["members", "me", "actions"] => {
             assert_eq!(query["filter"], "createCard");
@@ -465,7 +551,7 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
             let all = boards.flat_map(|board| there.history.get(board).into_iter().flatten());
             let is_its = |entry: &&Value| {
                 entry["type"] == "createCard"
-                    && entry["idMemberCreator"] == ACCOUNT
+                    && entry["idMemberCreator"] == *account
                     && entry["date"].as_str() >= Some(query["since"])
             };
             ok(Value::Array(page(all.filter(is_its).cloned().collect(), &query)))
@@ -520,7 +606,7 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
             let Some(board) = board.map(|(id, _)| id.clone()) else {
                 return Said::text(400, "invalid value for idList");
             };
-            let only_looks = |of: &Value| of["idMember"] == ACCOUNT && of["memberType"] == "observer";
+            let only_looks = |of: &Value| of["idMember"] == *account && of["memberType"] == "observer";
             let members = there.boards[&board]["memberships"].as_array().unwrap();
             if !there.writes || members.iter().any(only_looks) {
                 return Said::text(401, "unauthorized permission requested");
@@ -532,16 +618,15 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
                     return Said::text(400, "invalid value for a field");
                 }
             }
-            let (list, name) = (body["idList"].as_str().unwrap(), body["name"].as_str().unwrap());
-            if name.is_empty() || !body["pos"].is_f64() {
+            if body["name"].as_str().unwrap().is_empty() || !body["pos"].is_f64() {
                 return Said::text(400, "invalid value for a field");
             }
-            let id = there.make(&board, list, ACCOUNT, name.trim());
-            let card = there.card(&board, &id);
-            for field in ["desc", "pos", "idMembers", "idLabels"] {
-                card[field] = body[field].clone();
+            if let Some(after) = there.mood.makes_after.take() {
+                let due = there.seconds() + after;
+                there.late.push(Late { due, board, body });
+                return Said::lost();
             }
-            let card = card.clone();
+            let card = there.makes(&board, &body);
             if there.mood.makes_and_loses > 0 {
                 there.mood.makes_and_loses -= 1;
                 return Said::lost();
@@ -572,7 +657,7 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
             }
             for (field, to) in body {
                 if there.card(&board, id)[&field] != to {
-                    there.set(&board, id, ACCOUNT, &field, to);
+                    there.set(&board, id, &account, &field, to);
                 }
             }
             ok(json!({"id": id}))
@@ -591,7 +676,7 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
             };
             let all = if kind == "idMembers" { "members" } else { "labels" };
             let mut known = there.boards[&board][all].as_array().unwrap().iter();
-            if !known.any(|one| one["id"] == who) || !there.turns((&board, id), ACCOUNT, (kind, &who), is_on)
+            if !known.any(|one| one["id"] == who) || !there.turns((&board, id), &account, (kind, &who), is_on)
             {
                 return Said::text(400, "invalid value for value");
             }
@@ -602,7 +687,7 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
                 return Said::text(401, "unauthorized card permission requested");
             };
             let body: Value = serde_json::from_str(asked.body()).unwrap();
-            let id = there.comment(&board, id, ACCOUNT, body["text"].as_str().unwrap());
+            let id = there.comment(&board, id, &account, body["text"].as_str().unwrap());
             ok(json!({"id": id}))
         }
         ["cards", id] => {

@@ -97,6 +97,12 @@ pub fn goes_by(trello: &Trello, time: Duration) {
     state.readings.iter_mut().for_each(|one| back(&mut one.touched));
 }
 
+/// The same, there too.
+pub fn time_passes(trello: &Trello, time: Duration) {
+    goes_by(trello, time);
+    trello.calls.goes_by(time);
+}
+
 #[tokio::test]
 async fn a_board_shows_up_with_who_added_the_account_and_none_that_nobody_added_it_to() {
     let (at, trello) = started();
