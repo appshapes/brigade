@@ -44,9 +44,13 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 - **In trial: a file that is added here goes onto its card on Trello** (work item 788, ADR 0137), where an owner of the team let files go to that board. The switch **Files** names each such board before it is turned on, and a yes from before files could go carries none. A file that was put on a card from here is taken off it when somebody removes it here. The work item says when all of its files are on the
   card, and otherwise how many are on their way or only here, and names one that is too large for Trello ([Let changes go to Trello](docs/team-admin/configure/features-in-trial.md#let-changes-go-to-trello)).
 - **The links on a card come as links,** and one that leads to another card of the board opens its work item here (work item 786). A board that is here already gets them the next time it is read whole, within the hour.
-
 - **The files can be in an S3 bucket** (work item 784, ADR 0135). A server on a machine at AWS takes `--files s3://<bucket>/<prefix>` and goes in with the machine's role, so there is no key to keep. `--check-files` tries a place and names the right that is missing, and `--move-files` takes the files that a server has to another place
   ([Files in an S3 bucket](docs/project-owner/server/run-the-server.md#files-in-an-s3-bucket)).
+
+#### Changed
+
+- **People says which picture works best as the team's own** (work item 795): a square PNG, 512 by 512 pixels, your logo without its words. A picture of another size is taken as before
+  ([Give the team its own picture](docs/team-admin/configure/team-picture.md)).
 
 #### Fixed
 

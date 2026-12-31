@@ -822,7 +822,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .named:is(:hover, :focus-within) { border-color: var(--edge); background: var(--raised); }
 .named:focus-within { outline: 2px solid var(--act); outline-offset: 1px; }
 .settings li + li { border-top: 1px solid var(--line); }
-.settings .small { display: block; }
+.settings .small, .its-picture .cut { display: block; }
 .settings li > span:not(.space, .face, .quiet) { min-width: 0; max-width: 70%; overflow-wrap: anywhere; }
 /* A person's sessions beside the name, and below the line what each says. */
 .folks li > .face + span { flex: none; width: 42%; }
