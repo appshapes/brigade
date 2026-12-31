@@ -85,6 +85,9 @@ const FILES_AN_HOUR: u64 = 4000;
 const TEAM: &str = "team";
 const NIGHTS: &str = "nights.json";
 
+/// In a team's folder: which files the server lacked when the team moved here, without those that have come since.
+const LACKED: &str = "lacked.json";
+
 /// How many bytes of a file are read at once.
 const READ_BYTES: usize = 128 << 10;
 
@@ -168,8 +171,8 @@ impl Most {
 pub enum Sender<'a> {
     /// Somebody, by their account, and the file's print as they gave it.
     Account(&'a str, &'a str),
-    /// An owner, by the same two, who brings a file along that the board of a team moving here has: no bytes of their hour.
-    Mover(&'a str, &'a str),
+    /// An owner of the team, by the same two: what they bring of [`Store::exempt`]'s list is no bytes of their hour.
+    Owner(&'a str, &'a str),
     /// The server itself, which fetches it from another tool: nobody's bytes of an hour, and what its print is it reads itself.
     Server,
 }
@@ -469,6 +472,21 @@ impl Team {
         written.map_err(|error| failed(&error))
     }
 
+    /// What the server lacked when the team moved here and lacks still; none for a team of which that was never asked. Read each time:
+    /// it is asked for once in each file that somebody brings along.
+    fn lacked(&self) -> Result<Option<BTreeSet<String>>, Error> {
+        let text = self.shelf.text(&format!("{}/{LACKED}", self.name));
+        let text = text.map_err(|error| failed(&error))?;
+        // One that cannot be read frees nothing.
+        Ok(text.map(|text| serde_json::from_str(&text).unwrap_or_default()))
+    }
+
+    fn write_lacked(&self, lacked: &BTreeSet<String>) -> Result<(), Error> {
+        let text = serde_json::to_string(lacked).map_err(|error| failed(&error.into()))?;
+        let written = self.shelf.write(&format!("{}/{LACKED}", self.name), &text);
+        written.map_err(|error| failed(&error))
+    }
+
     /// What a file is that is here: read once, because reading one takes as long as it is large.
     fn is(&mut self, id: &str, is_small: bool) -> std::io::Result<Facts> {
         let name = name_of(id, is_small);
@@ -731,9 +749,10 @@ impl Store {
                 }
                 count += 1;
             }
-            let nights = format!("{name}/{NIGHTS}");
-            if let Some(text) = self.shelf.text(&nights).map_err(failed)? {
-                shelf.write(&nights, &text).map_err(failed)?;
+            for beside in [NIGHTS, LACKED].map(|beside| format!("{name}/{beside}")) {
+                if let Some(text) = self.shelf.text(&beside).map_err(failed)? {
+                    shelf.write(&beside, &text).map_err(failed)?;
+                }
             }
         }
         if let Some(night) = self.shelf.text(NIGHT).map_err(failed)? {
@@ -769,7 +788,7 @@ impl Store {
     /// The id that an upload's file has: the same for each of its pieces, and nobody else's.
     fn id_of(piece: &Piece<'_>) -> String {
         let (kind, account) = match piece.by {
-            Sender::Account(account, _) | Sender::Mover(account, _) => ("brigade file", account),
+            Sender::Account(account, _) | Sender::Owner(account, _) => ("brigade file", account),
             Sender::Server => ("brigade file of another tool", ""),
         };
         let of = format!("{kind}\n{}\n{account}\n{}", piece.team_ref, piece.upload);
@@ -843,7 +862,7 @@ impl Store {
             })
             .sum();
         let most = match piece.by {
-            Sender::Account(..) | Sender::Mover(..) => self.most.team,
+            Sender::Account(..) | Sender::Owner(..) => self.most.team,
             Sender::Server => self.most_fetched(),
         };
         if team.bytes + coming + left > most {
@@ -887,7 +906,7 @@ impl Store {
             ));
         }
         let print = match piece.by {
-            Sender::Account(_, print) | Sender::Mover(_, print) => print,
+            Sender::Account(_, print) | Sender::Owner(_, print) => print,
             Sender::Server => "",
         };
         let is_named = |is: &Facts| print.is_empty() || is.print == print;
@@ -926,22 +945,18 @@ impl Store {
             }
             None => {
                 self.has_room(&team, piece, had)?;
-                if let Sender::Account(account, _) = piece.by {
-                    self.count(account, piece.size, now)?;
+                match piece.by {
+                    Sender::Owner(..) if team.lacked()?.is_some_and(|lacked| lacked.contains(&id)) => {}
+                    Sender::Account(account, _) | Sender::Owner(account, _) => {
+                        self.count(account, piece.size, now)?;
+                    }
+                    Sender::Server => {}
                 }
                 if !self.is_used.load(Ordering::SeqCst) {
                     self.write_place(true).map_err(broken)?;
                     self.is_used.store(true, Ordering::SeqCst);
                 }
-                make_directory(&team.folder.join(COMING)).map_err(broken)?;
-                sync_directory(&self.root).map_err(broken)?;
-                let whose = team.folder.join(TEAM);
-                if !whose.is_file() {
-                    // In a bucket first: what is only there is found again at the next start.
-                    let name = format!("{}/{TEAM}", team.name);
-                    self.shelf.write(&name, piece.team_ref).map_err(broken)?;
-                    write(&whose, piece.team_ref.as_bytes()).map_err(broken)?;
-                }
+                self.begins(&team, piece.team_ref).map_err(broken)?;
                 team.coming.insert(way.clone(), (piece.size, print.to_owned()));
             }
         }
@@ -994,7 +1009,57 @@ impl Store {
             return Err(another());
         }
         team.known.insert(name, is.clone());
+        if piece.named.is_some()
+            && let Some(mut lacked) = team.lacked()?
+            && lacked.remove(&id)
+        {
+            team.write_lacked(&lacked)?;
+        }
         Ok(Came::Whole(team.fields(&id, &is)?))
+    }
+
+    /// Makes a team's folder, with whose it is.
+    fn begins(&self, team: &Team, team_ref: &str) -> std::io::Result<()> {
+        make_directory(&team.folder.join(COMING))?;
+        sync_directory(&self.root)?;
+        let whose = team.folder.join(TEAM);
+        if !whose.is_file() {
+            // In a bucket first: what is only there is found again at the next start.
+            self.shelf.write(&format!("{}/{TEAM}", team.name), team_ref)?;
+            write(&whose, team_ref.as_bytes())?;
+        }
+        Ok(())
+    }
+
+    /// How many files an owner of a team that moved here can still bring without their hour's bound: those that were `lacking` when
+    /// this was first asked with `is_moving`, but for what has come since. That list is made once, and a board that names more files
+    /// later adds nothing to it. None while there is no list.
+    ///
+    /// # Errors
+    /// `unavailable` when it cannot be read or written.
+    pub fn exempt(
+        &self,
+        team_ref: &str,
+        lacking: &[String],
+        is_moving: bool,
+    ) -> Result<Option<usize>, Error> {
+        let team = self.team(team_ref)?;
+        let team = held(&team);
+        if let Some(mut lacked) = team.lacked()? {
+            // Also one that no work item has any more: it cannot come, and would keep the list from its end.
+            let before = lacked.len();
+            lacked.retain(|id| lacking.contains(id));
+            if lacked.len() < before {
+                team.write_lacked(&lacked)?;
+            }
+            return Ok(Some(lacked.len()));
+        }
+        if !is_moving {
+            return Ok(None);
+        }
+        self.begins(&team, team_ref).map_err(|error| failed(&error))?;
+        team.write_lacked(&lacking.iter().cloned().collect())?;
+        Ok(Some(lacking.len()))
     }
 
     /// What those of the files are that are here, for whoever is about to put them on a work item: each is safe from the coming

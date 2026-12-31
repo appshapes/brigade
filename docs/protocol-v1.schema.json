@@ -1103,6 +1103,16 @@
         },
         "more": {
           "type": "boolean"
+        },
+        "exempt": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "type": "object",

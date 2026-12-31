@@ -3194,8 +3194,8 @@ fn a_session_has_the_files_of_its_team() {
     world.server.stop();
 }
 
-/// The hour's bound does not hold up an owner whose team is moving here, for the files that the board has already, and holds
-/// for everybody and everything else.
+/// The files that a team's board had when it moved here come without the hour's bound, for an owner: a list that is made once, and
+/// is over when it is empty.
 #[test]
 fn a_team_that_moves_brings_its_files_in_one_go() {
     let mut world = World::new("app-file-moves");
@@ -3217,37 +3217,72 @@ fn a_team_that_moves_brings_its_files_in_one_go() {
         }
         piece
     };
-    let ids = ["00000000000000aa", "00000000000000bb", "00000000000000cc"];
     let print = piece(1, None)["print"].clone();
-    let files = Vec::from(ids.map(|id| json!({"id": id, "name": "a.bin", "size": 900, "print": print})));
-    let content =
-        json!({"v": 1, "item": item, "seq": 2, "at": "2026-01-01T00:00:00Z", "by": "dana", "files": files});
-    let path = format!("items/{item}/000000002-1767225600000-0000000a.json");
-    world.member(
-        "push",
-        json!({"changes": [{"path": path, "content": content.to_string()}]}),
-    );
+    let names = |seq: u32, ids: &[&str], gone: Option<&str>| {
+        let mut files: Vec<Value> = ids
+            .iter()
+            .map(|id| json!({"id": id, "name": "a.bin", "size": 900, "print": print}))
+            .collect();
+        files.extend(gone.map(|id| json!({"id": id, "gone": true})));
+        let content = json!({"v": 1, "item": item, "seq": seq, "at": "2026-01-01T00:00:00Z", "by": "dana", "files": files});
+        let path = format!("items/{item}/{seq:09}-1767225600000-0000000a.json");
+        world.member(
+            "push",
+            json!({"changes": [{"path": path, "content": content.to_string()}]}),
+        );
+    };
+    let [one, two, three, late, dropped] =
+        ["a", "b", "c", "d", "e"].map(|digit| format!("{}{digit}", "0".repeat(15)));
+    names(2, &[&one, &two, &three, &dropped], None);
 
     let push = |who: &str, body: &Value| {
         let (_, envelope) = world.server.post(Some(who), "/v1/file/push", body);
         let why = envelope["error"]["details"]["reason"].as_str();
         why.unwrap_or_default().to_owned()
     };
-    let join = json!({"team_ref": world.team, "join_secret": world.secret, "human_label": "eve"});
-    let eve = text(
-        &world.server.post(None, "/v1/team/join", &join).1["result"],
-        "credential",
-    );
-    assert_eq!(push(&world.owner, &piece(1, Some(ids[0]))), "");
-    assert_eq!(push(&world.owner, &piece(2, Some(ids[1]))), "files_an_hour");
     let team = json!({"team_ref": world.team});
+    let exempt = |who: &str| world.server.ok(who, "/v1/file/missing", &team)["exempt"].clone();
+    let join = json!({"team_ref": world.team, "join_secret": world.secret, "human_label": "eve"});
+    let joined = world.server.post(None, "/v1/team/join", &join).1;
+    let eve = text(&joined["result"], "credential");
+    // With no move there is no list, and the hour's bound is everybody's.
+    assert_eq!(exempt(&world.owner), Value::Null);
+    assert_eq!(push(&world.owner, &piece(1, Some(&one))), "");
+    assert_eq!(push(&world.owner, &piece(2, Some(&two))), "files_an_hour");
+
     world.server.ok(&world.owner, "/v1/team/open-move", &team);
-    assert_eq!(push(&world.owner, &piece(2, Some(ids[1]))), "");
-    // A file that the board does not have is one like every other.
-    assert_eq!(push(&world.owner, &piece(3, None)), "files_an_hour");
-    // And so is every file for somebody who does not own the team.
-    assert_eq!(push(&eve, &piece(4, None)), "");
-    assert_eq!(push(&eve, &piece(5, Some(ids[2]))), "files_an_hour");
+    // It is made by an owner's question, and somebody else is told nothing of it.
+    assert_eq!(exempt(&eve), Value::Null);
+    assert_eq!(push(&world.owner, &piece(2, Some(&two))), "files_an_hour");
+    assert_eq!(exempt(&world.owner), json!(3));
+    assert_eq!(push(&world.owner, &piece(2, Some(&two))), "");
+    assert_eq!(exempt(&world.owner), json!(2));
+    // One that no work item has any more is off it. What the board has only since then, and what it does not have, is as every file is.
+    names(3, &[&late], Some(&dropped));
+    assert_eq!(exempt(&world.owner), json!(1));
+    assert_eq!(push(&world.owner, &piece(3, Some(&late))), "files_an_hour");
+    assert_eq!(push(&world.owner, &piece(4, None)), "files_an_hour");
+    // And so is one of the list for somebody who does not own the team.
+    assert_eq!(push(&eve, &piece(5, None)), "");
+    assert_eq!(push(&eve, &piece(6, Some(&three))), "files_an_hour");
+
+    // It is over when the last one is here, also after a restart and with the move opened again.
+    assert_eq!(push(&world.owner, &piece(7, Some(&three))), "");
+    let (named, new) = (piece(8, Some(&late)), piece(9, None));
+    world.server.stop();
+    world.server = Server::start(&world.scratch, &arguments);
+    world.server.ok(&world.owner, "/v1/team/open-move", &team);
+    let push = |body: &Value| {
+        let (_, envelope) = world.server.post(Some(&world.owner), "/v1/file/push", body);
+        envelope["error"]["details"]["reason"].clone()
+    };
+    assert_eq!(
+        world.server.ok(&world.owner, "/v1/file/missing", &team),
+        json!({"file_ids": [late], "more": false, "exempt": 0})
+    );
+    // The hour begins anew with the server.
+    assert_eq!(push(&named), Value::Null);
+    assert_eq!(push(&new), json!("files_an_hour"));
     world.server.stop();
 }
 

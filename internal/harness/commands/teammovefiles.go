@@ -54,6 +54,9 @@ type movedFiles struct {
 	// Removed counts the files that were removed from their work items and
 	// could still be put back on the server the team leaves: they stay there.
 	Removed int `json:"removed_not_copied"`
+	// HourHolds says that all that the new server lacked at the move is there:
+	// from now on its bound for an hour holds for this member too.
+	HourHolds bool `json:"hour_holds_again,omitzero"`
 
 	why error
 	// at is the host of the server that why is about.
@@ -185,10 +188,11 @@ func (inv Invocation) moveFiles(m *serverMove, says func(string)) *movedFiles {
 	if err := boardexchange.PushAll(ctx, m.to.client, folder, inv.logger()); err != nil {
 		return stop(len(files), m.toHost(), err)
 	}
-	missing, err := missingFiles(m)
+	missing, exempt, err := missingFiles(m)
 	if err != nil {
 		return stop(len(files), m.toHost(), err)
 	}
+	res.HourHolds = exempt != nil && *exempt == 0
 	if len(missing) == 0 {
 		return res
 	}
@@ -223,26 +227,32 @@ func (inv Invocation) moveFiles(m *serverMove, says func(string)) *movedFiles {
 			says("copied " + itoa(res.Copied) + " of " + countFiles(len(missing)))
 		}
 	}
+	if exempt != nil && !res.HourHolds {
+		// Everything is copied by now: what cannot be told is not said.
+		_, exempt, err = missingFiles(m)
+		res.HourHolds = err == nil && exempt != nil && *exempt == 0
+	}
 	return res
 }
 
-// missingFiles is the ids of the files that the new server lacks.
-func missingFiles(m *serverMove) ([]string, error) {
+// missingFiles is the ids of the files that the new server lacks, and how
+// many of them come without its bound for an hour, where it says so.
+func missingFiles(m *serverMove) ([]string, *int, error) {
 	var all []string
 	for after := ""; ; {
 		ctx, cancel := context.WithTimeout(context.Background(), boardMoveBudget)
 		some, err := m.to.client.FileMissing(ctx, &protocol.FileMissing{After: after})
 		cancel()
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		all = append(all, some.FileIDs...)
 		if !some.More || len(some.FileIDs) == 0 {
-			return all, nil
+			return all, some.Exempt, nil
 		}
 		next := some.FileIDs[len(some.FileIDs)-1]
 		if next <= after {
-			return nil, errors.New("the server says there are more files and does not go on")
+			return nil, nil, errors.New("the server says there are more files and does not go on")
 		}
 		after = next
 	}
@@ -312,6 +322,9 @@ func (f *movedFiles) lines(m *serverMove) []string {
 	}
 	if f.StillThere > 0 || f.Stopped != "" {
 		out = append(out, f.stillThere(m))
+	}
+	if f.HourHolds {
+		out = append(out, "what "+m.toHost()+" lacked at the move is all there: its limit for an hour holds for you again")
 	}
 	if f.Removed > 0 {
 		out = append(out, removedStay(f.Removed, m))

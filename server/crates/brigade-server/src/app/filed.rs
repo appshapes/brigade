@@ -302,19 +302,31 @@ impl App {
                     ));
                 }
             }
-            let named = named.map(|id| (id, board.moves_in));
+            let named = named.map(|id| (id, board.owns.0));
             return self.take_of(team_ref, board.reader.account, named, &asked).await;
         }
         let store = self.store()?;
-        engine.board_for_member(ask.clone()).await?;
+        let board = engine.board_for_member(ask.clone()).await?;
         if path == FILE_MISSING_PATH {
             let after = asked.text("after")?.unwrap_or_default();
-            let mut named = self.folds.files_of(engine, ask).await?;
-            named.retain(|id| *id > after);
-            let mut lacks = aside(store, move |store| store.lacks(&team_ref, named)).await?;
+            let named = self.folds.files_of(engine, ask).await?;
+            let (is_owner, is_moving) = board.owns;
+            let (mut lacks, exempt) = aside(store, move |store| {
+                let lacks = store.lacks(&team_ref, named)?;
+                let exempt = is_owner
+                    .then(|| store.exempt(&team_ref, &lacks, is_moving))
+                    .transpose()?;
+                Ok((lacks, exempt.flatten()))
+            })
+            .await?;
+            lacks.retain(|id| *id > after);
             let more = lacks.len() > MOST_MISSING;
             lacks.truncate(MOST_MISSING);
-            return Ok(json!({"file_ids": lacks, "more": more}));
+            let mut answer = json!({"file_ids": lacks, "more": more});
+            if let Some(exempt) = exempt {
+                answer["exempt"] = json!(exempt);
+            }
+            return Ok(answer);
         }
         let id = file_id(asked.must("file_id")?)?;
         let at = asked.0.named_integer("at", 0, 0, i64::MAX)?.unsigned_abs();
@@ -348,7 +360,7 @@ impl App {
     }
 
     /// Takes a piece of a file for an account or an installation; `named` is the id that the board has for it already, and
-    /// whether an owner of a team that is moving here brings it.
+    /// whether an owner of the team brings it.
     async fn take_of(
         &self,
         team_ref: String,
@@ -374,7 +386,7 @@ impl App {
             let piece = Piece {
                 team_ref: &team_ref,
                 by: if matches!(named, Some((_, true))) {
-                    Sender::Mover(&account, &print)
+                    Sender::Owner(&account, &print)
                 } else {
                     Sender::Account(&account, &print)
                 },

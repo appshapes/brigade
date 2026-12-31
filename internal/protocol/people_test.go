@@ -121,6 +121,8 @@ func TestValidatePeople(t *testing.T) {
 		"nothing is missing":                     {"", &FileMissingResult{}},
 		"one is missing twice":                   {"file_ids", &FileMissingResult{FileIDs: []string{id, id}}},
 		"nothing is missing, and more":           {"more", &FileMissingResult{More: true}},
+		"none is exempt any more":                {"", &FileMissingResult{Exempt: new(int)}},
+		"fewer than none are exempt":             {"exempt", &FileMissingResult{Exempt: func() *int { n := -1; return &n }()}},
 		"a file somewhere":                       {"path", &FilePush{Path: "a"}},
 		"a file to have":                         {"", &FileRead{FileID: id, Path: "/a"}},
 		"no file to have":                        {"file_id", &FileRead{Path: "/a"}},

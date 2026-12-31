@@ -18,7 +18,7 @@ A server that takes a file gives it an id of its own. The board of a moved team 
 - **`brigade team move` copies them, after the move is done and said to be done**, through the machine that it runs on, one at a time. What becomes of the files does not undo a move. The command says how many are left, why, and what brings them, which is always the same command once more.
 - **Files that were removed are not copied**, and the command says so before it asks, with how many could still be put back.
 - **Until a file is there, the app says that it is not on this server yet**, and shows it by itself once it is.
-- **The hour's bound does not hold up a move**: while the team's move is open on the new server, an owner of the team there brings the files that the board has already without it. The largest file, the team's room and the disk's bound hold as for everybody, and the hour's for every other file and every other member (the owner's decision on work item 787).
+- **The hour's bound does not hold up a move**, for a list of files that is made once. When an owner of the team first asks the new server what it lacks, while the move is open there, the server writes down which files those are. An owner brings these without the hour's bound, and each is off the list when it is there. When the list is empty, that is over for good, and the command says so. The largest file, the team's room and the disk's bound hold as for everybody, and the hour's for every other file and every other member (the owner's decision on work item 787).
 
 ## Alternatives considered
 
@@ -27,6 +27,7 @@ A server that takes a file gives it an id of its own. The board of a moved team 
 - **New ids on the new server.** Each work item would need a change that names the new id, and every text that a picture stands in too. A member who had not followed yet would go on naming the old ones.
 - **The hour's bound for a move too.** A team with 3 GB of files would take 12 hours, with somebody who runs the command each hour, or an operator who raises the bound for everybody meanwhile.
 - **No hour's bound for an owner at any time.** More than a move needs.
+- **No hour's bound for as long as the move is open.** That is 30 days, in which every file that an owner names on the board would be free of it.
 - **Taking bytes for an id without looking at the fingerprint.** Then any member could put another picture under a name that people trust.
 - **The files before the move is recorded.** The new server judges each file by the board, which arrives with the move, and a team with much to copy would stand between two servers for as long as it takes.
 - **An archive that the two operators hand over.** It would need both of them, and a team that moves needs no operator today.
@@ -34,12 +35,13 @@ A server that takes a file gives it an id of its own. The board of a moved team 
 ## Evidence
 
 - `TestAMovedTeamsFilesComeWithIt`, with two built servers: a copy that breaks off in the middle, the same command that goes on with what is left, and every file opened on the new server by a member who followed.
+- `a_team_that_moves_brings_its_files_in_one_go` at the server: the list is made by an owner alone, once, nothing is added to it, and it is over when it is empty, also after a restart.
 - `a_file_that_the_board_names_already_is_brought_after_it` at the server: another file under the id, an id that no work item has, and two work items that differ about a file are refused.
 - C-61 of the conformance suite holds an adapter to it.
 
 ## Consequences
 
-The new server cannot tell a move from an owner who adds files: it knows that the asker owns the team there, that the board names the very file, that its bytes are the ones the board describes, and that it does not have it yet. An owner who writes changes by hand could so fill the team's room at once and not in a day. The old server has to stay up until the command says that no file is left there.
+The new server cannot tell a move from an owner who adds files: it knows that the asker owns the team there, that the board names the very file, that its bytes are the ones the board describes, and that it does not have it yet. An owner who wrote made-up files onto the board before the first copy could so fill the team's room at once and not in a day, one time. What another member's machine brings of the board after that is not on the list, and its files come within the hour's bound. The old server has to stay up until the command says that no file is left there.
 
 Files are in trial, so an owner turns them on at the new server before they can be copied. The command says that too.
 

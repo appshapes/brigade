@@ -141,10 +141,13 @@ func (m *FileMissing) Validate() error {
 }
 
 // FileMissingResult is the result of `file missing`: ids in their order, and
-// whether there are more after the last of them.
+// whether there are more after the last of them. Exempt is there for an owner
+// of a team that moved here, where the backend has a bound for an hour: how
+// many of the files that it lacked at the move still come without it.
 type FileMissingResult struct {
 	FileIDs []string `json:"file_ids"`
 	More    bool     `json:"more"`
+	Exempt  *int     `json:"exempt,omitempty"`
 }
 
 // Validate implements Validator.
@@ -158,6 +161,9 @@ func (r *FileMissingResult) Validate() error {
 	}
 	if r.More && last == "" {
 		return errInvalidValue("more", "false where there are none")
+	}
+	if r.Exempt != nil && *r.Exempt < 0 {
+		return errInvalidValue("exempt", "0 or more")
 	}
 	return nil
 }

@@ -412,15 +412,15 @@ pub fn member(state: &State, credential: Option<&str>, team_ref: &str) -> Result
     Ok(principal_ref.to_owned())
 }
 
-/// Whether an installation is an owner's of a team that is moving here from another backend: its move is open.
+/// Whether an installation is an owner's of a team, and whether the team is moving here from another backend: its move is open.
 #[must_use]
-pub fn moves_in(state: &State, principal_ref: &str, team_ref: &str, now: Timestamp) -> bool {
-    state.teams.get(team_ref).is_some_and(|team| {
-        team.is_owner_installation(principal_ref)
-            && team
-                .move_ticket
-                .as_ref()
-                .is_some_and(|ticket| now < ticket.ends_at)
+pub fn owns(state: &State, principal_ref: &str, team_ref: &str, now: Timestamp) -> (bool, bool) {
+    state.teams.get(team_ref).map_or((false, false), |team| {
+        let ticket = team.move_ticket.as_ref();
+        (
+            team.is_owner_installation(principal_ref),
+            ticket.is_some_and(|ticket| now < ticket.ends_at),
+        )
     })
 }
 

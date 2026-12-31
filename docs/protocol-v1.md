@@ -177,7 +177,7 @@ so that every adapter uses the same words, gated by capability, and permitted ex
 | `board remove` | `{person_id}` | `{team_ref, person_id, name, changed, installations}` | convention, capability `board.app`; the team's owner only; the app lets that person in no more (4.4.13, C-59) |
 | `file push` | `{path, file_id?}` | `{file: {id, size, kind?, print, wide?, high?, small?}}` | convention, capability `board.files`; every active member; gives the backend the file at a path, for a work item (4.4.14, C-61) |
 | `file read` | `{file_id, path}` | `{file: {id, size, kind?, print, wide?, high?, small?}}` | convention, capability `board.files`; every active member; writes a file that a work item has to a path, with mode 0600, and nothing of it to stdout (4.4.14, C-61) |
-| `file missing` | `{after?}` | `{file_ids, more}` | convention, capability `board.files`; every active member; which files that the board names the backend lacks (4.4.14, C-61) |
+| `file missing` | `{after?}` | `{file_ids, more, exempt?}` | convention, capability `board.files`; every active member; which files that the board names the backend lacks (4.4.14, C-61) |
 | `profile init` / `profile status` / `profile reset` / `profile revoke-credentials` | adapter-specific | adapter-specific, never a secret | convention, adapter-defined; `profile reset` invalidates the credential at the backend when the adapter can (best effort) and deletes the local credential and profile; `profile revoke-credentials` only invalidates the credential (so a leaked copy of the credential file stops working) and leaves the profile in place for a rejoin; `profile init` on a configured profile is `conflict` unless the adapter's own `--force` is given |
 
 Result objects that have a Go type in `internal/protocol` are named in the table; the composite results of
@@ -1439,6 +1439,9 @@ behind an id, and without it the answer begins at the first.
   "more": false
 }
 ```
+
+A backend with a bound for an hour may let an owner bring what it lacked at the move without it. It then answers an owner with `exempt` too: how many of
+those files are still to come. At 0 the bound holds for that owner as for everybody.
 
 Such a file is given with `file push` and the id that the board has for it, by any active member who has the bytes:
 

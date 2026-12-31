@@ -214,8 +214,8 @@ pub struct Board {
     pub told: BTreeMap<String, Told>,
     /// Who somebody of another tool is here, for a connection alone.
     pub known: KnownAs,
-    /// The reader's installation is an owner's, and the team is moving here.
-    pub moves_in: bool,
+    /// Whether the reader's installation is an owner's, and whether the team is moving here.
+    pub owns: (bool, bool),
 }
 
 /// What a piece of work comes to.
@@ -625,7 +625,7 @@ pub fn never_still(reader: impl Fn() -> Reader + Send + 'static) -> (Client, Joi
                     connected: None,
                     told: BTreeMap::new(),
                     known: KnownAs::new(),
-                    moves_in: false,
+                    owns: (false, false),
                 }))
             };
             let _ = reply.send(Ok(done));
@@ -656,7 +656,7 @@ pub fn that_says(reader: impl Fn() -> Reader + Send + 'static, said: Sentence) -
                 connected: None,
                 told: BTreeMap::new(),
                 known: KnownAs::new(),
-                moves_in: false,
+                owns: (false, false),
             };
             let _ = reply.send(Ok(Done::Board(Box::new(board))));
         }
@@ -1159,7 +1159,7 @@ impl Engine {
             connected: connected(team),
             told: BTreeMap::new(),
             known: known_as(team),
-            moves_in: false,
+            owns: (false, false),
             reader: Reader::default(),
             stand: self.boards.stand(team_ref, None),
             unread: folded.and_then(|(name, at)| self.boards.unread(team_ref, (name.as_str(), *at))),
@@ -1174,14 +1174,14 @@ impl Engine {
         if !team.is_some_and(|team| team.is_on(&FILES, "")) {
             return Err(Error::files_not_on());
         }
-        let moves_in = board::moves_in(&self.state, &account, &ask.team_ref, self.now());
+        let owns = board::owns(&self.state, &account, &ask.team_ref, self.now());
         let reader = Reader {
             account,
             ..Reader::default()
         };
         Ok(Board {
             reader,
-            moves_in,
+            owns,
             ..board
         })
     }
@@ -1309,7 +1309,7 @@ impl Engine {
             connected: team.and_then(connected),
             told: team.map(|team| team.told.clone()).unwrap_or_default(),
             known: KnownAs::new(),
-            moves_in: false,
+            owns: (false, false),
             reader,
             stand: self.boards.stand(&ask.team_ref, ask.after.as_deref()),
             unread: folded.and_then(|(name, at)| self.boards.unread(&ask.team_ref, (name.as_str(), *at))),

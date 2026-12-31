@@ -979,7 +979,7 @@ impl Looking {
                 connected: asked.connected.clone(),
                 told: BTreeMap::new(),
                 known: asked.known.clone(),
-                moves_in: false,
+                owns: (false, false),
             },
             stand: Stand {
                 board: stand.board.clone(),
