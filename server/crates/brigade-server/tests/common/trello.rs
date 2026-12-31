@@ -429,6 +429,23 @@ impl There {
         id
     }
 
+    /// Has the lists, cards and labels of a board that was just added go by ids of their own, where another one was made of the same files:
+    /// a card is made on the board that has its list.
+    pub fn has_its_own_ids(&mut self, board: &str) {
+        self.made += 1;
+        let mut text = self.boards[board].to_string();
+        for kind in ["lists", "cards", "labels", "checklists"] {
+            for one in self.boards[board][kind].as_array().into_iter().flatten() {
+                let id = one["id"].as_str().unwrap();
+                // The first eight digits are the time that it was made.
+                let own = format!("{}{:04x}{}", &id[..8], self.made, &id[12..]);
+                text = text.replace(id, &own);
+            }
+        }
+        self.boards
+            .insert(board.to_owned(), serde_json::from_str(&text).unwrap());
+    }
+
     pub fn add_again(&mut self, board: &str, by: &str) {
         let data = json!({"idMemberAdded": self.account(), "memberType": "normal", "board": {"id": board}});
         self.entry(board, "addMemberToBoard", by, data);

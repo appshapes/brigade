@@ -54,12 +54,20 @@ struct Ends {
     made_anew: usize,
 }
 
+/// A small board, which is read soon, with a list of its own that nothing stands in.
+fn adds(there: &mut There, name: &str) -> String {
+    let board = there.add("labels", name, KIM);
+    there.has_its_own_ids(&board);
+    there.list(&board, "Later", KIM);
+    board
+}
+
 impl Run {
     async fn new(seed: u64, trace: Arc<Mutex<String>>) -> Self {
         // Small ones, which are read soon, and one card that was archived before.
         let name = format!("orders-{seed}");
         let site = Site::with_board(&name, |there| {
-            let board = there.add("labels", "Ferry app", KIM);
+            let board = adds(there, "Ferry app");
             let list = there.boards[&board]["lists"][0]["id"]
                 .as_str()
                 .unwrap()
@@ -70,12 +78,12 @@ impl Run {
         });
         let site = site.await;
         let mut draws = Draws(seed);
-        let (quays, reeds, private) = site.at.with(|there| {
+        let (quays, reeds, private) = site.at.with(|there: &mut There| {
             there.writes = true;
             there.takes_history = draws.is(50);
-            let quays = there.add("labels", "Quays", KIM);
-            let reeds = there.add("labels", "Reeds", KIM);
-            let private = there.add("labels", "Private", KIM);
+            let quays = adds(there, "Quays");
+            let reeds = adds(there, "Reeds");
+            let private = adds(there, "Private");
             let board = there.take_off(&private);
             there.hidden.insert(private.clone(), board);
             for id in [&quays, &reeds] {
