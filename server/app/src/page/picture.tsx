@@ -43,8 +43,9 @@ const onTabs = new Map<string, string>();
 
 /** A picture with the corners of Brigade's own icon, which it stands beside: 3.52 of 16. Always a PNG, because a JPEG has no clear corners. */
 async function onTab(url: string): Promise<string> {
-  const picture = Object.assign(new Image(), { src: url });
-  await picture.decode();
+  const picture = new Image();
+  // Not by `decode()`: in a tab that nobody looks at, Chromium lets that wait until somebody does, and the picture is for such a tab.
+  await new Promise((loads, fails) => Object.assign(picture, { onload: loads, onerror: fails, src: url }));
   const canvas = Object.assign(document.createElement("canvas"), { width: SIDE, height: SIDE });
   const context = canvas.getContext("2d")!;
   context.roundRect(0, 0, SIDE, SIDE, SIDE * 0.22);

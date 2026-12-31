@@ -338,8 +338,8 @@ for (const name of BROWSERS) describe(`the team's own picture, in ${name}`, () =
         const [icon, ...others] = await icons();
         if (others.length || !icon!.startsWith("data:image/png;")) return false;
         const seen = await page.evaluate(async (src) => {
-          const image = Object.assign(new Image(), { src });
-          await image.decode();
+          const image = new Image();
+          await new Promise((loads, fails) => Object.assign(image, { onload: loads, onerror: fails, src }));
           const context = Object.assign(document.createElement("canvas"), { width: image.naturalWidth, height: image.naturalHeight }).getContext("2d", { willReadFrequently: true })!;
           context.drawImage(image, 0, 0);
           const at = (x: number, y: number) => [...context.getImageData(x, y, 1, 1).data];
@@ -364,17 +364,24 @@ for (const name of BROWSERS) describe(`the team's own picture, in ${name}`, () =
       await hasMark("the mark for a team without one");
       // From here no picture is made ready for the tab until it is let go: one that the tab had is there without that.
       await page.evaluate(() => {
-        const { decode } = HTMLImageElement.prototype;
-        const held = new Promise<void>((then) => Object.assign(window, { letGo: async () => {
-          HTMLImageElement.prototype.decode = decode;
-          then();
-          // Whoever waited for it has gone on when these have come.
-          for (let turn = 0; turn < 3; turn++) await new Promise((then) => setTimeout(then, 20));
-        } }));
-        HTMLImageElement.prototype.decode = async function () {
-          await decode.call(this);
-          if (!this.isConnected) await held;
-        };
+        const { Image } = window;
+        const { set } = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")!;
+        const waiting: [HTMLImageElement, string][] = [];
+        window.Image = function () {
+          const image = new Image();
+          Object.defineProperty(image, "src", { set: (src: string) => void waiting.push([image, src]) });
+          return image;
+        } as unknown as typeof Image;
+        Object.assign(window, { letGo: async () => {
+          window.Image = Image;
+          await Promise.all(waiting.map(([image, src]) => new Promise((then) => {
+            image.addEventListener("load", then);
+            set!.call(image, src);
+          })));
+          // Whoever waited for one of them has gone on after this.
+          await new Promise((then) => setTimeout(then));
+          return waiting.length;
+        } });
       });
       await goes("lantern");
       await until(async () => (await icons()).length === 1, "the picture that the tab had");
@@ -385,10 +392,12 @@ for (const name of BROWSERS) describe(`the team's own picture, in ${name}`, () =
       await hasMark("the mark while the new one is made ready");
       // One that is ready too late is not another team's.
       await goes("harbour");
-      await page.evaluate(() => (window as unknown as { letGo: () => Promise<void> }).letGo());
+      assert.equal(await page.evaluate(() => (window as unknown as { letGo: () => Promise<number> }).letGo()), 1);
       assert.deepEqual(await icons(), marks);
       await goes("lantern");
       await hasIts("29 78 216");
+      // In a tab that nobody looks at, a picture is loaded and `decode()` does not end.
+      await page.addInitScript(() => void (HTMLImageElement.prototype.decode = () => new Promise(() => undefined)));
       await page.reload();
       await hasIts("29 78 216");
       // A JPEG has no clear corners, and the tab's has them all the same.
