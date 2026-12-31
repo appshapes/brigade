@@ -885,6 +885,9 @@ fn is_here(one: &mut Value, board: &Followed, its: &Standing, others: &[Apart<'_
     if board.writes.is_some() && !its.stays.is_empty() {
         one["stays"] = json!(its.stays);
     }
+    if let Some(files) = &its.files {
+        one["files"] = files.told(&board.files);
+    }
     if let Some(went_on) = board.went_on {
         one["went_on"] = json!(went_on.rfc3339());
     }

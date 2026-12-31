@@ -221,6 +221,12 @@ impl ToDo {
 }
 
 impl Attached {
+    /// Its name as it is shown here: one line, and nothing in it that signs somebody in.
+    #[must_use]
+    pub fn shown(&self) -> String {
+        clean(&line(&self.name)).text
+    }
+
     /// How many bytes a file has: none of a link.
     #[must_use]
     pub fn size(&self) -> u64 {

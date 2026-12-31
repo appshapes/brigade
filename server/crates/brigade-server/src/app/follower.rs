@@ -97,8 +97,8 @@ pub struct Standing {
     pub stays: Vec<Stayed>,
     /// What keeps all of it from going there.
     pub bar: Option<Bar>,
-    /// How the files on its cards stand.
-    pub files: Stand,
+    /// How the files on its cards stand; none where the team has files off, and before it was read whole.
+    pub files: Option<Stand>,
 }
 
 /// What is known of one board since the server was started.
@@ -442,7 +442,8 @@ impl Follower {
             // The numbers can wait for the minute, and what goes there does not.
             let is_asked = asks || work.followed.writes.is_some();
             let is_settled = settled == work.stands_at || !is_asked;
-            if what.is_none() && is_settled && !self.has_files_due(with, &work) {
+            let has_files_due = self.has_files_due(with, &work);
+            if what.is_none() && is_settled && !has_files_due {
                 continue;
             }
             let (this, with, mut stopping) = (Arc::clone(self), with.clone(), stopping.clone());

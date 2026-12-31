@@ -45,7 +45,7 @@ impl Site {
 
     fn files(&self) -> Stand {
         let stands = self.follower.stand(&self.rig.team_ref);
-        stands[&self.board].files.clone()
+        stands[&self.board].files.clone().unwrap()
     }
 
     fn attaches(&self, number: i64, by: &str, name: &str, bytes: &[u8]) -> String {
@@ -88,6 +88,10 @@ async fn files_come_once_an_owner_says_so() {
     let bytes = large.len() as u64 + 12;
     assert_eq!((files.files, files.cards, files.bytes, files.here), (2, 2, bytes, (0, 0)));
     assert_eq!((files.room, &files.items), (9_000_000, &BTreeMap::new()));
+    let told = site.stands().await["files"].clone();
+    let is = json!({"is": "unsaid", "files": 2, "cards": 2, "bytes": bytes, "here": 0, "here_bytes": 0,
+        "room": 9_000_000, "most": 1_000_000});
+    assert_eq!(told, is);
     assert_eq!(names(&site.item(41).await), [""; 0]);
     site.says(FilesSay::Seen).await;
     site.after(60).await;
@@ -174,6 +178,9 @@ async fn what_has_no_room_waits() {
     let files = site.files();
     assert_eq!((files.files, files.bytes, files.room), (2, 1200, 900));
     assert_eq!(files.items[&38].stay[0].why, Why::TooLarge);
+    let told = site.stands().await["files"]["items"].clone();
+    let named = json!([{"name": "film.mov", "size": 1_000_001}]);
+    assert_eq!(told, json!([{"number": 38, "stay": [{"why": "too_large", "count": 1, "files": named}]}]));
 
     site.says(FilesSay::Come(true)).await;
     assert_eq!(names(&site.item(12).await), ["small.txt"], "the card that changed last is first");

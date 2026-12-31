@@ -29,6 +29,7 @@ use brigade_board::time::Instant as Moment;
 use brigade_connect::Answers;
 use brigade_connect::source::Source;
 use brigade_core::access::{Act, BROWSER_SECONDS, Invitation, Pictures, SignIn};
+use brigade_core::connections::FilesSay;
 use brigade_core::error::PROTOCOL_VERSION;
 use brigade_core::hash::sha256_hex;
 use brigade_core::json::Document;
@@ -170,6 +171,7 @@ fn of_a_board(name: &str) -> bool {
             | "pause"
             | "take-back"
             | "write-back"
+            | "files-come"
             | "who-is"
             | "act"
             | "file"
@@ -1193,6 +1195,19 @@ impl App {
             let stands = engine.connection(of).await?;
             self.follower.look();
             return Ok(stands.to_string());
+        }
+        // That an owner had it in front of them that they will come, or what an owner said of it.
+        if name == "files-come" {
+            let says = match asked.must("says")?.as_str() {
+                "seen" => FilesSay::Seen,
+                "yes" => FilesSay::Come(true),
+                "no" => FilesSay::Come(false),
+                _ => return Err(Error::refused_value("says", "seen, yes or no")),
+            };
+            let of = ConnectionAsk::Files(browser, team_ref, TRELLO.name, asked.must("board")?, says);
+            let said = engine.connection(of).await?;
+            self.follower.look();
+            return Ok(said.to_string());
         }
         // Who somebody there is here. Without a person it says how many work items go with them, and changes nothing.
         if name == "who-is" {

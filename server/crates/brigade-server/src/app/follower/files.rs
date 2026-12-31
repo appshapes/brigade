@@ -18,6 +18,7 @@ use brigade_core::people::instant;
 use brigade_core::Error;
 use hyper::body::Bytes;
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use tokio::time::Instant;
 
 use super::super::arrivals::{Far, Of, Stopped};
@@ -46,8 +47,9 @@ pub struct Stand {
     pub cards: usize,
     /// How many of them are here, and their bytes.
     pub here: (usize, u64),
-    /// How many bytes there is room for.
+    /// How many bytes there is room for, and how many the largest file has that the server takes.
     pub room: u64,
+    pub most: u64,
     /// What has no more room for the others.
     pub full: Option<Full>,
     /// What there is to say at each work item, by its number.
@@ -71,13 +73,22 @@ fn is_none(count: &usize) -> bool {
     *count == 0
 }
 
-/// A file that is not here, and why.
+/// Files that are not here for one reason. They are named where there are no more than [`MOST_NAMED`].
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Stay {
+    pub why: Why,
+    pub count: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<Named>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Named {
     pub name: String,
     pub size: u64,
-    pub why: Why,
 }
+
+const MOST_NAMED: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -209,7 +220,12 @@ impl Follower {
     /// Whether there are files of a board to be seen to.
     pub(super) fn has_files_due(&self, with: &With, work: &AtWork) -> bool {
         let is_for_files = with.store.is_some() && work.has_files;
-        is_for_files && self.at(with, work, |its| its.files.is_due(&work.followed.files))
+        self.at(with, work, |its| {
+            if !is_for_files {
+                (its.stands.files, its.files.planned) = (None, None);
+            }
+            is_for_files && its.files.is_due(&work.followed.files)
+        })
     }
 
     /// Sees to the files of a board until there is nothing more to be done now. Only one does at a time.
@@ -229,7 +245,7 @@ impl Follower {
         let mut in_a_row = 0;
         while let Some(work) = stands(with, work).await? {
             let (to_do, most) = self.plans(with, &work, store).await?;
-            let Some(since) = begun(&work, &to_do, self.at(with, &work, |its| its.stands.files.room)) else {
+            let Some(since) = begun(&work, &to_do, self.room_of(with, &work)) else {
                 return Ok(());
             };
             for (card, id) in &to_do.gone {
@@ -264,7 +280,9 @@ impl Follower {
                 self.at(with, &work, |its| match is {
                     One::Here => {
                         its.kept.tried.remove(&one.id);
-                        its.stands.files.came(*number, one);
+                        if let Some(stand) = &mut its.stands.files {
+                            stand.came(*number, one);
+                        }
                     }
                     One::Full(full) => {
                         its.files.full.insert(one.id.clone(), full);
@@ -300,6 +318,10 @@ impl Follower {
         Ok(())
     }
 
+    fn room_of(&self, with: &With, work: &AtWork) -> u64 {
+        self.at(with, work, |its| its.stands.files.as_ref().map_or(0, |stand| stand.room))
+    }
+
     /// What there is to do for the files of a board, of what the last look saw and the team's board as it stands, and how it stands
     /// with them.
     async fn plans(&self, with: &With, work: &AtWork, store: &Arc<Store>) -> Result<(ToDo, u64), Stopped> {
@@ -328,7 +350,7 @@ impl Follower {
             its.files.next = Some(next.map_or(whole, |next| next.min(whole)));
             let is_begun = begun(work, &to_do, room).is_some();
             let (tried, full) = (&its.kept.tried, &its.files.full);
-            its.stands.files = Stand::of(&to_do, room, is_begun, (tried, full));
+            its.stands.files = Some(Stand::of(&to_do, (room, most), is_begun, (tried, full)));
         });
         Ok((to_do, most))
     }
@@ -439,9 +461,43 @@ fn is_over(tried: &Tried) -> bool {
 }
 
 impl Stand {
+    /// How the files of a board stand, for the app: `said` is what was said of them.
+    pub fn told(&self, said: &FilesCome) -> Value {
+        let mut all = json!({
+            "is": match said {
+                FilesCome::Unsaid => "unsaid",
+                FilesCome::Seen(_) => "seen",
+                FilesCome::Yes(_) => "yes",
+                FilesCome::No(_) => "no",
+            },
+            "files": self.files, "bytes": self.bytes, "cards": self.cards,
+            "here": self.here.0, "here_bytes": self.here.1, "room": self.room, "most": self.most,
+        });
+        match said {
+            FilesCome::Yes(said) | FilesCome::No(said) => {
+                all["by"] = json!(said.is);
+                all["since"] = json!(said.since.rfc3339());
+            }
+            FilesCome::Seen(_) => all["begins"] = json!(said.since().map(|at| at.rfc3339())),
+            FilesCome::Unsaid => {}
+        }
+        if let Some(full) = self.full {
+            all["full"] = json!(full);
+        }
+        if !self.items.is_empty() {
+            let items = self.items.iter().map(|(number, item)| {
+                let mut one = json!(item);
+                one["number"] = json!(number);
+                one
+            });
+            all["items"] = items.collect();
+        }
+        all
+    }
+
     fn of(
         to_do: &ToDo,
-        room: u64,
+        (room, most): (u64, u64),
         is_begun: bool,
         (tried, full): (&BTreeMap<String, Tried>, &BTreeMap<String, Full>),
     ) -> Self {
@@ -481,6 +537,7 @@ impl Stand {
             cards: to_do.cards,
             here: to_do.here,
             room,
+            most,
             full: no_room,
             items,
         }
@@ -499,11 +556,25 @@ impl Stand {
 
 impl AtItem {
     fn stays(&mut self, one: &Attached, why: Why) {
-        self.stay.push(Stay {
-            name: one.name.clone(),
+        let named = Named {
+            name: one.shown(),
             size: one.size(),
-            why,
-        });
+        };
+        match self.stay.iter_mut().find(|stay| stay.why == why) {
+            Some(stay) => {
+                stay.count += 1;
+                if stay.count > MOST_NAMED {
+                    stay.files.clear();
+                } else {
+                    stay.files.push(named);
+                }
+            }
+            None => self.stay.push(Stay {
+                why,
+                count: 1,
+                files: vec![named],
+            }),
+        }
     }
 }
 
