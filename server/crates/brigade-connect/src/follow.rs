@@ -36,7 +36,7 @@ use crate::lists::Plan;
 use crate::made::{self, Making};
 use crate::numbers;
 use crate::source::{
-    Deed, Does, Is, Kept, Source, SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson,
+    Deed, Does, Is, Kept, Source, SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson, Stands,
 };
 
 /// A field of a card there that can change by itself.
@@ -319,7 +319,7 @@ fn print(
             }
         }
         time(to, card.due.unwrap_or_default());
-        to.number(u64::from(card.is_complete));
+        to.number(u64::from(card.says_done));
         to.number(card.files as u64);
         for one in &card.attached {
             if let Kept::Elsewhere(link) = &one.is {
@@ -591,8 +591,9 @@ impl<'a> Look<'a> {
             };
             let is_ours = self.is_form(&card.id, field, &was);
             // It can stand there with a picture of ours by its name.
-            let is_one =
-                |had: &Had| had.text.text == was || shows_ours(&had.text.text, (item, &card.id), &was);
+            let is_one = |had: &Had| {
+                had.text.text == was || shows_ours(&had.text.text, (item, self.source.tool, &card.id), &was)
+            };
             let is_known = was.is_empty() || is_ours || had.iter().any(is_one);
             let by = kind().rfind(|deed| !deed.is_own && deed.at <= ours.at);
             (!is_known).then_some((by, was))
@@ -617,7 +618,7 @@ impl<'a> Look<'a> {
         let had = self.here.board.texts(TextOf::Description(&item.id));
         let had = had.unwrap_or_default();
         had.iter()
-            .any(|had| shows_ours(&had.text.text, (item, card), text))
+            .any(|had| shows_ours(&had.text.text, (item, self.source.tool, card), text))
     }
 
     /// The title or the text that a card has now, held against ours: what the tool says of it, if anything is to be written, and what is
@@ -841,7 +842,7 @@ impl<'a> Look<'a> {
         let mut opened = self.board.clone();
         opened.cards.retain(is_judged);
         for card in &mut opened.cards {
-            card.is_archived = false;
+            card.stands = Stands::Open;
             // As it was made: what somebody there did to it since is told once its work item knows it, as with any other card.
             if let Some((_, making)) = self.made.get(&card.id) {
                 card.is = Is::Work;
@@ -1704,9 +1705,16 @@ impl<'a> Look<'a> {
             }
             let card = there.get(id);
             let list = card.and_then(|card| lists.goes.get(&card.list));
-            // Many mark a card as complete and archive it in one step, from whatever list it is in.
-            let is_marked = now.stands == ARCHIVED && card.is_some_and(|card| card.is_complete);
-            let is_done = is_marked || is_finished(Some(&item.list)) || is_finished(list.map(String::as_str));
+            // Many mark a card as complete and archive it in one step, from whatever list it is in. Where the tool does not say how it
+            // ended, the list says it.
+            let how = card
+                .filter(|_| now.stands == ARCHIVED)
+                .map(|card| card.stands_in(&open));
+            let is_done = match how {
+                Some(Stands::Done) => true,
+                Some(Stands::Dropped) => false,
+                _ => is_finished(Some(&item.list)) || is_finished(list.map(String::as_str)),
+            };
             // Somebody here worked on it, so that it was deleted there does not end it here.
             let is_ours = item.history.iter().any(|event| event.theirs.is_none());
             let is_open = goes_on(&item.state);
@@ -1994,7 +2002,7 @@ mod tests {
             link: String::new(),
             is: Is::Work,
             order: 1,
-            is_archived: false,
+            stands: Stands::Open,
             is_in_part: false,
             active: String::new(),
             people: Vec::new(),
@@ -2002,7 +2010,7 @@ mod tests {
             unknown_labels: 0,
             checklists: Vec::new(),
             due: None,
-            is_complete: false,
+            says_done: false,
             files: 0,
             attached: Vec::new(),
             comments: 0,

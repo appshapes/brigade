@@ -14,13 +14,30 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 **Who must act**
 
+- **Team Member:** nothing; the plugin did not change, so no update is needed.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Server and app
+
+#### Fixed
+
+- **A card that goes to Trello beside one that still waits to be moved there gets a place of its own** (work item 793). It could get the same one, and Trello then showed the two in
+  either order.
+
+## [0.77.0] — 2026-12-31
+
+**Who must act**
+
 - **Team Member:** nothing.
 - **Team Admin:** before you turn **Files** on for your team, have its members update their plugin to 0.77.0: a session on an older one sees no files, and may say that nothing was attached
   ([Try a new part of the app first](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md)).
   When you turn **Files** on for a team that has a Trello board here, the files on its open cards come too, a day after you or another owner saw the notice on Home. Press **Leave them on Trello** there if they are to stay
   ([The files on its cards](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md#the-files-on-its-cards)). No file goes to Trello until you turn **Files** on. From then on what your team adds goes onto the cards of every board to which you let changes go, where everybody who can read that board can open it, unless you turn that board's files off
   ([Let changes go to Trello](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md#let-changes-go-to-trello)).
-- **Project Owner:** nothing before the update, but where the server has an account at Trello: that account is for this one server, and nobody makes cards on Trello with it. Going back to 0.76.0 afterwards keeps every work item and card, and loses which teams let new work go to Trello. New work that has no card yet stays here then, until somebody puts it there one by one. While a card is being made, going back can leave a work item of which nobody knows whether it has a card: after the next update, once changes go to its board, its page asks. Going back also keeps the files on the work items and shows none of them until the next update. It forgets what an owner said of the files of a Trello board, **Leave them on Trello** included: after the next update the notice is on Home again. Whoever set an option for files, such as `--files`, takes it out first, or 0.76.0 does not start
+- **Project Owner:** before a team turns **Files** on, change your nightly copy of the server: leave the folder `files` out of it and copy that beside it, or the server is down longer each night and every copy holds every file again
+  ([Back it up](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#back-it-up)).
+  Nothing before the update itself, but where the server has an account at Trello: that account is for this one server, and nobody makes cards on Trello with it. Going back to 0.76.0 afterwards keeps every work item and card, and loses which teams let new work go to Trello. New work that has no card yet stays here then, until somebody puts it there one by one. While a card is being made, going back can leave a work item of which nobody knows whether it has a card: after the next update, once changes go to its board, its page asks. Going back also keeps the files on the work items and shows none of them until the next update. It forgets what an owner said of the files of a Trello board, **Leave them on Trello** included: after the next update the notice is on Home again. Whoever set an option for files, such as `--files`, takes it out first, or 0.76.0 does not start
   ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
 
 ### Plugin
@@ -31,7 +48,6 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   ([Work that comes from Trello](docs/team-member/use/work-items.md#work-that-comes-from-trello)).
 - **In trial: a session opens and adds the files of a work item** (work item 785, ADR 0134). `brigade work-item show` lists them, `file show` prints a text, `file get` writes any file to a folder of Brigade's outside the checkout and prints where, `file add` puts a file of the checkout, or of Claude Code's scratch folder, on the work item for the whole team, and `file remove` and `file restore` take one away and put it back. A file in which a credential of a known form or a private key can be read is refused.
   It needs a Brigade server from 0.77.0 on, with files turned on for the team ([Files on a work item](docs/team-member/use/work-items.md#files-on-a-work-item), [Security, section 23](docs/security.md#23-the-board-in-a-browser)). For whoever writes an adapter or a server: the capability `board.files`, two commands and two paths, which both may leave out ([BAP/1, 4.4.14](docs/protocol-v1.md#4414-the-files-of-work-items), [The REST backend, section 3g](docs/backend-rest-v1.md#3g-the-files-of-a-teams-work-items)).
-
 - **In trial: a team that moves to another Brigade server takes its files along** (work item 787, ADR 0136). `brigade team move` copies them through your machine once the move is done, says how many are left when it breaks off, and goes on with those when it is run again. Files that were removed are not copied, and the command says how many there are before it asks
   ([The files on its work items](docs/team-admin/members/move-the-team.md#the-files-on-its-work-items)). It needs 0.77.0 on both servers. For whoever writes an adapter or a server: `file_id` in `file push`, and `file missing` ([BAP/1, 4.4.14](docs/protocol-v1.md#4414-the-files-of-work-items)).
 

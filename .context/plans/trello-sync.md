@@ -519,7 +519,7 @@ As of 0.76.0, so without work item 762. What is said of our code was read in the
 [the research](../../docs/research/board-sync.md), and nothing of it was tried at a real Jira.
 
 The section above holds: a second tool takes about four fifths of the server's code for this as it is (counted in lines, tests among them, the app not counted). The part that decides what changes, in both
-directions, knows no tool. Five things in it are shaped like Trello all the same. They change before Jira is begun, because each is
+directions, knows no tool. Five things in it were shaped like Trello all the same. They change before Jira is begun, because each is
 small now and costs a rework later. Two questions about Jira have no answer in our code at all: who may bring a project, and where the credentials come from.
 
 **What a second tool takes as it is**
@@ -543,13 +543,15 @@ small now and costs a rework later. Two questions about Jira have no answer in o
 
 **What changes before Jira is begun**
 
-1. **How a card stands is one word, not two switches.** `is_archived` and `is_complete` are Trello's; at Jira a status in the group "done" ends an issue, with nothing archived. The tool's module should say open, done, dropped or away, and take the same words back.
-2. **A place is "behind this one", not a number.** `back` counts out a number between two cards. Jira takes "before" or "after" an issue. The neighbour is known already where the number is made.
+1. **How a card stands is one word, not two switches.** *Changed with work item 793.* `Stands` in `source.rs` is open, done, dropped or away. `stands` and `switches` in `trello.rs` make that word of Trello's two switches and back, and nothing else knows them. A card also has `says_done`: Trello can mark a card as complete that is still open work, and the board shows that.
+   *Open:* whether a status in Jira's group "done" ends the work item here. A work item that somebody here moves to Done would then vanish from the lists at the next reading. The lean: it stands in the list Done here, and ends by a rule that a team can foresee. Nothing in 793 assumes either.
+2. **A place is "behind this one", not a number.** *Changed with work item 793.* `back` and `made` say `InList`: the first of the list, or behind a card. `trello/places.rs` counts out Trello's number. Jira takes "after" an issue as it is. The other way, `order` is still a number of the tool's own, of which only "greater" and "another than it was" count.
 3. **A move can need a way.** Today a list there is always free. Jira allows only some steps from each status, and some ask for fields. The tool's module has to say which lists a card can go to now, and "no way there from where it stands" becomes one more reason to stay.
-4. **What a tool can take is the tool's.** The longest text (16,384) stands in `back` as one constant; so does "a comment is a comment". It belongs beside the tool, with whether text goes back at all: Jira's is a tree, and a text that lost something on its way here must not go back.
+4. **What a tool can take is the tool's.** *Changed with work item 793.* `Takes` stands beside each tool's name: the longest title, text and comment, whether comments go there at all, whether a text there may be written over, and how a text shows a file of the same card. Trello's are in `trello.rs`. A test has a made-up tool that takes less.
+   Left for Jira: whether a text may be written over is one answer for the whole tool. Where it depends on the text itself, the reading marks that text as not whole, as it does today for one with a password in it.
 5. **The follower speaks to "Trello" by name** in some seven calls (did anything change, look, look at these cards, write, is it still allowed, what bars it, call me). They become one interface, and Trello is its first user. "Look at everything" gets a second form: "what changed since".
 
-Points 1, 2 and 4 are work item 793. Points 3 and 5 are the first step of Jira, because a second user shows whether an interface is right. None of the first three changes a file on a member's machine or what a person sees.
+Points 1, 2 and 4 were changed with work item 793, with nothing that a person sees and no file on a member's machine or the server's disk made another: `tests/stays_so.rs` holds the numbers and the states that the code gave before. Points 3 and 5 are left, as the first step of Jira, because a second user shows whether an interface is right.
 
 **What nobody has answered yet**
 
