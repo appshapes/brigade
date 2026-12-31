@@ -55,8 +55,12 @@ export const isNobodys = ({ what, theirs }: Pick<Event, "what" | "theirs">): boo
   !!theirs?.old && what.startsWith(SAID) && what.split("; ").every((one) => one.startsWith(SAID) || one.startsWith("assigned to "));
 const SAID = "an owner of the team said that ";
 
-/** What happened last to a work item, but for a match that was put right, which is no news. */
-export const lastOf = (history: readonly Event[] = []): Event | undefined => history.findLast((one) => !isNobodys(one));
+/** Whether a line says only that the other tool has now what was changed here: the server did it there, and whoever changed it here is in the line before. */
+export const isEcho = ({ what, by, theirs }: Pick<Event, "what" | "by" | "theirs">): boolean => !!theirs?.old && !by && !theirs.by && !what.startsWith("renumbered from ");
+
+/** What happened last to a work item, but for a match that was put right and for what the server did in the other tool, which are no news. */
+export const lastOf = (history: readonly Event[] = []): Event | undefined =>
+  history.findLast((one) => !isNobodys(one) && !isEcho(one)) ?? history.findLast((one) => !isNobodys(one));
 
 /** The names of several, as a sentence has them. */
 export const andOf = (names: string[]): string => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0] ?? "");
