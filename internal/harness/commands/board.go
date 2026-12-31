@@ -492,10 +492,10 @@ func gatewayLines(list *protocol.BoardPeopleResult, p *protocol.BoardPerson) []s
 		for _, one := range a.People {
 			names = append(names, personLine(list.People, one.PersonID))
 		}
-		out = append(out, dashed(names)+" and the gateway "+boardWord(p.Name)+" were one person on the board until "+boardDay(&a.At)+", and each stands alone again")
+		out = append(out, "until "+boardDay(&a.At)+", the board had "+dashed(names)+" and the gateway "+boardWord(p.Name)+" as one person; each is on its own again")
 	}
 	for _, one := range p.Gateway.Before {
-		out = append(out, personLine(list.People, one.PersonID)+" may be what the gateway "+boardWord(p.Name)+" was before; if so: brigade board join "+short(one.PersonID)+" "+short(p.PersonID))
+		out = append(out, personLine(list.People, one.PersonID)+" may be the gateway "+boardWord(p.Name)+"; if so: brigade board join "+short(one.PersonID)+" "+short(p.PersonID)+"; if it is somebody's computer: brigade board name "+short(one.PersonID)+" '<their name>'")
 	}
 	return out
 }

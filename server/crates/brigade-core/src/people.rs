@@ -1645,7 +1645,8 @@ impl<'a> Work<'a> {
     /// Whether an owner can say of somebody that they were the gateway of that entry: one that joined anew on a server from before there
     /// were entries is a person beside it. Nobody is behind them: none of their installations is in the team, nobody signs in as them, is
     /// invited as them or was put out of the app, and they own nothing. The label makes nobody a gateway here. It is asked on top of that,
-    /// because all of it holds as well for a colleague whose computer left.
+    /// because all of it holds as well for a colleague whose computer left. An owner who gave them a name has said that they are
+    /// somebody, and is asked no more while they have it.
     fn was_gateway(&self, entry: &str, id: &str) -> bool {
         let gateway = self
             .people
@@ -1667,6 +1668,7 @@ impl<'a> Work<'a> {
         let mut all = persons.filter(|of| self.people.now(of) == id);
         self.is_entry(entry)
             && !self.is_entry(id)
+            && self.people.persons[id].called.is_none()
             && !self.team.is_removed(id)
             // The computer that owns the team can have left, and owns it still.
             && !self.team.is_shown_as_owner(id)
@@ -3002,14 +3004,16 @@ pub fn gateways(team: &Team, said: &Gateways, now: Timestamp, entropy: &mut dyn 
     work.wait_for_nobody(entropy);
     let (held, accounts) = work.accounts_through();
     let mut events = work.events("", entropy);
-    events.extend(apart);
     events.extend(held);
+    events.extend(apart);
     // What stands on an installation's tie is let go of when it loses it: a person is there before anything comes to them, their
-    // account and their own computers come first, and whoever turned out to be the gateway is led there last.
+    // account and their own computers come first, whoever turned out to be the gateway is led there after that, and an entry is no
+    // owner any more when everybody has what is theirs.
     events.sort_by_key(|event| match event {
         Event::PersonWritten { person, .. } if !person.into.is_empty() => {
             4 + i32::from(person.said == person.into)
         }
+        Event::TeamOwnerSet { is: false, .. } => 6,
         Event::AccountLetIn { .. } | Event::TeamOwnerSet { .. } | Event::LinkEnded { .. } => 1,
         Event::PersonTied {
             principal_ref, tie, ..

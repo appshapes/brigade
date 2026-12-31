@@ -230,7 +230,7 @@ for (const browser of BROWSERS) {
   });
 
   each("an owner is told whom the server set apart from a gateway, and nobody else is", async (session, page) => {
-    const told = page.getByText(/^sam@example\.com and the gateway Slack were one person on the board until (December 31, 2026|January 1, 2027), and each stands alone again now\.$/);
+    const told = page.getByText(/^Until (December 31, 2026|January 1, 2027), the board had sam@example\.com and the gateway Slack as one person\. Each is on its own again\.$/);
     for (const [ref, is] of [[TEAMS.large, 1], [TEAMS.ours, 0]] as const) {
       const board = session.board(ref);
       const slack = board.carry("slack");
@@ -242,30 +242,55 @@ for (const browser of BROWSERS) {
     }
   });
 
-  each("an owner says of whoever may be what a gateway was that they were, and a colleague is left alone", async (session, page) => {
+  each("an owner says of whoever may be what a gateway was that they were, or who they are", async (session, page) => {
     const board = session.board(TEAMS.large);
     const mail = board.carry("email");
     const old = { id: "00000000000000e9", name: "mail gateway", came: "2026-12-20T08:00:00Z" };
     board.people.push(old);
     board.before.set(mail.id, [{ person_id: old.id, name: old.name }]);
     await session.open("people", TEAMS.large);
-    const told = page.getByText("mail gateway may be what the gateway Email was before.");
-    const row = team(page).filter({ hasText: /^.{0,3}mail gateway/ });
-    await told.waitFor();
-    assert.equal(await row.count(), 1);
-    const press = page.getByRole("button", { name: "Yes, it was… mail gateway was the gateway Email" });
-    const asked = page.getByRole("dialog", { name: "Was mail gateway the gateway Email?" });
-    // Nothing is said by the first press, and "No" is what the keyboard stands on.
-    await press.click();
-    await asked.getByRole("button", { name: "No" }).click();
+    const row = page.locator("section", { has: page.getByRole("heading", { name: "These wait for your word" }) }).locator("li").filter({ hasText: "Is “mail gateway” the gateway Email?" });
+    await row.waitFor();
+    // Whoever is given a name is somebody: nobody asks any more, until the name is taken away again.
+    await row.getByRole("button", { name: "No… Say who mail gateway is" }).click();
+    await field(page).fill("Robin Vale");
+    await save(page);
+    await row.waitFor({ state: "detached" });
+    const robin = team(page).filter({ hasText: "Robin Vale" });
+    await robin.getByRole("button", { name: /^Edit…/ }).click();
+    await field(page).fill("");
+    await save(page);
+    await row.waitFor();
+    // The window before a join changes nothing by itself, and its first button is the one that closes it.
+    const yes = row.getByRole("button", { name: "Yes, mail gateway is the gateway Email" });
+    const asked = page.getByRole("dialog", { name: "Is “mail gateway” the gateway Email?" });
+    await yes.click();
+    await asked.getByRole("button", { name: "Cancel" }).click();
     await asked.waitFor({ state: "detached" });
     assert.ok(board.before.has(mail.id));
-    await press.click();
-    await asked.getByRole("button", { name: "Yes, it was" }).click();
-    await told.waitFor({ state: "detached" });
-    await until(async () => (await row.count()) === 0, "one row fewer");
+    await yes.click();
+    await asked.getByRole("button", { name: "Yes, it is" }).click();
+    await row.waitFor({ state: "detached" });
+    await until(async () => (await team(page).filter({ hasText: /^.{0,3}mail gateway/ }).count()) === 0, "one row fewer");
     assert.equal(mail.name, "Email");
     assert.deepEqual(mail.former_ids, [old.id]);
+  });
+
+  each("where a gateway's past alone waits for an owner's word, no name is said to be unconfirmed", async (session, page) => {
+    session.server.switches.owns = true;
+    const board = session.board(TEAMS.ours);
+    const mail = board.carry("email");
+    const heading = page.getByRole("heading", { name: "These wait for your word" });
+    await session.open("people", TEAMS.ours);
+    await team(page).filter({ hasText: "carries email" }).waitFor();
+    assert.equal(await heading.count(), 0);
+    const old = { id: "00000000000000e9", name: "mail gateway", came: "2026-12-20T08:00:00Z" };
+    board.people.push(old);
+    board.before.set(mail.id, [{ person_id: old.id, name: old.name }]);
+    await session.open("people", TEAMS.ours);
+    await heading.waitFor();
+    await page.getByText("Is “mail gateway” the gateway Email?").waitFor();
+    assert.equal(await page.getByText("name not confirmed").count(), 0);
   });
 
   each("the last character of a description can be an emoji, and one that is pasted is not cut in two", async (session, page) => {

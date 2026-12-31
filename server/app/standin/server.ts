@@ -561,6 +561,11 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       { line: "90ab12ce", person_id: "00000000000000f7", human_label: "pat", into: "00000000000000f8", apart: true },
     ].filter(({ line, person_id, into }) => !settled.has(`${board.ref} ${line}`) && [person_id, into].every((id) => !id || board.people.some((one) => one.id === id)));
   const labelOf = (one: Person): string => one.named?.label ?? one.name;
+  // Whoever was given a name is somebody, and no gateway's past while they have it.
+  const beforeOf = (board: Board, id: string) => {
+    const before = board.before.get(id)?.filter(({ person_id }) => !board.people.find((one) => one.id === person_id)?.named);
+    return before?.length ? { before } : {};
+  };
   const people = (board: Board): PeopleAnswer => {
     const mine = isOwners(board, you(board).id);
     const all = board.people.map((one) => ({
@@ -577,7 +582,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
           ? {}
           : { accounts: [{ provider: "google" as const, name: one.name, address: "somebody@example.com", since: "2026-03-01T08:00:00Z", ...(one.waits && { invited_by: { person_id: you(board).id, name: you(board).name } }) }] }),
         ...(removed.has(`${board.ref} ${one.id}`) ? { removed: true as const } : {}),
-        ...(one.gateway && { gateway: { ...one.gateway, ...(board.apart.has(one.id) && { apart: board.apart.get(one.id)! }), ...(board.before.has(one.id) && { before: board.before.get(one.id)! }) } }),
+        ...(one.gateway && { gateway: { ...one.gateway, ...(board.apart.has(one.id) && { apart: board.apart.get(one.id)! }), ...beforeOf(board, one.id) } }),
       }),
     }));
     const open = invitations.get(board.ref) ?? [];

@@ -375,6 +375,8 @@ export function PeoplePage(): ReactNode {
   const inTeam = people && persons.filter(({ person_id }) => !apart.some(({ id }) => id === person_id));
   /** The server's own gateways stand after the people, as long as it has them. An owner's word from before that one is out ends none of them. */
   const gateways = people?.people.filter(({ person_id }) => gatewayOf(person_id) && !gatewayOf(person_id)!.ended).map(({ removed: _, ...one }): TeamPerson => one) ?? [];
+  /** Who can be what a gateway was before, and which one. Whoever is given a name is somebody, and is asked about no more. */
+  const past = own ? (people?.people ?? []).flatMap(({ person_id: into, gateway }) => (gateway?.before ?? []).map(({ person_id }) => ({ person_id, into }))) : [];
   /** Whose rows have the owner's acts: a row without one keeps its place, so that each act stands in one line down the page. */
   const others = inTeam?.filter(({ owner }) => !owner) ?? [];
   const itsLink = link && (
@@ -396,10 +398,10 @@ export function PeoplePage(): ReactNode {
     <div className="page">
       <h1 className="said">People</h1>
       {error && <p role="alert" className="warn">{error}</p>}
-      {lines.length > 0 && (
+      {(lines.length > 0 || past.length > 0) && (
         <section>
           <h2>These wait for your word</h2>
-          <p className="quiet">Only an owner can say who somebody is. Leave what you do not know: nothing changes until you answer. Until then, names on the board can read “name not confirmed”.</p>
+          <p className="quiet">Only an owner can say who somebody is. Leave what you do not know: nothing changes until you answer.{lines.length > 0 && " Until then, names on the board can read “name not confirmed”."}</p>
           <ul className="settings">
             {lines.map((line) => {
               // Of a computer the owner says that it is nobody's here, and of a person that they are nobody else. Work from before is somebody's.
@@ -428,6 +430,14 @@ export function PeoplePage(): ReactNode {
               </li>
               );
             })}
+            {past.map(({ person_id: id, into }) => (
+              <li key={id}>
+                <span>Is “{nameOf(id)}” the gateway {nameOf(into)}?<span className="quiet"> It stands among the people. Say no if it is somebody’s computer.</span></span>
+                <span className="space" />
+                <button type="button" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "name", person: id, at: atOf(event) })}>No…<span className="said"> Say who {nameOf(id)} is</span></button>
+                <button type="button" aria-haspopup="dialog" onClick={() => setAsks({ is: "join", person: id, into })}>Yes<span className="said">, {nameOf(id)} is the gateway {nameOf(into)}</span></button>
+              </li>
+            ))}
           </ul>
           {alone.length > 1 && (
             <button type="button" onClick={() => void run(hear(ask("confirm-list", { team_ref: team, lines: alone.map(({ line }) => line) })))}>
@@ -478,15 +488,9 @@ export function PeoplePage(): ReactNode {
         {people && !own && (wasUnsure() || shown.people.some(({ waits }) => waits)) && <p className="quiet">Where the board says “name not confirmed”, no owner has said yet who that is.</p>}
         {own && people?.people.map(({ person_id, gateway }) => gateway?.apart && (
           <p key={person_id} className="quiet">
-            {andOf(gateway.apart.people.map(({ name, person_id }) => signed(shown, name, person_id)))} and the gateway {nameOf(person_id)} were one person on the board until {day(gateway.apart.at)}, and each stands alone again now.
+            Until {day(gateway.apart.at)}, the board had {andOf([...gateway.apart.people.map(({ name, person_id }) => signed(shown, name, person_id)), `the gateway ${nameOf(person_id)}`])} as one person. Each is on its own again.
           </p>
         ))}
-        {own && people?.people.map(({ person_id, gateway }) => gateway?.before?.map((was) => (
-          <p key={was.person_id} className="quiet">
-            {nameOf(was.person_id)} may be what the gateway {nameOf(person_id)} was before.{" "}
-            <button type="button" aria-haspopup="dialog" onClick={() => setAsks({ is: "join", person: was.person_id, into: person_id })}>Yes, it was…<span className="said"> {nameOf(was.person_id)} was the gateway {nameOf(person_id)}</span></button>
-          </p>
-        )))}
         <ul className={own ? "settings own folks" : "settings folks"}>
           {inTeam && [...inTeam, ...gateways].map((person) => (
             <li key={person.person_id} className={gatewayOf(person.person_id) ? "gate" : person.removed ? "removed" : undefined}>
@@ -570,10 +574,10 @@ export function PeoplePage(): ReactNode {
       )}
       {asks?.is === "join" && gatewayOf(asks.into) && (
         <Sure
-          label={`Was ${nameOf(asks.person)} the gateway ${nameOf(asks.into)}?`} yes="Yes, it was" close={() => setAsks(undefined)}
+          label={`Is “${nameOf(asks.person)}” the gateway ${nameOf(asks.into)}?`} yes="Yes, it is" no="Cancel" close={() => setAsks(undefined)}
           run={() => void run(ask("join-persons", { team_ref: team, person_id: asks.person, into: asks.into }))}
         >
-          Everything {named(asks.person)} did reads as the gateway’s from then on, and {named(asks.person)} goes from the list. Say no if that was somebody’s computer. This cannot be undone.
+          Everything “{nameOf(asks.person)}” did then reads as done by the gateway {nameOf(asks.into)}, and “{nameOf(asks.person)}” leaves the list. This cannot be undone.
         </Sure>
       )}
       {asks?.is === "join" && !gatewayOf(asks.into) && (

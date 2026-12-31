@@ -1275,6 +1275,13 @@ fn whoever_signed_in_from_their_own_computer_keeps_their_account_and_stars_when_
         for id in [&one, &other] {
             team.access.stars.insert(id.clone(), vec!["item:1".to_owned()]);
         }
+        // An owner's place goes from the entry to one of them, which looks at every account anew.
+        let team = rig.state.teams.get_mut(&rig.team).unwrap();
+        let place = if how == 0 { &slack_is } else { &mail_is };
+        team.owners.persons.insert(
+            place.clone(),
+            serde_json::from_value(json!({"at": 1_800_000_300_000_000_000_i64, "by": {}})).unwrap(),
+        );
         rig.joined_there(if how == 0 { &slack_is } else { &mail_is }, &other);
         if how == 2 {
             rig.joined_there(&one, &mail_is);
@@ -1294,12 +1301,40 @@ fn whoever_signed_in_from_their_own_computer_keeps_their_account_and_stars_when_
         );
         let access = &rig.state.teams[&rig.team].access;
         assert_eq!(access.stars.len(), 2, "{how}");
+        let owners = &rig.state.teams[&rig.team].owners.persons;
+        assert!(
+            ![&mail_is, &slack_is].iter().any(|id| owners.contains_key(*id)),
+            "{how}"
+        );
         let accounts = access.accounts.values();
         assert!(
             accounts.into_iter().all(|account| account.invited.is_none()),
             "{how}"
         );
     }
+}
+
+#[test]
+fn whoever_has_a_name_of_their_own_is_no_gateways_past_while_they_have_it() {
+    let (mut rig, dana, mail) = Rig::with_mail();
+    let one = rig.person(&mail).unwrap();
+    rig.runs(&[(&mail, Carries::Email)], true);
+    let entry = rig.entry(Carries::Email);
+    let asked = rig.before(&dana, &entry);
+    assert_eq!(asked[0]["person_id"], one.as_str());
+    let mut named = |rig: &mut Rig, name: &str| {
+        let name = json!({"person_id": one, "name": name});
+        rig.owner(&dana, "/v1/board/name", name).unwrap();
+    };
+    named(&mut rig, "Robin Vale");
+    assert_eq!(rig.before(&dana, &entry), Value::Null);
+    let join = json!({"into": entry, "person_id": one});
+    let error = rig.owner(&dana, "/v1/board/join", join.clone()).unwrap_err();
+    assert_eq!(reason(&error), "is_a_gateway");
+    // The name is taken away, and the question is there again.
+    named(&mut rig, "");
+    assert_eq!(rig.before(&dana, &entry), asked);
+    rig.owner(&dana, "/v1/board/join", join).unwrap();
 }
 
 #[test]

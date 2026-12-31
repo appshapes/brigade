@@ -149,13 +149,18 @@ The person keeps their accounts, their computers, an owner's place and everythin
 - **What the gateway wrote** while they were joined stays the person's, and so does what it wrote before, if they had been joined since. Nothing says any more which of the two it was.
 
 **If the list still has somebody called `mail gateway`, `slack gateway` or `Microsoft Teams gateway`** beside the gateway itself, that is most likely what the gateway was before the update to 0.78.0, before it joined the team anew, or on the server that your team came from. The server does not decide it by itself, because a colleague's computer can have had that name too, and then the work is your colleague's.
-Look at what it did. If it was the gateway, press **Yes, it was…** under `People`, once for each, and its work reads as the gateway's. In a session or a terminal `brigade board people` shows the command:
+So `People` asks you under **These wait for your word**: Is “mail gateway” the gateway Email? Look at what it did.
+
+- **`Yes`**: its work reads as the gateway's, and it leaves the list. This cannot be undone.
+- **`No…`**: give them their name. You are asked no more while they have it. With an empty name the question is there again, which is also the way when you had named the old gateway yourself.
+
+In a session or a terminal `brigade board people` shows the command for a yes:
 
 ```sh
 brigade board join <the old one's> <the gateway's>
 ```
 
-Everybody else is refused with `is_a_gateway`: whoever has a computer in the team, an account or an invitation, or another label. While the old member still has its computer in the team, [put that out first](revoke-a-member.md).
+Everybody else is refused with `is_a_gateway`: whoever has a computer in the team, an account or an invitation, another label or a name that you gave them. While the old member still has its computer in the team, [put that out first](revoke-a-member.md).
 
 ## People who came with Trello
 
