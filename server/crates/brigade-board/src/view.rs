@@ -158,6 +158,14 @@ pub struct Row<'a> {
     pub breaks: &'a [String],
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub releases: &'a [String],
+    /// How it is in each of them, which releases carried it that it does not name, and how it is in those that it is in
+    /// because its roadmap item is.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub in_releases: BTreeMap<&'a str, &'static str>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub carried_by: Vec<&'a str>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub with_roadmap: BTreeMap<&'a str, &'static str>,
     /// Whether it is done and out, so that the lists leave it out as they do what ended.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub shipped: bool,
@@ -830,6 +838,9 @@ impl Board {
             serves: &item.serves,
             breaks: &item.breaks,
             releases: &item.releases,
+            in_releases: self.hows(item, item.releases.iter().map(String::as_str)),
+            carried_by: self.carried_by(item),
+            with_roadmap: self.hows(item, self.with_roadmap(item)),
             shipped: self.shipped(item),
             created_at: item.created_at,
             updated_at: item.updated_at,
@@ -872,9 +883,9 @@ impl Board {
         if !carried_by.is_empty() {
             whole["carried_by"] = carried_by.into();
         }
-        let with_roadmap = self.with_roadmap(item);
+        let with_roadmap = self.hows(item, self.with_roadmap(item));
         if !with_roadmap.is_empty() {
-            whole["with_roadmap"] = with_roadmap.into();
+            whole["with_roadmap"] = json!(with_roadmap);
         }
         if self.shipped(item) {
             whole["shipped"] = true.into();
@@ -883,6 +894,12 @@ impl Board {
             whole["in_progress_since"] = json!(since);
         }
         whole
+    }
+
+    /// How the item is in each of those releases.
+    fn hows<'a>(&self, item: &Item, releases: impl IntoIterator<Item = &'a str>) -> BTreeMap<&'a str, &'static str> {
+        let each = releases.into_iter();
+        each.map(|id| (id, self.in_release(item, id))).collect()
     }
 
     fn work<'a>(&'a self, item: &'a Item) -> Work<'a> {

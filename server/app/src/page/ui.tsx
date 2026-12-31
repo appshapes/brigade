@@ -43,7 +43,7 @@ export type Over = { at?: At | undefined } & (
   | { is: "requirement"; id: string; what: "all" | "edit" | "heading" | "plan" | "back" }
   | { is: "mark"; id: string; of?: string | undefined }
   /** The project of a work item, and what of it that serves or breaks. */
-  | { is: "project" | "serves" | "breaks"; id: string }
+  | { is: "project" | "release" | "serves" | "breaks"; id: string }
   /** A question to answer or to withdraw, by its version and what it stands on; and a decision to write down there. */
   | { is: "answer" | "withdraw"; id: string; version: string }
   | { is: "decide" | "ask"; id: string }

@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type MouseEvent, type ReactNode, type SetStateAction } from "react";
 import type { Item, ItemWhole } from "../shapes.ts";
 import { commentAtMove, type AtMove } from "../core/ending.ts";
-import { dayOf, labelOf } from "../core/project.ts";
-import { above, canBeUrgent, countsOf, hasEnded, inWords, isByItsList, isLost, isWork, partOf, urgentFirst, waitsOf } from "../core/view.ts";
+import { dayOf, labelOf, listed, releaseName } from "../core/project.ts";
+import { above, canBeUrgent, countsOf, goesOutIn, hasEnded, inWords, isByItsList, isLost, isWork, partOf, urgentFirst, waitsOf } from "../core/view.ts";
 import { TwoTexts } from "./beside.tsx";
 import { useCommands } from "./commands.tsx";
 import { AsksYou } from "./decision.tsx";
@@ -212,7 +212,7 @@ function OfProject({ item }: { item: Item }) {
   const ui = useUi();
   const project = useProject(item.in_project);
   const name = shown.projects!.find(({ id }) => id === item.in_project)?.name;
-  const over = (is: "project" | "serves" | "breaks") => (event: MouseEvent) => ui.setOver({ is, id: item.id, at: atOf(event) });
+  const over = (is: "project" | "release" | "serves" | "breaks") => (event: MouseEvent) => ui.setOver({ is, id: item.id, at: atOf(event) });
   const labels = (ids: string[]) => {
     if (!project) return ids.length === 1 ? "1 requirement" : `${ids.length} requirements`;
     const all = ids.map((id) => project.requirements.find((one) => one.id === id));
@@ -221,9 +221,26 @@ function OfProject({ item }: { item: Item }) {
   return (
     <>
       <Fact name="Project" none={!name} change={over("project")}>{name ? `${name}${item.project ? "" : ", as its roadmap item"}` : "None"}</Fact>
+      <ItsRelease item={item} change={over("release")} />
       {item.in_project && (item.kind || !!item.serves?.length) && <Fact name="Serves" none={!item.serves?.length} change={over("serves")}>{item.serves?.length ? labels(item.serves) : "No requirement"}</Fact>}
       {!!item.breaks?.length && <Fact name="Breaks" change={over("breaks")}>{labels(item.breaks)}</Fact>}
     </>
+  );
+}
+
+/** What it goes out in, or went out in: its own releases, or those of its roadmap item. */
+function ItsRelease({ item, change }: { item: Item; change: (event: MouseEvent) => void }) {
+  const goes = goesOutIn(useShown(), item);
+  if (!goes) return null;
+  const { releases, by, isAsked } = goes;
+  const [one] = releases.length === 1 ? releases : [];
+  const how = one?.published && {
+    planned: undefined, carried: `out since ${dayOf(one.published)}`, unsaid: "not said whether it was in it", without: "which came out without it", earlier: "until it was opened again",
+  }[isAsked ? "unsaid" : by === "carried" ? "carried" : item.in_releases?.[one.id] || "carried"];
+  return (
+    <Fact name="Release" none={releases.length === 0} change={change}>
+      {releases.length === 0 ? "None" : listed(releases.map(releaseName))}{by === "roadmap" && !isAsked && ", as its roadmap item"}{how && <span className="quiet">, {how}</span>}
+    </Fact>
   );
 }
 

@@ -4,7 +4,8 @@ import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type Rea
 import { useNavigate } from "@tanstack/react-router";
 import type { Item } from "../shapes.ts";
 import type { Shown } from "../core/store.ts";
-import { above, besideOf, countsOf, inWords, isInProgress, isUrgent, isWork, PART_NAMES, reordered, roadmapOf, urgentFirst, type Part, type Roadmap } from "../core/view.ts";
+import { listed, releaseName } from "../core/project.ts";
+import { above, besideOf, countsOf, goesOutIn, inWords, isInProgress, isUrgent, isWork, PART_NAMES, reordered, roadmapOf, urgentFirst, type Part, type Roadmap } from "../core/view.ts";
 import { useRows } from "./aim.ts";
 import { Empty } from "./bar.tsx";
 import { atOf } from "./dialog.tsx";
@@ -60,7 +61,10 @@ export function RoadmapPage(): ReactNode {
     of: (item) => {
       if (!shown.projects?.length) return undefined;
       const serves = only && item.serves?.flatMap((id) => whole?.requirements.find((one) => one.id === id)?.label ?? []).join(", ");
-      return only ? serves && `for ${serves}` : (shown.projects.find(({ id }) => id === item.in_project)?.name ?? "No project");
+      const release = listed(goesOutIn(shown, item)?.releases.map(releaseName) ?? []);
+      return only
+        ? [release, serves && `for ${serves}`].filter(Boolean).join(", ")
+        : [shown.projects.find(({ id }) => id === item.in_project)?.name ?? "No project", release].filter(Boolean).join(" ");
     },
     isWide: (id) => wide.includes(id),
     widen: (id) => setWide(wide.includes(id) ? wide.filter((other) => other !== id) : [...wide, id]),

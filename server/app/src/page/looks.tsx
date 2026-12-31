@@ -148,7 +148,7 @@ export function standing(shown: Shown, item: Item): string {
   if (hasEnded(item) || item.state === "later") return standWord(item)!;
   const list = listName(shown, item.list);
   if (item.shipped) {
-    const out = (item.releases ?? []).flatMap((id) => releaseOf(shown, id) ?? []).filter(({ published, dropped }) => published && !dropped);
+    const out = [...(item.releases ?? []), ...(item.carried_by ?? [])].flatMap((id) => releaseOf(shown, id) ?? []).filter(({ published, dropped }) => published && !dropped);
     return `Done, and out${out.length > 0 ? ` with ${listed(out.map(releaseName))}` : ""}`;
   }
   if (item.stands === "done") return `Done, since ${list} is for finished work`;
