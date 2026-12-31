@@ -15,7 +15,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 **Who must act**
 
 - **Team Member:** nothing.
-- **Team Admin:** before you turn **Files** on for your team, have its members update their plugin to 0.77.0: a session on an older one sees no file and is not told that there are any
+- **Team Admin:** before you turn **Files** on for your team, have its members update their plugin to 0.77.0: a session on an older one sees no files, and may say that nothing was attached
   ([Try a new part of the app first](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md)).
 - **Project Owner:** nothing before the update. Going back to 0.76.0 afterwards keeps the files on the work items and shows none of them until the next update. Whoever set an option for files, such as `--files`, takes it out first, or 0.76.0 does not start
   ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).

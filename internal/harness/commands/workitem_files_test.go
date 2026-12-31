@@ -73,7 +73,8 @@ func TestOwnFile(t *testing.T) {
 		link(filepath.Join(checkout, "brigade", "p"), filepath.Join(checkout, "p")) + "/credential.json": ReasonBrigadesOwn,
 		filepath.Join(checkout, "sub"):                                                                   ReasonNotAFile,
 		filepath.Join(checkout, "none"):                                                                  ReasonNotAFile,
-		fifo:                                                                                             ReasonNotAFile,
+		checkout + "/sub/../brigade/p/../p/credential.json":                                              ReasonBrigadesOwn,
+		fifo: ReasonNotAFile,
 	} {
 		inv := f.inv(f.sessionEnv(), "")
 		inv.Deps.Getwd = func() (string, error) { return checkout, nil }
@@ -87,12 +88,18 @@ func TestOwnFile(t *testing.T) {
 		}
 	}
 	// On a Mac and on Windows a name in other letters is the same file.
-	other := filepath.Join(checkout, "BRIGADE", "p", "credential.json")
-	if _, err := os.Stat(other); err == nil {
+	for _, other := range []string{
+		filepath.Join(checkout, "BRIGADE", "p", "credential.json"),
+		filepath.Join("Sub", "..", "Brigade", "P", "credential.json"),
+		link(filepath.Join(checkout, "Brigade", "p"), filepath.Join(checkout, "letters")) + "/Credential.json",
+	} {
+		if _, err := os.Stat(filepath.Join(checkout, "BRIGADE")); err != nil {
+			break
+		}
 		inv := f.inv(f.sessionEnv(), "")
 		inv.Deps.Getwd = func() (string, error) { return checkout, nil }
-		if content, err := inv.ownFile(other, checkout, temporary, []string{filepath.Join(checkout, "brigade")}); err == nil {
-			t.Errorf("%s was taken: %q", other, content)
+		if content, err := inv.ownFile(other, checkout, temporary, []string{filepath.Join(checkout, "brigade")}); err == nil || !strings.Contains(err.Error(), "Brigade's own") {
+			t.Errorf("%s: %q, %v", other, content, err)
 		}
 	}
 	// A session whose map names no checkout has its scratch folder alone.
