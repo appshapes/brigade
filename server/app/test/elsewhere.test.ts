@@ -121,6 +121,29 @@ for (const browser of BROWSERS) {
     assert.equal(await panel(page).locator(".story").getByText("(name not confirmed)").count(), 1);
   });
 
+  each("whoever wrote there one of two texts is named with it where both stand, and nothing asks who they are", async (session, page, id) => {
+    const mira = session.board().people.find((one) => one.id === MIRA)!;
+    session.board().besides(`items/${id}`, "description", "The crew asks them to wait.", { person: { ...mira, name: "Mira Lund" }, theirs: { tool: "trello", by: there("a01") } });
+    await panel(page).getByText("Mira Lund on Trello wrote another description at the same time.").waitFor();
+    await page.getByRole("button", { name: /^See both / }).click();
+    await dialog(page).getByRole("heading", { name: "Two descriptions, written at the same time" }).waitFor();
+    const said = `${(await dialog(page).innerText()).replace(/\s+/g, " ")} ${await dialog(page).getByRole("region").evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")).join(" "))}`;
+    assert.equal(said.split("Mira Lund on Trello").length, 5, said);
+    assert.doesNotMatch(said, /, on Trello|not confirmed/);
+    assert.equal(await dialog(page).getByRole("button", { name: "Keep the description of Mira Lund on Trello" }).count(), 2);
+  });
+
+  each("whoever changed a text there while somebody wrote here is named with it", async (session, page, id) => {
+    await panel(page).getByRole("button", { name: "Edit" }).click();
+    const box = panel(page).getByRole("textbox", { name: "Description" });
+    await box.fill("Mine");
+    const mira = session.board().people.find((one) => one.id === MIRA)!;
+    session.board().besides(`items/${id}`, "description", "The crew asks them to wait.", { person: { ...mira, name: "Mira Lund" }, theirs: { tool: "trello", by: there("a01") } });
+    await panel(page).getByText(/Somebody has changed the description while you write|changed the description/).first().waitFor();
+    await box.press("Escape");
+    await dialog(page).getByText(/^Mira Lund on Trello changed it while you wrote, and yours is not saved\./).waitFor();
+  });
+
   each("Home names whoever wrote there as the work item does, and has nothing of a comment that was deleted there", async (session, page, id) => {
     // It was read a moment ago: another browser has seen nothing of it.
     await page.evaluate(() => localStorage.clear());

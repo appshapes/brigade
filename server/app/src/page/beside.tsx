@@ -59,7 +59,7 @@ export function TwoTexts({ id, field }: { id: string; field: Field }) {
   const { beside } = texts;
   const all = beside.length === 1 ? "both" : `all ${COUNT[beside.length + 1]}`;
   const kind = field === "out_of_scope" ? "text" : nameOfText(id, field);
-  const who = [...new Set(beside.map(({ by, by_id }) => (isYou(shown, by_id) ? "You" : (called(shown, by) ?? "Somebody"))))];
+  const who = [...new Set(beside.map(({ by, by_id, theirs }) => (isYou(shown, by_id) ? "You" : (called(shown, by, theirs) ?? "Somebody"))))];
   return (
     <Question words={<><b>{who.length > 1 ? `${who.slice(0, -1).join(", ")} and ${who.at(-1)}` : who[0]} wrote {beside.length === 1 ? `another ${kind}` : `other ${kind}s`} at the same time.</b> {begun(all)} are kept until somebody says which one stands.</>}>
       <button type="button" aria-haspopup="dialog" onClick={see}>See {all}<span className="said"> {nameOfTexts(id, field)}</span></button>
@@ -74,7 +74,7 @@ function One({ name, text, other, by, end, children }: { name: string; text: str
   const shown = useShown();
   const pieces = useMemo(() => (other === undefined ? [{ text, isOwn: false }] : against(text, other)), [text, other]);
   return (
-    <section tabIndex={-1} aria-label={by ? `The ${name} of ${called(shown, by.by) ?? "somebody"}` : `The ${name} on the board`}>
+    <section tabIndex={-1} aria-label={by ? `The ${name} of ${called(shown, by.by, by.theirs) ?? "somebody"}` : `The ${name} on the board`}>
       <header>
         {by && <Writer shown={shown} name={by.by} id={by.by_id} theirs={by.theirs} />}
         <span className="change">
@@ -160,7 +160,7 @@ export function BesideDialog({ id: asked, field, close }: Opened) {
     else if (isWriting && made && !isSettled) settle(made, { draft: fromBoth(field) });
   };
   // One way at a time: what somebody has written here does not go with another button.
-  const keeps = (text: string, by: string | undefined) => !isWriting && <button type="button" aria-label={`Keep the ${name} of ${called(shown, by) ?? "somebody"}`} disabled={come.length > 0} onClick={() => settle(text)}>Keep this one</button>;
+  const keeps = (text: string, by: Wrote | undefined) => !isWriting && <button type="button" aria-label={`Keep the ${name} of ${called(shown, by?.by, by?.theirs) ?? "somebody"}`} disabled={come.length > 0} onClick={() => settle(text)}>Keep this one</button>;
   const goes = isWriting ? "These leave the board. They can still be read in the history." : several ? "The others leave the board. They can still be read in the history." : "The other one leaves the board. It can still be read in the history.";
   return (
     <Dialog label={`${count} ${names}`} close={close} wide>
@@ -170,8 +170,8 @@ export function BesideDialog({ id: asked, field, close }: Opened) {
           <h2>{isSettled ? begun(name) : `${count} ${names}, written at the same time`}</h2>
           <p className="quiet">{isSettled ? (mine === undefined ? "It is settled meanwhile. This is the text that stands." : "It is settled meanwhile, and what you wrote is not on the board. What differs is underlined.") : several ? "Nobody who wrote one had the others yet. What differs from the one on the board is underlined." : "Neither writer had the other’s yet. What differs is underlined."}</p>
           <div className="all-texts" ref={list}>
-            <One name={name} text={is} other={isSettled ? mine : several ? undefined : beside[0]!.text} by={writer} end={writer ? ", on the board" : "On the board"}>{!isSettled && keeps(is, writer?.by)}</One>
-            {beside.map((one) => <One key={one.version} name={name} text={one.text} other={is} by={one}>{keeps(one.text, one.by)}</One>)}
+            <One name={name} text={is} other={isSettled ? mine : several ? undefined : beside[0]!.text} by={writer} end={writer ? ", on the board" : "On the board"}>{!isSettled && keeps(is, writer)}</One>
+            {beside.map((one) => <One key={one.version} name={name} text={one.text} other={is} by={one}>{keeps(one.text, one)}</One>)}
             {isSettled && mine !== undefined && (
               <section aria-label="What you wrote">
                 <header><b className="change">What you wrote</b><Copy text={mine} /></header>

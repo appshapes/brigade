@@ -17,7 +17,32 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 - **Team Member:** nothing.
 - **Team Admin:** if your team has a mail, Slack or Microsoft Teams gateway of its Brigade server, open **People** once after the server's update to 0.78.0. It asks "Is “mail gateway” the gateway Email?", for each gateway. Press **Yes**, and the gateway's old work reads as the gateway's; press **No, name them…** if that was somebody's computer, and give them their name. Until then both stand in the list, and nothing else changes. If you had given the gateway a name yourself, you are not asked: the old one keeps that name, beside `Email`. Take the name away from it with **Edit…**, press **Yes**, and give the name to the gateway
   ([The gateways in the list](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md#the-gateways-in-the-list)).
-  Before you turn **Files** on for your team, have its members update their plugin to 0.77.0: a session on an older one sees no files, and may say that nothing was attached
+- **Project Owner:** nothing before the update. Going back to 0.77.0 afterwards loses the lines that say what somebody does, and they have to be written again.
+
+### Plugin
+
+#### Added
+
+- **`brigade board describe` says in one line what somebody does** (work item 796, ADR 0139): `describe me` for every member, `describe <person>` for an owner, with the words on stdin or `--clear`. `brigade board people` prints the lines, and says which of the people are gateways of the server. It needs a Brigade server from 0.78.0 on
+  ([Say what somebody does](docs/team-admin/members/people.md#say-what-somebody-does)). For whoever writes an adapter or a server: the capability `board.describe`, one command and one path, which both may leave out
+  ([BAP/1, 4.4.12](docs/protocol-v1.md#4412-the-people-of-a-board), [The REST backend, section 3e](docs/backend-rest-v1.md#3e-the-people-of-a-teams-board)).
+
+### Server and app
+
+#### Added
+
+- **People says what somebody does, and what a gateway is** (work item 796, ADR 0139). Everybody can write a line about themselves, and an owner one about anybody: `Name…` is now `Edit…` and has both fields. The server's own gateways stand after the people as Email, Slack and Microsoft Teams, with a line on what each carries, and are offered nowhere that a person is chosen
+  ([The gateways in the list](docs/team-admin/members/people.md#the-gateways-in-the-list)).
+  A gateway can no longer be joined with a person, parted, made an owner, given the team or invited: the server refuses it with `is_a_gateway`. What a gateway was before the update stays in the list as `mail gateway`, `slack gateway` or `Microsoft Teams gateway`, with its old work, until an owner says under `People` that it was the gateway. One that an owner had joined with a person by mistake is set apart at the update, and `People` and `brigade board people` tell an owner who stands alone again: look whether the name of that person is right then
+  ([A gateway that was joined with a person](docs/team-admin/members/people.md#the-gateways-in-the-list)).
+  Going back to 0.77.0 loses the lines, and they have to be written again.
+
+## [0.77.0] — 2026-12-31
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** before you turn **Files** on for your team, have its members update their plugin to 0.77.0: a session on an older one sees no files, and may say that nothing was attached
   ([Try a new part of the app first](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md)).
   When you turn **Files** on for a team that has a Trello board here, the files on its open cards come too, a day after you or another owner saw the notice on Home. Press **Leave them on Trello** there if they are to stay
   ([The files on its cards](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md#the-files-on-its-cards)). No file goes to Trello until you turn **Files** on. From then on what your team adds goes onto the cards of every board to which you let changes go, where everybody who can read that board can open it, unless you turn that board's files off
@@ -33,23 +58,14 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   ([Work that comes from Trello](docs/team-member/use/work-items.md#work-that-comes-from-trello)).
 - **In trial: a session opens and adds the files of a work item** (work item 785, ADR 0134). `brigade work-item show` lists them, `file show` prints a text, `file get` writes any file to a folder of Brigade's outside the checkout and prints where, `file add` puts a file of the checkout, or of Claude Code's scratch folder, on the work item for the whole team, and `file remove` and `file restore` take one away and put it back. A file in which a credential of a known form or a private key can be read is refused.
   It needs a Brigade server from 0.77.0 on, with files turned on for the team ([Files on a work item](docs/team-member/use/work-items.md#files-on-a-work-item), [Security, section 23](docs/security.md#23-the-board-in-a-browser)). For whoever writes an adapter or a server: the capability `board.files`, two commands and two paths, which both may leave out ([BAP/1, 4.4.14](docs/protocol-v1.md#4414-the-files-of-work-items), [The REST backend, section 3g](docs/backend-rest-v1.md#3g-the-files-of-a-teams-work-items)).
-
 - **In trial: a team that moves to another Brigade server takes its files along** (work item 787, ADR 0136). `brigade team move` copies them through your machine once the move is done, says how many are left when it breaks off, and goes on with those when it is run again. Files that were removed are not copied, and the command says how many there are before it asks
   ([The files on its work items](docs/team-admin/members/move-the-team.md#the-files-on-its-work-items)). It needs 0.77.0 on both servers. For whoever writes an adapter or a server: `file_id` in `file push`, and `file missing` ([BAP/1, 4.4.14](docs/protocol-v1.md#4414-the-files-of-work-items)).
-- **`brigade board describe` says in one line what somebody does** (work item 796, ADR 0139): `describe me` for every member, `describe <person>` for an owner, with the words on stdin or `--clear`. `brigade board people` prints the lines, and says which of the people are gateways of the server. It needs a Brigade server from 0.78.0 on
-  ([Say what somebody does](docs/team-admin/members/people.md#say-what-somebody-does)). For whoever writes an adapter or a server: the capability `board.describe`, one command and one path, which both may leave out
-  ([BAP/1, 4.4.12](docs/protocol-v1.md#4412-the-people-of-a-board), [The REST backend, section 3e](docs/backend-rest-v1.md#3e-the-people-of-a-teams-board)).
 
 ### Server and app
 
 #### Added
 
 - **A server says which files of a team it lacks, and takes them** (work item 787, ADR 0136), after the team moved there from another. Until a file is there, the app says that it is not on this server yet, and shows it by itself once it is.
-- **People says what somebody does, and what a gateway is** (work item 796, ADR 0139). Everybody can write a line about themselves, and an owner one about anybody: `Name…` is now `Edit…` and has both fields. The server's own gateways stand after the people as Email, Slack and Microsoft Teams, with a line on what each carries, and are offered nowhere that a person is chosen
-  ([The gateways in the list](docs/team-admin/members/people.md#the-gateways-in-the-list)).
-  A gateway can no longer be joined with a person, parted, made an owner, given the team or invited: the server refuses it with `is_a_gateway`. What a gateway was before the update stays in the list as `mail gateway`, `slack gateway` or `Microsoft Teams gateway`, with its old work, until an owner says under `People` that it was the gateway. One that an owner had joined with a person by mistake is set apart at the update, and `People` and `brigade board people` tell an owner who stands alone again: look whether the name of that person is right then
-  ([A gateway that was joined with a person](docs/team-admin/members/people.md#the-gateways-in-the-list)).
-  Going back to 0.77.0 loses the lines, and they have to be written again.
 - **Work that is made here can get a card there** (work item 762, ADR 0138). An owner of the team turns on **New work goes there too** for a board that changes go to, after reading who will read it, and whoever adds something can still keep it here. Without that, anybody puts a single work item there. It takes the number of its card and is found by its first one too.
   When an answer of Trello's is lost, the server finds out which card it made, wherever somebody took it meanwhile, before it makes another. Where nothing tells, the work item says so, and one press makes a card. What cannot go says why ([Put new work on Trello](docs/team-admin/configure/features-in-trial.md#put-new-work-on-trello)).
 - **In trial: pictures and other files on a work item** (work item 783, ADR 0132). An owner of the team turns **Files** on for everybody. Then you add a file with **Add a file**, by dropping it on the open work item or by pasting it, also into the description and into a comment. A picture is seen large, a text is read in the page, and everything else is downloaded. What is removed can be put back for
@@ -77,6 +93,8 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 - **A wide table and a long line of code in a description of a work item are not cut off** (work item 783). Each is moved sideways, as in a comment.
 - **A board that is brought from Trello keeps the titles and texts that it has there** (work item 762). Where the server's account had written over
   somebody's title or text in the ten minutes before, as for a server that was begun anew, the older one came in the place of the one on the card.
+- **Beside two texts and at a file, whoever wrote or attached it at Trello is named as everywhere else** (work item 812): "Mira Lund on Trello". Beside
+  two texts it could say "Mira Lund, on Trello (name not confirmed)", as if somebody had to say who that is.
 
 ## [0.76.0] — 2026-12-30
 
