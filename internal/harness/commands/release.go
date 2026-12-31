@@ -609,6 +609,7 @@ func (c *boardCall) releaseVerb(ask *projectAsk) ([]string, error) {
 	name := strconv.Quote(c.citeRelease(r))
 	set, done, same := workitem.ReleaseFields{}, "", ""
 	change := false
+	var planned []*workitem.Item
 	switch ask.verb {
 	case projectShow:
 		c.res.Release = c.showsRelease(r)
@@ -658,15 +659,7 @@ func (c *boardCall) releaseVerb(ask *projectAsk) ([]string, error) {
 		}
 		set.Dropped, change = &drop, drop != r.Dropped
 		if drop && change {
-			var planned []string
-			for _, it := range c.board.Within(r.ID) {
-				if c.board.InRelease(it, r.ID) == workitem.InPlanned {
-					planned = append(planned, itoa(it.Number))
-				}
-			}
-			if len(planned) > 0 {
-				done += "\nto go out in it, and in none now unless they name another: " + strings.Join(planned, ", ")
-			}
+			planned = c.board.GoesOut(r)
 		}
 	}
 	if !change {
@@ -681,12 +674,43 @@ func (c *boardCall) releaseVerb(ask *projectAsk) ([]string, error) {
 	}
 	lines, err := c.wroteRelease(r.ID, strings.Split(done, "\n")...)
 	if ask.verb == projectDrop && err == nil {
-		lines = append(lines, c.waitedFor(r.ID)...)
+		lines = append(append(lines, c.leftBy(planned)...), c.waitedFor(r.ID)...)
 	}
 	if ask.verb == releaseNotes && err == nil {
 		lines = append(lines, c.releaseBesides(c.board.Release(r.ID))...)
 	}
 	return lines, err
+}
+
+// leftBy says where the work goes that was to go out in a release that is
+// dropped now.
+func (c *boardCall) leftBy(planned []*workitem.Item) []string {
+	var none, lines []string
+	for _, had := range planned {
+		it := c.board.ByID(had.ID)
+		if it == nil {
+			continue
+		}
+		var words []string
+		for _, id := range c.board.Unreleased(it) {
+			words = append(words, releaseCited(c.board, id))
+		}
+		if with := c.board.WithRoadmap(it); len(with) > 0 {
+			for _, id := range with {
+				words = append(words, releaseCited(c.board, id))
+			}
+			words[len(words)-1] += ", as its roadmap item"
+		}
+		if len(words) == 0 {
+			none = append(none, itoa(it.Number))
+			continue
+		}
+		lines = append(lines, "goes on: "+itoa(it.Number)+", to go out in "+strings.Join(words, " and "))
+	}
+	if len(none) > 0 {
+		lines = append([]string{"was to go out in it, and goes out in none now: " + strings.Join(none, ", ")}, lines...)
+	}
+	return lines
 }
 
 func (c *boardCall) wroteRelease(id string, lines ...string) ([]string, error) {

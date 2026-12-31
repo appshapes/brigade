@@ -280,6 +280,12 @@ impl Release {
         self.is_out().then_some(self.at)
     }
 
+    /// Whether what was so at that moment was so when the release came out. That is said in whole seconds, so what was done
+    /// in its second counts.
+    fn out_by(&self, at: Instant) -> bool {
+        at.seconds <= self.at.seconds
+    }
+
     /// Who said last that it does not carry the item; none when it says otherwise or nothing.
     pub(crate) fn without(&self, item: &str) -> Option<&Said> {
         let says = self.says.get(item).filter(|(version, _)| version.is_empty());
@@ -495,7 +501,7 @@ impl Board {
                 NOT_SAID => {
                     let carried =
                         { release.says.get(&above.id) }.is_some_and(|(version, _)| !version.is_empty());
-                    carried && !item.ended() && done.is_some_and(|at| at <= release.at)
+                    carried && !item.ended() && done.is_some_and(|at| release.out_by(at))
                 }
                 _ => false,
             }
@@ -509,14 +515,14 @@ impl Board {
         [ON_THE_LISTS, DONE].contains(&self.stands(item))
     }
 
-    /// Whether another release of its line came out after that moment.
+    /// Whether another release of its line came out after that moment, or in its second.
     fn out_since(&self, release: &Release, at: Instant) -> bool {
         self.release_files.held().any(|one| {
             one.project == release.project
                 && one.line == release.line
                 && one.is_out()
                 && !one.dropped
-                && one.at > at
+                && one.out_by(at)
         })
     }
 

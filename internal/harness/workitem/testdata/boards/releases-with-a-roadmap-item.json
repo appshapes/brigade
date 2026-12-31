@@ -122,84 +122,100 @@
       "text": "{\"v\":1,\"item\":\"00000000000000c2\",\"seq\":1,\"at\":\"2026-01-02T06:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":24,\"title\":\"Done before the last one came out, and closed since\",\"list\":\"todo\",\"roadmap\":\"00000000000000a1\"}}"
     },
     {
-      "path": "items/00000000000000c3/000000001-1767337200000-0000001f.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000c3\",\"seq\":1,\"at\":\"2026-01-02T07:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":25,\"title\":\"Closed before it, and said to be done since\",\"list\":\"todo\",\"roadmap\":\"00000000000000a1\"}}"
+      "path": "items/00000000000000c4/000000001-1767337200000-0000001f.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000c4\",\"seq\":1,\"at\":\"2026-01-02T07:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":25,\"title\":\"Closed in the second that it came out\",\"list\":\"todo\",\"roadmap\":\"00000000000000a1\"}}"
     },
     {
-      "path": "items/00000000000000b6/000000002-1767340800000-00000020.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000b6\",\"seq\":2,\"at\":\"2026-01-02T08:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"done\"}}"
+      "path": "items/00000000000000c5/000000001-1767340800000-00000020.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000c5\",\"seq\":1,\"at\":\"2026-01-02T08:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":26,\"title\":\"Done in the second that it came out\",\"list\":\"todo\",\"roadmap\":\"00000000000000a3\"}}"
     },
     {
-      "path": "items/00000000000000b9/000000002-1767344400000-00000021.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000b9\",\"seq\":2,\"at\":\"2026-01-02T09:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"list\":\"done\"}}"
+      "path": "items/00000000000000c3/000000001-1767344400000-00000021.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000c3\",\"seq\":1,\"at\":\"2026-01-02T09:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":27,\"title\":\"Closed before it, and said to be done since\",\"list\":\"todo\",\"roadmap\":\"00000000000000a1\"}}"
     },
     {
-      "path": "items/00000000000000c2/000000002-1767348000000-00000022.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000c2\",\"seq\":2,\"at\":\"2026-01-02T10:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"list\":\"done\"}}"
+      "path": "items/00000000000000b6/000000002-1767348000000-00000022.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b6\",\"seq\":2,\"at\":\"2026-01-02T10:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"done\"}}"
     },
     {
-      "path": "items/00000000000000c3/000000002-1767351600000-00000023.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000c3\",\"seq\":2,\"at\":\"2026-01-02T11:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"list\":\"done\"}}"
+      "path": "items/00000000000000b9/000000002-1767351600000-00000023.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b9\",\"seq\":2,\"at\":\"2026-01-02T11:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"list\":\"done\"}}"
     },
     {
-      "path": "items/00000000000000c3/000000003-1767355200000-00000024.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000c3\",\"seq\":3,\"at\":\"2026-01-02T12:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"closed\":true}}"
+      "path": "items/00000000000000c2/000000002-1767355200000-00000024.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000c2\",\"seq\":2,\"at\":\"2026-01-02T12:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"list\":\"done\"}}"
     },
     {
-      "path": "items/00000000000000bc/000000002-1767358800000-00000025.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000bc\",\"seq\":2,\"at\":\"2026-01-02T13:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"list\":\"done\"}}"
+      "path": "items/00000000000000c3/000000002-1767358800000-00000025.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000c3\",\"seq\":2,\"at\":\"2026-01-02T13:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"list\":\"done\"}}"
     },
     {
-      "path": "items/00000000000000bf/000000002-1767362400000-00000026.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000bf\",\"seq\":2,\"at\":\"2026-01-02T14:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"list\":\"done\"}}"
+      "path": "items/00000000000000c3/000000003-1767362400000-00000026.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000c3\",\"seq\":3,\"at\":\"2026-01-02T14:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"closed\":true}}"
     },
     {
-      "path": "items/00000000000000a3/000000002-1767366000000-00000027.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000a3\",\"seq\":2,\"at\":\"2026-01-02T15:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"done\"}}"
+      "path": "items/00000000000000bc/000000002-1767366000000-00000027.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000bc\",\"seq\":2,\"at\":\"2026-01-02T15:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"list\":\"done\"}}"
     },
     {
-      "path": "releases/00000000000000f1/000000002-1767369600000-00000028.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000f1\",\"seq\":2,\"at\":\"2026-01-02T16:00:00Z\",\"by\":\"dana@example.com\",\"release\":{\"published\":\"2026-01-02T16:00:00Z\",\"carried\":{\"00000000000000a3\":\"00000027\",\"00000000000000bc\":\"00000025\",\"00000000000000bf\":\"00000026\"},\"without\":[\"00000000000000bd\"]}}"
+      "path": "items/00000000000000bf/000000002-1767369600000-00000028.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000bf\",\"seq\":2,\"at\":\"2026-01-02T16:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"list\":\"done\"}}"
     },
     {
-      "path": "items/00000000000000b1/000000002-1767373200000-00000029.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000b1\",\"seq\":2,\"at\":\"2026-01-02T17:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"list\":\"done\"}}"
+      "path": "items/00000000000000a3/000000002-1767373200000-00000029.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000a3\",\"seq\":2,\"at\":\"2026-01-02T17:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"done\"}}"
     },
     {
-      "path": "items/00000000000000b7/000000002-1767376800000-0000002a.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000b7\",\"seq\":2,\"at\":\"2026-01-02T18:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"done\"}}"
+      "path": "releases/00000000000000f1/000000002-1767376800000-0000002a.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000f1\",\"seq\":2,\"at\":\"2026-01-02T18:00:00Z\",\"by\":\"dana@example.com\",\"release\":{\"published\":\"2026-01-02T18:00:00Z\",\"carried\":{\"00000000000000a3\":\"00000029\",\"00000000000000bc\":\"00000027\",\"00000000000000bf\":\"00000028\"},\"without\":[\"00000000000000bd\"]}}"
     },
     {
-      "path": "items/00000000000000c2/000000003-1767380400000-0000002b.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000c2\",\"seq\":3,\"at\":\"2026-01-02T19:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"done\"}}"
+      "path": "items/00000000000000c4/000000002-1767376800400-0000002b.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000c4\",\"seq\":2,\"at\":\"2026-01-02T18:00:00.4Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"done\"}}"
     },
     {
-      "path": "items/00000000000000c3/000000004-1767384000000-0000002c.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000c3\",\"seq\":4,\"at\":\"2026-01-02T20:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"done\"}}"
+      "path": "items/00000000000000c5/000000002-1767376800400-0000002b.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000c5\",\"seq\":2,\"at\":\"2026-01-02T18:00:00.4Z\",\"by\":\"dana@example.com\",\"set\":{\"list\":\"done\"}}"
     },
     {
-      "path": "items/00000000000000ba/000000002-1767387600000-0000002d.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000ba\",\"seq\":2,\"at\":\"2026-01-02T21:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"list\":\"done\"}}"
+      "path": "items/00000000000000b1/000000002-1767384000000-0000002c.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b1\",\"seq\":2,\"at\":\"2026-01-02T20:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"list\":\"done\"}}"
     },
     {
-      "path": "items/00000000000000b4/000000002-1767391200000-0000002e.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000b4\",\"seq\":2,\"at\":\"2026-01-02T22:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"later\"}}"
+      "path": "items/00000000000000b7/000000002-1767387600000-0000002d.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b7\",\"seq\":2,\"at\":\"2026-01-02T21:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"done\"}}"
     },
     {
-      "path": "items/00000000000000c1/000000002-1767394800000-0000002f.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000c1\",\"seq\":2,\"at\":\"2026-01-02T23:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"dropped\"}}"
+      "path": "items/00000000000000c2/000000003-1767391200000-0000002e.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000c2\",\"seq\":3,\"at\":\"2026-01-02T22:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"done\"}}"
     },
     {
-      "path": "items/00000000000000bc/000000003-1767398400000-00000030.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000bc\",\"seq\":3,\"at\":\"2026-01-03T00:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"list\":\"doing\"}}"
+      "path": "items/00000000000000c3/000000004-1767394800000-0000002f.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000c3\",\"seq\":4,\"at\":\"2026-01-02T23:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"done\"}}"
     },
     {
-      "path": "items/00000000000000a5/000000002-1767402000000-00000031.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000a5\",\"seq\":2,\"at\":\"2026-01-03T01:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"later\"}}"
+      "path": "items/00000000000000ba/000000002-1767398400000-00000030.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000ba\",\"seq\":2,\"at\":\"2026-01-03T00:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"list\":\"done\"}}"
     },
     {
-      "path": "items/00000000000000a6/000000002-1767405600000-00000032.json",
-      "text": "{\"v\":1,\"item\":\"00000000000000a6\",\"seq\":2,\"at\":\"2026-01-03T02:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"done\"}}"
+      "path": "items/00000000000000b4/000000002-1767402000000-00000031.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b4\",\"seq\":2,\"at\":\"2026-01-03T01:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"later\"}}"
+    },
+    {
+      "path": "items/00000000000000c1/000000002-1767405600000-00000032.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000c1\",\"seq\":2,\"at\":\"2026-01-03T02:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"dropped\"}}"
+    },
+    {
+      "path": "items/00000000000000bc/000000003-1767409200000-00000033.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000bc\",\"seq\":3,\"at\":\"2026-01-03T03:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"list\":\"doing\"}}"
+    },
+    {
+      "path": "items/00000000000000a5/000000002-1767412800000-00000034.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000a5\",\"seq\":2,\"at\":\"2026-01-03T04:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"later\"}}"
+    },
+    {
+      "path": "items/00000000000000a6/000000002-1767416400000-00000035.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000a6\",\"seq\":2,\"at\":\"2026-01-03T05:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"state\":\"done\"}}"
     }
   ],
   "board": {
@@ -297,7 +313,7 @@
         ],
         "created_at": "2026-01-01T09:00:00Z",
         "created_by": "dana@example.com",
-        "updated_at": "2026-01-02T15:00:00Z",
+        "updated_at": "2026-01-02T17:00:00Z",
         "comments": [],
         "history": [
           {
@@ -306,7 +322,7 @@
             "what": "created as a roadmap item"
           },
           {
-            "at": "2026-01-02T15:00:00Z",
+            "at": "2026-01-02T17:00:00Z",
             "by": "dana@example.com",
             "what": "ended: done"
           }
@@ -317,7 +333,7 @@
           "00000000000000f1": "carried"
         },
         "shipped": true,
-        "done_by": "00000027"
+        "done_by": "00000029"
       },
       {
         "id": "00000000000000a4",
@@ -365,7 +381,7 @@
         ],
         "created_at": "2026-01-01T11:00:00Z",
         "created_by": "dana@example.com",
-        "updated_at": "2026-01-03T01:00:00Z",
+        "updated_at": "2026-01-03T04:00:00Z",
         "comments": [],
         "history": [
           {
@@ -374,7 +390,7 @@
             "what": "created as a roadmap item"
           },
           {
-            "at": "2026-01-03T01:00:00Z",
+            "at": "2026-01-03T04:00:00Z",
             "by": "dana@example.com",
             "what": "put off"
           }
@@ -401,7 +417,7 @@
         ],
         "created_at": "2026-01-01T12:00:00Z",
         "created_by": "dana@example.com",
-        "updated_at": "2026-01-03T02:00:00Z",
+        "updated_at": "2026-01-03T05:00:00Z",
         "comments": [],
         "history": [
           {
@@ -410,7 +426,7 @@
             "what": "created as a roadmap item"
           },
           {
-            "at": "2026-01-03T02:00:00Z",
+            "at": "2026-01-03T05:00:00Z",
             "by": "dana@example.com",
             "what": "ended: done"
           }
@@ -420,7 +436,7 @@
         "in_releases": {
           "00000000000000f2": "planned"
         },
-        "done_by": "00000032"
+        "done_by": "00000035"
       },
       {
         "id": "00000000000000b1",
@@ -434,7 +450,7 @@
         "roadmap": "00000000000000a1",
         "created_at": "2026-01-01T13:00:00Z",
         "created_by": "dana@example.com",
-        "updated_at": "2026-01-02T17:00:00Z",
+        "updated_at": "2026-01-02T20:00:00Z",
         "comments": [],
         "history": [
           {
@@ -443,7 +459,7 @@
             "what": "created in Todo"
           },
           {
-            "at": "2026-01-02T17:00:00Z",
+            "at": "2026-01-02T20:00:00Z",
             "by": "dana@example.com",
             "what": "moved to Done"
           }
@@ -454,7 +470,7 @@
         "with_roadmap": [
           "00000000000000f2"
         ],
-        "done_by": "00000029"
+        "done_by": "0000002c"
       },
       {
         "id": "00000000000000b2",
@@ -528,7 +544,7 @@
         "roadmap": "00000000000000a1",
         "created_at": "2026-01-01T16:00:00Z",
         "created_by": "dana@example.com",
-        "updated_at": "2026-01-02T22:00:00Z",
+        "updated_at": "2026-01-03T01:00:00Z",
         "comments": [],
         "history": [
           {
@@ -537,7 +553,7 @@
             "what": "created in Todo"
           },
           {
-            "at": "2026-01-02T22:00:00Z",
+            "at": "2026-01-03T01:00:00Z",
             "by": "dana@example.com",
             "what": "put off"
           }
@@ -584,7 +600,7 @@
         "roadmap": "00000000000000a1",
         "created_at": "2026-01-01T18:00:00Z",
         "created_by": "dana@example.com",
-        "updated_at": "2026-01-02T08:00:00Z",
+        "updated_at": "2026-01-02T10:00:00Z",
         "comments": [],
         "history": [
           {
@@ -593,7 +609,7 @@
             "what": "created in Todo"
           },
           {
-            "at": "2026-01-02T08:00:00Z",
+            "at": "2026-01-02T10:00:00Z",
             "by": "dana@example.com",
             "what": "ended: done"
           }
@@ -601,7 +617,7 @@
         "stands": "done",
         "under": "00000000000000a1",
         "in_project": "00000000000000d1",
-        "done_by": "00000020"
+        "done_by": "00000022"
       },
       {
         "id": "00000000000000b7",
@@ -615,7 +631,7 @@
         "roadmap": "00000000000000a1",
         "created_at": "2026-01-01T19:00:00Z",
         "created_by": "dana@example.com",
-        "updated_at": "2026-01-02T18:00:00Z",
+        "updated_at": "2026-01-02T21:00:00Z",
         "comments": [],
         "history": [
           {
@@ -624,7 +640,7 @@
             "what": "created in Todo"
           },
           {
-            "at": "2026-01-02T18:00:00Z",
+            "at": "2026-01-02T21:00:00Z",
             "by": "dana@example.com",
             "what": "ended: done"
           }
@@ -635,7 +651,7 @@
         "with_roadmap": [
           "00000000000000f2"
         ],
-        "done_by": "0000002a"
+        "done_by": "0000002d"
       },
       {
         "id": "00000000000000b8",
@@ -678,7 +694,7 @@
         "roadmap": "00000000000000a3",
         "created_at": "2026-01-01T21:00:00Z",
         "created_by": "dana@example.com",
-        "updated_at": "2026-01-02T09:00:00Z",
+        "updated_at": "2026-01-02T11:00:00Z",
         "comments": [],
         "history": [
           {
@@ -687,7 +703,7 @@
             "what": "created in Todo"
           },
           {
-            "at": "2026-01-02T09:00:00Z",
+            "at": "2026-01-02T11:00:00Z",
             "by": "dana@example.com",
             "what": "moved to Done"
           }
@@ -698,7 +714,7 @@
         "with_roadmap": [
           "00000000000000f1"
         ],
-        "done_by": "00000021"
+        "done_by": "00000023"
       },
       {
         "id": "00000000000000ba",
@@ -712,7 +728,7 @@
         "roadmap": "00000000000000a3",
         "created_at": "2026-01-01T22:00:00Z",
         "created_by": "dana@example.com",
-        "updated_at": "2026-01-02T21:00:00Z",
+        "updated_at": "2026-01-03T00:00:00Z",
         "comments": [],
         "history": [
           {
@@ -721,7 +737,7 @@
             "what": "created in Todo"
           },
           {
-            "at": "2026-01-02T21:00:00Z",
+            "at": "2026-01-03T00:00:00Z",
             "by": "dana@example.com",
             "what": "moved to Done"
           }
@@ -729,7 +745,7 @@
         "stands": "done",
         "under": "00000000000000a3",
         "in_project": "00000000000000d1",
-        "done_by": "0000002d"
+        "done_by": "00000030"
       },
       {
         "id": "00000000000000bb",
@@ -772,7 +788,7 @@
         ],
         "created_at": "2026-01-02T00:00:00Z",
         "created_by": "dana@example.com",
-        "updated_at": "2026-01-03T00:00:00Z",
+        "updated_at": "2026-01-03T03:00:00Z",
         "comments": [],
         "history": [
           {
@@ -781,12 +797,12 @@
             "what": "created in Todo"
           },
           {
-            "at": "2026-01-02T13:00:00Z",
+            "at": "2026-01-02T15:00:00Z",
             "by": "dana@example.com",
             "what": "moved to Done"
           },
           {
-            "at": "2026-01-03T00:00:00Z",
+            "at": "2026-01-03T03:00:00Z",
             "by": "dana@example.com",
             "what": "moved to Doing"
           }
@@ -873,7 +889,7 @@
         "roadmap": "00000000000000a1",
         "created_at": "2026-01-02T03:00:00Z",
         "created_by": "dana@example.com",
-        "updated_at": "2026-01-02T14:00:00Z",
+        "updated_at": "2026-01-02T16:00:00Z",
         "comments": [],
         "history": [
           {
@@ -882,7 +898,7 @@
             "what": "created in Todo"
           },
           {
-            "at": "2026-01-02T14:00:00Z",
+            "at": "2026-01-02T16:00:00Z",
             "by": "dana@example.com",
             "what": "moved to Done"
           }
@@ -894,7 +910,7 @@
           "00000000000000f1"
         ],
         "shipped": true,
-        "done_by": "00000026"
+        "done_by": "00000028"
       },
       {
         "id": "00000000000000c0",
@@ -936,7 +952,7 @@
         "roadmap": "00000000000000a1",
         "created_at": "2026-01-02T05:00:00Z",
         "created_by": "dana@example.com",
-        "updated_at": "2026-01-02T23:00:00Z",
+        "updated_at": "2026-01-03T02:00:00Z",
         "comments": [],
         "history": [
           {
@@ -945,7 +961,7 @@
             "what": "created in Todo"
           },
           {
-            "at": "2026-01-02T23:00:00Z",
+            "at": "2026-01-03T02:00:00Z",
             "by": "dana@example.com",
             "what": "ended: dropped"
           }
@@ -966,7 +982,7 @@
         "roadmap": "00000000000000a1",
         "created_at": "2026-01-02T06:00:00Z",
         "created_by": "dana@example.com",
-        "updated_at": "2026-01-02T19:00:00Z",
+        "updated_at": "2026-01-02T22:00:00Z",
         "comments": [],
         "history": [
           {
@@ -975,12 +991,12 @@
             "what": "created in Todo"
           },
           {
-            "at": "2026-01-02T10:00:00Z",
+            "at": "2026-01-02T12:00:00Z",
             "by": "dana@example.com",
             "what": "moved to Done"
           },
           {
-            "at": "2026-01-02T19:00:00Z",
+            "at": "2026-01-02T22:00:00Z",
             "by": "dana@example.com",
             "what": "ended: done"
           }
@@ -991,21 +1007,21 @@
         "with_roadmap": [
           "00000000000000f2"
         ],
-        "done_by": "00000022"
+        "done_by": "00000024"
       },
       {
-        "id": "00000000000000c3",
+        "id": "00000000000000c4",
         "number": 25,
-        "title": "Closed before it, and said to be done since",
+        "title": "Closed in the second that it came out",
         "title_version": "0000001f",
-        "list": "done",
-        "list_name": "Done",
+        "list": "todo",
+        "list_name": "Todo",
         "tags": [],
         "state": "done",
         "roadmap": "00000000000000a1",
         "created_at": "2026-01-02T07:00:00Z",
         "created_by": "dana@example.com",
-        "updated_at": "2026-01-02T20:00:00Z",
+        "updated_at": "2026-01-02T18:00:00.4Z",
         "comments": [],
         "history": [
           {
@@ -1014,17 +1030,7 @@
             "what": "created in Todo"
           },
           {
-            "at": "2026-01-02T11:00:00Z",
-            "by": "dana@example.com",
-            "what": "moved to Done"
-          },
-          {
-            "at": "2026-01-02T12:00:00Z",
-            "by": "dana@example.com",
-            "what": "closed"
-          },
-          {
-            "at": "2026-01-02T20:00:00Z",
+            "at": "2026-01-02T18:00:00.4Z",
             "by": "dana@example.com",
             "what": "ended: done"
           }
@@ -1032,7 +1038,82 @@
         "stands": "done",
         "under": "00000000000000a1",
         "in_project": "00000000000000d1",
-        "done_by": "00000023"
+        "done_by": "0000002b"
+      },
+      {
+        "id": "00000000000000c5",
+        "number": 26,
+        "title": "Done in the second that it came out",
+        "title_version": "00000020",
+        "list": "done",
+        "list_name": "Done",
+        "tags": [],
+        "state": "open",
+        "roadmap": "00000000000000a3",
+        "created_at": "2026-01-02T08:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-02T18:00:00.4Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-02T08:00:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-01-02T18:00:00.4Z",
+            "by": "dana@example.com",
+            "what": "moved to Done"
+          }
+        ],
+        "stands": "done",
+        "under": "00000000000000a3",
+        "in_project": "00000000000000d1",
+        "with_roadmap": [
+          "00000000000000f1"
+        ],
+        "done_by": "0000002b"
+      },
+      {
+        "id": "00000000000000c3",
+        "number": 27,
+        "title": "Closed before it, and said to be done since",
+        "title_version": "00000021",
+        "list": "done",
+        "list_name": "Done",
+        "tags": [],
+        "state": "done",
+        "roadmap": "00000000000000a1",
+        "created_at": "2026-01-02T09:00:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-01-02T23:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-01-02T09:00:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-01-02T13:00:00Z",
+            "by": "dana@example.com",
+            "what": "moved to Done"
+          },
+          {
+            "at": "2026-01-02T14:00:00Z",
+            "by": "dana@example.com",
+            "what": "closed"
+          },
+          {
+            "at": "2026-01-02T23:00:00Z",
+            "by": "dana@example.com",
+            "what": "ended: done"
+          }
+        ],
+        "stands": "done",
+        "under": "00000000000000a1",
+        "in_project": "00000000000000d1",
+        "done_by": "00000025"
       }
     ],
     "skipped": 0,
@@ -1042,7 +1123,7 @@
       "00000000000000a4",
       "00000000000000a5"
     ],
-    "next_number": 26,
+    "next_number": 28,
     "finished_list": "done",
     "projects": [
       {
@@ -1097,7 +1178,7 @@
         "id": "00000000000000f1",
         "created_at": "2026-01-01T03:00:00Z",
         "created_by": "dana@example.com",
-        "updated_at": "2026-01-02T16:00:00Z",
+        "updated_at": "2026-01-02T18:00:00Z",
         "comments": [],
         "history": [
           {
@@ -1106,14 +1187,14 @@
             "what": "created"
           },
           {
-            "at": "2026-01-02T16:00:00Z",
+            "at": "2026-01-02T18:00:00Z",
             "by": "dana@example.com",
             "what": "published; said what it carried"
           }
         ],
         "project": "00000000000000d1",
         "name": "1.0",
-        "published": "2026-01-02T16:00:00Z",
+        "published": "2026-01-02T18:00:00Z",
         "planning": [
           "00000000000000a3",
           "00000000000000bc",
@@ -1128,7 +1209,8 @@
           "00000000000000bd"
         ],
         "with": [
-          "00000000000000b9"
+          "00000000000000b9",
+          "00000000000000c5"
         ],
         "goals": [
           {
@@ -1247,32 +1329,32 @@
         {
           "what": "ended",
           "item": "00000000000000a6",
-          "at": "2026-01-03T02:00:00Z",
+          "at": "2026-01-03T05:00:00Z",
           "by": "dana@example.com"
         },
         {
           "what": "put_off",
           "item": "00000000000000a5",
-          "at": "2026-01-03T01:00:00Z",
+          "at": "2026-01-03T04:00:00Z",
           "by": "dana@example.com"
         },
         {
           "what": "published",
           "release": "00000000000000f1",
-          "at": "2026-01-02T16:00:00Z",
+          "at": "2026-01-02T18:00:00Z",
           "by": "dana@example.com"
         },
         {
           "what": "slipped",
           "item": "00000000000000bd",
           "release": "00000000000000f1",
-          "at": "2026-01-02T16:00:00Z",
+          "at": "2026-01-02T18:00:00Z",
           "by": "dana@example.com"
         },
         {
           "what": "ended",
           "item": "00000000000000a3",
-          "at": "2026-01-02T15:00:00Z",
+          "at": "2026-01-02T17:00:00Z",
           "by": "dana@example.com"
         },
         {
@@ -1297,70 +1379,84 @@
           "item": "00000000000000c1",
           "under": "00000000000000a1",
           "is": "dropped",
-          "at": "2026-01-02T23:00:00Z",
+          "at": "2026-01-03T02:00:00Z",
           "by": "dana@example.com"
         },
         {
           "item": "00000000000000b4",
           "under": "00000000000000a1",
           "is": "later",
-          "at": "2026-01-02T22:00:00Z",
+          "at": "2026-01-03T01:00:00Z",
           "by": "dana@example.com"
         },
         {
           "item": "00000000000000ba",
           "under": "00000000000000a3",
           "is": "done",
-          "at": "2026-01-02T21:00:00Z",
+          "at": "2026-01-03T00:00:00Z",
           "by": "dana@example.com"
         },
         {
           "item": "00000000000000b7",
           "under": "00000000000000a1",
           "is": "done",
-          "at": "2026-01-02T18:00:00Z",
+          "at": "2026-01-02T21:00:00Z",
           "by": "dana@example.com"
         },
         {
           "item": "00000000000000b1",
           "under": "00000000000000a1",
           "is": "done",
-          "at": "2026-01-02T17:00:00Z",
+          "at": "2026-01-02T20:00:00Z",
+          "by": "dana@example.com"
+        },
+        {
+          "item": "00000000000000c4",
+          "under": "00000000000000a1",
+          "is": "done",
+          "at": "2026-01-02T18:00:00.4Z",
+          "by": "dana@example.com"
+        },
+        {
+          "item": "00000000000000c5",
+          "under": "00000000000000a3",
+          "is": "done",
+          "at": "2026-01-02T18:00:00.4Z",
           "by": "dana@example.com"
         },
         {
           "item": "00000000000000bf",
           "under": "00000000000000a1",
           "is": "done",
-          "at": "2026-01-02T14:00:00Z",
+          "at": "2026-01-02T16:00:00Z",
           "by": "dana@example.com"
         },
         {
           "item": "00000000000000c3",
           "under": "00000000000000a1",
           "is": "done",
-          "at": "2026-01-02T11:00:00Z",
+          "at": "2026-01-02T13:00:00Z",
           "by": "dana@example.com"
         },
         {
           "item": "00000000000000c2",
           "under": "00000000000000a1",
           "is": "done",
-          "at": "2026-01-02T10:00:00Z",
+          "at": "2026-01-02T12:00:00Z",
           "by": "dana@example.com"
         },
         {
           "item": "00000000000000b9",
           "under": "00000000000000a3",
           "is": "done",
-          "at": "2026-01-02T09:00:00Z",
+          "at": "2026-01-02T11:00:00Z",
           "by": "dana@example.com"
         },
         {
           "item": "00000000000000b6",
           "under": "00000000000000a1",
           "is": "done",
-          "at": "2026-01-02T08:00:00Z",
+          "at": "2026-01-02T10:00:00Z",
           "by": "dana@example.com"
         }
       ]

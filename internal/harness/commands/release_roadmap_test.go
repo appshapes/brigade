@@ -179,3 +179,17 @@ func TestAReleaseThatAnOlderBrigadePublished(t *testing.T) {
 		t.Errorf("it is on the lists still:\n%s", got)
 	}
 }
+
+// What was to go out in a release that is dropped goes out with its roadmap item
+// again, or in the other one that it names, and the command says which.
+func TestDroppingAReleaseSaysWhereItsWorkGoes(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.mooring(t)
+	none, with := ProjectOptions{}, WorkItemOptions{}
+	f.workItem(t, with, "", "release", "5", "Mooring", "1.6")
+	f.workItem(t, with, "Under none", "add")
+	f.workItem(t, with, "", "release", "6", "Mooring", "1.6")
+	hasAll(t, f.say(t, Release, none, "", "drop", "Mooring", "1.6"),
+		"\nwas to go out in it, and goes out in none now: 6\ngoes on: 4, to go out in Mooring 1.5, as its roadmap item\ngoes on: 5, to go out in Mooring 1.5\n")
+}

@@ -417,7 +417,7 @@ func (b *Board) WithRoadmap(it *Item) []string {
 				out = append(out, id)
 			}
 		case InUnsaid:
-			if r.says[above.ID].version != "" && done != nil && !it.Ended() && !done.At.After(r.at) {
+			if r.says[above.ID].version != "" && done != nil && !it.Ended() && r.outBy(done.At) {
 				out = append(out, id)
 			}
 		}
@@ -443,12 +443,16 @@ func (b *Board) goesOut(it *Item) bool {
 }
 
 // outSince reports whether another release of r's line came out after that
-// moment.
+// moment, or in its second.
 func (b *Board) outSince(r *Release, at time.Time) bool {
 	return slices.ContainsFunc(b.releases, func(one *Release) bool {
-		return one.Project == r.Project && one.Line == r.Line && one.Out() && !one.Dropped && one.at.After(at)
+		return one.Project == r.Project && one.Line == r.Line && one.Out() && !one.Dropped && one.outBy(at)
 	})
 }
+
+// outBy reports whether what was so at that moment was so when the release came
+// out. That is said in whole seconds, so what was done in its second counts.
+func (r *Release) outBy(at time.Time) bool { return at.Unix() <= r.at.Unix() }
 
 // With is every work item that is in the release because its roadmap item is,
 // by number.
