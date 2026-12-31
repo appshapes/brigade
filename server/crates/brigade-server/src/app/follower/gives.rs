@@ -121,6 +121,10 @@ pub struct Gives {
     refused: BTreeMap<String, Instant>,
     /// The smallest file that was too large there, and until when that is believed.
     too_large: Option<(u64, Instant)>,
+    /// The ids there of files that were removed here and that are not this account's to take off.
+    not_ours: BTreeSet<String>,
+    /// When this began, by both clocks. A server that was stopped right before can have left a file on its way there.
+    began: Option<(Moment, Instant)>,
 }
 
 impl Gives {
@@ -132,6 +136,7 @@ impl Gives {
         self.failing.values_mut().for_each(|(_, at)| back(at));
         self.refused.values_mut().for_each(back);
         self.too_large.iter_mut().for_each(|(_, at)| back(at));
+        self.began.iter_mut().for_each(|(_, at)| back(at));
     }
 
     fn is_due(&self, stood: Stood) -> bool {
@@ -149,9 +154,25 @@ impl Gives {
     }
 
     fn is_left_alone(&self, id: &str) -> bool {
-        self.failing
-            .get(id)
-            .is_some_and(|(_, until)| *until > Instant::now())
+        let failed = self.failing.get(id);
+        self.not_ours.contains(id) || failed.is_some_and(|(_, until)| *until > Instant::now())
+    }
+
+    /// Whether it had no answer so often that it is said.
+    fn is_slow(&self, id: &str) -> bool {
+        let failed = self.failing.get(id);
+        failed.is_some_and(|(times, _)| *times >= FAILS_UNTIL_SAID)
+    }
+
+    /// Leaves alone for a moment what was to go before this began: it can be on its way there still.
+    fn lets_arrive(&mut self, all: &[(String, Moment)]) {
+        let Some((began, at)) = self.began else { return };
+        let until = at + LEFT_FIRST;
+        if until > Instant::now() {
+            for (id, _) in all.iter().filter(|(_, at)| *at <= began) {
+                self.failing.entry(id.clone()).or_insert((0, until));
+            }
+        }
     }
 
     /// Something had no answer. How often in a row that is.
@@ -309,8 +330,7 @@ impl Follower {
     pub(super) fn waits(&self, with: &With, work: &AtWork) -> Waits {
         self.at(with, work, |its| {
             let gives = &its.gives;
-            let is_slow = |(_, (times, _)): &(&String, &(u32, Instant))| *times >= FAILS_UNTIL_SAID;
-            let slow: BTreeSet<&String> = gives.failing.iter().filter(is_slow).map(|(id, _)| id).collect();
+            let slow: BTreeSet<&String> = gives.failing.keys().filter(|id| gives.is_slow(id)).collect();
             Waits {
                 since: gives_since(with, work).map(instant),
                 open: { its.files.cards.iter() }
@@ -398,6 +418,7 @@ impl Follower {
         let is_for_files = with.store.is_some() && work.has_files;
         let cards = self.at(with, work, |its| {
             its.gives.is_new = false;
+            its.gives.began.get_or_insert((instant(now()), Instant::now()));
             its.gives.stood = Some(stood);
             its.gives.forgets();
             its.files
@@ -426,18 +447,17 @@ impl Follower {
                         let goes = since
                             .files
                             .map(|since| on_their_way(&here.board, (TRELLO, &connection), &open, since));
-                        let is_going = goes.is_some_and(|goes| !goes.is_empty());
                         Judged {
-                            unread: is_going || !going_off.is_empty(),
+                            unread: goes.is_some_and(|goes| !goes.is_empty()),
                             ..Judged::default()
                         }
                     }
                     Some(hangs) => Judged::of(&gives(hangs, item, TRELLO, since)),
                     // What hangs on an archived one is not looked at with the board. Where something is to be taken off, it is read then.
                     None => {
-                        let (off, still) = removed_here(item, since.changes);
+                        let (_, still) = removed_here(item, since.changes);
                         Judged {
-                            unseen: off > 0,
+                            unseen: true,
                             still,
                             ..Judged::default()
                         }
@@ -446,11 +466,14 @@ impl Follower {
                 judged.going_off = going_off;
                 (card.to_owned(), item.number, judged)
             });
-            all.filter(|(.., its)| *its != Judged::default())
-                .collect::<Vec<_>>()
+            all.filter(|(.., its)| !its.is_nothing()).collect::<Vec<_>>()
         });
         let judged = judged.await?;
         Ok(self.at(with, work, |its| {
+            for (.., one) in &judged {
+                its.gives.lets_arrive(&one.since);
+            }
+            let is_barred = its.barred.is_some();
             let gives = &its.gives;
             let mut given = Given {
                 at,
@@ -458,15 +481,20 @@ impl Follower {
             };
             let (mut due, mut going_off) = (Vec::new(), BTreeSet::new());
             for (card, number, its) in judged {
-                let takes_off = !its.going_off.is_empty();
+                let takes_off = its.going_off.iter().any(|id| !gives.is_left_alone(id));
+                // Whoever removed it means that nobody shall see it, so it is said where it does not go off.
+                let is_stuck = |id: &&String| {
+                    is_barred || gives.not_ours.contains(*id) || gives.is_slow(id) || gives.is_slow(&card)
+                };
+                let stuck = its.going_off.iter().filter(is_stuck).count();
                 going_off.extend(its.going_off);
                 let mut at = AtItem {
-                    still: its.still,
+                    still: its.still + stuck,
                     off: its.not_there,
                     ..AtItem::default()
                 };
                 let mut is_due =
-                    its.unseen || its.unread || its.others.iter().any(|id| !gives.is_left_alone(id));
+                    takes_off || its.unread || its.others.iter().any(|id| !gives.is_left_alone(id));
                 for (id, name, size) in its.go {
                     if gives.is_too_large(size) {
                         at.large.push(Named { name, size });
@@ -491,6 +519,7 @@ impl Follower {
             let smallest = gives.too_large.filter(|_| is_large).map(|(smallest, _)| smallest);
             given.limit = smallest.and_then(|size| LIMITS.into_iter().rev().find(|most| *most < size));
             its.stands.given = is_for_files.then_some(given);
+            its.gives.not_ours.retain(|id| going_off.contains(id));
             its.gives.going_off = going_off;
             due.sort_by_key(|due: &Due| !due.takes_off);
             let waits = its.gives.failing.values().map(|(_, until)| *until);
@@ -564,9 +593,12 @@ impl Follower {
             if self.at(with, work, |its| its.gives.is_left_alone(id)) {
                 continue;
             }
-            // Whatever the board says: what somebody there attached is not ours to take off.
+            // Whatever the board says: what somebody there attached is not ours to take off, nor what another account of ours did.
             if !is_ours(id) {
-                is = self.is_there(with, work, card, (file, "")).await?.or(is);
+                self.at(with, work, |its| {
+                    its.gives.not_ours.insert(id.clone());
+                    its.gives.is_new = true;
+                });
                 continue;
             }
             match self.takes_off_there(with, work, card, (file, id)).await? {
@@ -653,6 +685,7 @@ impl Follower {
         (file, account): (&str, &str),
     ) -> Result<One, Stopped> {
         let off = self.at(with, work, |its| its.files.off.clone());
+        let since = goes(with, work).files;
         let (card, connection) = (card.to_owned(), work.connection.clone());
         let (file, account) = (file.to_owned(), account.to_owned());
         let written = writes(with, work, move |here, at| {
@@ -664,6 +697,10 @@ impl Follower {
             let (person, when) = match off.get(&file.went) {
                 // We did, before somebody here put it back.
                 Some((person, _)) if person.id == account => {
+                    return or_full(hung(item, (TRELLO, &connection), file, ("", at)));
+                }
+                // Files were off then, and what was on each side stays.
+                Some((_, when)) if since.is_none_or(|since| *when < since) => {
                     return or_full(hung(item, (TRELLO, &connection), file, ("", at)));
                 }
                 Some((person, when)) => (person.clone(), *when),
@@ -839,8 +876,10 @@ struct Judged {
     go: Vec<(String, String, u64)>,
     /// The ids of what else is to be done.
     others: Vec<String>,
+    /// Of each that is to go, since when it is here.
+    since: Vec<(String, Moment)>,
     off: BTreeSet<String>,
-    /// Its card was not looked at, and has one that is to be taken off.
+    /// Its card was not looked at.
     unseen: bool,
     /// Its card is open, and what hangs there was not said.
     unread: bool,
@@ -852,6 +891,14 @@ struct Judged {
 }
 
 impl Judged {
+    fn is_nothing(&self) -> bool {
+        let is_unseen = Self {
+            unseen: self.unseen,
+            ..Self::default()
+        };
+        *self == is_unseen
+    }
+
     fn of(its: &ToGive<'_>) -> Self {
         let ids = |all: &[&brigade_board::files::File]| -> Vec<String> {
             all.iter().map(|file| file.id.clone()).collect()
@@ -867,6 +914,7 @@ impl Judged {
                 .chain(there)
                 .chain(known)
                 .collect(),
+            since: { its.go.iter() }.map(|file| (file.id.clone(), file.at)).collect(),
             off: ids(&its.off_here).into_iter().collect(),
             still: its.still,
             not_there: ids(&its.not_there),

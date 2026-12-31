@@ -194,8 +194,8 @@ pub fn files<'a>(
     }
     there.sort_by(|(a, ..), (b, ..)| (a.at, &a.id).cmp(&(b.at, &b.id)));
     for (one, size, is_harmful) in there {
-        // Ours went there from here.
-        if one.is_own {
+        // Ours went there from here, also where the server has another account by now or the board says so alone.
+        if one.is_own || here.iter().chain(was_here).any(|file| file.went == one.id) {
             continue;
         }
         if here

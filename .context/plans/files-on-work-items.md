@@ -278,7 +278,7 @@ What 786 does otherwise than section 7 says, or more exactly (ADR 0133):
 - **Both parts in trial have to be on**, "Trello" and "Files".
 - **The drawing** is `files-from-trello.png` beside this file.
 
-What 788 does otherwise than section 7 says, or more exactly (ADR 0136):
+What 788 does otherwise than section 7 says, or more exactly (ADR 0137):
 
 - **A yes of its own.** The board's own yes covers files only where the owner had read that. One from before carries none, and nothing that was added before the yes goes.
 - **`went`** on a file of the board is its id on the card. The server writes it, it is nobody's act and no news. A file with it does not come back as a second one, and a text from there that shows it by its address shows the one here.

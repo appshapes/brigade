@@ -658,3 +658,21 @@ fn a_file_is_on_its_way_until_the_board_says_that_it_went() {
     is_hung(&mut both, 7, A, "t1");
     assert_eq!(on(&both, "card7", 0), BTreeSet::new());
 }
+
+/// One that was put there from here is known by its id there, whoever the server's account is by now: it does not come as a second one.
+#[test]
+fn one_of_ours_does_not_come_back_under_another_account() {
+    let people = BTreeSet::from(PEOPLE);
+    let mut both = Both::new();
+    adds(&mut both, 7, &[("00000000000000aa", "quay.txt", 2)]);
+    is_hung(&mut both, 7, "00000000000000aa", "a");
+    attach(&mut both, 7, vec![file("a", "quay.txt", 12)]);
+    let hangs = Hangs::from(&*both.card(7));
+    for is_gone in [false, true] {
+        if is_gone {
+            sets_gone(&mut both, 7, "00000000000000aa", true);
+        }
+        let its = files(&hangs, Some(both.item(7)), TRELLO, &people, MOST);
+        assert_eq!(its.come.len(), 0, "{is_gone}");
+    }
+}

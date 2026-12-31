@@ -280,7 +280,95 @@ async fn what_somebody_there_attached_is_never_taken_off() {
     site.settles_down().await;
     site.after(61).await;
     assert_eq!(site.hang_names(41), ["plan.txt"]);
+    // It says so, and asks no more about it.
+    assert_eq!(site.given().items[&41].still, 1);
+    let asked = |site: &Site| {
+        let asked = site.at.stand_in.asked();
+        asked
+            .iter()
+            .filter(|one| one.named().contains("fields=idBoard"))
+            .count()
+    };
+    let before = asked(&site);
+    site.adds(12, "other.txt", b"other").await;
+    site.after(61).await;
+    site.settles_down().await;
+    assert_eq!(asked(&site), before);
+}
+
+/// Trello does not let go of a file that was removed here: the work item says that it hangs there still, until it does not.
+#[tokio::test]
+async fn a_removal_that_is_refused_is_said() {
+    for (nth, what) in ["the file", "its card", "all"].into_iter().enumerate() {
+        let site = that_gives(&format!("gives-refused-off-{nth}")).await;
+        let id = site.adds(41, "quay.txt", b"ours").await;
+        site.settles_down().await;
+        let there = site.hang(41)[0].1.clone();
+        let card = site.there(|there, board| there.numbered(board, 41));
+        site.there(|all, _| match what {
+            "the file" => all.mood.fails = Some(format!("/attachments/{there}")),
+            "its card" => all.mood.fails = Some(format!("cards/{card}?fields=idBoard,closed")),
+            _ => all.writes = false,
+        });
+        site.removes(41, &id).await;
+        for wait in [1, 61, 121, 241] {
+            site.after(wait).await;
+        }
+        site.settles_down().await;
+        assert_eq!(site.hang_names(41), ["quay.txt"], "{what}");
+        assert_eq!(site.given().items[&41].still, 1, "{what}");
+
+        site.there(|all, _| (all.mood.fails, all.writes) = (None, true));
+        site.after(3600).await;
+        site.settles_down().await;
+        assert_eq!(site.hang(41).len(), 0, "{what}");
+        assert_eq!(site.given().items, BTreeMap::new(), "{what}");
+    }
+}
+
+/// The server was stopped while a file was on its way, and Trello has it on the card only after the new one read that: what was to go
+/// before a start waits for a moment.
+#[tokio::test]
+async fn a_file_on_its_way_at_a_stop_does_not_go_twice() {
+    let mut site = that_gives("gives-stopped").await;
+    let card = site.there(|there, board| there.numbered(board, 41));
+    site.there(|there, _| there.mood.fails = Some(format!("cards/{card}?fields=idBoard,closed")));
+    let id = site.adds(41, "tides.txt", b"high at noon").await;
+    site.settles_down().await;
+    site.there(|there, _| there.mood.fails = None);
+    site.starts_again();
+    site.after(1).await;
+    site.settles_down().await;
+    assert_eq!(site.sent(), 0);
+    assert_eq!(site.given().items[&41].going, 1);
+    // One that is added now goes at once.
+    site.adds(12, "quay.txt", b"ours").await;
+    site.settles_down().await;
+    assert_eq!((site.hang(12).len(), site.sent()), (1, 1));
+    // It arrives.
+    site.attaches(41, ACCOUNT, "tides.txt", b"high at noon");
+    site.after(61).await;
+    site.settles_down().await;
+    assert_eq!((site.hang(41).len(), site.sent()), (1, 1));
+    assert!(file_of(&site, 41, &id).await.get("went").is_some());
+}
+
+/// Somebody there takes a file of ours off while files are off. It stays here when they are turned on again, as the page says.
+#[tokio::test]
+async fn what_was_taken_off_there_while_files_were_off_stays_here() {
+    let site = that_gives("gives-off-meanwhile").await;
+    let id = site.adds(41, "quay.txt", b"ours").await;
+    site.settles_down().await;
+    site.says(FilesSay::Come(false)).await;
+    site.takes_off(41, KIM, &site.hang(41)[0].1);
+    site.after(1).await;
+    tokio::time::sleep(Duration::from_millis(1100)).await;
+    site.says(FilesSay::Both).await;
+    site.after(1).await;
+    site.settles_down().await;
+    assert_eq!(names(&site.item(41).await), ["quay.txt"]);
     assert!(file_of(&site, 41, &id).await.get("went").is_none());
+    assert_eq!((site.hang(41).len(), site.sent()), (0, 1));
 }
 
 async fn file_of(site: &Site, number: i64, id: &str) -> Value {
