@@ -144,7 +144,7 @@ func (inv Invocation) boardDecision(opts DecisionOptions) error {
 	}
 	server.send()
 	if err != nil {
-		return err
+		return server.missing(err)
 	}
 	told, said := inv.tellGiven(res.given, c.board, who, inv.boardReach(m))
 	res.Told, lines = told, append(lines, said...)

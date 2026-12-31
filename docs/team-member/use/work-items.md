@@ -620,6 +620,10 @@ Where both set the same field, the later change wins, but for a title and a desc
 
 ## Refusals
 
+A refusal that the board has no such thing (a work item, a file, a list, a person, a project, a requirement, a mark, a
+release, a decision) also says, on a machine that has not read all of the board from the team's Brigade server, that this
+may not be so. Run the command again before you make the thing anew.
+
 | The refusal | What it means |
 | --- | --- |
 | `config`, `no_board` | the team has not turned its board on, or file sync is off for this session and no Brigade server keeps the board; for `page` in a terminal, the checkout's `.brigade.json` does not turn it on |

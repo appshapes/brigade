@@ -56,7 +56,7 @@ func (inv Invocation) cardCall(m *sessionmap.ByPID, ask *state.Decision) (*board
 		return c, at, server, nil
 	}
 	at, err := c.spot([]string{itoa(ask.Card)})
-	return c, at, server, err
+	return c, at, server, server.missing(err)
 }
 
 // askOnBoard writes the question of an ask on the work item it names. What
@@ -141,7 +141,7 @@ func (inv Invocation) closeOnBoard(m *sessionmap.ByPID, d *state.Decision, opts 
 			on.Unshared = inv.boardUnshared(m)
 			lines = append(inv.boardUnsharedLines(m), lines...)
 		}
-		return on, outcome, lines, server, err
+		return on, outcome, lines, server, server.missing(err)
 	}
 	if isReason(err, ReasonNoBoard) || isReason(err, ReasonNoSuchWorkItem) {
 		return nil, "", []string{"not on the board: " + messageOf(err)}, nil, nil
