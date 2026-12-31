@@ -257,8 +257,7 @@ export function InText({ id, name }: { id: string; name: string }) {
   if (!file) return here?.gone.some((one) => one.id === id) ? <span className="quiet">{name} was removed.</span> : name;
   if (isPicture(file)) {
     const { wide, high } = file as { wide: number; high: number };
-    const size = { width: Math.round(Math.min(wide, (IN_TEXT * wide) / high)), aspectRatio: `${wide} / ${high}` };
-    return <button type="button" className="in-text" data-file={id} title="See it large" style={size} onClick={sees(id)}><Shot file={file} /></button>;
+    return <button type="button" className="in-text" data-file={id} title="See it large" style={{ width: Math.round(Math.min(wide, (IN_TEXT * wide) / high)), aspectRatio: `${wide} / ${high}` }} onClick={sees(id)}><Shot file={file} /></button>;
   }
   return <a className="names-file" data-file={id} href={addressOf(store.team_ref, id)} title={opens(file) ? "Read it" : "Download it"} {...(opens(file) ? { onClick: sees(id) } : { download: file.name })}><Icon is="clip" />{file.name}</a>;
 }

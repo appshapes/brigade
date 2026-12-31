@@ -66,9 +66,9 @@ test("no page has a control of the browser's own look, or says how something loo
     const drawn = [...text.matchAll(/\b(?:fill|stroke|color|stopColor)="([^"]*)"/g)].map(([, colour]) => colour!);
     assert.deepEqual(drawn.filter((colour) => !/^(?:none|currentColor|var\(--[a-z-]+\))$/.test(colour)), [], name);
     assert.deepEqual([...text.matchAll(/style=(?!\{\{).{0,20}/g)].map(([one]) => `${name}: ${one}`), []);
-    // A place that is reckoned, and the hue of a name, are all that a page says itself.
+    // A place that is reckoned, how large a file's picture is drawn, and the hue of a name, are all that a page says itself.
     const styles = [...text.matchAll(/style=\{\{([^}]*\}?)/g)].map(([, style]) => style!.trim());
-    assert.deepEqual(styles.filter((style) => !/^(?:height: |transform: |"--hue": |"--lists": |"--at": |"--all": )/.test(style)), [], name);
+    assert.deepEqual(styles.filter((style) => !/^(?:height: |width: |transform: |"--hue": |"--lists": |"--at": |"--all": )/.test(style)), [], name);
   }
 });
 
