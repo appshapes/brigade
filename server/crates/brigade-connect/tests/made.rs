@@ -212,8 +212,10 @@ fn a_card_waits_until_it_is_known_whose_it_is() {
     // It is another board's work item's, which does not know it yet.
     (both.awaited.since, both.awaited.cards) = (None, both.awaited.known.clone());
     assert_eq!(both.look().left_alone, ["card31"]);
+    let accounts = Some(["the account".to_owned()].into());
     both.awaited = Awaited {
         since,
+        accounts,
         ..Awaited::default()
     };
     // Nobody says who made it.
@@ -221,6 +223,12 @@ fn a_card_waits_until_it_is_known_whose_it_is() {
     assert_eq!(both.look().left_alone, ["card31"]);
     both.card(31).made_by = both.there.people.first().cloned();
     assert_eq!(both.look().left_alone, [""; 0]);
+    // The server has another account since, or does not know which ones it had.
+    let by = both.there.people[0].id.clone();
+    for accounts in [Some([by].into()), None] {
+        both.awaited.accounts = accounts;
+        assert_eq!(both.look().left_alone, ["card31"]);
+    }
 }
 
 /// The server ends between what the board says and what is kept beside it. What its work item was told before it had a card stays here all the
