@@ -7,6 +7,7 @@
 
 mod app;
 mod boards;
+mod bucket;
 mod engine;
 mod gateway;
 mod http;
