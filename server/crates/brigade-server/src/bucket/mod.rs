@@ -412,8 +412,9 @@ impl Bucket {
         }
     }
 
-    /// What a refusal to read a name means. To a role that may list the names under the prefix alone S3 does not say that it has nothing of
-    /// a name: it refuses, as it does for a role that may not read. So the listing of that name is asked.
+    /// What a refusal to read a name means. By others' reports S3 refuses, where it has nothing of a name, a role that may list the names
+    /// under the prefix alone, as it refuses one that may not read. It answered such a role of ours 404 (2026-12-31). Where it does
+    /// refuse, the listing of that name is asked.
     async fn or_absent(
         &self,
         key: &str,

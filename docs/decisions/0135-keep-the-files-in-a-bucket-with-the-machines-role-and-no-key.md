@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-31
 - **Supersedes:** none
+- **Corrected:** 2026-12-31: the Decision says, from others' reports, that S3 answers "not allowed" where there is nothing to a role that may list the names under its prefix alone. Measured at AWS on that day, with a short-lived role that had exactly the rights of the operator's page: for a name under the prefix that is not there S3 answers 404 to a GET and to a HEAD, and 403 for a name outside it and for a listing of the whole bucket. The decision stands: the server takes 404 for absent, and still asks the listing where it is answered 403.
 
 ## Context
 

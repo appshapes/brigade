@@ -227,7 +227,7 @@ impl Has {
                     let version = vec![("x-amz-version-id", called(*version))];
                     (200, version, bytes.clone())
                 }
-                // To a role that may list a part of the names alone, S3 does not say that there is nothing.
+                // The harder one of two answers. S3 gave 404 to a role that may list a part of the names alone, and is reported to give this.
                 _ if !self.lists_all => error(403, "AccessDenied"),
                 _ => error(404, "NoSuchKey"),
             },
