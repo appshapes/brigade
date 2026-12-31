@@ -879,13 +879,19 @@ impl Lines<'_> {
         } else {
             MOST_LINES
         };
+        // A block that has such marks in it stands between longer ones.
+        let line = first.checked_sub(1).and_then(|nth| self.all.get(nth)).cloned();
+        let line = line.unwrap_or(0..0);
+        let begins = &text[line.clone()];
+        let marks = begins.split(|c| c != '`').max_by_key(|marks| marks.len());
+        let marks = marks.filter(|marks| marks.len() > 3).unwrap_or("```");
         let inside: Vec<Range<usize>> = self.all[from..]
             .iter()
             .take(most)
             .take_while(|line| {
                 !text[(*line).clone()]
                     .trim_start_matches([' ', '>'])
-                    .starts_with("```")
+                    .starts_with(marks)
             })
             .cloned()
             .collect();
@@ -895,7 +901,10 @@ impl Lines<'_> {
             .filter(|line| !text[line.clone()].trim().is_empty());
         let mut inside = inside.map(|line| line.start + of(&text[line.clone()], is_blank)..line.end);
         if label == Label::Password {
-            let first = inside.next();
+            // With nothing in the block, the word behind its marks is no language.
+            let kind = line.start + begins.rfind('`').map_or(begins.len(), |at| at + 1)..line.end;
+            let kind = Some(kind).filter(|kind| has_word(&text[kind.clone()]));
+            let first = inside.next().or(kind);
             let last = inside.next_back().or_else(|| first.clone());
             return first
                 .zip(last)
@@ -925,7 +934,7 @@ impl Lines<'_> {
         let line = &self.all[nth];
         let cell = |from: usize, end: usize| {
             let its = &text[from..end];
-            let its = &its[..its.find('|').unwrap_or(its.len())];
+            let its = &its[..pipes(its).next().unwrap_or(its.len())];
             let start = from + of(its, is_blank);
             start..start.max(from + its.trim_end_matches(is_blank).len())
         };
@@ -935,9 +944,8 @@ impl Lines<'_> {
                 || value(text, cell.clone(), Label::Password, Place::Apart).is_some();
             return is_one.then_some(cell).into_iter().collect();
         }
-        let pipes = |line: &str| line.matches('|').count();
         let is_led = |line: &Range<usize>| text[line.clone()].trim_start().starts_with('|');
-        let column = pipes(near(&text[line.start..at], 4096)) + usize::from(!is_led(line));
+        let column = pipes(near(&text[line.start..at], 4096)).count() + usize::from(!is_led(line));
         if column > COLUMNS {
             return Vec::new();
         }
@@ -947,7 +955,7 @@ impl Lines<'_> {
             let skipped = column.checked_sub(usize::from(!is_led(line)))?;
             let from = match skipped.checked_sub(1) {
                 None => line.start,
-                Some(nth) => line.start + text[line.clone()].match_indices('|').nth(nth)?.0 + 1,
+                Some(nth) => line.start + pipes(&text[line.clone()]).nth(nth)? + 1,
             };
             Some(cell(from, line.end)).filter(|cell| has_word(&text[cell.clone()]))
         })
@@ -999,7 +1007,25 @@ enum Place {
 /// Whether a line begins a block of code, with at most the name of its language.
 fn is_fence(line: &str) -> bool {
     line.strip_prefix("```")
-        .is_some_and(|kind| kind.trim().chars().all(char::is_alphanumeric))
+        .is_some_and(|kind| is_language(kind.trim_start_matches('`').trim()))
+}
+
+/// Whether a word can be the name of a language, as `c++` and `objective-c` are, or none. One with a sign and a digit can be a password.
+pub(crate) fn is_language(word: &str) -> bool {
+    word.chars().all(char::is_alphanumeric)
+        || word
+            .chars()
+            .all(|c| c.is_alphabetic() || matches!(c, '+' | '#' | '-' | '_' | '.'))
+}
+
+/// Where the line of a table is parted into cells. One with a backslash before it is a cell's own.
+fn pipes(line: &str) -> impl Iterator<Item = usize> {
+    let mut is_own = false;
+    line.char_indices().filter_map(move |(at, c)| {
+        let is_one = c == '|' && !is_own;
+        is_own = c == '\\' && !is_own;
+        is_one.then_some(at)
+    })
 }
 
 /// How long the mark of a list is that a line begins with: `- `, `* `, `+ ` or `1. `.
@@ -1469,6 +1495,26 @@ pub(crate) mod tests {
         // Written over a blank that the board does not count as one, it is in no word.
         let cleaned = clean("brg1.\u{a0}madeup");
         assert_eq!((cleaned.text.as_str(), cleaned.is_held), (WHOLE_LEFT_OUT, true));
+    }
+
+    /// Marks that begin a block, a cell's own sign: what they mean to Markdown they mean here.
+    #[test]
+    fn one_in_a_block_or_a_cell_goes_whatever_the_marks_are() {
+        for text in [
+            "Password:\n```c++\nhunter2\n```",
+            "Password:\n```correct-horse\n```",
+            "Password:\n```correct-horse",
+            "Password: ```correct-horse\n```",
+            "Password:\n````\n```\nx\n```\nhunter2\n````",
+            "| Who | Password |\n| --- | --- |\n| Mira\\|Tomas | hunter2 |",
+            "| Who | Password |\n| --- | --- |\n| Mira | ab\\|hunter2 |",
+        ] {
+            let left = clean(text).text;
+            assert!(
+                !left.contains("hunter2") && !left.contains("horse"),
+                "{text:?} left {left:?}"
+            );
+        }
     }
 
     /// Any text is read, whatever is in it: one that is not would end the server.

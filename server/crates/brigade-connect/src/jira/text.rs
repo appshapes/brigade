@@ -10,6 +10,7 @@ use serde_json::{Map, Value};
 
 use super::has_address;
 use crate::trello::or_none;
+use crate::withheld::is_language;
 
 /// A text of Jira's as it is here.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -239,9 +240,8 @@ impl Reads {
             .all(|text| text.is == "text" && text.marks.is_empty());
         let text: String = node.content.iter().map(|text| text.text.as_str()).collect();
         let language = node.attr("language");
-        let is_word = language
-            .chars()
-            .all(|sign| sign.is_alphanumeric() || "+#-_.".contains(sign));
+        // What finds a password has to see that a block of code begins here.
+        let is_word = is_language(language);
         self.is_whole &= is_word;
         let fence = "`".repeat(ticks_in(&text).max(2) + 1);
         format!("{fence}{}\n{text}\n{fence}", if is_word { language } else { "" })
@@ -274,15 +274,15 @@ impl Reads {
             rows.push(cells);
         }
         let width = rows.iter().map(Vec::len).max().unwrap_or(0);
-        if width == 0 {
+        let Some((head, rows)) = rows.split_first_mut().filter(|_| width > 0) else {
             return String::new();
-        }
-        let line = |cells: &[String]| {
-            let cells = (0..width).map(|nth| cells.get(nth).map_or("", String::as_str));
-            format!("| {} |", cells.collect::<Vec<_>>().join(" | "))
         };
-        let mut out = vec![line(&rows[0]), line(&vec!["---".to_owned(); width])];
-        out.extend(rows[1..].iter().map(|cells| line(cells)));
+        // The head says how many cells a row has at most. A row that has fewer needs no more: a table of one long row and many short
+        // ones would else become a text without end.
+        head.resize(width, String::new());
+        let line = |cells: &[String]| format!("| {} |", cells.join(" | "));
+        let mut out = vec![line(head), line(&vec!["---".to_owned(); width])];
+        out.extend(rows.iter().map(|cells| line(cells)));
         out.join("\n")
     }
 
@@ -564,6 +564,33 @@ mod tests {
         );
     }
 
+    /// As a real Jira wrote it, of a made-up text in its older form.
+    #[test]
+    fn a_text_that_jira_wrote_itself() {
+        let doc = json!([
+            {"type": "paragraph", "content": [
+                text("The line ", &[]), text("must hold ", &["strong"]), text("and", &["em", "strong"]), text(" see ", &[]),
+                link("the pier", "https://pier.example/a_b"), text(" ", &[]),
+                {"type": "emoji", "attrs": {"shortName": ":slight_smile:", "id": "1f642", "text": "🙂"}},
+            ]},
+            {"type": "table", "attrs": {"isNumberColumnEnabled": false, "layout": "default"}, "content": [
+                {"type": "tableRow", "content": [{"type": "tableHeader", "attrs": {}, "content": [
+                    {"type": "paragraph", "content": [text("Berth", &["strong"])]},
+                ]}]},
+                {"type": "tableRow", "content": [{"type": "tableCell", "attrs": {}, "content": [line("4")]}]},
+            ]},
+            {"type": "orderedList", "attrs": {"order": 1}, "content": [{"type": "listItem", "content": [line("first")]}]},
+            {"type": "codeBlock", "attrs": {"language": "java"}, "content": [text("int a = 1; // *b*", &[])]},
+        ]);
+        whole(
+            of(&doc),
+            "The line **must hold _and_** see [the pier](https://pier.example/a_b) 🙂\n\n\
+             | **Berth** |\n| --- |\n| 4 |\n\n1. first\n\n```java\nint a = 1; // *b*\n```",
+        );
+        let panel = json!([{"type": "panel", "attrs": {"panelType": "info"}, "content": [line("The gap.")]}]);
+        in_part(of(&panel), "The gap.");
+    }
+
     #[test]
     fn lists_stand_within_each_other() {
         let entry = |content: Value| json!({"type": "listItem", "content": content});
@@ -593,7 +620,7 @@ mod tests {
         let table =
             |rows: Value| of(&json!([{"type": "table", "attrs": {"layout": "center"}, "content": rows}]));
         let head = row(json!([cell("tableHeader", "Berth"), cell("tableHeader", "a|b")]));
-        let says = "| Berth | a\\|b |\n| --- | --- |\n| 4 |  |";
+        let says = "| Berth | a\\|b |\n| --- | --- |\n| 4 |";
         whole(table(json!([head, row(json!([cell("tableCell", "4")]))])), says);
         in_part(table(json!([head, row(json!([cell("tableHeader", "4")]))])), says);
         let wide = json!({"type": "tableCell", "attrs": {"colspan": 2}, "content": [line("4")]});
@@ -601,7 +628,7 @@ mod tests {
         let two = json!({"type": "tableCell", "content": [line("4"), line("5")]});
         in_part(
             table(json!([head, row(json!([two]))])),
-            "| Berth | a\\|b |\n| --- | --- |\n| 4 5 |  |",
+            "| Berth | a\\|b |\n| --- | --- |\n| 4 5 |",
         );
     }
 
@@ -720,6 +747,42 @@ mod tests {
         );
     }
 
+    /// What finds a password reads Markdown: both have to mean the same by a block of code and by a cell.
+    #[test]
+    fn a_password_is_found_in_what_comes_of_a_text() {
+        const SECRET: &str = "Kv7hunter";
+        let code = |language: &str, says: String| json!([line("Password:"), {"type": "codeBlock", "attrs": {"language": language}, "content": [text(&says, &[])]}]);
+        let cell = |is: &str, says: &str| json!({"type": is, "content": [line(says)]});
+        let table = |rows: &[[&str; 2]]| {
+            let rows = rows.iter().enumerate().map(|(nth, row)| {
+                let is = if nth == 0 { "tableHeader" } else { "tableCell" };
+                json!({"type": "tableRow", "content": row.map(|says| cell(is, says))})
+            });
+            json!([{"type": "table", "content": rows.collect::<Vec<Value>>()}])
+        };
+        let behind = format!("ab|{SECRET}");
+        let left: Vec<String> = [
+            code("rust", SECRET.to_owned()),
+            code("c++", SECRET.to_owned()),
+            code("objective-c", SECRET.to_owned()),
+            code("c++", format!("int a = 1;\n// see below\nauto b = \"{SECRET}\";")),
+            code("", format!("```\nx\n```\nand then\n{SECRET}")),
+            table(&[["Who", "Password"], ["Mira", SECRET]]),
+            table(&[["Who", "Password"], ["Mira|Tomas", SECRET]]),
+            table(&[["Who|what", "Password"], ["Mira", SECRET]]),
+            table(&[["Who", "Password"], ["Mira", &behind]]),
+            table(&[["Place", "Pier"], ["Password", &behind]]),
+            json!([{"type": "panel", "content": [{"type": "paragraph", "content": [
+                text("Password: ", &["strong"]), text(SECRET, &["code"]),
+            ]}]}]),
+        ]
+        .iter()
+        .map(|doc| crate::withheld::clean(&of(doc).text).text)
+        .filter(|text| text.contains(SECRET))
+        .collect();
+        assert_eq!(left, Vec::<String>::new());
+    }
+
     #[test]
     fn one_that_cannot_be_read_is_not_whole() {
         in_part(markdown("{\"content\": 4}"), "");
@@ -741,6 +804,11 @@ mod tests {
             let text = words(&json!([text(&sign.repeat(100_000), &[])]));
             assert!(!text.text.is_empty(), "{sign}");
         }
+        let cell = json!({"type": "tableCell"});
+        let long = json!({"type": "tableRow", "content": vec![cell; 5_000]});
+        let mut rows = vec![long];
+        rows.resize(5_000, json!({"type": "tableRow"}));
+        assert!(of(&json!([{"type": "table", "content": rows}])).text.len() < 200_000);
         assert!(begun.elapsed().as_secs() < 5);
     }
 }
