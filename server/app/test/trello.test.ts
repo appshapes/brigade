@@ -41,13 +41,17 @@ test("what does not come is said with its card and its reason, and by how many t
   assert.deepEqual(said(left({ why: "strangers", name: "Per" }, { why: "strangers", name: "Ana", count: 1200 })), ["1,201 comments by Per and Ana, who are not on the Trello board. They stay on Trello."]);
   assert.deepEqual(said(left({ why: "missing_comments", card: 4, count: 2 })), ["2 comments did not come. Trello counts them on card 4 and does not hand them out."]);
   assert.deepEqual(said(left({ why: "archived_cards" }, { why: "lines" })), ["One archived card. It stays on Trello. Once the board is here, you can bring it too.", "One separator between cards. It stays on Trello."]);
+  assert.deepEqual(said(left({ why: "link_password", card: 12 }, { why: "odd_links", card: 12 })), ["One link on card 12 has a password in its address. It stays on Trello.", "One link on card 12 does not lead to a web page. It stays on Trello."]);
+  assert.deepEqual(said(left({ why: "link_password", card: 12, count: 2 }, { why: "link_password", card: 14 })), ["3 links have a password in their address. They stay on Trello."]);
+  assert.deepEqual(said(left({ why: "too_many_links", card: 12, count: 3 })), ["3 links on a card that has more than 50. A work item takes up to 50, so they stay on Trello."]);
+  assert.deepEqual(differences(left({ why: "checklists", count: 2 }, { why: "archived_cards" }), { what: "2 links", then: "come as links." }).map(({ what }) => what), ["Checklists", "2 links", "One archived card."]);
   assert.deepEqual(said({ ...left(), boards: [{ ...empty.beside.boards[0]!, uses: ["votes", "stickers"] }] }), ["With no place here: votes and stickers. All of that stays on Trello."]);
   assert.deepEqual(said(left({ why: "our_lists", of: ["ferry-7Q2K"] })), ["One list with a name from Brigade. “ferry-7Q2K” only shows whose the board is. It stays on Trello, and can be archived there."]);
   assert.deepEqual(said(left({ why: "our_lists", of: ["ferry-7Q2K", "harbour-2A3Z"], count: 2 })), ["2 lists with a name from Brigade. “ferry-7Q2K” and “harbour-2A3Z” only show whose the board is. They stay on Trello, and can be archived there."]);
   // Every reason of the server has words, or a part of its own.
   const WHYS: Record<LeftThere["why"], true> = {
     closed_board: true, other_workspace: true, too_many_cards: true, empty_lists: true, joined_lists: true, cut_list: true, our_lists: true, too_many_people: true, long_title: true, password: true, long_text: true, unassigned: true, unread: true, too_many_on_card: true, missing_labels: true, checklists: true, empty_checklists: true,
-    long_ticks: true, too_many_labels: true, changed_label: true, files: true, odd_links: true, due_dates: true, strangers: true, old_comments: true, missing_comments: true, own_comments: true, archived_cards: true,
+    long_ticks: true, too_many_labels: true, changed_label: true, files: true, link_password: true, odd_links: true, too_many_links: true, due_dates: true, strangers: true, old_comments: true, missing_comments: true, own_comments: true, archived_cards: true,
     lines: true, mirrors: true, links: true, templates: true,
   };
   for (const why of Object.keys(WHYS) as LeftThere["why"][]) for (const many of [1, 2]) {

@@ -14,6 +14,7 @@ import { Keys, type Command } from "./commands.tsx";
 import { AnswerDialog, AskDialog, DecideDialog, WithdrawDialog } from "./decision.tsx";
 import { atOf, Dialog, isMac, isSend, Pick, PickSome, type At, type Option } from "./dialog.tsx";
 import { choose, chosen, useDraft } from "./drafts.ts";
+import { FileOver } from "./files.tsx";
 import { FromTrello } from "./from-trello.tsx";
 import { Grows } from "./grows.tsx";
 import { notAsked } from "./elsewhere.tsx";
@@ -83,6 +84,8 @@ export function Over({ commands }: { commands: () => Command[] }) {
       return <OfSeveral key={over.what} what={over.what} at={over.at} close={close} />;
     case "beside":
       return <BesideDialog {...over} close={close} />;
+    case "file":
+      return <FileOver {...over} close={close} />;
     case "texts":
       return <EarlierTexts {...over} close={close} />;
     case "for":

@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
+import { inShort } from "../core/marks.ts";
 import type { BoardTold, Comment, Given, Item, ItemWhole, AnsweredQuestion, OpenQuestion, OwnerTold } from "../shapes.ts";
 import { questions, useAsks } from "./asks.ts";
 import { useFocusBack } from "./back.ts";
@@ -25,7 +26,7 @@ import { AsksForTrello, useFollowed } from "./from-trello.tsx";
 import { useOnce } from "./once.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { notesOn, PutAwayButton, useNotesAway, type Note } from "./notes.tsx";
-import { ByBrigade, called, Face, inShort, ItemMark, ListMark, listName, numbered, Title, waitWords, Who, whose, Writer } from "./looks.tsx";
+import { ByBrigade, called, Face, ItemMark, ListMark, listName, numbered, Title, waitWords, Who, whose, Writer } from "./looks.tsx";
 import { useLastShown, useShown, useTeam, When } from "./team.tsx";
 import { useTrial } from "./timeline.tsx";
 import { useFocusAfter, useOpenItem, useReads, useUi, useWhere } from "./ui.tsx";

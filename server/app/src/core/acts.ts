@@ -1,6 +1,7 @@
 // What an act does to what is on the screen before the server has answered, what puts it back, and how it is said.
 
-import type { Act as Sent, Assignee, Comment, Decision, DecisionAct, Frame, Item, ItemWhole, List, NewText, Project, State, Wait } from "../shapes.ts";
+import type { Act as Sent, Assignee, BoardFile, Comment, Decision, DecisionAct, Frame, Item, ItemWhole, List, NewText, Project, State, Wait } from "../shapes.ts";
+import type { Added } from "./files.ts";
 import { bareId, onProject } from "./named.ts";
 import { listed, releaseName, requirementOf } from "./project.ts";
 import { nameOfText, settledBy } from "./texts.ts";
@@ -10,7 +11,17 @@ import { above, besideOf, hasEnded, isByItsList, isLost, isOff, PART_NAMES, rele
  * An act as this tab has it: whatever has a title or a text is edited in one way, and `named.ts` has what a project and a
  * requirement are called. `wired` is what is sent.
  */
-export type Act = Exclude<Sent, { do: "edit" | "rename-project" | "edit-project" | "edit-requirement" | DecisionAct["do"] }> | Edit | Deciding;
+export type Act = Exclude<Sent, { do: "edit" | "comment" | "files" | "rename-project" | "edit-project" | "edit-requirement" | DecisionAct["do"] }> | Edit | Deciding | Filing | (Extract<Sent, { do: "comment" }> & { files?: Added[] });
+/** So many the server takes in one act. */
+const FILES_AT_ONCE = 20;
+/** What is done with files: each of them whole, because the page has them before the server says so. */
+export interface Filing {
+  do: "files";
+  id: string;
+  add?: Added[];
+  remove?: BoardFile[];
+  back?: BoardFile[];
+}
 /** What is done to a decision, on what this tab calls the thing it stands on. */
 export type Deciding = DecisionAct extends infer One ? (One extends DecisionAct ? Omit<One, "in"> & { id: string } : never) : never;
 export interface Edit {
@@ -44,6 +55,12 @@ export function wired(act: Act): Sent {
     const { id, ...rest } = act;
     return { ...rest, in: placeOf(id) } as DecisionAct;
   }
+  const named = (files: Added[]) => files.map(({ id, name }) => ({ id, name }));
+  if (act.do === "files") {
+    const { do: is, id, add, remove, back } = act;
+    return { do: is, id, ...(add && { add: named(add) }), ...(remove && { remove: remove.map(({ id }) => id) }), ...(back && { back: back.map(({ id }) => id) }) };
+  }
+  if (act.do === "comment" && act.files) return { ...act, files: named(act.files) };
   if (act.do === "edit") {
     const { title, description: text, out_of_scope, wording, demand } = act;
     const { project, requirement } = onProject(act.id) ?? {};
@@ -189,11 +206,24 @@ function waitsAfter(waits: Wait[], act: Deciding, version: string, seen: Seen | 
   return [...left, ...next.filter((wait) => !left.some((one) => sameWaits([one], [wait]))).map((wait) => ({ ...wait, decision: version }))];
 }
 
+/** An item with files more, fewer or back. A row has their number alone. */
+function filed<Of extends Item | ItemWhole>(item: Of, { add = [], remove = [], back = [] }: Pick<Filing, "add" | "remove" | "back">, seen: Seen, at: string): Of {
+  if (!Array.isArray(item.comments)) return { ...item, files: Math.max(0, ((item as Item).files ?? 0) + add.length + back.length - remove.length) };
+  const { files = [], files_gone = [] } = item as ItemWhole;
+  const by = seen.people.find(({ id }) => id === seen.you);
+  const isOf = (all: { id: string }[]) => ({ id }: { id: string }) => all.some((one) => one.id === id);
+  const more = add.filter((one) => !isOf(files)(one)).map((one): BoardFile => ({ ...one, at, is_coming: true, ...(by && { by: by.name, by_id: by.id }) }));
+  const again = back.map(({ gone_at: _, ...one }): BoardFile => one);
+  const all = [...files.filter((one) => !isOf([...remove, ...again])(one)), ...again].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  const gone = [...remove.map((one) => ({ ...(files.find((had) => had.id === one.id) ?? one), gone_at: at })), ...files_gone.filter((one) => !isOf([...remove, ...back, ...add])(one))];
+  return { ...item, files: [...all, ...more], files_gone: gone };
+}
+
 /**
  * A work item as an act leaves it: always one of its own, which the store gives its place and its time. `version` stands for that of
  * what the act writes of a decision.
  */
-export function after<Of extends Item | ItemWhole>(item: Of, act: Act, seen: Seen, version = ""): Of {
+export function after<Of extends Item | ItemWhole>(item: Of, act: Act, seen: Seen, version = "", at = ""): Of {
   switch (act.do) {
     case "add-decision":
     case "answer-decision":
@@ -231,9 +261,13 @@ export function after<Of extends Item | ItemWhole>(item: Of, act: Act, seen: See
       const { urgent: _, ...rest } = item;
       return (act.is ? { ...rest, urgent: true } : rest) as Of;
     }
-    case "comment":
-      if (typeof item.comments !== "number") return item;
-      return commentedBy(item as Item, seen.you, act.answers) as Of;
+    case "comment": {
+      const next = act.files ? filed(item, { add: act.files }, seen, at) : item;
+      if (typeof next.comments !== "number") return next;
+      return commentedBy(next as Item, seen.you, act.answers) as Of;
+    }
+    case "files":
+      return filed(item, act, seen, at);
     case "state":
       if (act.is === item.state && !(act.is === "open" && isByItsList(item))) return { ...item };
       // Whoever says how a roadmap item stands takes it out of the list from before.
@@ -395,6 +429,12 @@ export function undo(act: Act, before: Seen, now: Seen, id: string | undefined, 
       const back: ActOn<"edit"> = { do: "edit", id: act.id, ...(onProject(act.id)?.requirement && { wording: true }) };
       for (const text of TEXTS) if (act[text]) back[text] = { was: act[text].is, is: act[text].was };
       return { acts: [back] };
+    }
+    case "files": {
+      const { id, add = [], remove = [], back = [] } = act;
+      const go = [...add, ...back].map((one): BoardFile => ({ at: "", ...one }));
+      const acts = Array.from({ length: Math.ceil(go.length / FILES_AT_ONCE) }, (_, nth): Act => ({ do: "files", id, remove: go.slice(nth * FILES_AT_ONCE, (nth + 1) * FILES_AT_ONCE) }));
+      return { acts: remove.length > 0 ? [...acts, { do: "files", id, back: remove }] : acts };
     }
     case "add-project":
     case "add-requirement":
@@ -607,6 +647,13 @@ export function said(act: Act, seen: Seen, then: Seen & { items: Item[] }, { amo
       return act.is ? `${name} marked as urgent` : `${name} is no longer urgent`;
     case "comment":
       return `Commented on ${name}${act.for === undefined ? "" : act.for === seen.you ? ", for yourself" : `, for ${assigned({ person_id: act.for }, seen).assignee}`}`;
+    case "files": {
+      const { add = [], remove = [], back = [] } = act;
+      const words = (all: { name: string }[]) => (all.length === 1 ? all[0]!.name : `${all.length} files`);
+      const was = (all: unknown[]) => (all.length === 1 ? "was" : "were");
+      if (remove.length > 0) return `${words(remove)} ${was(remove)} removed`;
+      return back.length > 0 ? `${words(back)} ${was(back).replace("was", "is").replace("were", "are")} back on ${name}` : `${words(add)} ${was(add)} added to ${name}`;
+    }
     case "state":
       if (act.is === "open") {
         const is = then.byId.get(act.id);

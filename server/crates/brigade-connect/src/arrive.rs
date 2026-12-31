@@ -214,8 +214,11 @@ pub enum Why {
     /// Labels of which the tool did not say what they are.
     MissingLabels,
     Files,
-    /// Links on a card that cannot be kept here.
+    /// Links on a card that cannot be kept here: with a password in the address, with one that is no page's, and those past the most
+    /// that a work item has.
+    LinkPassword,
     OddLinks,
+    TooManyLinks,
     DueDates,
     /// Checklists, which stand beside the text here, and those that hold nothing, which do not come.
     Checklists,
@@ -1243,9 +1246,15 @@ impl Arriving<'_> {
             self.leave_of(Why::Password, board, of, held);
         }
 
-        let (links, odd) = links(card);
-        if odd > 0 {
-            self.leave_of(Why::OddLinks, board, of, odd);
+        let (links, left) = links(card);
+        for (why, count) in [
+            (Why::LinkPassword, left.passwords),
+            (Why::OddLinks, left.odd),
+            (Why::TooManyLinks, left.too_many),
+        ] {
+            if count > 0 {
+                self.leave_of(why, board, of, count);
+            }
         }
 
         // Somebody who does not come along is named all the same, and is nobody here.

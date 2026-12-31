@@ -6,7 +6,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { ask, LOADS } from "../core/ask.ts";
 import { clockOf } from "../core/followed.ts";
 import { filesAt, filesDecided, filesSaid, filesWait, isOver, isUnsaid, type FilesWait } from "../core/files-come.ts";
-import type { BoardFollowed, FilesAt, FilesCome, Item } from "../shapes.ts";
+import type { BoardFollowed, FilesAt, FilesCome, ItemWhole } from "../shapes.ts";
 import { isPlain } from "./bar.tsx";
 import { looksForFollowed } from "./followed.tsx";
 import { useFollowed, useFromTrello, useNow } from "./from-trello.tsx";
@@ -43,7 +43,7 @@ function useSeenByOwner(boards: readonly BoardFollowed[]): void {
 }
 
 /** Whether the files of a board come, on the page Trello. */
-export function FilesOf({ board, isYours }: { board: BoardFollowed; isYours: boolean }): ReactNode {
+export function FilesThere({ board, isYours }: { board: BoardFollowed; isYours: boolean }): ReactNode {
   return board.files ? <FilesSwitch board={board} files={board.files} isYours={isYours} /> : null;
 }
 const NONE: readonly BoardFollowed[] = [];
@@ -130,16 +130,21 @@ export function FilesOnHome({ line }: { line: HomeLine }): ReactNode {
   );
 }
 
-/** What a work item says of the files of its card that are not here. `here`: how many of its files are. */
-export function FilesLeft({ item: { number }, here }: { item: Pick<Item, "number">; here: number }): ReactNode {
+/** What a work item says of the files of its card that are not here, for the end of its files. None where there is nothing to say. */
+export function useFilesLeft(whole: ItemWhole | null | undefined): ReactNode {
   const isOn = useTrial("trello") !== undefined;
   const followed = useFollowed();
-  if (!isOn) return null;
+  if (!isOn || !whole?.elsewhere || whole.kind) return undefined;
+  const { number, elsewhere: { link }, files = [] } = whole;
   // Two boards can each have a card of this number only where one of them has new numbers here, and then the number is one item's.
-  const all = (followed?.boards ?? NONE).flatMap(({ link, files }) => (files?.items ?? []).filter((one) => one.number === number).map((at: FilesAt) => ({ link, most: files!.most, at })));
-  return all.map(({ most, at }, nth) => (
-    <ul key={nth} className="files-left" aria-label="Files that are not here">
-      {filesAt(at, here, most).map(({ key, name, says }) => <li key={key}>{name && <span className="its-name">{name}</span>}<span className={/ waits? on Trello/.test(says) ? "small warn" : "quiet small"}>{says}</span></li>)}
+  const lines = (followed?.boards ?? NONE).flatMap(({ files: its }) => (its?.items ?? []).filter((one) => one.number === number).flatMap((at: FilesAt) => filesAt(at, files.length, its!.most)));
+  if (lines.length === 0) return undefined;
+  return (
+    <ul className="others left" aria-label="Files that are not here">
+      {lines.map(({ key, name, says, waits }) => {
+        const words = <span className="words">{name && <span className="name">{name}</span>}<span className={waits ? "small warn" : "quiet small"}>{says}</span></span>;
+        return <li key={key}>{link && key !== "coming" ? <a href={link} target="_blank" rel="noopener noreferrer" title="Open the card on Trello"><Icon is="out" />{words}</a> : <span className="as">{words}</span>}</li>;
+      })}
     </ul>
-  ));
+  );
 }

@@ -66,7 +66,7 @@ export const peopleOf = ({ beside }: LookAnswer): Person[] =>
   beside.people.map(({ id, name, username, person_id, here }) => ({ id: person_id, elsewhere: [{ tool: "trello", id, name: username, shown: name }], ...(!here && { name, not_here: true as const }) }) as Person);
 
 /** A work item of the example as the board has it once it came. Its comments are old, and no news to anybody. */
-export function wholeOf({ comments, commented: _, old_comments: __, as_it_came: ______, given: ___, notes: ____, answered_by: _____, ...item }: Item, { name }: BoardAtTrello): Whole {
+export function wholeOf({ comments, commented: _, old_comments: __, as_it_came: ______, given: ___, notes: ____, answered_by: _____, files: _______, ...item }: Item, { name }: BoardAtTrello): Whole {
   const by = "Mira Lund, on Trello";
   const theirs = { tool: "trello", old: true as const };
   return {

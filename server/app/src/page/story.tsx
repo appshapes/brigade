@@ -13,6 +13,8 @@ import { atOf, isSend, type At } from "./dialog.tsx";
 import { useChoice, useDraft, type ForWhom } from "./drafts.ts";
 import { Invites } from "./elsewhere.tsx";
 import { Grows } from "./grows.tsx";
+import { nameIn, type Added } from "../core/files.ts";
+import { PutBack, useWithComment } from "./files.tsx";
 import { Icon } from "./icons.tsx";
 import { ByBrigade, called, Who, whose, Writer } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
@@ -125,7 +127,7 @@ function Changes({ events, byOf, on, had, sought }: { events: Event[]; byOf: (ev
         </li>
       )}
       {(folds && !wide ? events.slice(-1) : events).map((event, at) => (
-        <li key={at} className="event" {...(isHere(event) && { "data-sought": true })} tabIndex={-1}>{numberSaid(event) ? <ByBrigade did={numberSaid(event)!} /> : <>{!isNobodys(event) && <>{event.theirs && isEcho(event) ? <b className="who-says">On {toolName(event.theirs.tool)}</b> : byOf(event)}: </>}<What {...event} on={on} had={had} /></>} <span className="quiet">{isNobodys(event) && "· "}<When at={event.at} /></span></li>
+        <li key={at} className="event" {...(isHere(event) && { "data-sought": true })} tabIndex={-1}>{numberSaid(event) ? <ByBrigade did={numberSaid(event)!} /> : <>{!isNobodys(event) && <>{event.theirs && isEcho(event) ? <b className="who-says">On {toolName(event.theirs.tool)}</b> : byOf(event)}: </>}<What {...event} on={on} had={had} /></>} <span className="quiet">{isNobodys(event) && "· "}<When at={event.at} /></span><PutBack of={event.files} at={event.at} /></li>
       ))}
     </>
   );
@@ -151,12 +153,15 @@ function What({ what, at, theirs, on, had = {} }: Pick<Event, "what" | "at" | "t
   });
 }
 
-/** The box for a comment on `on`, and the way to write down what was decided there. `isForSomebody`: a comment there can be for one person. */
-export function Write({ on, label = "Comment", draft, most, box, isForSomebody, send: sent }: { on: string; label?: string; draft: string; most: number | undefined; box?: RefObject<HTMLTextAreaElement | null>; isForSomebody?: boolean; send: (text: string, person?: string) => void }) {
+/** The box for a comment on `on`, and the way to write down what was decided there. `isForSomebody`: a comment there can be for one person. `files`: the work item whose files can go with it. */
+export function Write({ on, label = "Comment", draft, most, box, isForSomebody, files: takes, send: sent }: { on: string; label?: string; draft: string; most: number | undefined; box?: RefObject<HTMLTextAreaElement | null>; isForSomebody?: boolean; files?: string; send: (text: string, person?: string, files?: Added[]) => void }) {
   const [text, setText] = useDraft(draft);
   const [choice, choose] = useChoice<ForWhom>(draft);
   const ui = useUi();
   const shown = useShown();
+  const { files, isComing, stands } = useWithComment(takes);
+  const names = files.map((file) => `\n\n${nameIn(file)}`).join("");
+  const isEmpty = !text?.trim() && names === "";
   const form = useRef<HTMLFormElement>(null);
   const says = useId();
   const person = isForSomebody ? reached(shown, choice?.person) : undefined;
@@ -173,7 +178,7 @@ export function Write({ on, label = "Comment", draft, most, box, isForSomebody, 
     is: "for", id: on, at, person: person?.id,
     pick: (person) => {
       toText.current = true;
-      choose({ person });
+      choose({ ...choice, person });
       // The letter that opened it is no word of the comment.
       if (form.current?.querySelector("textarea")?.value === "@") setText(undefined);
     },
@@ -184,8 +189,8 @@ export function Write({ on, label = "Comment", draft, most, box, isForSomebody, 
   };
   const send = (event?: FormEvent) => {
     event?.preventDefault();
-    if (!text?.trim()) return;
-    sent(text.trim(), person?.id);
+    if (isEmpty || isComing) return;
+    sent(`${text?.trim() ?? ""}${names}`.trim(), person?.id, files.length > 0 ? files : undefined);
     setText(undefined);
     choose(undefined);
   };
@@ -202,13 +207,14 @@ export function Write({ on, label = "Comment", draft, most, box, isForSomebody, 
         }
       }}
     >
-      <label><span className="said">{label}</span><Grows {...(box && { box })} rows={2} placeholder="Comment" maxLength={most} value={text ?? ""} set={write} aria-describedby={person ? says : undefined} /></label>
+      <label><span className="said">{label}</span><Grows {...(box && { box })} rows={2} placeholder="Comment" maxLength={most && most - names.length} value={text ?? ""} set={write} aria-describedby={person ? says : undefined} /></label>
+      {stands}
       {person && (
         <div className="for-whom">
           <span className="pill">
             <span className="kind"><Icon is="mine" />For</span>
             <button type="button" aria-haspopup="dialog" onClick={(event) => ask(atOf(event))}><span className="said">For </span><b>{isYou ? "yourself" : name}</b></button>
-            <button type="button" aria-label={`Not for ${isYou ? "yourself" : name}`} onClick={() => (toText.current = true, choose(undefined))}><Icon is="close" /></button>
+            <button type="button" aria-label={`Not for ${isYou ? "yourself" : name}`} onClick={() => (toText.current = true, choose(choice?.files && { files: choice.files }))}><Icon is="close" /></button>
           </span>
           <p id={says} className="quiet small">
             {cameWith(person) ? <>{name} is on {cameWith(person)} and not in the team. It waits for them until they are let in. <Invites who={person.id}>{`Invite ${name}`}</Invites></>
@@ -218,7 +224,7 @@ export function Write({ on, label = "Comment", draft, most, box, isForSomebody, 
       )}
       <div className="beside-write">
         {isForSomebody && !person && <button type="button" className="plain for" aria-haspopup="dialog" onClick={(event) => ask(atOf(event))}><Icon is="mine" />For…</button>}
-        <button type="submit" disabled={!text?.trim()}>Comment</button>
+        <button type="submit" disabled={isEmpty || isComing}>Comment</button>
       </div>
       <div className="of-decision">
         {canAsk(shown, on) && <button type="button" className="plain" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "ask", id: on })}><Icon is="asks" />Ask for a decision</button>}

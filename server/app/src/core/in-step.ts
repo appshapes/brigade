@@ -236,7 +236,9 @@ function ofCard({ why, count: n }: LeftThere): string | undefined {
     case "too_many_on_card": return `${more(n, "person is", "people are")} on it than can be named here.`;
     case "too_many_labels": return `${more(n, "label is", "labels are")} on it than a work item can have.`;
     case "missing_labels": return `Trello did not say what ${n === 1 ? "one of its labels is" : `${count(n)} of its labels are`}.`;
-    case "odd_links": return `${n === 1 ? "A link on it has an address" : `${count(n)} links on it have addresses`} that cannot be kept here. ${n === 1 ? "It is" : "They are"} on Trello.`;
+    case "link_password": return `${n === 1 ? "A link stays on Trello: it has a password in its address" : `${count(n)} links stay on Trello: they have a password in their address`}.`;
+    case "odd_links": return `${n === 1 ? "A link stays on Trello: it does" : `${count(n)} links stay on Trello: they do`} not lead to a web page.`;
+    case "too_many_links": return `${more(n, "link is", "links are")} on it than a work item can have.`;
     case "old_comments": return `It has very many comments. The newest are here, and ${count(n)} older ${n === 1 ? "one is" : "ones are"} on Trello.`;
     case "missing_comments": return `Trello counts ${more(n, "comment")} on it than it hands out.`;
     default: return undefined;
@@ -263,7 +265,7 @@ export function stayed(left: readonly LeftThere[], files?: FilesCome): Stayed[] 
   const others: LeftThere[] = [];
   const adds = (card: number, title: string, says: string, isPassword: boolean) => {
     const had = cards.get(card);
-    cards.set(card, { key: `${card}`, card, title: had?.title || title, says: had ? `${had.says} ${says}` : says, isPassword: had?.isPassword || isPassword });
+    cards.set(card, { key: `${card}`, card, title: had?.title || title, says: had ? `${had.says}\n${says}` : says, isPassword: had?.isPassword || isPassword });
   };
   for (const one of left) {
     const { card, why, title = "" } = one;

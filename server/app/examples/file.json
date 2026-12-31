@@ -1,0 +1,46 @@
+[
+  {
+    "shows": "The first part of a file.",
+    "request": "file",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "upload": "0b5c1a52-7d0e-4c55-9b1e-0000000000f8",
+      "size": 9,
+      "at": 0,
+      "print": "sha256:5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+      "bytes": "VGlja2V0IDE="
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "here": 8
+      }
+    }
+  },
+  {
+    "shows": "Its last part.",
+    "request": "file",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "upload": "0b5c1a52-7d0e-4c55-9b1e-0000000000f8",
+      "size": 9,
+      "at": 8,
+      "print": "sha256:5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+      "bytes": "Mg=="
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "here": 9,
+        "file": {
+          "id": "00000000000000f2",
+          "size": 9,
+          "kind": "text/plain",
+          "print": "sha256:5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+        }
+      }
+    }
+  }
+]

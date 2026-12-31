@@ -6,7 +6,7 @@ import { Navigate, useNavigate } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ask, Failed, inTurn, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
 import { arriving, canBeNew, count, differences, goals, isAlone, isMatched, listsOf, numbersOf, sent, shownOf, whoIsWho, type Said } from "../core/look.ts";
-import { filesFirst, hangsSaid } from "../core/files-come.ts";
+import { filesFirst, hangsSaid, linksSaid } from "../core/files-come.ts";
 import type { Shown } from "../core/store.ts";
 import { isBringing, isNotBringing } from "../core/followed.ts";
 import { IN_TRIAL, trialEnded } from "../core/trials.ts";
@@ -285,10 +285,12 @@ function Beside({ failed, isAsking, isSent = false, bring, ...panel }: Panel & {
   const { hangs = {} } = beside;
   // Where they can come, the part about them says what becomes of them.
   const left = hangs.files ? beside.left.filter(({ why }) => why !== "files") : beside.left;
-  const differs = [...numbersOf(beside, board), ...differences({ ...beside, left })];
   const turnsOn = <>They can come once “Files” is on for your team. <a href={`/app/${team}/people#${IN_TRIAL}`} onClick={(event) => isPlain(event) && (event.preventDefault(), void navigate({ to: "/$team/people", params: { team: team! }, hash: IN_TRIAL }))}>Turn it on</a></>;
   const first = hangs.files && filesFirst(hangs.files, tool);
-  const hung = hangsSaid(hangs, tool);
+  const links = linksSaid(hangs);
+  // Where no file could come, the links stand among what is different.
+  const hung = first ? [...hangsSaid(hangs, tool), ...(links ? [links] : [])] : [];
+  const differs = [...numbersOf(beside, board), ...differences({ ...beside, left }, first ? undefined : links)];
   const comes = first !== undefined && hangs.files!.comes;
   const readers = now.people.filter(({ id, not_here }) => !not_here && !now.gone.includes(id)).length;
   const goes = useRef<HTMLHeadingElement>(null);
@@ -337,14 +339,12 @@ function Beside({ failed, isAsking, isSent = false, bring, ...panel }: Panel & {
             {who.others && <p className="quiet small">{who.others}</p>}
           </section>
         )}
-        {(first || hung.length > 0) && (
-          <section className="files-come" aria-label={first ? "Files come too" : "Files and links"}>
-            {first && (
-              <label>
-                <span><b>Files come too</b><span className="its-files quiet small">{first}</span></span>
-                <input type="checkbox" role="switch" checked={comes} aria-disabled={isAsking || isSent} onChange={() => isSent || panel.say((was) => ({ ...was, files: !comes }))} />
-              </label>
-            )}
+        {first && (
+          <section className="files-come" aria-label="Files come too">
+            <label>
+              <span><b>Files come too</b><span className="its-files quiet small">{first}</span></span>
+              <input type="checkbox" role="switch" checked={comes} aria-disabled={isAsking || isSent} onChange={() => isSent || panel.say((was) => ({ ...was, files: !comes }))} />
+            </label>
             {hung.length > 0 && <ul className="unfit"><Sentences of={hung} /></ul>}
           </section>
         )}

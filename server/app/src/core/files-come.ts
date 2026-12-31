@@ -2,20 +2,15 @@
 // server says what is so; the sentences are made here.
 
 import type { BoardFollowed, FileStays, FilesAt, FilesCome, HangsThere } from "../shapes.ts";
+import { inBytes } from "./files.ts";
 import { count, type Said } from "./look.ts";
 
-/** How large something is, as it is read: "465 KB", "4.8 GB". */
-export function sizeOf(bytes: number): string {
-  if (bytes < 1000) return bytes === 1 ? "1 byte" : `${bytes} bytes`;
-  let [size, unit] = [bytes / 1000, 0];
-  // What would be read as 1,000 of one is 1 of the next.
-  while (size >= 999.5 && unit < 2) [size, unit] = [size / 1000, unit + 1];
-  return `${size < 9.95 ? Number(size.toFixed(1)) : count(Math.round(size))} ${["KB", "MB", "GB"][unit]}`;
-}
+/** The most files that a work item has (`MAX_FILES` in `brigade-board`). */
+export const FILES_ON_ONE = 100;
 
 /** How much of it: "180 of 465 KB", and with both units where they are two. */
 function partOf(some: number, all: number): string {
-  const [part, whole] = [sizeOf(some), sizeOf(all)];
+  const [part, whole] = [inBytes(some), inBytes(all)];
   const [n, unit] = part.split(" ");
   return `${whole.endsWith(` ${unit}`) ? n : part} of ${whole}`;
 }
@@ -23,7 +18,7 @@ function partOf(some: number, all: number): string {
 export const filesOf = (n: number): string => (n === 1 ? "1 file" : `${count(n)} files`);
 const cardsOf = (n: number): string => (n === 1 ? "1 open card" : `${count(n)} open cards`);
 /** "7 files on 5 open cards, 465 KB together": one file alone is not together. */
-export const manyOf = ({ files, cards, bytes }: Pick<FilesCome, "files" | "cards" | "bytes">): string => `${filesOf(files)} on ${cardsOf(cards)}, ${sizeOf(bytes)}${files === 1 ? "" : " together"}`;
+export const manyOf = ({ files, cards, bytes }: Pick<FilesCome, "files" | "cards" | "bytes">): string => `${filesOf(files)} on ${cardsOf(cards)}, ${inBytes(bytes)}${files === 1 ? "" : " together"}`;
 
 /** Nobody has said yet whether they come. */
 export const isUnsaid = ({ is }: Pick<FilesCome, "is">): boolean => is === "unsaid" || is === "seen";
@@ -52,10 +47,10 @@ export function filesSaid(files: FilesCome, { paused, cut }: Pick<BoardFollowed,
     return { says: `${filesOf(here)} ${here === 1 ? "is here and stays" : "are here and stay"}. ${rest > 0 ? `${count(rest)} more ${rest === 1 ? "stays" : "stay"} on Trello, and so does what is attached there later.` : "What is attached there later stays on Trello."}` };
   }
   if (all === 0) return { says: "No open card has a file now. What is attached there later comes too." };
-  if (isOver(files)) return { says: `${manyOf(files)}. There is room here for ${sizeOf(room)} of them. Turn this on, and the cards that changed last come first, until there is no more room.` };
+  if (isOver(files)) return { says: `${manyOf(files)}. There is room here for ${inBytes(room)} of them. Turn this on, and the cards that changed last come first, until there is no more room.` };
   if (is === "unsaid") return { says: `${manyOf(files)}. They come a day after an owner has seen this.` };
   if (is === "seen" && begins && Date.parse(begins) > now) return { says: `${manyOf(files)}. ${all === 1 ? "It comes" : "They begin to come"} ${beginsIn(begins, now)}.` };
-  if (rest <= 0) return { says: `${filesOf(all)} ${all === 1 ? "is" : "are"} here, ${sizeOf(bytes)}${all === 1 ? "" : " together"}. What is attached there later comes too.` };
+  if (rest <= 0) return { says: `${filesOf(all)} ${all === 1 ? "is" : "are"} here, ${inBytes(bytes)}${all === 1 ? "" : " together"}. What is attached there later comes too.` };
   const some = `${count(here)} of ${filesOf(all)} ${here === 1 ? "is" : "are"} here`;
   const [others, wait] = rest === 1 ? ["The other one", "waits"] : ["The others", "wait"];
   if (full === "disk") return { says: `${some}.`, then: `${others} ${wait}: the server has no room left. Whoever runs it can give it more.` };
@@ -77,7 +72,7 @@ export interface FilesWait {
 type Its = Pick<BoardFollowed, "id" | "name"> & { files: FilesCome };
 const sumOf = (all: readonly Its[]): { files: number; cards: number; bytes: number } =>
   all.reduce((sum, { files: { files, cards, bytes } }) => ({ files: sum.files + files, cards: sum.cards + cards, bytes: sum.bytes + bytes }), { files: 0, cards: 0, bytes: 0 });
-const together = ({ files, cards, bytes }: ReturnType<typeof sumOf>): string => `On ${cardsOf(cards)} at Trello, ${sizeOf(bytes)}${files === 1 ? "" : " together"}.`;
+const together = ({ files, cards, bytes }: ReturnType<typeof sumOf>): string => `On ${cardsOf(cards)} at Trello, ${inBytes(bytes)}${files === 1 ? "" : " together"}.`;
 
 /** Boards that wait for an owner's look or their word: one line for all whose files come, and one for all that have too many. */
 export function filesWait(boards: readonly BoardFollowed[], now: number): FilesWait[] {
@@ -87,7 +82,7 @@ export function filesWait(boards: readonly BoardFollowed[], now: number): FilesW
   if (over.length > 0) {
     const sum = sumOf(over);
     const on = over.length === 1 ? over[0]!.name : `${count(over.length)} boards at Trello`;
-    lines.push({ isOver: true, boards: over.map(({ id }) => id), title: `${filesOf(sum.files)} on ${on} ${sum.files === 1 ? "is" : "are"} more than there is room for`, says: `${together(sum)} There is room here for ${sizeOf(over[0]!.files.room)}. None comes until an owner says so.` });
+    lines.push({ isOver: true, boards: over.map(({ id }) => id), title: `${filesOf(sum.files)} on ${on} ${sum.files === 1 ? "is" : "are"} more than there is room for`, says: `${together(sum)} There is room here for ${inBytes(over[0]!.files.room)}. None comes until an owner says so.` });
   }
   const others = all.filter(({ files }) => !isOver(files) && !(files.begins && Date.parse(files.begins) <= now));
   if (others.length > 0) {
@@ -115,9 +110,9 @@ function whyStays(why: FileStays["why"], n: number, size: number | undefined, mo
   const isNamed = size !== undefined;
   const [some, them, waits, stays] = [isNamed ? it : filesOf(n), n === 1 ? "it" : "them", n === 1 ? "waits" : "wait", n === 1 ? "stays" : "stay"];
   switch (why) {
-    case "too_large": return `${some} ${stays} on Trello: ${isNamed ? `it has ${sizeOf(size)}, and ` : ""}this server takes files up to ${sizeOf(most)}.`;
+    case "too_large": return `${some} ${stays} on Trello: ${isNamed ? `it has ${inBytes(size)}, and ` : ""}this server takes files up to ${inBytes(most)}.`;
     case "harmful": return `${some} ${stays} on Trello, which marks ${them} as harmful.`;
-    case "too_many": return `${some} ${stays} on Trello: a work item here has no place for more files.`;
+    case "too_many": return `${some} ${stays} on Trello: a work item takes up to ${FILES_ON_ONE} files.`;
     case "team_full": return `${some} ${waits} on Trello: the team has no room for ${them}.`;
     case "disk_full": return `${some} ${waits} on Trello: the server has no room left.`;
     case "not_given": return `Trello did not give ${isNamed && it === "It" ? "it" : some}. ${n === 1 ? "It is" : "They are"} tried again within the hour.`;
@@ -131,52 +126,60 @@ export interface FileLine {
   /** The file's name, where the line is one file's. */
   name?: string;
   says: string;
+  /** It does not stay there for good. */
+  waits?: true;
 }
-/** What a work item says of the files of its card that are not here. `here`: how many of them are. */
+/** Those that come by themselves later, or may. */
+const WAITS: readonly FileStays["why"][] = ["team_full", "disk_full", "not_given"];
+/** What a work item says of the files of its card that are not here, those on their way last. `here`: how many of them are. */
 export function filesAt({ coming = 0, strangers = 0, stay = [] }: Partial<FilesAt>, here: number, most: number): FileLine[] {
   const lines: FileLine[] = [];
-  if (coming > 0) lines.push({ key: "coming", says: here > 0 ? `${count(coming)} more ${coming === 1 ? "is on its" : "are on their"} way from Trello.` : `${filesOf(coming)} ${coming === 1 ? "is on its" : "are on their"} way from Trello.` });
   for (const { why, count: n, files = [] } of stay) {
+    const waits = WAITS.includes(why) && { waits: true as const };
     // The server names them where they are few.
-    if (files.length === n) lines.push(...files.map(({ name, size }, nth) => ({ key: `${why} ${nth}`, name, says: whyStays(why, 1, size, most) })));
-    else lines.push({ key: why, says: whyStays(why, n, undefined, most) });
+    if (files.length === n) lines.push(...files.map(({ name, size }, nth) => ({ key: `${why} ${nth}`, name, says: whyStays(why, 1, size, most), ...waits })));
+    else lines.push({ key: why, says: whyStays(why, n, undefined, most), ...waits });
   }
-  if (strangers > 0) lines.push({ key: "strangers", says: `${filesOf(strangers)} by ${strangers === 1 ? "somebody who is" : "people who are"} not on that board stayed on Trello.` });
+  if (strangers > 0) lines.push({ key: "strangers", says: strangersStay(strangers) });
+  if (coming > 0) lines.push({ key: "coming", says: `${here > 0 ? `${count(coming)} more` : filesOf(coming)} ${coming === 1 ? "is on its" : "are on their"} way from Trello.` });
   return lines;
 }
-/** The same of a card's files on the page Trello, in one line under its title. What is on its way is not said there. */
+const strangersStay = (n: number): string => `${filesOf(n)} by ${n === 1 ? "somebody who is" : "people who are"} not on that board stayed on Trello.`;
+/** What the page Trello says at a card of its files that stay there, each in a line. What only waits is said once for all of them, at the switch. */
 export const filesStay = ({ stay = [], strangers = 0 }: Partial<FilesAt>, most: number): string =>
   [
-    ...stay.flatMap(({ why, count: n, files = [] }) => (files.length === n ? files.map(({ name, size }) => whyStays(why, 1, size, most, name)) : [whyStays(why, n, undefined, most)])),
-    ...filesAt({ strangers }, 0, most).map(({ says }) => says),
-  ].join(" ");
+    ...stay.flatMap(({ why, count: n, files = [] }) => (WAITS.includes(why) ? [] : files.length === n ? files.map(({ name, size }) => whyStays(why, 1, size, most, name)) : [whyStays(why, n, undefined, most)])),
+    ...(strangers > 0 ? [strangersStay(strangers)] : []),
+  ].join("\n");
 
 /** What the first look says of the files on the cards, beside the switch. None where no card has one that could come. */
 export function filesFirst({ files, bytes, room, comes }: NonNullable<HangsThere["files"]>, tool: string): string | undefined {
   if (files === 0) return undefined;
   if (!comes) return `${filesOf(files)} ${files === 1 ? "stays" : "stay"} on ${tool}. You can let ${files === 1 ? "it" : "them"} come later, on the page ${tool}.`;
-  const from = `${filesOf(files)} from its open cards, ${sizeOf(bytes)}${files === 1 ? "" : " together"}.`;
-  if (bytes > room) return `${from} There is room here for ${sizeOf(room)} of them: the cards that changed last come first, and the rest waits on ${tool}.`;
+  const from = `${filesOf(files)} from its open cards, ${inBytes(bytes)}${files === 1 ? "" : " together"}.`;
+  if (bytes > room) return `${from} There is room here for ${inBytes(room)} of them: the cards that changed last come first, and the rest waits on ${tool}.`;
   return `${from} ${files === 1 ? "It comes" : "They come"} after the cards.`;
 }
 
-/** What of the files does not come though the others do, and what becomes of the links: each a sentence that begins with what it is. */
-export function hangsSaid({ files, links = 0, links_here: here = 0 }: HangsThere, tool: string): Said[] {
-  const said: Said[] = [];
+/** What of the files does not come though the others do: each a sentence that begins with what it is. */
+export function hangsSaid({ files }: HangsThere, tool: string): Said[] {
   // With the files off, all of them stay for that one reason.
-  for (const { why, count: n, size } of files?.comes ? (files.stay ?? []) : []) {
+  if (!files?.comes) return [];
+  const most = inBytes(files.most);
+  return (files.stay ?? []).map(({ why, count: n, size }) => {
     const stays = n === 1 ? `It stays on ${tool}.` : `They stay on ${tool}.`;
     switch (why) {
-      case "too_large": said.push(n === 1 ? { what: "1 file is too large.", then: `It has ${sizeOf(size)}, and this server takes files up to ${sizeOf(files!.most)}. ${stays}` } : { what: `${filesOf(n)} are too large.`, then: `This server takes files up to ${sizeOf(files!.most)}. ${stays}` }); break;
-      case "harmful": said.push({ what: filesOf(n), then: `that ${tool} marks as harmful. ${stays}` }); break;
-      case "stranger": said.push({ what: filesOf(n), then: `by ${n === 1 ? "somebody who is" : "people who are"} not on the ${tool} board. ${stays}` }); break;
-      case "too_many": said.push({ what: `${filesOf(n)} too many`, then: `for one work item. ${stays}` }); break;
-      default: said.push({ what: filesOf(n), then: `${n === 1 ? "stays" : "stay"} on ${tool}.` });
+      case "too_large": return n === 1 ? { what: "1 file is too large.", then: `It has ${inBytes(size)}, and this server takes files up to ${most}. ${stays}` } : { what: `${filesOf(n)} are too large.`, then: `This server takes files up to ${most}. ${stays}` };
+      case "harmful": return { what: filesOf(n), then: `that ${tool} marks as harmful. ${stays}` };
+      case "stranger": return { what: filesOf(n), then: `by ${n === 1 ? "somebody who is" : "people who are"} not on the ${tool} board. ${stays}` };
+      case "too_many": return { what: filesOf(n), then: `on a card that has more than ${FILES_ON_ONE}. A work item takes up to ${FILES_ON_ONE}, so ${n === 1 ? "it stays" : "they stay"} on ${tool}.` };
+      default: return { what: filesOf(n), then: `${n === 1 ? "stays" : "stay"} on ${tool}.` };
     }
-  }
-  if (links > 0) {
-    const lead = here === 0 ? "" : links === 1 ? " It leads to a card of this board, and opens the work item here." : here === links ? " They lead to cards of this board, and open the work items here." : here === 1 ? " 1 of them leads to a card of this board, and opens the work item here." : ` ${count(here)} of them lead to cards of this board, and open the work items here.`;
-    said.push({ what: links === 1 ? "1 link" : `${count(links)} links`, then: `${links === 1 ? "comes as a link" : "come as links"}.${lead}` });
-  }
-  return said;
+  });
+}
+/** What becomes of the links on the cards. */
+export function linksSaid({ links = 0, links_here: here = 0 }: HangsThere): Said | undefined {
+  if (links === 0) return undefined;
+  const lead = here === 0 ? "" : links === 1 ? " It leads to a card of this board, and opens the work item here." : here === links ? " They lead to cards of this board, and open the work items here." : here === 1 ? " 1 of them leads to a card of this board, and opens the work item here." : ` ${count(here)} of them lead to cards of this board, and open the work items here.`;
+  return { what: links === 1 ? "1 link" : `${count(links)} links`, then: `${links === 1 ? "comes as a link" : "come as links"}.${lead}` };
 }

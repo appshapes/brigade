@@ -173,7 +173,7 @@ test("what stayed there stands card by card, and the rest by its reason", () => 
     left({ why: "password", card: 48, title: "Test shop login" }), left({ why: "too_many_labels", card: 48, title: "Test shop login", count: 2 }),
   ]);
   assert.deepEqual(all.map(({ card, title, says }) => [card, title, says]), [
-    [48, "Test shop login", "A password in it was left out. Nobody here can read it. 2 more labels are on it than a work item can have."],
+    [48, "Test shop login", "A password in it was left out. Nobody here can read it.\n2 more labels are on it than a work item can have."],
     [60, "Long", "There is no room here for all of its text. The rest is on Trello."],
     [undefined, "31 separators between cards", "They stay on Trello."],
   ]);
@@ -224,7 +224,8 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
   /** The board has come, and somebody looks at the page of it. */
   async function start(owns = true) {
     const on = await Session.start({ browser });
-    on.server.switches.trials.set(`${TEAMS.ours} trello`, "everybody");
+    for (const name of ["trello", "files"]) on.server.switches.trials.set(`${TEAMS.ours} ${name}`, "everybody");
+    on.server.switches.fileBytes = 25_000_000;
     Object.assign(on.server.switches, { look: "empty", owns: true });
     on.server.switches.brings.cards = 22;
     const page = await on.open(`trello?board=${THERE.id}`);
@@ -324,7 +325,11 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
       await none.getByRole("link").first().click();
       const left = panel(page).getByRole("list", { name: "Files that are not here" });
       await left.getByText("2 files are on their way from Trello.").waitFor();
-      await left.getByText("It stays on Trello: it has 31 MB, and this server takes files up to 25 MB.").waitFor();
+      const lines = await left.getByRole("listitem").allInnerTexts();
+      assert.deepEqual(lines.map((line) => line.replace(/\s+/g, " ").trim()), ["drone.mov It stays on Trello: it has 31 MB, and this server takes files up to 25 MB.", "2 files are on their way from Trello."]);
+      assert.match((await left.getByRole("link", { name: /^drone\.mov/ }).getAttribute("href"))!, /^https:\/\/trello\.com\/c\//);
+      assert.equal(await left.getByRole("link").count(), 1, "what is on its way is no way to the card");
+      assert.equal(await left.getByText(/^It stays on Trello/).evaluate((says) => getComputedStyle(says).whiteSpace), "normal", "the whole reason is seen");
       await on.open("home");
       assert.equal(await wait(page).count(), 0);
     } finally {

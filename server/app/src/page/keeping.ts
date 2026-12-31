@@ -48,6 +48,7 @@ export const forgetKept = (store: Store, id: string): void => void kept.delete(i
 
 /** The texts that are on the page. */
 const shown = new Map<string, number>();
+export const isShown = (key: string): boolean => shown.has(key);
 export function shows(key: string): () => void {
   shown.set(key, (shown.get(key) ?? 0) + 1);
   return () => {
@@ -89,16 +90,23 @@ export function arrived(store: Store, id: string, field: Field): void {
 export function goOn(store: Store): void {
   for (const key of triedOn(store.team_ref)) {
     const [, id, field] = key.split(" ") as [string, string, Field];
-    const over = store.opened(id);
-    const read = () => {
-      if (!store.isMissing(id) && onBoard(store, id, field) === undefined) return;
-      off();
-      over();
-      if (draftOf(key)?.tried !== undefined) keep(store, id, field, true);
-    };
-    const off = store.subscribe(read);
-    read();
+    whenRead(store, id, field, () => draftOf(key)?.tried !== undefined && keep(store, id, field, true));
   }
+}
+
+/** Goes on once a text is read, or once it is known that there is none: what nobody has open here is not held, and that is no empty text. */
+export function whenRead(store: Store, id: string, field: Field, then: (text: string | undefined) => void): void {
+  const over = store.opened(id);
+  let off = () => {};
+  const read = (): boolean => {
+    const text = onBoard(store, id, field);
+    if (text === undefined && !store.isMissing(store.now(id))) return false;
+    off();
+    over();
+    then(text);
+    return true;
+  };
+  if (!read()) off = store.subscribe(read);
 }
 
 /** Has a text kept, when there is something to keep. `left`: its writer has left it, and the edit is over. */

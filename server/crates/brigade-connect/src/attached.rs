@@ -45,20 +45,37 @@ pub fn address(typed: &str) -> Option<String> {
     (!host.is_empty() && valid_web_link(&out)).then_some(out)
 }
 
-/// The links on a card, and how many of them cannot be kept: an address that is no page's or has a password in it, and those past
-/// the most that a work item has.
+/// How many of a card's links cannot be kept.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LinksLeft {
+    /// Those with a password in the address.
+    pub passwords: usize,
+    /// Those whose address is no page's, or is longer than one that is kept.
+    pub odd: usize,
+    /// Those past the most that a work item has.
+    pub too_many: usize,
+}
+
+/// The links on a card, and how many of them cannot be kept.
 #[must_use]
-pub fn links(card: &SourceCard) -> (Vec<WebLink>, usize) {
-    let (mut out, mut left): (Vec<WebLink>, usize) = (Vec::new(), 0);
+pub fn links(card: &SourceCard) -> (Vec<WebLink>, LinksLeft) {
+    let (mut out, mut left): (Vec<WebLink>, LinksLeft) = (Vec::new(), LinksLeft::default());
     for one in &card.attached {
         let Kept::Elsewhere(typed) = &one.is else {
             continue;
         };
-        let link = address(typed).filter(|_| !has_password(typed));
-        let Some(link) = link.filter(|_| out.len() < MAX_LINKS_ON_CARD) else {
-            left += 1;
+        if has_password(typed) {
+            left.passwords += 1;
+            continue;
+        }
+        let Some(link) = address(typed) else {
+            left.odd += 1;
             continue;
         };
+        if out.len() == MAX_LINKS_ON_CARD {
+            left.too_many += 1;
+            continue;
+        }
         // One that nobody gave a name has its address for one.
         let name = if one.name.trim() == typed.trim() {
             String::new()

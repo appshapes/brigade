@@ -103,7 +103,7 @@ What the server itself fetches from Trello counts for the team and for no person
 - Every answer with a file has `nosniff`, `Cross-Origin-Resource-Policy: same-origin` and a policy of its own, `default-src 'none'; sandbox`, so that a file that is opened by its address alone runs nothing either.
 - **`no-store`**, as every page of the app: nothing of a file stays in the browser when somebody signs out. A download is on their machine, as with any download.
 - **The server decodes no picture** (ADR 0119 stands). It reads the size of one from its first bytes. A page asks for a picture when it comes into view, and one over 5 MB when somebody presses it.
-- **Where a photo was taken** does not leave the browser: the app cuts it out of a JPEG before it sends it, without touching the picture, and keeps only which side is up. A file that a session adds, or that comes from Trello, stays as it is, and
+- **Where a photo was taken** does not leave the browser: the app cuts it out of a JPEG, a PNG and a WebP before it sends it (and makes a JPEG of a HEIC where the browser draws one; of any other kind that may show it, whoever adds it is told), without touching the picture, and keeps only which side is up. A file that a session adds, or that comes from Trello, stays as it is, and
   `docs/security.md` says so.
 
 ## 5. A removed file

@@ -24,13 +24,18 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 #### Added
 
-- **The server can keep files on a team's work items, on its own disk** (work items 781 and 782, ADR 0132). Nobody sees any of it yet: the app gets it next, in trial. The folder is `files/` in the data directory, or the one that `--files` names, and `--files off` keeps none. A file is at most 25 MB, a team's files 5 GB, and what a person adds in an hour 250 MB,
+- **In trial: pictures and other files on a work item** (work item 783, ADR 0132). An owner of the team turns **Files** on for everybody. Then you add a file with **Add a file**, by dropping it on the open work item or by pasting it, also into the description and into a comment. A picture is seen large, a text is read in the page, and everything else is downloaded. What is removed can be put back for
+  30 days. A JPEG, a PNG and a WebP lose the place they were taken at before they leave the browser, a HEIC where the browser can draw it, and of any other picture or film the app says that it may show it ([Files](docs/team-member/use/board-in-a-browser.md#files-in-trial), [Try a new part of the app first](docs/team-admin/configure/features-in-trial.md)).
+- **The server can keep files on a team's work items, on its own disk** (work items 781 and 782, ADR 0132). The folder is `files/` in the data directory, or the one that `--files` names, and `--files off` keeps none. A file is at most 25 MB, a team's files 5 GB, and what a person adds in an hour 250 MB,
   each with an option. A removed file is closed at once and deleted after 30 days, and the server never fills its disk. A nightly copy need not wait for the files
   ([Files on work items](docs/project-owner/server/run-the-server.md#files-on-work-items), [Back it up](docs/project-owner/server/keep-the-server.md#back-it-up), [Security, section 23](docs/security.md#23-the-board-in-a-browser)).
-
 - **In trial: the files on a Trello board's cards come with it** (work item 786, ADR 0133), where a team has both **Trello** and **Files** on. The first look says how many there are, how large, and which stay on Trello and why, with a switch. **An owner who does nothing about a board that is here already** finds the notice on Home and on the page **Trello**, and the files
   come a day after that. Where there are more than there is room for, none comes until an owner says so. What is attached or removed on Trello later follows ([The files on its cards](docs/team-admin/configure/features-in-trial.md#the-files-on-its-cards), [Security, section 23](docs/security.md#23-the-board-in-a-browser)).
 - **The links on a card come as links,** and one that leads to another card of the board opens its work item here (work item 786). A board that is here already gets them the next time it is read whole, within the hour.
+
+#### Fixed
+
+- **A wide table and a long line of code in a description of a work item are not cut off** (work item 783). Each is moved sideways, as in a comment.
 
 ## [0.76.0] — 2026-12-30
 

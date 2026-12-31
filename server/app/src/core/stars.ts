@@ -7,6 +7,7 @@ import { ask, Failed, inTurn, sentence } from "./ask.ts";
 import { away } from "./once.ts";
 import { ownerMoves, readOwners } from "./owners.ts";
 import { pictureMoves, readPictures } from "./pictures.ts";
+import { readFileBytes } from "./files.ts";
 import { readTrials, trialMoves } from "./trials.ts";
 
 /** One star at a place, or taken away. */
@@ -142,7 +143,7 @@ const next = inTurn();
  * Asks who is signed in, and takes from the answer what the person put away, and each team's picture, stars and notes, what is on there of the features in trial, and whether they own it: not from one that is older than another that was taken, not
  * those that were changed here meanwhile, and none of somebody who is not the one that this page is of.
  */
-export async function withStars<Answer extends { teams: { team_ref: string; stars: string[]; put_away: Once[]; notes_away?: string[]; trials?: Trials; picture?: TeamPicture; owner?: boolean; owners_told?: OwnerTold[] }[] }>(
+export async function withStars<Answer extends { teams: { team_ref: string; stars: string[]; put_away: Once[]; notes_away?: string[]; trials?: Trials; picture?: TeamPicture; owner?: boolean; owners_told?: OwnerTold[] }[]; file_bytes?: number }>(
   asking: () => Promise<Answer>, isTheirs: (answer: Answer) => boolean | Promise<boolean> = () => true,
 ): Promise<Answer> {
   const movesOf = (all: Map<string, Stars>) => new Map([...all].map(([team_ref, { moves }]) => [team_ref, moves]));
@@ -154,6 +155,7 @@ export async function withStars<Answer extends { teams: { team_ref: string; star
   away.read(answer.teams);
   if (pictureMoves() === picturesBefore) readPictures(answer.teams);
   if (trialMoves() === trialsBefore) readTrials(answer.teams);
+  readFileBytes(answer.file_bytes);
   if (ownerMoves() === ownersBefore) readOwners(answer.teams);
   for (const { team_ref, stars, notes_away = [] } of answer.teams) {
     const away = notesAwayOf(team_ref);

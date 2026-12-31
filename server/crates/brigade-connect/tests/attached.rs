@@ -81,7 +81,7 @@ fn an_address_is_written_as_a_browser_sends_it() {
 }
 
 #[test]
-fn a_link_with_a_password_in_it_stays_there() {
+fn a_link_that_cannot_be_kept_stays_there_for_its_reason() {
     let mut one = card(1, "Ideas");
     one.attached = vec![
         link("a", "The tides", "https://example.com/tides"),
@@ -92,13 +92,13 @@ fn a_link_with_a_password_in_it_stays_there() {
     let (come, left) = links(&one);
     let come: Vec<_> = come.iter().map(|one| (one.name.as_str(), one.link.as_str())).collect();
     assert_eq!(come, [("The tides", "https://example.com/tides"), ("", "https://example.com/b")]);
-    assert_eq!(left, 2);
+    assert_eq!((left.passwords, left.odd, left.too_many), (1, 1, 0));
 
     one.attached = (0..60)
         .map(|nth| link(&nth.to_string(), "", &format!("https://example.com/{nth}")))
         .collect();
     let (come, left) = links(&one);
-    assert_eq!((come.len(), left), (50, 10));
+    assert_eq!((come.len(), left.passwords + left.odd, left.too_many), (50, 0, 10));
 }
 
 #[test]

@@ -69,7 +69,9 @@ const WORDS: Record<LeftThere["why"], (all: LeftThere[], sum: number, tool: stri
   changed_label: (all) => ({ what: `${many(all.length, "label")} ${all.length === 1 ? "has" : "have"} another name here.`, then: `${all.length === 1 ? "It is" : "They are"} ${some(all.map(({ name }) => quoted(name)), "labels")}.` }),
   missing_labels: (all, sum, tool) => ({ what: `${many(sum, "label")} did not come.`, then: `${tool} did not say what ${sum === 1 ? "it is" : "they are"}. ${sum === 1 ? "It is" : "They are"} on ${some(all.map(({ card }) => `card ${card}`), "cards")}.` }),
   files: (_, __, tool) => ({ what: "Files", then: `stay on ${tool}. A card that has some says so, with a link.` }),
-  odd_links: (all, sum, tool) => ({ what: `${many(sum, "link")} did not come.`, then: `${sum === 1 ? "It is" : "They are"} on ${some(all.map(({ card }) => `card ${card}`), "cards")}, and ${sum === 1 ? "has an address" : "have addresses"} that cannot be kept here. ${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
+  link_password: (all, sum, tool) => ({ what: many(sum, "link"), then: `${onCards(all, sum)}${sum === 1 ? "has a password in its" : "have a password in their"} address. ${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
+  odd_links: (all, sum, tool) => ({ what: many(sum, "link"), then: `${onCards(all, sum)}${sum === 1 ? "does" : "do"} not lead to a web page. ${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
+  too_many_links: (_, sum, tool) => ({ what: many(sum, "link"), then: `on a card that has more than ${LINKS_ON_ONE}. A work item takes up to ${LINKS_ON_ONE}, so ${sum === 1 ? "it stays" : "they stay"} on ${tool}.` }),
   due_dates: () => ({ what: "Due dates", then: "become a line under the text." }),
   checklists: () => ({ what: "Checklists", then: "stand under the text, with what is ticked." }),
   empty_checklists: (_, sum, tool) => ({ what: `${many(sum, "checklist")} with nothing in ${sum === 1 ? "it" : "them"}.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
@@ -88,14 +90,23 @@ const WORDS: Record<LeftThere["why"], (all: LeftThere[], sum: number, tool: stri
   links: (_, sum, tool) => ({ what: `${many(sum, "card that is only a link", "cards that are only a link")}.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
   templates: (_, sum, tool) => ({ what: `${many(sum, "template")} for new cards.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
 };
+/** Which card it is, where that is one. */
+function onCards(all: readonly LeftThere[], sum: number): string {
+  return sum === 1 && all[0]?.card !== undefined ? `on card ${all[0].card} ` : "";
+}
+/** The most links that a work item has (`MAX_LINKS_ON_CARD` in `brigade-board`). */
+export const LINKS_ON_ONE = 50;
 const ORDER = Object.keys(WORDS) as LeftThere["why"][];
 
 /** Everything that does not come, or not whole. */
-export function differences({ tool, boards, left }: Pick<Beside, "tool" | "boards" | "left">): Said[] {
-  const said = ORDER.flatMap((why) => {
+export function differences({ tool, boards, left }: Pick<Beside, "tool" | "boards" | "left">, links?: Said): Said[] {
+  const of = (why: LeftThere["why"]): Said[] => {
     const all = left.filter((one) => one.why === why);
-    return all.length === 0 ? [] : (WORDS[why](all, all.reduce((sum, { count }) => sum + count, 0), tool) ?? []);
-  });
+    const said = all.length === 0 ? undefined : WORDS[why](all, all.reduce((sum, { count }) => sum + count, 0), tool);
+    return said ? [said].flat() : [];
+  };
+  // What becomes of the links stands behind the checklists, also where there are none of those.
+  const said = ORDER.flatMap((why) => (why === "checklists" && links ? [...of(why), links] : of(why)));
   const uses = [...new Set(boards.flatMap(({ comes, uses }) => (comes ? (uses ?? []) : [])))];
   if (uses.length > 0) said.push({ what: "With no place here:", then: `${listed(uses)}. All of that stays on ${tool}.` });
   return said;
