@@ -13,7 +13,7 @@ use brigade_board::item::Item;
 use brigade_board::write::Refused;
 use brigade_connect::arrive::Why;
 use brigade_connect::back::{Back, Went as Sent};
-use brigade_connect::made::{Own, let_go_of_made};
+use brigade_connect::made::let_go_of_made;
 use brigade_connect::past::{Of as Past, archived_here, archived_there, past, room_for_archived};
 use brigade_connect::source::Source;
 use brigade_connect::trello::TRELLO as THERE;
@@ -26,6 +26,7 @@ use tokio::sync::{Notify, Semaphore, SemaphorePermit, watch};
 use tokio::time::Instant;
 
 use super::board::{Carrying, Coming, Folds, Looking, Went};
+use super::follower::makes::Settles;
 use crate::engine::{AtWork, Client, ConnectionAsk};
 use crate::note::note;
 use crate::trello::archive::AT_ONCE as CARDS_AT_ONCE;
@@ -145,8 +146,6 @@ pub struct Arrivals {
     busy: Mutex<HashMap<Of, Stage>>,
     /// Those that could not go on, each for the stage it was in.
     left: Mutex<HashMap<(Of, Stage), Left>>,
-    /// Held for a board while a card is asked for there, until what came of it is written down: one that is let go of tells that card too.
-    asks: Mutex<HashMap<Of, Arc<tokio::sync::Mutex<()>>>>,
     places: Semaphore,
     wake: Notify,
     came: Notify,
@@ -159,7 +158,6 @@ impl Default for Arrivals {
             far: Mutex::default(),
             busy: Mutex::default(),
             left: Mutex::default(),
-            asks: Mutex::default(),
             places: Semaphore::new(AT_ONCE),
             wake: Notify::new(),
             came: Notify::new(),
@@ -199,18 +197,19 @@ pub trait Reads: Send + Sync {
         cards: Option<&[String]>,
     ) -> impl Future<Output = Result<Source, Held>> + Send;
 
-    /// What was asked for there and is not settled yet, with what the server's account made since, as far as Trello says it now.
-    fn asked(&self, _: &Client, _: &AtWork) -> impl Future<Output = Unsettled> + Send {
-        std::future::ready(Unsettled::default())
+    /// The cards that were made there and that their work items do not know yet. Where it cannot be said yet what became of the last one that
+    /// was asked for, the board waits.
+    fn asked(&self, _: &AtWork) -> impl Future<Output = Result<Unsettled, Held>> + Send {
+        std::future::ready(Ok(Unsettled::default()))
     }
 }
 
-/// What went to a board that is let go of, and the cards that the server's account made since the first that it asked for in vain.
+/// What went to a board that is let go of, and what is to be written down once its work items know their cards.
 #[derive(Default)]
 pub struct Unsettled {
     pub went: Sent,
-    pub own: Own,
     pub key: [u8; 32],
+    pub settles: Option<Settles>,
 }
 
 /// The archived cards of a board as [`Reads::archive`] has them, of one that is still open there and where it was.
@@ -285,7 +284,6 @@ impl Arrivals {
         held(&self.left).retain(|(of, is), _| is_waited_for(of, *is));
         held(&self.far).retain(|of, _| is_waited_for(of, Stage::Arriving) || is_waited_for(of, Stage::Here));
         held(&self.given).retain(|_, given| now < given.at + KEPT);
-        held(&self.asks).retain(|_, one| Arc::strong_count(one) > 1);
     }
 
     fn is_left(&self, of: &Of, is: Stage, now: Instant) -> bool {
@@ -377,12 +375,6 @@ impl Arrivals {
         true
     }
 
-    /// Whoever asks for a card on a board holds this, and lets go of it when it is written down what came of that.
-    pub async fn asks(&self, of: &Of) -> tokio::sync::OwnedMutexGuard<()> {
-        let one = Arc::clone(held(&self.asks).entry(of.clone()).or_default());
-        one.lock_owned().await
-    }
-
     /// One of the places at which boards are worked on, whoever has waited longest first.
     pub async fn place(&self) -> Option<SemaphorePermit<'_>> {
         self.places.acquire().await.ok()
@@ -407,10 +399,8 @@ impl Arrivals {
             Stage::Leaving => {
                 held(&self.given).remove(&(work.team_ref.clone(), work.board.clone()));
                 let (connection, board) = (work.connection.clone(), work.board.clone());
-                let of = (work.team_ref.clone(), work.board.clone());
-                // Nothing more is asked for by now, but for one card that can be on its way.
-                let asks = self.asks(&of).await;
-                let asked = reads.asked(engine, work).await;
+                let mut asked = reads.asked(work).await.map_err(Stopped::Held)?;
+                let settles = asked.settles.take();
                 let (name, goes_there) = (work.followed.name.clone(), work.followed.goes.clone());
                 let goes = self.write(folds, engine, (work, place), move |here, at| {
                     let mut files = let_go(&here.board, (THERE, &connection, &board), at)?;
@@ -424,7 +414,7 @@ impl Arrivals {
                         known: Some(here.known()),
                         key: &asked.key,
                     };
-                    files.extend(let_go_of_made(&here.board, &back, &name, &asked.own)?);
+                    files.extend(let_go_of_made(&here.board, &back, &name)?);
                     let is_its = |item: &&Item| {
                         let from = item.elsewhere.as_ref();
                         from.is_some_and(|from| from.tool == THERE.key && from.board_id == board)
@@ -440,7 +430,9 @@ impl Arrivals {
                     })
                 });
                 let goes = goes.await?;
-                drop(asks);
+                if let Some(settles) = settles {
+                    settles.settled().await;
+                }
                 goes
             }
             Stage::Arriving => self.arrives(folds, engine, reads, (work, place)).await?,

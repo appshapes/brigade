@@ -145,8 +145,10 @@ pub enum Stays {
     NoCard,
     /// The work item takes no more changes, so that it could not say of a card that this is its own.
     Full,
-    /// Another board of the team was asked for its card, and whether that is there is not known yet.
-    OnAnother,
+    /// Trello has not answered for a card yet, this one's or another's: it gets its card after that.
+    Waits,
+    /// An answer was lost, and nothing tells whether it has a card.
+    Unclear,
     /// A fault of ours while its card was read.
     Fault,
 }
@@ -158,15 +160,9 @@ pub struct Stayed {
     pub why: Stays,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub field: Option<Field>,
-    /// The name of the other board that was asked for its card.
+    /// The name of the board that was asked for its card, where that is unclear.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub on: Option<String>,
-    /// Whether that one is paused, so that nothing is known before somebody has it go on.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub is_paused: bool,
-    /// Why the server may read that one no more, by the server's word for it: then it is found out soon whether the card is there.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cut: Option<&'static str>,
 }
 
 impl Stayed {
@@ -177,8 +173,6 @@ impl Stayed {
             why,
             field,
             on: None,
-            is_paused: false,
-            cut: None,
         }
     }
 }

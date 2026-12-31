@@ -2,8 +2,6 @@
 
 use brigade_board::time::Instant;
 
-use crate::made::Told;
-
 /// The tool: what a change calls it, and what a person does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tool {
@@ -76,10 +74,6 @@ pub struct SourceBoard {
     pub labels: Vec<Label>,
     /// Those that are on the board no more, where the tool says so. One that is merely missing is none of them.
     pub gone: Vec<Gone>,
-    /// Those that the account made, as far as the tool's history was read, whatever became of them.
-    pub made: Vec<Told>,
-    /// Those that went to another board, as each was then, where the history does not say that somebody else made it.
-    pub left: Vec<Told>,
     /// The oldest first.
     pub notes: Vec<SourceNote>,
     /// Who did what to its cards, as far as the tool's history was read: the oldest first.

@@ -186,7 +186,8 @@ members!(OfBoard {
 });
 
 /// When something of Trello's was made: the first eight digits of an id are the second.
-fn made(id: &str) -> Option<Instant> {
+#[must_use]
+pub fn made_at(id: &str) -> Option<Instant> {
     let seconds = i64::from_str_radix(id.get(..8)?, 16).ok()?;
     Some(Instant { seconds, nanos: 0 })
 }
@@ -198,19 +199,6 @@ fn link_of(short: &str) -> String {
         format!("https://trello.com/c/{short}")
     } else {
         String::new()
-    }
-}
-
-/// A card that the history tells of, as it was then.
-fn told(card: OfCard, at: Instant) -> Told {
-    Told {
-        card: Made {
-            link: link_of(&card.link),
-            id: card.id,
-            number: card.number,
-        },
-        title: card.name,
-        at,
     }
 }
 
@@ -290,21 +278,26 @@ pub fn read(answers: &[Answered<'_>], account: &str) -> Result<Source, Unreadabl
     })
 }
 
-/// The cards that the account made, of one page of its own acts, each with the board that it says.
+/// The cards that the account made, of one page of its own acts.
 #[must_use]
-pub fn own_cards(text: &str) -> Option<Vec<(String, Told)>> {
+pub fn own_cards(text: &str) -> Option<Vec<Told>> {
     let all: Vec<Action> = serde_json::from_str(text).ok()?;
     let all = all.into_iter().filter(|action| action.is == "createCard");
     let one = |action: Action| {
-        let at = Instant::parse(&action.date).or_else(|| made(&action.id));
-        let board = action.data.board.id;
-        (board, told(action.data.card, at.unwrap_or_default()))
+        let card = action.data.card;
+        Told {
+            // By the card itself: what is said of the act can be of when it was moved.
+            at: made_at(&card.id).unwrap_or_default(),
+            board: action.data.board.id,
+            list: action.data.list.id,
+            card: Made {
+                link: link_of(&card.link),
+                id: card.id,
+                number: card.number,
+            },
+        }
     };
-    Some(
-        all.map(one)
-            .filter(|(_, told)| asks::is_id(&told.card.id))
-            .collect(),
-    )
+    Some(all.map(one).filter(|told| asks::is_id(&told.card.id)).collect())
 }
 
 /// Where the cards of a page stand that says no more of them.
@@ -381,10 +374,10 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
     // Two pages overlap when somebody writes between them.
     let mut seen = BTreeSet::new();
     actions.retain(|action| seen.insert(action.id.clone()));
-    let at = |action: &Action| Instant::parse(&action.date).or_else(|| made(&action.id));
+    let at = |action: &Action| Instant::parse(&action.date).or_else(|| made_at(&action.id));
     actions.sort_by_cached_key(|action| (at(action).unwrap_or_default(), action.id.clone()));
     let (mut makers, mut own, mut notes) = (BTreeMap::new(), BTreeSet::new(), Vec::new());
-    let (mut deeds, mut gone, mut our, mut left) = (Vec::new(), BTreeMap::new(), Vec::new(), Vec::new());
+    let (mut deeds, mut gone) = (Vec::new(), BTreeMap::new());
     for action in actions {
         let at = at(&action).unwrap_or_default();
         let by = SourcePerson {
@@ -414,8 +407,7 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
         match action.is.as_str() {
             // One that came by mail has the name of the member whose address it went to, and anybody can have written it.
             "createCard" if by.id == account => {
-                own.insert(action.data.card.id.clone());
-                our.push(told(action.data.card, at));
+                own.insert(action.data.card.id);
             }
             "createCard" | "copyCard" | "convertToCardFromCheckItem" if by.id != account => {
                 makers.entry(action.data.card.id).or_insert(by);
@@ -434,9 +426,7 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
             }
             "moveCardFromBoard" => {
                 let to = (action.data.to.id, action.data.to.name);
-                gone.insert(action.data.card.id.clone(), Some(to));
-                let at = made(&action.data.card.id).unwrap_or_default();
-                left.push(told(action.data.card, at));
+                gone.insert(action.data.card.id, Some(to));
             }
             // One that came back is on the board again, also where it was archived since and is on no list of its cards.
             "moveCardToBoard" => {
@@ -454,7 +444,6 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
     }
     let is_there: BTreeSet<&str> = of.cards.iter().map(|card| card.id.as_str()).collect();
     gone.retain(|card, _| !is_there.contains(card.as_str()));
-    left.retain(|told: &Told| gone.contains_key(&told.card.id) && !makers.contains_key(&told.card.id));
     let gone = gone.into_iter().map(|(card, to)| Gone { card, to }).collect();
     let cards = of.cards.into_iter().map(|card| SourceCard {
         is: kind(&card),
@@ -479,7 +468,7 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
         is_complete: card.complete,
         files: card.badges.attachments,
         comments: card.badges.comments,
-        made_at: made(&card.id).unwrap_or_default(),
+        made_at: made_at(&card.id).unwrap_or_default(),
         made_by: makers.remove(&card.id),
         is_own: own.contains(&card.id),
         id: card.id,
@@ -502,8 +491,6 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
             .map(|list| list.name)
             .collect(),
         cards,
-        made: our,
-        left,
         others: Vec::new(),
         labels: Vec::new(),
         id: of.id,

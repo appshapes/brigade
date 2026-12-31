@@ -9,6 +9,7 @@
 //! say, and this module only carries it. No line of the log has an account, an address, a link or a cookie.
 
 mod arrivals;
+mod asked;
 mod board;
 pub mod config;
 mod files;
@@ -274,10 +275,10 @@ impl Reads for App {
         read.map_err(Held::By)?.ok_or(Held::Again)
     }
 
-    async fn asked(&self, engine: &Client, of: &AtWork) -> Unsettled {
+    async fn asked(&self, of: &AtWork) -> Result<Unsettled, Held> {
         match (self.disk.get(), &self.trello) {
-            (Some(disk), Some(trello)) => follower::makes::asked(disk, trello, engine, of).await,
-            _ => Unsettled::default(),
+            (Some(disk), Some(trello)) => follower::makes::asked(disk, trello, of).await,
+            _ => Ok(Unsettled::default()),
         }
     }
 }

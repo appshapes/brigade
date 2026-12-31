@@ -10,13 +10,12 @@ use brigade_board::write::{Author, File, Refused};
 use brigade_connect::arrive::Here;
 use brigade_connect::back::Went;
 use brigade_connect::follow::{Following, Prints, board_then, follow};
-use brigade_connect::made::Making;
 use brigade_connect::right::KnownAs;
 use brigade_connect::source::{
     Deed, Does, Is, Label, Row, Source, SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson,
 };
 use brigade_connect::trello::TRELLO;
-use brigade_connect::{Answers, Changes, arrive};
+use brigade_connect::{Answers, Awaited, Changes, arrive};
 
 pub const CONNECTION: &str = "00000000000000ee";
 pub const BROUGHT: i64 = 1_798_700_000;
@@ -82,7 +81,7 @@ pub struct Both {
     /// What went there.
     pub went: Went,
     /// What is being made on the other boards of the team.
-    pub others: Vec<Making>,
+    pub awaited: Awaited,
     /// When the server's account wrote there for another team.
     pub for_others: Vec<(Instant, Option<Instant>)>,
     /// The cards that are read, when not all of them are.
@@ -127,7 +126,7 @@ impl Both {
             minute: 0,
             drawn: 0,
             went: Went::default(),
-            others: Vec::new(),
+            awaited: Awaited::default(),
             for_others: Vec::new(),
             read: None,
             known: KnownAs::new(),
@@ -194,7 +193,7 @@ impl Both {
             key: b"a key",
             followed: &self.followed,
             went: &self.went,
-            others: &self.others,
+            awaited: &self.awaited,
             for_others: &self.for_others,
         };
         follow(&source, &here, &following).unwrap()

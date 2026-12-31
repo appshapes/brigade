@@ -48,6 +48,8 @@ pub struct Mood {
     pub makes_and_loses: usize,
     /// So many are not made, and it says that it cannot answer.
     pub makes_none: usize,
+    /// So many seconds is it later there than here.
+    pub ahead: i64,
     /// A list that is made only once its board has been answered: by its id.
     pub makes_late: Option<String>,
 }
@@ -102,12 +104,18 @@ impl There {
         id
     }
 
+    /// The seconds there, since 1970.
+    fn seconds(&self) -> i64 {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+        i64::try_from(now.as_secs()).unwrap() + self.mood.ahead
+    }
+
     /// The time there, which is a millisecond later whenever something changes.
     fn now(&mut self) -> String {
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis();
         self.last = now.max(self.last + 1);
         let at = brigade_board::time::Instant {
-            seconds: i64::try_from(self.last / 1000).unwrap(),
+            seconds: i64::try_from(self.last / 1000).unwrap() + self.mood.ahead,
             nanos: u32::try_from(self.last % 1000).unwrap() * 1_000_000,
         };
         at.rfc3339()
@@ -244,7 +252,7 @@ impl There {
 
     /// Somebody makes a card. The answer is its id.
     pub fn make(&mut self, board: &str, list: &str, by: &str, name: &str) -> String {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+        let now = self.seconds();
         self.made += 1;
         let id = format!("{now:08x}{:016x}", self.made);
         let all = self.boards.get_mut(board).unwrap()["cards"]
@@ -366,7 +374,11 @@ impl Trello {
         let there = Arc::new(Mutex::new(There::default()));
         let of = Arc::clone(&there);
         Self {
-            stand_in: StandIn::start(move |asked| said(&of, asked)),
+            stand_in: StandIn::start(move |asked| {
+                let said = said(&of, asked);
+                let now = of.lock().unwrap().seconds();
+                said.with("Date", &http_date(now))
+            }),
             there,
         }
     }
@@ -395,6 +407,17 @@ impl Trello {
         let asked = self.stand_in.asked();
         asked.iter().filter(|asked| asked.target().contains(path)).count()
     }
+}
+
+/// A time as an answer's head has it: `Wed, 30 Dec 2026 10:00:00 GMT`.
+fn http_date(seconds: i64) -> String {
+    let at = brigade_board::time::Instant { seconds, nanos: 0 }.rfc3339();
+    let months = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let month = months[at[5..7].parse::<usize>().unwrap() - 1];
+    // Nobody reads which day of the week it is.
+    format!("Wed, {} {month} {} {} GMT", &at[8..10], &at[..4], &at[11..19])
 }
 
 /// What a card is asked with that is left out unless it is.

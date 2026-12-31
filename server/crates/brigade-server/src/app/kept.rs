@@ -1,8 +1,8 @@
 //! What the server remembers of the boards of other tools that are here, in files of its data directory: for each the prints of its
 //! cards, and for all of them when each was last known to be in step.
 //!
-//! None of it is needed for the cards that are here to stay right. A card that was asked for and that no work item knows of yet is written
-//! down nowhere else, so none is asked for where the file cannot be written. Without a print a card is held against what the team's board says that the tool
+//! None of it is needed for the cards that are here to stay right, but for a card that was made and that no work item knows of yet. What is
+//! being asked for is in a file of its own ([`super::asked`]). Without a print a card is held against what the team's board says that the tool
 //! said last. A print says of a card whether it changed and nothing of what is on it: it is a hash with a key, which is made of the
 //! server's record key and is in no file.
 
@@ -18,6 +18,8 @@ use brigade_connect::Prints;
 use brigade_connect::back::Went;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+
+use super::asked::Asking;
 
 /// The directory in the data directory.
 const DIRECTORY: &str = "trello";
@@ -36,7 +38,7 @@ pub struct Kept {
     /// What went there of what was changed here.
     #[serde(default)]
     pub went: Went,
-    /// The cards that can be what another board of the team is making, by their ids: nothing was said of them yet.
+    /// The cards that can be what was asked for, by their ids: nothing was said of them yet.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub left_alone: BTreeSet<String>,
 }
@@ -45,11 +47,13 @@ pub struct Kept {
 pub struct Disk {
     directory: PathBuf,
     pub key: [u8; 32],
+    /// What is asked for there, of all boards.
+    pub asking: Asking,
     /// As the file has it.
     read: Mutex<BTreeMap<String, Moment>>,
 }
 
-fn read<T: DeserializeOwned>(path: &Path) -> Option<T> {
+pub(super) fn read<T: DeserializeOwned>(path: &Path) -> Option<T> {
     serde_json::from_slice(&fs::read(path).ok()?).ok()
 }
 
@@ -57,7 +61,7 @@ fn read<T: DeserializeOwned>(path: &Path) -> Option<T> {
 ///
 /// # Errors
 /// A sentence with the directory alone: the name of a file has the id of a board.
-fn write(path: &Path, content: &impl Serialize) -> Result<(), String> {
+pub(super) fn write(path: &Path, content: &impl Serialize) -> Result<(), String> {
     let within = path.parent().unwrap_or(path).display();
     let failed = |error: std::io::Error| format!("a file in {within} could not be written: {error}");
     let text = serde_json::to_vec(content).map_err(|error| failed(error.into()))?;
@@ -104,6 +108,7 @@ impl Disk {
         let had = read(&directory.join(READ)).unwrap_or_default();
         Ok(Self {
             read: Mutex::new(had),
+            asking: Asking::open(&directory),
             directory,
             key,
         })

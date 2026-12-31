@@ -1,8 +1,10 @@
 //! One question to Trello and its answer.
 
 use std::collections::VecDeque;
+use std::sync::PoisonError;
 use std::time::Duration;
 
+use brigade_board::time::Instant as Moment;
 use brigade_connect::apart::apart;
 use brigade_connect::trello::asks;
 use brigade_connect::trello::writes::Write;
@@ -163,6 +165,17 @@ fn held_for(reply: &Reply) -> Duration {
         .clamp(Duration::from_secs(1), MOST_HELD)
 }
 
+/// The time that an answer says it is there, as HTTP writes it: `Wed, 30 Dec 2026 10:00:00 GMT`.
+fn date_of(reply: &Reply) -> Option<Moment> {
+    const MONTHS: &str = "JanFebMarAprMayJunJulAugSepOctNovDec";
+    let words: Vec<&str> = reply.header("date")?.split(' ').collect();
+    let [_, day, month, year, time, "GMT"] = words[..] else {
+        return None;
+    };
+    let month = MONTHS.find(month).filter(|at| month.len() == 3 && at % 3 == 0)? / 3 + 1;
+    Moment::parse(&format!("{year}-{month:02}-{day}T{time}Z"))
+}
+
 /// What an answer is, by its status and by the few words that Trello says with one that is none.
 fn judged(reply: Reply) -> Result<String, Trouble> {
     match reply.status {
@@ -193,6 +206,8 @@ pub struct Calls {
     outbound: Outbound,
     setting: Setting,
     pace: Mutex<Pace>,
+    /// What time it was there by the last answer that said so, and when that came.
+    there: std::sync::Mutex<Option<(Moment, Instant)>>,
 }
 
 impl Calls {
@@ -201,6 +216,7 @@ impl Calls {
             outbound: Outbound::new(),
             setting,
             pace: Mutex::default(),
+            there: std::sync::Mutex::default(),
         }
     }
 
@@ -247,6 +263,15 @@ impl Calls {
         tokio::time::sleep_until(at).await;
     }
 
+    /// What time it is at Trello, whatever this machine's clock says; nothing before an answer has said it.
+    pub fn time_there(&self) -> Option<Moment> {
+        let said = *self.there.lock().unwrap_or_else(PoisonError::into_inner);
+        said.map(|(at, came)| Moment {
+            seconds: at.seconds + i64::try_from(came.elapsed().as_secs()).unwrap_or(0),
+            ..at
+        })
+    }
+
     async fn sends(
         &self,
         method: &'static str,
@@ -261,6 +286,9 @@ impl Calls {
             Lost::Late => (Trouble::Late, Some(none.lost)),
             Lost::Broken | Lost::TooLong => (Trouble::Down, Some(none.lost)),
         })?;
+        if let Some(at) = date_of(&reply) {
+            *self.there.lock().unwrap_or_else(PoisonError::into_inner) = Some((at, Instant::now()));
+        }
         if reply.status == 429 {
             self.pace.lock().await.held = Some(Instant::now() + held_for(&reply));
         }
@@ -336,6 +364,32 @@ impl Calls {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_answer_says_what_time_it_is_there() {
+        let at = |date: &str| {
+            let headers = vec![("date".to_owned(), date.to_owned())];
+            let (status, body) = (200, String::new());
+            date_of(&Reply {
+                status,
+                headers,
+                body,
+            })
+            .map(|at| at.rfc3339())
+        };
+        assert_eq!(
+            at("Wed, 30 Dec 2026 10:00:07 GMT").as_deref(),
+            Some("2026-12-30T10:00:07Z")
+        );
+        for not in [
+            "",
+            "Wed, 30 Dec 2026 10:00:07 CET",
+            "Wed, 30 anF 2026 10:00:07 GMT",
+            "30 Dec 2026",
+        ] {
+            assert_eq!(at(not), None, "{not}");
+        }
+    }
 
     #[test]
     fn a_hundred_questions_take_their_time() {

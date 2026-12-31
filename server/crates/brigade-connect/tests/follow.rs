@@ -17,7 +17,7 @@ use brigade_connect::past::{Of, archived_here, archived_there, past, room_for_ar
 use brigade_connect::right::put_right;
 use brigade_connect::source::{Checklist, Does, Gone, Source, SourceBoard, SourceCard, SourceList, Tick};
 use brigade_connect::trello::TRELLO;
-use brigade_connect::{Answers, Changes, arrive, let_go};
+use brigade_connect::{Answers, Awaited, Changes, arrive, let_go};
 
 use both::*;
 
@@ -309,7 +309,7 @@ fn a_card_that_was_on_another_board_meanwhile_is_where_it_is_there() {
         keeps: true,
     };
     let following = Following {
-        others: &[],
+        awaited: &Awaited::default(),
         goes: &[("other-doing".to_owned(), both.goes["Doing"].clone())].into(),
         since: at(0),
         prints: &Prints::new(),

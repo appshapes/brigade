@@ -7,15 +7,25 @@ use both::*;
 use brigade_board::change::{Fields, MAX_CHANGES};
 use brigade_board::elsewhere::Theirs;
 use brigade_board::item::Item;
+use brigade_board::time::Instant;
 use brigade_board::write::Author;
-use brigade_connect::Changes;
 use brigade_connect::back::{Back, Field, Stays, due};
 use brigade_connect::follow::{board_then, differs};
 use brigade_connect::made::{
-    Made, Making, NewCard, Told, WhyNot, due_new, is_full, is_still_due, known_by_now, new_card,
+    MADE_WITHIN, Made, Making, NewCard, Settled, Told, WhyNot, due_new, is_full, is_still_due, known_by_now,
+    new_card, settled,
 };
 use brigade_connect::source::{Does, Is};
 use brigade_connect::trello::TRELLO;
+use brigade_connect::{Awaited, Changes};
+
+fn made(id: &str) -> Made {
+    Made {
+        id: id.to_owned(),
+        number: 31,
+        link: "https://trello.com/c/a".to_owned(),
+    }
+}
 
 const KEY: &[u8] = b"a key";
 
@@ -105,11 +115,12 @@ impl Both {
             .collect()
     }
 
-    /// Its card is asked for, and no answer comes.
+    /// Its card is asked for, which is the one with the number 31, and is not read yet.
     fn asks_for(&mut self, item: &Item) {
         let (_, making) = self.new_card(item).unwrap().unwrap();
         let making = Making {
             at: at(self.minute),
+            card: made("card31"),
             ..making
         };
         self.went.making.insert(item.id.clone(), making);
@@ -138,57 +149,76 @@ fn one_that_takes_no_more_changes_gets_no_card() {
     assert_eq!(both.new_card(&item), Some(Err((Stays::Full, None))));
 }
 
-/// A card of this server's that was there before is none that was asked for since, whatever its title is.
+/// Of what the account made, the only card that no answer was had for is the one, wherever it is by now and whatever it says.
 #[test]
-fn a_card_that_was_there_before_is_not_the_one() {
-    let mut both = Both::new();
-    let item = both.adds("Paint the gate");
-    // As one whose work item is not here: nobody reads it here.
-    let mut own = card(30, "Ideas");
-    (own.title, own.is_own, own.made_at) = ("Paint the gate".to_owned(), true, at(both.minute));
-    both.there.cards.push(own);
-    both.asks_for(&item);
-    let made = both.look();
-    assert_eq!(made.bound, [""; 0]);
+fn the_only_card_without_an_answer_is_the_one() {
+    let told = |id: &str, board: &str, list: &str, seconds: i64| Told {
+        card: made(id),
+        board: board.to_owned(),
+        list: list.to_owned(),
+        at: Instant { seconds, nanos: 0 },
+    };
+    let since = Instant {
+        seconds: 1_000_000,
+        nanos: 0,
+    };
+    let known = ["known".to_owned()].into();
+    let is = |all: &[Told], is_over| settled(all, &known, ("ferry", "ideas", since), is_over);
+    let had = told("known", "ferry", "ideas", since.seconds + 1);
+    let its = told("its", "ferry", "ideas", since.seconds + 1);
+    let one = |told: Told| [had.clone(), told];
+    assert_eq!(is(&one(its.clone()), false), Settled::Is(made("its")));
+    // Two pages can both have it.
+    assert_eq!(is(&[its.clone(), its.clone()], false), Settled::Is(made("its")));
+    // On another board now, the list says nothing of where it was made.
+    let moved = told("its", "quays", "stored", since.seconds + 1);
+    assert_eq!(is(&one(moved), false), Settled::Is(made("its")));
+    let unsaid = told("its", "ferry", "", since.seconds + 1);
+    assert_eq!(is(&one(unsaid), true), Settled::Is(made("its")));
 
-    let mut own = card(31, "Ideas");
-    (own.title, own.is_own, own.made_at) = ("Paint the gate".to_owned(), true, at(both.minute));
-    both.there.cards.push(own);
-    assert_eq!(both.look().bound, [item.id.as_str()]);
-    let bound = board_then(&both.here, &both.look().files);
-    let from = bound.item(&item.id).unwrap().elsewhere.clone().unwrap();
-    assert_eq!(from.id, "card31");
+    for all in [vec![], vec![had.clone()]] {
+        assert_eq!(is(&all, false), Settled::NotYet);
+        assert_eq!(is(&all, true), Settled::NotMade);
+    }
+    // What does not fit is taken for none, and says that something is there. It is not said before the other can have come.
+    let early = told("early", "ferry", "ideas", since.seconds - MADE_WITHIN);
+    let other = told("other", "ferry", "doing", since.seconds + 1);
+    for all in [vec![early.clone()], vec![other], vec![early, its]] {
+        assert_eq!(is(&all, false), Settled::NotYet, "{all:?}");
+        assert_eq!(is(&all, true), Settled::Unclear, "{all:?}");
+    }
 }
 
-/// The history names a card that was made and is among those that are open no more, also one with another title by now.
+/// While a card is asked for and not answered for, one that the account made since is nobody's yet. A person's comes at once, whatever its
+/// title is, and so does each that an answer was had for.
 #[test]
-fn the_history_says_which_card_it_was() {
+fn a_card_waits_until_it_is_known_whose_it_is() {
     let mut both = Both::new();
-    let item = both.adds("Paint the gate");
-    both.asks_for(&item);
-    let told = |id: &str, title: &str, minute: i64| Told {
-        card: Made {
-            id: id.to_owned(),
-            number: 31,
-            link: "https://trello.com/c/a".to_owned(),
-        },
-        title: title.to_owned(),
-        at: at(minute),
+    let own = |both: &Both, nth: usize| {
+        let mut own = card(nth, "Ideas");
+        (own.is_own, own.made_at, own.made_by) = (true, at(both.minute), None);
+        own
     };
-    both.there.made = vec![told("card40", "Paint the gate", both.minute - 60)];
-    assert_eq!(both.look().told, []);
-    // One that a work item has already is that one's.
-    both.there.made.push(told("card3", "Paint the gate", both.minute));
-    assert_eq!(both.look().told, []);
-    both.there
-        .made
-        .push(told("card41", "Paint the gate", both.minute));
+    let since = Some(at(both.minute));
+    both.awaited.since = since;
+    both.there.cards.push(own(&both, 31));
     let look = both.look();
-    let [(id, made)] = &look.told[..] else {
-        panic!("{:?}", look.told)
+    assert_eq!((look.left_alone, look.cards), (vec!["card31".to_owned()], 0));
+
+    both.awaited.known.insert("card31".to_owned());
+    assert_eq!(both.look().cards, 1);
+    // It is another board's work item's, which does not know it yet.
+    (both.awaited.since, both.awaited.cards) = (None, both.awaited.known.clone());
+    assert_eq!(both.look().left_alone, ["card31"]);
+    both.awaited = Awaited {
+        since,
+        ..Awaited::default()
     };
-    assert_eq!((id, made.id.as_str()), (&item.id, "card41"));
-    assert_eq!(look.bound, [""; 0]);
+    // Nobody says who made it.
+    both.card(31).is_own = false;
+    assert_eq!(both.look().left_alone, ["card31"]);
+    both.card(31).made_by = both.there.people.first().cloned();
+    assert_eq!(both.look().left_alone, [""; 0]);
 }
 
 /// The server ends between what the board says and what is kept beside it. What its work item was told before it had a card stays here all the

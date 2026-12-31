@@ -221,12 +221,17 @@ impl Trello {
         Ok(apart(|| writes::made(&answer)).flatten())
     }
 
-    /// The cards that the account made since a moment, each with the board that Trello says. It tells of none on a board that the account may not
+    /// What time it is there, by its own answers.
+    pub fn time_there(&self) -> Option<Moment> {
+        self.calls.time_there()
+    }
+
+    /// The cards that the account made since a moment, on whatever board they are. It tells of none on a board that the account may not
     /// read.
     ///
     /// # Errors
     /// Why Trello did not say.
-    pub async fn own_cards(&self, since: Moment) -> Result<Vec<(String, Told)>, Trouble> {
+    pub async fn own_cards(&self, since: Moment) -> Result<Vec<Told>, Trouble> {
         let mut room = MOST_BYTES;
         let mut pages = Pages::new(&self.calls, &mut room);
         let asks = |_, last: Option<&str>| asks::own_cards(since, last);
