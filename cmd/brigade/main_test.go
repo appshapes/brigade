@@ -16,11 +16,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rogpeppe/go-internal/testscript"
 
 	"github.com/appshapes/brigade/internal/app"
 	"github.com/appshapes/brigade/internal/buildinfo"
+	"github.com/appshapes/brigade/internal/harness/hook"
 	"github.com/appshapes/brigade/internal/testutil"
 	"github.com/appshapes/brigade/internal/testutil/fakeadapter"
 	"github.com/appshapes/brigade/internal/testutil/tscmd"
@@ -68,11 +70,19 @@ func TestMain(m *testing.M) {
 
 // brigadeMain is the shipped binary's entrypoint. It repeats the one line
 // of main() rather than calling it, because main() is not callable; the
-// built-binary test below is what keeps the real main() honest.
+// built-binary test below is what keeps the real main() honest. Only the
+// hooks' budgets are longer: a hook that has none left says nothing, and a
+// scenario must not fail because the machine was busy.
 func brigadeMain() {
+	deps := hook.RealDeps()
+	deps.PromptBudget, deps.StopBudget, deps.EndBudget = hangs, hangs, hangs
+	deps.GrokStartBudget, deps.GitBudget = hangs, hangs
 	//nolint:forbidigo // this is a main(); naming the process streams is the point (7.3)
-	os.Exit(app.Run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr, os.Environ()))
+	os.Exit(app.RunWith(os.Args[1:], os.Stdin, os.Stdout, os.Stderr, os.Environ(), deps))
 }
+
+// hangs is a budget that ends a hook which hangs, and no other.
+const hangs = time.Minute
 
 // TestScript runs every scenario in testdata/script.
 // updateScripts rewrites the committed txtar goldens. Plan 7.3 specifies goldens

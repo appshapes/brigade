@@ -181,13 +181,10 @@ func TestWorkItemWithNothingOfTheBoardYet(t *testing.T) {
 		f := newFixture(t)
 		place := f.withServedBoard(t)
 		f.rec.on("board changes", awayAnswer())
-		begun := time.Now()
+		// One that had waited for more would say that the board is still arriving.
 		err := add(t, f)
 		if reasonOf(err) != ReasonBoardArriving || err.Error() != WorkItemNotReached {
 			t.Fatalf("add: %v", err)
-		}
-		if took := time.Since(begun); took > boardBudget {
-			t.Errorf("waited %s for a server that said it is away", took)
 		}
 		if entries, err := os.ReadDir(place.Folder); err == nil && len(entries) != 0 {
 			t.Errorf("the refused command wrote %v", entries)

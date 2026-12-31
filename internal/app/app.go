@@ -33,6 +33,13 @@ import (
 // configuration from it rather than from os.Getenv, which is the static
 // half of the environment-isolation rule of 3.2.
 func Run(args []string, stdin io.Reader, stdout, stderr io.Writer, environ []string) int {
+	return RunWith(args, stdin, stdout, stderr, environ, hook.RealDeps())
+}
+
+// RunWith is Run with the hooks' dependencies given. Only a test of the
+// whole binary gives its own: whether a hook answers there must not be for a
+// busy machine to decide, by how much of its budget was left.
+func RunWith(args []string, stdin io.Reader, stdout, stderr io.Writer, environ []string, hooks hook.Deps) int {
 	streams := cli.Streams{In: stdin, Out: stdout, Err: stderr}
 
 	// The multi-call branches. They are intercepted before the human
@@ -54,7 +61,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer, environ []str
 			case syncAdapterEntry:
 				return runSyncAdapter(cmd, args[1:], stdin, stdout, stderr, environ)
 			case hookEntry:
-				return hook.Run(args[1:], streams, environ, hook.RealDeps())
+				return hook.Run(args[1:], streams, environ, hooks)
 			case watchEntry:
 				return watch.Run(args[1:], streams, environ, watch.RealDeps())
 			}
