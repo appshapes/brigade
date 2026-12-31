@@ -1,0 +1,4 @@
+# A test's folder is brigade-scratch's, which removes it when the test ends, also when that fails (work item 800).
+disallowed-methods = [
+    { path = "std::env::temp_dir", reason = "a test takes its folder from brigade_scratch::Scratch, which removes it" },
+]

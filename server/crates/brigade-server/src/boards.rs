@@ -548,6 +548,7 @@ pub mod tests {
 
     use brigade_core::board::Change;
     use brigade_core::{Code, State, Timestamp, limits};
+    use brigade_scratch::Scratch;
 
     use super::{Board, Boards};
 
@@ -560,8 +561,7 @@ pub mod tests {
     /// too much, and told with the time after which it fits.
     #[test]
     fn an_hour_has_room_for_so_much_of_one_principals_changes() {
-        let dir = std::env::temp_dir().join(format!("brigade-boards-rate-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = Scratch::new("boards-rate");
         let mut boards = Boards::open(&dir, &State::default()).unwrap();
         let mebibyte = |n: usize| {
             let path = format!("lists/{n:09}-1767225600000-0000000a.json");
@@ -594,15 +594,13 @@ pub mod tests {
                 .is_err()
         );
         assert!(boards.push("t", "p", mebibyte(most), at).is_ok());
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     /// A change that the disk changed while the server ran is handed to nobody, and what the member is told names no
     /// file of the server's. What the board holds elsewhere is still answered.
     #[test]
     fn a_change_the_disk_changed_is_not_handed_on() {
-        let dir = std::env::temp_dir().join(format!("brigade-boards-changed-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = Scratch::new("boards-changed");
         let mut boards = Boards::open(&dir, &State::default()).unwrap();
         let mut board = Board::new(&dir, "b").unwrap();
         let change = |n: usize, content: &str| Change {
@@ -630,6 +628,5 @@ pub mod tests {
         }
         let after = boards.changes("t", first["cursor"].as_str(), 2).unwrap();
         assert_eq!(after["changes"][0], second["changes"][1]);
-        std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -134,11 +134,16 @@ dependencies = [
 name = "brigade-log"
 version = "0.76.0"
 dependencies = [
+ "brigade-scratch",
  "cavalry",
  "cavalry-log",
  "nix",
  "ring",
 ]
+
+[[package]]
+name = "brigade-scratch"
+version = "0.76.0"
 
 [[package]]
 name = "brigade-server"
@@ -150,6 +155,7 @@ dependencies = [
  "brigade-core",
  "brigade-gateway",
  "brigade-log",
+ "brigade-scratch",
  "flate2",
  "http-body-util",
  "hyper",

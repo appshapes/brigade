@@ -290,21 +290,17 @@ pub fn newest(dir: &Path, skipped: &mut dyn FnMut(&Path, &str)) -> Result<Option
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use brigade_core::board::Mark;
     use brigade_core::hash::sha256_hex_of;
     use brigade_core::record::KeptTicket;
     use brigade_core::state::{MoveTicket, MovedTo, Principal, State};
     use brigade_core::time::Timestamp;
+    use brigade_scratch::Scratch;
 
     use super::{KEPT, any_names, name, newest, oldest, read_up_to, tidy, write};
 
-    fn scratch(test: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("brigade-snapshot-{test}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
+    fn scratch(test: &str) -> Scratch {
+        Scratch::new(&format!("snapshot-{test}"))
     }
 
     fn state_with(principals: usize) -> State {
@@ -348,7 +344,6 @@ mod tests {
         files.sort();
         assert_eq!(files, vec![name(300), name(400), name(500)]);
         assert_eq!(files.len(), KEPT);
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -383,7 +378,6 @@ mod tests {
         assert_eq!(found.0, 10);
         assert_eq!(reasons.len(), 3);
         assert!(reasons[0].contains("format 9"), "{reasons:?}");
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -435,7 +429,6 @@ mod tests {
             (found.0, reasons.as_slice()),
             (70, &["it fails its checksum".to_owned()][..])
         );
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -484,7 +477,6 @@ mod tests {
             .unwrap();
         assert_eq!((position, &read), (90, &state));
         assert_eq!(read.teams["t"].move_ticket, Some(ticket));
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -567,7 +559,6 @@ mod tests {
         assert_eq!(written.split_once('\n').unwrap().1, body);
         assert!(written.starts_with(r#"{"format":3,"position":90,"#), "{written}");
         assert!(read_up_to(&dir.join(name(90)), 90, 3).is_ok());
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     /// A team's board takes the snapshot to format 5, which every server before 0.11.0 passes over; without one the
@@ -605,7 +596,6 @@ mod tests {
         state.teams.clear();
         write(&dir, 30, &state).unwrap();
         assert!(read_up_to(&dir.join(name(30)), 30, 3).is_ok());
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -633,7 +623,6 @@ mod tests {
             .unwrap();
         assert_eq!(found.0, 10);
         assert!(reasons[0].contains("its name 30"), "{reasons:?}");
-        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -654,6 +643,5 @@ mod tests {
         assert!(dir.join(name(10)).exists());
         // A directory that cannot be written to is an error and not a panic.
         assert!(write(&dir.join("not-there"), 30, &state_with(1)).is_err());
-        std::fs::remove_dir_all(dir).unwrap();
     }
 }

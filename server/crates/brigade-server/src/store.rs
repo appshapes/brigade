@@ -1424,16 +1424,15 @@ fn new_mark() -> Result<String, String> {
 mod tests {
     use std::io::Read;
 
+    use brigade_scratch::Scratch;
+
     use super::*;
     use crate::bucket::standin::StandIn;
 
     const DAY: i64 = 24 * 60 * 60;
 
-    fn scratch(name: &str) -> PathBuf {
-        let data = std::env::temp_dir().join(format!("brigade-store-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&data);
-        make_directory(&data).unwrap();
-        data
+    fn scratch(name: &str) -> Scratch {
+        Scratch::new(&format!("store-{name}"))
     }
 
     fn setting(most: Most) -> Setting {
@@ -1535,7 +1534,6 @@ mod tests {
             ..piece(0, 4000)
         };
         assert_ne!(whole(store.take(&theirs, at(0))).id, file.id);
-        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
@@ -1584,7 +1582,6 @@ mod tests {
         assert!(store.give("team", &id, true).is_ok());
         assert!(small(&upload(1), b"no picture").is_err());
         assert!(small(&upload(3), &vec![0; 300 << 10]).is_err());
-        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
@@ -1609,7 +1606,6 @@ mod tests {
             given(&store, &whole(store.take(&piece(b"right"), at(0))).id),
             b"right"
         );
-        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
@@ -1705,7 +1701,6 @@ mod tests {
             "team_full"
         );
         whole(send(&again, &upload(8), &[1; 40], 60, at(19_000)));
-        fs::remove_dir_all(data).unwrap();
     }
 
     /// A team's files and the days that go by, as the server looks at them: once a day, with a clock that the test moves.
@@ -1773,7 +1768,6 @@ mod tests {
         assert!(days.is_here(&back));
         days.go_to(231);
         assert!(!days.is_here(&back) && days.is_here(&kept));
-        fs::remove_dir_all(data).unwrap();
     }
 
     /// The night reads the board first and looks at the files after: one that somebody puts on a work item in between is
@@ -1789,7 +1783,6 @@ mod tests {
         days.store.new_ones("team", std::slice::from_ref(&new)).unwrap();
         days.go_to(31);
         assert!(days.is_here(&back) && days.is_here(&new));
-        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
@@ -1825,7 +1818,6 @@ mod tests {
         assert!(days.is_here(&gone));
         days.go_to(61);
         assert!(!days.is_here(&gone));
-        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
@@ -1846,14 +1838,13 @@ mod tests {
         assert!(days.is_here(&file));
         days.store.remove("team").unwrap();
         assert!(!days.is_here(&file) && days.store.teams().is_empty() && !days.store.has_team("team"));
-        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
     fn a_data_directory_from_before_the_first_file_finds_the_files_again() {
         let data = scratch("before-files");
         let elsewhere = scratch("before-files-elsewhere");
-        for folder in [None, Some(elsewhere.clone())] {
+        for folder in [None, Some(elsewhere.to_path_buf())] {
             let setting = Setting {
                 at: folder.clone().map_or(At::Data, At::Folder),
                 most: Most::DEFAULT,
@@ -1880,7 +1871,6 @@ mod tests {
             fs::remove_dir_all(away).unwrap();
             fs::remove_file(data.join(PLACE)).unwrap();
         }
-        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
@@ -1901,7 +1891,6 @@ mod tests {
         ] {
             assert_eq!(store.night(at(seconds)).unwrap(), is_one, "{seconds}");
         }
-        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
@@ -1944,7 +1933,6 @@ mod tests {
         fs::remove_file(data.join(PLACE)).unwrap();
         let fourth = on(&data.join("fourth")).unwrap();
         assert!(fourth.give("team", &file.id, false).is_err());
-        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
@@ -1966,7 +1954,6 @@ mod tests {
             drop(store);
             assert!(Store::of(&copy).is_err());
             assert_eq!(given(&Store::of(&live).unwrap().unwrap(), &file.id), b"one");
-            fs::remove_dir_all(both).unwrap();
         }
     }
 
@@ -2041,7 +2028,6 @@ mod tests {
         assert_eq!(s3.names(), ["files/mark", "files/server"]);
         assert_eq!((s3.versions("files/mark"), s3.versions("files/server")), (1, 1));
         assert!(!store.has_team("team"));
-        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
@@ -2064,7 +2050,6 @@ mod tests {
                 .count(),
             0
         );
-        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
@@ -2091,7 +2076,6 @@ mod tests {
         let store = open_far(&live, &s3).unwrap();
         assert_eq!(store.a_night("team", &BTreeSet::new()).unwrap(), 0);
         assert_eq!(given(&store, &file.id), b"one");
-        fs::remove_dir_all(both).unwrap();
     }
 
     #[test]
@@ -2128,7 +2112,6 @@ mod tests {
             s3.stumble(0);
             assert_eq!(given(&store, &file.id), b"one");
         }
-        fs::remove_dir_all(data).unwrap();
     }
 
     /// A count is what the bucket has of it, also when S3 fails in the moment that a file is put back.
@@ -2149,7 +2132,6 @@ mod tests {
         assert_eq!(store.a_night("team", &BTreeSet::new()).unwrap(), 0);
         assert_eq!(given(&store, &file.id), b"one");
         drop(store);
-        fs::remove_dir_all(data).unwrap();
     }
 
     /// One that started without S3 looks at what a start looks at once S3 answers: whose files are there, and who came after it.
@@ -2192,7 +2174,6 @@ mod tests {
             whose(&fs::read(live.join(PLACE)).unwrap())
         );
         assert_ne!(bucket.text(WHOSE).unwrap(), whose(&old));
-        fs::remove_dir_all(both).unwrap();
     }
 
     /// Back where the files were before, what was deleted since is there still: it goes in the first night, and what a work item has does
@@ -2233,7 +2214,6 @@ mod tests {
         assert_eq!(given(&store, &ids[1]), upload(2).as_bytes());
         assert!(store.give("team", &ids[2], false).is_err());
         drop(store);
-        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
@@ -2273,7 +2253,6 @@ mod tests {
         let shelf = Shelf::far(s3.bucket("others"), &other.at.root(&live));
         assert!(Store::on(&live, &other, shelf, true).is_err());
         assert!(s3.names().iter().all(|name| name.starts_with("files/")));
-        fs::remove_dir_all(both).unwrap();
     }
 
     #[test]
@@ -2347,8 +2326,6 @@ mod tests {
             upload(3).as_bytes()
         );
         assert!(open_far(&data, &s3).is_err());
-        fs::remove_dir_all(other).unwrap();
-        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
@@ -2381,12 +2358,11 @@ mod tests {
         s3.forbid("PUT");
         assert!(tried().unwrap_err().contains("s3:PutObject on stand-in/files/*"));
         assert!(
-            check(&At::Folder(data.clone()))
+            check(&At::Folder(data.to_path_buf()))
                 .unwrap()
                 .starts_with("files can be kept in")
         );
         assert!(check(&At::Folder(data.join("none"))).is_err());
         assert_eq!(fs::read_dir(&data).unwrap().count(), 0);
-        fs::remove_dir_all(data).unwrap();
     }
 }

@@ -1501,6 +1501,7 @@ pub mod tests {
     use brigade_core::hash::sha256_hex;
     use brigade_core::limits::PUSHED_BYTES_PER_HOUR;
     use brigade_core::record::{Event, Record};
+    use brigade_scratch::Scratch;
     use serde_json::{Value, json};
     use tokio::sync::{mpsc, oneshot, watch};
 
@@ -1534,11 +1535,8 @@ pub mod tests {
         CLOCKS.lock().unwrap().insert(data.join("snapshots"), seconds);
     }
 
-    fn scratch(test: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("brigade-engine-{test}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        dir
+    fn scratch(test: &str) -> Scratch {
+        Scratch::new(&format!("engine-{test}"))
     }
 
     fn copy(from: &Path, to: &Path) {
@@ -1709,7 +1707,6 @@ pub mod tests {
             .filter(|path| path.starts_with("items/"))
             .collect();
         assert_eq!(paths, [1, 2, 3].map(|n| written(n).path));
-        fs::remove_dir_all(data).unwrap();
     }
 
     /// The bytes of an hour are each account's own: somebody who used theirs up keeps nobody else from writing.
@@ -1742,7 +1739,6 @@ pub mod tests {
         let refused = writes(&kim, most + 1, mebibyte.clone());
         assert!(refused.to_string().contains("board_bytes"), "{refused}");
         assert_eq!(writes(&lee, most + 1, mebibyte), json!({"ok": true}));
-        fs::remove_dir_all(data).unwrap();
     }
 
     /// The directory as each step of the engine's work leaves it is what a kill there leaves. A start on every one
@@ -1763,7 +1759,8 @@ pub mod tests {
         let taken: std::rc::Rc<RefCell<Vec<Taken>>> = std::rc::Rc::default();
         let progress = std::rc::Rc::new(RefCell::new((0_usize, 0_usize)));
         {
-            let (taken, progress, data, root) = (taken.clone(), progress.clone(), data.clone(), root.clone());
+            let (taken, progress, data, root) =
+                (taken.clone(), progress.clone(), data.clone(), root.to_path_buf());
             AT_EACH_STEP.set(Some(Box::new(move |name| {
                 let to = root.join(format!("copy-{}", taken.borrow().len()));
                 copy(&data, &to);
@@ -1837,7 +1834,6 @@ pub mod tests {
                 drop(cursor);
             }
         }
-        fs::remove_dir_all(root).unwrap();
     }
 
     /// The boards of a server's last release have nobody made for them. The next start makes the persons from the
@@ -1914,7 +1910,6 @@ pub mod tests {
         let engine = open(&data, 1000).unwrap();
         assert_eq!(engine.state.entries, entries);
         assert!(engine.state.teams[&team].people == people);
-        fs::remove_dir_all(&data).unwrap();
     }
 
     /// Boards with no key are what is left of a server: no new key is made beside them.
@@ -1924,7 +1919,6 @@ pub mod tests {
         fs::create_dir(data.join("boards")).unwrap();
         assert!(open(&data, 1).err().unwrap().contains("no record.key"));
         assert!(!data.join("record.key").exists());
-        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
@@ -1961,7 +1955,6 @@ pub mod tests {
         let mut engine = open(&data, 1).unwrap();
         assert!(all(&mut engine, &credential, &team, 500).0 == changes);
         assert_eq!(fs::read(&file).unwrap(), whole);
-        fs::remove_dir_all(root).unwrap();
     }
 
     /// A start from an older snapshot, which still names the board of a team that was removed since, finds the
@@ -2043,6 +2036,5 @@ pub mod tests {
             assert_eq!(boards(&to), 2);
             assert_eq!(all(&mut engine, &other_credential, &other, 2).0.len(), 9);
         }
-        fs::remove_dir_all(root).unwrap();
     }
 }

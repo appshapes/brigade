@@ -277,21 +277,19 @@ pub fn read(path: &Path) -> Result<Config, String> {
 
 #[cfg(test)]
 mod tests {
+    use brigade_scratch::Scratch;
     use serde_json::{Value, json};
 
     use super::*;
 
     fn refused(name: &str, config: &str) -> String {
-        let dir = std::env::temp_dir().join(format!("brigade-app-config-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
+        let dir = Scratch::new(&format!("app-config-{name}"));
         fs::write(dir.join("secret"), "SECRET-MUST-NOT-LEAK\n").unwrap();
         fs::write(dir.join("empty"), " \n").unwrap();
         fs::write(dir.join("word"), "SECRETMUSTNOTLEAK\n").unwrap();
         let file = dir.join("app.json");
         fs::write(&file, config.replace("DIR", &dir.display().to_string())).unwrap();
         let said = read(&file).err().unwrap_or_default();
-        fs::remove_dir_all(&dir).unwrap();
         assert!(
             !said.contains("MUST-NOT-LEAK") && !said.contains("MUSTNOTLEAK"),
             "{said}"

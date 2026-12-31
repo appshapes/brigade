@@ -162,7 +162,7 @@ impl World {
     }
 
     fn log(&self) -> String {
-        std::fs::read_to_string(self.scratch.path("stderr")).unwrap()
+        std::fs::read_to_string(self.scratch.join("stderr")).unwrap()
     }
 }
 
@@ -414,7 +414,7 @@ fn whom_a_team_let_go_is_told_so_and_is_let_in_nowhere() {
 fn a_fault_says_a_reference_that_the_log_has() {
     let world = World::new("app-fault");
     let mut kim = world.invited("kim");
-    let boards = world.scratch.path("data").join("boards");
+    let boards = world.scratch.join("data").join("boards");
     let files: Vec<_> = std::fs::read_dir(&boards)
         .unwrap()
         .map(|file| file.unwrap().path())
@@ -650,7 +650,7 @@ fn a_token_that_does_not_hold_signs_nobody_in() {
     assert_eq!(browser.sign_in(&world, "kim", what("google")).status, 303);
 
     // A secret the provider does not take any more is said to be that.
-    std::fs::write(world.scratch.path("secret"), "replaced").unwrap();
+    std::fs::write(world.scratch.join("secret"), "replaced").unwrap();
     let page = Browser::default().sign_in(&world, "kim", json!({"provider": "google"}));
     assert_eq!(page.status, 503);
     assert!(
@@ -660,7 +660,7 @@ fn a_token_that_does_not_hold_signs_nobody_in() {
         page.body
     );
     // And the new one is used without a restart.
-    std::fs::write(world.scratch.path("secret"), SECRET).unwrap();
+    std::fs::write(world.scratch.join("secret"), SECRET).unwrap();
     assert_eq!(
         Browser::default()
             .sign_in(&world, "kim", json!({"provider": "google"}))
@@ -668,12 +668,12 @@ fn a_token_that_does_not_hold_signs_nobody_in() {
         303
     );
     // A file that holds nothing, or is not there, is not told as the provider's refusal of the one before.
-    std::fs::write(world.scratch.path("secret"), "\n").unwrap();
+    std::fs::write(world.scratch.join("secret"), "\n").unwrap();
     for _ in 0..2 {
         let page = Browser::default().sign_in(&world, "kim", json!({"provider": "google"}));
         assert_eq!(page.status, 503);
         assert!(page.body.contains("did not confirm who you are"), "{}", page.body);
-        let _ = std::fs::remove_file(world.scratch.path("secret"));
+        let _ = std::fs::remove_file(world.scratch.join("secret"));
     }
     let log = world.log();
     assert!(log.contains("client secret holds nothing"), "{log}");
@@ -994,7 +994,7 @@ fn a_request_is_the_apps_own_page_s_and_nothing_personal_is_in_the_log() {
     ] {
         assert!(!log.contains(never), "{never}: {log}");
     }
-    let data = std::fs::read_dir(world.scratch.path("data")).unwrap();
+    let data = std::fs::read_dir(world.scratch.join("data")).unwrap();
     assert!(data.count() > 0);
 }
 
@@ -2212,9 +2212,9 @@ fn what_was_written_on_a_day_is_read_by_whom_the_timeline_is_on_for() {
 
 /// Turns Trello on for a server's stand-in of it, from its next start on, with what else is to stand in the file beside it.
 fn with_trello(mut world: World, trello: &Trello, more: &Value) -> World {
-    let path = world.scratch.path("app.json");
+    let path = world.scratch.join("app.json");
     let mut config: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    config["trello"] = trello.configured(&world.scratch.path(""));
+    config["trello"] = trello.configured(&world.scratch.join(""));
     for (name, is) in more.as_object().into_iter().flatten() {
         config["trello"][name] = is.clone();
     }
@@ -3008,14 +3008,14 @@ fn a_server_with_no_sign_in_has_no_app() {
     server.stop();
 
     std::fs::write(
-        scratch.path("app.json"),
+        scratch.join("app.json"),
         r#"{"address": "http://brigade.example.com", "providers": []}"#,
     )
     .unwrap();
     let mut arguments = log_arguments("file", &scratch);
     arguments.extend([
         "--app-config".to_owned(),
-        scratch.path("app.json").display().to_string(),
+        scratch.join("app.json").display().to_string(),
     ]);
     let refused = Server::try_start(&scratch, &arguments).err().unwrap();
     assert!(
@@ -3343,13 +3343,13 @@ fn files_go_when_no_work_item_has_them_and_with_their_team() {
     );
     world.server.kill_in_place();
     // Thirty nights later, with a server that starts then.
-    let folder = std::fs::read_dir(world.scratch.path("data/files"))
+    let folder = std::fs::read_dir(world.scratch.join("data/files"))
         .unwrap()
         .flatten();
     let folder = folder.map(|one| one.path()).find(|path| path.is_dir()).unwrap();
     let nights = json!({text(&kept, "id"): 30, text(&left, "id"): 30});
     std::fs::write(folder.join("nights.json"), nights.to_string()).unwrap();
-    std::fs::write(world.scratch.path("data/files/night"), "1").unwrap();
+    std::fs::write(world.scratch.join("data/files/night"), "1").unwrap();
     world.server = Server::start(&world.scratch, &world.arguments);
     let from = Instant::now();
     while folder.join(text(&left, "id")).exists() {
@@ -3365,7 +3365,7 @@ fn files_go_when_no_work_item_has_them_and_with_their_team() {
         ..
     } = world;
     server.stop();
-    let (status, said) = common::remove_team(&scratch.path("data"), &log_arguments("file", &scratch), &team);
+    let (status, said) = common::remove_team(&scratch.join("data"), &log_arguments("file", &scratch), &team);
     assert_eq!(status, Some(0), "{said}");
     assert!(!folder.exists());
 }

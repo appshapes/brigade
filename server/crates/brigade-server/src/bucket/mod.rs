@@ -751,6 +751,8 @@ fn first<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
 mod tests {
     use std::io::Write as _;
 
+    use brigade_scratch::Scratch;
+
     use super::standin::StandIn;
     use super::*;
 
@@ -770,18 +772,12 @@ mod tests {
         )
     }
 
-    /// A file with no name, which is gone with the test.
+    /// A file with no name: its folder is gone when this returns.
     fn tempfile() -> File {
-        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-        let next = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        let path = std::env::temp_dir().join(format!("brigade-bucket-{}-{next}", std::process::id()));
-        let options = File::options()
-            .read(true)
-            .write(true)
-            .create_new(true)
-            .open(&path);
-        std::fs::remove_file(&path).unwrap();
-        options.unwrap()
+        let folder = Scratch::new("bucket");
+        let mut options = File::options();
+        options.read(true).write(true).create_new(true);
+        options.open(folder.join("file")).unwrap()
     }
 
     fn names(all: &[Listed]) -> Vec<(&str, u64)> {

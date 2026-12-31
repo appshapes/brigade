@@ -649,9 +649,6 @@ impl Arrivals {
 
 #[cfg(test)]
 pub mod tests {
-    use std::path::PathBuf;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
     use brigade_board::Board;
     use brigade_board::change::Fields;
     use brigade_board::write::{Author, File};
@@ -660,6 +657,7 @@ pub mod tests {
     use brigade_core::access::{Act, Identity, SignIn};
     use brigade_core::hash::sha256_hex;
     use brigade_core::trials::{For, TRELLO};
+    use brigade_scratch::Scratch;
     use hyper::body::Bytes;
     use ring::rand::{SecureRandom, SystemRandom};
     use serde_json::{Value, json};
@@ -765,11 +763,11 @@ pub mod tests {
         pub folds: Arc<Folds>,
         pub arrivals: Arc<Arrivals>,
         pub team_ref: String,
-        /// The server's directory.
-        pub data: PathBuf,
         /// Whoever pushes for a member, and what they pushed.
         owner: String,
         board: Board,
+        /// The server's directory. It goes last, after what writes there.
+        pub data: Scratch,
     }
 
     impl Rig {
@@ -781,15 +779,9 @@ pub mod tests {
         }
 
         async fn empty(name: &str) -> Self {
-            // Two tests can have one name, and run at once.
-            static NTH: AtomicUsize = AtomicUsize::new(0);
-            let nth = NTH.fetch_add(1, Ordering::Relaxed);
-            let data = format!("brigade-arrivals-{name}-{}-{nth}", std::process::id());
-            let data: PathBuf = std::env::temp_dir().join(data);
-            let _ = std::fs::remove_dir_all(&data);
-            std::fs::create_dir_all(&data).unwrap();
+            let data = Scratch::new(&format!("arrivals-{name}"));
             let engine = engine::start(Settings {
-                data: data.clone(),
+                data: data.to_path_buf(),
                 log: LogKind::File,
                 feed_control: String::new(),
                 feed_self: String::new(),
@@ -841,9 +833,9 @@ pub mod tests {
                 folds: Arc::new(Folds::new("app")),
                 arrivals: Arc::default(),
                 team_ref,
-                data,
                 owner,
                 board,
+                data,
             }
         }
 
