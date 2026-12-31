@@ -392,7 +392,7 @@ impl App {
         }
         let came = aside(store, team_ref, move |store, team_ref| {
             let piece = Piece {
-                team_ref: team_ref,
+                team_ref,
                 by: if matches!(named, Some((_, true))) {
                     Sender::Owner(&account, &print)
                 } else {
