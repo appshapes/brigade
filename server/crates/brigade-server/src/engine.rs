@@ -1527,10 +1527,6 @@ impl Engine {
                 // A request that may make its caller an owner came over HTTP and is a member's own. What it
                 // changed about a team is said once the log holds it. A gateway's turns say what the
                 // gateway did, and an operator's command prints its own line.
-                let of_gateways = matches!(
-                    &job.work,
-                    Work::Gateways(_) | Work::Request { carries: Some(_), .. }
-                );
                 let members_own = matches!(&job.work, Work::Request { may_own: true, .. } | Work::App(_));
                 answers.push(outcome.map(|(result, entries)| {
                     // The records of one request are one entry: the log holds all of them or none. A push of a
@@ -1543,9 +1539,8 @@ impl Engine {
                         sealed.push(self.sealer.seal(&entry.encode()));
                         if members_own {
                             lines.extend(said::of_entry(&self.state, entry));
-                        } else if of_gateways {
-                            lines.extend(said::of_gateways(&self.state, entry));
                         }
+                        lines.extend(said::of_gateways(&self.state, entry));
                     }
                     match &job.work {
                         Work::Carry(carried) => {
@@ -1616,6 +1611,7 @@ pub mod tests {
     use brigade_core::board::{BEGINNING, CHANGES_PATH, Change, PUSH_PATH};
     use brigade_core::hash::sha256_hex;
     use brigade_core::limits::PUSHED_BYTES_PER_HOUR;
+    use brigade_core::people::{Carries, Gateways};
     use brigade_core::record::{Event, Record};
     use serde_json::{Value, json};
     use tokio::sync::{mpsc, oneshot, watch};
@@ -1746,6 +1742,59 @@ pub mod tests {
             PUSH_PATH,
             &json!({"team_ref": team, "changes": changes}),
         )
+    }
+
+    /// A gateway can be there before the team's board, and be turned off before it: nothing says it again then.
+    #[test]
+    fn a_gateway_is_one_from_the_moment_that_the_board_is_made() {
+        let data = scratch("gateway-before-board");
+        let mut engine = open(&data, 1000).unwrap();
+        let (owner, team) = create(&mut engine);
+        let secret = ask(
+            &mut engine,
+            request(Some(&owner), "/v1/team/rotate-secret", &json!({"team_ref": team})),
+        );
+        let body = json!({"join_secret": secret["ok"]["join_secret"], "human_label": "mail gateway"});
+        let join = Work::Request {
+            caller: None,
+            may_create: false,
+            may_own: false,
+            carries: Some(Carries::Email),
+            path: "/v1/team/join".into(),
+            body: body.to_string().into(),
+        };
+        let gate = ask(&mut engine, join)["ok"]["principal_ref"].clone();
+        let had = BTreeMap::from([(gate.as_str().unwrap().to_owned(), Carries::Email)]);
+        let of_team = Gateways {
+            had,
+            ..Gateways::default()
+        };
+        let all = super::Running::All(BTreeMap::from([(team.clone(), of_team)]));
+        ask(&mut engine, Work::Gateways(all));
+        let first = change(
+            "items/00000000000000a1",
+            1,
+            json!({
+                "v": 1, "item": "00000000000000a1", "seq": 1, "at": "2026-01-01T00:00:00Z", "by": "dana",
+                "set": {"number": 1, "title": "First", "list": "todo"},
+            })
+            .to_string(),
+        );
+        ask(&mut engine, push(&owner, &team, &[first]));
+        let listed = ask(
+            &mut engine,
+            request(Some(&owner), "/v1/board/people", &json!({"team_ref": team})),
+        );
+        let people = listed["ok"]["people"].as_array().unwrap();
+        let its: Vec<_> = { people.iter() }
+            .filter(|person| person["installations"][0]["principal_ref"] == gate)
+            .collect();
+        assert_eq!(its.len(), 1, "{listed}");
+        assert_eq!(its[0]["gateway"]["ended"], json!(true), "{listed}");
+        assert!(
+            people.iter().all(|person| person["name"] != "mail gateway"),
+            "{listed}"
+        );
     }
 
     /// Lets somebody in by an invitation, in a browser of their name, and says which person they are.
