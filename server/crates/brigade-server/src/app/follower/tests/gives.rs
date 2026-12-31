@@ -22,7 +22,7 @@ async fn that_gives(name: &str) -> Site {
         ConnectionAsk::WriteBack(browser, team, tool, board, (true, true))
     })
     .await;
-    tokio::time::sleep(Duration::from_millis(1100)).await;
+    in_the_next_second().await;
     site.looks(true).await;
     site
 }
@@ -489,7 +489,7 @@ async fn what_was_taken_off_there_while_files_were_off_stays_here() {
     site.says(FilesSay::Come(false)).await;
     site.takes_off(41, KIM, &site.hang(41)[0].1);
     site.after(1).await;
-    tokio::time::sleep(Duration::from_millis(1100)).await;
+    in_the_next_second().await;
     site.says(FilesSay::Both).await;
     site.after(1).await;
     site.all_is_there().await;
@@ -523,7 +523,7 @@ async fn only_what_was_added_since_an_owner_said_so_goes() {
     );
 
     site.says(FilesSay::Go).await;
-    tokio::time::sleep(Duration::from_millis(1100)).await;
+    in_the_next_second().await;
     site.adds_a_file(41, "new.txt", b"one").await;
     site.all_is_there().await;
     assert_eq!(site.hang_names(41), ["new.txt"]);
@@ -993,7 +993,7 @@ async fn a_new_card_gets_the_files_that_are_added_once_it_is_there() {
     assert_eq!(card()["desc"], "As on quay.png, both sides.");
     assert_eq!(site.sent(), 0);
 
-    tokio::time::sleep(Duration::from_millis(1100)).await;
+    in_the_next_second().await;
     let now = site.titled("Paint the gate").await;
     let number = now["number"].as_i64().unwrap();
     site.adds_a_file(number, "gate.png", &picture(200_000)).await;
