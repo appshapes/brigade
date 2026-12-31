@@ -62,6 +62,7 @@ pub fn card(nth: usize, list: &str) -> SourceCard {
         due: None,
         is_complete: false,
         files: 0,
+        attached: Vec::new(),
         comments: 0,
         made_at: at(-1000),
         made_by: Some(person("kim", "Kim Ortiz")),

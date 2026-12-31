@@ -136,12 +136,53 @@ pub struct SourceCard {
     pub checklists: Vec<Checklist>,
     pub due: Option<Instant>,
     pub is_complete: bool,
+    /// Its files and its links, in their order there. Of a card that was not asked for them it is only known how many there are.
+    pub attached: Vec<Attached>,
     pub files: usize,
     /// How many comments the tool says it has, where that is said.
     pub comments: usize,
     pub made_at: Instant,
     /// Who made it, where the tool's history says so.
     pub made_by: Option<SourcePerson>,
+}
+
+/// A file on a card, or a link that hangs there.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Attached {
+    pub id: String,
+    pub name: String,
+    pub is: Kept,
+    /// The id of whoever attached it, and when.
+    pub by: String,
+    pub at: Instant,
+}
+
+/// Where what is attached is kept.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Kept {
+    /// By the tool itself: a file of so many bytes.
+    There {
+        size: u64,
+        /// Whether the tool marks it as harmful.
+        is_harmful: bool,
+        /// The smaller versions that the tool made of a picture.
+        smaller: Vec<Smaller>,
+    },
+    /// Somewhere else: only its address, as it was typed.
+    Elsewhere(String),
+}
+
+impl Default for Kept {
+    fn default() -> Self {
+        Self::Elsewhere(String::new())
+    }
+}
+
+/// A smaller version of a picture.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Smaller {
+    pub id: String,
+    pub size: u64,
 }
 
 /// Where an open card stands.
@@ -210,6 +251,8 @@ pub enum Does {
     Ticks,
     /// Sets its date, or that it is complete.
     Dates,
+    /// Attaches a file or a link, or takes one off.
+    Attaches,
     Archives,
     Opens,
     /// Deletes it, or moves it to another board.

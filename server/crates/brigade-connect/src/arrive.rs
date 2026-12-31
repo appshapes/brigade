@@ -23,6 +23,7 @@ use ring::digest::{Context, SHA256};
 use serde::{Deserialize, Serialize};
 
 use crate::apart::apart;
+use crate::attached::{links, stay};
 use crate::follow::{board_then, goes_on};
 use crate::lists::{self, Ours, Plan};
 pub use crate::lists::{By, Goes, ListGoes, Shown};
@@ -211,6 +212,8 @@ pub enum Why {
     /// Labels of which the tool did not say what they are.
     MissingLabels,
     Files,
+    /// Links on a card that cannot be kept here.
+    OddLinks,
     DueDates,
     /// Checklists, which stand beside the text here, and those that hold nothing, which do not come.
     Checklists,
@@ -1238,6 +1241,11 @@ impl Arriving<'_> {
             self.leave_of(Why::Password, board, of, held);
         }
 
+        let (links, odd) = links(card);
+        if odd > 0 {
+            self.leave_of(Why::OddLinks, board, of, odd);
+        }
+
         // Somebody who does not come along is named all the same, and is nobody here.
         let on_card = card.people.iter().map(|id| match people.get(id.as_str()) {
             Some(person) => OnCard {
@@ -1297,8 +1305,8 @@ impl Arriving<'_> {
                 tags: Vec::new(),
                 stands: STANDS_OPEN.to_owned(),
                 people: on_card,
-                links: Vec::new(),
-                files: count_of(card.files),
+                links,
+                files: count_of(stay(card, self.known.get(card.id.as_str()).copied(), tool)),
                 comments_left: count_of(strangers + old + missing),
                 added: Some(Added {
                     title: if is_cut { whole.text } else { String::new() },
@@ -1636,6 +1644,8 @@ impl Arrival {
                     list_key: had.list_key,
                     tags: had.tags,
                     people: had.people,
+                    links: had.links,
+                    files: had.files,
                     added: had.added,
                     ..card.elsewhere.clone()
                 };
@@ -1833,6 +1843,7 @@ mod tests {
             due: None,
             is_complete: false,
             files: 0,
+            attached: Vec::new(),
             comments: 0,
             made_at: Instant::default(),
             made_by: None,

@@ -11,8 +11,8 @@ use brigade_board::time::Instant;
 use serde::{Deserialize, Deserializer};
 
 use crate::source::{
-    Checklist, Commenters, Deed, Does, Gone, Is, Label, Row, Source, SourceBoard, SourceCard, SourceList,
-    SourceNote, SourcePerson, Tick, Tool, Uses,
+    Attached, Checklist, Commenters, Deed, Does, Gone, Is, Kept, Label, Row, Smaller, Source, SourceBoard,
+    SourceCard, SourceList, SourceNote, SourcePerson, Tick, Tool, Uses,
 };
 
 pub const TRELLO: Tool = Tool {
@@ -136,11 +136,25 @@ members!(Card {
     stickers: Vec<serde::de::IgnoredAny>,
     fields = "customFieldItems": Vec<serde::de::IgnoredAny>,
     checklists: Vec<Checks>,
+    attached = "attachments": Vec<Attachment>,
     board = "idBoard": String,
     active = "dateLastActivity": String,
     // Its comments, where it was asked for by itself.
     actions: Vec<Action>,
 });
+members!(Attachment {
+    id: String,
+    name: String,
+    file = "fileName": String,
+    link = "url": String,
+    bytes: u64,
+    date: String,
+    by = "idMember": String,
+    is_file = "isUpload": bool,
+    is_harmful = "isMalicious": bool,
+    smaller = "previews": Vec<Preview>,
+});
+members!(Preview { id: String, bytes: u64 });
 members!(Standing { id: String, list = "idList": String, pos: f64, active = "dateLastActivity": String });
 members!(Badges {
     attachments: usize,
@@ -178,6 +192,36 @@ members!(OfBoard {
     id: String,
     name: String
 });
+
+fn attached(one: Attachment) -> Attached {
+    Attached {
+        at: Instant::parse(&one.date)
+            .or_else(|| made(&one.id))
+            .unwrap_or_default(),
+        is: match one.is_file {
+            true => Kept::There {
+                size: one.bytes,
+                is_harmful: one.is_harmful,
+                smaller: one
+                    .smaller
+                    .into_iter()
+                    .filter(|small| asks::is_id(&small.id) && small.bytes > 0)
+                    .map(|small| Smaller {
+                        id: small.id,
+                        size: small.bytes,
+                    })
+                    .collect(),
+            },
+            false => Kept::Elsewhere(one.link),
+        },
+        name: match one.name.is_empty() {
+            true => one.file,
+            false => one.name,
+        },
+        id: one.id,
+        by: one.by,
+    }
+}
 
 /// When something of Trello's was made: the first eight digits of an id are the second.
 fn made(id: &str) -> Option<Instant> {
@@ -426,7 +470,11 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
         checklists: checklists.remove(&card.id).unwrap_or_default(),
         due: Instant::parse(&card.due),
         is_complete: card.complete,
-        files: card.badges.attachments,
+        files: match card.attached.is_empty() {
+            true => card.badges.attachments,
+            false => card.attached.iter().filter(|one| one.is_file).count(),
+        },
+        attached: card.attached.into_iter().map(attached).collect(),
         comments: card.badges.comments,
         made_at: made(&card.id).unwrap_or_default(),
         made_by: makers.remove(&card.id),
@@ -504,6 +552,7 @@ fn does(is: &str, data: &Data) -> Option<Does> {
         }
         "addMemberToCard" | "removeMemberFromCard" => Some(Does::Gives),
         "updateCheckItemStateOnCard" | "addChecklistToCard" | "removeChecklistFromCard" => Some(Does::Ticks),
+        "addAttachmentToCard" | "deleteAttachmentFromCard" => Some(Does::Attaches),
         "deleteCard" | "moveCardFromBoard" => Some(Does::Removes),
         "moveCardToBoard" => Some(Does::Moves),
         _ => None,

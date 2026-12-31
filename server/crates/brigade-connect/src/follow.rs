@@ -33,7 +33,7 @@ use crate::arrive::{
 };
 use crate::back::{Field, Marker, Seen, Went, set_at};
 use crate::lists::Plan;
-use crate::source::{Deed, Does, Is, Source, SourceBoard, SourceCard, SourceList, SourceNote};
+use crate::source::{Deed, Does, Is, Kept, Source, SourceBoard, SourceCard, SourceList, SourceNote};
 
 /// A field of a card there that can change by itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -259,6 +259,12 @@ fn print(
         time(to, card.due.unwrap_or_default());
         to.number(u64::from(card.is_complete));
         to.number(card.files as u64);
+        for one in &card.attached {
+            if let Kept::Elsewhere(link) = &one.is {
+                to.text(&one.name);
+                to.text(link);
+            }
+        }
         to.text(&card.title);
     });
     parts[Part::Notes as usize] = hashed(Part::Notes, &|to| {
@@ -437,6 +443,7 @@ impl From {
             Self::Added => {
                 into.added.clone_from(&now.added);
                 (into.files, into.comments_left) = (now.files, now.comments_left);
+                into.links.clone_from(&now.links);
                 (into.number, into.link) = (now.number, now.link.clone());
             }
             Self::Stands => {
@@ -1221,12 +1228,23 @@ impl<'a> Look<'a> {
             };
             let is_complete = |of: &Elsewhere| of.added.as_ref().is_some_and(|added| added.complete);
             // Which of the two it was the history does not say, so the last of them did it.
+            let is_attached = {
+                let (then, was) = (without(&then), without(&was));
+                then.added == was.added && (then.links != was.links || then.files != was.files)
+            };
             let does = match without(&then) == without(&was) {
                 true => &[Does::Titles][..],
+                false if is_attached => &[Does::Attaches],
                 false if is_complete(&then) != is_complete(&was) => &[Does::Dates],
                 false => &[Does::Ticks, Does::Dates],
             };
             step(does, Fields::default(), &[From::Added]);
+            // A link that hung there before links came is told of once, and is no news.
+            if is_attached && self.deed(&raw.id, &[Does::Attaches]).is_none() {
+                if let Some(step) = steps.last_mut() {
+                    step.is_ours = true;
+                }
+            }
         } else if is_other_count {
             step(&[], Fields::default(), &[From::Added]);
         }
@@ -1741,6 +1759,7 @@ mod tests {
             due: None,
             is_complete: false,
             files: 0,
+            attached: Vec::new(),
             comments: 0,
             made_at: Instant::default(),
             made_by: None,

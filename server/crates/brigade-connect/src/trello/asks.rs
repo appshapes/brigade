@@ -111,7 +111,8 @@ pub fn board(board: &str) -> String {
 const WHOLE: &str = "fields=id,name,desc,closed,dateLastActivity,idBoard,idList,idShort,idLabels,idMembers,pos,due,dueComplete,start,\
                      shortUrl,badges,cardRole,isTemplate,mirrorSourceId,cover&checklists=all\
                      &checklist_fields=id,idCard,name,pos&checkItem_fields=name,state,pos,due,idMember\
-                     &customFieldItems=true&stickers=true";
+                     &customFieldItems=true&stickers=true&attachments=true\
+                     &attachment_fields=id,name,fileName,url,bytes,date,idMember,isUpload,isMalicious,previews";
 
 /// The cards that stand on a board, whole, the newest first: `most` of them, of those that are older than `last`.
 #[must_use]
@@ -168,7 +169,7 @@ pub fn deeds(board: &str, since: Instant, last: Option<&str>) -> String {
     format!(
         "/1/boards/{board}/actions?filter=createCard,copyCard,convertToCardFromCheckItem,updateCard,addMemberToCard,\
          removeMemberFromCard,updateCheckItemStateOnCard,addChecklistToCard,removeChecklistFromCard,deleteCard,\
-         moveCardFromBoard,moveCardToBoard&since={}&limit={MOST_ON_A_PAGE}\
+         moveCardFromBoard,moveCardToBoard,addAttachmentToCard,deleteAttachmentFromCard&since={}&limit={MOST_ON_A_PAGE}\
          &fields=id,type,date,data,idMemberCreator&member=false&memberCreator=true\
          &memberCreator_fields=fullName,username{}",
         since.rfc3339(),

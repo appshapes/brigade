@@ -1,0 +1,274 @@
+//! What hangs on a card: which links come, which files are to be brought, which stay there and why, and which are to go here,
+//! because somebody took them off there.
+//!
+//! The bytes are the server's to fetch. What is here says of a card and its work item what there is to do, and writes the
+//! change once a file is here.
+
+use std::collections::BTreeSet;
+use std::fmt::Write as _;
+
+use brigade_board::change::Fields;
+use brigade_board::elsewhere::{Elsewhere, MAX_LINKS_ON_CARD, Theirs, WebLink, valid_web_link};
+use brigade_board::files::{File, FileFields, MAX_FILES_READ};
+use brigade_board::item::Item;
+use brigade_board::text::line;
+use brigade_board::time::Instant;
+use brigade_board::write::{File as Written, Refused};
+
+use crate::arrive::write_as;
+use crate::source::{Attached, Kept, Smaller, SourceCard, Tool};
+use crate::withheld::clean;
+
+/// The most files on a work item.
+const MOST_FILES: usize = brigade_board::act::MAX_FILES;
+
+/// An address as a browser sends it: what no address can have in it is written with `%`. None for one that is no page's, and for one
+/// that is too long.
+#[must_use]
+pub fn address(typed: &str) -> Option<String> {
+    let typed = typed.trim();
+    let (scheme, rest) = typed.split_once("://")?;
+    let scheme = scheme.to_ascii_lowercase();
+    let end = rest.find(['/', '?', '#', '\\']).unwrap_or(rest.len());
+    let (host, page) = rest.split_at(end);
+    let mut out = format!("{scheme}://");
+    for byte in host.to_ascii_lowercase().bytes().chain(page.bytes()) {
+        if byte.is_ascii_graphic() && !b"<>\"'`\\".contains(&byte) {
+            out.push(char::from(byte));
+        } else {
+            let _ = write!(out, "%{byte:02X}");
+        }
+    }
+    (!host.is_empty() && valid_web_link(&out)).then_some(out)
+}
+
+/// The links on a card, and how many of them cannot be kept: an address that is no page's or has a password in it, and those past
+/// the most that a work item has.
+#[must_use]
+pub fn links(card: &SourceCard) -> (Vec<WebLink>, usize) {
+    let (mut out, mut left): (Vec<WebLink>, usize) = (Vec::new(), 0);
+    for one in &card.attached {
+        let Kept::Elsewhere(typed) = &one.is else {
+            continue;
+        };
+        let link = address(typed).filter(|_| !has_password(typed));
+        let Some(link) = link.filter(|_| out.len() < MAX_LINKS_ON_CARD) else {
+            left += 1;
+            continue;
+        };
+        // One that nobody gave a name has its address for one.
+        let name = if one.name.trim() == typed.trim() {
+            String::new()
+        } else {
+            clean(&line(&one.name)).text
+        };
+        out.push(WebLink { name, link });
+    }
+    (out, left)
+}
+
+/// How many of a card's files are there alone.
+#[must_use]
+pub fn stay(card: &SourceCard, item: Option<&Item>, tool: Tool) -> usize {
+    let here = item.map_or(&[][..], |item| &item.files);
+    let is_here = |one: &&Attached| here.iter().any(|file| is_theirs(file, tool) && file.there == one.id);
+    card.files - card.attached.iter().filter(is_here).count().min(card.files)
+}
+
+/// Whether a file on a work item came from there.
+fn is_theirs(file: &File, tool: Tool) -> bool {
+    let theirs = file.theirs.as_ref();
+    !file.there.is_empty() && theirs.is_some_and(|theirs| theirs.tool == tool.key)
+}
+
+/// Whether an address signs somebody in: with a name and a password before its host, or with what is found to be one in a text.
+fn has_password(typed: &str) -> bool {
+    let rest = typed.split_once("://").map_or("", |(_, rest)| rest);
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    host.contains('@') || clean(&line(typed)).is_held
+}
+
+/// Why a file stays there, whatever is tried.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Stays {
+    /// It is larger than the server takes.
+    TooLarge,
+    /// The tool marks it as harmful.
+    Harmful,
+    /// Whoever attached it is not on the board there.
+    Stranger,
+    /// The work item has as many as it can have.
+    TooMany,
+}
+
+/// What there is to do for the files of one card.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Files<'a> {
+    /// Those that are to come, the oldest first.
+    pub come: Vec<&'a Attached>,
+    pub stay: Vec<(&'a Attached, Stays)>,
+    /// The ids here of those that were taken off there.
+    pub gone: Vec<String>,
+}
+
+/// Which files of a card are to come, stay and go. Those that are on the board there are `people`; `most` is the largest file that
+/// the server takes.
+///
+/// One that is on the work item, or was and was taken off here, does not come again. One that somebody put back here after it was
+/// taken off there stays here.
+#[must_use]
+pub fn files<'a>(
+    card: &'a SourceCard,
+    item: Option<&Item>,
+    tool: Tool,
+    people: &BTreeSet<&str>,
+    most: u64,
+) -> Files<'a> {
+    let here = item.map_or(&[][..], |item| &item.files);
+    let was_here = item.map_or(&[][..], |item| &item.files_gone);
+    let mut out = Files::default();
+    let mut has = here.len();
+    let mut there: Vec<(&Attached, u64, bool)> = Vec::new();
+    for one in &card.attached {
+        if let Kept::There { size, is_harmful, .. } = &one.is {
+            there.push((one, *size, *is_harmful));
+        }
+    }
+    there.sort_by(|(a, ..), (b, ..)| (a.at, &a.id).cmp(&(b.at, &b.id)));
+    for (one, size, is_harmful) in there {
+        if here
+            .iter()
+            .chain(was_here)
+            .any(|file| is_theirs(file, tool) && file.there == one.id)
+        {
+            continue;
+        }
+        let stays = if !people.contains(one.by.as_str()) {
+            Some(Stays::Stranger)
+        } else if is_harmful {
+            Some(Stays::Harmful)
+        } else if size > most {
+            Some(Stays::TooLarge)
+        } else {
+            (has >= MOST_FILES || has + was_here.len() >= MAX_FILES_READ).then_some(Stays::TooMany)
+        };
+        match stays {
+            Some(why) => out.stay.push((one, why)),
+            None => {
+                has += 1;
+                out.come.push(one);
+            }
+        }
+    }
+    // A card of which only the number of its files is known says nothing of any of them.
+    if !card.attached.is_empty() || card.files == 0 {
+        let is_there = |file: &File| card.attached.iter().any(|one| one.id == file.there);
+        let gone = here.iter().filter(|file| is_theirs(file, tool) && !is_there(file));
+        out.gone = gone
+            .filter(|file| item.is_some_and(|item| !was_taken_off(item, file, tool)))
+            .map(|file| file.id.clone())
+            .collect();
+    }
+    out
+}
+
+/// Whether the tool said already that a file was taken off there: what it says first of one is that it came.
+fn was_taken_off(item: &Item, file: &File, tool: Tool) -> bool {
+    let said = item.history.iter().filter(|event| {
+        let theirs = event.theirs.as_ref();
+        theirs.is_some_and(|theirs| theirs.tool == tool.key) && event.files.contains(&file.id)
+    });
+    said.count() > 1
+}
+
+/// The smaller version of a picture that stands in its place before somebody opens it: the largest of at most `most` bytes. None for a
+/// file that is no larger itself.
+#[must_use]
+pub fn small(one: &Attached, most: u64) -> Option<&Smaller> {
+    let Kept::There { size, smaller, .. } = &one.is else {
+        return None;
+    };
+    let fits = smaller.iter().filter(|small| small.size <= most);
+    fits.max_by_key(|small| small.size).filter(|_| *size > most)
+}
+
+/// Who did something to a file there, as the tool names them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct By<'a> {
+    pub name: &'a str,
+    pub id: &'a str,
+    pub at: Instant,
+    /// Whether it was before the files of the board began to come, and is no news to anybody.
+    pub is_old: bool,
+}
+
+/// Where a file comes from: the tool, the connection, and the id there of what it is.
+type From<'a> = (Tool, &'a str, &'a str);
+
+/// The change that puts a file on its work item, once its bytes are here: `is` is what the server read from them.
+///
+/// # Errors
+/// When the work item is at a cap.
+pub fn came(
+    item: &Item,
+    (tool, connection, there): From<'_>,
+    name: &str,
+    is: FileFields,
+    by: By<'_>,
+) -> Result<Written, Refused> {
+    let file = FileFields {
+        name: clean(&line(name)).text,
+        there: there.to_owned(),
+        gone: None,
+        ..is
+    };
+    says(item, (tool, connection, there), "file", file, by)
+}
+
+/// The change that takes a file off its work item, because somebody took it off there.
+///
+/// # Errors
+/// As [`came`]'s.
+pub fn went(
+    item: &Item,
+    (tool, connection): (Tool, &str),
+    file: &File,
+    by: By<'_>,
+) -> Result<Written, Refused> {
+    let gone = FileFields {
+        id: file.id.clone(),
+        gone: Some(true),
+        ..FileFields::default()
+    };
+    says(item, (tool, connection, &file.there), "file gone", gone, by)
+}
+
+fn says(
+    item: &Item,
+    (tool, connection, there): From<'_>,
+    kind: &str,
+    file: FileFields,
+    by: By<'_>,
+) -> Result<Written, Refused> {
+    let theirs = Theirs {
+        tool: tool.key.to_owned(),
+        by: by.id.to_owned(),
+        old: by.is_old,
+        ..Theirs::default()
+    };
+    // How many of the card's files are there alone is told with each that comes.
+    let stay = item.elsewhere.clone().map(|from| Elsewhere {
+        files: match file.gone {
+            None => (from.files - 1).max(0),
+            Some(_) => from.files,
+        },
+        ..from
+    });
+    let set = Fields {
+        elsewhere: stay.filter(|now| Some(now) != item.elsewhere.as_ref()),
+        ..Fields::default()
+    };
+    write_as(connection, (by.name, ""), by.at, (kind, there), |who| {
+        who.files_there(item, vec![file], set, theirs)
+    })
+}
