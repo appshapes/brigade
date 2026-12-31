@@ -57,7 +57,13 @@ const holds = async (page: Page, request: string) => {
 /** The colours of a picture at its corner and in its middle, as the page draws it. */
 const colours = (picture: Locator): Promise<string[]> =>
   picture.locator("img").evaluate(async (img: HTMLImageElement) => {
-    await img.decode();
+    // One that another takes the place of meanwhile is refused, and that other one is waited for.
+    for (let src = ""; src !== img.src; ) {
+      src = img.src;
+      await img.decode().catch((error) => {
+        if (img.src === src) throw error;
+      });
+    }
     const canvas = Object.assign(document.createElement("canvas"), { width: img.naturalWidth, height: img.naturalHeight });
     const on = canvas.getContext("2d", { willReadFrequently: true })!;
     on.drawImage(img, 0, 0);
@@ -355,6 +361,14 @@ for (const name of BROWSERS) describe(`the team's own picture, in ${name}`, () =
       await on.open("people", TEAMS.large, page);
       await its(page).getByRole("button", { name: "Take it away" }).click();
       await hasMark("the mark once it is taken away");
+      // Whoever is signed out sees nothing of the team in the tab either.
+      await file(page).setInputFiles(await drawn(page, 200, 200, "#0f766e"));
+      await dialog(page).getByRole("button", { name: "Use this picture" }).click();
+      await hasIts("15 ");
+      on.server.switches.signedOut = true;
+      for (const board of on.server.boards.values()) board.wake();
+      await page.getByRole("heading", { name: "You are signed out" }).waitFor();
+      await hasMark("the mark once somebody is signed out");
     } finally {
       await on.end();
     }
