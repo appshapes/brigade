@@ -26,7 +26,7 @@ use crate::apart::apart;
 use crate::arrive::{come_whole, known_cards, tags_each};
 use crate::right::KnownAs;
 use crate::source::{Label, SourceBoard, SourceCard, Tool};
-use crate::trello::asks::shows;
+use crate::trello::asks::{shows, with_names};
 use crate::withheld::{clean, clean_under};
 
 /// The longest text that a card or a comment there takes, in characters.
@@ -502,10 +502,13 @@ struct Forms {
 }
 
 impl Forms {
-    fn is(&self, text: &str) -> bool {
+    /// Whether it is the text that stands on that card, whatever addresses its files had when it went.
+    fn is(&self, card: &str, text: &str) -> bool {
+        let names = |text: &str| with_names(card, text).trim().to_owned();
         [&self.shows, &self.names]
             .iter()
             .any(|form| form.trim() == text.trim())
+            || names(&self.names) == names(text)
     }
 
     /// The one that goes: that with the names where the other is too long.
@@ -665,14 +668,14 @@ impl One<'_> {
         });
         for one in known {
             let text = said_there(one, (item, self.due.card));
-            if let Some(at) = there.iter().position(|had| text.is(had)) {
+            if let Some(at) = there.iter().position(|had| text.is(&self.card.id, had)) {
                 there.swap_remove(at);
             }
         }
         let mut notes = Vec::new();
         for (comment, mark) in &self.due.notes {
             let text = said_there(comment, (item, self.due.card));
-            if let Some(at) = there.iter().position(|had| text.is(had)) {
+            if let Some(at) = there.iter().position(|had| text.is(&self.card.id, had)) {
                 there.swap_remove(at);
                 all.are_there.push(*mark);
                 continue;

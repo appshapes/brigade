@@ -452,6 +452,7 @@ impl Follower {
                 continue;
             }
             let busy = Busy(Arc::clone(self), of(&work));
+            self.sees_yes(with, &work);
             let (what, settled) = self.at(with, &work, |one| (one.what(pulse, its), one.settled));
             // The numbers can wait for the minute, and what goes there does not.
             let is_asked = asks || work.followed.writes.is_some();
@@ -666,11 +667,17 @@ impl Follower {
         if work.followed.writes.is_none() {
             return Ok(BTreeMap::new());
         }
-        let went = match is_all {
-            true => self.at(with, work, |its| its.kept.went.unsent()),
-            false => self.at(with, work, |its| its.kept.went.clone()),
+        // What waits for a file is still to go: what is known of it is forgotten only once it is so on both sides.
+        let (went, waits) = match is_all {
+            true => (
+                self.at(with, work, |its| its.kept.went.unsent()),
+                Waits::default(),
+            ),
+            false => {
+                let went = self.at(with, work, |its| its.kept.went.clone());
+                (went, self.waits(with, work))
+            }
         };
-        let waits = self.waits(with, work);
         reads(with, work, (went, waits), |board, back| marks(&due(board, back))).await
     }
 
@@ -1044,7 +1051,7 @@ impl Follower {
                 tried: std::mem::take(&mut its.kept.tried),
                 ..kept
             };
-            its.files.sees(&look);
+            its.files.sees(&look, &times_of(work));
             its.gives.is_new = true;
             its.rows = Some(look.rows.clone());
             if look.is_whole {
@@ -1169,6 +1176,13 @@ async fn may_go(with: &With, work: &AtWork) -> Result<Option<AtWork>, Stopped> {
 }
 
 /// Reads the team's board as it stands for what goes back.
+/// When the server's account wrote to a board for other teams.
+fn times_of(work: &AtWork) -> Vec<(Moment, Option<Moment>)> {
+    { work.for_others.iter() }
+        .map(|(since, until)| (instant(*since), until.map(instant)))
+        .collect()
+}
+
 async fn reads<T: Send + 'static>(
     with: &With,
     work: &AtWork,
@@ -1273,10 +1287,7 @@ async fn write(
     let (source, kept) = (Arc::clone(&look.source), kept.clone());
     let (connection, goes) = (work.connection.clone(), work.followed.goes.clone());
     let (since, key, keeps) = (instant(work.followed.since), with.disk.key, !work.followed.anew);
-    let for_others = work.for_others.iter();
-    let for_others: Vec<_> = for_others
-        .map(|(since, until)| (instant(*since), until.map(instant)))
-        .collect();
+    let for_others = times_of(work);
     let tool = look.source.tool;
     let made = move |here: &Looking, at: Moment| {
         // What the owner said of who somebody there is comes first: a card is judged by who was on it, and who that is here.

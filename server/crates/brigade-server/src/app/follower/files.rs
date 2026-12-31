@@ -12,6 +12,7 @@ use brigade_board::files::FileFields;
 use brigade_board::time::Instant as Moment;
 use brigade_board::write::{File as Written, Refused as NotMade};
 use brigade_connect::attached::{By, Hangs, Stays, ToDo, came, files, items, small, to_do, went};
+use brigade_connect::follow::with_others;
 use brigade_connect::source::{Attached, SourcePerson};
 use brigade_connect::trello::{TRELLO, asks};
 use brigade_core::Error;
@@ -160,8 +161,10 @@ pub(super) fn brings_any(work: &AtWork) -> bool {
 
 impl Files {
     /// Takes in what a look saw.
-    pub fn sees(&mut self, look: &Look) {
-        let Some(board) = look.source.boards.first() else {
+    /// `for_others`: when the server's account wrote there for other teams, whose files are somebody else's.
+    pub fn sees(&mut self, look: &Look, for_others: &[(Moment, Option<Moment>)]) {
+        let apart = with_others(&look.source, for_others);
+        let Some(board) = apart.as_ref().unwrap_or(&look.source).boards.first() else {
             return;
         };
         let open = |card: &&brigade_connect::source::SourceCard| !card.is_archived;

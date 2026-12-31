@@ -210,12 +210,32 @@ pub fn smaller(answer: &str) -> Option<Vec<Smaller>> {
     Some(good.collect())
 }
 
+/// One card as it is right before something of its files is changed.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Hung {
+    /// The board that it is on by now.
+    pub board: String,
+    pub is_archived: bool,
+    pub all: Vec<Attached>,
+}
+
 /// What hangs on one card, as [`asks::attachments`] has it; none where the answer is not to be read.
 #[must_use]
-pub fn attachments(answer: &str, account: &str) -> Option<Vec<Attached>> {
-    let all: Vec<Attachment> = serde_json::from_str(answer).ok()?;
-    let good = all.into_iter().filter(|one| asks::is_id(&one.id));
-    Some(good.map(|one| attached(one, account)).collect())
+pub fn attachments(answer: &str, account: &str) -> Option<Hung> {
+    #[derive(Deserialize)]
+    struct Card {
+        #[serde(rename = "idBoard")]
+        board: String,
+        closed: bool,
+        attachments: Vec<Attachment>,
+    }
+    let card: Card = serde_json::from_str(answer).ok()?;
+    let good = card.attachments.into_iter().filter(|one| asks::is_id(&one.id));
+    Some(Hung {
+        board: card.board,
+        is_archived: card.closed,
+        all: good.map(|one| attached(one, account)).collect(),
+    })
 }
 
 /// What hangs on a card since a file of ours was put there, as Trello answers that; none where the answer is not to be read.

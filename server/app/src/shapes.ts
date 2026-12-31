@@ -1340,6 +1340,8 @@ export interface FilesGo {
   since?: Time;
   /** The largest file that the tool takes on that board, where it said that one was too large and how large one may be is known. */
   limit?: number;
+  /** When the server last went through the files here: what was added since is not told of yet. */
+  at?: Time;
   items?: (FileGoesAt & { number: number })[];
 }
 export interface FileGoesAt {
@@ -1349,6 +1351,8 @@ export interface FileGoesAt {
   large?: { name: string; size: number }[];
   /** How many were removed here and are on the card still. */
   still?: number;
+  /** Those that went to the card or came from it and are not on it any more, by their ids here. */
+  off?: string[];
 }
 /** What there is to say of the files of one card that are not here. */
 export interface FilesAt {

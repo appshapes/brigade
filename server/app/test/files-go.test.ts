@@ -8,7 +8,7 @@ import { goesAt, goingOf, isOnCard, largeAt, removes, trialGoes, wentStays } fro
 import { shownIn } from "../src/core/files.ts";
 import type { BoardFile, BoardFollowed, FileGoesAt, FilesCome } from "../src/shapes.ts";
 import { TEAMS, THERE } from "../standin/server.ts";
-import { BROWSERS, dialog, KINDS, panel, Session } from "./browser.ts";
+import { BROWSERS, dialog, KINDS, panel, Session, until } from "./browser.ts";
 
 const NOW = Date.parse("2026-12-30T14:30:00Z");
 const at = (minutes: number): string => new Date(NOW + minutes * 60_000).toISOString();
@@ -37,6 +37,12 @@ test("the page Trello says both ways in one sentence", () => {
   assert.equal(says({ is: "seen", begins: at(24 * 60), here: 0 }).endsWith(" What is added here goes there."), true);
   assert.equal(says({ here: 3 }, { paused: act }), "3 of 7 files are here. The others come once it goes on. What is added here goes there then too.");
   assert.equal(says({ goes: {} }), "7 files are here, 465 KB together. What is attached there later comes too. What is added here stays here.");
+  assert.equal(says({ files: 0, cards: 0, bytes: 0, here: 0, here_bytes: 0 }, { went: 1 }), "What is attached there comes here, and what is added here goes there.");
+  // More wait to come than there is room for, and those that are added here go all the same.
+  const over = { is: "seen" as const, here: 0, here_bytes: 0, room: 100_000 };
+  assert.equal(says(over), "7 files on 5 open cards, 465 KB together. There is room here for 100 KB of them. None comes until an owner says so. What is added here goes there.");
+  assert.equal(says(over, { paused: act }).slice(-46), "What is added here goes there once it goes on.");
+  assert.match(says({ ...over, goes: {} }), /Turn this on, .* What is added here stays here\.$/);
   assert.equal(says({ is: "no" }), "7 files are here and stay. Nothing new goes either way.");
   assert.equal(says({ is: "no" }, { went: 2 }), "7 files are here and stay, and what went to Trello stays there until somebody removes it here. Nothing new goes either way.");
   assert.equal(says({ is: "no", here: 3 }), "3 files are here and stay, and 4 more stay on Trello. Nothing new goes either way.");
@@ -50,7 +56,7 @@ test("the page Trello says both ways in one sentence", () => {
 test("a work item says of its files which are on the card, on their way, or only here", () => {
   const says = (all: BoardFile[], its: Partial<FileGoesAt> = {}, more: Partial<Parameters<typeof goesAt>[2]> = {}) => goesAt(all, its, { going: "goes", since: act.since, now: NOW, ...more }).map(({ before, card = "", after = "" }) => before + card + after);
   const [ours, theirs, old, fresh] = [file({ went: "6b35" }), file(there), file({ at: at(-900) }), file({ at: at(-0.5) })];
-  assert.deepEqual([ours, theirs, old].map(isOnCard), [true, true, false]);
+  assert.deepEqual([ours, theirs, old].map((one) => isOnCard(one)), [true, true, false]);
   assert.deepEqual(says([ours]), ["The file is on its card on Trello too."]);
   assert.deepEqual(says([ours, theirs]), ["All files of this work item are on its card on Trello too."]);
   assert.deepEqual(says([ours, file()], { going: 1 }), ["1 file is on its way to the card on Trello."]);
@@ -66,12 +72,22 @@ test("a work item says of its files which are on the card, on their way, or only
   assert.deepEqual(says([ours, theirs], { still: 1 }), ["All files of this work item are on its card on Trello too.", "1 file that was removed here is still on the card on Trello."]);
   assert.deepEqual(says([], { still: 2 }), ["2 files that were removed here are still on the card on Trello."]);
   assert.deepEqual(says([ours, file()], {}, { going: "off" }), ["1 file is only here."]);
+  // The server went through them after it was added: it stays, for its name or because the card is archived.
+  assert.deepEqual(says([file({ at: at(-0.5) })], {}, { judged: at(-0.4) }), ["1 file is only here."]);
+  assert.deepEqual(says([file(), file({ at: at(-20) })], { going: 1 }, { judged: at(-30) }), ["2 files are on their way to the card on Trello."]);
+  assert.deepEqual(says([file(), old], { going: 1 }, { judged: at(-30), held: "Ferry app goes on" }), ["1 file goes to the card on Trello once Ferry app goes on.", "1 file is only here."]);
+  assert.deepEqual(says([file(), file()], {}, { held: "Ferry app is open again" }), ["2 files go to the card on Trello once Ferry app is open again."]);
+  // Somebody there took one off, and it is here all the same.
+  assert.deepEqual(says([ours, file({ ...there, id: "2" })], { off: ["2"] }), ["1 file is only here."]);
   // Where nothing goes there, only what was removed here and hangs there still is said.
   assert.deepEqual(says([ours, file()], { still: 1 }, { going: undefined }), ["1 file that was removed here is still on the card on Trello."]);
 });
 
 test("the button says where a file is removed", () => {
-  assert.deepEqual([removes(file({ went: "6b35" }), "goes"), removes(file(there), "goes"), removes(file({ went: "6b35" }), "off"), removes(file(), "goes"), removes(file(there), "off"), removes(file({ went: "6b35" }), undefined)], ["Remove it here and on Trello", "Remove it here", "Remove it here and on Trello", "Remove it", "Remove it here", "Remove it"]);
+  const [ours, board] = [file({ went: "6b35" }), { writes: act }];
+  assert.deepEqual([removes(ours, board), removes(file(there), board), removes(file(), board), removes(ours, board, ["1"])], ["Remove it here and on Trello", "Remove it here", "Remove it", "Remove it"]);
+  // Nothing goes there any more, or never did.
+  assert.deepEqual([removes(ours, {}), removes(ours, undefined), removes(file(there), {})], ["Remove it here", "Remove it here", "Remove it here"]);
   assert.deepEqual([wentStays(), wentStays(1), wentStays(1230)], [undefined, "1 file that was put on a card from here stays there, also when somebody removes it here later.", "1,230 files that were put on cards from here stay there, also when somebody removes one here later."]);
 });
 
@@ -145,14 +161,25 @@ for (const name of BROWSERS) describe(`files that go to Trello, in ${name}`, () 
       await part(page).getByRole("button", { name: "Let files go there too" }).click();
       await part(page).getByRole("switch", { name: /^Files go both ways/ }).waitFor();
       assert.equal(await part(page).getByRole("button").count(), 0);
-      on.server.switches.owns = false;
+      // Files have a yes of their own, which can be another owner's.
+      const other = on.board().people.find(({ id, name }) => id !== on.server.switches.stands.files!.goes!.by && name)!;
+      Object.assign(on.server.switches.stands.files!.goes!, { by: other.id });
+      await on.open("trello");
+      await its(page).getByText(/ allowed it on .*, and .+ allowed it for files on [A-Z][a-z]+ \d+, \d+\.$/).waitFor();
+      // With too many that wait to come, the switch is on for those that go, and the rest has a press of its own.
+      Object.assign(on.server.switches.stands.files!, { is: "seen", here: 0, here_bytes: 0, room: 100_000 });
+      await on.open("trello");
+      assert.equal(await part(page).getByRole("switch", { name: /^Files go both ways/ }).isChecked(), true);
+      await part(page).getByRole("button", { name: "Bring what fits" }).click();
+      await until(() => on.server.switches.stands.files?.is === "yes", "they come");
+      assert.ok(on.server.switches.stands.files?.goes?.since);
     } finally {
       await on.end();
     }
   });
 
   test("the switch of files names the board before it is pressed, and sends what it named", async () => {
-    const { on, page } = await start({ writes: since() }, false);
+    const { on, page } = await start({ writes: since(), files: { ...FILES, goes: {} } }, false);
     try {
       await on.open("people");
       const row = page.locator('[data-trial="files"]');
@@ -160,6 +187,7 @@ for (const name of BROWSERS) describe(`files that go to Trello, in ${name}`, () 
       const sent = page.waitForRequest((one) => one.url().endsWith("/trial"));
       await row.getByRole("button", { name: "Everybody" }).click();
       assert.deepEqual((await sent).postDataJSON().goes_to, [THERE.id]);
+      await until(() => on.server.switches.stands.files?.goes?.since !== undefined, "files go there");
     } finally {
       await on.end();
     }

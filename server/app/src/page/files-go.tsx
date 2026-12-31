@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 import { clockOf } from "../core/followed.ts";
-import { goesAt, goingOf } from "../core/files-go.ts";
-import type { BoardFollowed, ItemWhole } from "../shapes.ts";
+import { goesAt, goingOf, isOnCard, removes } from "../core/files-go.ts";
+import type { BoardFile, BoardFollowed, FileGoesAt, ItemWhole } from "../shapes.ts";
 import { looksForFollowed } from "./followed.tsx";
 import { useFollowed } from "./from-trello.tsx";
 import { useTeam } from "./team.tsx";
@@ -17,10 +17,17 @@ function useItsBoard(whole: Pick<ItemWhole, "elsewhere" | "kind"> | null | undef
   return isOn && board_id && !whole?.kind ? followed?.boards.find(({ id, is }) => id === board_id && is === "here") : undefined;
 }
 
-/** Whether what is added to a work item goes onto its card. */
-export function useGoing(whole: ItemWhole | null | undefined): ReturnType<typeof goingOf> {
+/** What the server says of the files of one work item. */
+const atOf = (board: BoardFollowed | undefined, number: number | undefined): Partial<FileGoesAt> => {
+  const { goes, stays } = board?.files ?? {};
+  return (goes ?? stays)?.items?.find((one) => one.number === number) ?? {};
+};
+
+/** What there is to say of one file and its card: what the button does that removes it, and whether it is there where what changes here goes there. */
+export function useCard(whole: ItemWhole | null | undefined): { removal: (file: BoardFile) => string; isThere: (file: BoardFile) => boolean } {
   const board = useItsBoard(whole);
-  return board && goingOf(board);
+  const { off } = atOf(board, whole?.number);
+  return { removal: (file) => removes(file, board, off), isThere: (file) => !!board && !!goingOf(board) && isOnCard(file, off) };
 }
 
 /** What a work item says of its files and its card. `isAsked`: something other than that all is well, which is said also where no file stands. */
@@ -29,8 +36,9 @@ export function useFilesGo(whole: ItemWhole | null | undefined): { says: ReactNo
   const board = useItsBoard(whole);
   const { goes, stays } = board?.files ?? {};
   const its = goes ?? stays;
-  const at = its?.items?.find(({ number }) => number === whole?.number) ?? {};
-  const lines = board?.files && whole ? goesAt(whole.files ?? [], at, { going: goingOf(board), since: goes?.since, limit: its?.limit, now: Date.now() + clockOf(team_ref) }) : [];
+  const at = atOf(board, whole?.number);
+  const held = board?.cut?.is === "closed" ? `${board.name} is open again` : board?.paused ? `${board.name} goes on` : undefined;
+  const lines = board?.files && whole ? goesAt(whole.files ?? [], at, { going: goingOf(board), since: goes?.since, limit: its?.limit, judged: its?.at, held, now: Date.now() + clockOf(team_ref) }) : [];
   useHears(whole && its ? `${whole.id} ${(whole.files ?? []).map(({ id, went = "" }) => `${id}${went}`).join(" ")}` : undefined, lines.some(({ key }) => key === "going"));
   if (lines.length === 0 || !whole) return NOTHING;
   const link = whole.elsewhere?.link;

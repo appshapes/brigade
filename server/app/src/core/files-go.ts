@@ -25,9 +25,9 @@ export function trialGoes(names: readonly string[]): string | undefined {
   return `What is added to a work item from ${from} goes onto its card on Trello too, where everybody who can read that board can open it.`;
 }
 
-type Its = Pick<BoardFile, "went" | "there" | "theirs" | "at" | "name" | "size" | "is_coming">;
-/** Whether it hangs on the card: put there from here, or come from there. */
-export const isOnCard = ({ went, there, theirs }: Pick<Its, "went" | "there" | "theirs">): boolean => !!went || (!!there && theirs?.tool === "trello");
+type Its = Pick<BoardFile, "id" | "went" | "there" | "theirs" | "at" | "name" | "size" | "is_coming">;
+/** Whether it hangs on the card: put there from here, or come from there, and as far as the server knows not taken off since. */
+export const isOnCard = ({ id, went, there, theirs }: Pick<Its, "id" | "went" | "there" | "theirs">, off: readonly string[] = []): boolean => (!!went || (!!there && theirs?.tool === "trello")) && !off.includes(id);
 
 export interface GoesLine {
   key: "going" | "large" | "here" | "all" | "still" | `large ${number}`;
@@ -38,24 +38,26 @@ export interface GoesLine {
   after?: string;
 }
 
-/** For so long after it was added a file is said to be on its way, though the server has not said how it stands yet. */
+/** For so long after it was added a file is said to be on its way, where the server has not said when it last went through them. */
 const SOON = 2 * 60_000;
 
 /**
  * What a work item says of its files and its card, for a board that what changes here goes to: `at` is what the server says of it, and `now`
- * its clock. Without `going`, a file that was removed here and hangs there still is all there is to say.
+ * its clock, by which it `judged` them last. `held`: until when nothing goes there. Without `going`, a file that was removed here and hangs
+ * there still is all there is to say.
  */
-export function goesAt(files: readonly Its[], at: Partial<FileGoesAt>, { going, since, limit, now }: { going: ReturnType<typeof goingOf>; since?: string | undefined; limit?: number | undefined; now: number }): GoesLine[] {
+export function goesAt(files: readonly Its[], at: Partial<FileGoesAt>, { going, since, limit, judged, held, now }: { going: ReturnType<typeof goingOf>; since?: string | undefined; limit?: number | undefined; judged?: string | undefined; held?: string | undefined; now: number }): GoesLine[] {
   const lines: GoesLine[] = [];
-  const { large = [], still = 0 } = at;
+  const { large = [], still = 0, off } = at;
   if (going) {
-    const unsent = files.filter((file) => !isOnCard(file)).length;
-    const isNew = (file: Its): boolean => !isOnCard(file) && (!!file.is_coming || (Date.parse(file.at) > Date.parse(since ?? "") && now - Date.parse(file.at) < SOON));
+    const unsent = files.filter((file) => !isOnCard(file, off)).length;
+    const isNew = (file: Its): boolean => !isOnCard(file) && (!!file.is_coming || (Date.parse(file.at) > Date.parse(since ?? "") && (judged ? Date.parse(file.at) > Date.parse(judged) : !!held || now - Date.parse(file.at) < SOON)));
     const isLarge = (file: Its): boolean => large.some(({ name, size }) => name === file.name && size === file.size);
-    const goes = going === "goes" ? Math.min(unsent, Math.max(at.going ?? 0, files.filter((file) => isNew(file) && !isLarge(file)).length)) : 0;
+    const goes = going === "goes" ? Math.min(unsent, (at.going ?? 0) + files.filter((file) => isNew(file) && !isLarge(file)).length) : 0;
     const tooLarge = Math.min(large.length, unsent - goes);
     const here = unsent - goes - tooLarge;
-    if (goes > 0) lines.push({ key: "going", before: `${filesOf(goes)} ${goes === 1 ? "is on its" : "are on their"} way to `, card: "the card on Trello", after: "." });
+    if (goes > 0 && held) lines.push({ key: "going", before: `${filesOf(goes)} ${goes === 1 ? "goes" : "go"} to `, card: "the card on Trello", after: ` once ${held}.` });
+    else if (goes > 0) lines.push({ key: "going", before: `${filesOf(goes)} ${goes === 1 ? "is on its" : "are on their"} way to `, card: "the card on Trello", after: "." });
     if (tooLarge > 3) lines.push({ key: "large", before: `${filesOf(tooLarge)} are only here: they are too large for Trello.` });
     else lines.push(...large.slice(0, tooLarge).map((file, nth) => ({ key: `large ${nth}` as const, before: largeSaid(file, limit) })));
     if (here > 0) lines.push({ key: "here", before: `${filesOf(here)} ${here === 1 ? "is" : "are"} only here.` });
@@ -71,9 +73,9 @@ export const largeAt = ({ large = [] }: Partial<FileGoesAt>, limit: number | und
   large.length > 3 ? `${filesOf(large.length)} are only here: they are too large for Trello.` : large.map((file) => largeSaid(file, limit)).join(" ");
 
 /** What a press on the button that removes a file does, as its title says it. */
-export const removes = (file: Pick<BoardFile, "went" | "there" | "theirs">, going: ReturnType<typeof goingOf>): string =>
-  // It goes off the card also where nothing new goes there any more.
-  going && file.went ? "Remove it here and on Trello" : going === "off" || (going && isOnCard(file)) ? "Remove it here" : "Remove it";
+export const removes = (file: Pick<BoardFile, "id" | "went" | "there" | "theirs">, board: Pick<BoardFollowed, "writes" | "cut"> | undefined, off: readonly string[] = []): string =>
+  // It goes off the card also where no new file goes there any more.
+  !isOnCard(file, off) ? "Remove it" : file.went && board && writes(board) ? "Remove it here and on Trello" : "Remove it here";
 
 /** What an owner is told before nothing goes to a board there any more: how many files hang there that were put there from here. */
 export const wentStays = (went = 0): string | undefined =>

@@ -255,6 +255,8 @@ pub struct Gives<'a> {
     pub gone: Vec<&'a File>,
     /// How many were removed here and hang there still, and stay.
     pub still: usize,
+    /// Those that are here and hang there no more, wherever they were added.
+    pub not_there: Vec<&'a File>,
 }
 
 impl Gives<'_> {
@@ -294,6 +296,12 @@ fn goes_since(item: &Item, since: Instant) -> Option<Instant> {
 fn is_to_go_off(item: &Item, file: &File, changes: Option<Instant>) -> bool {
     let since = changes.map(|since| of_item(item, since));
     !file.went.is_empty() && since.is_some_and(|since| file.gone_at.is_some_and(|at| at > since))
+}
+
+/// The files of a work item that are to be taken off its card, as the board says alone.
+pub fn to_go_off(item: &Item, changes: Option<Instant>) -> impl Iterator<Item = &File> {
+    let removed = item.files_gone.iter();
+    removed.filter(move |file| is_to_go_off(item, file, changes) && !is_at_cap(item))
 }
 
 /// Of a work item whose card was not looked at, because it is archived for one: how many files of ours were removed here that hang there as
@@ -345,6 +353,43 @@ pub fn gives<'a>(card: &Hangs, item: &'a Item, tool: Tool, since: Goes) -> Gives
         return out;
     }
     let hangs = |id: &str| card.all.iter().any(|one| one.id == id);
+    // Which of ours hang there without anybody here knowing it: the answer that said so was lost. That is found out also where files go
+    // there no more, or where the file was removed here meanwhile.
+    let named = |id: &String| {
+        let all = item.files.iter().chain(&item.files_gone);
+        all.clone().any(|file| file.went == *id)
+    };
+    let mut lost: Vec<&Attached> = { card.all.iter() }
+        .filter(|one| one.is_own && !named(&one.id))
+        .collect();
+    let went_since = since.changes.and_then(|since| goes_since(item, since));
+    let mut is_there = |file: &'a File| {
+        let is_it = |one: &&Attached| {
+            // An older one of the same name and size is another file.
+            let is_since = one.at.seconds + CLOCKS >= file.at.seconds;
+            is_since && one.name == file.name && one.size() == file.size.unsigned_abs()
+        };
+        let may_be = went_since.is_some_and(|since| is_to_go(file, since));
+        let at = lost.iter().position(is_it).filter(|_| may_be);
+        at.map(|at| (file, lost.swap_remove(at).id.clone()))
+    };
+    let mut here: Vec<&File> = item.files.iter().collect();
+    here.sort_by_key(|file| (file.at, &file.id));
+    let found: Vec<_> = { here.iter().copied() }
+        .chain(&item.files_gone)
+        .filter_map(&mut is_there)
+        .collect();
+    out.are_there = found;
+    for file in &here {
+        let id = match file.went.is_empty() {
+            false => &file.went,
+            true if is_theirs(file, tool) => &file.there,
+            true => continue,
+        };
+        if !id.is_empty() && !hangs(id) {
+            out.not_there.push(file);
+        }
+    }
     let removed = item.files_gone.iter();
     for file in removed {
         match () {
@@ -362,16 +407,6 @@ pub fn gives<'a>(card: &Hangs, item: &'a Item, tool: Tool, since: Goes) -> Gives
     }
     let since = since.files.and_then(|since| goes_since(item, since));
     let Some(since) = since else { return out };
-    // Which of ours hang there without anybody here knowing it.
-    let named = |id: &String| {
-        let all = item.files.iter().chain(&item.files_gone);
-        all.clone().any(|file| file.went == *id)
-    };
-    let mut lost: Vec<&Attached> = { card.all.iter() }
-        .filter(|one| one.is_own && !named(&one.id))
-        .collect();
-    let mut here: Vec<&File> = item.files.iter().collect();
-    here.sort_by_key(|file| (file.at, &file.id));
     for file in here {
         if !file.went.is_empty() {
             if !hangs(&file.went) {
@@ -379,17 +414,10 @@ pub fn gives<'a>(card: &Hangs, item: &'a Item, tool: Tool, since: Goes) -> Gives
             }
             continue;
         }
-        if !is_to_go(file, since) {
+        if !is_to_go(file, since) || out.are_there.iter().any(|(found, _)| found.id == file.id) {
             continue;
         }
-        let is_it = |one: &&Attached| {
-            // An older one of the same name and size is another file.
-            let is_since = one.at.seconds + CLOCKS >= file.at.seconds;
-            is_since && one.name == file.name && one.size() == file.size.unsigned_abs()
-        };
-        if let Some(at) = lost.iter().position(is_it) {
-            out.are_there.push((file, lost.swap_remove(at).id.clone()));
-        } else if clean(&file.name).is_held {
+        if clean(&file.name).is_held {
             out.held.push(file);
         } else {
             out.go.push(file);

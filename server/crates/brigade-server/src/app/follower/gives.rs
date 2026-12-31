@@ -13,7 +13,7 @@ use brigade_board::Board;
 use brigade_board::elsewhere::{ARCHIVED, STANDS_OPEN};
 use brigade_board::time::Instant as Moment;
 use brigade_connect::attached::{
-    By, Gives as ToGive, Goes, Hangs, gives, hung, items, on_their_way, removed_here, went,
+    By, Gives as ToGive, Goes, Hangs, gives, hung, items, on_their_way, removed_here, to_go_off, went,
 };
 use brigade_connect::follow::is_for_others;
 use brigade_connect::source::{Attached, Kept, SourcePerson};
@@ -30,8 +30,10 @@ use super::super::filed::{Going, aside};
 use super::files::{Named, is_read, or_full, with_board, writes};
 use super::{
     FAILS_IN_A_ROW, FAILS_UNTIL_SAID, Follower, LEFT_AT_MOST, LEFT_FIRST, WHOLE_EVERY, With, held, of,
+    times_of,
 };
 use crate::engine::AtWork;
+use crate::note::now;
 use crate::store::Store;
 use crate::trello::{TRIES, Trouble};
 
@@ -48,6 +50,8 @@ pub struct Given {
     pub limit: Option<u64>,
     /// By the numbers of the work items.
     pub items: BTreeMap<i64, AtItem>,
+    /// When the board was read that it is said of.
+    pub at: Timestamp,
 }
 
 /// What there is to say of the files of one work item and its card.
@@ -62,6 +66,9 @@ pub struct AtItem {
     /// How many were removed here and hang there still.
     #[serde(skip_serializing_if = "is_none")]
     pub still: usize,
+    /// The ids here of those that are here and hang there no more.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub off: Vec<String>,
 }
 
 fn is_none(count: &usize) -> bool {
@@ -71,7 +78,7 @@ fn is_none(count: &usize) -> bool {
 impl Given {
     /// How the files that were added here stand, for the app. `since` is from when they go there, by whom.
     pub fn told(&self, since: Option<&Since<String>>) -> Value {
-        let mut all = json!({});
+        let mut all = json!({"at": self.at.rfc3339()});
         if let Some(since) = since {
             all["by"] = json!(since.is);
             all["since"] = json!(since.since.rfc3339());
@@ -102,6 +109,10 @@ pub struct Gives {
     pub(super) is_new: bool,
     /// How it stood when it was last gone through.
     stood: Option<Stood>,
+    /// Since when files went there when the texts were last gone through: with another word those that wait may go, or have to.
+    had: Option<Option<Timestamp>>,
+    /// The ids there of the files that were known to go off a card when it was last gone through.
+    going_off: BTreeSet<String>,
     /// When there is something to be done next though nothing changed.
     next: Option<Instant>,
     /// What had no answer, by the file's id here or the card's there: how often in a row, and until when it is left alone.
@@ -163,6 +174,7 @@ impl Gives {
 }
 
 /// The files for which a text waits that shows them, as it is known without asking.
+#[derive(Default)]
 pub(super) struct Waits {
     since: Option<Moment>,
     /// The open cards there that can be read.
@@ -240,6 +252,8 @@ impl Drop for AtGives {
 /// A card with something to do.
 struct Due {
     card: String,
+    /// Something is to be taken off it, which comes before all that is to be put anywhere.
+    takes_off: bool,
     /// Whether it is open there: on any other nothing new is put.
     is_open: bool,
     /// The files that the last look did not find there any more, by their ids here.
@@ -258,7 +272,26 @@ enum One {
     Stopped,
 }
 
+/// Whether a file is still to be put on its card, right before that is done.
+enum Puts {
+    Yes,
+    /// It is not here any more, or its card is another board's by now.
+    No,
+    /// Something was removed here meanwhile, which goes off its card first.
+    Later,
+}
+
 impl Follower {
+    /// Has the texts gone through again when files go there since another word than before, or no more.
+    pub(super) fn sees_yes(&self, with: &With, work: &AtWork) {
+        let since = gives_since(with, work);
+        self.at(with, work, |its| {
+            if its.gives.had.replace(since).is_some_and(|had| had != since) {
+                (its.settled, its.is_anew) = (None, true);
+            }
+        });
+    }
+
     /// Whether there is something to be seen to of the files that go to a board there.
     pub(super) fn has_gives_due(&self, with: &With, work: &AtWork) -> bool {
         let is_for_files = with.store.is_some() && work.has_files;
@@ -307,6 +340,16 @@ impl Follower {
         }
         self.at(with, work, |its| its.gives.is_at_work = true);
         let _at_gives = AtGives(Arc::clone(self), of(work));
+        let given = self.gives_all(with, work).await;
+        if given.is_err() {
+            self.at(with, work, |its| {
+                its.gives.next = Some(Instant::now() + LEFT_FIRST);
+            });
+        }
+        given
+    }
+
+    async fn gives_all(&self, with: &With, work: &AtWork) -> Result<(), Stopped> {
         let mut in_a_row = 0;
         while let Some(work) = is_read(with, work).await? {
             let due = self.judges(with, &work).await?;
@@ -363,7 +406,7 @@ impl Follower {
                 .filter(|_| is_for_files)
                 .unwrap_or_default()
         });
-        let (connection, of) = (work.connection.clone(), work.board.clone());
+        let (connection, of, at) = (work.connection.clone(), work.board.clone(), now());
         let judged = with_board(with, work, move |here| {
             let all = items(&here.board, (TRELLO, &connection));
             let all = all.into_iter().filter(|(_, item)| {
@@ -373,7 +416,22 @@ impl Follower {
                 })
             });
             let all = all.map(|(card, item)| {
-                let judged = match cards.get(card) {
+                let going_off: Vec<String> = to_go_off(item, since.changes)
+                    .map(|file| file.went.clone())
+                    .collect();
+                let mut judged = match cards.get(card) {
+                    // Of one of which only the number of its files is known, they are asked for where something may have to be done.
+                    Some(hangs) if hangs.all.is_empty() && hangs.count > 0 => {
+                        let open = BTreeSet::from([card.to_owned()]);
+                        let goes = since
+                            .files
+                            .map(|since| on_their_way(&here.board, (TRELLO, &connection), &open, since));
+                        let is_going = goes.is_some_and(|goes| !goes.is_empty());
+                        Judged {
+                            unread: is_going || !going_off.is_empty(),
+                            ..Judged::default()
+                        }
+                    }
                     Some(hangs) => Judged::of(&gives(hangs, item, TRELLO, since)),
                     // What hangs on an archived one is not looked at with the board. Where something is to be taken off, it is read then.
                     None => {
@@ -385,6 +443,7 @@ impl Follower {
                         }
                     }
                 };
+                judged.going_off = going_off;
                 (card.to_owned(), item.number, judged)
             });
             all.filter(|(.., its)| *its != Judged::default())
@@ -393,14 +452,21 @@ impl Follower {
         let judged = judged.await?;
         Ok(self.at(with, work, |its| {
             let gives = &its.gives;
-            let mut given = Given::default();
-            let mut due = Vec::new();
+            let mut given = Given {
+                at,
+                ..Given::default()
+            };
+            let (mut due, mut going_off) = (Vec::new(), BTreeSet::new());
             for (card, number, its) in judged {
+                let takes_off = !its.going_off.is_empty();
+                going_off.extend(its.going_off);
                 let mut at = AtItem {
                     still: its.still,
+                    off: its.not_there,
                     ..AtItem::default()
                 };
-                let mut is_due = its.unseen || its.others.iter().any(|id| !gives.is_left_alone(id));
+                let mut is_due =
+                    its.unseen || its.unread || its.others.iter().any(|id| !gives.is_left_alone(id));
                 for (id, name, size) in its.go {
                     if gives.is_too_large(size) {
                         at.large.push(Named { name, size });
@@ -412,6 +478,7 @@ impl Follower {
                 if is_due && !gives.is_left_alone(&card) {
                     due.push(Due {
                         card,
+                        takes_off,
                         is_open: !its.unseen,
                         off: its.off,
                     });
@@ -424,6 +491,8 @@ impl Follower {
             let smallest = gives.too_large.filter(|_| is_large).map(|(smallest, _)| smallest);
             given.limit = smallest.and_then(|size| LIMITS.into_iter().rev().find(|most| *most < size));
             its.stands.given = is_for_files.then_some(given);
+            its.gives.going_off = going_off;
+            due.sort_by_key(|due: &Due| !due.takes_off);
             let waits = its.gives.failing.values().map(|(_, until)| *until);
             let waits = waits.chain(its.gives.refused.values().copied());
             let waits = waits.chain(its.gives.too_large.map(|(_, until)| until));
@@ -437,14 +506,16 @@ impl Follower {
     /// Sees to one card, which is read before: what hangs there now is what counts.
     async fn sees_to_card(&self, with: &With, work: &AtWork, due: &Due) -> Result<One, Stopped> {
         let card = &due.card;
-        let (all, account) = match with.trello.attachments(card).await {
+        let (there, account) = match with.trello.attachments(card).await {
             Ok(all) => all,
             Err(trouble) => return Ok(self.fails(with, work, card, trouble)),
         };
-        let times: Vec<_> = { work.for_others.iter() }
-            .map(|(since, until)| (instant(*since), until.map(instant)))
-            .collect();
-        let all: Vec<Attached> = { all.into_iter() }
+        // The next look says where it went. Nobody said yes to what is there.
+        if there.board != work.board {
+            return Ok(One::Not);
+        }
+        let times = times_of(work);
+        let all: Vec<Attached> = { there.all.into_iter() }
             .filter(|one| matches!(one.is, Kept::There { .. }))
             .map(|one| Attached {
                 is_own: one.is_own && !is_for_others(one.at, &times),
@@ -457,7 +528,7 @@ impl Follower {
             active: Moment::default(),
         };
         let mut since = goes(with, work);
-        since.files = since.files.filter(|_| due.is_open);
+        since.files = since.files.filter(|_| due.is_open && !there.is_archived);
         let (of, connection, its) = (card.clone(), work.connection.clone(), hangs.clone());
         let judged = with_board(with, work, move |here| {
             let item = items(&here.board, (TRELLO, &connection)).remove(of.as_str());
@@ -467,10 +538,14 @@ impl Follower {
             return Ok(One::Not);
         };
         self.at(with, work, |its| its.gives.failing.remove(card));
-        // One that the last look missed, because it was on its way then, hangs there all the same.
-        for one in hangs.all.iter().filter(|one| one.is_own) {
-            self.hangs(with, work, card, one);
-        }
+        // What the last look has of it is older. One of which it had only the number of its files is known from now on.
+        self.at(with, work, |its| {
+            let had = its.files.cards.as_mut().and_then(|cards| cards.get_mut(card));
+            if let Some(had) = had {
+                (had.all, had.count) = (hangs.all.clone(), hangs.count);
+            }
+        });
+        let is_ours = |id: &str| hangs.all.iter().any(|one| one.is_own && one.id == id);
 
         let mut is = One::Not;
         for (file, id) in &does.are_there {
@@ -489,6 +564,11 @@ impl Follower {
             if self.at(with, work, |its| its.gives.is_left_alone(id)) {
                 continue;
             }
+            // Whatever the board says: what somebody there attached is not ours to take off.
+            if !is_ours(id) {
+                is = self.is_there(with, work, card, (file, "")).await?.or(is);
+                continue;
+            }
             match self.takes_off_there(with, work, card, (file, id)).await? {
                 One::Done => is = One::Done,
                 One::Not => {}
@@ -501,6 +581,10 @@ impl Follower {
                 |its: &mut super::Its| its.gives.stays(file, *size) || its.gives.is_left_alone(file);
             if self.at(with, work, is_kept) {
                 continue;
+            }
+            // What was changed here or there meanwhile comes first.
+            if self.at(with, work, |its| its.gives.is_new) {
+                return Ok(is);
             }
             match self
                 .puts_there(with, work, store, card, (file, name, kind))
@@ -646,6 +730,14 @@ impl Follower {
             if !may_give(with, work).await? {
                 return Ok(One::Stopped);
             }
+            match self.is_to_be_put(with, work, card, file).await? {
+                Puts::Yes => {}
+                Puts::No => return Ok(One::Not),
+                Puts::Later => {
+                    self.at(with, work, |its| its.gives.is_new = true);
+                    return Ok(One::Not);
+                }
+            }
             let (team_ref, id) = (work.team_ref.clone(), file.to_owned());
             let opened = aside(store, move |store| store.give(&team_ref, &id, false)).await;
             let Ok(opened) = opened else {
@@ -670,6 +762,8 @@ impl Follower {
                         let had = its.gives.too_large.map_or(u64::MAX, |(smallest, _)| smallest);
                         let until = Instant::now() + REFUSED_FOR;
                         its.gives.too_large = Some((had.min(opened.size), until));
+                        // Also where the board says of it that it is smaller.
+                        its.gives.refused.insert(file.to_owned(), until);
                     });
                     self.waits_no_more(with, work);
                     One::Done
@@ -684,6 +778,40 @@ impl Follower {
                 trouble => self.fails(with, work, file, trouble),
             });
         }
+    }
+
+    /// Whether a file is still to be put on its card, as the team's board says now.
+    async fn is_to_be_put(
+        &self,
+        with: &With,
+        work: &AtWork,
+        card: &str,
+        file: &str,
+    ) -> Result<Puts, Stopped> {
+        let known = self.at(with, work, |its| its.gives.going_off.clone());
+        let (card, file) = (card.to_owned(), file.to_owned());
+        let (connection, of, changes) = (
+            work.connection.clone(),
+            work.board.clone(),
+            goes(with, work).changes,
+        );
+        with_board(with, work, move |here| {
+            let mut is_here = false;
+            for (its, item) in items(&here.board, (TRELLO, &connection)) {
+                let from = item.elsewhere.as_ref().filter(|from| from.board_id == of);
+                let Some(from) = from.filter(|from| [STANDS_OPEN, ARCHIVED].contains(&from.stands.as_str()))
+                else {
+                    continue;
+                };
+                if to_go_off(item, changes).any(|file| !known.contains(&file.went)) {
+                    return Puts::Later;
+                }
+                let has = || item.files.iter().any(|one| one.id == file && one.went.is_empty());
+                is_here |= its == card && from.stands == STANDS_OPEN && has();
+            }
+            if is_here { Puts::Yes } else { Puts::No }
+        })
+        .await
     }
 
     /// A file is not tried again for a while, and no text waits for it.
@@ -714,7 +842,13 @@ struct Judged {
     off: BTreeSet<String>,
     /// Its card was not looked at, and has one that is to be taken off.
     unseen: bool,
+    /// Its card is open, and what hangs there was not said.
+    unread: bool,
     still: usize,
+    /// The ids here of those that hang there no more.
+    not_there: Vec<String>,
+    /// The ids there of those that are to be taken off.
+    going_off: Vec<String>,
 }
 
 impl Judged {
@@ -734,8 +868,9 @@ impl Judged {
                 .chain(known)
                 .collect(),
             off: ids(&its.off_here).into_iter().collect(),
-            unseen: false,
             still: its.still,
+            not_there: ids(&its.not_there),
+            ..Self::default()
         }
     }
 }

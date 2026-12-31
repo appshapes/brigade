@@ -84,7 +84,7 @@ They come one after the other, once the cards are here. A work item says that fi
 | One that Trello does not give | The server asks again for a day. Turn **Files come too** off and on, and it asks anew |
 
 A file that somebody attaches there later follows like any other change, and **one that is removed there is removed here**, where you can put it back for 30 days. One that came from there and that you remove here stays on the card, does not come again, and the work item says that it is still there. An archived card brings no files. What came stays when the card is archived later, or when you let go of the board.
-The switch on the page **Trello** ends all of it: what is here stays, and nothing of files comes any more, a removal neither. It reads **Files come too**, and **Files go both ways** where [changes go to Trello](#let-changes-go-to-trello).
+The switch on the page **Trello** ends all of it: what is here stays, and nothing of files comes any more, a removal neither. It reads **Files come too**, and **Files go both ways** where files [go to Trello](#let-changes-go-to-trello) too.
 
 When somebody on Trello changes a text that you wrote here with pictures in it, their text has the pictures' names. The files stay on the work item.
 
@@ -123,7 +123,7 @@ On the page **Trello**, under **Changes made here stay here**, an owner of the t
 
 - **Only what is added after an owner said yes to files goes**, and nothing from before. When your team let changes go before files could, or before you had **Files** on, none goes by that. The page **Trello** says then that what is added here stays here, and **Let files go there too** has it go. When you turn **Files** on for the team, the switch names each board that files go to from then on.
 - **To stop it for one board,** turn **Files go both ways** off on the page **Trello**. Nothing new goes or comes then, and what is on each side stays there.
-- **What somebody removes here goes off the card too**, when it was put there from here, also with that switch off. It is on the card again when it is put back. Once you stop sending changes or let go of the board, it stays on Trello whatever is removed here, and the window says how many files that is.
+- **What somebody removes here goes off the card too**, when it was put there from here, also with that switch off. Put back while that switch is on, it is on the card again. Once you stop sending changes or let go of the board, it stays on Trello whatever is removed here, and the window says how many files that is.
 - **One that was put there from here and that somebody takes off its card is removed here**, where you can put it back for 30 days.
 - **A file that is too large for Trello stays here,** and its work item says so: on a free workspace that is more than 10 MB. A file whose name looks like a password stays here as well.
 - A text that shows a picture goes once the picture is there, and shows it there too. A text that went before is not sent again.

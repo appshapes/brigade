@@ -829,7 +829,14 @@ impl Fold {
             } else {
                 *here.entry(from.board_id.as_str()).or_default() += 1;
                 let files = item.files.iter().chain(&item.files_gone);
-                match files.filter(|file| !file.went.is_empty()).count() {
+                let given = { follow.get(from.board_id.as_str()) }.and_then(|its| its.given.as_ref());
+                let off = given
+                    .and_then(|given| given.items.get(&item.number))
+                    .map(|at| &at.off);
+                let is_there = |file: &&brigade_board::files::File| {
+                    !file.went.is_empty() && off.is_none_or(|off| !off.contains(&file.id))
+                };
+                match files.filter(is_there).count() {
                     0 => {}
                     some => *went.entry(from.board_id.as_str()).or_default() += some,
                 }

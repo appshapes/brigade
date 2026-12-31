@@ -892,6 +892,12 @@ fn a_file_goes_there_by_an_act_of_an_owner_that_named_the_board() {
     assert_eq!(rig.has_files(true, &[BOARD])["goes_to"], is_named);
     assert!(rig.gives() > again);
 
+    // Files are off and on again. Where the switch did not name the board, the yes from before is no yes any more.
+    rig.has_files(false, &[]);
+    assert_eq!(rig.has_files(true, &[])["goes_to"], Value::Null);
+    assert_eq!(rig.gives(), None);
+    assert!(rig.its().writes.is_some() && rig.says_of_files(FilesSay::Go).is_some());
+
     // One that had both from before is asked for the files alone, and what comes from there stays as it was.
     rig.writes("dana", false).unwrap();
     rig.has_files(false, &[]);

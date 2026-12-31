@@ -52,6 +52,8 @@ pub struct Mood {
     pub holds_files: bool,
     /// The largest file that it takes, where it is not 10 MB.
     pub takes_up_to: Option<usize>,
+    /// Whoever asks where a card is right before a file goes there hears that it is on this board by now.
+    pub moves: Option<String>,
     /// So many files are put on their cards without an answer that says so.
     pub says_nothing: usize,
 }
@@ -582,16 +584,20 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
             let id = there.comment(&board, id, ACCOUNT, body["text"].as_str().unwrap());
             ok(json!({"id": id}))
         }
-        ["cards", card, "attachments"] if asked.named().starts_with("GET ") => {
-            assert!(query["fields"].contains("isUpload"));
-            let mut cards = { there.boards.values() }.flat_map(|board| board["cards"].as_array().unwrap());
-            match cards.find(|one| one["id"] == card) {
-                Some(card) => ok(match &card["attachments"] {
-                    Value::Null => json!([]),
-                    all => all.clone(),
-                }),
-                None => Said::text(404, "The requested resource was not found."),
-            }
+        ["cards", card] if query.get("fields") == Some(&"idBoard,closed") => {
+            assert!(query["attachments"] == "true" && query["attachment_fields"].contains("isUpload"));
+            let is_it = |(id, board): (&String, &Value)| {
+                let mut cards = board["cards"].as_array().unwrap().iter();
+                Some((id.clone(), cards.find(|one| one["id"] == card)?.clone()))
+            };
+            let Some((board, card)) = there.boards.iter().find_map(is_it) else {
+                return Said::text(404, "The requested resource was not found.");
+            };
+            let all = Some(&card["attachments"]).filter(|all| !all.is_null()).cloned();
+            ok(json!({
+                "id": card["id"], "closed": card["closed"] == true, "attachments": all.unwrap_or(json!([])),
+                "idBoard": there.mood.moves.clone().unwrap_or(board),
+            }))
         }
         ["cards", card, "attachments"] if asked.named().starts_with("POST ") => {
             let (parts, kind) = form(asked);

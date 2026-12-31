@@ -47,6 +47,9 @@ test("without room it says who can make some", () => {
 inEachZone(test, "an owner is told on Home before they come, of several boards in one line", () => {
   const seen = files({ is: "seen", begins: in_(24 * 60 - 5) });
   assert.deepEqual(filesWait([board(seen)], NOW), [{ isOver: false, boards: ["b"], title: "7 files come from Ferry app tomorrow", says: "On 5 open cards at Trello, 465 KB together." }]);
+  // A no is for both ways, where files go there from here.
+  const act = { by: "c1", since: "2026-12-01T00:00:00Z" };
+  assert.equal(filesWait([{ ...board({ ...seen, goes: act }), writes: act }], NOW)[0]!.says, "On 5 open cards at Trello, 465 KB together. Leave them there, and what is added here stays here too.");
   assert.equal(filesWait([board(files({ is: "unsaid" }))], NOW)[0]!.title, "7 files come from Ferry app tomorrow");
   const two = filesWait([board(seen), board(files({ is: "seen", begins: in_(90), files: 45 }), { id: "c" })], NOW);
   assert.deepEqual([two.length, two[0]!.title, two[0]!.boards], [1, "52 files come from 2 boards on Trello today", ["b", "c"]]);

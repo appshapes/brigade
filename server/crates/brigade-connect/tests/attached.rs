@@ -502,6 +502,14 @@ fn does_by(both: &mut Both, nth: usize, [files, changes]: [Option<i64>; 2]) -> V
     out.extend(named("off there", &gives.off_there));
     out.extend(named("gone", &gives.gone));
     out.extend((gives.still > 0).then(|| format!("still {}", gives.still)));
+    // It is told of, and is nothing to be done.
+    let not_there: BTreeSet<&str> = gives.not_there.iter().map(|file| file.name.as_str()).collect();
+    let off_here = gives.off_here.iter();
+    assert!(
+        off_here
+            .clone()
+            .all(|file| not_there.contains(file.name.as_str()))
+    );
     out
 }
 
@@ -543,6 +551,18 @@ fn one_whose_answer_was_lost_is_known_by_its_name_and_size() {
     );
     is_hung(&mut both, 7, A, "t1");
     assert_eq!(does(&mut both, 7, Some(0)), ["go tides.txt"]);
+
+    // It is found out also where files go no more, and where somebody removed it here before it was known. Then it goes off again.
+    is_hung(&mut both, 7, A, "");
+    assert_eq!(does(&mut both, 7, None), ["there tides.txt t1"]);
+    sets_gone(&mut both, 7, B, true);
+    is_hung(&mut both, 7, A, "t2");
+    assert_eq!(does(&mut both, 7, None), ["there tides.txt t1"]);
+    is_hung(&mut both, 7, B, "t1");
+    assert_eq!(does(&mut both, 7, None), ["off there tides.txt"]);
+    is_hung(&mut both, 7, B, "");
+    sets_gone(&mut both, 7, B, false);
+    is_hung(&mut both, 7, A, "t1");
 
     // Neither of another size, nor somebody's of that name, nor one from long before is it.
     for other in [

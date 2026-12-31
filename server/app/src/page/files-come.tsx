@@ -54,8 +54,10 @@ function FilesSwitch({ board, files, isYours }: { board: BoardFollowed; files: F
   const { isSent, failed, run } = useAct(() => undefined);
   useSeenByOwner(isYours ? [board] : NONE);
   const { says, then } = filesSaid(files, board, now, othersBring(useFollowed()?.boards ?? NONE, board.id));
-  const isOn = files.is === "yes" || (isUnsaid(files) && !isOver(files));
   const going = goingOf(board);
+  // Those that are added here go there also while too many wait to come: the switch is on for them, and what waits has a press of its own.
+  const isOn = files.is === "yes" || (isUnsaid(files) && (!isOver(files) || going === "goes"));
+  const canFit = isYours && isOver(files) && going === "goes";
   const name = going === "goes" || going === "off" ? "Files go both ways" : "Files come too";
   const sets = (says: "yes" | "no" | "both" | "go") => void run(() => ask("files-come", { team_ref, board: board.id, says }, AbortSignal.timeout(LOADS)));
   const words = <><span className="quiet small">{says}</span>{then && <span className="small warn"> {then}</span>}</>;
@@ -75,6 +77,7 @@ function FilesSwitch({ board, files, isYours }: { board: BoardFollowed; files: F
           <p><button type="button" aria-disabled={isSent} onClick={() => sets("go")}>Let files go there too</button></p>
         </>
       )}
+      {canFit && <p><button type="button" aria-disabled={isSent} onClick={() => sets("yes")}>Bring what fits</button></p>}
       {canHurry && <p><button type="button" aria-disabled={isSent} onClick={() => sets("yes")}>{files.files === 1 ? "Bring it now" : "Bring them now"}</button></p>}
       {failed && <p role="alert">{failed}</p>}
     </section>

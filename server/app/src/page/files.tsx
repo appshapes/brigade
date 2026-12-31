@@ -8,13 +8,12 @@ import { flushSync } from "react-dom";
 import { useRouter } from "@tanstack/react-router";
 import { sentence } from "../core/ask.ts";
 import { addressOf, comesByItself, goesUp, goOn, inBytes, isPicture, looksOf, nameIn, onUploads, opens, partOf, shownIn, stop, uploadsNow, type Added, type Upload } from "../core/files.ts";
-import { isOnCard, removes } from "../core/files-go.ts";
 import type { Store } from "../core/store.ts";
 import type { BoardFile, ItemWhole } from "../shapes.ts";
 import { isPlain } from "./bar.tsx";
 import { Dialog } from "./dialog.tsx";
 import { choose, chosen, draftOf, type ForWhom } from "./drafts.ts";
-import { useFilesGo, useGoing } from "./files-go.tsx";
+import { useCard, useFilesGo } from "./files-go.tsx";
 import { Icon } from "./icons.tsx";
 import { isShown, keep, keyOf, textIn, type as typed, whenRead } from "./keeping.ts";
 import { called } from "./looks.tsx";
@@ -294,7 +293,7 @@ export function Files({ whole, left, goes }: { whole: ItemWhole; /** What is sai
   const sees = useSees();
   const coming = useUploads(whole.id, "item");
   const isOn = useContext(FilesContext) !== undefined;
-  const going = useGoing(whole);
+  const { removal } = useCard(whole);
   const { files = NOTHING, description = "", comments } = whole;
   const inTexts = useMemo(() => shownIn([description, ...comments.map(({ text }) => text)], files), [description, comments, files]);
   if (!isOn) return null;
@@ -328,7 +327,7 @@ export function Files({ whole, left, goes }: { whole: ItemWhole; /** What is sai
                 <Icon is={opens(file) ? "page" : "down"} />
                 <span className="words"><span className="name">{file.name}</span> <span className="quiet small of-it">{inBytes(file.size)}, {called(shown, file.by) ?? "somebody"}, <When at={file.at} /></span></span>
               </a>
-              <button type="button" className="quiet-act" aria-label={removes(file, going).replace("it", file.name)} title={removes(file, going)} onClick={() => remove(file)}><Icon is="close" /></button>
+              <button type="button" className="quiet-act" aria-label={removal(file).replace("it", file.name)} title={removal(file)} onClick={() => remove(file)}><Icon is="close" /></button>
             </li>
           ))}
           {coming.filter((one) => !isDrawn(one)).map((one) => (
@@ -459,7 +458,7 @@ export function FileOver({ id: asked, file: at, close }: { id: string; file: str
   const ui = useUi();
   const id = store.now(asked);
   const whole = useWhole(id);
-  const going = useGoing(whole);
+  const { removal: removes, isThere } = useCard(whole);
   const all = useMemo(() => (whole ? inOrder(whole) : []), [whole]);
   const nth = all.findIndex((one) => one.id === at);
   const file = all[nth];
@@ -506,11 +505,11 @@ export function FileOver({ id: asked, file: at, close }: { id: string; file: str
     history.replace(link.pathname + link.search + link.hash);
   };
   const isText = !isPicture(file);
-  const removal = removes(file, going);
+  const removal = removes(file);
   return (
     <Dialog label={file.name} as="seen-large" close={close}>
       <header>
-        <span className="cut"><b>{file.name}</b><span className="quiet"> {inBytes(file.size)}, {called(shown, file.by) ?? "somebody"}, <When at={file.at} />{going && isOnCard(file) && ", on the card on Trello too"}</span></span><span className="space" />
+        <span className="cut"><b>{file.name}</b><span className="quiet"> {inBytes(file.size)}, {called(shown, file.by) ?? "somebody"}, <When at={file.at} />{isThere(file) && ", on the card on Trello too"}</span></span><span className="space" />
         <a className="button plain" href={addressOf(store.team_ref, file.id)} download={file.name} title="Download it"><Icon is="down" /><span>Download</span></a>
         <button type="button" className="plain" title={removal} aria-label={removal} onClick={remove}><Icon is="minus" /><span>Remove</span></button>
         <button type="button" className="quiet-act" aria-label="Close" title="Close (Esc)" onClick={close}><Icon is="close" /></button>

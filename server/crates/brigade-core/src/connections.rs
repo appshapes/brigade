@@ -697,15 +697,16 @@ pub fn written_for_others(
 }
 
 /// The entries that have the files added here go to those of `boards` that they can go to, by the act of an owner who had their names in
-/// front of them.
+/// front of them, and to no other by a yes from before.
 pub(crate) fn give_to(team: &Team, boards: &BTreeSet<String>, by: &str, now: Timestamp) -> Vec<Event> {
     let all = team.connections.iter().flat_map(|(connection, had)| {
         let its = had.boards.iter().map(move |(id, board)| (connection, id, board));
-        its.filter(|(_, id, board)| boards.contains(*id) && board.may_give())
+        its.filter(|(_, id, board)| board.gives.is_some() || boards.contains(*id) && board.may_give())
     });
     let events = all.filter_map(|(connection, id, board)| {
+        let is_named = boards.contains(id) && board.may_give();
         let then = Followed {
-            gives: Some(Since {
+            gives: is_named.then(|| Since {
                 is: by.to_owned(),
                 since: now,
             }),

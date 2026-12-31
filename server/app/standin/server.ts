@@ -165,7 +165,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
         const on = switches.trials.get(`${board.ref} ${trial.name}`);
         const left = Array.isArray(on) ? on.filter((id) => !removed.has(`${board.ref} ${id}`)) : [];
         const { writes, files } = switches.stands;
-        const goes = trial.name === "files" && writes && files?.is !== "no" && isFollowed(board).boards.some(({ is }) => is === "here");
+        const goes = trial.name === "files" && writes && files?.is !== "no" && (on !== "everybody" || files?.goes?.since) && isFollowed(board).boards.some(({ is }) => is === "here");
         return { ...trial, ...(goes && { goes_to: [{ id: THERE.id, name: THERE.name }] }), ...(on === "everybody" ? { is: on } : left.length ? { is: "some", people: left } : { is: "off" }) };
       }),
     };
@@ -404,6 +404,9 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       }
       if (asks.is === "everybody" || (asks.is === "some" && asks.people.length)) switches.trials.set(of, asks.is === "some" ? asks.people : asks.is);
       else switches.trials.delete(of);
+      // What is added goes to the boards that the press named, and to no other by a word from before.
+      const { writes, files } = switches.stands;
+      if (asks.name === "files" && writes && files?.goes) files.goes = asks.is === "everybody" && asks.goes_to?.includes(THERE.id) ? { ...files.goes, by: you(board).id, since: new Date().toISOString() } : {};
       return switchesOf(board);
     },
     "put-away": ({ what }, board) => {

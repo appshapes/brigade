@@ -97,7 +97,10 @@ export function Changes({ board, isYours }: { board: BoardFollowed; isYours: boo
   const isOver = cut !== undefined && cut.is !== "closed";
   const goes = writes && !isOver;
   const waits = goes && (cut ? `While ${name} is closed on Trello nothing goes there. What is changed here meanwhile goes once it is open again.` : paused ? `While ${name} is paused nothing goes there. What is changed here meanwhile goes once it goes on.` : barOf(board) && `They go to ${name} once Brigade may write there again.`);
-  const by = writes && (writes.by === shown.you ? "You" : called(shown, shown.people.find(({ id }) => id === writes.by)?.name) ?? "An owner of the team");
+  const who = (by: string | undefined) => (by === shown.you ? "You" : called(shown, shown.people.find(({ id }) => id === by)?.name) ?? "An owner of the team");
+  const files = goingOf(board) === "goes" ? board.files!.goes! : undefined;
+  // Files can have a yes of their own, by another owner and on another day.
+  const allowed = writes && `${who(writes.by)} allowed it on ${dayOf(writes.since)}${files?.since && (files.by !== writes.by || dayOf(files.since) !== dayOf(writes.since)) ? `, and ${files.by === shown.you ? "you" : who(files.by).replace(/^An owner/, "an owner")} allowed it for files on ${dayOf(files.since)}` : ""}.`;
   const close = () => {
     setAsks(false);
     // The button is another one by then, in the same place, or there is none.
@@ -106,7 +109,7 @@ export function Changes({ board, isYours }: { board: BoardFollowed; isYours: boo
   return (
     <section aria-label="Changes made here">
       <h3 ref={heading} tabIndex={-1}>{waits ? "Changes made here wait" : goes ? `Changes made here go to ${name}` : "Changes made here stay here"}</h3>
-      <p className="quiet">{waits || (goes ? `What is moved, written, assigned or ended here changes its card there too${goingOf(board) === "goes" ? ", and a file that is added here goes onto it. Everybody who can read that board there reads it." : ", and everybody who can read that board there reads it."} ${by} allowed it on ${dayOf(writes.since)}.` : writes ? `Nothing goes to Trello while ${name} is cut off, and what is changed here meanwhile stays here. Once the board is back, an owner of the team can let changes go there again.` : "A work item that is moved or commented on here keeps its place on Trello.")}</p>
+      <p className="quiet">{waits || (goes ? `What is moved, written, assigned or ended here changes its card there too${files ? ", and a file that is added here goes onto it. Everybody who can read that board there reads it." : ", and everybody who can read that board there reads it."} ${allowed}` : writes ? `Nothing goes to Trello while ${name} is cut off, and what is changed here meanwhile stays here. Once the board is back, an owner of the team can let changes go there again.` : "A work item that is moved or commented on here keeps its place on Trello.")}</p>
       {isYours && (goes || !cut) && <p><button ref={button} type="button" aria-haspopup="dialog" onClick={() => setAsks(true)}>{writes ? "Stop sending changes…" : "Let them go to Trello…"}</button></p>}
       {asks && <LetsThemGo board={board} isToGo={!goes} waits={Boolean(waits || board.held)} isRead={!paused && !cut} close={close} />}
     </section>

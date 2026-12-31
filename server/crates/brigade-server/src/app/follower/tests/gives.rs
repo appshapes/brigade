@@ -177,6 +177,116 @@ async fn an_answer_that_is_lost_sends_nothing_twice() {
     assert_eq!(site.hang_names(12), ["tides.txt", "tides.txt"]);
 }
 
+/// Before each file goes the board is asked for it again: one that was removed here meanwhile does not go, and one that was put there goes off
+/// before the rest go on.
+#[tokio::test]
+async fn one_that_is_removed_while_others_go_does_not_go() {
+    let site = that_gives("gives-meanwhile").await;
+    let old = site.adds(12, "old.txt", b"there already").await;
+    site.settles_down().await;
+    for name in ["one.txt", "two.txt", "three.txt"] {
+        site.adds(41, name, name.as_bytes()).await;
+    }
+    let item = site.item(41).await;
+    let two = item["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|file| file["name"] == "two.txt");
+    let two = two.unwrap()["id"].as_str().unwrap().to_owned();
+    // Trello has the first of them wait.
+    site.there(|there, _| there.mood.busy_writes = (1, 1));
+    let removes = async {
+        while site.sent() < 2 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        site.removes(41, &two).await;
+        site.removes(12, &old).await;
+    };
+    tokio::join!(site.looks(false), removes);
+    site.settles_down().await;
+    assert_eq!(site.hang_names(41).len(), 2);
+    assert!(!site.hang_names(41).contains(&"two.txt".to_owned()));
+    assert_eq!(site.hang_names(12), [""; 0]);
+    let asked = site.at.stand_in.asked();
+    let named: Vec<String> = { asked.iter() }
+        .map(crate::gateway::standin::Asked::named)
+        .filter(|named| named.contains("/attachments") && !named.starts_with("GET "))
+        .collect();
+    let off = named
+        .iter()
+        .position(|named| named.starts_with("DELETE "))
+        .unwrap();
+    assert!(
+        off + 1 < named.len(),
+        "the removal comes before the last file: {named:?}"
+    );
+}
+
+/// The upload arrived, its answer was lost, and somebody removed the file here before anybody knew: it goes off its card all the same.
+#[tokio::test]
+async fn one_whose_answer_was_lost_goes_off_when_it_was_removed_meanwhile() {
+    let site = that_gives("gives-lost-off").await;
+    site.there(|there, _| there.mood.says_nothing = 1);
+    let id = site.adds(41, "tides.txt", b"high at noon").await;
+    site.looks(false).await;
+    assert_eq!(site.hang(41).len(), 1);
+    site.removes(41, &id).await;
+    site.after(61).await;
+    site.settles_down().await;
+    assert_eq!((site.sent(), site.hang(41).len()), (1, 0));
+    assert_eq!(site.given().items, BTreeMap::new());
+}
+
+/// Nothing is put on a card that is on another board by now, whatever the last look saw.
+#[tokio::test]
+async fn nothing_goes_to_a_card_that_was_moved_away() {
+    let site = that_gives("gives-moved").await;
+    site.there(|there, _| there.mood.moves = Some("5f00000000000000000000ff".to_owned()));
+    site.adds(41, "tides.txt", b"high at noon").await;
+    site.settles_down().await;
+    assert_eq!(site.sent(), 0);
+    site.there(|there, _| there.mood.moves = None);
+    site.after(61).await;
+    site.settles_down().await;
+    assert_eq!(site.hang_names(41), ["tides.txt"]);
+}
+
+/// Who can write to the team's board can write there that a file went under any id. What somebody there attached is not taken off for that.
+#[tokio::test]
+async fn what_somebody_there_attached_is_never_taken_off() {
+    let site = that_gives("gives-forged").await;
+    let theirs = site.attaches(41, KIM, "plan.txt", b"theirs");
+    site.says(FilesSay::Come(false)).await;
+    site.after(1).await;
+    let id = site.adds(41, "mine.txt", b"never went").await;
+    let all = site.engine().here().await.ok().unwrap();
+    let work = all.into_iter().find(|one| one.board == site.board).unwrap();
+    let (connection, file, there) = (work.connection.clone(), id.clone(), theirs.clone());
+    let written = crate::app::follower::files::writes(&site.with, &work, move |here, at| {
+        let mut all = here.board.items();
+        let item = all.find(|item| item.number == 41).unwrap();
+        let file = item.files.iter().find(|one| one.id == file).unwrap();
+        crate::app::follower::files::or_full(brigade_connect::attached::hung(
+            item,
+            (brigade_connect::trello::TRELLO, &connection),
+            file,
+            (&there, at),
+        ))
+    });
+    assert!(written.await.is_ok_and(|is| is));
+    assert_eq!(file_of(&site, 41, &id).await["went"], json!(theirs));
+    site.removes(41, &id).await;
+    site.settles_down().await;
+    site.after(61).await;
+    assert_eq!(site.hang_names(41), ["plan.txt"]);
+    assert!(file_of(&site, 41, &id).await.get("went").is_none());
+}
+
+async fn file_of(site: &Site, number: i64, id: &str) -> Value {
+    file(&site.item(number).await, id).clone()
+}
+
 /// Nothing goes that was here before, by a yes that did not say so, or where its owner had files stay.
 #[tokio::test]
 async fn only_what_was_added_since_an_owner_said_so_goes() {
@@ -192,7 +302,10 @@ async fn only_what_was_added_since_an_owner_said_so_goes() {
     site.settles_down().await;
     assert_eq!(site.sent(), 0);
     let told = site.stands().await["files"]["goes"].clone();
-    assert_eq!(told, json!({}), "an owner can say so");
+    assert!(
+        told.is_object() && told["since"].is_null(),
+        "an owner can say so: {told}"
+    );
 
     site.says(FilesSay::Go).await;
     tokio::time::sleep(Duration::from_millis(1100)).await;
@@ -212,6 +325,12 @@ async fn only_what_was_added_since_an_owner_said_so_goes() {
     let stands = site.stands().await["files"].clone();
     assert_eq!(stands["goes"], Value::Null, "{stands}");
     assert_eq!(site.stands().await["went"], json!(1));
+    // Somebody there takes it off. It stays here while files are off, and is not said to be there.
+    site.takes_off(41, KIM, &site.hang(41)[0].1);
+    site.after(1).await;
+    assert_eq!(names(&site.item(41).await).len(), 4);
+    assert_eq!(site.given().items[&41].off.len(), 1);
+    assert_eq!(site.stands().await["went"], Value::Null);
 }
 
 /// What was put there from here goes off its card when somebody removes it here, as long as changes go to that board: also where files go no
@@ -358,7 +477,7 @@ async fn one_that_is_too_large_there_stays_here() {
     site.there(|there, _| there.mood.takes_up_to = None);
     site.after(24 * 60).await;
     assert_eq!(site.hang_names(12), ["longer.mov"]);
-    assert_eq!(site.given(), Given::default());
+    assert_eq!(site.given().items, BTreeMap::new());
 }
 
 /// A text that shows a file waits for it, and then goes with the address that it has there. What comes back of it is no change of
@@ -425,7 +544,7 @@ async fn a_text_does_not_wait_for_a_file_that_stays() {
 
     site.there(|there, _| {
         there.mood.takes_up_to = None;
-        there.mood.fails = Some(format!("cards/{card}/attachments"));
+        there.mood.fails = Some(format!("cards/{card}?fields=idBoard,closed"));
     });
     says("slow.png", 5).await;
     site.settles_down().await;
@@ -442,6 +561,103 @@ async fn a_text_does_not_wait_for_a_file_that_stays() {
     site.settles_down().await;
     assert_eq!(site.hang_names(41), ["slow.png"]);
     assert_eq!(site.own_notes(&card).len(), 2);
+}
+
+/// The picture of a comment that went is removed here and put back: it goes there again, and the comment does not.
+#[tokio::test]
+async fn a_text_that_went_does_not_go_again_with_its_file() {
+    let site = that_gives("gives-text-again").await;
+    let item = site.item(41).await["id"].clone();
+    let card = site.there(|there, board| there.numbered(board, 41));
+    let id = site.sends("quay.png", &picture(50));
+    let files = json!([{"id": id, "name": "quay.png"}]);
+    site.files_act(
+        json!({"do": "comment", "id": item, "text": format!("![quay.png](file:{id})"), "files": files}),
+    )
+    .await;
+    site.settles_down().await;
+    assert_eq!((site.own_notes(&card).len(), site.hang(41).len()), (1, 1));
+    site.removes(41, &id).await;
+    site.settles_down().await;
+    assert_eq!(site.hang(41).len(), 0);
+
+    // While it waits to go again, something else goes.
+    site.there(|there, _| there.mood.fails = Some(format!("cards/{card}?fields=idBoard,closed")));
+    site.puts_back(41, &id).await;
+    let other = site.item(12).await["id"].clone();
+    site.files_act(json!({"do": "comment", "id": other, "text": "At noon."}))
+        .await;
+    site.settles_down().await;
+    let other = site.there(|there, board| there.numbered(board, 12));
+    assert_eq!(site.own_notes(&other).len(), 1);
+    site.there(|there, _| there.mood.fails = None);
+    site.after(2).await;
+    site.settles_down().await;
+    site.after(61).await;
+    assert_eq!((site.own_notes(&card).len(), site.hang(41).len()), (1, 1));
+
+    // Somebody there deletes the comment, and its file goes and comes once more. The comment does not come back.
+    site.there(|there, board| {
+        let all = there.history.get_mut(board).unwrap();
+        all.retain(|one| one["type"] != "commentCard" || one["data"]["card"]["id"] != json!(card));
+    });
+    site.removes(41, &id).await;
+    site.settles_down().await;
+    site.there(|there, _| there.mood.fails = Some(format!("cards/{card}?fields=idBoard,closed")));
+    site.puts_back(41, &id).await;
+    let act = json!({"do": "comment", "id": site.item(12).await["id"], "text": "And at six."});
+    site.files_act(act).await;
+    site.settles_down().await;
+    site.there(|there, _| there.mood.fails = None);
+    site.after(2).await;
+    site.settles_down().await;
+    assert_eq!((site.own_notes(&card).len(), site.hang(41).len()), (0, 1));
+}
+
+/// The server knows no more of what went, and the file has another address there by now: the comment is found by its words.
+#[tokio::test]
+async fn a_text_is_known_there_whatever_address_its_file_had() {
+    let mut site = that_gives("gives-text-known").await;
+    let item = site.item(41).await["id"].clone();
+    let card = site.there(|there, board| there.numbered(board, 41));
+    let id = site.sends("quay.png", &picture(50));
+    let act = json!({"do": "comment", "id": item, "text": format!("![quay.png](file:{id})"),
+        "files": [{"id": id, "name": "quay.png"}]});
+    site.files_act(act).await;
+    site.settles_down().await;
+    site.removes(41, &id).await;
+    site.settles_down().await;
+    site.puts_back(41, &id).await;
+    site.settles_down().await;
+    std::fs::remove_dir_all(site.rig.data.join("trello")).unwrap();
+    site.starts_again();
+    site.after(1).await;
+    site.settles_down().await;
+    assert_eq!(site.own_notes(&card).len(), 1);
+}
+
+/// A text waits for its file, and an owner has files stay: it goes at once, with nothing else changed on the board.
+#[tokio::test]
+async fn a_text_goes_once_files_go_no_more() {
+    for is_whole_team in [false, true] {
+        let site = that_gives(&format!("gives-text-off-{is_whole_team}")).await;
+        let card = site.there(|there, board| there.numbered(board, 41));
+        site.there(|there, _| there.mood.fails = Some(format!("cards/{card}?fields=idBoard,closed")));
+        let item = site.item(41).await["id"].clone();
+        let id = site.sends("quay.png", &picture(50));
+        let act = json!({"do": "comment", "id": item, "text": format!("![quay.png](file:{id})"),
+            "files": [{"id": id, "name": "quay.png"}]});
+        site.files_act(act).await;
+        site.settles_down().await;
+        assert_eq!(site.own_notes(&card).len(), 0);
+        if is_whole_team {
+            site.turns_files(false).await;
+        } else {
+            site.says(FilesSay::Come(false)).await;
+        }
+        site.settles_down().await;
+        assert_eq!(site.own_notes(&card).len(), 1);
+    }
 }
 
 /// An owner who takes the yes back while files are on their way stops them, and a board that is paused keeps them until it goes on.

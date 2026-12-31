@@ -13,7 +13,7 @@ use brigade_connect::apart::apart;
 use brigade_connect::source::{Attached, Gone, Label, Row, Smaller, Source, SourceBoard};
 use brigade_connect::trello::way;
 use brigade_connect::trello::writes::Write;
-use brigade_connect::trello::{self, Answered, asks};
+use brigade_connect::trello::{self, Answered, Hung, asks};
 use brigade_core::Error;
 use ring::rand::{SecureRandom, SystemRandom};
 use tokio::time::Instant;
@@ -218,7 +218,7 @@ impl Trello {
     ///
     /// # Errors
     /// Why Trello did not say.
-    pub async fn attachments(&self, card: &str) -> Result<(Vec<Attached>, String), Trouble> {
+    pub async fn attachments(&self, card: &str) -> Result<(Hung, String), Trouble> {
         let account = self.own().await?.id;
         let asks = asks::attachments(card).ok_or(Trouble::Unread)?;
         let its = account.clone();
