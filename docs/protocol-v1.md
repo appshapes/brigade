@@ -1107,7 +1107,7 @@ when it began, `"made": true` for whoever made the team, and `by`, the `person_i
 A backend with `board.describe` says two things more, each absent where there is nothing to say. A person's `says` is what they or an owner
 of the team wrote of what they do, by `board describe`. `gateway` is on one that is no person: a gateway of the backend's own, which carries
 messages between people elsewhere and the team's sessions. The backend makes that entry itself, one for each kind, and nobody becomes one or stops being one: for
-such an entry `board join`, `board part`, `board owner` and `board invite` are `conflict` with `details.reason = "is_a_gateway"`, except a
+such an entry `board join`, `board part`, `board owner` and `board invite`, and `team transfer` to its installation, are `conflict` with `details.reason = "is_a_gateway"`, except a
 `board join` into it of somebody behind whom nobody is, and who can be what that gateway was before it joined anew. Its members say the `kind`, which is `email`,
 `slack` or `msteams`, or another that a reader does not know yet; the `name` and `says` that it has while nobody gave it others; and `"ended": true` once the backend has it
 no more. For an owner it can also have `before`, the `person_id` and `name` of each whom that `board join` is open to, and for 30 days `apart`, `{"people", "at"}`: whom

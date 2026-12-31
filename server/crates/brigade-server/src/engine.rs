@@ -28,7 +28,7 @@ use brigade_core::access::{self, Act, Reader, SignIn};
 use brigade_core::board::{BoardRequest, Change};
 use brigade_core::connections::{self, Bringing, Connection, FilesSay, Followed, Found, Stage, Told};
 use brigade_core::hash::hex;
-use brigade_core::people::{self, Carries, Known, Seen};
+use brigade_core::people::{self, Carries, Gateways, Known, Seen};
 use brigade_core::record::LONGEST_ENCODED_BYTES;
 use brigade_core::state::{Sentence, Team};
 use brigade_core::trials::{FILES, TRELLO, Trial};
@@ -253,6 +253,8 @@ enum Work {
         /// Whether the request may make its caller the owner of a team: by a join of one that has no
         /// owner, or by taking one in.
         may_own: bool,
+        /// What the gateway carries whose own join it is.
+        carries: Option<Carries>,
         path: String,
         body: Bytes,
     },
@@ -322,7 +324,7 @@ enum Work {
 /// The gateways that the server runs, by their installations.
 pub enum Running {
     /// All there are, by team: where a team had another, that one is no more.
-    All(BTreeMap<String, BTreeMap<String, Carries>>),
+    All(BTreeMap<String, Gateways>),
     /// One of a team.
     One(String, String, Carries),
 }
@@ -379,7 +381,29 @@ impl Client {
             caller,
             may_create,
             may_own,
+            carries: None,
             path: path.to_owned(),
+            body,
+        };
+        self.hand(request).await
+    }
+
+    /// Has a gateway of the server's own join a team: it is the gateway of its kind there with the entry that makes it a member.
+    ///
+    /// # Errors
+    /// The failure the join is refused with; `unavailable` when the server is stopping.
+    pub async fn join_as(
+        &self,
+        caller: Option<String>,
+        carries: Carries,
+        body: Bytes,
+    ) -> Result<Value, Error> {
+        let request = Work::Request {
+            caller,
+            may_create: false,
+            may_own: false,
+            carries: Some(carries),
+            path: "/v1/team/join".to_owned(),
             body,
         };
         self.hand(request).await
@@ -1267,22 +1291,23 @@ impl Engine {
 
     /// Says of the installations that they are gateways: the entries that it takes, none where the boards say so already.
     fn gateways(&mut self, running: &Running, now: Timestamp) -> Vec<Entry> {
-        let none = BTreeMap::new();
-        let asked: Vec<(String, BTreeMap<String, Carries>)> = match running {
+        let asked: Vec<(String, Gateways)> = match running {
             Running::All(running) => { self.state.teams.keys() }
-                .map(|team_ref| (team_ref.clone(), running.get(team_ref).unwrap_or(&none).clone()))
+                .map(|team_ref| {
+                    let of_team = running.get(team_ref).cloned().unwrap_or_default();
+                    (team_ref.clone(), Gateways { all: true, ..of_team })
+                })
                 .collect(),
             Running::One(team_ref, principal_ref, carries) => {
-                vec![(
-                    team_ref.clone(),
-                    BTreeMap::from([(principal_ref.clone(), *carries)]),
-                )]
+                let one = Gateways {
+                    running: BTreeMap::from([(principal_ref.clone(), *carries)]),
+                    ..Gateways::default()
+                };
+                vec![(team_ref.clone(), one)]
             }
         };
-        let is_all = matches!(running, Running::All(_));
-        let said = asked.into_iter().flat_map(|(team_ref, running)| {
-            let running = (&running, is_all);
-            let said = access::gateways(&mut self.state, &team_ref, running, now, &mut self.entropy);
+        let said = asked.into_iter().flat_map(|(team_ref, of_team)| {
+            let said = access::gateways(&mut self.state, &team_ref, &of_team, now, &mut self.entropy);
             said.entry.into_iter().chain(said.more)
         });
         said.collect()
@@ -1394,6 +1419,7 @@ impl Engine {
                         caller,
                         may_create,
                         may_own,
+                        carries,
                         path,
                         body,
                     } => {
@@ -1401,6 +1427,7 @@ impl Engine {
                             caller: caller.as_deref(),
                             may_create: *may_create,
                             may_own: *may_own,
+                            carries: *carries,
                             app: None,
                             keeps_files: self.keeps_files,
                             path,
@@ -1466,6 +1493,10 @@ impl Engine {
                 // A request that may make its caller an owner came over HTTP and is a member's own. What it
                 // changed about a team is said once the log holds it. A gateway's turns say what the
                 // gateway did, and an operator's command prints its own line.
+                let of_gateways = matches!(
+                    &job.work,
+                    Work::Gateways(_) | Work::Request { carries: Some(_), .. }
+                );
                 let members_own = matches!(&job.work, Work::Request { may_own: true, .. } | Work::App(_));
                 answers.push(outcome.map(|(result, entries)| {
                     // The records of one request are one entry: the log holds all of them or none. A push of a
@@ -1478,7 +1509,7 @@ impl Engine {
                         sealed.push(self.sealer.seal(&entry.encode()));
                         if members_own {
                             lines.extend(said::of_entry(&self.state, entry));
-                        } else if matches!(&job.work, Work::Gateways(_)) {
+                        } else if of_gateways {
                             lines.extend(said::of_gateways(&self.state, entry));
                         }
                     }
@@ -1624,6 +1655,7 @@ pub mod tests {
             caller: credential.map(sha256_hex),
             may_create: true,
             may_own: true,
+            carries: None,
             path: path.to_owned(),
             body: body.to_string().into(),
         }

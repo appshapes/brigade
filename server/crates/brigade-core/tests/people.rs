@@ -5,7 +5,7 @@ use brigade_board::Board;
 use brigade_board::item::Item;
 use brigade_core::board::{self, Change, Pieces};
 use brigade_core::hash::{hex, sha256_hex};
-use brigade_core::people::id_of_label;
+use brigade_core::people::{Carries, id_of_label};
 use brigade_core::{
     Code, Entropy, Entry, Error, JoinFailures, Request, State, Timestamp, answer, import_team,
 };
@@ -101,13 +101,13 @@ impl Rig {
     }
 
     fn call(&mut self, credential: Option<&str>, path: &str, body: &Value) -> Result<Value, Error> {
-        self.calls(true, credential, path, body)
+        self.calls(None, credential, path, body)
     }
 
-    /// The same of a request over HTTP, or of one that is made inside the server and may own nothing.
+    /// The same of a request over HTTP, or of the join of a gateway, which is made inside the server and may own nothing.
     fn calls(
         &mut self,
-        may_own: bool,
+        carries: Option<Carries>,
         credential: Option<&str>,
         path: &str,
         body: &Value,
@@ -116,7 +116,8 @@ impl Rig {
         let request = Request {
             caller: caller.as_deref(),
             may_create: true,
-            may_own,
+            may_own: carries.is_none(),
+            carries,
             app: Some("https://brigade.example.com"),
             keeps_files: false,
             path,

@@ -78,6 +78,7 @@ impl Rig {
             caller: hash.as_deref(),
             may_create: self.may_create,
             may_own: self.may_own,
+            carries: None,
             app: Some("https://brigade.example.com"),
             keeps_files: false,
             path,

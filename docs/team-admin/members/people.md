@@ -137,7 +137,7 @@ brigade board describe 484045be --clear                                      # n
 ## The gateways in the list
 
 The [gateways](../../project-owner/server/gateways.md) that the team's server runs stand after the people, as `Email`, `Slack` and `Microsoft Teams`, each with a line that says what it carries. They are no people: none is offered where you
-choose an owner, whose work something is or who is asked, and none waits for your word. None can be joined with a person, parted from its computer, made an owner or invited (`is_a_gateway`). An owner can give one another name or another line with `Edit…`, and an empty field gives back what it had.
+choose an owner, whose work something is or who is asked, and none waits for your word. None can be joined with a person, parted from its computer, made an owner, given the team or invited (`is_a_gateway`). An owner can give one another name or another line with `Edit…`, and an empty field gives back what it had.
 When the server's operator turns one off, or you put it out of the team, it goes from the list, and what it wrote keeps its name. In the roster and in messages it stays `mail-gateway`, `slack-gateway` or `teams-gateway`.
 
 In `brigade board people` each has `(gateway)` before its line. A gateway of a Supabase project, and the webhook gateway, are in the list as members, because the server does not run them. A server before 0.78.0 lists its own so too.

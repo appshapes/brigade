@@ -1136,12 +1136,12 @@ pub fn name(
 pub fn gateways(
     state: &mut State,
     team_ref: &str,
-    (running, all): (&BTreeMap<String, people::Carries>, bool),
+    said: &people::Gateways,
     now: Timestamp,
     entropy: &mut dyn Entropy,
 ) -> Outcome {
     let team = state.teams.get(team_ref);
-    let events = team.map(|team| people::gateways(team, running, all, now, entropy));
+    let events = team.map(|team| people::gateways(team, said, now, entropy));
     settled(state, events.unwrap_or_default(), Value::Null, now)
 }
 

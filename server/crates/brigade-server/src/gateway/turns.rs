@@ -17,10 +17,11 @@
 //! registers, and carries nothing. A request that comes in then finds a session to be carried from.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use brigade_core::people::Carries;
+use brigade_core::people::Gateways as OfTeam;
 use brigade_core::wire::JoinSecret;
 use brigade_core::{Code, Error};
 use brigade_gateway::{Sending, msteams, resolve, slack as rules};
@@ -30,8 +31,8 @@ use super::config::Secret;
 use super::member::Session;
 use super::presence::{self, Failure};
 use super::served::Served;
-use super::state::Kind;
-use super::{Gateways, Team, mail_out, msteams_out, plain, slack_out};
+use super::state::{Kind, STATE, Store};
+use super::{Gateways, Team, mail_out, msteams as msteams_rules, msteams_out, plain, slack_out};
 use crate::engine::Running;
 use crate::note::{self, note};
 
@@ -461,17 +462,38 @@ impl Turns {
         }
     }
 
-    /// Every gateway that is a member of its team, by the team. One that could not join yet is among them once it has.
-    pub async fn members(gateways: Option<&Gateways>) -> BTreeMap<String, BTreeMap<String, Carries>> {
-        let mut members: BTreeMap<String, BTreeMap<String, Carries>> = BTreeMap::new();
-        let Some(gateways) = gateways else {
-            return members;
+    /// Every gateway that is a member of its team, by the team, and with them those that the configuration names no more, as their
+    /// bookkeeping under `data` has them. One that could not join yet is among them once it has.
+    pub async fn members(gateways: Option<&Gateways>, data: &Path) -> BTreeMap<String, OfTeam> {
+        let mut members: BTreeMap<String, OfTeam> = BTreeMap::new();
+        let mut had = |store: &Store| {
+            for kind in [Kind::Email, Kind::Slack, Kind::MsTeams] {
+                for membership in store.memberships(kind) {
+                    let of_team = members.entry(membership.team_ref.clone()).or_default();
+                    of_team.had.insert(membership.principal_ref.clone(), kind.into());
+                }
+            }
         };
-        for team in &gateways.teams {
-            let store = gateways.store_of(team.kind).lock().await;
-            if let Some(membership) = store.membership(&team.team_ref, team.kind) {
-                let of_team = members.entry(team.team_ref.clone()).or_default();
-                of_team.insert(membership.principal_ref.clone(), team.kind.into());
+        let has_msteams = gateways.is_some_and(|gateways| gateways.msteams.is_some());
+        let closed = [(gateways.is_some(), STATE), (has_msteams, msteams_rules::STORE)];
+        for (_, name) in closed.iter().filter(|(is_open, _)| !is_open) {
+            match Store::open_existing(data, name) {
+                Ok(store) => store.iter().for_each(&mut had),
+                Err(why) => note(&why),
+            }
+        }
+        if let Some(gateways) = gateways {
+            had(&*gateways.store_of(Kind::Email).lock().await);
+            if has_msteams {
+                had(&*gateways.store_of(Kind::MsTeams).lock().await);
+            }
+            for team in &gateways.teams {
+                let store = gateways.store_of(team.kind).lock().await;
+                if let Some(membership) = store.membership(&team.team_ref, team.kind) {
+                    let of_team = members.entry(team.team_ref.clone()).or_default();
+                    let running = &mut of_team.running;
+                    running.insert(membership.principal_ref.clone(), team.kind.into());
+                }
             }
         }
         members
@@ -1208,15 +1230,19 @@ mod tests {
 
         // A start says it of all there are. With the same two nothing changes, and without the configuration both have ended.
         let engine = world.gateways.engine.clone();
-        let members = Turns::members(Some(&world.gateways)).await;
-        assert_eq!(members[&world.ops.team_ref].len(), 2);
+        let members = Turns::members(Some(&world.gateways), &world.data).await;
+        assert_eq!(members[&world.ops.team_ref].running.len(), 2);
         engine.gateways(Running::All(members)).await.unwrap();
         assert_eq!(
             gateways(&world.ops.administer("/v1/board/people", &team).await),
             there
         );
+        // Its bookkeeping still says which installations were its own.
+        let off = Turns::members(None, &world.data).await;
+        let of_team = &off[&world.ops.team_ref];
+        assert_eq!((of_team.running.len(), of_team.had.len()), (0, 2));
         engine
-            .gateways(Running::All(Turns::members(None).await))
+            .gateways(Running::All(off))
             .await
             .unwrap();
         let ended = [

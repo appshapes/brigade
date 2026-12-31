@@ -443,6 +443,23 @@ pub fn pack(state: &mut State, events: Vec<Event>, now: Timestamp) -> Vec<Entry>
     entries
 }
 
+/// Puts records into the entry that was made last, as far as one entry holds them, and applies them. What it does not hold is entries
+/// after it.
+pub fn go_on(state: &mut State, entry: &mut Entry, events: Vec<Event>, now: Timestamp) -> Vec<Entry> {
+    let mut taken = entry.encode().len();
+    let mut events = events.into_iter().peekable();
+    while let Some(event) = events.peek() {
+        let record = Record::new(now, event.clone());
+        taken += record.encode().len() + 1;
+        if taken > ENTRY_CONTENT_BYTES {
+            break;
+        }
+        state.go_on(entry, record);
+        events.next();
+    }
+    pack(state, events.collect(), now)
+}
+
 /// Makes the records of a push and applies them: `file` names the board's file when the team has none yet. Who the
 /// changes speak of is known before the changes are, so that a server that ends in between is pushed them again.
 /// Each entry that comes back is to be appended to the log, in order.

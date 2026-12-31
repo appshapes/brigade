@@ -215,7 +215,7 @@ mod tests {
         let engine = engine_on(&data);
         let ops = team(&engine).await;
         // A second member is the gateway: joined by hand, with a session of its own.
-        let joined = crate::gateway::member::join(&engine, None, &ops.join_secret, "slack gateway")
+        let joined = crate::gateway::member::join(&engine, None, &ops.join_secret, Kind::Slack)
             .await
             .unwrap();
         let membership = Membership {

@@ -21,6 +21,7 @@ use brigade_board::decisions::place;
 use brigade_board::elsewhere::{LET_GO, PersonElsewhere};
 use brigade_board::files::MAX_FILES_IN_CHANGE;
 use brigade_board::item::Item;
+use brigade_board::people::Gateway;
 use brigade_board::marks::{Questions, Still, start_of};
 use brigade_board::releases::Dropped;
 use brigade_board::time::Instant as Moment;
@@ -39,8 +40,7 @@ use brigade_core::access::Reader;
 use brigade_core::board::Change;
 use brigade_core::connections::{Bringing, Connection, Followed, Stage, Told};
 use brigade_core::limits::{MAX_BOARD_CHANGES, MAX_CHANGE_BYTES};
-use brigade_core::people::Known;
-use brigade_core::people::instant;
+use brigade_core::people::{Carries, Known, gateway_of, instant};
 use brigade_core::state::Sentence;
 use brigade_core::trials::{FILES, TIMELINE, TRELLO};
 use brigade_core::{Code, Error};
@@ -111,6 +111,8 @@ const PARTS: [&str; 8] = [
 /// A team's board, folded.
 #[derive(Default)]
 pub struct Fold {
+    /// The team whose board it is.
+    team_ref: String,
     /// The name of the board it is of.
     name: String,
     board: Board,
@@ -264,6 +266,7 @@ impl Fold {
     fn take(&mut self, stand: &Stand, changes: &[Change]) -> Result<(), Error> {
         if self.name != stand.board {
             *self = Self {
+                team_ref: std::mem::take(&mut self.team_ref),
                 name: stand.board.clone(),
                 ..Self::default()
             };
@@ -435,7 +438,19 @@ impl Fold {
             self.rows.retain(|id, _| board.item(id).is_some());
             self.floor = stand.position;
         }
-        let frame = self.board.frame();
+        let gateways = Carries::ALL.map(|carries| Gateway {
+            kind: carries.as_str().to_owned(),
+            name: carries.name().to_owned(),
+            says: carries.says().to_owned(),
+            ended: false,
+        });
+        let mut frame = self.board.frame();
+        // Who is a gateway says the id, and no file: anybody with a computer in the team can write one.
+        for person in &mut frame.people {
+            let is_one = gateway_of(&self.team_ref, person.id);
+            let its = is_one.and_then(|of| gateways.iter().find(|gateway| gateway.kind == of.as_str()));
+            person.gateway = its.map(|its| person.gateway.filter(|had| had.kind == its.kind).unwrap_or(its));
+        }
         let named = frame.projects.into_iter().map(|row| Named {
             changed: self.pages.get(row.id).copied().unwrap_or(stand.position),
             row,
@@ -1223,6 +1238,7 @@ impl Looking {
             },
         };
         let mut then = Fold {
+            team_ref: team_ref.to_owned(),
             name: self.stand.board.clone(),
             board,
             ..Fold::default()
@@ -1584,7 +1600,10 @@ impl Folds {
     fn fold(&self, team_ref: &str) -> Arc<Turn<Fold>> {
         let mut kept = held(&self.kept);
         let kept = kept.entry(team_ref.to_owned()).or_insert_with(|| Kept {
-            fold: Arc::default(),
+            fold: Arc::new(Turn::new(Fold {
+                team_ref: team_ref.to_owned(),
+                ..Fold::default()
+            })),
             asked_at: Instant::now(),
         });
         kept.asked_at = Instant::now();
@@ -2507,6 +2526,42 @@ mod tests {
             items.sort_by_key(|item| (item["number"].as_u64(), item["id"].as_str().map(str::to_owned)));
         }
         had
+    }
+
+    /// Anybody with a computer in the team can write a file of a person, and with the highest number it is the one that counts.
+    #[test]
+    fn no_file_makes_a_gateway_of_a_person_or_a_person_of_a_gateway() {
+        let entry = brigade_core::people::id_of_gateway("t", Carries::Slack);
+        let ended = brigade_core::people::id_of_gateway("t", Carries::Email);
+        let file = |id: &str, person: Value| Change {
+            path: format!("people/{id}/000000009-1800000000000-0000000a.json"),
+            content: json!({"v": 1, "item": id, "seq": 9, "at": "2027-01-15T08:00:00Z", "person": person})
+                .to_string(),
+        };
+        let gate = |kind: &str| json!({"kind": kind, "name": "Mine", "says": "x", "ended": true});
+        let changes = [
+            file(
+                "00000000000000c1",
+                json!({"name": "Kim Ortiz", "gateway": gate("slack")}),
+            ),
+            file(&entry, json!({"name": "Slack"})),
+            file(&ended, json!({"name": "Email", "gateway": gate("email")})),
+        ];
+        let mut fold = Fold {
+            team_ref: "t".into(),
+            ..Fold::default()
+        };
+        fold.take(&stand(changes.len()), &changes).unwrap();
+        let people = whole(&fold)["people"].clone();
+        let gateway = |id: &str| {
+            let mut everyone = people.as_array().unwrap().iter();
+            everyone.find(|person| person["id"] == id).unwrap()["gateway"].clone()
+        };
+        assert_eq!(gateway("00000000000000c1"), Value::Null);
+        assert_eq!(gateway(&entry)["name"], "Slack");
+        assert_eq!(gateway(&entry).get("ended"), None);
+        // Whether one has ended the server writes there, and so does whoever pushes: it takes a gateway from the list, and nobody's place.
+        assert_eq!(gateway(&ended)["ended"], json!(true));
     }
 
     /// From wherever a browser is, and however the server went on from there, what changed makes its board the one
