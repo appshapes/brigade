@@ -368,3 +368,73 @@ fn a_line_that_only_the_board_has_is_taken_away_as_well() {
     rig.describe(&sam, &id, "").unwrap();
     assert_eq!(rig.on_board(&id).says, "");
 }
+
+#[test]
+fn whoever_was_joined_with_a_gateway_stays_who_they_are_when_their_computer_leaves() {
+    let (mut rig, dana, mail) = Rig::with_mail();
+    let laptop = rig.join("kim");
+    let kim = rig.person(&laptop).unwrap();
+    // On a server from before, an owner said by mistake that the two are one.
+    let join = json!({"into": kim, "person_id": rig.person(&mail).unwrap()});
+    rig.owner(&dana, "/v1/board/join", join).unwrap();
+    rig.runs(&[(&mail, Carries::Email)], true);
+    rig.leave(&laptop);
+    rig.runs(&[(&mail, Carries::Email)], false);
+    rig.runs(&[(&mail, Carries::Email)], true);
+    let person = rig.on_board(&kim);
+    assert_eq!((person.name.as_str(), &person.gateway), ("kim", &None));
+    // The gateway is one of its own once an owner parts the two.
+    rig.of_member(&dana, "/v1/board/part", json!({"principal_ref": mail.principal}))
+        .unwrap();
+    rig.runs(&[(&mail, Carries::Email)], false);
+    let gateway = rig.person(&mail).unwrap();
+    assert_ne!(gateway, kim);
+    assert_eq!(rig.on_board(&gateway).name, "Email");
+    assert_eq!(rig.on_board(&kim).gateway, None);
+    rig.done();
+}
+
+#[test]
+fn a_gateway_that_joins_anew_beside_the_member_it_was_is_still_the_same() {
+    let (mut rig, dana, mail) = Rig::with_mail();
+    rig.runs(&[(&mail, Carries::Email)], true);
+    let id = rig.person(&mail).unwrap();
+    let name = json!({"person_id": id, "name": "Post"});
+    rig.owner(&dana, "/v1/board/name", name).unwrap();
+    rig.describe(&dana, &id, "For the shop").unwrap();
+    // Its configuration was taken out and its state deleted, and nobody took the old member out of the team: twice.
+    for _ in 0..2 {
+        rig.runs(&[], true);
+        assert!(rig.on_board(&id).gateway.unwrap().ended);
+        let again = rig.join("mail gateway");
+        rig.runs(&[(&again, Carries::Email)], true);
+        assert_eq!(rig.person(&again).as_ref(), Some(&id));
+        let person = rig.on_board(&id);
+        assert_eq!(
+            (person.name.as_str(), person.says.as_str()),
+            ("Post", "For the shop")
+        );
+        assert!(!person.gateway.unwrap().ended);
+        let entries = rig.log.len();
+        rig.runs(&[(&again, Carries::Email)], false);
+        rig.runs(&[(&again, Carries::Email)], true);
+        assert_eq!(rig.log.len(), entries);
+    }
+    rig.done();
+}
+
+#[test]
+fn a_gateway_whose_label_somebody_has_is_another_and_gets_no_owners_place_either() {
+    let (mut rig, dana, _) = with_a_board();
+    let laptop = rig.join("slack gateway");
+    let theirs = rig.person(&laptop).unwrap();
+    let slack = rig.join("slack gateway");
+    rig.runs(&[(&slack, Carries::Slack)], true);
+    let id = rig.person(&slack).unwrap();
+    assert_ne!(id, theirs);
+    assert_eq!(rig.on_board(&theirs).gateway, None);
+    let to_it = json!({"person_id": id, "owner": true});
+    let error = rig.of_member(&dana, "/v1/board/owner", to_it).unwrap_err();
+    assert_eq!(reason(&error), "not_known_yet");
+    rig.done();
+}

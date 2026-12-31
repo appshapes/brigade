@@ -257,6 +257,7 @@ snapshot's position, <n>: not an entry: unknown variant `team.owner_set`, expect
 
 From 0.77.0: a server with the board's app makes a folder in its data directory, `files/`, and a small file, `file-place.json`. 0.76.0 passes over both and starts on the directory. It shows no file on a work item and gives none out, and after the next update all are there again.
 Take the options that begin with `--files`, `--file-bytes`, `--team-files-bytes` and `--hour-files-bytes` out of the unit first: 0.76.0 does not know them and does not start with them.
+The lines that say what somebody does (`brigade board describe`) are lost by going back, and 0.76.0 lists the server's own gateways as people.
 
 ## Update it with the script
 

@@ -37,11 +37,12 @@ export function NameIt({ person: id, at, close }: { person: string; at?: At | un
   const send = async (event: FormEvent) => {
     event.preventDefault();
     if (isSent) return;
-    const now = { ...(oneLine(name) !== had.name && { name: oneLine(name) }), ...(oneLine(says) !== had.says && { says: oneLine(says) }) };
-    if (Object.keys(now).length === 0) return close();
+    const whom = { team_ref: store.team_ref, person_id: id, ...(oneLine(name) !== had.name && { name: oneLine(name) }) };
+    const isSaid = oneLine(says) !== had.says;
+    if (!isSaid && whom.name === undefined) return close();
     setSent(true);
     try {
-      await ask("name-person", { team_ref: store.team_ref, person_id: id, ...now });
+      await (isSaid ? ask("describe-person", { ...whom, says: oneLine(says) }) : ask("name-person", whom));
       close();
     } catch (error) {
       setSent(false);
@@ -55,7 +56,9 @@ export function NameIt({ person: id, at, close }: { person: string; at?: At | un
     ? `Without a name the board shows ${gateway?.name ?? called(shown, label)}.`
     : gateway ? `Everybody in ${shown.team_name} sees this name for ${gateway.name}.`
     : `Everybody in ${shown.team_name} sees this name${isOwn ? `. ${label.includes("@") ? "Your address" : `“${label}”`} stays on the page People.` : ` for ${label}.`}`;
-  const left = MOST - says.length;
+  // The server counts characters, and a browser counts some of them, as an emoji, for two.
+  const count = [...says].length;
+  const left = MOST - count;
   const ofLine = left <= FEW ? `${left} ${left === 1 ? "character" : "characters"} left.`
     : gateway && !oneLine(says) ? `Without a description the page People shows “${gateway.says}”.`
     : `Everybody in ${shown.team_name} sees it on the page People, below the name.`;
@@ -77,7 +80,7 @@ export function NameIt({ person: id, at, close }: { person: string; at?: At | un
         <p id="person-name-says" className="quiet small">{ofName}</p>
         <label htmlFor="person-line">{isOwn ? "What you do" : gateway ? "What it does" : "What they do"} <span className="quiet">optional</span></label>
         <Grows
-          box={line} id="person-line" autoComplete="off" maxLength={MOST} value={says} set={(text) => (setSays(text.replace(/\s*\n\s*/g, " ")), setError(undefined))} onKeyDown={saves}
+          box={line} id="person-line" autoComplete="off" maxLength={MOST + says.length - count} value={says} set={(text) => (setSays(text.replace(/\s*\n\s*/g, " ")), setError(undefined))} onKeyDown={saves}
           aria-describedby={isWrong(true) ? "person-line-says person-name-error" : "person-line-says"} aria-invalid={isWrong(true)}
         />
         <p id="person-line-says" className="quiet small">{ofLine}</p>

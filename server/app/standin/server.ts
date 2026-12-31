@@ -466,24 +466,8 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       switches.ownersTold.set(team_ref, owners_told);
       return { team_ref, owners_told };
     },
-    "name-person": ({ person_id, name, says }, board) => {
-      const one = person(board, person_id);
-      if (one !== you(board)) owners(board);
-      const same = (other: string | undefined): boolean => other?.toLowerCase() === name?.toLowerCase();
-      if (name && board.people.some((other) => other !== one && (same(other.name) || same(other.named?.label)))) {
-        refuse("conflict", "name_taken", "Somebody else in the team has that name, or had it.", "name");
-      }
-      if (says) checked(says, 80, "says", oneLine);
-      const isNamed = (name !== undefined || says === undefined) && (one.named ? one.name : "") !== (name ?? "");
-      if (isNamed) board.call(one, name ?? "", you(board).id);
-      const isSaid = says !== undefined && (one.says ?? "") !== says;
-      if (isSaid) {
-        if (says) one.says = says;
-        else delete one.says;
-        board.rename(one, one.name);
-      }
-      return { team_ref: board.ref, person_id, name: one.name, says: one.says ?? one.gateway?.says ?? "", changed: isNamed || isSaid };
-    },
+    "name-person": (asks, board) => describes({ name: "", ...asks }, board),
+    "describe-person": (asks, board) => describes(asks, board),
     "join-persons": ({ person_id, into }, board) => {
       owners(board);
       return join(board, person_id, into);
@@ -544,6 +528,25 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     if (!isOwners(board, you(board).id)) {
       throw new Refused({ code: "unauthorized", message: "Only an owner of the team can do that.", retryable: false, details: { reason: "not_owner" } });
     }
+  };
+  /** What the window of a name asks: of a name that is none, or a line that is none, nothing changes. */
+  const describes = ({ person_id, name, says }: { person_id: string; name?: string; says?: string }, board: Board) => {
+    const one = person(board, person_id);
+    if (one !== you(board)) owners(board);
+    const same = (other: string | undefined): boolean => other?.toLowerCase() === name?.toLowerCase();
+    if (name && board.people.some((other) => other !== one && (same(other.name) || same(other.named?.label)))) {
+      refuse("conflict", "name_taken", "Somebody else in the team has that name, or had it.", "name");
+    }
+    if (says) checked(says, 80, "says", oneLine);
+    const isNamed = name !== undefined && (one.named ? one.name : "") !== name;
+    if (isNamed) board.call(one, name, you(board).id);
+    const isSaid = says !== undefined && (one.says ?? "") !== says;
+    if (isSaid) {
+      if (says) one.says = says;
+      else delete one.says;
+      board.rename(one, one.name);
+    }
+    return { team_ref: board.ref, person_id, name: one.name, says: one.says ?? one.gateway?.says ?? "", changed: isNamed || isSaid };
   };
   const waiting = (board: Board): NonNullable<PeopleAnswer["waiting"]> =>
     [

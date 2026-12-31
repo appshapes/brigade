@@ -960,6 +960,7 @@ impl App {
                 | "owner"
                 | "owners-seen"
                 | "name-person"
+                | "describe-person"
                 | "join-persons"
                 | "part-installation"
                 | "confirm-list"
@@ -1430,7 +1431,8 @@ impl App {
                 Act::Star(asked.must("team_ref")?, asked.must("star")?, place)
             }
             "confirm-list" => Act::Confirm(asked.must("team_ref")?, Confirmation::read(&asked.0)?),
-            "name-person" => Act::Name(asked.must("team_ref")?, Naming::read(&asked.0)?),
+            "name-person" => Act::Name(asked.must("team_ref")?, Naming::read_name(&asked.0)?),
+            "describe-person" => Act::Name(asked.must("team_ref")?, Naming::read(&asked.0)?),
             "join-persons" => Act::Join(
                 asked.must("team_ref")?,
                 asked.must("into")?,

@@ -103,4 +103,13 @@ func TestWhatAGatewayIsCalledIsNobodysLabel(t *testing.T) {
 	if got := b.LabelFor("Slack"); got != "slack gateway" {
 		t.Errorf("the label for Slack is %q", got)
 	}
+	// Somebody who has that name is who it means, and nobody has to say which of two.
+	person(t, folder, otherID, `{"name":"Slack","named":{"label":"lee"},"labels":[{"label":"lee"}]}`)
+	b = read(t, folder)
+	if got := b.Called("Slack"); len(got) != 1 || got[0] != otherID {
+		t.Errorf("Slack is %v, want the person", got)
+	}
+	if got := b.LabelFor("Slack"); got != "lee" {
+		t.Errorf("the label for Slack is %q, want the person's", got)
+	}
 }

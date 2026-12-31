@@ -1155,12 +1155,18 @@ impl<'a> Work<'a> {
         ties.any(|tie| self.people.now(&tie.person_id) == id)
     }
 
-    /// Whether somebody is a person beside the gateway that joined with that installation: with an account, with another
-    /// installation in the team, or as an owner of it.
+    /// Whether somebody is a person beside the gateway that joined with that installation: with an account, as an owner of the
+    /// team, or with a computer. A computer that left counts as well, by the label it had: whoever only lost theirs is who they
+    /// were. One with the gateway's own label is the gateway from before it joined anew.
     fn is_person_too(&self, id: &str, principal_ref: &str) -> bool {
+        let key = self.installations.get(principal_ref).map(|of| of.key.as_str());
+        let is_anothers = |label: &Label| key.is_some_and(|key| !label.is(key));
         self.team.has_account(id)
-            || self.has_other(id, Some(principal_ref))
             || self.team.is_shown_as_owner(id)
+            || { self.people.all_of(id) }.any(|person| person.labels.iter().any(is_anothers))
+            || self.has_other(id, |other, of| {
+                other != principal_ref && Some(of.key.as_str()) != key
+            })
     }
 
     /// Whether a gateway's installation is in the team still, and that person's.
@@ -1168,12 +1174,11 @@ impl<'a> Work<'a> {
         is_there(self.team, &self.people, id, gateway)
     }
 
-    /// Whether an installation that is in the team is theirs, beside that one.
-    fn has_other(&self, id: &str, but: Option<&str>) -> bool {
+    /// Whether an installation that is in the team is theirs, and such a one.
+    fn has_other(&self, id: &str, is: impl Fn(&str, &Installation) -> bool) -> bool {
         self.people.ties.iter().any(|(principal_ref, tie)| {
-            Some(principal_ref.as_str()) != but
-                && self.people.now(&tie.person_id) == id
-                && self.installations.get(principal_ref).is_some_and(|of| of.active)
+            self.people.now(&tie.person_id) == id && { self.installations.get(principal_ref) }
+                .is_some_and(|of| of.active && is(principal_ref, of))
         })
     }
 
@@ -1187,6 +1192,7 @@ impl<'a> Work<'a> {
             return;
         };
         let had = self.people.person_of(principal_ref).map(str::to_owned);
+        let had_tie = had.is_some();
         // Whose computer it reads as by its label is a person for certain, and this is no word about them.
         if had
             .as_ref()
@@ -1195,15 +1201,17 @@ impl<'a> Work<'a> {
             return;
         }
         let id = had.or_else(|| {
-            let is_free = |id: &str| !self.has_other(id, None) && !self.team.has_account(id);
+            let is_free = |id: &str| !self.is_person_too(id, principal_ref);
             let mut persons = self.people.persons.iter();
             let was = persons.find(|(id, person)| {
                 let is_same = person.gateway.as_ref().is_some_and(|had| had.carries == carries);
                 is_same && self.people.now(id) == id.as_str() && is_free(id)
             });
             let was = was.map(|(id, _)| id.clone());
-            // A team that moved here brought it as somebody with that label.
-            let is_nobody = |id: &String| is_free(id) && self.people.persons[id].gateway.is_none();
+            // A team that moved here brought it as somebody with that label, whom no computer in the team is.
+            let is_nobody = |id: &String| {
+                is_free(id) && self.people.persons[id].gateway.is_none() && !self.has_other(id, |_, _| true)
+            };
             was.or_else(|| self.called(&key).into_iter().find(is_nobody))
         });
         let id = match id {
@@ -1214,7 +1222,7 @@ impl<'a> Work<'a> {
             },
         };
         // It is no more certain than for whoever joins with a label of their own: nobody has said it for the owner's place.
-        if !self.people.ties.contains_key(principal_ref) {
+        if !had_tie {
             self.tie(principal_ref, &id, false);
         }
         let gateway = Gateway {
@@ -2243,20 +2251,19 @@ pub struct Naming {
 }
 
 impl Naming {
-    /// Reads one of the app's, which may have both.
+    /// Reads what is said of somebody, and a name with it where there is one: the app's window has both.
     ///
     /// # Errors
     /// What the two below refuse.
     pub fn read(document: &Document) -> Result<Self, Error> {
-        let has = |field| Ok::<_, Error>(document.named_text(field)?.is_some());
-        match (has("name")?, has("says")?) {
-            (_, false) => Self::read_name(document),
-            (false, true) => Self::read_says(document),
-            (true, true) => Ok(Self {
-                says: Self::read_says(document)?.says,
-                ..Self::read_name(document)?
-            }),
+        let said = Self::read_says(document)?;
+        if document.named_text("name")?.is_none() {
+            return Ok(said);
         }
+        Ok(Self {
+            says: said.says,
+            ..Self::read_name(document)?
+        })
     }
 
     /// Reads a name. None at all takes the one they have from them.

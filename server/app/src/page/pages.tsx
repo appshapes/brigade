@@ -373,8 +373,8 @@ export function PeoplePage(): ReactNode {
   const isGateUnsaid = (id: string) => shown.people.some((one) => one.id === id && one.gateway && one.says);
   const persons = people?.people.filter(({ person_id }) => !gatewayOf(person_id)) ?? [];
   const inTeam = people && persons.filter(({ person_id }) => !apart.some(({ id }) => id === person_id));
-  /** The server's own gateways stand after the people, as long as it has them. */
-  const gateways = people?.people.filter(({ person_id }) => gatewayOf(person_id) && !gatewayOf(person_id)!.ended) ?? [];
+  /** The server's own gateways stand after the people, as long as it has them. An owner's word from before that one is out ends none of them. */
+  const gateways = people?.people.filter(({ person_id }) => gatewayOf(person_id) && !gatewayOf(person_id)!.ended).map(({ removed: _, ...one }): TeamPerson => one) ?? [];
   /** Whose rows have the owner's acts: a row without one keeps its place, so that each act stands in one line down the page. */
   const others = inTeam?.filter(({ owner }) => !owner) ?? [];
   const itsLink = link && (

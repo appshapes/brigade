@@ -174,6 +174,9 @@ for (const browser of BROWSERS) {
     await line(page).press("a");
     await line(page).press("a");
     assert.equal((await line(page).inputValue()).length, 80);
+    // An emoji is one character for the server, and for the count.
+    await line(page).fill(`${"a".repeat(64)}🚢`);
+    await dialog(page).getByText("15 characters left.").waitFor();
     await line(page).fill("The key is SECRET-SHAPED");
     await save(page);
     await dialog(page).getByRole("alert").getByText("This looks like it has a password or a key in it").waitFor();

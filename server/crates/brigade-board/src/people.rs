@@ -348,14 +348,25 @@ impl People {
             .filter(|who| self.now(&who.id).is_some_and(|now| now.id == who.id))
     }
 
-    /// The people a name or a label stands for now: those shown by it, and those who go by it.
+    /// The people a name or a label stands for now: those shown by it, and those who go by it. What a gateway is called by itself
+    /// stands for it only where nobody else has that name.
     #[must_use]
     pub fn called(&self, name: &str) -> Vec<&Person> {
-        let named = |who: &&Person| same_member(&who.name, name) || who.goes_by(name);
+        let is_shown = |who: &Person| same_member(&who.name, name);
+        let is_word = |who: &Person| who.gateway.is_none() || who.named.is_some();
+        let found = self.which(|who| who.goes_by(name) || is_shown(who) && is_word(who));
+        if found.is_empty() {
+            self.which(is_shown)
+        } else {
+            found
+        }
+    }
+
+    fn which(&self, is: impl Fn(&Person) -> bool) -> Vec<&Person> {
         let mut found: Vec<&Person> = self
             .all
             .values()
-            .filter(named)
+            .filter(|who| is(who))
             .filter_map(|who| self.now(&who.id))
             .collect();
         found.sort_by(|a, b| a.id.cmp(&b.id));

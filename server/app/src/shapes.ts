@@ -1654,7 +1654,13 @@ export interface NamePersonAsk {
   team_ref: string;
   person_id: PersonId;
   name?: string;
-  says?: string;
+}
+/**
+ * `describe-person`: the line that People has of somebody, empty to take it away, by the same people. With a `name`, both at once.
+ * A request of its own, because a server from before it takes a `name-person` without a name for "take the name away".
+ */
+export interface DescribePersonAsk extends NamePersonAsk {
+  says: string;
 }
 export interface NamePersonAnswer {
   team_ref: string;
@@ -1909,6 +1915,7 @@ export interface Requests {
   owner: { asks: OwnerAsk; answers: OwnerAnswer };
   "owners-seen": { asks: OwnersSeenAsk; answers: OwnersSeenAnswer };
   "name-person": { asks: NamePersonAsk; answers: NamePersonAnswer };
+  "describe-person": { asks: DescribePersonAsk; answers: NamePersonAnswer };
   "join-persons": { asks: JoinPersonsAsk; answers: JoinPersonsAnswer };
   "part-installation": { asks: PartInstallationAsk; answers: PartInstallationAnswer };
   "confirm-list": { asks: ConfirmListAsk; answers: ConfirmListAnswer };

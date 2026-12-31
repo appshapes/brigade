@@ -315,11 +315,16 @@ func (p *people) list() []*Person {
 
 // Called is the ids of the people whom a word that somebody typed stands for
 // now: those shown by it, a name they were given included, and those who go by
-// it.
+// it. What a gateway is called by itself stands for it only where nobody else
+// has that name.
 func (b *Board) Called(word string) []string {
-	return b.which(func(who *Person) bool {
-		return SameMember(who.Name, word) || SameMember(who.Label(), word) || who.goesBy(word)
-	})
+	is := func(who *Person) bool { return SameMember(who.Label(), word) || who.goesBy(word) }
+	isShown := func(who *Person) bool { return SameMember(who.Name, word) }
+	ids := b.which(func(who *Person) bool { return is(who) || isShown(who) && (who.Gateway == nil || who.Named != nil) })
+	if len(ids) == 0 {
+		ids = b.which(isShown)
+	}
+	return ids
 }
 
 // GoBy is the ids of the people who go by that label now. A name that somebody
