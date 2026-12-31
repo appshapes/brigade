@@ -13,9 +13,9 @@ use std::time::Duration;
 
 use brigade_gateway::HttpRequest;
 use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
-use hyper::body::Bytes;
+use hyper::body::{Bytes, Incoming};
 use hyper::header::{CONNECTION, HOST, USER_AGENT};
-use hyper::{Request, Uri};
+use hyper::{Request, Response, Uri};
 use hyper_util::rt::TokioIo;
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, RootCertStore};
@@ -30,9 +30,16 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(if cfg!(test) { 120 } else
 /// How long a connection may take to open.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(if cfg!(test) { 60 } else { 10 });
 
+/// How long the next bytes of a file may take to come, and the slowest that a whole one may come at, in bytes a second.
+const NEXT_TIMEOUT: Duration = Duration::from_secs(if cfg!(test) { 60 } else { 20 });
+const SLOWEST: u64 = 50_000;
+
 /// The most of an answer that is read where nobody says another number. A page of a workspace's users is the largest answer a
 /// gateway asks for, and it is far below this.
 const MAX_ANSWER_BYTES: usize = 8 << 20;
+
+/// How much is read of an answer that is not the file that was asked for, in bytes.
+const MOST_WORDS: usize = 4 << 10;
 
 /// An answer to a request.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -76,6 +83,14 @@ pub struct NoAnswer {
     /// Whether nothing of the request had left when it failed, so that it can be made again and arrive once.
     pub unsent: bool,
     pub lost: Lost,
+}
+
+/// Where the bytes of a file go as they come.
+pub trait Takes: Send {
+    /// Why no more is wanted.
+    type Refused: Send;
+
+    fn takes(&mut self, bytes: Bytes) -> impl Future<Output = Result<(), Self::Refused>> + Send;
 }
 
 /// What makes the gateways' requests.
@@ -136,14 +151,103 @@ impl Outbound {
         })
     }
 
-    /// Makes the request, and says in `connected` that a connection is open and trusted, which is before the first byte
-    /// of the request leaves.
+    /// Makes one request, and hands the bytes of its answer on as they come, when its status is 200. Of every other answer the first
+    /// words are read, which can say why.
+    ///
+    /// # Errors
+    /// [`NoAnswer`], as it says: `TooLong` for one of more than `most` bytes. What was handed on until then is no whole file.
+    pub async fn fetch<T: Takes>(
+        &self,
+        request: &HttpRequest,
+        most: u64,
+        to: &mut T,
+    ) -> Result<Result<Reply, T::Refused>, NoAnswer> {
+        let connected = std::sync::atomic::AtomicBool::new(false);
+        let host = request.url.parse::<Uri>().ok();
+        let host = host.as_ref().and_then(Uri::host).unwrap_or_default();
+        let late = |_| (Lost::Late, format!("{host} did not answer in time"));
+        let whole = NEXT_TIMEOUT + Duration::from_secs(most / SLOWEST);
+        let fetched = async {
+            let (answer, _driving) =
+                tokio::time::timeout(REQUEST_TIMEOUT, self.answered(request, &connected))
+                    .await
+                    .map_err(late)??;
+            let mut reply = Reply {
+                status: answer.status().as_u16(),
+                headers: headers_of(&answer),
+                body: String::new(),
+            };
+            let mut body = answer.into_body();
+            if reply.status != 200 {
+                let mut words = Vec::new();
+                while words.len() < MOST_WORDS {
+                    // What does not come of them is not said, and the status is.
+                    let next = tokio::time::timeout(NEXT_TIMEOUT, body.frame()).await;
+                    let Ok(Some(Ok(next))) = next else { break };
+                    words.extend_from_slice(next.data_ref().map_or(&[][..], |bytes| &bytes[..]));
+                }
+                words.truncate(MOST_WORDS);
+                reply.body = String::from_utf8_lossy(&words).into_owned();
+                return Ok(Ok(reply));
+            }
+            let mut had = 0;
+            loop {
+                let next = tokio::time::timeout(NEXT_TIMEOUT, body.frame())
+                    .await
+                    .map_err(late)?;
+                let Some(next) = next else { break };
+                let broken = |_| (Lost::Broken, format!("the answer of {host} broke off"));
+                let Ok(bytes) = next.map_err(broken)?.into_data() else {
+                    continue;
+                };
+                had += bytes.len() as u64;
+                if had > most {
+                    return Err((
+                        Lost::TooLong,
+                        format!("the answer of {host} is longer than it said"),
+                    ));
+                }
+                if let Err(refused) = to.takes(bytes).await {
+                    return Ok(Err(refused));
+                }
+            }
+            Ok(Ok(reply))
+        };
+        let fetched = tokio::time::timeout(whole + REQUEST_TIMEOUT, fetched).await;
+        fetched
+            .map_err(late)
+            .and_then(|fetched| fetched)
+            .map_err(|(lost, why)| NoAnswer {
+                why,
+                unsent: !connected.into_inner(),
+                lost,
+            })
+    }
+
     async fn made(
         &self,
         request: &HttpRequest,
         connected: &std::sync::atomic::AtomicBool,
         most: usize,
     ) -> Result<Reply, (Lost, String)> {
+        let host = request.url.parse::<Uri>().ok();
+        let host = host.as_ref().and_then(Uri::host).unwrap_or_default();
+        let whole = async {
+            let (answer, _driving) = self.answered(request, connected).await?;
+            read(answer, host, most).await
+        };
+        tokio::time::timeout(REQUEST_TIMEOUT, whole)
+            .await
+            .map_err(|_| (Lost::Late, format!("{host} did not answer in time")))?
+    }
+
+    /// Makes the request, up to where the body of its answer begins. It says in `connected` that a connection is open and trusted,
+    /// which is before the first byte of the request leaves.
+    async fn answered(
+        &self,
+        request: &HttpRequest,
+        connected: &std::sync::atomic::AtomicBool,
+    ) -> Result<(Response<Incoming>, Driving), (Lost, String)> {
         let broken = |why: String| (Lost::Broken, why);
         let open = || connected.store(true, std::sync::atomic::Ordering::SeqCst);
         let uri: Uri = request
@@ -166,31 +270,46 @@ impl Outbound {
             .and_then(|rest| rest.strip_suffix(']'))
             .unwrap_or(&host)
             .to_owned();
-        let exchange = async {
-            let port = uri.port_u16().unwrap_or(if secure { 443 } else { 80 });
-            let stream = tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect((address.as_str(), port)))
-                .await
-                .map_err(|_| (Lost::Late, format!("{host} did not answer a connection in time")))?
-                .map_err(|error| broken(format!("{host} could not be connected to: {error}")))?;
-            if secure {
-                let name = ServerName::try_from(address.clone())
-                    .map_err(|_| broken(format!("{host} is not a name a certificate can be checked for")))?;
-                let stream = self
-                    .tls
-                    .connect(name, stream)
-                    .await
-                    .map_err(|error| broken(format!("{host} could not be trusted: {error}")))?;
-                open();
-                exchange(stream, &uri, &host, request, most).await
-            } else {
-                open();
-                exchange(stream, &uri, &host, request, most).await
-            }
-        };
-        tokio::time::timeout(REQUEST_TIMEOUT, exchange)
+        let port = uri.port_u16().unwrap_or(if secure { 443 } else { 80 });
+        let stream = tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect((address.as_str(), port)))
             .await
-            .map_err(|_| (Lost::Late, format!("{host} did not answer in time")))?
+            .map_err(|_| (Lost::Late, format!("{host} did not answer a connection in time")))?
+            .map_err(|error| broken(format!("{host} could not be connected to: {error}")))?;
+        if secure {
+            let name = ServerName::try_from(address.clone())
+                .map_err(|_| broken(format!("{host} is not a name a certificate can be checked for")))?;
+            let stream = self
+                .tls
+                .connect(name, stream)
+                .await
+                .map_err(|error| broken(format!("{host} could not be trusted: {error}")))?;
+            open();
+            send(stream, &uri, &host, request).await
+        } else {
+            open();
+            send(stream, &uri, &host, request).await
+        }
     }
+}
+
+/// What drives a connection beside its request, and ends with it.
+struct Driving(tokio::task::JoinHandle<()>);
+
+impl Drop for Driving {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+fn headers_of(answer: &Response<Incoming>) -> Vec<(String, String)> {
+    let all = answer.headers().iter();
+    all.map(|(name, value)| {
+        (
+            name.as_str().to_owned(),
+            String::from_utf8_lossy(value.as_bytes()).into_owned(),
+        )
+    })
+    .collect()
 }
 
 /// Whether `host` is this machine: the only host plain HTTP is spoken to.
@@ -203,14 +322,13 @@ pub fn is_loopback(host: &str) -> bool {
             .is_ok_and(|address| address.is_loopback())
 }
 
-/// Sends `request` over an open connection and reads the whole answer.
-async fn exchange<Io>(
+/// Sends `request` over an open connection, and waits for where its answer begins.
+async fn send<Io>(
     io: Io,
     uri: &Uri,
     host: &str,
     request: &HttpRequest,
-    most: usize,
-) -> Result<Reply, (Lost, String)>
+) -> Result<(Response<Incoming>, Driving), (Lost, String)>
 where
     Io: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
@@ -219,8 +337,9 @@ where
     let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(io))
         .await
         .map_err(|error| failed(&error))?;
-    // The connection is driven beside the request and ends with it.
-    let driving = tokio::spawn(connection);
+    let driving = Driving(tokio::spawn(async move {
+        let _ = connection.await;
+    }));
     let target = uri.path_and_query().map_or("/", |target| target.as_str());
     let authority = uri.authority().map_or(host, |authority| authority.as_str());
     let mut builder = Request::builder()
@@ -243,17 +362,12 @@ where
         .send_request(outgoing)
         .await
         .map_err(|error| failed(&error))?;
-    let status = answer.status().as_u16();
-    let headers = answer
-        .headers()
-        .iter()
-        .map(|(name, value)| {
-            (
-                name.as_str().to_owned(),
-                String::from_utf8_lossy(value.as_bytes()).into_owned(),
-            )
-        })
-        .collect();
+    Ok((answer, driving))
+}
+
+/// Reads a whole answer as text.
+async fn read(answer: Response<Incoming>, host: &str, most: usize) -> Result<Reply, (Lost, String)> {
+    let (status, headers) = (answer.status().as_u16(), headers_of(&answer));
     let bytes = Limited::new(answer.into_body(), most)
         .collect()
         .await
@@ -267,7 +381,6 @@ where
             (lost, why)
         })?
         .to_bytes();
-    driving.abort();
     let text = String::from_utf8_lossy(&bytes);
     let body = text.strip_prefix('\u{feff}').unwrap_or(&text).to_owned();
     Ok(Reply {
@@ -363,6 +476,68 @@ mod tests {
         assert!(lower.contains("authorization: bearer token-must-not-leak\r\n"));
         assert!(lower.contains("content-length: 16\r\n"));
         assert!(request.ends_with(r#"{"channel":"C1"}"#));
+    }
+
+    #[derive(Default)]
+    struct Came {
+        bytes: Vec<u8>,
+        is_full: bool,
+    }
+
+    impl Takes for Came {
+        type Refused = &'static str;
+
+        async fn takes(&mut self, bytes: Bytes) -> Result<(), &'static str> {
+            if self.is_full {
+                return Err("no room");
+            }
+            self.bytes.extend_from_slice(&bytes);
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn a_file_comes_in_its_bytes_and_no_longer_than_it_said() {
+        let bytes: Vec<u8> = (0..300_000_u32).map(|at| (at % 251) as u8).collect();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let sent = bytes.clone();
+        std::thread::spawn(move || {
+            for status in ["200 OK", "200 OK", "302 Found", "200 OK"] {
+                let (mut stream, _) = listener.accept().unwrap();
+                read_request(&mut stream);
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\nLocation: https://files.example\r\nContent-Length: {}\r\n\r\n",
+                    sent.len()
+                );
+                let _ = stream.write_all(&sent);
+            }
+        });
+        let asks = HttpRequest {
+            method: "GET",
+            url: format!("http://127.0.0.1:{port}/a"),
+            headers: Vec::new(),
+            body: None,
+        };
+        let out = Outbound::new();
+        let mut came = Came::default();
+        let reply = out.fetch(&asks, 300_000, &mut came).await.unwrap().unwrap();
+        assert_eq!((reply.status, &came.bytes), (200, &bytes));
+        let lost = out.fetch(&asks, 299_999, &mut came).await.unwrap_err().lost;
+        assert_eq!(lost, Lost::TooLong);
+        // Of an answer that is no file nothing is taken.
+        came.bytes.clear();
+        let reply = out.fetch(&asks, 300_000, &mut came).await.unwrap().unwrap();
+        assert_eq!(
+            (reply.status, reply.header("location")),
+            (302, Some("https://files.example"))
+        );
+        assert_eq!(came.bytes, [0_u8; 0]);
+        // Whoever takes the bytes can end it.
+        came.is_full = true;
+        let ended = out.fetch(&asks, 300_000, &mut came).await.unwrap();
+        assert_eq!(ended, Err("no room"));
     }
 
     #[tokio::test]

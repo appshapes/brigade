@@ -229,6 +229,27 @@ for (const name of BROWSERS) describe(`the files on a work item, in ${name}`, ()
     }
   });
 
+  test("a picture that was pasted at Trello stands in its place, one that is not here leads there, and one that was removed says so", async () => {
+    const { on, page, id } = await start();
+    try {
+      const [card, here, away] = ["a", "b", "c"].map((of) => of.repeat(24));
+      const shows = (there: string) => `![image.webp](https://trello.com/1/cards/${card}/attachments/${there}/previews/${"d".repeat(24)}/download/image.webp)`;
+      const { buffer } = await drawn(page, "image.png", 300, 200);
+      const at = new Date().toISOString();
+      const file = { ...on.board().files.put(buffer), name: "quay.png", there: here!, at };
+      const { files_gone: _, ...whole } = on.there(id);
+      on.board().took({ items: [{ ...whole, description: `Before.\n\n${shows(here!)}\n\n${shows(away!)}`, files: [file] }] });
+      const text = panel(page).locator(".text.description");
+      await text.getByRole("button", { name: /quay\.png/ }).waitFor();
+      assert.equal(await files(page).count(), 0, "what stands in the text is not shown twice");
+      assert.equal(await text.getByRole("link", { name: "image.webp" }).getAttribute("href"), shows(away!).slice("![image.webp](".length, -1));
+      on.board().took({ items: [{ ...on.there(id), files: [], files_gone: [{ ...file, gone_at: at }] }] });
+      await text.getByText("quay.png was removed.").waitFor();
+    } finally {
+      await on.end();
+    }
+  });
+
   /** Holds what the page sends to one address until it is let go. */
   const holds = async (page: Page, to: "file" | "act", fits: (body: string) => boolean = () => true) => {
     let go!: () => void;

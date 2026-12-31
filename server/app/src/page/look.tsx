@@ -6,12 +6,13 @@ import { Navigate, useNavigate } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ask, Failed, inTurn, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
 import { arriving, canBeNew, count, differences, goals, isAlone, isMatched, listsOf, numbersOf, sent, shownOf, whoIsWho, type Said } from "../core/look.ts";
+import { filesFirst, hangsSaid, linksSaid } from "../core/files-come.ts";
 import type { Shown } from "../core/store.ts";
 import { isBringing, isNotBringing } from "../core/followed.ts";
-import { trialEnded } from "../core/trials.ts";
+import { IN_TRIAL, trialEnded } from "../core/trials.ts";
 import type { Column } from "../core/view.ts";
 import type { ListThere, LookAnswer, LookAnswers, PersonThere } from "../shapes.ts";
-import { Empty } from "./bar.tsx";
+import { Empty, isPlain } from "./bar.tsx";
 import { About, ListName, useLong, useMore } from "./board.tsx";
 import { Choose, Pick } from "./dialog.tsx";
 import { Icon } from "./icons.tsx";
@@ -142,12 +143,15 @@ function useLook(board: string) {
   const bring = async (look: LookAnswer): Promise<void> => {
     const { left } = look.beside;
     const { shown = {} } = last.current;
+    const files = look.beside.hangs?.files;
+    // What the switch showed is the owner's word, also where they left it as it was.
+    const answers: LookAnswers = { ...shown, ...(files && files.files > 0 && { files: files.comes }) };
     const archived = left.filter(({ why }) => why === "archived_cards").reduce((sum, { count }) => sum + count, 0);
     // Said before it is asked: the answer can be lost, and the board come all the same.
     isBringing(team_ref, board, archived);
     setAsked(({ failed: _, ...was }) => ({ ...was, isBringing: true }));
     try {
-      await ask("bring", { team_ref, reading: look.reading, ...(look.beside.shown && { shown: look.beside.shown }), ...(Object.keys(shown).length > 0 && { answers: shown }) }, AbortSignal.timeout(LOADS));
+      await ask("bring", { team_ref, reading: look.reading, ...(look.beside.shown && { shown: look.beside.shown }), ...(Object.keys(answers).length > 0 && { answers }) }, AbortSignal.timeout(LOADS));
       said.delete(whose);
       looksForFollowed();
       if (!isAway.current) toBoard();
@@ -259,7 +263,7 @@ function Cards({ column: { list, items }, shown }: { column: Column; shown: Show
   );
 }
 
-const Sentences = ({ of }: { of: Said[] }) => <>{of.map(({ what, then }) => <li key={what}><b>{what}</b> {then}</li>)}</>;
+const Sentences = ({ of, files }: { of: Said[]; /** What stands behind the sentence about them. */ files?: ReactNode }) => <>{of.map(({ what, then }) => <li key={`${what} ${then}`}><b>{what}</b> {then}{what === "Files" && files && <> {files}</>}</li>)}</>;
 
 interface Panel {
   look: LookAnswer;
@@ -281,7 +285,16 @@ function Beside({ failed, isAsking, isSent = false, bring, ...panel }: Panel & {
   const isYours = useOwns();
   const who = whoIsWho(beside, board.you, isYours);
   const joined = listsOf(beside, board);
-  const differs = [...numbersOf(beside, board), ...differences(beside)];
+  const { hangs = {} } = beside;
+  // Where they can come, the part about them says what becomes of them.
+  const left = hangs.files ? beside.left.filter(({ why }) => why !== "files") : beside.left;
+  const turnsOn = <>They can come once “Files” is on for your team. <a href={`/app/${team}/people#${IN_TRIAL}`} onClick={(event) => isPlain(event) && (event.preventDefault(), void navigate({ to: "/$team/people", params: { team: team! }, hash: IN_TRIAL }))}>Turn it on</a></>;
+  const first = hangs.files && filesFirst(hangs.files, tool);
+  const links = linksSaid(hangs);
+  // Where no file could come, the links stand among what is different.
+  const hung = first ? [...hangsSaid(hangs, tool), ...(links ? [links] : [])] : [];
+  const differs = [...numbersOf(beside, board), ...differences({ ...beside, left }, first ? undefined : links)];
+  const comes = first !== undefined && hangs.files!.comes;
   const readers = now.people.filter(({ id, not_here }) => !not_here && !now.gone.includes(id)).length;
   const goes = useRef<HTMLHeadingElement>(null);
   // The button that opened them is gone, and whoever pressed it goes on at them.
@@ -329,7 +342,16 @@ function Beside({ failed, isAsking, isSent = false, bring, ...panel }: Panel & {
             {who.others && <p className="quiet small">{who.others}</p>}
           </section>
         )}
-        {differs.length > 0 && <section><h3>What is different here</h3><ul className="unfit"><Sentences of={differs} /></ul></section>}
+        {first && (
+          <section className="files-come" aria-label="Files come too">
+            <label>
+              <span><b>Files come too</b><span className="its-files quiet small">{first}</span></span>
+              <input type="checkbox" role="switch" checked={comes} aria-disabled={isAsking || isSent} onChange={() => isSent || panel.say((was) => ({ ...was, files: !comes }))} />
+            </label>
+            {hung.length > 0 && <ul className="unfit"><Sentences of={hung} /></ul>}
+          </section>
+        )}
+        {differs.length > 0 && <section><h3>What is different here</h3><ul className="unfit"><Sentences of={differs} files={hangs.is_off && turnsOn} /></ul></section>}
         <section>
           <h3>Who can read it then</h3>
           {from?.public && (
@@ -339,10 +361,10 @@ function Beside({ failed, isAsking, isSent = false, bring, ...panel }: Panel & {
           )}
           <p>
             {readers === 1 ? "You and your coding sessions, and a copy lies on your computers." : `All ${count(readers)} people in ${now.team_name} and their coding sessions, and a copy lies on their computers.`} That goes for the whole
-            board, also for what {tool} shows only to some. What is deleted on {tool} later stays here.
+            board, also for what {tool} shows only to some. {comes ? `What is deleted on ${tool} later stays here, but for files: one that is removed there is removed here too. The files lie on Brigade’s server alone.` : `What is deleted on ${tool} later stays here.`}
           </p>
           <p>Your coding sessions read what is written on {tool}. The members of {name} can write there, and so can whoever has the mail address that {tool} gives each of them for it.</p>
-          <p>Brigade looks for a password by the word before it, as in “password: …”. One that it does not find comes with its text.</p>
+          <p>Brigade looks for a password by the word before it, as in “password: …”. One that it does not find comes with its text.{comes && " It does not look into files."}</p>
           <p className="quiet small">Brigade is on that {tool} board as a member. It sees only the boards it was added to. Take it off there, and it reads nothing more.</p>
         </section>
       </div>

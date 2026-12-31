@@ -10,6 +10,8 @@ export type Span =
   | { is: "link"; to: string; spans: Span[] }
   /** A file of the work item that the text stands on, by its id: `![name](file:id)`. */
   | { is: "file"; id: string; name: string }
+  /** A picture that somebody pasted into the text at Trello, by its id there: `![name](address)`. */
+  | { is: "file-there"; there: string; name: string; to: string }
   /** "work item 12" */
   | { is: "item"; number: number; text: string };
 
@@ -229,6 +231,9 @@ const MARKS = [["**", "strong"], ["~~", "struck"], ["*", "em"], ["_", "em"]] as 
 const ADDRESS = /^https?:\/\/[^\s<>"]+$/i;
 const WORDS = /[\p{L}\p{N}]/u;
 const FILE = /!\[([^\]\n]*)\]\(file:([0-9a-f]{16})\)/y;
+/** The address that Trello writes for one is of a smaller version of it. */
+const THERE = "](https://trello.com/1/cards/";
+const FILE_THERE = /!\[([^\]\n]*)\]\((https:\/\/trello\.com\/1\/cards\/[0-9a-f]{24}\/attachments\/([0-9a-f]{24})\/(?:previews\/[0-9a-f]{24}\/)?download\/[^\s()<>"]{1,300})\)/y;
 const ITEM = /work item (\d{1,9})(?![\p{L}\p{N}])/iuy;
 
 /** One line's words. `within` are the marks it is inside of, so that nothing is inside itself. */
@@ -265,6 +270,15 @@ export function spans(text: string, within = ""): Span[] {
         const file = FILE.exec(text);
         if (file) {
           put({ is: "file", id: file[2]!, name: file[1]!.trim() || "a file" }, at + file[0].length);
+          continue;
+        }
+      }
+      const other = ahead.next(THERE, at + 2);
+      if (other >= 0 && other === ahead.next("]", at + 2)) {
+        FILE_THERE.lastIndex = at;
+        const file = FILE_THERE.exec(text);
+        if (file) {
+          put({ is: "file-there", there: file[3]!, name: file[1]!.trim() || "a picture", to: file[2]! }, at + file[0].length);
           continue;
         }
       }
@@ -315,6 +329,6 @@ export function spans(text: string, within = ""): Span[] {
 
 /** The beginning of a text in one line, without its marks. */
 export function inShort(text: string): string {
-  const all = text.slice(0, 600).replace(/!(\[[^\]\n]*\]\(file:[0-9a-f]{16}\))/g, "$1").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^\s*(#+|[-*]|>|\d+\.)\s+/gm, "").replace(/[*`]+/g, "").replace(/\s+/g, " ").trim();
+  const all = text.slice(0, 600).replace(/!(\[[^\]\n]*\]\((?:file:[0-9a-f]{16}\)|https:\/\/trello\.com\/1\/cards\/))/g, "$1").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^\s*(#+|[-*]|>|\d+\.)\s+/gm, "").replace(/[*`]+/g, "").replace(/\s+/g, " ").trim();
   return all.length > 160 || text.length > 600 ? `${all.slice(0, 160).trimEnd()}…` : all;
 }

@@ -151,6 +151,51 @@ pub struct Followed {
     /// Its archived cards, which stay there until somebody asks for them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub past: Option<Past>,
+    #[serde(default, skip_serializing_if = "FilesCome::is_unsaid")]
+    pub files: FilesCome,
+}
+
+/// Whether the files on a board's open cards come too.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FilesCome {
+    /// Nobody said so, and no owner was told that they will: a board that was here before they could come.
+    #[default]
+    Unsaid,
+    /// An owner had it in front of them that they will.
+    Seen(Timestamp),
+    /// The owner who said that they come.
+    Yes(Since<String>),
+    /// The owner who said that they stay. Nothing of them follows then, also not that one was taken off there.
+    No(Since<String>),
+}
+
+/// How long an owner has to say something before the files of a board come that was here before.
+pub const FILES_COME_AFTER: i64 = 24 * 60 * 60;
+
+impl FilesCome {
+    fn is_unsaid(&self) -> bool {
+        *self == Self::Unsaid
+    }
+
+    /// From when on they come, which can lie ahead.
+    #[must_use]
+    pub fn since(&self) -> Option<Timestamp> {
+        match self {
+            Self::Unsaid | Self::No(_) => None,
+            Self::Seen(at) => Some(at.plus_seconds(FILES_COME_AFTER)),
+            Self::Yes(said) => Some(said.since),
+        }
+    }
+}
+
+/// What the app says of the files of a board.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FilesSay {
+    /// An owner has it in front of them that they will come.
+    Seen,
+    /// An owner had them come, or stay.
+    Come(bool),
 }
 
 /// From when until when what was changed here went to a board there.
@@ -289,6 +334,8 @@ pub struct Bringing {
     pub added: String,
     /// The highest number that work has here.
     pub above: i64,
+    /// Whether the files on its open cards come too; none where that was not asked.
+    pub files: Option<bool>,
     /// The people who come with it.
     pub people: Vec<Known>,
 }
@@ -452,6 +499,10 @@ pub fn bring(
             None => {}
         }
     }
+    let said = Since {
+        is: by.clone(),
+        since: now,
+    };
     let (mut events, people) = known_elsewhere(team, &bringing.people, now, entropy);
     events.push(Event::TeamSet {
         team_ref: bringing.team_ref.clone(),
@@ -486,6 +537,11 @@ pub fn bring(
                 writes: None,
                 wrote: Vec::new(),
                 past: None,
+                files: match bringing.files {
+                    None => FilesCome::Unsaid,
+                    Some(true) => FilesCome::Yes(said.clone()),
+                    Some(false) => FilesCome::No(said),
+                },
             }),
             told: None,
         })),
@@ -667,6 +723,54 @@ pub fn write_back(
     }
     let result = json!({"writes": is_on});
     Ok(crate::access::outcome(state, events, result, now))
+}
+
+/// An owner of the team has the files of a board there come, or stay, or has it in front of them that they will come. Of one that
+/// stands so already, and of one that somebody spoke for when it is only seen, it changes nothing.
+///
+/// # Errors
+/// `not_member`, `not_owner` or `not_on` for whoever may not; `conflict` for a board that is not followed any more.
+pub fn files_come(
+    state: &mut State,
+    browser: Option<&str>,
+    (team_ref, tool, board): (&str, &str, &str),
+    says: FilesSay,
+    now: Timestamp,
+) -> Result<Outcome, Error> {
+    let (team, by) = owner(state, browser, team_ref, now)?;
+    let followed = team.connected(tool).and_then(|(connection, had)| {
+        let followed = had.boards.get(board).filter(|board| board.is != Stage::Leaving)?;
+        Some((connection, followed))
+    });
+    let Some((connection, followed)) = followed else {
+        return Err(Error::conflict(
+            "This team does not follow that board any more. Bring it again.",
+            "not_followed",
+        ));
+    };
+    let said = Since { is: by, since: now };
+    let files = match (says, &followed.files) {
+        (FilesSay::Seen, FilesCome::Unsaid) => Some(FilesCome::Seen(now)),
+        (FilesSay::Seen, _)
+        | (FilesSay::Come(true), FilesCome::Yes(_))
+        | (FilesSay::Come(false), FilesCome::No(_)) => None,
+        (FilesSay::Come(true), _) => Some(FilesCome::Yes(said)),
+        (FilesSay::Come(false), _) => Some(FilesCome::No(said)),
+    };
+    let event = files.and_then(|files| {
+        let then = Followed {
+            files,
+            ..followed.clone()
+        };
+        team.says(connection, board, Some(then), None)
+    });
+    let events = event.into_iter().collect();
+    Ok(crate::access::outcome(
+        state,
+        events,
+        json!({"board": board}),
+        now,
+    ))
 }
 
 /// An owner of the team has the archived cards of a board there come too: `of` more of them, beside `had` that are here. Of those that are on

@@ -446,6 +446,7 @@ The board can hold work items that are cards of a Trello board. An owner of your
 
 - **Where it is from.** `show` has a line `from Trello: card 41 of the board Ferry app, in In progress there`, with the link. In the app `Trello` stands among the work item's facts, and a press opens the
   card there. Under it stands who else is on the card, and how many files and comments stayed there.
+- **The links on the card** stand under `links to:`, and in the app at **Links to**. One that leads to a card which is here too has the number and the title of its work item, and opens it.
 - **Its number is the card's**, and work that is made here is numbered from 10001 on, far above the cards, so that no number is given twice. That is why the numbers jump on the day the board comes. When the cards come near 10001, new work is numbered from 20001 on.
   - Work from before keeps its number. A card whose number it has gets another one here, and says its own beside it: `Ferry app, card 12`. You find it by both.
   - Work that you add while your machine is offline can get a number of a card. It is given another one once your machine is back, and `was 2743:` in the commands says so, as for [two machines that took one number](#two-machines-one-number).
@@ -453,6 +454,7 @@ The board can hold work items that are cards of a Trello board. An owner of your
 - **What you moved or changed here** and did not go to Trello. The card stays where it is, and the app says so at the work item: `still in Next up`. The app's page **Trello** lists all such work items. When somebody moves that card on Trello later, the work item goes there too.
 - **When the card is archived on Trello**, the work item ends. It ends as done when the card is marked complete there or stands in the list for finished work, and otherwise reads `ended, not said how`.
 - **What the card says beside the description**, its ticks and its date, stands under the description. You change it on Trello. The rest of the work item is changed here like any other's.
+- **The files on the card** come where an owner of your team lets them ([The files on its cards](../../team-admin/configure/features-in-trial.md#the-files-on-its-cards)). The app says at the work item which are on their way and which stay on Trello, and why. One that is removed on Trello is removed here, and one that you remove here stays on Trello. A picture that stands in a text there stands in it here.
 - **A comment that was written there** has `on Trello` behind the name, also when it is yours. It answers no question and ends no wait: answer here. One that was changed or deleted there says so.
 - **Somebody who is on Trello and not in the team** can be given work, and a comment can be for them: it waits for them until they are let in. You cannot ask them for a decision or wait on them,
   because they would not see it (`not_here_yet`). An owner of the team [invites them](../../team-admin/members/people.md#people-who-came-with-trello).

@@ -18,6 +18,8 @@ use brigade_connect::back::Went;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use super::follower::Tried;
+
 /// The directory in the data directory.
 const DIRECTORY: &str = "trello";
 
@@ -35,6 +37,9 @@ pub struct Kept {
     /// What went there of what was changed here.
     #[serde(default)]
     pub went: Went,
+    /// The files that the tool did not give, by their ids there.
+    #[serde(default)]
+    pub tried: BTreeMap<String, Tried>,
 }
 
 /// The files.
@@ -177,6 +182,7 @@ mod tests {
             changed: None,
             prints: Prints::new(),
             went: Went::default(),
+            tried: BTreeMap::new(),
         };
         let of = |board: &str| ("c1".to_owned(), board.to_owned());
         disk.keep("c1", "b1", &kept).unwrap();

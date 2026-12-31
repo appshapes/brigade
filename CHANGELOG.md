@@ -17,7 +17,9 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 - **Team Member:** nothing.
 - **Team Admin:** before you turn **Files** on for your team, have its members update their plugin to 0.77.0: a session on an older one sees no files, and may say that nothing was attached
   ([Try a new part of the app first](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md)).
-- **Project Owner:** nothing before the update. Going back to 0.76.0 afterwards keeps the files on the work items and shows none of them until the next update. Whoever set an option for files, such as `--files`, takes it out first, or 0.76.0 does not start
+  When you turn **Files** on for a team that has a Trello board here, the files on its open cards come too, a day after you or another owner saw the notice on Home. Press **Leave them on Trello** there if they are to stay
+  ([The files on its cards](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md#the-files-on-its-cards)).
+- **Project Owner:** nothing before the update. Going back to 0.76.0 afterwards keeps the files on the work items and shows none of them until the next update. It forgets what an owner said of the files of a Trello board, **Leave them on Trello** included: after the next update the notice is on Home again. Whoever set an option for files, such as `--files`, takes it out first, or 0.76.0 does not start
   ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
 
 ### Plugin
@@ -36,6 +38,9 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 - **The server can keep files on a team's work items, on its own disk** (work items 781 and 782, ADR 0132). The folder is `files/` in the data directory, or the one that `--files` names, and `--files off` keeps none. A file is at most 25 MB, a team's files 5 GB, and what a person adds in an hour 250 MB,
   each with an option. A removed file is closed at once and deleted after 30 days, and the server never fills its disk. A nightly copy need not wait for the files
   ([Files on work items](docs/project-owner/server/run-the-server.md#files-on-work-items), [Back it up](docs/project-owner/server/keep-the-server.md#back-it-up), [Security, section 23](docs/security.md#23-the-board-in-a-browser)).
+- **In trial: the files on a Trello board's cards come with it** (work item 786, ADR 0133), where a team has both **Trello** and **Files** on. The first look says how many there are, how large, and which stay on Trello and why, with a switch. **An owner who does nothing about a board that is here already** finds the notice on Home and on the page **Trello**, and the files
+  come a day after that. Where there are more than there is room for, none comes until an owner says so. What is attached or removed on Trello later follows ([The files on its cards](docs/team-admin/configure/features-in-trial.md#the-files-on-its-cards), [Security, section 23](docs/security.md#23-the-board-in-a-browser)).
+- **The links on a card come as links,** and one that leads to another card of the board opens its work item here (work item 786). A board that is here already gets them the next time it is read whole, within the hour.
 
 #### Fixed
 

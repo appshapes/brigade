@@ -85,6 +85,13 @@ The archived cards of a board come only when a team's owner asks for them. The s
 
 One question a minute is for all teams together. A board of 1,000 cards takes about ten more each hour, and each time that something changes on a board, a few more.
 
+## The files on the cards
+
+Where your server keeps files ([Files on work items](run-the-server.md#files-on-work-items)) and a team has both **Trello** and **Files** on, the files of the team's open cards come onto your server's disk. They count in the team's room, 5 GB unless you set another, and stop before its last tenth, so that the team's people can still add some.
+Where they are more than that, an owner of the team is asked first. The hourly bound for a person does not hold for them.
+
+They come from `api.trello.com` as everything else does, one at a time for a board, in the same 80 questions in ten seconds. With `--files off` they stay on Trello.
+
 ## What it costs at Trello
 
 | The team's Trello workspace | The account on it |
