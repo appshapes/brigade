@@ -163,6 +163,8 @@ type Server struct {
 	teams map[string]*team
 	// boards is every team's board, by team_ref (board.go).
 	boards map[string]*board
+	// files is every team's files, by team_ref and the file's id (files.go).
+	files map[string]map[string]*kept
 }
 
 // A principal is the server's record of one member's installation: the
@@ -207,6 +209,7 @@ func New(dir string, o Options) (*Server, error) {
 		byRef:       map[string]*principal{},
 		teams:       map[string]*team{},
 		boards:      map[string]*board{},
+		files:       map[string]map[string]*kept{},
 	}, nil
 }
 
@@ -261,6 +264,8 @@ var endpoints = map[string]endpoint{
 	"/v1/team/moved":         {moves: true, reads: true, run: (*Server).teamMoved},
 	"/v1/board/push":         {board: true, run: (*Server).boardPush},
 	"/v1/board/changes":      {board: true, reads: true, run: (*Server).boardChanges},
+	"/v1/file/push":          {board: true, run: (*Server).filePush},
+	"/v1/file/read":          {board: true, reads: true, run: (*Server).fileRead},
 	"/v1/session/register":   {run: (*Server).sessionRegister},
 	"/v1/session/heartbeat":  {run: (*Server).sessionHeartbeat},
 	"/v1/session/list":       {reads: true, run: (*Server).sessionList},
@@ -274,10 +279,10 @@ var endpoints = map[string]endpoint{
 // ServeHTTP answers one request with one result envelope and the status
 // the contract's section 1 pairs with it.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	// The paths a server may keep a connection after are three (section
+	// The paths a server may keep a connection after are five (section
 	// 1). The stub closes it after every other, as brigade-server does.
 	switch r.URL.Path {
-	case "/v1/message/receive", "/v1/board/push", "/v1/board/changes":
+	case "/v1/message/receive", "/v1/board/push", "/v1/board/changes", "/v1/file/push", "/v1/file/read":
 	default:
 		w.Header().Set("Connection", "close")
 	}
@@ -333,8 +338,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // endpoints lists `team.admin` in `capabilities`, and one that carries the
 // endpoints of a team's take-in lists `team.take_in`, and one that keeps
 // the record of where a team went lists `team.move`, and one that keeps
-// boards lists `board.exchange`; a server that leaves all four out has no
-// such member (the contract's sections 3a to 3d).
+// boards lists `board.exchange` and `board.files`, because the stub keeps
+// the two together; a server that leaves all of them out has no such member
+// (the contract's sections 3a to 3d, and 3g).
 func (s *Server) info(*call) (any, *protocol.Error) {
 	out := map[string]any{
 		"contract_version": contractVersion,
@@ -360,7 +366,7 @@ func (s *Server) capabilities() []string {
 		capabilities = append(capabilities, capTeamMove)
 	}
 	if s.keepsBoards {
-		capabilities = append(capabilities, capBoardExchange)
+		capabilities = append(capabilities, capBoardExchange, capBoardFiles)
 	}
 	return capabilities
 }

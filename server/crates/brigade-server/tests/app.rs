@@ -3084,6 +3084,115 @@ fn is_held(page: &Page) {
     }
 }
 
+/// What a member's machine asks (the contract's section 3g): it has the files that the app has, as long as a work item has them.
+#[test]
+fn a_session_has_the_files_of_its_team() {
+    let world = World::new("app-file-session");
+    let mut dana = world.owner_in();
+    let ask = |credential: Option<&str>, path: &str, body: &Value| {
+        let (status, envelope) = world.server.post(credential, path, body);
+        let why = envelope["error"]["details"]["reason"]
+            .as_str()
+            .unwrap_or_default();
+        (status, why.to_owned(), envelope["result"].clone())
+    };
+    let owner = Some(world.owner.as_str());
+    let bytes: Vec<u8> = (0..700_000_u32).map(|n| u8::try_from(n % 251).unwrap()).collect();
+    let piece = |at: usize, to: usize| piece_of(&world, 1, &bytes, (at, &bytes[at..to]));
+    let read = |id: &str, at: usize| json!({"team_ref": world.team, "file_id": id, "at": at});
+
+    let off = ask(owner, "/v1/file/push", &piece(0, 0));
+    assert_eq!((off.0, off.1.as_str()), (409, "files_not_on"));
+    let off = ask(owner, "/v1/file/read", &read("0123456789abcdef", 0));
+    assert_eq!((off.0, off.1.as_str()), (409, "files_not_on"));
+    world.with_files(&mut dana);
+
+    // Whose request it is comes before anything that is wrong with it.
+    let other = world.server.post(
+        None,
+        "/v1/team/create",
+        &json!({"team_name": "other", "human_label": "eve"}),
+    );
+    let eve = text(&other.1["result"], "credential");
+    for path in ["/v1/file/push", "/v1/file/read"] {
+        for (who, status) in [
+            (None, 401),
+            (Some("not-a-credential"), 401),
+            (Some(eve.as_str()), 403),
+        ] {
+            assert_eq!(
+                ask(who, path, &json!({"team_ref": world.team})).0,
+                status,
+                "{path}"
+            );
+        }
+        assert_eq!(
+            ask(owner, path, &json!({"team_ref": world.team})).0,
+            400,
+            "{path}"
+        );
+    }
+    let mut large = piece(0, 0);
+    large["size"] = json!(25_000_001);
+    let refused = ask(owner, "/v1/file/push", &large);
+    assert_eq!((refused.0, refused.1.as_str()), (400, "too_large"));
+
+    // A piece that comes twice is there once, and one too far on is told where to begin.
+    assert_eq!(ask(owner, "/v1/file/push", &piece(0, 0)).2, json!({"here": 0}));
+    for _ in 0..2 {
+        assert_eq!(ask(owner, "/v1/file/push", &piece(0, 400_000)).2["here"], 400_000);
+    }
+    assert_eq!(
+        ask(owner, "/v1/file/push", &piece(500_000, 700_000)).2["here"],
+        400_000
+    );
+    let whole = ask(owner, "/v1/file/push", &piece(400_000, 700_000)).2;
+    assert_eq!(
+        (&whole["here"], &whole["file"]["size"]),
+        (&json!(700_000), &json!(700_000))
+    );
+    assert_eq!(ask(owner, "/v1/file/push", &piece(0, 0)).2, whole);
+
+    // Nobody has it, whoever sent it neither, until a work item does.
+    let id = text(&whole["file"], "id");
+    assert_eq!(ask(owner, "/v1/file/read", &read(&id, 0)).1, "no_such_file");
+    let add = act(&world, 1, json!({"do": "add", "title": "One", "files": []}));
+    let item = text(&dana.ok(&world, "act", add)["item"], "id");
+    let change = |seq: u32, file: Value| {
+        let content = json!({"v": 1, "item": item, "seq": seq, "at": "2026-01-01T00:00:00Z", "by": "dana", "files": [file]});
+        let path = format!("items/{item}/{seq:09}-1767225600000-0000000a.json");
+        world.member(
+            "push",
+            json!({"changes": [{"path": path, "content": content.to_string()}]}),
+        );
+    };
+    let print = &whole["file"]["print"];
+    change(
+        2,
+        json!({"id": id, "name": "a.bin", "size": 700_000, "print": print}),
+    );
+    let (mut came, mut answers) = (Vec::new(), 0);
+    while came.len() < bytes.len() {
+        let answer = ask(owner, "/v1/file/read", &read(&id, came.len())).2;
+        assert_eq!(
+            (&answer["file"], &answer["at"]),
+            (&whole["file"], &json!(came.len()))
+        );
+        came.extend(BASE64.decode(text(&answer, "bytes")).unwrap());
+        answers += 1;
+    }
+    assert!(
+        came == bytes && answers == 2,
+        "{} bytes in {answers} answers",
+        came.len()
+    );
+    assert_eq!(ask(owner, "/v1/file/read", &read(&id, 700_000)).2["bytes"], "");
+    assert_eq!(ask(Some(&eve), "/v1/file/read", &read(&id, 0)).0, 403);
+    change(3, json!({"id": id, "gone": true}));
+    assert_eq!(ask(owner, "/v1/file/read", &read(&id, 0)).1, "no_such_file");
+    world.server.stop();
+}
+
 #[test]
 fn a_file_is_on_a_work_item_for_whoever_reads_the_board() {
     let world = World::new("app-file");

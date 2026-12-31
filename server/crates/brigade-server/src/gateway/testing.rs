@@ -49,6 +49,7 @@ pub fn engine_on(data: &Path) -> Client {
         snapshot_every: 2000,
         feed_roll_bytes: 16 << 20,
         app: None,
+        keeps_files: false,
     })
     .unwrap()
     .client

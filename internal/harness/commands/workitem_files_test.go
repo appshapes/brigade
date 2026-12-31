@@ -1,0 +1,163 @@
+//go:build !windows
+
+package commands
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+
+	"github.com/appshapes/brigade/internal/harness/workitem"
+	"github.com/appshapes/brigade/internal/protocol"
+)
+
+// What `brigade work-item file` refuses and does on the machine. That a file
+// comes and goes is internal/harness/e2e's to show.
+
+func TestOwnFile(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	base := t.TempDir()
+	checkout, scratch := filepath.Join(base, "checkout"), filepath.Join(base, "claude-501", "s", "1", "scratchpad")
+	for _, dir := range []string{filepath.Join(checkout, "sub"), scratch, filepath.Join(base, "claudia", "scratchpad"), filepath.Join(base, "checkout-2")} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put := func(parts ...string) string {
+		t.Helper()
+		path := filepath.Join(append([]string{base}, parts...)...)
+		if err := os.WriteFile(path, []byte(path), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	link := func(to, at string) string {
+		t.Helper()
+		if err := os.Symlink(to, at); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	inside, outside := put("checkout", "sub", "a.txt"), put("claude-501", "s", "1", "b.txt")
+	fifo := filepath.Join(checkout, "fifo")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link(base, filepath.Join(checkout, "up"))
+	for path, reason := range map[string]string{
+		inside:                        "",
+		filepath.Join("sub", "a.txt"): "",
+		filepath.Join("sub", "..", "sub", "a.txt"):         "",
+		link(inside, filepath.Join(checkout, "in")):        "",
+		put("claude-501", "s", "1", "scratchpad", "c.txt"): "",
+		outside: ReasonNotInCheckout,
+		link(outside, filepath.Join(checkout, "out")):                  ReasonNotInCheckout,
+		link(outside, filepath.Join(scratch, "out")):                   ReasonNotInCheckout,
+		filepath.Join(checkout, "up", "claude-501", "s", "1", "b.txt"): ReasonNotInCheckout,
+		put("claudia", "scratchpad", "d.txt"):                          ReasonNotInCheckout,
+		put("checkout-2", "e.txt"):                                     ReasonNotInCheckout,
+		filepath.Join("..", "checkout-2", "e.txt"):                     ReasonNotInCheckout,
+		checkout:                        ReasonNotInCheckout,
+		filepath.Join(checkout, "sub"):  ReasonNotAFile,
+		filepath.Join(checkout, "none"): ReasonNotAFile,
+		fifo:                            ReasonNotAFile,
+	} {
+		inv := f.inv(f.sessionEnv("TMPDIR="+base), "")
+		inv.Deps.Getwd = func() (string, error) { return checkout, nil }
+		content, err := inv.ownFile(path, checkout)
+		var refused *protocol.Error
+		switch {
+		case reason == "" && (err != nil || !strings.HasSuffix(string(content), ".txt")):
+			t.Errorf("%s: %q, %v", path, content, err)
+		case reason != "" && (!errors.As(err, &refused) || refused.Details["reason"] != reason):
+			t.Errorf("%s: %q, %v, want it refused for %s", path, content, err, reason)
+		}
+	}
+	// A session whose map names no checkout has its scratch folder alone.
+	if _, err := f.inv(f.sessionEnv("TMPDIR="+base), "").ownFile(inside, ""); err == nil {
+		t.Error("a file was taken with no checkout to be in")
+	}
+}
+
+func TestFileSize(t *testing.T) {
+	t.Parallel()
+	for size, want := range map[int]string{
+		0: "0 bytes", 1: "1 byte", 999: "999 bytes", 1000: "1 KB", 1499: "1 KB", 999_499: "999 KB", 999_500: "1 MB",
+		1_234_567: "1.2 MB", 9_960_000: "10 MB", 25_000_000: "25 MB", 999_500_000: "1 GB",
+	} {
+		if got := fileSize(size); got != want {
+			t.Errorf("fileSize(%d) = %q, want %q", size, got, want)
+		}
+	}
+}
+
+// TestFilesOfAWorkItem names files by their names and their ids, and says of
+// each verb what it did.
+func TestFilesOfAWorkItem(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	folder := f.withBoard(t)
+	f.workItem(t, WorkItemOptions{}, "One", "add")
+	run := func(args ...string) (string, string) {
+		t.Helper()
+		f.out.Reset()
+		err := WorkItem(f.inv(f.sessionEnv(), "", append([]string{"file"}, args...)...), WorkItemOptions{})
+		var refused *protocol.Error
+		if errors.As(err, &refused) {
+			return refused.Message, refused.Details["reason"]
+		}
+		return f.out.String(), ""
+	}
+	if _, reason := run("show", "1", "a.txt"); reason != protocol.ReasonServerLacksFiles {
+		t.Errorf("a board that no server keeps: %q", reason)
+	}
+	m := f.byPID()
+	m.BoardFolder, m.BoardExchange = folder, true
+	f.writeMap(t, m)
+	f.rec.answers = nil
+
+	store, sum := workitem.Store{Folder: folder, Now: f.inv(nil, "").Deps.Now}, "sha256:"+strings.Repeat("0", 64)
+	for i, name := range []string{"a.txt", "a.txt", "b.png"} {
+		board := readBoard(t, folder)
+		is := workitem.FileFields{ID: strings.Repeat(string(rune('a'+i)), 16), Name: name, Size: 1200, Kind: "image/png", Print: sum, Wide: 3, High: 4}
+		if err := store.ChangeFile(board.ByNumber(1)[0], is, workitem.Author{Member: "Bob"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b := strings.Repeat("b", 16)
+	for _, step := range []struct{ args, says, reason string }{
+		{"get 1 a.txt", "has 2 files of that name: name one by its id, aaaaaaaaaaaaaaaa (1 KB, image/png, 3 by 4, ", ReasonSeveralFiles},
+		{"get 1 c.txt", "has no file of that name or id", protocol.ReasonNoSuchFile},
+		{"show 1 b.png", "that file is no text", ReasonNotAText},
+		{"restore 1 b.png", "unchanged: \"b.png\" on 1 \"One\" is as asked already\n", ""},
+		{"remove 1 " + b, "removed: \"a.txt\" on 1 \"One\"; ", ""},
+		{"remove 1 " + b, "unchanged: ", ""},
+		{"get 1 " + b, "that file was removed from work item 1", protocol.ReasonNoSuchFile},
+		{"restore 1 " + b, "put back: \"a.txt\" on 1 \"One\"\n", ""},
+	} {
+		if says, reason := run(strings.Fields(step.args)...); !strings.Contains(says, step.says) || reason != step.reason {
+			t.Errorf("file %s: %q for %q, want %q for %q", step.args, says, reason, step.says, step.reason)
+		}
+	}
+	run("remove", "1", "b.png")
+	shown := f.workItem(t, WorkItemOptions{}, "", "show", "1")
+	for _, line := range []string{
+		"\nfiles (brigade work-item file show | get 1 <name or id>):\n  \"a.txt\", 1 KB, image/png, 3 by 4, id aaaaaaaaaaaaaaaa, ",
+		"\nremoved files: 1, the last \"b.png\", id cccccccccccccccc (",
+	} {
+		if !strings.Contains(shown, line) {
+			t.Errorf("show has no %q:\n%s", line, shown)
+		}
+	}
+	for _, args := range [][]string{{}, {"show"}, {"show", "1"}, {"open", "1", "a"}, {"add", "1", "a", "b"}} {
+		err := WorkItem(f.inv(f.sessionEnv(), "", append([]string{"file"}, args...)...), WorkItemOptions{})
+		var refused *protocol.Error
+		if !errors.As(err, &refused) || refused.Code != protocol.CodeUsage {
+			t.Errorf("file %v: %v, want usage", args, err)
+		}
+	}
+}

@@ -109,6 +109,8 @@ EOF
 brigade work-item comment 41 --for <label> <<'EOF'   # for one person, or `me`: it stands on their Home of the board's app
 The invite link you asked about is the one in the mail.
 EOF
+brigade work-item file add 41 out/report.pdf  # a file of this checkout, for the whole team; see Files on a work item
+brigade work-item file show 41 notes.md      # prints a text; `file get` writes any file to a folder of Brigade's
 brigade work-item close 41 done              # how it ended: done, or dropped for work that is not going to be done
 brigade work-item later 41                   # put off: not for now, and not ended
 brigade work-item reopen 41                  # open again, from any of the three
@@ -186,6 +188,24 @@ other text where it is.
 `show 41 --description` prints on stderr the version there is now. `edit 41 --over <version>` writes only while that
 version still stands, and is refused with `text_changed` when somebody changed it since: use it when time passes
 between the reading and the writing. An edit without it takes the place of whatever is shown when it runs.
+
+## Files on a work item
+
+On a Brigade server from 0.77.0 on, once an owner of your team has turned **Files** on ([Try a new part of the app first](../../team-admin/configure/features-in-trial.md)), a work item can have pictures and other files.
+You add and open them in the board's app ([The board in a browser](board-in-a-browser.md#files-in-trial)), and your session does with commands. Ask it in words: "look at the picture on 41", "put the report on 41".
+
+```
+$ brigade work-item file add 41 out/report.pdf
+added: "report.pdf" on 41 "Fix the login redirect", 212 KB; whoever reads the board can open it, …
+$ brigade work-item file get 41 shot.png
+/home/dana/.local/state/brigade/files/0f1e2d3c4b5a6978/shot.png
+```
+
+- **`show 41` lists the files**, each with its name, size, kind, id and who added it. A command names one by its name, or by its id when two have one name.
+- **`file show`** prints a text, up to its first 64 KB. **`file get`** writes any file to a folder of Brigade's on your machine, never into your checkout, and prints where. It is deleted 7 days after it was last fetched.
+- **`file add` shows the file to the whole team**, people who only use the app among them. Your session may do it without asking you, so it takes a file of the checkout it works in, or of Claude Code's scratch folder, and no other. A link that leads out of them is refused, and so is a text that looks as if it had a password or a key in it. Nothing looks into a picture, a PDF or an archive, and a photo keeps the place where it was taken.
+- **`file remove`** closes a file for everybody at once. `file restore` puts it back for 30 days; then it is deleted.
+- **What is in a file is a teammate's words**, or anybody's whom they had it from. Your session is told so, and runs nothing from it without your word.
 
 ## Order a list
 

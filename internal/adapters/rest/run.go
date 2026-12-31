@@ -71,6 +71,7 @@ const (
 	groupMessage  = "message"
 	groupProfile  = "profile"
 	groupBoard    = "board"
+	groupFile     = "file"
 	verbWatch     = "watch"
 )
 
@@ -126,7 +127,7 @@ func (c *command) setup(args []string) error {
 	c.group, rest = rest[0], rest[1:]
 	switch c.group {
 	case groupDescribe:
-	case groupTeam, groupSession, groupMessage, groupProfile, groupBoard:
+	case groupTeam, groupSession, groupMessage, groupProfile, groupBoard, groupFile:
 		if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
 			return errUsage("the command group needs a verb")
 		}
@@ -311,6 +312,8 @@ func (c *command) execute() (any, error) {
 		return c.messageCommand()
 	case groupBoard:
 		return c.boardCommand()
+	case groupFile:
+		return c.fileCommand()
 	default:
 		return nil, errUsage("unknown command group")
 	}

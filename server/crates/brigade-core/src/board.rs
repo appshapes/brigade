@@ -25,6 +25,10 @@ pub const PUSH_PATH: &str = "/v1/board/push";
 /// The path of a read of what is new.
 pub const CHANGES_PATH: &str = "/v1/board/changes";
 
+/// The paths of a file on a work item: a piece of one that is given, and a piece of one that is asked for (section 3g).
+pub const FILE_PUSH_PATH: &str = "/v1/file/push";
+pub const FILE_READ_PATH: &str = "/v1/file/read";
+
 /// One change file: its path below the board's folder, and its content.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Change {
@@ -316,6 +320,12 @@ pub fn known_path(path: &str) -> bool {
     matches!(path, PUSH_PATH | CHANGES_PATH)
 }
 
+/// Whether a path is one of the two about files.
+#[must_use]
+pub fn is_of_files(path: &str) -> bool {
+    matches!(path, FILE_PUSH_PATH | FILE_READ_PATH)
+}
+
 /// The longest body a request may have (the contract's sections 1 and 3d).
 #[must_use]
 pub fn longest_body(path: &str) -> usize {
@@ -337,18 +347,9 @@ pub fn read(state: &State, request: Request<'_>) -> Result<BoardRequest, Error> 
         return Err(Error::body_over(longest_body(request.path)));
     }
     let document = Document::parse(request.body)?;
-    let principal_ref = request
-        .caller
-        .and_then(|hash| state.principal_of(hash))
-        .ok_or_else(Error::unknown_credential)?;
+    let principal_ref = caller(state, request.caller)?;
     let team_ref = document.named_required_text("team_ref")?;
-    if !state
-        .teams
-        .get(&team_ref)
-        .is_some_and(|team| team.active(principal_ref))
-    {
-        return Err(Error::not_member());
-    }
+    is_member(state, principal_ref, &team_ref)?;
     if request.path == PUSH_PATH {
         let changes: Vec<Change> = document.required_list("changes")?;
         let most = limits::MAX_BOARD_CHANGES;
@@ -378,6 +379,35 @@ pub fn read(state: &State, request: Request<'_>) -> Result<BoardRequest, Error> 
         after: document.named_text("after")?.filter(|after| !after.is_empty()),
         limit: usize::try_from(limit).unwrap_or(limits::MAX_BOARD_CHANGES),
     })
+}
+
+fn caller<'a>(state: &'a State, caller: Option<&str>) -> Result<&'a str, Error> {
+    let known = caller.and_then(|hash| state.principal_of(hash));
+    known.ok_or_else(Error::unknown_credential)
+}
+
+fn is_member(state: &State, principal_ref: &str, team_ref: &str) -> Result<(), Error> {
+    let team = state.teams.get(team_ref);
+    if team.is_some_and(|team| team.active(principal_ref)) {
+        Ok(())
+    } else {
+        Err(Error::not_member())
+    }
+}
+
+/// The principal of a credential, if it is an active member of the team that a request about a file names (the contract's
+/// section 3g), in the order of [`read`].
+///
+/// # Errors
+/// `unauthenticated` for a credential that is not known, `invalid_input` when no team is named, and `unauthorized` for whoever is
+/// no member of it.
+pub fn member(state: &State, credential: Option<&str>, team_ref: &str) -> Result<String, Error> {
+    let principal_ref = caller(state, credential)?;
+    if team_ref.is_empty() {
+        return Err(Error::required("team_ref"));
+    }
+    is_member(state, principal_ref, team_ref)?;
+    Ok(principal_ref.to_owned())
 }
 
 fn waits(document: &Document) -> Result<i64, Error> {

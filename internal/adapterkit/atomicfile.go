@@ -229,3 +229,13 @@ func strictRefusal(path, reason, message string) *protocol.Error {
 		Details: map[string]string{"path": path, "reason": reason},
 	}
 }
+
+// RenameInto puts a file that is whole, synced and closed in path's place,
+// as WriteAtomic does with the one it wrote: for a file too large to hold.
+// The two are in one directory.
+func RenameInto(tmp, path string) error {
+	if err := renameInto(tmp, path); err != nil {
+		return err
+	}
+	return syncDir(filepath.Dir(path))
+}

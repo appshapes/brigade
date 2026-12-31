@@ -113,7 +113,7 @@ fn info(app: Option<&App>) -> Value {
     json!({
         "contract_version": "1",
         "server": {"name": env!("CARGO_PKG_NAME"), "version": crate::VERSION},
-        "capabilities": capabilities(address),
+        "capabilities": capabilities(address, app.is_some_and(App::keeps_files)),
     })
 }
 
@@ -208,10 +208,11 @@ fn empty(result: &Value) -> bool {
 /// A connection the server closes while a client is about to use it again is a request that fails for no reason
 /// the client can see. The client can only send it again, so on a kept connection it sends nothing that does harm
 /// when it is made twice (the contract's section 1). These are the requests that a client makes one after another
-/// and may repeat: a receive, which changes nothing, and a board's two, of which a push made twice is known. Every
+/// and may repeat: a receive, which changes nothing, a board's two, of which a push made twice is known, and the two
+/// of its files, of which a piece that is here is passed over. Every
 /// other path of the contract closes its connection with its answer. The app says for itself which of its paths do.
 fn keeps_the_connection(path: &str) -> bool {
-    path == RECEIVE_PATH || board::known_path(path)
+    path == RECEIVE_PATH || board::known_path(path) || board::is_of_files(path)
 }
 
 /// Waits for one of the places for a long body, for a caller the server knows: a stranger could take them all
@@ -256,7 +257,9 @@ async fn drained(mut incoming: Incoming, most: usize) {
 /// of the body beyond its members' names, so this layer reads nothing of it either.
 async fn answer(shared: &Shared, request: Request<Incoming>) -> Result<Value, Error> {
     let path = request.uri().path().to_owned();
-    if path != INFO_PATH && !Command::known_path(&path) && !board::known_path(&path) {
+    let files = shared.app.as_deref().filter(|app| app.keeps_files());
+    let files = files.filter(|_| board::is_of_files(&path));
+    if path != INFO_PATH && !Command::known_path(&path) && !board::known_path(&path) && files.is_none() {
         return Err(Error::no_such_endpoint());
     }
     if request.method() != Method::POST {
@@ -294,6 +297,9 @@ async fn answer(shared: &Shared, request: Request<Incoming>) -> Result<Value, Er
     let body = body_of(request, most).await?;
     if path == INFO_PATH {
         return Ok(info(shared.app.as_deref()));
+    }
+    if let Some(app) = files {
+        return app.of_a_member(&shared.engine, caller, &path, &body).await;
     }
     // A request that comes over HTTP is a member's own, and may make it the owner of a team: by a join of
     // one the operator took in, which has none yet, or by taking one in itself. A gateway joins inside
@@ -623,6 +629,7 @@ mod tests {
                 snapshot_every: 1000,
                 feed_roll_bytes: 0,
                 app: None,
+                keeps_files: false,
             })
             .unwrap();
             let runtime = tokio::runtime::Runtime::new().unwrap();

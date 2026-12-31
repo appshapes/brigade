@@ -168,7 +168,7 @@ fn lock(options: &Options) -> Result<File, String> {
 
 /// Starts the engine on the data directory: its log opened, its newest snapshot read and the records after
 /// it applied.
-fn open(options: &Options, app: Option<String>) -> Result<engine::Started, String> {
+fn open(options: &Options, app: Option<String>, keeps_files: bool) -> Result<engine::Started, String> {
     if options.log == LogKind::File {
         note(
             "the log is one file, which is for tests: a server that holds a team's messages runs on the Cavalry feed",
@@ -183,6 +183,7 @@ fn open(options: &Options, app: Option<String>) -> Result<engine::Started, Strin
         snapshot_every: options.snapshot_every,
         feed_roll_bytes: options.feed_roll_bytes,
         app,
+        keeps_files,
     })?;
     if started.replayed > 0 {
         note(&format!(
@@ -204,7 +205,7 @@ fn alone(
     ask: impl FnOnce(&tokio::runtime::Runtime, &engine::Client) -> Result<String, String>,
 ) -> Result<(), String> {
     let _lock = lock(options)?;
-    let started = open(options, None)?;
+    let started = open(options, None, false)?;
     // One question and its answer need no more than this thread.
     let said = tokio::runtime::Builder::new_current_thread()
         .build()
@@ -603,7 +604,7 @@ fn run(options: &Options) -> Result<(), String> {
     };
     let app = match &options.app_config {
         Some(path) => {
-            // Without an app nobody has a way to add a file.
+            // Without an app no team can turn them on, for its sessions neither.
             let store = options.files.as_ref();
             let store = store
                 .map(|files| store::Store::open(&options.data, files))
@@ -617,7 +618,11 @@ fn run(options: &Options) -> Result<(), String> {
         }
         None => None,
     };
-    let started = open(options, app.as_ref().map(|app| app.address.clone()))?;
+    let started = open(
+        options,
+        app.as_ref().map(|app| app.address.clone()),
+        app.as_ref().is_some_and(|app| app.keeps_files()),
+    )?;
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()

@@ -31,7 +31,7 @@ use brigade_core::hash::hex;
 use brigade_core::people::{self, Known, Seen};
 use brigade_core::record::LONGEST_ENCODED_BYTES;
 use brigade_core::state::{Sentence, Team};
-use brigade_core::trials::{TRELLO, Trial};
+use brigade_core::trials::{FILES, TRELLO, Trial};
 use brigade_core::{
     Entropy, Entry, Error, JoinFailures, Outcome, Request, State, Timestamp, answer, board, close_move,
     import_team, open_move, remove_team, set_owner, take_back,
@@ -78,6 +78,8 @@ pub struct Settings {
     pub feed_roll_bytes: u64,
     /// The address of the server's app, where people sign in to one.
     pub app: Option<String>,
+    /// Whether the server keeps the files of work items.
+    pub keeps_files: bool,
 }
 
 /// What the app asks for a browser: `brigade_core::access` has the rules.
@@ -110,6 +112,16 @@ pub struct BoardAsk {
     pub folded: Option<(String, u64)>,
     /// The feature in trial that this is a request of: whoever it is not on for is refused.
     pub trial: Option<&'static Trial>,
+}
+
+/// What a member's request about the files of a team's board asks of it.
+#[derive(Clone)]
+pub struct MemberAsk {
+    /// The hash of the credential that the request presented.
+    pub credential: Option<String>,
+    pub team_ref: String,
+    /// The board that is folded already, as in [`BoardAsk`].
+    pub folded: Option<(String, u64)>,
 }
 
 /// A change that somebody's act in the app came to, made of the board as it stood at one position.
@@ -246,6 +258,8 @@ enum Work {
     Connection(ConnectionAsk),
     /// To read a team's board for its connection: the team, and what is folded already.
     ForConnection(String, Option<(String, u64)>),
+    /// To read a team's board for a member's request about its files.
+    ForMember(MemberAsk),
     /// To put changes on it that come from there.
     Carry(Carried),
     /// To say which boards of other tools the teams follow.
@@ -406,6 +420,19 @@ impl Client {
             .done(Work::ForConnection(team_ref.to_owned(), folded))
             .await?
         {
+            Done::Board(board) => Ok(*board),
+            _ => Err(Error::internal("the server could not read the team's board")),
+        }
+    }
+
+    /// Asks for a team's board for a member's request about its files, as [`Client::board`] does for a browser. Of its reader it
+    /// says the account alone, and that is the member's principal.
+    ///
+    /// # Errors
+    /// `unauthenticated` and `unauthorized` for whoever is no member; `not_on` in a team that has the files not on; `unavailable`
+    /// when the server is stopping.
+    pub async fn board_for_member(&self, ask: MemberAsk) -> Result<Board, Error> {
+        match self.done(Work::ForMember(ask)).await? {
             Done::Board(board) => Ok(*board),
             _ => Err(Error::internal("the server could not read the team's board")),
         }
@@ -720,6 +747,7 @@ struct Engine {
     join_failures: JoinFailures,
     /// The address of the server's app.
     app: Option<String>,
+    keeps_files: bool,
     snapshots: PathBuf,
     snapshot_every: u64,
     /// The position after the last record applied.
@@ -923,6 +951,7 @@ impl Engine {
             entropy: SystemEntropy(SystemRandom::new()),
             join_failures: JoinFailures::new(),
             app: settings.app.clone(),
+            keeps_files: settings.keeps_files,
             snapshots,
             snapshot_every: settings.snapshot_every,
             position: end,
@@ -1132,6 +1161,21 @@ impl Engine {
         })
     }
 
+    fn board_for_member(&self, ask: &MemberAsk) -> Result<Board, Error> {
+        let account = board::member(&self.state, ask.credential.as_deref(), &ask.team_ref)?;
+        let board = self.board_for_connection(&ask.team_ref, ask.folded.as_ref())?;
+        let team = self.state.teams.get(&ask.team_ref);
+        // It is on for a whole team or for nobody, so it is asked for no person.
+        if !team.is_some_and(|team| team.is_on(&FILES, "")) {
+            return Err(Error::files_not_on());
+        }
+        let reader = Reader {
+            account,
+            ..Reader::default()
+        };
+        Ok(Board { reader, ..board })
+    }
+
     fn asked_of_connection(&mut self, ask: &ConnectionAsk, now: Timestamp) -> Result<Outcome, Error> {
         let (state, entropy) = (&mut self.state, &mut self.entropy);
         match ask {
@@ -1301,6 +1345,7 @@ impl Engine {
                             may_create: *may_create,
                             may_own: *may_own,
                             app: None,
+                            keeps_files: self.keeps_files,
                             path,
                             body,
                         };
@@ -1331,6 +1376,11 @@ impl Engine {
                     }
                     Work::ForConnection(team_ref, folded) => {
                         let board = self.board_for_connection(team_ref, folded.as_ref());
+                        answers.push(board.map(|board| Done::Board(Box::new(board))));
+                        continue;
+                    }
+                    Work::ForMember(ask) => {
+                        let board = self.board_for_member(ask);
                         answers.push(board.map(|board| Done::Board(Box::new(board))));
                         continue;
                     }
@@ -1505,6 +1555,7 @@ pub mod tests {
             snapshot_every,
             feed_roll_bytes: 0,
             app: None,
+            keeps_files: false,
         })
     }
 

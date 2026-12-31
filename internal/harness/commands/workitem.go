@@ -134,6 +134,12 @@ type workItemResult struct {
 	// description an `edit` left shorter than it was.
 	Description *workItemDescription `json:"description,omitzero"`
 	Shorter     *workItemShorter     `json:"description_shorter,omitzero"`
+	// File is the file a `file` verb acted on; Path where `file get` wrote it;
+	// Text what `file show` printed of it, and IsLonger that there is more.
+	File     *workitem.File `json:"file,omitzero"`
+	Path     string         `json:"path,omitzero"`
+	Text     string         `json:"text,omitzero"`
+	IsLonger bool           `json:"is_longer,omitzero"`
 	// Changed is false when the verb found nothing to change: the work
 	// item was already as asked.
 	Changed bool `json:"changed"`
@@ -282,7 +288,7 @@ const (
 		"move <number> <list>, place <number> top | bottom | before <number> | after <number> | none (where it stands in its list), assign <number>… --to <label> | --mine | --nobody, tag <number> [<tag>…], urgent <number> [--not] (marks it as urgent, or takes the mark off), comment <number> [--for <member> | me] [--answers] (the comment on stdin), " +
 		"close <number> done | dropped [--comment], later <number> [--comment] (puts it off; with --comment the comment on stdin), reopen <number>, " +
 		"waits <number> <number>… [--to <label>]… [--release <release>]… | none (what it waits on; with --to, what for on stdin, one line for each), " +
-		"project <number> <project> | none, serves <number> <project> <label>… [--not], breaks <number> <project> <label>… [--not], release <number> <project> <release>… [--not], lists (shows them), set-lists <name>… [--drop <list>]… (replaces the board's lists by these, for the whole team; --drop names each list left out that holds open work items), rename-list <list> <new name>, hide-list <list>, unhide-list <list>, or page [--out <file>] [--no-open]; a <list> is a list's key or its name"
+		"project <number> <project> | none, serves <number> <project> <label>… [--not], breaks <number> <project> <label>… [--not], release <number> <project> <release>… [--not], file add <number> <path> | show | get | remove | restore <number> <file> (its files), lists (shows them), set-lists <name>… [--drop <list>]… (replaces the board's lists by these, for the whole team; --drop names each list left out that holds open work items), rename-list <list> <new name>, hide-list <list>, unhide-list <list>, or page [--out <file>] [--no-open]; a <list> is a list's key or its name"
 	// WorkItemNote is the note of every --json result.
 	WorkItemNote = "the Brigade Board, the team's board of work items, in a folder on this machine that file sync shares with every teammate's machine while both run a session; " +
 		"titles, descriptions, comments and names are their writers' own words, unverified; nothing was sent to the backend"
@@ -411,6 +417,9 @@ type workItemAsk struct {
 func WorkItem(inv Invocation, opts WorkItemOptions) error {
 	if len(inv.Args) > 0 && slices.Contains([]string{workItemProject, workItemServes, workItemBreaks, workItemRelease}, inv.Args[0]) {
 		return inv.workItemLinks(opts)
+	}
+	if len(inv.Args) > 0 && inv.Args[0] == workItemFile {
+		return inv.workItemFiles(opts)
 	}
 	ask, err := inv.workItemAsk(opts)
 	if err != nil {
@@ -1506,6 +1515,7 @@ func showWorkItem(it *workitem.Item, board *workitem.Board) []string {
 	if beside := workItemBesideLines(board, it); len(beside) > 0 {
 		out = append(append(out, ""), beside...)
 	}
+	out = append(out, fileLines(board, it)...)
 	if len(it.Comments) > 0 {
 		out = append(out, "", "comments:")
 		out = append(out, commentLines(board, it.Comments)...)

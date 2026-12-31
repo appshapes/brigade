@@ -79,6 +79,8 @@ const (
 	pathBoardInvite      = "/v1/board/invite"
 	pathBoardWithdraw    = "/v1/board/withdraw"
 	pathBoardRemove      = "/v1/board/remove"
+	pathFilePush         = "/v1/file/push"
+	pathFileRead         = "/v1/file/read"
 	pathInfo             = "/v1/info"
 )
 

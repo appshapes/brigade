@@ -419,6 +419,14 @@
     {
       "path": "requirements/00000000000000ec/000000003-1767225818000-00000409.json",
       "text": "{\"v\":1,\"seq\":3,\"at\":\"2026-01-01T00:03:38Z\",\"item\":\"00000000000000ec\",\"by\":\"bob@example.com\",\"requirement\":{\"title\":\"A boat finds a place\",\"wording\":true,\"over\":{\"title\":[\"00000406\"]}}}"
+    },
+    {
+      "path": "items/00000000000000b9/000000002-1767225819000-00000501.json",
+      "text": "{\"v\":1,\"seq\":2,\"at\":\"2026-01-01T00:03:39Z\",\"item\":\"00000000000000b9\",\"by\":\"alice@example.com\",\"files\":[{\"id\":\"00000000000000f1\",\"name\":\"a.txt\",\"size\":3,\"print\":\"sha256:0000000000000000000000000000000000000000000000000000000000000000\"},{\"id\":\"00000000000000f2\",\"name\":\"b.txt\",\"size\":3,\"print\":\"sha256:0000000000000000000000000000000000000000000000000000000000000000\"}]}"
+    },
+    {
+      "path": "items/00000000000000b9/000000003-1767225820000-00000502.json",
+      "text": "{\"v\":1,\"seq\":3,\"at\":\"2026-01-01T00:03:40Z\",\"item\":\"00000000000000b9\",\"by\":\"alice@example.com\",\"files\":[{\"id\":\"00000000000000f2\",\"gone\":true}]}"
     }
   ],
   "acts": [
@@ -1935,7 +1943,7 @@
         "in": "items/00000000000000b9",
         "change": {
           "item": "00000000000000b9",
-          "seq": 2,
+          "seq": 4,
           "set": {
             "urgent": true
           }
@@ -3524,7 +3532,7 @@
         "in": "items/00000000000000b9",
         "change": {
           "item": "00000000000000b9",
-          "seq": 2,
+          "seq": 4,
           "set": {
             "state": "done"
           }
@@ -3562,7 +3570,7 @@
         "in": "items/00000000000000b9",
         "change": {
           "item": "00000000000000b9",
-          "seq": 2,
+          "seq": 4,
           "set": {
             "state": "later"
           }
@@ -3585,7 +3593,7 @@
         "in": "items/00000000000000b9",
         "change": {
           "item": "00000000000000b9",
-          "seq": 2,
+          "seq": 4,
           "set": {
             "state": "open"
           }
@@ -10253,6 +10261,122 @@
       },
       "gives": {
         "refused": "text_changed"
+      }
+    },
+    {
+      "rule": "A file is taken away.",
+      "act": {
+        "do": "files",
+        "id": "00000000000000b9",
+        "remove": [
+          "00000000000000f1"
+        ]
+      },
+      "command": [
+        "work-item",
+        "file",
+        "remove",
+        "12",
+        "a.txt"
+      ],
+      "gives": {
+        "in": "items/00000000000000b9",
+        "change": {
+          "files": [
+            {
+              "gone": true,
+              "id": "00000000000000f1"
+            }
+          ],
+          "item": "00000000000000b9",
+          "seq": 4
+        }
+      }
+    },
+    {
+      "rule": "One that was taken away is put back.",
+      "act": {
+        "do": "files",
+        "id": "00000000000000b9",
+        "back": [
+          "00000000000000f2"
+        ]
+      },
+      "command": [
+        "work-item",
+        "file",
+        "restore",
+        "12",
+        "00000000000000f2"
+      ],
+      "gives": {
+        "in": "items/00000000000000b9",
+        "change": {
+          "files": [
+            {
+              "gone": false,
+              "id": "00000000000000f2"
+            }
+          ],
+          "item": "00000000000000b9",
+          "seq": 4
+        }
+      }
+    },
+    {
+      "rule": "One that is gone already is not taken away again.",
+      "act": {
+        "do": "files",
+        "id": "00000000000000b9",
+        "remove": [
+          "00000000000000f2"
+        ]
+      },
+      "command": [
+        "work-item",
+        "file",
+        "remove",
+        "12",
+        "00000000000000f2"
+      ],
+      "gives": {}
+    },
+    {
+      "rule": "One that is there is not put back.",
+      "act": {
+        "do": "files",
+        "id": "00000000000000b9",
+        "back": [
+          "00000000000000f1"
+        ]
+      },
+      "command": [
+        "work-item",
+        "file",
+        "restore",
+        "12",
+        "a.txt"
+      ],
+      "gives": {}
+    },
+    {
+      "rule": "A file that the work item never had.",
+      "act": {
+        "do": "files",
+        "id": "00000000000000b9",
+        "remove": [
+          "00000000000000f3"
+        ]
+      },
+      "command": [
+        "work-item",
+        "file",
+        "remove",
+        "12",
+        "00000000000000f3"
+      ],
+      "gives": {
+        "refused": "no_such_file"
       }
     }
   ]

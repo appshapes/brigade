@@ -121,6 +121,10 @@ func rootTypes() []any {
 		protocol.BoardWithdrawResult{},       // 4.4.13, board.app
 		protocol.BoardRemove{},               // 4.4.13, board.app
 		protocol.BoardRemoveResult{},         // 4.4.13, board.app
+		protocol.FilePush{},                  // 4.4.14, board.files
+		protocol.FilePushResult{},            // 4.4.14, board.files
+		protocol.FileRead{},                  // 4.4.14, board.files
+		protocol.FileReadResult{},            // 4.4.14, board.files
 	}
 }
 
