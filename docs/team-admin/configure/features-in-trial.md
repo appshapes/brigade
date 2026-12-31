@@ -79,7 +79,8 @@ They come one after the other, once the cards are here. A work item says that fi
 | A file that is larger than your server takes | 25 MB, unless whoever runs the server set another size |
 | One that Trello marks as harmful | |
 | One by somebody who is not on that Trello board | It is counted and not named |
-| One for which there is no room, or no more place on that work item | It comes by itself once there is |
+| One for which there is no room, or no more place on that work item | It comes by itself once there is. A file that you remove here takes its room for 30 days more |
+| One of which Trello does not say how large it is | |
 | One that Trello does not give | The server asks again for a day. Turn **Files come too** off and on, and it asks anew |
 
 A file that somebody attaches there later follows like any other change, and **one that is removed there is removed here**, where you can put it back for 30 days. One that you remove here stays on the card and does not come again. An archived card brings no files. What came stays when the card is archived later, or when you let go of the board.

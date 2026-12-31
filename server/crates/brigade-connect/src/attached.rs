@@ -91,7 +91,10 @@ pub fn links(card: &SourceCard) -> (Vec<WebLink>, LinksLeft) {
 #[must_use]
 pub fn stay(card: &SourceCard, item: Option<&Item>, tool: Tool) -> usize {
     let here = item.map_or(&[][..], |item| &item.files);
-    let is_here = |one: &&Attached| here.iter().any(|file| is_theirs(file, tool) && file.there == one.id);
+    let is_here = |one: &&Attached| {
+        here.iter()
+            .any(|file| is_theirs(file, tool) && file.there == one.id)
+    };
     card.files - card.attached.iter().filter(is_here).count().min(card.files)
 }
 
@@ -216,7 +219,9 @@ pub fn files<'a>(
     // A card of which only the number of its files is known says nothing of any of them.
     if !is_full && (!card.all.is_empty() || card.count == 0) {
         let is_there = |file: &File| card.all.iter().any(|one| one.id == file.there);
-        let gone = here.iter().filter(|file| is_theirs(file, tool) && !is_there(file));
+        let gone = here
+            .iter()
+            .filter(|file| is_theirs(file, tool) && !is_there(file));
         out.gone = gone
             .filter(|file| item.is_some_and(|item| !was_taken_off(item, file, tool)))
             .map(|file| file.id.clone())
@@ -302,7 +307,10 @@ pub fn to_do(
         out.cards += usize::from(!here.is_empty() || !its.come.is_empty());
         out.here.0 += here.len();
         out.here.1 += here.iter().map(|file| file.size.unsigned_abs()).sum::<u64>();
-        let come = its.come.into_iter().map(|one| (card.clone(), number, one.clone()));
+        let come = its
+            .come
+            .into_iter()
+            .map(|one| (card.clone(), number, one.clone()));
         out.come.extend(come);
         let stay = its.stay.into_iter().map(|(one, why)| (number, one.clone(), why));
         out.stay.extend(stay);

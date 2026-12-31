@@ -178,18 +178,23 @@ impl Outbound {
                 body: String::new(),
             };
             let mut body = answer.into_body();
-            let mut words = Vec::new();
-            while reply.status != 200 && words.len() < MOST_WORDS {
-                // What does not come of them is not said, and the status is.
-                let next = tokio::time::timeout(NEXT_TIMEOUT, body.frame()).await;
-                let Ok(Some(Ok(next))) = next else { break };
-                words.extend_from_slice(next.data_ref().map_or(&[][..], |bytes| &bytes[..]));
+            if reply.status != 200 {
+                let mut words = Vec::new();
+                while words.len() < MOST_WORDS {
+                    // What does not come of them is not said, and the status is.
+                    let next = tokio::time::timeout(NEXT_TIMEOUT, body.frame()).await;
+                    let Ok(Some(Ok(next))) = next else { break };
+                    words.extend_from_slice(next.data_ref().map_or(&[][..], |bytes| &bytes[..]));
+                }
+                words.truncate(MOST_WORDS);
+                reply.body = String::from_utf8_lossy(&words).into_owned();
+                return Ok(Ok(reply));
             }
-            words.truncate(MOST_WORDS);
-            reply.body = String::from_utf8_lossy(&words).into_owned();
             let mut had = 0;
-            while reply.status == 200 {
-                let next = tokio::time::timeout(NEXT_TIMEOUT, body.frame()).await.map_err(late)?;
+            loop {
+                let next = tokio::time::timeout(NEXT_TIMEOUT, body.frame())
+                    .await
+                    .map_err(late)?;
                 let Some(next) = next else { break };
                 let broken = |_| (Lost::Broken, format!("the answer of {host} broke off"));
                 let Ok(bytes) = next.map_err(broken)?.into_data() else {
@@ -197,7 +202,10 @@ impl Outbound {
                 };
                 had += bytes.len() as u64;
                 if had > most {
-                    return Err((Lost::TooLong, format!("the answer of {host} is longer than it said")));
+                    return Err((
+                        Lost::TooLong,
+                        format!("the answer of {host} is longer than it said"),
+                    ));
                 }
                 if let Err(refused) = to.takes(bytes).await {
                     return Ok(Err(refused));
@@ -521,7 +529,10 @@ mod tests {
         // Of an answer that is no file nothing is taken.
         came.bytes.clear();
         let reply = out.fetch(&asks, 300_000, &mut came).await.unwrap().unwrap();
-        assert_eq!((reply.status, reply.header("location")), (302, Some("https://files.example")));
+        assert_eq!(
+            (reply.status, reply.header("location")),
+            (302, Some("https://files.example"))
+        );
         assert_eq!(came.bytes, [0_u8; 0]);
         // Whoever takes the bytes can end it.
         came.is_full = true;

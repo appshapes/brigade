@@ -14,9 +14,9 @@ use brigade_board::write::{File as Written, Refused as NotMade};
 use brigade_connect::attached::{By, Hangs, Stays, ToDo, came, files, items, small, to_do, went};
 use brigade_connect::source::{Attached, SourcePerson};
 use brigade_connect::trello::{TRELLO, asks};
+use brigade_core::Error;
 use brigade_core::connections::FilesCome;
 use brigade_core::people::instant;
-use brigade_core::Error;
 use hyper::body::Bytes;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -191,7 +191,9 @@ impl Files {
     /// Whether there is something to be done, for a board of which that is said.
     pub fn is_due(&self, said: &FilesCome) -> bool {
         let is_time = self.next.is_none_or(|next| next <= Instant::now());
-        self.cards.is_some() && !self.is_at_work && (self.is_new || is_time || self.planned.as_ref() != Some(said))
+        self.cards.is_some()
+            && !self.is_at_work
+            && (self.is_new || is_time || self.planned.as_ref() != Some(said))
     }
 }
 
@@ -283,7 +285,9 @@ impl Follower {
                 {
                     break;
                 }
-                let is = self.brings(with, &work, store, (card, one), (since, most)).await?;
+                let is = self
+                    .brings(with, &work, store, (card, one), (since, most))
+                    .await?;
                 in_a_row = match is {
                     One::NotGiven => in_a_row + 1,
                     _ => 0,
@@ -338,11 +342,19 @@ impl Follower {
             its.files.is_new = false;
             its.files.planned = Some(work.followed.files.clone());
             let since = work.followed.files.since().map(instant);
-            its.kept.tried.retain(|_, tried| since.is_some_and(|since| tried.first >= since));
-            (its.files.cards.clone().unwrap_or_default(), its.files.people.clone())
+            its.kept
+                .tried
+                .retain(|_, tried| since.is_some_and(|since| tried.first >= since));
+            (
+                its.files.cards.clone().unwrap_or_default(),
+                its.files.people.clone(),
+            )
         });
         let team_ref = work.team_ref.clone();
-        let (room, most) = aside(store, move |store| Ok((store.room(&team_ref)?, store.most_of_a_file()))).await?;
+        let (room, most) = aside(store, move |store| {
+            Ok((store.room(&team_ref)?, store.most_of_a_file()))
+        })
+        .await?;
         let connection = work.connection.clone();
         let planned = with_board(with, work, move |here| {
             let people: BTreeSet<&str> = people.keys().map(String::as_str).collect();
@@ -351,8 +363,14 @@ impl Follower {
         let to_do = planned.await?;
         let comes = self.at(with, work, |its| {
             let waits: Vec<Instant> = its.files.until.values().copied().collect();
-            let begins = work.followed.files.since().map(|since| instant(since).seconds - instant(now()).seconds);
-            let begins = begins.and_then(|wait| u64::try_from(wait).ok()).filter(|wait| *wait > 0);
+            let begins = work
+                .followed
+                .files
+                .since()
+                .map(|since| instant(since).seconds - instant(now()).seconds);
+            let begins = begins
+                .and_then(|wait| u64::try_from(wait).ok())
+                .filter(|wait| *wait > 0);
             let begins = begins.map(|wait| Instant::now() + Duration::from_secs(wait));
             let next = waits.into_iter().chain(begins).min();
             let whole = Instant::now() + WHOLE_EVERY;
@@ -482,7 +500,13 @@ fn begun(said: &FilesCome) -> Option<Moment> {
 /// what was attached since can be too much.
 pub fn come_now(said: &FilesCome, to_do: &ToDo, room: u64, tried: &BTreeMap<String, Tried>) -> bool {
     let is_asked = |one: &Attached| !tried.get(&one.id).is_some_and(is_over);
-    let bytes = || to_do.come.iter().map(|(_, _, one)| one).filter(|one| is_asked(one));
+    let bytes = || {
+        to_do
+            .come
+            .iter()
+            .map(|(_, _, one)| one)
+            .filter(|one| is_asked(one))
+    };
     begun(said).is_some()
         && (matches!(said, FilesCome::Yes(_)) || bytes().map(Attached::size).sum::<u64>() <= room)
 }
@@ -571,7 +595,14 @@ impl Stand {
             match (full.get(&one.id), tried.get(&one.id)) {
                 (Some(is), _) => {
                     no_room = no_room.max(Some(*is));
-                    item.stays(one, if *is == Full::Team { Why::TeamFull } else { Why::DiskFull });
+                    item.stays(
+                        one,
+                        if *is == Full::Team {
+                            Why::TeamFull
+                        } else {
+                            Why::DiskFull
+                        },
+                    );
                 }
                 (None, Some(tried)) if is_over(tried) => {
                     (never, never_bytes) = (never + 1, never_bytes + one.size());
@@ -728,13 +759,7 @@ impl Into<'_> {
 async fn writes(
     with: &With,
     work: &AtWork,
-    made: impl Fn(
-        &Looking,
-        Moment,
-    ) -> Result<Option<Written>, NotMade>
-    + Send
-    + Sync
-    + 'static,
+    made: impl Fn(&Looking, Moment) -> Result<Option<Written>, NotMade> + Send + Sync + 'static,
 ) -> Result<bool, Stopped> {
     let is_made = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let says = Arc::clone(&is_made);

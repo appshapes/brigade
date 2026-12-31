@@ -1148,13 +1148,19 @@ fn a_picture_in_a_text_goes_by_its_name() {
     way.both.sets(6, words(ours));
     let all = way.way();
     let goes = all.goes[0].clone();
-    assert_eq!(goes.set.text.as_deref(), Some("The quay:\nquay-3.jpg\n![not one](file:3f2a)"));
+    assert_eq!(
+        goes.set.text.as_deref(),
+        Some("The quay:\nquay-3.jpg\n![not one](file:3f2a)")
+    );
     (way.both.went.fields).insert(goes.card.clone(), goes.fields.clone());
     way.takes(&goes);
     way.both.looks();
     way.settles();
     let item = way.both.item(6).clone();
-    assert_eq!((item.description.as_str(), item.description_beside.len()), (ours, 0));
+    assert_eq!(
+        (item.description.as_str(), item.description_beside.len()),
+        (ours, 0)
+    );
     way.is_in_step();
 
     way.both.minute += 5;
@@ -1172,8 +1178,14 @@ fn a_file_in_a_text_is_found_wherever_it_stands() {
         ("a ![b.png](file:0123456789abcdef) c", "a b.png c"),
         ("![a](file:0123456789abcdef)![b](file:0123456789abcdef)", "ab"),
         ("![a ![b](file:0123456789abcdef)", "a ![b"),
-        ("![a](https://example.com/a.png)", "![a](https://example.com/a.png)"),
-        ("![a](https://example.com) ![b](file:0123456789abcdef)", "![a](https://example.com) b"),
+        (
+            "![a](https://example.com/a.png)",
+            "![a](https://example.com/a.png)",
+        ),
+        (
+            "![a](https://example.com) ![b](file:0123456789abcdef)",
+            "![a](https://example.com) b",
+        ),
         ("![ä](file:0123456789ABCDEF)", "![ä](file:0123456789ABCDEF)"),
         ("![a](file:0123456789äbcdef)", "![a](file:0123456789äbcdef)"),
         ("![a\nb](file:0123456789abcdef)", "![a\nb](file:0123456789abcdef)"),

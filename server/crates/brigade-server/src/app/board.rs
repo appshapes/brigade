@@ -28,8 +28,8 @@ use brigade_board::view::{LIMITS, PROJECT_LIMITS, ProjectRow};
 use brigade_board::write::Refused;
 use brigade_board::write::{Author, File};
 use brigade_connect::apart::apart;
-use brigade_connect::attached::{Hang, hang};
 use brigade_connect::arrive::{BoardComes, Here, Left, ListGoes, PersonComes, Why};
+use brigade_connect::attached::{Hang, hang};
 use brigade_connect::follow::{Apart, CameIn, came_in, differs};
 use brigade_connect::past::{MOST_ARCHIVED, Of as Past, archived_here, missing, room_for_archived};
 use brigade_connect::right::{KnownAs, goes_with, put_right};
@@ -1166,7 +1166,11 @@ impl Looking {
         let comes: BTreeSet<String> = arrival.cards.iter().map(|card| arrival.item_of(card)).collect();
         let cards = board.cards();
         let links = arrival.cards.iter().flat_map(|card| &card.elsewhere.links);
-        let to = links.map(|link| cards.linked_to(&link.link).is_some_and(|item| comes.contains(&item.id)));
+        let to = links.map(|link| {
+            cards
+                .linked_to(&link.link)
+                .is_some_and(|item| comes.contains(&item.id))
+        });
         let to: Vec<bool> = to.collect();
         let hangs = HangsThere {
             links: to.len(),
@@ -2195,14 +2199,19 @@ mod tests {
             let mut board: Value = serde_json::from_str(board).unwrap();
             let link = |to: &Value| json!({"name": "", "url": to, "isUpload": false});
             let to = [17, 21].map(|at: usize| link(&board["cards"][at]["shortUrl"]));
-            let file = |name: &str, bytes: u64, by: &str| {
-                json!({"name": name, "fileName": name, "bytes": bytes, "idMember": by, "isUpload": true, "previews": []})
-            };
+            let file = |name: &str, bytes: u64, by: &str| json!({"name": name, "fileName": name, "bytes": bytes, "idMember": by, "isUpload": true, "previews": []});
             let kim = board["members"][1]["id"].as_str().unwrap().to_owned();
             let each = [
-                vec![file("quay-3.jpg", 210_000, &kim), file("tides.csv", 15_000, &kim), to[0].clone()],
+                vec![
+                    file("quay-3.jpg", 210_000, &kim),
+                    file("tides.csv", 15_000, &kim),
+                    to[0].clone(),
+                ],
                 vec![file("drone-over-aurvik.mov", 31_000_000, &kim), to[1].clone()],
-                vec![file("boarding-pass.pdf", 240_000, &kim), link(&json!("https://ferry.example/plan"))],
+                vec![
+                    file("boarding-pass.pdf", 240_000, &kim),
+                    link(&json!("https://ferry.example/plan")),
+                ],
                 vec![file("notes.txt", 900, "ffffffffffffffffffffff77")],
             ];
             let open = |card: &&mut Value| card["closed"] != true && card["cardRole"].is_null();
@@ -2297,8 +2306,11 @@ mod tests {
         };
         let told = |fold: &Fold, directory: &str, said: &Value, files: FilesThere| {
             let answers: Answers = serde_json::from_value(said.clone()).unwrap();
-            let look = Looking::of(fold, &asked, &stand(1))
-                .answer((team, "app-4f1c09aa"), (&of(directory, files), &answers, at), files);
+            let look = Looking::of(fold, &asked, &stand(1)).answer(
+                (team, "app-4f1c09aa"),
+                (&of(directory, files), &answers, at),
+                files,
+            );
             let mut look: Value = serde_json::from_str(&look.unwrap()).unwrap();
             look["board"]["version"] = json!("0.19.0");
             look["reading"] = json!("5b0c7f1e9a3d42668f10c2b47d95ae31");

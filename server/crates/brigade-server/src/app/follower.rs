@@ -31,10 +31,10 @@ use tokio::sync::{Notify, SemaphorePermit, watch};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
-use super::arrivals::{Arrivals, Far, Held, Of, Stopped};
-use super::board::{Coming, Folds, Looking};
 use self::files::Files;
 pub use self::files::{Stand, Tried};
+use super::arrivals::{Arrivals, Far, Held, Of, Stopped};
+use super::board::{Coming, Folds, Looking};
 use super::kept::{Disk, Kept};
 use crate::engine::{AtWork, Client, ConnectionAsk};
 use crate::note::{note, now};

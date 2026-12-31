@@ -6,7 +6,8 @@ use std::collections::BTreeMap;
 use brigade_board::people::PersonElsewhere;
 use brigade_core::access::Act;
 use brigade_core::connections::{
-    self, BETWEEN_TWO, Bringing, Cut, FilesCome, FilesSay, Followed, Found, Happened, Since, Stage, bring, done, let_go,
+    self, BETWEEN_TWO, Bringing, Cut, FilesCome, FilesSay, Followed, Found, Happened, Since, Stage, bring,
+    done, let_go,
 };
 use brigade_core::people::Known;
 use brigade_core::trials::{For, TRELLO};
@@ -786,8 +787,14 @@ fn the_files_of_a_board_from_before_come_a_day_after_an_owner_saw_that_they_will
         rig.took(outcome);
         Ok::<_, Error>(rig.its().files.clone())
     };
-    assert_eq!((rig.its().files.clone(), rig.its().files.since()), (FilesCome::Unsaid, None));
-    assert_eq!(says(&mut rig, "sam", FilesSay::Seen).unwrap_err().message, Error::not_owner().message);
+    assert_eq!(
+        (rig.its().files.clone(), rig.its().files.since()),
+        (FilesCome::Unsaid, None)
+    );
+    assert_eq!(
+        says(&mut rig, "sam", FilesSay::Seen).unwrap_err().message,
+        Error::not_owner().message
+    );
 
     let seen = says(&mut rig, "dana", FilesSay::Seen).unwrap();
     let FilesCome::Seen(at) = seen else {

@@ -64,18 +64,38 @@ const PEOPLE: [&str; 2] = ["kim", "sam"];
 #[test]
 fn an_address_is_written_as_a_browser_sends_it() {
     let is = [
-        ("https://en.wikipedia.org/wiki/Murphy's_law", "https://en.wikipedia.org/wiki/Murphy%27s_law"),
-        ("https://de.wikipedia.org/wiki/Käse", "https://de.wikipedia.org/wiki/K%C3%A4se"),
+        (
+            "https://en.wikipedia.org/wiki/Murphy's_law",
+            "https://en.wikipedia.org/wiki/Murphy%27s_law",
+        ),
+        (
+            "https://de.wikipedia.org/wiki/Käse",
+            "https://de.wikipedia.org/wiki/K%C3%A4se",
+        ),
         ("HTTPS://Example.com/X", "https://example.com/X"),
-        ("https://example.com/a?b=c d&e=\"f\"", "https://example.com/a?b=c%20d&e=%22f%22"),
-        (" https://example.com/K%C3%A4se#a ", "https://example.com/K%C3%A4se#a"),
+        (
+            "https://example.com/a?b=c d&e=\"f\"",
+            "https://example.com/a?b=c%20d&e=%22f%22",
+        ),
+        (
+            " https://example.com/K%C3%A4se#a ",
+            "https://example.com/K%C3%A4se#a",
+        ),
         ("http://example.com?A=1", "http://example.com?A=1"),
     ];
     for (typed, sent) in is {
         assert_eq!(address(typed).as_deref(), Some(sent));
     }
     let long = format!("https://example.com/{}", "ä".repeat(400));
-    for not in ["", "example.com", "ftp://example.com/x", "javascript://x", "https://", "https:///x", &long] {
+    for not in [
+        "",
+        "example.com",
+        "ftp://example.com/x",
+        "javascript://x",
+        "https://",
+        "https:///x",
+        &long,
+    ] {
         assert_eq!(address(not), None, "{not}");
     }
 }
@@ -90,15 +110,27 @@ fn a_link_that_cannot_be_kept_stays_there_for_its_reason() {
         link("d", "A drive", "file://quay/plans"),
     ];
     let (come, left) = links(&one);
-    let come: Vec<_> = come.iter().map(|one| (one.name.as_str(), one.link.as_str())).collect();
-    assert_eq!(come, [("The tides", "https://example.com/tides"), ("", "https://example.com/b")]);
+    let come: Vec<_> = come
+        .iter()
+        .map(|one| (one.name.as_str(), one.link.as_str()))
+        .collect();
+    assert_eq!(
+        come,
+        [
+            ("The tides", "https://example.com/tides"),
+            ("", "https://example.com/b")
+        ]
+    );
     assert_eq!((left.passwords, left.odd, left.too_many), (1, 1, 0));
 
     one.attached = (0..60)
         .map(|nth| link(&nth.to_string(), "", &format!("https://example.com/{nth}")))
         .collect();
     let (come, left) = links(&one);
-    assert_eq!((come.len(), left.passwords + left.odd, left.too_many), (50, 0, 10));
+    assert_eq!(
+        (come.len(), left.passwords + left.odd, left.too_many),
+        (50, 0, 10)
+    );
 }
 
 #[test]
@@ -124,7 +156,11 @@ fn a_link_that_is_attached_or_taken_off_later_is_so_here() {
 #[test]
 fn a_link_that_hung_there_before_links_came_is_no_news() {
     let mut both = Both::new();
-    attach(&mut both, 7, vec![link("a", "The tides", "https://example.com/tides")]);
+    attach(
+        &mut both,
+        7,
+        vec![link("a", "The tides", "https://example.com/tides")],
+    );
     both.looks();
     let said = both.item(7).history.last().unwrap();
     assert!(said.theirs.as_ref().unwrap().old);
@@ -152,14 +188,24 @@ fn what_stays_there_is_said_with_its_reason() {
     let hangs = Hangs::from(&one);
     let to_do = files(&hangs, None, TRELLO, &people, MOST);
     let come: Vec<_> = to_do.come.iter().map(|one| one.id.as_str()).collect();
-    let stay: Vec<_> = to_do.stay.iter().map(|(one, why)| (one.id.as_str(), *why)).collect();
+    let stay: Vec<_> = to_do
+        .stay
+        .iter()
+        .map(|(one, why)| (one.id.as_str(), *why))
+        .collect();
     assert_eq!(come, ["a"]);
     assert_eq!(
         stay,
-        [("b", Stays::TooLarge), ("c", Stays::Harmful), ("d", Stays::Stranger)]
+        [
+            ("b", Stays::TooLarge),
+            ("c", Stays::Harmful),
+            ("d", Stays::Stranger)
+        ]
     );
 
-    one.attached = (0..102).map(|nth| file(&format!("{nth:03}"), "a.txt", 1)).collect();
+    one.attached = (0..102)
+        .map(|nth| file(&format!("{nth:03}"), "a.txt", 1))
+        .collect();
     let hangs = Hangs::from(&one);
     let to_do = files(&hangs, None, TRELLO, &people, MOST);
     assert_eq!((to_do.come.len(), to_do.stay.len()), (100, 2));
@@ -181,15 +227,28 @@ fn a_file_comes_once_and_goes_when_it_is_taken_off_there() {
         is_old: false,
     };
     let mut both = Both::new();
-    attach(&mut both, 7, vec![file("a", "tides.txt", 12), file("b", "quay.txt", 12)]);
+    attach(
+        &mut both,
+        7,
+        vec![file("a", "tides.txt", 12), file("b", "quay.txt", 12)],
+    );
     both.looks();
     assert_eq!(both.item(7).elsewhere.as_ref().unwrap().files, 2);
 
-    let written = came(both.item(7), (TRELLO, CONNECTION, "a"), "tides.txt", is("00000000000000aa"), by(3));
+    let written = came(
+        both.item(7),
+        (TRELLO, CONNECTION, "a"),
+        "tides.txt",
+        is("00000000000000aa"),
+        by(3),
+    );
     takes(&mut both, written.unwrap());
     let item = both.item(7).clone();
     let here = &item.files[0];
-    assert_eq!((here.name.as_str(), here.there.as_str(), here.by.as_str()), ("tides.txt", "a", "Kim Ortiz, on Trello"));
+    assert_eq!(
+        (here.name.as_str(), here.there.as_str(), here.by.as_str()),
+        ("tides.txt", "a", "Kim Ortiz, on Trello")
+    );
     assert_eq!(item.elsewhere.as_ref().unwrap().files, 1);
     let there = both.card(7).clone();
     let hangs = Hangs::from(&there);
@@ -199,7 +258,10 @@ fn a_file_comes_once_and_goes_when_it_is_taken_off_there() {
     // What is known only by its number says nothing of the one that is here.
     let mut counted = there.clone();
     (counted.attached, counted.files) = (Vec::new(), 2);
-    assert_eq!(files(&Hangs::from(&counted), Some(&item), TRELLO, &people, MOST).gone, [""; 0]);
+    assert_eq!(
+        files(&Hangs::from(&counted), Some(&item), TRELLO, &people, MOST).gone,
+        [""; 0]
+    );
 
     attach(&mut both, 7, vec![file("b", "quay.txt", 12)]);
     both.looks();
@@ -219,18 +281,32 @@ fn a_file_comes_once_and_goes_when_it_is_taken_off_there() {
             gone: Some(false),
             ..FileFields::default()
         };
-        who.change_note(&item, None, Note { files: vec![back], ..Note::default() })
+        who.change_note(
+            &item,
+            None,
+            Note {
+                files: vec![back],
+                ..Note::default()
+            },
+        )
     });
     let item = both.item(7).clone();
     assert_eq!(item.files.len(), 1);
-    assert_eq!(files(&Hangs::from(&there), Some(&item), TRELLO, &people, MOST).gone, [""; 0]);
+    assert_eq!(
+        files(&Hangs::from(&there), Some(&item), TRELLO, &people, MOST).gone,
+        [""; 0]
+    );
 }
 
 #[test]
 fn of_a_whole_board_the_card_that_changed_last_is_first() {
     let mut both = Both::new();
     attach(&mut both, 7, vec![file("a", "tides.txt", 12)]);
-    attach(&mut both, 8, vec![file("b", "quay.txt", 20), file("c", "film.mov", MOST + 1)]);
+    attach(
+        &mut both,
+        8,
+        vec![file("b", "quay.txt", 20), file("c", "film.mov", MOST + 1)],
+    );
     both.looks();
     let hangs = |nth: usize, active: i64, both: &mut Both| {
         let card = both.card(nth).clone();
@@ -270,7 +346,13 @@ fn one_that_was_taken_off_here_does_not_come_again() {
         at: at(3),
         ..By::default()
     };
-    let written = came(both.item(7), (TRELLO, CONNECTION, "a"), "tides.txt", is("00000000000000aa"), by);
+    let written = came(
+        both.item(7),
+        (TRELLO, CONNECTION, "a"),
+        "tides.txt",
+        is("00000000000000aa"),
+        by,
+    );
     takes(&mut both, written.unwrap());
     let item = both.item(7).clone();
     both.here(|who, _| {
@@ -279,11 +361,21 @@ fn one_that_was_taken_off_here_does_not_come_again() {
             gone: Some(true),
             ..FileFields::default()
         };
-        who.change_note(&item, None, Note { files: vec![gone], ..Note::default() })
+        who.change_note(
+            &item,
+            None,
+            Note {
+                files: vec![gone],
+                ..Note::default()
+            },
+        )
     });
     let (item, there) = (both.item(7).clone(), both.card(7).clone());
     assert_eq!(item.files.len(), 0);
-    assert_eq!(files(&Hangs::from(&there), Some(&item), TRELLO, &people, MOST).come, [&file("", "", 0); 0]);
+    let come = files(&Hangs::from(&there), Some(&item), TRELLO, &people, MOST)
+        .come
+        .len();
+    assert_eq!(come, 0);
 }
 
 #[test]
@@ -295,7 +387,10 @@ fn the_largest_smaller_version_that_fits_stands_for_a_picture() {
         });
         all.collect()
     };
-    assert_eq!(small(&of(&[20, 180, 300]), 200).map(|small| small.size), Some(180));
+    assert_eq!(
+        small(&of(&[20, 180, 300]), 200).map(|small| small.size),
+        Some(180)
+    );
     assert_eq!(small(&of(&[300]), 200), None);
 }
 

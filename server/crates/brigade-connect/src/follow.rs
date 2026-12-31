@@ -1240,10 +1240,11 @@ impl<'a> Look<'a> {
             };
             step(does, Fields::default(), &[From::Added]);
             // A link that hung there before links came is told of once, and is no news.
-            if is_attached && self.deed(&raw.id, &[Does::Attaches]).is_none() {
-                if let Some(step) = steps.last_mut() {
-                    step.is_ours = true;
-                }
+            if is_attached
+                && self.deed(&raw.id, &[Does::Attaches]).is_none()
+                && let Some(step) = steps.last_mut()
+            {
+                step.is_ours = true;
             }
         } else if is_other_count {
             step(&[], Fields::default(), &[From::Added]);

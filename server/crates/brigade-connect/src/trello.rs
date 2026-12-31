@@ -154,7 +154,10 @@ members!(Attachment {
     is_harmful = "isMalicious": bool,
 });
 members!(Previews { all = "previews": Vec<Preview> });
-members!(Preview { id: String, bytes: u64 });
+members!(Preview {
+    id: String,
+    bytes: u64
+});
 members!(Standing { id: String, list = "idList": String, pos: f64, active = "dateLastActivity": String });
 members!(Badges {
     attachments: usize,

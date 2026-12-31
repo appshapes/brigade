@@ -131,7 +131,9 @@ pub fn file(card: &str, attachment: &str, preview: Option<&str>) -> Option<Strin
     }
     let preview = preview.map(|id| format!("/previews/{id}")).unwrap_or_default();
     // It wants a name at the end, and any will do.
-    Some(format!("/1/cards/{card}/attachments/{attachment}{preview}/download/file"))
+    Some(format!(
+        "/1/cards/{card}/attachments/{attachment}{preview}/download/file"
+    ))
 }
 
 /// The smaller versions of a picture on a card. Each has an address of its own, so of a whole board they are a long answer.

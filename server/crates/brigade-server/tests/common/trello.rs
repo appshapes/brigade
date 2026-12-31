@@ -259,8 +259,13 @@ impl There {
                 json!({"id": of, "bytes": small.len(), "width": 600, "height": 400})
             })
             .collect();
-        self.hangs((board, card), by, true, json!({"id": id, "name": name, "fileName": name, "bytes": bytes.len(),
-            "idMember": by, "isUpload": true, "isMalicious": false, "previews": previews}));
+        self.hangs(
+            (board, card),
+            by,
+            true,
+            json!({"id": id, "name": name, "fileName": name, "bytes": bytes.len(),
+            "idMember": by, "isUpload": true, "isMalicious": false, "previews": previews}),
+        );
         id
     }
 
@@ -575,15 +580,26 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
         }
         ["cards", card, "attachments", ref more @ ..] => {
             if let ([id], Some(&"previews")) = (more, query.get("fields")) {
-                let mut cards = there.boards.values().flat_map(|board| board["cards"].as_array().unwrap());
+                let mut cards = there
+                    .boards
+                    .values()
+                    .flat_map(|board| board["cards"].as_array().unwrap());
                 let card = cards.find(|one| one["id"] == card);
-                let hang = card.and_then(|card| card["attachments"].as_array()?.iter().find(|one| one["id"] == *id));
+                let hang = card.and_then(|card| {
+                    card["attachments"]
+                        .as_array()?
+                        .iter()
+                        .find(|one| one["id"] == *id)
+                });
                 return match hang {
                     Some(one) => ok(json!({"id": id, "previews": one["previews"]})),
                     None => Said::text(404, "The requested resource was not found."),
                 };
             }
-            if more.first().is_some_and(|id| there.mood.withheld.iter().any(|one| one == id)) {
+            if more
+                .first()
+                .is_some_and(|id| there.mood.withheld.iter().any(|one| one == id))
+            {
                 return Said::text(401, "unauthorized permission requested");
             }
             let (id, of) = match more {
@@ -591,9 +607,14 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
                 [id, "previews", small, "download", _] => (*id, *small),
                 _ => return Said::text(404, "Cannot GET"),
             };
-            let mut cards = there.boards.values().flat_map(|board| board["cards"].as_array().unwrap());
+            let mut cards = there
+                .boards
+                .values()
+                .flat_map(|board| board["cards"].as_array().unwrap());
             let card = cards.find(|one| one["id"] == card);
-            let mut hang = card.into_iter().flat_map(|card| card["attachments"].as_array().into_iter().flatten());
+            let mut hang = card
+                .into_iter()
+                .flat_map(|card| card["attachments"].as_array().into_iter().flatten());
             let is_there = hang.any(|one| one["id"] == id);
             match there.bytes.get(of).filter(|_| is_there) {
                 Some(bytes) => Said::bytes(bytes),

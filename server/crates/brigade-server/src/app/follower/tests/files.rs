@@ -86,7 +86,10 @@ async fn files_come_once_an_owner_says_so() {
     site.after(1).await;
     let files = site.files();
     let bytes = large.len() as u64 + 12;
-    assert_eq!((files.files, files.cards, files.bytes, files.here), (2, 2, bytes, (0, 0)));
+    assert_eq!(
+        (files.files, files.cards, files.bytes, files.here),
+        (2, 2, bytes, (0, 0))
+    );
     assert_eq!((files.room, &files.items), (9_000_000, &BTreeMap::new()));
     let told = site.stands().await["files"].clone();
     let is = json!({"is": "unsaid", "files": 2, "cards": 2, "bytes": bytes, "here": 0, "here_bytes": 0,
@@ -103,9 +106,18 @@ async fn files_come_once_an_owner_says_so() {
     assert_eq!(names(&item), ["quay 3.png"]);
     assert_eq!(
         (&file["size"], &file["small"], &file["wide"], &file["by"]),
-        (&json!(large.len()), &json!(true), &json!(600), &json!("Kim Ortiz, on Trello"))
+        (
+            &json!(large.len()),
+            &json!(true),
+            &json!(600),
+            &json!("Kim Ortiz, on Trello")
+        )
     );
-    assert_eq!(item["elsewhere"].get("files"), None, "none is there alone: {item}");
+    assert_eq!(
+        item["elsewhere"].get("files"),
+        None,
+        "none is there alone: {item}"
+    );
     let last = item["history"].as_array().unwrap().last().unwrap();
     assert_eq!(last["theirs"]["old"], json!(true), "{last}");
     let store = site.with.store.as_ref().unwrap();
@@ -114,7 +126,10 @@ async fn files_come_once_an_owner_says_so() {
     assert_eq!(opened(true).unwrap().size, small.len() as u64);
     assert_eq!(names(&site.item(12).await), ["tides.txt"]);
     let files = site.files();
-    assert_eq!((files.files, files.here, files.items), (2, (2, bytes), BTreeMap::new()));
+    assert_eq!(
+        (files.files, files.here, files.items),
+        (2, (2, bytes), BTreeMap::new())
+    );
 
     // At rest nothing is fetched and nothing is written.
     let (fetched, cursor) = (site.fetched(), site.cursor().await);
@@ -127,7 +142,10 @@ async fn files_come_once_an_owner_says_so() {
     let item = site.item(12).await;
     assert_eq!(names(&item), ["tides.txt", "menu.txt"]);
     let last = item["history"].as_array().unwrap().last().unwrap();
-    assert_eq!((&last["theirs"]["by"], last["theirs"].get("old")), (&json!(KIM), None));
+    assert_eq!(
+        (&last["theirs"]["by"], last["theirs"].get("old")),
+        (&json!(KIM), None)
+    );
 
     // Taken off there it is taken off here, by whoever did it, and not by whoever attached something else since.
     site.takes_off(12, THEIR_DANA, &id);
@@ -185,10 +203,17 @@ async fn what_has_no_room_waits() {
     assert_eq!(files.items[&38].stay[0].why, Why::TooLarge);
     let told = site.stands().await["files"]["items"].clone();
     let named = json!([{"name": "film.mov", "size": 1_000_001}]);
-    assert_eq!(told, json!([{"number": 38, "stay": [{"why": "too_large", "count": 1, "files": named}]}]));
+    assert_eq!(
+        told,
+        json!([{"number": 38, "stay": [{"why": "too_large", "count": 1, "files": named}]}])
+    );
 
     site.says(FilesSay::Come(true)).await;
-    assert_eq!(names(&site.item(12).await), ["small.txt"], "the card that changed last is first");
+    assert_eq!(
+        names(&site.item(12).await),
+        ["small.txt"],
+        "the card that changed last is first"
+    );
     let files = site.files();
     assert_eq!((files.here, files.full), ((1, 300), Some(Full::Team)));
     assert_eq!(files.items[&41].stay[0].why, Why::TeamFull);
@@ -281,7 +306,9 @@ fn a_day_brings_only_what_there_is_room_for() {
     };
     let seen = |ago: i64| FilesCome::Seen(now().plus_seconds(-ago));
     let none = BTreeMap::new();
-    let come = |said, room, tried: &BTreeMap<String, Tried>| super::super::files::come_now(&said, &to_do, room, tried);
+    let come = |said, room, tried: &BTreeMap<String, Tried>| {
+        super::super::files::come_now(&said, &to_do, room, tried)
+    };
     assert!(!come(seen(FILES_COME_AFTER - 60), 100, &none));
     assert!(come(seen(FILES_COME_AFTER), 100, &none));
     assert!(!come(seen(FILES_COME_AFTER), 99, &none));
@@ -290,7 +317,15 @@ fn a_day_brings_only_what_there_is_room_for() {
         seconds: instant(now()).seconds - ago,
         nanos: 0,
     };
-    let tried = |ago, times| BTreeMap::from([("a".to_owned(), Tried { first: since(ago), times })]);
+    let tried = |ago, times| {
+        BTreeMap::from([(
+            "a".to_owned(),
+            Tried {
+                first: since(ago),
+                times,
+            },
+        )])
+    };
     assert!(come(seen(FILES_COME_AFTER), 50, &tried(86_400, 12)));
     assert!(!come(seen(FILES_COME_AFTER), 50, &tried(86_400, 1)));
     assert!(!come(seen(FILES_COME_AFTER), 50, &tried(3_600, 12)));

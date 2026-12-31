@@ -741,8 +741,7 @@ impl Store {
                 if !whose.is_file() {
                     write(&whose, piece.team_ref.as_bytes()).map_err(broken)?;
                 }
-                team.coming
-                    .insert(name.clone(), (piece.size, print.to_owned()));
+                team.coming.insert(name.clone(), (piece.size, print.to_owned()));
             }
         }
         // What of the piece is not here yet.
@@ -1180,14 +1179,23 @@ mod tests {
             bytes: &bytes[at..end],
         };
         assert_eq!(store.room("harbour").unwrap(), 900);
-        assert_eq!(store.take(&piece("a/1", 600, 0, 400), at(0)).unwrap(), Came::Far(400));
+        assert_eq!(
+            store.take(&piece("a/1", 600, 0, 400), at(0)).unwrap(),
+            Came::Far(400)
+        );
         // It broke off, and begins anew: what is here already is passed over.
-        assert_eq!(store.take(&piece("a/1", 600, 0, 200), at(0)).unwrap(), Came::Far(400));
+        assert_eq!(
+            store.take(&piece("a/1", 600, 0, 200), at(0)).unwrap(),
+            Came::Far(400)
+        );
         let whole = store.take(&piece("a/1", 600, 200, 600), at(0)).unwrap();
         let Came::Whole(is) = whole.clone() else {
             panic!("not whole");
         };
-        assert_eq!(is.print, format!("sha256:{}", brigade_core::hash::sha256_hex_of(&bytes)));
+        assert_eq!(
+            is.print,
+            format!("sha256:{}", brigade_core::hash::sha256_hex_of(&bytes))
+        );
         assert_eq!(store.take(&piece("a/1", 600, 0, 200), at(0)).unwrap(), whole);
 
         assert_eq!(store.room("harbour").unwrap(), 300);
