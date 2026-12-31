@@ -300,6 +300,24 @@ pub fn own_cards(text: &str) -> Option<Vec<Told>> {
     Some(all.map(one).filter(|told| asks::is_id(&told.card.id)).collect())
 }
 
+/// The cards that somebody took from a board to another one, of all pages of what [`asks::left`] asks: none that somebody else than the account
+/// made there, as far as it tells, and none that was deleted there.
+#[must_use]
+pub fn left(pages: &[String], account: &str) -> Option<BTreeSet<String>> {
+    let pages: Result<Vec<Vec<Action>>, _> = pages.iter().map(|page| serde_json::from_str(page)).collect();
+    let (mut moved, mut others) = (BTreeSet::new(), BTreeSet::new());
+    for action in pages.ok()?.into_iter().flatten() {
+        let all = match action.is.as_str() {
+            "moveCardFromBoard" => &mut moved,
+            "deleteCard" => &mut others,
+            _ if action.by != account => &mut others,
+            _ => continue,
+        };
+        all.insert(action.data.card.id);
+    }
+    Some(moved.into_iter().filter(|card| !others.contains(card)).collect())
+}
+
 /// Where the cards of a page stand that says no more of them.
 #[must_use]
 pub fn rows(text: &str) -> Option<Vec<Row>> {

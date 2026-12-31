@@ -226,6 +226,19 @@ impl Trello {
         self.calls.time_there()
     }
 
+    /// When it last answered what it was asked.
+    pub fn answered(&self) -> Option<Instant> {
+        self.calls.answered()
+    }
+
+    /// The id of the server's account there.
+    ///
+    /// # Errors
+    /// Why Trello did not say.
+    pub async fn own_id(&self) -> Result<String, Trouble> {
+        Ok(self.own().await?.id)
+    }
+
     /// The cards that the account made since a moment, on whatever board they are. It tells of none on a board that the account may not
     /// read.
     ///
@@ -242,6 +255,24 @@ impl Trello {
         let read = || pages.iter().map(|page| trello::own_cards(page)).collect();
         let read: Option<Vec<Vec<_>>> = apart(read).flatten();
         Ok(read.ok_or(Trouble::Unread)?.into_iter().flatten().collect())
+    }
+
+    /// The cards that somebody took from a board to another one since a moment, and that nobody else is known to have made.
+    ///
+    /// # Errors
+    /// Why Trello did not say.
+    pub async fn left(&self, board: &str, since: Moment) -> Result<BTreeSet<String>, Trouble> {
+        let account = self.own_id().await?;
+        let mut room = MOST_BYTES;
+        let mut pages = Pages::new(&self.calls, &mut room);
+        let asks = |_, last: Option<&str>| asks::left(board, since, last);
+        let (pages, is_all) = pages.read(usize::MAX, asks, |_| ()).await?;
+        if !is_all {
+            return Err(Trouble::TooLarge);
+        }
+        apart(|| trello::left(&pages, &account))
+            .flatten()
+            .ok_or(Trouble::Unread)
     }
 
     /// Whether the account is on a board, by the board's own word.

@@ -24,7 +24,7 @@ use crate::arrive::{tags_each, write_as};
 use crate::back::{
     Back, Field, MOST_THERE, Marker, Row, Stays, is_person, lists_for, person_there, place_in, set_at,
 };
-use crate::follow::CLOCKS;
+pub use crate::follow::CLOCKS;
 use crate::right::KnownAs;
 use crate::source::{Label, SourceBoard};
 use crate::withheld::{clean, clean_under};
@@ -277,20 +277,32 @@ pub fn is_still_due(board: &Board, back: &Back<'_>, new_work: Option<Instant>, i
     board.item(id).is_some_and(|item| is_due(item, back, new_work))
 }
 
-/// Of the work items that a card was being made for, those that have one by now, and what is not to go to it of what they had before it: as
-/// after a stop between what the board says and what is kept beside it.
+/// Whether the card that was made for a work item is another one's by now, and so not to be its own too: a server of before brought it with its
+/// board while this one was not told of it.
+fn is_anothers(board: &Board, making: &Making) -> bool {
+    let of = |item: &Item| { item.elsewhere.as_ref() }.is_some_and(|from| from.id == making.card.id);
+    board.items().any(of)
+}
+
+/// Of the work items that a card was being made for, those that have one by now; what is not to go to it of what they had before it, as after a
+/// stop between what the board says and what is kept beside it; and those whose card is another one's, with the card's id.
 #[must_use]
-pub fn known_by_now(board: &Board, back: &Back<'_>) -> (BTreeSet<String>, BTreeSet<u64>) {
+pub fn known_by_now(
+    board: &Board,
+    back: &Back<'_>,
+) -> (BTreeSet<String>, BTreeSet<u64>, BTreeMap<String, String>) {
     let marks = Marker::new(back.key);
-    let (mut known, mut stay) = (BTreeSet::new(), BTreeSet::new());
+    let (mut known, mut stay, mut anothers) = (BTreeSet::new(), BTreeSet::new(), BTreeMap::new());
     for (id, making) in &back.went.making {
         let item = board.item(id);
         if let Some((item, from)) = item.and_then(|item| Some((item, item.elsewhere.as_ref()?))) {
             known.insert(id.clone());
             stay.extend(making.stay(item, &marks, &from.id));
+        } else if is_anothers(board, making) {
+            anothers.insert(id.clone(), making.card.id.clone());
         }
     }
-    (known, stay)
+    (known, stay, anothers)
 }
 
 /// Whether a work item takes so many changes no more that it could say of a card that this is its own.
@@ -375,7 +387,6 @@ pub struct Unread {
     pub stay: BTreeSet<u64>,
 }
 
-/// The changes that say of the work items whose cards were made there that they have one, on a board that nobody can read now: each stands as it
 /// The changes that say of the work items whose cards were made there that they have one, on a board that nobody reads now: each stands as it
 /// was made. `lists`: the names of the lists there, by their ids.
 ///
@@ -390,6 +401,10 @@ pub fn on_unread(
     let mut out = Unread::default();
     for (id, making) in &back.went.making {
         let made = &making.card;
+        let is_known = board.item(id).is_some_and(|item| item.elsewhere.is_some());
+        if !is_known && is_anothers(board, making) {
+            continue;
+        }
         out.known.insert(id.clone());
         let Some(item) = board.item(id) else { continue };
         out.stay.extend(making.stay(item, &marks, &made.id));

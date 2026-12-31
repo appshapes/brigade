@@ -176,6 +176,17 @@ pub fn deeds(board: &str, since: Instant, last: Option<&str>) -> String {
     )
 }
 
+/// The cards that were made on a board, and those that were taken off it, since a moment, the newest first.
+#[must_use]
+pub fn left(board: &str, since: Instant, last: Option<&str>) -> String {
+    format!(
+        "/1/boards/{board}/actions?filter=createCard,copyCard,convertToCardFromCheckItem,moveCardFromBoard,deleteCard&since={}\
+         &limit={MOST_ON_A_PAGE}&fields=id,type,date,data,idMemberCreator&member=false&memberCreator=false{}",
+        since.rfc3339(),
+        before(last)
+    )
+}
+
 /// The cards that the account made since a moment, on whatever board each of them is, the newest first.
 #[must_use]
 pub fn own_cards(since: Instant, last: Option<&str>) -> String {
@@ -224,6 +235,7 @@ mod tests {
             cards(board, 1, None),
             all_cards(board, None),
             own_cards(Instant::default(), None),
+            left(board, Instant::default(), None),
             history(board, 1, None),
             card(board),
             rows(board, None),

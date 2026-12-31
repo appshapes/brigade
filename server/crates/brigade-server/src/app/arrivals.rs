@@ -15,9 +15,9 @@ use brigade_connect::arrive::Why;
 use brigade_connect::back::{Back, Went as Sent};
 use brigade_connect::made::let_go_of_made;
 use brigade_connect::past::{Of as Past, archived_here, archived_there, past, room_for_archived};
-use brigade_connect::source::Source;
+use brigade_connect::source::{Source, SourceCard};
 use brigade_connect::trello::TRELLO as THERE;
-use brigade_connect::{Answers, Arrival, Shown, arrive_among, let_go};
+use brigade_connect::{Answers, Arrival, Awaited, Shown, arrive_among, let_go};
 use brigade_core::connections::Stage;
 use brigade_core::error::{Code, Error};
 use brigade_core::people::instant;
@@ -197,11 +197,29 @@ pub trait Reads: Send + Sync {
         cards: Option<&[String]>,
     ) -> impl Future<Output = Result<Source, Held>> + Send;
 
-    /// The cards that were made there and that their work items do not know yet. Where it cannot be said yet what became of the last one that
-    /// was asked for, the board waits.
+    /// The cards that were made there and that their work items do not know yet.
     fn asked(&self, _: &AtWork) -> impl Future<Output = Result<Unsettled, Held>> + Send {
         std::future::ready(Ok(Unsettled::default()))
     }
+
+    /// The cards that can be those of work items that are here, and do not come before that is settled.
+    fn awaited(&self, _: &Client, _: &AtWork) -> impl Future<Output = Result<Awaited, Stopped>> + Send {
+        std::future::ready(Ok(Awaited::default()))
+    }
+}
+
+/// A board as it was read, but for the cards that can be those of work items that are here. The first looks at it bring them, as they bring
+/// one that somebody made meanwhile.
+fn without(source: &Arc<Source>, awaited: &Awaited) -> Arc<Source> {
+    let waits = |card: &SourceCard| card.made_by.is_none() && awaited.has(&card.id, card.made_at);
+    if !source.boards.iter().any(|board| board.cards.iter().any(waits)) {
+        return Arc::clone(source);
+    }
+    let mut source = Source::clone(source);
+    for board in &mut source.boards {
+        board.cards.retain(|card| !waits(card));
+    }
+    Arc::new(source)
 }
 
 /// What went to a board that is let go of, and what is to be written down once its work items know their cards.
@@ -462,6 +480,7 @@ impl Arrivals {
         };
         let of = (work.team_ref.clone(), work.board.clone());
         let all = Arc::new(archive(reads, work, None).await?);
+        let all = without(&all, &reads.awaited(engine, work).await?);
         let since = instant(work.followed.since);
         // Those that were asked for. One that is gone there, or open by now, does not come, and is asked for once.
         let mut tried: BTreeSet<String> = BTreeSet::new();
@@ -557,6 +576,7 @@ impl Arrivals {
         if reading.added != work.followed.added {
             return Err(Stopped::Held(Held::Again));
         }
+        let source = without(&reading.source, &reads.awaited(engine, work).await?);
         let stopped = Arc::new(Mutex::new(None));
         let says = Arc::clone(&stopped);
         let (connection, board, followed) =
@@ -578,7 +598,7 @@ impl Arrivals {
             };
             let people = here.people();
             let arrival: Arrival = arrive_among(
-                &reading.source,
+                &source,
                 &here.here(&people, &connection, reading.read_at, keeps),
                 &answers,
             );

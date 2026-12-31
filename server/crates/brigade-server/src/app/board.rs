@@ -811,6 +811,10 @@ impl Fold {
                     others.sort_by_key(|one| one.number);
                     let its = follow.get(id).cloned().unwrap_or_default();
                     is_here(&mut one, board, &its, &others);
+                    let waits_for = its.waits_for.as_ref().and_then(|id| self.board.item(id));
+                    if let Some(item) = waits_for {
+                        one["waits_for"] = json!(item.number);
+                    }
                     if let Some(archived) = its_past(&self.board, (id, board), &its.archived, stands) {
                         one["archived"] = archived;
                     }

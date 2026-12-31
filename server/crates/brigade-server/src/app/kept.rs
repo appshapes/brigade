@@ -53,8 +53,20 @@ pub struct Disk {
     read: Mutex<BTreeMap<String, Moment>>,
 }
 
-pub(super) fn read<T: DeserializeOwned>(path: &Path) -> Option<T> {
-    serde_json::from_slice(&fs::read(path).ok()?).ok()
+fn read<T: DeserializeOwned>(path: &Path) -> Option<T> {
+    whole(path).ok().flatten()
+}
+
+/// The content of a file, none where there is no such file.
+///
+/// # Errors
+/// When it is there and cannot be read: what is in it is not known then, which is not nothing.
+pub(super) fn whole<T: DeserializeOwned>(path: &Path) -> std::io::Result<Option<T>> {
+    match fs::read(path) {
+        Ok(text) => Ok(Some(serde_json::from_slice(&text)?)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 /// Writes a file beside its name and moves it into place, so that one with that name is always whole.

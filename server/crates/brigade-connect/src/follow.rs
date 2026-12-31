@@ -133,7 +133,7 @@ impl Awaited {
 }
 
 /// How far the tool's clock can be from the server's, in seconds.
-pub(crate) const CLOCKS: i64 = 10;
+pub const CLOCKS: i64 = 10;
 
 /// How long after a time in which it wrote for another team something of that can still come to be there, in seconds: a request that was
 /// on its way, and the clocks.

@@ -26,8 +26,8 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use brigade_board::time::Instant as Moment;
-use brigade_connect::Answers;
 use brigade_connect::source::Source;
+use brigade_connect::{Answers, Awaited};
 use brigade_core::access::{Act, BROWSER_SECONDS, Invitation, Pictures, SignIn};
 use brigade_core::error::PROTOCOL_VERSION;
 use brigade_core::hash::sha256_hex;
@@ -52,7 +52,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::{Semaphore, watch};
 
-use self::arrivals::{Arrivals, Held, Reads, Unsettled};
+use self::arrivals::{Arrivals, Held, Reads, Stopped, Unsettled};
 use self::board::{Folds, Question};
 use self::config::Config;
 use self::files::Files;
@@ -279,6 +279,13 @@ impl Reads for App {
         match (self.disk.get(), &self.trello) {
             (Some(disk), Some(trello)) => follower::makes::asked(disk, trello, of).await,
             _ => Ok(Unsettled::default()),
+        }
+    }
+
+    async fn awaited(&self, engine: &Client, of: &AtWork) -> Result<Awaited, Stopped> {
+        match self.disk.get() {
+            Some(disk) => follower::makes::awaited(disk, engine, of).await,
+            None => Ok(Awaited::default()),
         }
     }
 }
@@ -1087,8 +1094,15 @@ impl App {
             if !is_uuid(&act_id) {
                 return Err(Error::refused_value("act_id", "a UUID"));
             }
-            let act = asked.0.required_shape("act", "an act of the app")?;
-            return self.folds.act(engine, browser, (&team_ref, &act_id), act).await;
+            let act: brigade_board::act::Act = asked.0.required_shape("act", "an act of the app")?;
+            let over = follower::makes::word_over(&act);
+            let done = self.folds.act(engine, browser, (&team_ref, &act_id), act).await?;
+            if let Some(((item, asked_at), disk)) = over.zip(self.disk.get()) {
+                let disk = Arc::clone(disk);
+                follower::makes::is_made_anew(disk, team_ref, item, asked_at).await;
+                self.follower.look();
+            }
+            return Ok(done);
         }
         if let "look" | "bring" = name {
             let mut answers = match asked.0.present("answers") {
@@ -1146,7 +1160,7 @@ impl App {
             let cards = asked
                 .0
                 .required_shape::<usize>("cards", "how many archived cards come")?;
-            let its = self.follower.stand(&team_ref).remove(&board);
+            let its = self.follower.stand(&team_ref, None).remove(&board);
             let there = its.map(|its| its.archived).unwrap_or_default();
             let brings = self
                 .folds
@@ -1235,7 +1249,13 @@ impl App {
                 field: asked.must("field")?,
                 before: asked.0.named_text("before")?,
             },
-            "followed" => Question::Followed(self.arrivals.stand(&team_ref), self.follower.stand(&team_ref)),
+            "followed" => {
+                let asking = self.disk.get().map(|disk| &disk.asking);
+                Question::Followed(
+                    self.arrivals.stand(&team_ref),
+                    self.follower.stand(&team_ref, asking),
+                )
+            }
             "written" => stretch(&asked.must("from")?, &asked.must("until")?)?,
             "changes" => {
                 let after = asked.must("after")?;

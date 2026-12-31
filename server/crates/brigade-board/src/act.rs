@@ -166,6 +166,10 @@ pub enum Act {
         id: String,
         #[serde(deserialize_with = "Option::deserialize")]
         board: Option<BoardThere>,
+        /// When a card was asked for of which nobody knows whether it was made, as the page said it: whoever sends this looked there, and has one
+        /// made all the same. It is the server's to read, and is in no change.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        unclear: Option<String>,
     },
     /// A comment, and the id of the person it is for: written in the app it is on their Home alone. `answers` is the
     /// comments for its writer that the page showed them, by their versions: one that came while the page was offline is
@@ -1835,7 +1839,7 @@ impl Act {
                 set.urgent = (*is != item.urgent).then_some(*is);
                 item
             }
-            Self::Onto { id, board: onto } => {
+            Self::Onto { id, board: onto, .. } => {
                 let item = board.item_of(id)?;
                 if item.is_roadmap() {
                     return no(Reason::IsARoadmapItem, "id");

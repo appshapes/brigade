@@ -208,6 +208,8 @@ pub struct Calls {
     pace: Mutex<Pace>,
     /// What time it was there by the last answer that said so, and when that came.
     there: std::sync::Mutex<Option<(Moment, Instant)>>,
+    /// When it last answered what it was asked.
+    answered: std::sync::Mutex<Option<Instant>>,
 }
 
 impl Calls {
@@ -217,6 +219,7 @@ impl Calls {
             setting,
             pace: Mutex::default(),
             there: std::sync::Mutex::default(),
+            answered: std::sync::Mutex::default(),
         }
     }
 
@@ -272,6 +275,10 @@ impl Calls {
         })
     }
 
+    pub fn answered(&self) -> Option<Instant> {
+        *self.answered.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     async fn sends(
         &self,
         method: &'static str,
@@ -297,6 +304,9 @@ impl Calls {
         } else {
             judged(reply)
         };
+        if judged.is_ok() {
+            *self.answered.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
+        }
         judged.map_err(|trouble| (trouble, None))
     }
 

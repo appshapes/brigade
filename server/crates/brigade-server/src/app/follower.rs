@@ -31,6 +31,7 @@ use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
 use super::arrivals::{Arrivals, Far, Held, Of, Stopped};
+use super::asked::Asking;
 use super::board::{Coming, Folds, Looking};
 use super::kept::{Disk, Kept};
 use crate::engine::{AtWork, Client, ConnectionAsk};
@@ -97,6 +98,8 @@ pub struct Standing {
     pub bar: Option<Bar>,
     /// Its lists there that are not archived, in their order: each by its id and its name.
     pub lists: Vec<(String, String)>,
+    /// The id of the work item that a card was asked for there and that Trello has not said of yet whether it has one.
+    pub waits_for: Option<String>,
 }
 
 /// What is known of one board since the server was started.
@@ -334,11 +337,18 @@ impl Its {
 
 impl Follower {
     /// How the boards of a team stand that are here, by their ids there.
-    pub fn stand(&self, team_ref: &str) -> HashMap<String, Standing> {
+    pub fn stand(&self, team_ref: &str, asking: Option<&Asking>) -> HashMap<String, Standing> {
         let its = held(&self.its);
         let its = its.iter().filter(|((team, _), _)| team == team_ref);
-        its.map(|((_, board), its)| (board.clone(), its.stands.clone()))
-            .collect()
+        its.map(|((_, board), its)| {
+            let waits_for = asking.and_then(|asking| asking.is_waited_for(team_ref, board));
+            let stands = Standing {
+                waits_for,
+                ..its.stands.clone()
+            };
+            (board.clone(), stands)
+        })
+        .collect()
     }
 
     /// Somebody there changed something: a card, or the board.
@@ -1578,7 +1588,9 @@ mod tests {
 
         /// What the app is told of the boards that are followed.
         async fn followed(&self) -> Value {
-            let stands = self.follower.stand(&self.rig.team_ref);
+            let stands = self
+                .follower
+                .stand(&self.rig.team_ref, Some(&self.with.disk.asking));
             self.asks(Question::Followed(HashMap::new(), stands)).await
         }
 
@@ -1594,6 +1606,7 @@ mod tests {
         /// Dana does something on the board here.
         async fn acts(&self, act: Value) {
             let act = serde_json::from_value(act).unwrap();
+            let over = super::makes::word_over(&act);
             // Each is one of its own: the same id again would be the same act, sent twice.
             static NEXT: AtomicU64 = AtomicU64::new(1);
             let id = format!(
@@ -1606,6 +1619,10 @@ mod tests {
                 .act(self.engine(), Some(DANA.to_owned()), of, act)
                 .await
                 .unwrap();
+            if let Some((item, asked_at)) = over {
+                let disk = Arc::clone(&self.with.disk);
+                super::makes::is_made_anew(disk, self.rig.team_ref.clone(), item, asked_at).await;
+            }
         }
 
         async fn owner(
@@ -2668,7 +2685,7 @@ mod tests {
     impl Site {
         /// Dana has the archived cards come, so many as the page says.
         async fn brings_the_archived(&self, cards: usize) -> Result<(), Error> {
-            let there = self.follower.stand(&self.rig.team_ref);
+            let there = self.follower.stand(&self.rig.team_ref, None);
             let there = Arc::clone(&there[&self.board].archived);
             let (browser, of) = (Some(DANA.to_owned()), (self.board.clone(), cards));
             let folds = &self.rig.folds;
@@ -3155,7 +3172,7 @@ mod tests {
             let had = site.at.stand_in.asked().len();
             site.after(1).await;
             asked.push(site.at.stand_in.asked().len() - had);
-            let its = site.follower.stand(&site.rig.team_ref)[&site.board].clone();
+            let its = site.follower.stand(&site.rig.team_ref, None)[&site.board].clone();
             reads.push(its.read.map(seconds_since));
         }
         assert!(asked[14] < 5, "{asked:?} {reads:?}");

@@ -149,6 +149,8 @@ pub enum Stays {
     Waits,
     /// An answer was lost, and nothing tells whether it has a card.
     Unclear,
+    /// The server cannot read what it wrote down of the cards that it asked for.
+    Unread,
     /// A fault of ours while its card was read.
     Fault,
 }
@@ -163,7 +165,10 @@ pub struct Stayed {
     /// The name of the board that was asked for its card, where that is unclear.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub on: Option<String>,
-    /// When it was said last where it goes, as that was then: a later word settles it.
+    /// When that was asked, by the tool's clock: whoever has a card made all the same says so of this.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asked_at: Option<String>,
+    /// When it was said last where it goes, as that was then.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub goes_to_at: Option<String>,
 }
@@ -176,6 +181,7 @@ impl Stayed {
             why,
             field,
             on: None,
+            asked_at: None,
             goes_to_at: None,
         }
     }
