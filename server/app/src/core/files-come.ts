@@ -42,7 +42,7 @@ export interface FilesSaid {
 }
 /** What the page Trello says of the files of a board that is here, with what becomes of those that are added here. */
 export function filesSaid(files: FilesCome, board: Pick<BoardFollowed, "writes" | "paused" | "cut" | "went">, now: number, beside: readonly string[] = []): FilesSaid {
-  const { is, files: all, here } = files;
+  const { files: all, here } = files;
   const going = goingOf({ ...board, files });
   const said = filesCome(files, board, going === "goes", now, beside);
   if (going === undefined) return said;
@@ -56,7 +56,7 @@ export function filesSaid(files: FilesCome, board: Pick<BoardFollowed, "writes" 
   }
   if (going === "asks") return { ...said, says: `${said.says} What is added here stays here.` };
   // All that is to come is here: one sentence for both ways.
-  const isAll = !isOver(files) && all <= here && is !== "unsaid" && is !== "seen" || all === 0;
+  const isAll = !isOver(files) && all <= here;
   if (isAll && all === 0 && board.went) return { says: "What is attached there comes here, and what is added here goes there." };
   if (isAll) return { says: `${said.says.split(". ")[0]}. What is attached there comes here, and what is added here goes there.` };
   return { ...said, says: `${said.says} What is added here goes there${!(board.paused || board.cut) ? "" : isOver(files) ? " once it goes on" : " then too"}.` };
@@ -70,6 +70,7 @@ function filesCome(files: FilesCome, { paused, cut, went }: Pick<BoardFollowed, 
     return { says: `${filesOf(here)} ${here === 1 ? "is here and stays" : "are here and stay"}. ${rest > 0 ? `${count(rest)} more ${rest === 1 ? "stays" : "stay"} on Trello, and so does what is attached there later.` : "What is attached there later stays on Trello."}` };
   }
   if (all === 0) return { says: `${went ? "" : "No open card has a file now. "}What is attached there later comes too.` };
+  if (rest <= 0) return { says: `${filesOf(all)} ${all === 1 ? "is" : "are"} here, ${inBytes(bytes)}${all === 1 ? "" : " together"}. What is attached there later comes too.` };
   // The switch is on already for those that go there, so the word is another press.
   const press = goes ? "None comes until an owner says so." : "Turn this on, and the cards that changed last come first, until there is no more room.";
   if (isOver(files) && needs(files) <= room) {
@@ -79,7 +80,6 @@ function filesCome(files: FilesCome, { paused, cut, went }: Pick<BoardFollowed, 
   if (isOver(files)) return { says: `${manyOf(files)}. There is room here for ${inBytes(room)} of them. ${press}` };
   if (is === "unsaid") return { says: `${manyOf(files)}. They come a day after an owner has seen this.` };
   if (is === "seen" && begins && Date.parse(begins) > now) return { says: `${manyOf(files)}. ${all === 1 ? "It comes" : "They begin to come"} ${beginsIn(begins, now)}.` };
-  if (rest <= 0) return { says: `${filesOf(all)} ${all === 1 ? "is" : "are"} here, ${inBytes(bytes)}${all === 1 ? "" : " together"}. What is attached there later comes too.` };
   const some = `${count(here)} of ${filesOf(all)} ${here === 1 ? "is" : "are"} here`;
   const [others, wait] = rest === 1 ? ["The other one", "waits"] : ["The others", "wait"];
   if (full === "disk") return { says: `${some}.`, then: `${others} ${wait}: the server has no room left. Whoever runs it can give it more.` };

@@ -1431,7 +1431,8 @@ dialog .to-do .its-change { margin: 8px 0 0; overflow-wrap: anywhere; }
 /* The page Trello, in trial (work item 759). */
 .trello h2 { margin: 0; font-size: var(--read); }
 .trello h3 { margin: 22px 0 2px; }
-.trello p { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.trello p { margin-block: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.trello > p { margin-top: 14px; }
 .trello .followed > p.small { margin-top: 14px; }
 .trello p:has(> button) { margin-top: 10px; }
 .trello .followed + .followed { margin-top: 30px; padding-top: 22px; border-top: 1px solid var(--line); }
