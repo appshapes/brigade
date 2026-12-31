@@ -376,7 +376,7 @@ func (inv Invocation) ownFile(path, checkout string, temporary, own []string) ([
 		return nil, refused(WorkItemFileFrom, ReasonNotInCheckout)
 	}
 	for _, folder := range own {
-		if resolved, err := filepath.EvalSymlinks(folder); err == nil && folder != "" && isWithin(resolved, at) {
+		if folder != "" && isBelow(folder, at) {
 			return nil, refused("that is a file of Brigade's own folders, which hold this machine's credentials and teammates' files: nothing was sent. To add a teammate's file here, copy it into the checkout first", ReasonBrigadesOwn)
 		}
 	}
@@ -458,6 +458,24 @@ func (inv Invocation) temporaryFolders() []string {
 func isWithin(dir, at string) bool {
 	rest, err := filepath.Rel(dir, at)
 	return err == nil && rest != "." && filepath.IsLocal(rest)
+}
+
+// isBelow reports whether the file at is in the folder, by what the two are
+// and not by how they are written: a Mac and Windows take a name in other
+// letters for the same one.
+func isBelow(folder, at string) bool {
+	it, err := os.Stat(folder)
+	if err != nil {
+		return false
+	}
+	for above := filepath.Dir(at); ; above = filepath.Dir(above) {
+		if info, err := os.Stat(above); err == nil && os.SameFile(it, info) {
+			return true
+		}
+		if above == filepath.Dir(above) {
+			return false
+		}
+	}
 }
 
 // isText reports whether content is a text: UTF-8 with no zero byte in it.
