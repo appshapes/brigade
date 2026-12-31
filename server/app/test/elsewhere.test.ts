@@ -124,10 +124,13 @@ for (const browser of BROWSERS) {
   each("whoever wrote there one of two texts is named with it where both stand, and nothing asks who they are", async (session, page, id) => {
     const mira = session.board().people.find((one) => one.id === MIRA)!;
     session.board().besides(`items/${id}`, "description", "The crew asks them to wait.", { person: { ...mira, name: "Mira Lund" }, theirs: { tool: "trello", by: there("a01") } });
+    await panel(page).getByText("Mira Lund on Trello wrote another description at the same time.").waitFor();
     await page.getByRole("button", { name: /^See both / }).click();
     await dialog(page).getByRole("heading", { name: "Two descriptions, written at the same time" }).waitFor();
-    assert.match((await dialog(page).innerText()).replace(/\s+/g, " "), /Mira Lund on Trello/);
-    assert.equal(await dialog(page).getByText("(name not confirmed)").count(), 0);
+    const said = `${(await dialog(page).innerText()).replace(/\s+/g, " ")} ${await dialog(page).getByRole("region").evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")).join(" "))}`;
+    assert.equal(said.split("Mira Lund on Trello").length, 5, said);
+    assert.doesNotMatch(said, /, on Trello|not confirmed/);
+    assert.equal(await dialog(page).getByRole("button", { name: "Keep the description of Mira Lund on Trello" }).count(), 2);
   });
 
   each("whoever changed a text there while somebody wrote here is named with it", async (session, page, id) => {

@@ -176,7 +176,7 @@ export class Board {
   /** Has a work item read otherwise, and hands back what its history says of that. */
   private rewrites(whole: Whole, field: "title" | "description", text: string, by: Author, over: "shown" | "all" | "none"): string | undefined {
     const place = `items/${whole.id}`;
-    const wrote = this.versions.write(place, field, text, { at: now(), ...said(by) }, { was: whole[field] ?? "", first: { at: whole.created_at!, ...(whole.created_by && { by: whole.created_by }), ...(whole.created_by_id && { by_id: whole.created_by_id }) }, over });
+    const wrote = this.versions.write(place, field, text, { at: now(), ...said(by) }, { was: whole[field] ?? "", first: { at: whole.created_at!, ...(whole.created_by && { by: whole.created_by }), ...(whole.created_theirs ? { theirs: whole.created_theirs } : whole.created_by_id && { by_id: whole.created_by_id }) }, over });
     if (!wrote) return undefined;
     Object.assign(whole, { [field]: text });
     if (!whole.description) delete whole.description;

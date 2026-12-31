@@ -35,3 +35,13 @@ test("an address stays whole where the server says that somebody else went by th
 test("a name that somebody was given stands as it is, also with an at sign in it", () => {
   assert.equal(called(people(["Rob@sea", "bob"]), "Rob@sea"), "Rob@sea");
 });
+
+test("whoever wrote in another tool is said with it, and by nothing that the board knows of somebody who is called alike", () => {
+  const theirs = { tool: "trello", by: "5f0000000000000000000a01" };
+  const shown = people("Mira Lund", "sam@example.com");
+  assert.equal(called(shown, "Mira Lund, on Trello", theirs), "Mira Lund on Trello");
+  assert.equal(called(shown, "sam@example.com, on Trello", theirs), "sam@example.com on Trello");
+  assert.equal(called(shown, undefined, theirs), undefined);
+  // The words alone prove nothing.
+  assert.equal(called(shown, "Mira Lund, on Trello"), "Mira Lund, on Trello");
+});

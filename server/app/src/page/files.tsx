@@ -325,7 +325,7 @@ export function Files({ whole, left, goes }: { whole: ItemWhole; /** What is sai
             <li key={file.id}>
               <a href={addressOf(store.team_ref, file.id)} data-file={file.id} title={opens(file) ? "Read it" : "Download it"} {...(opens(file) ? { onClick: sees(file.id) } : { download: file.name })}>
                 <Icon is={opens(file) ? "page" : "down"} />
-                <span className="words"><span className="name">{file.name}</span> <span className="quiet small of-it">{inBytes(file.size)}, {called(shown, file.by) ?? "somebody"}, <When at={file.at} /></span></span>
+                <span className="words"><span className="name">{file.name}</span> <span className="quiet small of-it">{inBytes(file.size)}, {called(shown, file.by, file.theirs) ?? "somebody"}, <When at={file.at} /></span></span>
               </a>
               <button type="button" className="quiet-act" aria-label={removal(file).replace("it", file.name)} title={removal(file)} onClick={() => remove(file)}><Icon is="close" /></button>
             </li>
@@ -509,7 +509,7 @@ export function FileOver({ id: asked, file: at, close }: { id: string; file: str
   return (
     <Dialog label={file.name} as="seen-large" close={close}>
       <header>
-        <span className="cut"><b>{file.name}</b><span className="quiet"> {inBytes(file.size)}, {called(shown, file.by) ?? "somebody"}, <When at={file.at} />{isThere(file) && ", on the card on Trello too"}</span></span><span className="space" />
+        <span className="cut"><b>{file.name}</b><span className="quiet"> {inBytes(file.size)}, {called(shown, file.by, file.theirs) ?? "somebody"}, <When at={file.at} />{isThere(file) && ", on the card on Trello too"}</span></span><span className="space" />
         <a className="button plain" href={addressOf(store.team_ref, file.id)} download={file.name} title="Download it"><Icon is="down" /><span>Download</span></a>
         <button type="button" className="plain" title={removal} aria-label={removal} onClick={remove}><Icon is="minus" /><span>Remove</span></button>
         <button type="button" className="quiet-act" aria-label="Close" title="Close (Esc)" onClick={close}><Icon is="close" /></button>
