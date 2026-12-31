@@ -262,6 +262,8 @@ struct State {
     unread: Option<String>,
     /// It is the first one, so that anything can be open.
     is_open_unread: bool,
+    /// How often it could be read again while the server ran.
+    mended: u32,
     /// Nothing where that cannot be read.
     ever: Option<Ever>,
 }
@@ -372,7 +374,9 @@ impl Asking {
     pub fn is_unread(&self) -> bool {
         let mut state = self.state();
         if state.unread.is_some() {
+            let mended = state.mended;
             *state = State::start(&self.path, state.unread.as_ref());
+            state.mended = mended + u32::from(state.unread.is_none());
         }
         state.unread.is_some()
     }
@@ -390,6 +394,11 @@ impl Asking {
         let all = made.values().chain(unclear.map(|one| &one.item));
         let all = all.cloned().collect();
         (made, all)
+    }
+
+    /// How often what is written down could be read again while the server ran: whoever holds something of it looks again.
+    pub fn mended(&self) -> u32 {
+        self.state().mended
     }
 
     /// The cards that were made on a board for work items which do not know them yet, by those.

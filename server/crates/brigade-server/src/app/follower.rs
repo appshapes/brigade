@@ -149,6 +149,8 @@ struct Its {
     /// The work items of which that was so when the settled numbers were looked through, by their ids, with the boards that
     /// were asked: one that is found out later is said then.
     told_of: BTreeMap<String, String>,
+    /// How often the server's own file could be read again by then: whatever was made here is in it.
+    mended: u32,
     /// By which words of the team's owner the settled numbers were looked through: what goes there, and what is made here.
     yes: [Option<Timestamp>; 2],
     files: Files,
@@ -506,6 +508,12 @@ impl Follower {
             let (what, settled) = self.at(with, &work, |one| {
                 if one.yes != yes {
                     (one.settled, one.yes) = (None, yes);
+                }
+                if one.mended != with.disk.asking.mended() {
+                    one.mended = with.disk.asking.mended();
+                    let made = with.disk.asking.made_on(&work.connection, &work.board);
+                    one.kept.went.making.extend(made);
+                    one.settled = None;
                 }
                 if one.told_of != unclear {
                     one.settled = None;

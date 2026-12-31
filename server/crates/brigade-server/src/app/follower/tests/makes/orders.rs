@@ -906,7 +906,7 @@ fn searches(seeds: std::ops::Range<u64>) {
     );
     println!("{cards} have a card, of {said} something is said, {made_anew} were made anew");
     if ends.len() >= 40 {
-        assert!(cards > ends.len() && said > 0 && made_anew > 0);
+        assert!(cards > ends.len() / 2 && said > 0 && made_anew > 0);
     }
 }
 

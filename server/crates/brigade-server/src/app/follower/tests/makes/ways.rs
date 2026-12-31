@@ -486,6 +486,30 @@ async fn a_paused_board_has_its_card() {
     assert!(wrong.is_empty(), "{wrong:?}");
 }
 
+/// The file of the board is lost, and the server's own cannot be read when it starts. That one is mended while the server runs: it knows again
+/// whose card that is, and so does the board.
+#[tokio::test]
+async fn the_file_is_mended_while_the_server_runs() {
+    let mut site = Site::with_new_work("ways-mended").await;
+    let (item, card) = site.answered("Paint the gate").await;
+    let directory = site.with.disk.directory().to_owned();
+    let had = std::fs::read(directory.join("asked.json")).unwrap();
+    for file in std::fs::read_dir(&directory).unwrap() {
+        let file = file.unwrap();
+        if file.file_name().to_str().unwrap().contains('-') {
+            std::fs::write(file.path(), "{").unwrap();
+        }
+    }
+    std::fs::write(directory.join("asked.json"), "{").unwrap();
+    site.starts_again();
+    site.looks(true).await;
+    assert!(site.now_of(&item).await["elsewhere"].is_null());
+    std::fs::write(directory.join("asked.json"), had).unwrap();
+    site.settles_down().await;
+    assert_eq!(site.now_of(&item).await["elsewhere"]["id"], card.as_str());
+    assert_eq!(site.asked_for(), 1);
+}
+
 /// Nobody knows whether it has a card on the board that was asked, and somebody says that it goes to another one, to which nothing may go yet.
 /// That says it once something may, though what was meant for it before is to have no card by itself.
 #[tokio::test]
