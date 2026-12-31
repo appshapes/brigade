@@ -1,11 +1,14 @@
-//! A folder for one test, which is gone when the test is over, also when it failed.
+//! What the tests of one process need of each other: a folder for each, which is gone when the test is over, also
+//! when it failed, and an order between those that start a process and those that open again what is locked.
 //!
 //! It is for tests alone: a crate names it under its `dev-dependencies`, and no program links it.
 
 use std::ops::Deref;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
+use std::process::{Child, Command};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 /// A new, empty folder in the user's temporary folder. Keep it until nothing uses the folder any more: it goes with this.
@@ -59,6 +62,25 @@ impl Drop for Scratch {
         }
         eprintln!("the test's folder stays: {}", self.0.display());
     }
+}
+
+static STARTING: Mutex<()> = Mutex::new(());
+
+/// Starts a process, in the order that [`starts_are_over`] waits for.
+///
+/// # Errors
+///
+/// When it cannot be started.
+pub fn start(command: &mut Command) -> std::io::Result<Child> {
+    let _one = STARTING.lock().unwrap_or_else(PoisonError::into_inner);
+    command.spawn()
+}
+
+/// Waits until every process that is being started runs its own program. Until then it has a copy of every file
+/// that was open here, and a lock on one of them lasts as long as any copy: whoever closed a locked file and
+/// opens it again calls this in between, or is refused by the process of a test beside it.
+pub fn starts_are_over() {
+    drop(STARTING.lock().unwrap_or_else(PoisonError::into_inner));
 }
 
 #[cfg(test)]

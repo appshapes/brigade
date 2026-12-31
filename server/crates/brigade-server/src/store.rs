@@ -335,6 +335,8 @@ fn lock(root: &Path) -> Result<File, String> {
         .mode(0o600)
         .open(root.join(LOCK));
     let file = file.map_err(failed)?;
+    #[cfg(test)]
+    brigade_scratch::starts_are_over();
     match file.try_lock() {
         Ok(()) => Ok(file),
         Err(TryLockError::WouldBlock) => Err(format!(
@@ -2176,12 +2178,15 @@ mod tests {
         for _ in 1..KEPT_NIGHTS {
             assert_eq!(store.a_night("team", &BTreeSet::new()).unwrap(), 0);
         }
-        let status = std::process::Command::new("cp")
-            .arg("-Rp")
-            .arg(&live)
-            .arg(&copy)
-            .status();
-        assert!(status.unwrap().success());
+        let mut copies = std::process::Command::new("cp");
+        copies.arg("-Rp").arg(&live).arg(&copy);
+        assert!(
+            brigade_scratch::start(&mut copies)
+                .unwrap()
+                .wait()
+                .unwrap()
+                .success()
+        );
         // Put on a work item again after the copy: its days begin anew.
         store.holds("team", &file.id).unwrap();
         drop(store);

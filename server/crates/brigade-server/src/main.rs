@@ -819,10 +819,13 @@ mod tests {
             ("beside", Some(6)),
             ("blocking", Some(6)),
         ] {
-            let ended = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", name])
-                .env(AT, at)
-                .output()
+            let mut ends = std::process::Command::new(std::env::current_exe().unwrap());
+            ends.args(["--exact", name]).env(AT, at);
+            ends.stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped());
+            let ended = brigade_scratch::start(&mut ends)
+                .unwrap()
+                .wait_with_output()
                 .unwrap();
             assert_eq!(
                 (ended.status.signal(), ended.status.success()),

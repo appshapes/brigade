@@ -1,6 +1,6 @@
 [package]
 name = "brigade-scratch"
-description = "A folder for one test of the server's, which is gone when the test is over"
+description = "What the server's tests share: a folder for each that goes with it, and an order between those that start a process and those that open a locked file"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

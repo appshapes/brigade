@@ -956,6 +956,8 @@ mod tests {
     fn opened(options: &FeedOptions) -> CavalryLog {
         let (mut moved, mut tries) = (None, 1);
         loop {
+            // The feed may have been open before, and its driver's directory locked.
+            brigade_scratch::starts_are_over();
             match CavalryLog::open(moved.as_ref().unwrap_or(options)) {
                 Ok(log) => return log,
                 Err(failure) => {
@@ -1395,7 +1397,7 @@ mod tests {
             if pads {
                 command.env(PADS, "1");
             }
-            Appender(command.spawn().unwrap())
+            Appender(brigade_scratch::start(&mut command).unwrap())
         };
         let mut appender = start(options);
         let (deadline, mut starts) = (Instant::now() + Duration::from_secs(90), 1);
@@ -1538,10 +1540,9 @@ mod tests {
                         |answered, process| match held_at {
                             None if answered.batches.len() >= 20 => {
                                 let signal = |name: &str| {
-                                    let status = Command::new("kill")
-                                        .args([name, &process.id().to_string()])
-                                        .status()
-                                        .unwrap();
+                                    let mut kill = Command::new("kill");
+                                    kill.args([name, &process.id().to_string()]);
+                                    let status = brigade_scratch::start(&mut kill).unwrap().wait().unwrap();
                                     assert!(status.success());
                                 };
                                 signal("-STOP");
