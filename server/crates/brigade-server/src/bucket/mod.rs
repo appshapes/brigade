@@ -684,8 +684,9 @@ async fn of_the_machine(out: &Outbound, machine: &str, path: &str) -> Result<Str
             answer.status
         ))),
         Err(_) => Err(Failed::Other(format!(
-            "{OF_THE_MACHINE} did not answer, where a machine at AWS has the pass of its role. A server in a container needs the \
-             instance's http-put-response-hop-limit at 2; a machine that is not at AWS cannot use a bucket"
+            "{OF_THE_MACHINE} did not answer, where a machine at AWS has the pass of its role. A unit with \
+             IPAddressDeny for that address closes it; a server in a container needs the instance's http-put-response-hop-limit at 2; a \
+             machine that is not at AWS cannot use a bucket"
         ))),
     }
 }

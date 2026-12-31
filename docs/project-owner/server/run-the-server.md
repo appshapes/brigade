@@ -148,7 +148,8 @@ A server on a machine at AWS can keep them in a bucket. It goes in with the role
    ```
 
 3. On the machine: `brigade-server --check-files --files s3://<bucket>/<prefix>`. It writes, lists, reads and deletes one small file, and names the right that is missing. Do this with the rights above and no others, and go on only when it says `files can be kept in`: a role with wider rights would hide what is wrong with them.
-4. Add `--files s3://<bucket>/<prefix>` to the server's options and start it again. A server that has files already takes them along first ([below](#take-the-files-to-another-place)).
+4. The server asks the machine for the role's pass at `169.254.169.254`. If its unit has the line `IPAddressDeny=169.254.169.254`, as [our sample](sample-setups.md#a-cloud-instance) has, take it out there: the check in step 3 runs outside the unit and does not see it. From then on the server can do whatever the role may, reading secret parameters included.
+5. Add `--files s3://<bucket>/<prefix>` to the server's options and start it again. A server that has files already takes them along first ([below](#take-the-files-to-another-place)).
 
 - **In a bucket that keeps versions**, the server deletes a removed file with its version. Without `s3:DeleteObjectVersion` the file is only hidden and its bytes stay, until a rule of the bucket ends them; the check says so.
 - **The bucket is in no copy of the data directory.** A copy of it is yours to set up. Keep one of everything for longer than 30 days, or none of what is deleted, as you promised your team.

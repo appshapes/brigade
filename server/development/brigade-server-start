@@ -4,7 +4,9 @@
 set -eu
 d=/srv/brigade/data
 t=/etc/brigade-server/secrets/create-token
+f=/etc/brigade-server/files # where the files of the work items are, as --files takes it; without it they are in the data directory
 [ -s "$d/record.key" ] || { echo "brigade-server: $d holds no server's data, not starting" >&2; exit 78; }
 [ -s "$t" ] || { echo "brigade-server: the creation token's file is missing, not starting" >&2; exit 78; }
+[ ! -s "$f" ] || set -- --files "$(cat "$f")"
 exec /usr/local/bin/brigade-server --data "$d" --listen 127.0.0.1:8750 --create-token-file "$t" \
-	--app-config /etc/brigade-server/app.json
+	--app-config /etc/brigade-server/app.json "$@"
