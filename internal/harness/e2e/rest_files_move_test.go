@@ -216,7 +216,7 @@ func TestWhatAMoveReadsOfTheServerItLeaves(t *testing.T) {
 	// bob has not followed, and adds a file on the server that the team left.
 	add(b.bob, "late.md")
 	boardDown.Store(true)
-	move("the board on "+m.oldHost+" could not be read to its end", false)
+	move("the board on "+m.oldHost+" could not be read to its end, so no file was copied", false)
 	boardDown.Store(false)
 	move("copied 1 file, ", true)
 
