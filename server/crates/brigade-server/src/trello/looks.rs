@@ -12,6 +12,7 @@ use brigade_board::time::Instant as Moment;
 use brigade_connect::apart::apart;
 use brigade_connect::source::{Gone, Label, Row, Source, SourceBoard};
 use brigade_connect::trello::way;
+use brigade_connect::trello::writes::Write;
 use brigade_connect::trello::{self, Answered, asks};
 use brigade_core::Error;
 use tokio::time::Instant;
@@ -28,6 +29,38 @@ const MOST_DEEDS: usize = 10_000;
 
 /// The most of one look's cards that is held, in bytes.
 const MOST_BYTES: usize = 48 << 20;
+
+/// Why nothing that is changed here can go to a board there, though its owner said yes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bar {
+    /// The operator's token may only read.
+    Key,
+    /// The account may only look at that board.
+    Board,
+}
+
+impl Bar {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Key => "key_only_reads",
+            Self::Board => "board_only_reads",
+        }
+    }
+
+    /// What the owner is told who would let changes go there.
+    pub fn error(self) -> Error {
+        match self {
+            Self::Key => Error::conflict(
+                "This server's key may only read at Trello. Whoever runs this server can give it one that writes.",
+                "key_only_reads",
+            ),
+            Self::Board => Error::conflict(
+                "Brigade may only look at this board on Trello. An admin of the board there can let it change things.",
+                "board_only_reads",
+            ),
+        }
+    }
+}
 
 /// A board, as the one question for all of them has it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -73,6 +106,12 @@ impl Look {
     /// Labels that its board has besides those of the cards that were read.
     pub fn has_labels(&mut self, labels: Vec<Label>) {
         self.its().labels = labels;
+    }
+
+    /// All labels of its board, with their ids.
+    #[must_use]
+    pub fn labels(&self) -> Vec<(String, Label)> {
+        apart(|| trello::writes::labels(&self.board)).unwrap_or_default()
     }
 }
 
@@ -143,6 +182,33 @@ impl Trello {
             .await?;
         self.state().take(boards);
         Ok(())
+    }
+
+    /// What keeps the server from changing anything on a board there, as Trello says now.
+    ///
+    /// # Errors
+    /// Why Trello did not say.
+    pub async fn bars(&self, board: &str) -> Result<Option<Bar>, Trouble> {
+        if !self.calls.allowance().await?.writes {
+            return Ok(Some(Bar::Key));
+        }
+        let account = self.own().await?.id;
+        let only_looks = move |text: &str| way::only_looks(text, &account);
+        let only_looks = self.calls.read(&asks::members(board), only_looks).await?;
+        Ok(only_looks.then_some(Bar::Board))
+    }
+
+    /// Waits until something may go there, by the pace that Trello allows.
+    pub async fn turn(&self) {
+        self.calls.turn().await;
+    }
+
+    /// Changes something on a board, once, for whoever has waited for its turn.
+    ///
+    /// # Errors
+    /// `NotTaken` or `Gone` where it is this one thing, else why nothing goes now. What was not answered for can have been done.
+    pub async fn writes(&self, write: &Write) -> Result<(), Trouble> {
+        self.calls.writes(write).await
     }
 
     /// Whether the account is on a board, by the board's own word.

@@ -48,6 +48,9 @@ pub struct Comment {
     pub theirs: Option<Theirs>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub changed_at: Option<Instant>,
+    /// What tells it from every other for good, whoever its writer turns out to be: the version of the change that has it.
+    #[serde(skip)]
+    pub change: String,
     /// The labels of `by` and `for`, which are the names to show: who somebody is goes by the label where no id says it.
     #[serde(skip)]
     pub(crate) by_label: String,

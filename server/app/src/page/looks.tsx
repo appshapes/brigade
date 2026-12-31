@@ -109,6 +109,10 @@ export function Tag({ tag }: { tag: string }) {
   return <span className="tag"><Dot tag={tag} />{tag}</span>;
 }
 
+/** On work that stands on the lists here and whose card is marked as complete in another tool. */
+export const CompleteOn = ({ item }: { item: Pick<Item, "stands" | "complete_on"> }): ReactNode =>
+  item.stands === "lists" && item.complete_on ? <span className="talk complete-on"><Icon is="check" />Complete on {toolName(item.complete_on)}</span> : null;
+
 /** The sign "!" and the word carry it, and the colour only helps. */
 export const Urgent = () => <span className="urgent"><b aria-hidden="true">!</b>Urgent</span>;
 

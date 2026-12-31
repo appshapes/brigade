@@ -174,7 +174,22 @@
                 ]
               }
             ],
-            "apart_count": 1
+            "apart_count": 1,
+            "writes": {
+              "by": "00000000000000c1",
+              "since": "2026-12-29T09:00:00Z"
+            },
+            "stays": [
+              {
+                "number": 38,
+                "why": "no_list",
+                "field": "list"
+              },
+              {
+                "number": 38,
+                "why": "too_long"
+              }
+            ]
           }
         ],
         "let_go": 0,
@@ -507,6 +522,22 @@
           }
         ],
         "let_go": 0
+      }
+    }
+  },
+  {
+    "shows": "Its owner lets what changes here go there too.",
+    "request": "write-back",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "board": "6b3444be92b17fd20739d7ca",
+      "is_on": true
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "writes": true
       }
     }
   },

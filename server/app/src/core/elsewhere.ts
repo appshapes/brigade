@@ -21,7 +21,7 @@ export const cameWith = ({ not_here, elsewhere }: Pick<Person, "not_here" | "els
   not_here ? (elsewhere?.[0] ? toolName(elsewhere[0].tool) : "another tool") : undefined;
 
 /** What stands behind the name of the board that a card is on: how the card stands there, where that is not as it does here. `list` is the name of its list here, and `still` that of its card's where it was moved here and not there. */
-export function cardWords({ tool, list: there, stands, files = 0 }: Elsewhere, list: string | undefined, history: readonly Event[], still?: string): string {
+export function cardWords({ tool, list: there, stands, files = 0, added }: Elsewhere, list: string | undefined, history: readonly Event[], still?: string): string {
   const on = toolName(tool);
   const counted = files > 0 ? `with ${files === 1 ? "1 file" : `${files} files`}` : "";
   switch (stands) {
@@ -32,15 +32,22 @@ export function cardWords({ tool, list: there, stands, files = 0 }: Elsewhere, l
     case "archived": return ["archived there", counted].filter(Boolean).join(", ");
     case "moved": return "moved there to a board that is not followed";
     case "let go": return "no longer followed";
-    default: return [still ? `still in ${still}` : there && there !== list ? `in ${there} there` : "", counted].filter(Boolean).join(", ");
+    default: return [added?.complete ? "marked complete there" : "", still ? `still in ${still}` : there && there !== list ? `in ${there} there` : "", counted].filter(Boolean).join(", ");
   }
+}
+
+/** Who marked a card as complete that stands open, and when. Of one that came with the mark nobody knows either. */
+export function markedThere({ tool, stands, added }: Elsewhere, history: readonly Event[]): { who?: string; at?: string } | undefined {
+  if (stands !== "open" || !added?.complete) return undefined;
+  const one = history.findLast(({ what }) => what.split("; ").includes(`marked complete on ${toolName(tool)}`));
+  if (!one) return {};
+  const who = one.theirs && nameThere(one.by, one.theirs);
+  return { ...(who && { who }), at: one.at };
 }
 
 /** What a card says of its day, and whether it was ticked as complete, which ends nothing here before the card is archived. */
 export function dueWords({ tool, added }: Elsewhere): string | undefined {
-  const on = toolName(tool);
-  if (added?.due) return `Due on ${on}: ${dayOf(added.due)}${added.complete ? ". Marked complete there." : ""}`;
-  return added?.complete ? `Marked complete on ${on}.` : undefined;
+  return added?.due && `Due on ${toolName(tool)}: ${dayOf(added.due)}${added.complete ? ". Marked complete there." : ""}`;
 }
 
 /** Whether a line of the history says itself who did it: the owner put right who somebody there is. No name stands before it, because nothing in the file proves whose word it was. */
@@ -48,8 +55,12 @@ export const isNobodys = ({ what, theirs }: Pick<Event, "what" | "theirs">): boo
   !!theirs?.old && what.startsWith(SAID) && what.split("; ").every((one) => one.startsWith(SAID) || one.startsWith("assigned to "));
 const SAID = "an owner of the team said that ";
 
-/** What happened last to a work item, but for a match that was put right, which is no news. */
-export const lastOf = (history: readonly Event[] = []): Event | undefined => history.findLast((one) => !isNobodys(one));
+/** Whether a line says only that the other tool has now what was changed here: the server did it there, and whoever changed it here is in the line before. */
+export const isEcho = ({ what, by, theirs }: Pick<Event, "what" | "by" | "theirs">): boolean => !!theirs?.old && !by && !theirs.by && !what.startsWith("renumbered from ");
+
+/** What happened last to a work item, but for a match that was put right and for what the server did in the other tool, which are no news. */
+export const lastOf = (history: readonly Event[] = []): Event | undefined =>
+  history.findLast((one) => !isNobodys(one) && !isEcho(one)) ?? history.findLast((one) => !isNobodys(one));
 
 /** The names of several, as a sentence has them. */
 export const andOf = (names: string[]): string => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0] ?? "");

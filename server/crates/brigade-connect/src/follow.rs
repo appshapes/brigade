@@ -13,6 +13,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use brigade_board::Board;
+use brigade_board::board::TextOf;
 use brigade_board::change::{Fields, MAX_ITEMS, MAX_LISTS, MAX_TAGS};
 use brigade_board::elsewhere::{ARCHIVED, Added, DELETED, Elsewhere, LET_GO, MOVED, STANDS_OPEN};
 use brigade_board::item::Item;
@@ -21,14 +22,16 @@ use brigade_board::place::Place;
 use brigade_board::stands::{DONE, LATER, OPEN};
 use brigade_board::text::{line, lower, same_without_case};
 use brigade_board::time::Instant;
+use brigade_board::versions::Over;
 use brigade_board::write::{File, Refused};
 use ring::hmac;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::arrive::{
-    Answers, Arrival, CardComes, Here, ListGoes, MOST_CARDS, Settled, Why, arrive_with, board_name, going_on,
-    id_of, is_open, known_cards, name_of, note_text, open_lists, signed, tags_of,
+    Answers, Arrival, CardComes, Here, ListGoes, MOST_CARDS, Settled, Why, arrive_with, as_here, board_name,
+    going_on, id_of, is_open, known_cards, name_of, note_text, open_lists, signed, tags_of,
 };
+use crate::back::{Field, Marker, Seen, Went, set_at};
 use crate::lists::Plan;
 use crate::source::{Deed, Does, Is, Source, SourceBoard, SourceCard, SourceList, SourceNote};
 
@@ -99,6 +102,52 @@ pub struct Following<'a> {
     pub key: &'a [u8],
     /// The boards that the team follows, by their ids there: a card that went to one of them is told of by that one.
     pub followed: &'a BTreeSet<String>,
+    /// What went there of what was changed here.
+    pub went: &'a Went,
+    /// From when until when the account that reads the board wrote to it for another team, which is somebody else's doing.
+    pub for_others: &'a [(Instant, Option<Instant>)],
+}
+
+/// How far the tool's clock can be from the server's, in seconds.
+const CLOCKS: i64 = 10;
+
+/// How long after a time in which it wrote for another team something of that can still come to be there, in seconds: a request that was
+/// on its way, and the clocks.
+const LATE: i64 = 30;
+
+/// The same, with what the account did for another team told as that of a person who is on the board. None where it did nothing for one.
+fn with_others(source: &Source, times: &[(Instant, Option<Instant>)]) -> Option<Source> {
+    let near = |at: Instant, by: i64| Instant {
+        seconds: at.seconds + by,
+        ..at
+    };
+    let is_others = |at: Instant| {
+        times.iter().any(|(since, until)| {
+            near(*since, -CLOCKS) <= at && until.is_none_or(|until| at <= near(until, LATE))
+        })
+    };
+    let [board] = &source.boards[..] else { return None };
+    let deeds = board.deeds.iter().any(|deed| deed.is_own && is_others(deed.at));
+    if !deeds && !board.notes.iter().any(|note| note.is_own && is_others(note.at)) {
+        return None;
+    }
+    let mut source = source.clone();
+    let board = &mut source.boards[0];
+    for deed in board.deeds.iter_mut().filter(|deed| is_others(deed.at)) {
+        deed.is_own = false;
+    }
+    let mut account = None;
+    for note in board
+        .notes
+        .iter_mut()
+        .filter(|note| note.is_own && is_others(note.at))
+    {
+        note.is_own = false;
+        account = Some(note.by.clone());
+    }
+    // What somebody writes who is not on the board stays there.
+    board.people.extend(account);
+    Some(source)
 }
 
 /// What comes of a look.
@@ -116,6 +165,8 @@ pub struct Changes {
     /// The cards that are open here and that nothing was said of, or that ended and were read in part. None of them is judged: each has
     /// to be asked for by itself.
     pub unsure: Vec<String>,
+    /// What was seen, by the cards, of what went there: [`Went::sees`] takes it in once the files are written.
+    pub seen: BTreeMap<String, Seen>,
 }
 
 impl Changes {
@@ -229,14 +280,21 @@ fn print(
 /// # Errors
 /// When the board refuses a change for another reason than that a work item takes no more, which leaves none of them written.
 pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Result<Changes, Refused> {
+    let with_others = with_others(source, following.for_others);
+    let source = with_others.as_ref().unwrap_or(source);
     let [board] = &source.boards[..] else {
         return Ok(Changes::default());
     };
     let key = hmac::Key::new(hmac::HMAC_SHA256, following.key);
     let members: BTreeSet<&str> = board.people.iter().map(|person| person.id.as_str()).collect();
     let mut notes: BTreeMap<&str, Vec<&SourceNote>> = BTreeMap::new();
-    for note in board.notes.iter().filter(|note| !note.is_own) {
-        notes.entry(&note.card).or_default().push(note);
+    let mut own: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for note in &board.notes {
+        if note.is_own {
+            own.entry(&note.card).or_default().insert(&note.id);
+        } else {
+            notes.entry(&note.card).or_default().push(note);
+        }
     }
     let known = known_cards(source.tool, here.board);
     let open = open_lists(board);
@@ -247,6 +305,8 @@ pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Re
         following,
         known,
         notes,
+        own,
+        marks: Marker::new(following.key),
         judged: BTreeMap::new(),
         nowhere: BTreeSet::new(),
     };
@@ -270,7 +330,15 @@ pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Re
         // What it was on this board says nothing of one that was on another since, or ended.
         let had = following.prints.get(&card.id).copied();
         let had = had.filter(|had| is_followed && had.beside == beside);
-        if had != Some(now) || !is_followed {
+        // A text of ours that stands there is told as the tool's, also where that changed nothing there.
+        let wrote = following.went.fields.get(&card.id);
+        let wrote = wrote.is_some_and(|wrote| {
+            [Field::Title, Field::Text]
+                .iter()
+                .any(|of| wrote.contains_key(of))
+        });
+        let is_awaited = wrote || following.went.tags.contains_key(&card.id);
+        if had != Some(now) || !is_followed || is_awaited {
             look.judged.insert(&card.id, (card, had, now));
         }
     }
@@ -307,6 +375,9 @@ struct Look<'a> {
     known: BTreeMap<&'a str, &'a Item>,
     /// The comments of each card, but for our own, the oldest first.
     notes: BTreeMap<&'a str, Vec<&'a SourceNote>>,
+    /// The ids of our own.
+    own: BTreeMap<&'a str, BTreeSet<&'a str>>,
+    marks: Marker,
     /// The cards that are others than they were, by their ids: open ones, and those that were open until now.
     judged: BTreeMap<&'a str, Judged<'a>>,
     /// Those of them that are in a list which goes nowhere here, as one that was made and archived since the last look.
@@ -334,6 +405,8 @@ struct Lists {
 #[derive(Default)]
 struct Step<'a> {
     by: Option<&'a Deed>,
+    /// That the server did it itself, for a work item here: whoever did it here did it, and what is so there now is no news.
+    is_ours: bool,
     set: Fields,
     /// What it changes of where the work item comes from, in this order.
     from: Vec<From>,
@@ -383,6 +456,159 @@ impl<'a> Look<'a> {
     fn deed(&self, card: &str, does: &[Does]) -> Option<&'a Deed> {
         let mut last = self.board.deeds.iter().rev();
         last.find(|deed| deed.card == card && does.contains(&deed.does))
+    }
+
+    /// Whether the last that was done to a card of one of these kinds was the server's own doing, for its work item. Then it is no news,
+    /// and what stands here since stands: only that it is so there now is written.
+    fn is_own(&self, card: &str, does: &[Does]) -> bool {
+        self.deed(card, does).is_some_and(|deed| deed.is_own)
+    }
+
+    /// A title or a text that somebody gave a card in the moment before one from here took its place, and that nobody here has seen: the
+    /// tool cannot be told to write only where nothing was changed. With whoever is known to have written it.
+    fn written_over(&self, item: &Item, card: &SourceCard, does: Does) -> Option<(Option<&'a Deed>, String)> {
+        let kind = || {
+            self.board
+                .deeds
+                .iter()
+                .filter(|deed| deed.card == card.id && deed.does == does)
+        };
+        let of = match does {
+            Does::Titles => TextOf::Title(&item.id),
+            _ => TextOf::Description(&item.id),
+        };
+        let mut had = None;
+        kind().filter(|deed| deed.is_own).find_map(|ours| {
+            let was = ours.was.as_ref()?;
+            let was = crate::apart::apart(|| match does {
+                Does::Titles => as_here(was, "").0,
+                _ => as_here(&card.title, was).1,
+            })?;
+            let had = had.get_or_insert_with(|| self.here.board.texts(of).unwrap_or_default());
+            let field = if does == Does::Titles {
+                Field::Title
+            } else {
+                Field::Text
+            };
+            let is_ours = self.is_form(&card.id, field, &was);
+            let is_known = was.is_empty() || is_ours || had.iter().any(|had| had.text.text == was);
+            let by = kind().rfind(|deed| !deed.is_own && deed.at <= ours.at);
+            (!is_known).then_some((by, was))
+        })
+    }
+
+    /// Whether a title or a text there is a form that the tool gave to one of ours.
+    fn is_form(&self, card: &str, field: Field, text: &str) -> bool {
+        let forms = self.following.went.forms.get(card);
+        forms.is_some_and(|forms| forms.contains(&self.marks.there(card, field, text)))
+    }
+
+    /// The title or the text that a card has now, held against ours: what the tool says of it, if anything is to be written, and what is
+    /// remembered of it. With it what it is written over, where that is more than what the tool had last. `is_over`: somebody there gave
+    /// it another right before ours, which is told by itself.
+    fn text_then(
+        &self,
+        (item, card): (&Item, &str),
+        (does, field): (Does, Field),
+        (had, now): (Option<Print>, Print),
+        (text, is_over): (&str, bool),
+        seen: &mut Seen,
+    ) -> Option<(String, Vec<String>)> {
+        let (ours, version, said, is_settled, part) = match field {
+            Field::Title => (
+                &item.title,
+                &item.title_version,
+                &item.said.title,
+                item.title_beside.is_empty(),
+                Part::Title,
+            ),
+            _ => {
+                let is_settled = item.description_beside.is_empty();
+                let version = &item.description_version;
+                (
+                    &item.description,
+                    version,
+                    &item.said.description,
+                    is_settled,
+                    Part::Text,
+                )
+            }
+        };
+        let went = self.following.went;
+        let mark = self.marks.there(card, field, text);
+        let there = went.there.get(card).and_then(|there| there.get(&field));
+        let is_own = self.is_own(card, &[does]);
+        let is_form = self.is_form(card, field, text);
+        if is_over {
+            if is_own && !is_form {
+                seen.forms.push(mark);
+            }
+            seen.there.insert(field, Some(mark));
+            return None;
+        }
+        let is_other = had.is_none_or(|had| had.of(part) != now.of(part));
+        // While two texts stand here, that ours is there chooses none of them.
+        if text == ours && (is_settled || !is_own && there != Some(&mark)) {
+            // Both sides have it: it is told as the tool's too, so that what comes next from there is written over it.
+            let wrote = went
+                .fields
+                .get(card)
+                .is_some_and(|wrote| wrote.contains_key(&field));
+            if !is_other && !wrote {
+                return None;
+            }
+            seen.there.insert(field, None);
+            return (!said.is(text)).then(|| (text.to_owned(), Vec::new()));
+        }
+        // Somebody there who writes after ours means what they write, also where it is what stood there before.
+        let is_since = |deed: &Deed| !deed.is_own && set_at(item, field).is_some_and(|ours| ours < deed.at);
+        let is_theirs = self.deed(card, &[does]).is_some_and(is_since);
+        let wrote = went.fields.get(card).and_then(|wrote| wrote.get(&field));
+        let has_gone = is_settled && wrote == Some(&self.marks.field(card, item, field));
+        if has_gone && !is_theirs && (is_own || !is_other || there == Some(&mark)) {
+            // The tool's own form of what stands here. That it is another is remembered, so that it is no news later.
+            if !is_form {
+                seen.forms.push(mark);
+            }
+            seen.there.insert(field, Some(mark));
+            return (!said.is(ours)).then(|| (ours.clone(), Vec::new()));
+        }
+        if has_gone && is_theirs {
+            // Ours was there before them, so theirs is written over it, and over what the tool had before.
+            seen.there.insert(field, None);
+            let over = [version, &said.version]
+                .into_iter()
+                .filter(|over| !over.is_empty());
+            return Some((text.to_owned(), over.cloned().collect()));
+        }
+        if !is_other || there == Some(&mark) {
+            return None;
+        }
+        // Without a print, what was said already is no news.
+        if had.is_none() && (said.is(text) && there.is_none() || is_form) {
+            return None;
+        }
+        if is_own {
+            if !is_form {
+                seen.forms.push(mark);
+            }
+            // Of what went from here, a text that stands here otherwise since is not taken back: it goes too.
+            seen.there.insert(field, Some(mark));
+            return None;
+        }
+        seen.there.insert(field, None);
+        (there.is_some() || !said.is(text)).then(|| (text.to_owned(), Vec::new()))
+    }
+
+    /// The tags that a work item had from its card, with those that ours changed there since: what is another than these somebody there
+    /// did.
+    fn tags_before(&self, card: &str, was: &[String], now: &[String]) -> Vec<String> {
+        let ours = self.following.went.tags.get(card);
+        let is_ours = |tag: &String| ours.is_some_and(|ours| ours.contains(&self.marks.tag(card, tag)));
+        let has = |tags: &[String], tag: &str| tags.iter().any(|had| same_without_case(had, tag));
+        let stay = was.iter().filter(|tag| has(now, tag) || !is_ours(tag));
+        let more = now.iter().filter(|tag| !has(was, tag) && is_ours(tag));
+        stay.chain(more).cloned().collect()
     }
 
     /// Whether somebody here changed something later than it was changed there; never where the tool does not say when that was.
@@ -581,7 +807,12 @@ impl<'a> Look<'a> {
                     Vec::new()
                 } else {
                     let files = self.changed(&arrival, item, (&card, raw), (had, now), place);
-                    let Some(files) = or_full(files)? else { continue };
+                    let Some((files, seen)) = or_full(files)? else {
+                        continue;
+                    };
+                    if seen != Seen::default() {
+                        out.seen.insert(id.clone(), seen);
+                    }
                     files
                 }
             } else {
@@ -750,7 +981,7 @@ impl<'a> Look<'a> {
         }
         let mut moved = self.board.deeds.iter().rev();
         let moved = moved.find(|deed| deed.card == id && deed.does == Does::Moves && deed.list == raw.list);
-        let is_later = self.is_later_here(item.ours.list, moved);
+        let is_later = moved.is_some_and(|moved| moved.is_own) || self.is_later_here(item.ours.list, moved);
         (to, if is_later { Goes::IsLaterHere } else { Goes::Moves })
     }
 
@@ -861,14 +1092,16 @@ impl<'a> Look<'a> {
         (card, raw): (&CardComes, &SourceCard),
         (had, now): (Option<Print>, Print),
         place: Option<Place>,
-    ) -> Result<Vec<File>, Refused> {
+    ) -> Result<(Vec<File>, Seen), Refused> {
         let of = (had, now);
         let (said, fields, from) = (&item.said, &card.fields, &card.elsewhere);
         let was = item.elsewhere.clone().unwrap_or_default();
         let mut steps: Vec<Step<'_>> = Vec::new();
+        let is_own = |does: Does| self.is_own(&raw.id, &[does]);
         let mut step = |does: &[Does], set: Fields, from: &[From]| {
             steps.push(Step {
-                by: self.deed(&raw.id, does),
+                by: self.deed(&raw.id, does).filter(|deed| !deed.is_own),
+                is_ours: self.is_own(&raw.id, does),
                 set,
                 from: from.to_vec(),
             });
@@ -881,10 +1114,15 @@ impl<'a> Look<'a> {
         let had_ended_there = is_ended && item.state == said.state && said.state_at.is_some_and(is_later);
         if was.stands != STANDS_OPEN || was.connection != from.connection || had_ended_there {
             let opens = match self.deed(&raw.id, &[Does::Opens]) {
-                Some(deed) => !self.is_later_here(item.ours.state, Some(deed)),
+                Some(deed) => !deed.is_own && !self.is_later_here(item.ours.state, Some(deed)),
                 None => item.state == said.state,
             };
-            let state = (is_ended && opens).then(|| OPEN.to_owned());
+            // That it is open there again is said also where it was opened from here.
+            let is_opened_here = !is_ended && is_own(Does::Opens);
+            let state = (is_ended && opens || is_opened_here).then(|| match is_ended {
+                true => OPEN.to_owned(),
+                false => item.state.clone(),
+            });
             let set = Fields {
                 state,
                 ..Fields::default()
@@ -892,26 +1130,48 @@ impl<'a> Look<'a> {
             step(&[Does::Opens], set, &[From::Stands]);
         }
         let title = fields.title.as_deref().unwrap_or_default();
-        // What it said already is no news, whatever stands here since: the prints can be older than what was written.
-        let is_news = |part: Part, is_said: bool| !is_said && is_changed(of, part, is_said);
-        if is_news(Part::Title, said.title.is(title)) {
+        let mut seen = Seen::default();
+        let title_over = self.written_over(item, raw, Does::Titles);
+        let text_over = self.written_over(item, raw, Does::Describes);
+        let its = (item, raw.id.as_str());
+        let then = (title, title_over.is_some());
+        if let Some((title, over)) = self.text_then(its, (Does::Titles, Field::Title), of, then, &mut seen) {
+            let over_title = (!over.is_empty()).then(|| Over {
+                title: Some(over),
+                ..Over::default()
+            });
             let set = Fields {
-                title: Some(title.to_owned()),
+                title: Some(title),
+                over: over_title,
                 ..Fields::default()
             };
             step(&[Does::Titles], set, &[]);
         }
         let text = fields.description.as_deref().unwrap_or_default();
-        if is_news(Part::Text, said.description.is(text)) {
+        let then = (text, text_over.is_some());
+        if let Some((text, over)) = self.text_then(its, (Does::Describes, Field::Text), of, then, &mut seen) {
+            let over_text = (!over.is_empty()).then(|| Over {
+                description: Some(over),
+                ..Over::default()
+            });
             let set = Fields {
-                description: Some(text.to_owned()),
+                description: Some(text),
+                over: over_text,
                 ..Fields::default()
             };
             step(&[Does::Describes], set, &[]);
         }
         let (to, goes) = self.list_then(card);
         let is_moved = goes == Goes::Moves && !(said.list == to && item.list == to);
-        if goes == Goes::IsLaterHere {
+        let is_elsewhere = had.is_none_or(|had| had.of(Part::Order) != now.of(Part::Order));
+        if is_own(Does::Moves) && is_elsewhere && was.board_id == from.board_id {
+            // It is where it stands here, unless it was moved here again since.
+            let set = Fields {
+                place: { item.place.clone() }.filter(|_| item.list == to && item.place != said.place),
+                ..Fields::default()
+            };
+            step(&[Does::Moves], set, &[From::List]);
+        } else if goes == Goes::IsLaterHere {
             step(&[Does::Moves], Fields::default(), &[From::List]);
         } else if is_moved || place.is_some() || was.board_id != from.board_id {
             let set = Fields {
@@ -925,7 +1185,8 @@ impl<'a> Look<'a> {
         }
         if is_changed(of, Part::People, was.people == from.people) {
             let to = fields.assignee_id.clone().unwrap_or_default();
-            let is_later = self.is_later_here(item.ours.assignee, self.deed(&raw.id, &[Does::Gives]));
+            let is_later = is_own(Does::Gives)
+                || self.is_later_here(item.ours.assignee, self.deed(&raw.id, &[Does::Gives]));
             let is_given = to != was.given(&self.here.board.people) && !is_later;
             let set = Fields {
                 assignee: is_given.then(|| fields.assignee.clone().unwrap_or_default()),
@@ -934,8 +1195,11 @@ impl<'a> Look<'a> {
             };
             step(&[Does::Gives], set, &[From::People]);
         }
+        // Whatever became of ours, the card was read since.
+        seen.is_tagged = self.following.went.tags.contains_key(&raw.id);
         if is_changed(of, Part::Labels, same_tags(&was.tags, &from.tags)) {
-            let tags = tags_then(&item.tags, &was.tags, &from.tags);
+            let tags = self.tags_before(&raw.id, &was.tags, &from.tags);
+            let tags = tags_then(&item.tags, &tags, &from.tags);
             let set = Fields {
                 tags: (tags != item.tags).then_some(tags),
                 ..Fields::default()
@@ -955,21 +1219,42 @@ impl<'a> Look<'a> {
                 of.added = of.added.filter(|added| *added != Added::default());
                 of
             };
+            let is_complete = |of: &Elsewhere| of.added.as_ref().is_some_and(|added| added.complete);
             // Which of the two it was the history does not say, so the last of them did it.
             let does = match without(&then) == without(&was) {
                 true => &[Does::Titles][..],
+                false if is_complete(&then) != is_complete(&was) => &[Does::Dates],
                 false => &[Does::Ticks, Does::Dates],
             };
             step(does, Fields::default(), &[From::Added]);
         } else if is_other_count {
             step(&[], Fields::default(), &[From::Added]);
         }
+        // Such a one stands beside ours, until somebody says which it is to be.
+        steps.extend(title_over.map(|(by, title)| Step {
+            by,
+            is_ours: false,
+            set: Fields {
+                title: Some(title),
+                ..Fields::default()
+            },
+            from: Vec::new(),
+        }));
+        steps.extend(text_over.map(|(by, text)| Step {
+            by,
+            is_ours: false,
+            set: Fields {
+                description: Some(text),
+                ..Fields::default()
+            },
+            from: Vec::new(),
+        }));
         let mut files = self.write_steps(arrival, item, steps, from)?;
         if had.is_none_or(|had| had.of(Part::Notes) != now.of(Part::Notes)) {
             let more = files.len();
             files.extend(self.notes_then(arrival, item, (card, raw), more)?);
         }
-        Ok(files)
+        Ok((files, seen))
     }
 
     /// One change for each person who did something, in the order in which they did it.
@@ -988,7 +1273,7 @@ impl<'a> Look<'a> {
         let mut from = item.elsewhere.clone().unwrap_or_default();
         let mut steps = steps.into_iter().peekable();
         while let Some(mut step) = steps.next() {
-            let who = |step: &Step<'_>| step.by.map(|deed| deed.by.id.clone());
+            let who = |step: &Step<'_>| (step.is_ours, step.by.map(|deed| deed.by.id.clone()));
             while let Some(next) = steps.next_if(|next| who(next) == who(&step)) {
                 step.by = next.by;
                 step.set = both(step.set, next.set);
@@ -1012,7 +1297,9 @@ impl<'a> Look<'a> {
             let (at, more) = (at(&step), files.len());
             let id = format!("{}:{}", from.id, extent(item) + more);
             let file = arrival.write((&by, ""), at, ("change", &id), |who| {
-                who.change_there(item, more, step.set, arrival.theirs("", &by_id, at))
+                let mut theirs = arrival.theirs("", &by_id, at);
+                theirs.old |= step.is_ours;
+                who.change_there(item, more, step.set, theirs)
             });
             files.push(file?);
         }
@@ -1062,11 +1349,13 @@ impl<'a> Look<'a> {
                 who.comment_on(item, more + files.len(), &text, theirs)
             })?);
         }
-        // One is gone only where the tool gave all that it says there are.
-        let is_whole = there.len() >= raw.comments;
+        // One is gone only where the tool gave all that it says there are, and those that this server wrote are among them.
+        let own = self.own.get(raw.id.as_str());
+        let is_whole = there.len() + own.map_or(0, BTreeSet::len) >= raw.comments;
         let gone = item.comments.iter().filter_map(|had| had.theirs.as_ref());
         let gone = gone.filter(|theirs| {
-            let is_there = there.iter().any(|note| note.id == theirs.id);
+            let is_there = there.iter().any(|note| note.id == theirs.id)
+                || own.is_some_and(|own| own.contains(theirs.id.as_str()));
             theirs.tool == self.source.tool.key && !theirs.id.is_empty() && !theirs.deleted && !is_there
         });
         for had in gone.filter(|_| is_whole) {
@@ -1165,11 +1454,20 @@ impl<'a> Look<'a> {
                 ..Fields::default()
             };
             let by = self.deed(id, does);
-            // Somebody here said since how it stands.
-            let is_later = self.is_later_here(item.ours.state, by);
+            // Somebody here said since how it stands, or it was archived for what they said.
+            let is_ours = by.is_some_and(|by| by.is_own);
+            let set = match () {
+                () if is_ours => Fields {
+                    state: (!is_open).then(|| item.state.clone()),
+                    ..Fields::default()
+                },
+                () if self.is_later_here(item.ours.state, by) => Fields::default(),
+                () => set,
+            };
             let step = Step {
-                by,
-                set: if is_later { Fields::default() } else { set },
+                by: by.filter(|by| !by.is_own),
+                is_ours,
+                set,
                 from: vec![From::Stands, From::List],
             };
             let files = self.write_steps(arrival, item, vec![step], &now);
@@ -1480,6 +1778,8 @@ mod tests {
                 prints: &prints,
                 key: b"a key",
                 followed: &BTreeSet::new(),
+                went: &Went::default(),
+                for_others: &[],
             };
             let changes = follow(&source(card), &of(board), &following).unwrap();
             for (card, print) in &changes.prints {
@@ -1497,5 +1797,35 @@ mod tests {
             (item.list_name.as_str(), item.description.as_str()),
             ("Doing", "It is mended.")
         );
+        // On its way there the same fault keeps that one here, and takes nothing else along.
+        let mut random = |out: &mut [u8]| out.fill(7);
+        let mut who = brigade_board::write::Author {
+            member: "dana@example.com",
+            person: "",
+            session: "",
+            at: Instant::parse("2026-12-30T11:00:00Z").unwrap(),
+            random: &mut random,
+        };
+        let set = Fields {
+            description: Some(crate::withheld::tests::A_FAULT.to_owned()),
+            ..Fields::default()
+        };
+        let file = who.change(item, Some(set), "").unwrap();
+        let board = board_then(&board, &[file]);
+        let went = crate::back::Went::default();
+        let back = crate::back::Back {
+            tool: TRELLO,
+            connection: "00000000000000ee",
+            board: "ferry",
+            goes: &goes,
+            since: Instant::default(),
+            went: &went,
+            known: None,
+            key: b"a key",
+        };
+        let there = source(card("Doing", "It is mended."));
+        let way = crate::back::way(&board, &back, &there.boards[0], &[]);
+        assert!(way.goes.is_empty());
+        assert_eq!(way.stays[0].why, crate::back::Stays::Fault);
     }
 }

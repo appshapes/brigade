@@ -36,10 +36,14 @@ pub struct Mood {
     pub is_down: bool,
     /// So many questions are answered with 429 and this `Retry-After`, in seconds, before one is answered.
     pub busy: (usize, u64),
+    /// The same of what is to change something alone.
+    pub busy_writes: (usize, u64),
     /// So many answers are lost on their way.
     pub loses: usize,
     /// The questions with this in their address alone cannot be answered.
     pub fails: Option<String>,
+    /// The cards that it lets nobody change, by their ids.
+    pub locked: Vec<String>,
     /// A list that is made only once its board has been answered: by its id.
     pub makes_late: Option<String>,
 }
@@ -132,6 +136,23 @@ impl There {
         list["id"].as_str().unwrap().to_owned()
     }
 
+    /// The board of a card that the token may change.
+    fn may_change(&self, card: &str) -> Option<String> {
+        let only_looks = |of: &&Value| of["idMember"] == ACCOUNT && of["memberType"] == "observer";
+        let mut members = { self.boards.values() }.flat_map(|board| board["memberships"].as_array().unwrap());
+        if members.any(|one| only_looks(&one))
+            || !self.writes
+            || self.mood.locked.iter().any(|locked| locked == card)
+        {
+            return None;
+        }
+        let has = |board: &&String| {
+            let cards = self.boards[*board]["cards"].as_array().unwrap();
+            cards.iter().any(|one| one["id"] == card)
+        };
+        self.boards.keys().find(has).cloned()
+    }
+
     fn told(&mut self, board: &str, card: &str) -> Value {
         let card = self.card(board, card).clone();
         json!({"card": picked(&card, "id,name,idShort,closed,idList"), "board": {"id": board}})
@@ -157,6 +178,7 @@ impl There {
         let mut data = self.told(board, card);
         data["text"] = json!(text);
         data["idCard"] = json!(card);
+        self.counts(board, card, 1);
         let at = self.moves_time(board, Some(card));
         self.entry_at(board, "commentCard", by, data, &at)
     }
@@ -171,8 +193,47 @@ impl There {
                 entry["data"]["text"] = json!(text);
                 entry["data"]["dateLastEdited"] = json!(at);
             }
-            None => history.retain(|entry| entry["id"] != comment),
+            None => {
+                history.retain(|entry| entry["id"] != comment);
+                self.counts(board, card, -1);
+            }
         }
+    }
+
+    /// The number of its comments, which stands on the front of a card.
+    fn counts(&mut self, board: &str, card: &str, more: i64) {
+        let badges = &mut self.card(board, card)["badges"];
+        let had = badges["comments"].as_i64().unwrap_or(0);
+        badges["comments"] = json!(had + more);
+    }
+
+    /// Somebody or something comes onto a card, or goes off it. The answer is false where that is so already.
+    pub fn turns(
+        &mut self,
+        (board, card): (&str, &str),
+        by: &str,
+        (kind, id): (&str, &str),
+        is_on: bool,
+    ) -> bool {
+        let all = self.card(board, card)[kind].as_array_mut().unwrap();
+        let had = all.iter().position(|one| one == id);
+        match had {
+            None if is_on => all.push(json!(id)),
+            Some(at) if !is_on => drop(all.remove(at)),
+            _ => return false,
+        }
+        let at = self.moves_time(board, Some(card));
+        if kind == "idMembers" {
+            let mut data = self.told(board, card);
+            data["idMember"] = json!(id);
+            let is = if is_on {
+                "addMemberToCard"
+            } else {
+                "removeMemberFromCard"
+            };
+            self.entry_at(board, is, by, data, &at);
+        }
+        true
     }
 
     /// Somebody makes a card. The answer is its id.
@@ -344,6 +405,11 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
         there.mood.busy.0 -= 1;
         return Said::text(429, "Rate limit exceeded").with("Retry-After", &there.mood.busy.1.to_string());
     }
+    if there.mood.busy_writes.0 > 0 && !asked.named().starts_with("GET ") {
+        there.mood.busy_writes.0 -= 1;
+        let wait = there.mood.busy_writes.1.to_string();
+        return Said::text(429, "Rate limit exceeded").with("Retry-After", &wait);
+    }
     if there.mood.refuses || asked.header("authorization") != Some(&authorization) {
         return Said::text(401, "invalid key");
     }
@@ -390,6 +456,63 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
         ["webhooks", id] if asked.named().starts_with("DELETE ") => {
             there.calls.retain(|one| one["id"] != id);
             ok(json!({"_value": null}))
+        }
+        ["cards", id] if asked.named().starts_with("PUT ") => {
+            let Some(board) = there.may_change(id) else {
+                return Said::text(401, "unauthorized card permission requested");
+            };
+            let body: BTreeMap<String, Value> = serde_json::from_str(asked.body()).unwrap();
+            let is_there = |kind: &str, of: &Value| {
+                let all = there.boards[&board][kind].as_array().unwrap();
+                all.iter().any(|one| one["id"] == *of)
+            };
+            let known = body.iter().all(|(field, to)| match field.as_str() {
+                "idList" => is_there("lists", to),
+                "idLabels" => to.as_array().unwrap().iter().all(|one| is_there("labels", one)),
+                "idMembers" => to.as_array().unwrap().iter().all(|one| is_there("members", one)),
+                "name" => !to.as_str().unwrap().is_empty() && to.as_str().unwrap().len() <= 16384,
+                "desc" => to.as_str().unwrap().len() <= 16384,
+                "pos" => to.is_f64(),
+                "closed" | "dueComplete" => to.is_boolean(),
+                _ => false,
+            });
+            if !known {
+                return Said::text(400, "invalid value for a field");
+            }
+            for (field, to) in body {
+                if there.card(&board, id)[&field] != to {
+                    there.set(&board, id, ACCOUNT, &field, to);
+                }
+            }
+            ok(json!({"id": id}))
+        }
+        ["cards", id, kind @ ("idMembers" | "idLabels"), ref more @ ..]
+            if !asked.named().starts_with("GET ") =>
+        {
+            let Some(board) = there.may_change(id) else {
+                return Said::text(401, "unauthorized card permission requested");
+            };
+            let is_on = asked.named().starts_with("POST ");
+            let who = match more {
+                [who] if !is_on => (*who).to_owned(),
+                [] if is_on => asked.json()["value"].as_str().unwrap().to_owned(),
+                _ => return Said::text(404, "Cannot do that"),
+            };
+            let all = if kind == "idMembers" { "members" } else { "labels" };
+            let mut known = there.boards[&board][all].as_array().unwrap().iter();
+            if !known.any(|one| one["id"] == who) || !there.turns((&board, id), ACCOUNT, (kind, &who), is_on)
+            {
+                return Said::text(400, "invalid value for value");
+            }
+            ok(json!([]))
+        }
+        ["cards", id, "actions", "comments"] if asked.named().starts_with("POST ") => {
+            let Some(board) = there.may_change(id) else {
+                return Said::text(401, "unauthorized card permission requested");
+            };
+            let body: Value = serde_json::from_str(asked.body()).unwrap();
+            let id = there.comment(&board, id, ACCOUNT, body["text"].as_str().unwrap());
+            ok(json!({"id": id}))
         }
         ["cards", id] => {
             let of = there.boards.iter().find_map(|(board, of)| {

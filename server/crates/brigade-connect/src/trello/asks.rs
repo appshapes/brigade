@@ -1,5 +1,5 @@
 //! What Trello is asked: the path and the query of each question. All of them only read, but [`call`] and [`call_no_more`], which
-//! have it call this server and change nothing on a board.
+//! have it call this server and change nothing on a board. What changes one is in [`super::writes`].
 //!
 //! No key and no token is in one of them, but in [`allowance`]'s and [`calls`]'s: Trello has no other way to ask what a token may
 //! do, and what it was told with it.

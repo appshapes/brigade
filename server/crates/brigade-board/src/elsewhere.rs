@@ -155,6 +155,10 @@ pub struct Said {
     /// When it was that it said so.
     pub state_at: Option<Instant>,
     pub place: Option<Place>,
+    /// The connection and the board there that its card is on, by their ids, and since when: what was written here before that was
+    /// written for another board, or for none.
+    pub on: (String, String),
+    pub on_since: Option<Instant>,
     /// What tells the changes that the tool made of the work item so far from any others: whoever remembers something beside them can
     /// see whether they are still the same.
     pub so_far: u64,
@@ -177,7 +181,11 @@ impl Said {
 /// It is in no answer, as [`Said`] is in none.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Ours {
+    pub title: Option<Instant>,
+    pub description: Option<Instant>,
+    pub tags: Option<Instant>,
     pub list: Option<Instant>,
+    pub place: Option<Instant>,
     pub assignee: Option<Instant>,
     pub state: Option<Instant>,
 }
@@ -259,6 +267,12 @@ fn valid_link(link: &str) -> bool {
 }
 
 impl Elsewhere {
+    /// Whether somebody marked it as complete there.
+    #[must_use]
+    pub fn is_complete(&self) -> bool {
+        self.added.as_ref().is_some_and(|added| added.complete)
+    }
+
     /// The id of whoever it is given to there: the first on the card who is somebody here, by who that is now.
     #[must_use]
     pub fn given(&self, people: &People) -> String {
@@ -485,7 +499,11 @@ impl Item {
         if change.theirs.is_none() {
             let ours = &mut self.ours;
             for (at, is_set) in [
+                (&mut ours.title, set.title.is_some()),
+                (&mut ours.description, set.description.is_some()),
+                (&mut ours.tags, set.tags.is_some()),
                 (&mut ours.list, set.list.is_some()),
+                (&mut ours.place, set.place.is_some()),
                 (&mut ours.assignee, set.assignee.is_some()),
                 (&mut ours.state, set.state.is_some() || set.closed.is_some()),
             ] {
@@ -517,6 +535,14 @@ impl Item {
                 said.list.clone_from(&from.list_key);
             }
             said.assignee_id = from.given(people);
+            // A card that left the boards that are followed is on none, also when it comes back to the one it was on.
+            let on = match from.stands.as_str() {
+                STANDS_OPEN | ARCHIVED => (from.connection.clone(), from.board_id.clone()),
+                _ => Default::default(),
+            };
+            if said.on != on {
+                (said.on, said.on_since) = (on, Some(change.at));
+            }
         }
     }
 
@@ -570,7 +596,16 @@ impl Item {
         if was.board_id != now.board_id && !now.board.is_empty() && now.stands == STANDS_OPEN {
             what.push(format!("moved to the board {} on {on}", now.board));
         }
-        if was.added != now.added {
+        if was.is_complete() != now.is_complete() {
+            let no_longer = if now.is_complete() { "" } else { "no longer " };
+            what.push(format!("{no_longer}marked complete on {on}"));
+        }
+        let others = |of: &Elsewhere| {
+            let mut added = of.added.clone().unwrap_or_default();
+            added.complete = false;
+            added
+        };
+        if others(&was) != others(now) {
             what.push(format!("changed on {on}"));
         }
         what

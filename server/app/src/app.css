@@ -348,6 +348,8 @@ li[data-goes] { z-index: 1; }
 .under .icon { flex: none; width: 12px; height: 12px; }
 .talk { display: inline-flex; flex: none; align-items: center; gap: 3px; padding-left: 3px; color: var(--quiet); white-space: nowrap; }
 .talk .icon { width: 13px; height: 13px; }
+.complete-on { gap: 5px; font-size: var(--small); }
+.complete-on .icon { color: var(--good); }
 .waits-on .cut { max-width: 9rem; }
 .who { display: flex; }
 .rows { padding: 0 10px; }

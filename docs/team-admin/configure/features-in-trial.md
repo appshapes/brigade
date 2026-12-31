@@ -22,7 +22,7 @@ The timeline shows what every member can read on the board already, in a new for
 
 ## A board from Trello
 
-You see your board as it would stand here, one press brings it, and from then on what changes on Trello changes here. Brigade changes nothing on Trello.
+You see your board as it would stand here, one press brings it, and from then on what changes on Trello changes here. Brigade changes nothing on Trello until you [let it](#let-changes-go-to-trello).
 
 1. Turn **Trello** on under **In trial**, for everybody.
 2. Press **Bring it from Trello**. It is on Home while your board is empty, and on **Lists** always.
@@ -50,7 +50,7 @@ look, and nowhere else. Nobody else in the team sees any of it yet.
 **It stays in step.** A card that somebody adds, moves, changes, archives, deletes or comments on at Trello is so here within seconds, or within a minute where Trello cannot reach your Brigade server. The new name of a label and who is on the board come within the hour. A list that gets another name there keeps its name here: its cards go on coming to it, and they say what it is called on Trello. The page **Trello**, under **The team**, tells everybody:
 
 - when Trello was read last, and when the last change came. While Trello does not answer, it says since when, and **Trello** in the side bar has an amber dot. Nobody has to do anything: what changed meanwhile comes with the first answer.
-- **what was moved or changed here and not on Trello.** What you do here stays here. When something is changed on both sides, the later change holds, whichever comes here first, and of a title or a description both texts stand.
+- **what was moved or changed here and not on Trello.** What you do here stays here, until an owner lets it go there. When something is changed on both sides, the later change holds, whichever comes here first, and of a title or a description both texts stand.
 - **what came** last, with who did it.
 - **what did not come**, card by card, with the reason, and how many cards were archived there before the board came.
 - **who is who**: everybody on the board there by their name on Trello, and who that is here.
@@ -61,14 +61,46 @@ look, and nowhere else. Nobody else in the team sees any of it yet.
 
 An archived card ends its work item: as done when it is marked complete on Trello or stands in the list for finished work, and otherwise with no word of how. A deleted card ends it too, unless somebody worked on it here. What is written on an archived card comes when the card is open again.
 
+A card that somebody marks as complete on Trello and leaves open ends nothing here. Its work item says **Complete on Trello**, and asks whether it is done here too.
+
 **Pause** has it wait, and **Go on** brings what changed meanwhile. Turning Trello off here does the same.
+
+### Let changes go to Trello
+
+On the page **Trello**, under **Changes made here stay here**, an owner of the team presses **Let them go to Trello…** and reads what that means. It is asked for each board by itself. From then on:
+
+| Here | On its card |
+| --- | --- |
+| The title or the description changes | So does the card's |
+| It gets another place in its list | The card stands behind the same card there, as far as its list there has it |
+| It goes to another list | It goes to the list there whose cards come to that one. With several, the first |
+| It is given to somebody, or to nobody | They are on the card, where they are on that board. Whoever else is on it stays |
+| A tag is put on or taken off | So is the label of that name. A tag with no label there stays here |
+| Somebody or their session comments | A comment of Brigade's that begins with their name |
+| It ends as done | It is marked as complete and archived |
+| It is dropped | It is archived. A mark as complete that it had is taken off |
+| It is put off | Nothing |
+| It is opened again | So is the card, in the list that goes with the one here |
+
+- **Everybody who can read that board on Trello reads it,** what coding sessions write among it. On a public board that is everybody.
+- **A release that ends many work items archives as many cards.**
+- What was changed before your yes stays as it is, and so does work that has no card. What was written before a card came onto this board from another does not go either.
+- It goes within seconds, and later when Trello does not answer: nothing is lost, and what is there already does not go again.
+- **What does not go says why,** at the work item and on the page **Trello**: no list there goes with the one here, whoever has it is not on that board, a text is too long for Trello or has what looks like a password in it, or the card has a text of which not all is here. Trello keeps what it has then.
+- When somebody changes the title or the description there in the same moment, both texts stand here until somebody here says which it is to be. That one goes to the card.
+- **Stop sending changes…** ends it at once. What went to Trello stays there. When Brigade was taken off the board and you bring it back, you are asked anew.
+- While the board is paused or closed on Trello, while Brigade may only read there, or while Trello is off for your team, changes wait. They go when it goes on. Only when an owner of another team on your server lets that team's changes go there meanwhile, yours stay here until you are asked again.
+
+When your server's key may only read, or another team on it writes to that board already, the window says so. When Brigade loses its right to write there later, the page **Trello** says so and whom to ask, and the dot in the side bar turns red.
+
+### When something changes on Trello's side
 
 **When Brigade is taken off your board on Trello,** or the board is moved to another workspace there, nothing more is read and everything here stays as it was. The dot in the side bar turns red, and you, as an owner of the team, are told over every page. Add Brigade to the board again, or move the board back, and press **Bring it back**.
 It waits for your press, because whoever took Brigade off may have meant it. When Brigade was taken off, and more teams than yours are on the server, you show once more that the board is yours, by a list with the name that you are given. A board that is closed on Trello goes on by itself once somebody opens it there again.
 
 **Who came with it** stands on **People** ([People who came with Trello](../members/people.md#people-who-came-with-trello)). They are not let in until you invite them.
 
-**Let go of it** on the page **Trello**. Every work item stays, with its comments and its number, and each says that it is followed no more. That is no change of theirs: they keep their place in every order, and Home says it once, of the board. Nothing more comes from there. Nothing changes on Trello, and Brigade stays on your board there until somebody takes it off.
+**Let go of it** on the page **Trello**. Every work item stays, with its comments and its number, and each says that it is followed no more. That is no change of theirs: they keep their place in every order, and Home says it once, of the board. Nothing more comes from there. From then on nothing changes on Trello, and Brigade stays on your board there until somebody takes it off.
 You can bring boards of one workspace at a time: let go of what is here before you bring one of another. Turning Trello off here lets go of nothing. The work items stay as well, and a board that was on its way waits until you turn it on again.
 
 **Take the board back** by removing Brigade from it on Trello. Turning the part off here leaves Brigade on your board. It reads nothing of it then.
