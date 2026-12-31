@@ -144,7 +144,7 @@ for (const browser of BROWSERS) {
     // Enter sends it, and makes no second line. A text with two lines becomes one.
     await page.keyboard.press("Enter");
     await dialog(page).waitFor({ state: "detached" });
-    await mine.locator(".its-line").getByText("Runs the booking pages", { exact: true }).waitFor();
+    await mine.locator(".they-do").getByText("Runs the booking pages", { exact: true }).waitFor();
     assert.deepEqual([you!.name, you!.says], ["Kim Ortiz", "Runs the booking pages"]);
     await mine.getByRole("button", { name: /^Edit…/ }).click();
     assert.equal(await field(page).inputValue(), "Kim Ortiz");
@@ -154,7 +154,7 @@ for (const browser of BROWSERS) {
     await line(page).fill("");
     await save(page);
     await until(() => you!.says === undefined, "no line any more");
-    await mine.locator(".its-line").waitFor({ state: "detached" });
+    await mine.locator(".they-do").waitFor({ state: "detached" });
     assert.equal(you!.name, "Kim Ortiz");
     // Nobody else's is theirs to write.
     assert.equal(await team(page).getByRole("button", { name: /^Edit…/ }).count(), 1);
@@ -215,7 +215,7 @@ for (const browser of BROWSERS) {
     await field(page).fill("");
     await line(page).fill("");
     await save(page);
-    await its.getByText("Slack", { exact: true }).waitFor();
+    await its.getByRole("button", { name: "Edit… The name and description of Slack" }).waitFor();
     assert.deepEqual([slack.name, slack.named, slack.says], ["Slack", undefined, undefined]);
     // The server has the other one no more.
     board.carry("email", true);

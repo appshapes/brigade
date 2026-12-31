@@ -829,7 +829,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .settings li > span:not(.space, .face, .quiet) { min-width: 0; max-width: 70%; overflow-wrap: anywhere; }
 /* A person's sessions beside the name, and below the line what each says. */
 .folks li > .face + span { flex: none; width: 42%; }
-.folks .its-line { color: var(--text); }
+.folks .they-do { color: var(--text); }
 /* A gateway has no sessions beside it, so its words have that room. */
 .folks li.gate > .face + span { flex: 1 1 0; width: auto; max-width: none; }
 .folks li.gate > .space { flex: none; }

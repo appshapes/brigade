@@ -566,7 +566,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
         installations: labelOf(one).includes("@")
           ? [{ principal_ref: `5b0f7c52-6f0e-4d43-8f1c-${one.id.slice(4)}`, human_label: labelOf(one), active: true, confirmed: true }]
           : [],
-        ...(labelOf(one).includes("@") || removed.has(`${board.ref} ${one.id}`)
+        ...(labelOf(one).includes("@") || one.gateway || removed.has(`${board.ref} ${one.id}`)
           ? {}
           : { accounts: [{ provider: "google" as const, name: one.name, address: "somebody@example.com", since: "2026-03-01T08:00:00Z", ...(one.waits && { invited_by: { person_id: you(board).id, name: you(board).name } }) }] }),
         ...(removed.has(`${board.ref} ${one.id}`) ? { removed: true as const } : {}),

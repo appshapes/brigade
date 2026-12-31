@@ -482,7 +482,7 @@ export function PeoplePage(): ReactNode {
                 {nameOf(person.person_id)}{gatewayOf(person.person_id) && <span className="said">, a gateway</span>}{waits(person.person_id) && <NotConfirmed />}{person.person_id === shown.you && " (you)"}
                 {person.owner && <span className="quiet"> owns the team</span>}
                 {person.removed && <span className="quiet"> was removed, and cannot open the board here</span>}
-                {lineOf(shown, person.person_id) && <span className="small its-line">{lineOf(shown, person.person_id)}</span>}
+                {lineOf(shown, person.person_id) && <span className="small they-do">{lineOf(shown, person.person_id)}</span>}
                 {namedBy(shown, person.person_id)}
                 {person.accounts?.map((account) => (
                   <span key={account.address} className="quiet small">
