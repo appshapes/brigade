@@ -690,7 +690,7 @@ function Changed({ lines, since, isEmpty }: { lines: ChangedLine[]; since: strin
   // What the person did is nothing new to them, but what a session of theirs did is. Who it was is known once it is read.
   const isFresh = (item: Item) => {
     const last = lastOf(store.whole(item.id)?.history);
-    return since !== undefined && item.updated_at > since && !!last && !last.theirs?.old && !isBy(last, you);
+    return since !== undefined && !!last && last.at > since && !last.theirs?.old && !isBy(last, you);
   };
   const isNews = (line: ChangedLine) => ("item" in line ? isFresh(line.item) : since !== undefined && line.at > since && personNow(shown, line.board.by) !== you);
   const fresh = lines.filter(isNews).length;
