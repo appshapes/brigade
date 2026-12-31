@@ -421,6 +421,13 @@ every path it does not know. The name is cleaned and cut as a label is, and one 
 `"named": {"label", "by_id", "at"}`: the label they go by now, who gave the name and when. A reader that does not know `named`
 shows the name. A server that takes in a team with its board takes the names in too.
 
+**`/v1/board/describe`** is BAP/1's 4.4.12 too, for every member of the team. Added on 2026-12-31 (work item 796,
+[ADR 0139](decisions/0139-say-of-a-gateway-that-it-is-one-and-of-a-person-what-they-do.md)): a server from before it answers `not_found`. `says` is
+one line of at most 80 characters: over that it is `invalid_input` with `reason` `too_long`, with nothing left to read `nothing_to_read`, and with a credential's form
+`secret_shaped`. The person's file has it as `says`. **A gateway that the server runs itself** has in its person's file and in `/v1/board/people` `"gateway": {"kind", "name", "says", "ended"?}`, and no request
+says so of anybody. A person who has an account (§3f) or another active installation has none. Its `name` in both is what it was given, or else the one in
+`gateway`. A server from before this writes neither member, and a reader that does not know them shows a person.
+
 **`person_id`** in the answer to a registration is the person the caller's installation is tied to, absent while it is
 tied to nobody and while the team has no persons.
 

@@ -111,7 +111,7 @@ brigade board name me 'Alice Moreau'         # your own, for every member
 brigade board name 484045be ''               # the label again
 ```
 
-In the app it is `Name…` beside a person under `People`, and `Your name in <team>…` in the menu at your own name.
+In the app it is `Edit…` beside a person under `People`, and `Your name in <team>…` in the menu at your own name.
 
 - The name is shown everywhere on the board at once, in what they did before too: on cards, comments, Home and the filters, and in what `brigade work-item` prints.
 - **The label stays what it is.** Teammates message and find the person by it, and `brigade work-item assign --to` takes the label, or the name where it is one person's alone.
@@ -120,6 +120,27 @@ In the app it is `Name…` beside a person under `People`, and `Your name in <te
 - A name that somebody else on the board has or goes by, or did, is refused (`conflict`, `name_taken`), and so is `bob` where a colleague is `bob@example.com`. Where two have such an address, you can give it to one of them.
 - Somebody who joins later with a label that is a person's given name waits for your word, as with a label. On a server newer than 0.17.0 so does one who joins with a name that somebody had before, or was only invited by, also as the part of their address before the at sign: whoever you invited as Max comes back as `max@example.com` when they install Brigade. They go on waiting when that name is given up, until you say who they are.
   Where the name is one from before, the line says so. When they are somebody new, `No, somebody new` or `brigade board part <installation>` gives them the name.
+
+## Say what somebody does
+
+Under the name on the page `People` there can be a line that says what a person does in the team. Everybody can write their own, and an owner of the team anybody's. It has 80 characters at most, and stands on that page alone.
+In the app it is the second field behind `Edit…`. In a session or a terminal, with the words on stdin:
+
+```sh
+printf 'Runs the booking pages' | brigade board describe me
+printf 'Harbour offices and timetables' | brigade board describe 484045be   # anybody's, for an owner of the team
+brigade board describe 484045be < /dev/null                                  # no line any more
+```
+
+`brigade board people` prints it for an owner. It needs a server and a plugin from 0.77.0 on.
+
+## The gateways in the list
+
+The [gateways](../../project-owner/server/gateways.md) that the team's server runs stand after the people, as `Email`, `Slack` and `Microsoft Teams`, each with a line that says what it carries. They are no people: none is offered where you
+choose an owner, whose work something is or who is asked, and none waits for your word. An owner can give one another name or another line with `Edit…`, and an empty field gives back what it had.
+When the server's operator turns one off, it goes from the list, and what it wrote keeps its name. In the roster and in messages it stays `mail-gateway`, `slack-gateway` or `teams-gateway`.
+
+A gateway of a Supabase project, and the webhook gateway, are in the list as members, because the server does not run them. A server before 0.77.0 lists its own so too.
 
 ## People who came with Trello
 
@@ -145,6 +166,7 @@ costs, and has the rule that makes Claude Code ask you each time. `--json` gives
 | --- | --- |
 | `unauthorized` | you do not own the team, which is all a server says to anyone who does not. `name me` and `open` are every member's |
 | `config`, `server_lacks_board_name` | the server knows people and is older than names: its operator updates it |
+| `config`, `server_lacks_board_describe` | the server is older than 0.77.0 and keeps no such line: its operator updates it |
 | `config`, `server_lacks_board_people` | the team is on another backend, or on a server that does not know people yet |
 | `invalid_input` | the word names no line, person or installation, or more than one: use more of the id |
 | `usage` | the words are none of the command's |

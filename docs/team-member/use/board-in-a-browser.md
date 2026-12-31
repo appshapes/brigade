@@ -227,6 +227,7 @@ there is dragged by all of it, and on a phone by its handle.
 - **You can say what the board shows you as.** Press your name at the foot of the side bar, then `Your name in <team>…`. Everybody in the team sees it, on
   what you did before too. Your address stays on the page `People`, beside a decision that is yours, and as what teammates message you by. An empty name gives it back.
   In a session it is `brigade board name me 'Rjae'`. An owner of the team can name you too, and `People` says who gave the name. A name that a teammate has, or had, is not taken.
+  The same window has a line for what you do, which stands under your name on `People`.
 - **You can invite somebody** under `People`. If a colleague goes by the name you write, or did, the page says so: whoever opens the link then reads "(name not confirmed)" until an owner of the team has said who they are. An owner also removes people there, says who is who, and can [make somebody else an owner](../../team-admin/members/owners.md): while something
   waits for an owner, every page of their app says so.
 - **"(name not confirmed)" after a name** means that no owner of the team has said yet who that is: somebody joined or was invited with a name that is or was a colleague's, or reads as one, or the
