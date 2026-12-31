@@ -36,7 +36,7 @@ use super::board::Question;
 use super::{App, Asked, asked_for, browser, file, head, is_uuid, words};
 use crate::engine::{BoardAsk, Client, MemberAsk};
 use crate::note::{note, now};
-use crate::store::{Came, MAX_PIECE, Opened, Piece, Store};
+use crate::store::{Came, MAX_PIECE, Opened, Piece, Sender, Store};
 
 /// What an answer of the server's has in it: a text or a page, or a file that is read as it goes out.
 pub type Answered = Either<Full<Bytes>, Going>;
@@ -337,11 +337,10 @@ impl App {
         let came = aside(store, move |store| {
             let piece = Piece {
                 team_ref: &team_ref,
-                account: &account,
+                by: Sender::Account(&account, &print),
                 upload: &upload,
                 is_small,
                 size,
-                print: &print,
                 at,
                 bytes: &bytes,
             };
