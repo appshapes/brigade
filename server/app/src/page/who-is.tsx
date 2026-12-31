@@ -53,7 +53,7 @@ export function WhoIsWho({ isYours, canChange }: { isYours: boolean; canChange: 
     void run(async () => {
       try {
         await ask("who-is", { team_ref, member: of.id, person_id: to }, AbortSignal.timeout(LOADS));
-        setDone(`${of.name} on Trello ${to === NOBODY ? "is not in the team" : `is ${to === shown.you ? "you" : nameOf(to)}`} now.`);
+        setDone(`${of.who} on Trello ${to === NOBODY ? "is not in the team" : `is ${to === shown.you ? "you" : nameOf(to)}`} now.`);
       } finally {
         // The board's own people say it from here on, or that nothing was changed.
         setSaid(({ [of.id]: _, ...others }) => others);
@@ -64,18 +64,18 @@ export function WhoIsWho({ isYours, canChange }: { isYours: boolean; canChange: 
     <Its name="Who is who">
       <ul className="who-is-who">
         {theirs.map((one) => {
-          const { id, name, also, person } = one;
+          const { id, name, also, who, person } = one;
           const is = said[id] ?? (person.not_here ? NOBODY : person.id);
           const words = is === NOBODY ? <span className="quiet">not in the team</span> : <span className="cut">is {is === shown.you ? "you" : nameOf(is)}</span>;
           return (
             <li key={id} id={placeOfThere(id)} tabIndex={-1} onFocus={() => (at.current = id)}>
               <Face name={name} id={person.id} />
-              <span className="cut" title={also ? `${name}, ${also}` : name}>{name}{also && <span className="quiet">, {also}</span>}</span>
+              <span className="who-there">{name}{also && <span className="quiet">, {also}</span>}</span>
               {!canChange ? <span className="cut">{words}</span> : (
-                <Choose name={`Who ${name} is`} is={words}>
+                <Choose name={`Who ${who} is`} is={words}>
                   {(at, close) => (
                     <Pick
-                      label={`Who ${name} is`} hint="Find somebody…" at={at} close={close} chosen={is}
+                      label={`Who ${who} is`} hint="Find somebody…" at={at} close={close} chosen={is}
                       options={[
                         { key: NOBODY, name: "Not in the team" },
                         ...team.map((of) => ({ key: of.id, name: called(shown, of.name), mark: <Face name={of.name} id={of.id} />, ...(of.id === shown.you && { hint: "you" }) })),
@@ -97,7 +97,7 @@ export function WhoIsWho({ isYours, canChange }: { isYours: boolean; canChange: 
 }
 
 /** Asks before anything changes, with what it changes. Whoever was nobody of the team is one with the other for good, as on the page People. */
-function Sure({ of: { id, name, person }, to, nameOf, close, yes }: { of: OneThere; to: PersonId; nameOf: (id: PersonId) => string; close: () => void; yes: () => void }) {
+function Sure({ of: { id, who: name, person }, to, nameOf, close, yes }: { of: OneThere; to: PersonId; nameOf: (id: PersonId) => string; close: () => void; yes: () => void }) {
   const { store: { team_ref } } = useTeam();
   const shown = useShown();
   const [goes, setGoes] = useState<number>();

@@ -6,7 +6,7 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { cardWords, isNobodys, lastOf } from "../src/core/elsewhere.ts";
 import { coloursOf, heardFollowed, isNews, nextIn } from "../src/core/followed.ts";
-import { allStays, alsoThere, apartName, apartSaid, askedSaid, barSaid, cameSaid, isBehind, isCut, isUnclear, numberSaid, numbersSaid, standsOf, stayed, staysSaid, waitSaid, wordsThere } from "../src/core/in-step.ts";
+import { allStays, allThere, alsoThere, apartName, apartSaid, askedSaid, barSaid, cameSaid, isBehind, isCut, isUnclear, numberSaid, numbersSaid, standsOf, stayed, staysSaid, waitSaid, wordsThere } from "../src/core/in-step.ts";
 import { hueOf } from "../src/core/look.ts";
 import type { ApartFrom, BoardFollowed, FollowedAnswer, LeftThere } from "../src/shapes.ts";
 import { TEAMS, THERE } from "../standin/server.ts";
@@ -166,6 +166,14 @@ test("whoever goes by another name there has it behind their own", () => {
   const who = (name: string, there: string) => alsoThere({ name, elsewhere: [{ tool: "trello", id: "1", name: there }] }, "trello");
   assert.deepEqual([who("dana", "danawhitfield"), who("Mira Lund", "miralund"), who("Mira Lund", "mira_lund7"), who("Sam 2", "sam2")], ["@danawhitfield", undefined, undefined, undefined]);
   assert.equal(alsoThere({ name: "Kim" }, "trello"), undefined);
+});
+
+test("of two who are shown by one name there each has what they sign in with, also where that says no more", () => {
+  const person = (id: string, shown: string, username: string, name = shown) => ({ id, name, labels: [], not_here: true as const, elsewhere: [{ tool: "trello", id, name: username, shown }] });
+  const all = allThere([person("1", "Mira Lund", "miralund"), person("2", "mira lund", "mira.lund"), person("3", "Jonas Beck", "jonasbeck"), person("4", "Kim", "ferry-kim")], "trello");
+  assert.deepEqual(all.map(({ id, also, who }) => [id, also, who]), [
+    ["3", undefined, "Jonas Beck"], ["4", "@ferry-kim", "Kim"], ["2", "@mira.lund", "mira lund (mira.lund)"], ["1", "@miralund", "Mira Lund (miralund)"],
+  ]);
 });
 
 test("what came is said as somebody says it", () => {
@@ -668,6 +676,34 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
       const last = said.filter({ hasText: "An owner of the team said that Dana Whitfield on Trello is not in the team; assigned to Dana Whitfield on Trello" });
       await last.waitFor();
       assert.match(await last.innerText(), /^An owner of the team.* on Trello · /);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("two of one name there are told apart in the rows, in the question and in what is said after it", async () => {
+    const { on, page } = await start();
+    try {
+      const { people } = on.board();
+      const [one, other] = people.filter(({ not_here, elsewhere }) => not_here && elsewhere);
+      for (const [of, username] of [[one!, "miralund"], [other!, "mira.lund"]] as const) {
+        of.name = `Mira Lund (${username})`;
+        of.elsewhere = [{ ...of.elsewhere![0]!, name: username, shown: "Mira Lund" }];
+      }
+      await on.open("trello");
+      for (const username of ["miralund", "mira.lund"]) {
+        const of = row(page, `Mira Lund, @${username}`);
+        await of.waitFor();
+        assert.equal(await of.getByRole("button", { name: `Who Mira Lund (${username}) is` }).count(), 1);
+        // It is on a line of its own where there is no room for both, and none of it is cut.
+        assert.ok(await of.locator(".who-there").evaluate((words) => words.scrollWidth <= words.clientWidth + 1));
+      }
+      await row(page, "Mira Lund, @mira.lund").getByRole("button").click();
+      await page.getByRole("dialog", { name: "Who Mira Lund (mira.lund) is" }).getByRole("option", { name: "pat" }).click();
+      await dialog(page).getByRole("heading", { name: "Is Mira Lund (mira.lund) the same person as pat?" }).waitFor();
+      await dialog(page).getByText("Everything Mira Lund (mira.lund) did and is assigned to goes to pat. This cannot be undone.").waitFor();
+      await dialog(page).getByRole("button", { name: "Yes, one person" }).click();
+      await its(page).getByText("Mira Lund (mira.lund) on Trello is pat now.").waitFor();
     } finally {
       await on.end();
     }
