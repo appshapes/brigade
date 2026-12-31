@@ -30,6 +30,13 @@ const SLOWEST: u64 = 500_000;
 const TRIES: u32 = 3;
 const WAIT: Duration = Duration::from_millis(if cfg!(test) { 1 } else { 400 });
 
+/// For how long nothing is asked of S3 once it had no answer for a call: whoever opens a page full of pictures waits once then, and not
+/// for each.
+const AWAY: Duration = Duration::from_secs(10);
+
+/// How long a start waits for an answer that it can do without.
+const SOON: Duration = Duration::from_secs(5);
+
 /// How long before its end a pass is asked for anew: AWS has the next one at least five minutes before.
 const RENEWED_BEFORE_MS: i64 = 4 * 60 * 1000;
 
@@ -150,6 +157,9 @@ pub struct Bucket {
     out: Outbound,
     /// The machine's pass, and when it ends, in milliseconds.
     pass: Mutex<Option<(Pass, i64)>>,
+    /// Until when S3 is taken for away, and why.
+    away: Mutex<Option<(std::time::Instant, String)>>,
+    away_for: Duration,
     /// None only while it is dropped.
     runtime: Option<Runtime>,
 }
@@ -179,45 +189,16 @@ struct Call<'a> {
 }
 
 impl Bucket {
-    /// The bucket at an address, once S3 said in which region it is, or, when it says nothing, in the one that is `known`. Whether the
-    /// role may use it is not asked here.
+    /// The bucket at an address, in the region that is `known`, or in the one that S3 says. Whether the role may use it is not asked here.
     ///
     /// # Errors
     /// A sentence for the operator.
     pub fn at(address: Address, known: Option<String>) -> Result<Self, String> {
         let runtime = runtime()?;
         let out = Outbound::new().asking_the_machine();
-        let asked = HttpRequest {
-            method: "HEAD",
-            url: format!("https://s3.amazonaws.com/{}", address.bucket),
-            headers: Vec::new(),
-            body: None,
-        };
-        let told = runtime.block_on(async {
-            let mut tries = 1;
-            loop {
-                match out.bytes(&asked, None, MOST_OF_AN_ANSWER, CALL_TIMEOUT).await {
-                    Ok(answer) if answer.status < 500 => return Ok(answer),
-                    Ok(answer) if tries >= TRIES => return Err(format!("it answered {}", answer.status)),
-                    Err(none) if tries >= TRIES => return Err(none.why),
-                    _ => tokio::time::sleep(WAIT * tries).await,
-                }
-                tries += 1;
-            }
-        });
-        let answer = told.as_ref().ok();
-        let region = match answer.map(|answer| (answer.status, answer.header("x-amz-bucket-region"))) {
-            Some((_, Some(region))) if is_region(region) => region.to_owned(),
-            Some((404, _)) => return Err(format!("there is no bucket {} at S3", address.bucket)),
-            Some((status, _)) => {
-                return Err(format!(
-                    "S3 did not say where the bucket is (it answered {status})"
-                ));
-            }
-            None => known.ok_or_else(|| {
-                let why = told.err().unwrap_or_default();
-                format!("S3 could not be asked where the bucket is: {why}")
-            })?,
+        let region = match known {
+            Some(region) => region,
+            None => runtime.block_on(Self::asked_region(&address, &out))?,
         };
         let places = Places {
             bucket: format!("https://{}.s3.{region}.amazonaws.com", address.bucket),
@@ -229,8 +210,50 @@ impl Bucket {
             places,
             out,
             pass: Mutex::default(),
+            away: Mutex::default(),
+            away_for: AWAY,
             runtime: Some(runtime),
         })
+    }
+
+    /// In which region a bucket is. S3 says it in every one, also of a bucket in another, and to whoever asks. The machine's own is asked
+    /// where the machine says which that is: a machine whose way to S3 is a gateway endpoint reaches no other.
+    async fn asked_region(address: &Address, out: &Outbound) -> Result<String, String> {
+        let machine = format!("http://{OF_THE_MACHINE}");
+        let near = of_the_machine(out, &machine, "/latest/meta-data/placement/region").await;
+        let near = near.ok().filter(|region| is_region(region));
+        let asked = HttpRequest {
+            method: "HEAD",
+            url: format!(
+                "https://s3.{}.amazonaws.com/{}",
+                near.as_deref().unwrap_or("us-east-1"),
+                address.bucket
+            ),
+            headers: Vec::new(),
+            body: None,
+        };
+        let told = async {
+            let mut tries = 1;
+            loop {
+                match out.bytes(&asked, None, MOST_OF_AN_ANSWER, CALL_TIMEOUT).await {
+                    Ok(answer) if answer.status < 500 => return Ok(answer),
+                    Ok(answer) if tries >= TRIES => return Err(format!("it answered {}", answer.status)),
+                    Err(none) if tries >= TRIES => return Err(none.why),
+                    _ => tokio::time::sleep(WAIT * tries).await,
+                }
+                tries += 1;
+            }
+        };
+        let answer = told
+            .await
+            .map_err(|why| format!("S3 could not be asked where the bucket is: {why}"))?;
+        match (answer.status, answer.header("x-amz-bucket-region")) {
+            (_, Some(region)) if is_region(region) => Ok(region.to_owned()),
+            (404, _) => Err(format!("there is no bucket {} at S3", address.bucket)),
+            (status, _) => Err(format!(
+                "S3 did not say where the bucket is (it answered {status})"
+            )),
+        }
     }
 
     pub fn region(&self) -> &str {
@@ -245,41 +268,6 @@ impl Bucket {
         runtime.block_on(call)
     }
 
-    /// Asks the machine something about itself: with a token first, which a request that somebody else had it make would not have.
-    async fn of_the_machine(&self, path: &str) -> Result<String, Failed> {
-        let ask = async |method, path: &str, header| {
-            let request = HttpRequest {
-                method,
-                url: format!("{}{path}", self.places.machine),
-                headers: vec![header],
-                body: None,
-            };
-            self.out
-                .bytes(&request, None, 64 << 10, Duration::from_secs(5))
-                .await
-        };
-        let ttl = ("x-aws-ec2-metadata-token-ttl-seconds", "60".to_owned());
-        let said = async {
-            let token = ask("PUT", "/latest/api/token", ttl).await?;
-            let token = String::from_utf8_lossy(&token.body).into_owned();
-            ask("GET", path, ("x-aws-ec2-metadata-token", token)).await
-        };
-        match said.await {
-            Ok(answer) if answer.status == 200 => Ok(String::from_utf8_lossy(&answer.body).trim().to_owned()),
-            Ok(answer) if answer.status == 404 => Err(Failed::NotAllowed(
-                "this machine has no role: give the instance one that may use the bucket".to_owned(),
-            )),
-            Ok(answer) => Err(Failed::Other(format!(
-                "the machine did not give the pass of its role (it answered {})",
-                answer.status
-            ))),
-            Err(_) => Err(Failed::Other(format!(
-                "{OF_THE_MACHINE} did not answer, where a machine at AWS has the pass of its role. A server in a container needs the \
-                 instance's http-put-response-hop-limit at 2; a machine that is not at AWS cannot use a bucket"
-            ))),
-        }
-    }
-
     /// The pass to sign with: the one that is known until shortly before its end.
     async fn pass(&self, is_new_wanted: bool) -> Result<Pass, Failed> {
         let known = self.pass.lock().unwrap_or_else(PoisonError::into_inner).clone();
@@ -292,9 +280,10 @@ impl Bucket {
         }
         let asked = async {
             let path = "/latest/meta-data/iam/security-credentials/";
-            let role = self.of_the_machine(path).await?;
+            let machine = &self.places.machine;
+            let role = of_the_machine(&self.out, machine, path).await?;
             let role = role.lines().next().unwrap_or_default().to_owned();
-            self.of_the_machine(&format!("{path}{role}")).await
+            of_the_machine(&self.out, machine, &format!("{path}{role}")).await
         };
         let told = match (asked.await, known) {
             (Ok(told), _) => told,
@@ -312,6 +301,24 @@ impl Bucket {
         };
         *self.pass.lock().unwrap_or_else(PoisonError::into_inner) = Some((pass.clone(), ends));
         Ok(pass)
+    }
+
+    /// Refuses at once while S3 is taken for away.
+    fn is_there(&self) -> Result<(), Failed> {
+        let away = self.away.lock().unwrap_or_else(PoisonError::into_inner);
+        match &*away {
+            Some((until, why)) if std::time::Instant::now() < *until => Err(Failed::Other(why.clone())),
+            _ => Ok(()),
+        }
+    }
+
+    /// Notes that S3 had no answer for a call, or the machine none for its pass.
+    fn had_none(&self, failed: Failed) -> Failed {
+        if let Failed::Other(why) = &failed {
+            let until = std::time::Instant::now() + self.away_for;
+            *self.away.lock().unwrap_or_else(PoisonError::into_inner) = Some((until, why.clone()));
+        }
+        failed
     }
 
     /// The request of a call, signed.
@@ -340,12 +347,14 @@ impl Bucket {
     /// Makes a call until it has an answer that stays: a pass that ended is asked for anew, and what S3 could not do just now is asked
     /// again. Every call here can be made twice.
     async fn made(&self, call: &Call<'_>) -> Result<Answer, Failed> {
+        self.is_there()?;
         let (mut tries, mut is_new_wanted) = (0, false);
         let size = call.file.map_or(0, |(_, size)| size);
         let within = CALL_TIMEOUT + Duration::from_secs(size / SLOWEST);
         loop {
             tries += 1;
-            let request = self.signed(call, is_new_wanted).await?;
+            let request = self.signed(call, is_new_wanted).await;
+            let request = request.map_err(|failed| self.had_none(failed))?;
             let file = call.file.map(|(file, size)| Sent::new(Arc::clone(file), size));
             let answer = self.out.bytes(&request, file, MOST_OF_AN_ANSWER, within).await;
             let failed = match answer {
@@ -367,7 +376,7 @@ impl Bucket {
                 Err(none) => Failed::Other(none.why),
             };
             if tries >= TRIES {
-                return Err(failed);
+                return Err(self.had_none(failed));
             }
             tokio::time::sleep(WAIT * tries).await;
         }
@@ -442,13 +451,7 @@ impl Bucket {
     pub fn write(&self, name: &str, text: &str) -> Result<(), Failed> {
         let key = self.address.key(name);
         let before = self.version(&key)?;
-        let call = Call {
-            method: "PUT",
-            key: key.clone(),
-            text: Some(text),
-            ..Call::default()
-        };
-        let answer = self.wait(self.made(&call))?;
+        let answer = self.put_text(name, text)?;
         // A bucket that keeps versions no longer calls every one `null`: then the old one is written over.
         match before
             .flatten()
@@ -460,6 +463,20 @@ impl Bucket {
             },
             None => Ok(()),
         }
+    }
+
+    /// Puts a small text there, whatever was there before.
+    ///
+    /// # Errors
+    /// [`Failed`].
+    pub fn put_text(&self, name: &str, text: &str) -> Result<Answer, Failed> {
+        let call = Call {
+            method: "PUT",
+            key: self.address.key(name),
+            text: Some(text),
+            ..Call::default()
+        };
+        self.wait(self.made(&call))
     }
 
     /// The version of what has a name, which only a bucket that keeps them says; or none when nothing has it.
@@ -502,6 +519,28 @@ impl Bucket {
         Ok(String::from_utf8_lossy(&answer.body).into_owned())
     }
 
+    /// [`Self::text`] for a start, which can do without: asked once, and waited for shortly.
+    ///
+    /// # Errors
+    /// [`Failed`].
+    pub fn text_soon(&self, name: &str) -> Result<String, Failed> {
+        let call = Call {
+            method: "GET",
+            key: self.address.key(name),
+            ..Call::default()
+        };
+        self.wait(async {
+            let request = self.signed(&call, false).await?;
+            let answer = self.out.bytes(&request, None, MOST_OF_AN_ANSWER, SOON).await;
+            let answer = answer.map_err(|none| Failed::Other(none.why))?;
+            if answer.status < 300 {
+                Ok(String::from_utf8_lossy(&answer.body).into_owned())
+            } else {
+                Err(refused(&answer))
+            }
+        })
+    }
+
     /// Brings a file of at most `most` bytes, which are handed on as they come.
     ///
     /// # Errors
@@ -517,14 +556,16 @@ impl Bucket {
             key: self.address.key(name),
             ..Call::default()
         };
+        self.is_there()?;
         self.wait(async {
             let (mut tries, mut is_new_wanted) = (0, false);
             loop {
                 tries += 1;
-                let request = self.signed(&call, is_new_wanted).await?;
+                let request = self.signed(&call, is_new_wanted).await;
+                let request = request.map_err(|failed| self.had_none(failed))?;
                 let fetched = self.out.fetch(&request, most, to).await;
                 let reply = fetched
-                    .map_err(|none| Failed::Other(none.why))?
+                    .map_err(|none| self.had_none(Failed::Other(none.why)))?
                     .map_err(|error| Failed::Other(format!("a file could not be written: {error}")))?;
                 match reply.status {
                     200 => return Ok(()),
@@ -532,11 +573,16 @@ impl Bucket {
                     400 if tries < TRIES => is_new_wanted = true,
                     500.. if tries < TRIES => {}
                     status => {
-                        return Err(refused(&Answer {
+                        let failed = refused(&Answer {
                             status,
                             headers: Vec::new(),
                             body: Bytes::new(),
-                        }));
+                        });
+                        return Err(if status >= 500 {
+                            self.had_none(failed)
+                        } else {
+                            failed
+                        });
                     }
                 }
                 tokio::time::sleep(WAIT * tries).await;
@@ -562,6 +608,39 @@ impl Bucket {
             }
         }
         Ok(true)
+    }
+}
+
+/// Asks the machine something about itself: with a token first, which a request that somebody else had it make would not have.
+async fn of_the_machine(out: &Outbound, machine: &str, path: &str) -> Result<String, Failed> {
+    let ask = async |method, path: &str, header| {
+        let request = HttpRequest {
+            method,
+            url: format!("{}{path}", machine),
+            headers: vec![header],
+            body: None,
+        };
+        out.bytes(&request, None, 64 << 10, Duration::from_secs(5)).await
+    };
+    let ttl = ("x-aws-ec2-metadata-token-ttl-seconds", "60".to_owned());
+    let said = async {
+        let token = ask("PUT", "/latest/api/token", ttl).await?;
+        let token = String::from_utf8_lossy(&token.body).into_owned();
+        ask("GET", path, ("x-aws-ec2-metadata-token", token)).await
+    };
+    match said.await {
+        Ok(answer) if answer.status == 200 => Ok(String::from_utf8_lossy(&answer.body).trim().to_owned()),
+        Ok(answer) if answer.status == 404 => Err(Failed::NotAllowed(
+            "this machine has no role: give the instance one that may use the bucket".to_owned(),
+        )),
+        Ok(answer) => Err(Failed::Other(format!(
+            "the machine did not give the pass of its role (it answered {})",
+            answer.status
+        ))),
+        Err(_) => Err(Failed::Other(format!(
+            "{OF_THE_MACHINE} did not answer, where a machine at AWS has the pass of its role. A server in a container needs the \
+             instance's http-put-response-hop-limit at 2; a machine that is not at AWS cannot use a bucket"
+        ))),
     }
 }
 
@@ -799,6 +878,28 @@ mod tests {
             panic!("allowed");
         };
         assert!(why.ends_with("(403, AccessDenied)"), "{why}");
+    }
+
+    /// While S3 is taken for away nothing waits for it, and what S3 refuses is not taken for that.
+    #[test]
+    fn one_call_waits_for_an_s3_that_is_away_and_the_next_ones_do_not() {
+        let s3 = StandIn::start();
+        let mut bucket = s3.bucket("files");
+        bucket.away_for = Duration::from_secs(3600);
+        bucket.write("a", "1").unwrap();
+        assert_eq!(bucket.text("b"), Err(Failed::NotThere));
+        s3.forbid("GET");
+        assert!(matches!(bucket.text("a"), Err(Failed::NotAllowed(_))));
+        s3.allow();
+        assert_eq!(bucket.text("a").unwrap(), "1");
+        s3.stumble(3);
+        let none = Failed::Other("S3 answered 503, SlowDown".to_owned());
+        assert_eq!(bucket.text("a"), Err(none.clone()));
+        // S3 is well again, and is not asked yet.
+        assert_eq!(bucket.text("a"), Err(none.clone()));
+        assert_eq!(bucket.fetch("a", 9, &mut Came(Vec::new())), Err(none));
+        *bucket.away.lock().unwrap() = None;
+        assert_eq!(bucket.text("a").unwrap(), "1");
     }
 
     #[test]
