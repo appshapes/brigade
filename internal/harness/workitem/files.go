@@ -75,15 +75,15 @@ type FileFields struct {
 
 // A File is a file of a work item, and who added it when.
 type File struct {
-	ID      string    `json:"id"`
-	Name    string    `json:"name"`
-	Size    int       `json:"size"`
-	Kind    string    `json:"kind,omitzero"`
-	Print   string    `json:"print"`
-	Wide    int       `json:"wide,omitzero"`
-	High    int       `json:"high,omitzero"`
-	Small   bool      `json:"small,omitzero"`
-	There   string    `json:"there,omitzero"`
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Size  int    `json:"size"`
+	Kind  string `json:"kind,omitzero"`
+	Print string `json:"print"`
+	Wide  int    `json:"wide,omitzero"`
+	High  int    `json:"high,omitzero"`
+	Small bool   `json:"small,omitzero"`
+	There string `json:"there,omitzero"`
 	// Went is its id on the card in another tool that it was added to from
 	// here.
 	Went    string    `json:"went,omitzero"`
