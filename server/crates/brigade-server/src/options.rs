@@ -8,11 +8,12 @@
 //! nothing else, and so does the ticket of a team's move.
 
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use brigade_core::{MOVE_TICKET_DEFAULT_DAYS, MOVE_TICKET_MAX_DAYS};
 
-use crate::store::{Most, Setting};
+use crate::bucket::Address;
+use crate::store::{At, Most, Setting};
 
 /// The most that a limit of the files can be: what a change can say of a file's size.
 const MOST_FILE_BYTES: u64 = brigade_board::files::MAX_FILE_SIZE.unsigned_abs();
@@ -43,6 +44,8 @@ Usage: brigade-server --data <dir> [options]
                       [the log's options]
        brigade-server --data <dir> --close-move <team_ref> [the log's options]
        brigade-server --check-trello --app-config <file>
+       brigade-server --check-files --files <dir>|s3://<bucket>/<prefix>
+       brigade-server --move-files --data <dir> --files <dir>|s3://<bucket>/<prefix>
 
 A Brigade backend that keeps a team on the file system: docs/backend-rest-v1.md, version 1.
 
@@ -66,11 +69,18 @@ A Brigade backend that keeps a team on the file system: docs/backend-rest-v1.md,
   --check-trello               ask Trello whether it takes the key and the token that --app-config names, say
                                which account they are of and what they may do, and end. It reads nothing of a
                                board, and can be run beside a server that runs
-  --files <dir>|off            the folder for the files on the work items (default: files in --data); with off the
-                               server keeps none and gives none out
+  --files <dir>|s3://<bucket>/<prefix>|off
+                               where the files on the work items are kept: a folder (default: files in --data), or an
+                               S3 bucket that the role of this machine at AWS may use; with off the server keeps none
+                               and gives none out
   --file-bytes <bytes>         the largest file it takes (default 25000000)
   --team-files-bytes <bytes>   what all files of a team have together at most (default 5000000000)
   --hour-files-bytes <bytes>   what somebody adds in an hour at most (default 250000000)
+  --check-files                write, list, read and delete one small file in the place that --files names, say what does
+                               not work, and end. It can be run beside a server that runs
+  --move-files                 copy the files of a server that is not running to the place that --files names, note it as
+                               theirs, and end. What broke off goes on when it is run again. Nothing is deleted in the
+                               old place
   --log cavalry|file           the ordered log: a Cavalry feed (default) or one file (for tests)
   --feed-control <ip:port>     the UDP address of the Cavalry feed (default 127.0.0.1:8744)
   --feed-self <ip:port>        the UDP address the server reads its own feed on (default 127.0.0.1:8745)
@@ -272,10 +282,29 @@ pub enum Asked {
     CloseMove(Box<CloseMove>),
     /// To say whether the server's account at Trello is set up well, and end.
     CheckTrello(PathBuf),
+    /// To say whether files can be kept in a place, and end.
+    CheckFiles(At),
+    /// To take a server's files to another place, and end: its data directory, and the place.
+    MoveFiles(PathBuf, At),
     /// To print the usage.
     Help,
     /// To print the version.
     Version,
+}
+
+/// The place that `--files` names; none for `off`.
+fn place(files: &str) -> Result<Option<At>, String> {
+    match files {
+        "off" => Ok(None),
+        folder if folder.starts_with('/') => {
+            // The same folder is one text, however many `/` it is written with.
+            Ok(Some(At::Folder(Path::new(folder).components().collect())))
+        }
+        bucket if bucket.starts_with("s3://") => {
+            Address::read(bucket).map(|address| Some(At::Bucket(address)))
+        }
+        _ => Err("--files takes a folder's whole path, s3://<bucket>/<prefix>, or off".to_owned()),
+    }
 }
 
 /// Reads a command line, without the program's name.
@@ -299,12 +328,15 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Asked, Strin
     let mut tls_in_front = false;
     let mut tls_self_signed = false;
     let mut check_trello = false;
+    let (mut check_files, mut move_files) = (false, false);
     let mut count = 0;
     while let Some(flag) = arguments.next() {
         let mut value = |name: &str| arguments.next().ok_or_else(|| format!("{name} needs a value"));
         count += 1;
         match flag.as_str() {
             "--check-trello" => check_trello = true,
+            "--check-files" => check_files = true,
+            "--move-files" => move_files = true,
             "--help" | "-h" => return Ok(Asked::Help),
             "--version" => return Ok(Asked::Version),
             "--tls-in-front" => tls_in_front = true,
@@ -352,6 +384,20 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Asked, Strin
         return match app_config {
             Some(app_config) if count == 2 => Ok(Asked::CheckTrello(app_config)),
             _ => Err("--check-trello goes with --app-config <file> and with nothing else".to_owned()),
+        };
+    }
+    if check_files {
+        return match files.as_deref().map(place).transpose()? {
+            Some(Some(at)) if count == 2 => Ok(Asked::CheckFiles(at)),
+            _ => Err("--check-files goes with --files and a place, and with nothing else".to_owned()),
+        };
+    }
+    if move_files {
+        return match (data, files.as_deref().map(place).transpose()?) {
+            (Some(data), Some(Some(at))) if count == 3 => Ok(Asked::MoveFiles(data, at)),
+            _ => Err(
+                "--move-files goes with --data, and --files and a place, and with nothing else".to_owned(),
+            ),
         };
     }
     let data = data.ok_or("--data <dir> is required")?;
@@ -503,11 +549,9 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Asked, Strin
                 .to_owned(),
         );
     }
-    let folder = match files.as_deref() {
-        None => Some(None),
-        Some("off") => None,
-        Some(folder) if folder.starts_with('/') => Some(Some(PathBuf::from(folder))),
-        Some(_) => return Err("--files takes a folder's whole path, or off".to_owned()),
+    let at = match files.as_deref() {
+        None => Some(At::Data),
+        Some(files) => place(files)?,
     };
     let options = Options {
         data,
@@ -518,7 +562,7 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Asked, Strin
         address_file,
         gateway_config,
         app_config,
-        files: folder.map(|folder| Setting { folder, most }),
+        files: at.map(|at| Setting { at, most }),
         log,
         feed_control: feed_control.unwrap_or_else(|| DEFAULT_FEED_CONTROL.to_owned()),
         feed_self: feed_self.unwrap_or_else(|| DEFAULT_FEED_SELF.to_owned()),
@@ -566,7 +610,7 @@ mod tests {
     use super::{
         Asked, CloseMove, Import, LogKind, OpenMove, Options, RemoveTeam, SetOwner, TakeBack, Tls, parse,
     };
-    use crate::store::{Most, Setting};
+    use crate::store::{At, Most, Setting};
 
     fn run(arguments: &[&str]) -> Result<Options, String> {
         match parse(arguments.iter().map(|argument| (*argument).to_owned()))? {
@@ -603,9 +647,9 @@ mod tests {
     fn the_files_have_a_folder_and_limits_or_are_off() {
         let files = |more: &[&str]| run(&[&["--data", "d"], more].concat()).map(|options| options.files);
         let most = Most::DEFAULT;
-        assert_eq!(files(&[]), Ok(Some(Setting { folder: None, most })));
+        assert_eq!(files(&[]), Ok(Some(Setting { at: At::Data, most })));
         assert_eq!(files(&["--files", "off"]), Ok(None));
-        let folder = Some("/srv/files".into());
+        let at = At::Folder("/srv/files".into());
         assert_eq!(
             files(&[
                 "--files",
@@ -618,7 +662,7 @@ mod tests {
                 "9"
             ]),
             Ok(Some(Setting {
-                folder,
+                at: at.clone(),
                 most: Most {
                     file: 7,
                     team: 8,
@@ -628,6 +672,7 @@ mod tests {
         );
         for not in [
             &["--files", "srv/files"][..],
+            &["--files", "s3://a.b/files"],
             &["--file-bytes", "0"],
             &["--hour-files-bytes", "25 MB"],
             &["--hour-files-bytes", "24000000"],
@@ -636,6 +681,28 @@ mod tests {
             assert!(files(not).is_err(), "{not:?}");
         }
         assert!(run(&["--data", "d", "--remove-team", "t", "--files", "off"]).is_err());
+        let bucket = "s3://team-files/brigade";
+        let kept = files(&["--files", bucket]).unwrap().unwrap();
+        assert_eq!(kept.at.says("d".as_ref()), bucket);
+        let asked = |all: &[&str]| parse(all.iter().map(|one| (*one).to_owned()));
+        assert_eq!(
+            asked(&["--check-files", "--files", bucket]),
+            Ok(Asked::CheckFiles(kept.at))
+        );
+        assert_eq!(
+            asked(&["--move-files", "--data", "d", "--files", "/srv/files"]),
+            Ok(Asked::MoveFiles("d".into(), at))
+        );
+        for not in [
+            &["--check-files"][..],
+            &["--check-files", "--files", "off"],
+            &["--check-files", "--data", "d", "--files", bucket],
+            &["--move-files", "--files", bucket],
+            &["--move-files", "--data", "d"],
+            &["--move-files", "--data", "d", "--files", "off"],
+        ] {
+            assert!(asked(not).is_err(), "{not:?}");
+        }
     }
 
     #[test]

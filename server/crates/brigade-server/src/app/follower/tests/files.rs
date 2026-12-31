@@ -24,7 +24,14 @@ pub(super) async fn with_files(name: &str, team: u64) -> Site {
         team,
         ..Most::DEFAULT
     };
-    let store = Store::open(&site.rig.data, &Setting { folder: None, most }).unwrap();
+    let store = Store::open(
+        &site.rig.data,
+        &Setting {
+            at: crate::store::At::Data,
+            most,
+        },
+    )
+    .unwrap();
     site.with.store = Some(Arc::new(store));
     site.turns_files(true).await;
     site
@@ -227,7 +234,14 @@ async fn what_has_no_room_waits() {
         ..Most::DEFAULT
     };
     site.follower.its.lock().unwrap().clear();
-    let store = Store::open(&site.rig.data, &Setting { folder: None, most }).unwrap();
+    let store = Store::open(
+        &site.rig.data,
+        &Setting {
+            at: crate::store::At::Data,
+            most,
+        },
+    )
+    .unwrap();
     site.with.store = Some(Arc::new(store));
     site.after(0).await;
     assert_eq!(names(&site.item(41).await), ["large.txt"]);

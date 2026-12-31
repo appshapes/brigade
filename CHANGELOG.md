@@ -45,6 +45,9 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   card, and otherwise how many are on their way or only here, and names one that is too large for Trello ([Let changes go to Trello](docs/team-admin/configure/features-in-trial.md#let-changes-go-to-trello)).
 - **The links on a card come as links,** and one that leads to another card of the board opens its work item here (work item 786). A board that is here already gets them the next time it is read whole, within the hour.
 
+- **The files can be in an S3 bucket** (work item 784, ADR 0135). A server on a machine at AWS takes `--files s3://<bucket>/<prefix>` and goes in with the machine's role, so there is no key to keep. `--check-files` tries a place and names the right that is missing, and `--move-files` takes the files that a server has to another place
+  ([Files in an S3 bucket](docs/project-owner/server/run-the-server.md#files-in-an-s3-bucket)).
+
 #### Fixed
 
 - **A wide table and a long line of code in a description of a work item are not cut off** (work item 783). Each is moved sideways, as in a comment.

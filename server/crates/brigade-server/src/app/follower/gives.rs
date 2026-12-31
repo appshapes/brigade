@@ -18,6 +18,7 @@ use brigade_connect::attached::{
 use brigade_connect::follow::is_for_others;
 use brigade_connect::source::{Attached, Kept, SourcePerson};
 use brigade_connect::trello::{TRELLO, writes as asks};
+use brigade_core::Code;
 use brigade_core::connections::{Since, Stage};
 use brigade_core::people::instant;
 use brigade_core::time::Timestamp;
@@ -812,11 +813,19 @@ impl Follower {
                 }
             }
             let (team_ref, id) = (work.team_ref.clone(), file.to_owned());
-            let opened = aside(store, move |store| store.give(&team_ref, &id, false)).await;
-            let Ok(opened) = opened else {
-                // It is not here, whatever the board says.
-                self.stays_here(with, work, file);
-                return Ok(One::Not);
+            let opened = aside(store, team_ref, move |store, team_ref| {
+                store.give(team_ref, &id, false)
+            })
+            .await;
+            let opened = match opened {
+                Ok(opened) => opened,
+                Err(error) if error.code == Code::NotFound => {
+                    // It is not here, whatever the board says.
+                    self.stays_here(with, work, file);
+                    return Ok(One::Not);
+                }
+                // Where it is kept does not answer: another time.
+                Err(_) => return Ok(self.fails(with, work, file, Trouble::Down)),
             };
             let going = Going::of(opened.file, opened.size);
             let trouble = match with.trello.gives(card, (name, kind), going).await {

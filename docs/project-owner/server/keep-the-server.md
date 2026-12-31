@@ -37,7 +37,7 @@ sudo rsync -a /var/lib/brigade-server/files/ <where your copies are>/brigade-ser
 
 In that order, and without `--delete`: every file that the copied board names is then in the second copy, because the server
 deletes none before 30 days are over. A folder that `--files` names outside the data directory is in no copy of the
-directory: copy it in the same way.
+directory: copy it in the same way. A [bucket](run-the-server.md#files-in-an-s3-bucket) is in none either, and a copy of it is yours to set up.
 
 ## Hear when a copy fails
 
@@ -91,7 +91,7 @@ directory, or the one that `--files` names. Without it the server does not start
 from before the first file starts on an empty one. When you
 put back a copy of the data directory and the files are still on the disk, leave them there: do not delete `files/`, but
 move it into the directory that you put in place. If they are lost, the line it ends with says what to delete so that it
-starts without them. The work items then still say which files they had.
+starts without them. The work items then still say which files they had. Files in a bucket need nothing here: the server finds them there.
 
 A file that was removed about 30 days before the copy was made can be deleted in the first night after you put both back from that copy, even
 if somebody had taken it onto its work item again since. The copy still has it. Stop the server, unpack the copy's `files/` elsewhere, bring back

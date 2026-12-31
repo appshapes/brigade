@@ -142,6 +142,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0132. Keep a board's files beside the board, and delete what no work item names](0132-keep-a-boards-files-beside-the-board-and-delete-what-no-work-item-names.md)
 - [0133. Bring the files of a Trello board a day after an owner saw that they come](0133-bring-the-files-of-a-trello-board-a-day-after-an-owner-saw-that-they-come.md)
 - [0134. Let a session open and add files through the adapter, by path](0134-let-a-session-open-and-add-files-through-the-adapter-by-path.md)
+- [0135. Keep the files in a bucket with the machine's role and no key](0135-keep-the-files-in-a-bucket-with-the-machines-role-and-no-key.md)
 - [0137. Put a file that is added here onto its Trello card, by a yes that names the board](0137-put-a-file-that-is-added-here-onto-its-trello-card-by-a-yes-that-names-the-board.md)
 
 ## Record a decision

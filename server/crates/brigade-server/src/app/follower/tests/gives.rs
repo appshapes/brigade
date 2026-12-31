@@ -694,6 +694,31 @@ async fn one_that_is_too_large_there_stays_here() {
     assert_eq!(site.given().items, BTreeMap::new());
 }
 
+/// Where the files are kept does not answer for a while, as a bucket can: the file is not taken for one that is not here, and goes later.
+#[tokio::test]
+async fn one_that_cannot_be_read_just_now_goes_later() {
+    let site = that_gives("gives-unread").await;
+    let id = site.adds(41, "tides.txt", b"high at noon").await;
+    let mut teams = std::fs::read_dir(site.rig.data.join("files")).unwrap();
+    let kept = teams
+        .find_map(|team| Some(team.unwrap().path().join(&id)).filter(|file| file.is_file()))
+        .unwrap();
+    let aside = site.rig.data.join("aside");
+    std::fs::rename(&kept, &aside).unwrap();
+    // It is there, and cannot be read.
+    std::fs::create_dir(&kept).unwrap();
+    site.settles_down().await;
+    assert_eq!(site.sent(), 0);
+    std::fs::remove_dir(&kept).unwrap();
+    std::fs::rename(&aside, &kept).unwrap();
+    site.after(61).await;
+    site.settles_down().await;
+    assert_eq!(
+        (site.sent(), site.hang_names(41)),
+        (1, vec!["tides.txt".to_owned()])
+    );
+}
+
 /// A text that shows a file waits for it, and then goes with the address that it has there. What comes back of it is no change of
 /// anybody's.
 #[tokio::test]

@@ -270,6 +270,13 @@ What the server of 782 does otherwise than the sections before say, or more exac
 - **A server without the app opens no folder and counts no night.** A session has none there either (785, ADR 0134): what turns files on for a team is the app's.
 - **The act** is `files`, with what it adds, removes and puts back; an added work item, an edit and a comment take files along, for what is pasted into a text. The server fills in what a file is, whatever the app says of it.
 
+What the bucket of 784 has besides (ADR 0135):
+
+- **The server's own disk has a part in it**: the pieces of an upload and up to 1 GB of the files that were asked for last, in `file-state/` in the data directory. The nights are counted in the bucket, so that a copy of the data directory brings no old count. A download out of the bucket begins once the server has the whole file.
+- **Two servers on one prefix**: the last one that started deletes, the other says in its log that it does not.
+- **`--move-files`** goes on where it broke off. The place that was left still has the mark, so `file-place.json` names it, and no server starts there until the files are moved back.
+- **The bucket's name has no dot in it**, because its host name would not fit the certificate.
+
 What 786 does otherwise than section 7 says, or more exactly (ADR 0133):
 
 - **A board that is in step already** gets its files a day after an owner had the notice in front of them, and not at the first whole look after the update. Where they are more than there is room for, with those that the team's other boards still have to come, an owner is asked, and the last tenth of the room stays free.

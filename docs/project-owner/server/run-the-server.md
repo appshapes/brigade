@@ -18,7 +18,8 @@ brigade-server --data /var/lib/brigade-server --listen 0.0.0.0:8743 --tls-self-s
 | `tls/` | the certificate the server made for itself and its key, with `--tls-self-signed` |
 | `gateway/` | the gateways' own records, with `--gateway-config`: the credential each is a member by, which thread a carried message belongs to, and who added the app in Microsoft Teams |
 | `files/` | from 0.77.0, with `--app-config`: the files on the work items, unless `--files` names another folder ([Files on work items](#files-on-work-items)) |
-| `file-place.json` | which folder those files are in, and its mark |
+| `file-place.json` | which folder or bucket those files are in, and its mark |
+| `file-state/` | with the files in [a bucket](#files-in-an-s3-bucket): what is on its way there, and up to 1 GB of the files that were asked for last. It can be lost |
 | `lock` | one server per directory |
 
 Run the server as a user of its own, and give that user the directory and nothing else.
@@ -99,6 +100,7 @@ option is needed. Whoever may read a board may open its files, and whoever can r
 | Option | What it says | Left out |
 | --- | --- | --- |
 | `--files <folder>` | another folder for them, on a larger disk for example, by its whole path. The server's user has to be able to write there | `files/` in the data directory |
+| `--files s3://<bucket>/<prefix>` | [a bucket of S3](#files-in-an-s3-bucket), for a server on a machine at AWS | |
 | `--files off` | the server keeps no files. What it had stays on the disk, and nobody can open it until the option is gone | |
 | `--file-bytes <bytes>` | the largest file | 25 MB |
 | `--team-files-bytes <bytes>` | what one team's files have together | 5 GB |
@@ -111,9 +113,63 @@ option is needed. Whoever may read a board may open its files, and whoever can r
 - **To put the files in another folder later**, stop the server, move the folder whole, and name its new place with
   `--files`. The server knows the folder by a mark in it, and once it has kept a file it does not start on another: with a
   disk that is not mounted it says so, instead of showing a board without its files. Each server has a folder of its own.
+- **`--check-files` says whether a place works** before the server uses it: `brigade-server --check-files --files <place>`, as the
+  server's user.
 - **`--remove-team` deletes the team's files**, wherever they are. On a copy of the data directory it never touches the files
   of the server that the copy was made of: it deletes those that are in the copy, and refuses when the copy names a folder
-  of that server's. After you put an older data directory back, start the server once before you remove a team.
+  of that server's. After you put an older data directory back, start the server once before you remove a team. One copy it cannot tell
+  from the server: with the files in a bucket, one that was made since the server's last start and runs under the same host name and path,
+  as a second container does. Never remove a team on such a copy.
+
+### Files in an S3 bucket
+
+A server on a machine at AWS can keep them in a bucket. It goes in with the role of the machine, and there is no key to keep. The bucket needs no public access: everybody still gets a file from the server alone.
+
+1. Make a bucket, or take one that you have, and choose a prefix that nothing else uses, such as `files`. The bucket's name has no dot in it.
+2. Give the instance's role these rights:
+
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       {
+         "Effect": "Allow",
+         "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:DeleteObjectVersion"],
+         "Resource": "arn:aws:s3:::<bucket>/<prefix>/*"
+       },
+       {
+         "Effect": "Allow",
+         "Action": "s3:ListBucket",
+         "Resource": "arn:aws:s3:::<bucket>",
+         "Condition": {"StringLike": {"s3:prefix": "<prefix>/*"}}
+       }
+     ]
+   }
+   ```
+
+3. On the machine: `brigade-server --check-files --files s3://<bucket>/<prefix>`. It writes, lists, reads and deletes one small file, and names the right that is missing. Do this with the rights above and no others, and go on only when it says `files can be kept in`: a role with wider rights would hide what is wrong with them.
+4. Add `--files s3://<bucket>/<prefix>` to the server's options and start it again. A server that has files already takes them along first ([below](#take-the-files-to-another-place)).
+
+- **In a bucket that keeps versions**, the server deletes a removed file with its version. Without `s3:DeleteObjectVersion` the file is only hidden and its bytes stay, until a rule of the bucket ends them; the check says so.
+- **The bucket is in no copy of the data directory.** A copy of it is yours to set up. Keep one of everything for longer than 30 days, or none of what is deleted, as you promised your team.
+- **Each server has a prefix of its own.** Start a copy of a data directory with `--files off`: with the same bucket, it would count the days in the place of the server that it was made of, and after 30 of them delete files that the other one took since, though a work item has them.
+- **In a container** the machine's address for the role is one step too far: set the instance's `http-put-response-hop-limit` to 2. Give the container a fixed `--hostname` as well: `--move-files` and `--remove-team` take the bucket's files for another server's when the name changes with each container. A copy of the server under that name has another one, or `--files off`.
+- **When S3 does not answer**, no file can be opened or added, and the messages and the boards go on. The server also starts then, except the first time. It does the same when the machine's role lost its rights, and its log says so.
+- S3 through a NAT gateway costs money for each GB; a gateway endpoint for S3 costs none, when the bucket is in the machine's region.
+- A bucket with a KMS key of your own needs the rights on that key as well. We did not try that.
+
+### Take the files to another place
+
+From the folder to a bucket, back, or from one bucket to another, with the server stopped, as the server's user:
+
+```sh
+brigade-server --move-files --data /var/lib/brigade-server --files s3://<bucket>/<prefix>
+```
+
+It copies every file, compares each with what it was, and says how many there are. If it breaks off, run it again: it goes on. Then change `--files` in the server's options and start it. The old place keeps what it had: delete it once
+the server runs, because a file that is removed from now on is deleted in the new place alone. The server does not start on the old place
+any more; to go back there, move the files again. What was deleted meanwhile is deleted there too, in the first night, and
+the move names each team that you removed meanwhile and that still has files there.
 
 ## As a service
 
