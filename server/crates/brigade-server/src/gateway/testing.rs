@@ -20,7 +20,7 @@ use super::turns::{Tally, Turns};
 use brigade_scratch::Scratch;
 
 use super::{Gateways, Team};
-use crate::engine::{self, Client, Settings, Started};
+use crate::engine::{self, Client, Settings};
 use crate::options::LogKind;
 
 /// The bot token every test's Slack gateway carries.
@@ -39,10 +39,6 @@ pub fn scratch(name: &str) -> Scratch {
 
 /// A running engine on the file log.
 pub fn engine_on(data: &Path) -> Client {
-    started_on(data).client
-}
-
-fn started_on(data: &Path) -> Started {
     engine::start(Settings {
         data: data.to_path_buf(),
         log: LogKind::File,
@@ -55,6 +51,7 @@ fn started_on(data: &Path) -> Started {
         keeps_files: false,
     })
     .unwrap()
+    .client
 }
 
 /// A team and its first member, with one session: `ops`, in every test that needs one team.
@@ -264,18 +261,8 @@ pub struct World {
 impl World {
     /// A team whose gateways are the ones `config` makes of its join secret. No gateway has had a turn.
     pub async fn new(name: &str, config: impl FnOnce(&str) -> config::Gateways) -> Self {
-        // A test can have one after another of one name, and the engine of the one before may still be closing.
-        static WORLDS: AtomicU32 = AtomicU32::new(0);
-        let data = scratch(&format!("{name}-{}", WORLDS.fetch_add(1, Ordering::Relaxed)));
-        let started = started_on(&data);
-        // The engine closes once nobody has it any more, and writes the team's board and a snapshot then: the directory
-        // goes after that.
-        let (thread, over) = (started.thread, data.clone());
-        std::thread::spawn(move || {
-            let _ = thread.join();
-            let _ = std::fs::remove_dir_all(over);
-        });
-        let engine = started.client;
+        let data = scratch(name);
+        let engine = engine_on(&data);
         let ops = team(&engine).await;
         let config = config(&ops.join_secret);
         let gateways = gateways(&data, &engine, config.clone());
