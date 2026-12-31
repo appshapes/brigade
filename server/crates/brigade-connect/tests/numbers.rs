@@ -43,6 +43,7 @@ fn card(board: &str, number: i64) -> SourceCard {
         due: None,
         is_complete: false,
         files: 0,
+        attached: Vec::new(),
         comments: 0,
         made_at: at(-9000),
         made_by: None,

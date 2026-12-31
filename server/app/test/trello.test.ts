@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import type { Browser, Locator, Page } from "playwright-core";
 import { arriving, canBeNew, differences, goals, hueOf, isMatched, listsOf, numbersOf, sent, shownOf, whoIsWho } from "../src/core/look.ts";
-import type { LeftThere, ListThere, LookAnswer, PersonThere } from "../src/shapes.ts";
+import type { LeftThere, ListThere, LookAnswer, PersonThere, StayThere } from "../src/shapes.ts";
 import type { LookName } from "../standin/look.ts";
 import { happened } from "../src/core/followed.ts";
 import { ago, noBoardYet, troubleSaid } from "../src/core/from-trello.ts";
@@ -41,13 +41,17 @@ test("what does not come is said with its card and its reason, and by how many t
   assert.deepEqual(said(left({ why: "strangers", name: "Per" }, { why: "strangers", name: "Ana", count: 1200 })), ["1,201 comments by Per and Ana, who are not on the Trello board. They stay on Trello."]);
   assert.deepEqual(said(left({ why: "missing_comments", card: 4, count: 2 })), ["2 comments did not come. Trello counts them on card 4 and does not hand them out."]);
   assert.deepEqual(said(left({ why: "archived_cards" }, { why: "lines" })), ["One archived card. It stays on Trello. Once the board is here, you can bring it too.", "One separator between cards. It stays on Trello."]);
+  assert.deepEqual(said(left({ why: "link_password", card: 12 }, { why: "odd_links", card: 12 })), ["One link on card 12 has a password in its address. It stays on Trello.", "One link on card 12 does not lead to a web page. It stays on Trello."]);
+  assert.deepEqual(said(left({ why: "link_password", card: 12, count: 2 }, { why: "link_password", card: 14 })), ["3 links have a password in their address. They stay on Trello."]);
+  assert.deepEqual(said(left({ why: "too_many_links", card: 12, count: 3 })), ["3 links on a card that has more than 50. A work item takes up to 50, so they stay on Trello."]);
+  assert.deepEqual(differences(left({ why: "checklists", count: 2 }, { why: "archived_cards" }), { what: "2 links", then: "come as links." }).map(({ what }) => what), ["Checklists", "2 links", "One archived card."]);
   assert.deepEqual(said({ ...left(), boards: [{ ...empty.beside.boards[0]!, uses: ["votes", "stickers"] }] }), ["With no place here: votes and stickers. All of that stays on Trello."]);
   assert.deepEqual(said(left({ why: "our_lists", of: ["ferry-7Q2K"] })), ["One list with a name from Brigade. “ferry-7Q2K” only shows whose the board is. It stays on Trello, and can be archived there."]);
   assert.deepEqual(said(left({ why: "our_lists", of: ["ferry-7Q2K", "harbour-2A3Z"], count: 2 })), ["2 lists with a name from Brigade. “ferry-7Q2K” and “harbour-2A3Z” only show whose the board is. They stay on Trello, and can be archived there."]);
   // Every reason of the server has words, or a part of its own.
   const WHYS: Record<LeftThere["why"], true> = {
     closed_board: true, other_workspace: true, too_many_cards: true, empty_lists: true, joined_lists: true, cut_list: true, our_lists: true, too_many_people: true, long_title: true, password: true, long_text: true, unassigned: true, unread: true, too_many_on_card: true, missing_labels: true, checklists: true, empty_checklists: true,
-    long_ticks: true, too_many_labels: true, changed_label: true, files: true, due_dates: true, strangers: true, old_comments: true, missing_comments: true, own_comments: true, archived_cards: true,
+    long_ticks: true, too_many_labels: true, changed_label: true, files: true, link_password: true, odd_links: true, too_many_links: true, due_dates: true, strangers: true, old_comments: true, missing_comments: true, own_comments: true, archived_cards: true,
     lines: true, mirrors: true, links: true, templates: true,
   };
   for (const why of Object.keys(WHYS) as LeftThere["why"][]) for (const many of [1, 2]) {
@@ -207,8 +211,9 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
     await dialog(page).getByRole("heading", { name: "Bring Trello here" }).waitFor();
   };
 
-  async function start(look: LookName = "empty") {
+  async function start(look: LookName = "empty", stay: StayThere[] = []) {
     const on = await owned(look);
+    on.server.switches.stay = stay;
     // Two who are here have the names that two have there.
     for (const full of ["Dana Whitfield", "Sam Okafor"]) on.board().people.find(({ name }) => name.startsWith(full.split(" ")[0]!.toLowerCase()))!.name = full;
     const page = await on.open(`trello?board=${THERE.id}`);
@@ -255,6 +260,43 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
   const side = (page: Page) => page.locator(".side").getByRole("link", { name: "Trello" });
   const comes = (page: Page) => its(page).getByRole("button", { name: "Bring it here" }).click();
 
+  test("whether files come too is chosen with the board, and off for the team it says how they could", async () => {
+    // Two of them begin with the same words, "1 file".
+    const { on, page } = await start("empty", [{ why: "harmful", count: 1, size: 9 }, { why: "no_size", count: 1, size: 0 }]);
+    try {
+      const its = page.locator(".look");
+      const files = its.getByRole("region", { name: "Files come too" });
+      await files.getByText("3 files from its open cards, 465 KB together. They come after the cards.").waitFor();
+      await files.getByText(/1 file is too large\. It has 31 MB/).waitFor();
+      await files.getByText(/1 file by somebody who is not on the Trello board/).waitFor();
+      await files.getByText(/3 links come as links\. 2 of them lead to cards of this board/).waitFor();
+      await its.getByText(/one that is removed there is removed here too/).waitFor();
+      assert.equal(await its.getByText(/A card that has some says so/).count(), 0);
+      await files.getByRole("switch", { name: /^Files come too/ }).click();
+      await files.getByText("3 files stay on Trello. You can let them come later, on the page Trello.").waitFor();
+      assert.equal(await files.getByText(/is too large/).count(), 0);
+      assert.equal(await its.getByText(/one that is removed there/).count(), 0);
+      const lines = files.getByRole("listitem");
+      assert.match((await lines.allInnerTexts()).join("; "), /^3 links come as links\.[^;]+$/);
+      await files.getByRole("switch", { name: /^Files come too/ }).click();
+      await files.getByText(/1 file is too large/).waitFor();
+      const says = await lines.allInnerTexts();
+      assert.deepEqual([says.length, new Set(says).size], [5, 5]);
+    } finally {
+      await on.end();
+    }
+    const off = await start("work");
+    try {
+      const its = off.page.locator(".look");
+      await its.getByText(/They can come once “Files” is on for your team\./).waitFor();
+      assert.equal(await its.getByRole("switch").count(), 0);
+      await its.getByRole("link", { name: "Turn it on" }).click();
+      await off.page.getByRole("heading", { name: "In trial" }).waitFor();
+    } finally {
+      await off.on.end();
+    }
+  });
+
   test("one press brings it, with what was chosen, and it is let go of again", async () => {
     const { on, page } = await start();
     try {
@@ -270,6 +312,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       // It fills up while somebody watches, and what is there is a work item like any other.
       const bar = page.locator(".state-bar").filter({ hasText: "Ferry app is on its way from Trello." });
       await bar.getByText("10 of 22 cards are here.").waitFor();
+      assert.equal(on.server.switches.answers?.files, true, "the switch that was left on was the owner's word");
       brings.stopsAt = undefined;
       await page.locator(".told").getByText("Ferry app is here, with 22 cards. Its 27 archived cards are on Trello still.").waitFor();
       await bar.waitFor({ state: "detached" });

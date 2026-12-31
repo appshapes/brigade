@@ -68,6 +68,8 @@ export type Reason =
   | "key_only_reads"
   | "board_only_reads"
   | "another_team_writes"
+  /** Of `files-come`: somebody let go of the board meanwhile. */
+  | "not_followed"
   /** Of `who-is`: a board is on its way or being let go of, the team does not know them from there any more, or it has no room for a person more. */
   | "not_here"
   | "not_known"
@@ -235,6 +237,8 @@ export interface Elsewhere {
   /** How many files the card has there, and how many comments stayed there. */
   files?: number;
   comments_left?: number;
+  /** The links on the card. `to` is the work item of a card that is here too. */
+  links?: { name?: string; link: string; to?: Pick<Item, "id" | "number" | "title"> }[];
   /** What the card says that has no place in a work item, a title among it that is longer than one here can be. */
   added?: { title?: string; ticks?: { name?: string; items: { text: string; done?: true }[] }[]; due?: Time; complete?: true };
 }
@@ -1293,6 +1297,50 @@ export interface BoardFollowed {
   writes?: { by: PersonId; since: Time; bar?: "key_only_reads" | "board_only_reads" };
   /** What of it does not go there, and why. `field` is absent for a comment. */
   stays?: StaysHere[];
+  /** How the files on its cards stand. It is missing where the team has files off, and while the board was not read whole. */
+  files?: FilesCome;
+}
+/** The files on the open cards of a board. What stays there for good is in none of the numbers. */
+export interface FilesCome {
+  /** Nobody said whether they come; an owner has seen that they will, which is in a day; or an owner said that they do, or do not. */
+  is: "unsaid" | "seen" | "yes" | "no" | Unknown;
+  /** Who said it, and when. */
+  by?: PersonId;
+  since?: Time;
+  /** When they begin to come by themselves. */
+  begins?: Time;
+  files: number;
+  cards: number;
+  bytes: number;
+  here: number;
+  here_bytes: number;
+  /** How many bytes there is room for, and how many one file may have. */
+  room: number;
+  most: number;
+  /** How much of that room the files of the team's other boards there want that are still to come. */
+  wanted?: number;
+  /** What has no room for the others. */
+  full?: "team" | "disk" | Unknown;
+  items?: (FilesAt & { number: number })[];
+}
+/** What there is to say of the files of one card that are not here. */
+export interface FilesAt {
+  coming?: number;
+  /** How many are by people who are not on that board. */
+  strangers?: number;
+  stay?: FileStays[];
+}
+/** Files that are not here for one reason, which are named where they are few. */
+export interface FileStays {
+  why: "too_large" | "harmful" | "too_many" | "no_size" | "no_changes" | "team_full" | "disk_full" | "not_given" | "never_given" | Unknown;
+  count: number;
+  files?: { name: string; size: number }[];
+}
+/** `files-come`: an owner of the team had it in front of them that files will come, or says whether they do. */
+export interface FilesComeAsk {
+  team_ref: string;
+  board: string;
+  says: "seen" | "yes" | "no";
 }
 /** A change of one work item that does not go to its card. */
 export interface StaysHere {
@@ -1361,6 +1409,8 @@ export interface LookAnswers {
   boards?: string[];
   lists?: Record<string, { to: string } | { with: string } | "new">;
   people?: Record<string, PersonId>;
+  /** Whether the files on its open cards come too, where they can. They do while nobody says otherwise. */
+  files?: boolean;
 }
 /** Where each list there goes, for `bring`: the key here by the id there, the names of those that are new here by their keys, whether they come in place of those that the board began with, and the ids of those there that hold nothing and stay there. */
 export interface ShownLists {
@@ -1386,8 +1436,25 @@ export interface LookAnswer {
     /** The cards get new numbers as well, because the team follows another board already. */
     numbers_anew?: true;
     shown?: ShownLists;
+    hangs?: HangsThere;
   };
   reading: string;
+}
+/** What hangs on the cards that would come. */
+export interface HangsThere {
+  /** How many links, and how many of them lead to a card that comes too. */
+  links?: number;
+  links_here?: number;
+  /** The server keeps files, and they are off for the team. */
+  is_off?: true;
+  /** Where files can come: those that would, whether they do, how much room there is, and what stays there all the same. */
+  files?: { files: number; bytes: number; cards: number; room: number; most: number; comes: boolean; stay?: StayThere[] };
+}
+/** How many files stay there for one reason, and how large the largest of them is. */
+export interface StayThere {
+  why: "too_large" | "harmful" | "stranger" | "too_many" | "no_size" | "no_changes" | Unknown;
+  count: number;
+  size: number;
 }
 export interface BoardThere {
   id: string;
@@ -1436,7 +1503,7 @@ export interface PersonThere {
 export interface LeftThere {
   why:
     | "closed_board" | "other_workspace" | "too_many_cards" | "empty_lists" | "joined_lists" | "cut_list" | "our_lists" | "too_many_people" | "unassigned" | "too_many_on_card" | "unread" | "long_title" | "password"
-    | "long_text" | "long_ticks" | "too_many_labels" | "changed_label" | "missing_labels" | "files" | "due_dates" | "checklists" | "empty_checklists" | "strangers" | "old_comments" | "missing_comments"
+    | "long_text" | "long_ticks" | "too_many_labels" | "changed_label" | "missing_labels" | "files" | "link_password" | "odd_links" | "too_many_links" | "due_dates" | "checklists" | "empty_checklists" | "strangers" | "old_comments" | "missing_comments"
     | "own_comments" | "archived_cards" | "lines" | "mirrors" | "links" | "templates";
   board: string;
   /** The number of the work item here, and its title. */
@@ -1777,6 +1844,7 @@ export interface Requests {
   /** Of a board that Brigade was taken off, or that was moved away. A conflict `not_there`, `elsewhere` or `not_shown` says what is to be done there first. */
   "take-back": { asks: { team_ref: string; board: string }; answers: { is: "here" } };
   /** Whether what changes here goes there. */
+  "files-come": { asks: FilesComeAsk; answers: { board: string } };
   "write-back": { asks: { team_ref: string; board: string; is_on: boolean }; answers: { writes: boolean } };
   star: { asks: StarAsk; answers: StarAnswer };
   "put-away": { asks: PutAwayAsk; answers: PutAwayAnswer };

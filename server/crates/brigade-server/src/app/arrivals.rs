@@ -692,6 +692,7 @@ pub mod tests {
             due: None,
             is_complete: false,
             files: 0,
+            attached: Vec::new(),
             comments: 0,
             made_at: at,
             made_by: None,

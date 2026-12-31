@@ -277,6 +277,14 @@ What the bucket of 784 has besides (ADR 0135):
 - **`--move-files`** goes on where it broke off. The place that was left still has the mark, so `file-place.json` names it, and no server starts there until the files are moved back.
 - **The bucket's name has no dot in it**, because its host name would not fit the certificate.
 
+What 786 does otherwise than section 7 says, or more exactly (ADR 0133):
+
+- **A board that is in step already** gets its files a day after an owner had the notice in front of them, and not at the first whole look after the update. Where they are more than there is room for, with those that the team's other boards still have to come, an owner is asked, and the last tenth of the room stays free.
+- **No answer to another address is followed.** Trello gave the bytes in the same answer each time that we asked, also of a smaller picture. If it ever answers with `files.trello.com`, such a file reads "Trello does not give it", and then the step is built.
+- **What there is to do is worked out anew each time**, from what the last look saw and the board as it stands (`to_do`, in `brigade-connect/src/attached.rs`), so nothing is kept of what waits. A file that Trello does not give is asked for again for a day.
+- **Both parts in trial have to be on**, "Trello" and "Files".
+- **The drawing** is `files-from-trello.png` beside this file.
+
 ## 15. Open
 
 - The page Trello with how many files there are, how much, and the switch: the designer draws it for the sixth work item. Before it begins the server knows, from one look at the board: how many files the open cards have and their size together, how many are too large, how many are a
