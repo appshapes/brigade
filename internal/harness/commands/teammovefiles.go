@@ -30,6 +30,8 @@ const (
 	boardMoveBudget = 2 * time.Minute
 	// movingSaidEvery is how often a long copy says how far it is.
 	movingSaidEvery = 20 * time.Second
+	// movingPrefix begins the name of the folder a file is in on its way.
+	movingPrefix = "moving-"
 	// leftShown is how many files that were not copied a report names.
 	leftShown = 10
 )
@@ -51,6 +53,12 @@ type movedFiles struct {
 	Left       []leftFile `json:"left"`
 	StillThere int        `json:"still_there"`
 	Stopped    string     `json:"stopped,omitzero"`
+	// Unread says that the board on the server the team leaves could not be
+	// read to its end, so there may be files that this run knows nothing of.
+	Unread bool `json:"board_not_read,omitzero"`
+	// Unknown counts those that the new server lacks and that no work item
+	// had on the server the team leaves.
+	Unknown int `json:"unknown,omitzero"`
 	// Removed counts the files that were removed from their work items and
 	// could still be put back on the server the team leaves: they stay there.
 	Removed int `json:"removed_not_copied"`
@@ -131,6 +139,13 @@ func removedStay(n int, m *serverMove) string {
 	return countFiles(n) + stays + m.fromHost() + " and cannot be opened on " + m.toHost()
 }
 
+func itOrThem(n int) string {
+	if n == 1 {
+		return "it"
+	}
+	return "them"
+}
+
 func countFiles(n int) string {
 	if n == 1 {
 		return "1 file"
@@ -159,8 +174,9 @@ func (inv Invocation) moveFiles(m *serverMove, says func(string)) *movedFiles {
 		return nil
 	}
 	old := inv.newBoardServer(place, m.from.client)
-	old.deadline = time.Now().Add(budget)
+	old.deadline, old.reads = time.Now().Add(budget), true
 	board, err := old.read(folder)
+	unread := old.partial() || err != nil
 	if err != nil {
 		// What this machine has of it is all that there is to go by.
 		inv.logger().Info("team move: the board could not be brought up to date from the backend the team leaves", log.Err(err))
@@ -169,10 +185,10 @@ func (inv Invocation) moveFiles(m *serverMove, says func(string)) *movedFiles {
 		}
 	}
 	files, removed := filesOn(board, inv.Deps.now())
-	if len(files) == 0 && removed == 0 {
+	if len(files) == 0 && removed == 0 && !unread {
 		return nil
 	}
-	res := &movedFiles{Left: []leftFile{}, Removed: removed}
+	res := &movedFiles{Left: []leftFile{}, Removed: removed, Unread: unread}
 	if len(files) == 0 {
 		return res
 	}
@@ -185,17 +201,19 @@ func (inv Invocation) moveFiles(m *serverMove, says func(string)) *movedFiles {
 	if err := boardexchange.PushAll(ctx, m.to.client, folder, inv.logger()); err != nil {
 		return stop(len(files), m.toHost(), err)
 	}
-	missing, err := missingFiles(m)
+	missing, unknown, err := missingFiles(m, files)
 	if err != nil {
 		return stop(len(files), m.toHost(), err)
 	}
+	res.Unknown = unknown
 	if len(missing) == 0 {
 		return res
 	}
 	if err := adapterkit.MkdirPrivate(fetched.Dir(m.from.stateDir)); err != nil {
 		return stop(len(missing), "this machine", fileUnwritten())
 	}
-	dir, err := os.MkdirTemp(fetched.Dir(m.from.stateDir), "moving-")
+	forgetMoving(m.from.stateDir, inv.Deps.now())
+	dir, err := os.MkdirTemp(fetched.Dir(m.from.stateDir), movingPrefix)
 	if err != nil {
 		return stop(len(missing), "this machine", fileUnwritten())
 	}
@@ -226,25 +244,45 @@ func (inv Invocation) moveFiles(m *serverMove, says func(string)) *movedFiles {
 	return res
 }
 
-// missingFiles is the ids of the files that the new server lacks.
-func missingFiles(m *serverMove) ([]string, error) {
-	var all []string
+// missingFiles is the ids of the files that the new server lacks, and how
+// many more it lacks that the board which was read does not have.
+func missingFiles(m *serverMove, files map[string]boardFile) (known []string, unknown int, err error) {
+	ctx, cancel := context.WithTimeout(context.Background(), boardMoveBudget)
+	defer cancel()
 	for after := ""; ; {
-		ctx, cancel := context.WithTimeout(context.Background(), boardMoveBudget)
 		some, err := m.to.client.FileMissing(ctx, &protocol.FileMissing{After: after})
-		cancel()
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
-		all = append(all, some.FileIDs...)
+		for _, id := range some.FileIDs {
+			if _, has := files[id]; has {
+				known = append(known, id)
+			} else {
+				unknown++
+			}
+		}
 		if !some.More || len(some.FileIDs) == 0 {
-			return all, nil
+			return known, unknown, nil
 		}
 		next := some.FileIDs[len(some.FileIDs)-1]
 		if next <= after {
-			return nil, errors.New("the server says there are more files and does not go on")
+			return nil, 0, errors.New("the server says there are more files and does not go on")
 		}
 		after = next
+	}
+}
+
+// forgetMoving deletes the copies that a run left behind which was ended by
+// force. One that is younger may be another run's.
+func forgetMoving(stateDir string, now time.Time) {
+	left, err := filepath.Glob(filepath.Join(fetched.Dir(stateDir), movingPrefix+"*"))
+	if err != nil {
+		return
+	}
+	for _, dir := range left {
+		if info, err := os.Lstat(dir); err == nil && info.IsDir() && now.Sub(info.ModTime()) > 2*fileBudget {
+			_ = os.RemoveAll(dir)
+		}
 	}
 }
 
@@ -293,8 +331,14 @@ func (f *movedFiles) lines(m *serverMove) []string {
 	var out []string
 	if f.Copied > 0 {
 		out = append(out, "copied "+countFiles(f.Copied)+", "+fileSize(int(f.Bytes))+", to "+m.toHost())
-	} else if f.Stopped == "" && len(f.Left) == 0 && f.StillThere == 0 {
+	}
+	if f.Unread {
+		out = append(out, "the board on "+m.fromHost()+" could not be read to its end, so it may have files that are not counted here. Keep "+m.fromHost()+" up, and run the same command again")
+	} else if f.Stopped == "" && len(f.Left) == 0 && f.StillThere == 0 && f.Unknown == 0 {
 		out = append(out, "every file on the team's work items is on "+m.toHost())
+	}
+	if f.Unknown > 0 {
+		out = append(out, m.toHost()+" lacks "+countFiles(f.Unknown)+" that no work item had on "+m.fromHost()+": nothing here can copy "+itOrThem(f.Unknown))
 	}
 	if len(f.Left) > 0 {
 		out = append(out, countFiles(len(f.Left))+" could not be copied:")
@@ -328,9 +372,9 @@ func (f *movedFiles) stillThere(m *serverMove) string {
 	}
 	switch f.Stopped {
 	case protocol.ReasonFilesNotOn:
-		return what + ": files are in trial on " + m.toHost() + ". Turn Files on in the board's app there, as an owner of the team, and " + again
+		return what + ": files are in trial on " + f.at + ". Turn Files on in the board's app there, as an owner of the team, and " + again
 	case protocol.ReasonServerLacksFiles:
-		return what + ": " + m.toHost() + " keeps no files. Its operator updates it, sets its app up or takes --files off away; then " + again
+		return what + ": " + f.at + " keeps no files. Its operator updates it, sets its app up or takes --files off away; then " + again
 	case protocol.ReasonFilesAnHour:
 		return what + ": " + m.toHost() + " takes only so many bytes from one member in an hour. In an hour, " + again + ", or have its operator raise --hour-files-bytes for the move"
 	case protocol.ReasonFilesFull:

@@ -114,7 +114,7 @@ A team that comes from another Brigade server may have files on its work items. 
 - **The new server's bounds hold.** It takes 250 MB from one member in an hour, unless its operator set another number. For a team with more, run the command again each hour, or ask the operator to raise `--hour-files-bytes` until the move is over ([Files on work items](../../project-owner/server/run-the-server.md#files-on-work-items)).
 - **A file that was removed is not copied.** The command says how many there are that could still be put back. Put back what is still wanted before you move the team.
 - **Until a file is there**, the app says at its place that it is not on this server yet.
-- **Keep the old server up** until the command says that every file is on the new one.
+- **Keep the old server up** until every member has followed and the command, run once more after that, says that every file is on the new one. A member who has not followed can still add files on the old server. A file that cannot come, such as one that is too large, is named, and stays there.
 
 ## When the command stops
 
