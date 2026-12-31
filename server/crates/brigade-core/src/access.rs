@@ -618,8 +618,7 @@ impl Team {
         }
         // A gateway is nobody whom something can be given to or asked of, whether the server has it still or not.
         let gateways = self.people.persons.iter();
-        let gateways =
-            gateways.filter(|(id, person)| person.gateway.is_some() && self.people.now(id) == id.as_str());
+        let gateways = gateways.filter(|(id, _)| people::gateway_of(&self.team_ref, id).is_some());
         let gateways: Vec<String> = gateways.map(|(id, _)| id.clone()).collect();
         gone.retain(|id| !gateways.contains(id));
         gone.extend(gateways);
@@ -1030,6 +1029,9 @@ pub fn invite(
             return Err(Error::refused_value("person_id", "a person of the team"));
         }
         team.people.now(&asked.person_id).clone_into(&mut person_id);
+        if people::is_gateway(team, &person_id) {
+            return Err(people::is_a_gateway());
+        }
         if team.has_account(&person_id) {
             return Err(Error::conflict(
                 "that person has signed in already and needs no link",

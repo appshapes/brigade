@@ -281,7 +281,8 @@ pub fn execute(
         }
         Command::BoardRemove { team_ref, person_id } => {
             let maker = Maker::Installation(member_of(state, caller, team_ref)?);
-            access::remove(state, team_ref, &maker, person_id, now)
+            let removed = access::remove(state, team_ref, &maker, person_id, now)?;
+            Ok(without_gateways(state, team_ref, removed, now, entropy))
         }
         Command::SessionRegister(request) => session_register(state, caller, request, now, entropy),
         Command::SessionHeartbeat(request) => session_heartbeat(state, caller, request, now),
@@ -1053,7 +1054,12 @@ fn join(
     let label = request.human_label.clone();
     let relabelled = !label.is_empty() && label != state.teams[&team_ref].label(&principal_ref);
     let entry = commit(state, now, events);
-    let more = arrive(state, &team_ref, &principal_ref, relabelled, now, entropy);
+    // A gateway is nobody whom its label could make: the server says which one it is, right after it joined.
+    let more = if may_own {
+        arrive(state, &team_ref, &principal_ref, relabelled, now, entropy)
+    } else {
+        Vec::new()
+    };
     let mut result = Map::new();
     result.insert("team_ref".into(), json!(team_ref));
     result.insert("team_name".into(), json!(team_name));

@@ -656,6 +656,9 @@ pub fn set(
         return Err(Error::refused_value("person_id", "a person of the team"));
     }
     let person_id = team.people.now(&asked.person_id).to_owned();
+    if crate::people::is_gateway(team, &person_id) {
+        return Err(crate::people::is_a_gateway());
+    }
     let is_one = if asked.owner {
         // Whose computer owns the team by its label alone is one as far as they can be, and stays it.
         team.is_owner_person(&person_id) || team.is_shown_as_owner(&person_id) && !team.can_act(&person_id)

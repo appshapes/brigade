@@ -101,11 +101,22 @@ impl Rig {
     }
 
     fn call(&mut self, credential: Option<&str>, path: &str, body: &Value) -> Result<Value, Error> {
+        self.calls(true, credential, path, body)
+    }
+
+    /// The same of a request over HTTP, or of one that is made inside the server and may own nothing.
+    fn calls(
+        &mut self,
+        may_own: bool,
+        credential: Option<&str>,
+        path: &str,
+        body: &Value,
+    ) -> Result<Value, Error> {
         let (caller, body) = (credential.map(sha256_hex), body.to_string());
         let request = Request {
             caller: caller.as_deref(),
             may_create: true,
-            may_own: true,
+            may_own,
             app: Some("https://brigade.example.com"),
             keeps_files: false,
             path,

@@ -1478,6 +1478,8 @@ impl Engine {
                         sealed.push(self.sealer.seal(&entry.encode()));
                         if members_own {
                             lines.extend(said::of_entry(&self.state, entry));
+                        } else if matches!(&job.work, Work::Gateways(_)) {
+                            lines.extend(said::of_gateways(&self.state, entry));
                         }
                     }
                     match &job.work {

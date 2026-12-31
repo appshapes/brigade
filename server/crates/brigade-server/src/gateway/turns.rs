@@ -383,6 +383,14 @@ impl Slot {
         let due =
             membership.session_id.is_empty() || self.kept.is_none_or(|at| at.elapsed() >= HEARTBEAT_EVERY);
         let session_id = if due {
+            // Before its session is there, so that nobody sees it as anybody else; and with every heartbeat, because a team's
+            // people may be made later than its gateway joined.
+            let said = Running::One(
+                team.team_ref.clone(),
+                membership.principal_ref.clone(),
+                team.kind.into(),
+            );
+            gateways.engine.gateways(said).await?;
             let about = About::of(gateways, team);
             let session_id = presence::session(
                 &gateways.engine,
@@ -392,13 +400,6 @@ impl Slot {
             )
             .await?;
             self.kept = Some(Instant::now());
-            // With every heartbeat, because a team's people may be made later than its gateway joined.
-            let said = Running::One(
-                team.team_ref.clone(),
-                membership.principal_ref.clone(),
-                team.kind.into(),
-            );
-            gateways.engine.gateways(said).await?;
             if session_id != membership.session_id {
                 note(&format!("{} registered its session", self.who(team)));
             }
