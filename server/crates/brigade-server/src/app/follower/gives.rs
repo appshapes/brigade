@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::Duration;
 
 use brigade_board::Board;
 use brigade_board::elsewhere::{ARCHIVED, STANDS_OPEN};
@@ -166,16 +166,17 @@ impl Gives {
 
     /// Leaves alone for a moment what was to go before this began, because it can be on its way there still, and what was added by a clock
     /// that is ahead of this one until this one is there: what hangs on a card is known by when it was put there. By one that is far
-    /// ahead nothing goes, and it is said whether there is a new one of these.
-    fn lets_arrive(&mut self, all: &[(String, Moment)]) -> bool {
+    /// ahead nothing goes, and none of those that were here `before` an owner had files go, whatever their dates say. Whether there is a new
+    /// one of these is the answer.
+    fn lets_arrive(&mut self, all: &[(String, Moment)], before: &BTreeSet<String>) -> bool {
         let mut is_new = false;
         let here = instant(now()).seconds;
-        for (id, at) in all.iter().filter(|(_, at)| at.seconds > here) {
-            let ahead = Duration::from_secs(at.seconds.abs_diff(here));
-            if ahead > LEFT_AT_MOST {
+        for (id, at) in all {
+            let ahead = Duration::from_secs(u64::try_from(at.seconds - here).unwrap_or_default());
+            if ahead > LEFT_AT_MOST || before.contains(id) {
                 let until = Instant::now() + REFUSED_FOR;
                 is_new |= self.refused.insert(id.clone(), until).is_none();
-            } else {
+            } else if !ahead.is_zero() {
                 self.failing
                     .entry(id.clone())
                     .or_insert((0, Instant::now() + ahead));
@@ -488,7 +489,9 @@ impl Follower {
         });
         let judged = judged.await?;
         let since: Vec<_> = judged.iter().flat_map(|(.., one)| one.since.clone()).collect();
-        if self.at(with, work, |its| its.gives.lets_arrive(&since)) {
+        if self.at(with, work, |its| {
+            its.gives.lets_arrive(&since, &work.followed.before)
+        }) {
             self.waits_no_more(with, work);
         }
         Ok(self.at(with, work, |its| {
@@ -627,7 +630,9 @@ impl Follower {
             }
         }
         let Some(store) = &with.store else { return Ok(is) };
-        if self.at(with, work, |its| its.gives.lets_arrive(&does.since)) {
+        if self.at(with, work, |its| {
+            its.gives.lets_arrive(&does.since, &work.followed.before)
+        }) {
             self.waits_no_more(with, work);
         }
         for (file, name, size, kind) in &does.go {
@@ -804,16 +809,6 @@ impl Follower {
                 self.stays_here(with, work, file);
                 return Ok(One::Not);
             };
-            // Whoever added it said when that was. When its bytes came is the server's own to know.
-            let came = opened.file.metadata().and_then(|about| about.modified());
-            let since = gives_since(with, work).map(|since| since.0);
-            let since = since
-                .and_then(|since| u64::try_from(since).ok())
-                .map(Duration::from_nanos);
-            if came.is_ok_and(|came| since.is_none_or(|since| came < UNIX_EPOCH + since)) {
-                self.stays_here(with, work, file);
-                return Ok(One::Not);
-            }
             let going = Going::of(opened.file, opened.size);
             let trouble = match with.trello.gives(card, (name, kind), going).await {
                 Ok(one) => {

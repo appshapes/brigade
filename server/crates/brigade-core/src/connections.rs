@@ -157,7 +157,14 @@ pub struct Followed {
     /// board's name. None from before goes, and none at all of a board that nothing is written to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gives: Option<Since<String>>,
+    /// The files that were on the team's board already when an owner had them go, by their ids, though their dates say that they were added
+    /// later: a machine's clock was ahead. They stay here.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub before: BTreeSet<String>,
 }
+
+/// How many of those a board has at most.
+const MOST_BEFORE: usize = 1_000;
 
 /// Whether the files on a board's open cards come too.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -558,6 +565,7 @@ pub fn bring(
                     Some(false) => FilesCome::No(said),
                 },
                 gives: None,
+                before: BTreeSet::new(),
             }),
             told: None,
         })),
@@ -763,6 +771,41 @@ pub fn write_back(
     }
     let result = json!({"writes": is_on});
     Ok(crate::access::outcome(state, events, result, now))
+}
+
+/// Right before an owner has the files go that are added here: those on the team's board whose dates lie `ahead` are from before that, and go
+/// to none of its boards.
+///
+/// # Errors
+/// `not_member`, `not_owner` or `not_on` for whoever may not; `conflict` for too many of them.
+pub fn were_before(
+    state: &mut State,
+    browser: Option<&str>,
+    (team_ref, tool): (&str, &str),
+    ahead: &BTreeSet<String>,
+    now: Timestamp,
+) -> Result<Outcome, Error> {
+    let (team, _) = owner(state, browser, team_ref, now)?;
+    let mut events = Vec::new();
+    if let Some((connection, had)) = team.connected(tool) {
+        for (id, board) in &had.boards {
+            let mut then = board.clone();
+            // Without a yes there is none that the ones from before it could be of.
+            if then.gives.is_none() {
+                then.before.clear();
+            }
+            then.before.extend(ahead.iter().cloned());
+            if then.before.len() > MOST_BEFORE {
+                return Err(Error::conflict(
+                    "More than 1,000 files on this team's board say that they were added later than now. Look at the clocks of the \
+                     machines that added them. Nothing was changed.",
+                    "clocks_ahead",
+                ));
+            }
+            events.extend(team.says(connection, id, Some(then), None));
+        }
+    }
+    Ok(crate::access::outcome(state, events, json!({}), now))
 }
 
 /// An owner of the team has the files of a board there come, or stay, or has it in front of them that they will come, or has those that

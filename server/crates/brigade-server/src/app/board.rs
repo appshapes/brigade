@@ -1953,6 +1953,32 @@ impl Folds {
         Ok(named.await?.1)
     }
 
+    /// Right before an owner has the files go to a board of `tool` that are added here: notes which are here already though their dates lie
+    /// ahead, because a machine's clock does. Without it they would go as if somebody had added them after that.
+    ///
+    /// # Errors
+    /// As [`Self::files_named`]'s, and as [`brigade_core::connections::were_before`]'s.
+    pub async fn notes_ahead(
+        &self,
+        engine: &Client,
+        browser: Option<String>,
+        (team_ref, tool): (&str, &'static str),
+    ) -> Result<(), Error> {
+        stand_of(&engine.board_for_connection(team_ref, None).await?)?;
+        let fold = self.fold(team_ref).lock_owned().await;
+        let whose = Whose::Connection(team_ref.to_owned());
+        let here = instant(now());
+        let ahead = self.with_asked(engine, fold, whose, move |fold, _, _| {
+            Ok(fold.board.files_after(here))
+        });
+        let ahead = ahead.await?.1;
+        if !ahead.is_empty() {
+            let of = ConnectionAsk::Before(browser, team_ref.to_owned(), tool, ahead);
+            engine.connection(of).await?;
+        }
+        Ok(())
+    }
+
     /// Does an act of somebody's, once: the text of the answer's `result`.
     ///
     /// The act is judged against the board as the fold has it, beside the engine, and the engine takes the change it
