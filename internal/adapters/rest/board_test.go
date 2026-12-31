@@ -413,34 +413,39 @@ func TestWatchABoardThatMovesWithoutAnythingNewIsPaced(t *testing.T) {
 	}
 }
 
-// TestWatchABoardThatHangsHoldsUpNoMessage: a request for the board that
-// nobody answers leaves the messages their five seconds (C-35).
+// TestWatchABoardThatHangsHoldsUpNoMessage: a message is emitted while a
+// request for the board that nobody answers still runs, and not only once
+// that request is given up.
 func TestWatchABoardThatHangsHoldsUpNoMessage(t *testing.T) {
 	t.Parallel()
 	b := newBackend(t)
 	p := newPair(t, b)
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
+	var gone atomic.Bool
 	b.answerWith(func(r *seenRequest) *canned {
 		if r.Path != pathBoardChanges {
 			return nil
 		}
-		<-release
+		select {
+		case <-r.Gone:
+			gone.Store(true)
+		case <-release:
+		}
 		return &canned{status: http.StatusBadGateway, body: "gateway"}
 	})
 	w := p.alice.watch(defaultTiming(), "--session", p.aliceSes)
 	w.ready()
 	w.command(`{"type":"board_follow"}`)
 	eventually(t, "the board's request", func() bool { return len(b.seen(pathBoardChanges)) == 1 })
-	begun := time.Now()
-	for range 3 {
+	for nth := range 3 {
 		sent := p.bob.send(p.bobSes, p.aliceSes, "during it")
 		if got := w.message(); got != sent {
 			t.Fatalf("the watch emitted %s, want %s", got, sent)
 		}
-	}
-	if took := time.Since(begun); took > 5*time.Second {
-		t.Errorf("three messages took %v beside a board that hangs", took)
+		if nth == 0 && gone.Load() {
+			t.Error("the first message waited until the request for the board was given up")
+		}
 	}
 }
 
