@@ -579,7 +579,7 @@ function Said({ shown, line: { item, last, note, isNew }, all }: { shown: Shown;
   const one = last ?? all?.find(({ version }) => version === note?.version);
   const by = one ? one.by : shown.people.find(({ id }) => id === note?.by_id)?.name;
   const isOwn = !!note && note.by_id === shown.you;
-  const who = called(shown, by) ?? "Somebody";
+  const who = called(shown, by, one?.theirs) ?? "Somebody";
   return (
     <Row item={item} note={note?.key} isRead={!isNew} act={note && <PutAwayButton note={note.key} className="end" what={isOwn ? `your note on ${numbered(item)}` : `the note of ${who} on ${numbered(item)}`} />}>
       <Writer shown={shown} name={by} id={one ? one.by_id : note?.by_id} theirs={one?.theirs} />

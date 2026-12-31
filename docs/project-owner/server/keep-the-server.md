@@ -384,6 +384,9 @@ Only what asks something of somebody is here. The [changelog](https://github.com
 | 0.17.0 | the Team Admin, with a board | Say who is who, step 8 above |
 | 0.74.0 | you | A script that downloads the server needs the new address: the tag is `v<version>`, no longer `server-v<version>`. The file's name is the same, and `checksums.txt` beside it names the plugin's files too ([Versions before 0.74.0](install-the-server.md#versions-before-0740)) |
 | 0.76.0 | a team's owner | Every computer that is confirmed as the owner's can do from then on what an owner can ([Have several owners](../../team-admin/members/owners.md)). Look at `brigade board people`: from 0.11.0 on before the update; an older server cannot show it, so there look after the update, before anybody is confirmed in step 8 |
+| 0.77.0 | you | Before a team turns **Files** on, change your nightly copy: leave the folder `files` out of it and copy that beside it ([Back it up](#back-it-up)). With files in it, the server is down longer for each copy, and every copy holds every file again |
+| 0.77.0 | you, where the server has an account at Trello | That account is for this one server, and nobody makes cards on Trello with it ([A board from Trello](trello.md)) |
+| 0.77.0 | a team's owner | Before you turn **Files** on, have the members update their plugin to 0.77.0: a session on an older one sees no files, and may say that nothing was attached ([Try a new part of the app first](../../team-admin/configure/features-in-trial.md)) |
 
 | If a member's plugin is older than | In | What |
 | --- | --- | --- |
@@ -396,6 +399,7 @@ Only what asks something of somebody is here. The [changelog](https://github.com
 | 0.68.0 | Antigravity CLI | A message can start a turn in an idle session, and [an option has it wait](../../team-member/configure/antigravity.md). Allow `brigade inbox wake` when `agy` asks |
 | 0.69.0 | Muse Code | The same, with [its own option](../../team-member/configure/muse-code.md). Approve the plugin again, `muse plugins approve brigade`: it has a fourth hook |
 | 0.74.0 | every harness | Everybody updates: what is mended about lost messages holds only in sessions that have it. Muse Code, Grok Build and Antigravity CLI do not update by themselves, and Codex CLI asks once to trust Brigade's hooks |
+| 0.77.0 | every harness, where the team has files on its work items | Update before an owner turns **Files** on: an older session sees no files, and may say that nothing was attached |
 
 ### Rehearse it on a copy
 

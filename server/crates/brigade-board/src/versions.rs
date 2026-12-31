@@ -113,6 +113,9 @@ pub struct Writer {
     pub by_id: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub session: String,
+    /// That it was written in another tool.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub theirs: Option<Theirs>,
 }
 
 /// What an act and the app's pages ask of a text's versions.
@@ -205,6 +208,7 @@ pub(crate) fn every_text<'a>(wrote: impl Iterator<Item = Wrote<'a>>) -> Vec<Had>
                 by: by.name,
                 by_id: by.id,
                 session: change.session.clone(),
+                theirs: None,
             });
             all.push(had);
         } else if standing.turns > turns {
@@ -311,6 +315,7 @@ impl Versions {
             by: shown.by,
             by_id: shown.by_id,
             session: shown.session,
+            theirs: shown.theirs,
         });
         (shown.version, self.all, standing)
     }

@@ -1,6 +1,7 @@
 // What a person is called where they are named in passing.
 
 import type { Person, Theirs } from "../shapes.ts";
+import { nameThere, toolName } from "./elsewhere.ts";
 import { short } from "./named.ts";
 
 /** What is said of somebody whom a line names, while the team's owner has not said who they are. */
@@ -24,7 +25,7 @@ export const isSureAgain = (): void => void (wasSaid = false);
 
 /** A name as it is said, with that behind it. */
 export const signed = (shown: { people: Person[] }, name: string, id: string | undefined, said = name, theirs?: Theirs): string =>
-  theirs ? name : isUnsure(shown, name, id) ? `${said} ${NOT_CONFIRMED}` : said;
+  theirs ? called(shown, name, theirs) : isUnsure(shown, name, id) ? `${said} ${NOT_CONFIRMED}` : said;
 
 interface Names {
   /** How many go by each short name, letter case aside: one who was given a name goes by their label as well. */
@@ -36,9 +37,10 @@ interface Names {
 const names = new WeakMap<Person[], Names>();
 const plain = (name: string): string => name.trim().toLowerCase();
 
-/** Whoever has no name but an address goes by what is before the at sign, unless that is somebody else's too. */
-export function called<Name extends string | undefined>({ people }: { people: Person[] }, name: Name): Name {
+/** Whoever has no name but an address goes by what is before the at sign, unless that is somebody else's too. `theirs`: it was written in another tool. */
+export function called<Name extends string | undefined>({ people }: { people: Person[] }, name: Name, theirs?: Theirs): Name | string {
   if (name === undefined) return name;
+  if (theirs) return `${nameThere(name, theirs)} on ${toolName(theirs.tool)}`;
   let known = names.get(people);
   if (!known) {
     names.set(people, (known = { times: new Map(), whole: new Set() }));
