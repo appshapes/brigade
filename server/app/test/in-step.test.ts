@@ -134,6 +134,12 @@ test("why something does not go there is said of what it is", () => {
   assert.equal(staysSaid({ why: "on_another", on: "Quays" }, HAS), "Quays was asked for a card and has not answered yet. Until then it gets none on Ferry app.");
   assert.equal(staysSaid({ why: "on_another", on: "Quays", is_paused: true }, HAS), "Quays was asked for a card and is paused. Until it goes on, this gets none on Ferry app.");
   assert.equal(staysSaid({ why: "on_another" }, HAS), "Another board was asked for a card and has not answered yet. Until then it gets none on Ferry app.");
+  const cut = (is: string, more = {}) => staysSaid({ why: "on_another", on: "Quays", cut: is, ...more }, HAS);
+  assert.equal(cut("closed"), "Quays was asked for a card, and was closed on Trello since. If none was made there, this gets one on Ferry app in a few minutes.");
+  assert.equal(cut("moved_away"), "Quays was asked for a card, and was moved to another workspace on Trello since. If none was made there, this gets one on Ferry app in a few minutes.");
+  assert.equal(cut("taken_off"), "Quays was asked for a card, and Brigade was taken off it since. If none was made there, this gets one on Ferry app in a few minutes.");
+  assert.equal(cut("closed", { is_paused: true }), "Quays was asked for a card and is paused. Until it goes on, this gets none on Ferry app.");
+  assert.equal(staysSaid({ why: "no_card" }, HAS), "Its title is only a line or a link, and Trello makes something else of that than a card. With another title it gets one.");
   assert.equal(staysSaid({ why: "full" }, HAS), "It can take no more changes, so it gets no card.");
   assert.equal(staysSaid({ why: "refused", field: "state" }, HAS), "Trello did not take the change. It is tried again within the hour.");
   assert.equal(staysSaid({ why: "tomorrow" }, HAS), "It is another on Trello.");

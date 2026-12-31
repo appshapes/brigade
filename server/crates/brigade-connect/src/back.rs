@@ -141,6 +141,8 @@ pub enum Stays {
     Password,
     /// The tool did not take it, as from an account that may only read there.
     Refused,
+    /// Its title is a line or a link alone, of which the tool would make something else than a card.
+    NoCard,
     /// The work item takes no more changes, so that it could not say of a card that this is its own.
     Full,
     /// Another board of the team was asked for its card, and whether that is there is not known yet.
@@ -162,6 +164,9 @@ pub struct Stayed {
     /// Whether that one is paused, so that nothing is known before somebody has it go on.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub is_paused: bool,
+    /// Why the server may read that one no more, by the server's word for it: then it is found out soon whether the card is there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cut: Option<&'static str>,
 }
 
 impl Stayed {
@@ -173,6 +178,7 @@ impl Stayed {
             field,
             on: None,
             is_paused: false,
+            cut: None,
         }
     }
 }

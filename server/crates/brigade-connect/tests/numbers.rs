@@ -162,6 +162,7 @@ impl Team {
     fn looks(&mut self, board: &SourceBoard) -> usize {
         let followed = BTreeSet::new();
         let following = Following {
+            others: &[],
             goes: &self.goes,
             since: at(0),
             prints: &self.prints,

@@ -16,6 +16,7 @@ use brigade_board::people::PersonElsewhere;
 use brigade_board::time::Instant as Moment;
 use brigade_connect::arrive::{Left, board_name, labels_of};
 use brigade_connect::back::{Back, Goes, Marks, Stayed, Stays, Way, Went, due, marks, way as way_back};
+use brigade_connect::made::Making;
 use brigade_connect::numbers::settle;
 use brigade_connect::past::all_archived;
 use brigade_connect::source::{Label, Source};
@@ -424,6 +425,10 @@ impl Follower {
                 None => work.followed.cut.is_none(),
             };
             if !is_read {
+                // What was asked for there before it was cut off keeps no other board waiting.
+                if work.followed.cut.is_some() && asks {
+                    looks.extend(self.settles_cut(with, &work));
+                }
                 continue;
             }
             let its = heard.get(&work.board);
@@ -983,8 +988,9 @@ impl Follower {
         self.meets(with, work, &look.source).await?;
 
         let (mut place, mut cards, mut told, mut unsure) = (Some(place), 0, None, 0);
+        let mut left_alone = Vec::new();
         for round in 1..=ROUNDS {
-            let came = write(with, work, (&look, begun), &kept, place.take().flatten()).await?;
+            let came = write(self, with, work, (&look, begun), &kept, place.take().flatten()).await?;
             let Came { changes, more } = came;
             cards += if is_ours { 0 } else { changes.cards };
             // The last round has every card that was asked for.
@@ -996,7 +1002,8 @@ impl Follower {
                 let its = self.at(with, work, |its| its.kept.clone());
                 keeps(with, work, its).await;
             }
-            unsure = changes.unsure.len();
+            unsure = changes.unsure.len() + changes.left_alone.len();
+            left_alone = changes.left_alone;
             for (board, card) in &changes.went {
                 self.heard(board, Some(card));
             }
@@ -1029,6 +1036,8 @@ impl Follower {
             tells(with, work, found).await?;
         }
 
+        // The next look reads them again.
+        look.rows.retain(|card, _| !left_alone.contains(card));
         // Where more cards went than one look asks for, the next minute goes on, and it is not in step before.
         let is_all = unsure == 0;
         if is_all {
@@ -1272,6 +1281,7 @@ async fn settles(with: &With, work: &AtWork) -> Result<(), Stopped> {
 
 /// Writes what a look comes to on the team's board as it stands.
 async fn write(
+    follower: &Follower,
     with: &With,
     work: &AtWork,
     (look, read_at): (&Look, Moment),
@@ -1281,6 +1291,12 @@ async fn write(
     let all = with.engine.here().await?;
     let followed = all.into_iter().filter(|one| one.connection == work.connection);
     let followed: BTreeSet<String> = followed.map(|one| one.board).collect();
+    // Before the board is read: one whose card was found meanwhile is known there then.
+    let others = follower.others(with, work).await?;
+    let others: Vec<Making> = others
+        .into_iter()
+        .flat_map(|(_, making)| making.into_values())
+        .collect();
     let came = Arc::new(Mutex::new(None));
     let says = Arc::clone(&came);
     let (source, kept) = (Arc::clone(&look.source), kept.clone());
@@ -1318,6 +1334,7 @@ async fn write(
             key: &key,
             followed: &followed,
             went: &kept.went,
+            others: &others,
             for_others: &for_others,
         };
         let mut changes = follow(&source, &its, &following)?;

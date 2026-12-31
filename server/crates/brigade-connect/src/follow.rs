@@ -22,7 +22,7 @@ use brigade_board::place::Place;
 use brigade_board::stands::{DONE, LATER, OPEN};
 use brigade_board::text::{line, lower, same_without_case};
 use brigade_board::time::Instant;
-use brigade_board::versions::{Over, TextVersion};
+use brigade_board::versions::Over;
 use brigade_board::write::{File, Refused};
 use ring::hmac;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -106,6 +106,8 @@ pub struct Following<'a> {
     pub followed: &'a BTreeSet<String>,
     /// What went there of what was changed here.
     pub went: &'a Went,
+    /// What is being made on the other boards of the team: a card that can be one of those is left alone until its work item knows it.
+    pub others: &'a [Making],
     /// From when until when the account that reads the board wrote to it for another team, which is somebody else's doing.
     pub for_others: &'a [(Instant, Option<Instant>)],
 }
@@ -173,6 +175,8 @@ pub struct Changes {
     /// The cards that are open here and that nothing was said of, or that ended and were read in part. None of them is judged: each has
     /// to be asked for by itself.
     pub unsure: Vec<String>,
+    /// The cards that can be what another board of the team is making: nothing is said of them before that is settled.
+    pub left_alone: Vec<String>,
     /// What was seen, by the cards, of what went there: [`Went::sees`] takes it in once the files are written.
     pub seen: BTreeMap<String, Seen>,
     /// The work items that know by now of the card that was made for them.
@@ -312,15 +316,21 @@ pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Re
     }
     let known = known_cards(source.tool, here.board);
     let marks = Marker::new(following.key);
-    let new: Vec<&SourceCard> = { board.cards.iter() }
-        .filter(|card| is_known(board, card) && !known.contains_key(card.id.as_str()))
-        .collect();
+    let is_new = |card: &&SourceCard| is_known(board, card) && !known.contains_key(card.id.as_str());
+    let new: Vec<&SourceCard> = board.cards.iter().filter(is_new).collect();
     let told: Vec<&Told> = { board.made.iter() }
         .filter(|told| !known.contains_key(told.card.id.as_str()))
         .collect();
     let (made, told) = found(&following.went.making, &new, &told, &marks);
+    let is_others = |card: &&SourceCard| {
+        let is_perhaps = |making: &Making| making.is_perhaps(card, &marks);
+        !made.contains_key(&card.id) && following.others.iter().any(is_perhaps)
+    };
+    let left_alone = new.into_iter().filter(is_others);
+    let left_alone: BTreeSet<&str> = left_alone.map(|card| card.id.as_str()).collect();
     let open = open_lists(board);
     let mut look = Look {
+        left_alone: left_alone.iter().map(|card| (*card).to_owned()).collect(),
         made,
         told,
         source,
@@ -339,7 +349,7 @@ pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Re
     let is_read = |card: &&SourceCard| card.is == Is::Work || look.made.contains_key(&card.id);
     let read: Vec<&SourceCard> = { board.cards.iter() }
         .filter(is_read)
-        .filter(|card| is_known(board, card))
+        .filter(|card| is_known(board, card) && !left_alone.contains(card.id.as_str()))
         .collect();
     for card in read {
         let its = look.notes_of(&card.id);
@@ -398,6 +408,8 @@ type Judged<'a> = (&'a SourceCard, Option<Print>, Print);
 
 struct Look<'a> {
     source: &'a Source,
+    /// The cards that wait until another board knows whether they are its own.
+    left_alone: Vec<String>,
     board: &'a SourceBoard,
     here: &'a Here<'a>,
     following: &'a Following<'a>,
@@ -929,7 +941,9 @@ impl<'a> Look<'a> {
             .map(|(card, board)| (board.clone(), card.clone()))
             .collect();
         out.unsure = unsure;
-        out.files.extend(self.gone_again(&arrival, &mut bound)?);
+        out.left_alone.clone_from(&self.left_alone);
+        let files = self.gone_again(&arrival, &mut bound, &mut out.went)?;
+        out.files.extend(files);
         for (item, card) in bound {
             if !self.board.gone.iter().any(|gone| gone.card == card) {
                 out.unsure.push(card);
@@ -962,25 +976,12 @@ impl<'a> Look<'a> {
         let Some(item) = self.here.board.item(id).filter(|item| item.elsewhere.is_none()) else {
             return Ok(Vec::new());
         };
-        let is_as_read = |field| making.has(item, &self.marks, field);
         let as_of = making.as_of(item, &self.marks);
-        let is_its_list = card.elsewhere.list_key == item.list;
-        // It says what stood here. A text that is another by now goes there like any other change.
-        let said = |field, text: &String, beside: &[TextVersion]| {
-            (is_as_read(field) && beside.is_empty() && !text.is_empty()).then(|| text.clone())
-        };
         let from = Elsewhere {
             tags: making.tags(item, &self.marks, &card.elsewhere.tags),
             ..card.elsewhere.clone()
         };
-        let set = Fields {
-            elsewhere: Some(from),
-            title: said(Field::Title, &item.title, &item.title_beside),
-            description: said(Field::Text, &item.description, &item.description_beside),
-            list: (is_its_list && is_as_read(Field::List)).then(|| item.list.clone()),
-            place: (is_as_read(Field::List) && is_as_read(Field::Place)).then(|| item.stands_at()),
-            ..Fields::default()
-        };
+        let set = making.says(item, &self.marks, from);
         let of = ("made", card.elsewhere.id.as_str());
         let said = arrival.write(("", ""), as_of, of, |who| {
             who.change_there(item, 0, set, arrival.theirs("", "", Instant::default()))
@@ -1020,7 +1021,13 @@ impl<'a> Look<'a> {
     }
 
     /// The work items whose card was taken off the board again before anybody read it: each says so, and gets no other one.
-    fn gone_again(&self, arrival: &Arrival, bound: &mut Vec<(String, String)>) -> Result<Vec<File>, Refused> {
+    /// `went` are those that are on another board that is followed.
+    fn gone_again(
+        &self,
+        arrival: &Arrival,
+        bound: &mut Vec<(String, String)>,
+        went: &mut Vec<(String, String)>,
+    ) -> Result<Vec<File>, Refused> {
         let mut files = Vec::new();
         for gone in &self.board.gone {
             let making = { self.following.went.making.iter() }
@@ -1036,6 +1043,9 @@ impl<'a> Look<'a> {
             let name = board_name(self.board, self.source.tool);
             let whose = (self.source.tool.key, self.here.connection);
             let stands = if gone.to.is_none() { DELETED } else { MOVED };
+            let to = gone.to.iter().map(|(board, _)| board);
+            let to = to.filter(|board| self.following.followed.contains(*board));
+            went.extend(to.map(|board| (board.clone(), gone.card.clone())));
             let from = made::gone(made, whose, (&self.board.id, &name), stands);
             let of = ("made", gone.card.as_str());
             let said = arrival.write(("", ""), making.at, of, |who| {
@@ -1938,6 +1948,7 @@ mod tests {
         let mut prints = Prints::new();
         let mut looks = |board: &Board, card: SourceCard| {
             let following = Following {
+                others: &[],
                 goes: &goes,
                 since: Instant::default(),
                 prints: &prints,

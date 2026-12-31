@@ -309,6 +309,7 @@ fn a_card_that_was_on_another_board_meanwhile_is_where_it_is_there() {
         keeps: true,
     };
     let following = Following {
+        others: &[],
         goes: &[("other-doing".to_owned(), both.goes["Doing"].clone())].into(),
         since: at(0),
         prints: &Prints::new(),

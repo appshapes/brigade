@@ -1238,11 +1238,13 @@ export interface NamedThere {
 /** A change of one work item that does not go to its card. */
 export interface StaysHere {
   number: number;
-  why: "no_list" | "nobody_there" | "not_whole" | "too_long" | "password" | "refused" | "full" | "on_another" | Unknown;
+  why: "no_list" | "nobody_there" | "not_whole" | "too_long" | "password" | "refused" | "full" | "no_card" | "on_another" | Unknown;
   field?: "title" | "text" | "list" | "place" | "person" | "tags" | "state" | Unknown;
   /** The name of the other board that was asked for its card. */
   on?: string;
   is_paused?: true;
+  /** Why Brigade may read that one no more. */
+  cut?: "taken_off" | "moved_away" | "closed" | Unknown;
 }
 export interface ArchivedCards {
   here: number;

@@ -12,7 +12,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use brigade_board::Board;
-use brigade_board::elsewhere::{Elsewhere, LET_GO, Theirs};
+use brigade_board::change::Fields;
+use brigade_board::elsewhere::{Elsewhere, LET_GO, OnCard, STANDS_OPEN, Theirs};
 use brigade_board::item::Item;
 use brigade_board::stands::OPEN;
 use brigade_board::text::same_without_case;
@@ -112,6 +113,39 @@ impl Making {
         let since = fields.chain(notes.map(|one| one.at)).min();
         let since = since.filter(|since| *since <= self.at).map(right_before);
         since.unwrap_or(self.at)
+    }
+
+    /// What the card says of the work item, with where it is. A text that is another here by now goes there like any other change.
+    pub(crate) fn says(&self, item: &Item, marks: &Marker, from: Elsewhere) -> Fields {
+        let is_as_read = |field| self.has(item, marks, field);
+        let said = |field, text: &String, is_settled: bool| {
+            (is_as_read(field) && is_settled && !text.is_empty()).then(|| text.clone())
+        };
+        let is_its_list = from.list_key == item.list;
+        Fields {
+            title: said(Field::Title, &item.title, item.title_beside.is_empty()),
+            description: said(Field::Text, &item.description, item.description_beside.is_empty()),
+            list: (is_its_list && is_as_read(Field::List)).then(|| item.list.clone()),
+            place: (is_as_read(Field::List) && is_as_read(Field::Place)).then(|| item.stands_at()),
+            elsewhere: Some(from),
+            ..Fields::default()
+        }
+    }
+
+    /// Whether a card can be the one that was asked for, by when it was made.
+    fn can_be(&self, id: &str, at: Instant) -> bool {
+        at.seconds >= self.at.seconds - APART && !self.before.contains(id)
+    }
+
+    /// Whether a card of which nobody knows whose it is can be the one that is being made, on whatever board it is.
+    pub(crate) fn is_perhaps(&self, card: &SourceCard, marks: &Marker) -> bool {
+        match &self.card {
+            Some(made) => made.id == card.id,
+            None => {
+                let is_titled = title_of(marks, &card.title) == self.title;
+                (is_titled || card.is_own) && self.can_be(&card.id, card.made_at)
+            }
+        }
     }
 
     /// The tags of its labels when it was made, though somebody there took one off since: `now` are those of its labels now.
@@ -328,9 +362,7 @@ pub(crate) fn found<'a>(
         .filter(|(_, id, _)| !all.contains_key(*id))
         .collect();
     own.sort_unstable();
-    let can_be = |(at, id, _): &(Instant, &str, &str), making: &Making| {
-        at.seconds >= making.at.seconds - APART && !making.before.contains(*id)
-    };
+    let can_be = |(at, id, _): &(Instant, &str, &str), making: &Making| making.can_be(id, *at);
     let mut is = Vec::new();
     left.retain(|(item, making)| {
         let is_it =
@@ -361,6 +393,100 @@ pub(crate) fn found<'a>(
         }
     }
     (all, elsewhere)
+}
+
+/// The cards of those that were asked for and not answered for, each with its work item, wherever they are by now. `sure` are those that
+/// the server's account made on this board. `left` can be: they went to another board and nobody said who made them, or the account
+/// made them and they are elsewhere. One of those that has the very title is the one.
+#[must_use]
+pub fn lost(board: &Board, back: &Back<'_>, (sure, left): (&[Told], &[Told])) -> Vec<(String, Made)> {
+    let (marks, known) = (Marker::new(back.key), known_cards(back.tool, board));
+    let is_free = |told: &&Told| !known.contains_key(told.card.id.as_str());
+    let sure: Vec<&Told> = sure.iter().filter(is_free).collect();
+    let (_, mut all) = found(&back.went.making, &[], &sure, &marks);
+    let named = back.went.making.values().filter_map(|one| one.card.as_ref());
+    let mut taken: BTreeSet<String> = named.map(|made| made.id.clone()).collect();
+    taken.extend(all.iter().map(|(_, made)| made.id.clone()));
+    for (id, making) in back.went.making.iter().filter(|(_, one)| one.card.is_none()) {
+        if all.iter().any(|(item, _)| item == id) {
+            continue;
+        }
+        let is_it = |told: &&Told| {
+            let is_titled = title_of(&marks, &told.title) == making.title;
+            is_titled && making.can_be(&told.card.id, told.at) && !taken.contains(&told.card.id)
+        };
+        if let Some(told) = left.iter().filter(is_free).find(is_it) {
+            taken.insert(told.card.id.clone());
+            all.push((id.clone(), told.card.clone()));
+        }
+    }
+    all
+}
+
+/// What the work items learn whose cards were made on a board that cannot be read any more.
+#[derive(Debug, Default)]
+pub struct Unread {
+    pub files: Vec<File>,
+    /// Those that know by now that they have a card, or have another one.
+    pub known: BTreeSet<String>,
+    /// What tells the comments that do not go there.
+    pub stay: BTreeSet<u64>,
+}
+
+/// The changes that say of the work items whose cards were made there that they have one, on a board that nobody can read now: each stands as it
+/// was made. `own`: the cards that the server's account made there, and those that it made elsewhere, as for [`lost`]. `lists`: the names of the lists there, by their ids.
+///
+/// # Errors
+/// When a change is too large, which one that says so little is not.
+pub fn on_unread(
+    board: &Board,
+    back: &Back<'_>,
+    (name, lists): (&str, &BTreeMap<String, String>),
+    own: (&[Told], &[Told]),
+) -> Result<Unread, Refused> {
+    let marks = Marker::new(back.key);
+    let mut out = Unread::default();
+    let lost = lost(board, back, own);
+    for (id, making) in &back.went.making {
+        let its = lost.iter().find(|(item, _)| item == id).map(|(_, made)| made);
+        let Some(made) = making.card.as_ref().or(its) else {
+            continue;
+        };
+        out.known.insert(id.clone());
+        let Some(item) = board.item(id) else { continue };
+        out.stay.extend(making.stay(item, &marks, &made.id));
+        if item.elsewhere.is_some() {
+            continue;
+        }
+        let is_given = !making.people.is_empty() && making.has(item, &marks, Field::Person);
+        let person = is_given.then(|| OnCard {
+            id: making.people[0].clone(),
+            name: item.assignee.clone(),
+            person_id: item.assignee_id.clone(),
+        });
+        let whose = (back.tool.key, back.connection);
+        let from = Elsewhere {
+            list: lists.get(&making.list).cloned().unwrap_or_default(),
+            list_key: back.goes.get(&making.list).cloned().unwrap_or_default(),
+            tags: making.tags(item, &marks, &[]),
+            people: person.into_iter().collect(),
+            ..gone(made, whose, (back.board, name), STANDS_OPEN)
+        };
+        let theirs = Theirs {
+            tool: back.tool.key.to_owned(),
+            old: true,
+            ..Theirs::default()
+        };
+        let (set, as_of) = (making.says(item, &marks, from), making.as_of(item, &marks));
+        let file = write_as(back.connection, ("", ""), as_of, ("made", &made.id), |who| {
+            who.change_there(item, 0, set, theirs)
+        });
+        match file {
+            Err(Refused::Full) => {}
+            file => out.files.push(file?),
+        }
+    }
+    Ok(out)
 }
 
 /// Where a work item comes from whose card was not read: it was taken off the board again before that, or the board was let go of.

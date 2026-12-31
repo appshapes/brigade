@@ -10,7 +10,7 @@ use std::sync::atomic::AtomicUsize;
 
 use brigade_board::time::Instant as Moment;
 use brigade_connect::apart::apart;
-use brigade_connect::made::Made;
+use brigade_connect::made::{Made, Told};
 use brigade_connect::source::{Gone, Label, Row, Source, SourceBoard};
 use brigade_connect::trello::way;
 use brigade_connect::trello::writes::{self, Write};
@@ -219,6 +219,24 @@ impl Trello {
     pub async fn makes(&self, write: &Write) -> Result<Option<Made>, Trouble> {
         let answer = self.calls.makes(write).await?;
         Ok(apart(|| writes::made(&answer)).flatten())
+    }
+
+    /// The cards that the account made since a moment, each with the board that Trello says. It tells of none on a board that the account may not
+    /// read.
+    ///
+    /// # Errors
+    /// Why Trello did not say.
+    pub async fn own_cards(&self, since: Moment) -> Result<Vec<(String, Told)>, Trouble> {
+        let mut room = MOST_BYTES;
+        let mut pages = Pages::new(&self.calls, &mut room);
+        let asks = |_, last: Option<&str>| asks::own_cards(since, last);
+        let (pages, is_all) = pages.read(usize::MAX, asks, |_| ()).await?;
+        if !is_all {
+            return Err(Trouble::TooLarge);
+        }
+        let read = || pages.iter().map(|page| trello::own_cards(page)).collect();
+        let read: Option<Vec<Vec<_>>> = apart(read).flatten();
+        Ok(read.ok_or(Trouble::Unread)?.into_iter().flatten().collect())
     }
 
     /// Whether the account is on a board, by the board's own word.

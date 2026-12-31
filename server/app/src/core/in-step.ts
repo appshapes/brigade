@@ -169,12 +169,20 @@ export interface Has {
   isYou: boolean;
 }
 /** All the reasons why changes of one work item did not go to its card, each once. */
-export const allStays = (all: readonly Pick<StaysHere, "why" | "field" | "on" | "is_paused">[], has: Has): string =>
+export const allStays = (all: readonly Pick<StaysHere, "why" | "field" | "on" | "is_paused" | "cut">[], has: Has): string =>
   // Whoever had it can have been taken off here since.
   [...new Set(all.filter(({ why }) => why !== "nobody_there" || has.who !== undefined).map((one) => staysSaid(one, has)))].join(" ");
 
+const cutSince = (cut: string): string => {
+  switch (cut) {
+    case "closed": return "was closed on Trello since";
+    case "moved_away": return "was moved to another workspace on Trello since";
+    default: return "Brigade was taken off it since";
+  }
+};
+
 /** Why a change of a work item did not go to its card, though what changes here goes there. */
-export function staysSaid({ why, field, on, is_paused }: Pick<StaysHere, "why" | "field" | "on" | "is_paused">, { board, list, who, isYou }: Has): string {
+export function staysSaid({ why, field, on, is_paused, cut }: Pick<StaysHere, "why" | "field" | "on" | "is_paused" | "cut">, { board, list, who, isYou }: Has): string {
   const what = field === "title" ? "title" : "description";
   switch (why) {
     case "no_list": return list ? `No list on ${board} goes with “${list}”.` : `No list on ${board} goes with the one it is in here.`;
@@ -182,7 +190,9 @@ export function staysSaid({ why, field, on, is_paused }: Pick<StaysHere, "why" |
     case "not_whole": return `Its ${what} is not whole here, so the one on Trello is left as it is.`;
     case "too_long": return `${field ? `Its ${what}` : "A comment on it"} is too long for Trello.`;
     case "password": return `${field ? `Its ${what}` : "A comment on it"} has what looks like a password, which stays here.`;
-    case "on_another": return `${on || "Another board"} was asked for a card and ${is_paused ? "is paused. Until it goes on, this" : "has not answered yet. Until then it"} gets none on ${board}.`;
+    case "on_another": if (cut !== undefined && !is_paused) return `${on || "Another board"} was asked for a card, and ${cutSince(cut)}. If none was made there, this gets one on ${board} in a few minutes.`;
+      return `${on || "Another board"} was asked for a card and ${is_paused ? "is paused. Until it goes on, this" : "has not answered yet. Until then it"} gets none on ${board}.`;
+    case "no_card": return "Its title is only a line or a link, and Trello makes something else of that than a card. With another title it gets one.";
     case "full": return "It can take no more changes, so it gets no card.";
     case "refused": return "Trello did not take the change. It is tried again within the hour.";
     default: return "It is another on Trello.";

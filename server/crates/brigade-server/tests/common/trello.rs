@@ -64,6 +64,8 @@ pub struct There {
     pub calls: Vec<Value>,
     /// What the token may do besides reading.
     pub writes: bool,
+    /// A card that goes to another board takes along what the history says of its making: whether Trello does that is not known.
+    pub takes_history: bool,
     /// The most cards that it gives in one answer before that is longer than the server reads: for a test of long ones.
     pub longest: Option<usize>,
     made: u32,
@@ -291,6 +293,15 @@ impl There {
         cards.unwrap().retain(|one| one["id"] != card);
         let cards = self.boards.get_mut(to).unwrap()["cards"].as_array_mut();
         cards.unwrap().push(moved);
+        if self.takes_history {
+            let is_made =
+                |entry: &Value| entry["type"] == "createCard" && entry["data"]["card"]["id"] == card;
+            let history = self.history.get_mut(board).unwrap();
+            let mut its: Vec<Value> = history.extract_if(.., |entry| is_made(entry)).collect();
+            its.iter_mut()
+                .for_each(|entry| entry["data"]["board"] = json!({"id": to}));
+            self.history.entry(to.to_owned()).or_default().extend(its);
+        }
         let at = self.moves_time(board, None);
         self.entry_at(board, "moveCardFromBoard", by, data, &at);
         let at = self.moves_time(to, Some(card));
@@ -424,6 +435,17 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
     match parts[..] {
         ["members", "me"] => {
             ok(json!({"id": ACCOUNT, "username": "brigadesync", "fullName": "Brigade (sync)"}))
+        }
+        ["members", "me", "actions"] => {
+            assert_eq!(query["filter"], "createCard");
+            let boards = there.boards.keys();
+            let all = boards.flat_map(|board| there.history.get(board).into_iter().flatten());
+            let is_its = |entry: &&Value| {
+                entry["type"] == "createCard"
+                    && entry["idMemberCreator"] == ACCOUNT
+                    && entry["date"].as_str() >= Some(query["since"])
+            };
+            ok(Value::Array(page(all.filter(is_its).cloned().collect(), &query)))
         }
         ["members", "me", "boards"] => {
             let boards = there.boards.values();

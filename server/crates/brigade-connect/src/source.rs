@@ -78,6 +78,8 @@ pub struct SourceBoard {
     pub gone: Vec<Gone>,
     /// Those that the account made, as far as the tool's history was read, whatever became of them.
     pub made: Vec<Told>,
+    /// Those that went to another board, as each was then, where the history does not say that somebody else made it.
+    pub left: Vec<Told>,
     /// The oldest first.
     pub notes: Vec<SourceNote>,
     /// Who did what to its cards, as far as the tool's history was read: the oldest first.

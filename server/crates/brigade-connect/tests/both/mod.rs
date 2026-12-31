@@ -10,6 +10,7 @@ use brigade_board::write::{Author, File, Refused};
 use brigade_connect::arrive::Here;
 use brigade_connect::back::Went;
 use brigade_connect::follow::{Following, Prints, board_then, follow};
+use brigade_connect::made::Making;
 use brigade_connect::right::KnownAs;
 use brigade_connect::source::{
     Deed, Does, Is, Label, Row, Source, SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson,
@@ -80,6 +81,8 @@ pub struct Both {
     pub drawn: u8,
     /// What went there.
     pub went: Went,
+    /// What is being made on the other boards of the team.
+    pub others: Vec<Making>,
     /// When the server's account wrote there for another team.
     pub for_others: Vec<(Instant, Option<Instant>)>,
     /// The cards that are read, when not all of them are.
@@ -124,6 +127,7 @@ impl Both {
             minute: 0,
             drawn: 0,
             went: Went::default(),
+            others: Vec::new(),
             for_others: Vec::new(),
             read: None,
             known: KnownAs::new(),
@@ -190,6 +194,7 @@ impl Both {
             key: b"a key",
             followed: &self.followed,
             went: &self.went,
+            others: &self.others,
             for_others: &self.for_others,
         };
         follow(&source, &here, &following).unwrap()

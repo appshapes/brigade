@@ -366,7 +366,7 @@ async fn what_gets_no_card_says_why() {
         stays,
         json!([
             {"number": secret["number"], "why": "password", "field": "text"},
-            {"number": line["number"], "why": "refused"},
+            {"number": line["number"], "why": "no_card"},
         ])
     );
     site.after(1).await;
@@ -953,4 +953,219 @@ async fn a_board_that_may_only_be_read_keeps_no_other_waiting() {
     }
     assert_eq!(site.asked_for(), 2);
     assert_eq!(site.titled("Paint the gate").await["elsewhere"]["board"], "Quays");
+}
+
+/// Between the making of a card and its first reading somebody there takes it to another list, gives it to Dana and puts a label on it.
+/// Each of the three comes here and is said, whether or not an answer had come and though the server ended meanwhile.
+#[tokio::test]
+async fn what_is_done_to_a_new_card_before_it_is_read_is_not_lost() {
+    for (nth, (is_lost, ends)) in [(false, false), (true, false), (true, true), (false, true)]
+        .into_iter()
+        .enumerate()
+    {
+        let mut site = Site::with_new_work(&format!("makes-gap-{nth}")).await;
+        let before = site.count().await;
+        let item = site.adds("Paint the gate", json!({})).await;
+        site.there(|there, _| {
+            if is_lost {
+                there.mood.makes_and_loses = 1;
+            } else {
+                there.mood.fails = Some("actions_limit".to_owned());
+            }
+        });
+        site.looks(false).await;
+        assert_eq!(site.titled("Paint the gate").await["elsewhere"], Value::Null);
+        let card = site.cards_titled("Paint the gate")[0]["id"].clone();
+        let card = card.as_str().unwrap();
+        let label = site.there(|there, board| {
+            there.mood.fails = None;
+            let list = there.list_named(board, "In progress");
+            there.set(board, card, KIM, "idList", json!(list));
+            there.set(board, card, KIM, "idMembers", json!([THEIR_DANA]));
+            let label = there.boards[board]["labels"][0].clone();
+            there.set(board, card, KIM, "idLabels", json!([label["id"]]));
+            label["name"].as_str().unwrap().to_owned()
+        });
+        if ends {
+            site.starts_again();
+        }
+        for _ in 0..3 {
+            site.after(1).await;
+        }
+        let then = site.titled("Paint the gate").await;
+        assert_eq!(then["id"], item["id"]);
+        assert_eq!(then["elsewhere"]["id"], card, "{then}");
+        assert_eq!(then["list"], "doing", "{then}");
+        assert!(
+            then["assignee"].as_str().is_some_and(|who| !who.is_empty()),
+            "{then}"
+        );
+        let tags = then["tags"].as_array().unwrap();
+        assert!(
+            tags.iter().any(|tag| label.contains(tag.as_str().unwrap())),
+            "{label} {then}"
+        );
+        let there = site.card(card);
+        assert_eq!(there["idMembers"], json!([THEIR_DANA]));
+        assert_eq!((site.count().await, site.asked_for()), (before + 1, 1));
+    }
+}
+
+/// The answer is lost, and somebody takes the card to another board before the server looked. Whatever Trello's history says of such a
+/// card, and whichever board is looked at first, it stays the one card of one work item.
+#[tokio::test]
+async fn a_new_card_that_was_moved_to_another_board_is_the_only_one() {
+    for (nth, (is_followed, takes, is_named)) in [
+        (true, false, false),
+        (true, true, false),
+        (true, true, true),
+        (false, false, false),
+        (false, true, false),
+        (false, true, true),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let case = format!("followed {is_followed}, takes its history {takes}, named anew {is_named}");
+        let site = Site::with_new_work(&format!("makes-went-{nth}")).await;
+        let other = if is_followed {
+            site.has_another("Quays").await
+        } else {
+            site.at.with(|there| there.add("labels", "Quays", KIM))
+        };
+        let item = site.adds("Paint the gate", json!({})).await;
+        let before = site.count().await;
+        site.there(|there, _| there.mood.makes_and_loses = 1);
+        site.looks(false).await;
+        let card = site.cards_titled("Paint the gate")[0]["id"].clone();
+        let card = card.as_str().unwrap();
+        site.there(|there, board| {
+            there.takes_history = takes;
+            let list = there.boards[&other]["lists"][0]["id"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            there.moves_to(board, card, (&other, &list), KIM);
+            if is_named {
+                there.set(&other, card, KIM, "name", json!("Paint both gates"));
+            }
+        });
+        for _ in 0..3 {
+            site.after(1).await;
+        }
+        site.made_before(120);
+        for _ in 0..4 {
+            site.after(1).await;
+        }
+        assert_eq!((site.count().await, site.asked_for()), (before, 1), "{case}");
+        let id = item["id"].as_str().unwrap().to_owned();
+        let then = site.asks(Question::Item(id)).await["item"].clone();
+        let from = &then["elsewhere"];
+        assert_eq!(from["id"], card, "{case}: {then}");
+        let is = if is_followed {
+            ("Quays", "open")
+        } else {
+            ("Ferry app", "moved")
+        };
+        assert_eq!(
+            (from["board"].as_str().unwrap(), from["stands"].as_str().unwrap()),
+            is,
+            "{case}: {then}"
+        );
+        if is_named && is_followed {
+            assert_eq!(then["title"], "Paint both gates", "{case}");
+        }
+    }
+}
+
+/// A board that waits for a card that never was made does not keep the card of the same name on another board from coming for good.
+#[tokio::test]
+async fn a_card_of_the_same_name_on_another_board_comes_a_little_later() {
+    let site = Site::with_new_work("makes-namesake").await;
+    let other = site.has_another("Quays").await;
+    site.adds("Paint the gate", json!({})).await;
+    let before = site.count().await;
+    site.there(|there, _| there.mood.makes_none = 1);
+    site.looks(false).await;
+    site.there(|there, _| {
+        let list = there.boards[&other]["lists"][0]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        there.make(&other, &list, KIM, "Paint the gate");
+    });
+    site.after(1).await;
+    assert_eq!(site.count().await, before, "whose it is is not known yet");
+    site.made_before(120);
+    for _ in 0..4 {
+        site.after(1).await;
+    }
+    assert_eq!(site.count().await, before + 1);
+    assert_eq!(site.asked_for(), 2);
+}
+
+/// The first board is closed, or the server's account is taken off it, while a card is asked for there. That is what the second board's
+/// line says, and the second board makes the card where the first has none.
+#[tokio::test]
+async fn a_board_that_is_cut_off_keeps_no_other_one_waiting() {
+    for (nth, (is_closed, made)) in [
+        (true, "and lost"),
+        (true, "not"),
+        (false, "not"),
+        (true, "and known"),
+        (false, "and known"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let case = format!("closed {is_closed}, made {made}");
+        let site = Site::with_new_work(&format!("makes-cut-{nth}")).await;
+        let other = site.has_another("Quays").await;
+        let item = site.adds("Paint the gate", json!({})).await;
+        site.there(|there, _| match made {
+            "and lost" => there.mood.makes_and_loses = 1,
+            "not" => there.mood.makes_none = 1,
+            // The card is there and was not read.
+            _ => there.mood.fails = Some("actions_limit".to_owned()),
+        });
+        site.looks(false).await;
+        site.there(|there, board| {
+            there.mood.fails = None;
+            if is_closed {
+                there.boards.get_mut(board).unwrap()["closed"] = json!(true);
+            } else {
+                there.take_off(board);
+            }
+        });
+        site.acts(json!({"do": "onto", "id": item["id"], "board": {"id": other, "name": "Quays"}}))
+            .await;
+        site.after(1).await;
+        if made == "not" {
+            let stays = &site.follower.stand(&site.rig.team_ref)[&other].stays;
+            let [stays] = &stays[..] else {
+                panic!("{case}: {stays:?}")
+            };
+            let said = if is_closed { "closed" } else { "taken_off" };
+            assert_eq!(
+                (stays.on.as_deref(), stays.cut),
+                (Some("Ferry app"), Some(said)),
+                "{case}"
+            );
+        }
+        site.made_before(120);
+        for _ in 0..4 {
+            site.after(1).await;
+        }
+        let then = site.titled("Paint the gate").await;
+        let (on, asked) = if made != "not" {
+            ("Ferry app", 1)
+        } else {
+            ("Quays", 2)
+        };
+        assert_eq!(
+            (then["elsewhere"]["board"].as_str(), site.asked_for()),
+            (Some(on), asked),
+            "{case}: {then}"
+        );
+    }
 }

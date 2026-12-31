@@ -4,23 +4,28 @@
 //! is asked for again. Only one board of a team makes the card of one work item at a time, and the work item is read after that is settled.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
-use brigade_connect::back::{Stayed, Stays, Went};
-use brigade_connect::made::{MADE_WITHIN, Making, due_new, is_full, is_still_due, known_by_now, new_card};
+use brigade_connect::back::{Back, Stayed, Stays, Went};
+use brigade_connect::made::{
+    APART, MADE_WITHIN, Making, Told, due_new, is_full, is_still_due, known_by_now, lost, new_card, on_unread,
+};
 use brigade_connect::source::{Label, Source};
-use brigade_connect::trello::writes;
+use brigade_connect::trello::{TRELLO, writes};
+use brigade_core::connections::Cut;
 use brigade_core::people::instant;
+use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
-use super::super::arrivals::{Held, Stopped};
+use super::super::arrivals::{Far, Held, Stopped};
+use super::super::board::{Coming, Looking};
 use super::{
-    AT_ONCE, FAILS_UNTIL_SAID, Follower, Its, LEFT_AT_MOST, LEFT_FIRST, Moment, Of, With, held, is_its_turn,
-    may_go, of, reads,
+    AT_ONCE, Busy, FAILS_UNTIL_SAID, Follower, Its, LEFT_AT_MOST, LEFT_FIRST, Moment, Of, With, held,
+    is_its_turn, may_go, of, reads,
 };
 use crate::engine::AtWork;
 use crate::note::now;
-use crate::trello::looks::What;
+use crate::trello::looks::{Look, What};
 use crate::trello::{TRIES, Trouble};
 
 /// A work item that is to have a card there.
@@ -57,6 +62,57 @@ enum Came {
     Stopped,
     /// Another board of the team is making one for it: once that is settled, the work item says whether it still wants this one.
     Elsewhere,
+}
+
+/// The word that the app has for it.
+fn name_of(cut: Cut) -> &'static str {
+    match cut {
+        Cut::TakenOff | Cut::AddedAgain => "taken_off",
+        Cut::MovedAway | Cut::MovedBack => "moved_away",
+        Cut::Closed => "closed",
+    }
+}
+
+/// Whether a card that was asked for and not answered for would be there by now.
+fn is_over(one: &Making, now: Moment) -> bool {
+    one.card.is_none() && one.at.seconds + MADE_WITHIN < now.seconds
+}
+
+/// Since when the first of the cards can have been made that were asked for and not answered for.
+fn asked_since(went: &Went) -> Option<Moment> {
+    let asked = went.making.values().filter(|one| one.card.is_none());
+    let seconds = asked.map(|one| one.at.seconds).min()? - APART;
+    Some(Moment { seconds, nanos: 0 })
+}
+
+/// Those of the cards that the server's account made that are surely of one board, and those that can be: of them the title has to say it.
+type Own = (Vec<Told>, Vec<Told>);
+
+/// The cards that the server's account made. Trello can say of one that was moved where it was made, or where it is by now, so one
+/// elsewhere counts too, but for the boards of other teams.
+async fn own_cards(
+    with: &With,
+    work: &AtWork,
+    since: Moment,
+    went_from_here: impl Fn(&str) -> bool,
+) -> Result<Result<Own, Trouble>, Stopped> {
+    let all = match with.trello.own_cards(since).await {
+        Ok(all) => all,
+        Err(trouble) => return Ok(Err(trouble)),
+    };
+    let followed = with.engine.followed().await?;
+    let of_others = followed.iter().filter(|other| other.team_ref != work.team_ref);
+    let of_others: BTreeSet<&str> = of_others.map(|other| other.board.as_str()).collect();
+    let is_sure = |(board, told): &(String, Told)| *board == work.board || went_from_here(&told.card.id);
+    let (sure, rest): (Vec<_>, Vec<_>) = all.into_iter().partition(is_sure);
+    let rest = rest
+        .into_iter()
+        .filter(|(board, _)| !of_others.contains(board.as_str()));
+    let told = |(_, told): (String, Told)| told;
+    Ok(Ok((
+        sure.into_iter().map(told).collect(),
+        rest.map(told).collect(),
+    )))
 }
 
 /// Since when what is made here goes there too.
@@ -174,15 +230,124 @@ impl Follower {
             } else {
                 What::Changed(rows)
             };
-            if self.looks(with, work, what, (None, true)).await?.is_none() {
+            let Some(look) = self.looks(with, work, what, (None, true)).await? else {
+                return Ok(false);
+            };
+            if !is_named && !self.finds_anywhere(with, work, &look).await? {
                 return Ok(false);
             }
         }
         // One that is not there so long after it was asked for does not come any more.
-        let is_over = |one: &Making| one.card.is_none() && one.at.seconds + MADE_WITHIN < begun.seconds;
-        self.remembers(with, work, |went| went.making.retain(|_, one| !is_over(one)))
-            .await;
+        self.remembers(with, work, |went| {
+            went.making.retain(|_, one| !is_over(one, begun));
+        })
+        .await;
         Ok(!self.at(with, work, |its| its.waits_for_a_card()))
+    }
+
+    /// Looks among all cards that the server's account made for those that the board there does not tell of, as one that somebody took to another
+    /// board before it was read. False where Trello did not say.
+    async fn finds_anywhere(&self, with: &With, work: &AtWork, look: &Look) -> Result<bool, Stopped> {
+        let went = self.at(with, work, |its| its.kept.went.clone());
+        let Some(since) = asked_since(&went) else {
+            return Ok(true);
+        };
+        let Some(board) = look.source.boards.first() else {
+            return Ok(false);
+        };
+        let went_from_here = |card: &str| board.gone.iter().any(|gone| gone.card == card);
+        let Ok((own, mut left)) = own_cards(with, work, since, went_from_here).await? else {
+            return Ok(false);
+        };
+        left.extend(board.left.iter().cloned());
+        let lost = reads(with, work, went, move |board, back| {
+            lost(board, back, (&own, &left))
+        })
+        .await?;
+        if !lost.is_empty() {
+            let is_kept = self.remembers(with, work, |went| {
+                for (item, made) in lost {
+                    if let Some(making) = went.making.get_mut(&item) {
+                        making.card = Some(made);
+                    }
+                }
+            });
+            is_kept.await;
+        }
+        Ok(true)
+    }
+
+    /// Settles what was asked for on a board that was closed there, or that the server may not read any more: a work item whose card is there
+    /// says so, and of one whose card nobody can find nothing is kept, so that another board can make it.
+    pub(super) fn settles_cut(self: &Arc<Self>, with: &With, work: &AtWork) -> Option<JoinHandle<()>> {
+        let is_to = self.at(with, work, |its| !its.kept.went.making.is_empty());
+        if !is_to || !held(&self.busy).insert(of(work)) {
+            return None;
+        }
+        let busy = Busy(Arc::clone(self), of(work));
+        let (this, with, work) = (Arc::clone(self), with.clone(), work.clone());
+        Some(tokio::spawn(async move {
+            let _busy = busy;
+            // What goes wrong is tried again with the next minute.
+            drop(this.settles_unread(&with, &work).await);
+        }))
+    }
+
+    async fn settles_unread(&self, with: &With, work: &AtWork) -> Result<(), Stopped> {
+        let _asks = with.arrivals.asks(&of(work)).await;
+        let begun = instant(now());
+        let went = self.at(with, work, |its| its.kept.went.clone());
+        let own = match asked_since(&went) {
+            None => Own::default(),
+            Some(since) => {
+                let own = own_cards(with, work, since, |_| false).await?;
+                own.map_err(|trouble| Stopped::Held(Held::By(trouble)))?
+            }
+        };
+        let lists = self.at(with, work, |its| its.stands.lists.iter().cloned().collect());
+        let (of, key) = (work.clone(), with.disk.key);
+        let its_went = went.clone();
+        let done = Arc::new(Mutex::new(None));
+        let says = Arc::clone(&done);
+        let made = move |here: &Looking, _: Moment| {
+            let back = Back {
+                tool: TRELLO,
+                connection: &of.connection,
+                board: &of.board,
+                goes: &of.followed.goes,
+                since: instant(of.followed.since),
+                went: &its_went,
+                known: Some(here.known()),
+                key: &key,
+            };
+            let mut unread = on_unread(&here.board, &back, (&of.followed.name, &lists), (&own.0, &own.1))?;
+            let files = std::mem::take(&mut unread.files);
+            // Once they are written, there is nothing left to say, and this is asked again for that.
+            let mut says = held(&says);
+            let (known, stay): &mut (BTreeSet<String>, BTreeSet<u64>) = says.get_or_insert_default();
+            known.append(&mut unread.known);
+            stay.append(&mut unread.stay);
+            Ok(Coming {
+                files,
+                goes: BTreeMap::new(),
+                items: 0,
+                is: Far::default(),
+                goes_on: false,
+                is_ours: true,
+                is_past: false,
+            })
+        };
+        with.arrivals
+            .write(&with.folds, &with.engine, (work, None), made)
+            .await?;
+        let (known, stay) = held(&done).take().unwrap_or_default();
+        self.remembers(with, work, |went| {
+            went.making
+                .retain(|id, one| !known.contains(id) && !is_over(one, begun));
+            went.notes.extend(&stay);
+        })
+        .await;
+        Ok(())
     }
 
     /// Makes the cards of some, and has the board know them. Whether all of them are there or need nothing; none when nothing more may go
@@ -302,7 +467,7 @@ impl Follower {
                 return Ok(match read {
                     None => Came::NotDue,
                     Some(Err((why, field))) => stays(why, field),
-                    Some(Ok(_)) => stays(Stays::Refused, None),
+                    Some(Ok(_)) => stays(Stays::NoCard, None),
                 });
             };
             let making = Making { at, ..making.clone() };
@@ -378,20 +543,11 @@ impl Follower {
         if new.is_empty() {
             return Ok((new, false));
         }
-        // One that is let go of has its card told to its work item yet.
-        let all = with.engine.followed().await?;
         let mut elsewhere = BTreeMap::new();
-        for other in all
-            .iter()
-            .filter(|other| other.team_ref == work.team_ref && of(other) != of(work))
-        {
-            let making = held(&self.its)
-                .get(&of(other))
-                .map(|its| its.kept.went.making.clone());
-            let making =
-                making.unwrap_or_else(|| with.disk.kept(&other.connection, &other.board).went.making);
+        for (other, making) in self.others(with, work).await? {
             let (name, is_paused) = (&other.followed.name, other.followed.paused.is_some());
-            elsewhere.extend(making.into_keys().map(|id| (id, (name.clone(), is_paused))));
+            let cut = other.followed.cut.as_ref().map(|cut| name_of(cut.is));
+            elsewhere.extend(making.into_keys().map(|id| (id, (name.clone(), is_paused, cut))));
         }
         let (others, new): (Vec<New>, Vec<New>) =
             new.into_iter().partition(|new| elsewhere.contains_key(&new.id));
@@ -400,15 +556,39 @@ impl Follower {
             let all = &mut its.stands.stays;
             all.retain(|one| !(one.why == Stays::OnAnother && is_free(one)));
             for new in &others {
-                let (on, is_paused) = elsewhere.get(&new.id).cloned().unzip();
+                let Some((on, is_paused, cut)) = elsewhere.get(&new.id).cloned() else {
+                    continue;
+                };
                 its.stays_here(Stayed {
-                    on,
-                    is_paused: is_paused.unwrap_or_default(),
+                    on: Some(on),
+                    is_paused,
+                    cut,
                     ..Stayed::new(new.number, Stays::OnAnother, None)
                 });
             }
         });
         Ok((new, !others.is_empty()))
+    }
+
+    /// The other boards of the team, each with the cards that are being made on it.
+    pub(super) async fn others(
+        &self,
+        with: &With,
+        work: &AtWork,
+    ) -> Result<Vec<(AtWork, BTreeMap<String, Making>)>, Stopped> {
+        // One that is let go of has its card told to its work item yet.
+        let all = with.engine.followed().await?;
+        let others =
+            { all.into_iter() }.filter(|other| other.team_ref == work.team_ref && of(other) != of(work));
+        let with_theirs = others.map(|other| {
+            let making = held(&self.its)
+                .get(&of(&other))
+                .map(|its| its.kept.went.making.clone());
+            let making =
+                making.unwrap_or_else(|| with.disk.kept(&other.connection, &other.board).went.making);
+            (other, making)
+        });
+        Ok(with_theirs.collect())
     }
 
     /// Takes the making of a work item's card for one board. False where another board of the team has it.

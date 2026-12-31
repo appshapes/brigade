@@ -176,6 +176,17 @@ pub fn deeds(board: &str, since: Instant, last: Option<&str>) -> String {
     )
 }
 
+/// The cards that the account made since a moment, on whatever board each of them is, the newest first.
+#[must_use]
+pub fn own_cards(since: Instant, last: Option<&str>) -> String {
+    format!(
+        "/1/members/me/actions?filter=createCard&since={}&limit={MOST_ON_A_PAGE}\
+         &fields=id,type,date,data,idMemberCreator&member=false&memberCreator=false{}",
+        since.rfc3339(),
+        before(last)
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -212,6 +223,7 @@ mod tests {
             super::board(board),
             cards(board, 1, None),
             all_cards(board, None),
+            own_cards(Instant::default(), None),
             history(board, 1, None),
             card(board),
             rows(board, None),
