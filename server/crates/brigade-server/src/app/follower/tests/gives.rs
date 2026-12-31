@@ -384,11 +384,11 @@ async fn a_file_on_its_way_at_a_stop_does_not_go_twice() {
     assert!(file_of(&site, 41, &id).await.get("went").is_some());
 }
 
-/// A machine whose clock is ahead adds a file. It goes once the server's clock is there too, so that a lost answer sends nothing twice. By
-/// a clock that is far ahead it stays here, and no text waits for it.
+/// A machine whose clock is ahead adds a file. It goes once the server's clock is there too, so that a lost answer sends nothing twice. For
+/// one of a clock that is far ahead no text waits.
 #[tokio::test]
 async fn a_file_from_a_clock_that_is_ahead_waits_for_it() {
-    for (nth, ahead) in [3, 2 * 60 * 60].into_iter().enumerate() {
+    for (nth, ahead) in [3, 6 * 60].into_iter().enumerate() {
         let site = that_gives(&format!("gives-ahead-{nth}")).await;
         let id = site.sends("quay.png", &picture(50));
         site.adds_ahead(41, &id, "quay.png", ahead).await;
@@ -437,6 +437,46 @@ async fn a_file_that_was_here_before_the_yes_stays_here_whatever_its_date() {
         (1, vec!["quay.txt".to_owned()])
     );
     assert!(!site.given().items.contains_key(&41));
+}
+
+/// An owner says yes once more while a file from a clock that is a little ahead waits: it was added after the first, and goes.
+#[tokio::test]
+async fn a_yes_said_again_lets_a_waiting_file_go() {
+    let site = that_gives("gives-again").await;
+    let id = site.sends("quay.txt", b"ours");
+    site.adds_ahead(41, &id, "quay.txt", 3).await;
+    site.settles_down().await;
+    let of = (site.rig.team_ref.as_str(), "trello");
+    let notes = site
+        .rig
+        .folds
+        .notes_ahead(site.engine(), Some(DANA.to_owned()), of);
+    notes.await.unwrap();
+    site.says(FilesSay::Both).await;
+    tokio::time::sleep(Duration::from_millis(4100)).await;
+    site.settles_down().await;
+    assert_eq!(site.hang_names(41), ["quay.txt"]);
+}
+
+/// One with a date far ahead is looked at again when that has come, and one from before a yes a day later, as long as the server runs.
+#[test]
+fn one_with_a_date_far_ahead_waits_for_it() {
+    let mut gives = super::super::gives::Gives::default();
+    let here = instant(now());
+    let at = Moment {
+        seconds: here.seconds + 2 * 60 * 60,
+        ..here
+    };
+    let all = [("far".to_owned(), at), ("early".to_owned(), at)];
+    let before = std::collections::BTreeSet::from(["early".to_owned()]);
+    assert!(gives.lets_arrive(&all, &before));
+    let about = |minutes: u64| Duration::from_secs(minutes * 60);
+    gives.goes_by(about(119));
+    gives.forgets();
+    assert!(gives.stays("far", 1) && gives.stays("early", 1));
+    gives.goes_by(about(2));
+    gives.forgets();
+    assert!(!gives.stays("far", 1) && gives.stays("early", 1));
 }
 
 /// Somebody there takes a file of ours off while files are off. It stays here when they are turned on again, as the page says.

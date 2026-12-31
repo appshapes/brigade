@@ -51,7 +51,8 @@ export function goesAt(files: readonly Its[], at: Partial<FileGoesAt>, { going, 
   const { large = [], still = 0, off } = at;
   if (going) {
     const unsent = files.filter((file) => !isOnCard(file, off)).length;
-    const isNew = (file: Its): boolean => !isOnCard(file) && (!!file.is_coming || (Date.parse(file.at) > Date.parse(since ?? "") && (judged ? Date.parse(file.at) > Date.parse(judged) : !!held || now - Date.parse(file.at) < SOON)));
+    // One with a date ahead was added by a clock that is: whether it goes is the server's to say.
+    const isNew = (file: Its): boolean => !isOnCard(file) && (!!file.is_coming || (Date.parse(file.at) <= now && Date.parse(file.at) > Date.parse(since ?? "") && (judged ? Date.parse(file.at) > Date.parse(judged) : !!held || now - Date.parse(file.at) < SOON)));
     const isLarge = (file: Its): boolean => large.some(({ name, size }) => name === file.name && size === file.size);
     const goes = going === "goes" ? Math.min(unsent, (at.going ?? 0) + files.filter((file) => isNew(file) && !isLarge(file)).length) : 0;
     const tooLarge = Math.min(large.length, unsent - goes);

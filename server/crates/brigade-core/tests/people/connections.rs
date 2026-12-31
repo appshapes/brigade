@@ -855,7 +855,8 @@ fn the_files_of_a_board_from_before_come_a_day_after_an_owner_saw_that_they_will
     }
 }
 
-/// What was here before an owner's yes, whatever its date says, is known as long as that yes stands, and what a later one adds beside it.
+/// What was here before an owner's yes, whatever its date says, is known as long as that yes stands, and one that is said again changes none
+/// of it. Where the team had its files off, the next yes is another.
 #[test]
 fn the_files_from_before_a_yes_are_kept_beside_it() {
     let (mut rig, _, _) = Rig::with_a_board_here();
@@ -879,10 +880,13 @@ fn the_files_from_before_a_yes_are_kept_beside_it() {
     );
     rig.writes("dana", true).unwrap();
     notes(&mut rig, "dana", &ids(3, 4)).unwrap();
-    assert_eq!(before(&rig), ids(2, 4));
-    let refused = notes(&mut rig, "dana", &ids(4, 1_003)).unwrap_err();
+    assert_eq!(before(&rig), ids(2, 3));
+    rig.has_files(false, &[]);
+    notes(&mut rig, "dana", &ids(3, 5)).unwrap();
+    assert_eq!(before(&rig), ids(3, 5));
+    let refused = notes(&mut rig, "dana", &ids(4, 1_005)).unwrap_err();
     assert_eq!(refused.details["reason"], "clocks_ahead");
-    assert_eq!(before(&rig), ids(2, 4));
+    assert_eq!(before(&rig), ids(3, 5));
 }
 
 #[test]

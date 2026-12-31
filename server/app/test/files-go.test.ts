@@ -77,6 +77,10 @@ test("a work item says of its files which are on the card, on their way, or only
   assert.deepEqual(says([file(), file({ at: at(-20) })], { going: 1 }, { judged: at(-30) }), ["2 files are on their way to the card on Trello."]);
   assert.deepEqual(says([file(), old], { going: 1 }, { judged: at(-30), held: "Ferry app goes on" }), ["1 file goes to the card on Trello once Ferry app goes on.", "1 file is only here."]);
   assert.deepEqual(says([file(), file()], {}, { held: "Ferry app is open again" }), ["2 files go to the card on Trello once Ferry app is open again."]);
+  // One from a clock that is ahead is on its way where the server says so, and counts once.
+  const ahead = file({ at: at(120) });
+  assert.deepEqual(says([ahead], {}, { judged: at(-1) }), ["1 file is only here."]);
+  assert.deepEqual(says([ahead, old], { going: 1 }, { judged: at(-1) }), ["1 file is on its way to the card on Trello.", "1 file is only here."]);
   // Somebody there took one off, and it is here all the same.
   assert.deepEqual(says([ours, file({ ...there, id: "2" })], { off: ["2"] }), ["1 file is only here."]);
   // Where nothing goes there, only what was removed here and hangs there still is said.
