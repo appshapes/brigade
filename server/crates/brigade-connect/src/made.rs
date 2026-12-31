@@ -32,9 +32,9 @@ use crate::withheld::{clean, clean_under};
 /// How long after a request that was not answered the card can still come to be there, in seconds.
 pub const MADE_WITHIN: i64 = 60;
 
-/// How long after a request was written down its card can come, in seconds: until it goes, with the wait that Trello may want before, until its
-/// answer is given up, and that minute. What came later was asked for by somebody else, as after a copy of the server's data was put back.
-const CAME_WITHIN: i64 = 180;
+/// After how many seconds a card is there or never comes. Nothing else is asked for before, so whatever came later was asked for by somebody
+/// else, as after a copy of the server's data was put back.
+pub const OVER_AFTER: i64 = MADE_WITHIN + CLOCKS;
 
 /// From how long before the request the account's acts are looked through, in seconds: a card that is there and was made too early for it is seen
 /// then, and not taken for one that is not there.
@@ -211,7 +211,7 @@ pub fn settled(
     let can_be = |told: &Told| {
         // Of one that is on another board by now, that says nothing.
         let is_list_said = told.board == board && !told.list.is_empty();
-        let is_in_time = (-CLOCKS..=CAME_WITHIN).contains(&(told.at.seconds - since.seconds));
+        let is_in_time = (-CLOCKS..=OVER_AFTER).contains(&(told.at.seconds - since.seconds));
         is_in_time && (!is_list_said || told.list == list)
     };
     match &left.values().collect::<Vec<_>>()[..] {
@@ -277,6 +277,36 @@ pub fn due_new(board: &Board, back: &Back<'_>, new_work: Option<Instant>) -> Vec
     all
 }
 
+/// One of which nobody knows whether it has a card on that board, where that is still to be said: somebody can have ended it meanwhile, put it on
+/// another board, or said that it stays here.
+#[must_use]
+pub fn not_known(board: &Board, back: &Back<'_>, id: &str) -> Option<New> {
+    let item = board.item(id)?;
+    let is_there = item.goes_to.as_ref().is_none_or(|to| to.board_id == back.board);
+    let is_said = is_there && item.elsewhere.is_none() && item.state == OPEN && !item.is_roadmap();
+    is_said.then(|| New {
+        id: item.id.clone(),
+        number: item.number,
+        words: Marker::new(back.key).words(item),
+        word: item.ours.goes_to,
+    })
+}
+
+/// Those that a card can have been asked for on that board, where nothing says any more which: the ones that are due, and every other one that
+/// is meant for it, whenever that was said.
+#[must_use]
+pub fn maybe_asked(board: &Board, back: &Back<'_>, new_work: Option<Instant>) -> Vec<New> {
+    let names_it = |item: &&Item| item.goes_to.as_ref().is_some_and(|to| to.board_id == back.board);
+    let named = { board.items() }.filter(names_it);
+    let mut all: Vec<New> = named
+        .filter_map(|item| not_known(board, back, &item.id))
+        .collect();
+    let due = due_new(board, back, new_work).into_iter();
+    all.extend(due.filter(|new| board.item(&new.id).is_some_and(|item| item.goes_to.is_none())));
+    all.sort_by_key(|new| new.number);
+    all
+}
+
 /// Whether one that a card is being made for is still to have it.
 #[must_use]
 pub fn is_still_due(board: &Board, back: &Back<'_>, new_work: Option<Instant>, id: &str) -> bool {
@@ -285,7 +315,7 @@ pub fn is_still_due(board: &Board, back: &Back<'_>, new_work: Option<Instant>, i
 
 /// Whether the card that was made for a work item is another one's by now, and so not to be its own too: a server of before brought it with its
 /// board while this one was not told of it.
-fn is_anothers(board: &Board, making: &Making) -> bool {
+pub(crate) fn is_anothers(board: &Board, making: &Making) -> bool {
     let of = |item: &Item| { item.elsewhere.as_ref() }.is_some_and(|from| from.id == making.card.id);
     board.items().any(of)
 }

@@ -193,7 +193,7 @@ impl Run {
     }
 
     async fn event(&mut self) {
-        match self.draws.to(24) {
+        match self.draws.to(31) {
             0..=5 if self.items.len() < 5 => {
                 let title = format!("Work {}", self.items.len());
                 let on = ["Ferry app", "Quays"][self.draws.to(2)];
@@ -307,9 +307,15 @@ impl Run {
                     self.says("the file can be read again");
                     self.puts_back();
                 } else if let Ok(had) = std::fs::read(&file) {
-                    self.says("the file cannot be read");
-                    self.aside = Some(had);
-                    std::fs::write(&file, "{").unwrap();
+                    if self.draws.is(50) {
+                        self.says("the file cannot be read");
+                        self.aside = Some(had);
+                        std::fs::write(&file, "{").unwrap();
+                    } else {
+                        // For good: what is put back later is a copy, which is another matter.
+                        self.says("the file is gone");
+                        std::fs::remove_file(&file).unwrap();
+                    }
                     self.starts(false);
                 }
             }
@@ -319,6 +325,63 @@ impl Run {
                     std::fs::write(file, "{").unwrap();
                 }
                 self.starts(self.older());
+            }
+            23 | 24 => {
+                let (name, id) = self.boards[self.draws.to(3)].clone();
+                let Some(its) = self.has().await.remove(name) else {
+                    return;
+                };
+                let is_on = !its["writes"].is_object();
+                self.says(&format!("changes go to {name}: {is_on}"));
+                if is_on {
+                    self.has_changes_go(&id).await;
+                } else {
+                    let ends = |browser, team, tool, board| {
+                        ConnectionAsk::WriteBack(browser, team, tool, board, false)
+                    };
+                    self.owner_of(&id, ends).await;
+                }
+            }
+            25 => {
+                let (name, id) = self.boards[self.draws.to(3)].clone();
+                let Some(its) = self.has().await.remove(name) else {
+                    return;
+                };
+                self.pauses(name, &id, !its["paused"].is_object()).await;
+            }
+            26 | 27 => {
+                let Some(card) = self.card() else { return };
+                let (name, to) = self.boards[self.draws.to(4)].clone();
+                let on = self.site.there(|there, _| there.board_of(&card).unwrap());
+                if on == to {
+                    return;
+                }
+                self.says(&format!("the list of {card} goes to {name} there"));
+                self.site.there(|there, _| {
+                    there.on_any(&[&on, &to], |there| {
+                        there.moves_list(&on, &card, &to, KIM);
+                        there.list(&on, "Next", KIM);
+                    });
+                });
+            }
+            28 if self.draws.is(50) => {
+                let Some(item) = self.draws.one(&self.items).cloned() else {
+                    return;
+                };
+                self.says(&format!("{} ends", item["title"]));
+                let ends = json!({"do": "state", "id": item["id"], "is": "done"});
+                drop(self.site.may_act(ends).await);
+            }
+            29 => {
+                let (name, id) = self.boards[self.draws.to(4)].clone();
+                let is_closed = self.site.there(|there, _| {
+                    there.on_any(&[&id], |there| {
+                        let is_closed = there.boards[&id]["closed"] != true;
+                        there.closes(&id, is_closed, KIM);
+                        is_closed
+                    })
+                });
+                self.says(&format!("{name} is closed there: {is_closed}"));
             }
             _ => {
                 let title = format!("Work {}", self.draws.to(4));
@@ -351,6 +414,26 @@ impl Run {
             2 | 3 => there.mood.makes_after = Some(after),
             _ => there.mood.fails = Some("actions_limit".to_owned()),
         });
+    }
+
+    async fn pauses(&mut self, name: &str, board: &str, is_paused: bool) {
+        self.says(&format!("{name} is paused: {is_paused}"));
+        self.owner_of(board, |browser, team, tool, board| {
+            ConnectionAsk::Pause(browser, team, tool, board, is_paused)
+        })
+        .await;
+    }
+
+    /// Whether the server knows for which work item a card was made, while that does not know it.
+    fn is_known(&self, card: &str) -> bool {
+        let has = |file: std::path::PathBuf| {
+            let kept = std::fs::read(file).ok();
+            let kept = kept.and_then(|text| serde_json::from_slice::<Value>(&text).ok());
+            let making = kept.and_then(|kept| kept["went"]["making"].as_object().cloned());
+            { making.into_iter().flatten() }.any(|(_, making)| making["card"]["id"] == card)
+        };
+        let known = self.site.with.disk.asking.now().known;
+        known.get(card).is_some_and(Option::is_some) || self.board_files().into_iter().any(has)
     }
 
     fn board_files(&self) -> Vec<std::path::PathBuf> {
@@ -426,7 +509,8 @@ impl Run {
         }
         let is_there = self.site.there(|there, _| {
             let mood = &there.mood;
-            there.boards.contains_key(&id) && !mood.refuses && !mood.is_down && mood.fails.is_none()
+            let is_open = there.boards.get(&id).is_some_and(|board| board["closed"] != true);
+            is_open && !mood.refuses && !mood.is_down && mood.fails.is_none()
         });
         if is_there {
             self.says(&format!("the team brings {name}"));
@@ -532,7 +616,9 @@ impl Run {
         let new = has.difference(&self.had);
         let mut new = new.filter(|id| ours.iter().any(|(_, card)| card == *id));
         // An older server knows nothing of it.
-        let is_wrong = |id: &&String| awaited.has(id, brigade_connect::trello::made_at(id).unwrap());
+        let is_wrong = |id: &&String| {
+            awaited.has(id, brigade_connect::trello::made_at(id).unwrap()) || self.is_known(id)
+        };
         if let Some(card) = new.find(is_wrong).filter(|_| !self.older()) {
             return Err(format!("{card} is somebody's while it can be what is asked for"));
         }
@@ -572,6 +658,9 @@ impl Run {
                 ends.cards += 1;
                 continue;
             }
+            if item["state"] != "open" {
+                continue;
+            }
             let Some(board) = item["goes_to"]["board"].as_str().and_then(|name| has.get(name)) else {
                 continue;
             };
@@ -606,14 +695,46 @@ impl Run {
             (mood.refuses, mood.is_down, mood.fails) = (false, false, None);
             (mood.makes_none, mood.makes_and_loses, mood.makes_after) = (0, 0, None);
         });
+        for (_, id) in self.boards.clone() {
+            self.site.there(|there, _| {
+                there.on_any(&[&id], |there| {
+                    if there.boards[&id]["closed"] == true {
+                        there.closes(&id, false, KIM);
+                    }
+                });
+            });
+        }
         self.puts_back();
         if self.older() {
             self.starts(false);
+        }
+        for (name, its) in self.has().await {
+            if its["paused"].is_object() {
+                let id = its["id"].as_str().unwrap().to_owned();
+                self.pauses(&name, &id, false).await;
+            }
         }
         for _ in 0..8 {
             self.passes(61).await;
         }
         self.holds().await?;
+        // Whatever nobody knows is said without anybody's doing.
+        let has = self.has().await;
+        let unclear = self.site.with.disk.asking.now().unclear;
+        for one in unclear {
+            let item = self.site.asks(Question::Item(one.item)).await["item"].clone();
+            let on = item["goes_to"]["board"].as_str().and_then(|name| has.get(name));
+            if item["state"] == "open"
+                && on.is_some_and(|on| on["is"] == "here" && on["cut"].is_null() && on["writes"].is_object())
+                && !self
+                    .site
+                    .unclear()
+                    .await
+                    .contains_key(&item["number"].as_i64().unwrap())
+            {
+                return Err(format!("nobody knows of {}, and nothing says so", item["title"]));
+            }
+        }
         // What was meant for a board before its owner's yes stays here, so it is said again.
         let has = self.has().await;
         tokio::time::sleep(Duration::from_millis(1100)).await;

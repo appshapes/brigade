@@ -176,11 +176,13 @@ pub fn deeds(board: &str, since: Instant, last: Option<&str>) -> String {
     )
 }
 
-/// The cards that were made on a board, and those that were taken off it, since a moment, the newest first.
+/// What can hide a card of a board since a moment, the newest first: cards and lists that were taken off it, whoever came onto it, and what the
+/// board itself was changed to. Beside that, who made its cards.
 #[must_use]
 pub fn left(board: &str, since: Instant, last: Option<&str>) -> String {
     format!(
-        "/1/boards/{board}/actions?filter=createCard,copyCard,convertToCardFromCheckItem,moveCardFromBoard,deleteCard&since={}\
+        "/1/boards/{board}/actions?filter=createCard,copyCard,convertToCardFromCheckItem,moveCardFromBoard,deleteCard,\
+         moveListFromBoard,addMemberToBoard,updateBoard&since={}\
          &limit={MOST_ON_A_PAGE}&fields=id,type,date,data,idMemberCreator&member=false&memberCreator=false{}",
         since.rfc3339(),
         before(last)

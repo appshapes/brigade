@@ -257,20 +257,24 @@ impl Trello {
         Ok(read.ok_or(Trouble::Unread)?.into_iter().flatten().collect())
     }
 
-    /// The cards that somebody took from a board to another one since a moment, and that nobody else is known to have made.
+    /// What can hide a card that was made on a board since a moment, by the board's own history. That is looked through from `looked` on.
     ///
     /// # Errors
     /// Why Trello did not say.
-    pub async fn left(&self, board: &str, since: Moment) -> Result<BTreeSet<String>, Trouble> {
+    pub async fn left(
+        &self,
+        board: &str,
+        (looked, since): (Moment, Moment),
+    ) -> Result<trello::Left, Trouble> {
         let account = self.own_id().await?;
         let mut room = MOST_BYTES;
         let mut pages = Pages::new(&self.calls, &mut room);
-        let asks = |_, last: Option<&str>| asks::left(board, since, last);
+        let asks = |_, last: Option<&str>| asks::left(board, looked, last);
         let (pages, is_all) = pages.read(usize::MAX, asks, |_| ()).await?;
         if !is_all {
             return Err(Trouble::TooLarge);
         }
-        apart(|| trello::left(&pages, &account))
+        apart(|| trello::left(&pages, &account, since))
             .flatten()
             .ok_or(Trouble::Unread)
     }

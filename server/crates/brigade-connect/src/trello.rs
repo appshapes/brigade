@@ -169,6 +169,8 @@ members!(Data {
     // Where it was moved to on its board, and where it is.
     then = "listAfter": OfList,
     list: OfList,
+    // Whoever was added.
+    member = "idMemberAdded": String,
     // Where it was done.
     board: OfBoard,
 });
@@ -300,22 +302,50 @@ pub fn own_cards(text: &str) -> Option<Vec<Told>> {
     Some(all.map(one).filter(|told| asks::is_id(&told.card.id)).collect())
 }
 
-/// The cards that somebody took from a board to another one, of all pages of what [`asks::left`] asks: none that somebody else than the account
-/// made there, as far as it tells, and none that was deleted there.
+/// What of a board's history can hide a card that was made on it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Left {
+    /// The cards that somebody took to another board: none that somebody else than the account made there, as far as it tells, and none that
+    /// was deleted there.
+    pub cards: BTreeSet<String>,
+    /// A whole list was taken to another one. Nothing says which cards were in it.
+    pub list: bool,
+    /// The account was added, so it was not on the board before.
+    pub was_off: bool,
+    /// The board was closed.
+    pub was_closed: bool,
+}
+
+/// The same, of all pages of what [`asks::left`] asks. What was done before `since` hides no card that was made then.
 #[must_use]
-pub fn left(pages: &[String], account: &str) -> Option<BTreeSet<String>> {
+pub fn left(pages: &[String], account: &str, since: Instant) -> Option<Left> {
     let pages: Result<Vec<Vec<Action>>, _> = pages.iter().map(|page| serde_json::from_str(page)).collect();
-    let (mut moved, mut others) = (BTreeSet::new(), BTreeSet::new());
+    let (mut left, mut others) = (Left::default(), BTreeSet::new());
     for action in pages.ok()?.into_iter().flatten() {
+        // One without a time can be of any.
+        let is_since = Instant::parse(&action.date).is_none_or(|at| at >= since);
         let all = match action.is.as_str() {
-            "moveCardFromBoard" => &mut moved,
+            "moveCardFromBoard" => &mut left.cards,
             "deleteCard" => &mut others,
+            "moveListFromBoard" => {
+                left.list |= is_since;
+                continue;
+            }
+            "addMemberToBoard" => {
+                left.was_off |= is_since && action.data.member == account;
+                continue;
+            }
+            "updateBoard" => {
+                left.was_closed |= is_since && action.data.old.contains_key("closed");
+                continue;
+            }
             _ if action.by != account => &mut others,
             _ => continue,
         };
         all.insert(action.data.card.id);
     }
-    Some(moved.into_iter().filter(|card| !others.contains(card)).collect())
+    left.cards.retain(|card| !others.contains(card));
+    Some(left)
 }
 
 /// Where the cards of a page stand that says no more of them.

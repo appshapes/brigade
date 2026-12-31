@@ -235,7 +235,7 @@ Who became an owner, or none any more, is an entry of the log that 0.75.0 does n
 snapshot's position, <n>: not an entry: unknown variant `team.owner_set`, expected one of …`. To go back all the same, start the 0.76.0 once, stop it, and then start the 0.75.0. With [the script](#update-it-with-the-script) that is a second `back`, as for 0.75.0 above.
 
 From 0.77.0: work that is made here can get a card on Trello ([Put new work on Trello](../../team-admin/configure/features-in-trial.md#put-new-work-on-trello)). 0.76.0 starts on the directory and keeps every work item, card and number. **Going back loses the owners' second yes**, so nothing new gets a card until an owner gives it again after the next update. What was meant for a board one by one stays on the
-work item, and goes with that update when changes still go to the board. When a work item waits for its card at the moment that you go back, the card, if one was made, comes as a second work item under 0.76.0. The next update does not join the two. It makes no second card either: the work item that waited says that nobody knows whether it has one, and somebody presses **Make a card** or **Only here** there.
+work item, and goes with that update when changes still go to the board. What was to go by the second yes alone and has no card yet stays here, also after that yes is given again: somebody puts it there one by one. When a work item waits for its card at the moment that you go back, the card, if one was made, comes as a second work item under 0.76.0. The next update does not join the two. It makes no second card either: the work item that waited says that nobody knows whether it has one, and somebody presses **Make a card** or **Only here** there.
 
 ## Update it with the script
 

@@ -14,12 +14,13 @@ use brigade_board::time::Instant as Moment;
 use brigade_connect::Awaited;
 use brigade_connect::made::Making;
 use brigade_connect::trello::made_at;
+use brigade_core::people::instant;
 use serde::{Deserialize, Serialize};
 use tokio::sync::OwnedMutexGuard;
 use tokio::time::Instant;
 
 use super::kept::{whole, write};
-use crate::note::note;
+use crate::note::{note, now};
 
 /// The file. No board's has such a name.
 const FILE: &str = "asked.json";
@@ -55,7 +56,8 @@ pub struct Open {
 pub struct Unclear {
     pub team_ref: String,
     pub item: String,
-    /// The name of the board that was asked, and when, by Trello's clock: whoever has a card made says which request that is over.
+    /// The board that was asked, by its id and its name, and when, by Trello's clock: whoever has a card made says which request that is over.
+    pub board: String,
     pub on: String,
     pub there: Moment,
 }
@@ -65,7 +67,11 @@ pub struct Unclear {
 pub struct Whose {
     pub team_ref: String,
     pub item: String,
+    /// The board that it was made on: what is remembered of that has it too, where that is not lost.
+    pub connection: String,
+    pub board: String,
     pub on: String,
+    pub making: Making,
 }
 
 /// What came of a request.
@@ -73,16 +79,20 @@ pub struct Whose {
 pub enum Then {
     /// There is no card.
     None,
-    /// This one, by its id.
-    Is(String),
+    /// This one.
+    Is(Box<Making>),
     /// Nobody can say it.
     Unclear,
 }
 
 /// What is written down.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Asked {
+    /// When this began, by the server's clock: of what was asked for before, it says nothing.
+    pub began: Moment,
+    /// The boards that something could have been asked for on before, and of which that was said since, by their connections and their ids.
+    pub met: BTreeSet<(String, String)>,
     pub open: Option<Open>,
     /// The cards that an answer was had for, or that were there when another was settled, by their ids: each with its work item while that does
     /// not know it, so that this is not forgotten with the file of its board.
@@ -90,7 +100,24 @@ pub struct Asked {
     pub unclear: Vec<Unclear>,
 }
 
+impl Default for Asked {
+    fn default() -> Self {
+        Self {
+            began: instant(now()),
+            met: BTreeSet::new(),
+            open: None,
+            known: BTreeMap::new(),
+            unclear: Vec::new(),
+        }
+    }
+}
+
 impl Asked {
+    /// Whether something can have been asked for on a board before this began, and nobody was told so yet. `since`: from when on that could be.
+    pub fn is_new_to(&self, (connection, board): (&str, &str), since: Moment) -> bool {
+        since < self.began && !self.met.contains(&(connection.to_owned(), board.to_owned()))
+    }
+
     /// Whether a work item gets no card until somebody says so.
     pub fn is_unclear(&self, team_ref: &str, item: &str) -> Option<&Unclear> {
         let mut unclear = self.unclear.iter();
@@ -116,34 +143,41 @@ impl Asked {
         let Some(open) = self.open.take() else { return };
         match then {
             Then::None => {}
-            Then::Is(card) => {
+            Then::Is(making) => {
+                let card = making.card.id.clone();
                 let whose = Whose {
                     team_ref: open.team_ref,
                     item: open.item,
+                    connection: open.connection,
+                    board: open.board,
                     on: open.name,
+                    making: *making,
                 };
                 self.known.insert(card, Some(whose));
             }
             Then::Unclear => self.unclear.push(Unclear {
                 team_ref: open.team_ref,
                 item: open.item,
+                board: open.board,
                 on: open.name,
                 there: open.there,
             }),
         }
     }
 
-    /// The card of a work item is not its own after all: the file of its board was lost before it was told, or another work item has it.
-    pub fn is_forgotten(&mut self, card: &str) {
-        let Some(whose) = self.known.get_mut(card).and_then(Option::take) else {
-            return;
-        };
-        self.unclear.push(Unclear {
-            team_ref: whose.team_ref,
-            item: whose.item,
-            on: whose.on,
-            there: made_at(card).unwrap_or_default(),
-        });
+    /// Nobody can say of a work item whether it has a card.
+    pub fn is_not_known(&mut self, unclear: Unclear) {
+        if self.is_unclear(&unclear.team_ref, &unclear.item).is_none() {
+            self.unclear.push(unclear);
+        }
+    }
+
+    /// The card that was made for a work item cannot be told to it any more: another one has it, or its board is followed no more. Nobody knows
+    /// of the work item then whether it has a card.
+    pub fn gives_back(&mut self, card: &str) {
+        if let Some(whose) = self.known.get_mut(card).and_then(Option::take) {
+            self.is_not_known(whose.unclear(card));
+        }
     }
 
     /// These work items of a team have a card, so there is nothing left to say or to remember of them.
@@ -154,6 +188,19 @@ impl Asked {
             if { whose.as_ref() }.is_some_and(|one| one.team_ref == team_ref && items.contains(&one.item)) {
                 *whose = None;
             }
+        }
+    }
+}
+
+impl Whose {
+    /// The same, where nobody can say that its work item has it.
+    pub fn unclear(&self, card: &str) -> Unclear {
+        Unclear {
+            team_ref: self.team_ref.clone(),
+            item: self.item.clone(),
+            board: self.board.clone(),
+            on: self.on.clone(),
+            there: made_at(card).unwrap_or_default(),
         }
     }
 }
@@ -177,6 +224,18 @@ impl State {
     /// `said`: the reason that the log has already why the file cannot be read.
     fn start(path: &Path, said: Option<&String>) -> Self {
         let read = whole(path);
+        // It is there from now on, so that a later one is seen to be another.
+        if let Ok(None) = &read {
+            let asked = Asked::default();
+            let kept = write(path, &asked);
+            if let Err(why) = &kept {
+                note(why);
+            }
+            return Self {
+                asked,
+                ..Self::default()
+            };
+        }
         let unread = read.as_ref().err().map(ToString::to_string);
         if let Some(error) = unread.as_ref().filter(|error| Some(*error) != said) {
             note(&format!(
@@ -244,10 +303,37 @@ impl Asking {
         state.unread.is_some()
     }
 
-    /// What a board says nothing of: the cards that can be what is asked for.
-    pub fn awaited(&self, cards: BTreeSet<String>) -> Awaited {
+    /// The cards that were made for work items of a team which do not know them yet, each with its work item, and all of its work items that
+    /// something is written down of until they have a card.
+    pub fn waits(&self, team_ref: &str) -> (BTreeMap<String, String>, BTreeSet<String>) {
+        let state = self.state();
+        let made = { state.asked.known.iter() }.filter_map(|(card, whose)| Some((card, whose.as_ref()?)));
+        let made = made.filter(|(_, whose)| whose.team_ref == team_ref);
+        let made: BTreeMap<String, String> = made
+            .map(|(card, whose)| (card.clone(), whose.item.clone()))
+            .collect();
+        let unclear = state.asked.unclear.iter().filter(|one| one.team_ref == team_ref);
+        let all = made.values().chain(unclear.map(|one| &one.item));
+        let all = all.cloned().collect();
+        (made, all)
+    }
+
+    /// The cards that were made on a board for work items which do not know them yet, by those.
+    pub fn made_on(&self, connection: &str, board: &str) -> Vec<(String, Making)> {
+        let state = self.state();
+        let made = state.asked.known.values().flatten();
+        let made = made.filter(|whose| whose.connection == connection && whose.board == board);
+        made.map(|whose| (whose.item.clone(), whose.making.clone()))
+            .collect()
+    }
+
+    /// What a board says nothing of: the cards that can be what is asked for, and those that were made for work items which do not know them
+    /// yet, `cards` among them.
+    pub fn awaited(&self, mut cards: BTreeSet<String>) -> Awaited {
         let state = self.state();
         let open = state.asked.open.as_ref().map(|open| open.there);
+        let made = state.asked.known.iter().filter(|(_, whose)| whose.is_some());
+        cards.extend(made.map(|(card, _)| card.clone()));
         Awaited {
             // Where it is not known what is open, it can be any.
             since: state.unread.is_some().then(Moment::default).or(open),
@@ -334,15 +420,11 @@ impl Asking {
         state.unsaid_at = state.unsaid_at.and_then(|at| at.checked_sub(time));
     }
 
-    /// So many seconds pass for what is asked for.
+    /// The card that is asked for was asked for so many seconds before, by the server's clock.
     #[cfg(test)]
-    pub fn goes_by(&self, seconds: i64) {
-        let mut state = self.state();
-        if let Some(open) = &mut state.asked.open {
-            open.there.seconds -= seconds;
+    pub fn asked_before(&self, seconds: i64) {
+        if let Some(open) = &mut self.state().asked.open {
             open.making.at.seconds -= seconds;
         }
-        let time = Duration::from_secs(u64::try_from(seconds).unwrap_or(0));
-        state.lost_at = state.lost_at.and_then(|at| at.checked_sub(time));
     }
 }

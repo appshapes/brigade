@@ -335,7 +335,9 @@ pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Re
     }
     let known = known_cards(source.tool, here.board);
     let marks = Marker::new(following.key);
-    let made = following.went.making.iter();
+    // One that another work item has by now is that one's.
+    let is_its = |(_, making): &(&String, &Making)| !made::is_anothers(here.board, making);
+    let made = following.went.making.iter().filter(is_its);
     let made: BTreeMap<String, (&str, &Making)> = made
         .map(|(item, making)| (making.card.id.clone(), (item.as_str(), making)))
         .collect();

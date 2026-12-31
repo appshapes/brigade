@@ -1,6 +1,7 @@
 //! Work that was made here, and its card there.
 
 mod orders;
+mod ways;
 
 use super::super::super::arrivals::Unsettled;
 use super::*;
@@ -18,7 +19,7 @@ impl Reads for Remembered {
     }
 
     async fn asked(&self, of: &AtWork) -> Result<Unsettled, Held> {
-        super::super::makes::asked(&self.0, &self.1, of).await
+        super::super::makes::asked(&self.0, Some(&self.1), of).await
     }
 
     async fn awaited(&self, engine: &Client, of: &AtWork) -> Result<brigade_connect::Awaited, Stopped> {
@@ -126,7 +127,7 @@ impl Site {
             panic!("it is still being read")
         };
         self.rig.brings_it(reading).await;
-        assert_eq!(self.rig.works(board, &Nothing).await, None);
+        assert_eq!(self.rig.works(board, &self.remembers()).await, None);
     }
 
     /// So many seconds pass for what is being made, or are still to come.
@@ -136,7 +137,13 @@ impl Site {
             making.for_each(|one| one.at.seconds -= seconds);
         };
         held(&self.follower.its).values_mut().for_each(kept);
-        self.with.disk.asking.goes_by(seconds);
+        self.with.disk.asking.asked_before(seconds);
+        // There too, so that a card has the time at which it was made.
+        if let Ok(time) = u64::try_from(seconds) {
+            self.there(|there, _| there.mood.ahead += seconds);
+            crate::trello::tests::time_passes(&self.with.trello, Duration::from_secs(time));
+            self.with.disk.asking.time_goes_by(Duration::from_secs(time));
+        }
     }
 
     /// When the cards were asked for of which nobody knows whether they are there, by the numbers of their work items.
@@ -667,8 +674,16 @@ async fn a_card_that_is_archived_before_it_is_known_is_the_only_one() {
 #[tokio::test]
 async fn a_clock_that_is_off_makes_no_second_card() {
     for ahead in [-300, 300] {
-        let site = Site::with_new_work(&format!("makes-clock{ahead}")).await;
-        site.there(|there, _| there.mood.ahead = ahead);
+        // From the start, because no clock there is put back.
+        let name = format!("makes-clock{ahead}");
+        let site = Site::with_board(&name, |there| {
+            there.mood.ahead = ahead;
+            there.add("ferry-app", "Ferry app", KIM)
+        });
+        let site = site.await;
+        site.looks(true).await;
+        site.writes_back().await;
+        site.new_work_goes(true).await;
         // It hears what time it is there with the next answer.
         site.after(1).await;
         let item = site.adds("Paint the gate", json!({})).await;
@@ -1166,7 +1181,7 @@ async fn a_persons_card_of_the_same_name_comes_at_once() {
 }
 
 /// The first board is closed, or the server's account is taken off it, while a card is asked for there. That settles all the same. The second board
-/// makes the card where the first has none, and waits for somebody's word where the first can say nothing of what was taken away from it.
+/// makes none where the first has one, and waits for somebody's word where Trello can say nothing of the first.
 #[tokio::test]
 async fn a_board_that_is_cut_off_keeps_no_other_one_waiting() {
     for (nth, (is_closed, made)) in [
@@ -1193,7 +1208,7 @@ async fn a_board_that_is_cut_off_keeps_no_other_one_waiting() {
         site.there(|there, board| {
             there.mood.fails = None;
             if is_closed {
-                there.boards.get_mut(board).unwrap()["closed"] = json!(true);
+                there.closes(board, true, KIM);
             } else {
                 there.take_off(board);
             }
@@ -1205,12 +1220,12 @@ async fn a_board_that_is_cut_off_keeps_no_other_one_waiting() {
         for _ in 0..4 {
             site.after(1).await;
         }
-        if (is_closed, made) == (false, "not") {
+        if made != "and known" {
             assert_eq!((site.unclear().await.len(), site.asked_for()), (1, 1), "{case}");
             site.says_make_one(&item, (&other, "Quays")).await;
         }
         let then = site.titled("Paint the gate").await;
-        let (on, asked) = if made != "not" {
+        let (on, asked) = if made == "and known" {
             ("Ferry app", 1)
         } else {
             ("Quays", 2)

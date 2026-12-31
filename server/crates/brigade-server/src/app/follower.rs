@@ -33,12 +33,13 @@ use tokio::time::Instant;
 use super::arrivals::{Arrivals, Far, Held, Of, Stopped};
 use super::asked::Asking;
 use super::board::{Coming, Folds, Looking};
-use super::kept::{Disk, Kept};
+use super::kept::{Disk, Kept, on_disk};
 use crate::engine::{AtWork, Client, ConnectionAsk};
 use crate::note::{note, now};
 use crate::trello::looks::{Bar, Look, Pulse, Rows, What};
 use crate::trello::{TRIES, Trello, Trouble};
 
+mod hidden;
 pub mod makes;
 
 /// How often all boards are asked after.
@@ -136,6 +137,8 @@ struct Its {
     unmade: BTreeMap<String, u64>,
     /// The work items whose cards are being made and that take no more changes, by their ids: nothing waits for them.
     full: BTreeSet<String>,
+    /// The numbers of those of which nobody knows whether they have a card.
+    unclear: BTreeSet<i64>,
     /// By which words of the team's owner the settled numbers were looked through: what goes there, and what is made here.
     yes: [Option<Timestamp>; 2],
 }
@@ -677,7 +680,8 @@ impl Follower {
                 .retain(|card, _| goes.contains_key(card) || is_new(card));
             let still = goes.values().map(|marks| marks.number);
             let still: BTreeSet<i64> = still.chain(new.iter().map(|new| new.number)).collect();
-            its.stands.stays.retain(|one| still.contains(&one.number));
+            let is_said = |number: &i64| still.contains(number) || its.unclear.contains(number);
+            its.stands.stays.retain(|one| is_said(&one.number));
             goes.retain(|card, marks| its.tried.get(card) != Some(marks));
             // What became of these is not known, as after a stop in the middle: they are read.
             if work.followed.writes.is_some() {
@@ -1229,10 +1233,13 @@ async fn reads<T: Send + 'static>(
     went: Went,
     does: impl Fn(&Board, &Back<'_>) -> T + Send + Sync + 'static,
 ) -> Result<T, Stopped> {
-    let Some(writes) = &work.followed.writes else {
-        return Err(Stopped::NotFollowed);
-    };
-    let since = instant(writes.since);
+    // Where nothing goes there, nothing of this does; what is there already is known all the same.
+    let since = instant(
+        work.followed
+            .writes
+            .as_ref()
+            .map_or(work.followed.since, |writes| writes.since),
+    );
     let key = with.disk.key;
     let (connection, board) = (work.connection.clone(), work.board.clone());
     let goes = work.followed.goes.clone();
@@ -1272,19 +1279,6 @@ async fn keeps(with: &With, work: &AtWork, kept: Kept) -> bool {
     let disk = Arc::clone(&with.disk);
     let (connection, board) = (work.connection.clone(), work.board.clone());
     on_disk(move || disk.keep(&connection, &board, &kept)).await
-}
-
-/// Does something with a file beside the requests. That it could not be done is said in the log, and is no trouble for the cards that are
-/// here.
-async fn on_disk(does: impl FnOnce() -> Result<(), String> + Send + 'static) -> bool {
-    match tokio::task::spawn_blocking(does).await {
-        Ok(Ok(())) => true,
-        Ok(Err(why)) => {
-            note(&why);
-            false
-        }
-        Err(_) => false,
-    }
 }
 
 /// Takes over the prints of a look whose changes are written.
@@ -1529,6 +1523,7 @@ mod tests {
                 arrivals: Arc::clone(&rig.arrivals),
                 disk: Arc::new(Disk::open(&rig.data, [7; 32]).unwrap()),
             };
+            with.arrivals.knows(&with.disk);
             Self {
                 rig,
                 at,
@@ -1586,6 +1581,7 @@ mod tests {
         fn starts_again(&mut self) {
             self.follower = Arc::default();
             self.with.disk = Arc::new(Disk::open(&self.rig.data, [7; 32]).unwrap());
+            self.with.arrivals.knows(&self.with.disk);
         }
 
         async fn asks(&self, question: Question) -> Value {

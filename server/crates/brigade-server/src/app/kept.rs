@@ -20,6 +20,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use super::asked::Asking;
+use crate::note::note;
 
 /// The directory in the data directory.
 const DIRECTORY: &str = "trello";
@@ -95,6 +96,19 @@ pub(super) fn write(path: &Path, content: &impl Serialize) -> Result<(), String>
     directory.map_err(failed)
 }
 
+/// Does something with a file beside the requests. That it could not be done is said in the log, and is no trouble for the cards that are
+/// here.
+pub async fn on_disk(does: impl FnOnce() -> Result<(), String> + Send + 'static) -> bool {
+    match tokio::task::spawn_blocking(does).await {
+        Ok(Ok(())) => true,
+        Ok(Err(why)) => {
+            note(&why);
+            false
+        }
+        Err(_) => false,
+    }
+}
+
 /// The name of a board's file: of the connection, which is a team's own, and the board there.
 fn named(connection: &str, board: &str) -> String {
     let is_plain = |text: &str| text.bytes().all(|byte| byte.is_ascii_alphanumeric());
@@ -126,6 +140,11 @@ impl Disk {
         })
     }
 
+    /// Whether a server had them in its data directory before.
+    pub fn is_there(data: &Path) -> bool {
+        data.join(DIRECTORY).is_dir()
+    }
+
     #[cfg(test)]
     pub fn directory(&self) -> &Path {
         &self.directory
@@ -135,9 +154,14 @@ impl Disk {
         self.directory.join(format!("{}.json", named(connection, board)))
     }
 
-    /// What is remembered of a board; nothing of one that is new, and where the file cannot be read.
+    /// What is remembered of a board; nothing of one that is new, and where the file cannot be read. The cards that were made on it and that
+    /// their work items do not know yet are written down twice.
     pub fn kept(&self, connection: &str, board: &str) -> Kept {
-        read(&self.path(connection, board)).unwrap_or_default()
+        let mut kept: Kept = read(&self.path(connection, board)).unwrap_or_default();
+        for (item, making) in self.asking.made_on(connection, board) {
+            kept.went.making.entry(item).or_insert(making);
+        }
+        kept
     }
 
     /// # Errors

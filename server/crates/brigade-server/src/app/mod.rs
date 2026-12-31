@@ -277,7 +277,7 @@ impl Reads for App {
 
     async fn asked(&self, of: &AtWork) -> Result<Unsettled, Held> {
         match (self.disk.get(), &self.trello) {
-            (Some(disk), Some(trello)) => follower::makes::asked(disk, trello, of).await,
+            (Some(disk), trello) => follower::makes::asked(disk, trello.as_deref(), of).await,
             _ => Ok(Unsettled::default()),
         }
     }
@@ -721,10 +721,14 @@ impl App {
     /// server's directory.
     pub async fn bring(self: Arc<Self>, engine: Client, data: PathBuf, stopping: watch::Receiver<bool>) {
         let (arrivals, folds) = (Arc::clone(&self.arrivals), Arc::clone(&self.folds));
-        let follows = self.trello.as_ref().and_then(|trello| {
+        // What it knew while it had an account there is needed for a board that is let go of without one.
+        let disk = { Some(()).filter(|()| self.trello.is_some() || Disk::is_there(&data)) }.and_then(|()| {
             let key = engine::key_for(&data, "prints of cards")?;
             let disk = Arc::new(Disk::open(&data, key).map_err(|why| note(&why)).ok()?);
-            let disk = Arc::clone(self.disk.get_or_init(|| disk));
+            arrivals.knows(&disk);
+            Some(Arc::clone(self.disk.get_or_init(|| disk)))
+        });
+        let follows = self.trello.as_ref().zip(disk).map(|(trello, disk)| {
             let with = With {
                 folds: Arc::clone(&folds),
                 engine: engine.clone(),
@@ -732,7 +736,7 @@ impl App {
                 arrivals: Arc::clone(&arrivals),
                 disk,
             };
-            Some(Arc::clone(&self.follower).run(with, stopping.clone()))
+            Arc::clone(&self.follower).run(with, stopping.clone())
         });
         let follows = async {
             if let Some(follows) = follows {

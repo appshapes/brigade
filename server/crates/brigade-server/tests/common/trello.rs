@@ -401,6 +401,26 @@ impl There {
         self.entry_at(to, "moveCardToBoard", by, data, &at);
     }
 
+    /// Somebody moves the whole list of a card to another board. The history of the two has that of the list, and nothing of its cards.
+    pub fn moves_list(&mut self, board: &str, card: &str, to: &str, by: &str) {
+        let list = self.card(board, card)["idList"].clone();
+        let all = self.boards[board]["lists"].as_array().unwrap();
+        let its = all.iter().find(|one| one["id"] == list).unwrap().clone();
+        let data =
+            json!({"list": picked(&its, "id,name"), "board": {"id": board}, "boardTarget": {"id": to}});
+        for kind in ["lists", "cards"] {
+            let is_its = |one: &Value| one[if kind == "lists" { "id" } else { "idList" }] == list;
+            let from = self.boards.get_mut(board).unwrap()[kind].as_array_mut().unwrap();
+            let gone: Vec<Value> = from.extract_if(.., |one| is_its(one)).collect();
+            let onto = self.boards.get_mut(to).unwrap()[kind].as_array_mut().unwrap();
+            onto.extend(gone);
+        }
+        let at = self.moves_time(board, None);
+        self.entry_at(board, "moveListFromBoard", by, data.clone(), &at);
+        let at = self.moves_time(to, None);
+        self.entry_at(to, "moveListToBoard", by, data, &at);
+    }
+
     /// Somebody takes the account off a board. Where that is not open to all, it is as if it were not there.
     pub fn take_off(&mut self, board: &str) -> Value {
         self.boards.remove(board).unwrap()
@@ -446,9 +466,19 @@ impl There {
             .insert(board.to_owned(), serde_json::from_str(&text).unwrap());
     }
 
+    /// Somebody closes a board, or opens it again. What the account did on a closed one is not told, as far as is known.
+    pub fn closes(&mut self, board: &str, is_closed: bool, by: &str) {
+        self.boards.get_mut(board).unwrap()["closed"] = json!(is_closed);
+        let data = json!({"board": {"id": board, "closed": is_closed}, "old": {"closed": !is_closed}});
+        let at = self.moves_time(board, None);
+        self.entry_at(board, "updateBoard", by, data, &at);
+    }
+
+    /// The account is put on a board again.
     pub fn add_again(&mut self, board: &str, by: &str) {
         let data = json!({"idMemberAdded": self.account(), "memberType": "normal", "board": {"id": board}});
-        self.entry(board, "addMemberToBoard", by, data);
+        let at = self.moves_time(board, None);
+        self.entry_at(board, "addMemberToBoard", by, data, &at);
     }
 
     /// Somebody makes a list, and it stands there as the last.
@@ -564,8 +594,8 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
         }
         ["members", "me", "actions"] => {
             assert_eq!(query["filter"], "createCard");
-            let boards = there.boards.keys();
-            let all = boards.flat_map(|board| there.history.get(board).into_iter().flatten());
+            let open = { there.boards.iter() }.filter(|(_, one)| one["closed"] != true);
+            let all = open.flat_map(|(board, _)| there.history.get(board).into_iter().flatten());
             let is_its = |entry: &&Value| {
                 entry["type"] == "createCard"
                     && entry["idMemberCreator"] == *account

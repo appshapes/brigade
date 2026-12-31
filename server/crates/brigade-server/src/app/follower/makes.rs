@@ -12,8 +12,8 @@ use brigade_board::act::Act;
 use brigade_connect::Awaited;
 use brigade_connect::back::{Back, Stayed, Stays, Went};
 use brigade_connect::made::{
-    CLOCKS, LOOKED_BACK, MADE_WITHIN, Making, New, Settled, due_new, is_full, is_still_due, known_by_now,
-    new_card, on_unread, settled,
+    Making, New, OVER_AFTER, Settled, due_new, is_full, is_still_due, known_by_now, maybe_asked, new_card,
+    not_known, on_unread,
 };
 use brigade_connect::source::{Label, Source};
 use brigade_connect::trello::{TRELLO, made_at, writes};
@@ -23,8 +23,9 @@ use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
 use super::super::arrivals::{Far, Held, Stopped, Unsettled};
-use super::super::asked::{Asked, Asking, Open, Then, Whose};
+use super::super::asked::{Asked, Asking, Open, Then, Unclear, Whose};
 use super::super::board::{Coming, Looking};
+use super::hidden::{Hidden, Request, Where, hides};
 use super::{
     AT_ONCE, Busy, Disk, FAILS_UNTIL_SAID, Follower, Its, LEFT_AT_MOST, LEFT_FIRST, Moment, Trello, With,
     held, is_its_turn, may_go, of, on_disk, reads,
@@ -54,19 +55,12 @@ enum Came {
     Waits,
 }
 
-/// So often is Trello asked in vain what came of a request, while it answers other questions: a minute each.
-const UNSAID_AT_MOST: u32 = 10;
-
 /// How long a board that is let go of waits for what came of the last request there.
 const LEAVES_WITHIN: Duration = Duration::from_secs(10);
 
-/// After how many seconds a card is there or never comes, and whatever was made meanwhile is older than what is asked for next.
-const OVER_AFTER: i64 = MADE_WITHIN + CLOCKS;
-
-/// What became of the card that is asked for and not answered for, and the cards that the account had made by then. That there is none is believed
-/// only when nothing could hide it: what cannot be asked is not known, and then it is unclear. That is so, too, once nobody will say it: the key is
-/// good for nothing any more, the server has another account by now, or one question goes wrong for good. Everybody waits for this, so the
-/// only trouble that is one is a Trello that does not answer at all.
+/// What became of the card that is asked for and not answered for, and the cards that the account had made by then. This alone says that there is
+/// none, and only when nothing can hide it ([`super::hidden`]): what is not known is unclear once the card would be there. Everybody waits for
+/// this, so the only trouble that is one is a Trello that does not answer at all.
 async fn judged(
     trello: &Trello,
     asking: &Asking,
@@ -78,52 +72,14 @@ async fn judged(
         .time_there()
         .is_some_and(|now| now.seconds > open.there.seconds + OVER_AFTER)
         && !asking.is_lost_since(Duration::from_secs(OVER_AFTER.unsigned_abs()));
-    let all = async {
-        if trello.own_id().await? != open.by {
-            return Ok(None);
-        }
-        let all = trello.own_cards(back_by(open.there, LOOKED_BACK)).await?;
-        let asked = (open.board.as_str(), open.making.list.as_str(), open.there);
-        let mut is = settled(&all, known, asked, is_over);
-        // It tells of none that was taken to a board that the account is not on. That it was, the board itself says.
-        if is == Settled::NotMade {
-            let left = trello.left(&open.board, back_by(open.there, LOOKED_BACK)).await?;
-            let can_be = |card: &String| {
-                !known.contains(card)
-                    && made_at(card).is_none_or(|at| at.seconds >= open.there.seconds - CLOCKS)
-            };
-            if left.iter().any(can_be) {
-                is = Settled::Unclear;
-            }
-        }
-        Ok(Some((is, all.into_iter().map(|told| told.card.id).collect())))
+    let request = Request { open, known, is_over };
+    let (hidden, all) = hides(asking, Where::There(trello, &request)).await?;
+    let is = match hidden {
+        None => request.is(&all),
+        Some(_) if is_over => Settled::Unclear,
+        Some(_) => Settled::NotYet,
     };
-    let is_never_said = match all.await {
-        Ok(Some(said)) => return Ok(said),
-        // What another account made says nothing of it.
-        Ok(None) => None,
-        Err(trouble) => Some(trouble),
-    };
-    // Asking again says the same.
-    let is_for_good = is_never_said.is_none_or(|trouble| {
-        matches!(
-            trouble,
-            Trouble::TooLarge | Trouble::Unread | Trouble::Gone | Trouble::Refused
-        )
-    });
-    let is_unsaid = is_never_said.is_some() && asking.is_unsaid(trello.answered()) >= UNSAID_AT_MOST;
-    match is_never_said {
-        _ if is_over && (is_for_good || is_unsaid) => Ok((Settled::Unclear, BTreeSet::new())),
-        Some(trouble) => Err(trouble),
-        None => Ok((Settled::NotYet, BTreeSet::new())),
-    }
-}
-
-fn back_by(at: Moment, seconds: i64) -> Moment {
-    Moment {
-        seconds: at.seconds - seconds,
-        nanos: 0,
-    }
+    Ok((is, all.into_iter().map(|told| told.card.id).collect()))
 }
 
 /// What is to be written down of what was asked for on a board that is let go of, once its work item knows its card.
@@ -147,75 +103,81 @@ impl Settles {
 }
 
 /// The cards that were made on a board that is let go of. What came of a request there that was not answered is asked once. Where Trello does not
-/// say it now, the board goes all the same: the request stays open for everybody else, and its work item is told nothing of the card.
-pub async fn asked(disk: &Arc<Disk>, trello: &Trello, work: &AtWork) -> Result<Unsettled, Held> {
-    let disk_key = disk.key;
-    // Nothing more is asked for there by now, but for one card that can be on its way.
-    let turn = disk.asking.turn().await;
+/// say it now, or the server has no account there any more, the board goes all the same: the request stays open for everybody else, and its work
+/// item is told nothing of the card.
+pub async fn asked(disk: &Arc<Disk>, trello: Option<&Trello>, work: &AtWork) -> Result<Unsettled, Held> {
+    let key = disk.key;
+    // Nothing more is asked for there by now, but for one card that can be on its way: whoever asks for that has the turn.
+    let until = Instant::now() + LEAVES_WITHIN;
+    let turn = tokio::time::timeout_at(until, disk.asking.turn()).await.ok();
     let mut went = disk.kept(&work.connection, &work.board).went;
     let asked = disk.asking.now();
     let is_its = |open: &Open| open.connection == work.connection && open.board == work.board;
-    let mut settles = None;
     let known = asked.known_cards();
-    if let Some(open) = asked.open.filter(is_its) {
-        let (mut then, mut seen) = (Then::None, BTreeSet::new());
-        if let Some(making) = went.making.get(&open.item) {
-            then = Then::Is(making.card.id.clone());
-        } else {
-            let judged = judged(trello, &disk.asking, &open, &known);
-            let said = tokio::time::timeout(LEAVES_WITHIN, judged).await;
-            let is;
-            (is, seen) = said
-                .ok()
-                .and_then(Result::ok)
-                .unwrap_or((Settled::NotYet, BTreeSet::new()));
-            match is {
-                Settled::NotYet => {
-                    let disk = Arc::clone(disk);
-                    let lets_go = |asked: &mut Asked| {
-                        if let Some(open) = &mut asked.open {
-                            open.is_let_go = true;
-                        }
-                    };
-                    // Where that cannot be written, a server that ends now would tell a board that is gone of the card.
-                    if !on_disk(move || disk.asking.changes(lets_go)).await {
-                        return Err(Held::Fault);
-                    }
-                    let key = disk_key;
-                    return Ok(Unsettled { went, key, settles });
-                }
-                Settled::NotMade => {}
-                Settled::Is(card) => {
-                    then = Then::Is(card.id.clone());
-                    went.making.insert(open.item, Making { card, ..open.making });
-                }
-                Settled::Unclear => then = Then::Unclear,
-            }
-        }
-        settles = Some(Settles {
-            disk: Arc::clone(disk),
-            then,
-            seen,
-            _turn: turn,
+    let Some(open) = asked.open.filter(is_its) else {
+        return Ok(Unsettled {
+            went,
+            key,
+            settles: None,
         });
+    };
+    let (mut is, mut seen) = (Settled::NotYet, BTreeSet::new());
+    if let Some(making) = went.making.get(&open.item) {
+        is = Settled::Is(making.card.clone());
+    } else if let (Some(trello), Some(_)) = (trello, &turn) {
+        let judged = judged(trello, &disk.asking, &open, &known);
+        if let Ok(Ok(said)) = tokio::time::timeout_at(until, judged).await {
+            (is, seen) = said;
+        }
     }
-    let key = disk_key;
+    let then = match (is, &turn) {
+        (Settled::NotYet, _) | (_, None) => None,
+        (Settled::NotMade, _) => Some(Then::None),
+        (Settled::Unclear, _) => Some(Then::Unclear),
+        (Settled::Is(card), _) => {
+            let making = Making { card, ..open.making };
+            let making = went.making.entry(open.item).or_insert(making);
+            Some(Then::Is(Box::new(making.clone())))
+        }
+    };
+    let (Some(then), Some(turn)) = (then, turn) else {
+        let lets_go = |asked: &mut Asked| {
+            if let Some(open) = &mut asked.open {
+                open.is_let_go = true;
+            }
+        };
+        let disk = Arc::clone(disk);
+        // Where that cannot be written, a server that ends now would tell a board that is gone of the card.
+        if !on_disk(move || disk.asking.changes(lets_go)).await {
+            return Err(Held::Fault);
+        }
+        return Ok(Unsettled {
+            went,
+            key,
+            settles: None,
+        });
+    };
+    let settles = Some(Settles {
+        disk: Arc::clone(disk),
+        then,
+        seen,
+        _turn: turn,
+    });
     Ok(Unsettled { went, key, settles })
 }
 
-/// The cards that were made on the other boards of the team, by their work items, which do not know them yet. `now`: what is remembered of a
-/// board that is looked at.
-async fn made_on_others(
+/// The cards that were made on the boards of a team, by their work items, which do not know them yet. `now`: what is remembered of a board that is
+/// looked at.
+async fn made_on_all(
     disk: &Disk,
     engine: &Client,
-    work: &AtWork,
+    of_these: impl Fn(&AtWork) -> bool,
     now: impl Fn(&super::Of) -> Option<BTreeMap<String, Making>>,
 ) -> Result<BTreeMap<String, String>, Stopped> {
     // One that is let go of has its card told to its work item yet.
     let all = engine.followed().await?;
-    let is_other = |other: &&AtWork| other.team_ref == work.team_ref && of(other) != of(work);
     let mut cards = BTreeMap::new();
-    for other in all.iter().filter(is_other) {
+    for other in all.iter().filter(|other| of_these(other)) {
         let making = now(&of(other));
         let making = making.unwrap_or_else(|| disk.kept(&other.connection, &other.board).went.making);
         cards.extend(making.into_iter().map(|(item, making)| (item, making.card.id)));
@@ -223,13 +185,14 @@ async fn made_on_others(
     Ok(cards)
 }
 
-/// The cards that do not come with a board that is brought now, because they can be those of work items that are here: once that is settled, they
-/// come as they are.
+/// The cards that do not come with a board that is brought now, nor with the archived ones of one, because they can be those of work items that are
+/// here: once that is settled, they come as they are.
 pub async fn awaited(disk: &Disk, engine: &Client, work: &AtWork) -> Result<Awaited, Stopped> {
     // In this order, as in [`Follower::awaited`].
     let awaited = disk.asking.awaited(BTreeSet::new());
-    let cards = made_on_others(disk, engine, work, |_| None).await?;
-    let cards = cards.into_values().collect();
+    let of_team = |other: &AtWork| other.team_ref == work.team_ref;
+    let mut cards = awaited.cards;
+    cards.extend(made_on_all(disk, engine, of_team, |_| None).await?.into_values());
     Ok(Awaited { cards, ..awaited })
 }
 
@@ -249,12 +212,27 @@ pub fn word_over(act: &Act) -> Option<(String, String)> {
 pub async fn is_made_anew(disk: Arc<Disk>, team_ref: String, item: String, asked_at: String) {
     on_disk(move || {
         disk.asking.changes(|asked| {
-            asked.unclear.retain(|one| {
-                (&one.team_ref, &one.item) != (&team_ref, &item) || one.there.rfc3339() != asked_at
-            });
+            let is_it = |one: &Unclear| {
+                (&one.team_ref, &one.item) == (&team_ref, &item) && one.there.rfc3339() == asked_at
+            };
+            if !asked.unclear.iter().any(is_it) {
+                return;
+            }
+            // It has none of those that were made for it before.
+            asked.have_one(&team_ref, &[item].into());
         })
     })
     .await;
+}
+
+/// What is said of a work item of which nobody knows whether it has a card.
+fn not_known_of(new: &New, unclear: &Unclear) -> Stayed {
+    Stayed {
+        on: Some(unclear.on.clone()),
+        asked_at: Some(unclear.there.rfc3339()),
+        goes_to_at: new.word.map(|at| at.rfc3339()),
+        ..Stayed::new(new.number, Stays::Unclear, None)
+    }
 }
 
 /// Since when what is made here goes there too.
@@ -265,27 +243,75 @@ fn new_work(work: &AtWork) -> Option<Moment> {
 impl Follower {
     /// The work items that are to have a card there, the lowest number first; none that was refused one as it is.
     pub(super) async fn news(&self, with: &With, work: &AtWork) -> Result<Vec<New>, Stopped> {
-        if work.followed.writes.is_none() || self.is_older() {
+        if self.is_older() {
             return Ok(Vec::new());
         }
-        let went = self.at(with, work, |its| its.kept.went.clone());
+        self.knows_its_cards(with, work).await?;
+        if work.followed.writes.is_none() {
+            self.at(with, work, |its| its.unclear.clear());
+            return Ok(Vec::new());
+        }
         let since = new_work(work);
+        // Where what was asked for before is not known, nobody can say it of any that is meant for this board.
+        let hidden = hides(&with.disk.asking, Where::Here(work)).await;
+        if matches!(hidden, Ok((Some(Hidden::OwnFileNew), _))) {
+            let went = self.at(with, work, |its| its.kept.went.clone());
+            let all = reads(with, work, went, move |board, back| {
+                maybe_asked(board, back, since)
+            })
+            .await?;
+            let (of, at) = (work.clone(), instant(now()));
+            self.writes_down(with, move |asked| {
+                for new in all {
+                    if asked.made_for(&of.team_ref, &new.id).is_none() {
+                        asked.is_not_known(Unclear {
+                            team_ref: of.team_ref.clone(),
+                            item: new.id,
+                            board: of.board.clone(),
+                            on: of.followed.name.clone(),
+                            there: at,
+                        });
+                    }
+                }
+                asked.met.insert((of.connection, of.board));
+            })
+            .await;
+        }
+        let went = self.at(with, work, |its| its.kept.went.clone());
+        let of: BTreeSet<String> = { with.disk.asking.now().unclear.into_iter() }
+            .filter(|one| one.team_ref == work.team_ref && one.board == work.board)
+            .map(|one| one.item)
+            .collect();
         let read = reads(with, work, went, move |board, back| {
             let making = back.went.making.keys();
             let full = making.filter(|id| board.item(id).is_some_and(is_full));
             let full = full.cloned().collect();
-            let has_one = { board.items() }.filter(|item| item.elsewhere.is_some());
-            let has_one: BTreeSet<String> = has_one.map(|item| item.id.clone()).collect();
-            (
-                due_new(board, back, since),
-                known_by_now(board, back),
-                full,
-                has_one,
-            )
+            let unclear = of.iter().filter_map(|id| not_known(board, back, id));
+            (due_new(board, back, since), unclear.collect::<Vec<New>>(), full)
         });
-        let (all, (known, stay, anothers), full, has_one) = read.await?;
+        let (all, unclear, full) = read.await?;
         self.at(with, work, |its| its.full = full);
-        // As after a stop between what the board says and what is kept beside it.
+        // Whatever nobody knows is said, also of one that is to have none by itself any more.
+        let asked = with.disk.asking.now();
+        self.at(with, work, |its| {
+            its.unclear = unclear.iter().map(|new| new.number).collect();
+            for new in unclear {
+                if let Some(unclear) = asked.is_unclear(&work.team_ref, &new.id) {
+                    its.stays_here(not_known_of(&new, unclear));
+                }
+            }
+        });
+        Ok(all)
+    }
+
+    /// Of the cards that were made there: forgets those that their work items know, as after a stop between what the board says and what is kept
+    /// beside it, and has the work item of one that is another's by now say that nobody knows whether it has one.
+    async fn knows_its_cards(&self, with: &With, work: &AtWork) -> Result<(), Stopped> {
+        let went = self.at(with, work, |its| its.kept.went.clone());
+        if went.making.is_empty() {
+            return Ok(());
+        }
+        let (known, stay, anothers) = reads(with, work, went, known_by_now).await?;
         if !known.is_empty() {
             self.remembers(with, work, |went| {
                 went.making.retain(|id, _| !known.contains(id));
@@ -294,13 +320,7 @@ impl Follower {
             .await;
         }
         self.gives_up(with, work, anothers).await;
-        let asked = with.disk.asking.now();
-        if !asked.unclear.is_empty() || asked.known.values().any(Option::is_some) {
-            let team = work.team_ref.clone();
-            self.writes_down(with, move |asked| asked.have_one(&team, &has_one))
-                .await;
-        }
-        Ok(all)
+        Ok(())
     }
 
     /// The card that was made for each of these is another work item's by now, so nobody knows whether it has one of its own, and it says so.
@@ -309,16 +329,18 @@ impl Follower {
             return;
         }
         let ids: BTreeSet<String> = anothers.keys().cloned().collect();
-        let (team, on) = (work.team_ref.clone(), work.followed.name.clone());
+        let of = work.clone();
         let is_written = self.writes_down(with, move |asked| {
             for (item, card) in anothers {
-                let whose = Whose {
-                    team_ref: team.clone(),
+                asked.gives_back(&card);
+                asked.known.entry(card.clone()).or_default();
+                asked.is_not_known(Unclear {
+                    team_ref: of.team_ref.clone(),
                     item,
-                    on: on.clone(),
-                };
-                asked.known.insert(card.clone(), Some(whose));
-                asked.is_forgotten(&card);
+                    board: of.board.clone(),
+                    on: of.followed.name.clone(),
+                    there: made_at(&card).unwrap_or_default(),
+                });
             }
         });
         if is_written.await {
@@ -419,11 +441,28 @@ impl Follower {
             return;
         }
         let asked = asking.now();
+        if asked.open.is_none() && !asked.known.values().any(Option::is_some) {
+            return;
+        }
         let known = asked.known_cards();
-        let Some(open) = asked.open else { return };
         let Ok(followed) = with.engine.followed().await else {
             return;
         };
+        // A card whose board is followed no more, as after an older server let go of it, can be told to nobody.
+        let is_followed = |whose: &Whose| {
+            let mut all = followed.iter();
+            all.any(|work| work.connection == whose.connection && work.board == whose.board)
+        };
+        let left = { asked.known.iter() }
+            .filter(|(_, whose)| whose.as_ref().is_some_and(|whose| !is_followed(whose)));
+        let left: Vec<String> = left.map(|(card, _)| card.clone()).collect();
+        if !left.is_empty() {
+            self.writes_down(with, move |asked| {
+                left.iter().for_each(|card| asked.gives_back(card))
+            })
+            .await;
+        }
+        let Some(open) = asked.open else { return };
         let is_its = |work: &AtWork| {
             work.team_ref == open.team_ref && work.connection == open.connection && work.board == open.board
         };
@@ -448,11 +487,11 @@ impl Follower {
         }
         let _busy = Busy(Arc::clone(self), its_board.clone());
         let had = self.kept_of(with, &open, &its_board, |_| {}).await;
-        let had = had.map(|went| went.making.get(&open.item).map(|making| making.card.id.clone()));
+        let had = had.map(|went| went.making.get(&open.item).cloned());
         let (then, seen) = match had {
             None => return,
             // The answer came, and then the server ended.
-            Some(Some(card)) => (Then::Is(card), BTreeSet::new()),
+            Some(Some(making)) => (Then::Is(Box::new(making)), BTreeSet::new()),
             Some(None) => {
                 // What goes wrong is asked again with the next minute.
                 let Ok((is, seen)) = judged(&with.trello, asking, &open, &known).await else {
@@ -463,16 +502,16 @@ impl Follower {
                     Settled::NotMade => (Then::None, seen),
                     Settled::Unclear => (Then::Unclear, seen),
                     Settled::Is(card) => {
-                        let id = card.id.clone();
                         let making = Making {
                             card,
                             ..open.making.clone()
                         };
+                        let then = Then::Is(Box::new(making.clone()));
                         let its = |went: &mut Went| drop(went.making.insert(open.item.clone(), making));
                         if self.kept_of(with, &open, &its_board, its).await.is_none() {
                             return;
                         }
-                        (Then::Is(id), seen)
+                        (then, seen)
                     }
                 }
             }
@@ -653,8 +692,10 @@ impl Follower {
         for tries in 1.. {
             // Until what came of it is written down.
             let turn = asking.turn().await;
+            let hidden = hides(asking, Where::Here(work)).await;
+            // After that, because a file that can be read by now has another request in it.
             let asked = asking.now();
-            if asked.open.is_some() || asking.is_unread() {
+            if asked.open.is_some() || !matches!(hidden, Ok((None, _))) {
                 return Ok(Came::Waits);
             }
             with.trello.turn().await;
@@ -671,7 +712,9 @@ impl Follower {
             let of = (Arc::clone(source), Arc::clone(labels), placed.clone());
             let read = reads(with, &work, went.clone(), move |board, back| {
                 let (source, labels, placed) = &of;
-                if asked.is_unclear(&team, &id).is_some() || asked.made_for(&team, &id).is_some() {
+                // One that takes no more changes has its card and cannot say so.
+                let is_made = asked.made_for(&team, &id).is_some() && !back.went.making.contains_key(&id);
+                if asked.is_unclear(&team, &id).is_some() || is_made {
                     return None;
                 }
                 new_card(
@@ -736,12 +779,12 @@ impl Follower {
                     let id = made.id.clone();
                     let its = Making { card: made, ..making };
                     // First with its board: what is open there is settled by that after a stop.
+                    let then = Then::Is(Box::new(its.clone()));
                     let is_kept = self.remembers(with, &work, |went| {
                         went.making.insert(new.id.clone(), its);
                     });
                     if is_kept.await {
-                        let card = id.clone();
-                        self.writes_down(with, |asked| asked.is_settled(BTreeSet::new(), Then::Is(card)))
+                        self.writes_down(with, |asked| asked.is_settled(BTreeSet::new(), then))
                             .await;
                     } else {
                         asking.loses();
@@ -782,20 +825,8 @@ impl Follower {
         }
         let asking = &with.disk.asking;
         // In this order: what is settled meanwhile is in both then.
-        let asked = asking.now();
-        let elsewhere = self.of_others(with, work).await?;
-        // One that a card was made for, and no board remembers that: its file was lost.
-        let is_lost = |new: &&New| !elsewhere.contains_key(&new.id);
-        let lost = new.iter().filter(is_lost);
-        let lost = lost.filter_map(|new| asked.made_for(&work.team_ref, &new.id).cloned());
-        let lost: Vec<String> = lost.collect();
-        if !lost.is_empty() {
-            self.writes_down(with, move |asked| {
-                lost.iter().for_each(|card| asked.is_forgotten(card))
-            })
-            .await;
-        }
         let (asked, is_waiting, is_unread) = (asking.now(), asking.is_lost(), asking.is_unread());
+        let elsewhere = self.of_others(with, work).await?;
         let (mut free, mut is_left) = (Vec::new(), is_waiting);
         for new in new {
             // It is told to its work item, and then this board has none to make.
@@ -805,13 +836,7 @@ impl Follower {
             }
             let stays = |why| Stayed::new(new.number, why, None);
             if let Some(unclear) = asked.is_unclear(&work.team_ref, &new.id) {
-                let stays = Stayed {
-                    on: Some(unclear.on.clone()),
-                    asked_at: Some(unclear.there.rfc3339()),
-                    goes_to_at: new.word.map(|at| at.rfc3339()),
-                    ..stays(Stays::Unclear)
-                };
-                self.at(with, work, |its| its.stays_here(stays));
+                self.at(with, work, |its| its.stays_here(not_known_of(&new, unclear)));
                 continue;
             }
             self.at(with, work, |its| {
@@ -842,15 +867,16 @@ impl Follower {
             let its = held(&self.its);
             its.get(of).map(|its| its.kept.went.making.clone())
         };
-        made_on_others(&with.disk, &with.engine, work, its).await
+        let is_other = |other: &AtWork| other.team_ref == work.team_ref && of(other) != of(work);
+        made_on_all(&with.disk, &with.engine, is_other, its).await
     }
 
     /// The cards that nothing is said of yet on a board: any that can be the one that is asked for, and those of other boards' work items.
     pub(super) async fn awaited(&self, with: &With, work: &AtWork) -> Result<Awaited, Stopped> {
         // What is asked for first: once it is not open any more, the boards have it.
         let awaited = with.disk.asking.awaited(BTreeSet::new());
-        let cards = self.of_others(with, work).await?;
-        let cards = cards.into_values().collect();
+        let mut cards = awaited.cards;
+        cards.extend(self.of_others(with, work).await?.into_values());
         Ok(Awaited { cards, ..awaited })
     }
 
