@@ -464,8 +464,7 @@ func TestBoardDescribe(t *testing.T) {
 	t.Parallel()
 	describe := func(f *fixture, stdin string, args ...string) (string, error) {
 		f.out.Reset()
-		clear := len(args) == 2
-		err := Board(f.inv(f.terminalEnv(), stdin, "describe", args[0]), BoardOptions{Team: fixtureTeamRef, Clear: clear})
+		err := Board(f.inv(f.terminalEnv(), stdin, "describe", args[0]), BoardOptions{Team: fixtureTeamRef, Clear: len(args) == 2})
 		return f.out.String(), err
 	}
 	said := func(says string, changed bool) answer {
