@@ -510,7 +510,7 @@ li:has(> .pick:checked) > .line:not([aria-current]):hover { background: var(--ch
 .release .in-goal + .in-goal { margin-top: 10px; }
 .release .in-goal .goal-of { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; padding: 9px; font-size: var(--small); border-radius: var(--round) var(--round) 0 0; box-shadow: 0 1px 0 var(--line); }
 .release .in-goal .goal-of:last-child { border-radius: var(--round); box-shadow: none; }
-.release .in-goal .goal-of .title { font-size: var(--body); font-weight: 600; }
+.release .in-goal .goal-of .title { font-size: var(--body); font-weight: var(--strong); }
 .release .in-goal .goal-of .number { font-weight: var(--plain); }
 .release .in-goal .goal-of progress { width: 100%; }
 .release .in-goal .no-goal { padding: 9px; font-size: var(--small); box-shadow: 0 1px 0 var(--line); }
