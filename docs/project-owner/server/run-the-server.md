@@ -117,7 +117,9 @@ option is needed. Whoever may read a board may open its files, and whoever can r
   server's user.
 - **`--remove-team` deletes the team's files**, wherever they are. On a copy of the data directory it never touches the files
   of the server that the copy was made of: it deletes those that are in the copy, and refuses when the copy names a folder
-  of that server's. After you put an older data directory back, start the server once before you remove a team.
+  of that server's. After you put an older data directory back, start the server once before you remove a team. One copy it cannot tell
+  from the server: with the files in a bucket, one that was made since the server's last start and runs under the same host name and path,
+  as a second container does. Never remove a team on such a copy.
 
 ### Files in an S3 bucket
 
@@ -151,9 +153,9 @@ A server on a machine at AWS can keep them in a bucket. It goes in with the role
 - **In a bucket that keeps versions**, the server deletes a removed file with its version. Without `s3:DeleteObjectVersion` the file is only hidden and its bytes stay, until a rule of the bucket ends them; the check says so.
 - **The bucket is in no copy of the data directory.** A copy of it is yours to set up. Keep one of everything for longer than 30 days, or none of what is deleted, as you promised your team.
 - **Each server has a prefix of its own.** Start a copy of a data directory with `--files off`: with the same bucket, it would count the days in the place of the server that it was made of.
-- **In a container** the machine's address for the role is one step too far: set the instance's `http-put-response-hop-limit` to 2. Give the container a fixed `--hostname` as well: `--move-files` and `--remove-team` take the bucket's files for another server's when the name changes with each container.
-- **When S3 does not answer**, no file can be opened or added, and the messages and the boards go on. The server also starts then, except the first time.
-- S3 through a NAT gateway costs money for each GB; a gateway endpoint for S3 costs none.
+- **In a container** the machine's address for the role is one step too far: set the instance's `http-put-response-hop-limit` to 2. Give the container a fixed `--hostname` as well: `--move-files` and `--remove-team` take the bucket's files for another server's when the name changes with each container. A copy of the server under that name has another one, or `--files off`.
+- **When S3 does not answer**, no file can be opened or added, and the messages and the boards go on. The server also starts then, except the first time. It does the same when the machine's role lost its rights, and its log says so.
+- S3 through a NAT gateway costs money for each GB; a gateway endpoint for S3 costs none, when the bucket is in the machine's region.
 - A bucket with a KMS key of your own needs the rights on that key as well. We did not try that.
 
 ### Take the files to another place
@@ -166,7 +168,8 @@ brigade-server --move-files --data /var/lib/brigade-server --files s3://<bucket>
 
 It copies every file, compares each with what it was, and says how many there are. If it breaks off, run it again: it goes on. Then change `--files` in the server's options and start it. The old place keeps what it had: delete it once
 the server runs, because a file that is removed from now on is deleted in the new place alone. The server does not start on the old place
-any more; to go back there, move the files again.
+any more; to go back there, move the files again. What was deleted meanwhile is deleted there too, in the first night, and
+the move names each team that you removed meanwhile and that still has files there.
 
 ## As a service
 

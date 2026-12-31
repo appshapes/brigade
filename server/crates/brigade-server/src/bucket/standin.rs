@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::io::{Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use brigade_core::hash::sha256_hex_of;
 
@@ -21,7 +22,7 @@ struct Has {
     pass: u32,
     given: u32,
     has_no_role: bool,
-    /// What the role may not do, as `<method> <what the query has>`.
+    /// What the role may not do, as `<method> <what the query has>`, or `<method> object` for the files alone.
     forbidden: Vec<String>,
     /// How many of the next calls get no good answer.
     stumbles: u32,
@@ -189,7 +190,10 @@ impl Has {
         }
         let is_forbidden = |what: &String| {
             let (method, query) = what.split_once(' ').unwrap_or((what, ""));
-            method == asked.method && (query.is_empty() || asked.query.contains_key(query))
+            // Who may not read a thing may not ask for its head either, which is the same right.
+            let is_it = method == asked.method || (what == "GET" && asked.method == "HEAD");
+            let is_object = query == "object" && asked.path != "/";
+            is_it && (query.is_empty() || is_object || asked.query.contains_key(query))
         };
         if self.forbidden.iter().any(is_forbidden) {
             return error(403, "AccessDenied");
@@ -205,6 +209,8 @@ impl Has {
                     let version = vec![("x-amz-version-id", called(*version))];
                     (200, version, bytes.clone())
                 }
+                // S3 does not say that there is nothing to a role that may not list.
+                _ if self.forbidden.iter().any(|what| what == "GET list-type") => error(403, "AccessDenied"),
                 _ => error(404, "NoSuchKey"),
             },
             "PUT" if !asked.headers.contains_key("content-length") => error(411, "MissingContentLength"),
@@ -293,6 +299,9 @@ impl StandIn {
             },
             out: Outbound::new(),
             pass: Mutex::default(),
+            away: Mutex::default(),
+            // The next call of a test asks again.
+            away_for: Duration::ZERO,
             runtime: Some(runtime().unwrap()),
         }
     }
