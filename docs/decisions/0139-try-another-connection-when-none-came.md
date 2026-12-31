@@ -8,7 +8,7 @@
 
 A team's sessions saw `brigade send failed (unavailable): the backend did not answer in time` some times a day, on a server that was up and idle. The same message, sent again at once, was accepted each time, as a new one.
 
-On the machine where it happened, 43,899 `brigade` commands ran in about four hours. 90 of them took 9.5 to 21 seconds, most of them just over 10, which was the limit for a connection. They fell into 29 gaps of ten to fifteen seconds, in which the machine's network was silent while its Wi-Fi stayed joined, and they went to three servers alike. The name's lookup was answered in a millisecond. So the request had never left the machine.
+On the machine where it happened, 43,899 `brigade` commands ran in about four hours. 90 of them took 9.5 to 21 seconds, most of them just over 10, which was the limit for a connection. They came at 29 times, of two kinds. Five were silences of ten to fifteen seconds, in which everything that began stalled, to three servers alike, while the machine's Wi-Fi stayed joined. About twenty were one or two connections that stalled for the full ten seconds while others, begun beside them to the same server, were quick. Why single ones stall is not known. The name's lookup was answered in a millisecond, so in both kinds the request had never left the machine.
 
 Each command is a process of its own and makes a new connection. `send` repeated a failed send once, but not after a time-out, because a request that used up its 20 seconds would use up 20 more. A connection that never came was counted as such a time-out.
 
@@ -34,15 +34,15 @@ Each command is a process of its own and makes a new connection. `send` repeated
 
 `internal/adapters/rest/dial_test.go`: a first connection that never comes and a later one that does, and the other way round, also after one that failed; none that comes; a handshake that is not answered, over HTTP/1.1 and HTTP/2; a hundred times several connections that come together, with the request at the server once, one connection kept for the next request and the others closed; a request that was sent and not answered, seen once.
 
-Whether such failures end where they were counted is seen after the release, in the same kind of log.
+Whether such failures end where they were counted is seen after the release, in the same kind of log: none that fails after ten seconds, and the single kind as commands of about five.
 
 ## Consequences
 
-A gap of up to about fifteen seconds is passed over inside one command, which then takes that long and says nothing of it. A command fails after 17 seconds, where it failed after 10, when a server's address gives no answer at all; `send` with a full id takes 5 more, for the roster it then does without.
+A gap of up to about fifteen seconds is passed over inside one command, which then takes that long and says nothing of it. A single connection that stalls costs five seconds. A command fails after 17 seconds, where it failed after 10, when a server's address gives no answer at all; `send` with a full id takes 5 more, for the roster it then does without.
 
 Behind a proxy it is the connection to the proxy that is begun again, not the one from the proxy to the server, which is the proxy's own.
 
-Where a server is slow to take connections, a client makes up to four instead of one. Each connection that a machine closes keeps its port for a while, 30 seconds on macOS, and a machine has some 16,000 to 28,000 of them. One that has none left cannot connect anywhere, and every command there fails at once with `the backend could not be reached`. Four for a request that waits 17 seconds is far from that. A test of this work was not: it opened thousands of connections in minutes and stopped the other work on its machine. Its connections lie in memory now.
+Where a server is slow to take connections, a client makes up to four instead of one. Each connection that a machine closes keeps its port for a while, 30 seconds on macOS, and a machine has some 16,000 to 28,000 of them. One that has none left cannot connect anywhere: it is refused at once, and a command there says `the backend could not be reached` (`unreachable`), never that it waited. On 2026-12-31 that happened to 268 of 338 commands within two minutes. Four for a request that waits 17 seconds is far from that. A test of this work was not: it opened thousands of connections in minutes and stopped the other work on its machine. Its connections lie in memory now.
 
 The adapter for Supabase is as it was: Brigade is leaving it.
 

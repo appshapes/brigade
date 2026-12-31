@@ -133,7 +133,13 @@ func (w *wayTo) trace() *httptrace.ClientTrace {
 			w.since.Store(int64(time.Since(w.began)))
 		},
 		TLSHandshakeStart: func() { w.handshaking.Store(true) },
-		GotConn:           func(httptrace.GotConnInfo) { w.since.Store(hasConnection) },
+		TLSHandshakeDone: func(_ tls.ConnectionState, err error) {
+			// A proxy's own: the way to the server is still to come.
+			if err == nil {
+				w.handshaking.Store(false)
+			}
+		},
+		GotConn: func(httptrace.GotConnInfo) { w.since.Store(hasConnection) },
 	}
 }
 

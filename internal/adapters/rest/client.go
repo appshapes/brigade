@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptrace"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -132,6 +133,7 @@ func newClient(baseURL, pin string, environ []string, log *slog.Logger) (*client
 	if err != nil {
 		return nil, err
 	}
+	leaveProxyTLS(transport, baseURL)
 	return &client{
 		http: &http.Client{
 			Transport:     transport,
@@ -206,6 +208,19 @@ func newTransport(environ []string, pin string) (*http.Transport, *dialer, error
 		IdleConnTimeout: 50 * time.Second,
 		MaxIdleConns:    4,
 	}, dials, nil
+}
+
+// leaveProxyTLS leaves the handshakes to http.Transport where a proxy stands
+// before the server: it would have dialTLS connect to a proxy of https too,
+// and such a one must not be offered HTTP/2, because a CONNECT is HTTP/1.1.
+func leaveProxyTLS(transport *http.Transport, baseURL string) {
+	server, err := url.Parse(baseURL)
+	if err != nil {
+		return
+	}
+	if proxy, err := transport.Proxy(&http.Request{URL: server}); err != nil || proxy != nil {
+		transport.DialTLSContext = nil
+	}
 }
 
 // rootPool builds the CA pool when SSL_CERT_FILE or SSL_CERT_DIR is set:

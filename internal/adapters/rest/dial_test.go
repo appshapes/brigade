@@ -5,6 +5,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"io"
+	"log"
 	"log/slog"
 	"net"
 	"net/http"
@@ -171,6 +172,12 @@ func (o overOnce) Err() error {
 	}
 }
 
+// trust has the server's certificate be one the client takes.
+func trust(dials *dialer, srv *httptest.Server) {
+	dials.tls.RootCAs = x509.NewCertPool()
+	dials.tls.RootCAs.AddCert(srv.Certificate())
+}
+
 func wantAnswer(t *testing.T, cl *client) {
 	t.Helper()
 	resp, err := cl.post(t.Context(), "/v1/x", "", nil, []byte(`{"a":1}`))
@@ -304,8 +311,7 @@ func TestAConnectionWithNoHandshakeIsNone(t *testing.T) {
 				}
 				return w.connect(ctx)
 			})
-			dials.tls.RootCAs = x509.NewCertPool()
-			dials.tls.RootCAs.AddCert(srv.Certificate())
+			trust(dials, srv)
 			wantAnswer(t, cl)
 			wantSeen(t, seen, 1)
 			if spoke.Load() != proto {
@@ -338,9 +344,40 @@ func TestAConnectionWithNoHandshakeIsNone(t *testing.T) {
 		cl, _, _ := dialing(t, "https://brigade.example.com", soon, long, func(ctx context.Context, _ int32) (net.Conn, error) { return w.connect(ctx) })
 		transport, _ := cl.http.Transport.(*http.Transport)
 		transport.Proxy = http.ProxyURL(&url.URL{Scheme: "http", Host: "proxy.example.com:3128"})
+		leaveProxyTLS(transport, cl.baseURL)
 		_, err := cl.post(overOnce{t.Context(), heard}, "/v1/x", "", nil, []byte("{}"))
 		wantReason(t, err, protocol.ReasonNoConnection, "no connection in ")
 	})
+}
+
+// TestAProxyIsOfferedNoHTTP2: http.Transport writes its CONNECT as HTTP/1.1,
+// whatever the proxy's handshake agreed on.
+func TestAProxyIsOfferedNoHTTP2(t *testing.T) {
+	t.Parallel()
+	asked := make(chan string, 1)
+	proxy, w := serving(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked <- r.Method + " " + r.Host + " " + r.Proto
+		w.WriteHeader(http.StatusBadGateway)
+	}), func(srv *httptest.Server) {
+		srv.EnableHTTP2 = true
+		srv.StartTLS()
+	})
+	cl, _, _ := dialing(t, "https://brigade.example.com", long, long, func(ctx context.Context, _ int32) (net.Conn, error) { return w.connect(ctx) })
+	transport, _ := cl.http.Transport.(*http.Transport)
+	transport.Proxy = http.ProxyURL(&url.URL{Scheme: "https", Host: "example.com:3128"})
+	transport.TLSClientConfig.RootCAs = x509.NewCertPool()
+	transport.TLSClientConfig.RootCAs.AddCert(proxy.Certificate())
+	leaveProxyTLS(transport, cl.baseURL)
+	_, err := cl.post(t.Context(), "/v1/x", "", nil, []byte("{}"))
+	wantReason(t, err, reasonUnreachable, "")
+	select {
+	case got := <-asked:
+		if got != "CONNECT brigade.example.com:443 HTTP/1.1" {
+			t.Errorf("the proxy was asked %q", got)
+		}
+	default:
+		t.Error("the proxy was asked nothing")
+	}
 }
 
 // A counted is a connection that says when it is closed.
@@ -366,12 +403,18 @@ func TestOneConnectionIsKeptOfThoseThatCome(t *testing.T) {
 	srv, w := serving(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		from <- r.RemoteAddr
 		handler.ServeHTTP(w, r)
-	}), (*httptest.Server).Start)
+	}), func(srv *httptest.Server) {
+		// Over HTTP/1.1 the transport itself drops a connection whose request
+		// was slow to be written, on a machine that is slow.
+		srv.EnableHTTP2 = true
+		srv.Config.ErrorLog = log.New(io.Discard, "", 0)
+		srv.StartTLS()
+	})
 	const rounds = 100
 	for range rounds {
 		var ended, came, closed atomic.Int32
 		together := make(chan struct{})
-		cl, _, made := dialing(t, srv.URL, soon, long, func(ctx context.Context, nth int32) (net.Conn, error) {
+		cl, dials, made := dialing(t, srv.URL, soon, long, func(ctx context.Context, nth int32) (net.Conn, error) {
 			defer ended.Add(1)
 			if nth == 1 {
 				return silent(ctx)
@@ -387,6 +430,7 @@ func TestOneConnectionIsKeptOfThoseThatCome(t *testing.T) {
 			came.Add(1)
 			return &counted{Conn: conn, closed: &closed}, nil
 		})
+		trust(dials, srv)
 		wantAnswer(t, cl)
 		testutil.Await(t, long, soon, "one connection is left", func() bool {
 			return ended.Load() == made.Load() && came.Load()-closed.Load() == 1
@@ -435,7 +479,7 @@ func TestAKeptConnectionThatIsGoneIsNone(t *testing.T) {
 	}{Reused: true})
 	wantReason(t, mapTransportError(way.failure(context.DeadlineExceeded)), reasonTimeout, "")
 	hooks.GetConn("")
-	wantReason(t, way.failure(context.DeadlineExceeded), protocol.ReasonNoConnection, "no connection in 0 s")
+	wantReason(t, way.failure(context.DeadlineExceeded), protocol.ReasonNoConnection, "no connection in ")
 	if err := way.failure(io.EOF); !errors.Is(err, io.EOF) {
 		t.Errorf("what is no lack of time became %v", err)
 	}

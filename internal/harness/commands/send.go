@@ -261,7 +261,7 @@ func Send(inv Invocation, opts SendOptions) error {
 			return merr
 		}
 		pick, to, recipient = &p, &p.session, p.session.SessionID
-	case short && isNeverReached(rosterErr):
+	case short && isTimeUsedUp(rosterErr):
 		// The time is used up, and the short id would be refused anyway.
 		return rosterErr
 	case rosterErr != nil:
