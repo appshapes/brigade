@@ -109,7 +109,8 @@ WantedBy=multi-user.target
 - `IPAddressDeny`: neither the server nor Caddy reaches the instance's metadata address, so neither can take
   the instance's cloud credentials. Only root's own steps use them: the secret files and the copy. A server that keeps its
   files [in an S3 bucket](run-the-server.md#files-in-an-s3-bucket) needs the address: take the line out of the server's unit and leave it in
-  Caddy's. The server can then do whatever the instance's role may, so let the role do no more than you want of it.
+  Caddy's. The server can then do whatever the instance's role may, so the role should have the bucket's rights and nothing that the
+  server does not need. The role of this instance is no model for that: it has Session Manager and the secret files too.
 - `brigade-server-secrets.service` is a `Type=oneshot` unit that runs the step for the secret files.
 - On the instance `ExecStart` is a short script with this line in it: it adds `--gateway-config` when that file
   is there, and refuses to start when the creation token's file is not.
