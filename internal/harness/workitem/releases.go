@@ -486,11 +486,12 @@ func (b *Board) GoesOut(r *Release) []*Item {
 	return slices.DeleteFunc(b.Within(r.ID), func(it *Item) bool { return b.InRelease(it, r.ID) != InPlanned })
 }
 
-// A Goal is a roadmap item as a release has it: itself, and how much more of
-// its work is still to go out and is not in this release.
+// A Goal is a roadmap item as a release has it: itself, how much more of its
+// work is still to go out and is not in this release, and of how much nobody
+// has said whether it came out with it.
 type Goal struct {
-	Item *Item
-	More int
+	Item         *Item
+	More, Unsaid int
 }
 
 // Goals is the roadmap items of what GoesOut has, work and roadmap items: in the
@@ -507,7 +508,7 @@ func (b *Board) Goals(r *Release) []Goal {
 			switch {
 			case !b.goesOut(it), b.OffBoard(it), slices.Contains(in, it):
 			case b.InRelease(it, release) == InUnsaid && slices.Contains(append(b.WithRoadmap(it), it.Releases...), release):
-				// Nobody has said whether it was in it.
+				goal.Unsaid++
 			default:
 				goal.More++
 			}

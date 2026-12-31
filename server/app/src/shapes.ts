@@ -705,6 +705,8 @@ export interface ReleaseGoal {
   title: string;
   work?: ItemId[];
   more?: number;
+  /** Of how much of its work nobody has said whether it was in this release. */
+  unsaid?: number;
 }
 
 export interface Project extends Texts {

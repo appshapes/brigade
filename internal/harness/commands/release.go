@@ -72,6 +72,7 @@ type releaseGoal struct {
 	Work       int `json:"work"`
 	Done       int `json:"done"`
 	More       int `json:"more,omitzero"`
+	Unsaid     int `json:"unsaid,omitzero"`
 	// Under is how many work items are under it, however they stand.
 	Under int `json:"under"`
 }
@@ -335,7 +336,7 @@ func (c *boardCall) showsRelease(r *workitem.Release) *releaseShown {
 	}
 	in := c.board.GoesOut(r)
 	for _, goal := range c.board.Goals(r) {
-		one := releaseGoal{roadmapRef: roadmapRef{ID: goal.Item.ID, Number: goal.Item.Number, Title: goal.Item.Title, Stands: c.board.Stands(goal.Item)}, More: goal.More, Under: len(c.board.Under(goal.Item.ID))}
+		one := releaseGoal{roadmapRef: roadmapRef{ID: goal.Item.ID, Number: goal.Item.Number, Title: goal.Item.Title, Stands: c.board.Stands(goal.Item)}, More: goal.More, Unsaid: goal.Unsaid, Under: len(c.board.Under(goal.Item.ID))}
 		for _, it := range in {
 			if c.board.RoadmapOf(it) == goal.Item {
 				one.Work++
@@ -475,13 +476,23 @@ func (c *boardCall) goalLines(goals []releaseGoal, all []projectWork) []string {
 		}
 		switch {
 		case goal.Work == 0:
-			if goal.Under > 0 {
+			if goal.Under > 0 && goal.Unsaid == 0 {
 				words = "none of its work is in this release"
 			}
 		case goal.More == 1:
 			words += "; 1 more under it is not in this release"
 		case goal.More > 1:
 			words += "; " + itoa(goal.More) + " more under it are not in this release"
+		}
+		if goal.Unsaid > 0 {
+			asks := "nobody has said of " + itoa(goal.Unsaid) + " whether it was in it"
+			if goal.Unsaid > 1 {
+				asks = "nobody has said of " + itoa(goal.Unsaid) + " whether they were in it"
+			}
+			if goal.Work > 0 {
+				asks = words + "; " + asks
+			}
+			words = asks
 		}
 		out = append(out, "  "+itoa(goal.Number)+" "+strconv.Quote(protocol.TruncateRunes(workItemText(goal.Title), workItemTitleCell))+": "+words)
 		under(goal.ID, "      ")

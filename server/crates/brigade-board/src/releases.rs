@@ -350,9 +350,10 @@ impl<'a> Contents<'a> {
     }
 
     /// The roadmap items of what [`Contents::goes_out`] has, which are those in it and those with work in it. With each,
-    /// how much more of its work is still to go out and is not in this release.
+    /// how much more of its work is still to go out and is not in this release, and of how much nobody has said whether it was
+    /// in it.
     #[must_use]
-    pub fn goals(&self, release: &Release) -> Vec<(&'a Item, usize)> {
+    pub fn goals(&self, release: &Release) -> Vec<(&'a Item, usize, usize)> {
         let (id, all) = (release.record.id.as_str(), self.goes_out(release));
         let of = |item: &Item| {
             if item.is_roadmap() {
@@ -363,17 +364,17 @@ impl<'a> Contents<'a> {
         };
         let of: BTreeSet<String> = all.iter().map(|item| of(item)).collect();
         let held: BTreeSet<&str> = all.iter().map(|item| item.id.as_str()).collect();
-        // Nobody has said whether it was in it.
         let is_asked = |item: &Item| {
             self.board.in_release(item, id) == NOT_SAID && self.within(id).iter().any(|one| one.id == item.id)
         };
-        let more = |above: &Item| {
+        let goal = |above: &'a Item| {
             let left = self.left.get(above.id.as_str()).into_iter().flatten();
-            left.filter(|item| !held.contains(item.id.as_str()) && !is_asked(item))
-                .count()
+            let left = left.filter(|item| !held.contains(item.id.as_str()));
+            let (asked, more): (Vec<&Item>, Vec<&Item>) = left.partition(|item| is_asked(item));
+            (above, more.len(), asked.len())
         };
         let goals = self.roadmap.iter().filter(|above| of.contains(&above.id));
-        goals.map(|above| (*above, more(above))).collect()
+        goals.map(|above| goal(above)).collect()
     }
 }
 

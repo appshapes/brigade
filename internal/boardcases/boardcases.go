@@ -229,6 +229,8 @@ type Release struct {
 type Goal struct {
 	Item string `json:"item"`
 	More int    `json:"more,omitzero"`
+	// Unsaid is how much of its work nobody has said of whether it was in it.
+	Unsaid int `json:"unsaid,omitzero"`
 }
 
 // each hands put every file f stands for.
@@ -484,7 +486,7 @@ func boardOf(b *workitem.Board, counts bool) Board {
 		carried, without := b.Carried(r)
 		one.Carried, one.Without, one.With = idsOf(carried), idsOf(without), idsOf(b.With(r.ID))
 		for _, goal := range b.Goals(r) {
-			one.Goals = append(one.Goals, Goal{Item: goal.Item.ID, More: goal.More})
+			one.Goals = append(one.Goals, Goal{Item: goal.Item.ID, More: goal.More, Unsaid: goal.Unsaid})
 		}
 		out.Releases = append(out.Releases, one)
 	}

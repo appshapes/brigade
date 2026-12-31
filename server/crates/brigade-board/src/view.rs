@@ -387,6 +387,9 @@ pub struct Goal<'a> {
     /// How much more of its work is still to go out and is not in this release.
     #[serde(skip_serializing_if = "is_zero")]
     pub more: usize,
+    /// Of how much of its work nobody has said whether it was in this release.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub unsaid: usize,
 }
 
 /// A work item as a project's page names it.
@@ -1126,7 +1129,7 @@ impl Board {
         }
         let all = contents.goes_out(release);
         row.roadmap = { contents.goals(release).into_iter() }
-            .map(|(above, more)| Goal {
+            .map(|(above, more, unsaid)| Goal {
                 id: &above.id,
                 number: above.number,
                 title: &above.title,
@@ -1137,6 +1140,7 @@ impl Board {
                 .map(|item| item.id.as_str())
                 .collect(),
                 more,
+                unsaid,
             })
             .collect();
         row

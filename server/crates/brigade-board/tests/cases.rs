@@ -202,10 +202,13 @@ fn board_of(board: &Board, counts: bool) -> Value {
         let id = one.record.id.as_str();
         let with = board.by_number().into_iter();
         let with = with.filter(|item| board.with_roadmap(item).contains(&id));
-        let goals = contents.goals(one).into_iter().map(|(above, more)| {
+        let goals = contents.goals(one).into_iter().map(|(above, more, unsaid)| {
             let mut goal = json!({"item": above.id});
             if more > 0 {
                 goal["more"] = more.into();
+            }
+            if unsaid > 0 {
+                goal["unsaid"] = unsaid.into();
             }
             goal
         });

@@ -103,16 +103,19 @@ function Under({ goal, work, isOut }: { goal: ReleaseGoal; work: Work[]; isOut: 
   const item = shown.byId.get(goal.id);
   const counts = countsOf(work.flatMap(({ id }) => shown.byId.get(id) ?? []));
   const title = item?.title ?? goal.title;
-  const { more = 0 } = goal;
+  const { more = 0, unsaid = 0 } = goal;
   const none = shown.items.some((one) => !one.kind && one.roadmap === goal.id) ? "None of its work is in this release" : "Nothing under it";
+  const says = [
+    work.length === 0 ? unsaid === 0 && none : isOut ? `${work.length} done` : inWords(counts),
+    work.length > 0 && more > 0 && `${more} more under it ${more === 1 ? "is" : "are"} not in this release`,
+    unsaid > 0 && `Nobody has said of ${unsaid} whether ${unsaid === 1 ? "it was" : "they were"} in it`,
+  ];
   return (
     <div className="lines in-goal" role="group" aria-label={title}>
       <a className="goal-of" href={open.address(goal.id)} data-id={goal.id} onClick={(event) => open.click(event, goal.id)}>
         <span className="title"><span className="number">{item ? numbered(item) : goal.number}</span> {title}</span>
         {!isOut && work.length > 0 && <progress max={work.length} value={counts.done} aria-hidden="true" />}
-        <span className="quiet">
-          {work.length === 0 ? none : isOut ? `${work.length} done` : inWords(counts)}{work.length > 0 && more > 0 && `. ${more} more under it ${more === 1 ? "is" : "are"} not in this release`}
-        </span>
+        <span className="quiet">{says.filter(Boolean).join(". ")}</span>
       </a>
       {work.length > 0 && <Lines work={work} />}
     </div>

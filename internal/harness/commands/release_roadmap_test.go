@@ -173,6 +173,7 @@ func TestAReleaseThatAnOlderBrigadePublished(t *testing.T) {
 		t.Fatal(err)
 	}
 	hasAll(t, f.say(t, Release, none, "", "show", "Mooring", "1.5"), "\nnobody has said whether it carried (release carried says it, with --not when it did not):\n  2 \"Open a booking\"\n")
+	hasAll(t, f.say(t, Release, none, "", "show", "Mooring", "1.5"), "\n  1 \"Skippers change a booking\": nobody has said of 1 whether it was in it\n")
 	hasAll(t, f.workItem(t, with, "", "list"), "nobody has said whether Mooring 1.5 came out with it, as with its roadmap item")
 	hasAll(t, f.say(t, Release, none, "", "carried", "Mooring", "1.5", "2"), `said: "Mooring 1.5" carried 2`)
 	if got := f.workItem(t, with, "", "list"); strings.Contains(got, "Open a booking") {
