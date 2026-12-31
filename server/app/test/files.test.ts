@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { crc32 } from "node:zlib";
 import { after, before, describe, test } from "node:test";
 import type { Browser, Locator, Page } from "playwright-core";
 import type { Act } from "../src/shapes.ts";
@@ -315,6 +316,65 @@ for (const name of BROWSERS) describe(`the files on a work item, in ${name}`, ()
       lands();
       await until(() => /late\.png/.test(on.there(id).description!), "and so does the picture");
       await page.getByText(/^2 files were added to \d+\. One of them may show where it was taken\.$/).waitFor();
+    } finally {
+      await on.end();
+    }
+  });
+
+  withEachLetters(test, "a wide picture, a long word and a wide table in a description are no wider than it, on a desk and on a phone", async () => {
+    const { on, page, id } = await start();
+    try {
+      const box = await edit(page, `${"long".repeat(60)}\n\n| ${"three-four | ".repeat(14)}\n| ${"- | ".repeat(14)}\n\nEnd.`);
+      for (const [wide, high] of [[2000, 900], [900, 700], [300, 200], [400, 1200]] as const) await hands(box, "paste", [await drawn(page, `${wide}.png`, wide, high)]);
+      await until(async () => ((await box.inputValue()).match(/\(file:/g) ?? []).length === 4, "all stand in it");
+      await page.keyboard.press("Escape");
+      await box.waitFor({ state: "detached" });
+      await until(async () => (await panel(page).locator(".description .in-text img").count()) === 4, "all are seen");
+      assert.equal(on.there(id).files!.length, 4);
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 844 });
+        const tooWide = () => page.evaluate(() => {
+          const all = document.querySelector("section.description")!.getBoundingClientRect();
+          const over = [...document.querySelectorAll("section.description .marks > *, section.description .in-text")].filter((one) => one.getBoundingClientRect().right > all.right + 1).map((one) => one.outerHTML.slice(0, 80));
+          return document.documentElement.scrollWidth > innerWidth ? [...over, "the page"] : over;
+        });
+        await until(async () => (await tooWide()).length === 0, `nothing is too wide at ${width}: ${await tooWide()}`);
+      }
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("a photo that lies on its side is seen as it was added, without the place, of every kind that is cleaned", async () => {
+    const { on, page, id } = await start();
+    try {
+      // Which side is up, and a place behind it. The WebP has them already: not every browser makes one.
+      const said = Buffer.from("MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0+48.2082+016.3738/", "latin1");
+      const long = (value: number) => Buffer.of(value >>> 24, (value >> 16) & 255, (value >> 8) & 255, value & 255);
+      const { buffer: png } = await drawn(page, "", 40, 30);
+      const part = Buffer.concat([Buffer.from("eXIf"), said]);
+      const jpeg = Buffer.from(await page.evaluate(() => Object.assign(document.createElement("canvas"), { width: 40, height: 30 }).toDataURL("image/jpeg").split(",")[1]!), "base64");
+      const turned: Chosen[] = [
+        { name: "a.webp", mimeType: "image/webp", buffer: Buffer.from("UklGRogAAABXRUJQVlA4WAoAAAAIAAAAJwAAHQAAVlA4IDYAAADwAgCdASooAB4APpFGnkslo6KhpWgAsBIJZwAAKUNt8AD+7U3f1aTSLz//8Wh/bz/g1tKAAABFWElGLAAAAE1NACoAAAAIAAEBEgADAAAAAQAGAAAAAAAAKzQ4LjIwODIrMDE2LjM3Mzgv", "base64") },
+        { name: "b.png", mimeType: "image/png", buffer: Buffer.concat([png.subarray(0, 33), long(said.length), part, long(crc32(part)), png.subarray(33)]) },
+        { name: "c.jpg", mimeType: "image/jpeg", buffer: Buffer.concat([jpeg.subarray(0, 2), Buffer.of(0xff, 0xe1, 0, said.length + 8), Buffer.from("Exif\0\0"), said, jpeg.subarray(2)]) },
+      ];
+      // As this browser draws it: not each turns every kind.
+      const blank = await on.context.newPage();
+      const sizeOf = (kind: string, bytes: Buffer) => blank.evaluate(async (from) => {
+        const picture = Object.assign(new Image(), { src: from });
+        await picture.decode();
+        return [picture.naturalWidth, picture.naturalHeight];
+      }, `data:${kind};base64,${bytes.toString("base64")}`);
+      await adds(page).setInputFiles(turned);
+      await until(() => on.there(id).files?.length === 3, "all are there");
+      for (const { name, mimeType, buffer } of turned) {
+        const file = on.there(id).files!.find((one) => one.name === name)!;
+        const kept = await (await page.request.get(new URL(`/app/file/${file.id}?team_ref=${TEAMS.ours}`, page.url()).href)).body();
+        assert.ok(buffer.includes("+48.2082") && !kept.includes("+48.2082"), name);
+        assert.deepEqual(await sizeOf(mimeType, kept), await sizeOf(mimeType, buffer), name);
+      }
+      assert.deepEqual(await sizeOf("image/jpeg", turned[2]!.buffer), [30, 40], "one that is turned was tried");
     } finally {
       await on.end();
     }

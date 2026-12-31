@@ -137,8 +137,8 @@ The server says how large a file can be, 25 MB unless whoever runs it chose othe
 
 - Out of a JPEG, a PNG and a WebP, in every browser.
 - Out of a HEIC, which is how an iPhone keeps its photos, where your browser can draw one, as Safari can. It is added as a JPEG then, which everybody on the board can see.
-- Out of nothing else. A HEIC that stays one, a film, and any other kind of picture, such as a TIFF, an AVIF or a camera's raw file, go up as they are, and the app tells you that such a file may show where it was taken, unless it is certain that it does not.
-- A GIF, an SVG, a PDF and every other document go up as they are too, with whatever is written in them, and nothing is said of it.
+- Out of nothing else. A HEIC that stays one, a film, and any other kind of picture, such as a GIF, a TIFF, an AVIF or a camera's raw file, go up as they are, and the app tells you that such a file may show where it was taken. It goes by the kind alone and looks for nothing in the file.
+- An SVG, a PDF and every other document go up as they are too, with whatever is written in them, and nothing is said of it.
 - Not out of what a session adds.
 
 Look at what you add as you would at a comment: everybody who can read the board can open it and keep a copy.

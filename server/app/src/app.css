@@ -491,7 +491,7 @@ li:has(> .pick:checked) > .line:not([aria-current]):hover { background: var(--ch
 /* It goes nowhere but down its own page, so it is a button, which here looks as a link does and breaks as words do. */
 :is(.when-done, .story .event) button.quiet-link { display: inline; min-height: 0; margin: 0; padding: 0; background: none; box-shadow: none; font-weight: inherit; white-space: normal; text-align: inherit; }
 :is(.when-done, .event) button.quiet-link:hover:not(:disabled) { background: none; }
-.description { display: grid; justify-items: start; gap: 12px; font-size: var(--read); line-height: 1.55; }
+.description { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 12px; font-size: var(--read); line-height: 1.55; }
 .description .marks { width: 100%; }
 .release .its-name > p { margin-top: 4px; }
 .release .notes { font-size: var(--read); line-height: 1.6; }
