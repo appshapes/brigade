@@ -143,14 +143,10 @@ impl Shelf {
         })
     }
 
-    /// [`Self::text`] for a start that can do without a bucket's answer: asked once, and waited for shortly.
-    ///
-    /// # Errors
-    /// When it cannot be read.
-    pub fn text_soon(&self, name: &str) -> std::io::Result<Option<String>> {
-        match self {
-            Self::Folder(_) => self.text(name),
-            Self::Bucket(far) => is_none(far.bucket.text_soon(name).map_err(std::io::Error::from)),
+    /// Has a bucket asked once for each thing and waited for shortly, or as ever again.
+    pub fn hurry(&self, is_hurried: bool) {
+        if let Self::Bucket(far) = self {
+            far.bucket.hurry(is_hurried);
         }
     }
 

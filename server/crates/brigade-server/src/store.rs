@@ -550,10 +550,11 @@ impl Store {
     /// # Errors
     /// A sentence for the operator, when it cannot be made, or is not the one that the server's files are in.
     pub fn open(data: &Path, setting: &Setting) -> Result<Self, String> {
-        Self::on(data, setting, setting.at.shelf(data)?)
+        Self::on(data, setting, setting.at.shelf(data)?, true)
     }
 
-    fn on(data: &Path, setting: &Setting, shelf: Shelf) -> Result<Self, String> {
+    /// `is_served` when messages and boards wait for it.
+    fn on(data: &Path, setting: &Setting, shelf: Shelf, is_served: bool) -> Result<Self, String> {
         let root = setting.at.root(data);
         let failed = |error: std::io::Error| format!("{} could not be used for files: {error}", shelf.says());
         let place_at = data.join(PLACE);
@@ -562,18 +563,22 @@ impl Store {
         let is_same = |noted: &Place| noted.is_used && noted.at().as_ref() == Ok(&setting.at);
         // So does one whose role may not go in any more.
         let known = noted.as_ref().filter(|noted| is_same(noted));
-        let (there, is_away) = match known.filter(|_| matches!(shelf, Shelf::Bucket(_))) {
-            Some(noted) => match shelf.text_soon(MARK) {
-                Ok(there) => (there, false),
-                Err(error) => {
-                    crate::note::note(&format!(
-                        "{} cannot be asked now, and until it can no file can be opened or added: {error}",
-                        shelf.says()
-                    ));
-                    (Some(noted.mark.clone()), true)
-                }
-            },
-            None => (shelf.text(MARK).map_err(failed)?, false),
+        let known = known.filter(|_| matches!(shelf, Shelf::Bucket(_)));
+        let away = |error: &std::io::Error| {
+            crate::note::note(&format!(
+                "{} is not there as it should be: {error}. The server starts without it. Until it is, a file may not open or be added, and \
+                 none is deleted",
+                shelf.says()
+            ));
+        };
+        shelf.hurry(is_served && known.is_some());
+        let (there, mut is_away) = match (shelf.text(MARK), known) {
+            (Ok(there), _) => (there, false),
+            (Err(error), Some(noted)) => {
+                away(&error);
+                (Some(noted.mark.clone()), true)
+            }
+            (Err(error), None) => return Err(failed(error)),
         };
         // Refused before anything is made: a folder that is made where another belongs would stand in its way.
         if let Some(noted) = noted.as_ref().filter(|noted| noted.is_used)
@@ -614,9 +619,18 @@ impl Store {
         };
         let whose = whose_is(&own, start.as_deref());
         if !is_away {
-            shelf.write(WHOSE, &whose).map_err(failed)?;
-            find_teams(&shelf, &root).map_err(failed)?;
+            let told = shelf.write(WHOSE, &whose);
+            match (told.and_then(|()| find_teams(&shelf, &root)), known) {
+                (Ok(()), _) => {}
+                // A part of S3 is away, or a part of the rights: that is looked at again before a night.
+                (Err(error), Some(_)) => {
+                    away(&error);
+                    is_away = true;
+                }
+                (Err(error), None) => return Err(failed(error)),
+            }
         }
+        shelf.hurry(false);
         // An older copy of the data directory can be from before the first file.
         let is_used = noted.as_ref().is_some_and(|noted| noted.is_used) || !teams_in(&root).is_empty();
         let left = noted.as_ref().map(|noted| noted.left.clone());
@@ -695,7 +709,7 @@ impl Store {
             at,
             most: Most::DEFAULT,
         };
-        Self::on(data, &setting, shelf).map(Some)
+        Self::on(data, &setting, shelf, false).map(Some)
     }
 
     /// Whether no other server has started on the same bucket since: two on one folder are told apart by its lock.
@@ -2081,7 +2095,7 @@ mod tests {
     fn open_far(data: &Path, s3: &StandIn) -> Result<Store, String> {
         let setting = far(s3);
         let shelf = Shelf::far(s3.bucket("files"), &setting.at.root(data));
-        Store::on(data, &setting, shelf)
+        Store::on(data, &setting, shelf, true)
     }
 
     fn near(data: &Path) -> usize {
@@ -2212,6 +2226,22 @@ mod tests {
         assert_eq!(given(&store, &file.id), b"one");
         assert!(store.night(at(DAY)).unwrap());
         assert_eq!(s3.versions("files/server"), 1);
+        drop(store);
+        // So it does when only a part of it is away, or of the rights: the mark comes, and what is asked after it does not.
+        for (day, not) in (2..).zip(["PUT", "GET list-type", "HEAD", "GET"]) {
+            s3.forbid(not);
+            let store = open_far(&data, &s3).unwrap_or_else(|why| panic!("{not}: {why}"));
+            assert!(store.night(at(day * DAY)).is_err(), "{not}");
+            s3.allow();
+            assert_eq!(given(&store, &file.id), b"one");
+            assert!(store.night(at(day * DAY)).unwrap(), "{not}");
+        }
+        for calls in 1..6 {
+            s3.stumble_after(calls);
+            let store = open_far(&data, &s3).unwrap_or_else(|why| panic!("after {calls}: {why}"));
+            s3.stumble(0);
+            assert_eq!(given(&store, &file.id), b"one");
+        }
         fs::remove_dir_all(data).unwrap();
     }
 
@@ -2355,7 +2385,7 @@ mod tests {
         );
         let other = far(&s3);
         let shelf = Shelf::far(s3.bucket("others"), &other.at.root(&live));
-        assert!(Store::on(&live, &other, shelf).is_err());
+        assert!(Store::on(&live, &other, shelf, true).is_err());
         assert!(s3.names().iter().all(|name| name.starts_with("files/")));
         fs::remove_dir_all(both).unwrap();
     }

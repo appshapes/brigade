@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::io::{Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -26,6 +27,8 @@ struct Has {
     forbidden: Vec<String>,
     /// How many of the next calls get no good answer.
     stumbles: u32,
+    /// How many calls get a good one before those.
+    before: u32,
     /// Whether the next file that is written gets no answer, though it is taken.
     is_lost: bool,
     /// After how many more files none is taken.
@@ -194,7 +197,9 @@ impl Has {
         if asked.path.starts_with("/latest/") {
             return self.machine(asked);
         }
-        if self.stumbles > 0 {
+        if self.before > 0 {
+            self.before -= 1;
+        } else if self.stumbles > 0 {
             self.stumbles -= 1;
             return error(503, "SlowDown");
         }
@@ -320,6 +325,7 @@ impl StandIn {
             away: Mutex::default(),
             // The next call of a test asks again.
             away_for: Duration::ZERO,
+            is_hurried: AtomicBool::new(false),
             runtime: Some(runtime().unwrap()),
         }
     }
@@ -384,7 +390,14 @@ impl StandIn {
     }
 
     pub fn stumble(&self, times: u32) {
-        self.has().stumbles = times;
+        let mut has = self.has();
+        (has.stumbles, has.before) = (times, 0);
+    }
+
+    /// Answers so many calls, and then none.
+    pub fn stumble_after(&self, calls: u32) {
+        let mut has = self.has();
+        (has.stumbles, has.before) = (u32::MAX, calls);
     }
 
     pub fn take_the_role(&self) {
