@@ -89,7 +89,7 @@ func filesGoBetween(t *testing.T, b *boardTeam, number string) {
 	res = good(b.bob, "get", number, id)
 	path, _, _ := strings.Cut(res.stdout, "\n")
 	info, err := os.Stat(path)
-	if err != nil || info.Mode().Perm() != 0o600 || filepath.Base(path) != "_-a___b_.bin" || strings.HasPrefix(path, b.checkout) {
+	if err != nil || info.Mode().Perm() != 0o600 || filepath.Base(path) != "2--a___b_.bin" || strings.HasPrefix(path, b.checkout) {
 		t.Errorf("file get wrote %q: %v\n%s", path, err, res.stdout)
 	}
 	if came, err := os.ReadFile(path); err != nil || !bytes.Equal(came, bytesOf) {
