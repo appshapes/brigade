@@ -12,6 +12,7 @@ import { textOf } from "../core/decided.ts";
 import { lastOf, toolName } from "../core/elsewhere.ts";
 import { happened } from "../core/followed.ts";
 import { givenAsTheirs, givenAsWait, isNewTo, keptBy, placeOn } from "../core/given.ts";
+import { numberSaid } from "../core/in-step.ts";
 import { ofProject, onProject } from "../core/named.ts";
 import { dayOf, labelOf, requirementOf } from "../core/project.ts";
 import { hadAsks, hasOthers, isBy, isSeen, looked, lookedAt, newSince, opened, see, stateOf, waitsIn } from "../core/own.ts";
@@ -24,7 +25,7 @@ import { AsksForTrello, useFollowed } from "./from-trello.tsx";
 import { useOnce } from "./once.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { notesOn, PutAwayButton, useNotesAway, type Note } from "./notes.tsx";
-import { called, Face, ItemMark, ListMark, listName, numbered, Title, waitWords, Who, whose, Writer } from "./looks.tsx";
+import { ByBrigade, called, Face, ItemMark, ListMark, listName, numbered, Title, waitWords, Who, whose, Writer } from "./looks.tsx";
 import { useLastShown, useShown, useTeam, When } from "./team.tsx";
 import { useTrial } from "./timeline.tsx";
 import { useFocusAfter, useOpenItem, useReads, useUi, useWhere } from "./ui.tsx";
@@ -735,10 +736,10 @@ function Change({ item, fresh }: { item: Item; fresh: boolean }) {
   const what = last && (last.what === "commented" && comment ? `“${inShort(textOf(comment, whole?.comments ?? [], (name, id) => whose(shown, name, id)!))}”` : last.what);
   return (
     <Row item={item} fresh={fresh}>
-      <Writer shown={shown} name={last?.by} id={last?.by_id} theirs={last?.theirs} />
+      <Writer shown={shown} name={last?.by} id={last?.by_id} theirs={last && numberSaid(last) ? undefined : last?.theirs} />
       <span className="change">
         <Title item={item}><span className="number">{numbered(item)}</span> {item.title}</Title>
-        <span className="quiet small cut">{last ? <><Who shown={shown} name={last.by} id={last.by_id} theirs={last.theirs} /> {what}</> : whole === undefined ? " " : ""}</span>
+        <span className="quiet small cut">{last ? (numberSaid(last) ? <ByBrigade did={numberSaid(last)!} /> : <><Who shown={shown} name={last.by} id={last.by_id} theirs={last.theirs} /> {what}</>) : whole === undefined ? " " : ""}</span>
       </span>
       {fresh && <New />}
       <span className="quiet small end"><When at={item.updated_at} /></span>

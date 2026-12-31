@@ -5,7 +5,9 @@ use std::collections::BTreeMap;
 
 use brigade_board::people::PersonElsewhere;
 use brigade_core::access::Act;
-use brigade_core::connections::{self, Bringing, Cut, Followed, Found, Happened, Stage, bring, done, let_go};
+use brigade_core::connections::{
+    self, BETWEEN_TWO, Bringing, Cut, Followed, Found, Happened, Since, Stage, bring, done, let_go,
+};
 use brigade_core::people::Known;
 use brigade_core::trials::{For, TRELLO};
 
@@ -69,6 +71,7 @@ impl Rig {
             empty: ["attic".to_owned()].into(),
             words: ["word".to_owned()].into(),
             added: "2026-12-30T08:00:00Z".to_owned(),
+            above: 12,
             people,
         }
     }
@@ -385,6 +388,14 @@ impl Rig {
         Ok(())
     }
 
+    fn writes(&mut self, account: &str, is_on: bool) -> Result<(), Error> {
+        let (now, team) = (self.now(), self.team.clone());
+        let of = (team.as_str(), TRELLO.name, BOARD);
+        let outcome = connections::write_back(&mut self.state, Some(&is(account)), of, is_on, now)?;
+        self.took(outcome);
+        Ok(())
+    }
+
     fn its(&self) -> &Followed {
         self.state.teams[&self.team].follows(CONNECTION, BOARD).unwrap()
     }
@@ -451,6 +462,111 @@ fn only_the_owner_pauses_a_board_and_has_it_go_on() {
     assert_eq!(rig.its().paused, None);
     rig.turn(false);
     assert!(rig.pauses("dana", true).is_err());
+}
+
+#[test]
+fn only_the_owner_has_what_is_written_here_go_there() {
+    let (mut rig, _, sam) = Rig::with_a_board_here();
+    let link = rig.open(&sam).unwrap();
+    rig.sign_in("sam", Some(&link)).unwrap();
+    assert_eq!(rig.its().writes, None, "nobody has it who did not ask for it");
+    assert!(rig.writes("sam", true).is_err());
+    rig.writes("dana", true).unwrap();
+    let said = rig.its().writes.clone().unwrap();
+    rig.writes("dana", true).unwrap();
+    assert_eq!(rig.its().writes.as_ref(), Some(&said), "once");
+    // A pause is no end of it, and a board that is taken back is one that other people can be on.
+    rig.pauses("dana", true).unwrap();
+    rig.pauses("dana", false).unwrap();
+    assert_eq!(rig.its().writes.as_ref(), Some(&said));
+    rig.finds(&cut(Some(Cut::AddedAgain)));
+    rig.takes_again("dana", "2026-12-31T08:00:00Z").unwrap();
+    assert_eq!(rig.its().writes, None);
+    rig.writes("dana", true).unwrap();
+    rig.writes("dana", false).unwrap();
+    assert_eq!(rig.its().writes, None);
+    // One that is brought anew begins without.
+    rig.writes("dana", true).unwrap();
+    rig.lets_go("dana", BOARD).unwrap();
+    assert!(rig.writes("dana", true).is_err());
+    rig.is_done(BOARD, Stage::Leaving, BTreeMap::new());
+    let bringing = rig.bringing(BOARD, Vec::new());
+    rig.brings("dana", &bringing).unwrap();
+    rig.is_done(BOARD, Stage::Arriving, goes("next"));
+    assert_eq!(rig.its().writes, None);
+}
+
+#[test]
+fn of_two_teams_that_follow_one_board_one_writes_there() {
+    let (mut rig, _, _) = Rig::with_a_board_here();
+    let mut other = rig.state.teams[&rig.team].clone();
+    let had = other.connections.get_mut(CONNECTION).unwrap();
+    let since = Since {
+        is: "p9".to_owned(),
+        since: rig.now(),
+    };
+    had.boards.get_mut(BOARD).unwrap().writes = Some(since.clone());
+    other.team_ref = "f".repeat(32);
+    let others = other.team_ref.clone();
+    rig.state.teams.insert(others.clone(), other);
+    let refused = |rig: &mut Rig| {
+        let error = rig.writes("dana", true).unwrap_err();
+        assert_eq!(error.details["reason"], "another_team_writes");
+    };
+    refused(&mut rig);
+    // What the account does there is the other team's doing while that lasts, and stays so.
+    let team = rig.team.clone();
+    let for_others =
+        |rig: &Rig, team: &str| connections::written_for_others(&rig.state, team, TRELLO.name, BOARD);
+    assert_eq!(for_others(&rig, &team), [(since.since, None)]);
+    // One that waits goes on, and one whose board is cut off has nothing there that could write: its yes ends with that of another,
+    // so that there are never two when its board is read again.
+    let theirs = |rig: &mut Rig, sets: &dyn Fn(&mut Followed)| {
+        let of = rig.state.teams.get_mut(&others).unwrap();
+        let had = of.connections.get_mut(CONNECTION).unwrap();
+        sets(had.boards.get_mut(BOARD).unwrap());
+    };
+    let paused = since.clone();
+    theirs(&mut rig, &|board| board.paused = Some(paused.clone()));
+    refused(&mut rig);
+    let at = since.since;
+    theirs(&mut rig, &|board| {
+        board.cut = Some(Since {
+            is: Cut::MovedAway,
+            since: at,
+        });
+    });
+    rig.writes("dana", true).unwrap();
+    let followed = rig.state.teams[&others].follows(CONNECTION, BOARD).unwrap();
+    assert_eq!((&followed.writes, followed.wrote.len()), (&None, 1));
+    assert_eq!(for_others(&rig, &team), [(at, Some(followed.wrote[0].until))]);
+    assert_eq!(for_others(&rig, &others).len(), 1);
+    // Right after the one wrote, nothing goes for the other yet, and that while is neither's.
+    theirs(&mut rig, &|board| {
+        board.wrote[0].until = at;
+        board.cut = None;
+    });
+    let begins = |rig: &Rig| for_others(rig, &others)[0].0;
+    assert_eq!(
+        begins(&rig),
+        at.plus_seconds(BETWEEN_TWO)
+            .max(rig.its().writes.as_ref().unwrap().since)
+    );
+    let since = rig.its().writes.as_ref().unwrap().since;
+    theirs(&mut rig, &|board| board.wrote[0].until = since);
+    assert_eq!(begins(&rig), since.plus_seconds(BETWEEN_TWO));
+    theirs(&mut rig, &|board| {
+        board.wrote[0].until = at.minus_seconds(BETWEEN_TWO)
+    });
+    // What was written for a team that lets go of the board, also of one that wrote until then, is told from the other's all the same.
+    rig.lets_go("dana", BOARD).unwrap();
+    let ended = for_others(&rig, &others);
+    assert!(ended.len() == 1 && ended[0].1.is_some(), "{ended:?}");
+    rig.is_done(BOARD, Stage::Leaving, BTreeMap::new());
+    assert_eq!(for_others(&rig, &others), ended);
+    let bringing = rig.bringing(BOARD, Vec::new());
+    rig.brings("dana", &bringing).unwrap();
+    assert_eq!(for_others(&rig, &others), ended);
 }
 
 #[test]
@@ -596,4 +712,63 @@ fn a_wrong_match_is_put_right() {
     rig.turn(false);
     assert_eq!(reason(&rig.is_here("dana", "m2", &sams).unwrap_err()), "not_on");
     rig.done();
+}
+
+impl Rig {
+    fn brings_past(&mut self, account: &str, cards: (usize, usize)) -> Result<Value, Error> {
+        let (now, team) = (self.now(), self.team.clone());
+        let of = (team.as_str(), "trello", BOARD);
+        let outcome = connections::bring_past(&mut self.state, Some(&is(account)), of, cards, now)?;
+        Ok(self.took(outcome))
+    }
+
+    fn past_came(&mut self, items: usize) {
+        let (now, team) = (self.now(), self.team.clone());
+        let of = (team.as_str(), CONNECTION, BOARD);
+        let outcome = connections::past_came(&mut self.state, of, (items, 0), now);
+        self.took(outcome);
+    }
+}
+
+#[test]
+fn only_the_owner_has_the_archived_cards_of_a_board_come_and_once() {
+    let (mut rig, _, sam) = Rig::with_a_board_here();
+    let link = rig.open(&sam).unwrap();
+    rig.sign_in("sam", Some(&link)).unwrap();
+    assert!(rig.brings_past("sam", (0, 27)).is_err());
+    // Nothing is on its way, so nothing has come.
+    rig.past_came(27);
+    assert_eq!(rig.its().past, None);
+
+    rig.pauses("dana", true).unwrap();
+    assert_eq!(reason(&rig.brings_past("dana", (0, 27)).unwrap_err()), "not_read");
+    rig.pauses("dana", false).unwrap();
+    rig.brings_past("dana", (0, 27)).unwrap();
+    let asked = rig.its().past_that_comes().cloned().unwrap();
+    assert_eq!((asked.had, asked.of, asked.came), (0, 27, None));
+    rig.brings_past("dana", (12, 15)).unwrap();
+    assert_eq!(rig.its().past.as_ref(), Some(&asked), "once");
+
+    // They wait while the board is not read.
+    rig.finds(&cut(Some(Cut::Closed)));
+    assert_eq!(rig.its().past_that_comes(), None);
+    rig.past_came(27);
+    assert_eq!(rig.its().past.as_ref(), Some(&asked));
+    rig.finds(&cut(None));
+    rig.past_came(26);
+    let past = rig.its().past.clone().unwrap();
+    assert!(past.came.is_some() && past.items == 26);
+    assert_eq!(rig.its().past_that_comes(), None);
+    // More can be archived there that nobody here has seen open.
+    rig.brings_past("dana", (26, 1)).unwrap();
+    assert_eq!(
+        rig.its().past_that_comes().map(|past| (past.had, past.of)),
+        Some((26, 1))
+    );
+
+    rig.lets_go("dana", BOARD).unwrap();
+    assert_eq!(
+        reason(&rig.brings_past("dana", (27, 1)).unwrap_err()),
+        "not_followed"
+    );
 }

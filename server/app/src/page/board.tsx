@@ -10,7 +10,7 @@ import { above, columns, isFiltered, isOff, isUrgent, seenIn, unfiltered, type C
 import type { Shown } from "../core/store.ts";
 import { BoardBar, Empty, Pills } from "./bar.tsx";
 import { Icon } from "./icons.tsx";
-import { called, Face, ListMark, listName, numbered, standWord, Tag, Urgent, waitShort, waitWords } from "./looks.tsx";
+import { called, CompleteOn, Face, ListMark, listName, numbered, standWord, Tag, Urgent, waitShort, waitWords } from "./looks.tsx";
 import { Moves } from "./moves.tsx";
 import { holdClick, spotAt, whyNot } from "./placing.ts";
 import { Bar, Box, BoxOfAll, useChosen, useWide } from "./several.tsx";
@@ -537,13 +537,15 @@ const Card = memo(function Card(of: CardOf) {
 });
 
 export function About({ item, isChosen, under, who, waits, waitsOn, waitsMore }: Pick<CardOf, "item" | "isChosen" | "under" | "who" | "waits" | "waitsOn" | "waitsMore">) {
-  const word = standWord(item);
+  // How it ended is asked where the work item is open. On a card the long word would take a second line.
+  const word = item.stands === "ended" ? "Ended" : standWord(item);
   return (
     <>
       <span className="number">{numbered(item)}{word && ` · ${word.toLowerCase()}`}{isChosen && <span className="said">, chosen</span>}{!!item.files && <span className="has-files" title="Has files"><Icon is="clip" /><span className="said">, has files</span></span>}</span>
       <span className="title">{item.title}</span>
       <span className="about">
         {isUrgent(item) && <Urgent />}
+        <CompleteOn item={item} />
         {item.tags.map((tag) => <Tag key={tag} tag={tag} />)}
         {item.comments > 0 && <span className="talk" title="Comments"><Icon is="comment" />{item.comments}<span className="said"> comments</span></span>}
         {waits && <span className="talk waits-on" title={`Waits on ${waits}`}><Icon is="waits" /><span className="said">Waits on {waits}</span><bdi className="cut" aria-hidden="true">{waitsOn}</bdi>{!!waitsMore && <span aria-hidden="true">+{waitsMore}</span>}</span>}

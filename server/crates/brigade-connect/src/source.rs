@@ -223,5 +223,9 @@ pub struct Deed {
     /// The list that it was moved to, by its id; empty for all else, and where the tool does not say it.
     pub list: String,
     pub by: SourcePerson,
+    /// Whether the account that reads the board did it, for the work item here.
+    pub is_own: bool,
     pub at: Instant,
+    /// The title or the text that stood there before, where that is what it changed.
+    pub was: Option<String>,
 }

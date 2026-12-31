@@ -326,6 +326,7 @@ mod tests {
             trials: Default::default(),
             connections: Default::default(),
             told: Default::default(),
+            wrote: Default::default(),
             members: Default::default(),
             sessions: Default::default(),
         };

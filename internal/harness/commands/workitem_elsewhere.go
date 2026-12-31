@@ -63,6 +63,9 @@ func elsewhereLines(board *workitem.Board, cards workitem.Cards, it *workitem.It
 		if e.List != "" {
 			line += ", in " + workItemText(e.List) + " there"
 		}
+		if e.IsComplete() {
+			line += ", marked complete there"
+		}
 	case workitem.ElsewhereMoved:
 		line += ", moved there to a board that is not followed"
 	case workitem.ElsewhereLetGo:
@@ -102,6 +105,16 @@ func elsewhereLines(board *workitem.Board, cards workitem.Cards, it *workitem.It
 	return out
 }
 
+// completeOn is the tool in which the card of a work item that stands on the
+// lists here is marked as complete. That ends nothing here by itself; whoever
+// picks work wants to know it.
+func completeOn(board *workitem.Board, it *workitem.Item) string {
+	if e := it.Elsewhere; e.IsComplete() && e.Stands == workitem.ElsewhereOpen && board.Stands(it) == workitem.StandsOnLists {
+		return e.Tool
+	}
+	return ""
+}
+
 // addedText is what the tool says of the card that is no part of the
 // description, as one text.
 func addedText(e *workitem.Elsewhere) string {
@@ -132,8 +145,6 @@ func addedText(e *workitem.Elsewhere) string {
 		parts = append(parts, "Due on "+tool+": "+a.Due.UTC().Format(elsewhereDay)+". Marked complete there.")
 	case !a.Due.IsZero():
 		parts = append(parts, "Due on "+tool+": "+a.Due.UTC().Format(elsewhereDay)+".")
-	case a.Complete:
-		parts = append(parts, "Marked complete on "+tool+".")
 	}
 	return strings.Join(parts, "\n\n")
 }

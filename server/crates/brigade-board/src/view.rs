@@ -15,7 +15,7 @@ use crate::decisions::{
     ANSWER, ANSWERED, APART, Decision, DecisionRef, MADE, MAX_DECISION, MAX_DECISION_LINK,
     MAX_DECISION_LINKS, MAX_OPTION, MAX_OPTIONS, OPEN, QUESTION, STANDS, TAKEN_BACK, decisions,
 };
-use crate::elsewhere::{PersonElsewhere, Theirs};
+use crate::elsewhere::{PersonElsewhere, STANDS_OPEN, Theirs};
 use crate::given::Given;
 use crate::item::{Comment, Item};
 use crate::lists::List;
@@ -115,6 +115,12 @@ pub struct Row<'a> {
     pub number: i64,
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub former_numbers: &'a [i64],
+    /// The number of its card in another tool, where it has another here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub number_there: Option<i64>,
+    /// The tool where its card stands open and is marked as complete.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub complete_on: Option<&'a str>,
     pub title: &'a str,
     pub list: &'a str,
     /// Where it stands in its list: a text to compare as it is with the others' there.
@@ -782,6 +788,12 @@ impl Board {
             id: &item.id,
             number: item.number,
             former_numbers: &item.former_numbers,
+            number_there: { item.elsewhere.as_ref() }
+                .map(|from| from.number)
+                .filter(|number| *number > 0 && *number != item.number),
+            complete_on: { item.elsewhere.as_ref() }
+                .filter(|from| from.is_complete() && from.stands == STANDS_OPEN)
+                .map(|from| from.tool.as_str()),
             title: &item.title,
             list: &item.list,
             place: item.standing(),

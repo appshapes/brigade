@@ -69,6 +69,31 @@ pub struct Since<T> {
     pub since: Timestamp,
 }
 
+/// The cards that were archived on a board before it came here, once an owner of the team had them brought too.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Past {
+    /// The person who asked for them last, and when.
+    pub by: String,
+    pub since: Timestamp,
+    /// How many of them were here then, and how many were to come.
+    #[serde(default)]
+    pub had: usize,
+    pub of: usize,
+    /// When those had come, and how many it were then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub came: Option<Timestamp>,
+    #[serde(default)]
+    pub items: usize,
+    /// How many of them could not be read, and are there still.
+    #[serde(default, skip_serializing_if = "is_none")]
+    pub unread: usize,
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde passes it so")]
+fn is_none(count: &usize) -> bool {
+    *count == 0
+}
+
 /// One board there.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Followed {
@@ -97,6 +122,13 @@ pub struct Followed {
     /// not read for this team until the owner brings it anew.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub added: String,
+    /// The highest number that work had here before it came: what is made here under a higher one, and under one that a card can
+    /// get, was made by somebody who did not know of it. None of a board that was brought before 0.76.0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub above: Option<i64>,
+    /// Whether its cards are numbered anew, as those of every board that comes beside another are.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub anew: bool,
     /// The person who let go of it, once somebody did.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub let_go_by: String,
@@ -110,6 +142,61 @@ pub struct Followed {
     pub went_on: Option<Timestamp>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cut: Option<Since<Cut>>,
+    /// The owner who said that what is changed here goes there too, and when: nothing from before does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub writes: Option<Since<String>>,
+    /// When that was so before, the latest last: what the server's account did there then, it did for this team.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wrote: Vec<Wrote>,
+    /// Its archived cards, which stay there until somebody asks for them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub past: Option<Past>,
+}
+
+/// From when until when what was changed here went to a board there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Wrote {
+    pub since: Timestamp,
+    pub until: Timestamp,
+}
+
+/// How many times of writing are remembered of one board.
+const MOST_WROTE: usize = 32;
+
+/// After another team wrote to a board there, for how many seconds nothing goes there for the next one: the tool's clock is not the
+/// server's, and what the account did for the one has to be told from what it did for the other.
+pub const BETWEEN_TWO: i64 = 40;
+
+impl Followed {
+    /// The same, with nothing that is changed here going there any more.
+    fn writes_no_more(self, now: Timestamp) -> Self {
+        let mut then = self;
+        if let Some(writes) = then.writes.take() {
+            then.wrote.push(Wrote {
+                since: writes.since,
+                until: now,
+            });
+            keep_last(&mut then.wrote);
+        }
+        then
+    }
+
+    /// The archived cards that are on their way here now: none while the board is not read.
+    #[must_use]
+    pub fn past_that_comes(&self) -> Option<&Past> {
+        let is_read = self.is == Stage::Here && self.paused.is_none() && self.cut.is_none();
+        self.past.as_ref().filter(|past| is_read && past.came.is_none())
+    }
+}
+
+fn keep_last(wrote: &mut Vec<Wrote>) {
+    let more = wrote.len().saturating_sub(MOST_WROTE);
+    wrote.drain(..more);
+}
+
+/// What the times of a board that was let go of are kept under.
+fn of_board(tool: &str, board: &str) -> String {
+    format!("{tool} {board}")
 }
 
 /// What the server found out about a board that is here.
@@ -200,8 +287,18 @@ pub struct Bringing {
     pub words: BTreeSet<String>,
     /// When the server's account was added to it there, empty where the tool does not say.
     pub added: String,
+    /// The highest number that work has here.
+    pub above: i64,
     /// The people who come with it.
     pub people: Vec<Known>,
+}
+
+impl Connection {
+    /// Whether a board there is the only one that the team follows, or would be. Then its cards keep their numbers here.
+    #[must_use]
+    pub fn is_alone(&self, board: &str) -> bool {
+        self.boards.keys().all(|other| other == board)
+    }
 }
 
 impl Team {
@@ -246,7 +343,22 @@ impl Team {
             }
             None => {
                 if let Some(connection) = self.connections.get_mut(&says.connection) {
-                    connection.boards.remove(&says.board);
+                    let gone = connection.boards.remove(&says.board);
+                    let wrote = gone.map(|gone| gone.wrote).filter(|wrote| !wrote.is_empty());
+                    if let Some(wrote) = wrote {
+                        // Another team that follows it may not have read yet what was written for this one.
+                        let had = self.wrote.entry(of_board(&says.tool, &says.board)).or_default();
+                        had.extend(wrote);
+                        keep_last(had);
+                    }
+                    while self.wrote.len() > MOST_BOARDS {
+                        let ended = |wrote: &[Wrote]| wrote.last().map(|one| one.until);
+                        let oldest = self.wrote.iter().min_by_key(|(_, wrote)| ended(wrote));
+                        let Some(oldest) = oldest.map(|(board, _)| board.clone()) else {
+                            break;
+                        };
+                        self.wrote.remove(&oldest);
+                    }
                     if connection.boards.is_empty() {
                         self.connections.remove(&says.connection);
                     }
@@ -362,11 +474,18 @@ pub fn bring(
                 empty: bringing.empty.clone(),
                 words: bringing.words.clone(),
                 added: bringing.added.clone(),
+                above: Some(bringing.above),
+                anew: !team
+                    .connected(bringing.tool)
+                    .is_none_or(|(_, had)| had.is_alone(&bringing.board)),
                 let_go_by: String::new(),
                 is: Stage::Arriving,
                 went_on: None,
                 paused: None,
                 cut: None,
+                writes: None,
+                wrote: Vec::new(),
+                past: None,
             }),
             told: None,
         })),
@@ -399,7 +518,7 @@ pub fn let_go(
         let leaving = Followed {
             let_go_by: by,
             is: Stage::Leaving,
-            ..followed.clone()
+            ..followed.clone().writes_no_more(now)
         };
         team.says(&connection, board, Some(leaving), None)
     });
@@ -442,6 +561,202 @@ pub fn pause(
     Ok(crate::access::outcome(state, events, result, now))
 }
 
+/// The other teams of this server that follow a board there, each with its connection and how it follows it.
+fn others<'a>(
+    state: &'a State,
+    team_ref: &'a str,
+    tool: &'a str,
+    board: &'a str,
+) -> impl Iterator<Item = (&'a Team, &'a str, &'a Followed)> {
+    let others = state.teams.values().filter(move |team| team.team_ref != team_ref);
+    others.filter_map(move |team| {
+        let (connection, had) = team.connected(tool)?;
+        Some((team, connection, had.boards.get(board)?))
+    })
+}
+
+/// Whether anything can go there for a team that said yes: not while its board is cut off, or the team has the tool off.
+fn is_writing(team: &Team, tool: &str, followed: &Followed) -> bool {
+    let is_here = followed.is != Stage::Leaving && followed.cut.is_none();
+    followed.writes.is_some() && is_here && team.trials.contains_key(tool)
+}
+
+/// Whether another team of this server writes to a board there: only one does.
+#[must_use]
+pub fn is_written_by_another(state: &State, team_ref: &str, tool: &str, board: &str) -> bool {
+    others(state, team_ref, tool, board).any(|(team, _, followed)| is_writing(team, tool, followed))
+}
+
+/// From when until when, if it ended, the server's account wrote to a board there for another team of this server, also for one that
+/// let go of it since. What it did there then is no doing of this team's. Right after a time in which it wrote for this one, a time
+/// begins with [`BETWEEN_TWO`] seconds in which nothing went, and those are left out.
+#[must_use]
+pub fn written_for_others(
+    state: &State,
+    team_ref: &str,
+    tool: &str,
+    board: &str,
+) -> Vec<(Timestamp, Option<Timestamp>)> {
+    let of = of_board(tool, board);
+    let wrote = |team: &Team| -> Vec<(Timestamp, Option<Timestamp>)> {
+        let followed = team.connected(tool).and_then(|(_, had)| had.boards.get(board));
+        let before = team.wrote.get(&of).into_iter().flatten();
+        let before = before.chain(followed.iter().flat_map(|one| &one.wrote));
+        let now = followed.and_then(|one| one.writes.as_ref());
+        before
+            .map(|one| (one.since, Some(one.until)))
+            .chain(now.map(|one| (one.since, None)))
+            .collect()
+    };
+    let its: Vec<Timestamp> = { state.teams.get(team_ref).into_iter() }
+        .flat_map(&wrote)
+        .filter_map(|(_, until)| until)
+        .collect();
+    let others = state.teams.values().filter(|team| team.team_ref != team_ref);
+    let begins = |since: Timestamp| {
+        let right_before = its.iter().filter(|until| **until <= since);
+        let after = right_before.map(|until| until.plus_seconds(BETWEEN_TWO)).max();
+        after.map_or(since, |after| after.max(since))
+    };
+    let all = others.flat_map(&wrote);
+    all.map(|(since, until)| (begins(since), until))
+        .filter(|(since, until)| until.is_none_or(|until| *since <= until))
+        .collect()
+}
+
+/// A team's owner has what is changed here go to a board there too, or no more. Of one that stands so already it changes nothing.
+///
+/// # Errors
+/// `not_member`, `not_owner` or `not_on` for whoever may not; `conflict` for a board that is not here, and where another team of
+/// this server writes to it.
+pub fn write_back(
+    state: &mut State,
+    browser: Option<&str>,
+    (team_ref, tool, board): (&str, &str, &str),
+    is_on: bool,
+    now: Timestamp,
+) -> Result<Outcome, Error> {
+    let (team, by) = owner(state, browser, team_ref, now)?;
+    let had = team.connected(tool).and_then(|(connection, had)| {
+        let followed = had.boards.get(board).filter(|board| board.is == Stage::Here)?;
+        Some((connection, followed))
+    });
+    let Some((connection, followed)) = had else {
+        return Err(Error::conflict(
+            "This team does not follow that board any more. Bring it again.",
+            "not_followed",
+        ));
+    };
+    if is_on && followed.writes.is_none() && is_written_by_another(state, team_ref, tool, board) {
+        return Err(Error::conflict(
+            "Another team on this server writes to that board already, and only one can. This one goes on reading it.",
+            "another_team_writes",
+        ));
+    }
+    let mut events = Vec::new();
+    if followed.writes.is_some() != is_on {
+        let mut then = followed.clone().writes_no_more(now);
+        then.writes = is_on.then_some(Since { is: by, since: now });
+        events.extend(team.says(connection, board, Some(then), None));
+        // The yes of a team for which nothing can go there ends here, so that there are never two once its board is read again.
+        let asleep = others(state, team_ref, tool, board).filter(|_| is_on);
+        events.extend(asleep.filter_map(|(team, connection, followed)| {
+            let then = followed.clone().writes_no_more(now);
+            team.says(connection, board, Some(then), None)
+        }));
+    }
+    let result = json!({"writes": is_on});
+    Ok(crate::access::outcome(state, events, result, now))
+}
+
+/// An owner of the team has the archived cards of a board there come too: `of` more of them, beside `had` that are here. Of those that are on
+/// their way already it changes nothing.
+///
+/// # Errors
+/// `not_member`, `not_owner` or `not_on` for whoever may not; `conflict` for a board that is not followed any more, or not read now, and
+/// for none.
+pub fn bring_past(
+    state: &mut State,
+    browser: Option<&str>,
+    (team_ref, tool, board): (&str, &str, &str),
+    (had, of): (usize, usize),
+    now: Timestamp,
+) -> Result<Outcome, Error> {
+    let (team, by) = owner(state, browser, team_ref, now)?;
+    let followed = team.connected(tool).and_then(|(connection, had)| {
+        let followed = had.boards.get(board).filter(|board| board.is == Stage::Here)?;
+        Some((connection, followed))
+    });
+    let Some((connection, followed)) = followed else {
+        return Err(Error::conflict(
+            "This team does not follow that board any more. Bring it again.",
+            "not_followed",
+        ));
+    };
+    if followed.paused.is_some() || followed.cut.is_some() {
+        return Err(Error::conflict(
+            "That board is not read now. Its archived cards can come once it goes on.",
+            "not_read",
+        ));
+    }
+    let event = match followed.past_that_comes() {
+        Some(_) => None,
+        // Whoever found them on their way asks for none, and they are here by now.
+        None if of == 0 => {
+            return Err(Error::conflict(
+                "The archived cards that were on their way are here by now.",
+                "other_number",
+            ));
+        }
+        None => {
+            let then = Followed {
+                past: Some(Past {
+                    by,
+                    since: now,
+                    had,
+                    of,
+                    ..Past::default()
+                }),
+                ..followed.clone()
+            };
+            team.says(connection, board, Some(then), None)
+        }
+    };
+    let events = event.into_iter().collect();
+    Ok(crate::access::outcome(
+        state,
+        events,
+        json!({"board": board}),
+        now,
+    ))
+}
+
+/// The archived cards that somebody asked for have come, so many of them, but for those that could not be read. Nothing changes when none
+/// are on their way.
+pub fn past_came(
+    state: &mut State,
+    (team_ref, connection, board): (&str, &str, &str),
+    (items, unread): (usize, usize),
+    now: Timestamp,
+) -> Outcome {
+    let event = state.teams.get(team_ref).and_then(|team| {
+        let followed = team.follows(connection, board)?;
+        let past = Past {
+            came: Some(now),
+            items,
+            unread,
+            ..followed.past_that_comes()?.clone()
+        };
+        let then = Followed {
+            past: Some(past),
+            ..followed.clone()
+        };
+        team.says(connection, board, Some(then), None)
+    });
+    let events = event.into_iter().collect();
+    crate::access::outcome(state, events, json!({"came": items}), now)
+}
+
 /// A team's owner takes back a board that the server's account was taken off and added to again, which was then at `added`. Whether the
 /// board is shown to this team is asked before.
 ///
@@ -471,7 +786,8 @@ pub fn take_again(
                 added: added.to_owned(),
                 cut: None,
                 went_on: Some(now),
-                ..followed.clone()
+                // Other people can be on it by now, so whether what is written here goes there is asked anew.
+                ..followed.clone().writes_no_more(now)
             };
             team.says(connection, board, Some(then), None)
         }

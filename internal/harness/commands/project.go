@@ -1116,6 +1116,9 @@ func saidLines(board *workitem.Board, comments []workitem.Comment, history []wor
 // historyLine is one line of a history, with the decision that it follows
 // from.
 func historyLine(board *workitem.Board, e workitem.Event) string {
+	if said := numberSaid(board, e); said != "" {
+		return "  " + e.At.UTC().Format(workItemStamp) + " " + said
+	}
 	line := "  " + e.At.UTC().Format(workItemStamp) + workItemBy(board, e.By, e.ByID, e.Session, e.Theirs) + ": " + workItemText(e.What)
 	if e.Decided != nil {
 		line += ", by decision " + (&boardCall{board: board, res: &projectResult{}}).because(e.Decided)

@@ -81,6 +81,8 @@ interface Switches {
   /** Whether the next word of who somebody there is is refused. */
   refusesWho?: boolean;
   unready?: "not_there" | "elsewhere" | "not_shown" | undefined;
+  /** Why nothing can be written there. */
+  noWrite?: keyof typeof NO_WRITE | undefined;
   /** Whether the server has nothing more of what it read. */
   forgets?: boolean;
   /** What becomes of the lists here just before the next press, which is refused for it. */
@@ -254,7 +256,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       if (isFollowed(board).boards.length > 0) return { board: THERE.id };
       const look = lookOf(switches.look!, board, you(board).id, switches.app ?? built.app, switches.version, answers);
       const one = { id: THERE.id, name: THERE.name, link: "https://trello.com/b/MadeUp", by: you(board).id, since: new Date().toISOString(), is: "arriving", cards: 0 };
-      followed.set(board.ref, { ...isFollowed(board), workspace: THERE.workspace!, now: "", boards: [one], let_go: 0 });
+      followed.set(board.ref, { ...isFollowed(board), workspace: THERE.workspace!, now: "", boards: [one], let_go: 0, ...(look.beside.numbers_from && { numbers_from: [look.beside.numbers_from] }) });
       comes(board, look);
       return { board: THERE.id };
     },
@@ -265,7 +267,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       const stands = { read: new Date(now - 20_000).toISOString(), ...switches.stands };
       return {
         ...others, now: new Date(now).toISOString(), ...(boards.length > 0 && came.length > 0 && { came }), ...(boards.length > 0 && colours && { colours }),
-        boards: boards.map((one) => (one.is === "here" ? { ...one, ...stands } : held && one.is === "arriving" ? { ...one, held } : one)),
+        boards: boards.map((one) => (one.is === "here" ? { ...one, cards: one.cards + (stands.archived?.here ?? 0), ...stands } : held && one.is === "arriving" ? { ...one, held } : one)),
       };
     },
     pause: ({ is_paused }, board) => {
@@ -273,6 +275,13 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       const { paused: _, ...others } = switches.stands;
       switches.stands = is_paused ? { ...others, paused: { by: you(board).id, since: new Date().toISOString() } } : others;
       return { paused: is_paused };
+    },
+    "write-back": ({ is_on }, board) => {
+      ownersTrello(board);
+      if (is_on && switches.noWrite) refuse("conflict", switches.noWrite, NO_WRITE[switches.noWrite]);
+      const { writes: _, ...others } = switches.stands;
+      switches.stands = is_on ? { ...others, writes: { by: you(board).id, since: new Date().toISOString() } } : others;
+      return { writes: is_on };
     },
     "who-is": ({ member, person_id }, board) => {
       ownersTrello(board);
@@ -299,6 +308,13 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       const { cut: _cut, ...others } = switches.stands;
       switches.stands = others;
       return { is: "here" };
+    },
+    "bring-archived": ({ cards }, board) => {
+      ownersTrello(board);
+      const { here, there, can_come } = switches.stands.archived ?? { here: 0, there: 0, can_come: 0 };
+      if (cards !== can_come || cards === 0) refuse("conflict", "other_number", "Another number of archived cards can come by now. Nothing has come yet.");
+      switches.stands = { ...switches.stands, archived: { here, there, can_come, comes: { cards: 0, of: cards } } };
+      return { board: THERE.id };
     },
     "let-go": (_, board) => {
       ownersTrello(board);
@@ -679,12 +695,17 @@ const UNREADY = {
   elsewhere: "That board is in another workspace on Trello. Move it back there first.",
   not_shown: "Brigade was added to that board again, and this server cannot tell for which team.",
 };
+const NO_WRITE = {
+  key_only_reads: "This server's key may only read at Trello. Whoever runs this server can give it one that writes.",
+  board_only_reads: "Brigade may only look at this board on Trello. An admin of the board there can let it change things.",
+  another_team_writes: "Another team on this server writes to that board already, and only one can. This one goes on reading it.",
+};
 export const THERE: BoardAtTrello = { id: "6b3444be92b17fd20739d7ca", name: "Ferry app", workspace: "Strait Ferries", by: "Kim Ortiz", at: "2026-12-30T10:00:01Z" };
 
 /** The features in trial, as the server's own list has them. */
 export const TRIALS: Pick<Switch, "name" | "title" | "says" | "whole">[] = [
   { name: "timeline", title: "Timeline", says: "A page with the board’s work along the hours of a day. It shows only what everybody can read on the board." },
-  { name: "trello", title: "Trello", says: "A board of yours on Trello comes here with its cards, comments and people. You see how it will look before anything changes. Begin on the page Lists, or on an empty board. What changes there after that changes here, and nothing here changes anything there.", whole: true },
+  { name: "trello", title: "Trello", says: "A board of yours on Trello comes here with its cards, comments and people. You see how it will look before anything changes. Begin on the page Lists, or on an empty board. After that, what changes there changes here too. Nothing goes back to Trello until you allow it for a board.", whole: true },
   { name: "files", title: "Files", says: "Pictures and other files stand on a work item. Everybody in the team can open and add them.", whole: true },
 ];
 

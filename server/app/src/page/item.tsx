@@ -9,7 +9,7 @@ import { TwoTexts } from "./beside.tsx";
 import { useCommands } from "./commands.tsx";
 import { AsksYou } from "./decision.tsx";
 import { atOf } from "./dialog.tsx";
-import { Added, AlsoOnIt, LeftThere, NotHere, OfCard } from "./elsewhere.tsx";
+import { Added, AlsoOnIt, LeftThere, MarkedThere, NotHere, OfCard, StaysOf } from "./elsewhere.tsx";
 import { AddFile, DropHere, Files, FilesOf, useTakesFiles } from "./files.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Face, ItemMark, ListMark, listName, numbered, standing, standWord, Tag, Title, Urgent, waitName, waitWords, whereWord } from "./looks.tsx";
@@ -168,9 +168,11 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
           {!item.kind && <Fact name="Roadmap item" none={!roadmap} change={change("put")}>{roadmap ? `${roadmap.number} ${roadmap.title}` : "None"}</Fact>}
           {!!shown.projects?.length && <OfProject item={item} />}
           {!ended && item.stands !== "done" && <Fact name="Waits on" none={!waits} change={change("waits")}>{waits ?? "Nothing"}</Fact>}
-          {whole?.elsewhere && <OfCard id={whole.id} of={whole.elsewhere} list={item.kind ? undefined : listName(shown, item.list)} history={whole.history} />}
+          {whole?.elsewhere && <OfCard id={whole.id} number={whole.number} of={whole.elsewhere} list={item.kind ? undefined : listName(shown, item.list)} history={whole.history} />}
         </dl>
         {atMove && <WhenDone {...atMove} list={listName(shown, item.list)} go={() => setSought({ comment: atMove.comment, from: document.activeElement })} />}
+        {whole?.elsewhere && !item.kind && item.stands === "lists" && <MarkedThere of={whole.elsewhere} history={whole.history} yes={(event) => (toFact(event, "Stands"), act({ do: "state", id: item.id, is: "done" }))} />}
+        {whole?.elsewhere && !item.kind && <StaysOf item={item} />}
         {/* What is asked on work that ended or is put off waits for nobody. */}
         {item.stands === "lists" && <AsksYou on={item.id} comments={whole?.comments ?? NOTHING} />}
         <Waiting item={item} />

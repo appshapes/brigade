@@ -348,6 +348,8 @@ li[data-goes] { z-index: 1; }
 .under .icon { flex: none; width: 12px; height: 12px; }
 .talk { display: inline-flex; flex: none; align-items: center; gap: 3px; padding-left: 3px; color: var(--quiet); white-space: nowrap; }
 .talk .icon { width: 13px; height: 13px; }
+.complete-on { gap: 5px; font-size: var(--small); }
+.complete-on .icon { color: var(--good); }
 .waits-on .cut { max-width: 9rem; }
 .who { display: flex; }
 .rows { padding: 0 10px; }
@@ -1444,6 +1446,15 @@ dialog .to-do .its-change { margin: 8px 0 0; overflow-wrap: anywhere; }
   /* The link goes under the text, and begins where that begins. */
   .its-state { grid-template-columns: auto minmax(0, 1fr); }
   .its-state > a { grid-column: 2; justify-self: start; }
+}
+.trello .archived { flex-wrap: wrap; padding-block: 6px; }
+.trello .archived > .change { flex: 1 1 16rem; }
+.trello .archived .title { white-space: normal; }
+.trello .archived.is-moving > .icon { color: var(--amber); }
+@media (max-width: 760px) {
+  /* The button goes under the words, and begins where they begin. */
+  .trello .archived { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  .trello .archived > button { grid-column: 2; justify-self: start; margin-block: 4px; }
 }
 .trello .asks-trello { margin-top: 24px; }
 

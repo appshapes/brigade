@@ -27,7 +27,7 @@ function came(session: Session, id: string, team: string): ItemWhole {
     assignee: "Mira Lund", assignee_id: MIRA, tags: ["Bug"], description: "The crew waves them through.",
     created_by: by("Mira Lund"), created_theirs: { tool: "trello", by: there("a01") },
     elsewhere: {
-      tool: "trello", id: there("b01"), number: 41, link: "https://trello.com/c/AbCd1234", board: "Ferry app", list: "Doing it", stands: "open",
+      tool: "trello", id: there("b01"), number: whole.number, link: "https://trello.com/c/AbCd1234", board: "Ferry app", list: "Doing it", stands: "open",
       people: [{ id: there("a01"), name: "Mira Lund", person_id: MIRA }, { id: there("a03"), name: "Kim Ortiz", person_id: KIM }], files: 2, comments_left: 1,
       added: { ticks: [{ name: "What to try it on", items: [{ text: "An old Android", done: true }, { text: "The crew's own scanner" }] }], due: "2027-01-05T12:00:00Z" },
     },
@@ -162,6 +162,53 @@ for (const browser of BROWSERS) {
     await page.getByText("jonas-b on Trello").waitFor();
     await until(async () => (await known.getByText("miralund on Trello").count()) === 0, "Mira in the team");
   }, { team: TEAMS.large });
+
+  each("a card with another number here says its own, and why it got it", async (session, page) => {
+    assert.match(await fact(page, "Trello"), /Ferry app, card 7,/);
+    const line = panel(page).locator(".story .event").filter({ hasText: "renumbered" });
+    assert.match(await line.innerText(), /^Brigade renumbered from 7, a number for cards on Trello, to \d+ /);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.keyboard.type("7004");
+    await dialog(page).getByRole("option", { name: new RegExp(session.some(({ number_there }) => number_there === 7004).title.slice(0, 12)) }).waitFor();
+  }, {
+    before: (whole) => {
+      whole.elsewhere!.number = 7;
+      whole.number_there = 7004;
+      whole.history.push({ at: "2026-12-28T12:00:00Z", what: `renumbered from 7 to ${whole.number}` });
+    },
+  });
+
+  const marks = (by: string | undefined, at: string) => (whole: ItemWhole) => {
+    whole.elsewhere!.added = { complete: true };
+    whole.elsewhere!.list = "Todo";
+    whole.complete_on = "trello";
+    whole.history.push({ at, ...(by && { by }), what: "marked complete on Trello", theirs: { tool: "trello", ...(by && { by: there("a01") }) } });
+  };
+  each("a card that was marked complete there asks whether the work is done here too, and only a person says so", async (session, page, id) => {
+    assert.match(await fact(page, "Trello"), /Ferry app, marked complete there, with 2 files$/);
+    assert.equal(await panel(page).getByRole("region", { name: "What the card on Trello says too" }).count(), 0, "it stands at the card alone");
+    const tile = page.locator(`.card[data-id="${id}"]`);
+    assert.match(await tile.innerText(), /Complete on Trello\s*Bug/, "before its tags");
+    const box = panel(page).getByRole("note").filter({ hasText: "Is it done here too?" });
+    assert.match((await box.innerText()).replace(/\s+/g, " "), /^Mira Lund marked it complete on Trello, 2 h ago\. Is it done here too\? Yes, it is done$/);
+    await box.getByRole("button", { name: "Yes, it is done" }).click();
+    await panel(page).getByRole("button", { name: "Reopen" }).waitFor();
+    assert.equal(await box.count(), 0);
+    assert.equal(await page.evaluate(() => document.activeElement?.closest("[data-fact]")?.getAttribute("data-fact")), "Stands");
+    await until(async () => session.board().held.get(id)!.whole.state === "done", "it is done");
+    assert.equal(await page.getByText("Complete on Trello").count(), 0, "what is over has no sign of it");
+  }, { before: marks(by("Mira Lund"), new Date(Date.now() - 2 * 3_600_000).toISOString()) });
+
+  each("nobody is named who marked a card complete where Trello did not say who, and work that is put off asks nothing", async (_, page) => {
+    const box = panel(page).getByRole("note").filter({ hasText: "Is it done here too?" });
+    assert.match((await box.innerText()).replace(/\s+/g, " "), /^It was marked complete on Trello, 3 min ago\. Is it done here too\?/);
+    await press(page, "Escape");
+    await page.locator('.card').filter({ hasText: "Complete on Trello" }).click();
+    await panel(page).locator('[data-fact="Stands"] button').click();
+    await dialog(page).getByText("Later", { exact: true }).click();
+    await until(async () => (await box.count()) === 0, "it asks no more");
+  }, { before: (whole) => marks(undefined, new Date(Date.now() - 3 * 60_000).toISOString())(whole) });
 
   inEachZone(each, "a card that was deleted there is opened no more", async (_, page) => {
     assert.match(await fact(page, "Trello"), /Ferry app, deleted there on Dec 28/);

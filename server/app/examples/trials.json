@@ -119,7 +119,7 @@
           {
             "name": "trello",
             "title": "Trello",
-            "says": "A board of yours on Trello comes here with its cards, comments and people. You see how it will look before anything changes. Begin on the page Lists, or on an empty board. What changes there after that changes here, and nothing here changes anything there.",
+            "says": "A board of yours on Trello comes here with its cards, comments and people. You see how it will look before anything changes. Begin on the page Lists, or on an empty board. After that, what changes there changes here too. Nothing goes back to Trello until you allow it for a board.",
             "is": "off",
             "whole": true
           },

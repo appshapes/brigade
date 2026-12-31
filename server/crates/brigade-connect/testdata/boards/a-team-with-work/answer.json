@@ -2,7 +2,7 @@
   "board": [
     {
       "items": [
-        "10 Card 1"
+        "10001 Card 1"
       ],
       "key": "ideas",
       "name": "Ideas"
@@ -26,7 +26,7 @@
     },
     {
       "items": [
-        "11 Card 4"
+        "10002 Card 4"
       ],
       "key": "review",
       "name": "Review"
@@ -291,8 +291,9 @@
         "created_at": "2026-12-23T04:32:40Z",
         "id": "b2d3f3223299f8e5",
         "list": "ideas",
-        "number": 10,
-        "place": "5000000010b2d3f3223299f8e5",
+        "number": 10001,
+        "number_there": 1,
+        "place": "5000010001b2d3f3223299f8e5",
         "stands": "lists",
         "state": "open",
         "tags": [],
@@ -331,8 +332,8 @@
         "id": "b2d3f3223299f8e5",
         "list": "ideas",
         "list_name": "Ideas",
-        "number": 10,
-        "place": "5000000010b2d3f3223299f8e5",
+        "number": 10001,
+        "place": "5000010001b2d3f3223299f8e5",
         "stands": "lists",
         "state": "open",
         "tags": [],
@@ -349,8 +350,9 @@
         "created_at": "2026-12-23T04:35:40Z",
         "id": "4a151d8a3b6fd884",
         "list": "review",
-        "number": 11,
-        "place": "50000000114a151d8a3b6fd884",
+        "number": 10002,
+        "number_there": 4,
+        "place": "50000100024a151d8a3b6fd884",
         "stands": "lists",
         "state": "open",
         "tags": [],
@@ -390,8 +392,8 @@
         "in_progress_since": "2026-12-23T04:35:40Z",
         "list": "review",
         "list_name": "Review",
-        "number": 11,
-        "place": "50000000114a151d8a3b6fd884",
+        "number": 10002,
+        "place": "50000100024a151d8a3b6fd884",
         "stands": "lists",
         "state": "open",
         "tags": [],

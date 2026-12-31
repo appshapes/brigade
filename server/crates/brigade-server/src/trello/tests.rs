@@ -419,6 +419,7 @@ async fn a_board_is_read_whole_and_as_it_is_read_from_one_answer() {
                 known: None,
                 connection: "c",
                 read_at: reading.read_at,
+                keeps: true,
             };
             arrive(source, &here, &Answers::default())
         };

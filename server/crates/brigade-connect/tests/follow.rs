@@ -1,350 +1,25 @@
 //! What changes at a board there changes on the team's board, once, and what was changed here stands.
 
-use std::collections::{BTreeMap, BTreeSet};
+#[allow(dead_code)]
+mod both;
+
+use std::collections::BTreeSet;
 
 use brigade_board::Board;
 use brigade_board::change::Fields;
 use brigade_board::item::Item;
 use brigade_board::place::Spot;
 use brigade_board::time::Instant;
-use brigade_board::write::{Author, File, Refused};
+use brigade_board::write::File;
 use brigade_connect::arrive::Here;
 use brigade_connect::follow::{Following, Prints, board_then, came_in, follow};
-use brigade_connect::right::{KnownAs, put_right};
-use brigade_connect::source::{
-    Checklist, Deed, Does, Gone, Is, Label, Row, Source, SourceBoard, SourceCard, SourceList, SourceNote,
-    SourcePerson, Tick,
-};
+use brigade_connect::past::{Of, archived_here, archived_there, past, room_for_archived};
+use brigade_connect::right::put_right;
+use brigade_connect::source::{Checklist, Does, Gone, Source, SourceBoard, SourceCard, SourceList, Tick};
 use brigade_connect::trello::TRELLO;
 use brigade_connect::{Answers, Changes, arrive, let_go};
 
-const CONNECTION: &str = "00000000000000ee";
-const BROUGHT: i64 = 1_798_700_000;
-
-fn at(minutes: i64) -> Instant {
-    Instant {
-        seconds: BROUGHT + minutes * 60,
-        nanos: 0,
-    }
-}
-
-fn person(id: &str, name: &str) -> SourcePerson {
-    SourcePerson {
-        id: id.to_owned(),
-        name: name.to_owned(),
-        username: id.to_owned(),
-    }
-}
-
-fn label(name: &str) -> Label {
-    Label {
-        name: name.to_owned(),
-        colour: "red".to_owned(),
-    }
-}
-
-fn card(nth: usize, list: &str) -> SourceCard {
-    SourceCard {
-        id: format!("card{nth}"),
-        number: i64::try_from(nth).unwrap(),
-        link: format!("https://trello.com/c/{nth}"),
-        is: Is::Work,
-        title: format!("Quay {nth}"),
-        text: String::new(),
-        list: list.to_owned(),
-        order: (nth as u64) << 40,
-        is_archived: false,
-        is_in_part: false,
-        active: String::new(),
-        people: Vec::new(),
-        labels: Vec::new(),
-        unknown_labels: 0,
-        checklists: Vec::new(),
-        due: None,
-        is_complete: false,
-        files: 0,
-        comments: 0,
-        made_at: at(-1000),
-        made_by: Some(person("kim", "Kim Ortiz")),
-    }
-}
-
-/// A board there and the team's board, which are in step until one of them is changed.
-struct Both {
-    there: SourceBoard,
-    here: Board,
-    prints: Prints,
-    goes: BTreeMap<String, String>,
-    followed: BTreeSet<String>,
-    minute: i64,
-    drawn: u8,
-    /// The cards that are read, when not all of them are.
-    read: Option<BTreeSet<String>>,
-    /// Who somebody there is by the server's own word.
-    known: KnownAs,
-}
-
-const LISTS: [&str; 4] = ["Ideas", "Next up", "Doing", "Done"];
-
-impl Both {
-    fn new() -> Self {
-        Self::brought(|text| text)
-    }
-
-    /// `writes`: what the files say that the board came with.
-    fn brought(writes: impl Fn(String) -> String) -> Self {
-        let mut there = SourceBoard {
-            id: "ferry".to_owned(),
-            name: "Ferry app".to_owned(),
-            workspace: "w".to_owned(),
-            lists: LISTS
-                .iter()
-                .map(|name| SourceList {
-                    id: (*name).to_owned(),
-                    name: (*name).to_owned(),
-                    is_archived: false,
-                })
-                .collect(),
-            people: vec![person("kim", "Kim Ortiz"), person("sam", "Sam Reyes")],
-            ..SourceBoard::default()
-        };
-        for (nth, list) in LISTS.iter().enumerate() {
-            there.cards.extend((1..=5).map(|of| card(nth * 5 + of, list)));
-        }
-        let mut both = Self {
-            there,
-            here: Board::default(),
-            prints: Prints::new(),
-            goes: BTreeMap::new(),
-            followed: BTreeSet::new(),
-            minute: 0,
-            drawn: 0,
-            read: None,
-            known: KnownAs::new(),
-        };
-        let source = both.source();
-        let here = Here {
-            board: &both.here,
-            people: &[],
-            known: None,
-            connection: CONNECTION,
-            read_at: at(0),
-        };
-        let arrival = arrive(&source, &here, &Answers::default());
-        both.goes = arrival.shown().goes;
-        let mut files = arrival.files(&both.here).unwrap();
-        for file in &mut files {
-            file.bytes = writes(String::from_utf8(std::mem::take(&mut file.bytes)).unwrap()).into_bytes();
-        }
-        both.here = board_then(&both.here, &files);
-        // The first look takes the prints, and finds nothing else.
-        let first = both.looks();
-        assert_eq!(first.files, []);
-        assert_eq!(first.prints.len(), 20);
-        both
-    }
-
-    fn source(&self) -> Source {
-        let mut board = self.there.clone();
-        if let Some(read) = &self.read {
-            let cards = std::mem::take(&mut board.cards);
-            let (read, others): (Vec<_>, Vec<_>) =
-                cards.into_iter().partition(|card| read.contains(&card.id));
-            board.cards = read;
-            let others = others.into_iter().filter(|card| !card.is_archived);
-            let row = |card: SourceCard| Row {
-                id: card.id,
-                list: card.list,
-                order: card.order,
-                active: String::new(),
-            };
-            board.others = others.map(row).collect();
-        }
-        Source {
-            tool: TRELLO,
-            boards: vec![board],
-        }
-    }
-
-    fn look(&self) -> Changes {
-        let source = self.source();
-        let here = Here {
-            board: &self.here,
-            people: &[],
-            known: Some(&self.known),
-            connection: CONNECTION,
-            read_at: at(self.minute),
-        };
-        let following = Following {
-            goes: &self.goes,
-            since: at(0),
-            prints: &self.prints,
-            key: b"a key",
-            followed: &self.followed,
-        };
-        follow(&source, &here, &following).unwrap()
-    }
-
-    /// One look a minute later, with what comes of it.
-    fn looks(&mut self) -> Changes {
-        self.minute += 1;
-        let changes = self.look();
-        self.takes(&changes);
-        changes
-    }
-
-    fn takes(&mut self, changes: &Changes) {
-        self.here = board_then(&self.here, &changes.files);
-        self.goes.clone_from(&changes.goes);
-        for (card, print) in &changes.prints {
-            match print {
-                Some(print) => self.prints.insert(card.clone(), *print),
-                None => self.prints.remove(card),
-            };
-        }
-    }
-
-    fn card(&mut self, nth: usize) -> &mut SourceCard {
-        let id = format!("card{nth}");
-        self.there.cards.iter_mut().find(|card| card.id == id).unwrap()
-    }
-
-    fn item(&self, nth: usize) -> &Item {
-        let id = format!("card{nth}");
-        let mut items = self.here.items();
-        items
-            .find(|item| item.elsewhere.as_ref().is_some_and(|from| from.id == id))
-            .unwrap()
-    }
-
-    /// Somebody of the team changes a work item here.
-    fn here(&mut self, write: impl FnOnce(&mut Author<'_>, &Board) -> Result<File, Refused>) {
-        self.minute += 1;
-        self.drawn += 1;
-        let drawn = self.drawn;
-        let mut random = |out: &mut [u8]| out.fill(drawn);
-        let mut author = Author {
-            member: "dana@example.com",
-            person: "",
-            session: "",
-            at: at(self.minute),
-            random: &mut random,
-        };
-        let file = write(&mut author, &self.here).unwrap();
-        self.here = board_then(&self.here, &[file]);
-    }
-
-    fn sets(&mut self, nth: usize, set: Fields) {
-        let item = self.item(nth).clone();
-        self.here(|who, _| who.change(&item, Some(set), ""));
-    }
-
-    fn deed(&mut self, nth: usize, does: Does, by: &str) {
-        let at = at(self.minute);
-        let list = match does {
-            Does::Moves => self.card(nth).list.clone(),
-            _ => String::new(),
-        };
-        self.there.deeds.push(Deed {
-            card: format!("card{nth}"),
-            does,
-            list,
-            by: person(by, if by == "kim" { "Kim Ortiz" } else { "Sam Reyes" }),
-            at,
-        });
-    }
-
-    fn note(&mut self, nth: usize, id: &str, text: &str) {
-        let at = at(self.minute + 1);
-        self.card(nth).comments += 1;
-        self.there.notes.push(SourceNote {
-            id: id.to_owned(),
-            card: format!("card{nth}"),
-            by: person("kim", "Kim Ortiz"),
-            is_own: false,
-            at,
-            changed_at: None,
-            text: text.to_owned(),
-        });
-    }
-
-    /// Moves a card to a list, before the one that is `nth` there.
-    fn moves(&mut self, card: usize, list: &str, nth: usize) {
-        let id = format!("card{card}");
-        let from = self.there.cards.iter().position(|card| card.id == id).unwrap();
-        let mut moved = self.there.cards.remove(from);
-        list.clone_into(&mut moved.list);
-        let row: Vec<usize> = (0..self.there.cards.len())
-            .filter(|at| self.there.cards[*at].list == list)
-            .collect();
-        let nth = nth.min(row.len());
-        let before = |at: usize| row.get(at).map(|at| self.there.cards[*at].order);
-        let (lo, hi) = (nth.checked_sub(1).and_then(before), before(nth));
-        moved.order = match (lo, hi) {
-            (lo, Some(hi)) => u64::midpoint(lo.unwrap_or_default(), hi),
-            (lo, None) => lo.unwrap_or_default() + (1 << 40),
-        };
-        let to = row.get(nth).copied().or_else(|| row.last().map(|at| at + 1));
-        self.there
-            .cards
-            .insert(to.unwrap_or(self.there.cards.len()), moved);
-    }
-
-    /// The cards of a list here in their order, by their numbers there.
-    fn row(&self, name: &str) -> Vec<i64> {
-        let list = self
-            .here
-            .lists
-            .current
-            .iter()
-            .find(|list| list.name == name)
-            .unwrap();
-        let mut items: Vec<&Item> = self.here.items().filter(|item| item.list == list.key).collect();
-        items.sort_by_key(|item| item.standing());
-        items
-            .iter()
-            .map(|item| item.elsewhere.as_ref().map_or(0, |from| from.number))
-            .collect()
-    }
-
-    fn row_there(&self, name: &str) -> Vec<i64> {
-        let cards = self.there.cards.iter();
-        cards
-            .filter(|card| card.list == name && !card.is_archived)
-            .map(|card| card.number)
-            .collect()
-    }
-
-    /// Nothing more comes of the same answers, with the prints and without them.
-    fn is_in_step(&mut self) {
-        assert!(self.look().is_empty(), "a second look: {:?}", texts(&self.look()));
-        let prints = std::mem::take(&mut self.prints);
-        assert_eq!(texts(&self.look()), [""; 0], "without the prints");
-        self.prints = prints;
-    }
-}
-
-fn texts(changes: &Changes) -> Vec<String> {
-    changes
-        .files
-        .iter()
-        .map(|file| String::from_utf8(file.bytes.clone()).unwrap())
-        .collect()
-}
-
-fn said(item: &Item) -> Vec<(String, String)> {
-    let events = item.history.iter().skip(1);
-    events
-        .map(|event| (event.by.clone(), event.what.clone()))
-        .collect()
-}
-
-fn title(text: &str) -> Fields {
-    Fields {
-        title: Some(text.to_owned()),
-        ..Fields::default()
-    }
-}
+use both::*;
 
 #[test]
 fn what_somebody_changed_there_is_so_here_under_their_name() {
@@ -631,6 +306,7 @@ fn a_card_that_was_on_another_board_meanwhile_is_where_it_is_there() {
         known: None,
         connection: CONNECTION,
         read_at: at(both.minute),
+        keeps: true,
     };
     let following = Following {
         goes: &[("other-doing".to_owned(), both.goes["Doing"].clone())].into(),
@@ -638,6 +314,8 @@ fn a_card_that_was_on_another_board_meanwhile_is_where_it_is_there() {
         prints: &Prints::new(),
         key: b"a key",
         followed: &both.followed,
+        went: &brigade_connect::back::Went::default(),
+        for_others: &[],
     };
     let changes = follow(&source, &here, &following).unwrap();
     both.here = board_then(&both.here, &changes.files);
@@ -1865,6 +1543,7 @@ fn is_brought_again(both: &mut Both, meanwhile: impl FnOnce(&mut Both)) {
         known: None,
         connection: CONNECTION,
         read_at: at(both.minute),
+        keeps: true,
     };
     let arrival = arrive(&both.source(), &here, &Answers::default());
     let files = arrival.files(&both.here).unwrap();
@@ -2090,4 +1769,294 @@ fn a_match_is_put_right_by_the_servers_word_alone() {
     assert_eq!(both.item(6).assignee_id, "00000000000000d4");
     assert_eq!(rights(&mut both, "00000000000000d4"), []);
     assert_eq!(both.looks().files, []);
+}
+
+impl Both {
+    /// The board with cards that were archived there before it came: `archived` are their numbers, each with its list and with the
+    /// minute, before the board came, at which it was changed last.
+    fn with_archived(archived: &[(usize, &str, i64)]) -> Self {
+        let mut both = Self::new();
+        both.there.lists.push(SourceList {
+            id: "Sprint 12".to_owned(),
+            name: "Sprint 12".to_owned(),
+            is_archived: true,
+        });
+        for (nth, list, minute) in archived {
+            both.there.cards.push(SourceCard {
+                is_archived: *list != "Sprint 12",
+                active: at(*minute).rfc3339(),
+                ..card(*nth, list)
+            });
+        }
+        both
+    }
+
+    fn past(&self) -> Of<'_> {
+        Of {
+            tool: TRELLO,
+            board: &self.there.id,
+            since: at(0),
+        }
+    }
+
+    /// The archived cards of the board come, as many as the board has here.
+    fn brings_the_past(&mut self) -> Vec<File> {
+        let source = self.source();
+        let here = Here {
+            board: &self.here,
+            people: &[],
+            known: Some(&self.known),
+            connection: CONNECTION,
+            read_at: at(self.minute),
+            keeps: true,
+        };
+        let files = past(&source, &here, &self.goes, at(0)).unwrap();
+        self.here = board_then(&self.here, &files);
+        files
+    }
+
+    fn has_none_left(&self) -> bool {
+        archived_there(&self.there, TRELLO, &self.here).is_empty()
+    }
+}
+
+/// Many finish a card by marking it as complete and archiving it in one step, from whatever list it is in, and archive a list of finished ones.
+#[test]
+fn a_card_that_was_marked_complete_and_archived_before_the_board_came_is_done_from_any_list() {
+    let mut both = Both::with_archived(&[
+        (71, "Doing", -300),
+        (72, "Doing", -200),
+        (73, "Sprint 12", -100),
+        (74, "Sprint 12", -50),
+    ]);
+    both.card(71).is_complete = true;
+    both.card(73).is_complete = true;
+    both.brings_the_past();
+    assert_eq!(
+        [71, 72, 73, 74].map(|nth| both.item(nth).state.as_str()),
+        ["done", "ended", "done", "ended"]
+    );
+    // They stand in the list that their list there goes to all the same.
+    assert_eq!(
+        [71, 73].map(|nth| both.item(nth).list_name.as_str()),
+        ["Doing", "Done"]
+    );
+    assert_eq!(both.item(71).said.state_at, Some(at(-300)));
+    both.is_in_step();
+}
+
+/// An archived card comes with its number, its text and its comments, has ended on the day when it ended there, and is no news. A card
+/// that was in the list for finished work is done, and one of a list that is archived itself makes no list here.
+#[test]
+fn cards_that_were_archived_before_the_board_came_come_as_ended_work() {
+    let mut both = Both::with_archived(&[(71, "Done", -300), (72, "Doing", -200), (73, "Sprint 12", -100)]);
+    both.minute = -250;
+    both.note(72, "n1", "We gave this up.");
+    // Somebody wrote on it since the board is here, which nobody here waits for.
+    both.minute = 5;
+    both.note(73, "n2", "Long ago, that.");
+    let lists = both.here.lists.current.clone();
+    let order: Vec<Vec<i64>> = LISTS.iter().map(|list| both.row(list)).collect();
+    assert_eq!(
+        archived_there(&both.there, TRELLO, &both.here),
+        ["card73", "card72", "card71"],
+        "those that changed last come first"
+    );
+    both.brings_the_past();
+
+    let is = |nth: usize| {
+        let item = both.item(nth);
+        let from = item.elsewhere.as_ref().unwrap();
+        (
+            (item.number, item.state.as_str(), item.list_name.as_str()),
+            (from.stands.as_str(), from.list.as_str()),
+            item.said.state_at,
+        )
+    };
+    let ended = is(72).0.1;
+    assert!(ended != "open" && ended != "done", "{ended}");
+    assert_eq!(
+        is(71),
+        ((71, "done", "Done"), ("archived", "Done"), Some(at(-300)))
+    );
+    assert_eq!(
+        is(72),
+        ((72, ended, "Doing"), ("archived", "Doing"), Some(at(-200)))
+    );
+    let before = Instant {
+        seconds: at(0).seconds - 1,
+        nanos: 0,
+    };
+    assert_eq!(
+        is(73),
+        ((73, ended, "Done"), ("archived", "Sprint 12"), Some(before))
+    );
+    assert_eq!(both.item(72).comments[0].text, "We gave this up.");
+    assert_eq!(both.item(73).comments[0].text, "Long ago, that.");
+    assert_eq!(both.here.lists.current, lists);
+    for (list, had) in LISTS.iter().zip(order) {
+        let mut row = both.row(list);
+        row.retain(|number| *number < 70);
+        assert_eq!(row, had, "{list}");
+    }
+    assert_eq!(came_in(&both.here, "trello", 10), [], "none of it is news");
+    assert_eq!(archived_here(&both.here, both.past()), 3);
+    assert!(both.has_none_left());
+    both.is_in_step();
+    assert!(both.brings_the_past().is_empty(), "they come once");
+}
+
+/// One that is opened again there goes on here, like any other card, and one that ended while the board is here did not come archived.
+#[test]
+fn a_card_that_came_archived_goes_on_when_it_is_opened_there() {
+    let mut both = Both::with_archived(&[(71, "Doing", -300)]);
+    both.brings_the_past();
+    both.card(3).is_archived = true;
+    both.looks();
+    assert_eq!(both.item(3).elsewhere.as_ref().unwrap().stands, "archived");
+    assert_eq!(archived_here(&both.here, both.past()), 1);
+    both.card(71).is_archived = false;
+    both.deed(71, Does::Opens, "sam");
+    both.looks();
+    let item = both.item(71);
+    assert_eq!((item.state.as_str(), item.list_name.as_str()), ("open", "Doing"));
+    assert_eq!(item.elsewhere.as_ref().unwrap().stands, "open");
+    both.is_in_step();
+}
+
+/// The log is cut wherever a record of it ends, by the server's end, and somebody else's change can come after any step. A card is here
+/// with its end and all that is on it, or not at all, and the next time the rest of them comes, once.
+#[test]
+fn an_archived_card_comes_whole_or_not_at_all_wherever_it_is_cut_off() {
+    let mut both = Both::with_archived(&[(71, "Doing", -300), (72, "Done", -200), (73, "Doing", -100)]);
+    both.card(73).is_complete = true;
+    both.minute = -290;
+    for (nth, notes) in [(71, 40), (72, 3)] {
+        for note in 0..notes {
+            both.note(nth, &format!("n{nth}-{note}"), &format!("Note {note}"));
+        }
+    }
+    both.minute = 5;
+    let before = both.here.clone();
+    let files = both.brings_the_past();
+    let whole = both.here.clone();
+    let of = |board: &Board| -> Vec<Item> {
+        let items = board.items().filter(|item| item.number > 70);
+        items.cloned().collect()
+    };
+    assert_eq!(files.len(), 40 + 3 + 3 * 2);
+    for cut in 0..files.len() {
+        both.here = board_then(&before, &files[..cut]);
+        for item in of(&both.here) {
+            assert_eq!(Some(&item), whole.item(&item.id), "{cut}");
+        }
+        let left = 3 - of(&both.here).len();
+        assert_eq!(
+            archived_there(&both.there, TRELLO, &both.here).len(),
+            left,
+            "{cut}"
+        );
+        assert_eq!(archived_here(&both.here, both.past()), 3 - left, "{cut}");
+        // Nobody's look has anything to do with one that is not here.
+        both.is_in_step();
+        both.brings_the_past();
+        let now = of(&both.here);
+        assert_eq!(now.len(), 3, "{cut}");
+        for item in now {
+            let is = whole.item(&item.id).unwrap();
+            let texts =
+                |item: &Item| -> Vec<String> { item.comments.iter().map(|one| one.text.clone()).collect() };
+            assert_eq!(texts(&item), texts(is), "{cut}");
+            assert_eq!(
+                (&item.state, &item.said.state_at, &item.elsewhere, &item.history),
+                (&is.state, &is.said.state_at, &is.elsewhere, &is.history),
+                "{cut}"
+            );
+        }
+        assert!(both.has_none_left() && both.brings_the_past().is_empty());
+        both.is_in_step();
+    }
+}
+
+/// The server ended in the middle of bringing an archived card, and somebody at Trello changes it before the rest comes: it comes as it
+/// is by then, with nothing of what it was.
+#[test]
+fn an_archived_card_that_was_cut_off_and_changed_since_comes_as_it_is_now() {
+    let mut first = Both::with_archived(&[(71, "Doing", -300)]);
+    first.minute = -290;
+    for note in ["n1", "n2", "n3"] {
+        first.note(71, note, note);
+    }
+    first.minute = 5;
+    first.card(71).is_complete = true;
+    let before = first.here.clone();
+    let files = first.brings_the_past();
+    let there = first.there.clone();
+    for (cut, is_open) in (0..files.len()).flat_map(|cut| [(cut, false), (cut, true)]) {
+        let mut both = Both::with_archived(&[]);
+        (both.here, both.there) = (board_then(&before, &files[..cut]), there.clone());
+        // One comment is gone, one says something else, one is new, and the card is not complete any more.
+        both.there.notes.retain(|note| note.id != "n1");
+        let edited = both.there.notes.iter_mut().find(|note| note.id == "n2");
+        "n2, put right".clone_into(&mut edited.unwrap().text);
+        both.minute = 6;
+        both.note(71, "n4", "n4");
+        both.card(71).is_complete = false;
+        both.card(71).is_archived = !is_open;
+        if is_open {
+            both.looks();
+        } else {
+            both.brings_the_past();
+        }
+        let item = both.item(71);
+        let stands = item.elsewhere.as_ref().unwrap().stands.as_str();
+        let is = if is_open {
+            ("open", "open")
+        } else {
+            ("ended", "archived")
+        };
+        assert_eq!((item.state.as_str(), stands), is, "{cut}");
+        let texts: BTreeSet<&str> = item.comments.iter().map(|one| one.text.as_str()).collect();
+        assert_eq!(texts, BTreeSet::from(["n2, put right", "n3", "n4"]), "{cut}");
+        assert_eq!(item.comments.len(), 3, "{cut}");
+        assert_eq!(both.here.items().filter(|item| item.number == 71).count(), 1);
+        both.is_in_step();
+    }
+}
+
+/// A card that came to be open again before it was read, and one that was read in part, wait: the look for the open cards has the first,
+/// and nothing is known of the other.
+#[test]
+fn only_what_is_archived_and_was_read_whole_comes_as_ended_work() {
+    let mut both = Both::with_archived(&[(71, "Doing", -300), (72, "Doing", -300)]);
+    both.card(71).is_archived = false;
+    both.card(72).is_in_part = true;
+    assert!(both.brings_the_past().is_empty());
+}
+
+/// A number that is taken here by now is another's, and the card's own finds it all the same.
+#[test]
+fn an_archived_card_whose_number_is_taken_gets_the_next() {
+    let mut both = Both::with_archived(&[(21, "Doing", -300)]);
+    let made = Fields {
+        list: Some(both.item(1).list.clone()),
+        ..title("Made here")
+    };
+    both.here(|who, board| who.add_numbered(board, 21, made));
+    assert_eq!(both.here.items().filter(|item| item.number == 21).count(), 1);
+    both.brings_the_past();
+    let item = both.item(21);
+    assert_eq!(
+        (item.number, item.elsewhere.as_ref().unwrap().number),
+        (10_001, 21),
+        "the next of new work's, which no card there can have"
+    );
+}
+
+#[test]
+fn archived_cards_leave_room_for_new_work() {
+    let both = Both::new();
+    assert_eq!(room_for_archived(&both.here, 0), 5_000);
+    assert_eq!(room_for_archived(&both.here, 4_990), 10);
+    assert_eq!(room_for_archived(&both.here, 5_001), 0);
 }

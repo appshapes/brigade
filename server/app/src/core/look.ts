@@ -81,7 +81,7 @@ const WORDS: Record<LeftThere["why"], (all: LeftThere[], sum: number, tool: stri
   old_comments: (all, sum, tool) => ({ what: `${many(sum, "old comment")}.`, then: `${some(all.map(({ card }) => `Card ${card}`), "cards")} ${all.length === 1 ? "has" : "have"} very many. The newest come, and the others stay on ${tool}.` }),
   missing_comments: (all, sum, tool) => ({ what: `${many(sum, "comment")} did not come.`, then: `${tool} counts ${sum === 1 ? "it" : "them"} on ${some(all.map(({ card }) => `card ${card}`), "cards")} and does not hand ${sum === 1 ? "it" : "them"} out.` }),
   own_comments: (_, sum, tool) => ({ what: `${many(sum, "comment")} that Brigade wrote there.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
-  archived_cards: (_, sum, tool) => ({ what: `${many(sum, "archived card")}.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
+  archived_cards: (_, sum, tool) => ({ what: `${many(sum, "archived card")}.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}. Once the board is here, you can bring ${sum === 1 ? "it" : "them"} too.` }),
   lines: (_, sum, tool) => ({ what: `${many(sum, "separator")} between cards.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
   mirrors: (_, sum, tool) => ({ what: `${many(sum, "mirror")} of a card on another board.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
   links: (_, sum, tool) => ({ what: `${many(sum, "card that is only a link", "cards that are only a link")}.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
@@ -98,6 +98,17 @@ export function differences({ tool, boards, left }: Pick<Beside, "tool" | "board
   const uses = [...new Set(boards.flatMap(({ comes, uses }) => (comes ? (uses ?? []) : [])))];
   if (uses.length > 0) said.push({ what: "With no place here:", then: `${listed(uses)}. All of that stays on ${tool}.` });
   return said;
+}
+
+/** What is said of the numbers, where a card keeps its own. `items` is what would come. */
+export function numbersOf({ tool, numbers_from: from, numbers_anew: isAnew }: Pick<Beside, "tool" | "numbers_from" | "numbers_anew">, { items }: Pick<BoardAnswer, "items">): Said[] {
+  if (isAnew) return [{ what: "Its cards get new numbers,", then: `because another board from ${tool} is here, and no number is given twice. Searching for a card’s number on ${tool} finds it too.` }];
+  if (from === undefined) return [];
+  const others = items.filter(({ number_there }) => number_there !== undefined).length;
+  const what = `New numbers from ${from} on`;
+  if (others === 0) return [{ what, then: "for work that is made here. The cards keep theirs, so from then on no number is given twice." }];
+  const why = others === 1 ? "1 card gets another number, because work here has its number already. Searching for the old one finds it too." : `${count(others)} cards get another number, because work here has theirs already. Searching for the old one finds them too.`;
+  return [{ what, then: `for work that is made here, so from then on no number is given twice. ${why}` }];
 }
 
 /** What is said of lists that hold nothing or are one here. None when each of them has its own. */

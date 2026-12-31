@@ -4,7 +4,7 @@ A team that works on Trello can have its board on the Brigade Board. For that yo
 whole server. An owner of a team adds that account to their Trello board, as they would a colleague, and the board shows up in Brigade's app by itself.
 You set the account up once.
 
-This is in trial. Brigade reads the board, shows the team's owners how it would stand here, brings it when one of them presses, and keeps it in step with Trello from then on. It changes no board and no card on Trello.
+This is in trial. Brigade reads the board, shows the team's owners how it would stand here, brings it when one of them presses, and keeps it in step with Trello from then on. It changes no card on Trello before one of them lets it, for that one board.
 It needs the board's app with its sign-in ([Let people sign in to the board](sign-in.md)).
 
 ## What you agree to
@@ -28,10 +28,10 @@ users' consent and for a privacy policy (sections 9.2 and 9.5). If the access en
 5. **Make the token.** Still signed in as Brigade's account, open this address with your key in it, and press **Allow**. Put the token that you are shown into its file.
 
    ```
-   https://trello.com/1/authorize?expiration=never&scope=read&response_type=token&name=Brigade&key=YOUR-KEY
+   https://trello.com/1/authorize?expiration=never&scope=read,write&response_type=token&name=Brigade&key=YOUR-KEY
    ```
 
-`scope=read` has Trello itself hold Brigade to reading. That is enough, but we have not tried whether Trello also calls your server for such a token. Where it does not, boards are read every minute.
+With `scope=read,write` a team's owner can also [let changes go to their board](../../team-admin/configure/features-in-trial.md#let-changes-go-to-trello). It is asked of them for each board, and nothing is written there before. With `scope=read` Trello itself holds Brigade to reading, and such an owner is told that your key only reads. We have not tried whether Trello also calls your server for a token that only reads. Where it does not, boards are read every minute.
 
 ## Put it into the server
 
@@ -81,6 +81,8 @@ The server has to reach `api.trello.com` over HTTPS. From then on an owner of ea
 With `api_secret_file` the server asks Trello to call `https://<your server>/app/heard/trello` for each board that a team follows, and to stop when the team lets go of it. The address has to be open to the internet over HTTPS, with a certificate that Trello takes. A call that has not Trello's signature is refused. One that has it makes the
 server ask Trello what changed, and nothing is written from the call itself. So a call that is lost does no harm: the server asks for all boards once a minute, and reads each board whole once an hour.
 
+The archived cards of a board come only when a team's owner asks for them. The server reads them one by one, at most four a second for all teams together, and at most 5,000 of a board, so that every team's boards stay in step meanwhile.
+
 One question a minute is for all teams together. A board of 1,000 cards takes about ten more each hour, and each time that something changes on a board, a few more.
 
 ## What it costs at Trello
@@ -112,6 +114,8 @@ That is so too when you take teams off the server until one is left: take Brigad
 | A board has been behind since some time | Trello did not answer, or did not let Brigade in. The server asks again every minute, and brings what changed with the first answer. When something is wrong with one board alone, that board is tried again after a minute at first and at least once an hour |
 | A change takes a minute to come | Trello does not call your server. `--check-trello` says for how many boards it does. Is the address open to the internet, and is the secret that of the same app as the key? |
 | A board stopped on its way | The page **Trello** says why, to everybody in the team that has it on. The server tries again by itself, after a minute at first and at least once an hour, and its log has the reason once |
+| This server's key may only read at Trello | An owner of a team wants changes to go to their board, and the token was made with `scope=read`. Make another with `scope=read,write`, put it into the token's file and start the server again |
+| Brigade may only look at this board on Trello | Brigade is on that board as an observer. An admin of the board makes it a normal member there |
 | Trello asks Brigade to wait | It was asked more often than it allows. The server keeps to 80 questions in ten seconds, and waits as long as Trello says, a minute at most |
 
 **To stop it,** take `trello` out of the file and start the server again. What teams brought stays on their boards. To take the token back, sign in at Trello as Brigade's account and revoke it under its account's settings.

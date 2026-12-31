@@ -2,14 +2,15 @@
 
 import { useNavigate } from "@tanstack/react-router";
 import type { MouseEvent, ReactNode } from "react";
-import { andOf, cameWith, cardWords, dueWords, toolName } from "../core/elsewhere.ts";
+import { andOf, cameWith, cardWords, dueWords, markedThere, toolName } from "../core/elsewhere.ts";
+import { allStays, type Has } from "../core/in-step.ts";
 import type { Shown } from "../core/store.ts";
-import type { Elsewhere, Event } from "../shapes.ts";
+import type { Elsewhere, Event, Item } from "../shapes.ts";
 import { useFollowed } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Face } from "./looks.tsx";
 import { useOwns } from "./owners.tsx";
-import { useShown } from "./team.tsx";
+import { useShown, When } from "./team.tsx";
 import { useTrial } from "./timeline.tsx";
 import { useWhere } from "./ui.tsx";
 
@@ -35,12 +36,14 @@ export function AlsoOnIt({ of, assignee }: { of: Elsewhere; assignee: string | u
 }
 
 /** Where it comes from, and the way there, which a card that was deleted has no more. `list`: what its list is called here. */
-export function OfCard({ id, of, list, history }: { id: string; of: Elsewhere; list: string | undefined; history: readonly Event[] }) {
+export function OfCard({ id, number, of, list, history }: { id: string; number: number; of: Elsewhere; list: string | undefined; history: readonly Event[] }) {
   const followed = useFollowed();
   const isOn = useTrial("trello") !== undefined;
   const apart = (isOn ? followed : undefined)?.boards.flatMap(({ apart = [] }) => apart).find((one) => one.id === id);
   const words = cardWords(of, list, history, apart?.what.some((one) => one === "list" || one === "ended") ? apart.there : undefined);
-  const says = <><b>{of.board || (of.number ? `Card ${of.number}` : "Its card")}</b>{words && <span className="quiet">, {words}</span>}</>;
+  // Its number is said where it is another than here: whoever has read it there looks for it.
+  const its = of.board && of.number && of.number !== number ? `card ${of.number}` : "";
+  const says = <><b>{of.board || (of.number ? `Card ${of.number}` : "Its card")}</b>{(its || words) && <span className="quiet">, {[its, words].filter(Boolean).join(", ")}</span>}</>;
   return (
     <Is name={toolName(of.tool)}>
       {of.link && of.stands !== "deleted" ? <a href={of.link} target="_blank" rel="noopener noreferrer" title={`Open the card on ${toolName(of.tool)}`}>{says}<Icon is="out" /></a> : <span>{says}</span>}
@@ -48,11 +51,39 @@ export function OfCard({ id, of, list, history }: { id: string; of: Elsewhere; l
   );
 }
 
+/** Somebody marked it as complete there, and here it stands on the lists: whoever reads it says whether it is done here too. */
+export function MarkedThere({ of, history, yes }: { of: Elsewhere; history: readonly Event[]; yes: (event: MouseEvent) => void }) {
+  const marked = markedThere(of, history);
+  if (!marked) return null;
+  const { who, at } = marked;
+  const on = toolName(of.tool);
+  return (
+    <div className="lost" role="note">
+      <p><b>{who ? `${who} marked it complete on ${on}` : at ? `It was marked complete on ${on}` : `It is marked complete on ${on}`}</b>{at && <>, <When at={at} /></>}. Is it done here too?</p>
+      <button type="button" onClick={yes}>Yes, it is done</button>
+    </div>
+  );
+}
+
+/** Why something that changed here is another on its card, on a board where what changes here goes there. */
+export function StaysOf({ item }: { item: Item }) {
+  const shown = useShown();
+  const followed = useFollowed();
+  const isOn = useTrial("trello") !== undefined;
+  const says = (isOn ? followed : undefined)?.boards.map(({ name, stays = [] }) => allStays(stays.filter(({ number }) => number === item.number), hasHere(shown, item, name))).filter(Boolean).join(" ");
+  return says ? <p className="quiet small when-done"><b>Does not go to Trello:</b> {says}</p> : null;
+}
+
+/** What is said of a work item that does not go to its card on a board. */
+export const hasHere = (shown: Shown, { list, assignee, assignee_id }: Item, board: string): Has =>
+  ({ board, list: shown.lists.find(({ key }) => key === list)?.name, who: called(shown, assignee), isYou: assignee_id !== undefined && assignee_id === shown.you });
+
 /** What the card says that has no place in a work item. It is no part of the description, so it stands under it, and is changed there. */
 export function Added({ of }: { of: Elsewhere }) {
   const { added } = of;
   const due = dueWords(of);
-  if (!added) return null;
+  // That it is marked as complete stands at its card.
+  if (!added || !(added.title || added.ticks || due)) return null;
   const on = toolName(of.tool);
   return (
     <section className="added" aria-label={`What the card on ${on} says too`}>

@@ -137,7 +137,9 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0127. Hold another tool's board against prints of what it said](0127-hold-another-tools-board-against-prints-of-what-it-said.md)
 - [0128. Offer a Trello board without the list only on a server with one team](0128-offer-a-trello-board-without-the-list-only-on-a-server-with-one-team.md)
 - [0129. Let a team have several owners, all equal](0129-let-a-team-have-several-owners-all-equal.md)
-- [0131. Keep a board's files beside the board, and delete what no work item names](0131-keep-a-boards-files-beside-the-board-and-delete-what-no-work-item-names.md)
+- [0130. Number work made here far above the cards of a Trello board](0130-number-work-made-here-far-above-the-cards.md)
+- [0131. Write a board's changes to Trello after a yes of its own](0131-write-a-boards-changes-to-trello-after-a-yes-of-its-own.md)
+- [0132. Keep a board's files beside the board, and delete what no work item names](0132-keep-a-boards-files-beside-the-board-and-delete-what-no-work-item-names.md)
 
 ## Record a decision
 

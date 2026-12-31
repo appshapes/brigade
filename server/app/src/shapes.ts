@@ -64,10 +64,17 @@ export type Reason =
   | "not_there"
   | "elsewhere"
   | "not_shown"
+  /** Of `write-back`: the server's key only reads there, or its account only looks at that board, or another team on it writes there. */
+  | "key_only_reads"
+  | "board_only_reads"
+  | "another_team_writes"
   /** Of `who-is`: a board is on its way or being let go of, the team does not know them from there any more, or it has no room for a person more. */
   | "not_here"
   | "not_known"
   | "too_many_people"
+  /** Of `bring-archived`: another number can come by now, or the board is paused or cut off. */
+  | "other_number"
+  | "not_read"
   /** What the server read of a board is gone: it is to be read again. */
   | "read_again"
   | "lists_changed"
@@ -341,6 +348,10 @@ export interface Item {
   number: number;
   /** The numbers it had before, oldest first. */
   former_numbers?: number[];
+  /** The number of its card in another tool, where it has another here. */
+  number_there?: number;
+  /** The tool where its card stands open and is marked as complete, which ends nothing here. */
+  complete_on?: string;
   title: string;
   /** The key of its list, which the board may no longer have. */
   list: ListKey;
@@ -1223,6 +1234,8 @@ export interface FollowedAnswer {
   came?: CameIn[];
   /** The colours that tags have there. It is missing while the server has not read them, as after a start. */
   colours?: Record<string, string>;
+  /** The first number of work that is made here, the last one: the cards keep theirs, and those before it are what it was until they came near. */
+  numbers_from?: number[];
   /** How many work items came from boards that were let go of. */
   let_go: number;
   /** What happened last to each of the boards that came here or were let go of lately, also when none is followed. */
@@ -1232,12 +1245,12 @@ export interface BoardTold {
   id: string;
   tool: string;
   name: string;
-  /** All of it is here, for the first time or after it was let go of; or it was let go of. */
-  is: "came" | "came_again" | "let_go" | Unknown;
+  /** All of it is here, for the first time or after it was let go of; its archived cards have come too; or it was let go of. */
+  is: "came" | "came_again" | "archived" | "let_go" | Unknown;
   /** Who pressed for it, and when the server was through with it. */
   by: PersonId;
   at: Time;
-  /** How many work items were here from it then. */
+  /** How many work items were here from it then, and of its archived cards how many came. */
   items: number;
 }
 export interface BoardFollowed {
@@ -1252,6 +1265,9 @@ export interface BoardFollowed {
   /** How many work items of it are here, and how many there will be, where the server knows it. */
   cards: number;
   of?: number;
+  /** All of them have new numbers, because another board was here when it came. Else how many have one, where work here had theirs. */
+  anew?: true;
+  renumbered?: number;
   /** Why the server does not go on with one that is on its way, or did not read one that is here the last time. */
   held?: Held | Unknown;
   /** Of one that is here: when it was in step last, and when something changed there last that came here. */
@@ -1265,11 +1281,35 @@ export interface BoardFollowed {
   cut?: { is: "taken_off" | "added_again" | "moved_away" | "moved_back" | "closed" | Unknown; since: Time };
   /** When it was in step again after it was behind, and how many cards had changed. */
   back?: { at: Time; cards: number };
-  /** What stayed there. */
+  /** What stayed there, but for the archived cards. */
   left?: LeftThere[];
+  /** The cards that were archived there before it came, where it has any: how many of them are here, how many are not, and how many of those can come. */
+  archived?: ArchivedCards;
   /** What is another here than there, the first hundred, and how many there are. */
   apart?: ApartFrom[];
   apart_count?: number;
+  /** Who of the team's owners lets what changes here go there too, and since when. Without it nothing is written there. */
+  /** `bar`: why nothing can go there all the same, though the board is read. */
+  writes?: { by: PersonId; since: Time; bar?: "key_only_reads" | "board_only_reads" };
+  /** What of it does not go there, and why. `field` is absent for a comment. */
+  stays?: StaysHere[];
+}
+/** A change of one work item that does not go to its card. */
+export interface StaysHere {
+  number: number;
+  why: "no_list" | "nobody_there" | "not_whole" | "too_long" | "password" | "refused" | Unknown;
+  field?: "title" | "text" | "list" | "place" | "person" | "tags" | "state" | Unknown;
+}
+export interface ArchivedCards {
+  here: number;
+  there: number;
+  can_come: number;
+  /** Why not all of them can: as many of one board are here then as can be, or what room is left is kept for new work. */
+  stays?: "most" | "room" | Unknown;
+  /** They are on their way: so many are here of those that were asked for, and why the server does not go on, where it does not. */
+  comes?: { cards: number; of: number; held?: Held | Unknown };
+  /** Those that somebody asked for last have come: so many of them, and how many could not be read, which are there still. */
+  came?: { by: PersonId; at: Time; of: number; items: number; unread?: number };
 }
 /** A work item that was changed here and whose card was not. */
 export interface ApartFrom {
@@ -1341,6 +1381,10 @@ export interface LookAnswer {
     /** The colour that a tag has there. */
     colours: Record<string, string>;
     left: LeftThere[];
+    /** The first number of work that is made here from then on, far above the cards, which keep theirs. */
+    numbers_from?: number;
+    /** The cards get new numbers as well, because the team follows another board already. */
+    numbers_anew?: true;
     shown?: ShownLists;
   };
   reading: string;
@@ -1724,12 +1768,16 @@ export interface Requests {
   "from-trello": { asks: FromTrelloAsk; answers: FromTrelloAnswer };
   bring: { asks: BringAsk; answers: { board: string } };
   followed: { asks: { team_ref: string }; answers: FollowedAnswer };
+  /** Its archived cards, as many as `can_come` says. A conflict `other_number` when that is another number by now, and nothing comes then. */
+  "bring-archived": { asks: { team_ref: string; board: string; cards: number }; answers: { board: string } };
   "let-go": { asks: { team_ref: string; board: string }; answers: { let_go: true } };
   pause: { asks: { team_ref: string; board: string; is_paused: boolean }; answers: { paused: boolean } };
   /** Who somebody there is here, by their id there: the person, or an empty id for nobody of the team. Without one nothing changes, and the answer is how many work items go with them. */
   "who-is": { asks: { team_ref: string; member: string; person_id?: PersonId }; answers: { goes: number } | { person_id: PersonId } };
   /** Of a board that Brigade was taken off, or that was moved away. A conflict `not_there`, `elsewhere` or `not_shown` says what is to be done there first. */
   "take-back": { asks: { team_ref: string; board: string }; answers: { is: "here" } };
+  /** Whether what changes here goes there. */
+  "write-back": { asks: { team_ref: string; board: string; is_on: boolean }; answers: { writes: boolean } };
   star: { asks: StarAsk; answers: StarAnswer };
   "put-away": { asks: PutAwayAsk; answers: PutAwayAnswer };
   "note-away": { asks: NoteAwayAsk; answers: NoteAwayAnswer };

@@ -14,6 +14,7 @@
 //! makes a list there with that word as its name: the board is that team's then. Until that, nothing is said to a team of any
 //! board. Which it is changes with every question: a second team takes from the first what nobody showed to be its own.
 
+pub mod archive;
 mod calls;
 pub mod check;
 pub mod hooks;
@@ -38,7 +39,7 @@ use tokio::sync::watch;
 use tokio::time::Instant;
 
 use self::calls::Calls;
-pub use self::calls::{Setting, Trouble};
+pub use self::calls::{Setting, TRIES, Trouble};
 use self::looks::Pulse;
 use crate::gateway::refusals::Refusals;
 use crate::note::{note, now};
@@ -178,6 +179,8 @@ pub struct Trello {
     state: Mutex<State>,
     /// Held by whoever asks which boards there are: one at a time.
     asking: tokio::sync::Mutex<()>,
+    /// When the next archived card may be asked for, whichever team's.
+    next_archived: tokio::sync::Mutex<Instant>,
     reading: tokio::sync::Semaphore,
     refusals: Refusals,
 }
@@ -301,6 +304,7 @@ impl Trello {
             calls: Calls::new(setting),
             state: Mutex::default(),
             asking: tokio::sync::Mutex::new(()),
+            next_archived: tokio::sync::Mutex::new(Instant::now()),
             reading: tokio::sync::Semaphore::new(READ_AT_ONCE),
             refusals: Refusals::default(),
         }

@@ -12,6 +12,7 @@ use brigade_board::time::Instant as Moment;
 use brigade_connect::apart::apart;
 use brigade_connect::source::{Gone, Label, Row, Source, SourceBoard};
 use brigade_connect::trello::way;
+use brigade_connect::trello::writes::Write;
 use brigade_connect::trello::{self, Answered, asks};
 use brigade_core::Error;
 use tokio::time::Instant;
@@ -28,6 +29,38 @@ const MOST_DEEDS: usize = 10_000;
 
 /// The most of one look's cards that is held, in bytes.
 const MOST_BYTES: usize = 48 << 20;
+
+/// Why nothing that is changed here can go to a board there, though its owner said yes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bar {
+    /// The operator's token may only read.
+    Key,
+    /// The account may only look at that board.
+    Board,
+}
+
+impl Bar {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Key => "key_only_reads",
+            Self::Board => "board_only_reads",
+        }
+    }
+
+    /// What the owner is told who would let changes go there.
+    pub fn error(self) -> Error {
+        match self {
+            Self::Key => Error::conflict(
+                "This server's key may only read at Trello. Whoever runs this server can give it one that writes.",
+                "key_only_reads",
+            ),
+            Self::Board => Error::conflict(
+                "Brigade may only look at this board on Trello. An admin of the board there can let it change things.",
+                "board_only_reads",
+            ),
+        }
+    }
+}
 
 /// A board, as the one question for all of them has it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -74,14 +107,20 @@ impl Look {
     pub fn has_labels(&mut self, labels: Vec<Label>) {
         self.its().labels = labels;
     }
+
+    /// All labels of its board, with their ids.
+    #[must_use]
+    pub fn labels(&self) -> Vec<(String, Label)> {
+        apart(|| trello::writes::labels(&self.board)).unwrap_or_default()
+    }
 }
 
 /// What the cards that were asked for one by one said.
 #[derive(Default)]
-struct Read {
-    cards: Vec<String>,
+pub(super) struct Read {
+    pub cards: Vec<String>,
     /// Those that Trello has no more, or not for this account.
-    gone: Vec<String>,
+    pub gone: Vec<String>,
 }
 
 impl State {
@@ -143,6 +182,33 @@ impl Trello {
             .await?;
         self.state().take(boards);
         Ok(())
+    }
+
+    /// What keeps the server from changing anything on a board there, as Trello says now.
+    ///
+    /// # Errors
+    /// Why Trello did not say.
+    pub async fn bars(&self, board: &str) -> Result<Option<Bar>, Trouble> {
+        if !self.calls.allowance().await?.writes {
+            return Ok(Some(Bar::Key));
+        }
+        let account = self.own().await?.id;
+        let only_looks = move |text: &str| way::only_looks(text, &account);
+        let only_looks = self.calls.read(&asks::members(board), only_looks).await?;
+        Ok(only_looks.then_some(Bar::Board))
+    }
+
+    /// Waits until something may go there, by the pace that Trello allows.
+    pub async fn turn(&self) {
+        self.calls.turn().await;
+    }
+
+    /// Changes something on a board, once, for whoever has waited for its turn.
+    ///
+    /// # Errors
+    /// `NotTaken` or `Gone` where it is this one thing, else why nothing goes now. What was not answered for can have been done.
+    pub async fn writes(&self, write: &Write) -> Result<(), Trouble> {
+        self.calls.writes(write).await
     }
 
     /// Whether the account is on a board, by the board's own word.
@@ -325,7 +391,7 @@ impl Trello {
         let read = self.cards(&cards, &mut room).await?;
         let deeds = self.deeds(board, since, &mut room).await?;
         self.is_there_for(&read, board).await?;
-        let mut source = parsed(&of_board, &read.cards, &deeds, account).await?;
+        let mut source = parsed(&of_board, (&read.cards, &[]), &deeds, account).await?;
         let its = &mut source.boards[0];
         for card in &read.gone {
             rows.remove(card);
@@ -368,7 +434,7 @@ impl Trello {
         let read = self.cards(&cards, &mut room).await?;
         self.is_there_for(&read, board).await?;
         let asked = cards;
-        let more = parsed(&look.board, &read.cards, &[], &account).await?;
+        let more = parsed(&look.board, (&read.cards, &[]), &[], &account).await?;
         let mut more = more.boards.into_iter().next().unwrap_or_default();
         // A list that the board does not name was made after it was asked, so its card is one for the next look too.
         let closed = more.lists.iter().filter(|list| list.is_archived);
@@ -421,7 +487,7 @@ impl Trello {
 
     /// Before a card counts as gone, whether the account is on its board still: when it was taken off meanwhile, every card of a
     /// board that not everybody can read seems to be.
-    async fn is_there_for(&self, read: &Read, board: &str) -> Result<(), Trouble> {
+    pub(super) async fn is_there_for(&self, read: &Read, board: &str) -> Result<(), Trouble> {
         match read.gone.is_empty() || self.is_on(board).await? {
             true => Ok(()),
             false => Err(Trouble::Gone),
@@ -449,7 +515,7 @@ impl Trello {
             .collect())
     }
 
-    async fn cards(&self, cards: &BTreeSet<String>, room: &mut usize) -> Result<Read, Trouble> {
+    pub(super) async fn cards(&self, cards: &BTreeSet<String>, room: &mut usize) -> Result<Read, Trouble> {
         let mut read = Read::default();
         for card in cards.iter().filter(|card| asks::is_id(card)) {
             match self.calls.text(&asks::card(card)).await {
@@ -512,16 +578,24 @@ async fn lists_of(board: &str) -> Result<String, Trouble> {
     read.await.ok().flatten().flatten().ok_or(Trouble::Unread)
 }
 
-async fn parsed(board: &str, cards: &[String], deeds: &[String], account: &str) -> Result<Source, Trouble> {
+/// `archived` are the pages that have every card of the board in part.
+pub(super) async fn parsed(
+    board: &str,
+    (cards, archived): (&[String], &[String]),
+    deeds: &[String],
+    account: &str,
+) -> Result<Source, Trouble> {
     let (board, cards) = (board.to_owned(), format!("[{}]", cards.join(",")));
+    let archived = archived.to_vec();
     let (deeds, account) = (deeds.to_vec(), account.to_owned());
     let read = tokio::task::spawn_blocking(move || {
         apart(|| {
             let deeds: Vec<&str> = deeds.iter().map(String::as_str).collect();
+            let archived: Vec<&str> = archived.iter().map(String::as_str).collect();
             let answered = Answered {
                 board: &board,
                 cards: &[&cards],
-                all_cards: &[],
+                all_cards: &archived,
                 actions: &deeds,
             };
             trello::read(&[answered], &account).ok()

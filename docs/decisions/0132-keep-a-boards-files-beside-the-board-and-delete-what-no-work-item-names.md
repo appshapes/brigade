@@ -1,4 +1,4 @@
-# 0131. Keep a board's files beside the board, and delete what no work item names
+# 0132. Keep a board's files beside the board, and delete what no work item names
 
 - **Status:** Accepted
 - **Date:** 2026-12-30

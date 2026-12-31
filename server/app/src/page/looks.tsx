@@ -73,6 +73,9 @@ export function Who({ shown, name, id, theirs, isWhole = false, isPlain = false,
   return isUnsure(shown, name, id) ? <>{said}<NotConfirmed /></> : said;
 }
 
+/** What the server did by itself, which has no face. */
+export const ByBrigade = ({ did }: { did: string }): ReactNode => <><b className="who-says">Brigade</b> {did}</>;
+
 /** The face of whoever wrote something: one whom the owner has not said who they are has no colour of their own. */
 export function Writer({ shown, name, id, theirs }: { shown: Shown; name: string | undefined; id: string | undefined; theirs?: Theirs | undefined }): ReactNode {
   if (!theirs) return <Face name={name} id={id} isUnsure={isUnsure(shown, name, id)} />;
@@ -105,6 +108,10 @@ export function Dot({ tag }: { tag: string }) {
 export function Tag({ tag }: { tag: string }) {
   return <span className="tag"><Dot tag={tag} />{tag}</span>;
 }
+
+/** On work that stands on the lists here and whose card is marked as complete in another tool. */
+export const CompleteOn = ({ item }: { item: Pick<Item, "stands" | "complete_on"> }): ReactNode =>
+  item.stands === "lists" && item.complete_on ? <span className="talk complete-on"><Icon is="check" />Complete on {toolName(item.complete_on)}</span> : null;
 
 /** The sign "!" and the word carry it, and the colour only helps. */
 export const Urgent = () => <span className="urgent"><b aria-hidden="true">!</b>Urgent</span>;

@@ -33,6 +33,7 @@ impl Comment {
             text: change.comment.clone(),
             answers: change.answers.clone(),
             theirs: change.theirs.clone(),
+            change: change.version().to_owned(),
             ..Self::default()
         };
         if !change.r#for.is_empty() || !change.for_id.is_empty() {

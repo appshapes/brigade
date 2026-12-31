@@ -167,11 +167,11 @@ impl Error {
         )
     }
 
-    /// Somebody who is let in to the board's app asks for what only the team's owner may. Everyone in the app is told
+    /// Somebody who is let in to the board's app asks for what only an owner of the team may. Everyone in the app is told
     /// who the owner is, so this says more than [`Self::not_member`] and gives nothing away.
     #[must_use]
     pub fn not_owner() -> Self {
-        Self::new(Code::Unauthorized, "only the team's owner may do this").with("reason", "not_owner")
+        Self::new(Code::Unauthorized, "only an owner of the team may do this").with("reason", "not_owner")
     }
 
     /// Somebody of the team gives a name to a person who is not them. Everybody of the team can read who is on its board.

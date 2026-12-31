@@ -178,6 +178,9 @@ type workItemFormerly struct {
 	Number int    `json:"number"`
 	Had    int    `json:"had"`
 	Holder string `json:"holder"`
+	// Tool is the tool whose card has that number, where it is one of a
+	// card's and never was the work item's (work item 779).
+	Tool string `json:"tool,omitzero"`
 }
 
 // workItemFormerlyShown caps the work items one call names as having had
@@ -233,6 +236,9 @@ type workItemRow struct {
 	// Roadmap is the number of the roadmap item the work item is under,
 	// absent for one under none (work item 404).
 	Roadmap int `json:"roadmap,omitzero"`
+	// CompleteOn is the tool where somebody marked its card as complete while
+	// it stands on the lists here.
+	CompleteOn string `json:"complete_on,omitzero"`
 }
 
 // workItemRowOf is the row of one work item; roadmap is the number of the
@@ -241,6 +247,7 @@ func workItemRowOf(board *workitem.Board, it *workitem.Item, roadmap int) workIt
 	return workItemRow{
 		ID: it.ID, Number: it.Number, Title: it.Title, List: it.List, ListName: it.ListName, Assignee: it.Assignee, Tags: it.Tags,
 		Urgent: board.Urgent(it), State: it.State, Stands: board.Stands(it), WaitsOn: workItemWaitsOf(board, it), Comments: len(it.Comments), CreatedAt: it.CreatedAt, UpdatedAt: it.UpdatedAt, Roadmap: roadmap,
+		CompleteOn: completeOn(board, it),
 	}
 }
 
@@ -568,8 +575,12 @@ func workItemRenumberedLines(renumbered []workitem.Renumbered) []string {
 // carries, and have another now: the first workItemFormerlyShown of them,
 // and how many more there are. One that this call took off that very
 // number is left out: its `renumbered:` line says so already.
+//
+// A card of another tool that has the number there, and another here, is
+// named after them where there is room.
 func workItemFormerlyOf(board *workitem.Board, held *workitem.Item, renumbered []workitem.Renumbered) (shown []workItemFormerly, more int) {
-	for _, it := range board.Formerly(held.Number) {
+	had := board.Formerly(held.Number)
+	for _, it := range had {
 		if slices.ContainsFunc(renumbered, func(r workitem.Renumbered) bool { return r.ID == it.ID && r.From == held.Number }) {
 			continue
 		}
@@ -578,6 +589,11 @@ func workItemFormerlyOf(board *workitem.Board, held *workitem.Item, renumbered [
 			continue
 		}
 		shown = append(shown, workItemFormerly{ID: it.ID, Title: it.Title, Number: it.Number, Had: held.Number, Holder: held.Title})
+	}
+	for _, it := range board.NumberedThere(held.Number) {
+		if len(shown) < workItemFormerlyShown && it.ID != held.ID && !slices.Contains(had, it) {
+			shown = append(shown, workItemFormerly{ID: it.ID, Title: it.Title, Number: it.Number, Had: held.Number, Holder: held.Title, Tool: it.Elsewhere.Tool})
+		}
 	}
 	return shown, more
 }
@@ -599,6 +615,11 @@ func workItemFormerlyOf(board *workitem.Board, held *workitem.Item, renumbered [
 func workItemFormerlyLines(formerly []workItemFormerly, more int) []string {
 	out := make([]string, 0, len(formerly)+1)
 	for _, f := range formerly {
+		if f.Tool != "" {
+			out = append(out, "card "+itoa(f.Had)+" on "+workitem.ToolName(f.Tool)+": "+strconv.Quote(workItemText(f.Title))+" is "+itoa(f.Number)+" here; "+
+				itoa(f.Had)+" is "+strconv.Quote(workItemText(f.Holder)))
+			continue
+		}
 		out = append(out, "was "+itoa(f.Had)+": "+strconv.Quote(workItemText(f.Title))+" had the number "+itoa(f.Had)+" too, and is "+itoa(f.Number)+" now; "+
 			itoa(f.Had)+" is "+strconv.Quote(workItemText(f.Holder)))
 	}
@@ -1299,6 +1320,9 @@ func listWorkItems(ask *workItemAsk, board *workitem.Board, res *workItemResult)
 		if left := releaseLeft(board, it); left != "" && !ask.closed {
 			words = strings.TrimPrefix(words+"; "+left, "; ")
 		}
+		if on := completeOn(board, it); on != "" {
+			words = strings.TrimSuffix("complete on "+workitem.ToolName(on)+"; "+words, "; ")
+		}
 		if board.Urgent(it) {
 			words = strings.TrimSuffix("urgent; "+words, "; ")
 		}
@@ -1631,11 +1655,17 @@ func workItemByNumber(board *workitem.Board, number int) (*workitem.Item, error)
 		msg := "the board has no work item " + itoa(number) + ": " + hint
 		// A number a work item carried on its way to another, which none
 		// has now: say where it went.
-		if had := board.Formerly(number); len(had) > 0 {
-			went := make([]string, 0, workItemFormerlyShown)
-			for _, it := range had[:min(len(had), workItemFormerlyShown)] {
-				went = append(went, strconv.Quote(workItemText(it.Title))+" had that number and is "+itoa(it.Number))
+		had := board.Formerly(number)
+		went := make([]string, 0, workItemFormerlyShown)
+		for _, it := range had[:min(len(had), workItemFormerlyShown)] {
+			went = append(went, strconv.Quote(workItemText(it.Title))+" had that number and is "+itoa(it.Number))
+		}
+		for _, it := range board.NumberedThere(number) {
+			if len(went) < workItemFormerlyShown && !slices.Contains(had, it) {
+				went = append(went, strconv.Quote(workItemText(it.Title))+" is card "+itoa(number)+" on "+workitem.ToolName(it.Elsewhere.Tool)+" and "+itoa(it.Number)+" here")
 			}
+		}
+		if len(went) > 0 {
 			msg = "the board has no work item " + itoa(number) + " now: " + strings.Join(went, "; ") + " (" + hint + ")"
 		}
 		return nil, &protocol.Error{
