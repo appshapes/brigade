@@ -253,6 +253,85 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
     }
   });
 
+  const FILES = { is: "unsaid", files: 7, cards: 5, bytes: 465_000, here: 0, here_bytes: 0, room: 4_800_000_000, most: 25_000_000 } as const;
+  const wait = (page: Page) => page.locator(".files-wait");
+  const files = (page: Page) => its(page).locator(".files-come");
+
+  test("an owner sees on Home that files will come, which begins the day, and can have them come at once", async () => {
+    const { on, page } = await start();
+    try {
+      const { switches } = on.server;
+      switches.stands = { files: { ...FILES } };
+      await on.open("home");
+      await wait(page).getByText("7 files come from Ferry app tomorrow").waitFor();
+      await wait(page).getByText("On 5 open cards at Trello, 465 KB together.").waitFor();
+      await until(() => switches.stands.files?.is === "seen", "the server was told that an owner saw it");
+      await wait(page).getByRole("link").click();
+      await files(page).getByText("7 files on 5 open cards, 465 KB together. They begin to come tomorrow.").waitFor();
+      assert.ok(await files(page).getByRole("switch", { name: /^Files come too/ }).isChecked());
+      await page.goBack();
+      await wait(page).getByRole("button", { name: "Bring them now" }).click();
+      // The line says what became of it until they leave the page, and counts no more.
+      await wait(page).getByText("7 files come from Ferry app now").waitFor();
+      await wait(page).getByText("You said so.").waitFor();
+      assert.equal(await wait(page).getByRole("button").count(), 0);
+      switches.stands = { files: { ...switches.stands.files!, here: 3, here_bytes: 180_000 } };
+      await on.open("trello");
+      await files(page).getByText("3 of 7 files are here, 180 of 465 KB. The others come one after the other.").waitFor();
+      await files(page).getByRole("switch").click();
+      await files(page).getByText("3 files are here and stay. 4 more stay on Trello, and so does what is attached there later.").waitFor();
+      assert.equal(await files(page).getByRole("switch").isChecked(), false);
+      await on.open("home");
+      await page.getByRole("heading", { name: "Home" }).waitFor({ state: "attached" });
+      assert.equal(await wait(page).count(), 0);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("more files than there is room for wait for an owner's word, and no day begins", async () => {
+    const { on, page } = await start();
+    try {
+      const { switches } = on.server;
+      switches.stands = { files: { ...FILES, files: 1230, cards: 410, bytes: 6_100_000_000 } };
+      await on.open("trello");
+      await files(page).getByText(/There is room here for 4\.8 GB of them\. Turn this on/).waitFor();
+      assert.equal(await files(page).getByRole("switch").isChecked(), false);
+      assert.equal(await files(page).getByRole("button").count(), 0);
+      await on.open("home");
+      await wait(page).getByText("1,230 files on Ferry app are more than there is room for").waitFor();
+      assert.equal(switches.stands.files?.is, "unsaid");
+      await wait(page).getByRole("button", { name: "Leave them on Trello" }).click();
+      await wait(page).getByText("1,230 files stay on Trello").waitFor();
+      assert.equal(switches.stands.files?.is, "no");
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("a file that cannot come is said at its work item, and whoever is no owner has nothing to press", async () => {
+    const { on, page } = await start(false);
+    try {
+      const { switches } = on.server;
+      const film = { why: "too_large", count: 1, files: [{ name: "drone.mov", size: 31_000_000 }] };
+      switches.stands = { files: { ...FILES, is: "yes", items: [{ number: 41, coming: 2, stay: [film] }] }, left: [{ why: "files", board: THERE.id, count: 9 }] };
+      await on.open("trello");
+      const none = its(page).getByRole("region", { name: "What did not come" });
+      await none.getByText("drone.mov stays on Trello: it has 31 MB, and this server takes files up to 25 MB.").waitFor();
+      assert.equal(await none.getByText(/A card that has some says so/).count(), 0);
+      await files(page).getByText("They come one after the other.").waitFor();
+      assert.equal(await files(page).getByRole("switch").count(), 0);
+      await none.getByRole("link").first().click();
+      const left = panel(page).getByRole("list", { name: "Files that are not here" });
+      await left.getByText("2 files are on their way from Trello.").waitFor();
+      await left.getByText("It stays on Trello: it has 31 MB, and this server takes files up to 25 MB.").waitFor();
+      await on.open("home");
+      assert.equal(await wait(page).count(), 0);
+    } finally {
+      await on.end();
+    }
+  });
+
   test("everybody sees in the side bar that it is behind, and nobody is held up", async () => {
     const { on, page } = await start(false);
     try {

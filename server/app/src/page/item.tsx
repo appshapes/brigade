@@ -9,6 +9,7 @@ import { TwoTexts } from "./beside.tsx";
 import { useCommands } from "./commands.tsx";
 import { AsksYou } from "./decision.tsx";
 import { atOf } from "./dialog.tsx";
+import { FilesLeft } from "./files-come.tsx";
 import { Added, AlsoOnIt, LeftThere, MarkedThere, NotHere, OfCard, StaysOf } from "./elsewhere.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Face, ItemMark, ListMark, listName, numbered, standing, standWord, Tag, Title, Urgent, waitName, waitWords, whereWord } from "./looks.tsx";
@@ -174,6 +175,7 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
         <Sayings item={item} whole={whole} />
         <Description id={item.id} whole={whole} at={at} setAt={setAt} />
         {whole?.elsewhere && <Added of={whole.elsewhere} />}
+        {whole?.elsewhere && !item.kind && <FilesLeft item={item} here={whole.files?.length ?? 0} />}
         {item.kind && <Carried item={item} />}
         <Said item={item} whole={whole} {...(sought && { sought })} found={found} />
         {whole?.elsewhere && <LeftThere of={whole.elsewhere} />}

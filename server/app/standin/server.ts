@@ -273,6 +273,19 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       switches.stands = is_paused ? { ...others, paused: { by: you(board).id, since: new Date().toISOString() } } : others;
       return { paused: is_paused };
     },
+    "files-come": ({ says }, board) => {
+      ownersTrello(board);
+      const { files } = switches.stands;
+      if (!files) return refuse("conflict", "not_followed", "No board of that name comes here.");
+      const now = Date.now();
+      if (says === "seen") {
+        if (files.is === "unsaid") Object.assign(files, { is: "seen", begins: new Date(now + 24 * 60 * 60_000).toISOString() });
+      } else {
+        const { begins: _, ...others } = files;
+        switches.stands.files = { ...others, is: says, by: you(board).id, since: new Date(now).toISOString() };
+      }
+      return { board: THERE.id };
+    },
     "write-back": ({ is_on }, board) => {
       ownersTrello(board);
       if (is_on && switches.noWrite) refuse("conflict", switches.noWrite, NO_WRITE[switches.noWrite]);

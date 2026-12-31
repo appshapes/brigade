@@ -1457,6 +1457,17 @@ dialog .to-do .its-change { margin: 8px 0 0; overflow-wrap: anywhere; }
   .trello .archived > button { grid-column: 2; justify-self: start; margin-block: 4px; }
 }
 .trello .asks-trello { margin-top: 24px; }
+/* Whether files come too (work item 786): the words beside the switch, and under them what can be pressed. */
+.files-come { max-width: 28rem; margin-top: 22px; }
+.files-come label { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; }
+.files-come label b { display: block; font-weight: var(--strong); }
+.files-come .its-files { display: block; line-height: 1.5; }
+.trello .files-come > h3 { margin-top: 0; }
+.files-wait > .acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 2px 9px 8px 34px; }
+.files-wait > [role="alert"] { margin: 0; padding: 0 9px 8px 34px; }
+.files-wait .change .small { white-space: normal; }
+.files-left { display: grid; gap: 6px; margin: 12px 0 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+.files-left .its-name { display: block; }
 
 /* A board of another tool as it would look here, in trial (work item 758). Its cards are not on the board yet, and look it. */
 .look-bar { gap: 6px; }

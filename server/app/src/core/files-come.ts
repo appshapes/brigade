@@ -13,6 +13,13 @@ export function sizeOf(bytes: number): string {
   return `${size < 9.95 ? Number(size.toFixed(1)) : count(Math.round(size))} ${["KB", "MB", "GB"][unit]}`;
 }
 
+/** How much of it: "180 of 465 KB", and with both units where they are two. */
+function partOf(some: number, all: number): string {
+  const [part, whole] = [sizeOf(some), sizeOf(all)];
+  const [n, unit] = part.split(" ");
+  return `${whole.endsWith(` ${unit}`) ? n : part} of ${whole}`;
+}
+
 export const filesOf = (n: number): string => (n === 1 ? "1 file" : `${count(n)} files`);
 const cardsOf = (n: number): string => (n === 1 ? "1 open card" : `${count(n)} open cards`);
 /** "7 files on 5 open cards, 465 KB together": one file alone is not together. */
@@ -32,8 +39,8 @@ export function beginsIn(begins: string, now: number): "tomorrow" | "later today
 
 export interface FilesSaid {
   says: string;
-  /** Nothing more comes until somebody made room. */
-  isFull?: true;
+  /** Nothing more comes until somebody made room: what they can do about it. */
+  then?: string;
 }
 /** What the page Trello says of the files of a board that is here. */
 export function filesSaid(files: FilesCome, { paused, cut }: Pick<BoardFollowed, "paused" | "cut">, now: number): FilesSaid {
@@ -51,11 +58,11 @@ export function filesSaid(files: FilesCome, { paused, cut }: Pick<BoardFollowed,
   if (rest <= 0) return { says: `${filesOf(all)} ${all === 1 ? "is" : "are"} here, ${sizeOf(bytes)}${all === 1 ? "" : " together"}. What is attached there later comes too.` };
   const some = `${count(here)} of ${filesOf(all)} ${here === 1 ? "is" : "are"} here`;
   const [others, wait] = rest === 1 ? ["The other one", "waits"] : ["The others", "wait"];
-  if (full === "disk") return { isFull: true, says: `${some}. ${others} ${wait}: the server has no room left. Whoever runs it can give it more.` };
-  if (full) return { isFull: true, says: `${some}. ${others} ${wait}: there is no more room for ${rest === 1 ? "it" : "them"}. Remove some files here, or ask whoever runs the server for more room.` };
+  if (full === "disk") return { says: `${some}.`, then: `${others} ${wait}: the server has no room left. Whoever runs it can give it more.` };
+  if (full) return { says: `${some}.`, then: `${others} ${wait}: there is no more room for ${rest === 1 ? "it" : "them"}. Remove some files here, or ask whoever runs the server for more room.` };
   if (paused || cut) return { says: `${some}. ${others} ${rest === 1 ? "comes" : "come"} once it goes on.` };
   if (here === 0) return { says: `${manyOf(files)}. ${all === 1 ? "It is on its way" : "They come one after the other"}.` };
-  return { says: `${some}, ${sizeOf(here_bytes)} of ${sizeOf(bytes)}. ${rest === 1 ? "The other one comes next." : "The others come one after the other."}` };
+  return { says: `${some}, ${partOf(here_bytes, bytes)}. ${rest === 1 ? "The other one comes next." : "The others come one after the other."}` };
 }
 
 /** What an owner is told on Home before files come that nobody has spoken of yet. */
@@ -67,39 +74,54 @@ export interface FilesWait {
   /** The boards that it is about: a press is for all of them. */
   boards: string[];
 }
-/** Boards that wait for an owner's look or their word. Those with too much for the room are said alone, because theirs is another question. */
+type Its = Pick<BoardFollowed, "id" | "name"> & { files: FilesCome };
+const sumOf = (all: readonly Its[]): { files: number; cards: number; bytes: number } =>
+  all.reduce((sum, { files: { files, cards, bytes } }) => ({ files: sum.files + files, cards: sum.cards + cards, bytes: sum.bytes + bytes }), { files: 0, cards: 0, bytes: 0 });
+const together = ({ files, cards, bytes }: ReturnType<typeof sumOf>): string => `On ${cardsOf(cards)} at Trello, ${sizeOf(bytes)}${files === 1 ? "" : " together"}.`;
+
+/** Boards that wait for an owner's look or their word: one line for all whose files come, and one for all that have too many. */
 export function filesWait(boards: readonly BoardFollowed[], now: number): FilesWait[] {
   const all = boards.flatMap(({ id, name, is, paused, cut, files }) => (is === "here" && !paused && !cut && files && files.files > files.here && isUnsaid(files) ? [{ id, name, files }] : []));
-  const over = all.filter(({ files }) => isOver(files)).map(({ id, name, files }): FilesWait => ({
-    isOver: true, boards: [id], title: `${filesOf(files.files)} on ${name} ${files.files === 1 ? "is" : "are"} more than there is room for`,
-    says: `On ${cardsOf(files.cards)} at Trello, ${sizeOf(files.bytes)}${files.files === 1 ? "" : " together"}. There is room here for ${sizeOf(files.room)}. None comes until an owner says so.`,
-  }));
+  const lines: FilesWait[] = [];
+  const over = all.filter(({ files }) => isOver(files));
+  if (over.length > 0) {
+    const sum = sumOf(over);
+    const on = over.length === 1 ? over[0]!.name : `${count(over.length)} boards at Trello`;
+    lines.push({ isOver: true, boards: over.map(({ id }) => id), title: `${filesOf(sum.files)} on ${on} ${sum.files === 1 ? "is" : "are"} more than there is room for`, says: `${together(sum)} There is room here for ${sizeOf(over[0]!.files.room)}. None comes until an owner says so.` });
+  }
   const others = all.filter(({ files }) => !isOver(files) && !(files.begins && Date.parse(files.begins) <= now));
-  if (others.length === 0) return over;
-  const sum = { files: 0, cards: 0, bytes: 0 };
-  for (const { files } of others) (sum.files += files.files), (sum.cards += files.cards), (sum.bytes += files.bytes);
-  // The first look begins the day for all of them, and the first that comes is what the line speaks of.
-  const begins = others.map(({ files }) => files.begins).filter((at) => at !== undefined).sort()[0];
-  const when = begins === undefined ? "tomorrow" : { tomorrow: "tomorrow", "later today": "today", "within the hour": "within the hour" }[beginsIn(begins, now)];
-  const from = others.length === 1 ? others[0]!.name : `${count(others.length)} boards on Trello`;
-  return [...over, {
-    isOver: false, boards: others.map(({ id }) => id), title: `${filesOf(sum.files)} ${sum.files === 1 ? "comes" : "come"} from ${from} ${when}`,
-    says: `On ${cardsOf(sum.cards)} at Trello, ${sizeOf(sum.bytes)}${sum.files === 1 ? "" : " together"}.`,
-  }];
+  if (others.length > 0) {
+    const sum = sumOf(others);
+    // The first that comes is what the line speaks of.
+    const begins = others.flatMap(({ files }) => files.begins ?? []).sort()[0];
+    const when = begins === undefined ? "tomorrow" : { tomorrow: "tomorrow", "later today": "today", "within the hour": "within the hour" }[beginsIn(begins, now)];
+    lines.push({ isOver: false, boards: others.map(({ id }) => id), title: `${filesOf(sum.files)} ${sum.files === 1 ? "comes" : "come"} from ${others.length === 1 ? others[0]!.name : `${count(others.length)} boards on Trello`} ${when}`, says: together(sum) });
+  }
+  return lines;
+}
+/** The same line once somebody has said it: what became of the boards that it was about, and who said so. */
+export function filesDecided(boards: readonly BoardFollowed[], of: readonly string[]): { title: string; by?: string } | undefined {
+  const all = boards.flatMap(({ id, name, files }) => (of.includes(id) && files && !isUnsaid(files) ? [{ id, name, files }] : []));
+  const [first] = all;
+  if (!first || all.length < of.length) return undefined;
+  const { files } = sumOf(all);
+  const come = all.some(({ files }) => files.is === "yes");
+  const title = come ? `${filesOf(files)} ${files === 1 ? "comes" : "come"} from ${all.length === 1 ? first.name : `${count(all.length)} boards on Trello`} now` : `${filesOf(files)} ${files === 1 ? "stays" : "stay"} on Trello`;
+  return { title, ...(first.files.by && { by: first.files.by }) };
 }
 
-/** Why files stay there: one that is named beside it, or so many. `most`: how large one may be. */
-function whyStays(why: FileStays["why"], n: number, size: number | undefined, most: number): string {
+/** Why files stay there: one that is named, beside it or as `it`, or so many. `most`: how large one may be. */
+function whyStays(why: FileStays["why"], n: number, size: number | undefined, most: number, it = "It"): string {
   const isNamed = size !== undefined;
-  const [some, them, waits, stays] = [isNamed ? "It" : filesOf(n), n === 1 ? "it" : "them", n === 1 ? "waits" : "wait", n === 1 ? "stays" : "stay"];
+  const [some, them, waits, stays] = [isNamed ? it : filesOf(n), n === 1 ? "it" : "them", n === 1 ? "waits" : "wait", n === 1 ? "stays" : "stay"];
   switch (why) {
     case "too_large": return `${some} ${stays} on Trello: ${isNamed ? `it has ${sizeOf(size)}, and ` : ""}this server takes files up to ${sizeOf(most)}.`;
     case "harmful": return `${some} ${stays} on Trello, which marks ${them} as harmful.`;
     case "too_many": return `${some} ${stays} on Trello: a work item here has no place for more files.`;
     case "team_full": return `${some} ${waits} on Trello: the team has no room for ${them}.`;
     case "disk_full": return `${some} ${waits} on Trello: the server has no room left.`;
-    case "not_given": return `Trello did not give ${isNamed ? "it" : some}. ${n === 1 ? "It is" : "They are"} tried again within the hour.`;
-    case "never_given": return `Trello does not give ${isNamed ? "it" : some}.`;
+    case "not_given": return `Trello did not give ${isNamed && it === "It" ? "it" : some}. ${n === 1 ? "It is" : "They are"} tried again within the hour.`;
+    case "never_given": return `Trello does not give ${isNamed && it === "It" ? "it" : some}.`;
     default: return `${some} ${stays} on Trello.`;
   }
 }
@@ -122,3 +144,9 @@ export function filesAt({ coming = 0, strangers = 0, stay = [] }: Partial<FilesA
   if (strangers > 0) lines.push({ key: "strangers", says: `${filesOf(strangers)} by ${strangers === 1 ? "somebody who is" : "people who are"} not on that board stayed on Trello.` });
   return lines;
 }
+/** The same of a card's files on the page Trello, in one line under its title. What is on its way is not said there. */
+export const filesStay = ({ stay = [], strangers = 0 }: Partial<FilesAt>, most: number): string =>
+  [
+    ...stay.flatMap(({ why, count: n, files = [] }) => (files.length === n ? files.map(({ name, size }) => whyStays(why, 1, size, most, name)) : [whyStays(why, n, undefined, most)])),
+    ...filesAt({ strangers }, 0, most).map(({ says }) => says),
+  ].join(" ");

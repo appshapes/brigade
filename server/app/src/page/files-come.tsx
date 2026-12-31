@@ -1,0 +1,145 @@
+// The files on the cards of a board of Trello, in trial (work item 786): whether they come, which an owner of the team says, on the page Trello
+// and on Home, and what a work item says of those that are not here.
+
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { ask, LOADS } from "../core/ask.ts";
+import { clockOf } from "../core/followed.ts";
+import { filesAt, filesDecided, filesSaid, filesWait, isOver, isUnsaid, type FilesWait } from "../core/files-come.ts";
+import type { BoardFollowed, FilesAt, FilesCome, Item } from "../shapes.ts";
+import { isPlain } from "./bar.tsx";
+import { looksForFollowed } from "./followed.tsx";
+import { useFollowed, useFromTrello, useNow } from "./from-trello.tsx";
+import { Icon } from "./icons.tsx";
+import { useAct } from "./in-step.tsx";
+import { called } from "./looks.tsx";
+import { useShown, useTeam } from "./team.tsx";
+import { useTrial } from "./timeline.tsx";
+import { useWhere } from "./ui.tsx";
+
+/** The boards of which the server was told in this tab that an owner has seen that their files will come. */
+const told = new Set<string>();
+/** The day before files come begins when an owner has had that in front of them: a page in the background is in front of nobody. */
+function useSeenByOwner(boards: readonly BoardFollowed[]): void {
+  const { store: { team_ref } } = useTeam();
+  // Where there is too little room nothing comes before an owner says so, and no day begins.
+  const ids = boards.filter(({ files }) => files?.is === "unsaid" && files.files > files.here && !isOver(files)).map(({ id }) => id).join(" ");
+  useEffect(() => {
+    if (!ids) return;
+    const tells = () => {
+      if (document.visibilityState !== "visible") return;
+      for (const board of ids.split(" ")) {
+        const key = `${team_ref} ${board}`;
+        if (told.has(key)) continue;
+        told.add(key);
+        // One that did not get there is told the next time.
+        ask("files-come", { team_ref, board, says: "seen" }, undefined, true).then(looksForFollowed, () => told.delete(key));
+      }
+    };
+    tells();
+    document.addEventListener("visibilitychange", tells);
+    return () => document.removeEventListener("visibilitychange", tells);
+  }, [team_ref, ids]);
+}
+
+/** Whether the files of a board come, on the page Trello. */
+export function FilesOf({ board, isYours }: { board: BoardFollowed; isYours: boolean }): ReactNode {
+  return board.files ? <FilesSwitch board={board} files={board.files} isYours={isYours} /> : null;
+}
+const NONE: readonly BoardFollowed[] = [];
+function FilesSwitch({ board, files, isYours }: { board: BoardFollowed; files: FilesCome; isYours: boolean }) {
+  const { store: { team_ref } } = useTeam();
+  const now = useNow() + clockOf(team_ref);
+  const { isSent, failed, run } = useAct(() => undefined);
+  useSeenByOwner(isYours ? [board] : NONE);
+  const { says, then } = filesSaid(files, board, now);
+  const isOn = files.is === "yes" || (isUnsaid(files) && !isOver(files));
+  const sets = (says: "yes" | "no") => void run(() => ask("files-come", { team_ref, board: board.id, says }, AbortSignal.timeout(LOADS)));
+  const words = <><span className="quiet small">{says}</span>{then && <span className="small warn"> {then}</span>}</>;
+  // Before they begin by themselves, or while the day of it has not begun.
+  const canHurry = isYours && isUnsaid(files) && !isOver(files) && files.files > files.here && !(files.begins && Date.parse(files.begins) <= now);
+  return (
+    <section aria-label="Files come too" className="files-come">
+      {isYours ? (
+        <label>
+          <span><b>Files come too</b><span className="its-files">{words}</span></span>
+          <input type="checkbox" role="switch" checked={isOn} aria-disabled={isSent} onChange={() => sets(isOn ? "no" : "yes")} />
+        </label>
+      ) : <><h3>{files.is === "no" ? "Files stay on Trello" : "Files come too"}</h3><p>{words}</p></>}
+      {canHurry && <p><button type="button" aria-disabled={isSent} onClick={() => sets("yes")}>{files.files === 1 ? "Bring it now" : "Bring them now"}</button></p>}
+      {failed && <p role="alert">{failed}</p>}
+    </section>
+  );
+}
+
+/** What Home tells an owner before files come: a line stays until they leave the page, also when another owner was faster. */
+export function useFilesWait(): { lines: readonly HomeLine[]; waits: number } {
+  const isYours = useFromTrello();
+  const answer = useFollowed();
+  const { store: { team_ref } } = useTeam();
+  const boards = (isYours ? answer?.boards : undefined) ?? NONE;
+  const now = Date.now() + clockOf(team_ref);
+  const wait = filesWait(boards, now);
+  useSeenByOwner(boards);
+  const had = useRef<readonly FilesWait[]>([]);
+  // What was said of the same boards before is that line still.
+  const gone = had.current.filter((one) => !wait.some(({ boards }) => boards.some((id) => one.boards.includes(id))));
+  const decided = gone.flatMap((one) => {
+    const is = filesDecided(boards, one.boards);
+    return is ? [{ boards: one.boards, ...is }] : [];
+  });
+  useEffect(() => {
+    had.current = [...wait, ...gone];
+  });
+  return { lines: isYours ? [...wait, ...decided] : [], waits: wait.length };
+}
+export type HomeLine = FilesWait | { boards: string[]; title: string; by?: string };
+
+export function FilesOnHome({ line }: { line: HomeLine }): ReactNode {
+  const shown = useShown();
+  const { store: { team_ref } } = useTeam();
+  const { team } = useWhere();
+  const navigate = useNavigate();
+  const { isSent, failed, run } = useAct(() => undefined);
+  const line_ = useRef<HTMLAnchorElement>(null);
+  const isOpen = "isOver" in line;
+  const [pressed, setPressed] = useState(false);
+  // The buttons go with the answer, and whoever pressed one goes on at the line.
+  useEffect(() => {
+    if (!isOpen && pressed) line_.current?.focus({ preventScroll: true });
+  }, [isOpen, pressed]);
+  const sets = (says: "yes" | "no") => {
+    setPressed(true);
+    void run(() => Promise.all(line.boards.map((board) => ask("files-come", { team_ref, board, says }, AbortSignal.timeout(LOADS)))));
+  };
+  const by = "by" in line && line.by;
+  const who = by === shown.you ? "You" : called(shown, shown.people.find(({ id }) => id === by)?.name) ?? "An owner of the team";
+  return (
+    <li className="asked files-wait">
+      <a ref={line_} href={`/app/${team}/trello`} onClick={(event) => isPlain(event) && (event.preventDefault(), void navigate({ to: "/$team/trello", params: { team: team! } }))}>
+        <Icon is="clip" /><span className="change"><span className="title">{line.title}</span><span className="quiet small">{isOpen ? line.says : `${who} said so.`}</span></span>
+      </a>
+      {isOpen && (
+        <p className="acts">
+          <button type="button" aria-disabled={isSent} onClick={() => sets("yes")}>{line.isOver ? "Bring what fits" : "Bring them now"}</button>
+          <button type="button" className="plain" aria-disabled={isSent} onClick={() => sets("no")}>Leave them on Trello</button>
+        </p>
+      )}
+      {failed && <p role="alert">{failed}</p>}
+    </li>
+  );
+}
+
+/** What a work item says of the files of its card that are not here. `here`: how many of its files are. */
+export function FilesLeft({ item: { number }, here }: { item: Pick<Item, "number">; here: number }): ReactNode {
+  const isOn = useTrial("trello") !== undefined;
+  const followed = useFollowed();
+  if (!isOn) return null;
+  // Two boards can each have a card of this number only where one of them has new numbers here, and then the number is one item's.
+  const all = (followed?.boards ?? NONE).flatMap(({ link, files }) => (files?.items ?? []).filter((one) => one.number === number).map((at: FilesAt) => ({ link, most: files!.most, at })));
+  return all.map(({ most, at }, nth) => (
+    <ul key={nth} className="files-left" aria-label="Files that are not here">
+      {filesAt(at, here, most).map(({ key, name, says }) => <li key={key}>{name && <span className="its-name">{name}</span>}<span className={/ waits? on Trello/.test(says) ? "small warn" : "quiet small"}>{says}</span></li>)}
+    </ul>
+  ));
+}

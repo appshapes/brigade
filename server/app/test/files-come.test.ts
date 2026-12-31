@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { filesAt, filesSaid, filesWait, isOver, sizeOf } from "../src/core/files-come.ts";
+import { filesAt, filesDecided, filesSaid, filesStay, filesWait, isOver, sizeOf } from "../src/core/files-come.ts";
 import type { BoardFollowed, FilesCome } from "../src/shapes.ts";
 import { inEachZone } from "./when.ts";
 
@@ -25,7 +25,7 @@ inEachZone(test, "the page says when they come, and how far they are", () => {
   assert.match(said({ is: "seen", begins: in_(120) }), /They begin to come later today\.$/);
   assert.match(said({ is: "seen", begins: in_(20) }), /They begin to come within the hour\.$/);
   assert.match(said({ is: "seen", begins: in_(-1) }), /They come one after the other\.$/);
-  assert.equal(said({ here: 3, here_bytes: 180_000 }), "3 of 7 files are here, 180 KB of 465 KB. The others come one after the other.");
+  assert.equal(said({ here: 3, here_bytes: 180_000 }), "3 of 7 files are here, 180 of 465 KB. The others come one after the other.");
   assert.equal(said({ here: 7, here_bytes: 465_000 }), "7 files are here, 465 KB together. What is attached there later comes too.");
   assert.equal(said({ files: 0, cards: 0, bytes: 0 }), "No open card has a file now. What is attached there later comes too.");
   assert.equal(said({ here: 3 }, { paused: { by: "c1", since: in_(-1) } }), "3 of 7 files are here. The others come once it goes on.");
@@ -39,8 +39,8 @@ test("off, what is here stays and the rest is on Trello", () => {
 });
 
 test("without room it says who can make some", () => {
-  assert.deepEqual(filesSaid(files({ here: 3, full: "team" }), {}, NOW), { isFull: true, says: "3 of 7 files are here. The others wait: there is no more room for them. Remove some files here, or ask whoever runs the server for more room." });
-  assert.match(said({ here: 6, full: "disk" }), /The other one waits: the server has no room left\. Whoever runs it can give it more\.$/);
+  assert.deepEqual(filesSaid(files({ here: 3, full: "team" }), {}, NOW), { says: "3 of 7 files are here.", then: "The others wait: there is no more room for them. Remove some files here, or ask whoever runs the server for more room." });
+  assert.match(filesSaid(files({ here: 6, full: "disk" }), {}, NOW).then!, /^The other one waits: the server has no room left\. Whoever runs it can give it more\.$/);
   const over = files({ is: "seen", begins: in_(-60), files: 1230, bytes: 6_100_000_000 });
   assert.ok(isOver(over) && !isOver({ ...over, is: "yes" }));
   assert.match(filesSaid(over, {}, NOW).says, /There is room here for 4\.8 GB of them\. Turn this on, and the cards that changed last come first/);
@@ -55,6 +55,11 @@ inEachZone(test, "an owner is told on Home before they come, of several boards i
   const over = filesWait([board(files({ is: "unsaid", files: 1230, bytes: 6_100_000_000 }))], NOW);
   assert.deepEqual([over[0]!.title, over[0]!.isOver], ["1,230 files on Ferry app are more than there is room for", true]);
   assert.match(over[0]!.says, /There is room here for 4\.8 GB\. None comes until an owner says so\.$/);
+  const more = files({ is: "unsaid", files: 2050, bytes: 5_000_000_000 });
+  assert.equal(filesWait([board(more), board(more, { id: "c" })], NOW)[0]!.title, "4,100 files on 2 boards at Trello are more than there is room for");
+  assert.equal(filesDecided([board(seen)], ["b"]), undefined);
+  assert.deepEqual(filesDecided([board(files({ by: "c2" }))], ["b"]), { title: "7 files come from Ferry app now", by: "c2" });
+  assert.deepEqual(filesDecided([board(files({ is: "no", by: "c2" }))], ["b"]), { title: "7 files stay on Trello", by: "c2" });
   // Nothing is said once somebody spoke, once they come, while it is paused, and where nothing hangs.
   for (const one of [board(files()), board(files({ is: "no" })), board(files({ is: "seen", begins: in_(-1) })), board(seen, { paused: { by: "c1", since: in_(-1) } }), board(files({ is: "unsaid", files: 0, bytes: 0 })), board(undefined)]) assert.deepEqual(filesWait([one], NOW), []);
 });
@@ -65,5 +70,7 @@ test("a work item says what is on its way and why the rest is not", () => {
   assert.deepEqual(says({ coming: 2 }, 1), ["2 more are on their way from Trello."]);
   assert.deepEqual(says({ stay: [{ why: "too_large", count: 1, files: [{ name: "film.mov", size: 31_000_000 }] }], strangers: 1 }), ["film.mov: It stays on Trello: it has 31 MB, and this server takes files up to 25 MB.", "1 file by somebody who is not on that board stayed on Trello."]);
   assert.deepEqual(says({ stay: [{ why: "team_full", count: 40 }], strangers: 2 }), ["40 files wait on Trello: the team has no room for them.", "2 files by people who are not on that board stayed on Trello."]);
+  const film = { why: "too_large", count: 1, files: [{ name: "film.mov", size: 31_000_000 }] };
+  assert.equal(filesStay({ coming: 3, stay: [film, { why: "not_given", count: 1, files: [{ name: "a.txt", size: 3 }] }], strangers: 1 }, 25_000_000), "film.mov stays on Trello: it has 31 MB, and this server takes files up to 25 MB. Trello did not give a.txt. It is tried again within the hour. 1 file by somebody who is not on that board stayed on Trello.");
   for (const why of ["harmful", "too_many", "disk_full", "not_given", "never_given", "tomorrow"]) assert.ok(says({ stay: [{ why, count: 1, files: [{ name: "a", size: 1 }] }] })[0]!.length > 10);
 });

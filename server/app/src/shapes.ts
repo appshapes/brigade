@@ -68,6 +68,8 @@ export type Reason =
   | "key_only_reads"
   | "board_only_reads"
   | "another_team_writes"
+  /** Of `files-come`: somebody let go of the board meanwhile. */
+  | "not_followed"
   /** Of `who-is`: a board is on its way or being let go of, the team does not know them from there any more, or it has no room for a person more. */
   | "not_here"
   | "not_known"
@@ -481,6 +483,8 @@ export interface ItemWhole extends Omit<Item, "comments" | "commented" | "old_co
   created_by_id?: PersonId;
   created_theirs?: Theirs;
   elsewhere?: Elsewhere;
+  /** What is attached to it. */
+  files?: { id: string; name: string }[];
   comments: Comment[];
   history: Event[];
   /** How it is in each release that it names. The text is empty for one that was dropped. */
@@ -1739,6 +1743,7 @@ export interface Requests {
   /** Of a board that Brigade was taken off, or that was moved away. A conflict `not_there`, `elsewhere` or `not_shown` says what is to be done there first. */
   "take-back": { asks: { team_ref: string; board: string }; answers: { is: "here" } };
   /** Whether what changes here goes there. */
+  "files-come": { asks: FilesComeAsk; answers: { board: string } };
   "write-back": { asks: { team_ref: string; board: string; is_on: boolean }; answers: { writes: boolean } };
   star: { asks: StarAsk; answers: StarAnswer };
   "put-away": { asks: PutAwayAsk; answers: PutAwayAnswer };

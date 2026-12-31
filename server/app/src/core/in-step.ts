@@ -1,8 +1,9 @@
 // How a board of another tool stands that is here, in trial (work item 760): in step, behind, paused or cut off, what of it is another here
 // than there, and what stayed there. The server says what is so and since when; the sentences are made here.
 
-import type { ApartFrom, BoardFollowed, CameIn, Event, FollowedAnswer, LeftThere, Person, StaysHere, Theirs } from "../shapes.ts";
+import type { ApartFrom, BoardFollowed, CameIn, Event, FilesCome, FollowedAnswer, LeftThere, Person, StaysHere, Theirs } from "../shapes.ts";
 import { toolName } from "./elsewhere.ts";
+import { filesStay } from "./files-come.ts";
 import { ago } from "./from-trello.ts";
 import { count, differences } from "./look.ts";
 import { dayOf, listed } from "./project.ts";
@@ -256,18 +257,27 @@ const WHOLE: Partial<Record<LeftThere["why"], string>> = {
 };
 const sentenceOf = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
 /** What did not come, or not whole: card by card where it is a card's, and the rest in one line for each reason. What only looks different here is not among it, nor the list that showed whose the board is. */
-export function stayed(left: readonly LeftThere[]): Stayed[] {
+export function stayed(left: readonly LeftThere[], files?: FilesCome): Stayed[] {
   const cards = new Map<number, Stayed & { card: number }>();
   const others: LeftThere[] = [];
+  const adds = (card: number, title: string, says: string, isPassword: boolean) => {
+    const had = cards.get(card);
+    cards.set(card, { key: `${card}`, card, title: had?.title || title, says: had ? `${had.says} ${says}` : says, isPassword: had?.isPassword || isPassword });
+  };
   for (const one of left) {
     const { card, why, title = "" } = one;
+    // Where they can come, each that does not says why at its card.
+    if (why === "files" && files) continue;
     const says = card === undefined ? undefined : ofCard(one);
     if (card === undefined || says === undefined) {
       if (!["due_dates", "checklists", "empty_lists", "joined_lists", "our_lists"].includes(why)) others.push(one);
       continue;
     }
-    const had = cards.get(card);
-    cards.set(card, { key: `${card}`, card, title: had?.title || title, says: had ? `${had.says} ${says}` : says, isPassword: had?.isPassword || why === "password" });
+    adds(card, title, says, why === "password");
+  }
+  for (const { number, ...at } of (files?.is === "no" ? undefined : files?.items) ?? []) {
+    const says = filesStay(at, files!.most);
+    if (says) adds(number, "", says, false);
   }
   const reasons = [...new Set(others.map(({ why }) => why))];
   const rest = reasons.flatMap((why) => differences({ tool: "Trello", boards: [], left: others.filter((one) => one.why === why) }).map(({ what, then }) => ({ key: what, title: what.replace(/[.,:]$/, ""), says: WHOLE[why] ?? sentenceOf(then) })));

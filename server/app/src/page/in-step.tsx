@@ -197,7 +197,7 @@ export function ItsWork({ board: its, came: all = [], isYours, isOne }: { board:
   const { id: board, apart: others = [], apart_count: many = 0, left = [], stays: kept = [] } = its;
   const shown = useShown();
   const came = all.filter((one) => one.board === board);
-  const stays = stayed(left);
+  const stays = stayed(left, its.files);
   // A roadmap item can have the number of a work item.
   const items = shown.items.filter(({ kind }) => !kind);
   const byNumber = new Map(items.map(({ number, id }) => [number, id]));
@@ -229,7 +229,7 @@ export function ItsWork({ board: its, came: all = [], isYours, isOne }: { board:
       )}
       {(stays.length > 0 || isArchived(its)) && (
         <Its name="What did not come" count={stays.length + Number(isArchived(its))}>
-          <Some of={stays} last={isArchived(its) && <Archived board={its} isYours={isYours} isOne={isOne} />}>{({ key, card, title, says, isPassword }) => <Row key={key} id={card === undefined ? undefined : byNumber.get(card)} number={card} title={title} says={says} mark={<Icon is={isPassword ? "lock" : "page"} />} />}</Some>
+          <Some of={stays} last={isArchived(its) && <Archived board={its} isYours={isYours} isOne={isOne} />}>{({ key, card, title, says, isPassword }) => <Row key={key} id={card === undefined ? undefined : byNumber.get(card)} number={card} title={title || shown.byId.get(byNumber.get(card!) ?? "")?.title || ""} says={says} mark={<Icon is={isPassword ? "lock" : "page"} />} />}</Some>
         </Its>
       )}
     </>
