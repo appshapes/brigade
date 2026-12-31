@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ask, Failed, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
 import { clockOf } from "../core/followed.ts";
-import { goingOf, largeAt } from "../core/files-go.ts";
+import { goingOf, largeAt, wentStays } from "../core/files-go.ts";
 import { allStays, apartName, apartSaid, barOf, cameSaid, standsOf, stayed } from "../core/in-step.ts";
 import { count } from "../core/look.ts";
 import { nameThere } from "../core/elsewhere.ts";
@@ -113,12 +113,13 @@ export function Changes({ board, isYours }: { board: BoardFollowed; isYours: boo
   );
 }
 
-function LetsThemGo({ board: { id, name: called, files }, isToGo: now, waits, isRead, close }: { board: BoardFollowed; isToGo: boolean; /** That something can wait here to go there. */ waits: boolean; isRead: boolean; close: () => void }) {
+function LetsThemGo({ board: { id, name: called, files, went }, isToGo: now, waits, isRead, close }: { board: BoardFollowed; isToGo: boolean; /** That something can wait here to go there. */ waits: boolean; isRead: boolean; close: () => void }) {
   const { store: { team_ref } } = useTeam();
   const hasFiles = files !== undefined && files.is !== "no";
   // Another owner may press it meanwhile, and what is read here stays what it was asked.
   const [isToGo] = useState(now);
   const [name] = useState(called);
+  const [stays] = useState(wentStays(went));
   const [withFiles] = useState(hasFiles);
   const { isSent, failed, run } = useAct((failed) => failed || close());
   const label = isToGo ? `Let changes go to ${name}?` : `Stop sending changes to ${name}?`;
@@ -131,7 +132,7 @@ function LetsThemGo({ board: { id, name: called, files }, isToGo: now, waits, is
           <p><b>What ends here is archived there.</b> A release that ends many work items archives as many cards.</p>
           <p className="quiet small">What was changed here before now does not go there, and new work stays here. You can stop it at any time.</p>
         </>
-      ) : <><p>What changes here stays here from now on. What went to Trello stays there{isRead && ", and what changes there goes on coming here"}.</p>{waits && <p>What waits here does not go there any more.</p>}</>}
+      ) : <><p>What changes here stays here from now on. What went to Trello stays there{isRead && ", and what changes there goes on coming here"}.</p>{stays && <p>{stays}</p>}{waits && <p>What waits here does not go there any more.</p>}</>}
       {failed && <p role="alert">{failed}</p>}
       <div className="acts">
         <button type="button" autoFocus onClick={close}>{isToGo ? "Not now" : "Go on sending them"}</button>

@@ -4,6 +4,7 @@
 import type { BoardFile, BoardFollowed, FileGoesAt } from "../shapes.ts";
 import { inBytes } from "./files.ts";
 import { filesOf } from "./files-come.ts";
+import { count } from "./look.ts";
 
 /** Whether what changes here goes there, so that there is something to say of what is added here. */
 const writes = ({ writes, cut }: Pick<BoardFollowed, "writes" | "cut">): boolean => writes !== undefined && (cut === undefined || cut.is === "closed");
@@ -71,4 +72,9 @@ export const largeAt = ({ large = [] }: Partial<FileGoesAt>, limit: number | und
 
 /** What a press on the button that removes a file does, as its title says it. */
 export const removes = (file: Pick<BoardFile, "went" | "there" | "theirs">, going: ReturnType<typeof goingOf>): string =>
-  going === "goes" && file.went ? "Remove it here and on Trello" : going === "off" || (going && isOnCard(file)) ? "Remove it here" : "Remove it";
+  // It goes off the card also where nothing new goes there any more.
+  going && file.went ? "Remove it here and on Trello" : going === "off" || (going && isOnCard(file)) ? "Remove it here" : "Remove it";
+
+/** What an owner is told before nothing goes to a board there any more: how many files hang there that were put there from here. */
+export const wentStays = (went = 0): string | undefined =>
+  went === 0 ? undefined : `${went === 1 ? "1 file that was put on a card from here stays" : `${count(went)} files that were put on cards from here stay`} there, also when somebody removes ${went === 1 ? "it" : "one"} here later.`;

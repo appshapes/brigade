@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { useNavigate } from "@tanstack/react-router";
 import { ask, Failed, inTurn, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
 import { ofArchived } from "../core/archived.ts";
+import { wentStays } from "../core/files-go.ts";
 import { againIn, clockOf, failureOf, heardFollowed, howFar, isNews, known, LATER, nextIn, notHeard, onFollowed, stopsBy } from "../core/followed.ts";
 import { barSaid, isCut, numbersSaid } from "../core/in-step.ts";
 import { count } from "../core/look.ts";
@@ -203,7 +204,7 @@ function Here({ board, answer, lets, end, isLast }: { board: BoardFollowed; /** 
   );
 }
 
-function LetGo({ board: { id, name, is, cards }, close, gone }: { board: BoardFollowed; close: () => void; gone: () => void }) {
+function LetGo({ board: { id, name, is, cards, went }, close, gone }: { board: BoardFollowed; close: () => void; gone: () => void }) {
   const { store: { team_ref }, refused } = useTeam();
   const [isSent, setSent] = useState(false);
   const [failed, setFailed] = useState<string>();
@@ -227,6 +228,7 @@ function LetGo({ board: { id, name, is, cards }, close, gone }: { board: BoardFo
     <Dialog label={`Let go of ${name}?`} close={close}>
       <h2>Let go of {name}?</h2>
       <p>The board here and the board on Trello go their own ways from now on. {is === "arriving" ? "What is here by now stays here, and the rest does not come. Nothing on Trello changes." : `${stay}, and nothing on Trello changes.`}</p>
+      {wentStays(went) && <p>{wentStays(went)}</p>}
       <p className="quiet small">Brigade stays a member of the board on Trello until somebody takes it off there. If you bring {name} here again, Brigade finds the cards that are here already.</p>
       {failed && <p role="alert">{failed}</p>}
       <div className="acts">

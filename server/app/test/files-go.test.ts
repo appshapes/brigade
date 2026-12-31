@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { filesSaid } from "../src/core/files-come.ts";
-import { goesAt, goingOf, isOnCard, largeAt, removes, trialGoes } from "../src/core/files-go.ts";
+import { goesAt, goingOf, isOnCard, largeAt, removes, trialGoes, wentStays } from "../src/core/files-go.ts";
 import { shownIn } from "../src/core/files.ts";
 import type { BoardFile, BoardFollowed, FileGoesAt, FilesCome } from "../src/shapes.ts";
 import { TEAMS, THERE } from "../standin/server.ts";
@@ -69,7 +69,8 @@ test("a work item says of its files which are on the card, on their way, or only
 });
 
 test("the button says where a file is removed", () => {
-  assert.deepEqual([removes(file({ went: "6b35" }), "goes"), removes(file(there), "goes"), removes(file({ went: "6b35" }), "off"), removes(file(), "goes"), removes(file({ went: "6b35" }), undefined)], ["Remove it here and on Trello", "Remove it here", "Remove it here", "Remove it", "Remove it"]);
+  assert.deepEqual([removes(file({ went: "6b35" }), "goes"), removes(file(there), "goes"), removes(file({ went: "6b35" }), "off"), removes(file(), "goes"), removes(file(there), "off"), removes(file({ went: "6b35" }), undefined)], ["Remove it here and on Trello", "Remove it here", "Remove it here and on Trello", "Remove it", "Remove it here", "Remove it"]);
+  assert.deepEqual([wentStays(), wentStays(1), wentStays(1230)], [undefined, "1 file that was put on a card from here stays there, also when somebody removes it here later.", "1,230 files that were put on cards from here stay there, also when somebody removes one here later."]);
 });
 
 test("a text that shows one by its address there shows the file that went", () => {
@@ -119,6 +120,15 @@ for (const name of BROWSERS) describe(`files that go to Trello, in ${name}`, () 
       await part(page).getByRole("switch").click();
       await part(page).getByText("What is attached there comes here, and what is added here goes there.", { exact: false }).waitFor();
       assert.ok(switches.stands.files?.goes?.since);
+      // How many stay there is said before an owner ends the changes, and before they let go of the board.
+      const says = "3 files that were put on cards from here stay there, also when somebody removes one here later.";
+      switches.stands.went = 3;
+      await on.open("trello");
+      await its(page).getByRole("button", { name: "Stop sending changes…" }).click();
+      await dialog(page).getByText(says).waitFor();
+      await dialog(page).getByRole("button", { name: "Go on sending them" }).click();
+      await its(page).getByRole("button", { name: /^Let go of/ }).click();
+      await dialog(page).getByText(says).waitFor();
     } finally {
       await on.end();
     }

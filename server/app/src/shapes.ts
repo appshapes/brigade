@@ -1299,6 +1299,8 @@ export interface BoardFollowed {
   writes?: { by: PersonId; since: Time; bar?: "key_only_reads" | "board_only_reads" };
   /** What of it does not go there, and why. `field` is absent for a comment. */
   stays?: StaysHere[];
+  /** How many files that were put on its cards from here are there still. */
+  went?: number;
   /** How the files on its cards stand. It is missing where the team has files off, and while the board was not read whole. */
   files?: FilesCome;
 }

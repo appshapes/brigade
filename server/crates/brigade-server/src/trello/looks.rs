@@ -680,12 +680,21 @@ fn form(boundary: &str, name: &str, kind: &str) -> (String, String) {
     } else {
         kind
     };
-    // The name goes as a text of its own: in the file's own part it could end the line that it stands in.
+    // The name goes as a text of its own. In the file's own part, from which a download there has its name, it could end what it stands
+    // in, so there it is without what does.
+    let plain = |c: char| {
+        if c.is_control() || ['"', '\\', '/'].contains(&c) {
+            '_'
+        } else {
+            c
+        }
+    };
+    let of_file: String = name.chars().map(plain).collect();
     let before = [
         part("name", name),
         part("setCover", "false"),
         format!(
-            "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"file\"\r\nContent-Type: {kind}\r\n\r\n"
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{of_file}\"\r\nContent-Type: {kind}\r\n\r\n"
         ),
     ];
     (before.concat(), format!("\r\n--{boundary}--\r\n"))
@@ -694,4 +703,35 @@ fn form(boundary: &str, name: &str, kind: &str) -> (String, String) {
 async fn sourced(whole: Whole, account: String, words: BTreeSet<String>) -> Result<Source, Trouble> {
     let read = tokio::task::spawn_blocking(move || apart(|| whole.source(&account, &words)));
     read.await.ok().flatten().flatten().ok_or(Trouble::Unread)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::form;
+
+    /// The name goes whole in a part of its own, and in the file's part without what would end that line or be a path.
+    #[test]
+    fn a_name_ends_nothing_of_the_form() {
+        let (before, after) = form("b", "a \"quay\"; name=\"x\"/käse.png", "");
+        let lines: Vec<&str> = before.split("\r\n").collect();
+        assert_eq!(
+            lines,
+            [
+                "--b",
+                "Content-Disposition: form-data; name=\"name\"",
+                "",
+                "a \"quay\"; name=\"x\"/käse.png",
+                "--b",
+                "Content-Disposition: form-data; name=\"setCover\"",
+                "",
+                "false",
+                "--b",
+                "Content-Disposition: form-data; name=\"file\"; filename=\"a _quay_; name=_x__käse.png\"",
+                "Content-Type: application/octet-stream",
+                "",
+                "",
+            ]
+        );
+        assert_eq!(after, "\r\n--b--\r\n");
+    }
 }
