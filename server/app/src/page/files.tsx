@@ -82,8 +82,14 @@ interface Place {
   before: string;
   after: string;
 }
-/** Where it is by now: with what was before it still there, or else with what was behind it, and at the end when both are other texts. */
-const placeIn = (text: string, { before, after }: Place): number => (text.startsWith(before) ? before.length : text.endsWith(after) ? text.length - after.length : text.length);
+/** Where it is by now: with what was before it still there, or else with what was behind it, or else between the same few letters, and at the end when all of that is another text. */
+function placeIn(text: string, { before, after }: Place): number {
+  if (text.startsWith(before)) return before.length;
+  if (text.endsWith(after)) return text.length - after.length;
+  const [left, right] = [before.slice(-20), after.slice(0, 20)];
+  const at = text.indexOf(left + right);
+  return at < 0 ? text.length : at + left.length;
+}
 const placeAt = (text: string, at: number): Place => ({ before: text.slice(0, at), after: text.slice(at) });
 
 /** Where each picture stands once it has arrived, by the text that it goes into, the first pasted first. */
@@ -92,6 +98,7 @@ const comes = new Map<string, Place[]>();
 function addToText(store: Store, id: string, box: HTMLTextAreaElement, files: Iterable<File>, most: number): void {
   const batch = crypto.randomUUID();
   const adds = adding(store, id, batch);
+  let mayShow = false;
   const puts = (one: Place, file: Added, board: string) => {
     const key = keyOf(store, id, "description");
     const text = textIn("description", draftOf(key), board);
@@ -116,7 +123,7 @@ function addToText(store: Store, id: string, box: HTMLTextAreaElement, files: It
     if (box) return box.setSelectionRange(from, to);
     keep(store, id, "description", true);
     // That the text was edited is told of now, over what is said here alone.
-    if (file.may_show) store.saysAgain(batch);
+    if (mayShow) store.saysAgain(batch);
   };
   const key = keyOf(store, id, "description");
   for (const file of files) {
@@ -124,6 +131,7 @@ function addToText(store: Store, id: string, box: HTMLTextAreaElement, files: It
     comes.set(key, [...(comes.get(key) ?? []), one]);
     void goesUp(store, { on: id, as: "item" }, file, (file) => {
       adds(file);
+      mayShow ||= !!file.may_show;
       whenRead(store, id, "description", (board) => board !== undefined && puts(one, file, board));
     });
   }

@@ -91,8 +91,8 @@ test("it is known of which file it may show where it was taken", () => {
   assert.deepEqual([isHeic(heic), isHeic(avif), isHeic(film())], [true, false, false]);
   assert.deepEqual([may(heic, "a"), may(avif, "a")], [true, true]);
   // Those of which the browser does not say what they are go by their first characters, or by their names.
-  for (const [bytes, name] of [["II*\0abcd", "a"], ["IIRO", "P1.ORF"], ["IIU\0", "P1.rw2"], ["FUJIFILMCCD-RAW", "D.RAF"], ["RIFFabcdAVI ", "a.avi"], ["abcd", "a.3gp"]] as const) assert.equal(may(Uint8Array.from(ascii(bytes)), name), true, name);
-  for (const [bytes, name, type] of [["a line", "a.txt", "text/plain"], ["GIF89a", "a.gif", "image/gif"], ["%PDF", "a.pdf", "application/pdf"], ["<svg", "a.svg", "image/svg+xml"]] as const) assert.equal(may(Uint8Array.from(ascii(bytes)), name, type), false, name);
+  for (const [bytes, name] of [["II*\0abcd", "a"], ["IIRO", "P1.ORF"], ["IIU\0", "P1.rw2"], ["FUJIFILMCCD-RAW", "D.RAF"], ["RIFFabcdAVI ", "a.avi"], ["abcd", "a.3gp"], ["abcdG" + "a".repeat(191) + "G", "00001.MTS"]] as const) assert.equal(may(Uint8Array.from(ascii(bytes)), name), true, name);
+  for (const [bytes, name, type] of [["a line", "a.txt", "text/plain"], ["export {}", "index.mts", "video/mp2t"], ["Good", "a.ts", ""], ["GIF89a", "a.gif", "image/gif"], ["%PDF", "a.pdf", "application/pdf"], ["<svg", "a.svg", "image/svg+xml"]] as const) assert.equal(may(Uint8Array.from(ascii(bytes)), name, type), false, name);
 });
 
 test("a picture keeps what it is drawn by, and nothing that nobody here knows", () => {

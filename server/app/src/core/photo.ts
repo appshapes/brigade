@@ -41,7 +41,7 @@ export function withoutPlace(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBu
 }
 
 /** Kinds of picture and film that a camera makes, for a file whose kind the browser does not know. */
-const FROM_CAMERA = /\.(heic|heif|avif|tiff?|dng|cr[23w]|nef|nrw|arw|srf|sr2|orf|rw2|raf|pef|srw|raw|x3f|3fr|mov|mp4|m4v|3gp|mkv|avi|m2?ts|mpe?g|wmv|insv)$/i;
+const FROM_CAMERA = /\.(heic|heif|avif|tiff?|dng|cr[23w]|nef|nrw|arw|srf|sr2|orf|rw2|raf|pef|srw|raw|x3f|3fr|mov|mp4|m4v|3gp|mkv|avi|m2ts|mpe?g|wmv|insv)$/i;
 /**
  * Whether a file may show where it was taken, when nothing was taken out of it: a HEIC, a TIFF, a camera's raw file and a film. Of a film that is
  * picture and sound and says nothing more than with what and when it was made, such as one of a screen, it is certain that it shows none.
@@ -50,6 +50,8 @@ export function mayShowPlace(bytes: Uint8Array<ArrayBuffer>, name: string, type:
   if (withoutPlace(bytes) !== bytes || says(bytes, 0, "GIF8") || type === "image/svg+xml") return false;
   const isFilm = ["ftyp", "moov", "mdat", "wide", "free", "skip"].some((word) => says(bytes, 4, word));
   const isMatroska = says(bytes, 0, "\x1a\x45\xdf\xa3");
+  // Some cameras give a film the ending that a text of TypeScript has.
+  if (/\.m?ts$/i.test(name)) return (bytes[0] === 0x47 && bytes[188] === 0x47) || (bytes[4] === 0x47 && bytes[196] === 0x47);
   if (!isFilm && !isMatroska && !/^(image|video)\//.test(type) && !FROM_CAMERA.test(name) && !["II*\0", "MM\0*"].some((word) => says(bytes, 0, word))) return false;
   try {
     return !(isFilm ? isBareFilm(bytes) : isMatroska && isBareMatroska(bytes));

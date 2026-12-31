@@ -301,18 +301,20 @@ for (const name of BROWSERS) describe(`the files on a work item, in ${name}`, ()
       await until(async () => (await box.inputValue()).includes("(file:"), "the second is there");
       await at(0);
       await page.keyboard.type("Hey ");
+      await at((await box.inputValue()).length);
+      await page.keyboard.type(" Bye.");
       goes();
       await until(async () => (await box.inputValue()).includes("first"), "the first is there");
-      assert.equal((await box.inputValue()).replace(/!\[(\w+)\.png\]\(file:\w+\)/g, "$1"), "Hey Top.\nfirst\nsecond\nEnd.");
+      assert.equal((await box.inputValue()).replace(/!\[(\w+)\.png\]\(file:\w+\)/g, "$1"), "Hey Top.\nfirst\nsecond\nEnd. Bye.");
 
-      held = undefined;
-      const lands = await holds(page, "file", () => true);
-      await hands(box, "paste", [{ name: "walk.mkv", mimeType: "video/x-matroska", buffer: Buffer.from("\x1a\x45\xdf\xa3\x12\x54\xc3\x67+48.2+16.3/", "latin1") }]);
+      const lands = await holds(page, "file", (body) => JSON.parse(body).bytes.startsWith("iVBOR"));
+      await hands(box, "paste", [await drawn(page, "late.png", 43, 30), { name: "walk.mkv", mimeType: "video/x-matroska", buffer: Buffer.from("\x1a\x45\xdf\xa3\x12\x54\xc3\x67+48.2+16.3/", "latin1") }]);
       await page.keyboard.press("Escape");
       await box.waitFor({ state: "detached" });
+      await until(() => /walk\.mkv/.test(on.there(id).description!), "the film stands in the text");
       lands();
-      await until(() => /walk\.mkv/.test(on.there(id).description!), "it stands in the text");
-      await page.getByText(/^walk\.mkv was added to \d+\. It may show where it was taken\.$/).waitFor();
+      await until(() => /late\.png/.test(on.there(id).description!), "and so does the picture");
+      await page.getByText(/^2 files were added to \d+\. One of them may show where it was taken\.$/).waitFor();
     } finally {
       await on.end();
     }
