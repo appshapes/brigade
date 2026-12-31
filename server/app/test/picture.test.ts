@@ -333,19 +333,27 @@ for (const name of BROWSERS) describe(`the team's own picture, in ${name}`, () =
       const icons = () => page.locator('link[rel="icon"]').evaluateAll((all: HTMLLinkElement[]) => all.map((one) => one.href));
       const marks = await icons();
       assert.equal(marks.length, 2);
-      /** Waits until the tab's one icon is the picture that stands beside the team's name. */
+      /** Waits until the tab's one icon is a PNG of this colour, whose corners are clear. */
       const hasIts = (colour: string) => until(async () => {
         const [icon, ...others] = await icons();
-        const shown = head(page).locator(".team-picture img");
-        return !others.length && icon !== marks[0] && (await shown.count()) === 1 && (await shown.getAttribute("src")) === icon && (await colours(head(page).locator(".team-picture")))[0]!.startsWith(colour);
+        if (others.length || !icon!.startsWith("data:image/png;")) return false;
+        const seen = await page.evaluate(async (src) => {
+          const image = Object.assign(new Image(), { src });
+          await image.decode();
+          const context = Object.assign(document.createElement("canvas"), { width: image.naturalWidth, height: image.naturalHeight }).getContext("2d", { willReadFrequently: true })!;
+          context.drawImage(image, 0, 0);
+          const at = (x: number, y: number) => [...context.getImageData(x, y, 1, 1).data];
+          return { corner: at(1, 1)[3], side: at(64, 1).join(" "), middle: at(64, 64).join(" ") };
+        }, icon!);
+        return seen.corner === 0 && seen.side === `${colour} 255` && seen.middle === `${colour} 255`;
       }, `the picture of ${colour}`);
       const hasMark = (why: string) => until(async () => JSON.stringify(await icons()) === JSON.stringify(marks), why);
       await file(page).setInputFiles(await drawn(page, 200, 200, "#0f766e"));
       await dialog(page).getByRole("button", { name: "Use this picture" }).click();
-      await hasIts("15 ");
+      await hasIts("15 118 110");
       await file(page).setInputFiles(await drawn(page, 200, 200, "#991b1b"));
       await dialog(page).getByRole("button", { name: "Use this picture" }).click();
-      await hasIts("153 ");
+      await hasIts("153 27 27");
       // Another team in the same tab, which has none, and back.
       const goes = async (team: string) => {
         await head(page).click();
@@ -354,17 +362,47 @@ for (const name of BROWSERS) describe(`the team's own picture, in ${name}`, () =
       };
       await goes("harbour");
       await hasMark("the mark for a team without one");
+      // From here no picture is made ready for the tab until it is let go: one that the tab had is there without that.
+      await page.evaluate(() => {
+        const { decode } = HTMLImageElement.prototype;
+        const held = new Promise<void>((then) => Object.assign(window, { letGo: async () => {
+          HTMLImageElement.prototype.decode = decode;
+          then();
+          // Whoever waited for it has gone on when these have come.
+          for (let turn = 0; turn < 3; turn++) await new Promise((then) => setTimeout(then, 20));
+        } }));
+        HTMLImageElement.prototype.decode = async function () {
+          await decode.call(this);
+          if (!this.isConnected) await held;
+        };
+      });
       await goes("lantern");
-      await hasIts("153 ");
+      await until(async () => (await icons()).length === 1, "the picture that the tab had");
+      await page.getByRole("link", { name: "People", exact: true }).click();
+      await file(page).setInputFiles(await drawn(page, 200, 200, "#1d4ed8"));
+      await dialog(page).getByRole("button", { name: "Use this picture" }).click();
+      await dialog(page).waitFor({ state: "detached" });
+      await hasMark("the mark while the new one is made ready");
+      // One that is ready too late is not another team's.
+      await goes("harbour");
+      await page.evaluate(() => (window as unknown as { letGo: () => Promise<void> }).letGo());
+      assert.deepEqual(await icons(), marks);
+      await goes("lantern");
+      await hasIts("29 78 216");
       await page.reload();
-      await hasIts("153 ");
+      await hasIts("29 78 216");
+      // A JPEG has no clear corners, and the tab's has them all the same.
+      on.server.switches.pictures.set(TEAMS.ours, (await drawn(page, 128, 128, "#000000", "image/jpeg")).buffer.toString("base64"));
+      await page.reload();
+      await goes("harbour");
+      await hasIts("0 0 0");
       await on.open("people", TEAMS.large, page);
       await its(page).getByRole("button", { name: "Take it away" }).click();
       await hasMark("the mark once it is taken away");
       // Whoever is signed out sees nothing of the team in the tab either.
       await file(page).setInputFiles(await drawn(page, 200, 200, "#0f766e"));
       await dialog(page).getByRole("button", { name: "Use this picture" }).click();
-      await hasIts("15 ");
+      await hasIts("15 118 110");
       on.server.switches.signedOut = true;
       for (const board of on.server.boards.values()) board.wake();
       await page.getByRole("heading", { name: "You are signed out" }).waitFor();
