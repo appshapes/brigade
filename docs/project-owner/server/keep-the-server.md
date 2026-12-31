@@ -86,6 +86,13 @@ join secret rotated since: the earlier one joins again, so rotate it again. A te
 too, and the machines of its members have what came after: from the plugin that exchanges the board with the server,
 their sessions push it again by themselves.
 
+**When teams put new work on Trello,** the copy does not know the cards that were made after it. Work from before the copy can then get a second card, and a card that was made since comes back as a new work item. The server makes cards as soon as it starts, so pausing a board comes too late. Do this in its place:
+
+1. Take `trello` out of the app's file ([Let teams bring their board from Trello](trello.md)), and start the server on the copy. It makes no card then.
+2. Ask each team to start a session on the machines that they worked on last. Those machines give the server what was written after the copy, and with it which work item has which card. Wait until work from after the copy is on each team's board again.
+3. Put `trello` back into the file and start the server again.
+4. Ask each team to look at its board on Trello. What no machine had, such as work that was written in the browser while nobody had a session, can be there twice now: archive one of the two cards.
+
 **The files on the work items.** Put their folder back as well when your copies have it apart: `files/` in the data
 directory, or the one that `--files` names. Without it the server does not start, and says which folder it wants. Only a copy
 from before the first file starts on an empty one. When you
@@ -255,7 +262,10 @@ teams have more than one owner, ask their owners: only they read the list whole.
 Who became an owner, or none any more, is an entry of the log that 0.75.0 does not know, so after a 0.76.0 that was killed it can end with status 1: `the log could not be read from the
 snapshot's position, <n>: not an entry: unknown variant `team.owner_set`, expected one of …`. To go back all the same, start the 0.76.0 once, stop it, and then start the 0.75.0. With [the script](#update-it-with-the-script) that is a second `back`, as for 0.75.0 above.
 
-From 0.77.0: a server with the board's app makes a folder in its data directory, `files/`, and a small file, `file-place.json`. 0.76.0 passes over both and starts on the directory. It shows no file on a work item and gives none out, and after the next update all are there again.
+From 0.77.0: work that is made here can get a card on Trello ([Put new work on Trello](../../team-admin/configure/features-in-trial.md#put-new-work-on-trello)). 0.76.0 starts on the directory and keeps every work item, card and number. **Going back loses the owners' second yes**, so nothing new gets a card until an owner gives it again after the next update. What was meant for a board one by one stays on the
+work item, and goes with that update when changes still go to the board. What was to go by the second yes alone and has no card yet stays here, also after that yes is given again: somebody puts it there one by one. When a work item waits for its card at the moment that you go back, the card, if one was made, comes as a second work item under 0.76.0. The next update does not join the two. It makes no second card either: the work item that waited says that nobody knows whether it has one, and somebody presses **Make a card** or **Only here** there.
+
+From 0.77.0 too: a server with the board's app makes a folder in its data directory, `files/`, and a small file, `file-place.json`. 0.76.0 passes over both and starts on the directory. It shows no file on a work item and gives none out, and after the next update all are there again.
 Take the options that begin with `--files`, `--file-bytes`, `--team-files-bytes` and `--hour-files-bytes` out of the unit first: 0.76.0 does not know them and does not start with them.
 
 ## Update it with the script

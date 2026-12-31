@@ -3,6 +3,8 @@
 #[allow(dead_code)]
 mod both;
 
+use std::collections::BTreeSet;
+
 use both::*;
 use brigade_board::change::Fields;
 use brigade_board::item::Item;
@@ -10,11 +12,12 @@ use brigade_board::place::Spot;
 use brigade_board::stands::{DONE, DROPPED, LATER, OPEN};
 use brigade_board::versions::Over;
 use brigade_connect::back::{
-    Back, Field, Goes, Set, Stayed, Stays, Turns, Way, Went, due, marks, way, with_names,
+    Back, Field, Goes, Set, Stayed, Stays, Turns, Way, Went, due, marks, way, with_files,
 };
 use brigade_connect::follow::came_in;
 use brigade_connect::source::{Deed, Does, Label, SourceNote};
 use brigade_connect::trello::TRELLO;
+use brigade_connect::trello::asks::with_names;
 
 const OWN: &str = "brigade";
 const KEY: &[u8] = b"a key";
@@ -24,6 +27,8 @@ struct Ways {
     both: Both,
     since: i64,
     labels: Vec<(String, Label)>,
+    /// The files that are on their way.
+    waits: BTreeSet<String>,
 }
 
 impl Ways {
@@ -34,6 +39,7 @@ impl Ways {
             labels: ["bug", "paid"]
                 .map(|name| (format!("id-{name}"), label(name)))
                 .into(),
+            waits: BTreeSet::new(),
         }
     }
 
@@ -47,6 +53,7 @@ impl Ways {
             went,
             known: Some(&self.both.known),
             key: KEY,
+            waits: &self.waits,
         }
     }
 
@@ -414,11 +421,7 @@ fn a_list_that_is_put_away_there_takes_no_card_that_is_opened_again() {
     way.both.looks();
     way.both.sets(6, state(OPEN));
     let went = way.goes();
-    let no_list = Stayed {
-        number: 6,
-        why: Stays::NoList,
-        field: Some(Field::List),
-    };
+    let no_list = Stayed::new(6, Stays::NoList, Some(Field::List));
     assert_eq!(went.stays, [no_list]);
 }
 
@@ -572,7 +575,7 @@ fn what_would_take_something_away_there_stays_here() {
     );
     way.comments(7, &"word ".repeat(3300));
     let went = way.goes();
-    let of = |number, why, field| Stayed { number, why, field };
+    let of = Stayed::new;
     assert_eq!(
         went.stays,
         [
@@ -601,11 +604,7 @@ fn what_looks_like_a_password_does_not_go() {
     way.comments(6, "Take password: hunter2-Blue! for the door.");
     way.comments(6, "I have told you the password.");
     let went = way.goes();
-    let of = |number, field| Stayed {
-        number,
-        why: Stays::Password,
-        field,
-    };
+    let of = |number, field| Stayed::new(number, Stays::Password, field);
     let all = [of(4, Some(Field::Text)), of(5, Some(Field::Title)), of(6, None)];
     assert_eq!(went.stays, all);
     assert_eq!(way.own_notes(6).len(), 1);
@@ -1211,7 +1210,38 @@ fn a_file_in_a_text_is_found_wherever_it_stands() {
         ("![", "!["),
     ];
     for (ours, there) in is {
-        assert_eq!(with_names(ours), there);
+        assert_eq!(with_files(ours, |_| None), there);
+    }
+}
+
+#[test]
+fn a_text_that_went_is_known_whatever_address_its_files_had() {
+    let hangs = |id: &str, name: &str| {
+        format!("![quay.png](https://trello.com/1/cards/card6/attachments/{id}/download/{name})")
+    };
+    let is = [
+        (format!("a {} b", hangs("f1", "quay.png")), "a quay.png b"),
+        (hangs("f1", "a").repeat(2), "quay.pngquay.png"),
+        (format!("![a ![b {}", hangs("f1", "a")), "![a ![b quay.png"),
+        (
+            "![a](https://trello.com/1/cards/card7/attachments/f1/download/a)".to_owned(),
+            "![a](https://trello.com/1/cards/card7/attachments/f1/download/a)",
+        ),
+        (
+            "](https://trello.com/1/cards/card6/attachments/f1)".to_owned(),
+            "](https://trello.com/1/cards/card6/attachments/f1)",
+        ),
+        (
+            "![a](https://trello.com/1/cards/card6/attachments/".to_owned(),
+            "![a](https://trello.com/1/cards/card6/attachments/",
+        ),
+        (
+            "![a](https://trello.com/1/cards/card6/attachments/ü b)".to_owned(),
+            "![a](https://trello.com/1/cards/card6/attachments/ü b)",
+        ),
+    ];
+    for (there, named) in is {
+        assert_eq!(with_names("card6", &there), named);
     }
 }
 

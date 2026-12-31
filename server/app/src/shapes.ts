@@ -68,8 +68,9 @@ export type Reason =
   | "key_only_reads"
   | "board_only_reads"
   | "another_team_writes"
-  /** Of `files-come`: somebody let go of the board meanwhile. */
+  /** Of `new-work`, and of `files-come`: the board is not followed any more, or nothing that changes here goes to it. */
   | "not_followed"
+  | "not_written"
   /** Of `who-is`: a board is on its way or being let go of, the team does not know them from there any more, or it has no room for a person more. */
   | "not_here"
   | "not_known"
@@ -98,6 +99,8 @@ export type Reason =
   /** Work that is put off or dropped goes out in no release. */
   | "not_on_the_lists"
   | "is_a_roadmap_item"
+  | "has_a_card"
+  | "no_such_board"
   | "roadmap_item_closed"
   /** It would wait on itself, directly or through others. */
   | "waits_on_itself"
@@ -465,6 +468,8 @@ export interface BoardFile {
   small?: true;
   /** Its id in the tool that it came from. */
   there?: string;
+  /** The id that it has on its card in another tool, of one that was put there from here. */
+  went?: string;
   at: Time;
   by?: string;
   by_id?: PersonId;
@@ -527,6 +532,10 @@ export interface ItemWhole extends Omit<Item, "files" | "comments" | "commented"
   created_by_id?: PersonId;
   created_theirs?: Theirs;
   elsewhere?: Elsewhere;
+  /** What somebody said last of whether it goes on a board there too: the board, or that it stays here, where there is none in it. */
+  goes_to?: { board?: string; board_id?: string };
+  /** When that was said; absent for a word that was said in this tab a moment ago. */
+  goes_to_at?: Time;
   /** Those it has, in the order they were added, and those that were removed, the last one first. */
   files?: BoardFile[];
   files_gone?: BoardFile[];
@@ -1045,7 +1054,12 @@ export type Act =
       tags?: string[];
       kind?: "roadmap";
       roadmap?: ItemId;
+      /** The board of another tool that it goes on too, or none. Without it the team's switch for new work says so. */
+      onto?: NamedThere | null;
     }
+  /** The board of another tool that it goes on too, or none. One that has its card already is refused `has_a_card`. */
+  /** `unclear`: when a card was asked for of which nobody knows whether it is there, by whoever read that and has one made all the same. */
+  | { do: "onto"; id: ItemId; board: NamedThere | null; unclear?: Time }
   /** Both texts are written, or neither. */
   | { do: "edit"; id: ItemId; title?: NewText; description?: NewText }
   /**
@@ -1266,6 +1280,8 @@ export interface BoardFollowed {
   since: string;
   /** Its work is on its way here, is here, or is being let go of. */
   is: "arriving" | "here" | "leaving" | Unknown;
+  /** The number of the work item of which Trello has not said yet whether it got a card there. */
+  waits_for?: number;
   /** How many work items of it are here, and how many there will be, where the server knows it. */
   cards: number;
   of?: number;
@@ -1294,9 +1310,14 @@ export interface BoardFollowed {
   apart_count?: number;
   /** Who of the team's owners lets what changes here go there too, and since when. Without it nothing is written there. */
   /** `bar`: why nothing can go there all the same, though the board is read. */
-  writes?: { by: PersonId; since: Time; bar?: "key_only_reads" | "board_only_reads" };
+  /** `to`: the names of the lists there that new work goes to, by its list here, and of the first, which takes what has none. */
+  writes?: { by: PersonId; since: Time; bar?: "key_only_reads" | "board_only_reads"; to?: { first: string; lists: Record<ListKey, string> } };
+  /** Who of the owners has what is made here go there too, and since when. */
+  new_work?: { by: PersonId; since: Time };
   /** What of it does not go there, and why. `field` is absent for a comment. */
   stays?: StaysHere[];
+  /** How many files that were put on its cards from here are there still. */
+  went?: number;
   /** How the files on its cards stand. It is missing where the team has files off, and while the board was not read whole. */
   files?: FilesCome;
 }
@@ -1322,6 +1343,33 @@ export interface FilesCome {
   /** What has no room for the others. */
   full?: "team" | "disk" | Unknown;
   items?: (FilesAt & { number: number })[];
+  /**
+   * How those stand that are added here, on a board that what changes here goes to: without `since` none goes, because its owner's yes is
+   * from before files could. It is missing while its files stay, and `stays` is what there is to say all the same.
+   */
+  goes?: FilesGo;
+  stays?: FilesGo;
+}
+/** The files that are added to work items here, and their cards. */
+export interface FilesGo {
+  /** The owner by whose act they go there, and when: none from before does. */
+  by?: PersonId;
+  since?: Time;
+  /** The largest file that the tool takes on that board, where it said that one was too large and how large one may be is known. */
+  limit?: number;
+  /** When the server last went through the files here: what was added since is not told of yet. */
+  at?: Time;
+  items?: (FileGoesAt & { number: number })[];
+}
+export interface FileGoesAt {
+  /** How many are on their way to the card. */
+  going?: number;
+  /** Those that are too large there. */
+  large?: { name: string; size: number }[];
+  /** How many were removed here and are on the card still. */
+  still?: number;
+  /** Those that went to the card or came from it and are not on it any more, by their ids here. */
+  off?: string[];
 }
 /** What there is to say of the files of one card that are not here. */
 export interface FilesAt {
@@ -1336,17 +1384,31 @@ export interface FileStays {
   count: number;
   files?: { name: string; size: number }[];
 }
-/** `files-come`: an owner of the team had it in front of them that files will come, or says whether they do. */
+/**
+ * `files-come`: an owner of the team had it in front of them that files will come, or says whether they do. `both` is that they come and
+ * that those which are added here go there, and `go` the second alone.
+ */
 export interface FilesComeAsk {
   team_ref: string;
   board: string;
-  says: "seen" | "yes" | "no";
+  says: "seen" | "yes" | "no" | "both" | "go";
+}
+/** A board of another tool, by its id there and its name. */
+export interface NamedThere {
+  id: string;
+  name: string;
 }
 /** A change of one work item that does not go to its card. */
 export interface StaysHere {
   number: number;
-  why: "no_list" | "nobody_there" | "not_whole" | "too_long" | "password" | "refused" | Unknown;
+  why: "no_list" | "nobody_there" | "not_whole" | "too_long" | "password" | "refused" | "full" | "no_card" | "waits" | "unread" | "unclear" | "not_made" | Unknown;
   field?: "title" | "text" | "list" | "place" | "person" | "tags" | "state" | Unknown;
+  /** The name of the board that was asked for its card, where it is unclear whether that has one, or of the one on which it has none for minutes and nobody knows why. */
+  on?: string;
+  /** Of the same: when that was asked, or when it was seen to have none. Whoever has a card made all the same says that with it. */
+  asked_at?: Time;
+  /** Of the same: when somebody said last where the work item goes. */
+  goes_to_at?: Time;
 }
 export interface ArchivedCards {
   here: number;
@@ -1526,7 +1588,7 @@ export interface TrialsAsk {
   team_ref: string;
 }
 /** `trial`: the owner turns one on, for everybody or for those people, or off. Nobody chosen is off. */
-export type TrialAsk = { team_ref: string; name: TrialName } & ({ is: "off" | "everybody" } | { is: "some"; people: PersonId[] });
+export type TrialAsk = { team_ref: string; name: TrialName; /** Of files: the boards that the owner had in front of them, by their ids, to which those go that are added here. */ goes_to?: string[] } & ({ is: "off" | "everybody" } | { is: "some"; people: PersonId[] });
 /** The answer to both. */
 export interface TrialsAnswer {
   team_ref: string;
@@ -1542,6 +1604,8 @@ export interface Switch {
   people?: PersonId[];
   /** It is on for a whole team or for nobody. */
   whole?: true;
+  /** Of files: the boards at another tool to which those go that are added here, or will once it is on. */
+  goes_to?: { id: string; name: string }[];
 }
 
 /** The picture that an owner of the team chose for it: `url`, a `data:` address, where the page asked for it and did not have it. */
@@ -1845,7 +1909,9 @@ export interface Requests {
   "take-back": { asks: { team_ref: string; board: string }; answers: { is: "here" } };
   /** Whether what changes here goes there. */
   "files-come": { asks: FilesComeAsk; answers: { board: string } };
-  "write-back": { asks: { team_ref: string; board: string; is_on: boolean }; answers: { writes: boolean } };
+  "write-back": { asks: { team_ref: string; board: string; is_on: boolean; /** That the owner had it in front of them that files go there too. */ with_files?: boolean }; answers: { writes: boolean } };
+  /** Whether what is made here goes there too, which it does only while what changes here goes there. Another board that had it gives it up. */
+  "new-work": { asks: { team_ref: string; board: string; is_on: boolean }; answers: { new_work: boolean } };
   star: { asks: StarAsk; answers: StarAnswer };
   "put-away": { asks: PutAwayAsk; answers: PutAwayAnswer };
   "note-away": { asks: NoteAwayAsk; answers: NoteAwayAnswer };

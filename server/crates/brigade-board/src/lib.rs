@@ -20,6 +20,7 @@ pub mod decisions;
 pub mod elsewhere;
 pub mod files;
 pub mod given;
+pub mod goesto;
 pub mod item;
 mod json;
 pub mod lists;

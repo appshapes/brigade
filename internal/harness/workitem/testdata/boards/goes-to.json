@@ -1,0 +1,240 @@
+{
+  "rule": "What somebody says last of whether a work item goes on a board in another tool too, or stays here alone, holds; a board without an id is no word, and what another tool says of it counts for nothing.",
+  "files": [
+    {
+      "path": "lists/000000001-1782295200000-00000099.json",
+      "text": "{\"v\":1,\"seq\":1,\"at\":\"2026-12-24T10:00:00Z\",\"by\":\"dana@example.com\",\"lists\":[{\"key\":\"todo\",\"name\":\"Todo\"},{\"key\":\"done\",\"name\":\"Done\"}]}"
+    },
+    {
+      "path": "items/0000000000000001/000000001-1782295200001-00000011.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":1,\"at\":\"2026-12-24T10:01:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":1,\"title\":\"Said, said again and taken back\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000002-1782295200002-00000012.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":2,\"at\":\"2026-12-24T10:02:00Z\",\"by\":\"dana@example.com\",\"set\":{\"goes_to\":{\"board\":\"Ferry app\",\"board_id\":\"6b3444be92b17fd20739d7ca\"}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000003-1782295200003-00000013.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":3,\"at\":\"2026-12-24T10:03:00Z\",\"by\":\"dana@example.com\",\"set\":{\"goes_to\":{\"board\":\"Ferry\",\"board_id\":\"6b3444be92b17fd20739d7ca\"}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000004-1782295200004-00000014.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":4,\"at\":\"2026-12-24T10:04:00Z\",\"by\":\"sam@example.com\",\"set\":{\"goes_to\":{}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000005-1782295200005-00000015.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":5,\"at\":\"2026-12-24T10:05:00Z\",\"by\":\"dana@example.com\",\"set\":{\"goes_to\":{}}}"
+    },
+    {
+      "path": "items/0000000000000002/000000001-1782295200001-00000021.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000002\",\"seq\":1,\"at\":\"2026-12-24T10:01:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":2,\"title\":\"Said as it was made\",\"list\":\"todo\",\"goes_to\":{\"board\":\"Ferry app\",\"board_id\":\"6b3444be92b17fd20739d7ca\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000001-1782295200001-00000031.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000003\",\"seq\":1,\"at\":\"2026-12-24T10:01:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":3,\"title\":\"Only here from the start\",\"list\":\"todo\",\"goes_to\":{}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000002-1782295200002-00000032.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000003\",\"seq\":2,\"at\":\"2026-12-24T10:02:00Z\",\"by\":\"dana@example.com\",\"set\":{\"goes_to\":{\"board\":\"A board without an id\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000003-1782295200003-00000033.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000003\",\"seq\":3,\"at\":\"2026-12-24T10:03:00Z\",\"by\":\"dana@example.com\",\"set\":{\"goes_to\":{\"board\":\"One with an id that is none\",\"board_id\":\"a/b\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000004-1782295200004-00000034.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000003\",\"seq\":4,\"at\":\"2026-12-24T10:04:00Z\",\"by\":\"dana@example.com\",\"set\":{\"goes_to\":{\"board_id\":\"6b3444be92b17fd20739d7cb\"}}}"
+    },
+    {
+      "path": "items/0000000000000004/000000001-1782295200001-00000041.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000004\",\"seq\":1,\"at\":\"2026-12-24T10:01:00Z\",\"by\":\"dana@example.com\",\"set\":{\"number\":4,\"title\":\"Another tool says nothing of it\",\"list\":\"todo\"}}"
+    },
+    {
+      "path": "items/0000000000000004/000000002-1782295200002-00000042.json",
+      "text": "{\"v\":1,\"item\":\"0000000000000004\",\"seq\":2,\"at\":\"2026-12-24T10:02:00Z\",\"by\":\"dana@example.com\",\"set\":{\"goes_to\":{\"board\":\"Ferry app\",\"board_id\":\"6b3444be92b17fd20739d7ca\"},\"title\":\"Another tool says nothing of this\"},\"theirs\":{\"tool\":\"trello\",\"by\":\"k1\"}}"
+    }
+  ],
+  "acts": [
+    {
+      "do": "change",
+      "by": "dana@example.com",
+      "at": "2026-12-24T11:00:00Z",
+      "random": "000000aa",
+      "item": "0000000000000001",
+      "set": {
+        "goes_to": {
+          "board": "Ferry app",
+          "board_id": "6b3444be92b17fd20739d7ca"
+        }
+      },
+      "gives": {
+        "files": [
+          {
+            "path": "items/0000000000000001/000000006-1798110000000-000000aa.json",
+            "text": "{\"v\":1,\"item\":\"0000000000000001\",\"seq\":6,\"at\":\"2026-12-24T11:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"goes_to\":{\"board\":\"Ferry app\",\"board_id\":\"6b3444be92b17fd20739d7ca\"}}}\n"
+          }
+        ]
+      }
+    },
+    {
+      "do": "change",
+      "by": "dana@example.com",
+      "at": "2026-12-24T11:00:00Z",
+      "random": "000000aa",
+      "item": "0000000000000002",
+      "set": {
+        "goes_to": {}
+      },
+      "gives": {
+        "files": [
+          {
+            "path": "items/0000000000000002/000000002-1798110000000-000000aa.json",
+            "text": "{\"v\":1,\"item\":\"0000000000000002\",\"seq\":2,\"at\":\"2026-12-24T11:00:00Z\",\"by\":\"dana@example.com\",\"set\":{\"goes_to\":{}}}\n"
+          }
+        ]
+      }
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 1,
+        "title": "Said, said again and taken back",
+        "title_version": "00000011",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "goes_to": {},
+        "created_at": "2026-12-24T10:01:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-12-24T10:05:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-24T10:01:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-24T10:02:00Z",
+            "by": "dana@example.com",
+            "what": "put it on the board Ferry app too"
+          },
+          {
+            "at": "2026-12-24T10:03:00Z",
+            "by": "dana@example.com",
+            "what": "put it on the board Ferry too"
+          },
+          {
+            "at": "2026-12-24T10:04:00Z",
+            "by": "sam@example.com",
+            "what": "said that it stays here alone"
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "0000000000000002",
+        "number": 2,
+        "title": "Said as it was made",
+        "title_version": "00000021",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "goes_to": {
+          "board": "Ferry app",
+          "board_id": "6b3444be92b17fd20739d7ca"
+        },
+        "created_at": "2026-12-24T10:01:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-12-24T10:01:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-24T10:01:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "0000000000000003",
+        "number": 3,
+        "title": "Only here from the start",
+        "title_version": "00000031",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "goes_to": {
+          "board_id": "6b3444be92b17fd20739d7cb"
+        },
+        "created_at": "2026-12-24T10:01:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-12-24T10:04:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-24T10:01:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-24T10:04:00Z",
+            "by": "dana@example.com",
+            "what": "put it on a board elsewhere too"
+          }
+        ],
+        "stands": "lists"
+      },
+      {
+        "id": "0000000000000004",
+        "number": 4,
+        "title": "Another tool says nothing of this",
+        "title_version": "00000042",
+        "list": "todo",
+        "list_name": "Todo",
+        "tags": [],
+        "state": "open",
+        "created_at": "2026-12-24T10:01:00Z",
+        "created_by": "dana@example.com",
+        "updated_at": "2026-12-24T10:02:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-24T10:01:00Z",
+            "by": "dana@example.com",
+            "what": "created in Todo"
+          },
+          {
+            "at": "2026-12-24T10:02:00Z",
+            "by": "dana@example.com, on Trello",
+            "what": "retitled",
+            "theirs": {
+              "tool": "trello",
+              "by": "k1"
+            }
+          }
+        ],
+        "stands": "lists"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 5,
+    "finished_list": "done"
+  }
+}

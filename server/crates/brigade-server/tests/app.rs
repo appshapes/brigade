@@ -2712,6 +2712,13 @@ fn a_board_that_is_here_follows_trello_and_can_wait() {
     until(&mut kim, "it writes there", &|one| {
         one["writes"]["by"].is_string()
     });
+    assert_eq!(kim.ask(&world, "new-work", writes(true)).0, 403);
+    assert_eq!(Browser::default().ask(&world, "new-work", writes(true)).0, 401);
+    let new_work = dana.ok(&world, "new-work", writes(true));
+    assert_eq!(new_work, json!({"new_work": true}));
+    until(&mut kim, "new work goes there", &|one| {
+        one["new_work"]["by"].is_string()
+    });
     assert_eq!(
         dana.ok(&world, "write-back", writes(false)),
         json!({"writes": false})
@@ -3368,4 +3375,102 @@ fn files_go_when_no_work_item_has_them_and_with_their_team() {
     let (status, said) = common::remove_team(&scratch.join("data"), &log_arguments("file", &scratch), &team);
     assert_eq!(status, Some(0), "{said}");
     assert!(!folder.exists());
+}
+
+/// Right before an owner has files go to Trello, whichever way they say it, those that are here already are noted: also one from a machine
+/// whose clock is ahead, whose date says that it was added after that.
+#[test]
+fn a_file_with_a_date_ahead_of_an_owners_yes_stays_here() {
+    let trello = Trello::start();
+    let world = World::new("app-files-ahead");
+    let mut dana = world.owner_in();
+    let board = trello.with(|there| {
+        there.writes = true;
+        let board = there.add("ferry-app", "Ferry app", KIM);
+        for number in [12, 41] {
+            let card = there.numbered(&board, number);
+            there.set(&board, &card, KIM, "badges", json!({"attachments": 0}));
+        }
+        board
+    });
+    let world = with_trello(world, &trello, &json!({}));
+    let team = json!({"team_ref": world.team});
+    let with = |more: Value| {
+        let mut all = json!({"team_ref": world.team, "board": board});
+        for (name, is) in more.as_object().unwrap() {
+            all[name] = is.clone();
+        }
+        all
+    };
+    let trial = |name: &str, is: &str| with(json!({"name": name, "is": is, "goes_to": [board]}));
+    dana.ok(&world, "trial", trial("trello", "everybody"));
+    dana.ok(&world, "trial", trial("files", "everybody"));
+    dana.ok(&world, "from-trello", team.clone());
+    let look = dana.ok(&world, "look", with(json!({})));
+    let bring = json!({"team_ref": world.team, "reading": look["reading"]});
+    dana.ok(&world, "bring", bring);
+    followed(&mut dana, &world);
+    let whole = dana.ok(&world, "board", team);
+    let items = whole["items"].as_array().unwrap();
+    let id = text(items.iter().find(|item| item["number"] == 41).unwrap(), "id");
+    let hang = || {
+        trello.with(|there| {
+            let card = there.numbered(&board, 41);
+            let all = there.boards[&board]["cards"].as_array().unwrap().iter();
+            let its = all.clone().find(|one| one["id"] == json!(card)).unwrap();
+            let its = its["attachments"].as_array().cloned().unwrap_or_default();
+            its.iter().map(|one| text(one, "name")).collect::<Vec<_>>()
+        })
+    };
+
+    let mut went = Vec::new();
+    let writes = |is: bool| ("write-back", with(json!({"is_on": is, "with_files": is})));
+    let says = |says: &str| ("files-come", with(json!({"says": says})));
+    let rounds = [
+        (writes(false), writes(true)),
+        (says("no"), says("both")),
+        (
+            ("trial", trial("files", "off")),
+            ("trial", trial("files", "everybody")),
+        ),
+    ];
+    for (nth, (off, on)) in (1_u32..).zip(rounds) {
+        let early = uploaded(&world, &mut dana, nth * 2, format!("early {nth}").as_bytes(), 100);
+        dana.ok(&world, off.0, off.1);
+        let ahead = std::time::SystemTime::now() + Duration::from_secs(4);
+        let ahead = ahead.duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let at = brigade_core::time::Timestamp(i64::try_from(ahead).unwrap()).rfc3339();
+        let mut file = early.clone();
+        file["name"] = json!(format!("early-{nth}.txt"));
+        let content = json!({"v": 1, "item": id, "seq": 50 + nth, "at": at, "by": "sam", "files": [file]});
+        let path = format!("items/{id}/{:09}-1767225600000-0000000{nth}.json", 50 + nth);
+        world.member(
+            "push",
+            json!({"changes": [{"path": path, "content": content.to_string()}]}),
+        );
+        dana.ok(&world, on.0, on.1);
+        // Its date is over by then.
+        std::thread::sleep(Duration::from_secs(5));
+        let late = uploaded(
+            &world,
+            &mut dana,
+            nth * 2 + 1,
+            format!("late {nth}").as_bytes(),
+            100,
+        );
+        let name = format!("late-{nth}.txt");
+        let files = json!([{"id": late["id"], "name": name}]);
+        let added = json!({"do": "files", "id": id, "add": files});
+        dana.ok(&world, "act", act(&world, nth, added));
+        went.push(name);
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while hang().len() < went.len() {
+            assert!(Instant::now() < deadline, "round {nth}: {:?}", hang());
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        went.sort();
+        let mut hang = hang();
+        hang.sort();
+        assert_eq!(hang, went, "round {nth}");
+    }
 }

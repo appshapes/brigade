@@ -22,6 +22,8 @@ export interface Choice {
   assignee: string;
   tags: string;
   above: string;
+  /** The board of another tool that it goes on too, "" for none, and nothing where nobody chose. */
+  onto?: string | undefined;
   kind: boolean;
   /** Whether another one is added after it, and the ids of those that were, one after the other. */
   more: boolean;

@@ -16,7 +16,7 @@
 //! A failed append ends the process: the state already holds what the log does not, and nothing may be
 //! answered from it. So does a board's file that could not be written ([`Boards`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -147,14 +147,20 @@ pub enum ConnectionAsk {
     Done(String, String, String, Stage, (BTreeMap<String, String>, usize)),
     /// Stop reading one for a while, or go on: as for letting go of one.
     Pause(Option<String>, String, &'static str, String, bool),
-    /// Have what is changed here go to one too, or no more: as for letting go of one.
-    WriteBack(Option<String>, String, &'static str, String, bool),
+    /// Have what is changed here go to one too, or no more, and the files that are added here with it where that was said: as for letting
+    /// go of one.
+    WriteBack(Option<String>, String, &'static str, String, (bool, bool)),
+    /// Have new work go to one too, or no more: as for letting go of one.
+    NewWork(Option<String>, String, &'static str, String, bool),
     /// Take one back that the server's account was added to again, and when that was.
     TakeAgain(Option<String>, String, &'static str, String, String),
     /// Have the archived cards of one come too: as for letting go of one, with how many of them are here and how many more come.
     Past(Option<String>, String, &'static str, String, (usize, usize)),
-    /// Have the files of one come too, or stay, or say that an owner saw that they will: as for letting go of one.
+    /// Have the files of one come too, or stay, or go there, or say that an owner saw that they will come: as for letting go of one.
     Files(Option<String>, String, &'static str, String, FilesSay),
+    /// Right before those go that are added here: which are on the team's board already and bear a date that lies ahead. The browser, the
+    /// team and the tool.
+    Before(Option<String>, String, &'static str, BTreeSet<String>),
     /// So many of them have come: the team, the connection and the board there.
     PastCame(String, String, String, (usize, usize)),
     /// What the server found out about one that is here: the team, the connection and the board there.
@@ -234,6 +240,8 @@ enum Done {
 enum Which {
     /// Those on their way or being let go of.
     Unfinished,
+    /// Every one.
+    Followed,
     /// Those that are here.
     Here,
 }
@@ -470,6 +478,14 @@ impl Client {
     /// `unavailable` when the server is stopping.
     pub async fn here(&self) -> Result<Vec<AtWork>, Error> {
         self.boards_of(Which::Here).await
+    }
+
+    /// The boards of other tools that teams follow, whatever becomes of them now and whether the tool is on.
+    ///
+    /// # Errors
+    /// `unavailable` when the server is stopping.
+    pub async fn followed(&self) -> Result<Vec<AtWork>, Error> {
+        self.boards_of(Which::Followed).await
     }
 
     async fn boards_of(&self, which: Which) -> Result<Vec<AtWork>, Error> {
@@ -1215,6 +1231,10 @@ impl Engine {
                 let of = (team_ref.as_str(), *tool, board.as_str());
                 connections::write_back(state, browser.as_deref(), of, *is_on, now)
             }
+            ConnectionAsk::NewWork(browser, team_ref, tool, board, is_on) => {
+                let of = (team_ref.as_str(), *tool, board.as_str());
+                connections::new_work(state, browser.as_deref(), of, *is_on, now)
+            }
             ConnectionAsk::Past(browser, team_ref, tool, board, cards) => {
                 let of = (team_ref.as_str(), *tool, board.as_str());
                 connections::bring_past(state, browser.as_deref(), of, *cards, now)
@@ -1222,6 +1242,9 @@ impl Engine {
             ConnectionAsk::Files(browser, team_ref, tool, board, says) => {
                 let of = (team_ref.as_str(), *tool, board.as_str());
                 connections::files_come(state, browser.as_deref(), of, *says, now)
+            }
+            ConnectionAsk::Before(browser, team_ref, tool, ahead) => {
+                connections::were_before(state, browser.as_deref(), (team_ref, tool), ahead, now)
             }
             ConnectionAsk::PastCame(team_ref, connection, board, items) => {
                 let of = (team_ref.as_str(), connection.as_str(), board.as_str());
@@ -1263,6 +1286,7 @@ impl Engine {
                             is_on && (followed.is != Stage::Here || followed.past_that_comes().is_some())
                         }
                         Which::Here => followed.is == Stage::Here,
+                        Which::Followed => true,
                     };
                     if is_wanted {
                         all.push(AtWork {

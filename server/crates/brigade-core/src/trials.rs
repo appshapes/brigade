@@ -127,6 +127,18 @@ impl Team {
             if trial.is_whole {
                 one["whole"] = json!(true);
             }
+            // Where files that are added here go, or will once they can be.
+            if trial.name == FILES.name {
+                let boards = { self.connections.values() }.flat_map(|one| &one.boards);
+                let goes_to =
+                    boards.filter(|(_, board)| board.may_give() && (is == "off" || board.gives.is_some()));
+                let goes_to: Vec<Value> = goes_to
+                    .map(|(id, board)| json!({"id": id, "name": board.name}))
+                    .collect();
+                if !goes_to.is_empty() && self.trials.contains_key(TRELLO.name) {
+                    one["goes_to"] = json!(goes_to);
+                }
+            }
             if let Some(chosen) = chosen {
                 one["people"] = json!(chosen);
             }

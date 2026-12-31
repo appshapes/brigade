@@ -144,6 +144,8 @@ pub struct SourceCard {
     pub made_at: Instant,
     /// Who made it, where the tool's history says so.
     pub made_by: Option<SourcePerson>,
+    /// Whether the tool's history says that the account that reads the board made it.
+    pub is_own: bool,
 }
 
 /// A file on a card, or a link that hangs there.
@@ -155,6 +157,8 @@ pub struct Attached {
     /// The id of whoever attached it, and when.
     pub by: String,
     pub at: Instant,
+    /// Whether the account that reads the board did: then it is a file of ours, and nobody's there.
+    pub is_own: bool,
 }
 
 /// Where what is attached is kept.

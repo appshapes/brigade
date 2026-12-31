@@ -25,6 +25,8 @@ inEachZone(test, "the page says when they come, and how far they are", () => {
   assert.match(said({ is: "seen", begins: in_(-1) }), /They come one after the other\.$/);
   assert.equal(said({ here: 3, here_bytes: 180_000 }), "3 of 7 files are here, 180 of 465 KB. The others come one after the other.");
   assert.equal(said({ here: 7, here_bytes: 465_000 }), "7 files are here, 465 KB together. What is attached there later comes too.");
+  // A board that was brought again: they are here, whether an owner spoke of them or not.
+  for (const is of ["unsaid", "seen"] as const) assert.equal(said({ is, begins: in_(60), here: 7, here_bytes: 465_000 }), "7 files are here, 465 KB together. What is attached there later comes too.");
   assert.equal(said({ files: 0, cards: 0, bytes: 0 }), "No open card has a file now. What is attached there later comes too.");
   assert.equal(said({ here: 3 }, { paused: { by: "c1", since: in_(-1) } }), "3 of 7 files are here. The others come once it goes on.");
   assert.equal(said({ files: 1, cards: 1, here: 1 }), "1 file is here, 465 KB. What is attached there later comes too.");
@@ -47,6 +49,9 @@ test("without room it says who can make some", () => {
 inEachZone(test, "an owner is told on Home before they come, of several boards in one line", () => {
   const seen = files({ is: "seen", begins: in_(24 * 60 - 5) });
   assert.deepEqual(filesWait([board(seen)], NOW), [{ isOver: false, boards: ["b"], title: "7 files come from Ferry app tomorrow", says: "On 5 open cards at Trello, 465 KB together." }]);
+  // A no is for both ways, where files go there from here.
+  const act = { by: "c1", since: "2026-12-01T00:00:00Z" };
+  assert.equal(filesWait([{ ...board({ ...seen, goes: act }), writes: act }], NOW)[0]!.says, "On 5 open cards at Trello, 465 KB together. If you leave them there, what is added here stays here too.");
   assert.equal(filesWait([board(files({ is: "unsaid" }))], NOW)[0]!.title, "7 files come from Ferry app tomorrow");
   const two = filesWait([board(seen), board(files({ is: "seen", begins: in_(90), files: 45 }), { id: "c" })], NOW);
   assert.deepEqual([two.length, two[0]!.title, two[0]!.boards], [1, "52 files come from 2 boards on Trello today", ["b", "c"]]);
@@ -110,6 +115,9 @@ test("boards that have room alone and not together wait for an owner, and each s
   assert.equal(says(6e6, ["Harbour site", "Crew rota"]), "There is room here for 9 MB, and the files of your other boards on Trello need 6 MB of it");
   assert.equal(says(12e6, ["Harbour site"]), "There is room here for 9 MB, and the files of Harbour site need 12 MB");
   assert.deepEqual(othersBring([...two, board("Crew rota", { is: "no" }), { ...board("Old", {}), paused: { by: "p", since: in_(-1) } }], "Ferry app"), ["Harbour site"]);
+  // One whose files are all here needs no room, whatever the others want.
+  const here = { ...two[0]!.files!, here: 7, here_bytes: 6e6, wanted: 12e6 };
+  assert.ok(!isOver(here) && filesSaid(here, {}, NOW).says.startsWith("7 files are here, 6 MB together."));
   // Of a third that an owner had come, the room is not free for these.
   assert.match(filesWait([board("Ferry app", { wanted: 7e6 })], NOW)[0]!.says, /There is room here for 2 MB\./);
   assert.ok(!filesWait([board("Ferry app", { wanted: 3e6 })], NOW)[0]!.isOver);

@@ -3,11 +3,12 @@
 use serde::Serialize;
 
 use crate::board::Extent;
-use crate::change::{Change, Fields, ROADMAP};
+use crate::change::{Change, Fields, MAX_CHANGES, ROADMAP};
 use crate::decisions::{Decision, DecisionRef, read_alone};
 use crate::elsewhere::{Elsewhere, Ours, Said as SaidThere, Theirs, tool_name};
 use crate::files::File;
 use crate::given::{Asking, Giving};
+use crate::goesto::GoesTo;
 use crate::lists::{List, by_key};
 use crate::marks::{Footing, Said, Written};
 use crate::notes::read_notes;
@@ -163,6 +164,9 @@ pub struct Item {
     /// Where it comes from in another tool; nothing for one that was made here.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub elsewhere: Option<Elsewhere>,
+    /// What was said last of whether it goes on a board there; nothing when nobody said.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub goes_to: Option<GoesTo>,
     /// The files that it has, in the order they were added, and those that were taken away, the last one first
     /// ([`crate::files`]).
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -224,6 +228,12 @@ fn replace<T: Clone + PartialEq>(field: &mut T, value: Option<&T>) -> bool {
 }
 
 impl Item {
+    /// Whether a reader would take so many more changes of it.
+    #[must_use]
+    pub fn takes_more(&self, changes: usize) -> bool {
+        self.extent.changes + changes <= MAX_CHANGES
+    }
+
     /// The ids of the roadmap items that it is or once was under.
     pub fn ever_under(&self) -> impl Iterator<Item = &str> {
         let under = self.trail.iter().map(|had| had.roadmap.as_str());
@@ -495,6 +505,13 @@ impl Item {
                 "took the mark Urgent off"
             };
             what.push(text.to_owned());
+        }
+        // A board is said again each time: the word counts from the owner's yes on, so one from before it has to be repeated.
+        if let Some(goes_to) = &set.goes_to
+            && !(goes_to.is_only_here() && self.goes_to.as_ref().is_some_and(GoesTo::is_only_here))
+        {
+            what.push(goes_to.said());
+            self.goes_to = Some(goes_to.clone());
         }
         let state = set.state_of(&self.state);
         if state != self.state {

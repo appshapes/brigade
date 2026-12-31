@@ -7,9 +7,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use both::{Both, CONNECTION, at, card};
 use brigade_board::change::{Fields, MAX_CHANGES};
-use brigade_board::files::FileFields;
+use brigade_board::files::{File as BoardFile, FileFields};
 use brigade_board::write::{File, Note};
-use brigade_connect::attached::{By, Hangs, Stays, address, came, files, links, small, to_do, went};
+use brigade_connect::attached::{
+    By, Goes, Hangs, Stays, address, came, files, gives, hung, links, on_their_way, removed_here, small,
+    to_do, went,
+};
 use brigade_connect::follow::board_then;
 use brigade_connect::source::{Attached, Does, Kept, Smaller};
 use brigade_connect::trello::TRELLO;
@@ -23,6 +26,7 @@ fn link(id: &str, name: &str, to: &str) -> Attached {
         is: Kept::Elsewhere(to.to_owned()),
         by: "kim".to_owned(),
         at: at(1),
+        is_own: false,
     }
 }
 
@@ -36,6 +40,7 @@ fn file(id: &str, name: &str, size: u64) -> Attached {
         },
         by: "kim".to_owned(),
         at: at(1),
+        is_own: false,
     }
 }
 
@@ -421,4 +426,253 @@ fn what_cannot_be_known_or_written_stays_with_its_reason() {
     let its = files(&hangs, Some(both.item(6)), TRELLO, &people, MOST);
     assert_eq!(its.stay.last().map(|(_, why)| *why), Some(Stays::NoChanges));
     assert_eq!(its.come.len() + its.gone.len(), 0);
+}
+
+/// Somebody here adds these files, by the ids here, the names and the sizes.
+fn adds(both: &mut Both, nth: usize, all: &[(&str, &str, i64)]) {
+    let files = all.iter().map(|(id, name, size)| FileFields {
+        name: (*name).to_owned(),
+        size: *size,
+        ..is(id)
+    });
+    says(both, nth, files.collect());
+}
+
+/// Somebody here takes one off, or puts it back.
+fn sets_gone(both: &mut Both, nth: usize, id: &str, gone: bool) {
+    let set = FileFields {
+        id: id.to_owned(),
+        gone: Some(gone),
+        ..FileFields::default()
+    };
+    says(both, nth, vec![set]);
+}
+
+fn says(both: &mut Both, nth: usize, files: Vec<FileFields>) {
+    let item = both.item(nth).clone();
+    let note = Note {
+        files,
+        ..Note::default()
+    };
+    both.here(|who, _| who.change_note(&item, None, note));
+}
+
+/// The server says under which id one hangs there, or that it does no more.
+fn is_hung(both: &mut Both, nth: usize, id: &str, there: &str) {
+    let item = both.item(nth).clone();
+    let mut all = item.files.iter().chain(&item.files_gone);
+    let file = all.find(|file| file.id == id).unwrap();
+    both.minute += 1;
+    let written = hung(&item, (TRELLO, CONNECTION), file, (there, at(both.minute)));
+    takes(both, written.unwrap());
+}
+
+/// One of the server's own, attached at this minute.
+fn own(id: &str, name: &str, size: u64, minute: i64) -> Attached {
+    Attached {
+        by: "brigade".to_owned(),
+        at: at(minute),
+        is_own: true,
+        ..file(id, name, size)
+    }
+}
+
+/// What there is to do for a card, each by its name: `go`, `there`, `held`, `off here`, `off there`, `gone` and `still`.
+/// Files go there `since` then, and changes always.
+fn does(both: &mut Both, nth: usize, since: Option<i64>) -> Vec<String> {
+    does_by(both, nth, [since, Some(0)])
+}
+
+fn does_by(both: &mut Both, nth: usize, [files, changes]: [Option<i64>; 2]) -> Vec<String> {
+    let (item, card) = (both.item(nth).clone(), both.card(nth).clone());
+    let since = Goes {
+        files: files.map(at),
+        changes: changes.map(at),
+    };
+    let gives = gives(&Hangs::from(&card), &item, TRELLO, since);
+    let named = |what: &'static str, all: &[&BoardFile]| -> Vec<String> {
+        all.iter().map(|file| format!("{what} {}", file.name)).collect()
+    };
+    let there = gives.are_there.iter();
+    let there = there.map(|(file, id)| format!("there {} {id}", file.name));
+    let mut out = named("go", &gives.go);
+    out.extend(there);
+    out.extend(named("held", &gives.held));
+    out.extend(named("off here", &gives.off_here));
+    out.extend(named("off there", &gives.off_there));
+    out.extend(named("gone", &gives.gone));
+    out.extend((gives.still > 0).then(|| format!("still {}", gives.still)));
+    // It is told of, and is nothing to be done.
+    let not_there: BTreeSet<&str> = gives.not_there.iter().map(|file| file.name.as_str()).collect();
+    let off_here = gives.off_here.iter();
+    assert!(
+        off_here
+            .clone()
+            .all(|file| not_there.contains(file.name.as_str()))
+    );
+    out
+}
+
+const A: &str = "00000000000000aa";
+const B: &str = "00000000000000bb";
+
+#[test]
+fn one_that_is_added_here_goes_once() {
+    let mut both = Both::new();
+    adds(&mut both, 7, &[(A, "tides.txt", 12)]);
+    assert_eq!(does(&mut both, 7, Some(0)), ["go tides.txt"]);
+    // Nobody said that files go there, or somebody said so only after it was added.
+    assert_eq!(does(&mut both, 7, None), [""; 0]);
+    let after = both.minute + 1;
+    assert_eq!(does(&mut both, 7, Some(after)), [""; 0]);
+
+    attach(&mut both, 7, vec![own("t1", "tides.txt", 12, 2)]);
+    is_hung(&mut both, 7, A, "t1");
+    assert_eq!(both.item(7).files[0].went, "t1");
+    assert_eq!(does(&mut both, 7, Some(0)), [""; 0]);
+    // It does not come back as another one.
+    let (item, there) = (both.item(7).clone(), both.card(7).clone());
+    let people = BTreeSet::from(["kim", "sam", "brigade"]);
+    let hangs = Hangs::from(&there);
+    let to_do = files(&hangs, Some(&item), TRELLO, &people, MOST);
+    assert_eq!((to_do.come.len(), to_do.stay.len(), to_do.gone.len()), (0, 0, 0));
+}
+
+#[test]
+fn one_whose_answer_was_lost_is_known_by_its_name_and_size() {
+    let mut both = Both::new();
+    adds(&mut both, 7, &[(A, "tides.txt", 12)]);
+    adds(&mut both, 7, &[(B, "tides.txt", 12)]);
+    // One upload of two that look alike stands for one of them.
+    attach(&mut both, 7, vec![own("t1", "tides.txt", 12, 2)]);
+    assert_eq!(
+        does(&mut both, 7, Some(0)),
+        ["go tides.txt", "there tides.txt t1"]
+    );
+    is_hung(&mut both, 7, A, "t1");
+    assert_eq!(does(&mut both, 7, Some(0)), ["go tides.txt"]);
+
+    // It is found out also where files go no more, and where somebody removed it here before it was known. Then it goes off again.
+    is_hung(&mut both, 7, A, "");
+    assert_eq!(does(&mut both, 7, None), ["there tides.txt t1"]);
+    sets_gone(&mut both, 7, B, true);
+    is_hung(&mut both, 7, A, "t2");
+    assert_eq!(does(&mut both, 7, None), ["there tides.txt t1"]);
+    is_hung(&mut both, 7, B, "t1");
+    assert_eq!(does(&mut both, 7, None), ["off there tides.txt"]);
+    is_hung(&mut both, 7, B, "");
+    sets_gone(&mut both, 7, B, false);
+    is_hung(&mut both, 7, A, "t1");
+
+    // Neither of another size, nor somebody's of that name, nor one from long before is it.
+    for other in [
+        own("t2", "tides.txt", 13, 2),
+        own("t2", "Tides.txt", 12, 2),
+        file("t2", "tides.txt", 12),
+        own("t2", "tides.txt", 12, -9),
+    ] {
+        attach(&mut both, 7, vec![own("t1", "tides.txt", 12, 2), other]);
+        assert_eq!(does(&mut both, 7, Some(0)), ["go tides.txt"]);
+    }
+}
+
+#[test]
+fn one_of_ours_that_is_taken_off_on_one_side_goes_on_the_other() {
+    let mut both = Both::new();
+    adds(&mut both, 7, &[(A, "tides.txt", 12), (B, "quay.txt", 12)]);
+    let hang = vec![own("t1", "tides.txt", 12, 2), own("t2", "quay.txt", 12, 2)];
+    attach(&mut both, 7, hang.clone());
+    is_hung(&mut both, 7, A, "t1");
+    is_hung(&mut both, 7, B, "t2");
+    attach(&mut both, 7, vec![hang[0].clone()]);
+    assert_eq!(does(&mut both, 7, Some(0)), ["off here quay.txt"]);
+    // A card of which only the number is known says nothing.
+    both.card(7).attached = Vec::new();
+    both.card(7).files = 1;
+    assert_eq!(does(&mut both, 7, Some(0)), [""; 0]);
+    attach(&mut both, 7, hang.clone());
+    sets_gone(&mut both, 7, A, true);
+    assert_eq!(does(&mut both, 7, Some(0)), ["off there tides.txt"]);
+    // So it is with the files off: nothing new goes, and what somebody removes here is taken off.
+    assert_eq!(does(&mut both, 7, None), ["off there tides.txt"]);
+    assert_eq!(removed_here(both.item(7), Some(at(0))), (1, 0));
+    // It stays there where changes went there no more by then, and it is said so.
+    let after = both.minute + 1;
+    for since in [None, Some(after)] {
+        assert_eq!(does_by(&mut both, 7, [since, since]), ["still 1"]);
+        assert_eq!(removed_here(both.item(7), since.map(at)), (0, 1));
+    }
+
+    attach(&mut both, 7, vec![hang[1].clone()]);
+    assert_eq!(does(&mut both, 7, Some(0)), ["gone tides.txt"]);
+    is_hung(&mut both, 7, A, "");
+    assert_eq!(does(&mut both, 7, Some(0)), [""; 0]);
+    // Put back here, it goes there again.
+    sets_gone(&mut both, 7, A, false);
+    assert_eq!(does(&mut both, 7, Some(0)), ["go tides.txt"]);
+}
+
+#[test]
+fn one_that_came_from_there_is_left_there_when_it_is_removed_here() {
+    let mut both = Both::new();
+    attach(&mut both, 7, vec![file("a", "tides.txt", 12)]);
+    both.looks();
+    let by = By {
+        name: "Kim Ortiz",
+        id: "kim",
+        at: at(3),
+        is_old: false,
+    };
+    let of = (TRELLO, CONNECTION, "a");
+    let written = came(both.item(7), of, "tides.txt", is(A), by);
+    takes(&mut both, written.unwrap());
+    both.minute = 5;
+    assert_eq!(does(&mut both, 7, Some(0)), [""; 0]);
+    sets_gone(&mut both, 7, A, true);
+    assert_eq!(does(&mut both, 7, Some(0)), ["still 1"]);
+    attach(&mut both, 7, Vec::new());
+    assert_eq!(does(&mut both, 7, Some(0)), [""; 0]);
+}
+
+#[test]
+fn a_name_with_the_form_of_a_password_stays_here() {
+    let mut both = Both::new();
+    let name = format!("ghp_{}.txt", "a1B2".repeat(9));
+    adds(&mut both, 7, &[(A, &name, 12)]);
+    assert_eq!(does(&mut both, 7, Some(0)), [format!("held {name}")]);
+}
+
+#[test]
+fn a_file_is_on_its_way_until_the_board_says_that_it_went() {
+    let mut both = Both::new();
+    adds(&mut both, 7, &[(A, "tides.txt", 12)]);
+    let on = |both: &Both, open: &str, since| {
+        let open = BTreeSet::from([open.to_owned()]);
+        on_their_way(&both.here, (TRELLO, CONNECTION), &open, at(since))
+    };
+    assert_eq!(on(&both, "card7", 0), BTreeSet::from([A.to_owned()]));
+    // Not of a card that is archived, nor of one from before.
+    assert_eq!(on(&both, "card8", 0), BTreeSet::new());
+    assert_eq!(on(&both, "card7", both.minute + 1), BTreeSet::new());
+    attach(&mut both, 7, vec![own("t1", "tides.txt", 12, 2)]);
+    is_hung(&mut both, 7, A, "t1");
+    assert_eq!(on(&both, "card7", 0), BTreeSet::new());
+}
+
+/// One that was put there from here is known by its id there, whoever the server's account is by now: it does not come as a second one.
+#[test]
+fn one_of_ours_does_not_come_back_under_another_account() {
+    let people = BTreeSet::from(PEOPLE);
+    let mut both = Both::new();
+    adds(&mut both, 7, &[("00000000000000aa", "quay.txt", 2)]);
+    is_hung(&mut both, 7, "00000000000000aa", "a");
+    attach(&mut both, 7, vec![file("a", "quay.txt", 12)]);
+    let hangs = Hangs::from(&*both.card(7));
+    for is_gone in [false, true] {
+        if is_gone {
+            sets_gone(&mut both, 7, "00000000000000aa", true);
+        }
+        let its = files(&hangs, Some(both.item(7)), TRELLO, &people, MOST);
+        assert_eq!(its.come.len(), 0, "{is_gone}");
+    }
 }

@@ -30,7 +30,9 @@ use brigade_board::write::{Author, File};
 use brigade_connect::apart::apart;
 use brigade_connect::arrive::{BoardComes, Here, Left, ListGoes, PersonComes, Why};
 use brigade_connect::attached::{Hang, hang};
+use brigade_connect::back::Stayed;
 use brigade_connect::follow::{Apart, CameIn, came_in, differs};
+use brigade_connect::made::{QUIET_AT_MOST, Silent, silent};
 use brigade_connect::past::{MOST_ARCHIVED, Of as Past, archived_here, missing, room_for_archived};
 use brigade_connect::right::{KnownAs, goes_with, put_right};
 use brigade_connect::source::{Source, Tool};
@@ -566,6 +568,10 @@ impl Fold {
     fn item(&self, id: &str) -> Result<String, Error> {
         let item = self.board.item(id).ok_or_else(Error::no_such_work_item)?;
         let mut whole = self.board.whole(item);
+        // A word from before the owner's yes does not count, so whoever shows it has to know when it was said.
+        if let Some(at) = item.ours.goes_to {
+            whole["goes_to_at"] = json!(at);
+        }
         // A link that leads to a card which is here says which work item that is: a page does not have every card's address.
         let links = item.elsewhere.as_ref().map_or(&[][..], |from| &from.links);
         if !links.is_empty() {
@@ -681,6 +687,14 @@ impl Fold {
             random: &mut |out| key.fill(out),
         };
         let made = act.make(&self.board, &mut author).map_err(|refusal| {
+            // As when somebody would take a word back and the card was made meanwhile.
+            if let (Reason::HasACard, Act::Onto { id, .. }) = (refusal.reason, act)
+                && let Some(item) = self.board.item(id)
+                && let Some(from) = &item.elsewhere
+            {
+                let sentence = format!("{} is on {} already.", item.number, from.board);
+                return Error::act_refused(Code::Conflict, &sentence, refusal.reason.word(), refusal.field);
+            }
             refused(
                 refusal,
                 act.crowded(&self.board).map(|item| item.number),
@@ -818,14 +832,30 @@ impl Fold {
         let (mut here, mut let_go) = (HashMap::<&str, usize>::new(), 0);
         let mut renumbered = HashMap::<&str, usize>::new();
         let mut others = HashMap::<&str, Vec<Apart<'_>>>::new();
+        let mut has_one = BTreeSet::new();
+        // The files that were put on cards from here, as far as they are there still.
+        let mut went = HashMap::<&str, usize>::new();
         for item in self.board.items() {
             let Some(from) = item.elsewhere.as_ref() else {
                 continue;
             };
+            has_one.insert(item.number);
             if from.stands == LET_GO {
                 let_go += 1;
             } else {
                 *here.entry(from.board_id.as_str()).or_default() += 1;
+                let files = item.files.iter().chain(&item.files_gone);
+                let given = { follow.get(from.board_id.as_str()) }.and_then(|its| its.given.as_ref());
+                let off = given
+                    .and_then(|given| given.items.get(&item.number))
+                    .map(|at| &at.off);
+                let is_there = |file: &&brigade_board::files::File| {
+                    !file.went.is_empty() && off.is_none_or(|off| !off.contains(&file.id))
+                };
+                match files.filter(is_there).count() {
+                    0 => {}
+                    some => *went.entry(from.board_id.as_str()).or_default() += some,
+                }
                 if from.number != item.number {
                     *renumbered.entry(from.board_id.as_str()).or_default() += 1;
                 }
@@ -833,6 +863,10 @@ impl Fold {
                     others.entry(from.board_id.as_str()).or_default().push(apart);
                 }
             }
+        }
+        // Two can have one number for a moment.
+        for item in self.board.items().filter(|item| item.elsewhere.is_none()) {
+            has_one.remove(&item.number);
         }
         let boards = connected.into_iter().flat_map(|connected| &connected.boards);
         let boards: Vec<Value> = boards
@@ -857,8 +891,19 @@ impl Fold {
                 if board.is == Stage::Here {
                     let mut others = others.remove(id.as_str()).unwrap_or_default();
                     others.sort_by_key(|one| one.number);
-                    let its = follow.get(id).cloned().unwrap_or_default();
+                    let mut its = follow.get(id).cloned().unwrap_or_default();
+                    // A board that is not read now has what was so then: its work item can have a card since, on another one.
+                    its.stays
+                        .retain(|one| !(one.why.is_of_none() && has_one.contains(&one.number)));
+                    its.stays.extend(self.is_silent((id, board), &its));
                     is_here(&mut one, board, &its, &others);
+                    let waits_for = its.waits_for.as_ref().and_then(|id| self.board.item(id));
+                    if let Some(item) = waits_for {
+                        one["waits_for"] = json!(item.number);
+                    }
+                    if let Some(went) = went.get(id.as_str()) {
+                        one["went"] = json!(went);
+                    }
                     if let Some(archived) = its_past(&self.board, (id, board), &its.archived, stands) {
                         one["archived"] = archived;
                     }
@@ -916,6 +961,36 @@ impl Fold {
         text(&all)
     }
 
+    /// Of the work that is to have a card on a board and has none for minutes: what is said of each of which nothing else is.
+    fn is_silent(&self, (id, board): (&str, &Followed), its: &Standing) -> Vec<Stayed> {
+        // While it waits there, that is said of all of it.
+        let waits = board.paused.is_some() || board.cut.is_some() || its.bar.is_some();
+        let Some(writes) = board.writes.as_ref().filter(|_| !waits) else {
+            return Vec::new();
+        };
+        let now = its.asked.unwrap_or_else(|| instant(now()));
+        // One that was behind has its cards made now. None of that is a reason to say nothing: Trello can come and go for hours.
+        let lately = [
+            its.looks,
+            its.made,
+            board.went_on.map(instant),
+            its.came.map(|(at, _)| at),
+        ];
+        let mut lately = lately.into_iter().flatten();
+        let of = Silent {
+            board: id,
+            name: &board.name,
+            since: instant(writes.since),
+            new_work: board.new_work.as_ref().map(|new| instant(new.since)),
+            is_known: its.held.is_some()
+                || its.looks.is_none()
+                || lately.any(|at| now.seconds - at.seconds < QUIET_AT_MOST),
+            on_their_way: &its.on_their_way,
+            now,
+        };
+        silent(&self.board, &its.stays, &of)
+    }
+
     fn found(&self, query: &str) -> Result<String, Error> {
         text(&self.board.search(query, MOST_FOUND))
     }
@@ -935,12 +1010,32 @@ fn is_here(one: &mut Value, board: &Followed, its: &Standing, others: &[Apart<'_
         if let Some(bar) = its.bar {
             one["writes"]["bar"] = json!(bar.name());
         }
+        // Which list there new work goes to, by its list here; what has none there goes to the first.
+        if let Some((_, first)) = its.lists.first() {
+            let mut lists = BTreeMap::new();
+            for (id, name) in &its.lists {
+                if let Some(key) = board.goes.get(id) {
+                    lists.entry(key).or_insert(name);
+                }
+            }
+            one["writes"]["to"] = json!({"first": first, "lists": lists});
+        }
+    }
+    if let Some(new_work) = &board.new_work {
+        one["new_work"] = json!({"by": new_work.is, "since": new_work.since.rfc3339()});
     }
     if board.writes.is_some() && !its.stays.is_empty() {
         one["stays"] = json!(its.stays);
     }
     if let Some(files) = &its.files {
         one["files"] = files.told(&board.files);
+        if board.may_give() {
+            // An owner's yes from before files could go names none, and none goes by it.
+            let since = board.gives.as_ref();
+            one["files"]["goes"] = its.given.as_ref().map_or(json!({}), |given| given.told(since));
+        } else if let Some(given) = its.given.as_ref().filter(|given| !given.items.is_empty()) {
+            one["files"]["stays"] = given.told(None);
+        }
     }
     if let Some(went_on) = board.went_on {
         one["went_on"] = json!(went_on.rfc3339());
@@ -1443,6 +1538,8 @@ fn refused(refusal: Refusal, crowded: Option<i64>, dropping: &[Dropped<'_>]) -> 
         (Reason::BoardFull, "requirement") => "This requirement has as many changes as it can have.",
         (Reason::BoardFull, "id") => "This work item has as many changes as it can have.",
         (Reason::BoardFull, _) => "This was changed as often as the board can hold.",
+        (Reason::NoSuchBoard, _) => "That board is not followed any more.",
+        (Reason::HasACard, _) => "This has its card there already.",
     };
     let code = match reason {
         Reason::TextChanged
@@ -1927,6 +2024,32 @@ impl Folds {
         let fold = self.fold(team_ref).lock_owned().await;
         let named = self.with_asked(engine, fold, whose(), |fold, _, _| Ok(fold.board.files_named()));
         Ok(named.await?.1)
+    }
+
+    /// Right before an owner has the files go to a board of `tool` that are added here: notes which are here already though their dates lie
+    /// ahead, because a machine's clock does. Without it they would go as if somebody had added them after that.
+    ///
+    /// # Errors
+    /// As [`Self::files_named`]'s, and as [`brigade_core::connections::were_before`]'s.
+    pub async fn notes_ahead(
+        &self,
+        engine: &Client,
+        browser: Option<String>,
+        (team_ref, tool): (&str, &'static str),
+    ) -> Result<(), Error> {
+        stand_of(&engine.board_for_connection(team_ref, None).await?)?;
+        let fold = self.fold(team_ref).lock_owned().await;
+        let whose = Whose::Connection(team_ref.to_owned());
+        let here = instant(now());
+        let ahead = self.with_asked(engine, fold, whose, move |fold, _, _| {
+            Ok(fold.board.files_after(here))
+        });
+        let ahead = ahead.await?.1;
+        if !ahead.is_empty() {
+            let of = ConnectionAsk::Before(browser, team_ref.to_owned(), tool, ahead);
+            engine.connection(of).await?;
+        }
+        Ok(())
     }
 
     /// Does an act of somebody's, once: the text of the answer's `result`.

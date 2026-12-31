@@ -17,7 +17,7 @@ use crate::people::{Known, known_elsewhere};
 use crate::record::{Event, Setting};
 use crate::state::{State, Team};
 use crate::time::Timestamp;
-use crate::trials::TRELLO;
+use crate::trials::{FILES, TRELLO};
 
 /// How many boards there one team follows.
 pub const MOST_BOARDS: usize = 100;
@@ -145,6 +145,10 @@ pub struct Followed {
     /// The owner who said that what is changed here goes there too, and when: nothing from before does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub writes: Option<Since<String>>,
+    /// The owner who said that new work goes there too, and when: work from before it does not, and none that somebody keeps here. It
+    /// ends with the word above.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_work: Option<Since<String>>,
     /// When that was so before, the latest last: what the server's account did there then, it did for this team.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub wrote: Vec<Wrote>,
@@ -153,7 +157,18 @@ pub struct Followed {
     pub past: Option<Past>,
     #[serde(default, skip_serializing_if = "FilesCome::is_unsaid")]
     pub files: FilesCome,
+    /// The owner by whose act a file that is added here goes there too, and when: they had it in front of them that it does, with this
+    /// board's name. None from before goes, and none at all of a board that nothing is written to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gives: Option<Since<String>>,
+    /// The files that were on the team's board already when an owner had them go, by their ids, though their dates say that they were added
+    /// later: a machine's clock was ahead. They stay here.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub before: BTreeSet<String>,
 }
+
+/// How many of those a board has at most.
+const MOST_BEFORE: usize = 1_000;
 
 /// Whether the files on a board's open cards come too.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -194,8 +209,12 @@ impl FilesCome {
 pub enum FilesSay {
     /// An owner has it in front of them that they will come.
     Seen,
-    /// An owner had them come, or stay.
+    /// An owner had them come, or stay. Where they stay, none goes there either.
     Come(bool),
+    /// An owner had them come, and those that are added here go there.
+    Both,
+    /// An owner had those that are added here go there. What comes from there is as it was.
+    Go,
 }
 
 /// From when until when what was changed here went to a board there.
@@ -216,6 +235,8 @@ impl Followed {
     /// The same, with nothing that is changed here going there any more.
     fn writes_no_more(self, now: Timestamp) -> Self {
         let mut then = self;
+        then.new_work = None;
+        then.gives = None;
         if let Some(writes) = then.writes.take() {
             then.wrote.push(Wrote {
                 since: writes.since,
@@ -224,6 +245,12 @@ impl Followed {
             keep_last(&mut then.wrote);
         }
         then
+    }
+
+    /// Whether a file that is added here can go there: something is written to it, and its files do not stay where they are.
+    #[must_use]
+    pub fn may_give(&self) -> bool {
+        self.is == Stage::Here && self.writes.is_some() && !matches!(self.files, FilesCome::No(_))
     }
 
     /// The archived cards that are on their way here now: none while the board is not read.
@@ -535,6 +562,7 @@ pub fn bring(
                 paused: None,
                 cut: None,
                 writes: None,
+                new_work: None,
                 wrote: Vec::new(),
                 past: None,
                 files: match bringing.files {
@@ -542,6 +570,8 @@ pub fn bring(
                     Some(true) => FilesCome::Yes(said.clone()),
                     Some(false) => FilesCome::No(said),
                 },
+                gives: None,
+                before: BTreeSet::new(),
             }),
             told: None,
         })),
@@ -680,7 +710,29 @@ pub fn written_for_others(
         .collect()
 }
 
-/// A team's owner has what is changed here go to a board there too, or no more. Of one that stands so already it changes nothing.
+/// The entries that have the files added here go to those of `boards` that they can go to, by the act of an owner who had their names in
+/// front of them, and to no other by a yes from before.
+pub(crate) fn give_to(team: &Team, boards: &BTreeSet<String>, by: &str, now: Timestamp) -> Vec<Event> {
+    let all = team.connections.iter().flat_map(|(connection, had)| {
+        let its = had.boards.iter().map(move |(id, board)| (connection, id, board));
+        its.filter(|(_, id, board)| board.gives.is_some() || boards.contains(*id) && board.may_give())
+    });
+    let events = all.filter_map(|(connection, id, board)| {
+        let is_named = boards.contains(id) && board.may_give();
+        let then = Followed {
+            gives: is_named.then(|| Since {
+                is: by.to_owned(),
+                since: now,
+            }),
+            ..board.clone()
+        };
+        team.says(connection, id, Some(then), None)
+    });
+    events.collect()
+}
+
+/// A team's owner has what is changed here go to a board there too, or no more. Of one that stands so already it changes nothing. The
+/// files that are added here go too where the owner was told so: `with_files`.
 ///
 /// # Errors
 /// `not_member`, `not_owner` or `not_on` for whoever may not; `conflict` for a board that is not here, and where another team of
@@ -689,7 +741,7 @@ pub fn write_back(
     state: &mut State,
     browser: Option<&str>,
     (team_ref, tool, board): (&str, &str, &str),
-    is_on: bool,
+    (is_on, with_files): (bool, bool),
     now: Timestamp,
 ) -> Result<Outcome, Error> {
     let (team, by) = owner(state, browser, team_ref, now)?;
@@ -712,7 +764,9 @@ pub fn write_back(
     let mut events = Vec::new();
     if followed.writes.is_some() != is_on {
         let mut then = followed.clone().writes_no_more(now);
-        then.writes = is_on.then_some(Since { is: by, since: now });
+        let said = Since { is: by, since: now };
+        then.writes = is_on.then(|| said.clone());
+        then.gives = (with_files && team.trials.contains_key(FILES.name) && then.may_give()).then_some(said);
         events.extend(team.says(connection, board, Some(then), None));
         // The yes of a team for which nothing can go there ends here, so that there are never two once its board is read again.
         let asleep = others(state, team_ref, tool, board).filter(|_| is_on);
@@ -725,8 +779,98 @@ pub fn write_back(
     Ok(crate::access::outcome(state, events, result, now))
 }
 
+/// An owner of the team has new work go to a board there too, or no more. Of one that stands so already it changes nothing.
+///
+/// # Errors
+/// `not_member`, `not_owner` or `not_on` for whoever may not; `conflict` for a board that is not here, for one that nothing that is
+/// changed here goes to.
+pub fn new_work(
+    state: &mut State,
+    browser: Option<&str>,
+    (team_ref, tool, board): (&str, &str, &str),
+    is_on: bool,
+    now: Timestamp,
+) -> Result<Outcome, Error> {
+    let (team, by) = owner(state, browser, team_ref, now)?;
+    let had = team.connected(tool).and_then(|(connection, had)| {
+        let followed = had.boards.get(board).filter(|board| board.is == Stage::Here)?;
+        Some((connection, followed))
+    });
+    let Some((connection, followed)) = had else {
+        return Err(Error::conflict(
+            "This team does not follow that board any more. Bring it again.",
+            "not_followed",
+        ));
+    };
+    if is_on && followed.writes.is_none() {
+        return Err(Error::conflict(
+            "Nothing that is changed here goes to that board. Turn that on first.",
+            "not_written",
+        ));
+    }
+    let mut events = Vec::new();
+    // A work item has one card, so another board gives it up.
+    let others = { team.connections.iter() }
+        .flat_map(|(connection, had)| had.boards.iter().map(move |(id, one)| (connection, id, one)))
+        .filter(|(_, id, one)| is_on && *id != board && one.new_work.is_some());
+    for (connection, id, one) in others {
+        let then = Followed {
+            new_work: None,
+            ..one.clone()
+        };
+        events.extend(team.says(connection, id, Some(then), None));
+    }
+    if followed.new_work.is_some() != is_on {
+        let then = Followed {
+            new_work: is_on.then_some(Since { is: by, since: now }),
+            ..followed.clone()
+        };
+        events.extend(team.says(connection, board, Some(then), None));
+    }
+    let result = json!({"new_work": is_on});
+    Ok(crate::access::outcome(state, events, result, now))
+}
+
 /// An owner of the team has the files of a board there come, or stay, or has it in front of them that they will come. Of one that
 /// stands so already, and of one that somebody spoke for when it is only seen, it changes nothing.
+/// Right before an owner has the files go that are added here: those on the team's board whose dates lie `ahead` are from before that, and go
+/// to none of the boards that they go to by it. Where files go by a yes that stands, that one goes on.
+///
+/// # Errors
+/// `not_member`, `not_owner` or `not_on` for whoever may not; `conflict` for too many of them.
+pub fn were_before(
+    state: &mut State,
+    browser: Option<&str>,
+    (team_ref, tool): (&str, &str),
+    ahead: &BTreeSet<String>,
+    now: Timestamp,
+) -> Result<Outcome, Error> {
+    let (team, _) = owner(state, browser, team_ref, now)?;
+    if ahead.len() > MOST_BEFORE {
+        return Err(Error::conflict(
+            "More than 1,000 files on this team's board say that they were added later than now. Look at the clocks of the \
+             machines that added them. Nothing was changed.",
+            "clocks_ahead",
+        ));
+    }
+    let has_files = team.trials.contains_key(FILES.name);
+    let mut events = Vec::new();
+    if let Some((connection, had)) = team.connected(tool) {
+        for (id, board) in &had.boards {
+            if !has_files || board.gives.is_none() {
+                let then = Followed {
+                    before: ahead.clone(),
+                    ..board.clone()
+                };
+                events.extend(team.says(connection, id, Some(then), None));
+            }
+        }
+    }
+    Ok(crate::access::outcome(state, events, json!({}), now))
+}
+
+/// An owner of the team has the files of a board there come, or stay, or has it in front of them that they will come, or has those that
+/// are added here go there. Of one that stands so already, and of one that somebody spoke for when it is only seen, it changes nothing.
 ///
 /// # Errors
 /// `not_member`, `not_owner` or `not_on` for whoever may not; `conflict` for a board that is not followed any more.
@@ -749,21 +893,24 @@ pub fn files_come(
         ));
     };
     let said = Since { is: by, since: now };
+    let has_come = |files: &FilesCome| matches!(files, FilesCome::Yes(_));
     let files = match (says, &followed.files) {
         (FilesSay::Seen, FilesCome::Unsaid) => Some(FilesCome::Seen(now)),
-        (FilesSay::Seen, _)
-        | (FilesSay::Come(true), FilesCome::Yes(_))
-        | (FilesSay::Come(false), FilesCome::No(_)) => None,
-        (FilesSay::Come(true), _) => Some(FilesCome::Yes(said)),
-        (FilesSay::Come(false), _) => Some(FilesCome::No(said)),
+        (FilesSay::Seen | FilesSay::Go, _) | (FilesSay::Come(false), FilesCome::No(_)) => None,
+        (FilesSay::Come(true) | FilesSay::Both, files) if has_come(files) => None,
+        (FilesSay::Come(true) | FilesSay::Both, _) => Some(FilesCome::Yes(said.clone())),
+        (FilesSay::Come(false), _) => Some(FilesCome::No(said.clone())),
     };
-    let event = files.and_then(|files| {
-        let then = Followed {
-            files,
-            ..followed.clone()
-        };
-        team.says(connection, board, Some(then), None)
-    });
+    let mut then = followed.clone();
+    if let Some(files) = files {
+        then.files = files;
+    }
+    then.gives = match says {
+        FilesSay::Come(false) => None,
+        FilesSay::Both | FilesSay::Go if then.may_give() => then.gives.or(Some(said)),
+        _ => then.gives,
+    };
+    let event = team.says(connection, board, Some(then), None);
     let events = event.into_iter().collect();
     Ok(crate::access::outcome(
         state,

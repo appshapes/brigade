@@ -15,10 +15,11 @@ that you find the tab of each team by its picture.
 
 | | |
 | --- | --- |
+| What works best | A square PNG, 512 by 512 pixels, with your logo without its words. |
 | The kind | PNG or JPEG. |
 | The size | At least 64 pixels along its longer side, and a file of at most 20 MB. |
 | The shape | About as wide as high: at most one and a half times. A name written out is too small to read there, so take the sign alone. |
-| With a clear ground | The app puts one under it: dark blue under a light picture, white under any other. |
+| With a clear ground | The app puts one under it: dark blue under a light picture, white under any other. A picture with a ground of its own fills the square. |
 
 The app says why it does not take a picture, and what to choose instead. Your browser makes a small square of it, 128 by 128
 pixels. That alone goes to the server, never the file ([what the server keeps](../../security.md)).

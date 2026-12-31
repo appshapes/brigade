@@ -183,7 +183,10 @@ export function TeamPicture() {
       <ul className="settings its-picture">
         <li>
           <Picture url={now} large other={<i className="large-mark"><Mark /></i>} />
-          <span className="cut">{now ? team_name : "No picture"}</span>
+          <span>
+            <span className="cut">{now ? team_name : "No picture"}</span>
+            <span className="small quiet">Works best: a square PNG, 512 by 512 pixels, your logo without its words.</span>
+          </span>
           <span className="space" />
           <button ref={chooses} type="button" aria-haspopup="dialog" aria-disabled={isSending} onClick={choose}>{now ? "Replace…" : "Choose a picture…"}</button>
           {now && <button type="button" aria-disabled={isSending} onClick={() => void sets(undefined)}>Take it away</button>}

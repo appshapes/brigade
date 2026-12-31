@@ -15,7 +15,7 @@ use brigade_connect::source::{
     Deed, Does, Is, Label, Row, Source, SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson,
 };
 use brigade_connect::trello::TRELLO;
-use brigade_connect::{Answers, Changes, arrive};
+use brigade_connect::{Answers, Awaited, Changes, arrive};
 
 pub const CONNECTION: &str = "00000000000000ee";
 pub const BROUGHT: i64 = 1_798_700_000;
@@ -66,6 +66,7 @@ pub fn card(nth: usize, list: &str) -> SourceCard {
         comments: 0,
         made_at: at(-1000),
         made_by: Some(person("kim", "Kim Ortiz")),
+        is_own: false,
     }
 }
 
@@ -80,6 +81,8 @@ pub struct Both {
     pub drawn: u16,
     /// What went there.
     pub went: Went,
+    /// What is being made on the other boards of the team.
+    pub awaited: Awaited,
     /// When the server's account wrote there for another team.
     pub for_others: Vec<(Instant, Option<Instant>)>,
     /// The cards that are read, when not all of them are.
@@ -124,6 +127,7 @@ impl Both {
             minute: 0,
             drawn: 0,
             went: Went::default(),
+            awaited: Awaited::default(),
             for_others: Vec::new(),
             read: None,
             known: KnownAs::new(),
@@ -190,6 +194,7 @@ impl Both {
             key: b"a key",
             followed: &self.followed,
             went: &self.went,
+            awaited: &self.awaited,
             for_others: &self.for_others,
         };
         follow(&source, &here, &following).unwrap()

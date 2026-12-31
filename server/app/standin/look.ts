@@ -66,12 +66,12 @@ export const peopleOf = ({ beside }: LookAnswer): Person[] =>
   beside.people.map(({ id, name, username, person_id, here }) => ({ id: person_id, elsewhere: [{ tool: "trello", id, name: username, shown: name }], ...(!here && { name, not_here: true as const }) }) as Person);
 
 /** A work item of the example as the board has it once it came. Its comments are old, and no news to anybody. */
-export function wholeOf({ comments, commented: _, old_comments: __, as_it_came: ______, given: ___, notes: ____, answered_by: _____, files: _______, ...item }: Item, { name }: BoardAtTrello): Whole {
+export function wholeOf({ comments, commented: _, old_comments: __, as_it_came: ______, given: ___, notes: ____, answered_by: _____, files: _______, ...item }: Item, { id: board_id, name }: BoardAtTrello): Whole {
   const by = "Mira Lund, on Trello";
   const theirs = { tool: "trello", old: true as const };
   return {
     ...item, created_by: by, created_theirs: theirs,
-    elsewhere: { tool: "trello", id: item.id, number: item.number, board: name, stands: "open", link: "https://trello.com/c/MadeUp" },
+    elsewhere: { tool: "trello", id: item.id, number: item.number, board_id, board: name, stands: "open", link: "https://trello.com/c/MadeUp" },
     comments: Array.from({ length: comments }, (_, nth) => ({ at: item.created_at!, by, text: `The comment number ${nth + 1}.`, theirs: { ...theirs, id: `${item.id} ${nth}` } })),
     history: [{ at: item.created_at!, by, what: "created", theirs }],
   };

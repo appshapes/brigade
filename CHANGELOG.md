@@ -18,14 +18,17 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 - **Team Admin:** before you turn **Files** on for your team, have its members update their plugin to 0.77.0: a session on an older one sees no files, and may say that nothing was attached
   ([Try a new part of the app first](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md)).
   When you turn **Files** on for a team that has a Trello board here, the files on its open cards come too, a day after you or another owner saw the notice on Home. Press **Leave them on Trello** there if they are to stay
-  ([The files on its cards](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md#the-files-on-its-cards)).
-- **Project Owner:** nothing before the update. Going back to 0.76.0 afterwards keeps the files on the work items and shows none of them until the next update. It forgets what an owner said of the files of a Trello board, **Leave them on Trello** included: after the next update the notice is on Home again. Whoever set an option for files, such as `--files`, takes it out first, or 0.76.0 does not start
+  ([The files on its cards](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md#the-files-on-its-cards)). No file goes to Trello until you turn **Files** on. From then on what your team adds goes onto the cards of every board to which you let changes go, where everybody who can read that board can open it, unless you turn that board's files off
+  ([Let changes go to Trello](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md#let-changes-go-to-trello)).
+- **Project Owner:** nothing before the update, but where the server has an account at Trello: that account is for this one server, and nobody makes cards on Trello with it. Going back to 0.76.0 afterwards keeps every work item and card, and loses which teams let new work go to Trello. New work that has no card yet stays here then, until somebody puts it there one by one. While a card is being made, going back can leave a work item of which nobody knows whether it has a card: after the next update, once changes go to its board, its page asks. Going back also keeps the files on the work items and shows none of them until the next update. It forgets what an owner said of the files of a Trello board, **Leave them on Trello** included: after the next update the notice is on Home again. Whoever set an option for files, such as `--files`, takes it out first, or 0.76.0 does not start
   ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
 
 ### Plugin
 
 #### Added
 
+- **`brigade work-item onto`, and `--onto` with `add`** (work item 762, ADR 0138) put a work item on a Trello board that the team has here, or say that it stays here alone. The server makes the card, once an owner of the team lets changes go to that board. A session does it at its user's word only
+  ([Work that comes from Trello](docs/team-member/use/work-items.md#work-that-comes-from-trello)).
 - **In trial: a session opens and adds the files of a work item** (work item 785, ADR 0134). `brigade work-item show` lists them, `file show` prints a text, `file get` writes any file to a folder of Brigade's outside the checkout and prints where, `file add` puts a file of the checkout, or of Claude Code's scratch folder, on the work item for the whole team, and `file remove` and `file restore` take one away and put it back. A file in which a credential of a known form or a private key can be read is refused.
   It needs a Brigade server from 0.77.0 on, with files turned on for the team ([Files on a work item](docs/team-member/use/work-items.md#files-on-a-work-item), [Security, section 23](docs/security.md#23-the-board-in-a-browser)). For whoever writes an adapter or a server: the capability `board.files`, two commands and two paths, which both may leave out ([BAP/1, 4.4.14](docs/protocol-v1.md#4414-the-files-of-work-items), [The REST backend, section 3g](docs/backend-rest-v1.md#3g-the-files-of-a-teams-work-items)).
 
@@ -33,6 +36,8 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 #### Added
 
+- **Work that is made here can get a card there** (work item 762, ADR 0138). An owner of the team turns on **New work goes there too** for a board that changes go to, after reading who will read it, and whoever adds something can still keep it here. Without that, anybody puts a single work item there. It takes the number of its card and is found by its first one too.
+  When an answer of Trello's is lost, the server finds out which card it made, wherever somebody took it meanwhile, before it makes another. Where nothing tells, the work item says so, and one press makes a card. What cannot go says why ([Put new work on Trello](docs/team-admin/configure/features-in-trial.md#put-new-work-on-trello)).
 - **In trial: pictures and other files on a work item** (work item 783, ADR 0132). An owner of the team turns **Files** on for everybody. Then you add a file with **Add a file**, by dropping it on the open work item or by pasting it, also into the description and into a comment. A picture is seen large, a text is read in the page, and everything else is downloaded. What is removed can be put back for
   30 days. A JPEG, a PNG and a WebP lose the place they were taken at before they leave the browser, a HEIC where the browser can draw it, and of any other picture or film the app says that it may show it ([Files](docs/team-member/use/board-in-a-browser.md#files-in-trial), [Try a new part of the app first](docs/team-admin/configure/features-in-trial.md)).
 - **The server can keep files on a team's work items, on its own disk** (work items 781 and 782, ADR 0132). The folder is `files/` in the data directory, or the one that `--files` names, and `--files off` keeps none. A file is at most 25 MB, a team's files 5 GB, and what a person adds in an hour 250 MB,
@@ -40,12 +45,17 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   ([Files on work items](docs/project-owner/server/run-the-server.md#files-on-work-items), [Back it up](docs/project-owner/server/keep-the-server.md#back-it-up), [Security, section 23](docs/security.md#23-the-board-in-a-browser)).
 - **In trial: the files on a Trello board's cards come with it** (work item 786, ADR 0133), where a team has both **Trello** and **Files** on. The first look says how many there are, how large, and which stay on Trello and why, with a switch. **An owner who does nothing about a board that is here already** finds the notice on Home and on the page **Trello**, and the files
   come a day after that. Where there are more than there is room for, none comes until an owner says so. What is attached or removed on Trello later follows ([The files on its cards](docs/team-admin/configure/features-in-trial.md#the-files-on-its-cards), [Security, section 23](docs/security.md#23-the-board-in-a-browser)).
+- **In trial: a file that is added here goes onto its card on Trello** (work item 788, ADR 0137), where an owner of the team let files go to that board. The switch **Files** names each such board before it is turned on, and a yes from before files could go carries none. A file that was put on a card from here is taken off it when somebody removes it here. The work item says when all of its files are on the
+  card, and otherwise how many are on their way or only here, and names one that is too large for Trello ([Let changes go to Trello](docs/team-admin/configure/features-in-trial.md#let-changes-go-to-trello)).
 - **The links on a card come as links,** and one that leads to another card of the board opens its work item here (work item 786). A board that is here already gets them the next time it is read whole, within the hour.
-
 - **The files can be in an S3 bucket** (work item 784, ADR 0135). A server on a machine at AWS takes `--files s3://<bucket>/<prefix>` and goes in with the machine's role, so there is no key to keep. `--check-files` tries a place and names the right that is missing, and `--move-files` takes the files that a server has to another place
   ([Files in an S3 bucket](docs/project-owner/server/run-the-server.md#files-in-an-s3-bucket)).
-
 - **The browser's tab shows the picture of the team that is open** (work item 797), so you find the tab of each team by it. A team without a picture has Brigade's mark there, as before
+  ([Give the team its own picture](docs/team-admin/configure/team-picture.md)).
+
+#### Changed
+
+- **People says which picture works best as the team's own** (work item 795): a square PNG, 512 by 512 pixels, your logo without its words. A picture of another size is taken as before
   ([Give the team its own picture](docs/team-admin/configure/team-picture.md)).
 
 #### Fixed
