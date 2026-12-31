@@ -25,6 +25,8 @@ inEachZone(test, "the page says when they come, and how far they are", () => {
   assert.match(said({ is: "seen", begins: in_(-1) }), /They come one after the other\.$/);
   assert.equal(said({ here: 3, here_bytes: 180_000 }), "3 of 7 files are here, 180 of 465 KB. The others come one after the other.");
   assert.equal(said({ here: 7, here_bytes: 465_000 }), "7 files are here, 465 KB together. What is attached there later comes too.");
+  // A board that was brought again: they are here, whether an owner spoke of them or not.
+  for (const is of ["unsaid", "seen"] as const) assert.equal(said({ is, begins: in_(60), here: 7, here_bytes: 465_000 }), "7 files are here, 465 KB together. What is attached there later comes too.");
   assert.equal(said({ files: 0, cards: 0, bytes: 0 }), "No open card has a file now. What is attached there later comes too.");
   assert.equal(said({ here: 3 }, { paused: { by: "c1", since: in_(-1) } }), "3 of 7 files are here. The others come once it goes on.");
   assert.equal(said({ files: 1, cards: 1, here: 1 }), "1 file is here, 465 KB. What is attached there later comes too.");
