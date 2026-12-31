@@ -564,6 +564,11 @@ impl Follower {
         let read = {
             let mut its = held(&self.its);
             its.retain(|of, _| followed.contains(of));
+            for work in all {
+                if let Some(its) = its.get_mut(&of(work)) {
+                    its.files.is_at_rest = !files::brings_any(work);
+                }
+            }
             let read = all.iter().filter_map(|work| {
                 let read = its.get(&of(work))?.stands.read?;
                 Some(((work.connection.clone(), work.board.clone()), read))

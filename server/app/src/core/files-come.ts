@@ -40,7 +40,7 @@ export interface FilesSaid {
   then?: string;
 }
 /** What the page Trello says of the files of a board that is here. */
-export function filesSaid(files: FilesCome, { paused, cut }: Pick<BoardFollowed, "paused" | "cut">, now: number): FilesSaid {
+export function filesSaid(files: FilesCome, { paused, cut }: Pick<BoardFollowed, "paused" | "cut">, now: number, beside: readonly string[] = []): FilesSaid {
   const { is, files: all, here, bytes, here_bytes, room, begins, full } = files;
   const rest = all - here;
   if (is === "no") {
@@ -49,7 +49,10 @@ export function filesSaid(files: FilesCome, { paused, cut }: Pick<BoardFollowed,
     return { says: `${filesOf(here)} ${here === 1 ? "is here and stays" : "are here and stay"}. ${rest > 0 ? `${count(rest)} more ${rest === 1 ? "stays" : "stay"} on Trello, and so does what is attached there later.` : "What is attached there later stays on Trello."}` };
   }
   if (all === 0) return { says: "No open card has a file now. What is attached there later comes too." };
-  if (isOver(files) && needs(files) <= room) return { says: `${manyOf(files)}. With the files of your other boards on Trello that is more than there is room for here, which is ${inBytes(room)}. Turn this on, and these come, the cards that changed last first, until there is no more room.` };
+  if (isOver(files) && needs(files) <= room) {
+    const [wanted, theirs] = [files.wanted ?? 0, beside.length === 1 ? beside[0]! : "your other boards on Trello"];
+    return { says: `${manyOf(files)}. There is room here for ${inBytes(room)}, and the files of ${theirs} need ${inBytes(wanted)}${wanted < room ? " of it" : ""}. Turn this on, and the cards that changed last come first, until there is no more room.` };
+  }
   if (isOver(files)) return { says: `${manyOf(files)}. There is room here for ${inBytes(room)} of them. Turn this on, and the cards that changed last come first, until there is no more room.` };
   if (is === "unsaid") return { says: `${manyOf(files)}. They come a day after an owner has seen this.` };
   if (is === "seen" && begins && Date.parse(begins) > now) return { says: `${manyOf(files)}. ${all === 1 ? "It comes" : "They begin to come"} ${beginsIn(begins, now)}.` };
@@ -62,6 +65,10 @@ export function filesSaid(files: FilesCome, { paused, cut }: Pick<BoardFollowed,
   if (here === 0) return { says: `${manyOf(files)}. ${all === 1 ? "It is on its way" : "They come one after the other"}.` };
   return { says: `${some}, ${partOf(here_bytes, bytes)}. ${rest === 1 ? "The other one comes next." : "The others come one after the other."}` };
 }
+
+/** The boards beside one whose files are on their way, or will be, by their names. */
+export const othersBring = (boards: readonly BoardFollowed[], beside: string): string[] =>
+  boards.flatMap(({ id, name, is, paused, cut, files }) => (id !== beside && is === "here" && !paused && !cut && files && files.is !== "no" && needs(files) > 0 ? [name] : []));
 
 /** What an owner is told on Home before files come that nobody has spoken of yet. */
 export interface FilesWait {

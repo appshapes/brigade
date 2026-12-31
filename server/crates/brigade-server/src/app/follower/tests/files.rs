@@ -405,8 +405,14 @@ async fn two_boards_share_the_room() {
         ((300, 500, 600), (300, 0, 0))
     );
 
-    // What an owner had stay there wants nothing.
+    // Neither one that is paused nor one whose files an owner had stay there wants any.
     site.board.clone_from(&other);
+    for (is_paused, wanted) in [(true, 0), (false, 500)] {
+        site.owner(|browser, team, tool, board| ConnectionAsk::Pause(browser, team, tool, board, is_paused))
+            .await;
+        site.looks(true).await;
+        assert_eq!(of(&site, &first).1, wanted, "{is_paused}");
+    }
     site.says(FilesSay::Come(false)).await;
     assert_eq!(of(&site, &first), (300, 0, 600));
 }

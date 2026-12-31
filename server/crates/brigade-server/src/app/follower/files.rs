@@ -148,6 +148,14 @@ pub struct Files {
     /// Those that there was no room for, until the board is read whole again.
     full: BTreeMap<String, Full>,
     is_at_work: bool,
+    /// None of them comes, however the board goes on: it is paused or cut off, or its files stay there.
+    pub(super) is_at_rest: bool,
+}
+
+/// Whether files of a board can be on their way here.
+pub(super) fn brings_any(work: &AtWork) -> bool {
+    let is_read = work.is_on && work.followed.paused.is_none() && work.followed.cut.is_none();
+    is_read && work.has_files && !matches!(work.followed.files, FilesCome::No(_))
 }
 
 impl Files {
@@ -382,9 +390,7 @@ impl Follower {
         let to_do = planned.await?;
         let all = with.engine.here().await?;
         let mut others = all.iter().filter(|other| {
-            let is_read = other.followed.paused.is_none() && other.followed.cut.is_none();
-            let its = other.team_ref == work.team_ref && other.board != work.board && is_read;
-            its && other.is_on && !matches!(other.followed.files, FilesCome::No(_))
+            other.team_ref == work.team_ref && other.board != work.board && brings_any(other)
         });
         // One that was not read yet since the server was started can want all the room there is.
         let (is_unknown, wanted) = {
@@ -542,8 +548,7 @@ pub fn wanted_by_others(all: &HashMap<Of, super::Its>, of: &Of) -> u64 {
         .filter(|((team, board), _)| *team == of.0 && *board != of.1);
     let wanted = others.filter_map(|(_, its)| {
         let stand = its.stands.files.as_ref()?;
-        let stays = matches!(its.files.planned, None | Some(FilesCome::No(_)));
-        (!stays).then(|| stand.bytes.saturating_sub(stand.here.1))
+        (!its.files.is_at_rest).then(|| stand.bytes.saturating_sub(stand.here.1))
     });
     wanted.sum()
 }

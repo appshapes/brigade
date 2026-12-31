@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { ask, LOADS } from "../core/ask.ts";
 import { clockOf } from "../core/followed.ts";
-import { filesAt, filesDecided, filesSaid, filesWait, isOver, isUnsaid, type FilesWait } from "../core/files-come.ts";
+import { filesAt, filesDecided, filesSaid, filesWait, isOver, isUnsaid, othersBring, type FilesWait } from "../core/files-come.ts";
 import type { BoardFollowed, FilesAt, FilesCome, ItemWhole } from "../shapes.ts";
 import { isPlain } from "./bar.tsx";
 import { looksForFollowed } from "./followed.tsx";
@@ -52,7 +52,7 @@ function FilesSwitch({ board, files, isYours }: { board: BoardFollowed; files: F
   const now = useNow() + clockOf(team_ref);
   const { isSent, failed, run } = useAct(() => undefined);
   useSeenByOwner(isYours ? [board] : NONE);
-  const { says, then } = filesSaid(files, board, now);
+  const { says, then } = filesSaid(files, board, now, othersBring(useFollowed()?.boards ?? NONE, board.id));
   const isOn = files.is === "yes" || (isUnsaid(files) && !isOver(files));
   const sets = (says: "yes" | "no") => void run(() => ask("files-come", { team_ref, board: board.id, says }, AbortSignal.timeout(LOADS)));
   const words = <><span className="quiet small">{says}</span>{then && <span className="small warn"> {then}</span>}</>;
