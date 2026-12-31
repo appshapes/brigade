@@ -18,6 +18,8 @@ use brigade_connect::follow::came_in;
 use brigade_connect::source::{Deed, Does, Label, SourceNote};
 use brigade_connect::trello::TRELLO;
 use brigade_connect::trello::asks::with_names;
+use brigade_connect::trello::places::numbers;
+use brigade_connect::trello::switches;
 
 const OWN: &str = "brigade";
 const KEY: &[u8] = b"a key";
@@ -78,6 +80,9 @@ impl Ways {
             .iter()
             .position(|card| card.id == goes.card)
             .unwrap();
+        let number = numbers(&self.both.there, std::slice::from_ref(goes))
+            .get(&goes.card)
+            .copied();
         let card = &mut self.both.there.cards[nth];
         let mut does = Vec::new();
         if let Some(title) = &set.title {
@@ -95,8 +100,8 @@ impl Ways {
         if let Some(list) = &set.list {
             card.list.clone_from(list);
         }
-        if let Some(place) = set.place {
-            card.order = place.to_bits();
+        if let Some(number) = number {
+            card.order = number.to_bits();
         }
         if set.list.is_some() || set.place.is_some() {
             does.push((Does::Moves, None));
@@ -115,12 +120,13 @@ impl Ways {
             card.labels.retain(|had| *had != label);
         }
         card.labels.extend(set.labels.on.iter().map(of));
-        if let Some(complete) = set.complete.filter(|is| *is != card.is_complete) {
-            card.is_complete = complete;
+        let (archived, complete) = set.stands.map(switches).unzip();
+        if let Some(complete) = complete.filter(|is| *is != card.says_done) {
+            card.complete(complete);
             does.push((Does::Dates, None));
         }
-        if let Some(archived) = set.archived.filter(|is| *is != card.is_archived) {
-            card.is_archived = archived;
+        if let Some(archived) = archived.filter(|is| *is != card.is_archived()) {
+            card.archived(archived);
             does.push((if archived { Does::Archives } else { Does::Opens }, None));
         }
         let list = card.list.clone();
@@ -298,7 +304,7 @@ fn what_was_so_before_the_owner_said_yes_stays_here() {
     way.goes();
     assert_eq!(way.own_notes(1), ["dana:\n\nFrom after."]);
     assert_eq!(way.both.card(1).title, "Quay 1");
-    assert!(!way.both.card(2).is_archived);
+    assert!(!way.both.card(2).is_archived());
 }
 
 #[test]
@@ -310,7 +316,7 @@ fn ended_work_is_put_away_there_and_opened_again() {
     way.goes();
     let is = |way: &mut Ways, nth| {
         let card = way.both.card(nth);
-        (card.is_archived, card.is_complete)
+        (card.is_archived(), card.says_done)
     };
     assert_eq!(
         [6, 7, 8].map(|nth| is(&mut way, nth)),
@@ -377,7 +383,7 @@ fn what_the_server_did_there_is_not_told_as_come_from_there() {
     // Somebody there opens a card that the server put away.
     way.both.minute += 5;
     let card = way.both.card(7);
-    card.is_archived = false;
+    card.archived(false);
     way.both.deed(7, Does::Opens, "kim");
     way.both.looks();
     let opened = came(&way);
@@ -390,7 +396,7 @@ fn what_the_server_did_there_is_not_told_as_come_from_there() {
     assert_eq!(came(&way).len(), 1);
     way.both.minute += 5;
     way.both.there.deeds.clear();
-    way.both.card(7).is_archived = false;
+    way.both.card(7).archived(false);
     way.both.looks();
     assert_eq!(came(&way).len(), 2, "{:?}", came(&way));
     // A mark of the server's and what somebody there does come in one look: each stays its own.
@@ -489,7 +495,7 @@ fn what_is_changed_here_again_meanwhile_is_not_undone() {
     way.goes();
     let card = way.both.card(6).clone();
     assert_eq!((card.title.as_str(), card.list.as_str()), ("The second", "Done"));
-    assert!(!way.both.card(7).is_archived);
+    assert!(!way.both.card(7).is_archived());
     way.is_in_step();
 }
 
@@ -1426,7 +1432,7 @@ fn a_form_is_nobodys_also_after_its_card_was_put_away() {
         way.both.looks();
         way.settles();
         way.both.minute += 5;
-        way.both.card(6).is_archived = true;
+        way.both.card(6).archived(true);
         way.both.deed(6, Does::Archives, "kim");
         way.both.looks();
         way.settles();
@@ -1436,7 +1442,7 @@ fn a_form_is_nobodys_also_after_its_card_was_put_away() {
         }
         way.both.there.deeds.clear();
         way.both.minute += 5;
-        way.both.card(6).is_archived = false;
+        way.both.card(6).archived(false);
         way.both.deed(6, Does::Opens, "kim");
         way.both.looks();
         way.settles();
@@ -1468,12 +1474,12 @@ fn a_form_does_not_go_again_when_its_card_is_opened_again_soon() {
     way.both.looks();
     way.settles();
     way.both.minute += 1;
-    way.both.card(6).is_archived = true;
+    way.both.card(6).archived(true);
     way.both.deed(6, Does::Archives, "kim");
     way.both.looks();
     way.settles();
     way.both.minute += 1;
-    way.both.card(6).is_archived = false;
+    way.both.card(6).archived(false);
     way.both.deed(6, Does::Opens, "kim");
     way.both.looks();
     way.settles();
