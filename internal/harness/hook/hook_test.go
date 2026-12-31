@@ -41,6 +41,9 @@ func TestRealDepsAreTheDocumentedBudgets(t *testing.T) {
 			t.Errorf("%s: prompt %v, Stop %v, Grok start %v, end %v, follow %v, pidfile wait %v; want 4.5s, 4.5s, 12s, 1.4s, 55s and 2s",
 				name, d.PromptBudget, d.StopBudget, d.GrokStartBudget, d.EndBudget, d.FollowBudget, d.PidfileWait)
 		}
+		if d.CallBudget != 0 {
+			t.Errorf("%s: a call budget of %v; want each call's own", name, d.CallBudget)
+		}
 		if d.GitBudget != 0 || d.GrokLockHeld != nil || d.PidfileAwaited != nil {
 			t.Errorf("%s: a git budget of %v, a GrokLockHeld that is set: %v, a PidfileAwaited that is set: %v; want each hook's own git budget and nobody told",
 				name, d.GitBudget, d.GrokLockHeld != nil, d.PidfileAwaited != nil)
@@ -71,8 +74,8 @@ func TestAFixturesBudgetsAreHangCatchers(t *testing.T) {
 			t.Errorf("a fixture's %s is %v, want a hang catcher, 55 s or more", name, deps.Field(i).Interface())
 		}
 	}
-	if found < 6 {
-		t.Errorf("%d members of Deps are named as budgets, want the six it has or more: the test holds nothing of a budget it does not find", found)
+	if found < 7 {
+		t.Errorf("%d members of Deps are named as budgets, want the seven it has or more: the test holds nothing of a budget it does not find", found)
 	}
 }
 

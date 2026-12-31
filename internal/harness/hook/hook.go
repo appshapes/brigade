@@ -281,9 +281,15 @@ type Deps struct {
 	// means DefaultPidfileWait.
 	PidfileWait time.Duration
 	// PromptBudget bounds the whole prompt-hook run; zero means
-	// promptBudget. Only a test lowers it, to reach the doing reminder's
-	// budget guard (plan 5.4) without a real 3.5 s stall.
+	// promptBudget. Only a test changes it: one lowers it to reach the doing
+	// reminder's budget guard (plan 5.4) without a real 3.5 s stall, and
+	// others raise it.
 	PromptBudget time.Duration
+	// CallBudget, when set, bounds each call of the adapter in place of that
+	// call's own limit, inside the hook's budget; zero means that one. Only
+	// a test raises it: whether an adapter was asked must not be for a busy
+	// machine to decide.
+	CallBudget time.Duration
 	// StopBudget bounds the whole Stop-hook run; zero means stopBudget. Only
 	// a test raises it: the ask is made only while stopMinBudget of the
 	// budget is left, and a test of what the ask says must not have a busy
@@ -1714,6 +1720,14 @@ func (r *run) registryEntry(f facts) registry.Entry {
 		r.log.Debug("registry entry unavailable", log.Err(err))
 	}
 	return entry
+}
+
+// callWait is how long one call of the adapter may take: own in production.
+func (r *run) callWait(own time.Duration) time.Duration {
+	if r.deps.CallBudget > 0 {
+		return r.deps.CallBudget
+	}
+	return own
 }
 
 // client builds the adapter client for a resolved adapter and profile.
