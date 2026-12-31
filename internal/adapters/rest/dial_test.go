@@ -362,11 +362,11 @@ func TestAProxyIsOfferedNoHTTP2(t *testing.T) {
 		srv.EnableHTTP2 = true
 		srv.StartTLS()
 	})
-	cl, _, _ := dialing(t, "https://brigade.example.com", long, long, func(ctx context.Context, _ int32) (net.Conn, error) { return w.connect(ctx) })
+	cl, dials, _ := dialing(t, "https://brigade.example.com", long, long, func(ctx context.Context, _ int32) (net.Conn, error) { return w.connect(ctx) })
+	trust(dials, proxy)
 	transport, _ := cl.http.Transport.(*http.Transport)
 	transport.Proxy = http.ProxyURL(&url.URL{Scheme: "https", Host: "example.com:3128"})
-	transport.TLSClientConfig.RootCAs = x509.NewCertPool()
-	transport.TLSClientConfig.RootCAs.AddCert(proxy.Certificate())
+	transport.TLSClientConfig.RootCAs = dials.tls.RootCAs
 	leaveProxyTLS(transport, cl.baseURL)
 	_, err := cl.post(t.Context(), "/v1/x", "", nil, []byte("{}"))
 	wantReason(t, err, reasonUnreachable, "")
