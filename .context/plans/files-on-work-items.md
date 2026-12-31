@@ -270,6 +270,13 @@ What the server of 782 does otherwise than the sections before say, or more exac
 - **A server without the app opens no folder and counts no night.** A session has none there either (785, ADR 0133): what turns files on for a team is the app's.
 - **The act** is `files`, with what it adds, removes and puts back; an added work item, an edit and a comment take files along, for what is pasted into a text. The server fills in what a file is, whatever the app says of it.
 
+What the bucket of 784 has besides (ADR 0134):
+
+- **The server's own disk stays in it**: the pieces of an upload, the nights and up to 1 GB of the files that were asked for last, in `file-state/` in the data directory. A download out of the bucket begins once the server has the whole file.
+- **Two servers on one prefix**: the last one that started deletes, the other says in its log that it does not.
+- **`--move-files`** goes on where it broke off. The place that was left still has the mark, so `file-place.json` names it, and no server starts there until the files are moved back.
+- **The bucket's name has no dot in it**, because its host name would not fit the certificate.
+
 ## 15. Open
 
 - The page Trello with how many files there are, how much, and the switch: the designer draws it for the sixth work item. Before it begins the server knows, from one look at the board: how many files the open cards have and their size together, how many are too large, how many are a
