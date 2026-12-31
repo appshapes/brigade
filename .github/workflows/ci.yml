@@ -419,14 +419,14 @@ jobs:
                                           # 51511238552, where it began 5.3 minutes into the job). The last
                                           # to hang ends by 5.3 + 0.5 + 5 + 1 = 11.8 minutes. The three
                                           # steps of versions that differ (work item 741) follow, each a
-                                          # `go test` of about a minute under `-timeout 150s`. The slowest of
-                                          # ten green runs of 2026-12-30 and 31 ended `make server-test`
-                                          # 12.3 minutes into the job (run 52947968063). Work item 762 adds a
-                                          # minute: 50 s with four threads on 18 cores, nearly all of it
-                                          # the orders of events that a new card can meet, and building them.
-                                          # So the first step begins by 13.3, the second by 14.9 and the
-                                          # third by 15.7, whose build of an older tree is 0.5 more: a hang
-                                          # there ends by 15.7 + 0.5 + 2.5 + 1 = 19.7, and the other five are
+                                          # `go test` of about a minute under `-timeout 150s`. The first run
+                                          # with work item 762 ended `make server-test` 13.9 minutes into the
+                                          # job (run 52985773036), where the slowest of the ten green ones
+                                          # before it had 12.3: 50 s are the orders of events that a new card
+                                          # can meet, with four threads on 18 cores, and building them. So the
+                                          # first step begins by 13.9, the second by 15.5 and the third by
+                                          # 16.3, whose build of an older tree is 0.5 more: a hang there ends
+                                          # by 16.3 + 0.5 + 2.5 + 1 = 20.3, and the other four and a half are
                                           # the room for cold build caches of cargo and Go. The app's tests
                                           # after them take one more. cargo's own tests have no timeout:
                                           # cargo names a test that runs over a minute, and brigade-log's
