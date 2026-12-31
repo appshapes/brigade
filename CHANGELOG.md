@@ -24,14 +24,14 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 #### Added
 
-- **`brigade work-item onto`, and `--onto` with `add`** (work item 762, ADR 0134) put a work item on a Trello board that the team has here, or say that it stays here alone. The server makes the card, once an owner of the team lets changes go to that board. A session does it at its user's word only
+- **`brigade work-item onto`, and `--onto` with `add`** (work item 762, ADR 0138) put a work item on a Trello board that the team has here, or say that it stays here alone. The server makes the card, once an owner of the team lets changes go to that board. A session does it at its user's word only
   ([Work that comes from Trello](docs/team-member/use/work-items.md#work-that-comes-from-trello)).
 
 ### Server and app
 
 #### Added
 
-- **Work that is made here can get a card there** (work item 762, ADR 0134). An owner of the team turns on **New work goes there too** for a board that changes go to, after reading who will read it, and whoever adds something can still keep it here. Without that, anybody puts a single work item there. It takes the number of its card and is found by its first one too.
+- **Work that is made here can get a card there** (work item 762, ADR 0138). An owner of the team turns on **New work goes there too** for a board that changes go to, after reading who will read it, and whoever adds something can still keep it here. Without that, anybody puts a single work item there. It takes the number of its card and is found by its first one too.
   When an answer of Trello's is lost, the server finds out which card it made, wherever somebody took it meanwhile, before it makes another. Where nothing tells, the work item says so, and one press makes a card. What cannot go says why ([Put new work on Trello](docs/team-admin/configure/features-in-trial.md#put-new-work-on-trello)).
 - **In trial: pictures and other files on a work item** (work item 783, ADR 0132). An owner of the team turns **Files** on for everybody. Then you add a file with **Add a file**, by dropping it on the open work item or by pasting it, also into the description and into a comment. A picture is seen large, a text is read in the page, and everything else is downloaded. What is removed can be put back for
   30 days. A JPEG, a PNG and a WebP lose the place they were taken at before they leave the browser, a HEIC where the browser can draw it, and of any other picture or film the app says that it may show it ([Files](docs/team-member/use/board-in-a-browser.md#files-in-trial), [Try a new part of the app first](docs/team-admin/configure/features-in-trial.md)).
