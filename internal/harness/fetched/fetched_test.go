@@ -10,34 +10,56 @@ import (
 	"github.com/appshapes/brigade/internal/harness/fetched"
 )
 
-func TestClean(t *testing.T) {
+func TestName(t *testing.T) {
 	t.Parallel()
 	for name, want := range map[string]string{
-		"report.pdf":             "report.pdf",
-		"Größe 2.png":            "Größe_2.png",
-		"-rf":                    "_-rf",
-		".bashrc":                "_.bashrc",
-		"$(x) `y`;z&.txt":        "__x___y__z_.txt",
-		"a\x00b\u202e\u200b.txt": "a_b__.txt",
-		"con":                    "_con",
-		"Com1.txt":               "_Com1.txt",
-		"compass.txt":            "compass.txt",
-		"..":                     "_",
-		"":                       "_",
-		"a/b\\c":                 "a_b_c",
+		"report.pdf":             "41-report.pdf",
+		"Größe 2.png":            "41-Größe_2.png",
+		"-rf":                    "41--rf",
+		".bashrc":                "41-.bashrc",
+		"$(x) `y`;z&.txt":        "41-__x___y__z_.txt",
+		"a\x00b\u202e\u200b.txt": "41-a_b__.txt",
+		"con":                    "41-con",
+		"..":                     "41-file",
+		"":                       "41-file",
+		"a/b\\c":                 "41-a_b_c",
 	} {
-		if got := fetched.Clean(name); got != want {
-			t.Errorf("Clean(%q) = %q, want %q", name, got, want)
+		if got := fetched.Name(41, name); got != want {
+			t.Errorf("Name(%q) = %q, want %q", name, got, want)
 		}
 	}
 	for _, long := range []string{strings.Repeat("ö", 200) + ".tar.gz", "a." + strings.Repeat("b", 400)} {
-		got := fetched.Clean(long)
-		if len(got) > 181 || !strings.HasPrefix(long, got[:1]) || strings.ContainsRune(got, '\uFFFD') {
+		got := fetched.Name(1_000_000, long)
+		if len(got) > 190 || strings.ContainsRune(got, '\uFFFD') {
 			t.Errorf("a long name is %d bytes: %q", len(got), got)
 		}
 	}
-	if got := fetched.Clean(strings.Repeat("ö", 200) + ".tar.gz"); !strings.HasSuffix(got, "ö.tar.gz") && !strings.HasSuffix(got, ".gz") {
+	if got := fetched.Name(1, strings.Repeat("ö", 200)+".tar.gz"); !strings.HasSuffix(got, ".gz") {
 		t.Errorf("a long name lost its ending: %q", got)
+	}
+}
+
+// TestNoFetchedFileIsAnInstruction: a harness reads some files as what its
+// user tells it, by their names. No file of the board gets one of them here,
+// whatever it was called: these are the names of today's harnesses, and the
+// rule is for those that nobody knows yet.
+func TestNoFetchedFileIsAnInstruction(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "AGENTS.override.md", "GEMINI.md", "GROK.md", "MUSE.md", ".cursorrules", ".mcp.json", "SKILL.md", ".brigade.json", "README.md"} {
+		for _, given := range []string{name, strings.ToLower(name), strings.ToUpper(name), " " + name, name + ".", "x/" + name, "\u200b" + name} {
+			path, err := fetched.Place(t.TempDir(), "0123456789abcdef", 7, given)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, word := range strings.Split(filepath.ToSlash(path), "/") {
+				if strings.EqualFold(word, name) {
+					t.Errorf("%q is written as %s", given, path)
+				}
+			}
+			if !strings.HasPrefix(filepath.Base(path), "7-") {
+				t.Errorf("%q is written as %s, with no number before it", given, path)
+			}
+		}
 	}
 }
 
@@ -46,7 +68,7 @@ func TestPrune(t *testing.T) {
 	state, now := t.TempDir(), time.Now()
 	put := func(id string, age time.Duration) string {
 		t.Helper()
-		path, err := fetched.Place(state, id, "a.txt")
+		path, err := fetched.Place(state, id, 1, "a.txt")
 		if err != nil {
 			t.Fatal(err)
 		}

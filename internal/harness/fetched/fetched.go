@@ -7,6 +7,7 @@ package fetched
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -28,20 +29,25 @@ const maxNameBytes = 180
 func Dir(stateDir string) string { return filepath.Join(stateDir, dirName) }
 
 // Place makes the folder of the file with that id and says where in it the
-// file goes, under the name it has on the board, cleaned.
-func Place(stateDir, id, name string) (string, error) {
+// file goes, by the number of its work item and the name it has on the board.
+func Place(stateDir, id string, number int, name string) (string, error) {
 	dir := filepath.Join(Dir(stateDir), id)
 	if err := adapterkit.MkdirPrivate(dir); err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, Clean(name)), nil
+	return filepath.Join(dir, Name(number, name)), nil
 }
 
-// Clean is a teammate's name of a file as a name on this machine: letters,
-// digits, "." , "-" and "_", so that a shell reads it as one word whatever it
-// was, no file system refuses it, and it begins with none of what makes it a
-// flag or hides it.
-func Clean(name string) string {
+// Name is a teammate's name of a file as a name on this machine: the work
+// item's number, "-", and of the name its letters, digits, ".", "-" and "_".
+//
+// The number is not for looks. A harness takes some files for instructions
+// by their name alone, in the folder it works in and in those below, and the
+// next release of one can know another name. With the number before it no
+// file has the name that somebody gave it, so none of them is one. It also
+// begins with nothing that makes it a flag, hides it or names a device, and a
+// shell reads it as one word.
+func Name(number int, name string) string {
 	name = strings.Map(func(r rune) rune {
 		if r != utf8.RuneError && (unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune(".-_", r)) {
 			return r
@@ -58,20 +64,10 @@ func Clean(name string) string {
 		stem = stem[:len(stem)-last]
 	}
 	name = strings.TrimRight(stem+ending, ".")
-	device, _, _ := strings.Cut(strings.ToUpper(name), ".")
-	if name == "" || strings.ContainsRune(".-", rune(name[0])) || isDevice(device) {
-		return "_" + name
+	if name == "" {
+		name = "file"
 	}
-	return name
-}
-
-// isDevice reports whether Windows takes the name for a device's.
-func isDevice(name string) bool {
-	switch name {
-	case "CON", "PRN", "AUX", "NUL":
-		return true
-	}
-	return len(name) == 4 && (strings.HasPrefix(name, "COM") || strings.HasPrefix(name, "LPT")) && name[3] >= '0' && name[3] <= '9'
+	return strconv.Itoa(number) + "-" + name
 }
 
 // Prune deletes the files that were last fetched longer than KeptFor ago.
