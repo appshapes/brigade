@@ -35,6 +35,12 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 - **In trial: a team that moves to another Brigade server takes its files along** (work item 787, ADR 0136). `brigade team move` copies them through your machine once the move is done, says how many are left when it breaks off, and goes on with those when it is run again. Files that were removed are not copied, and the command says how many there are before it asks
   ([The files on its work items](docs/team-admin/members/move-the-team.md#the-files-on-its-work-items)). It needs 0.77.0 on both servers. For whoever writes an adapter or a server: `file_id` in `file push`, and `file missing` ([BAP/1, 4.4.14](docs/protocol-v1.md#4414-the-files-of-work-items)).
 
+#### Changed
+
+- **A command waits out a network that is silent for some seconds** (work item 801, ADR 0139). While there is no connection to the Brigade server, it begins another one each 5 seconds, for up to 17 seconds, and the first that comes carries the request. Before, a command gave up after 10. It is safe for every command, because nothing was sent yet. A request that was sent and not answered is not
+  repeated, as before. The failure says which it was: `could not reach the server`, or `the server was reached and did not answer in time`
+  ([Ride out a network drop](docs/team-member/use/network-drops.md)). For whoever writes an adapter: two optional reasons, `no_connection` and `no_handshake` ([BAP/1, 4.6](docs/protocol-v1.md#46-exit-codes-and-error-codes)).
+
 ### Server and app
 
 #### Added

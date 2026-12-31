@@ -2244,6 +2244,12 @@ harness instead:
 This is why exit statuses **126, 127 and ≥ 128 are never yours to emit**: they are how a spawn failure looks, and
 the harness will read them as one.
 
+**When your backend cannot be reached.** `brigade send` runs your command once more after a pause when it failed with
+`unavailable`. It does not with the reasons `timeout`, `no_connection` and `no_handshake`, because the time that a command has is
+used up then. The last two say that the request never left the machine, because no connection came about or its TLS
+handshake had no answer: use them only for that, and `timeout` for a request that was sent and not answered. The adapter for a
+Brigade server begins another connection each 5 seconds without one, which is safe because nothing was sent yet.
+
 **The terminal `team` verbs pass your terminal straight through.** `brigade team create|join|leave` and the
 adapter's `profile init|status|reset|revoke-credentials` verbs (which the harness drives internally under a team
 key) do not go through the request/response path: the harness resolves the adapter,

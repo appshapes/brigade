@@ -479,6 +479,13 @@ func isCode(err error, code protocol.Code) bool {
 	return errors.As(err, &perr) && perr.Code == code
 }
 
+// isTimeUsedUp says that a call spent the time a command has, so a second one
+// would double the wait: no answer came, or no connection did, which the
+// adapter tried several times by itself.
+func isTimeUsedUp(err error) bool {
+	return isReason(err, "timeout") || isReason(err, protocol.ReasonNoConnection) || isReason(err, protocol.ReasonNoHandshake)
+}
+
 // isReason reports whether err is a *protocol.Error whose details.reason is
 // reason (adapterkit.Spawn's own classifications carry one: timeout,
 // adapter_not_found, stdout_overflow, …).

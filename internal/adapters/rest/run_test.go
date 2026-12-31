@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/appshapes/brigade/internal/adapters/rest/stub"
 	"github.com/appshapes/brigade/internal/protocol"
@@ -148,11 +147,16 @@ func TestHTTPS(t *testing.T) {
 
 // TestASlowBackendIsATimeout: a request that outlives its deadline is
 // `unavailable` with reason timeout. The command's own deadline is 20 s,
-// so the test drives the request seam with a short one.
+// so the test drives the request seam with one that is over once the
+// server has the request.
 func TestASlowBackendIsATimeout(t *testing.T) {
 	t.Parallel()
+	ctx, over := context.WithCancelCause(t.Context())
 	release := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		over(context.DeadlineExceeded)
+		<-release
+	}))
 	t.Cleanup(srv.Close)
 	t.Cleanup(func() { close(release) })
 	r := newRig(t, "")
@@ -169,8 +173,6 @@ func TestASlowBackendIsATimeout(t *testing.T) {
 	if err := c.connect(p); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
-	defer cancel()
 	err = c.do(ctx, &request{path: pathSessionList})
 	perr := asProtocolError(err)
 	if perr.Code != protocol.CodeUnavailable || perr.Details["reason"] != reasonTimeout {

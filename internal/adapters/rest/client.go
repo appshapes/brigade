@@ -1,7 +1,6 @@
 package rest
 
 import (
-	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -27,14 +26,18 @@ import (
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
-// The HTTP budget: 20 s per request, 10 s to connect. The harness gives a
-// command 20 s in total, so a request that takes longer is lost either
-// way; the per-request deadline turns a hung server into
-// `unavailable`/timeout with an envelope instead of a killed child. A
-// long poll of the watch carries its own, longer deadline (watch.go).
+// The HTTP budget: 20 s per request, 17 of them at the most until there is
+// a connection. The harness gives a command 20 s in total, so a request
+// that takes longer is lost either way; the per-request deadline turns a
+// hung server into `unavailable`/timeout with an envelope instead of a
+// killed child. A long poll of the watch carries its own, longer deadline
+// (watch.go).
 const (
 	requestTimeout = 20 * time.Second
-	connectTimeout = 10 * time.Second
+	connectTimeout = 17 * time.Second
+	// connectAgain is how long a request waits for a connection before
+	// another one is begun beside it (reach.go).
+	connectAgain = 5 * time.Second
 	// maxRequestBytes is the contract's cap on a request body (section 1).
 	maxRequestBytes = 1 << 20
 	// maxPushBytes is its cap on the body of a board push (section 3d): one
@@ -110,6 +113,8 @@ type client struct {
 	baseURL string
 	log     *slog.Logger
 	offline bool
+	// again and whole bound the wait for a connection (reach.go).
+	again, whole time.Duration
 }
 
 // newClient builds the client for a profile's server. baseURL is the base
@@ -135,12 +140,14 @@ func newClient(baseURL, pin string, environ []string, log *slog.Logger) (*client
 		baseURL: strings.TrimRight(baseURL, "/"),
 		log:     log,
 		offline: adapterkit.Getenv(environ, offlineVar) != "",
+		again:   connectAgain,
+		whole:   connectTimeout,
 	}, nil
 }
 
 // newTransport is the one place the network is configured: the proxy from
 // the environment (how a sandboxed `brigade send` reaches the server),
-// SSL_CERT_FILE and SSL_CERT_DIR honoured when set, a 10 s connect budget,
+// SSL_CERT_FILE and SSL_CERT_DIR honoured when set, the connect budget,
 // and the BRIGADE_TEST_OFFLINE dialer that fails every connection loudly.
 //
 // With a pin, the server is trusted by its own certificate and by nothing
@@ -262,23 +269,20 @@ func (cl *client) post(ctx context.Context, path, bearer string, headers map[str
 		cl.log.Debug("dial refused", slog.String("reason", reasonOffline), slog.String("path", path))
 		return nil, mapTransportError(errOffline)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cl.baseURL+path, bytes.NewReader(body))
-	if err != nil {
-		return nil, errInternal("the request could not be built")
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", userAgent())
+	header := http.Header{}
+	header.Set("Content-Type", "application/json")
+	header.Set("Accept", "application/json")
+	header.Set("User-Agent", userAgent())
 	if bearer != "" {
-		req.Header.Set("Authorization", "Bearer "+bearer)
+		header.Set("Authorization", "Bearer "+bearer)
 	}
 	for k, v := range headers {
-		req.Header.Set(k, v)
+		header.Set(k, v)
 	}
 	started := time.Now()
-	resp, err := cl.http.Do(req)
+	resp, err := cl.reach(ctx, path, header, body)
 	if err != nil {
-		cl.log.Debug("request failed", slog.String("path", path), adapterlog.Err(err))
+		cl.log.Debug("request failed", slog.String("path", path), slog.Duration("took", time.Since(started)), adapterlog.Err(err))
 		return nil, mapTransportError(err)
 	}
 	defer func() { _ = resp.Body.Close() }()

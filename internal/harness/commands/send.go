@@ -283,11 +283,11 @@ func Send(inv Invocation, opts SendOptions) error {
 	req.IdempotencyKey = IdempotencyKey(req, inv.Deps.now())
 
 	resp, err := call(func(ctx context.Context) (*protocol.SendResponse, error) { return t.client.Send(ctx, req) })
-	// One retry on `unavailable` (6.4), except when the first attempt was
-	// the harness's own 20 s deadline: a hung adapter that spent the whole
-	// budget will not answer a second one, and the model's Bash call would
-	// block for ~41 s instead of 20 (verifier finding, P3-3).
-	if err != nil && isCode(err, protocol.CodeUnavailable) && !isReason(err, "timeout") {
+	// One retry on `unavailable` (6.4), except when the first attempt spent
+	// the whole 20 s: a hung adapter will not answer a second one, and the
+	// model's Bash call would block for ~41 s instead of 20 (verifier
+	// finding, P3-3).
+	if err != nil && isCode(err, protocol.CodeUnavailable) && !isTimeUsedUp(err) {
 		inv.Deps.sleep(RetryPause)
 		resp, err = call(func(ctx context.Context) (*protocol.SendResponse, error) { return t.client.Send(ctx, req) })
 	}

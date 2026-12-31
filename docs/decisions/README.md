@@ -146,6 +146,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0136. Bring a moved team's files by the fingerprint its board has](0136-bring-a-moved-teams-files-by-the-fingerprint-its-board-has.md)
 - [0137. Put a file that is added here onto its Trello card, by a yes that names the board](0137-put-a-file-that-is-added-here-onto-its-trello-card-by-a-yes-that-names-the-board.md)
 - [0138. Put work made here on Trello by a second yes, or one by one](0138-put-work-made-here-on-trello-by-a-second-yes-or-one-by-one.md)
+- [0139. Try another connection when none came, and never a request that was sent](0139-try-another-connection-when-none-came.md)
 
 ## Record a decision
 
