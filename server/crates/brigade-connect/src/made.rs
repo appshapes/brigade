@@ -58,6 +58,14 @@ pub struct Making {
     /// The open cards of no work item that were there before it was asked for: it is none of them.
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub before: BTreeSet<String>,
+    /// The id of the list that it was made in, those of the people it was given to, and what tells the tags that it got labels for. What
+    /// is another on the card later somebody there did.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub list: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub people: Vec<String>,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub tags: BTreeSet<u64>,
 }
 
 /// Every field that a work item can have changed since.
@@ -104,6 +112,17 @@ impl Making {
         let since = fields.chain(notes.map(|one| one.at)).min();
         let since = since.filter(|since| *since <= self.at).map(right_before);
         since.unwrap_or(self.at)
+    }
+
+    /// The tags of its labels when it was made, though somebody there took one off since: `now` are those of its labels now.
+    pub(crate) fn tags(&self, item: &Item, marks: &Marker, now: &[String]) -> Vec<String> {
+        let mut had: Vec<String> = Vec::new();
+        for tag in now.iter().chain(&item.tags) {
+            if self.tags.contains(&marks.tag("", tag)) && !had.iter().any(|one| same_without_case(one, tag)) {
+                had.push(tag.clone());
+            }
+        }
+        had
     }
 
     /// The comments here that do not go to the card, though they are later than [`Self::as_of`] says.
@@ -256,23 +275,27 @@ pub fn new_card(
     });
     let is_tag = |tag: &str| item.tags.iter().any(|had| same_without_case(had, tag));
     let tagged = tags_each(there, labels);
-    let tagged = tagged.into_iter().filter(|(_, _, tag)| is_tag(tag));
+    let tagged: Vec<_> = tagged.into_iter().filter(|(_, _, tag)| is_tag(tag)).collect();
+    let marks = Marker::new(back.key);
     let card = NewCard {
         title: item.title.clone(),
         text: item.description.clone(),
         list: list.to_owned(),
         place: place_in(there, &row, (board, back), list, item),
         people: person.map(|person| person.id.clone()).into_iter().collect(),
-        labels: tagged.map(|(id, ..)| id).collect(),
+        labels: tagged.iter().map(|(id, ..)| id.clone()).collect(),
     };
     let known = known_cards(back.tool, board);
     let open = there.cards.iter().map(|card| &card.id);
     let open = open.chain(there.others.iter().map(|row| &row.id));
     let before = open.filter(|id| !known.contains_key(id.as_str())).cloned();
-    Some(Ok((
-        card,
-        Making::of(item, &Marker::new(back.key), before.collect()),
-    )))
+    let making = Making {
+        list: card.list.clone(),
+        people: card.people.clone(),
+        tags: tagged.iter().map(|(_, _, tag)| marks.tag("", tag)).collect(),
+        ..Making::of(item, &marks, before.collect())
+    };
+    Some(Ok((card, making)))
 }
 
 /// Of a title on a card of which nobody knows yet which it is.

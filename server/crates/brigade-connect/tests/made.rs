@@ -19,6 +19,9 @@ use brigade_connect::trello::TRELLO;
 
 const KEY: &[u8] = b"a key";
 
+/// The labels that the board there has.
+const LABELS: [&str; 2] = ["Pier", "Slip"];
+
 impl Both {
     fn back(&self) -> Back<'_> {
         Back {
@@ -72,7 +75,7 @@ impl Both {
         new_card(
             &self.here,
             (&self.back(), Some(at(0))),
-            (&self.there, &[]),
+            (&self.there, &LABELS.map(|name| (name.to_owned(), label(name)))),
             &item.id,
             &[],
         )
@@ -83,6 +86,8 @@ impl Both {
         let mut own = card(nth, "Ideas");
         (own.title, own.text) = (item.title.clone(), text.to_owned());
         (own.is_own, own.made_at, own.order) = (true, at(self.minute), 900 << 40);
+        let labels = item.tags.iter().filter(|tag| LABELS.contains(&tag.as_str()));
+        own.labels = labels.map(|tag| label(tag)).collect();
         self.there.cards.push(own);
     }
 
@@ -337,4 +342,69 @@ fn one_that_is_to_stay_is_due_no_more() {
     both.asks_for(&item);
     assert!(is_still_due(&both.here, &both.back(), Some(at(0)), &item.id));
     assert!(!is_still_due(&both.here, &both.back(), None, &item.id));
+}
+
+/// Between the making of a card and its first reading somebody there moves it, gives it to somebody and changes its labels: all of that comes
+/// here, by whoever did it, as it would a minute later.
+#[test]
+fn what_is_done_to_a_card_before_it_is_read_comes_here() {
+    let mut both = Both::new();
+    let set = Fields {
+        list: Some("ideas".to_owned()),
+        tags: Some(vec!["Pier".to_owned(), "only here".to_owned()]),
+        ..both::title("Paint the gate")
+    };
+    both.here(|who, board| who.add(board, set));
+    let mut items = both.here.items();
+    let item = items.find(|item| item.title == "Paint the gate").unwrap().clone();
+    drop(items);
+    both.asks_for(&item);
+    both.is_made(31, &item, "");
+    both.minute += 1;
+    both.moves(31, "Doing", 0);
+    both.deed(31, Does::Moves, "kim");
+    both.card(31).people = vec!["sam".to_owned()];
+    both.deed(31, Does::Gives, "sam");
+    both.card(31).labels = vec![label("Slip")];
+    assert_eq!(both.looks_on().bound, [item.id.as_str()]);
+    let bound = both.item(31);
+    assert_eq!((bound.list.as_str(), bound.assignee.as_str()), ("ideas", ""));
+    both.looks_on();
+    let then = both.item(31).clone();
+    assert_eq!(
+        (then.list.as_str(), then.assignee.as_str()),
+        ("doing", "Sam Reyes")
+    );
+    assert_eq!(then.tags, ["only here", "Slip"]);
+    assert_eq!(both.row("Doing")[0], 31);
+    let mut said = said(&then);
+    said.retain(|(by, _)| by.contains("Kim") || by.contains("Sam"));
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert_eq!(both.dues(), []);
+    both.is_in_step();
+}
+
+/// Nobody did anything to it: only that it has a card is said, and nothing of it is told as somebody's.
+#[test]
+fn a_card_that_nobody_touched_brings_no_news() {
+    let mut both = Both::new();
+    let set = Fields {
+        list: Some("ideas".to_owned()),
+        tags: Some(vec!["pier".to_owned(), "only here".to_owned()]),
+        ..both::title("Paint the gate")
+    };
+    both.here(|who, board| who.add(board, set));
+    let mut items = both.here.items();
+    let item = items.find(|item| item.title == "Paint the gate").unwrap().clone();
+    drop(items);
+    both.asks_for(&item);
+    both.is_made(31, &item, "");
+    both.card(31).labels = vec![label("Pier")];
+    both.looks_on();
+    let bound = both.item(31).clone();
+    both.looks_on();
+    let then = both.item(31);
+    assert_eq!((&then.tags, &then.list), (&item.tags, &item.list));
+    assert_eq!(then.history.len(), bound.history.len());
+    both.is_in_step();
 }

@@ -741,6 +741,12 @@ impl<'a> Look<'a> {
         lists.goes.get(list).is_some_and(is_here)
     }
 
+    /// The list that a card was made in, or `now`, the one that it is in, where the board has that no more.
+    fn list_of<'b>(&'b self, making: &'b Making, now: &'b str) -> &'b str {
+        let is_there = self.board.lists.iter().any(|list| list.id == making.list);
+        if is_there { &making.list } else { now }
+    }
+
     /// The cards that are others than they were, as they would come now: the same code reads a card that is new and one that is
     /// here.
     fn arrival(&self, lists: &Lists) -> Arrival {
@@ -750,8 +756,11 @@ impl<'a> Look<'a> {
         opened.cards.retain(is_judged);
         for card in &mut opened.cards {
             card.is_archived = false;
-            if self.made.contains_key(&card.id) {
+            // As it was made: what somebody there did to it since is told once its work item knows it, as with any other card.
+            if let Some((_, making)) = self.made.get(&card.id) {
                 card.is = Is::Work;
+                card.list = self.list_of(making, &card.list).to_owned();
+                card.people.clone_from(&making.people);
             }
         }
         let its: BTreeSet<&str> = opened.cards.iter().map(|card| card.list.as_str()).collect();
@@ -842,7 +851,7 @@ impl<'a> Look<'a> {
             let id = card.elsewhere.id.clone();
             if let Some((item, making)) = self.made.get(&id) {
                 // What is there and here since is told once it is known whose card it is.
-                if !self.is_somewhere(&self.judged[id.as_str()].0.list, &lists) {
+                if !self.is_somewhere(self.list_of(making, &self.judged[id.as_str()].0.list), &lists) {
                     card.elsewhere.list_key = String::new();
                 }
                 if let Some(files) = or_full(self.binds(&arrival, (item, making), &card))? {
@@ -960,8 +969,12 @@ impl<'a> Look<'a> {
         let said = |field, text: &String, beside: &[TextVersion]| {
             (is_as_read(field) && beside.is_empty() && !text.is_empty()).then(|| text.clone())
         };
+        let from = Elsewhere {
+            tags: making.tags(item, &self.marks, &card.elsewhere.tags),
+            ..card.elsewhere.clone()
+        };
         let set = Fields {
-            elsewhere: Some(card.elsewhere.clone()),
+            elsewhere: Some(from),
             title: said(Field::Title, &item.title, &item.title_beside),
             description: said(Field::Text, &item.description, &item.description_beside),
             list: (is_its_list && is_as_read(Field::List)).then(|| item.list.clone()),
