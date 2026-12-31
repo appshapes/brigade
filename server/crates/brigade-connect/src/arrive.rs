@@ -121,7 +121,6 @@ pub struct PersonComes {
     pub name: String,
     pub username: String,
     /// The name they are shown by there, and nothing behind it.
-    #[serde(skip)]
     pub shown: String,
     /// Whose work theirs is: a person of the team, or a new one.
     pub person_id: String,

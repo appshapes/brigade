@@ -1567,8 +1567,11 @@ export interface ListThere {
 }
 export interface PersonThere {
   id: string;
+  /** The name they have here, which tells them from everybody else: with what stands behind it, where somebody else has it too. */
   name: string;
   username: string;
+  /** The name they are shown by there, and nothing behind it. */
+  shown: string;
   /** Whose work theirs is: somebody of the team when `here`, and otherwise a person of the board who comes along. */
   person_id: PersonId;
   here: boolean;

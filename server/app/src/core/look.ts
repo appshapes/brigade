@@ -194,7 +194,7 @@ export const canBeNew = (board: BoardAnswer, beside: Beside, of: ListThere): boo
 function names(people: readonly PersonThere[], all: readonly PersonThere[]): string[] {
   const first = ({ name }: PersonThere) => name.split(/\s/)[0]!;
   const isAlike = (one: PersonThere, by: (of: PersonThere) => string) => all.some((other) => other.id !== one.id && by(other).toLowerCase() === by(one).toLowerCase());
-  return people.map((one) => (isAlike(one, ({ name }) => name) && one.username ? `${one.name} (${one.username})` : isAlike(one, first) ? one.name : first(one)));
+  return people.map((one) => (isAlike(one, ({ shown }) => shown) && one.username ? `${one.shown} (${one.username})` : isAlike(one, first) ? one.name : first(one)));
 }
 
 /** What is said of whom the server took for somebody of the team by their name, and of those who are nobody of it. `isYours`: whoever looks owns the team. */

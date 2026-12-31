@@ -335,7 +335,7 @@ function Beside({ failed, isAsking, isSent = false, bring, ...panel }: Panel & {
           <section>
             <h3>Who is who</h3>
             {who.same && <p className="quiet small">{who.same}</p>}
-            <ul className="who-is-who">{beside.people.map((person) => <PersonRow key={person.id} of={person} isOneOfTwo={isShared(person.name, beside.people)} {...panel} />)}</ul>
+            <ul className="who-is-who">{beside.people.map((person) => <PersonRow key={person.id} of={person} isOneOfTwo={isShared(person.shown, beside.people.map(({ shown }) => ({ name: shown })))} {...panel} />)}</ul>
             {beside.people.flatMap(({ id, joins, person_id }) => {
               const into = now.people.find((one) => one.id === person_id)?.name;
               return joins && into ? <p key={id} className="small">With “Bring it here”, everything {joins} did and is assigned to goes to {person_id === board.you ? "you" : called(now, into)}. This cannot be undone.</p> : [];
@@ -410,11 +410,11 @@ function PersonRow({ of, isOneOfTwo, look: { board }, say }: Panel & { of: Perso
   const here = of.here ? people.find(({ id }) => id === of.person_id) : undefined;
   const is = !of.here ? <span className="quiet">not in the team</span> : <span className="cut">is {of.person_id === board.you ? "you" : (called(now, here?.name) ?? "somebody of the team")}</span>;
   const isToSay = isOneOfTwo && of.username !== "";
-  const who = isToSay ? `${of.name} (${of.username})` : of.name;
+  const who = isToSay ? `${of.shown} (${of.username})` : of.shown;
   return (
     <li>
-      <Face name={of.name} id={of.person_id} />
-      <span className="who-there" title={of.username ? `${of.name}, ${of.username}` : of.name}>{of.name}{isToSay && <span className="quiet">, @{of.username}</span>}</span>
+      <Face name={of.shown} id={of.person_id} />
+      <span className="who-there" title={of.username ? `${of.shown}, ${of.username}` : of.shown}>{of.shown}{isToSay && <span className="quiet">, @{of.username}</span>}</span>
       <Choose name={`Who ${who} is`} is={is}>
         {(at, close) => (
           <Pick

@@ -164,7 +164,7 @@ test("people are called by their first names, and by the whole where two would b
     same: "Dana and Sam have the same names here and there. Change it if it is somebody else.",
     others: "Jonas and Mira come along as people of the board. They cannot open it until you invite them.",
   });
-  const person = (name: string, here: boolean): PersonThere => ({ id: name, name, username: "", person_id: name, here, ...(here && { guessed: true as const }) });
+  const person = (name: string, here: boolean): PersonThere => ({ id: name, name, shown: name, username: "", person_id: name, here, ...(here && { guessed: true as const }) });
   const who = (...people: PersonThere[]) => whoIsWho({ ...empty.beside, people }, you, false);
   assert.deepEqual(who(person("Dana Reed", true), person("Dana Holt", false)), {
     same: "Dana Reed has the same name here and there. Change it if it is somebody else.",
@@ -230,7 +230,9 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
         const response = await route.fetch();
         const said = (await response.json()) as { result: LookAnswer };
         const alike = said.result.beside.people.filter(({ name }) => ["Mira Lund", "Jonas Beck"].includes(name));
-        for (const [at, username] of ["miralund", "mira.lund"].entries()) Object.assign(alike[at]!, { name: "Mira Lund", username });
+        // One of them is somebody of the team, who has the name alone here.
+        Object.assign(alike[0]!, { name: "Mira Lund", shown: "Mira Lund", username: "miralund", here: true, person_id: on.board().people[0]!.id });
+        Object.assign(alike[1]!, { name: "Mira Lund (mira.lund)", shown: "Mira Lund", username: "mira.lund" });
         await route.fulfill({ response, json: said });
       });
       const page = await on.open(`trello?board=${THERE.id}`);
@@ -238,6 +240,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
         const row = its(page).getByRole("listitem").filter({ hasText: `Mira Lund, @${username}` });
         await row.getByRole("button", { name: `Who Mira Lund (${username}) is` }).waitFor();
       }
+      await its(page).getByText(/^Mira Lund \(mira\.lund\) comes along/).waitFor();
       // Whoever shares the name with nobody has it alone.
       await its(page).getByRole("button", { name: "Who Kim Ortiz is" }).waitFor();
     } finally {
