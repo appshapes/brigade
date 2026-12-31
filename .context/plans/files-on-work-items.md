@@ -181,7 +181,7 @@ Jira itself draws it ties the two. And **Jira can restrict a work item or a comm
   `tests/stored.rs` and `versions-apart`.
 - **With the copy from before the update**, what the board says of files since is pushed again by the members' machines, and the bytes are still there because of the 30 days. The page has to say: do not delete `files/` when you put a copy back.
 - **A team that moves to another server** carries its board on the members' machines, and those have no bytes. Without a step of its own a move would lose every file. So the new server takes bytes under an id that the board names, when they have the
-  fingerprint that the board gives. Then nobody needs a right for it, `brigade team move` copies them from the owner's machine, and it can be run again. Until it is done, the app says of each such file that it is still on the old server.
+  fingerprint that the board gives. Then nobody needs a right for it, `brigade team move` copies them from the owner's machine, and it can be run again. Until it is done, the app says of each such file that it is not on this server yet.
 
 ## 9. What `docs/security.md` would say
 
@@ -276,6 +276,13 @@ What the bucket of 784 has besides (ADR 0135):
 - **Two servers on one prefix**: the last one that started deletes, the other says in its log that it does not.
 - **`--move-files`** goes on where it broke off. The place that was left still has the mark, so `file-place.json` names it, and no server starts there until the files are moved back.
 - **The bucket's name has no dot in it**, because its host name would not fit the certificate.
+
+How a team that moves takes its files along (787, ADR 0136):
+
+- **The server says which files it lacks** (`/v1/file/missing`), so the command keeps no list, and any machine of the team can go on with a copy.
+- **All work items have to agree** on the fingerprint of a file before its bytes are taken: a forged change that names the file once more cannot bring another one in its place.
+- **Removed files stay behind**, and the command says how many before it asks. Small versions are not copied: the app shows the picture itself.
+- **Without the trial on the new server nothing is copied.** The command says what to turn on, and is run again.
 
 ## 15. Open
 

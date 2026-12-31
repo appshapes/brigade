@@ -27,9 +27,14 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 - **In trial: a session opens and adds the files of a work item** (work item 785, ADR 0134). `brigade work-item show` lists them, `file show` prints a text, `file get` writes any file to a folder of Brigade's outside the checkout and prints where, `file add` puts a file of the checkout, or of Claude Code's scratch folder, on the work item for the whole team, and `file remove` and `file restore` take one away and put it back. A file in which a credential of a known form or a private key can be read is refused.
   It needs a Brigade server from 0.77.0 on, with files turned on for the team ([Files on a work item](docs/team-member/use/work-items.md#files-on-a-work-item), [Security, section 23](docs/security.md#23-the-board-in-a-browser)). For whoever writes an adapter or a server: the capability `board.files`, two commands and two paths, which both may leave out ([BAP/1, 4.4.14](docs/protocol-v1.md#4414-the-files-of-work-items), [The REST backend, section 3g](docs/backend-rest-v1.md#3g-the-files-of-a-teams-work-items)).
 
+- **In trial: a team that moves to another Brigade server takes its files along** (work item 787, ADR 0136). `brigade team move` copies them through your machine once the move is done, says how many are left when it breaks off, and goes on with those when it is run again. Files that were removed are not copied, and the command says how many there are before it asks
+  ([The files on its work items](docs/team-admin/members/move-the-team.md#the-files-on-its-work-items)). It needs 0.77.0 on both servers. For whoever writes an adapter or a server: `file_id` in `file push`, and `file missing` ([BAP/1, 4.4.14](docs/protocol-v1.md#4414-the-files-of-work-items)).
+
 ### Server and app
 
 #### Added
+
+- **A server says which files of a team it lacks, and takes them** (work item 787, ADR 0136), after the team moved there from another. Until a file is there, the app says that it is not on this server yet, and shows it by itself once it is.
 
 - **In trial: pictures and other files on a work item** (work item 783, ADR 0132). An owner of the team turns **Files** on for everybody. Then you add a file with **Add a file**, by dropping it on the open work item or by pasting it, also into the description and into a comment. A picture is seen large, a text is read in the page, and everything else is downloaded. What is removed can be put back for
   30 days. A JPEG, a PNG and a WebP lose the place they were taken at before they leave the browser, a HEIC where the browser can draw it, and of any other picture or film the app says that it may show it ([Files](docs/team-member/use/board-in-a-browser.md#files-in-trial), [Try a new part of the app first](docs/team-admin/configure/features-in-trial.md)).

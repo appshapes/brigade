@@ -72,6 +72,7 @@ What it does, in this order:
    keeps its `adapter` and gets the new server's `url` and `certificate`, or loses the `certificate` when you
    gave none. This checkout is joined to the team on the server.
 7. **Says what was done and what is left.**
+8. **Copies [the files on the team's work items](#the-files-on-its-work-items)**, when the team comes from another Brigade server.
 
 Run the same command again after a failure: every step is safe to repeat, and the command says so when it stops
 part way. On a machine that has joined the team on more than one earlier backend, which is every machine whose
@@ -103,6 +104,17 @@ they add gets other numbers once the old board is there.
 
 **You are the team's only owner on the new server.** Where others owned it beside you, the command prints them, each with the `brigade team owner add` that makes them an owner again
 ([Have several owners](owners.md)). Run it once they have joined there and `brigade board people` shows them as confirmed.
+
+## The files on its work items
+
+A team that comes from another Brigade server may have files on its work items. The members' machines have the board and not the files, so the command copies them, from the one server through your machine to the other, once the move itself is done. This needs 0.77.0 on both servers and on your machine.
+
+- **Turn Files on at the new server first**, while files are in trial: when the command says so, open the board's app there (`brigade board open`), turn **Files** on under **People**, and run the same command again.
+- **When it breaks off**, or you stop it, run the same command again. It asks the new server which files it lacks and goes on with those. The command says how many are left and why.
+- **The new server's bounds hold.** It takes 250 MB from one member in an hour, unless its operator set another number. For a team with more, run the command again each hour, or ask the operator to raise `--hour-files-bytes` until the move is over ([Files on work items](../../project-owner/server/run-the-server.md#files-on-work-items)).
+- **A file that was removed is not copied.** The command says how many there are that could still be put back. Put back what is still wanted before you move the team.
+- **Until a file is there**, the app says at its place that it is not on this server yet.
+- **Keep the old server up** until the command says that every file is on the new one.
 
 ## When the command stops
 

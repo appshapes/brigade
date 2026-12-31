@@ -11,7 +11,7 @@ a server's own address changes without a join on every machine: [Move it](keep-t
 
 | Who | What |
 | --- | --- |
-| The operator of the server the team leaves | The server at 0.8.0 or later ([Update it](keep-the-server.md#update-it)): an older one keeps no record, and the command says so and changes nothing. The server stays up, at the address its members know, until every member has followed. |
+| The operator of the server the team leaves | The server at 0.8.0 or later ([Update it](keep-the-server.md#update-it)): an older one keeps no record, and the command says so and changes nothing. The server stays up, at the address its members know, until every member has followed and the files are over. |
 | The operator of the server the team goes to | A server at 0.7.0 or later that does not hold the team: [a fresh one, never a copy of the old one's data](#the-server-the-team-goes-to-must-not-be-a-copy). Its URL, its certificate's fingerprint when it made its own, and the creation token's file when it asks for one, given to the Team Admin ([Hand over the values](hand-over-the-values.md)). |
 | The Team Admin | To own the team on the server it leaves: its creator, or whoever it was transferred to or the operator named ([Name a team's owner](name-the-owner.md)). The team's join secret file. Plugin 0.57.0 or later. |
 | Each member | Plugin 0.57.0 or later. A session on an older plugin does not follow a team that leaves a server: the command names the ones that are online. |
@@ -145,6 +145,7 @@ A fresh server holds only what the move puts there: the team, its owner, and eac
 | Messages that were waiting | No. They stay on the old server until their retention ends: move at a quiet moment. |
 | The gateways | No: [above](#a-team-with-gateways-on-the-server-it-leaves). |
 | The Brigade Board | Yes, when the new server is 0.11.0 or later: each member's first session there gives it what their machine has. The old server keeps its copy until its operator removes the team. On an older server the board stays on the members' machines, where file sync carries it. |
+| The files on work items | Yes, from 0.77.0 on on both servers: the Team Admin's command copies them once the move is done, and goes on where it was when it is run again ([The files on its work items](../../team-admin/members/move-the-team.md#the-files-on-its-work-items)). Those that were removed stay on the old server. The bounds of the new server hold: for a team with much, raise `--hour-files-bytes` until it is over. |
 | Who is who on the board | The persons and their ids, yes: they are in the board. Which member is which person, no: the Team Admin confirms that on the new server. |
 | The team's own picture | No: an owner of the team sets it again in the board's app on the new server ([Give the team its own picture](../../team-admin/configure/team-picture.md)). |
 | Which new parts of the app are turned on, and for whom | No: an owner of the team sets that again ([Try a new part of the app first](../../team-admin/configure/features-in-trial.md)). |
