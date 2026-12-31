@@ -210,6 +210,7 @@ for (const browser of BROWSERS) {
     const named = team(page).filter({ hasText: "Harbour chat" });
     await named.getByText("The channel of the northern harbours", { exact: true }).waitFor();
     await named.getByText("named by you on").waitFor();
+    assert.match(await named.innerText(), /Harbour chat\s*, a gateway/, "the sign alone says it no more, and who hears the page is told");
     // Empty fields give back what it is by itself.
     await named.getByRole("button", { name: /^Edit…/ }).click();
     await field(page).fill("");
@@ -217,6 +218,8 @@ for (const browser of BROWSERS) {
     await save(page);
     await its.getByRole("button", { name: "Edit… The name and description of Slack" }).waitFor();
     assert.deepEqual([slack.name, slack.named, slack.says], ["Slack", undefined, undefined]);
+    assert.doesNotMatch(await its.innerText(), /, a gateway/);
+    await until(() => its.getByRole("button").evaluate((is) => is === document.activeElement), "the button that was pressed has the focus again");
     // The server has the other one no more.
     board.carry("email", true);
     await until(async () => (await gates.count()) === 1, "one row fewer");

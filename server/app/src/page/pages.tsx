@@ -369,6 +369,8 @@ export function PeoplePage(): ReactNode {
   };
   const from = andOf([...new Set(apart.map((one) => cameWith(one)!))]);
   const gatewayOf = (id: string) => shown.people.find((one) => one.id === id)?.gateway;
+  /** Whether only its sign says that it is a gateway, because an owner wrote another line: that is no sign to who hears the page. */
+  const isGateUnsaid = (id: string) => shown.people.some((one) => one.id === id && one.gateway && one.says);
   const persons = people?.people.filter(({ person_id }) => !gatewayOf(person_id)) ?? [];
   const inTeam = people && persons.filter(({ person_id }) => !apart.some(({ id }) => id === person_id));
   /** The server's own gateways stand after the people, as long as it has them. */
@@ -479,7 +481,7 @@ export function PeoplePage(): ReactNode {
             <li key={person.person_id} className={gatewayOf(person.person_id) ? "gate" : person.removed ? "removed" : undefined}>
               <Face name={person.name} id={person.person_id} isUnsure={waits(person.person_id)} />
               <span>
-                {nameOf(person.person_id)}{gatewayOf(person.person_id) && <span className="said">, a gateway</span>}{waits(person.person_id) && <NotConfirmed />}{person.person_id === shown.you && " (you)"}
+                {nameOf(person.person_id)}{isGateUnsaid(person.person_id) && <span className="said">, a gateway</span>}{waits(person.person_id) && <NotConfirmed />}{person.person_id === shown.you && " (you)"}
                 {person.owner && <span className="quiet"> owns the team</span>}
                 {person.removed && <span className="quiet"> was removed, and cannot open the board here</span>}
                 {lineOf(shown, person.person_id) && <span className="small they-do">{lineOf(shown, person.person_id)}</span>}
