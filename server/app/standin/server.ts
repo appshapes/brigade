@@ -12,7 +12,7 @@ import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
 import type { Act, ActAnswer, BoardAtTrello, BoardFollowed, BoardTold, CameIn, DoorRequests, FilesCome, FollowedAnswer, FromTrelloAnswer, Held, Invitation, LinkAnswer, LookAnswer, LookAnswers, MeAnswer, Once, OwnerSince, OwnerTold, OwnerWaits, PeopleAnswer, Person, Refusal, Requests, ShownLists, StayThere, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
 import { build, type Built } from "../build.ts";
-import { Board, Refused, refuse } from "./board.ts";
+import { Board, checked, oneLine, Refused, refuse } from "./board.ts";
 import { berths } from "./berths.ts";
 import { lookOf, peopleOf, wholeOf, type LookName } from "./look.ts";
 import { CAP, LARGE, OURS, dice, made, session } from "./made.ts";
@@ -466,16 +466,23 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       switches.ownersTold.set(team_ref, owners_told);
       return { team_ref, owners_told };
     },
-    "name-person": ({ person_id, name = "" }, board) => {
+    "name-person": ({ person_id, name, says }, board) => {
       const one = person(board, person_id);
       if (one !== you(board)) owners(board);
-      const same = (other: string | undefined): boolean => other?.toLowerCase() === name.toLowerCase();
+      const same = (other: string | undefined): boolean => other?.toLowerCase() === name?.toLowerCase();
       if (name && board.people.some((other) => other !== one && (same(other.name) || same(other.named?.label)))) {
         refuse("conflict", "name_taken", "Somebody else in the team has that name, or had it.", "name");
       }
-      const changed = (one.named ? one.name : "") !== name;
-      if (changed) board.call(one, name, you(board).id);
-      return { team_ref: board.ref, person_id, name: one.name, changed };
+      if (says) checked(says, 80, "says", oneLine);
+      const isNamed = (name !== undefined || says === undefined) && (one.named ? one.name : "") !== (name ?? "");
+      if (isNamed) board.call(one, name ?? "", you(board).id);
+      const isSaid = says !== undefined && (one.says ?? "") !== says;
+      if (isSaid) {
+        if (says) one.says = says;
+        else delete one.says;
+        board.rename(one, one.name);
+      }
+      return { team_ref: board.ref, person_id, name: one.name, says: one.says ?? one.gateway?.says ?? "", changed: isNamed || isSaid };
     },
     "join-persons": ({ person_id, into }, board) => {
       owners(board);

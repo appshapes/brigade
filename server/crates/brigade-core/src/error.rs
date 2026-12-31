@@ -387,6 +387,15 @@ impl Error {
             .with("reason", "invalid_value")
     }
 
+    /// A text for the board that carries what has a credential's form.
+    #[must_use]
+    pub fn secret_shaped(field: &str) -> Self {
+        let message = "This looks like it has a password or a key in it, and the whole team can read the board. Take it out.";
+        Self::new(Code::InvalidInput, message)
+            .with("field", field)
+            .with("reason", "secret_shaped")
+    }
+
     /// A team the operator names on the command line that the server does not hold. No request is ever told
     /// this: a request for a team that does not exist is told the uniform `unauthorized`.
     #[must_use]

@@ -2249,12 +2249,12 @@ impl Naming {
         if count > board::MAX_SAYS {
             return Err(Error::too_long("says", board::MAX_SAYS, count, "codepoints"));
         }
-        let refuse = |wanted, reason| Err(Error::refused_value("says", wanted).with("reason", reason));
         if says.is_empty() && !asked.trim().is_empty() {
-            return refuse("a description with something to read in it", "nothing_to_read");
+            let refused = Error::refused_value("says", "a description with something to read in it");
+            return Err(refused.with("reason", "nothing_to_read"));
         }
         if carries_credential(&says) {
-            return refuse("a description with no credential in it", "credential");
+            return Err(Error::secret_shaped("says"));
         }
         Ok(Self {
             person_id: document.named_text("person_id")?.unwrap_or_default(),

@@ -368,7 +368,11 @@ export function PeoplePage(): ReactNode {
     return <> <b>{named(owner)} owns the team, so whoever signs in as {named(joins)} is an owner then too.</b></>;
   };
   const from = andOf([...new Set(apart.map((one) => cameWith(one)!))]);
-  const inTeam = people?.people.filter(({ person_id }) => !apart.some(({ id }) => id === person_id));
+  const gatewayOf = (id: string) => shown.people.find((one) => one.id === id)?.gateway;
+  const persons = people?.people.filter(({ person_id }) => !gatewayOf(person_id)) ?? [];
+  const inTeam = people && persons.filter(({ person_id }) => !apart.some(({ id }) => id === person_id));
+  /** The server's own gateways stand after the people, as long as it has them. */
+  const gateways = people?.people.filter(({ person_id }) => gatewayOf(person_id) && !gatewayOf(person_id)!.ended) ?? [];
   /** Whose rows have the owner's acts: a row without one keeps its place, so that each act stands in one line down the page. */
   const others = inTeam?.filter(({ owner }) => !owner) ?? [];
   const itsLink = link && (
@@ -471,28 +475,29 @@ export function PeoplePage(): ReactNode {
         {!people && !error && <p role="status" className="quiet">Reading who is there…</p>}
         {people && !own && (wasUnsure() || shown.people.some(({ waits }) => waits)) && <p className="quiet">Where the board says “name not confirmed”, no owner has said yet who that is.</p>}
         <ul className={own ? "settings own folks" : "settings folks"}>
-          {inTeam?.map((person) => (
-            <li key={person.person_id} className={person.removed ? "removed" : undefined}>
+          {inTeam && [...inTeam, ...gateways].map((person) => (
+            <li key={person.person_id} className={gatewayOf(person.person_id) ? "gate" : person.removed ? "removed" : undefined}>
               <Face name={person.name} id={person.person_id} isUnsure={waits(person.person_id)} />
               <span>
                 {nameOf(person.person_id)}{waits(person.person_id) && <NotConfirmed />}{person.person_id === shown.you && " (you)"}
                 {person.owner && <span className="quiet"> owns the team</span>}
                 {person.removed && <span className="quiet"> was removed, and cannot open the board here</span>}
+                {lineOf(shown, person.person_id) && <span className="small its-line">{lineOf(shown, person.person_id)}</span>}
                 {namedBy(shown, person.person_id)}
                 {person.accounts?.map((account) => (
                   <span key={account.address} className="quiet small">
                     {account.address || account.name}, since <When at={account.since} />{account.invited_by && `, invited by ${signed(shown, account.invited_by.name, account.invited_by.person_id)}`}
                   </span>
                 ))}
-                {knownBy(person) && <span className="quiet small">{knownBy(person)}</span>}
+                {!gatewayOf(person.person_id) && knownBy(person) && <span className="quiet small">{knownBy(person)}</span>}
                 <NamesThere of={shown.people.find(({ id }) => id === person.person_id)?.elsewhere} isTold={isTold} />
               </span>
-              {!person.removed && <SessionsOf id={person.person_id} name={nameOf(person.person_id)} />}
+              {!person.removed && !gatewayOf(person.person_id) && <SessionsOf id={person.person_id} name={nameOf(person.person_id)} />}
               <span className="space" />
               {(own || person.person_id === shown.you) && !person.removed && shown.people.some(({ id }) => id === person.person_id) && (
-                <button type="button" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "name", person: person.person_id, at: atOf(event) })}>Name…<span className="said"> What the board shows {person.person_id === shown.you ? "you" : nameOf(person.person_id)} as</span></button>
+                <button type="button" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "name", person: person.person_id, at: atOf(event) })}>Edit…<span className="said"> The name and description of {person.person_id === shown.you ? "you" : nameOf(person.person_id)}</span></button>
               )}
-              {own && !person.owner && (
+              {own && !person.owner && !gatewayOf(person.person_id) && (
                 <>
                   <button type="button" aria-haspopup="dialog" onClick={(event) => setAsks({ is: "same", person: person.person_id, at: atOf(event) })}>
                     The same as…<span className="said"> Who {nameOf(person.person_id)} also is</span>
@@ -500,8 +505,8 @@ export function PeoplePage(): ReactNode {
                   {!person.removed && <button type="button" onClick={() => setAsks({ is: "remove", person: person.person_id })}>Remove<span className="said"> {nameOf(person.person_id)}</span></button>}
                 </>
               )}
-              {own && person.owner && others.length > 0 && <span className="no-act" data-word="The same as…" />}
-              {own && (person.owner || person.removed) && others.some(({ removed }) => !removed) && <span className="no-act" data-word="Remove" />}
+              {own && (person.owner || gatewayOf(person.person_id)) && others.length > 0 && <span className="no-act" data-word="The same as…" />}
+              {own && (person.owner || person.removed || gatewayOf(person.person_id)) && others.some(({ removed }) => !removed) && <span className="no-act" data-word="Remove" />}
             </li>
           ))}
         </ul>
@@ -537,7 +542,7 @@ export function PeoplePage(): ReactNode {
       {asks?.is === "same" && people && (
         <Pick
           label={`Who ${nameOf(asks.person)} also is`} hint="The same person as…" about={nameOf(asks.person)} at={asks.at}
-          options={people.people.filter((other) => other.person_id !== asks.person).map((other) => ({ key: other.person_id, name: nameOf(other.person_id), also: namedOf(other.person_id)?.label ?? "", mark: <Face name={other.name} id={other.person_id} />, ...(namedOf(other.person_id)?.label && { hint: namedOf(other.person_id)!.label }) }))}
+          options={persons.filter((other) => other.person_id !== asks.person).map((other) => ({ key: other.person_id, name: nameOf(other.person_id), also: namedOf(other.person_id)?.label ?? "", mark: <Face name={other.name} id={other.person_id} />, ...(namedOf(other.person_id)?.label && { hint: namedOf(other.person_id)!.label }) }))}
           close={() => setAsks((now) => (now?.is === "same" ? undefined : now))}
           pick={(into) => setAsks({ is: "join", person: asks.person, into })}
         />
@@ -646,6 +651,12 @@ function askedOf(line: Line, nameOf: (id: string) => string, inviter: string | u
   if (line.before) return <>Some work on the board is from before {day(line.before)} and is signed <b>{line.human_label}</b>. Did {name} in the list below do it?</>;
   return <>A computer joined the team on {day(line.joined_at!)} and calls its user <b>{line.human_label}</b>. Is that {name} in the list below{line.apart && hadIt(line.person_id) && ", who had that name before"}?</>;
 }
+
+/** What the page says of somebody below their name: what they or an owner wrote, and of a gateway otherwise what it is. */
+const lineOf = (shown: Shown, id: string): string | undefined => {
+  const { says, gateway } = shown.people.find((one) => one.id === id) ?? {};
+  return says || gateway?.says;
+};
 
 /** The label of somebody who was given a name, and who gave it: their own hand, or the owner's. */
 function namedBy(shown: Shown, id: string): ReactNode {

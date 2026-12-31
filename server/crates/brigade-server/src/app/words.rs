@@ -72,10 +72,15 @@ fn sentence(code: Code, reason: &str, field: &str) -> Option<&'static str> {
         (Code::InvalidInput, "invalid_value", "people") => {
             "Somebody you chose is not in the team any more. Nothing was changed."
         }
+        (Code::InvalidInput, "too_long", "says") => "A description has 80 characters at most.",
         (Code::InvalidInput, "too_long", _) => "That is more text than the server takes at once.",
         (Code::InvalidInput, _, "origin") => {
             "This page was opened under another address than the server's own. Open the board at the address that its \
              operator gave you."
+        }
+        (Code::InvalidInput, "nothing_to_read", "says") => "There is nothing to read in that description.",
+        (Code::InvalidInput, "secret_shaped", _) => {
+            "This looks like it has a password or a key in it, and the whole team can read the board. Take it out."
         }
         (Code::InvalidInput, "nothing_to_read", _) => "There is nothing to read in that name.",
         (Code::InvalidInput, _, "name") => "Say who it is for.",

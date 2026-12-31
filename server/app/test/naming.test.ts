@@ -11,7 +11,8 @@ import { withEachLetters } from "./letters.ts";
 
 const PHONE: BrowserContextOptions = { viewport: { width: 390, height: 844 }, hasTouch: true };
 const team = (page: Page): Locator => page.locator("section", { has: page.getByRole("heading", { name: "In the team" }) }).locator("li");
-const field = (page: Page): Locator => dialog(page).getByRole("textbox");
+const field = (page: Page): Locator => dialog(page).getByRole("textbox", { name: /^(Your name|Name)$/ });
+const line = (page: Page): Locator => dialog(page).getByRole("textbox", { name: /^What / });
 const save = (page: Page): Promise<void> => dialog(page).getByRole("button", { name: "Save", exact: true }).click();
 
 for (const browser of BROWSERS) {
@@ -93,9 +94,9 @@ for (const browser of BROWSERS) {
     board.call(sam!, "Samira", sam!.id);
     await session.open("people", TEAMS.ours);
     await team(page).first().waitFor();
-    assert.equal(await team(page).getByRole("button", { name: /^Name…/ }).count(), 1);
+    assert.equal(await team(page).getByRole("button", { name: /^Edit…/ }).count(), 1);
     await team(page).filter({ hasText: "Samira" }).getByText(`${sam!.named!.label}, chose this name on`).waitFor();
-    await team(page).getByRole("button", { name: /^Name…/ }).click();
+    await team(page).getByRole("button", { name: /^Edit…/ }).click();
     await field(page).fill("samira");
     await save(page);
     await dialog(page).getByRole("alert").getByText("Somebody else in the team has that name, or had it.").waitFor();
@@ -112,20 +113,171 @@ for (const browser of BROWSERS) {
     const sam = board.people.find(({ name }) => name === "sam@example.com")!;
     await session.open("people", TEAMS.large);
     const line = team(page).filter({ hasText: "sam@example.com" });
-    await line.getByRole("button", { name: /^Name…/ }).click();
-    await dialog(page).getByText("The name of sam@example.com", { exact: true }).waitFor();
+    await line.getByRole("button", { name: /^Edit…/ }).click();
+    await page.getByRole("dialog", { name: "sam@example.com", exact: true }).waitFor();
     await field(page).fill("Samira");
     await dialog(page).getByText(`Everybody in ${board.name} sees this name for sam@example.com.`).waitFor();
     await save(page);
     await line.getByText("sam@example.com, named by you on").waitFor();
     assert.equal(sam.name, "Samira");
     await page.getByText("Did Samira (sam@example.com) in the list below do it?").waitFor();
-    await line.getByRole("button", { name: /^Name…/ }).click();
-    await dialog(page).getByText("The name of Samira", { exact: true }).waitFor();
+    await line.getByRole("button", { name: /^Edit…/ }).click();
+    await page.getByRole("dialog", { name: "Samira", exact: true }).waitFor();
     await dialog(page).getByText("sees this name for sam@example.com.").waitFor();
     await page.keyboard.press("Escape");
     await line.getByRole("button", { name: /^Remove/ }).click();
     await dialog(page).getByText("Samira (sam@example.com) cannot open the board").waitFor();
+  });
+
+  each("somebody says what they do, and what the window did not change stays as somebody else has it by then", async (session, page) => {
+    const board = session.board();
+    const [you] = board.people;
+    await session.open("people", TEAMS.ours);
+    const mine = team(page).filter({ hasText: "(you)" });
+    await mine.getByRole("button", { name: /^Edit…/ }).click();
+    assert.equal(await line(page).inputValue(), "");
+    await dialog(page).getByText(`Everybody in ${board.name} sees it on the page People, below the name.`).waitFor();
+    // An owner gives them a name while the window is open.
+    board.call(you!, "Kim Ortiz", board.people[1]!.id);
+    await mine.getByText("Kim Ortiz", { exact: false }).first().waitFor();
+    await line(page).fill("Runs the booking pages");
+    // Enter sends it, and makes no second line. A text with two lines becomes one.
+    await page.keyboard.press("Enter");
+    await dialog(page).waitFor({ state: "detached" });
+    await mine.locator(".its-line").getByText("Runs the booking pages", { exact: true }).waitFor();
+    assert.deepEqual([you!.name, you!.says], ["Kim Ortiz", "Runs the booking pages"]);
+    await mine.getByRole("button", { name: /^Edit…/ }).click();
+    assert.equal(await field(page).inputValue(), "Kim Ortiz");
+    await line(page).fill("Runs the booking pages,\nand decides what goes out");
+    assert.equal(await line(page).inputValue(), "Runs the booking pages, and decides what goes out");
+    // With nothing in it the line goes.
+    await line(page).fill("");
+    await save(page);
+    await until(() => you!.says === undefined, "no line any more");
+    await mine.locator(".its-line").waitFor({ state: "detached" });
+    assert.equal(you!.name, "Kim Ortiz");
+    // Nobody else's is theirs to write.
+    assert.equal(await team(page).getByRole("button", { name: /^Edit…/ }).count(), 1);
+  });
+
+  each("the window counts the last characters of a description, and says at the field what is wrong with it", async (session, page) => {
+    const sam = session.board(TEAMS.large).people.find(({ name }) => name === "sam@example.com")!;
+    await session.open("people", TEAMS.large);
+    await team(page).filter({ hasText: "sam@example.com" }).getByRole("button", { name: /^Edit…/ }).click();
+    await dialog(page).getByText("What they do").waitFor();
+    await line(page).fill("a".repeat(64));
+    await dialog(page).getByText("below the name.").waitFor();
+    await line(page).press("a");
+    await dialog(page).getByText("15 characters left.").waitFor();
+    await line(page).fill("a".repeat(79));
+    await dialog(page).getByText("1 character left.").waitFor();
+    await line(page).press("a");
+    await line(page).press("a");
+    assert.equal((await line(page).inputValue()).length, 80);
+    await line(page).fill("The key is SECRET-SHAPED");
+    await save(page);
+    await dialog(page).getByRole("alert").getByText("This looks like it has a password or a key in it").waitFor();
+    assert.ok(await line(page).evaluate((box) => box === document.activeElement && box.getAttribute("aria-invalid") === "true"), "the focus is where it is wrong");
+    assert.equal(await field(page).getAttribute("aria-invalid"), null);
+    await line(page).fill("Harbour offices and timetables");
+    await save(page);
+    await until(() => sam.says === "Harbour offices and timetables", "the line");
+  });
+
+  each("a gateway stands after the people with a sign and one button, and is called what an owner says", async (session, page) => {
+    const board = session.board(TEAMS.large);
+    const [email, slack] = [board.carry("email"), board.carry("slack")];
+    await session.open("people", TEAMS.large);
+    const gates = team(page).filter({ hasText: "A gateway, not a person" });
+    await gates.nth(1).waitFor();
+    const all = await team(page).evaluateAll((rows) => rows.map((row) => row.className));
+    assert.deepEqual(all.slice(-2), ["gate", "gate"]);
+    assert.equal(all.filter((one) => one === "gate").length, 2);
+    assert.equal(await gates.first().locator(":scope > .face").innerText(), "", "a sign, and no letters");
+    assert.equal(await gates.first().locator("button").count(), 1);
+    assert.equal(await gates.first().getByText("computer").count(), 0);
+    assert.equal(await gates.getByText("named by").count(), 0);
+    const its = team(page).filter({ hasText: "carries Slack messages" });
+    await its.getByRole("button", { name: "Edit… The name and description of Slack" }).click();
+    assert.deepEqual([await field(page).inputValue(), await line(page).inputValue()], ["", ""]);
+    await dialog(page).getByText("Without a name the board shows Slack.").waitFor();
+    await dialog(page).getByText("What it does").waitFor();
+    await dialog(page).getByText("Without a description the page People shows “A gateway, not a person: carries Slack messages between people and sessions”.").waitFor();
+    await field(page).fill("Harbour chat");
+    await dialog(page).getByText(`Everybody in ${board.name} sees this name for Slack.`).waitFor();
+    await line(page).fill("The channel of the northern harbours");
+    await save(page);
+    const named = team(page).filter({ hasText: "Harbour chat" });
+    await named.getByText("The channel of the northern harbours", { exact: true }).waitFor();
+    await named.getByText("named by you on").waitFor();
+    // Empty fields give back what it is by itself.
+    await named.getByRole("button", { name: /^Edit…/ }).click();
+    await field(page).fill("");
+    await line(page).fill("");
+    await save(page);
+    await its.getByText("Slack", { exact: true }).waitFor();
+    assert.deepEqual([slack.name, slack.named, slack.says], ["Slack", undefined, undefined]);
+    // The server has the other one no more.
+    board.carry("email", true);
+    await until(async () => (await gates.count()) === 1, "one row fewer");
+    assert.equal(email.name, "Email");
+  });
+
+  each("a gateway is offered nowhere that a person is chosen, and is not counted with the people", async (session, page) => {
+    const board = session.board(TEAMS.large);
+    board.carry("email");
+    board.carry("slack");
+    const offered = async (what: string) => {
+      const options = dialog(page).getByRole("option");
+      await options.first().waitFor();
+      const all = await options.allInnerTexts();
+      assert.ok(all.some((one) => one.includes("sam")) && !all.some((one) => /^(Email|Slack)/.test(one)), `${what}: ${all.join(" | ")}`);
+      await page.keyboard.press("Escape");
+      await dialog(page).waitFor({ state: "detached" });
+    };
+    await session.open("people", TEAMS.large);
+    await team(page).getByRole("button", { name: /^The same as/ }).first().click();
+    await offered("the same as");
+    await page.getByRole("button", { name: "Add an owner…" }).click();
+    await offered("an owner");
+    const one = session.some(({ stands, kind }) => stands === "lists" && !kind, TEAMS.large);
+    await session.open(`board/${one.id}`, TEAMS.large);
+    await panel(page).getByRole("button", { name: /^Assigned to|^Nobody|^Assign/ }).first().click();
+    await offered("whose work it is");
+    // Whoever is there with gateways alone is told that they are the only one.
+    board.people.splice(1, board.people.length - 3);
+    await session.open("people", TEAMS.large);
+    await page.getByRole("heading", { name: "You are the only one here so far. Who is next?" }).waitFor();
+  });
+
+  each("whoever does not own the team reads what a gateway is, and cannot change it", async (session, page) => {
+    session.board().carry("msteams");
+    await session.open("people", TEAMS.ours);
+    const its = team(page).filter({ hasText: "Microsoft Teams" });
+    await its.getByText("A gateway, not a person: carries Teams messages between people and sessions", { exact: true }).waitFor();
+    assert.equal(await its.locator("button").count(), 0);
+  });
+
+  withEachLetters(each, "the longest description and the gateways fit at every width, and on a phone a gateway's button stands beside its words", async (session, page) => {
+    const board = session.board(TEAMS.large);
+    for (const kind of ["email", "slack", "msteams"] as const) board.carry(kind);
+    const sam = board.people.find(({ name }) => name === "sam@example.com")!;
+    board.call(sam, "Alexandrina Featherstonehaugh-Montgomery", board.people[0]!.id);
+    sam.says = "Answers for the timetables of all nine lines in winter and what the harbours ask";
+    for (const width of [1280, 900, 761, 390, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      await session.open("people", TEAMS.large);
+      await team(page).getByText(sam.says).waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, `at ${width}`);
+      const gate = team(page).filter({ hasText: "carries email" });
+      const [words, button] = [(await gate.locator(":scope > .face + span").boundingBox())!, (await gate.getByRole("button").boundingBox())!];
+      assert.ok(button.x >= words.x + words.width - 1 && button.y < words.y + words.height, `beside the words at ${width}`);
+      await gate.getByRole("button").click();
+      await line(page).fill(sam.says);
+      const over = await dialog(page).evaluate((one) => [one, ...one.querySelectorAll<HTMLElement>("*")].filter((each) => { const { left, right } = each.getBoundingClientRect(); return right > innerWidth + 0.5 || left < -0.5; }).length);
+      assert.equal(over, 0, `the window at ${width}`);
+      assert.ok(await line(page).evaluate((box) => box.scrollHeight <= box.clientHeight + 1), `the whole text is seen at ${width}`);
+    }
   });
 
   each("a decision says whose word it is with the label, and what is said in passing the name alone", async (session, page) => {
@@ -246,8 +398,8 @@ for (const browser of BROWSERS) {
       await page.getByRole("button", { name: "1 session of pat" }).waitFor();
       const all = await places();
       const of = (word: string) => all.filter((one) => one.word === word);
-      assert.deepEqual([of("Name…").length, of("The same as…").length, of("Remove").length], [5, 5, 4]);
-      const starts = ["Name…", "The same as…", "Remove"].map((word) => of(word).map(({ left }) => left));
+      assert.deepEqual([of("Edit…").length, of("The same as…").length, of("Remove").length], [5, 5, 4]);
+      const starts = ["Edit…", "The same as…", "Remove"].map((word) => of(word).map(({ left }) => left));
       const apart = (lefts: number[]) => Math.max(...lefts) - Math.min(...lefts);
       // Where the buttons have a line of their own they begin at the left, and a row without the first has the second there.
       if (width === 1280) assert.ok(starts.every((lefts) => apart(lefts) < 1), `${starts.map((lefts) => lefts.map(Math.round).join()).join(" | ")} at ${width}`);
@@ -262,7 +414,7 @@ for (const browser of BROWSERS) {
     for (const [slug, name] of [[TEAMS.ours, "a member"], [TEAMS.large, "an owner alone"]] as const) {
       if (slug === TEAMS.large) board.people.splice(1);
       await session.open("people", slug);
-      await team(page).getByRole("button", { name: /^Name…/ }).waitFor();
+      await team(page).getByRole("button", { name: /^Edit…/ }).waitFor();
       const all = await places();
       assert.equal(all.length, 1, name);
       assert.ok(Math.abs(all[0]!.right - await edge()) < 4, `${name}: ${all[0]!.right} of ${await edge()}`);

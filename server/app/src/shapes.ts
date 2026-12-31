@@ -198,6 +198,18 @@ export interface Person {
   elsewhere?: PersonElsewhere[];
   /** They are known from there alone, and cannot read the board yet: work can be theirs and a comment for them, and nothing is asked of them. */
   not_here?: true;
+  /** What they do, as they or an owner of the team wrote it: 80 characters at most. */
+  says?: string;
+  gateway?: Gateway;
+}
+/** For one that is no person: a gateway of the server's own, which carries messages between people elsewhere and the team's sessions. It is among those who are `gone`. */
+export interface Gateway {
+  kind: "email" | "slack" | "msteams";
+  /** What it is called, and what is said of it, where nobody said otherwise. */
+  name: string;
+  says: string;
+  /** The server has it no more. */
+  ended?: true;
 }
 /** Somebody as another tool knows them: their id there, and the name they sign in with. */
 export interface PersonElsewhere {
@@ -1642,11 +1654,13 @@ export interface NamePersonAsk {
   team_ref: string;
   person_id: PersonId;
   name?: string;
+  says?: string;
 }
 export interface NamePersonAnswer {
   team_ref: string;
   person_id: PersonId;
   name: string;
+  says: string;
   changed: boolean;
 }
 

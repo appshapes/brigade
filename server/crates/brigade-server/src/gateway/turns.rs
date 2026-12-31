@@ -1153,6 +1153,82 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_board_says_of_each_gateway_what_it_is_and_of_one_that_is_gone_that_it_ended() {
+        let (slack_api, postmark) = (StandIn::start(standin::slack), StandIn::start(standin::postmark));
+        let api = format!("{}/api", slack_api.url);
+        let mut world = World::new("turns-people", |join_secret| config::Gateways {
+            slack: Some(slack(&api, join_secret)),
+            mail: Some(mail(MailProvider::Postmark, &postmark.url, join_secret)),
+            msteams: None,
+        })
+        .await;
+        world.turns.take_places(&world.gateways).await;
+        // The team's board comes to the server after its gateways did.
+        let content = r#"{"v":1,"item":"0123456789abcdef","seq":1,"at":"2026-12-31T09:00:00Z","by":"alice@example.com"}"#;
+        let change = json!({
+            "path": "items/0123456789abcdef/000000001-1798707600000-0000000a.json",
+            "content": content,
+        });
+        let team = json!({"team_ref": world.ops.team_ref});
+        let push = json!({"team_ref": world.ops.team_ref, "changes": [change]});
+        world.ops.administer("/v1/board/push", &push).await;
+        // Each says so with its next heartbeat, and nothing waits for the owner.
+        for slot in &mut world.turns.slots {
+            slot.kept = None;
+        }
+        world.pass().await;
+        let gateways = |people: &Value| -> Vec<(Value, Value, Value)> {
+            let all = people["people"].as_array().unwrap().iter();
+            let all = all.filter(|person| person.get("gateway").is_some());
+            let one = |person: &Value| {
+                let gateway = &person["gateway"];
+                (
+                    person["name"].clone(),
+                    gateway["kind"].clone(),
+                    gateway["ended"].clone(),
+                )
+            };
+            let mut all: Vec<_> = all.map(one).collect();
+            all.sort_by_key(|(name, ..)| name.to_string());
+            all
+        };
+        let said = world.ops.administer("/v1/board/people", &team).await;
+        let (email, slack) = (json!("Email"), json!("Slack"));
+        let there = [
+            (email.clone(), json!("email"), Value::Null),
+            (slack.clone(), json!("slack"), Value::Null),
+        ];
+        assert_eq!(gateways(&said), there);
+        let waiting = said["waiting"].as_array().unwrap();
+        assert!(
+            waiting.iter().all(|line| line.get("principal_ref").is_none()),
+            "{said}"
+        );
+
+        // A start says it of all there are. With the same two nothing changes, and without the configuration both have ended.
+        let engine = world.gateways.engine.clone();
+        let members = Turns::members(Some(&world.gateways)).await;
+        assert_eq!(members[&world.ops.team_ref].len(), 2);
+        engine.gateways(Running::All(members)).await.unwrap();
+        assert_eq!(
+            gateways(&world.ops.administer("/v1/board/people", &team).await),
+            there
+        );
+        engine
+            .gateways(Running::All(Turns::members(None).await))
+            .await
+            .unwrap();
+        let ended = [
+            (email, json!("email"), json!(true)),
+            (slack, json!("slack"), json!(true)),
+        ];
+        assert_eq!(
+            gateways(&world.ops.administer("/v1/board/people", &team).await),
+            ended
+        );
+    }
+
+    #[tokio::test]
     async fn every_gateway_takes_its_place_before_anything_is_carried() {
         let (slack_api, postmark) = (StandIn::start(standin::slack), StandIn::start(standin::postmark));
         let api = format!("{}/api", slack_api.url);

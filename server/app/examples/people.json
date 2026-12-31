@@ -441,6 +441,27 @@
         "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
         "person_id": "00000000000000c1",
         "name": "Kim",
+        "says": "",
+        "changed": true
+      }
+    }
+  },
+  {
+    "shows": "What somebody does, in a line. Their name stays.",
+    "request": "name-person",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "person_id": "00000000000000c1",
+      "says": "Runs the booking pages"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+        "person_id": "00000000000000c1",
+        "name": "Kim",
+        "says": "Runs the booking pages",
         "changed": true
       }
     }
@@ -459,6 +480,7 @@
         "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
         "person_id": "fedcba9876543210",
         "name": "sam@example.com",
+        "says": "",
         "changed": true
       }
     }

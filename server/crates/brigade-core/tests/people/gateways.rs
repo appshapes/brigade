@@ -235,7 +235,7 @@ fn a_person_or_the_teams_owner_says_what_somebody_does() {
     assert_eq!(reason(&error), "nothing_to_read");
     let secret = ["brg1", "team", "a-secret-part-that-is-long-enough"].join(".");
     let error = rig.describe(&sam, &sam_id, &secret).unwrap_err();
-    assert_eq!(reason(&error), "credential");
+    assert_eq!(reason(&error), "secret_shaped");
     assert!(!error.message.contains(&secret));
     assert_eq!(rig.describe(&sam, &sam_id, "").unwrap()["says"], "");
     assert_eq!(rig.on_board(&sam_id).says, "");
