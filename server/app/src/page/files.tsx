@@ -296,7 +296,7 @@ const placeOf = (id: string): number => Math.max(0, [...document.querySelectorAl
 
 function Of({ file }: { file: BoardFile }) {
   const shown = useShown();
-  return <span className="words"><span className="name">{file.name}</span> <span className="quiet small of-it">{inBytes(file.size)}, {called(shown, file.by) ?? "somebody"}, <When at={file.at} />{file.is_away && ", not on this server yet"}</span></span>;
+  return <span className="words"><span className="name">{file.name}</span> <span className="quiet small of-it">{inBytes(file.size)}, {called(shown, file.by, file.theirs) ?? "somebody"}, <When at={file.at} />{file.is_away && ", not on this server yet"}</span></span>;
 }
 
 /** Those that no text of the work item shows, and what is on its way to it. */
@@ -522,7 +522,7 @@ export function FileOver({ id: asked, file: at, close }: { id: string; file: str
   return (
     <Dialog label={file.name} as="seen-large" close={close}>
       <header>
-        <span className="cut"><b>{file.name}</b><span className="quiet"> {inBytes(file.size)}, {called(shown, file.by) ?? "somebody"}, <When at={file.at} />{isThere(file) && ", on the card on Trello too"}</span></span><span className="space" />
+        <span className="cut"><b>{file.name}</b><span className="quiet"> {inBytes(file.size)}, {called(shown, file.by, file.theirs) ?? "somebody"}, <When at={file.at} />{isThere(file) && ", on the card on Trello too"}</span></span><span className="space" />
         <a className="button plain" href={addressOf(store.team_ref, file.id)} download={file.name} title="Download it"><Icon is="down" /><span>Download</span></a>
         <button type="button" className="plain" title={removal} aria-label={removal} onClick={remove}><Icon is="minus" /><span>Remove</span></button>
         <button type="button" className="quiet-act" aria-label="Close" title="Close (Esc)" onClick={close}><Icon is="close" /></button>

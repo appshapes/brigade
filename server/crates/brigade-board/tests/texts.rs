@@ -47,6 +47,52 @@ fn board(changes: &[Writes]) -> Board {
     Board::of(files.iter().map(|(path, file)| (path.as_str(), file.as_bytes())))
 }
 
+/// Whoever wrote the text that is shown in another tool is told with the tool, as whoever wrote one that stands beside it is.
+#[test]
+fn who_wrote_the_one_shown_elsewhere_is_told_with_the_tool() {
+    let theirs = json!({"tool": "trello", "by": "5f0000000000000000000a01"});
+    let file = |seq: u32, version: &str, more: Value| {
+        let second = 10 + seq;
+        let mut file = json!({"v": 1, "seq": seq, "at": format!("2026-01-01T00:00:{second}Z"), "item": ITEM});
+        file.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        let path = format!("items/{ITEM}/{seq:09}-17672256{second}000-{version}.json");
+        (path, file.to_string())
+    };
+    let files = [
+        file(
+            1,
+            "000000ab",
+            json!({"by": "dana", "set": {"number": 1, "title": "Mail", "description": "First.", "list": "todo"}}),
+        ),
+        file(
+            2,
+            "000000b2",
+            json!({"by": "dana", "set": {"description": "Ours.", "over": {"description": ["000000ab"]}}}),
+        ),
+        file(
+            3,
+            "000000b3",
+            json!({"by": "Mira Lund, on Trello", "theirs": theirs, "set": {"description": "Hers.", "over": {"description": ["000000ab"]}}}),
+        ),
+    ];
+    let board = Board::of(files.iter().map(|(path, file)| (path.as_str(), file.as_bytes())));
+    let item = board.whole(board.item(ITEM).unwrap());
+    assert_eq!(
+        (
+            &item["description"],
+            item["description_beside"].as_array().unwrap().len()
+        ),
+        (&json!("Hers."), 1)
+    );
+    let writer = &item["written"]["description"];
+    assert_eq!(
+        (&writer["by"], &writer["theirs"]),
+        (&json!("Mira Lund, on Trello"), &theirs)
+    );
+}
+
 /// Each text with who wrote it, and whether it was not kept.
 fn told(board: &Board) -> Vec<(String, String, bool)> {
     let texts = board.texts(TextOf::Description(ITEM)).unwrap();

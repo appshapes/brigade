@@ -1,11 +1,11 @@
 // Every version that a text of the stand-in's board has had, and which of them stand: `Versions` of the crate, and no more than the app asks of it.
 
 import { randomBytes } from "node:crypto";
-import type { HadText, Texts, TextsAnswer, TextVersion, Writer } from "../src/shapes.ts";
+import type { HadText, Texts, TextsAnswer, TextVersion, Theirs, Writer } from "../src/shapes.ts";
 
-type By = { at: string; by?: string; by_id?: string; session?: string };
+type By = { at: string; by?: string; by_id?: string; session?: string; theirs?: Theirs };
 /** Who wrote something, of what says more. */
-export const written = (of: By | undefined): Writer | undefined => of && { at: of.at, ...(of.by && { by: of.by }), ...(of.by_id && { by_id: of.by_id }), ...(of.session && { session: of.session }) };
+export const written = (of: By | undefined): Writer | undefined => of && { at: of.at, ...(of.by && { by: of.by }), ...(of.by_id && { by_id: of.by_id }), ...(of.session && { session: of.session }), ...(of.theirs && { theirs: of.theirs }) };
 interface One {
   /** In the order in which they came to be shown. */
   all: HadText[];

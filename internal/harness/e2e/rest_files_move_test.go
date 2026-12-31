@@ -142,18 +142,20 @@ func TestAMovedTeamsFilesComeWithIt(t *testing.T) {
 	b.ownStateHome(&bob)
 	m.start(bob)
 	b.liveWatcher(bob)
-	b.arrives(bob)
+	b.settled(bob)
 	get := func(name string) result {
 		return b.runIn(b.checkout, b.restEnv(bob), "", "work-item", "file", "get", "1", name)
 	}
-	late := 0
+	late, said := 0, map[string]string{}
 	for name := range contents {
-		if got := get(name); strings.Contains(got.stdout+got.stderr, "this server does not have that file, or does not have it yet") {
+		got := get(name)
+		if strings.Contains(got.stdout+got.stderr, "this server does not have that file, or does not have it yet") {
 			late++
 		}
+		said[name] = got.stdout + got.stderr
 	}
 	if late != 2 {
-		t.Errorf("%d files are said not to be there yet, want 2", late)
+		t.Errorf("%d files are said not to be there yet, want 2: %q", late, said)
 	}
 	broken.Store(false)
 	if res = move(); !strings.Contains(res.stdout, "copied 2 files, ") || strings.Contains(res.stdout, "still on "+m.oldHost) {
