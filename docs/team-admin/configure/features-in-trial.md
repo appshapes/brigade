@@ -16,7 +16,7 @@ A page that somebody has open follows when it is loaded again, or when they come
 | | |
 | --- | --- |
 | Timeline, from 0.75.0 on | A page that shows which work items were written on along a day, and who wrote what when you point at a mark ([The timeline](../../team-member/use/board-in-a-browser.md#the-timeline-in-trial)). |
-| Trello, from 0.76.0 on | You bring a board of yours on Trello here, with its cards, comments and people, and see before how it will look ([below](#a-board-from-trello)). It is there when whoever runs the server has given it an account at Trello, and only an owner of the team can look and bring. |
+| Trello, from 0.76.0 on | You bring a board of yours on Trello here, with its cards, comments, people and files, and see before how it will look ([below](#a-board-from-trello)). It is there when whoever runs the server has given it an account at Trello, and only an owner of the team can look and bring. |
 
 The timeline shows what every member can read on the board already, in a new form. That form makes it easy to see at which hours something was written, so tell your team before you turn it on.
 
@@ -62,6 +62,29 @@ look, and nowhere else. Nobody else in the team sees any of it yet.
 An archived card ends its work item: as done when it is marked complete on Trello or stands in the list for finished work, and otherwise with no word of how. A deleted card ends it too, unless somebody worked on it here. What is written on an archived card comes when the card is open again.
 
 A card that somebody marks as complete on Trello and leaves open ends nothing here. Its work item says **Complete on Trello**, and asks whether it is done here too.
+
+### The files on its cards
+
+They come too where your team has **Files** on, under **In trial**, as **Trello** is. Without it they stay on Trello, and a work item says how many its card has, with the way there.
+
+- **Before you bring a board** you see how many files are on its open cards, how large they are together, and which stay on Trello and why. **Files come too** is on. Turn it off, and they stay there.
+- **When a board is here already and you do nothing,** its files come a day after you, or another owner, first saw the notice. It stands on Home under **Waiting on you**, and on the page **Trello**, with how many files, on how many cards and when. **Bring them now** does not wait, and **Leave them on Trello** has none come. A session that reads the board for you does not begin the day.
+- **When there are more than there is room for,** none comes until an owner presses **Bring what fits**. The cards that changed last come first. The last tenth of your team's room is left for what your people add.
+
+They come one after the other, once the cards are here. A work item says that files are on their way, and which cannot come:
+
+| It stays on Trello | |
+| --- | --- |
+| A file that is larger than your server takes | 25 MB, unless whoever runs the server set another size |
+| One that Trello marks as harmful | |
+| One by somebody who is not on that Trello board | It is counted and not named |
+| One for which there is no room, or no more place on that work item | It comes by itself once there is |
+| One that Trello does not give | The server asks again for a day. Turn **Files come too** off and on, and it asks anew |
+
+A file that somebody attaches there later follows like any other change, and **one that is removed there is removed here**, where you can put it back for 30 days. One that you remove here stays on the card and does not come again. An archived card brings no files. What came stays when the card is archived later, or when you let go of the board.
+**Files come too** on the page **Trello** ends all of it: what is here stays, and nothing of files follows any more, a removal neither.
+
+**Links** on a card come as links, with or without **Files**. One that leads to another card of the board opens its work item here.
 
 **Pause** has it wait, and **Go on** brings what changed meanwhile. Turning Trello off here does the same.
 
