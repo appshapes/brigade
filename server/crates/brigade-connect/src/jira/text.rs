@@ -772,6 +772,8 @@ mod tests {
             table(&[["Who|what", "Password"], ["Mira", SECRET]]),
             table(&[["Who", "Password"], ["Mira", &behind]]),
             table(&[["Place", "Pier"], ["Password", &behind]]),
+            table(&[["Who", "Password"], ["Mira\\|Tomas", SECRET]]),
+            table(&[["Who", "Password"], ["Mira\\", SECRET]]),
             json!([{"type": "panel", "content": [{"type": "paragraph", "content": [
                 text("Password: ", &["strong"]), text(SECRET, &["code"]),
             ]}]}]),

@@ -899,12 +899,17 @@ impl Lines<'_> {
         let inside = inside
             .into_iter()
             .filter(|line| !text[line.clone()].trim().is_empty());
-        let mut inside = inside.map(|line| line.start + of(&text[line.clone()], is_blank)..line.end);
-        if label == Label::Password {
-            // With nothing in the block, the word behind its marks is no language.
+        let mut inside: Vec<Range<usize>> = inside
+            .map(|line| line.start + of(&text[line.clone()], is_blank)..line.end)
+            .collect();
+        if inside.is_empty() {
+            // The word behind the marks of a block with nothing in it is no language.
             let kind = line.start + begins.rfind('`').map_or(begins.len(), |at| at + 1)..line.end;
-            let kind = Some(kind).filter(|kind| has_word(&text[kind.clone()]));
-            let first = inside.next().or(kind);
+            inside.extend(Some(kind).filter(|kind| has_word(&text[kind.clone()])));
+        }
+        let mut inside = inside.into_iter();
+        if label == Label::Password {
+            let first = inside.next();
             let last = inside.next_back().or_else(|| first.clone());
             return first
                 .zip(last)
@@ -1010,22 +1015,27 @@ fn is_fence(line: &str) -> bool {
         .is_some_and(|kind| is_language(kind.trim_start_matches('`').trim()))
 }
 
-/// Whether a word can be the name of a language, as `c++` and `objective-c` are, or none. One with a sign and a digit can be a password.
+/// Whether a word can be the name of a language, or none. One with a sign in it is one only where it is known: it can be a password.
 pub(crate) fn is_language(word: &str) -> bool {
-    word.chars().all(char::is_alphanumeric)
-        || word
-            .chars()
-            .all(|c| c.is_alphabetic() || matches!(c, '+' | '#' | '-' | '_' | '.'))
+    const WITH_SIGNS: [&str; 10] = [
+        "c++",
+        "c#",
+        "f#",
+        "objective-c",
+        "objective-c++",
+        "objective-j",
+        "splunk-spl",
+        "shell-session",
+        "asp.net",
+        "vb.net",
+    ];
+    word.chars().all(char::is_alphanumeric) || WITH_SIGNS.contains(&lower(word).as_str())
 }
 
-/// Where the line of a table is parted into cells. One with a backslash before it is a cell's own.
+/// Where the line of a table is parted into cells. One right behind a backslash is a cell's own.
 fn pipes(line: &str) -> impl Iterator<Item = usize> {
-    let mut is_own = false;
-    line.char_indices().filter_map(move |(at, c)| {
-        let is_one = c == '|' && !is_own;
-        is_own = c == '\\' && !is_own;
-        is_one.then_some(at)
-    })
+    let all = line.match_indices('|').map(|(at, _)| at);
+    all.filter(|at| !line[..*at].ends_with('\\'))
 }
 
 /// How long the mark of a list is that a line begins with: `- `, `* `, `+ ` or `1. `.
@@ -1504,10 +1514,15 @@ pub(crate) mod tests {
             "Password:\n```c++\nhunter2\n```",
             "Password:\n```correct-horse\n```",
             "Password:\n```correct-horse",
+            "Password:\n```correct-horse\nthat is it\n```",
+            "Password:\n```hunter2\n```",
+            "Token:\n```hunter2-of-9\n```",
             "Password: ```correct-horse\n```",
             "Password:\n````\n```\nx\n```\nhunter2\n````",
             "| Who | Password |\n| --- | --- |\n| Mira\\|Tomas | hunter2 |",
             "| Who | Password |\n| --- | --- |\n| Mira | ab\\|hunter2 |",
+            "| Who | Password |\n| --- | --- |\n| `a\\\\|b` | hunter2 |",
+            "| Who | Password |\n| --- | --- |\n| Mira | `a\\\\|hunter2` |",
         ] {
             let left = clean(text).text;
             assert!(
