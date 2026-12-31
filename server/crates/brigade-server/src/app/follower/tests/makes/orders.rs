@@ -305,6 +305,11 @@ impl Run {
                     self.starts(true);
                 }
             }
+            21 if !self.older() && self.aside.is_none() && self.draws.is(30) => {
+                self.says("the file of who ever asked is gone");
+                std::fs::remove_file(self.asked_file().with_file_name("ever.json")).unwrap();
+                self.starts(false);
+            }
             21 if !self.older() => {
                 let file = self.asked_file();
                 if self.aside.is_some() {

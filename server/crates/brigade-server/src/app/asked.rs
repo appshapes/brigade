@@ -90,8 +90,12 @@ pub enum Then {
 }
 
 /// Who ever asked.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Ever {
+    /// When this file began, by the server's clock: one of before can have been lost.
+    pub began: Moment,
+    /// The one of before was, because the other file was there.
+    pub is_short: bool,
     /// The accounts there, by their ids: a card of an earlier one is ours, too.
     pub accounts: BTreeSet<String>,
     pub teams: BTreeSet<String>,
@@ -102,8 +106,9 @@ pub struct Ever {
 pub struct Before {
     /// When this file began, by the server's clock.
     pub at: Moment,
-    /// The teams that had asked by then; nothing where that is lost as well.
-    pub teams: Option<BTreeSet<String>>,
+    /// The teams that had asked by then, and since when that is known: any can have asked before.
+    pub teams: BTreeSet<String>,
+    pub teams_since: Moment,
     /// What was asked for then is there by now, or never comes. Nothing is asked for before.
     pub is_over: bool,
     /// The work items from before of which somebody said since that they get a card, by their teams.
@@ -127,7 +132,8 @@ impl Default for Asked {
         Self {
             before: Before {
                 at: instant(now()),
-                teams: None,
+                teams: BTreeSet::new(),
+                teams_since: instant(now()),
                 is_over: false,
                 cleared: BTreeSet::new(),
             },
@@ -143,10 +149,8 @@ impl Asked {
     /// `since`: when it was said that it goes to the board that it is meant for now.
     pub fn is_from_before(&self, team_ref: &str, new: &New, since: Option<Moment>) -> bool {
         let before = &self.before;
-        let has_asked = match &before.teams {
-            Some(teams) => teams.contains(team_ref),
-            None => since.is_some_and(|since| since <= before.at),
-        };
+        let is_unknown = || since.is_some_and(|since| since <= before.teams_since);
+        let has_asked = before.teams.contains(team_ref) || is_unknown();
         let is_cleared = || before.cleared.contains(&(team_ref.to_owned(), new.id.clone()));
         has_asked && new.made <= before.at && !is_cleared()
     }
@@ -254,9 +258,11 @@ struct State {
     /// When Trello was last asked in vain what came of it, and how often it answered something else in between.
     unsaid_at: Option<Instant>,
     unsaid: u32,
-    /// The file is there and cannot be read, so nobody knows what is in it: for this reason.
+    /// One of the two files is there and cannot be read, so nobody knows what is in it: for this reason.
     unread: Option<String>,
-    /// Nothing where that is not known.
+    /// It is the first one, so that anything can be open.
+    is_open_unread: bool,
+    /// Nothing where that cannot be read.
     ever: Option<Ever>,
 }
 
@@ -264,16 +270,32 @@ impl State {
     /// As after a start: whatever is open, no answer comes for it any more, and whatever comes of it can still be on its way.
     /// `said`: the reason that the log has already why the file cannot be read.
     fn start(path: &Path, said: Option<&String>) -> Self {
-        let read = whole(path);
-        let ever: Option<Ever> = whole(&path.with_file_name(EVER)).ok().flatten();
-        // It is there from now on, so that a later one is seen to be another.
-        if let Ok(None) = &read {
-            let mut asked = Asked::default();
-            asked.before.teams = ever.as_ref().map(|ever| ever.teams.clone());
-            let kept = write(path, &asked);
-            if let Err(why) = &kept {
-                note(why);
+        let (read, of_ever) = (whole::<Asked>(path), whole::<Ever>(&path.with_file_name(EVER)));
+        let named = |file: &str, error: &dyn std::fmt::Display| format!("{file}: {error}");
+        let unread = { read.as_ref().err().map(|error| named(FILE, error)) }
+            .or_else(|| of_ever.as_ref().err().map(|error| named(EVER, error)));
+        let begins = |kept: Result<(), String>| {
+            if let Err(why) = kept {
+                note(&why);
             }
+        };
+        // Both are there from now on, so that a later one is seen to be another. This one first, because the other says since when it knows.
+        let ever = of_ever.ok().map(|ever| {
+            ever.unwrap_or_else(|| {
+                let ever = Ever {
+                    began: instant(now()),
+                    is_short: !matches!(read, Ok(None)),
+                    accounts: BTreeSet::new(),
+                    teams: BTreeSet::new(),
+                };
+                begins(write(&path.with_file_name(EVER), &ever));
+                ever
+            })
+        });
+        if let (Ok(None), Some(its)) = (&read, &ever) {
+            let mut asked = Asked::default();
+            (asked.before.teams, asked.before.teams_since) = (its.teams.clone(), its.began);
+            begins(write(path, &asked));
             return Self {
                 asked,
                 ever,
@@ -282,14 +304,14 @@ impl State {
                 ..Self::default()
             };
         }
-        let unread = read.as_ref().err().map(ToString::to_string);
         if let Some(error) = unread.as_ref().filter(|error| Some(*error) != said) {
             note(&format!(
-                "the server cannot read what it wrote down of the cards that it asked Trello for, and makes none until it can: {FILE}: {error}"
+                "the server cannot read what it wrote down of the cards that it asked Trello for, and makes none until it can: {error}"
             ));
         }
         Self {
             unread,
+            is_open_unread: read.is_err(),
             ever,
             asked: read.unwrap_or_default().unwrap_or_default(),
             is_lost: true,
@@ -386,15 +408,16 @@ impl Asking {
         let open = state.asked.open.as_ref();
         let accounts = match open {
             Some(open) => Some([open.by.clone()].into()),
-            None => state.ever.as_ref().map(|ever| ever.accounts.clone()),
+            None => { state.ever.as_ref() }
+                .filter(|ever| !ever.is_short)
+                .map(|ever| ever.accounts.clone()),
         };
         let made = state.asked.known.iter().filter(|(_, whose)| whose.is_some());
         cards.extend(made.map(|(card, _)| card.clone()));
         Awaited {
             // Where it is not known what is open, it can be any.
             since: state
-                .unread
-                .is_some()
+                .is_open_unread
                 .then(Moment::default)
                 .or(open.map(|open| open.there)),
             known: state.asked.known_cards(),
@@ -442,7 +465,9 @@ impl Asking {
         if state.unread.is_some() {
             return Err(UNREAD.to_owned());
         }
-        let mut ever = state.ever.clone().unwrap_or_default();
+        let Some(mut ever) = state.ever.clone() else {
+            return Err(UNREAD.to_owned());
+        };
         let is_new = ever.accounts.insert(open.by.clone());
         if ever.teams.insert(open.team_ref.clone()) || is_new {
             write(&self.path.with_file_name(EVER), &ever)?;
@@ -499,5 +524,136 @@ impl Asking {
         if let Some(open) = &mut self.state().asked.open {
             open.making.at.seconds -= seconds;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SECOND: Duration = Duration::from_secs(1);
+
+    fn directory(name: &str) -> PathBuf {
+        let at = std::env::temp_dir().join(format!("brigade-asked-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&at);
+        std::fs::create_dir_all(&at).unwrap();
+        at
+    }
+
+    fn open(team: &str, item: &str) -> Open {
+        Open {
+            team_ref: team.to_owned(),
+            connection: "c".to_owned(),
+            board: "b".to_owned(),
+            name: "Ferry app".to_owned(),
+            item: item.to_owned(),
+            by: "the account".to_owned(),
+            there: instant(now()),
+            is_let_go: false,
+            making: Making::default(),
+        }
+    }
+
+    /// Whether a work item of a team can have been asked for before the file began, as it was meant for its board `since` seconds from now.
+    fn is_from_before(asking: &Asking, team: &str, since: i64) -> bool {
+        let at = |seconds: i64| {
+            let mut at = instant(now());
+            at.seconds += seconds;
+            at
+        };
+        let new = New {
+            made: at(-100),
+            ..New::default()
+        };
+        asking.now().is_from_before(team, &new, Some(at(since)))
+    }
+
+    /// Whatever was asked for can still be on its way when the server starts, however long ago Trello's clock says that it was.
+    #[test]
+    fn a_start_begins_the_time_again() {
+        let at = directory("start");
+        let asking = Asking::open(&at);
+        asking.is_old();
+        asking.begins(open("t", "i")).unwrap();
+        assert!(!asking.is_lost(), "its answer can come");
+        let again = Asking::open(&at);
+        assert!(again.is_lost() && again.is_lost_since(70 * SECOND));
+        again.time_goes_by(70 * SECOND);
+        assert!(!again.is_lost_since(70 * SECOND));
+        // With a new file nothing is asked for in that time, though nothing is open in it.
+        std::fs::remove_file(at.join(FILE)).unwrap();
+        let new = Asking::open(&at);
+        assert!(new.is_lost() && !new.is_before_over(70 * SECOND));
+        new.time_goes_by(70 * SECOND);
+        assert!(new.is_before_over(70 * SECOND));
+    }
+
+    /// A card that was made for a work item is nobody else's until that knows it, also where its board's own file is lost.
+    #[test]
+    fn a_card_of_ours_waits_for_its_work_item() {
+        let asking = Asking::open(&directory("waits"));
+        asking.begins(open("t", "i")).unwrap();
+        let mut making = Making::default();
+        making.card.id = "card".to_owned();
+        asking
+            .changes(|asked| asked.is_settled(BTreeSet::new(), Then::Is(Box::new(making))))
+            .unwrap();
+        assert!(asking.awaited(BTreeSet::new()).cards.contains("card"));
+        asking
+            .changes(|asked| asked.have_one("t", &["i".to_owned()].into()))
+            .unwrap();
+        assert!(asking.awaited(BTreeSet::new()).cards.is_empty());
+    }
+
+    /// Either file can be lost, both, or one after the other: a team that asked is known, or any can have.
+    #[test]
+    fn whoever_asked_is_known_after_a_loss() {
+        let at = directory("loss");
+        let starts = |lost: &[&str]| {
+            for file in lost {
+                std::fs::remove_file(at.join(file)).unwrap();
+            }
+            Asking::open(&at)
+        };
+        let first = Asking::open(&at);
+        assert!(!is_from_before(&first, "t", 5), "nobody asked yet");
+        first.begins(open("t", "i")).unwrap();
+        let second = starts(&[FILE]);
+        assert!(is_from_before(&second, "t", 5));
+        assert!(!is_from_before(&second, "other", 5));
+
+        // The other one goes, somebody else asks, and then the first goes too: that one alone is in it.
+        let third = starts(&[EVER]);
+        assert_eq!(third.awaited(BTreeSet::new()).accounts, None);
+        third.begins(open("other", "i")).unwrap();
+        let fourth = starts(&[FILE]);
+        assert!(is_from_before(&fourth, "other", 5));
+        assert!(is_from_before(&fourth, "t", -50), "it can have asked before");
+        assert!(!is_from_before(&fourth, "t", 5));
+
+        let both = starts(&[FILE, EVER]);
+        assert!(is_from_before(&both, "t", -50) && !is_from_before(&both, "t", 5));
+    }
+
+    /// The second file is like the first: while it cannot be read, nothing is asked for and nothing is written over it.
+    #[test]
+    fn the_second_file_cannot_be_read() {
+        let at = directory("second");
+        Asking::open(&at).begins(open("t", "i")).unwrap();
+        let had = std::fs::read(at.join(EVER)).unwrap();
+        std::fs::write(at.join(EVER), "{").unwrap();
+        let asking = Asking::open(&at);
+        assert!(asking.is_unread());
+        asking.begins(open("t", "j")).unwrap_err();
+        let since = asking.awaited(BTreeSet::new()).since;
+        assert_eq!(
+            since,
+            Some(asking.now().open.unwrap().there),
+            "what is open is known"
+        );
+        assert_eq!(std::fs::read(at.join(EVER)).unwrap(), b"{");
+        std::fs::write(at.join(EVER), had).unwrap();
+        assert!(!asking.is_unread());
+        assert_eq!(asking.now().open.unwrap().item, "i");
     }
 }

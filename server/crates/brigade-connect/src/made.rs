@@ -252,7 +252,7 @@ fn is_due(item: &Item, back: &Back<'_>, new_work: Option<Instant>) -> bool {
 }
 
 /// A work item that is to have a card there.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct New {
     pub id: String,
     pub number: i64,
