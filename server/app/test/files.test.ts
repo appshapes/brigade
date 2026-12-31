@@ -237,11 +237,12 @@ for (const name of BROWSERS) describe(`the files on a work item, in ${name}`, ()
       const bytes = chosen.map(({ buffer }) => buffer);
       const [shown, row, note, here] = chosen.map(({ name, buffer }) => ({ ...board.files.put(buffer), name }));
       const act = (what: Act) => board.act(crypto.randomUUID(), what, { session: "worker" });
+      // Before the page knows of a file that is away: it looks again by a timer, which is to be one of this clock.
+      await page.clock.install();
       act({ do: "files", id, add: [shown!, row!, note!, here!] });
       for (const one of [shown!, row!, note!]) board.files.kept.delete(one.id);
       const asked: string[] = [];
       page.on("request", (one) => void (one.url().includes("/app/file/") && asked.push(one.url())));
-      await page.clock.install();
       act({ do: "edit", id, description: { was: on.there(id).description!, is: `The page as it is now:\n\n![](file:${shown!.id})\n\nThe line below it goes.` } });
       await panel(page).locator(".text.description").getByText("in-text.png is not on this server yet.").waitFor();
       await files(page).getByText("row.png").waitFor();
