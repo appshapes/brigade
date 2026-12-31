@@ -3,7 +3,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import type {
-  Comment, NoteWaiting,
+  By, Comment, NoteWaiting,
   Act, ActAnswer, Assignee, BoardAnswer, ChangesAnswer, DecisionAct, Found, Frame, Gateway, Given, Item, ItemAnswer, ItemWhole, Limits, List,
   Person, ProjectAnswer, ProjectSinceAnswer, Reason, Refusal, ReleaseAnswer, RequirementAnswer, Saying, SearchAnswer, Sessions, Spot, Stands, TextsAnswer, TextsAsk, Wait, Written, WrittenAnswer,
 } from "../src/shapes.ts";
@@ -117,6 +117,11 @@ export class Board {
     this.rename(one, one.name);
     return one;
   }
+
+  /** Whom the server set apart from a gateway, by the gateway's id. */
+  readonly apart = new Map<string, { people: By[]; at: string }>();
+  /** Who may have been a gateway before it joined anew, by its id. */
+  readonly before = new Map<string, By[]>();
 
   /** Says of these that they are gone, and of everybody else that they are not. */
   go(...gone: string[]): void {

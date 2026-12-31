@@ -21,9 +21,10 @@
       "person_id": "00112233445566aa",
       "name": "Email",
       "labels": ["mail gateway"],
-      "gateway": {"kind": "email", "name": "Email", "says": "A gateway, not a person: carries email between people and sessions"},
+      "gateway": {"kind": "email", "name": "Email", "says": "A gateway, not a person: carries email between people and sessions",
+        "apart": {"people": [{"person_id": "0123456789abcdef", "name": "dana"}], "at": "2026-12-31T12:00:00Z"}},
       "installations": [
-        {"principal_ref": "0c1f7c52-6f0e-4d43-8f1c-2a9b6f0d7e22", "human_label": "mail gateway", "active": true, "confirmed": true}
+        {"principal_ref": "0c1f7c52-6f0e-4d43-8f1c-2a9b6f0d7e22", "human_label": "mail gateway", "active": true, "confirmed": false}
       ]
     }
   ],

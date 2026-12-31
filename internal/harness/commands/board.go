@@ -262,6 +262,14 @@ func cleanBoardPeople(people []protocol.BoardPerson, lines []protocol.BoardLine)
 		p.Name, p.Says = protocol.SanitizeLabel(p.Name), cleanSays(p.Says)
 		if g := p.Gateway; g != nil {
 			g.Kind, g.Name, g.Says = sanitizeID(g.Kind), protocol.SanitizeLabel(g.Name), cleanSays(g.Says)
+			all := g.Before
+			if g.Apart != nil {
+				all = slices.Concat(all, g.Apart.People)
+				g.Before, g.Apart.People = all[:len(g.Before):len(g.Before)], all[len(g.Before):]
+			}
+			for j := range all {
+				all[j].PersonID, all[j].Name = sanitizeID(all[j].PersonID), protocol.SanitizeLabel(all[j].Name)
+			}
 		}
 		cleanSince(p.OwnerSince)
 		for j := range p.Labels {
@@ -465,7 +473,31 @@ func peopleLines(list *protocol.BoardPeopleResult) []string {
 			out = append(out, personLine(list.People, p.PersonID)+": "+neutralizeCell(saidOf(p)))
 		}
 	}
+	for i := range list.People {
+		out = append(out, gatewayLines(list, &list.People[i])...)
+	}
 	return slices.Concat(out, ownerLines(list), appLines(list), waitingLines(list))
+}
+
+// gatewayLines is what an owner is told of a gateway: whom the server set
+// apart from it, and who can be what it was before.
+func gatewayLines(list *protocol.BoardPeopleResult, p *protocol.BoardPerson) []string {
+	if p.Gateway == nil {
+		return nil
+	}
+	short := func(id string) string { return neutralizeCell(id[:min(8, len(id))]) }
+	var out []string
+	if a := p.Gateway.Apart; a != nil {
+		var names []string
+		for _, one := range a.People {
+			names = append(names, personLine(list.People, one.PersonID))
+		}
+		out = append(out, dashed(names)+" and the gateway "+boardWord(p.Name)+" were one person on the board until "+boardDay(&a.At)+", and each stands alone again")
+	}
+	for _, one := range p.Gateway.Before {
+		out = append(out, personLine(list.People, one.PersonID)+" may be what the gateway "+boardWord(p.Name)+" was before it joined the team anew; if so: brigade board join "+short(one.PersonID)+" "+short(p.PersonID))
+	}
+	return out
 }
 
 func dashed(words []string) string {

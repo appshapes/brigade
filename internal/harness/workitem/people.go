@@ -102,13 +102,10 @@ type PersonNamed struct {
 }
 
 // Label is the one they go by now, which is their name for one who was
-// given none. What a gateway is called by itself is no label of anybody.
+// given none.
 func (p *Person) Label() string {
 	if p.Named != nil && p.Named.Label != "" {
 		return p.Named.Label
-	}
-	if n := len(p.Labels); p.Gateway != nil && p.Named == nil && n > 0 {
-		return p.Labels[n-1].Label
 	}
 	return p.Name
 }
@@ -318,7 +315,7 @@ func (p *people) list() []*Person {
 // it. What a gateway is called by itself stands for it only where nobody else
 // has that name.
 func (b *Board) Called(word string) []string {
-	is := func(who *Person) bool { return SameMember(who.Label(), word) || who.goesBy(word) }
+	is := func(who *Person) bool { return who.Gateway == nil && SameMember(who.Label(), word) || who.goesBy(word) }
 	isShown := func(who *Person) bool { return SameMember(who.Name, word) }
 	ids := b.which(func(who *Person) bool { return is(who) || isShown(who) && (who.Gateway == nil || who.Named != nil) })
 	if len(ids) == 0 {
@@ -329,16 +326,21 @@ func (b *Board) Called(word string) []string {
 
 // GoBy is the ids of the people who go by that label now. A name that somebody
 // was given is none: whoever joins with it as a label is not that person. Nor
-// is the name of one who is known from another tool alone, and has no label.
+// is the name of one who is known from another tool alone, or of a gateway,
+// neither of whom has a label.
 func (b *Board) GoBy(label string) []string {
-	return b.which(func(who *Person) bool { return !who.NotHere && SameMember(who.Label(), label) || who.goesBy(label) })
+	return b.which(func(who *Person) bool {
+		return !who.NotHere && who.Gateway == nil && SameMember(who.Label(), label) || who.goesBy(label)
+	})
 }
 
 // LabelFor is the label of the one person who was given that name, where
 // nobody goes by it as a label, and else the word itself.
 func (b *Board) LabelFor(word string) string {
 	if ids := b.Called(word); len(ids) == 1 && len(b.GoBy(word)) == 0 {
-		return b.Person(ids[0]).Label()
+		if who := b.Person(ids[0]); who.Gateway == nil {
+			return who.Label()
+		}
 	}
 	return word
 }

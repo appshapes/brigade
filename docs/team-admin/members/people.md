@@ -132,15 +132,29 @@ printf 'Harbour offices and timetables' | brigade board describe 484045be   # an
 brigade board describe 484045be --clear                                      # no line any more
 ```
 
-`brigade board people` prints it for an owner. It needs a server and a plugin from 0.77.0 on.
+`brigade board people` prints it for an owner. It needs a server and a plugin from 0.78.0 on.
 
 ## The gateways in the list
 
 The [gateways](../../project-owner/server/gateways.md) that the team's server runs stand after the people, as `Email`, `Slack` and `Microsoft Teams`, each with a line that says what it carries. They are no people: none is offered where you
-choose an owner, whose work something is or who is asked, and none waits for your word. An owner can give one another name or another line with `Edit…`, and an empty field gives back what it had.
+choose an owner, whose work something is or who is asked, and none waits for your word. None can be joined with a person, parted from its computer, made an owner or invited (`is_a_gateway`). An owner can give one another name or another line with `Edit…`, and an empty field gives back what it had.
 When the server's operator turns one off, or you put it out of the team, it goes from the list, and what it wrote keeps its name. In the roster and in messages it stays `mail-gateway`, `slack-gateway` or `teams-gateway`.
 
-In `brigade board people` each has `(gateway)` before its line. A gateway of a Supabase project, and the webhook gateway, are in the list as members, because the server does not run them. A server before 0.77.0 lists its own so too.
+In `brigade board people` each has `(gateway)` before its line. A gateway of a Supabase project, and the webhook gateway, are in the list as members, because the server does not run them. A server before 0.78.0 lists its own so too.
+
+**If a gateway was joined with a person** on an older server, by `The same as…` or `brigade board join`, the update to 0.78.0 sets the two apart. `People` and `brigade board people` tell you for a month who stands alone again.
+The person keeps their label, their accounts, their computers and an owner's place. Look at two things:
+
+- **A name** that one of the two had been given can be missing, or stand with the other: give it again with `Edit…`.
+- **What the gateway wrote with the person's id** while they were joined stays the person's. Nothing says any more which of the two it was.
+
+**If the list still has somebody called `mail gateway`, `slack gateway` or `Microsoft Teams gateway`** beside the gateway itself, that is a member that the gateway was once and left behind when it joined anew, or that came with a team from another server. `People` and `brigade board people` say so and show the command. It is the gateway's past when you say so, and then its work reads as the gateway's:
+
+```sh
+brigade board join <the old one's> <the gateway's>
+```
+
+Everybody else is refused with `is_a_gateway`: whoever has a computer in the team, an account or an invitation, or another label. While the old member still has its computer in the team, [put that out first](revoke-a-member.md).
 
 ## People who came with Trello
 
@@ -166,7 +180,8 @@ costs, and has the rule that makes Claude Code ask you each time. `--json` gives
 | --- | --- |
 | `unauthorized` | you do not own the team, which is all a server says to anyone who does not. `name me` and `open` are every member's |
 | `config`, `server_lacks_board_name` | the server knows people and is older than names: its operator updates it |
-| `config`, `server_lacks_board_describe` | the server is older than 0.77.0 and keeps no such line: its operator updates it |
+| `conflict`, `is_a_gateway` | one of the two is a gateway of the server and no person ([The gateways in the list](#the-gateways-in-the-list)) |
+| `config`, `server_lacks_board_describe` | the server is older than 0.78.0 and keeps no such line: its operator updates it |
 | `config`, `server_lacks_board_people` | the team is on another backend, or on a server that does not know people yet |
 | `invalid_input` | the word names no line, person or installation, or more than one: use more of the id |
 | `usage` | the words are none of the command's |

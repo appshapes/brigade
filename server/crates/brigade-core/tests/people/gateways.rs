@@ -109,6 +109,13 @@ impl Rig {
         people.iter().map(|one| text(one, "name")).collect()
     }
 
+    /// Whom an owner can say to have been that gateway.
+    fn before(&mut self, owner: &Member, id: &str) -> Value {
+        let people = self.people(owner);
+        let mut all = people["people"].as_array().unwrap().iter();
+        all.find(|one| one["person_id"] == id).unwrap()["gateway"]["before"].clone()
+    }
+
     fn names(&mut self, owner: &Member) -> Vec<String> {
         let people = self.people(owner)["people"].as_array().unwrap().clone();
         let mut names: Vec<String> = people.iter().map(|one| text(one, "name")).collect();
@@ -628,11 +635,16 @@ fn a_gateway_that_joined_anew_on_an_older_server_leaves_a_person_that_an_owner_c
     let join = json!({"into": entry, "person_id": was});
     let error = rig.owner(&dana, "/v1/board/join", join.clone()).unwrap_err();
     assert_eq!(reason(&error), "is_a_gateway");
+    assert_eq!(rig.before(&dana, &entry), Value::Null);
     rig.leave(&old);
+    // An owner is told who can be typed, for as long as somebody can.
+    let told = json!([{"person_id": was, "name": "mail gateway"}]);
+    assert_eq!(rig.before(&dana, &entry), told);
     let turned = json!({"into": was, "person_id": entry});
     let error = rig.owner(&dana, "/v1/board/join", turned).unwrap_err();
     assert_eq!(reason(&error), "is_a_gateway");
     rig.owner(&dana, "/v1/board/join", join).unwrap();
+    assert_eq!(rig.before(&dana, &entry), Value::Null);
     assert_eq!(rig.names(&dana), ["Email", "dana", "sam"]);
     assert_eq!(maker(&rig, 2), ("Email".to_owned(), entry.clone()));
     // The server's next word leaves it so.
@@ -741,7 +753,7 @@ fn in_no_order_does_a_person_become_a_gateway_or_a_gateway_a_person() {
                 .cloned()
                 .collect();
             let (one, other) = (draw.of(&ids), draw.of(&ids));
-            let what = draw.below(14);
+            let what = draw.below(17);
             did.push((what, is_older, one.clone(), other.clone()));
             match what {
                 0 | 1 => humans.push(rig.join(draw.of(&LABELS))),
@@ -758,6 +770,38 @@ fn in_no_order_does_a_person_become_a_gateway_or_a_gateway_a_person() {
                 4 | 5 => {
                     let join = json!({"into": one, "person_id": other});
                     let _ = rig.owner(&humans[0], "/v1/board/join", join);
+                }
+                // An owner says of whoever it is that they are the gateway, or the gateway them.
+                12..=14 if !is_older => {
+                    let at = draw.below(2);
+                    let (carries, label) = kinds[at];
+                    let entry = rig.entry(carries);
+                    if !ids.contains(&entry) || one == entry {
+                        continue;
+                    }
+                    let is_here = |who: &Member| rig.person(who).as_ref() == Some(&one);
+                    let signs_in = |account: &String| rig.person_of(account).as_ref() == Some(&one);
+                    let is_somebody = humans.iter().chain(gates.iter().flatten()).any(is_here)
+                        || accounts.iter().any(signs_in)
+                        || rig.state.teams[&rig.team].people.persons[&one]
+                            .labels
+                            .iter()
+                            .any(|had| had.label != label);
+                    let told = rig.before(&humans[0], &entry);
+                    let is_told = told
+                        .as_array()
+                        .is_some_and(|all| all.iter().any(|was| was["person_id"] == one.as_str()));
+                    let turned = json!({"into": one, "person_id": entry});
+                    let error = rig.owner(&humans[0], "/v1/board/join", turned).unwrap_err();
+                    assert_eq!(reason(&error), "is_a_gateway", "{seed}: {did:?}");
+                    let join = json!({"into": entry, "person_id": one});
+                    match rig.owner(&humans[0], "/v1/board/join", join) {
+                        Ok(_) => assert!(!is_somebody && is_told, "{seed}: {did:?}"),
+                        Err(error) => {
+                            assert_eq!(reason(&error), "is_a_gateway", "{seed}: {did:?}");
+                            assert!(!is_told, "{seed}: {did:?}");
+                        }
+                    }
                 }
                 6 => {
                     let at = draw.below(humans.len() + 2);

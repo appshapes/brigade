@@ -131,6 +131,18 @@ type BoardGateway struct {
 	Name  string `json:"name,omitzero"`
 	Says  string `json:"says,omitzero"`
 	Ended bool   `json:"ended,omitzero"`
+	// Before are those who can be what the gateway was before it joined
+	// anew: an owner can join each into it, and nobody else (4.4.12).
+	Before []BoardInviter `json:"before,omitzero"`
+	// Apart says whom the backend set apart from it of late.
+	Apart *BoardGatewayApart `json:"apart,omitzero"`
+}
+
+// A BoardGatewayApart says who stands alone again, and since when: an owner
+// had said by mistake that they and the gateway are one.
+type BoardGatewayApart struct {
+	People []BoardInviter `json:"people"`
+	At     time.Time      `json:"at"`
 }
 
 // A BoardNamed says who gave a person their name, and when. ByID is absent

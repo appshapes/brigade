@@ -1519,8 +1519,9 @@ impl<'a> Work<'a> {
     }
 
     /// Whether an owner can say of somebody that they were the gateway of that entry: one that joined anew on a server from before there
-    /// were entries is a person beside it. They are nothing but its label, and so is everybody who turned out to be them, and none of
-    /// their installations is in the team.
+    /// were entries is a person beside it. Nobody is behind them: none of their installations is in the team, nobody signs in as them, is
+    /// invited as them or was put out of the app, and they own nothing. The label makes nobody a gateway here. It is asked on top of that,
+    /// because all of it holds as well for a colleague whose computer left.
     fn was_gateway(&self, entry: &str, id: &str) -> bool {
         let ties = || self.people.ties.iter();
         let of_entry = ties().filter(|(_, tie)| tie.person_id == entry);
@@ -1534,6 +1535,7 @@ impl<'a> Work<'a> {
         let mut all = persons.filter(|of| self.people.now(of) == id);
         self.is_entry(entry)
             && !self.is_entry(id)
+            && !self.team.is_removed(id)
             && all.all(|of| is_alone(of) || of != id && !self.has_own(of))
             && !theirs.any(|(of, _)| self.team.active(of))
     }
@@ -3330,6 +3332,14 @@ pub fn listing(team: &Team, now: Timestamp) -> Map<String, Value> {
                     json!({"kind": carries.as_str(), "name": person.name, "says": gateway.says});
                 if gateway.ended {
                     shown["gateway"]["ended"] = json!(true);
+                }
+                let before = people.persons.iter();
+                let before = before.filter(|(was, _)| people.now(was) == *was && work.was_gateway(id, was));
+                let before: Vec<Value> = before
+                    .map(|(was, person)| json!({"person_id": was, "name": person.shown_name()}))
+                    .collect();
+                if !before.is_empty() {
+                    shown["gateway"]["before"] = json!(before);
                 }
                 if let Some(apart) = gateway.apart.filter(|apart| apart.is_news(now)) {
                     let stand = apart.persons.iter().map(|id| people.now(id));

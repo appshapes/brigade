@@ -573,6 +573,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
           ? {}
           : { accounts: [{ provider: "google" as const, name: one.name, address: "somebody@example.com", since: "2026-03-01T08:00:00Z", ...(one.waits && { invited_by: { person_id: you(board).id, name: you(board).name } }) }] }),
         ...(removed.has(`${board.ref} ${one.id}`) ? { removed: true as const } : {}),
+        ...(one.gateway && { gateway: { ...one.gateway, ...(board.apart.has(one.id) && { apart: board.apart.get(one.id)! }), ...(board.before.has(one.id) && { before: board.before.get(one.id)! }) } }),
       }),
     }));
     const open = invitations.get(board.ref) ?? [];

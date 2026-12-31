@@ -66,6 +66,7 @@ fn sentence(code: Code, reason: &str, field: &str) -> Option<&'static str> {
             "An owner is somebody who has signed in, or has a computer that is theirs for certain, and whose name is \
              confirmed. Nothing was changed."
         }
+        (Code::Conflict, "is_a_gateway", _) => "That is a gateway and no person. Nothing was changed.",
         (Code::Conflict, "people", _) => "The team has as many people as it can have.",
 
         (Code::InvalidInput, _, "picture") => "The server does not take this picture. Choose another one.",

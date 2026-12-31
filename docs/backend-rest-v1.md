@@ -424,9 +424,15 @@ shows the name. A server that takes in a team with its board takes the names in 
 **`/v1/board/describe`** is BAP/1's 4.4.12 too, for every member of the team. Added on 2026-12-31 (work item 796,
 [ADR 0139](decisions/0139-say-of-a-gateway-that-it-is-one-and-of-a-person-what-they-do.md)): a server from before it answers `not_found`. `says` is
 one line of at most 80 characters: over that it is `invalid_input` with `reason` `too_long`, with nothing left to read `nothing_to_read`, and with a credential's form
-`secret_shaped`. The person's file has it as `says`. **A gateway that the server runs itself** has in its person's file and in `/v1/board/people` `"gateway": {"kind", "name", "says", "ended"?}`, and no request
-says so of anybody. A person who has an account (§3f) or another active installation has none. Its `name` in both is what it was given, or else the one in
-`gateway`. A server from before this writes neither member, and a reader that does not know them shows a person.
+`secret_shaped`. The person's file has it as `says`. A server from before this writes no `says`, and a reader that does not know it passes over it.
+
+**A gateway that the server runs itself** is no person, and has an entry of its own among them: one for each kind in a team, with an id that the server computes from
+the team and the kind. The server makes it when it first runs the gateway for the team, ties the gateway's installation to it with a tie that is not `confirmed`, and does so again
+whatever that installation was tied to in between. Its file and `/v1/board/people` have `"gateway": {"kind", "name", "says", "ended"?}` for it, and for nobody else. Its `name` in both is what it was given, or else the one in
+`gateway`. For it `/v1/board/join`, `/v1/board/part`, `/v1/board/owner` and `/v1/board/invite` answer `conflict` with `reason` `is_a_gateway`, since the same day. One
+`/v1/board/join` is let through, with the entry as `into`: of somebody whose one label is that of the gateway's installation, with no active installation, no account, no open invitation, no owner's place, and not removed from the app. An owner reads in `gateway` of `/v1/board/people` who that is, `"before": [{"person_id", "name"}]`, absent where there is nobody.
+Where an owner had joined a gateway with a person on a server from before this, the server sets the two apart, and an owner reads for 30 days in `gateway` of `/v1/board/people` `"apart": {"people": [{"person_id", "name"}], "at"}`.
+A server from before this lists the entry as a person and keeps its id, and a reader that does not know `gateway` shows a person.
 
 **`person_id`** in the answer to a registration is the person the caller's installation is tied to, absent while it is
 tied to nobody and while the team has no persons.
@@ -650,7 +656,7 @@ answers `app_not_set_up` it is `config` with that reason. Every `brigade-server`
 
 `/v1/board/owner` of §3e can be left out by itself: such a server answers `not_found` and does not list `board.owners`, and the adapter answers `config`
 with `details.reason = "server_lacks_board_owners"`. Every `brigade-server` before 0.76.0 is such a server. So can `/v1/board/describe`, with
-`board.describe` and `"server_lacks_board_describe"`, and every `brigade-server` before 0.77.0 is one without it.
+`board.describe` and `"server_lacks_board_describe"`, and every `brigade-server` before 0.78.0 is one without it.
 
 Section 3g is a seventh addition, left out in the same way: a server that does not carry it answers its two paths
 `not_found`, and the adapter then answers `config` with `details.reason = "server_lacks_board_files"`. Every `brigade-server` before 0.77.0 leaves it out, and

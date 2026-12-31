@@ -56,9 +56,8 @@ export function NameIt({ person: id, at, close }: { person: string; at?: At | un
     ? `Without a name the board shows ${gateway?.name ?? called(shown, label)}.`
     : gateway ? `Everybody in ${shown.team_name} sees this name for ${gateway.name}.`
     : `Everybody in ${shown.team_name} sees this name${isOwn ? `. ${label.includes("@") ? "Your address" : `“${label}”`} stays on the page People.` : ` for ${label}.`}`;
-  // The server counts characters, and a browser counts some of them, as an emoji, for two.
-  const count = [...says].length;
-  const left = MOST - count;
+  // The server counts characters. A browser counts some of them, as an emoji, for two, and would refuse one as the last.
+  const left = MOST - [...says].length;
   const ofLine = left <= FEW ? `${left} ${left === 1 ? "character" : "characters"} left.`
     : gateway && !oneLine(says) ? `Without a description the page People shows “${gateway.says}”.`
     : `Everybody in ${shown.team_name} sees it on the page People, below the name.`;
@@ -80,7 +79,7 @@ export function NameIt({ person: id, at, close }: { person: string; at?: At | un
         <p id="person-name-says" className="quiet small">{ofName}</p>
         <label htmlFor="person-line">{isOwn ? "What you do" : gateway ? "What it does" : "What they do"} <span className="quiet">optional</span></label>
         <Grows
-          box={line} id="person-line" autoComplete="off" maxLength={MOST + says.length - count} value={says} set={(text) => (setSays(text.replace(/\s*\n\s*/g, " ")), setError(undefined))} onKeyDown={saves}
+          box={line} id="person-line" autoComplete="off" value={says} set={(text) => (setSays([...text.replace(/\s*\n\s*/g, " ")].slice(0, MOST).join("")), setError(undefined))} onKeyDown={saves}
           aria-describedby={isWrong(true) ? "person-line-says person-name-error" : "person-line-says"} aria-invalid={isWrong(true)}
         />
         <p id="person-line-says" className="quiet small">{ofLine}</p>

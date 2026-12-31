@@ -229,6 +229,41 @@ for (const browser of BROWSERS) {
     assert.equal(email.name, "Email");
   });
 
+  each("an owner is told whom the server set apart from a gateway, and nobody else is", async (session, page) => {
+    const told = page.getByText(/^sam@example\.com and the gateway Slack were one person on the board until (December 31, 2026|January 1, 2027), and each stands alone again now\.$/);
+    for (const [ref, is] of [[TEAMS.large, 1], [TEAMS.ours, 0]] as const) {
+      const board = session.board(ref);
+      const slack = board.carry("slack");
+      const sam = board.people.find(({ name }) => name === "sam@example.com")!;
+      board.apart.set(slack.id, { people: [{ person_id: sam.id, name: sam.name }], at: "2026-12-31T12:00:00Z" });
+      await session.open("people", ref);
+      await team(page).filter({ hasText: "carries Slack messages" }).waitFor();
+      assert.equal(await told.count(), is);
+    }
+  });
+
+  each("an owner is told of whoever may be what a gateway was, and what to type", async (session, page) => {
+    const board = session.board(TEAMS.large);
+    const mail = board.carry("email");
+    const old = { id: "00000000000000e9", name: "mail gateway", came: "2026-12-20T08:00:00Z" };
+    board.people.push(old);
+    board.before.set(mail.id, [{ person_id: old.id, name: old.name }]);
+    await session.open("people", TEAMS.large);
+    await page.getByText("mail gateway may be what the gateway Email was before it joined the team anew.").waitFor();
+    await page.getByText(`brigade board join ${old.id} ${mail.id}`, { exact: true }).waitFor();
+  });
+
+  each("the last character of a description can be an emoji, and one that is pasted is not cut in two", async (session, page) => {
+    await session.open("people", TEAMS.large);
+    await team(page).filter({ hasText: "(you)" }).getByRole("button", { name: /^Edit…/ }).click();
+    await line(page).fill("a".repeat(79));
+    await line(page).press("End");
+    await line(page).pressSequentially("🚢b");
+    assert.equal(await line(page).inputValue(), `${"a".repeat(79)}🚢`);
+    await line(page).fill(`${"a".repeat(78)}🚢🚢🚢`);
+    assert.equal(await line(page).inputValue(), `${"a".repeat(78)}🚢🚢`);
+  });
+
   each("a gateway is offered nowhere that a person is chosen, and is not counted with the people", async (session, page) => {
     const board = session.board(TEAMS.large);
     board.carry("email");

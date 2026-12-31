@@ -52,6 +52,8 @@ export type Reason =
   /** Of `owner`: a team keeps one, and nobody becomes one before it is known who they are. */
   | "last_owner"
   | "not_known_yet"
+  /** A gateway of the server is nobody to join, to part, to invite or to make an owner. */
+  | "is_a_gateway"
   /** Of `bring`: the team follows another workspace, the board is being let go of, or the team follows as many as it can. */
   | "another_workspace"
   | "leaving"
@@ -1710,6 +1712,11 @@ export interface TeamPerson {
   labels?: string[];
   installations?: { principal_ref: string; human_label?: string; active: boolean; confirmed: boolean }[];
   removed?: true;
+  /**
+   * The owner's, of a gateway. `apart`: whom the server set apart from it, because an owner had said by mistake that they are one; it is told
+   * for a month. `before`: who may be what the gateway was before it joined anew, which an owner alone can say. Nobody is behind them.
+   */
+  gateway?: Gateway & { apart?: { people: By[]; at: Time }; before?: By[] };
 }
 /** Since when somebody is an owner. `made`: they made the team. `by`: by whose word, when it was somebody of the team's. */
 export interface OwnerSince {

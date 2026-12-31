@@ -476,6 +476,16 @@ export function PeoplePage(): ReactNode {
         <h2>In the team</h2>
         {!people && !error && <p role="status" className="quiet">Reading who is there…</p>}
         {people && !own && (wasUnsure() || shown.people.some(({ waits }) => waits)) && <p className="quiet">Where the board says “name not confirmed”, no owner has said yet who that is.</p>}
+        {own && people?.people.map(({ person_id, gateway }) => gateway?.apart && (
+          <p key={person_id} className="quiet">
+            {andOf(gateway.apart.people.map(({ name, person_id }) => signed(shown, name, person_id)))} and the gateway {nameOf(person_id)} were one person on the board until {day(gateway.apart.at)}, and each stands alone again now.
+          </p>
+        ))}
+        {own && people?.people.map(({ person_id, gateway }) => gateway?.before?.map((was) => (
+          <p key={was.person_id} className="quiet">
+            {was.name} may be what the gateway {nameOf(person_id)} was before it joined the team anew. If so, have a session run <code>brigade board join {was.person_id} {person_id}</code>, and it is one.
+          </p>
+        )))}
         <ul className={own ? "settings own folks" : "settings folks"}>
           {inTeam && [...inTeam, ...gateways].map((person) => (
             <li key={person.person_id} className={gatewayOf(person.person_id) ? "gate" : person.removed ? "removed" : undefined}>
