@@ -65,6 +65,10 @@ pub struct FileFields {
     pub there: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gone: Option<bool>,
+    /// The id that the tool gave it when it was put on the card there, and empty once it is there no more. The server says it, of a
+    /// file that the item has.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub went: Option<String>,
 }
 
 /// A file of a work item, and who added it when.
@@ -84,6 +88,9 @@ pub struct File {
     pub small: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub there: String,
+    /// Its id on the card in another tool that it was added to from here.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub went: String,
     pub at: Instant,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub by: String,
@@ -141,6 +148,7 @@ impl FileFields {
             small: members.get("small")?.unwrap_or_default(),
             there: members.text("there")?,
             gone: members.get("gone")?,
+            went: members.get("went")?,
         })
     }
 
@@ -148,14 +156,16 @@ impl FileFields {
     pub(crate) fn clean(all: Vec<Self>) -> Vec<Self> {
         let mut out: Vec<Self> = Vec::new();
         for mut file in all {
-            let is_one = valid_id(&file.id) && (file.gone.is_some() || valid_print(&file.print));
+            let is_one = valid_id(&file.id)
+                && (file.gone.is_some() || file.went.is_some() || valid_print(&file.print));
             if !is_one || out.len() >= MAX_FILES_IN_CHANGE || out.iter().any(|had| had.id == file.id) {
                 continue;
             }
-            if file.gone.is_some() {
+            if file.gone.is_some() || file.went.is_some() {
                 out.push(Self {
                     id: file.id,
                     gone: file.gone,
+                    went: file.went.filter(|id| id.is_empty() || valid_elsewhere_id(id)),
                     ..Self::default()
                 });
                 continue;
@@ -186,6 +196,17 @@ impl Board {
         all.map(|file| file.id.clone()).collect()
     }
 
+    /// The ids of the files that some work item has, or had, and that were added after a moment, as their dates say.
+    #[must_use]
+    pub fn files_after(&self, moment: Instant) -> BTreeSet<String> {
+        let all = self
+            .items()
+            .flat_map(|item| item.files.iter().chain(&item.files_gone));
+        all.filter(|file| file.at > moment)
+            .map(|file| file.id.clone())
+            .collect()
+    }
+
     /// A file that some work item has, by its id.
     #[must_use]
     pub fn file(&self, id: &str) -> Option<&File> {
@@ -201,8 +222,11 @@ impl Item {
         let (mut what, mut of) = (Vec::new(), Vec::new());
         for file in &change.files {
             let had = self.all_files.iter().position(|had| had.id == file.id);
+            if let (Some(at), Some(went), Some(_)) = (had, &file.went, &change.theirs) {
+                self.all_files[at].went.clone_from(went);
+            }
             let (done, at) = match (file.gone, had) {
-                (None, None) if self.all_files.len() < MAX_FILES_READ => {
+                (None, None) if file.went.is_none() && self.all_files.len() < MAX_FILES_READ => {
                     self.all_files.push(File {
                         id: file.id.clone(),
                         name: file.name.clone(),
@@ -213,6 +237,7 @@ impl Item {
                         high: file.high,
                         small: file.small,
                         there: file.there.clone(),
+                        went: String::new(),
                         at: change.at,
                         by: by.name.clone(),
                         by_id: by.id.clone(),

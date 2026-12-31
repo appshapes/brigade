@@ -809,6 +809,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .switches li + li { border-top: 1px solid var(--line); }
 .switches .its-words { flex: 1 1 18rem; min-width: 0; max-width: 30rem; }
 .switches .its-words > * { display: block; }
+.switches .its-words > .small + .small { margin-top: 4px; }
 .switches .its-chosen { display: flex; flex: 1 0 100%; align-items: center; gap: 8px; min-width: 0; }
 .switches .faces { display: flex; flex: none; }
 .switches .faces > * + * { margin-left: -6px; }
@@ -824,7 +825,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .named:is(:hover, :focus-within) { border-color: var(--edge); background: var(--raised); }
 .named:focus-within { outline: 2px solid var(--act); outline-offset: 1px; }
 .settings li + li { border-top: 1px solid var(--line); }
-.settings .small { display: block; }
+.settings .small, .its-picture .cut { display: block; }
 .settings li > span:not(.space, .face, .quiet) { min-width: 0; max-width: 70%; overflow-wrap: anywhere; }
 /* A person's sessions beside the name, and below the line what each says. */
 .folks li > .face + span { flex: none; width: 42%; }
@@ -1433,7 +1434,8 @@ dialog .to-do .its-change { margin: 8px 0 0; overflow-wrap: anywhere; }
 /* The page Trello, in trial (work item 759). */
 .trello h2 { margin: 0; font-size: var(--read); }
 .trello h3 { margin: 22px 0 2px; }
-.trello p { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.trello p { margin-block: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.trello > p { margin-top: 14px; }
 .trello .followed > p.small { margin-top: 14px; }
 .trello p:has(> button) { margin-top: 10px; }
 .trello .followed + .followed { margin-top: 30px; padding-top: 22px; border-top: 1px solid var(--line); }
@@ -1475,6 +1477,11 @@ dialog .to-do .its-change { margin: 8px 0 0; overflow-wrap: anywhere; }
 .files-come .its-files { display: block; line-height: 1.5; }
 .trello .files-come > h3 { margin-top: 0; }
 .files-come label + .unfit { margin-top: 8px; }
+/* What a work item says of its files and its card on Trello (work item 788), under them. */
+.files > .goes { display: grid; gap: 6px; margin-top: 8px; }
+.files > .goes p { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+/* As wide as the words above it, which have the switch beside them. */
+.files-come > .can-go { margin-top: 8px; padding-right: 42px; }
 .files-wait > .acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 2px 9px 8px 34px; }
 .files-wait > [role="alert"] { margin: 0; padding: 0 9px 8px 34px; }
 .files-wait .change .small { white-space: normal; }

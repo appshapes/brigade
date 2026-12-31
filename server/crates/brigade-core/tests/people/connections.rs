@@ -1,7 +1,7 @@
 //! Which boards of another tool a team follows (work item 759). Every test also holds that the log alone gives the same
 //! state.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use brigade_board::people::PersonElsewhere;
 use brigade_core::access::Act;
@@ -10,7 +10,7 @@ use brigade_core::connections::{
     done, let_go,
 };
 use brigade_core::people::Known;
-use brigade_core::trials::{For, TRELLO};
+use brigade_core::trials::{FILES, For, TRELLO};
 
 use super::access::{reason, with_a_board};
 use super::elsewhere::{named, shown};
@@ -52,7 +52,7 @@ impl Rig {
 
     fn turn(&mut self, on: bool) {
         let is = on.then_some(For::Everybody);
-        let act = Act::Trial(self.team.clone(), TRELLO.name.to_owned(), is);
+        let act = Act::Trial(self.team.clone(), TRELLO.name.to_owned(), is, BTreeSet::new());
         self.act("dana", &act).unwrap();
     }
 
@@ -393,7 +393,7 @@ impl Rig {
     fn writes(&mut self, account: &str, is_on: bool) -> Result<(), Error> {
         let (now, team) = (self.now(), self.team.clone());
         let of = (team.as_str(), TRELLO.name, BOARD);
-        let outcome = connections::write_back(&mut self.state, Some(&is(account)), of, is_on, now)?;
+        let outcome = connections::write_back(&mut self.state, Some(&is(account)), of, (is_on, true), now)?;
         self.took(outcome);
         Ok(())
     }
@@ -404,6 +404,34 @@ impl Rig {
         let outcome = connections::new_work(&mut self.state, Some(&is(account)), of, is_on, now)?;
         self.took(outcome);
         Ok(())
+    }
+
+    /// Turns the files on for the team or off, by its owner, who was told of `goes_to`. The answer has the switch.
+    fn has_files(&mut self, is_on: bool, goes_to: &[&str]) -> Value {
+        let now = self.now();
+        let is_for = is_on.then_some(For::Everybody);
+        let goes_to = goes_to.iter().map(|id| (*id).to_owned()).collect();
+        let act = Act::Trial(self.team.clone(), FILES.name.to_owned(), is_for, goes_to);
+        let outcome =
+            brigade_core::access::act(&mut self.state, Some(&is("dana")), &act, now, &mut self.entropy)
+                .unwrap();
+        let all = outcome.result["trials"].as_array().unwrap();
+        let its = all.iter().find(|one| one["name"] == "files").unwrap().clone();
+        self.took(outcome);
+        its
+    }
+
+    fn says_of_files(&mut self, says: FilesSay) -> Option<Timestamp> {
+        let (now, team) = (self.now(), self.team.clone());
+        let of = (team.as_str(), TRELLO.name, BOARD);
+        let outcome = connections::files_come(&mut self.state, Some(&is("dana")), of, says, now).unwrap();
+        self.took(outcome);
+        self.gives()
+    }
+
+    /// Since when a file that is added here goes to the board there.
+    fn gives(&self) -> Option<Timestamp> {
+        self.its().gives.as_ref().map(|gives| gives.since)
     }
 
     fn its(&self) -> &Followed {
@@ -871,4 +899,91 @@ fn the_files_of_a_board_from_before_come_a_day_after_an_owner_saw_that_they_will
         assert_eq!(rig.its().files.since().is_some(), comes);
         assert_ne!(rig.its().files, FilesCome::Unsaid);
     }
+}
+
+/// What was here before an owner's yes, whatever its date says, is known as long as that yes stands, and one that is said again changes none
+/// of it. Where the team had its files off, the next yes is another.
+#[test]
+fn the_files_from_before_a_yes_are_kept_beside_it() {
+    let (mut rig, _, _) = Rig::with_a_board_here();
+    rig.has_files(true, &[]);
+    let notes = |rig: &mut Rig, who: &str, ids: &[String]| {
+        let (now, team) = (rig.now(), rig.team.clone());
+        let of = (team.as_str(), TRELLO.name);
+        let ahead = ids.iter().cloned().collect();
+        let noted = connections::were_before(&mut rig.state, Some(&is(who)), of, &ahead, now);
+        noted.map(|outcome| rig.took(outcome))
+    };
+    let ids = |from: usize, to: usize| (from..to).map(|n| format!("{n:016x}")).collect::<Vec<_>>();
+    let before = |rig: &Rig| rig.its().before.iter().cloned().collect::<Vec<_>>();
+    assert!(notes(&mut rig, "kim", &ids(0, 1)).is_err());
+    notes(&mut rig, "dana", &ids(0, 2)).unwrap();
+    notes(&mut rig, "dana", &ids(2, 3)).unwrap();
+    assert_eq!(
+        before(&rig),
+        ids(2, 3),
+        "there was no yes that the first two were of"
+    );
+    rig.writes("dana", true).unwrap();
+    notes(&mut rig, "dana", &ids(3, 4)).unwrap();
+    assert_eq!(before(&rig), ids(2, 3));
+    rig.has_files(false, &[]);
+    notes(&mut rig, "dana", &ids(3, 5)).unwrap();
+    assert_eq!(before(&rig), ids(3, 5));
+    let refused = notes(&mut rig, "dana", &ids(4, 1_005)).unwrap_err();
+    assert_eq!(refused.details["reason"], "clocks_ahead");
+    assert_eq!(before(&rig), ids(3, 5));
+}
+
+#[test]
+fn a_file_goes_there_by_an_act_of_an_owner_that_named_the_board() {
+    let (mut rig, _, _) = Rig::with_a_board_here();
+    // Nothing goes to a board that nothing is written to, and its name is not in what the switch says.
+    assert_eq!(rig.has_files(true, &[BOARD])["goes_to"], Value::Null);
+    assert_eq!(rig.gives(), None);
+
+    // The yes for the board, whose window names the files.
+    rig.writes("dana", true).unwrap();
+    let since = rig.gives().unwrap();
+    assert_eq!(rig.its().writes.as_ref().unwrap().since, since);
+    // It ends with it, and with the board's own switch, which has the files of neither side come any more.
+    rig.writes("dana", false).unwrap();
+    assert_eq!(rig.gives(), None);
+    rig.writes("dana", true).unwrap();
+    assert_eq!(rig.says_of_files(FilesSay::Come(false)), None);
+    assert_eq!(rig.says_of_files(FilesSay::Go), None);
+    rig.clock += 60;
+    let again = rig.says_of_files(FilesSay::Both);
+    rig.clock += 60;
+    assert!(again > Some(since) && matches!(rig.its().files, FilesCome::Yes(_)));
+    // What stands so already is as it was.
+    assert_eq!(rig.says_of_files(FilesSay::Both), again);
+    assert_eq!(rig.says_of_files(FilesSay::Go), again);
+
+    // A yes from while the team had no files: the switch names the board before it is pressed, and only what it named begins.
+    rig.writes("dana", false).unwrap();
+    rig.has_files(false, &[]);
+    rig.writes("dana", true).unwrap();
+    assert_eq!(rig.gives(), None);
+    let off = rig.has_files(true, &[]);
+    assert_eq!((&off["goes_to"], rig.gives()), (&Value::Null, None));
+    let is_named = json!([{"id": BOARD, "name": rig.its().name}]);
+    assert_eq!(rig.has_files(false, &[])["goes_to"], is_named);
+    assert_eq!(rig.has_files(true, &[BOARD])["goes_to"], is_named);
+    assert!(rig.gives() > again);
+
+    // Files are off and on again. Where the switch did not name the board, the yes from before is no yes any more.
+    rig.has_files(false, &[]);
+    assert_eq!(rig.has_files(true, &[])["goes_to"], Value::Null);
+    assert_eq!(rig.gives(), None);
+    assert!(rig.its().writes.is_some() && rig.says_of_files(FilesSay::Go).is_some());
+
+    // One that had both from before is asked for the files alone, and what comes from there stays as it was.
+    rig.writes("dana", false).unwrap();
+    rig.has_files(false, &[]);
+    rig.writes("dana", true).unwrap();
+    rig.has_files(true, &[]);
+    let files = rig.its().files.clone();
+    assert!(rig.says_of_files(FilesSay::Go).is_some());
+    assert_eq!(rig.its().files, files);
 }

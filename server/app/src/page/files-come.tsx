@@ -1,11 +1,12 @@
 // The files on the cards of a board of Trello, in trial (work item 786): whether they come, which an owner of the team says, on the page Trello
 // and on Home, and what a work item says of those that are not here.
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { ask, LOADS } from "../core/ask.ts";
 import { clockOf } from "../core/followed.ts";
 import { filesAt, filesDecided, filesSaid, filesWait, isOver, isUnsaid, othersBring, type FilesWait } from "../core/files-come.ts";
+import { goingOf } from "../core/files-go.ts";
 import type { BoardFollowed, FilesAt, FilesCome, ItemWhole } from "../shapes.ts";
 import { isPlain } from "./bar.tsx";
 import { looksForFollowed } from "./followed.tsx";
@@ -17,29 +18,42 @@ import { useShown, useTeam } from "./team.tsx";
 import { useTrial } from "./timeline.tsx";
 import { useWhere } from "./ui.tsx";
 
-/** The boards of which the server was told in this tab that an owner has seen that their files will come. */
-const told = new Set<string>();
-/** The day before files come begins when an owner has had that in front of them: a page in the background is in front of nobody. */
-function useSeenByOwner(boards: readonly BoardFollowed[]): void {
+/** As much of the words is all of them, with what a browser rounds. */
+const WHOLE = 0.95;
+/** The boards of which the server is being told that an owner has seen that their files will come. Not for longer: one can be let go of and brought again. */
+const telling = new Set<string>();
+/**
+ * The day before files come begins when an owner has had that in front of them. A page in the background is in front of nobody, and neither
+ * are words further down than the window reaches: `words` is where it stands.
+ */
+function useSeenByOwner(boards: readonly BoardFollowed[], words: RefObject<Element | null>): void {
   const { store: { team_ref } } = useTeam();
   // Where there is too little room nothing comes before an owner says so, and no day begins.
   const ids = boards.filter(({ files }) => files?.is === "unsaid" && files.files > files.here && !isOver(files)).map(({ id }) => id).join(" ");
   useEffect(() => {
-    if (!ids) return;
+    if (!ids || !words.current) return;
+    let isInView = false;
     const tells = () => {
-      if (document.visibilityState !== "visible") return;
+      if (!isInView || document.visibilityState !== "visible") return;
       for (const board of ids.split(" ")) {
         const key = `${team_ref} ${board}`;
-        if (told.has(key)) continue;
-        told.add(key);
+        if (telling.has(key)) continue;
+        telling.add(key);
         // One that did not get there is told the next time.
-        ask("files-come", { team_ref, board, says: "seen" }, undefined, true).then(looksForFollowed, () => told.delete(key));
+        ask("files-come", { team_ref, board, says: "seen" }, undefined, true).then(looksForFollowed, () => undefined).finally(() => telling.delete(key));
       }
     };
-    tells();
+    const looks = new IntersectionObserver((all) => {
+      isInView = all.at(-1)!.intersectionRatio >= WHOLE;
+      tells();
+    }, { threshold: WHOLE });
+    looks.observe(words.current);
     document.addEventListener("visibilitychange", tells);
-    return () => document.removeEventListener("visibilitychange", tells);
-  }, [team_ref, ids]);
+    return () => {
+      looks.disconnect();
+      document.removeEventListener("visibilitychange", tells);
+    };
+  }, [team_ref, ids, words]);
 }
 
 /** Whether the files of a board come, on the page Trello. */
@@ -51,21 +65,33 @@ function FilesSwitch({ board, files, isYours }: { board: BoardFollowed; files: F
   const { store: { team_ref } } = useTeam();
   const now = useNow() + clockOf(team_ref);
   const { isSent, failed, run } = useAct(() => undefined);
-  useSeenByOwner(isYours ? [board] : NONE);
+  const said = useRef<HTMLSpanElement>(null);
+  useSeenByOwner(isYours ? [board] : NONE, said);
   const { says, then } = filesSaid(files, board, now, othersBring(useFollowed()?.boards ?? NONE, board.id));
-  const isOn = files.is === "yes" || (isUnsaid(files) && !isOver(files));
-  const sets = (says: "yes" | "no") => void run(() => ask("files-come", { team_ref, board: board.id, says }, AbortSignal.timeout(LOADS)));
+  const going = goingOf(board);
+  // Those that are added here go there also while too many wait to come: the switch is on for them, and what waits has a press of its own.
+  const isOn = files.is === "yes" || (isUnsaid(files) && (!isOver(files) || going === "goes"));
+  const canFit = isYours && isOver(files) && going === "goes";
+  const name = going === "goes" || going === "off" ? "Files go both ways" : "Files come too";
+  const sets = (says: "yes" | "no" | "both" | "go") => void run(() => ask("files-come", { team_ref, board: board.id, says }, AbortSignal.timeout(LOADS)));
   const words = <><span className="quiet small">{says}</span>{then && <span className="small warn"> {then}</span>}</>;
   // Before they begin by themselves, or while the day of it has not begun.
   const canHurry = isYours && isUnsaid(files) && !isOver(files) && files.files > files.here && !(files.begins && Date.parse(files.begins) <= now);
   return (
-    <section aria-label="Files come too" className="files-come">
+    <section aria-label={name} className="files-come">
       {isYours ? (
         <label>
-          <span><b>Files come too</b><span className="its-files">{words}</span></span>
-          <input type="checkbox" role="switch" checked={isOn} aria-disabled={isSent} onChange={() => sets(isOn ? "no" : "yes")} />
+          <span><b>{name}</b><span ref={said} className="its-files">{words}</span></span>
+          <input type="checkbox" role="switch" checked={isOn} aria-disabled={isSent} onChange={() => sets(isOn ? "no" : going === "off" || going === "goes" ? "both" : "yes")} />
         </label>
-      ) : <><h3>{files.is === "no" ? "Files stay on Trello" : "Files come too"}</h3><p>{words}</p></>}
+      ) : <><h3>{files.is === "no" ? "Files stay where they are" : name}</h3><p>{words}</p></>}
+      {isYours && going === "asks" && (
+        <>
+          <p className="quiet small can-go">Files that are added here from now on can go there too. Everybody who can read {board.name} on Trello can open them then.</p>
+          <p><button type="button" aria-disabled={isSent} onClick={() => sets("go")}>Let files go there too</button></p>
+        </>
+      )}
+      {canFit && <p><button type="button" aria-disabled={isSent} onClick={() => sets("yes")}>Bring what fits</button></p>}
       {canHurry && <p><button type="button" aria-disabled={isSent} onClick={() => sets("yes")}>{files.files === 1 ? "Bring it now" : "Bring them now"}</button></p>}
       {failed && <p role="alert">{failed}</p>}
     </section>
@@ -80,9 +106,6 @@ export function useFilesWait(): { lines: readonly HomeLine[]; waits: number } {
   const boards = (isYours ? answer?.boards : undefined) ?? NONE;
   const now = Date.now() + clockOf(team_ref);
   const wait = filesWait(boards, now);
-  // Of a board that no line speaks of, as while it is paused, nobody has seen anything here.
-  const spoken = wait.flatMap(({ boards }) => boards);
-  useSeenByOwner(boards.filter(({ id }) => spoken.includes(id)));
   const had = useRef<readonly FilesWait[]>([]);
   // What was said of the same boards before is that line still.
   const gone = had.current.filter((one) => !wait.some(({ boards }) => boards.some((id) => one.boards.includes(id))));
@@ -105,6 +128,9 @@ export function FilesOnHome({ line }: { line: HomeLine }): ReactNode {
   const { isSent, failed, run } = useAct(() => undefined);
   const line_ = useRef<HTMLAnchorElement>(null);
   const isOpen = "isOver" in line;
+  const boards = useFollowed()?.boards ?? NONE;
+  // Of a board that no line speaks of, as while it is paused, nobody has seen anything here.
+  useSeenByOwner(isOpen ? boards.filter(({ id }) => line.boards.includes(id)) : NONE, line_);
   const [pressed, setPressed] = useState(false);
   // The buttons go with the answer, and whoever pressed one goes on at the line.
   useEffect(() => {

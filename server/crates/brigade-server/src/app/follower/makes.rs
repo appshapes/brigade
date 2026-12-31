@@ -25,6 +25,7 @@ use tokio::time::Instant;
 use super::super::arrivals::{Far, Held, Stopped, Unsettled};
 use super::super::asked::{Asked, Asking, Open, Then, Unclear, Whose};
 use super::super::board::{Coming, Looking};
+use super::gives::Waits;
 use super::hidden::{Hidden, Request, Where, hides};
 use super::{
     AT_ONCE, Busy, Disk, FAILS_UNTIL_SAID, Follower, Its, LEFT_AT_MOST, LEFT_FIRST, Moment, Trello, With,
@@ -260,7 +261,7 @@ impl Follower {
         }
         let since = new_work(work);
         let went = self.at(with, work, |its| its.kept.went.clone());
-        let read = reads(with, work, went, move |board, back| {
+        let read = reads(with, work, (went, Waits::default()), move |board, back| {
             let making = back.went.making.keys();
             let full = making.filter(|id| board.item(id).is_some_and(is_full));
             let full = full.cloned().collect();
@@ -330,7 +331,7 @@ impl Follower {
         if went.making.is_empty() {
             return Ok(());
         }
-        let (known, stay, anothers) = reads(with, work, went, known_by_now).await?;
+        let (known, stay, anothers) = reads(with, work, (went, Waits::default()), known_by_now).await?;
         if !known.is_empty() {
             self.remembers(with, work, |went| {
                 went.making.retain(|id, _| !known.contains(id));
@@ -464,7 +465,14 @@ impl Follower {
             }
             let at = before.at;
             // What cannot be read now is read with the next look.
-            if let Ok(its) = reads(with, work, Went::default(), move |board, _| made_after(board, at)).await {
+            if let Ok(its) = reads(
+                with,
+                work,
+                (Went::default(), Waits::default()),
+                move |board, _| made_after(board, at),
+            )
+            .await
+            {
                 older.insert(team.clone(), its);
             }
         }
@@ -634,6 +642,7 @@ impl Follower {
         let says = Arc::clone(&done);
         let made = move |here: &Looking, _: Moment| {
             let back = Back {
+                waits: &BTreeSet::new(),
                 tool: TRELLO,
                 connection: &of.connection,
                 board: &of.board,
@@ -774,21 +783,26 @@ impl Follower {
             let went = self.at(with, &work, |its| its.kept.went.clone());
             let (id, team) = (new.id.clone(), work.team_ref.clone());
             let of = (Arc::clone(source), Arc::clone(labels), placed.clone());
-            let read = reads(with, &work, went.clone(), move |board, back| {
-                let (source, labels, placed) = &of;
-                // One that takes no more changes has its card and cannot say so.
-                let is_made = asked.made_for(&team, &id).is_some() && !back.went.making.contains_key(&id);
-                if asked.is_unclear(&team, &id).is_some() || is_made {
-                    return None;
-                }
-                new_card(
-                    board,
-                    (back, since),
-                    (source.boards.first()?, labels),
-                    &id,
-                    placed,
-                )
-            });
+            let read = reads(
+                with,
+                &work,
+                (went.clone(), Waits::default()),
+                move |board, back| {
+                    let (source, labels, placed) = &of;
+                    // One that takes no more changes has its card and cannot say so.
+                    let is_made = asked.made_for(&team, &id).is_some() && !back.went.making.contains_key(&id);
+                    if asked.is_unclear(&team, &id).is_some() || is_made {
+                        return None;
+                    }
+                    new_card(
+                        board,
+                        (back, since),
+                        (source.boards.first()?, labels),
+                        &id,
+                        placed,
+                    )
+                },
+            );
             let (card, making) = match read.await? {
                 None => return Ok(Came::NotDue),
                 Some(Err((why, field))) => return Ok(stays(why, field)),
@@ -825,7 +839,7 @@ impl Follower {
                 if is_so.is_none_or(|now| new_work(&now) != since) {
                     return Ok(Some(Came::Stopped));
                 }
-                let is_due = reads(with, &work, went, move |board, back| {
+                let is_due = reads(with, &work, (went, Waits::default()), move |board, back| {
                     is_still_due(board, back, since, &id)
                 });
                 Ok(if is_due.await? { None } else { Some(Came::NotDue) })

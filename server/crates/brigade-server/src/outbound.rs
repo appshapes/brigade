@@ -12,11 +12,12 @@ use std::fs::File;
 use std::os::unix::fs::FileExt as _;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::task::{Context, Poll};
+use std::task::{Context, Poll, ready};
 use std::time::Duration;
 
 use brigade_gateway::HttpRequest;
-use http_body_util::{BodyExt, Either, Full, LengthLimitError, Limited};
+use http_body_util::combinators::UnsyncBoxBody;
+use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
 use hyper::body::{Body, Bytes, Frame, Incoming, SizeHint};
 use hyper::header::{CONNECTION, CONTENT_LENGTH, HOST, USER_AGENT};
 use hyper::{Request, Response, Uri};
@@ -166,6 +167,49 @@ pub trait Takes: Send {
     fn takes(&mut self, bytes: Bytes) -> impl Future<Output = Result<(), Self::Refused>> + Send;
 }
 
+/// The body of a request as it goes out.
+type Goes = UnsyncBoxBody<Bytes, std::io::Error>;
+
+/// The bytes of a file that is read as it goes, with what stands before them and behind them.
+pub struct Between<F> {
+    pub before: Bytes,
+    pub file: F,
+    pub after: Bytes,
+}
+
+impl<F: Body<Data = Bytes, Error = std::io::Error> + Unpin> Body for Between<F> {
+    type Data = Bytes;
+    type Error = std::io::Error;
+
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+    ) -> Poll<Option<std::io::Result<Frame<Bytes>>>> {
+        let whole = |bytes: &mut Bytes| Poll::Ready(Some(Ok(Frame::data(std::mem::take(bytes)))));
+        if !self.before.is_empty() {
+            return whole(&mut self.before);
+        }
+        if !self.file.is_end_stream()
+            && let Some(piece) = ready!(Pin::new(&mut self.file).poll_frame(context))
+        {
+            return Poll::Ready(Some(piece));
+        }
+        match self.after.is_empty() {
+            true => Poll::Ready(None),
+            false => whole(&mut self.after),
+        }
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.before.is_empty() && self.file.is_end_stream() && self.after.is_empty()
+    }
+
+    fn size_hint(&self) -> SizeHint {
+        let file = self.file.size_hint().exact().unwrap_or_default();
+        SizeHint::with_exact(self.before.len() as u64 + file + self.after.len() as u64)
+    }
+}
+
 /// What makes the gateways' requests.
 #[derive(Clone)]
 pub struct Outbound {
@@ -251,7 +295,8 @@ impl Outbound {
         let host = request.url.parse::<Uri>().ok();
         let host = host.as_ref().and_then(Uri::host).unwrap_or_default();
         let whole = async {
-            let (answer, _driving) = self.answered(request, file, &connected).await?;
+            let body = file.map_or_else(|| whole_of(request), Sent::boxed_unsync);
+            let (answer, _driving) = self.answered(request, body, &connected).await?;
             Ok(Answer {
                 status: answer.status().as_u16(),
                 headers: headers_of(&answer),
@@ -285,10 +330,12 @@ impl Outbound {
         let late = |_| (Lost::Late, format!("{host} did not answer in time"));
         let whole = NEXT_TIMEOUT + Duration::from_secs(most / SLOWEST);
         let fetched = async {
-            let (answer, _driving) =
-                tokio::time::timeout(REQUEST_TIMEOUT, self.answered(request, None, &connected))
-                    .await
-                    .map_err(late)??;
+            let (answer, _driving) = tokio::time::timeout(
+                REQUEST_TIMEOUT,
+                self.answered(request, whole_of(request), &connected),
+            )
+            .await
+            .map_err(late)??;
             let mut reply = Reply {
                 status: answer.status().as_u16(),
                 headers: headers_of(&answer),
@@ -341,6 +388,34 @@ impl Outbound {
             })
     }
 
+    /// Makes one request whose body has a file in it, once, and reads its answer: longer than other requests may take, by how much there
+    /// is to send. An answer that comes before all of it has gone, as one that refuses it, is read all the same.
+    ///
+    /// # Errors
+    /// [`NoAnswer`], as it says.
+    pub async fn sends<F>(&self, request: &HttpRequest, body: Between<F>) -> Result<Reply, NoAnswer>
+    where
+        F: Body<Data = Bytes, Error = std::io::Error> + Send + Unpin + 'static,
+    {
+        let connected = std::sync::atomic::AtomicBool::new(false);
+        let host = request.url.parse::<Uri>().ok();
+        let host = host.as_ref().and_then(Uri::host).unwrap_or_default();
+        let size = body.size_hint().exact().unwrap_or_default();
+        let whole = async {
+            let (answer, _driving) = self.answered(request, body.boxed_unsync(), &connected).await?;
+            read(answer, host, MAX_ANSWER_BYTES).await
+        };
+        let within = REQUEST_TIMEOUT + Duration::from_secs(size / SLOWEST);
+        let late = |_| (Lost::Late, format!("{host} did not answer in time"));
+        let sent = tokio::time::timeout(within, whole).await;
+        let sent = sent.map_err(late).and_then(|sent| sent);
+        sent.map_err(|(lost, why)| NoAnswer {
+            why,
+            unsent: !connected.into_inner(),
+            lost,
+        })
+    }
+
     async fn made(
         &self,
         request: &HttpRequest,
@@ -350,7 +425,7 @@ impl Outbound {
         let host = request.url.parse::<Uri>().ok();
         let host = host.as_ref().and_then(Uri::host).unwrap_or_default();
         let whole = async {
-            let (answer, _driving) = self.answered(request, None, connected).await?;
+            let (answer, _driving) = self.answered(request, whole_of(request), connected).await?;
             read(answer, host, most).await
         };
         tokio::time::timeout(REQUEST_TIMEOUT, whole)
@@ -363,7 +438,7 @@ impl Outbound {
     async fn answered(
         &self,
         request: &HttpRequest,
-        file: Option<Sent>,
+        body: Goes,
         connected: &std::sync::atomic::AtomicBool,
     ) -> Result<(Response<Incoming>, Driving), (Lost, String)> {
         let broken = |why: String| (Lost::Broken, why);
@@ -402,12 +477,18 @@ impl Outbound {
                 .await
                 .map_err(|error| broken(format!("{host} could not be trusted: {error}")))?;
             open();
-            send(stream, &uri, &host, request, file).await
+            send(stream, &uri, &host, (request, body)).await
         } else {
             open();
-            send(stream, &uri, &host, request, file).await
+            send(stream, &uri, &host, (request, body)).await
         }
     }
+}
+
+/// The body of a request that has all of it.
+fn whole_of(request: &HttpRequest) -> Goes {
+    let body = Full::new(Bytes::from(request.body.clone().unwrap_or_default()));
+    body.map_err(|never| match never {}).boxed_unsync()
 }
 
 /// What drives a connection beside its request, and ends with it.
@@ -445,8 +526,7 @@ async fn send<Io>(
     io: Io,
     uri: &Uri,
     host: &str,
-    request: &HttpRequest,
-    file: Option<Sent>,
+    (request, body): (&HttpRequest, Goes),
 ) -> Result<(Response<Incoming>, Driving), (Lost, String)>
 where
     Io: AsyncRead + AsyncWrite + Unpin + Send + 'static,
@@ -472,13 +552,8 @@ where
     }
     // Said for an empty one too, of which hyper says no size.
     if request.method == "PUT" {
-        let text = request.body.as_ref().map_or(0, String::len) as u64;
-        builder = builder.header(CONTENT_LENGTH, file.as_ref().map_or(text, |file| file.size));
+        builder = builder.header(CONTENT_LENGTH, body.size_hint().exact().unwrap_or_default());
     }
-    let body = match file {
-        Some(file) => Either::Right(file),
-        None => Either::Left(Full::new(Bytes::from(request.body.clone().unwrap_or_default()))),
-    };
     let outgoing = builder.body(body).map_err(|_| {
         (
             Lost::Broken,
@@ -604,6 +679,93 @@ mod tests {
         assert!(lower.contains("authorization: bearer token-must-not-leak\r\n"));
         assert!(lower.contains("content-length: 16\r\n"));
         assert!(request.ends_with(r#"{"channel":"C1"}"#));
+    }
+
+    /// A body in pieces, which ends short of what it said where one is missing.
+    fn in_pieces(all: Vec<Bytes>, size: usize) -> crate::app::filed::Going {
+        let (to, pieces) = tokio::sync::mpsc::channel(1);
+        tokio::spawn(async move {
+            for piece in all {
+                if to.send(Ok(piece)).await.is_err() {
+                    return;
+                }
+            }
+        });
+        crate::app::filed::Going::from_pieces(pieces, size as u64)
+    }
+
+    #[tokio::test]
+    async fn a_file_goes_between_what_stands_around_it() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let served = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let request = read_request(&mut stream);
+            write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{{}}").unwrap();
+            request
+        });
+        let asks = post(format!("http://127.0.0.1:{port}/a"));
+        let body = Between {
+            before: Bytes::from_static(b"<"),
+            file: in_pieces(vec![Bytes::from_static(b"abc"), Bytes::from_static(b"de")], 5),
+            after: Bytes::from_static(b">"),
+        };
+        let reply = Outbound::new().sends(&asks, body).await.unwrap();
+        assert_eq!((reply.status, reply.body.as_str()), (200, "{}"));
+        let request = served.join().unwrap();
+        assert!(request.ends_with("\r\n\r\n<abcde>"), "{request}");
+        assert!(
+            request.to_ascii_lowercase().contains("content-length: 7\r\n"),
+            "{request}"
+        );
+    }
+
+    /// Who refuses a file for its size says so before it has all of it, and takes no more.
+    #[tokio::test]
+    async fn an_answer_that_comes_before_the_file_has_gone_is_read() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut some = [0; 4096];
+            assert!(stream.read(&mut some).unwrap() > 0);
+            write!(
+                stream,
+                "HTTP/1.1 413 No\r\nContent-Length: 14\r\n\r\nFile too large"
+            )
+            .unwrap();
+            // It reads on for a while, as whoever closes with something unread ends the connection under its own answer.
+            while stream.read(&mut some).is_ok_and(|read| read > 0) {}
+        });
+        let asks = post(format!("http://127.0.0.1:{port}/a"));
+        let pieces = vec![Bytes::from(vec![b'a'; 128 << 10]); 200];
+        let size = pieces.len() * (128 << 10);
+        let body = Between {
+            before: Bytes::new(),
+            file: in_pieces(pieces, size),
+            after: Bytes::new(),
+        };
+        let reply = Outbound::new().sends(&asks, body).await.unwrap();
+        assert_eq!((reply.status, reply.body.as_str()), (413, "File too large"));
+    }
+
+    #[tokio::test]
+    async fn a_file_that_is_shorter_than_it_said_is_not_sent_for_whole() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut all = Vec::new();
+            let _ = stream.read_to_end(&mut all);
+        });
+        let body = Between {
+            before: Bytes::from_static(b"<"),
+            file: in_pieces(vec![Bytes::from_static(b"abc")], 5),
+            after: Bytes::from_static(b">"),
+        };
+        let asks = post(format!("http://127.0.0.1:{port}/a"));
+        let failed = Outbound::new().sends(&asks, body).await.unwrap_err();
+        assert_eq!((failed.lost, failed.unsent), (Lost::Broken, false));
     }
 
     #[derive(Default)]

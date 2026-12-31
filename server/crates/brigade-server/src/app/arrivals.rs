@@ -429,6 +429,7 @@ impl Arrivals {
                 let goes = self.write(folds, engine, (work, place), move |here, at| {
                     let mut files = let_go(&here.board, (THERE, &connection, &board), at)?;
                     let back = Back {
+                        waits: &BTreeSet::new(),
                         tool: THERE,
                         connection: &connection,
                         board: &board,
@@ -930,7 +931,12 @@ pub mod tests {
                 ..SignIn::default()
             };
             engine.app(AppAsk::SignIn(Box::new(who))).await.unwrap();
-            let act = Act::Trial(team_ref.clone(), TRELLO.name.to_owned(), Some(For::Everybody));
+            let act = Act::Trial(
+                team_ref.clone(),
+                TRELLO.name.to_owned(),
+                Some(For::Everybody),
+                BTreeSet::new(),
+            );
             let browser = Some(DANA.to_owned());
             engine.app(AppAsk::Act { browser, act }).await.unwrap();
             Self {

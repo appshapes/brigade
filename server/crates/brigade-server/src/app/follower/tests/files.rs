@@ -10,14 +10,14 @@ use crate::engine::AppAsk;
 use crate::store::{Most, Setting, Store};
 
 /// A picture: its first bytes, and so many more.
-fn picture(more: usize) -> Vec<u8> {
+pub(super) fn picture(more: usize) -> Vec<u8> {
     let mut bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x02\x58\x00\x00\x01\x90".to_vec();
     bytes.resize(bytes.len() + more, 7);
     bytes
 }
 
 /// A board that is here, on a server that keeps files, for a team that has them on.
-async fn with_files(name: &str, team: u64) -> Site {
+pub(super) async fn with_files(name: &str, team: u64) -> Site {
     let mut site = Site::new(name).await;
     let most = Most {
         file: 1_000_000,
@@ -33,18 +33,20 @@ async fn with_files(name: &str, team: u64) -> Site {
     )
     .unwrap();
     site.with.store = Some(Arc::new(store));
-    let act = Act::Trial(
-        site.rig.team_ref.clone(),
-        FILES.name.to_owned(),
-        Some(For::Everybody),
-    );
-    let browser = Some(DANA.to_owned());
-    site.engine().app(AppAsk::Act { browser, act }).await.unwrap();
+    site.turns_files(true).await;
     site
 }
 
 impl Site {
-    async fn says(&self, says: FilesSay) {
+    /// Dana turns the files on for the team, or off.
+    pub(super) async fn turns_files(&self, is_on: bool) {
+        let (team, name) = (self.rig.team_ref.clone(), FILES.name.to_owned());
+        let act = Act::Trial(team, name, is_on.then_some(For::Everybody), BTreeSet::new());
+        let browser = Some(DANA.to_owned());
+        self.engine().app(AppAsk::Act { browser, act }).await.unwrap();
+    }
+
+    pub(super) async fn says(&self, says: FilesSay) {
         self.owner(|browser, team, tool, board| ConnectionAsk::Files(browser, team, tool, board, says))
             .await;
         self.looks(true).await;
@@ -55,14 +57,14 @@ impl Site {
         stands[&self.board].files.clone().unwrap()
     }
 
-    fn attaches(&self, number: i64, by: &str, name: &str, bytes: &[u8]) -> String {
+    pub(super) fn attaches(&self, number: i64, by: &str, name: &str, bytes: &[u8]) -> String {
         self.there(|there, board| {
             let card = there.numbered(board, number);
             there.attach((board, &card), by, (name, bytes), None)
         })
     }
 
-    fn takes_off(&self, number: i64, by: &str, id: &str) {
+    pub(super) fn takes_off(&self, number: i64, by: &str, id: &str) {
         self.there(|there, board| {
             let card = there.numbered(board, number);
             there.hangs((board, &card), by, false, json!({"id": id}));
@@ -74,7 +76,7 @@ impl Site {
     }
 }
 
-fn names(item: &Value) -> Vec<&str> {
+pub(super) fn names(item: &Value) -> Vec<&str> {
     let all = item["files"].as_array().into_iter().flatten();
     all.map(|file| file["name"].as_str().unwrap()).collect()
 }
@@ -351,6 +353,7 @@ fn a_day_brings_only_what_there_is_room_for() {
         },
         by: String::new(),
         at: Moment::default(),
+        is_own: false,
     };
     let to_do = brigade_connect::attached::ToDo {
         come: vec![(String::new(), 41, one("a")), (String::new(), 41, one("b"))],

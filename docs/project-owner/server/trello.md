@@ -95,6 +95,8 @@ Where they are more than that, an owner of the team is asked first. The hourly b
 
 They come from `api.trello.com` as everything else does, one at a time for a board, in the same 80 questions in ten seconds. With `--files off` they stay on Trello.
 
+Where an owner of a team lets files go to their board, what the team adds goes there from your server's disk, one at a time as well. Trello takes files up to 10 MB on a free workspace and up to 250 MB on one that is paid for, and what is larger stays here. It needs a token that may write.
+
 ## What it costs at Trello
 
 | The team's Trello workspace | The account on it |

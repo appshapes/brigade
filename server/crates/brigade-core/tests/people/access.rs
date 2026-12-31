@@ -1605,7 +1605,7 @@ fn what_a_person_put_away_stays_away_for_them_alone_and_ends_with_them() {
 
 /// The switch of the timeline, set by the team's owner.
 fn switch(team: &str, is: Option<For>) -> Act {
-    Act::Trial(team.to_owned(), TIMELINE.name.to_owned(), is)
+    Act::Trial(team.to_owned(), TIMELINE.name.to_owned(), is, BTreeSet::new())
 }
 
 fn people(ids: &[&String]) -> Option<For> {
@@ -1680,7 +1680,12 @@ fn a_feature_in_trial_is_on_for_whom_the_owner_says_and_nobody_else_hears_of_it(
     }
     let elsewhere = switch("another-team", None);
     assert_eq!(rig.act("dana", &elsewhere).unwrap_err().code, Code::Unauthorized);
-    let unknown = Act::Trial(team.clone(), "no such feature".into(), Some(For::Everybody));
+    let unknown = Act::Trial(
+        team.clone(),
+        "no such feature".into(),
+        Some(For::Everybody),
+        BTreeSet::new(),
+    );
     assert_eq!(reason(&rig.act("dana", &unknown).unwrap_err()), "invalid_value");
     let nobodys = switch(&team, people(&[&max, &"nobody".to_owned()]));
     assert_eq!(reason(&rig.act("dana", &nobodys).unwrap_err()), "invalid_value");

@@ -193,6 +193,20 @@ func TestFilesOfAWorkItem(t *testing.T) {
 	}
 }
 
+// A file that was added here and went to the card is open to whoever reads the
+// board there, and show says so.
+func TestAFileThatWentToItsCardSaysSo(t *testing.T) {
+	t.Parallel()
+	it := &workitem.Item{Number: 41, Elsewhere: &workitem.Elsewhere{Tool: "trello"}, Files: []workitem.File{
+		{ID: "aaaaaaaaaaaaaaaa", Name: "a.txt", Size: 12, By: "Bob", Went: "6b3614df70d01c90e1cabed0"},
+		{ID: "bbbbbbbbbbbbbbbb", Name: "b.txt", Size: 12, By: "Bob"},
+	}}
+	lines := fileLines(&workitem.Board{}, it)
+	if len(lines) != 4 || !strings.HasSuffix(lines[2], " by Bob, on its card on Trello too") || strings.Contains(lines[3], "Trello") {
+		t.Errorf("%q", lines)
+	}
+}
+
 func TestAFullHourSaysWhenItGoesOn(t *testing.T) {
 	t.Parallel()
 	for wait, want := range map[int]string{3_600_000: "full; it can go on in 60 minutes", 60_001: "full; it can go on in 2 minutes", 500: "full; it can go on in a minute", 0: "full"} {

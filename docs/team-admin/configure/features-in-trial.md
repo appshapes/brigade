@@ -83,8 +83,8 @@ They come one after the other, once the cards are here. A work item says that fi
 | One of which Trello does not say how large it is | |
 | One that Trello does not give | The server asks again for a day. Turn **Files come too** off and on, and it asks anew |
 
-A file that somebody attaches there later follows like any other change, and **one that is removed there is removed here**, where you can put it back for 30 days. One that you remove here stays on the card and does not come again. An archived card brings no files. What came stays when the card is archived later, or when you let go of the board.
-**Files come too** on the page **Trello** ends all of it: what is here stays, and nothing of files follows any more, a removal neither.
+A file that somebody attaches there later follows like any other change, and **one that is removed there is removed here**, where you can put it back for 30 days. One that came from there and that you remove here stays on the card, does not come again, and the work item says that it is still there. An archived card brings no files. What came stays when the card is archived later, or when you let go of the board.
+The switch on the page **Trello** ends all of it: what is here stays, and nothing of files comes any more, a removal neither. It reads **Files come too**, and **Files go both ways** where files [go to Trello](#let-changes-go-to-trello) too.
 
 When somebody on Trello changes a text that you wrote here with pictures in it, their text has the pictures' names. The files stay on the work item.
 
@@ -108,16 +108,25 @@ On the page **Trello**, under **Changes made here stay here**, an owner of the t
 | It is dropped | It is archived. A mark as complete that it had is taken off |
 | It is put off | Nothing |
 | It is opened again | So is the card, in the list that goes with the one here |
+| A file is added | It is on the card too, where you let files go: see below |
 
 - **Everybody who can read that board on Trello reads it,** what coding sessions write among it. On a public board that is everybody.
 - **A release that ends many work items archives as many cards.**
-- **A file that is added here stays here.** Where a text shows a picture, its card has the picture's name in that place.
 - What was changed before your yes stays as it is, and so does work that has no card, until somebody [puts it there](#put-new-work-on-trello). What was written before a card came onto this board from another does not go either.
 - It goes within seconds, and later when Trello does not answer: nothing is lost, and what is there already does not go again.
 - **What does not go says why,** at the work item and on the page **Trello**: no list there goes with the one here, whoever has it is not on that board, a text is too long for Trello or has what looks like a password in it, or the card has a text of which not all is here. Trello keeps what it has then.
 - When somebody changes the title or the description there in the same moment, both texts stand here until somebody here says which it is to be. That one goes to the card.
 - **Stop sending changes…** ends it at once. What went to Trello stays there. When Brigade was taken off the board and you bring it back, you are asked anew.
 - While the board is paused or closed on Trello, while Brigade may only read there, or while Trello is off for your team, changes wait. They go when it goes on. Only when an owner of another team on your server lets that team's changes go there meanwhile, yours stay here until you are asked again.
+
+**Files go too, where your team has Files on.** The window then says so, and everybody who can read that board on Trello can open them.
+
+- **Only what is added after an owner said yes to files goes**, and nothing from before. When your team let changes go before files could, or before you had **Files** on, none goes by that. The page **Trello** says then that what is added here stays here, and **Let files go there too** has it go. When you turn **Files** on for the team, the switch names each board that files go to from then on.
+- **To stop it for one board,** turn **Files go both ways** off on the page **Trello**. Nothing new goes or comes then, and what is on each side stays there.
+- **What somebody removes here goes off the card too**, when it was put there from here, also with that switch off. Where Trello does not let go of it, the work item says that it is still on the card, and Brigade goes on trying. Put back while that switch is on, it is on the card again, and a text there that showed it does not show it any more. Once you stop sending changes or let go of the board, it stays on Trello whatever is removed here, and the window says how many files that is.
+- **One that was put there from here and that somebody takes off its card is removed here**, where you can put it back for 30 days.
+- **A file that is too large for Trello stays here,** and its work item says so: on a free workspace that is more than 10 MB. A file whose name looks like a password stays here as well.
+- A text that shows a picture goes once the picture is there, and shows it there too. A text that went before is not sent again.
 
 When your server's key may only read, or another team on it writes to that board already, the window says so. When Brigade loses its right to write there later, the page **Trello** says so and whom to ask, and the dot in the side bar turns red.
 
@@ -132,7 +141,7 @@ The server makes the card within seconds. It has the title, the description, who
 
 - It stands in the list there that goes with the one here. Where none does, it goes to the first list there, and the work item stays where it is here.
 - **The work item gets the number of its card** where no other work has that number, and is found by the one that it had. On a second board, whose cards have other numbers here, it keeps its own.
-- Only open work goes, and no roadmap item. Comments from before the card do not go; later ones do.
+- Only open work goes, and no roadmap item. Comments and files from before the card do not go; later ones do. A picture from before stands in the text there by its name, and the work item says that the file is only here.
 - When it cannot go, the work item says why: **Not on Ferry app yet**. While the board is paused or closed, it waits.
 - **When Trello's answer is lost,** the server first finds out what became of that card, and the next ones wait for that. It takes a minute or two, about ten when Trello answers everything but that, or as long as Trello does not answer at all, and what waits says so. Now and then nothing tells whether there is a card, also after your server lost what it had written down. Then the work item says that, and it gets no card before somebody says so. Look on the board: a card that is there comes here as a work item of its own, and you say **Only here** at this one. If there is none, press **Make a card**. That is asked in the app alone: `brigade work-item onto` does not answer it.
 - **Whatever else keeps a work item from its card,** it says so after five minutes: **It has no card yet, and Brigade does not know why**, or that it waits, while Trello comes and goes. Look on the board, and press **Make a card** or say **Only here**, as above.

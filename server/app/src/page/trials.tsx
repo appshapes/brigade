@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ask, Failed, sentence } from "../core/ask.ts";
+import { trialGoes } from "../core/files-go.ts";
 import { heardTrials, IN_TRIAL } from "../core/trials.ts";
 import type { PeopleAnswer, Switch, TrialsAnswer } from "../shapes.ts";
 import { atOf, PickSome, type At } from "./dialog.tsx";
@@ -59,7 +60,7 @@ export function TrialSwitches({ people, nameOf, again }: { people: PeopleAnswer[
     }
   };
 
-  const sets = async (name: Switch["name"], to: { is: "off" | "everybody" } | { is: "some"; people: string[] }) => {
+  const sets = async (name: Switch["name"], to: ({ is: "off" | "everybody" } | { is: "some"; people: string[] }) & { goes_to?: string[] }) => {
     if (isSending) return;
     setSending(true);
     setError("");
@@ -121,17 +122,17 @@ export function TrialSwitches({ people, nameOf, again }: { people: PeopleAnswer[
       <p className="quiet">New parts of the app that you can try before everybody gets them. Only owners see these switches.</p>
       {error && <p role="alert" className="warn">{error}</p>}
       <ul ref={list} className="switches">
-        {trials.map(({ name, title, says, is, people = [], whole }) => {
+        {trials.map(({ name, title, says, is, people = [], whole, goes_to = [] }) => {
           const ids = people.toSorted(youFirst);
           const first = ids.slice(0, ids.length > FEW ? 3 : FEW);
           return (
             <li key={name} data-trial={name}>
-              <span className="its-words"><b>{title}</b><span className="small quiet">{says}</span></span>
+              <span className="its-words"><b>{title}</b><span className="small quiet">{says}</span>{goes_to.length > 0 && <span className="small">{trialGoes(goes_to.map(({ name }) => name))}</span>}</span>
               <span className="either" role="group" aria-label={`${title} is on for`}>
                 {NAMES.filter(([key]) => !whole || key !== "some").map(([key, says]) => (
                   <button
                     key={key} type="button" aria-pressed={is === key} aria-disabled={isSending} aria-haspopup={key === "some" ? "dialog" : undefined}
-                    onClick={(event) => (key === "some" ? isSending || setPicks({ name, at: atOf(event) }) : is === key || void sets(name, { is: key }))}
+                    onClick={(event) => (key === "some" ? isSending || setPicks({ name, at: atOf(event) }) : is === key || void sets(name, { is: key, ...(key === "everybody" && goes_to.length > 0 && { goes_to: goes_to.map(({ id }) => id) }) }))}
                   >
                     {says}
                   </button>

@@ -43,8 +43,10 @@ impl Site {
     }
 
     async fn nothing_goes_there(&self) {
-        self.owner(|browser, team, tool, board| ConnectionAsk::WriteBack(browser, team, tool, board, false))
-            .await;
+        self.owner(|browser, team, tool, board| {
+            ConnectionAsk::WriteBack(browser, team, tool, board, (false, false))
+        })
+        .await;
     }
 
     /// Whoever has it, by the title of the work item.
@@ -222,8 +224,13 @@ async fn a_file_that_is_gone_is_said() {
             // Its word is from before the owner's yes by then, so nothing is due.
             site.nothing_goes_there().await;
             let team = site.rig.team_ref.clone();
-            let yes =
-                ConnectionAsk::WriteBack(Some(DANA.to_owned()), team, "trello", site.board.clone(), true);
+            let yes = ConnectionAsk::WriteBack(
+                Some(DANA.to_owned()),
+                team,
+                "trello",
+                site.board.clone(),
+                (true, false),
+            );
             tokio::time::sleep(Duration::from_millis(1100)).await;
             site.engine().connection(yes).await.unwrap();
         }
@@ -544,8 +551,10 @@ async fn the_folder_is_gone_after_its_board_was_let_go_of() {
     site.starts_again();
     assert_eq!(site.rig.works(&site.board, &site.remembers()).await, None);
     site.brings(&site.board).await;
-    site.owner(|browser, team, tool, board| ConnectionAsk::WriteBack(browser, team, tool, board, true))
-        .await;
+    site.owner(|browser, team, tool, board| {
+        ConnectionAsk::WriteBack(browser, team, tool, board, (true, false))
+    })
+    .await;
     site.settles_down().await;
     site.acts(json!({"do": "onto", "id": item["id"], "board": {"id": site.board, "name": "Ferry app"}}))
         .await;
@@ -596,7 +605,7 @@ async fn it_is_meant_for_a_board_that_nothing_went_to() {
     let quays = site.has_another("Quays").await;
     let changes = |to: bool| {
         let board = quays.clone();
-        move |browser, team, tool, _| ConnectionAsk::WriteBack(browser, team, tool, board, to)
+        move |browser, team, tool, _| ConnectionAsk::WriteBack(browser, team, tool, board, (to, false))
     };
     let (item, _) = site.lost("Paint the gate").await;
     site.owner(changes(false)).await;
@@ -665,10 +674,12 @@ async fn its_board_was_brought_again_meanwhile() {
         there.hidden.insert(other, gone);
     });
     site.brings(&site.board).await;
-    for ask in [ConnectionAsk::WriteBack, ConnectionAsk::NewWork] {
-        site.owner(|browser, team, tool, board| ask(browser, team, tool, board, true))
-            .await;
-    }
+    site.owner(|browser, team, tool, board| {
+        ConnectionAsk::WriteBack(browser, team, tool, board, (true, false))
+    })
+    .await;
+    site.owner(|browser, team, tool, board| ConnectionAsk::NewWork(browser, team, tool, board, true))
+        .await;
     site.looks(true).await;
     site.settles_down().await;
     assert!(

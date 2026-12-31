@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use crate::arrive::{tags_each, write_as};
 use crate::back::{
     Back, Field, MOST_THERE, Marker, Row, Stayed, Stays, is_person, lists_for, person_there, place_in,
-    set_at, with_names,
+    set_at, with_files,
 };
 pub use crate::follow::CLOCKS;
 use crate::right::KnownAs;
@@ -416,7 +416,7 @@ pub fn new_card(
         return Some(Err((Stays::Full, None)));
     }
     // A file of ours is named there, as in every text that goes.
-    let ours = with_names(&item.description);
+    let ours = with_files(&item.description, |_| None);
     let is_too_long = |text: &str| text.chars().count() > MOST_THERE;
     let stays = [
         (clean(&item.title).is_held, Stays::Password, Field::Title),

@@ -3,6 +3,8 @@
 #[allow(dead_code)]
 mod both;
 
+use std::collections::BTreeSet;
+
 use both::*;
 use brigade_board::change::{Fields, MAX_CHANGES};
 use brigade_board::elsewhere::Theirs;
@@ -29,12 +31,16 @@ fn made(id: &str) -> Made {
 
 const KEY: &[u8] = b"a key";
 
+/// No text waits for a file.
+static NONE: BTreeSet<String> = BTreeSet::new();
+
 /// The labels that the board there has.
 const LABELS: [&str; 2] = ["Pier", "Slip"];
 
 impl Both {
     fn back(&self) -> Back<'_> {
         Back {
+            waits: &NONE,
             tool: TRELLO,
             connection: CONNECTION,
             board: "ferry",

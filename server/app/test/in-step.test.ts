@@ -313,6 +313,27 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
     }
   });
 
+  test("the day begins once the words are in an owner's window, not where they stand further down", async () => {
+    const { on, page } = await start();
+    try {
+      const { switches } = on.server;
+      switches.stands = { files: { ...FILES } };
+      await page.setViewportSize({ width: 1000, height: 300 });
+      await on.open("trello");
+      const words = files(page).getByText("They come a day after an owner has seen this.");
+      await words.waitFor();
+      // Two looks of the browser, after which it has said what is in the window.
+      const looks = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done)))));
+      await looks();
+      assert.ok(await words.evaluate((is) => is.getBoundingClientRect().top > innerHeight), "the words stand further down");
+      assert.deepEqual([on.server.asked.get("files-come") ?? 0, switches.stands.files?.is], [0, "unsaid"]);
+      await words.scrollIntoViewIfNeeded();
+      await until(() => switches.stands.files?.is === "seen", "the server was told that an owner saw it");
+    } finally {
+      await on.end();
+    }
+  });
+
   test("of a board that waits Home says nothing of its files, and begins no day", async () => {
     const { on, page } = await start();
     try {

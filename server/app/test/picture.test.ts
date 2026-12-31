@@ -354,6 +354,12 @@ for (const name of BROWSERS) describe(`the team's own picture, in ${name}`, () =
         on.server.switches.pictures.set(TEAMS.large, (await drawn(page, 128, 128, "#0f766e")).buffer.toString("base64"));
         await page.reload();
         await its(page).locator(".team-picture").waitFor();
+        // Which one works best stands there whole, under a name that is as long as it likes.
+        const name = its(page).locator(".cut");
+        await name.evaluate((one) => (one.textContent = "harbour and everybody who works at the northern quay of the strait ".repeat(4)));
+        const [its_name, line] = [await name.boundingBox(), await its(page).getByText("Works best: a square PNG, 512 by 512 pixels, your logo without its words.").boundingBox()];
+        assert.ok(line!.y >= its_name!.y + its_name!.height && line!.x === its_name!.x, "the line stands under the name");
+        assert.ok(await name.evaluate((one) => one.scrollWidth > one.clientWidth && one.clientHeight < 30), "the name is cut, on one line");
         await brings();
         assert.deepEqual([await head(page).locator(".team-picture").boundingBox(), await head(page).locator("b").boundingBox()], before);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "nothing leaves the page");

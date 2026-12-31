@@ -55,7 +55,7 @@ impl Site {
         });
         self.brings(&other).await;
         let of = self.rig.team_ref.clone();
-        let yes = ConnectionAsk::WriteBack(Some(DANA.to_owned()), of, "trello", other.clone(), true);
+        let yes = ConnectionAsk::WriteBack(Some(DANA.to_owned()), of, "trello", other.clone(), (true, false));
         self.engine().connection(yes).await.unwrap();
         tokio::time::sleep(Duration::from_millis(1100)).await;
         self.looks(true).await;
@@ -63,7 +63,7 @@ impl Site {
     }
 
     /// Dana lets new work go there too. What was made in the very second of the yes does not go, so this ends in the next.
-    async fn new_work_goes(&self, is_on: bool) {
+    pub(super) async fn new_work_goes(&self, is_on: bool) {
         self.owner(|browser, team, tool, board| ConnectionAsk::NewWork(browser, team, tool, board, is_on))
             .await;
         tokio::time::sleep(Duration::from_millis(1100)).await;
@@ -78,7 +78,7 @@ impl Site {
     }
 
     /// Adds a work item and answers with it. `onto`: what is said of the board there; nothing where it is null.
-    async fn adds(&self, title: &str, more: Value) -> Value {
+    pub(super) async fn adds(&self, title: &str, more: Value) -> Value {
         let mut act = json!({"do": "add", "title": title, "list": "todo"});
         act.as_object_mut()
             .unwrap()
@@ -87,7 +87,7 @@ impl Site {
         self.titled(title).await
     }
 
-    async fn titled(&self, title: &str) -> Value {
+    pub(super) async fn titled(&self, title: &str) -> Value {
         let board = self.asks(Question::Board).await;
         let mut items = board["items"].as_array().unwrap().iter();
         let Some(row) = items.rfind(|item| item["title"] == title) else {
@@ -98,7 +98,7 @@ impl Site {
     }
 
     /// The cards there with that title.
-    fn cards_titled(&self, title: &str) -> Vec<Value> {
+    pub(super) fn cards_titled(&self, title: &str) -> Vec<Value> {
         self.there(|there, board| {
             let all = there.boards[board]["cards"].as_array().unwrap().iter();
             all.filter(|card| card["name"] == title).cloned().collect()
@@ -317,7 +317,9 @@ async fn a_picture_in_its_description_is_there_by_its_name() {
         let there = site.cards_titled("Paint the gate");
         assert_eq!(there[0]["desc"], "As on quay.png, both sides.", "{how}");
         let goes = |is_on| {
-            move |browser, team, tool, board| ConnectionAsk::WriteBack(browser, team, tool, board, is_on)
+            move |browser, team, tool, board| {
+                ConnectionAsk::WriteBack(browser, team, tool, board, (is_on, false))
+            }
         };
         if how == "while nothing goes there" {
             site.owner(goes(false)).await;
@@ -558,7 +560,7 @@ async fn a_word_that_is_taken_back_stops_what_is_on_its_way() {
             }
             site.owner(|browser, team, tool, board| match is_switch {
                 true => ConnectionAsk::NewWork(browser, team, tool, board, false),
-                false => ConnectionAsk::WriteBack(browser, team, tool, board, false),
+                false => ConnectionAsk::WriteBack(browser, team, tool, board, (false, false)),
             })
             .await;
             site.asked_for()
@@ -1089,7 +1091,12 @@ async fn what_a_board_that_is_let_go_of_needs_is_kept_while_trello_is_off() {
     site.there(|there, _| there.mood.fails = None);
     site.owner(ConnectionAsk::LetGo).await;
     let trial = |is| {
-        let act = brigade_core::access::Act::Trial(site.rig.team_ref.clone(), "trello".to_owned(), is);
+        let act = brigade_core::access::Act::Trial(
+            site.rig.team_ref.clone(),
+            "trello".to_owned(),
+            is,
+            BTreeSet::new(),
+        );
         let browser = Some(DANA.to_owned());
         site.engine().app(crate::engine::AppAsk::Act { browser, act })
     };
@@ -1408,8 +1415,10 @@ async fn a_board_that_nothing_goes_to_any_more_keeps_no_other_waiting() {
     let item = site.adds("Paint the gate", json!({})).await;
     site.there(|there, _| there.mood.makes_none = 1);
     site.looks(false).await;
-    site.owner(|browser, team, tool, board| ConnectionAsk::WriteBack(browser, team, tool, board, false))
-        .await;
+    site.owner(|browser, team, tool, board| {
+        ConnectionAsk::WriteBack(browser, team, tool, board, (false, false))
+    })
+    .await;
     site.acts(json!({"do": "onto", "id": item["id"], "board": {"id": other, "name": "Quays"}}))
         .await;
     site.after(1).await;

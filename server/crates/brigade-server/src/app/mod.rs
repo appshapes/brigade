@@ -20,6 +20,7 @@ mod provider;
 mod right;
 mod words;
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
@@ -1241,7 +1242,12 @@ impl App {
                     return Err(bar.error());
                 }
             }
-            let of = ConnectionAsk::WriteBack(browser, team_ref, TRELLO.name, board, is_on);
+            // Whether the owner was told that a file which is added here goes there as well.
+            let with_files = is_on && asked.says("with_files")?;
+            if with_files {
+                self.notes_ahead(engine, &team_ref, headers).await?;
+            }
+            let of = ConnectionAsk::WriteBack(browser, team_ref, TRELLO.name, board, (is_on, with_files));
             let stands = engine.connection(of).await?;
             self.follower.look();
             return Ok(stands.to_string());
@@ -1259,8 +1265,13 @@ impl App {
                 "seen" => FilesSay::Seen,
                 "yes" => FilesSay::Come(true),
                 "no" => FilesSay::Come(false),
-                _ => return Err(Error::refused_value("says", "seen, yes or no")),
+                "both" => FilesSay::Both,
+                "go" => FilesSay::Go,
+                _ => return Err(Error::refused_value("says", "seen, yes, no, both or go")),
             };
+            if matches!(says, FilesSay::Both | FilesSay::Go) {
+                self.notes_ahead(engine, &team_ref, headers).await?;
+            }
             let of = ConnectionAsk::Files(browser, team_ref, TRELLO.name, asked.must("board")?, says);
             let said = engine.connection(of).await?;
             self.follower.look();
@@ -1434,7 +1445,16 @@ impl App {
                     )),
                     _ => return Err(Error::invalid_value("is", "off, some, everybody")),
                 };
-                Act::Trial(asked.must("team_ref")?, asked.must("name")?, is)
+                let of = (asked.must("team_ref")?, asked.must("name")?);
+                // The boards that the owner was told of where the files go that are added here.
+                let goes_to = match asked.0.has_value("goes_to") {
+                    true => asked.0.required_shape("goes_to", "a list of the ids of boards")?,
+                    false => BTreeSet::new(),
+                };
+                if !goes_to.is_empty() {
+                    self.notes_ahead(engine, &of.0, headers).await?;
+                }
+                Act::Trial(of.0, of.1, is, goes_to)
             }
             "invite" => Act::Invite(asked.must("team_ref")?, Invitation::read(&asked.0)?),
             "withdraw" => Act::Withdraw(asked.must("team_ref")?, asked.must("invitation_id")?),
@@ -1472,6 +1492,20 @@ impl App {
                 browser: browser(headers),
                 act,
             })
+            .await
+    }
+
+    /// Right before an owner has the files go to a board at Trello that are added here: [`Folds::notes_ahead`], for nobody else.
+    async fn notes_ahead(&self, engine: &Client, team_ref: &str, headers: &HeaderMap) -> Result<(), Error> {
+        let act = Act::Trials(team_ref.to_owned());
+        let browser = browser(headers);
+        let is_owner = AppAsk::Act {
+            browser: browser.clone(),
+            act,
+        };
+        engine.app(is_owner).await?;
+        self.folds
+            .notes_ahead(engine, browser, (team_ref, TRELLO.name))
             .await
     }
 

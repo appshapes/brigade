@@ -157,6 +157,8 @@ pub struct Attached {
     /// The id of whoever attached it, and when.
     pub by: String,
     pub at: Instant,
+    /// Whether the account that reads the board did: then it is a file of ours, and nobody's there.
+    pub is_own: bool,
 }
 
 /// Where what is attached is kept.

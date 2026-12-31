@@ -27,6 +27,7 @@ use crate::arrive::{come_whole, known_cards, tags_each};
 use crate::made::Making;
 use crate::right::KnownAs;
 use crate::source::{Label, SourceBoard, SourceCard, Tool};
+use crate::trello::asks::{shows, with_names};
 use crate::withheld::{clean, clean_under};
 
 /// The longest text that a card or a comment there takes, in characters.
@@ -113,6 +114,16 @@ pub struct Back<'a> {
     pub known: Option<&'a KnownAs>,
     /// What the marks in `went` are made with.
     pub key: &'a [u8],
+    /// The files that are on their way to their cards, by their ids here: a text that shows one of them waits for it.
+    pub waits: &'a BTreeSet<String>,
+}
+
+impl Back<'_> {
+    fn is_waiting(&self, text: &str) -> bool {
+        self.waits
+            .iter()
+            .any(|id| text.contains(&format!("](file:{id})")))
+    }
 }
 
 /// What of a work item is to go.
@@ -428,9 +439,12 @@ pub fn due<'a>(board: &'a Board, back: &Back<'_>) -> Vec<Due<'a>> {
         let fields = { others(item, from, since, is_there).into_iter() }
             .map(|field| (field, marks.field(card, item, field)))
             .filter(|(field, mark)| went.and_then(|went| went.get(field)) != Some(mark))
+            .filter(|(field, _)| *field != Field::Text || !back.is_waiting(&item.description))
             .collect();
         let notes = { item.comments.iter() }
             .filter(|one| one.theirs.is_none() && one.decision.is_none() && one.at > since)
+            // Those behind one that waits do too: they stand there in the order in which they were written.
+            .take_while(|one| !back.is_waiting(&one.text))
             .map(|one| (one, marks.note(card, &one.change)))
             .filter(|(_, mark)| !back.went.notes.contains(mark))
             .collect();
@@ -530,9 +544,8 @@ impl Went {
     }
 }
 
-/// How a comment of ours stands there: under this server's name, so it says first who wrote it.
-#[must_use]
-pub fn said_there(comment: &Comment) -> String {
+/// How a comment of ours stands there: under this server's name, so it says first who wrote it. `card` is where its work item is there.
+fn said_there(comment: &Comment, (item, card): (&Item, &str)) -> Forms {
     // A label can be a mail address, which is nobody's business there.
     let who = comment.by.split('@').next().filter(|who| !who.is_empty());
     let who = who.unwrap_or("Somebody");
@@ -541,13 +554,60 @@ pub fn said_there(comment: &Comment) -> String {
     } else {
         ", in a coding session"
     };
-    format!("{who}{how}:\n\n{}", with_names(&comment.text))
+    let says = |text: String| format!("{who}{how}:\n\n{text}");
+    let forms = forms(&comment.text, (item, card));
+    Forms {
+        shows: says(forms.shows),
+        names: says(forms.names),
+    }
 }
 
-/// A text of ours with the name of each file of ours in the place where it stands: `![quay-3.jpg](file:3f2a9c01d4e87b56)` leads
-/// nowhere there. What comes back of it is a form of our text and nobody's words.
+/// How a text of ours stands there: what comes back of it is a form of our text and nobody's words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Forms {
+    /// With each file of ours that hangs on the card shown as the tool shows its own.
+    shows: String,
+    /// With the name alone of each. A text that went before its files could is so.
+    names: String,
+}
+
+impl Forms {
+    /// Whether it is the text that stands on that card, whatever addresses its files had when it went.
+    fn is(&self, card: &str, text: &str) -> bool {
+        let names = |text: &str| with_names(card, text).trim().to_owned();
+        [&self.shows, &self.names]
+            .iter()
+            .any(|form| form.trim() == text.trim())
+            || names(&self.names) == names(text)
+    }
+
+    /// The one that goes: that with the names where the other is too long.
+    fn goes(self) -> String {
+        match self.shows.chars().count() > MOST_THERE {
+            true => self.names,
+            false => self.shows,
+        }
+    }
+}
+
+fn forms(text: &str, (item, card): (&Item, &str)) -> Forms {
+    let address = |id: &str| {
+        let file = item
+            .files
+            .iter()
+            .find(|file| file.id == id && !file.went.is_empty())?;
+        shows(card, &file.went, &file.name)
+    };
+    Forms {
+        shows: with_files(text, address),
+        names: with_files(text, |_| None),
+    }
+}
+
+/// A text of ours with the address that each file of ours has there, where it has one, and with its name alone where it has none:
+/// `![quay-3.jpg](file:3f2a9c01d4e87b56)` leads nowhere there.
 #[must_use]
-pub fn with_names(text: &str) -> String {
+pub fn with_files(text: &str, address: impl Fn(&str) -> Option<String>) -> String {
     const BEHIND: &str = "](file:";
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -557,10 +617,13 @@ pub fn with_names(text: &str) -> String {
         let named = from[2..].split_once(BEHIND).and_then(|(name, behind)| {
             let (id, behind) = (behind.get(..16)?, behind.get(16..)?.strip_prefix(')')?);
             let is_id = id.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
-            (is_id && !name.contains([']', '\n'])).then_some((name, behind))
+            (is_id && !name.contains([']', '\n'])).then_some((name, id, behind))
         });
-        if let Some((name, behind)) = named {
-            out.push_str(name);
+        if let Some((name, id, behind)) = named {
+            match address(id) {
+                Some(address) => out.extend(["![", name, "](", &address, ")"]),
+                None => out.push_str(name),
+            }
             rest = behind;
         } else {
             out.push_str("![");
@@ -770,19 +833,20 @@ impl One<'_> {
             one.theirs.is_none() && !self.due.notes.iter().any(|(due, _)| std::ptr::eq(*due, *one))
         });
         for one in known {
-            let text = said_there(one);
-            if let Some(at) = there.iter().position(|had| *had == text.trim()) {
+            let text = said_there(one, (item, self.due.card));
+            if let Some(at) = there.iter().position(|had| text.is(&self.card.id, had)) {
                 there.swap_remove(at);
             }
         }
         let mut notes = Vec::new();
         for (comment, mark) in &self.due.notes {
-            let text = said_there(comment);
-            if let Some(at) = there.iter().position(|had| *had == text.trim()) {
+            let text = said_there(comment, (item, self.due.card));
+            if let Some(at) = there.iter().position(|had| text.is(&self.card.id, had)) {
                 there.swap_remove(at);
                 all.are_there.push(*mark);
                 continue;
             }
+            let text = text.goes();
             let why = match () {
                 () if text.chars().count() > MOST_THERE => Stays::TooLong,
                 () if clean_under(&item.title, &comment.text).is_held => Stays::Password,
@@ -824,8 +888,15 @@ impl One<'_> {
                 set.title = text(&item.title, &self.card.title, title, clean(&item.title).is_held)?;
             }
             Field::Text => {
-                let ours = with_names(&item.description);
-                let is_held = clean_under(&item.title, &ours).is_held;
+                let ours = forms(&item.description, (item, self.due.card));
+                let is_held = clean_under(&item.title, &ours.names).is_held;
+                // One that went with the names alone does not go once more for its files.
+                let is_there = [&ours.shows, &ours.names].contains(&&self.card.text);
+                let ours = if is_there {
+                    self.card.text.clone()
+                } else {
+                    ours.goes()
+                };
                 set.text = text(&ours, &self.card.text, description, is_held)?;
             }
             Field::List => {

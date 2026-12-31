@@ -10,7 +10,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
-import type { Act, ActAnswer, BoardAtTrello, BoardFollowed, BoardTold, CameIn, DoorRequests, FollowedAnswer, FromTrelloAnswer, Held, Invitation, LinkAnswer, LookAnswer, LookAnswers, MeAnswer, Once, OwnerSince, OwnerTold, OwnerWaits, PeopleAnswer, Person, Refusal, Requests, ShownLists, StayThere, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
+import type { Act, ActAnswer, BoardAtTrello, BoardFollowed, BoardTold, CameIn, DoorRequests, FilesCome, FollowedAnswer, FromTrelloAnswer, Held, Invitation, LinkAnswer, LookAnswer, LookAnswers, MeAnswer, Once, OwnerSince, OwnerTold, OwnerWaits, PeopleAnswer, Person, Refusal, Requests, ShownLists, StayThere, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
 import { build, type Built } from "../build.ts";
 import { Board, Refused, refuse } from "./board.ts";
 import { berths } from "./berths.ts";
@@ -166,7 +166,9 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       trials: offered().map((trial) => {
         const on = switches.trials.get(`${board.ref} ${trial.name}`);
         const left = Array.isArray(on) ? on.filter((id) => !removed.has(`${board.ref} ${id}`)) : [];
-        return { ...trial, ...(on === "everybody" ? { is: on } : left.length ? { is: "some", people: left } : { is: "off" }) };
+        const { writes, files } = switches.stands;
+        const goes = trial.name === "files" && writes && files?.is !== "no" && (on !== "everybody" || files?.goes?.since) && isFollowed(board).boards.some(({ is }) => is === "here");
+        return { ...trial, ...(goes && { goes_to: [{ id: THERE.id, name: THERE.name }] }), ...(on === "everybody" ? { is: on } : left.length ? { is: "some", people: left } : { is: "off" }) };
       }),
     };
   };
@@ -293,16 +295,24 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       if (says === "seen") {
         if (files.is === "unsaid") Object.assign(files, { is: "seen", begins: new Date(now + 24 * 60 * 60_000).toISOString() });
       } else {
-        const { begins: _, ...others } = files;
-        switches.stands.files = { ...others, is: says, by: you(board).id, since: new Date(now).toISOString() };
+        const { begins: _, goes, stays, ...others } = files;
+        const act = { by: you(board).id, since: new Date(now).toISOString() };
+        const of = goes ?? stays ?? {};
+        switches.stands.files = {
+          ...(says === "go" ? { ...others, ...(files.begins && { begins: files.begins }) } : { ...others, is: says === "both" ? "yes" : says, ...act }),
+          ...(switches.stands.writes && (says === "no" ? { stays: of } : { goes: says === "both" || says === "go" ? { ...of, ...act } : of })),
+        };
       }
       return { board: THERE.id };
     },
-    "write-back": ({ is_on }, board) => {
+    "write-back": ({ is_on, with_files }, board) => {
       ownersTrello(board);
       if (is_on && switches.noWrite) refuse("conflict", switches.noWrite, NO_WRITE[switches.noWrite]);
-      const { writes: _, new_work: __, ...others } = switches.stands;
-      switches.stands = is_on ? { ...others, writes: { by: you(board).id, since: new Date().toISOString() } } : others;
+      const { writes: _, new_work: __, files, ...others } = switches.stands;
+      const act = { by: you(board).id, since: new Date().toISOString() };
+      const { goes, stays: ___, ...its } = files ?? {};
+      const with_ = files && { files: { ...its, ...(is_on && files.is !== "no" && { goes: { ...goes, ...(with_files && act) } }) } as FilesCome };
+      switches.stands = { ...others, ...with_, ...(is_on && { writes: act }) };
       return { writes: is_on };
     },
     "new-work": ({ is_on }, board) => {
@@ -404,6 +414,9 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       }
       if (asks.is === "everybody" || (asks.is === "some" && asks.people.length)) switches.trials.set(of, asks.is === "some" ? asks.people : asks.is);
       else switches.trials.delete(of);
+      // What is added goes to the boards that the press named, and to no other by a word from before.
+      const { writes, files } = switches.stands;
+      if (asks.name === "files" && writes && files?.goes) files.goes = asks.is === "everybody" && asks.goes_to?.includes(THERE.id) ? { ...files.goes, by: you(board).id, since: new Date().toISOString() } : {};
       return switchesOf(board);
     },
     "put-away": ({ what }, board) => {

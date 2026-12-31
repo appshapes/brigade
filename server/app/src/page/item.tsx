@@ -10,6 +10,7 @@ import { useCommands } from "./commands.tsx";
 import { AsksYou } from "./decision.tsx";
 import { atOf } from "./dialog.tsx";
 import { useFilesLeft } from "./files-come.tsx";
+import { useFilesGo } from "./files-go.tsx";
 import { Added, AlsoOnIt, LeftThere, LinksOf, MarkedThere, NotHere, OfCard, StaysOf, useBoards, whetherItGoes } from "./elsewhere.tsx";
 import { AddFile, DropHere, Files, FilesOf, useTakesFiles } from "./files.tsx";
 import { Icon } from "./icons.tsx";
@@ -140,6 +141,7 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
     seekEntry(undefined);
   }, [entry, seekEntry, item.id]);
   const filesLeft = useFilesLeft(whole);
+  const filesGo = useFilesGo(whole);
   return (
     <FilesOf whole={whole}>
       <header>
@@ -184,7 +186,7 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
         <Waiting item={item} />
         <Sayings item={item} whole={whole} />
         <Description id={item.id} whole={whole} at={at} setAt={setAt} />
-        {whole && <Files whole={whole} left={filesLeft} />}
+        {whole && <Files whole={whole} left={filesLeft} goes={filesGo} />}
         {whole?.elsewhere && <Added of={whole.elsewhere} />}
         {item.kind && <Carried item={item} />}
         <Said item={item} whole={whole} {...(sought && { sought })} found={found} />

@@ -833,6 +833,8 @@ impl Fold {
         let mut renumbered = HashMap::<&str, usize>::new();
         let mut others = HashMap::<&str, Vec<Apart<'_>>>::new();
         let mut has_one = BTreeSet::new();
+        // The files that were put on cards from here, as far as they are there still.
+        let mut went = HashMap::<&str, usize>::new();
         for item in self.board.items() {
             let Some(from) = item.elsewhere.as_ref() else {
                 continue;
@@ -842,6 +844,18 @@ impl Fold {
                 let_go += 1;
             } else {
                 *here.entry(from.board_id.as_str()).or_default() += 1;
+                let files = item.files.iter().chain(&item.files_gone);
+                let given = { follow.get(from.board_id.as_str()) }.and_then(|its| its.given.as_ref());
+                let off = given
+                    .and_then(|given| given.items.get(&item.number))
+                    .map(|at| &at.off);
+                let is_there = |file: &&brigade_board::files::File| {
+                    !file.went.is_empty() && off.is_none_or(|off| !off.contains(&file.id))
+                };
+                match files.filter(is_there).count() {
+                    0 => {}
+                    some => *went.entry(from.board_id.as_str()).or_default() += some,
+                }
                 if from.number != item.number {
                     *renumbered.entry(from.board_id.as_str()).or_default() += 1;
                 }
@@ -886,6 +900,9 @@ impl Fold {
                     let waits_for = its.waits_for.as_ref().and_then(|id| self.board.item(id));
                     if let Some(item) = waits_for {
                         one["waits_for"] = json!(item.number);
+                    }
+                    if let Some(went) = went.get(id.as_str()) {
+                        one["went"] = json!(went);
                     }
                     if let Some(archived) = its_past(&self.board, (id, board), &its.archived, stands) {
                         one["archived"] = archived;
@@ -1012,6 +1029,13 @@ fn is_here(one: &mut Value, board: &Followed, its: &Standing, others: &[Apart<'_
     }
     if let Some(files) = &its.files {
         one["files"] = files.told(&board.files);
+        if board.may_give() {
+            // An owner's yes from before files could go names none, and none goes by it.
+            let since = board.gives.as_ref();
+            one["files"]["goes"] = its.given.as_ref().map_or(json!({}), |given| given.told(since));
+        } else if let Some(given) = its.given.as_ref().filter(|given| !given.items.is_empty()) {
+            one["files"]["stays"] = given.told(None);
+        }
     }
     if let Some(went_on) = board.went_on {
         one["went_on"] = json!(went_on.rfc3339());
@@ -2000,6 +2024,32 @@ impl Folds {
         let fold = self.fold(team_ref).lock_owned().await;
         let named = self.with_asked(engine, fold, whose(), |fold, _, _| Ok(fold.board.files_named()));
         Ok(named.await?.1)
+    }
+
+    /// Right before an owner has the files go to a board of `tool` that are added here: notes which are here already though their dates lie
+    /// ahead, because a machine's clock does. Without it they would go as if somebody had added them after that.
+    ///
+    /// # Errors
+    /// As [`Self::files_named`]'s, and as [`brigade_core::connections::were_before`]'s.
+    pub async fn notes_ahead(
+        &self,
+        engine: &Client,
+        browser: Option<String>,
+        (team_ref, tool): (&str, &'static str),
+    ) -> Result<(), Error> {
+        stand_of(&engine.board_for_connection(team_ref, None).await?)?;
+        let fold = self.fold(team_ref).lock_owned().await;
+        let whose = Whose::Connection(team_ref.to_owned());
+        let here = instant(now());
+        let ahead = self.with_asked(engine, fold, whose, move |fold, _, _| {
+            Ok(fold.board.files_after(here))
+        });
+        let ahead = ahead.await?.1;
+        if !ahead.is_empty() {
+            let of = ConnectionAsk::Before(browser, team_ref.to_owned(), tool, ahead);
+            engine.connection(of).await?;
+        }
+        Ok(())
     }
 
     /// Does an act of somebody's, once: the text of the answer's `result`.
