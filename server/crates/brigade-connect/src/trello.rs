@@ -12,8 +12,8 @@ use serde::{Deserialize, Deserializer};
 
 use crate::made::{Made, Told};
 use crate::source::{
-    Checklist, Commenters, Deed, Does, Gone, Is, Label, Row, Source, SourceBoard, SourceCard, SourceList,
-    SourceNote, SourcePerson, Tick, Tool, Uses,
+    Attached, Checklist, Commenters, Deed, Does, Gone, Is, Kept, Label, Row, Smaller, Source, SourceBoard,
+    SourceCard, SourceList, SourceNote, SourcePerson, Tick, Tool, Uses,
 };
 
 pub const TRELLO: Tool = Tool {
@@ -137,10 +137,27 @@ members!(Card {
     stickers: Vec<serde::de::IgnoredAny>,
     fields = "customFieldItems": Vec<serde::de::IgnoredAny>,
     checklists: Vec<Checks>,
+    attached = "attachments": Vec<Attachment>,
     board = "idBoard": String,
     active = "dateLastActivity": String,
     // Its comments, where it was asked for by itself.
     actions: Vec<Action>,
+});
+members!(Attachment {
+    id: String,
+    name: String,
+    file = "fileName": String,
+    link = "url": String,
+    bytes: Option<u64>,
+    date: String,
+    by = "idMember": String,
+    is_file = "isUpload": bool,
+    is_harmful = "isMalicious": bool,
+});
+members!(Previews { all = "previews": Vec<Preview> });
+members!(Preview {
+    id: String,
+    bytes: u64
 });
 members!(Standing { id: String, list = "idList": String, pos: f64, active = "dateLastActivity": String });
 members!(Badges {
@@ -173,6 +190,7 @@ members!(Data {
     member = "idMemberAdded": String,
     // Where it was done.
     board: OfBoard,
+    attachment: OfAttachment,
 });
 members!(OfCard {
     id: String,
@@ -182,10 +200,44 @@ members!(OfCard {
     link = "shortLink": String
 });
 members!(OfList { id: String });
+members!(OfAttachment { id: String });
 members!(OfBoard {
     id: String,
     name: String
 });
+
+/// The smaller versions of one picture, as [`asks::smaller`] has them; none where the answer is not to be read.
+#[must_use]
+pub fn smaller(answer: &str) -> Option<Vec<Smaller>> {
+    let all = serde_json::from_str::<Previews>(answer).ok()?.all.into_iter();
+    let good = all.filter(|small| asks::is_id(&small.id) && small.bytes > 0);
+    let good = good.map(|small| Smaller {
+        id: small.id,
+        size: small.bytes,
+    });
+    Some(good.collect())
+}
+
+fn attached(one: Attachment) -> Attached {
+    Attached {
+        at: Instant::parse(&one.date)
+            .or_else(|| made_at(&one.id))
+            .unwrap_or_default(),
+        is: match one.is_file {
+            true => Kept::There {
+                size: one.bytes,
+                is_harmful: one.is_harmful,
+            },
+            false => Kept::Elsewhere(one.link),
+        },
+        name: match one.name.is_empty() {
+            true => one.file,
+            false => one.name,
+        },
+        id: one.id,
+        by: one.by,
+    }
+}
 
 /// When something of Trello's was made: the first eight digits of an id are the second.
 #[must_use]
@@ -450,6 +502,7 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
                 by: by.clone(),
                 at,
                 was: was.and_then(|was| was.as_str()).map(str::to_owned),
+                off: (action.is == "deleteAttachmentFromCard").then(|| action.data.attachment.id.clone()),
             });
         }
         match action.is.as_str() {
@@ -514,7 +567,11 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
         checklists: checklists.remove(&card.id).unwrap_or_default(),
         due: Instant::parse(&card.due),
         is_complete: card.complete,
-        files: card.badges.attachments,
+        files: match card.attached.is_empty() {
+            true => card.badges.attachments,
+            false => card.attached.iter().filter(|one| one.is_file).count(),
+        },
+        attached: card.attached.into_iter().map(attached).collect(),
         comments: card.badges.comments,
         made_at: made_at(&card.id).unwrap_or_default(),
         made_by: makers.remove(&card.id),
@@ -593,6 +650,7 @@ fn does(is: &str, data: &Data) -> Option<Does> {
         }
         "addMemberToCard" | "removeMemberFromCard" => Some(Does::Gives),
         "updateCheckItemStateOnCard" | "addChecklistToCard" | "removeChecklistFromCard" => Some(Does::Ticks),
+        "addAttachmentToCard" | "deleteAttachmentFromCard" => Some(Does::Attaches),
         "deleteCard" | "moveCardFromBoard" => Some(Does::Removes),
         "moveCardToBoard" => Some(Does::Moves),
         _ => None,

@@ -221,7 +221,6 @@ Read on 2026-12-30 (2026-12-31 UTC, 02:44 to 02:46). This part has what the page
 - **Which sign-in** (staff, 2026-09-15): "If your app runs without a logged-in user (bots, automations, server-to-server integrations) OAuth 2.0 3LO isn't built for that, and API tokens remain your best option." "Both OAuth 2.0 and our current protocol remain fully supported today." "There's no deprecation timeline, and we won't set one until critical use cases like server-to-server integrations, bots, and unattended processes have a secure, supported alternative" [D7]. In May 2025 staff wrote that Trello "does intend to eventually deprecate the current AppKey/Token auth solution" [D8].
 - **Security requirements** (2026-12-17), the table for Trello apps: "An application must not collect or store credentials belonging to Atlassian user accounts such as user passwords or user API tokens", and beside it "Power-Ups should only store Trello API tokens obtained after user consent is granted via the Trello authorization flow" [D9].
 - **Developer terms** (2025-12-01) [B12]: they cover "any Forge Apps, Trello Apps, and Loom Apps". One may not "copy, distribute, sell, sublicense, rent or lease the Atlassian Platform or any access key provided by Atlassian or use such items for hosting, service provider or like purposes" (6 h). No sentence on an app for each customer was found there, or in the terms for Trello apps (2022-11-11) [D10].
-- **Another product that people run themselves** asks for a Trello key made by its operator, or by each user: Kaneo, for its import [D11]. That is what a vendor does, not what Atlassian says.
 
 ### 3. What is said nowhere
 
@@ -320,4 +319,3 @@ All read on 2026-12-30 (2026-12-31 UTC, 02:36 to 02:46). "Changed" is the page's
 | D8 | Atlassian's staff, [RFC-89: Introducing OAuth2 to Trello](https://community.developer.atlassian.com/t/rfc-89-introducing-oauth2-to-trello/90359), post 15 | 2025-05-21 |
 | D9 | [Security requirements for cloud apps](https://developer.atlassian.com/platform/marketplace/security-requirements/), the table for Trello apps | 2026-12-17 |
 | D10 | [Developer Terms: Trello-Specific Terms](https://developer.atlassian.com/platform/marketplace/trello-specific-terms/) | 2022-11-11 |
-| D11 | Kaneo, [Import from Trello](https://kaneo.app/docs/core/migrations/from-trello) | not given |

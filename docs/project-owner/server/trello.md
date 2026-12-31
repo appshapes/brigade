@@ -22,7 +22,7 @@ users' consent and for a privacy policy (sections 9.2 and 9.5). If the access en
 1. **Make a Trello account for Brigade**, with a mail address that you hold and a name that people will know on their board, `Brigade` for one. That address is what the
    teams add. The account itself is free.
    - **One account is for one Brigade server.** A second server needs an account of its own.
-   - **Nobody makes cards on Trello with that account.** When an answer of Trello's was lost, the server knows its own card by being the only one that the account made and that it had no answer for ([ADR 0133](../../decisions/0133-put-work-made-here-on-trello-by-a-second-yes-or-one-by-one.md)).
+   - **Nobody makes cards on Trello with that account.** When an answer of Trello's was lost, the server knows its own card by being the only one that the account made and that it had no answer for ([ADR 0134](../../decisions/0134-put-work-made-here-on-trello-by-a-second-yes-or-one-by-one.md)).
    - **To give the server another account,** add it to the boards first, then change the files and start the server again. The card that was being made then, if there was one, is asked about at its work item: only the account that made a card can say so.
 2. **Make a board with that account**, if Trello has not made one, so that it has a workspace. No team is ever offered the account's own boards.
 3. Signed in as that account, open [Trello's page for apps](https://trello.com/apps/admin) and press **New**. The app belongs to the account's own workspace and uses no
@@ -87,6 +87,13 @@ server ask Trello what changed, and nothing is written from the call itself. So 
 The archived cards of a board come only when a team's owner asks for them. The server reads them one by one, at most four a second for all teams together, and at most 5,000 of a board, so that every team's boards stay in step meanwhile.
 
 One question a minute is for all teams together. A board of 1,000 cards takes about ten more each hour, and each time that something changes on a board, a few more.
+
+## The files on the cards
+
+Where your server keeps files ([Files on work items](run-the-server.md#files-on-work-items)) and a team has both **Trello** and **Files** on, the files of the team's open cards come onto your server's disk. They count in the team's room, 5 GB unless you set another, and stop before its last tenth, so that the team's people can still add some.
+Where they are more than that, an owner of the team is asked first. The hourly bound for a person does not hold for them.
+
+They come from `api.trello.com` as everything else does, one at a time for a board, in the same 80 questions in ten seconds. With `--files off` they stay on Trello.
 
 ## What it costs at Trello
 

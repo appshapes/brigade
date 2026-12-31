@@ -570,6 +570,75 @@
     }
   },
   {
+    "shows": "The files on its cards come, and one of them is too large.",
+    "request": "followed",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "workspace": "Strait Ferries",
+        "now": "2026-12-30T12:30:20Z",
+        "boards": [
+          {
+            "id": "6b3444be92b17fd20739d7ca",
+            "name": "Ferry app",
+            "link": "https://trello.com/b/MadeUp",
+            "by": "00000000000000c1",
+            "since": "2026-12-30T10:04:12Z",
+            "is": "here",
+            "cards": 22,
+            "read": "2026-12-30T12:30:00Z",
+            "files": {
+              "is": "yes",
+              "by": "00000000000000c1",
+              "since": "2026-12-30T12:29:00Z",
+              "files": 7,
+              "bytes": 465000,
+              "cards": 5,
+              "here": 3,
+              "here_bytes": 180000,
+              "room": 4500000000,
+              "most": 25000000,
+              "items": [
+                {
+                  "number": 41,
+                  "coming": 2,
+                  "stay": [
+                    {
+                      "why": "too_large",
+                      "count": 1,
+                      "files": [{"name": "drone-over-aurvik.mov", "size": 31000000}]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "let_go": 0
+      }
+    }
+  },
+  {
+    "shows": "Its owner has the files on its cards come at once.",
+    "request": "files-come",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "board": "6b3444be92b17fd20739d7ca",
+      "says": "yes"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "board": "6b3444be92b17fd20739d7ca"
+      }
+    }
+  },
+  {
     "shows": "Its owner brings it back.",
     "request": "take-back",
     "asks": {

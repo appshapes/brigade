@@ -1609,6 +1609,7 @@ pub fn act(
             }
             Ok(Outcome::read(json!({
                 "team_name": team.team_name, "is_only": state.teams.len() == 1,
+                "has_files": team.trials.contains_key(trials::FILES.name),
             })))
         }
         Act::Trials(team_ref) => {

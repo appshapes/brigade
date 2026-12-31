@@ -54,6 +54,10 @@ pub struct Mood {
     pub makes_late: Option<String>,
     /// The next card that it is asked for is there so many seconds later, and no answer comes.
     pub makes_after: Option<i64>,
+    /// The files that it gives to nobody, by their ids.
+    pub withheld: Vec<String>,
+    /// No file is answered until this is over.
+    pub holds_files: bool,
 }
 
 /// A card that was asked for and is not there yet.
@@ -90,6 +94,8 @@ pub struct There {
     pub excused: BTreeSet<String>,
     /// The titles of which a card was made while another one was there.
     pub twice: Vec<String>,
+    /// What the files on its cards and their smaller versions have in them, by their ids.
+    pub bytes: BTreeMap<String, Vec<u8>>,
     made: u32,
     /// When something changed last, in milliseconds.
     last: u128,
@@ -342,6 +348,61 @@ impl There {
         true
     }
 
+    /// Somebody attaches a file to a card, of which there is a smaller version where `small` has one. The answer is its id.
+    pub fn attach(
+        &mut self,
+        (board, card): (&str, &str),
+        by: &str,
+        (name, bytes): (&str, &[u8]),
+        small: Option<&[u8]>,
+    ) -> String {
+        let id = self.id();
+        self.bytes.insert(id.clone(), bytes.to_vec());
+        let previews: Vec<Value> = { small.into_iter() }
+            .map(|small| {
+                let of = self.id();
+                self.bytes.insert(of.clone(), small.to_vec());
+                json!({"id": of, "bytes": small.len(), "width": 600, "height": 400})
+            })
+            .collect();
+        self.hangs(
+            (board, card),
+            by,
+            true,
+            json!({"id": id, "name": name, "fileName": name, "bytes": bytes.len(),
+            "idMember": by, "isUpload": true, "isMalicious": false, "previews": previews}),
+        );
+        id
+    }
+
+    /// Something is attached to a card, or taken off it: the one of that id.
+    pub fn hangs(&mut self, (board, card): (&str, &str), by: &str, is_on: bool, mut one: Value) {
+        let at = self.moves_time(board, Some(card));
+        if is_on {
+            one["date"] = json!(at);
+        }
+        let id = one["id"].clone();
+        let of = self.card(board, card);
+        if of["attachments"].is_null() {
+            of["attachments"] = json!([]);
+        }
+        let all = of["attachments"].as_array_mut().unwrap();
+        all.retain(|had| had["id"] != id);
+        if is_on {
+            all.push(one);
+        }
+        let count = all.len();
+        of["badges"]["attachments"] = json!(count);
+        let mut data = self.told(board, card);
+        data["attachment"] = json!({"id": id});
+        let is = if is_on {
+            "addAttachmentToCard"
+        } else {
+            "deleteAttachmentFromCard"
+        };
+        self.entry_at(board, is, by, data, &at);
+    }
+
     /// Somebody makes a card. The answer is its id.
     pub fn make(&mut self, board: &str, list: &str, by: &str, name: &str) -> String {
         let now = self.seconds();
@@ -565,6 +626,9 @@ const NESTED: [(&str, &str); 2] = [("customFieldItems", "true"), ("stickers", "t
 fn said(there: &Mutex<There>, asked: &Asked) -> Said {
     let slow = there.lock().unwrap().mood.slow;
     std::thread::sleep(slow);
+    while asked.target().contains("/download/") && there.lock().unwrap().mood.holds_files {
+        std::thread::sleep(Duration::from_millis(5));
+    }
     let mut there = there.lock().unwrap();
     there.comes_late();
     let account = there.account();
@@ -745,6 +809,49 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
             let id = there.comment(&board, id, &account, body["text"].as_str().unwrap());
             ok(json!({"id": id}))
         }
+        ["cards", card, "attachments", ref more @ ..] => {
+            if let ([id], Some(&"previews")) = (more, query.get("fields")) {
+                let mut cards = there
+                    .boards
+                    .values()
+                    .flat_map(|board| board["cards"].as_array().unwrap());
+                let card = cards.find(|one| one["id"] == card);
+                let hang = card.and_then(|card| {
+                    card["attachments"]
+                        .as_array()?
+                        .iter()
+                        .find(|one| one["id"] == *id)
+                });
+                return match hang {
+                    Some(one) => ok(json!({"id": id, "previews": one["previews"]})),
+                    None => Said::text(404, "The requested resource was not found."),
+                };
+            }
+            if more
+                .first()
+                .is_some_and(|id| there.mood.withheld.iter().any(|one| one == id))
+            {
+                return Said::text(401, "unauthorized permission requested");
+            }
+            let (id, of) = match more {
+                [id, "download", _] => (*id, *id),
+                [id, "previews", small, "download", _] => (*id, *small),
+                _ => return Said::text(404, "Cannot GET"),
+            };
+            let mut cards = there
+                .boards
+                .values()
+                .flat_map(|board| board["cards"].as_array().unwrap());
+            let card = cards.find(|one| one["id"] == card);
+            let mut hang = card
+                .into_iter()
+                .flat_map(|card| card["attachments"].as_array().into_iter().flatten());
+            let is_there = hang.any(|one| one["id"] == id);
+            match there.bytes.get(of).filter(|_| is_there) {
+                Some(bytes) => Said::bytes(bytes),
+                None => Said::text(404, "The requested resource was not found."),
+            }
+        }
         ["cards", id] => {
             let of = there.boards.iter().find_map(|(board, of)| {
                 let card = of["cards"].as_array()?.iter().find(|card| card["id"] == id)?;
@@ -783,6 +890,10 @@ fn whole(board: &Value, card: &Value, query: &BTreeMap<&str, &str>) -> Value {
         if query.get(what) == Some(&asked) {
             one[what] = card.get(what).cloned().unwrap_or(json!([]));
         }
+    }
+    // One of whose card only the number of its files was made up says no more of them.
+    if query.get("attachments") == Some(&"true") && !card["attachments"].is_null() {
+        one["attachments"] = card["attachments"].clone();
     }
     one
 }

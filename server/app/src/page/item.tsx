@@ -9,7 +9,8 @@ import { TwoTexts } from "./beside.tsx";
 import { useCommands } from "./commands.tsx";
 import { AsksYou } from "./decision.tsx";
 import { atOf } from "./dialog.tsx";
-import { Added, AlsoOnIt, LeftThere, MarkedThere, NotHere, OfCard, StaysOf, useBoards, whetherItGoes } from "./elsewhere.tsx";
+import { useFilesLeft } from "./files-come.tsx";
+import { Added, AlsoOnIt, LeftThere, LinksOf, MarkedThere, NotHere, OfCard, StaysOf, useBoards, whetherItGoes } from "./elsewhere.tsx";
 import { AddFile, DropHere, Files, FilesOf, useTakesFiles } from "./files.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Face, ItemMark, ListMark, listName, numbered, standing, standWord, Tag, Title, Urgent, waitName, waitWords, whereWord } from "./looks.tsx";
@@ -138,6 +139,7 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
     queueMicrotask(() => setSought({ entry, from: document.activeElement }));
     seekEntry(undefined);
   }, [entry, seekEntry, item.id]);
+  const filesLeft = useFilesLeft(whole);
   return (
     <FilesOf whole={whole}>
       <header>
@@ -171,6 +173,7 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
           {!!shown.projects?.length && <OfProject item={item} />}
           {!ended && item.stands !== "done" && <Fact name="Waits on" none={!waits} change={change("waits")}>{waits ?? "Nothing"}</Fact>}
           {whole?.elsewhere && <OfCard id={whole.id} number={whole.number} of={whole.elsewhere} list={item.kind ? undefined : listName(shown, item.list)} history={whole.history} />}
+          {whole?.elsewhere && <LinksOf of={whole.elsewhere} />}
           {goes && <Fact name="Trello" change={change("onto")}>{goes}</Fact>}
         </dl>
         {atMove && <WhenDone {...atMove} list={listName(shown, item.list)} go={() => setSought({ comment: atMove.comment, from: document.activeElement })} />}
@@ -181,7 +184,7 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
         <Waiting item={item} />
         <Sayings item={item} whole={whole} />
         <Description id={item.id} whole={whole} at={at} setAt={setAt} />
-        {whole && <Files whole={whole} />}
+        {whole && <Files whole={whole} left={filesLeft} />}
         {whole?.elsewhere && <Added of={whole.elsewhere} />}
         {item.kind && <Carried item={item} />}
         <Said item={item} whole={whole} {...(sought && { sought })} found={found} />

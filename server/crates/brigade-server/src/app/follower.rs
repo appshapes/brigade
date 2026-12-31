@@ -5,6 +5,8 @@
 //! what is there is held against what was there last (`brigade_connect::follow`), so that a call that never came is no loss
 //! and one that came twice changes nothing.
 
+mod files;
+
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -30,12 +32,15 @@ use tokio::sync::{Notify, SemaphorePermit, watch};
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
+use self::files::Files;
+pub use self::files::{Stand, Tried};
 use super::arrivals::{Arrivals, Far, Held, Of, Stopped};
 use super::asked::Asking;
 use super::board::{Coming, Folds, Looking};
 use super::kept::{Disk, Kept, on_disk};
 use crate::engine::{AtWork, Client, ConnectionAsk};
 use crate::note::{note, now};
+use crate::store::Store;
 use crate::trello::looks::{Bar, Look, Pulse, Rows, What};
 use crate::trello::{TRIES, Trello, Trouble};
 
@@ -101,6 +106,8 @@ pub struct Standing {
     pub lists: Vec<(String, String)>,
     /// The id of the work item that a card was asked for there and that Trello has not said of yet whether it has one.
     pub waits_for: Option<String>,
+    /// How the files on its cards stand; none where the team has files off, and before it was read whole.
+    pub files: Option<Stand>,
 }
 
 /// What is known of one board since the server was started.
@@ -141,6 +148,7 @@ struct Its {
     unclear: BTreeSet<i64>,
     /// By which words of the team's owner the settled numbers were looked through: what goes there, and what is made here.
     yes: [Option<Timestamp>; 2],
+    files: Files,
 }
 
 /// How often in a row something fails for a card before its work item says so, and for how many cards one after the other before
@@ -190,6 +198,8 @@ pub struct With {
     pub trello: Arc<Trello>,
     pub arrivals: Arc<Arrivals>,
     pub disk: Arc<Disk>,
+    /// Where the files are, on a server that keeps any.
+    pub store: Option<Arc<Store>>,
 }
 
 /// For which boards the tool was told to call, and until when that is good.
@@ -208,6 +218,9 @@ pub struct Follower {
     /// The cards that calls from there named, by their boards there. None named is that something else of the board changed.
     heard: Mutex<BTreeMap<String, BTreeSet<String>>>,
     busy: Mutex<HashSet<Of>>,
+    /// What is remembered of a board is written down by whoever has this, from what is so then: a look, the files of a board and what
+    /// was asked for of it go on side by side.
+    keeping: tokio::sync::Mutex<()>,
     /// Those of them at which more was changed here meanwhile, or can have been.
     again: Mutex<HashSet<Of>>,
     called: Mutex<Called>,
@@ -357,15 +370,15 @@ impl Its {
 impl Follower {
     /// How the boards of a team stand that are here, by their ids there.
     pub fn stand(&self, team_ref: &str, asking: Option<&Asking>) -> HashMap<String, Standing> {
-        let its = held(&self.its);
-        let its = its.iter().filter(|((team, _), _)| team == team_ref);
-        its.map(|((_, board), its)| {
-            let waits_for = asking.and_then(|asking| asking.is_waited_for(team_ref, board));
-            let stands = Standing {
-                waits_for,
-                ..its.stands.clone()
-            };
-            (board.clone(), stands)
+        let all = held(&self.its);
+        let its = all.iter().filter(|((team, _), _)| team == team_ref);
+        its.map(|(of, its)| {
+            let mut stands = its.stands.clone();
+            stands.waits_for = asking.and_then(|asking| asking.is_waited_for(team_ref, &of.1));
+            if let Some(files) = &mut stands.files {
+                files.wanted = files::wanted_by_others(&all, of);
+            }
+            (of.1.clone(), stands)
         })
         .collect()
     }
@@ -495,13 +508,13 @@ impl Follower {
             // The numbers can wait for the minute, and what goes there does not.
             let is_asked = asks || work.followed.writes.is_some();
             let is_settled = settled == work.stands_at || !is_asked;
-            if what.is_none() && is_settled {
+            let has_files_due = self.has_files_due(with, &work);
+            if what.is_none() && is_settled && !has_files_due {
                 continue;
             }
             let (this, with, mut stopping) = (Arc::clone(self), with.clone(), stopping.clone());
             let as_it_is = pulse.map(|pulse| pulse.as_it_is.clone());
             looks.push(tokio::spawn(async move {
-                let _busy = busy;
                 let does = async {
                     // First, so that a card which comes now meets no number that is another's only until then.
                     let (mut goes, mut new) = (BTreeMap::new(), Vec::new());
@@ -535,6 +548,18 @@ impl Follower {
                     Err(Stopped::Held(why)) => this.at(&with, &work, |its| its.fails(why)),
                     // One that was let go of meanwhile, or turned off, is no trouble.
                     Err(Stopped::NotFollowed) => drop(held(&this.its).remove(&of(&work))),
+                }
+                // The next look waits for no file.
+                drop(busy);
+                let seen_to = tokio::select! {
+                    seen_to = this.sees_to_files(&with, &work) => seen_to,
+                    _ = stopping.wait_for(|stopping| *stopping) => return,
+                };
+                if let Err(Stopped::Held(why)) = seen_to {
+                    note(&format!(
+                        "the files of a board of another tool do not come now: {}",
+                        why.name()
+                    ));
                 }
             }));
         }
@@ -601,6 +626,11 @@ impl Follower {
         let read = {
             let mut its = held(&self.its);
             its.retain(|of, _| followed.contains(of));
+            for work in all {
+                if let Some(its) = its.get_mut(&of(work)) {
+                    its.files.is_at_rest = !files::brings_any(work);
+                }
+            }
             let read = all.iter().filter_map(|work| {
                 let read = its.get(&of(work))?.stands.read?;
                 Some(((work.connection.clone(), work.board.clone()), read))
@@ -920,6 +950,7 @@ impl Follower {
 
     /// Remembers something of what goes. Whether that is written down.
     async fn remembers(&self, with: &With, work: &AtWork, does: impl FnOnce(&mut Went)) -> bool {
+        let _keeping = self.keeping.lock().await;
         let kept = self.at(with, work, |its| {
             let had = its.kept.went.clone();
             does(&mut its.kept.went);
@@ -1038,6 +1069,7 @@ impl Follower {
             take(&mut kept, &changes);
             // What else of this look goes wrong takes nothing back of what the board says by now.
             if !(changes.bound.is_empty() && changes.stay.is_empty()) {
+                let _keeping = self.keeping.lock().await;
                 self.at(with, work, |its| its.kept.went = kept.went.clone());
                 let its = self.at(with, work, |its| its.kept.clone());
                 keeps(with, work, its).await;
@@ -1095,9 +1127,15 @@ impl Follower {
         }
         let whole = look.source.boards.first().filter(|_| look.is_whole);
         let archived = whole.map(all_archived);
+        let keeping = self.keeping.lock().await;
+        kept.tried = self.at(with, work, |its| its.kept.tried.clone());
         keeps(with, work, kept.clone()).await;
         self.at(with, work, |its| {
-            its.kept = kept;
+            its.kept = Kept {
+                tried: std::mem::take(&mut its.kept.tried),
+                ..kept
+            };
+            its.files.sees(&look);
             its.rows = Some(look.rows.clone());
             if look.is_whole {
                 its.whole = Some(Instant::now());
@@ -1137,6 +1175,7 @@ impl Follower {
                 had => *had = Some(colours),
             }
         });
+        drop(keeping);
         Ok(Some(look))
     }
 
@@ -1438,6 +1477,8 @@ mod tests {
     use crate::trello::tests::{goes_by, setting};
     use crate::trello::{Asking, Looked, Reading};
 
+    mod files;
+
     /// Nothing is read for a board whose owner has just pressed: the server has it.
     struct Nothing;
 
@@ -1522,6 +1563,7 @@ mod tests {
                 trello,
                 arrivals: Arc::clone(&rig.arrivals),
                 disk: Arc::new(Disk::open(&rig.data, [7; 32]).unwrap()),
+                store: None,
             };
             with.arrivals.knows(&with.disk);
             Self {
@@ -1571,6 +1613,7 @@ mod tests {
                 its.silent.iter_mut().for_each(back);
                 its.failing.values_mut().for_each(|(_, until)| back(until));
                 its.barred.iter_mut().for_each(|(until, _)| back(until));
+                its.files.goes_by(time);
                 let read = its.stands.read.iter_mut();
                 read.for_each(|at| at.seconds -= i64::try_from(time.as_secs()).unwrap());
             }

@@ -104,17 +104,25 @@ impl Most {
     };
 }
 
+/// Who sends a file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sender<'a> {
+    /// Somebody, by their account, and the file's print as they gave it.
+    Account(&'a str, &'a str),
+    /// The server itself, which fetches it from another tool: nobody's bytes of an hour, and what its print is it reads itself.
+    Server,
+}
+
 /// A piece of a file, and what the whole of it was announced as.
 #[derive(Clone, Debug)]
 pub struct Piece<'a> {
     pub team_ref: &'a str,
-    pub account: &'a str,
-    /// The upload's own name, a UUID that whoever sends it made.
+    pub by: Sender<'a>,
+    /// The upload's own name: a UUID that whoever sends it made, or what the file is in the other tool.
     pub upload: &'a str,
     /// Whether it is the small version of a picture and not the picture.
     pub is_small: bool,
     pub size: u64,
-    pub print: &'a str,
     /// Where it begins.
     pub at: u64,
     pub bytes: &'a [u8],
@@ -555,10 +563,11 @@ impl Store {
 
     /// The id that an upload's file has: the same for each of its pieces, and nobody else's.
     fn id_of(piece: &Piece<'_>) -> String {
-        let of = format!(
-            "brigade file\n{}\n{}\n{}",
-            piece.team_ref, piece.account, piece.upload
-        );
+        let (kind, account) = match piece.by {
+            Sender::Account(account, _) => ("brigade file", account),
+            Sender::Server => ("brigade file of another tool", ""),
+        };
+        let of = format!("{kind}\n{}\n{account}\n{}", piece.team_ref, piece.upload);
         let mut id = sha256_hex(&of);
         id.truncate(16);
         id
@@ -591,6 +600,26 @@ impl Store {
         Ok(())
     }
 
+    /// The most bytes of a team's files up to which the server itself adds more: the last tenth stays for the people of the team.
+    fn most_fetched(&self) -> u64 {
+        self.most.team / 10 * 9
+    }
+
+    /// The largest file that it takes.
+    pub fn most_of_a_file(&self) -> u64 {
+        self.most.file
+    }
+
+    /// How many bytes the server itself can still add to a team's files.
+    ///
+    /// # Errors
+    /// `unavailable` when that cannot be read.
+    pub fn room(&self, team_ref: &str) -> Result<u64, Error> {
+        let team = self.team(team_ref)?;
+        let had = held(&team).bytes;
+        Ok(self.most_fetched().saturating_sub(had).min(self.free()?))
+    }
+
     /// Refuses a file before any of it is kept, when there is no room for it.
     fn has_room(&self, team: &Team, piece: &Piece<'_>, had: u64) -> Result<(), Error> {
         let left = piece.size - had;
@@ -602,7 +631,11 @@ impl Store {
                 size.saturating_sub(had)
             })
             .sum();
-        if team.bytes + coming + left > self.most.team {
+        let most = match piece.by {
+            Sender::Account(..) => self.most.team,
+            Sender::Server => self.most_fetched(),
+        };
+        if team.bytes + coming + left > most {
             return no_room(
                 "The team’s files fill the room this server has for them. A removed file still takes its room for 30 days.",
                 "team_full",
@@ -611,17 +644,22 @@ impl Store {
         self.disk_has(left + coming)
     }
 
-    /// Refuses that many bytes more when the disk has no room for them.
+    /// How many bytes more the disk has room for.
     // The fields are 64 bits wide on Linux and narrower on macOS: idle on one, the conversions are needed on the other.
     #[allow(clippy::useless_conversion)]
-    fn disk_has(&self, more: u64) -> Result<(), Error> {
+    fn free(&self) -> Result<u64, Error> {
         let disk = statvfs(&self.root).map_err(|error| failed(&error.into()))?;
         let block = u64::from(disk.fragment_size());
         let (free, whole) = (
             u64::from(disk.blocks_available()) * block,
             u64::from(disk.blocks()) * block,
         );
-        if free < more + FREE_BYTES.min(whole / 10) {
+        Ok(free.saturating_sub(FREE_BYTES.min(whole / 10)))
+    }
+
+    /// Refuses that many bytes more when the disk has no room for them.
+    fn disk_has(&self, more: u64) -> Result<(), Error> {
+        if self.free()? < more {
             return no_room("The server’s disk has no room for this file.", "disk_full");
         }
         Ok(())
@@ -644,7 +682,12 @@ impl Store {
                 "size",
             ));
         }
-        if !valid_print(piece.print) {
+        let print = match piece.by {
+            Sender::Account(_, print) => print,
+            Sender::Server => "",
+        };
+        let is_named = |is: &Facts| print.is_empty() || is.print == print;
+        if piece.by != Sender::Server && !valid_print(print) {
             return Err(Error::refused_value("print", "sha256: and 64 hexadecimal digits"));
         }
         let end = piece.at.checked_add(piece.bytes.len() as u64);
@@ -659,7 +702,7 @@ impl Store {
         if path.is_file() {
             // The last piece came twice, or somebody asks how far a file is that is here.
             let is = team.is(&id, piece.is_small).map_err(broken)?;
-            return if is.print == piece.print {
+            return if is_named(&is) {
                 Ok(Came::Whole(team.fields(&id, &is)))
             } else {
                 Err(Error::conflict(
@@ -670,7 +713,7 @@ impl Store {
         }
         let had = fs::metadata(&coming).map_or(0, |about| about.len());
         match team.coming.get(&name) {
-            Some((size, print)) if (*size, print.as_str()) != (piece.size, piece.print) => {
+            Some((size, had)) if (*size, had.as_str()) != (piece.size, print) => {
                 return Err(Error::conflict(
                     "Another file was sent under this name.",
                     "another_file",
@@ -685,7 +728,9 @@ impl Store {
             }
             None => {
                 self.has_room(&team, piece, had)?;
-                self.count(piece.account, piece.size, now)?;
+                if let Sender::Account(account, _) = piece.by {
+                    self.count(account, piece.size, now)?;
+                }
                 if !self.is_used.load(Ordering::SeqCst) {
                     self.write_place(true).map_err(broken)?;
                     self.is_used.store(true, Ordering::SeqCst);
@@ -696,8 +741,7 @@ impl Store {
                 if !whose.is_file() {
                     write(&whose, piece.team_ref.as_bytes()).map_err(broken)?;
                 }
-                team.coming
-                    .insert(name.clone(), (piece.size, piece.print.to_owned()));
+                team.coming.insert(name.clone(), (piece.size, print.to_owned()));
             }
         }
         // What of the piece is not here yet.
@@ -724,7 +768,7 @@ impl Store {
         }
         file.sync_all().map_err(broken)?;
         let is = facts(&coming).map_err(broken)?;
-        let refused = if is.print != piece.print {
+        let refused = if !is_named(&is) {
             Some(Error::conflict(
                 "The file did not come as it was sent.",
                 "not_as_sent",
@@ -960,11 +1004,10 @@ mod tests {
         let print = print_of(bytes);
         let mut piece = Piece {
             team_ref: "team",
-            account: "kim",
+            by: Sender::Account("kim", &print),
             upload,
             is_small: false,
             size: bytes.len() as u64,
-            print: &print,
             at: 0,
             bytes: &[],
         };
@@ -1005,11 +1048,10 @@ mod tests {
         let print = print_of(&bytes);
         let piece = |at: usize, end: usize| Piece {
             team_ref: "team",
-            account: "kim",
+            by: Sender::Account("kim", &print),
             upload: "00000000-0000-0000-0000-000000000001",
             is_small: false,
             size: bytes.len() as u64,
-            print: &print,
             at: at as u64,
             bytes: &bytes[at..end],
         };
@@ -1036,7 +1078,7 @@ mod tests {
         assert!(store.give("other", &file.id, false).is_err());
         // Another person's upload of the same name is another file.
         let theirs = Piece {
-            account: "lee",
+            by: Sender::Account("lee", &print),
             ..piece(0, 4000)
         };
         assert_ne!(whole(store.take(&theirs, at(0))).id, file.id);
@@ -1075,11 +1117,10 @@ mod tests {
             let print = print_of(bytes);
             let piece = Piece {
                 team_ref: "team",
-                account: "kim",
+                by: Sender::Account("kim", &print),
                 upload,
                 is_small: true,
                 size: bytes.len() as u64,
-                print: &print,
                 at: 0,
                 bytes,
             };
@@ -1100,11 +1141,10 @@ mod tests {
         let print = print_of(b"right");
         let piece = |bytes: &'static [u8]| Piece {
             team_ref: "team",
-            account: "kim",
+            by: Sender::Account("kim", &print),
             upload: "00000000-0000-0000-0000-000000000001",
             is_small: false,
             size: 5,
-            print: &print,
             at: 0,
             bytes,
         };
@@ -1117,6 +1157,54 @@ mod tests {
             b"right"
         );
         fs::remove_dir_all(data).unwrap();
+    }
+
+    #[test]
+    fn what_the_server_fetches_counts_for_nobody_and_leaves_people_room() {
+        let data = scratch("fetched");
+        let most = Most {
+            file: 1000,
+            team: 1000,
+            hour: 1,
+        };
+        let store = Store::open(&data, &Setting { folder: None, most }).unwrap();
+        let bytes = [7_u8; 600];
+        let piece = |upload: &'static str, size: usize, at: usize, end: usize| Piece {
+            team_ref: "harbour",
+            by: Sender::Server,
+            upload,
+            is_small: false,
+            size: size as u64,
+            at: at as u64,
+            bytes: &bytes[at..end],
+        };
+        assert_eq!(store.room("harbour").unwrap(), 900);
+        assert_eq!(
+            store.take(&piece("a/1", 600, 0, 400), at(0)).unwrap(),
+            Came::Far(400)
+        );
+        // It broke off, and begins anew: what is here already is passed over.
+        assert_eq!(
+            store.take(&piece("a/1", 600, 0, 200), at(0)).unwrap(),
+            Came::Far(400)
+        );
+        let whole = store.take(&piece("a/1", 600, 200, 600), at(0)).unwrap();
+        let Came::Whole(is) = whole.clone() else {
+            panic!("not whole");
+        };
+        assert_eq!(
+            is.print,
+            format!("sha256:{}", brigade_core::hash::sha256_hex_of(&bytes))
+        );
+        assert_eq!(store.take(&piece("a/1", 600, 0, 200), at(0)).unwrap(), whole);
+
+        assert_eq!(store.room("harbour").unwrap(), 300);
+        let refused = store.take(&piece("a/2", 301, 0, 301), at(0)).unwrap_err();
+        assert!(format!("{refused:?}").contains("team_full"), "{refused:?}");
+        let Came::Whole(another) = store.take(&piece("a/3", 300, 0, 300), at(0)).unwrap() else {
+            panic!("not whole");
+        };
+        assert_ne!(another.id, is.id);
     }
 
     #[test]
@@ -1147,11 +1235,10 @@ mod tests {
         let print = print_of(&[2; 40]);
         let announced = Piece {
             team_ref: "team",
-            account: "lee",
+            by: Sender::Account("lee", &print),
             upload: "00000000-0000-0000-0000-000000000006",
             is_small: false,
             size: 40,
-            print: &print,
             at: 0,
             bytes: &[2; 10],
         };

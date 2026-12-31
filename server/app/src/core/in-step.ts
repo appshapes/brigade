@@ -1,8 +1,9 @@
 // How a board of another tool stands that is here, in trial (work item 760): in step, behind, paused or cut off, what of it is another here
 // than there, and what stayed there. The server says what is so and since when; the sentences are made here.
 
-import type { ApartFrom, BoardFollowed, CameIn, Event, FollowedAnswer, ItemWhole, LeftThere, Person, StaysHere, Theirs } from "../shapes.ts";
+import type { ApartFrom, BoardFollowed, CameIn, Event, FilesCome, FollowedAnswer, ItemWhole, LeftThere, Person, StaysHere, Theirs } from "../shapes.ts";
 import { toolName } from "./elsewhere.ts";
+import { filesStay } from "./files-come.ts";
 import { ago } from "./from-trello.ts";
 import { count, differences } from "./look.ts";
 import { dayOf, listed } from "./project.ts";
@@ -253,6 +254,9 @@ function ofCard({ why, count: n }: LeftThere): string | undefined {
     case "too_many_on_card": return `${more(n, "person is", "people are")} on it than can be named here.`;
     case "too_many_labels": return `${more(n, "label is", "labels are")} on it than a work item can have.`;
     case "missing_labels": return `Trello did not say what ${n === 1 ? "one of its labels is" : `${count(n)} of its labels are`}.`;
+    case "link_password": return `${n === 1 ? "A link stays on Trello: it has a password in its address" : `${count(n)} links stay on Trello: they have a password in their address`}.`;
+    case "odd_links": return `${n === 1 ? "A link stays on Trello: it does" : `${count(n)} links stay on Trello: they do`} not lead to a web page.`;
+    case "too_many_links": return `${more(n, "link is", "links are")} on it than a work item can have.`;
     case "old_comments": return `It has very many comments. The newest are here, and ${count(n)} older ${n === 1 ? "one is" : "ones are"} on Trello.`;
     case "missing_comments": return `Trello counts ${more(n, "comment")} on it than it hands out.`;
     default: return undefined;
@@ -274,18 +278,27 @@ const WHOLE: Partial<Record<LeftThere["why"], string>> = {
 };
 const sentenceOf = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
 /** What did not come, or not whole: card by card where it is a card's, and the rest in one line for each reason. What only looks different here is not among it, nor the list that showed whose the board is. */
-export function stayed(left: readonly LeftThere[]): Stayed[] {
+export function stayed(left: readonly LeftThere[], files?: FilesCome): Stayed[] {
   const cards = new Map<number, Stayed & { card: number }>();
   const others: LeftThere[] = [];
+  const adds = (card: number, title: string, says: string, isPassword: boolean) => {
+    const had = cards.get(card);
+    cards.set(card, { key: `${card}`, card, title: had?.title || title, says: had ? `${had.says}\n${says}` : says, isPassword: had?.isPassword || isPassword });
+  };
   for (const one of left) {
     const { card, why, title = "" } = one;
+    // Where they can come, each that does not says why at its card.
+    if (why === "files" && files) continue;
     const says = card === undefined ? undefined : ofCard(one);
     if (card === undefined || says === undefined) {
       if (!["due_dates", "checklists", "empty_lists", "joined_lists", "our_lists"].includes(why)) others.push(one);
       continue;
     }
-    const had = cards.get(card);
-    cards.set(card, { key: `${card}`, card, title: had?.title || title, says: had ? `${had.says} ${says}` : says, isPassword: had?.isPassword || why === "password" });
+    adds(card, title, says, why === "password");
+  }
+  for (const { number, ...at } of (files?.is === "no" ? undefined : files?.items) ?? []) {
+    const says = filesStay(at, files!.most);
+    if (says) adds(number, "", says, false);
   }
   const reasons = [...new Set(others.map(({ why }) => why))];
   const rest = reasons.flatMap((why) => differences({ tool: "Trello", boards: [], left: others.filter((one) => one.why === why) }).map(({ what, then }) => ({ key: what, title: what.replace(/[.,:]$/, ""), says: WHOLE[why] ?? sentenceOf(then) })));

@@ -62,6 +62,7 @@ pub fn card(nth: usize, list: &str) -> SourceCard {
         due: None,
         is_complete: false,
         files: 0,
+        attached: Vec::new(),
         comments: 0,
         made_at: at(-1000),
         made_by: Some(person("kim", "Kim Ortiz")),
@@ -77,7 +78,7 @@ pub struct Both {
     pub goes: BTreeMap<String, String>,
     pub followed: BTreeSet<String>,
     pub minute: i64,
-    pub drawn: u8,
+    pub drawn: u16,
     /// What went there.
     pub went: Went,
     /// What is being made on the other boards of the team.
@@ -236,8 +237,13 @@ impl Both {
     pub fn here(&mut self, write: impl FnOnce(&mut Author<'_>, &Board) -> Result<File, Refused>) {
         self.minute += 1;
         self.drawn += 1;
-        let drawn = self.drawn;
-        let mut random = |out: &mut [u8]| out.fill(drawn);
+        let [drawn, more] = self.drawn.to_le_bytes();
+        let mut random = |out: &mut [u8]| {
+            out.fill(drawn);
+            if more > 0 {
+                out[0] = more;
+            }
+        };
         let mut author = Author {
             member: "dana@example.com",
             person: "",
@@ -268,6 +274,7 @@ impl Both {
             is_own: false,
             at,
             was: None,
+            off: None,
         });
     }
 

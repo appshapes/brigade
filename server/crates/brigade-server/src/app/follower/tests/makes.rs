@@ -255,6 +255,71 @@ async fn new_work_is_there_at_once() {
     assert_eq!((&then["id"], &then["title_beside"]), (&item["id"], &Value::Null));
 }
 
+/// A picture of ours in the description is there by its name, as in every text that goes, and stays a picture here, whichever way the work
+/// item comes to know its card.
+#[tokio::test]
+async fn a_picture_in_its_description_is_there_by_its_name() {
+    const OURS: &str = "As on ![quay.png](file:3f2a9c01d4e87b56), both sides.";
+    for how in [
+        "at once",
+        "lost",
+        "while nothing goes there",
+        "after a start",
+        "paused",
+        "changed in a pause",
+    ] {
+        let mut site = Site::with_new_work(&format!("makes-picture-{}", how.len())).await;
+        let item = site.adds("Paint the gate", json!({"description": OURS})).await;
+        if how != "at once" {
+            site.there(|there, _| there.mood.makes_and_loses = 1);
+        }
+        site.looks(false).await;
+        let there = site.cards_titled("Paint the gate");
+        assert_eq!(there[0]["desc"], "As on quay.png, both sides.", "{how}");
+        let goes = |is_on| {
+            move |browser, team, tool, board| ConnectionAsk::WriteBack(browser, team, tool, board, is_on)
+        };
+        if how == "while nothing goes there" {
+            site.owner(goes(false)).await;
+            site.settles_down().await;
+            site.owner(goes(true)).await;
+        }
+        if how == "after a start" {
+            site.starts_again();
+        }
+        let mut ours = OURS;
+        if how.ends_with("pause") || how == "paused" {
+            let paused = |is_on| {
+                move |browser, team, tool, board| ConnectionAsk::Pause(browser, team, tool, board, is_on)
+            };
+            site.owner(paused(true)).await;
+            site.settles_down().await;
+            assert_eq!(site.now_of(&item).await["elsewhere"]["id"], there[0]["id"]);
+            if how != "paused" {
+                ours = "As on ![quay.png](file:3f2a9c01d4e87b56), one side.";
+                let text = json!({"was": OURS, "is": ours});
+                site.acts(json!({"do": "edit", "id": item["id"], "description": text}))
+                    .await;
+            }
+            site.owner(paused(false)).await;
+        }
+        site.settles_down().await;
+        let written = site.written().len();
+        site.after(61).await;
+        site.after(61).await;
+        let then = site.now_of(&item).await;
+        assert_eq!(then["elsewhere"]["id"], there[0]["id"], "{how}");
+        assert_eq!(
+            (&then["description"], &then["description_beside"]),
+            (&json!(ours), &Value::Null),
+            "{how}"
+        );
+        assert_eq!((site.written().len(), site.asked_for()), (written, 1), "{how}");
+        let text = ours.replace("![quay.png](file:3f2a9c01d4e87b56)", "quay.png");
+        assert_eq!(site.cards_titled("Paint the gate")[0]["desc"], text, "{how}");
+    }
+}
+
 /// Nothing goes to a board without its owner's word for that board, and only what is meant for it.
 #[tokio::test]
 async fn only_what_is_meant_for_it_goes() {

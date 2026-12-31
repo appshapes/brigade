@@ -12,8 +12,8 @@ use brigade_board::act::Act;
 use brigade_connect::Awaited;
 use brigade_connect::back::{Back, Stayed, Stays, Went};
 use brigade_connect::made::{
-    Making, New, OVER_AFTER, Settled, due_new, is_full, is_still_due, known_by_now, maybe_asked, new_card,
-    not_known, on_unread,
+    Making, New, OVER_AFTER, Settled, Unread, due_new, is_full, is_still_due, known_by_now, maybe_asked,
+    new_card, not_known, on_unread,
 };
 use brigade_connect::source::{Label, Source};
 use brigade_connect::trello::{TRELLO, made_at, writes};
@@ -528,6 +528,7 @@ impl Follower {
         its_board: &super::Of,
         does: impl FnOnce(&mut Went),
     ) -> Option<Went> {
+        let _keeping = self.keeping.lock().await;
         let kept = {
             let mut its = held(&self.its);
             let mut on_disk = None;
@@ -585,11 +586,11 @@ impl Follower {
             let files = std::mem::take(&mut unread.files);
             // Once they are written, there is nothing left to say, and this is asked again for that.
             let mut says = held(&says);
-            let of: &mut (BTreeSet<String>, BTreeSet<u64>, BTreeMap<String, String>) =
-                says.get_or_insert_default();
-            of.0.append(&mut unread.known);
-            of.1.append(&mut unread.stay);
-            of.2.append(&mut unread.anothers);
+            let of: &mut Unread = says.get_or_insert_default();
+            of.known.append(&mut unread.known);
+            of.stay.append(&mut unread.stay);
+            of.anothers.append(&mut unread.anothers);
+            of.forms.append(&mut unread.forms);
             Ok(Coming {
                 files,
                 goes: BTreeMap::new(),
@@ -603,11 +604,12 @@ impl Follower {
         with.arrivals
             .write(&with.folds, &with.engine, (work, None), made)
             .await?;
-        let (known, stay, anothers) = held(&done).take().unwrap_or_default();
-        self.gives_up(with, work, anothers).await;
+        let said = held(&done).take().unwrap_or_default();
+        self.gives_up(with, work, said.anothers).await;
         self.remembers(with, work, |went| {
-            went.making.retain(|id, _| !known.contains(id));
-            went.notes.extend(&stay);
+            went.making.retain(|id, _| !said.known.contains(id));
+            went.notes.extend(&said.stay);
+            went.forms.extend(said.forms);
         })
         .await;
         Ok(())

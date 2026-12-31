@@ -20,6 +20,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use super::asked::Asking;
+use super::follower::Tried;
 use crate::note::note;
 
 /// The directory in the data directory.
@@ -42,6 +43,9 @@ pub struct Kept {
     /// The cards that can be what was asked for, by their ids: nothing was said of them yet.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub left_alone: BTreeSet<String>,
+    /// The files that the tool did not give, by their ids there.
+    #[serde(default)]
+    pub tried: BTreeMap<String, Tried>,
 }
 
 /// The files.
@@ -228,6 +232,7 @@ mod tests {
             changed: None,
             prints: Prints::new(),
             went: Went::default(),
+            tried: BTreeMap::new(),
         };
         let of = |board: &str| ("c1".to_owned(), board.to_owned());
         disk.keep("c1", "b1", &kept).unwrap();

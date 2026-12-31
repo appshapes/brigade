@@ -16,7 +16,7 @@ A page that somebody has open follows when it is loaded again, or when they come
 | | |
 | --- | --- |
 | Timeline, from 0.75.0 on | A page that shows which work items were written on along a day, and who wrote what when you point at a mark ([The timeline](../../team-member/use/board-in-a-browser.md#the-timeline-in-trial)). |
-| Trello, from 0.76.0 on | You bring a board of yours on Trello here, with its cards, comments and people, and see before how it will look ([below](#a-board-from-trello)). It is there when whoever runs the server has given it an account at Trello, and only an owner of the team can look and bring. |
+| Trello, from 0.76.0 on | You bring a board of yours on Trello here, with its cards, comments, people and files, and see before how it will look ([below](#a-board-from-trello)). It is there when whoever runs the server has given it an account at Trello, and only an owner of the team can look and bring. |
 | Files, from 0.77.0 on | Pictures and other files stand on a work item, and everybody in the team can add, open and remove them ([Files](../../team-member/use/board-in-a-browser.md#files-in-trial)). It has **Everybody** alone, and is there unless whoever runs the server turned files off. |
 
 The timeline shows what every member can read on the board already, in a new form. That form makes it easy to see at which hours something was written, so tell your team before you turn it on.
@@ -64,6 +64,32 @@ An archived card ends its work item: as done when it is marked complete on Trell
 
 A card that somebody marks as complete on Trello and leaves open ends nothing here. Its work item says **Complete on Trello**, and asks whether it is done here too.
 
+### The files on its cards
+
+They come too where your team has **Files** on, under **In trial**, as **Trello** is. Without it they stay on Trello, and a work item says how many its card has, with the way there.
+
+- **Before you bring a board** you see how many files are on its open cards, how large they are together, and which stay on Trello and why. **Files come too** is on. Turn it off, and they stay there.
+- **When a board is here already and you do nothing,** its files come a day after you, or another owner, first saw the notice. It stands on Home under **Waiting on you**, and on the page **Trello**, with how many files, on how many cards and when. **Bring them now** does not wait, and **Leave them on Trello** has none come. A session that reads the board for you does not begin the day.
+- **When there are more than there is room for,** of one board or of several together, none comes until an owner presses **Bring what fits**. The cards that changed last come first. The last tenth of your team's room is left for what your people add.
+
+They come one after the other, once the cards are here. A work item says that files are on their way, and which cannot come:
+
+| It stays on Trello | |
+| --- | --- |
+| A file that is larger than your server takes | 25 MB, unless whoever runs the server set another size |
+| One that Trello marks as harmful | |
+| One by somebody who is not on that Trello board | It is counted and not named |
+| One for which there is no room, or no more place on that work item | It comes by itself once there is. A file that you remove here takes its room for 30 days more |
+| One of which Trello does not say how large it is | |
+| One that Trello does not give | The server asks again for a day. Turn **Files come too** off and on, and it asks anew |
+
+A file that somebody attaches there later follows like any other change, and **one that is removed there is removed here**, where you can put it back for 30 days. One that you remove here stays on the card and does not come again. An archived card brings no files. What came stays when the card is archived later, or when you let go of the board.
+**Files come too** on the page **Trello** ends all of it: what is here stays, and nothing of files follows any more, a removal neither.
+
+When somebody on Trello changes a text that you wrote here with pictures in it, their text has the pictures' names. The files stay on the work item.
+
+**Links** on a card come as links, with or without **Files**. One that leads to another card of the board opens its work item here.
+
 **Pause** has it wait, and **Go on** brings what changed meanwhile. Turning Trello off here does the same.
 
 ### Let changes go to Trello
@@ -85,7 +111,7 @@ On the page **Trello**, under **Changes made here stay here**, an owner of the t
 
 - **Everybody who can read that board on Trello reads it,** what coding sessions write among it. On a public board that is everybody.
 - **A release that ends many work items archives as many cards.**
-- Files stay here ([Files](../../team-member/use/board-in-a-browser.md#files-in-trial)). Where a text shows one, the card has the file's name and a mark in that place, and no picture.
+- **A file that is added here stays here.** Where a text shows a picture, its card has the picture's name in that place.
 - What was changed before your yes stays as it is, and so does work that has no card, until somebody [puts it there](#put-new-work-on-trello). What was written before a card came onto this board from another does not go either.
 - It goes within seconds, and later when Trello does not answer: nothing is lost, and what is there already does not go again.
 - **What does not go says why,** at the work item and on the page **Trello**: no list there goes with the one here, whoever has it is not on that board, a text is too long for Trello or has what looks like a password in it, or the card has a text of which not all is here. Trello keeps what it has then.

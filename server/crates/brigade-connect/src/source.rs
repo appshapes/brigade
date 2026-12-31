@@ -136,6 +136,8 @@ pub struct SourceCard {
     pub checklists: Vec<Checklist>,
     pub due: Option<Instant>,
     pub is_complete: bool,
+    /// Its files and its links, in their order there. Of a card that was not asked for them it is only known how many there are.
+    pub attached: Vec<Attached>,
     pub files: usize,
     /// How many comments the tool says it has, where that is said.
     pub comments: usize,
@@ -144,6 +146,44 @@ pub struct SourceCard {
     pub made_by: Option<SourcePerson>,
     /// Whether the tool's history says that the account that reads the board made it.
     pub is_own: bool,
+}
+
+/// A file on a card, or a link that hangs there.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Attached {
+    pub id: String,
+    pub name: String,
+    pub is: Kept,
+    /// The id of whoever attached it, and when.
+    pub by: String,
+    pub at: Instant,
+}
+
+/// Where what is attached is kept.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Kept {
+    /// By the tool itself: a file of so many bytes.
+    There {
+        /// None where the tool does not say it.
+        size: Option<u64>,
+        /// Whether the tool marks it as harmful.
+        is_harmful: bool,
+    },
+    /// Somewhere else: only its address, as it was typed.
+    Elsewhere(String),
+}
+
+impl Default for Kept {
+    fn default() -> Self {
+        Self::Elsewhere(String::new())
+    }
+}
+
+/// A smaller version of a picture, which the tool made.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Smaller {
+    pub id: String,
+    pub size: u64,
 }
 
 /// Where an open card stands.
@@ -212,6 +252,8 @@ pub enum Does {
     Ticks,
     /// Sets its date, or that it is complete.
     Dates,
+    /// Attaches a file or a link, or takes one off.
+    Attaches,
     Archives,
     Opens,
     /// Deletes it, or moves it to another board.
@@ -230,4 +272,6 @@ pub struct Deed {
     pub at: Instant,
     /// The title or the text that stood there before, where that is what it changed.
     pub was: Option<String>,
+    /// The id of what was attached to the card until this took it off.
+    pub off: Option<String>,
 }

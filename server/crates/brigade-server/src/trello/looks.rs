@@ -11,7 +11,7 @@ use std::sync::atomic::AtomicUsize;
 use brigade_board::time::Instant as Moment;
 use brigade_connect::apart::apart;
 use brigade_connect::made::{Made, Told};
-use brigade_connect::source::{Gone, Label, Row, Source, SourceBoard};
+use brigade_connect::source::{Gone, Label, Row, Smaller, Source, SourceBoard};
 use brigade_connect::trello::way;
 use brigade_connect::trello::writes::{self, Write};
 use brigade_connect::trello::{self, Answered, asks};
@@ -21,6 +21,7 @@ use tokio::time::Instant;
 use super::calls::Trouble;
 use super::reading::{self, Pages, Whole};
 use super::{ASKED_EVERY, Added, Asking, State, Trello, since};
+use crate::outbound::Takes;
 
 /// How many cards are read one by one: with more, the whole board takes no longer.
 const ONE_BY_ONE: usize = 30;
@@ -277,6 +278,24 @@ impl Trello {
         apart(|| trello::left(&pages, &account, since))
             .flatten()
             .ok_or(Trouble::Unread)
+    }
+
+    /// The smaller versions of a picture on a card.
+    pub async fn smaller(&self, card: &str, attachment: &str) -> Result<Vec<Smaller>, Trouble> {
+        self.calls.smaller(card, attachment).await
+    }
+
+    /// Fetches the bytes that [`asks::file`] asks for, and hands them on as they come: at most `most` of them.
+    ///
+    /// # Errors
+    /// Why Trello did not give them, and within, why no more was wanted.
+    pub async fn fetch<T: Takes>(
+        &self,
+        asks: &str,
+        most: u64,
+        to: &mut T,
+    ) -> Result<Result<(), T::Refused>, Trouble> {
+        self.calls.fetch(asks, most, to).await
     }
 
     /// Whether the account is on a board, by the board's own word.

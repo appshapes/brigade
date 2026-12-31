@@ -111,7 +111,8 @@ pub fn board(board: &str) -> String {
 const WHOLE: &str = "fields=id,name,desc,closed,dateLastActivity,idBoard,idList,idShort,idLabels,idMembers,pos,due,dueComplete,start,\
                      shortUrl,badges,cardRole,isTemplate,mirrorSourceId,cover&checklists=all\
                      &checklist_fields=id,idCard,name,pos&checkItem_fields=name,state,pos,due,idMember\
-                     &customFieldItems=true&stickers=true";
+                     &customFieldItems=true&stickers=true&attachments=true\
+                     &attachment_fields=id,name,fileName,url,bytes,date,idMember,isUpload,isMalicious";
 
 /// The cards that stand on a board, whole, the newest first: `most` of them, of those that are older than `last`.
 #[must_use]
@@ -120,6 +121,26 @@ pub fn cards(board: &str, most: usize, last: Option<&str>) -> String {
         "/1/boards/{board}/cards/visible?limit={most}&{WHOLE}{}",
         before(last)
     )
+}
+
+/// The bytes of a file on a card, or of a smaller version of it. None for what is no id of Trello's.
+#[must_use]
+pub fn file(card: &str, attachment: &str, preview: Option<&str>) -> Option<String> {
+    if !is_id(card) || !is_id(attachment) || !preview.is_none_or(is_id) {
+        return None;
+    }
+    let preview = preview.map(|id| format!("/previews/{id}")).unwrap_or_default();
+    // It wants a name at the end, and any will do.
+    Some(format!(
+        "/1/cards/{card}/attachments/{attachment}{preview}/download/file"
+    ))
+}
+
+/// The smaller versions of a picture on a card. Each has an address of its own, so of a whole board they are a long answer.
+#[must_use]
+pub fn smaller(card: &str, attachment: &str) -> Option<String> {
+    let is_good = is_id(card) && is_id(attachment);
+    is_good.then(|| format!("/1/cards/{card}/attachments/{attachment}?fields=previews"))
 }
 
 /// One card, whole, with its comments and who made it, wherever it is by now.
@@ -168,7 +189,7 @@ pub fn deeds(board: &str, since: Instant, last: Option<&str>) -> String {
     format!(
         "/1/boards/{board}/actions?filter=createCard,copyCard,convertToCardFromCheckItem,updateCard,addMemberToCard,\
          removeMemberFromCard,updateCheckItemStateOnCard,addChecklistToCard,removeChecklistFromCard,deleteCard,\
-         moveCardFromBoard,moveCardToBoard&since={}&limit={MOST_ON_A_PAGE}\
+         moveCardFromBoard,moveCardToBoard,addAttachmentToCard,deleteAttachmentFromCard&since={}&limit={MOST_ON_A_PAGE}\
          &fields=id,type,date,data,idMemberCreator&member=false&memberCreator=true\
          &memberCreator_fields=fullName,username{}",
         since.rfc3339(),

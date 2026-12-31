@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use crate::arrive::{tags_each, write_as};
 use crate::back::{
     Back, Field, MOST_THERE, Marker, Row, Stays, is_person, lists_for, person_there, place_in, set_at,
+    with_names,
 };
 pub use crate::follow::CLOCKS;
 use crate::right::KnownAs;
@@ -68,6 +69,9 @@ pub struct Making {
     pub people: Vec<String>,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub tags: BTreeSet<u64>,
+    /// What tells its title and its text as they were asked for: a file of ours is there by its name, and that is nobody's change.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub forms: Vec<u64>,
 }
 
 /// Every field that a work item can have changed since.
@@ -364,16 +368,18 @@ pub fn new_card(
     if !item.takes_more(ROOM) {
         return Some(Err((Stays::Full, None)));
     }
+    // A file of ours is named there, as in every text that goes.
+    let ours = with_names(&item.description);
     let is_too_long = |text: &str| text.chars().count() > MOST_THERE;
     let stays = [
         (clean(&item.title).is_held, Stays::Password, Field::Title),
         (
-            clean_under(&item.title, &item.description).is_held,
+            clean_under(&item.title, &ours).is_held,
             Stays::Password,
             Field::Text,
         ),
         (is_too_long(&item.title), Stays::TooLong, Field::Title),
-        (is_too_long(&item.description), Stays::TooLong, Field::Text),
+        (is_too_long(&ours), Stays::TooLong, Field::Text),
     ];
     if let Some((_, why, field)) = stays.into_iter().find(|(is, ..)| *is) {
         return Some(Err((why, Some(field))));
@@ -401,7 +407,7 @@ pub fn new_card(
     let marks = Marker::new(back.key);
     let card = NewCard {
         title: item.title.clone(),
-        text: item.description.clone(),
+        text: ours,
         list: list.to_owned(),
         place: place_in(there, &row, (board, back), list, item),
         people: person.map(|person| person.id.clone()).into_iter().collect(),
@@ -411,6 +417,10 @@ pub fn new_card(
         list: card.list.clone(),
         people: card.people.clone(),
         tags: tagged.iter().map(|(_, _, tag)| marks.tag("", tag)).collect(),
+        forms: vec![
+            marks.there("", Field::Title, &card.title),
+            marks.there("", Field::Text, &card.text),
+        ],
         ..Making::of(item, &marks)
     };
     Some(Ok((card, making)))
@@ -426,6 +436,8 @@ pub struct Unread {
     pub anothers: BTreeMap<String, String>,
     /// What tells the comments that do not go there.
     pub stay: BTreeSet<u64>,
+    /// By the card, what tells its title and its text as they were asked for.
+    pub forms: BTreeMap<String, Vec<u64>>,
 }
 
 /// The changes that say of the work items whose cards were made there that they have one, on a board that nobody reads now: each stands as it
@@ -467,6 +479,7 @@ pub fn on_unread(
             Err(Refused::Full) => {}
             file => out.files.push(file?),
         }
+        out.forms.insert(made.id.clone(), making.forms.clone());
     }
     Ok(out)
 }

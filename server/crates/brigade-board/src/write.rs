@@ -320,6 +320,27 @@ impl Author<'_> {
         self.write(&format!("items/{}", item.id), seen, change)
     }
 
+    /// Files that came to a work item from another tool, or were taken off there, and what `set` says beside.
+    ///
+    /// # Errors
+    /// When the work item is at a cap, or the change is too large.
+    pub fn files_there(
+        &mut self,
+        item: &Item,
+        files: Vec<FileFields>,
+        set: Fields,
+        theirs: Theirs,
+    ) -> Result<File, Refused> {
+        let change = Change {
+            item: item.id.clone(),
+            set: (set != Fields::default()).then(|| Box::new(set)),
+            files,
+            theirs: Some(theirs),
+            ..Change::default()
+        };
+        self.write(&format!("items/{}", item.id), item.extent, change)
+    }
+
     /// Where a work item comes from, said anew.
     ///
     /// # Errors
