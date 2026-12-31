@@ -539,6 +539,10 @@ func TestBoardDescribe(t *testing.T) {
 		if err != nil || !strings.Contains(got, want) || want == "" && strings.Contains(got, "A gateway") {
 			t.Errorf("%s: %v\n%s", more, err, got)
 		}
+		// A question about a gateway waits for the owner like the others.
+		if nothing := !strings.Contains(more, `"before"`); nothing != strings.Contains(got, "nothing waits for your word") {
+			t.Errorf("%s: it says of what waits what is not so\n%s", more, got)
+		}
 	}
 }
 

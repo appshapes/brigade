@@ -531,7 +531,8 @@ func waitingLines(list *protocol.BoardPeopleResult) []string {
 			"`brigade board part <installation>` makes an installation a person of its own, and `brigade board part <person>` says of the first person of a line that they are nobody else")
 		out = append(out, apart...)
 	}
-	if len(waiting) == 0 {
+	asks := func(p protocol.BoardPerson) bool { return p.Gateway != nil && len(p.Gateway.Before) > 0 }
+	if len(waiting) == 0 && !slices.ContainsFunc(list.People, asks) {
 		out = append(out, "nothing waits for your word")
 	}
 	if list.More {

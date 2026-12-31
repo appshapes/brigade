@@ -15,7 +15,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 **Who must act**
 
 - **Team Member:** nothing.
-- **Team Admin:** if your team has a mail, Slack or Microsoft Teams gateway of its Brigade server, open **People** once after the server's update to 0.78.0. It asks "Is “mail gateway” the gateway Email?", for each gateway. Press **Yes**, and the gateway's old work reads as the gateway's; press **No, name them…** if that was somebody's computer, and give them their name. Until then both stand in the list, and nothing else changes
+- **Team Admin:** if your team has a mail, Slack or Microsoft Teams gateway of its Brigade server, open **People** once after the server's update to 0.78.0. It asks "Is “mail gateway” the gateway Email?", for each gateway. Press **Yes**, and the gateway's old work reads as the gateway's; press **No, name them…** if that was somebody's computer, and give them their name. Until then both stand in the list, and nothing else changes. If you had given the gateway a name yourself, you are not asked: the old one keeps that name, beside `Email`. Take the name away from it with **Edit…**, press **Yes**, and give the name to the gateway
   ([The gateways in the list](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md#the-gateways-in-the-list)).
   Before you turn **Files** on for your team, have its members update their plugin to 0.77.0: a session on an older one sees no files, and may say that nothing was attached
   ([Try a new part of the app first](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md)).

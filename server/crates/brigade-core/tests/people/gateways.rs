@@ -1337,6 +1337,29 @@ fn whoever_has_a_name_of_their_own_is_no_gateways_past_while_they_have_it() {
     rig.owner(&dana, "/v1/board/join", join).unwrap();
 }
 
+/// Such an owner is not asked by itself: the page tells them who stands alone, and they get to the question by taking the name away.
+#[test]
+fn an_owner_who_had_named_a_gateway_gives_its_name_to_the_entry() {
+    let (mut rig, dana, mail) = Rig::with_mail();
+    let one = rig.person(&mail).unwrap();
+    let named = |rig: &mut Rig, id: &str, name: &str| {
+        let name = json!({"person_id": id, "name": name});
+        rig.owner(&dana, "/v1/board/name", name).unwrap();
+    };
+    named(&mut rig, &one, "Harbour mail");
+    rig.runs(&[(&mail, Carries::Email)], true);
+    let entry = rig.entry(Carries::Email);
+    assert_eq!(rig.told_apart(&dana, &entry), ["Harbour mail"]);
+    named(&mut rig, &one, "");
+    assert_eq!(rig.told_apart(&dana, &entry), ["mail gateway"]);
+    rig.all_were(&dana, &entry);
+    // The gateway is not said to have been one person with itself.
+    let gateway = listed(&mut rig, &dana, &entry)["gateway"].clone();
+    assert_eq!(gateway.get("apart"), None, "{gateway}");
+    named(&mut rig, &entry, "Harbour mail");
+    assert_eq!(rig.on_board(&entry).name, "Harbour mail");
+}
+
 #[test]
 fn whoever_owned_the_team_and_left_is_no_gateways_past() {
     let (mut rig, dana, sam) = with_a_board();

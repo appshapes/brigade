@@ -3529,11 +3529,15 @@ pub fn listing(team: &Team, now: Timestamp) -> Map<String, Value> {
                     shown["gateway"]["before"] = json!(before);
                 }
                 if let Some(apart) = gateway.apart.filter(|apart| apart.is_news(now)) {
-                    let stand = apart.persons.iter().map(|id| people.now(id));
+                    // Whoever an owner said since to have been the gateway stands alone no more.
+                    let stand: BTreeSet<&str> = apart.persons.iter().map(|of| people.now(of)).collect();
+                    let stand = stand.into_iter().filter(|of| of != id);
                     let names = stand.filter_map(|id| Some((id, people.persons.get(id)?.shown_name())));
                     let names = names.map(|(id, name)| json!({"person_id": id, "name": name}));
-                    shown["gateway"]["apart"] =
-                        json!({"people": names.collect::<Vec<_>>(), "at": apart.at.rfc3339()});
+                    let names: Vec<Value> = names.collect();
+                    if !names.is_empty() {
+                        shown["gateway"]["apart"] = json!({"people": names, "at": apart.at.rfc3339()});
+                    }
                 }
             }
             if removed.contains(id.as_str()) {
