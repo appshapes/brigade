@@ -22,6 +22,9 @@ export const atOf = ({ currentTarget }: { currentTarget: Element }): At => {
   return { left, top, right, bottom };
 };
 
+/** The same for a button that has the focus again after what it opened: Safari gives it none when it is clicked. */
+export const pressed = (event: { currentTarget: HTMLElement }): At => (event.currentTarget.focus(), atOf(event));
+
 /** Safari gives a radio button or a checkbox that is clicked no focus, and the keys after it would go nowhere. */
 export const focused = (change: (isOn: boolean) => void) => ({ target }: ChangeEvent<HTMLInputElement>): void => {
   target.focus();

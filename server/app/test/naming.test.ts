@@ -281,6 +281,7 @@ for (const browser of BROWSERS) {
     await asked.getByRole("button", { name: "Cancel" }).click();
     await asked.waitFor({ state: "detached" });
     assert.ok(board.before.has(mail.id));
+    await until(() => yes.evaluate((is) => is === document.activeElement), "the button that was pressed has the focus again");
     await yes.click();
     await asked.getByRole("button", { name: "Yes, it is" }).click();
     await row.waitFor({ state: "detached" });

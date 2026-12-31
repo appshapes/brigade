@@ -12,7 +12,7 @@ import { dayOf } from "../core/project.ts";
 import type { Shown } from "../core/store.ts";
 import { hasWords, isOff, personNow, seenIn } from "../core/view.ts";
 import { useRows } from "./aim.ts";
-import { atOf, Pick, Sure, type At } from "./dialog.tsx";
+import { atOf, Pick, pressed, Sure, type At } from "./dialog.tsx";
 import { Empty } from "./bar.tsx";
 import { AsksForTrello, useFollowed } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
@@ -442,8 +442,8 @@ export function PeoplePage(): ReactNode {
               <li key={id}>
                 <span>Is “{nameOf(id)}” the gateway {nameOf(into)}?<span className="quiet"> It stands among the people. Say no if it is somebody’s computer.</span></span>
                 <span className="space" />
-                <button type="button" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "name", person: id, not: nameOf(into), at: atOf(event) })}>No, name them…<span className="said"> {nameOf(id)} is not the gateway {nameOf(into)}</span></button>
-                <button type="button" aria-haspopup="dialog" onClick={() => setAsks({ is: "join", person: id, into })}>Yes<span className="said">, {nameOf(id)} is the gateway {nameOf(into)}</span></button>
+                <button type="button" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "name", person: id, not: nameOf(into), at: pressed(event) })}>No, name them…<span className="said"> {nameOf(id)} is not the gateway {nameOf(into)}</span></button>
+                <button type="button" aria-haspopup="dialog" onClick={(event) => (pressed(event), setAsks({ is: "join", person: id, into }))}>Yes<span className="said">, {nameOf(id)} is the gateway {nameOf(into)}</span></button>
               </li>
             ))}
           </ul>
@@ -520,7 +520,7 @@ export function PeoplePage(): ReactNode {
               {!person.removed && !gatewayOf(person.person_id) && <SessionsOf id={person.person_id} name={nameOf(person.person_id)} />}
               <span className="space" />
               {(own || person.person_id === shown.you) && !person.removed && shown.people.some(({ id }) => id === person.person_id) && (
-                <button type="button" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "name", person: person.person_id, at: atOf(event) })}>Edit…<span className="said"> The name and description of {person.person_id === shown.you ? "you" : nameOf(person.person_id)}</span></button>
+                <button type="button" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "name", person: person.person_id, at: pressed(event) })}>Edit…<span className="said"> The name and description of {person.person_id === shown.you ? "you" : nameOf(person.person_id)}</span></button>
               )}
               {own && !person.owner && !gatewayOf(person.person_id) && (
                 <>
