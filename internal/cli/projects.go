@@ -43,12 +43,12 @@ var (
 	}
 	releaseCommand = Command{
 		Name: "release", Args: "<project> | show <project> <release> [--beside] | add <project> <release> [--line <line>] [--published <day>] | rename <project> <release> <new name> | publish <project> <release> [--published <day>] [--unfinished <release> | none] [--notes-file <path>] | notes <project> <release> [--over <version> | --settle <versions>] [--none] | confirm <project> <release> <label>… | --all | carried <project> <release> <number>… [--not] | drop <project> <release> [--back]",
-		Summary: "read and change the releases of a project: with a project alone it prints them, each with the work it carried or is to carry; add makes one, publish says that it is out and names the finished work it carries, which leaves the lists; notes takes on stdin what somebody is to read of it in the board's app, in Markdown: who must act, and what changed (show prints it); confirm writes down, of what was said ahead of it, what your user or whoever knows has told you is so now, never your own reading; and carried says afterwards what it came out with, or with --not without. Work is planned for a release with brigade work-item release. It releases nothing: it says on the board what was released",
+		Summary: "read and change the releases of a project: with a project alone it prints them, each with the work it carried or is to carry; add makes one, publish says that it is out and names the finished work it carries, which leaves the lists; notes takes on stdin what somebody is to read of it in the board's app, in Markdown: who must act, and what changed (show prints it); confirm writes down, of what was said ahead of it, what your user or whoever knows has told you is so now, never your own reading; and carried says afterwards what it came out with, or with --not without. Work is planned for a release with brigade work-item release, and a roadmap item brings the work under it. It releases nothing: it says on the board what was released",
 		Flags: func(fs *flag.FlagSet) {
 			textFlags(fs, "notes")
 			fs.String("line", "", "add: the `line` of releases it is on, for a project that has more than one")
 			fs.String("published", "", "add: the `day` it came out, for one that is out; publish: the day, in place of now")
-			fs.String("unfinished", "", "publish: where what is not done goes, another `release` or none")
+			fs.String("unfinished", "", "publish: where what is not done goes, and a roadmap item that goes on, another `release` or none")
 			fs.String("notes-file", "", "publish: the `path` of a file with its notes, which are written with the same change")
 			fs.Bool("all", false, "confirm: your user, or whoever knows, has said that everything said ahead of it is so now")
 			fs.Bool("not", false, "carried: it came out without them")

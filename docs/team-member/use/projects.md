@@ -185,7 +185,8 @@ Two people who change one text at once lose neither, as with
 
 ```bash
 brigade release add Lantern 1.4                   # one to come
-brigade work-item release 41 Lantern 1.4          # 41 is to go out in it
+brigade work-item release 12 Lantern 1.4          # roadmap item 12 is to go out in it, and the work under it
+brigade work-item release 41 Lantern 1.5          # but 41, which is under it, goes out in the next one
 brigade requirement mark Lantern R1 holds --since 1.4   # said ahead: R1 will hold with it
 brigade release publish Lantern 1.4 --notes-file notes.md   # it is out, and these are its notes
 brigade release confirm Lantern 1.4 R1            # and R1 does hold; --all when all that was said ahead is so
@@ -193,9 +194,15 @@ brigade release confirm Lantern 1.4 R1            # and R1 does hold; --all when
 
 **The board releases nothing.** `publish` writes down that a release came out, once it did.
 
-- **`publish` names the work that the release carries**: what names the release and is done. That work leaves the lists by
-  itself, so nobody closes it. It is refused while something that names the release is not done; `--unfinished 1.5` moves that to
-  the next one, `--unfinished none` takes it out.
+- **The work under a roadmap item goes out in the roadmap item's release**, also what is put under it later. A work item that
+  names a release of its own goes out in that one, and `brigade work-item release 41 Lantern 1.5 --not` lets it follow its roadmap item again.
+  Work of another project is not in it, nor is work that was closed before the last release came out.
+  `brigade release show` and the app show a release's work by the roadmap item it is under, and how much more is under each that is not in this release.
+- **`publish` names the work that the release carries**: what is in the release and done. That work leaves the lists by
+  itself, so nobody closes it. It is refused while work that names the release is not done, and while a roadmap item in it has not ended.
+  Close the roadmap item if it has, or say where all of it goes on: `--unfinished 1.5` moves it to
+  the next one, `--unfinished none` takes it out. The finished work under a roadmap item goes out now either way, and the rest goes
+  where the roadmap item goes. A roadmap item that names a later release as well goes on in that one, and nothing is asked.
 - **What was said ahead counts once somebody confirms it.** `publish` lists it, for you or whoever
   knows to say of each whether it is so now. That the release is out, or its work done, does not show it, and a session never
   confirms by its own reading.
@@ -205,7 +212,8 @@ brigade release confirm Lantern 1.4 R1            # and R1 does hold; --all when
   takes them on stdin, before the release is out or after it, and replaces those that are there; `--none` removes them. `release show` prints
   them, and the version that `--over` takes. Somebody with no session reads them in the app, where a release is opened; nobody writes them there.
 - A release that was out before you kept it here is added with its day: `release add Lantern 1.3 --published 2026-11-02`.
-- `brigade release carried Lantern 1.4 41` says afterwards that it carried 41, and `--not` that it came out without it.
+- `brigade release carried Lantern 1.4 41` says afterwards that it carried 41, and `--not` that it came out without it. A release that a Brigade
+  from before this published says nothing of the work under its roadmap items: that work reads `nobody has said` until somebody does.
 - `--line server` puts a release on a line of its own, for a product that is released in parts. Two lines can have a release of
   one name; it is then named with its line: `'server 1.4'`.
 - `brigade work-item waits 50 --release 'Lantern 1.4'` has 50 wait until that is out.
@@ -232,7 +240,7 @@ brigade release confirm Lantern 1.4 R1            # and R1 does hold; --all when
 | `invalid_input`, `mark_gone`, `mark_taken_back` | that answer counts for nothing already; or it is itself a taking back, and cannot be taken back |
 | `invalid_input`, `since_ahead`, `day_ahead` | that day has not come |
 | `invalid_input`, `which_release` | two lines have a release of that name: name it with its line |
-| `conflict`, `unfinished` | work that names the release is not done, and `--unfinished` says where it goes |
+| `conflict`, `unfinished` | work that names the release is not done, or a roadmap item in it has not ended: `--unfinished` says where it goes |
 | `invalid_input`, `not_done`, `not_out`, `not_on_the_lists` | a release carries work that is done, once it is out; and what was dropped or put off goes out in none |
 | `invalid_input`, `too_many_links` | a work item has its 24 requirements or its 8 releases |
 | `invalid_input`, `document` | nothing was imported; the message names each line and what is wrong with it |
