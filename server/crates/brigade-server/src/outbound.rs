@@ -8,12 +8,16 @@
 //! Plain HTTP is spoken to the server's own machine and to nothing else: that is how a test puts a stand-in
 //! for Slack beside the server, and no token ever crosses a network in clear.
 
+use std::fs::File;
+use std::os::unix::fs::FileExt as _;
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use brigade_gateway::HttpRequest;
-use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
-use hyper::body::{Bytes, Incoming};
+use http_body_util::{BodyExt, Either, Full, LengthLimitError, Limited};
+use hyper::body::{Body, Bytes, Frame, Incoming, SizeHint};
 use hyper::header::{CONNECTION, HOST, USER_AGENT};
 use hyper::{Request, Response, Uri};
 use hyper_util::rt::TokioIo;
@@ -33,6 +37,12 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(if cfg!(test) { 60 } else 
 /// How long the next bytes of a file may take to come, and the slowest that a whole one may come at, in bytes a second.
 const NEXT_TIMEOUT: Duration = Duration::from_secs(if cfg!(test) { 60 } else { 20 });
 const SLOWEST: u64 = 50_000;
+
+/// How many bytes of a file that is sent are read at once.
+const SENT_AT_ONCE: usize = 128 << 10;
+
+/// The address at which a machine at AWS is told what it is, and the pass of its role.
+pub const OF_THE_MACHINE: &str = "169.254.169.254";
 
 /// The most of an answer that is read where nobody says another number. A page of a workspace's users is the largest answer a
 /// gateway asks for, and it is far below this.
@@ -82,6 +92,69 @@ pub struct NoAnswer {
     pub lost: Lost,
 }
 
+/// An answer as it came, whatever its bytes are.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Answer {
+    pub status: u16,
+    /// The headers, names in lower case.
+    pub headers: Vec<(String, String)>,
+    pub body: Bytes,
+}
+
+impl Answer {
+    /// The value of a header, its name in lower case.
+    #[must_use]
+    pub fn header(&self, name: &str) -> Option<&str> {
+        let mut all = self.headers.iter();
+        all.find(|(header, _)| header == name)
+            .map(|(_, value)| value.as_str())
+    }
+}
+
+/// A file as the body of a request: what it has of its first `size` bytes, read as they go.
+pub struct Sent {
+    pub file: Arc<File>,
+    pub size: u64,
+    at: u64,
+}
+
+impl Sent {
+    #[must_use]
+    pub fn new(file: Arc<File>, size: u64) -> Self {
+        Self { file, size, at: 0 }
+    }
+}
+
+impl Body for Sent {
+    type Data = Bytes;
+    type Error = std::io::Error;
+
+    // It reads the disk where it is polled, so it is for a runtime that does nothing but send files.
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        _: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, std::io::Error>>> {
+        let left = self.size - self.at;
+        if left == 0 {
+            return Poll::Ready(None);
+        }
+        let mut bytes = vec![0; usize::try_from(left).unwrap_or(usize::MAX).min(SENT_AT_ONCE)];
+        if let Err(error) = self.file.read_exact_at(&mut bytes, self.at) {
+            return Poll::Ready(Some(Err(error)));
+        }
+        self.at += bytes.len() as u64;
+        Poll::Ready(Some(Ok(Frame::data(Bytes::from(bytes)))))
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.at == self.size
+    }
+
+    fn size_hint(&self) -> SizeHint {
+        SizeHint::with_exact(self.size - self.at)
+    }
+}
+
 /// Where the bytes of a file go as they come.
 pub trait Takes: Send {
     /// Why no more is wanted.
@@ -94,6 +167,7 @@ pub trait Takes: Send {
 #[derive(Clone)]
 pub struct Outbound {
     tls: TlsConnector,
+    asks_the_machine: bool,
 }
 
 impl Outbound {
@@ -115,6 +189,17 @@ impl Outbound {
             .with_no_client_auth();
         Self {
             tls: TlsConnector::from(Arc::new(config)),
+            asks_the_machine: false,
+        }
+    }
+
+    /// The same client, which speaks plain HTTP to [`OF_THE_MACHINE`] too. No other may: whoever could have a request sent there
+    /// could have the pass.
+    #[must_use]
+    pub fn asking_the_machine(self) -> Self {
+        Self {
+            asks_the_machine: true,
+            ..self
         }
     }
 
@@ -148,6 +233,38 @@ impl Outbound {
         })
     }
 
+    /// Makes one request, with a file as its body if there is one, and gives its answer as it came.
+    ///
+    /// # Errors
+    /// [`NoAnswer`], as it says: `Late` for one that is not whole `within` that time.
+    pub async fn bytes(
+        &self,
+        request: &HttpRequest,
+        file: Option<Sent>,
+        most: usize,
+        within: Duration,
+    ) -> Result<Answer, NoAnswer> {
+        let connected = std::sync::atomic::AtomicBool::new(false);
+        let host = request.url.parse::<Uri>().ok();
+        let host = host.as_ref().and_then(Uri::host).unwrap_or_default();
+        let whole = async {
+            let (answer, _driving) = self.answered(request, file, &connected).await?;
+            Ok(Answer {
+                status: answer.status().as_u16(),
+                headers: headers_of(&answer),
+                body: read_bytes(answer, host, most).await?,
+            })
+        };
+        let whole = tokio::time::timeout(within, whole).await;
+        whole
+            .unwrap_or_else(|_| Err((Lost::Late, format!("{host} did not answer in time"))))
+            .map_err(|(lost, why)| NoAnswer {
+                why,
+                unsent: !connected.into_inner(),
+                lost,
+            })
+    }
+
     /// Makes one request, and hands the bytes of its answer on as they come, when its status is 200. Of every other answer the status
     /// and the headers say enough.
     ///
@@ -166,7 +283,7 @@ impl Outbound {
         let whole = NEXT_TIMEOUT + Duration::from_secs(most / SLOWEST);
         let fetched = async {
             let (answer, _driving) =
-                tokio::time::timeout(REQUEST_TIMEOUT, self.answered(request, &connected))
+                tokio::time::timeout(REQUEST_TIMEOUT, self.answered(request, None, &connected))
                     .await
                     .map_err(late)??;
             let reply = Reply {
@@ -177,7 +294,9 @@ impl Outbound {
             let mut body = answer.into_body();
             let mut had = 0;
             while reply.status == 200 {
-                let next = tokio::time::timeout(NEXT_TIMEOUT, body.frame()).await.map_err(late)?;
+                let next = tokio::time::timeout(NEXT_TIMEOUT, body.frame())
+                    .await
+                    .map_err(late)?;
                 let Some(next) = next else { break };
                 let broken = |_| (Lost::Broken, format!("the answer of {host} broke off"));
                 let Ok(bytes) = next.map_err(broken)?.into_data() else {
@@ -185,7 +304,10 @@ impl Outbound {
                 };
                 had += bytes.len() as u64;
                 if had > most {
-                    return Err((Lost::TooLong, format!("the answer of {host} is longer than it said")));
+                    return Err((
+                        Lost::TooLong,
+                        format!("the answer of {host} is longer than it said"),
+                    ));
                 }
                 if let Err(refused) = to.takes(bytes).await {
                     return Ok(Err(refused));
@@ -213,7 +335,7 @@ impl Outbound {
         let host = request.url.parse::<Uri>().ok();
         let host = host.as_ref().and_then(Uri::host).unwrap_or_default();
         let whole = async {
-            let (answer, _driving) = self.answered(request, connected).await?;
+            let (answer, _driving) = self.answered(request, None, connected).await?;
             read(answer, host, most).await
         };
         tokio::time::timeout(REQUEST_TIMEOUT, whole)
@@ -226,6 +348,7 @@ impl Outbound {
     async fn answered(
         &self,
         request: &HttpRequest,
+        file: Option<Sent>,
         connected: &std::sync::atomic::AtomicBool,
     ) -> Result<(Response<Incoming>, Driving), (Lost, String)> {
         let broken = |why: String| (Lost::Broken, why);
@@ -240,7 +363,7 @@ impl Outbound {
             .to_owned();
         let secure = match uri.scheme_str() {
             Some("https") => true,
-            Some("http") if is_loopback(&host) => false,
+            Some("http") if is_loopback(&host) || self.asks_the_machine && host == OF_THE_MACHINE => false,
             _ => return Err(broken(format!("a request to {host} is not HTTPS"))),
         };
         // An IPv6 address is written between brackets in a URL and without them everywhere else: the
@@ -264,10 +387,10 @@ impl Outbound {
                 .await
                 .map_err(|error| broken(format!("{host} could not be trusted: {error}")))?;
             open();
-            send(stream, &uri, &host, request).await
+            send(stream, &uri, &host, request, file).await
         } else {
             open();
-            send(stream, &uri, &host, request).await
+            send(stream, &uri, &host, request, file).await
         }
     }
 }
@@ -308,6 +431,7 @@ async fn send<Io>(
     uri: &Uri,
     host: &str,
     request: &HttpRequest,
+    file: Option<Sent>,
 ) -> Result<(Response<Incoming>, Driving), (Lost, String)>
 where
     Io: AsyncRead + AsyncWrite + Unpin + Send + 'static,
@@ -331,8 +455,11 @@ where
     for (name, value) in &request.headers {
         builder = builder.header(*name, value.as_str());
     }
-    let body = request.body.clone().unwrap_or_default();
-    let outgoing = builder.body(Full::new(Bytes::from(body))).map_err(|_| {
+    let body = match file {
+        Some(file) => Either::Right(file),
+        None => Either::Left(Full::new(Bytes::from(request.body.clone().unwrap_or_default()))),
+    };
+    let outgoing = builder.body(body).map_err(|_| {
         (
             Lost::Broken,
             format!("a request to {host} has a header that does not read"),
@@ -345,22 +472,23 @@ where
     Ok((answer, driving))
 }
 
+async fn read_bytes(answer: Response<Incoming>, host: &str, most: usize) -> Result<Bytes, (Lost, String)> {
+    let whole = Limited::new(answer.into_body(), most).collect().await;
+    whole.map(http_body_util::Collected::to_bytes).map_err(|error| {
+        let lost = if error.is::<LengthLimitError>() {
+            Lost::TooLong
+        } else {
+            Lost::Broken
+        };
+        let why = format!("the answer of {host} could not be read, or is longer than the server reads");
+        (lost, why)
+    })
+}
+
 /// Reads a whole answer as text.
 async fn read(answer: Response<Incoming>, host: &str, most: usize) -> Result<Reply, (Lost, String)> {
     let (status, headers) = (answer.status().as_u16(), headers_of(&answer));
-    let bytes = Limited::new(answer.into_body(), most)
-        .collect()
-        .await
-        .map_err(|error| {
-            let lost = if error.is::<LengthLimitError>() {
-                Lost::TooLong
-            } else {
-                Lost::Broken
-            };
-            let why = format!("the answer of {host} could not be read, or is longer than the server reads");
-            (lost, why)
-        })?
-        .to_bytes();
+    let bytes = read_bytes(answer, host, most).await?;
     let text = String::from_utf8_lossy(&bytes);
     let body = text.strip_prefix('\u{feff}').unwrap_or(&text).to_owned();
     Ok(Reply {
@@ -509,7 +637,10 @@ mod tests {
         // Of an answer that is no file nothing is taken.
         came.bytes.clear();
         let reply = out.fetch(&asks, 300_000, &mut came).await.unwrap().unwrap();
-        assert_eq!((reply.status, reply.header("location")), (302, Some("https://files.example")));
+        assert_eq!(
+            (reply.status, reply.header("location")),
+            (302, Some("https://files.example"))
+        );
         assert_eq!(came.bytes, [0_u8; 0]);
         // Whoever takes the bytes can end it.
         came.is_full = true;
