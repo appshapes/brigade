@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -147,16 +146,16 @@ func TestAMovedTeamsFilesComeWithIt(t *testing.T) {
 	get := func(name string) result {
 		return b.runIn(b.checkout, b.restEnv(bob), "", "work-item", "file", "get", "1", name)
 	}
-	late, said := 0, ""
+	late, said := 0, map[string]string{}
 	for name := range contents {
 		got := get(name)
 		if strings.Contains(got.stdout+got.stderr, "this server does not have that file, or does not have it yet") {
 			late++
 		}
-		said += fmt.Sprintf("%s: exit %d\n%s%s", name, got.exit, got.stdout, got.stderr)
+		said[name] = got.stdout + got.stderr
 	}
 	if late != 2 {
-		t.Errorf("%d files are said not to be there yet, want 2:\n%s", late, said)
+		t.Errorf("%d files are said not to be there yet, want 2: %q", late, said)
 	}
 	broken.Store(false)
 	if res = move(); !strings.Contains(res.stdout, "copied 2 files, ") || strings.Contains(res.stdout, "still on "+m.oldHost) {
