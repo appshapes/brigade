@@ -61,7 +61,7 @@ export function RoadmapPage(): ReactNode {
     of: (item) => {
       if (!shown.projects?.length) return undefined;
       const serves = only && item.serves?.flatMap((id) => whole?.requirements.find((one) => one.id === id)?.label ?? []).join(", ");
-      const release = listed(goesOutIn(shown, item)?.releases.map(releaseName) ?? []);
+      const release = listed(goesOutIn(shown, item)?.releases.filter(({ published }) => !published).map(releaseName) ?? []);
       return only
         ? [release, serves && `for ${serves}`].filter(Boolean).join(", ")
         : [shown.projects.find(({ id }) => id === item.in_project)?.name ?? "No project", release].filter(Boolean).join(" ");

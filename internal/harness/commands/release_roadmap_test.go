@@ -55,6 +55,11 @@ func TestAReleaseShowsItsRoadmapItems(t *testing.T) {
 	hasAll(t, f.roadmap(t, RoadmapOptions{}, ""), `1 "Skippers change a booking": 1 done, 2 on the lists; to go out in Mooring 1.5`)
 	hasAll(t, f.workItem(t, with, "", "show", "1"), "  release: to go out in Mooring 1.5\n")
 	hasAll(t, f.workItem(t, with, "", "show", "3"), "  release: to go out in Mooring 1.5, as its roadmap item\n")
+	// All that is under it goes out elsewhere: that is no roadmap item with nothing under it.
+	f.workItem(t, with, "The Danish receipts", "add")
+	f.roadmap(t, RoadmapOptions{}, "", "put", "7", "6")
+	f.workItem(t, with, "", "release", "7", "Mooring", "1.6")
+	hasAll(t, f.say(t, Release, none, "", "show", "Mooring", "1.5"), "\n  6 \"Receipts\": none of its work is in this release\n  under")
 	if got := f.workItem(t, with, "", "show", "4"); !strings.Contains(got, "  release: to go out in Mooring 1.6\n") || strings.Contains(got, "1.5") {
 		t.Errorf("a work item that names a release of its own:\n%s", got)
 	}

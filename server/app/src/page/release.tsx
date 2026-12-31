@@ -104,13 +104,14 @@ function Under({ goal, work, isOut }: { goal: ReleaseGoal; work: Work[]; isOut: 
   const counts = countsOf(work.flatMap(({ id }) => shown.byId.get(id) ?? []));
   const title = item?.title ?? goal.title;
   const { more = 0 } = goal;
+  const none = shown.items.some((one) => !one.kind && one.roadmap === goal.id) ? "None of its work is in this release" : "Nothing under it";
   return (
     <div className="lines in-goal" role="group" aria-label={title}>
       <a className="goal-of" href={open.address(goal.id)} data-id={goal.id} onClick={(event) => open.click(event, goal.id)}>
         <span className="title"><span className="number">{item ? numbered(item) : goal.number}</span> {title}</span>
         {!isOut && work.length > 0 && <progress max={work.length} value={counts.done} aria-hidden="true" />}
         <span className="quiet">
-          {work.length === 0 ? "Nothing under it" : isOut ? `${work.length} done` : inWords(counts)}{more > 0 && `. ${more} more under it ${more === 1 ? "is" : "are"} not in this release`}
+          {work.length === 0 ? none : isOut ? `${work.length} done` : inWords(counts)}{work.length > 0 && more > 0 && `. ${more} more under it ${more === 1 ? "is" : "are"} not in this release`}
         </span>
       </a>
       {work.length > 0 && <Lines work={work} />}

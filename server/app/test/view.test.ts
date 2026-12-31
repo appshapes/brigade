@@ -47,6 +47,11 @@ test("what an item goes out in is its own release, or its roadmap item's while i
   assert.equal(is({ stands: "done", shipped: true, carried_by: [out] }), "1.4 carried");
   assert.equal(is({ stands: "done", with_roadmap: { [out]: "unsaid" } }, { releases: [out] }), "1.4 roadmap asked");
   assert.equal(is({ stands: "done", releases: [out], in_releases: { [out]: "unsaid" } }), "1.4 own asked");
+  // One that came out without it is what there is to say only while nothing else is.
+  const without = { [out]: "without" } as const;
+  assert.equal(is({ releases: [out], in_releases: without }), "1.4 own");
+  assert.equal(is({ releases: [out, last], in_releases: without }), "1.6 own");
+  assert.equal(is({ releases: [out, last], in_releases: { [out]: "carried" } }), "1.4,1.6 own");
   // Opened again since, it goes out with its roadmap item once more; under none, what it was in is all there is to say.
   assert.equal(is({ releases: [out], in_releases: { [out]: "earlier" } }), "1.5 roadmap");
   assert.equal(is({ releases: [out], in_releases: { [out]: "earlier" } }, { releases: [] }), "1.4 own");

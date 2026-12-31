@@ -221,8 +221,10 @@ function Projects({ is, id: asked, at, close }: { is: "project" | "release" | "s
     );
   }
   if (is === "release") {
-    // One that is out keeps it. Of those to come it takes the place of every one that is named.
-    const own = (item.releases ?? []).flatMap((id) => releaseOf(shown, id) ?? []).filter(({ published, dropped }) => !published && !dropped).map(({ id }) => id);
+    // One that is out keeps it, but for one that came out without it: as long as that is named, the work stays on the lists. Of those
+    // to come it takes the place of every one that is named.
+    const own = (item.releases ?? []).flatMap((id) => releaseOf(shown, id) ?? [])
+      .filter(({ id, published, dropped }) => !dropped && (!published || item.in_releases?.[id] === "without")).map(({ id }) => id);
     const goes = canGoOut(item);
     const all = goes ? toCome(shown, item) : [];
     const over = above(shown, item);
@@ -230,7 +232,7 @@ function Projects({ is, id: asked, at, close }: { is: "project" | "release" | "s
     const none: Option = { key: NONE, name: item.kind || !goes ? "None" : "None of its own", ...(isWithIt ? { hint: "as its roadmap item" } : !goes && { hint: "it is no work now" }) };
     return (
       <Pick
-        {...common} label={`The release of ${name}`} hint="Which release does it go out in?" keys={<Keys keys="Shift+O" />} digits chosen={own.length > 1 ? undefined : (own[0] ?? NONE)}
+        {...common} label={`The release of ${name}`} hint="Which release does it go out in?" keys={<Keys keys="Shift+O" />} digits chosen={own.length > 1 ? undefined : own.length === 0 ? NONE : all.find(({ id }) => id === own[0])?.id}
         options={[...all.map((one): Option => ({ key: one.id, name: releaseName(one), mark: <Icon is="waits" /> })), none]}
         pick={(key) => {
           const [add, remove] = [key === NONE || own.includes(key) ? [] : [key], own.filter((id) => id !== key)];

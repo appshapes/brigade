@@ -268,7 +268,9 @@ export function goesOutIn(shown: Pick<Shown, "byId" | "projects">, item: Item): 
   const named = (ids: readonly string[] = []) => ids.flatMap((id) => releaseOf(shown, id) ?? []).filter(({ dropped }) => !dropped);
   const all = named(item.releases);
   const how = (id: string) => item.in_releases?.[id];
-  const own = all.filter(({ id }) => how(id) !== "earlier");
+  const counts = all.filter(({ id }) => how(id) !== "earlier");
+  // One that came out without it says how it is only while nothing else does.
+  const own = counts.some(({ id }) => how(id) !== "without") ? counts.filter(({ id }) => how(id) !== "without") : counts;
   if (own.length > 0) return { releases: own, by: "own", isAsked: own.length === 1 && !!own[0]!.published && how(own[0]!.id) === "unsaid" };
   const carried = item.shipped ? named(item.carried_by) : [];
   if (carried.length > 0) return { releases: carried, by: "carried", isAsked: false };

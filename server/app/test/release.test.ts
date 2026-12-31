@@ -93,11 +93,14 @@ for (const browser of BROWSERS) {
   withEachLetters(each, "a release has its work by the roadmap item it is under, and what is under none last", async (session, page) => {
     const { one, work } = withReleases(session);
     const board = session.board();
-    const [goal, empty] = board.order.map((id) => board.held.get(id)!.whole as unknown as Item) as [Item, Item];
+    const [goal, empty, later] = board.order.map((id) => board.held.get(id)!.whole as unknown as Item) as [Item, Item, Item];
+    // Nothing is under the second, and none of what is under the third goes out.
+    for (const { whole } of board.held.values()) if (whole.roadmap === empty.id) delete whole.roadmap;
+    board.held.get(work[4]!.id)!.whole.roadmap = later.id;
     for (const { id } of work.slice(0, 2)) board.held.get(id)!.whole.roadmap = goal.id;
     Object.assign(board.held.get(work[0]!.id)!.whole, { state: "done", stands: "done" });
     const of = ({ id, number, title }: Item, more: object) => ({ id, number, title, ...more });
-    one.releases[3] = { id: NEXT, name: "1.5", planned: [...[goal, empty].map((one) => ({ ...of(one, {}), stands: one.stands })), ...work.slice(0, 3)], roadmap: [of(goal, { work: work.slice(0, 2).map(({ id }) => id), more: 1 }), of(empty, {})] } as Release;
+    one.releases[3] = { id: NEXT, name: "1.5", planned: [...[goal, empty, later].map((one) => ({ ...of(one, {}), stands: one.stands })), ...work.slice(0, 3)], roadmap: [of(goal, { work: work.slice(0, 2).map(({ id }) => id), more: 1 }), of(empty, {}), of(later, { more: 1 })] } as Release;
     one.releases[1] = { ...one.releases[1]!, roadmap: [of(goal, { work: work.slice(0, 2).map(({ id }) => id), more: 2 })] } as Release;
     await session.open(`${AT}/release-${NEXT}`);
     await says(page, "Lantern 1.5");
@@ -111,6 +114,7 @@ for (const browser of BROWSERS) {
     const bare = all.getByRole("group", { name: empty.title });
     assert.match(await bare.innerText(), /\nNothing under it$/);
     assert.equal(await bare.locator("progress, li").count(), 0);
+    assert.match(await all.getByRole("group", { name: later.title }).innerText(), /\nNone of its work is in this release$/);
     assert.deepEqual(await all.getByRole("group", { name: "Under no roadmap item" }).locator("a").evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.id)), [work[2]!.id]);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
     // Out, it has no bar; and the name of the roadmap item opens it.
@@ -170,7 +174,18 @@ for (const browser of BROWSERS) {
       told();
       await until(async () => (await fact.textContent()) === `ReleaseRelease: ${words}`, words);
     }
-    // The roadmap has it behind the project's name.
+    // One that came out without it keeps it on the lists while it is named, so another one takes its place as well.
+    item.releases = [SECOND];
+    item.in_releases = { [SECOND]: "without" };
+    told();
+    await until(async () => (await fact.textContent()) === "ReleaseRelease: 1.4, which came out without it", "without it");
+    await fact.getByRole("button").click();
+    assert.equal(await options.locator(".said", { hasText: "now" }).count(), 0);
+    await options.filter({ hasText: "None of its own" }).click();
+    await until(async () => (await fact.textContent()) === "ReleaseRelease: 1.5, as its roadmap item", "it follows its roadmap item");
+    await names();
+    // The roadmap has what is still to come behind the project's name, and nothing that is out.
+    goal.releases = [SECOND, NEXT];
     await session.open("roadmap");
     await page.locator(`[data-id="${goal.id}"]`).getByText("Lantern 1.5", { exact: true }).waitFor();
   });

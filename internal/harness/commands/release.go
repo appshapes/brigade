@@ -72,6 +72,8 @@ type releaseGoal struct {
 	Work       int `json:"work"`
 	Done       int `json:"done"`
 	More       int `json:"more,omitzero"`
+	// Under is how many work items are under it, however they stand.
+	Under int `json:"under"`
 }
 
 // markAhead is one mark that was said ahead of a release.
@@ -333,7 +335,7 @@ func (c *boardCall) showsRelease(r *workitem.Release) *releaseShown {
 	}
 	in := c.board.GoesOut(r)
 	for _, goal := range c.board.Goals(r) {
-		one := releaseGoal{roadmapRef: roadmapRef{ID: goal.Item.ID, Number: goal.Item.Number, Title: goal.Item.Title, Stands: c.board.Stands(goal.Item)}, More: goal.More}
+		one := releaseGoal{roadmapRef: roadmapRef{ID: goal.Item.ID, Number: goal.Item.Number, Title: goal.Item.Title, Stands: c.board.Stands(goal.Item)}, More: goal.More, Under: len(c.board.Under(goal.Item.ID))}
 		for _, it := range in {
 			if c.board.RoadmapOf(it) == goal.Item {
 				one.Work++
@@ -471,6 +473,10 @@ func (c *boardCall) goalLines(goals []releaseGoal, all []projectWork) []string {
 			}
 		}
 		switch {
+		case goal.Work == 0:
+			if goal.Under > 0 {
+				words = "none of its work is in this release"
+			}
 		case goal.More == 1:
 			words += "; 1 more under it is not in this release"
 		case goal.More > 1:
