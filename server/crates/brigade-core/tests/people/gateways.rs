@@ -178,6 +178,15 @@ impl Rig {
         all.find(|one| one["person_id"] == id).unwrap()["gateway"]["before"].clone()
     }
 
+    /// An owner says of everybody whom the page names that they were that gateway.
+    fn all_were(&mut self, owner: &Member, id: &str) {
+        for one in self.before(owner, id).as_array().cloned().unwrap_or_default() {
+            let join = json!({"into": id, "person_id": one["person_id"]});
+            self.owner(owner, "/v1/board/join", join).unwrap();
+        }
+        assert_eq!(self.before(owner, id), Value::Null);
+    }
+
     fn names(&mut self, owner: &Member) -> Vec<String> {
         let people = self.people(owner)["people"].as_array().unwrap().clone();
         let mut names: Vec<String> = people.iter().map(|one| text(one, "name")).collect();
@@ -213,11 +222,15 @@ fn the_server_says_which_installation_is_a_gateway_and_the_board_shows_it_as_one
     assert_eq!(rig.on_board(&was).gateway, None);
     assert!(!rig.is_gone(&was));
     rig.runs(&[(&mail, Carries::Email)], true);
-    // Then it is an entry of its own, and who it was until now is that one from then on.
+    // Then it is an entry of its own, which begins empty: who it was until now stays with all of it, and an owner is told.
     let id = rig.entry(Carries::Email);
     assert_eq!(rig.person(&mail).as_ref(), Some(&id));
     assert_ne!(was, id);
-    assert_eq!(rig.on_board(&was).id, id);
+    assert_eq!(rig.on_board(&was).id, was);
+    assert_eq!(rig.names(&dana), ["Email", "dana", "mail gateway", "sam"]);
+    let told = json!([{"person_id": was, "name": "mail gateway"}]);
+    assert_eq!(rig.before(&dana, &id), told);
+    assert_eq!(rig.alone(), Vec::<String>::new(), "one thing is said of them");
     let person = rig.on_board(&id);
     let gateway = person.gateway.clone().unwrap();
     assert_eq!((gateway.kind.as_str(), gateway.name.as_str()), ("email", "Email"));
@@ -225,6 +238,8 @@ fn the_server_says_which_installation_is_a_gateway_and_the_board_shows_it_as_one
     // The name is nobody's word, and what somebody wrote of it is told apart from what it says by itself.
     assert_eq!((person.name.as_str(), &person.named), ("Email", &None));
     assert_eq!(person.says, "");
+    rig.all_were(&dana, &id);
+    assert_eq!(rig.on_board(&was).id, id);
     let answered = listed(&mut rig, &dana, &id);
     assert_eq!(
         (&answered["name"], answered.get("named")),
@@ -235,6 +250,7 @@ fn the_server_says_which_installation_is_a_gateway_and_the_board_shows_it_as_one
         answered["gateway"],
         json!({"kind": "email", "name": "Email", "says": MAIL_LINE})
     );
+    assert_eq!(rig.names(&dana), ["Email", "dana", "sam"]);
     // Nobody can give it anything, and nobody waits for the owner's word.
     assert!(rig.is_gone(&id));
     assert_eq!(waiting(&rig.people(&dana)), Vec::<Value>::new());
@@ -325,6 +341,7 @@ fn a_gateway_that_the_server_has_no_more_is_said_to_have_ended_and_keeps_its_nam
     rig.push(&dana, vec![item(2, 350, "mail gateway", None, None)]);
     rig.runs(&[(&mail, Carries::Email)], true);
     let id = rig.person(&mail).unwrap();
+    rig.all_were(&dana, &id);
     rig.runs(&[], true);
     let person = rig.on_board(&id);
     assert!(person.gateway.unwrap().ended);
@@ -445,6 +462,7 @@ fn what_a_gateway_is_called_by_itself_is_free_for_somebody_else() {
     let (mut rig, dana, mail) = Rig::with_mail();
     rig.runs(&[(&mail, Carries::Email)], true);
     let gateway = rig.person(&mail).unwrap();
+    rig.all_were(&dana, &gateway);
     // Whoever joins with it as their label is somebody at once, and a colleague can be given it.
     let laptop = rig.join("email");
     let theirs = rig.person(&laptop).unwrap();
@@ -560,21 +578,23 @@ fn a_gateway_that_an_owner_joined_with_a_person_before_is_set_apart_and_the_owne
             .unwrap();
         rig.runs(&[(&mail, Carries::Email)], true);
         let entry = rig.entry(Carries::Email);
-        assert_eq!(rig.alone(), [kim.as_str()]);
-        assert_eq!(rig.told_apart(&dana, &entry), ["kim"]);
-        // All that is Kim's is Kim's, and the gateway has its own past.
-        assert_eq!(rig.person(&laptop).as_ref(), Some(&kim));
-        assert_eq!(rig.person_of("kim").as_ref(), Some(&kim));
-        assert!(rig.state.teams[&rig.team].is_owner_person(&kim));
+        // Who the two were stays with all of it, by the name that they had as one.
+        let name = if is_into_kim { "kim" } else { "mail gateway" };
+        assert_eq!(rig.alone(), [into.as_str()]);
+        assert_eq!(rig.told_apart(&dana, &entry), [name]);
+        assert_eq!(rig.before(&dana, &entry), Value::Null);
+        assert_eq!(rig.person(&laptop).as_ref(), Some(into));
+        assert_eq!(rig.person_of("kim").as_ref(), Some(into));
+        assert!(rig.state.teams[&rig.team].is_owner_person(into));
         assert!(!rig.state.teams[&rig.team].is_owner_person(&entry));
-        assert_eq!(rig.names(&dana), ["Email", "dana", "kim", "sam"]);
-        assert_eq!(maker(&rig, 2), ("Email".to_owned(), entry.clone()));
+        assert_eq!(rig.names(&dana), ["Email", "dana", name, "sam"]);
+        assert_eq!(&maker(&rig, 2).1, into);
         // It is said once. It is no news any more after a month.
         let entries = rig.log.len();
         rig.runs(&[(&mail, Carries::Email)], false);
         rig.leave(&laptop);
         rig.runs(&[(&mail, Carries::Email)], true);
-        assert_eq!(rig.on_board(&kim).name, "kim");
+        assert_eq!(rig.on_board(&kim).name, name);
         assert_eq!(rig.log.len(), entries + 1);
         rig.clock += 30 * 24 * 3600 + 200;
         assert_eq!(rig.told_apart(&dana, &entry), Vec::<String>::new());
@@ -657,12 +677,11 @@ fn two_gateways_that_an_owner_joined_with_each_other_are_two() {
         }
         rig.runs(&both, true);
         let names = rig.names(&dana);
-        let gateways: Vec<&String> = names
-            .iter()
-            .filter(|name| *name != "dana" && *name != "sam")
-            .collect();
-        assert!(gateways.contains(&&"Email".to_owned()) && gateways.contains(&&"Slack".to_owned()));
-        assert_eq!(gateways.len(), 2, "{names:?}");
+        for (gate, carries) in both {
+            assert_eq!(rig.person(gate), Some(rig.entry(carries)));
+            let is_it = |name: &&String| name.as_str() == carries.name();
+            assert_eq!(names.iter().filter(is_it).count(), 1, "{names:?}");
+        }
     }
 }
 
@@ -672,6 +691,7 @@ fn an_older_server_in_between_changes_nothing_but_the_lines() {
     let was = rig.person(&mail).unwrap();
     rig.runs(&[(&mail, Carries::Email)], true);
     let entry = rig.entry(Carries::Email);
+    rig.all_were(&dana, &entry);
     rig.on_an_older_server();
     assert_eq!(listed(&mut rig, &dana, &entry)["gateway"]["kind"], "email");
     assert!(rig.is_gone(&entry));
@@ -696,8 +716,12 @@ fn a_gateway_that_joined_anew_on_an_older_server_leaves_a_person_that_an_owner_c
     let mail = rig.join("mail gateway");
     rig.of_member(&dana, "/v1/board/part", json!({"principal_ref": mail.principal}))
         .unwrap();
+    let anew = rig.person(&mail).unwrap();
     rig.runs(&[(&mail, Carries::Email)], true);
     let entry = rig.entry(Carries::Email);
+    let told = json!([{"person_id": anew, "name": "mail gateway"}]);
+    assert_eq!(rig.before(&dana, &entry), told);
+    rig.all_were(&dana, &entry);
     assert_eq!(rig.names(&dana), ["Email", "dana", "mail gateway", "sam"]);
     // While its old member is in the team it may be somebody's.
     let join = json!({"into": entry, "person_id": was});
@@ -726,6 +750,8 @@ fn a_gateway_that_joined_anew_on_an_older_server_leaves_a_person_that_an_owner_c
 fn whoever_goes_by_a_gateways_label_is_a_person_and_nobody_is_asked_about_the_gateway() {
     let (mut rig, dana, mail) = Rig::with_mail();
     rig.runs(&[(&mail, Carries::Email)], true);
+    let entry = rig.entry(Carries::Email);
+    rig.all_were(&dana, &entry);
     // By its label and by its name, before it left and after.
     for label in ["mail gateway", "Email", "email"] {
         let laptop = rig.join(label);
@@ -934,7 +960,8 @@ fn somebody_whom_an_owner_took_for_the_gateway_keeps_what_is_theirs() {
 }
 
 #[test]
-fn a_gateways_earlier_self_goes_to_it_by_the_servers_bookkeeping_or_by_an_owners_word() {
+fn a_gateways_earlier_self_goes_to_it_by_an_owners_word_alone() {
+    // The server's bookkeeping has its earlier member, or does not know it any more.
     for has_both in [false, true] {
         let (mut rig, dana, old) = Rig::with_mail();
         let was = rig.person(&old).unwrap();
@@ -944,26 +971,22 @@ fn a_gateways_earlier_self_goes_to_it_by_the_servers_bookkeeping_or_by_an_owners
         let mail = rig.join("mail gateway");
         rig.confirms_all(&dana);
         assert_eq!(rig.person(&mail).as_ref(), Some(&was));
-        let running = [(&mail, Carries::Email)];
         let entry = rig.entry(Carries::Email);
         if has_both {
-            rig.runs_of(&running, &[(&old, Carries::Email)], true);
+            rig.runs_of(&[(&mail, Carries::Email)], &[(&old, Carries::Email)], true);
         } else {
-            // The server cannot tell the member it had from a computer of a colleague that left.
             rig.leave(&old);
-            rig.runs(&running, true);
-            assert_eq!(rig.names(&dana), ["Email", "dana", "mail gateway", "sam"]);
-            assert_eq!(maker(&rig, 2).1, was);
-            // An owner is told one thing of it, as of any other.
-            let told = json!([{"person_id": was, "name": "mail gateway"}]);
-            assert_eq!(rig.before(&dana, &entry), told);
-            assert_eq!(rig.told_apart(&dana, &entry), Vec::<String>::new());
-            let join = json!({"into": entry, "person_id": was});
-            rig.owner(&dana, "/v1/board/join", join).unwrap();
+            rig.runs(&[(&mail, Carries::Email)], true);
         }
+        assert_eq!(rig.names(&dana), ["Email", "dana", "mail gateway", "sam"]);
+        assert_eq!(maker(&rig, 2).1, was);
+        // An owner is told one thing of it.
+        let told = json!([{"person_id": was, "name": "mail gateway"}]);
+        assert_eq!(rig.before(&dana, &entry), told);
+        assert_eq!(rig.told_apart(&dana, &entry), Vec::<String>::new());
+        rig.all_were(&dana, &entry);
         assert_eq!(rig.names(&dana), ["Email", "dana", "sam"]);
         assert_eq!(maker(&rig, 2), ("Email".to_owned(), entry.clone()));
-        assert_eq!(rig.told_apart(&dana, &entry), Vec::<String>::new());
         rig.done();
     }
 }
@@ -1048,10 +1071,8 @@ fn a_gateway_that_was_a_person_for_a_while_leaves_one_whom_an_owner_can_join_wit
     owner(&mut rig, &dana);
     rig.runs(&running, true);
     assert_eq!(rig.person(&mail).as_ref(), Some(&entry));
-    let left = rig.before(&dana, &entry);
-    assert_eq!(left[0]["name"], "mail gateway");
-    let join = json!({"into": entry, "person_id": left[0]["person_id"]});
-    rig.owner(&dana, "/v1/board/join", join).unwrap();
+    assert_eq!(rig.before(&dana, &entry).as_array().map(Vec::len), Some(2));
+    rig.all_were(&dana, &entry);
     assert_eq!(rig.names(&dana), ["Email", "dana", "sam"]);
 }
 
@@ -1068,6 +1089,8 @@ fn whoever_was_joined_with_one_of_two_gateways_that_were_joined_with_each_other_
     rig.clock = 400;
     rig.push(&kim, vec![item(2, 390, "kim", Some(&one), None)]);
     let (mail_is, slack_is) = (rig.entry(Carries::Email), rig.entry(Carries::Slack));
+    rig.all_were(&dana, &mail_is);
+    rig.all_were(&dana, &slack_is);
     for (inner, outer) in [(&slack_is, &mail_is), (&mail_is, &slack_is)] {
         rig.on_an_older_server();
         rig.joined_there(inner, &one);
@@ -1083,6 +1106,65 @@ fn whoever_was_joined_with_one_of_two_gateways_that_were_joined_with_each_other_
         rig.owner(&dana, "/v1/board/name", named).unwrap();
     }
     rig.done();
+}
+
+#[test]
+fn whoever_has_nothing_any_more_comes_out_of_a_gateway_too() {
+    // Kim's account ended, and Lee waited there with the gateway's label. An older server led both to the entry.
+    let (mut rig, dana, mail) = Rig::with_mail();
+    rig.runs(&[(&mail, Carries::Email)], true);
+    let entry = rig.entry(Carries::Email);
+    rig.all_were(&dana, &entry);
+    rig.on_an_older_server();
+    let (kim, lee) = ("00000000000000aa", "00000000000000ab");
+    for (id, name) in [(kim, "Kim Ortiz"), (lee, "mail gateway")] {
+        let person = brigade_core::people::Person {
+            name: name.to_owned(),
+            into: entry.clone(),
+            ..Default::default()
+        };
+        let team = rig.state.teams.get_mut(&rig.team).unwrap();
+        team.people.persons.insert(id.to_owned(), person);
+    }
+    rig.runs(&[(&mail, Carries::Email)], true);
+    for id in [kim, lee] {
+        assert_eq!(rig.state.teams[&rig.team].people.now(id), id);
+    }
+    assert_eq!(rig.told_apart(&dana, &entry), ["Kim Ortiz"]);
+    assert_eq!(
+        rig.before(&dana, &entry),
+        json!([{"person_id": lee, "name": "mail gateway"}])
+    );
+    rig.all_were(&dana, &entry);
+    rig.runs(&[(&mail, Carries::Email)], true);
+    assert_eq!(rig.state.teams[&rig.team].people.now(kim), kim);
+    assert_eq!(rig.state.teams[&rig.team].people.now(lee), entry);
+}
+
+#[test]
+fn an_owners_place_and_an_account_come_out_of_two_entries_that_were_joined_with_each_other() {
+    let (mut rig, dana, mail) = Rig::with_mail();
+    let (slack, kim) = (rig.join("slack gateway"), rig.join("kim"));
+    let running = [(&mail, Carries::Email), (&slack, Carries::Slack)];
+    rig.runs(&running, true);
+    let one = rig.person(&kim).unwrap();
+    let (mail_is, slack_is) = (rig.entry(Carries::Email), rig.entry(Carries::Slack));
+    rig.on_an_older_server();
+    // Kim into Slack, who is made an owner there and signs in, and Slack into Email.
+    rig.joined_there(&slack_is, &one);
+    rig.lets_in_there(&dana, "account of kim", &slack_is);
+    let team = rig.state.teams.get_mut(&rig.team).unwrap();
+    team.owners.persons.insert(
+        slack_is.clone(),
+        serde_json::from_value(json!({"at": 1_800_000_300_000_000_000_i64, "by": {}})).unwrap(),
+    );
+    rig.joined_there(&mail_is, &slack_is);
+    rig.runs(&running, true);
+    assert_eq!(rig.person(&kim).as_ref(), Some(&one));
+    assert_eq!(rig.person_of("account of kim").as_ref(), Some(&one));
+    let team = &rig.state.teams[&rig.team];
+    assert!(team.is_owner_person(&one));
+    assert!(!team.is_owner_person(&mail_is) && !team.is_owner_person(&slack_is));
 }
 
 #[test]
@@ -1148,11 +1230,13 @@ fn an_account_comes_out_of_two_gateways_that_were_one_as_the_person_it_was() {
 #[test]
 fn nothing_of_a_colleague_whose_computer_left_goes_to_a_gateway_by_itself() {
     // The entry was joined into them on an older server.
-    let (mut rig, _, mail) = Rig::with_mail();
+    let (mut rig, dana, mail) = Rig::with_mail();
     let running = [(&mail, Carries::Email)];
     rig.runs(&running, true);
     let entry = rig.entry(Carries::Email);
     let laptop = rig.join("mail gateway");
+    let part = json!({"principal_ref": laptop.principal});
+    rig.of_member(&dana, "/v1/board/part", part).unwrap();
     let kim = rig.person(&laptop).unwrap();
     rig.on_an_older_server();
     rig.joined_there(&kim, &entry);
@@ -1193,7 +1277,8 @@ fn nothing_of_a_colleague_whose_computer_left_goes_to_a_gateway_by_itself() {
         .unwrap();
     rig.leave(&laptop);
     rig.runs(&[(&mail, Carries::Email), (&slack, Carries::Slack)], true);
-    assert_eq!(rig.state.teams[&rig.team].people.now(&one), one);
+    assert_eq!(rig.state.teams[&rig.team].people.now(&one), other);
+    assert_ne!(rig.entry(Carries::Slack), other);
     rig.done();
 }
 
@@ -1203,6 +1288,7 @@ fn nobody_is_told_that_a_colleague_may_be_the_gateway_because_of_a_computer_at_i
     let (laptop, desk) = (rig.join("lee"), rig.join("kim"));
     rig.runs(&[(&mail, Carries::Email)], true);
     let entry = rig.entry(Carries::Email);
+    rig.all_were(&dana, &entry);
     rig.on_an_older_server();
     let team = rig.state.teams.get_mut(&rig.team).unwrap();
     let tie = team.people.ties.get_mut(&laptop.principal).unwrap();
@@ -1298,7 +1384,7 @@ fn a_team_with_as_many_people_as_it_can_have_has_its_gateways_too() {
     rig.runs(&[(&mail, Carries::Email)], true);
     let entry = rig.entry(Carries::Email);
     assert_eq!(rig.person(&mail).as_ref(), Some(&entry));
-    assert_eq!(rig.person(&laptop).as_ref(), Some(&kim));
+    assert_eq!(rig.person(&laptop).as_ref(), Some(&was));
 }
 
 #[test]
@@ -1326,17 +1412,16 @@ fn a_gateway_that_is_turned_off_at_the_update_is_an_entry_that_ended() {
     let entry = rig.entry(Carries::Email);
     assert_eq!(rig.person(&mail).as_ref(), Some(&entry));
     assert!(rig.on_board(&entry).gateway.unwrap().ended);
-    assert_eq!(rig.names(&dana), ["Email", "dana", "sam"]);
+    assert_eq!(rig.names(&dana), ["Email", "dana", "mail gateway", "sam"]);
     rig.done();
 }
 
-/// Those of the ids that lead to a person.
-fn led_to(rig: &Rig, ids: &BTreeSet<String>, person: &str) -> Vec<String> {
+/// The ids that lead to a person, and those that somebody waited with and that say so of them.
+fn led_to(rig: &Rig, person: &str) -> Vec<String> {
     let people = &rig.state.teams[&rig.team].people;
-    ids.iter()
-        .filter(|id| people.now(id) == person)
-        .cloned()
-        .collect()
+    let all = people.persons.iter();
+    let led = all.filter(|(id, one)| people.now(id) == person || one.said == person);
+    led.map(|(id, _)| id.clone()).collect()
 }
 
 /// Whatever people, an owner and an older server do, in any order: after the server's word nobody's computer or account is a gateway,
@@ -1360,10 +1445,8 @@ fn in_no_order_does_a_person_become_a_gateway_or_a_gateway_a_person() {
         let mut is_older = seed % 2 == 0;
         let mut accounts: Vec<String> = Vec::new();
         let mut given: Vec<String> = Vec::new();
-        // The ids that a colleague had before any gateway was there, and those at which a gateway ever stood.
-        let mut theirs: BTreeSet<String> = BTreeSet::new();
-        let mut of_gates: BTreeSet<String> = BTreeSet::new();
-        let mut every_gate: Vec<Member> = Vec::new();
+        // The ids of which an owner said that they were a gateway.
+        let mut were: BTreeSet<String> = BTreeSet::new();
         let mut did = Vec::new();
         for step in 0..30 {
             rig.clock += 10;
@@ -1389,11 +1472,10 @@ fn in_no_order_does_a_person_become_a_gateway_or_a_gateway_a_person() {
                 4 | 5 if one != other && is_older => rig.joined_there(&one, &other),
                 4 | 5 => {
                     let join = json!({"into": one, "person_id": other});
-                    let led = led_to(&rig, &theirs, &other);
+                    let led = led_to(&rig, &other);
                     let is_entry = Carries::ALL.iter().any(|of| rig.entry(*of) == one);
                     if rig.owner(&humans[0], "/v1/board/join", join).is_ok() && is_entry {
-                        // An owner said it, and it is so.
-                        theirs.retain(|id| !led.contains(id));
+                        were.extend(led);
                     }
                 }
                 // An owner says of whoever it is that they are the gateway, or the gateway them.
@@ -1425,12 +1507,11 @@ fn in_no_order_does_a_person_become_a_gateway_or_a_gateway_a_person() {
                     let error = rig.owner(&humans[0], "/v1/board/join", turned).unwrap_err();
                     assert_eq!(reason(&error), "is_a_gateway", "{seed}: {did:?}");
                     let join = json!({"into": entry, "person_id": one});
-                    let led = led_to(&rig, &theirs, &one);
+                    let led = led_to(&rig, &one);
                     match rig.owner(&humans[0], "/v1/board/join", join) {
                         Ok(_) => {
                             assert!(!is_somebody && is_told, "{seed}: {did:?}");
-                            // An owner said it, and it is so.
-                            theirs.retain(|id| !led.contains(id));
+                            were.extend(led);
                         }
                         Err(error) => {
                             assert_eq!(reason(&error), "is_a_gateway", "{seed}: {did:?}");
@@ -1552,14 +1633,11 @@ fn in_no_order_does_a_person_become_a_gateway_or_a_gateway_a_person() {
                     }
                 }
             }
-            every_gate.extend(
-                gates
-                    .iter()
-                    .flatten()
-                    .filter(|gate| every_gate.iter().all(|had| had.principal != gate.principal))
-                    .cloned()
-                    .collect::<Vec<_>>(),
-            );
+            // What a gateway wrote with while it waited is its own as well: the server knows whose installation waited with it.
+            for gate in gates.iter().flatten() {
+                let waited = rig.state.teams[&rig.team].people.waiting_id_of(&gate.principal);
+                were.extend(waited.map(str::to_owned));
+            }
             // Whoever is an owner looks from here on: the first one's computer can have been parted from the person who is.
             let mut every = 0..humans.len();
             let sees = |at: &usize| rig.owner(&humans[*at], "/v1/board/people", json!({})).is_ok();
@@ -1567,16 +1645,6 @@ fn in_no_order_does_a_person_become_a_gateway_or_a_gateway_a_person() {
                 break;
             };
             humans.swap(0, owner);
-            for human in &humans {
-                let id = rig.person(human).filter(|id| !of_gates.contains(id));
-                theirs.extend(id);
-            }
-            let people = &rig.state.teams[&rig.team].people;
-            for gate in &every_gate {
-                let tie = people.ties.get(&gate.principal);
-                of_gates.extend(tie.map(|tie| tie.person_id.clone()));
-                of_gates.extend(people.person_of(&gate.principal).map(str::to_owned));
-            }
             if is_older {
                 continue;
             }
@@ -1606,9 +1674,10 @@ fn in_no_order_does_a_person_become_a_gateway_or_a_gateway_a_person() {
                     "{seed}: {did:?}"
                 );
             }
-            for id in &theirs {
-                let now = rig.state.teams[&rig.team].people.now(id);
-                assert!(!entries.iter().any(|entry| entry == now), "{seed} {id}: {did:?}");
+            let people = &rig.state.teams[&rig.team].people;
+            for id in people.persons.keys().filter(|id| !entries.contains(id)) {
+                let is_gateway = entries.iter().any(|entry| entry == people.now(id));
+                assert!(!is_gateway || were.contains(id), "{seed} {id}: {did:?}");
             }
             for account in &accounts {
                 let person = rig.person_of(account);
