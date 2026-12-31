@@ -27,7 +27,7 @@ pub struct Takes {
     pub title: usize,
     /// The longest text of a card.
     pub text: usize,
-    /// The longest comment; none where comments do not go there.
+    /// The longest comment; none where no comment goes there, and then none is due.
     pub comment: Option<usize>,
     /// Whether a text there can be written over by ours. Where the tool's own form of a text has more in it than comes here, that would be
     /// taken away.

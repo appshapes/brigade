@@ -256,7 +256,7 @@ pub fn smaller(answer: &str) -> Option<Vec<Smaller>> {
 pub struct Hung {
     /// The board that it is on by now.
     pub board: String,
-    pub is_archived: bool,
+    pub is_open: bool,
     pub all: Vec<Attached>,
 }
 
@@ -274,7 +274,7 @@ pub fn attachments(answer: &str, account: &str) -> Option<Hung> {
     let good = card.attachments.into_iter().filter(|one| asks::is_id(&one.id));
     Some(Hung {
         board: card.board,
-        is_archived: card.closed,
+        is_open: !card.closed,
         all: good.map(|one| attached(one, account)).collect(),
     })
 }

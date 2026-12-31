@@ -449,6 +449,7 @@ pub fn due<'a>(board: &'a Board, back: &Back<'_>) -> Vec<Due<'a>> {
             .take_while(|one| !back.is_waiting(&one.text))
             .map(|one| (one, marks.note(card, &one.change)))
             .filter(|(_, mark)| !back.went.notes.contains(mark))
+            .filter(|_| back.tool.takes.comment.is_some())
             .collect();
         let due = Due {
             item,
@@ -859,10 +860,7 @@ impl One<'_> {
                 all.are_there.push(*mark);
                 continue;
             }
-            let Some(most) = tool.takes.comment else {
-                all.stays.push(Stayed::new(item.number, Stays::Refused, None));
-                continue;
-            };
+            let most = tool.takes.comment.unwrap_or_default();
             let text = text.goes(most);
             let why = match () {
                 () if text.chars().count() > most => Stays::TooLong,

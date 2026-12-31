@@ -15,7 +15,7 @@ use brigade_connect::back::{
     Back, Field, Goes, Set, Stayed, Stays, Turns, Way, Went, due, marks, way, with_files,
 };
 use brigade_connect::follow::came_in;
-use brigade_connect::source::{Deed, Does, Label, SourceNote};
+use brigade_connect::source::{Deed, Does, Label, SourceNote, Takes, Tool};
 use brigade_connect::trello::TRELLO;
 use brigade_connect::trello::asks::with_names;
 use brigade_connect::trello::places::numbers;
@@ -31,6 +31,7 @@ struct Ways {
     labels: Vec<(String, Label)>,
     /// The files that are on their way.
     waits: BTreeSet<String>,
+    tool: Tool,
 }
 
 impl Ways {
@@ -42,12 +43,13 @@ impl Ways {
                 .map(|name| (format!("id-{name}"), label(name)))
                 .into(),
             waits: BTreeSet::new(),
+            tool: TRELLO,
         }
     }
 
     fn back<'a>(&'a self, went: &'a Went) -> Back<'a> {
         Back {
-            tool: TRELLO,
+            tool: self.tool,
             connection: CONNECTION,
             board: "ferry",
             goes: &self.both.goes,
@@ -593,6 +595,40 @@ fn what_would_take_something_away_there_stays_here() {
     );
     assert!(went.goes.is_empty());
     assert!(way.both.card(4).text.contains("hunter2"));
+}
+
+/// What a tool takes is the tool's own. This one takes short titles, no comment, and no text over the one that it has.
+#[test]
+fn a_tool_that_takes_less_gets_less() {
+    let mut way = Ways::new();
+    way.tool.takes = Takes {
+        title: 11,
+        comment: None,
+        is_text_ours_to_write: false,
+        ..TRELLO.takes
+    };
+    way.both.sets(4, title("A short one"));
+    way.both.sets(5, title("A longer one"));
+    way.both.sets(
+        6,
+        Fields {
+            description: Some("The door, once more.".to_owned()),
+            ..Fields::default()
+        },
+    );
+    way.comments(7, "Done.");
+    let went = way.goes();
+    let of = Stayed::new;
+    assert_eq!(
+        went.stays,
+        [
+            of(5, Stays::TooLong, Some(Field::Title)),
+            of(6, Stays::NotWhole, Some(Field::Text)),
+        ]
+    );
+    let titles: Vec<_> = went.goes.iter().map(|goes| goes.set.title.as_deref()).collect();
+    assert_eq!(titles, [Some("A short one")]);
+    assert!(way.own_notes(7).is_empty());
 }
 
 /// What looks like a password on its way in is not brought, and goes no more on its way out.
