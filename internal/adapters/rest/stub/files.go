@@ -99,7 +99,7 @@ func (s *Server) filePush(c *call) (any, *protocol.Error) {
 		case !fileID.MatchString(id):
 			return nil, invalid("file_id", "invalid_value", "file_id is sixteen hexadecimal digits")
 		case !ok:
-			return nil, noSuchFile()
+			return nil, noSuchFile("no work item of the board has such a file")
 		case len(prints) != 1 || prints[0] != in.Print:
 			return nil, &protocol.Error{Code: protocol.CodeConflict, Message: "the board has another file under this name", Details: map[string]string{"reason": protocol.ReasonAnotherFile}}
 		}
@@ -154,16 +154,19 @@ func (s *Server) fileRead(c *call) (any, *protocol.Error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	one := s.files[in.TeamRef][in.FileID]
-	if _, ok := s.boardOf(in.TeamRef).files()[in.FileID]; one == nil || !one.isWhole() || !ok {
-		return nil, noSuchFile()
+	if _, ok := s.boardOf(in.TeamRef).files()[in.FileID]; !ok {
+		return nil, noSuchFile("no work item of the board has such a file")
+	}
+	if one == nil || !one.isWhole() {
+		return nil, noSuchFile("this server does not have that file, or does not have it yet")
 	}
 	at := min(in.At, one.size)
 	piece := one.bytes[at:min(at+maxPieceBytes, one.size)]
 	return &readFile{File: one.file(in.FileID), At: in.At, Bytes: base64.StdEncoding.EncodeToString(piece)}, nil
 }
 
-func noSuchFile() *protocol.Error {
-	return &protocol.Error{Code: protocol.CodeNotFound, Message: "no work item of the board has such a file", Details: map[string]string{"reason": protocol.ReasonNoSuchFile}}
+func noSuchFile(says string) *protocol.Error {
+	return &protocol.Error{Code: protocol.CodeNotFound, Message: says, Details: map[string]string{"reason": protocol.ReasonNoSuchFile}}
 }
 
 // fileMissing answers which files that the board names are not here.

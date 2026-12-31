@@ -380,12 +380,12 @@ func (f *movedFiles) lines(m *serverMove) []string {
 		out = append(out, "every file on the team's work items is on "+m.toHost())
 	}
 	if f.Unknown > 0 {
-		out = append(out, m.toHost()+" lacks "+countFiles(f.Unknown)+" that no work item had on "+m.fromHost()+": nothing here can copy "+itOrThem(f.Unknown))
+		out = append(out, m.toHost()+" lacks "+countFiles(f.Unknown)+" that no work item has on "+m.fromHost()+": nothing here can copy "+itOrThem(f.Unknown))
 	}
 	if len(f.Left) > 0 {
 		out = append(out, countFiles(len(f.Left))+" did not come and cannot:")
 		why := map[string]string{
-			reasonFileNotThere:          m.fromHost() + " does not have it any more",
+			reasonFileNotThere:          m.fromHost() + " gives it to nobody any more: it was removed there, or its bytes are gone",
 			reasonFileNotHeld:           "the board does not describe the file that " + m.fromHost() + " has, or its work items describe it differently",
 			protocol.ReasonFileTooLarge: "it is larger than " + m.toHost() + " takes, which its operator can change",
 		}

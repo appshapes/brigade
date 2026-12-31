@@ -138,6 +138,23 @@ func TestAMovedTeamsFilesComeWithIt(t *testing.T) {
 	if !strings.Contains(res.stdout, "copied 1 file, ") || !strings.Contains(res.stdout, "2 files are still on "+m.oldHost+". At "+hostOf(to)+": ") || !strings.Contains(res.stdout, "run the same command again") {
 		t.Errorf("a copy that broke off: %s", res.stdout)
 	}
+	bob := b.newSession("bob", bobName, "", fakesock.New(t).Path(), "cc-messaging-secret-MUST-NOT-LEAK-"+testutil.RunID())
+	b.ownStateHome(&bob)
+	m.start(bob)
+	b.liveWatcher(bob)
+	b.arrives(bob)
+	get := func(name string) result {
+		return b.runIn(b.checkout, b.restEnv(bob), "", "work-item", "file", "get", "1", name)
+	}
+	late := 0
+	for name := range contents {
+		if got := get(name); strings.Contains(got.stdout+got.stderr, "this server does not have that file, or does not have it yet") {
+			late++
+		}
+	}
+	if late != 2 {
+		t.Errorf("%d files are said not to be there yet, want 2", late)
+	}
 	broken.Store(false)
 	if res = move(); !strings.Contains(res.stdout, "copied 2 files, ") || strings.Contains(res.stdout, "still on "+m.oldHost) {
 		t.Errorf("the same command run again: %s", res.stdout)
@@ -149,13 +166,8 @@ func TestAMovedTeamsFilesComeWithIt(t *testing.T) {
 		t.Errorf("the copies on their way are still there: %v %v", left, err)
 	}
 
-	bob := b.newSession("bob", bobName, "", fakesock.New(t).Path(), "cc-messaging-secret-MUST-NOT-LEAK-"+testutil.RunID())
-	b.ownStateHome(&bob)
-	m.start(bob)
-	b.liveWatcher(bob)
-	b.arrives(bob)
 	for name, content := range contents {
-		got := b.runIn(b.checkout, b.restEnv(bob), "", "work-item", "file", "get", "1", name)
+		got := get(name)
 		path, _, _ := strings.Cut(got.stdout, "\n")
 		if came, err := os.ReadFile(path); got.exit != 0 || err != nil || !bytes.Equal(came, content) {
 			t.Errorf("%s on the new server: exit %d, %d bytes, %v\n%s\n%s", name, got.exit, len(came), err, got.stdout, got.stderr)

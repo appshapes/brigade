@@ -1203,7 +1203,7 @@ impl Store {
             let team = self.team(team_ref)?;
             let mut team = held(&team);
             if !team.has(id, false)? {
-                return Err(Error::no_such_file());
+                return Err(Error::file_not_here());
             }
             let is = team.is(id, false).map_err(|error| failed(&error))?;
             team.fields(id, &is)?
