@@ -312,6 +312,22 @@ for (const name of BROWSERS) describe(`work that goes on a board of Trello too, 
       assert.equal(await part.count(), 0);
       await on.open(`board/${third.id}`);
       await panel(page).getByText(`It cannot get a card now: ${tells}`).waitFor();
+
+      // Whatever kept its card from it, it says so after minutes, with the same two ways.
+      const silent = { ...unclear, number: third.number, why: "not_made", asked_at: "2026-12-30T10:20:00Z" };
+      switches.stands = { writes, stays: [silent] };
+      await on.open("trello");
+      const none = "It has no card yet, and Brigade does not know why.";
+      await part.getByText(`${none} Open it to look, and to make one.`).waitFor();
+      await part.getByRole("link").click();
+      const why = panel(page).getByRole("note").filter({ hasText: none });
+      await why.getByText("Look on Ferry app first: a card that is there comes here as a work item of its own. If there is none, make one.").waitFor();
+      assert.equal(await why.getByRole("link", { name: "Look on Ferry app" }).count(), 1);
+      const again = page.waitForRequest((one) => one.url().endsWith("/act") && !!one.postData()?.includes('"onto"'));
+      await why.getByRole("button", { name: "Make a card" }).click();
+      assert.equal(((await again).postDataJSON() as { act: { unclear?: string } }).act.unclear, silent.asked_at);
+      await fact(page).getByText("On its way to Ferry app").waitFor();
+      assert.equal(await why.count(), 0);
     } finally {
       await on.end();
     }

@@ -884,7 +884,7 @@ async fn whatever_keeps_it_from_its_card_it_says_so() {
         let board = json!({"id": site.board, "name": "Ferry app"});
         json!({"do": "onto", "id": item["id"], "board": board, "unclear": asked_at})
     };
-    // An answer from before that card was made is none to this.
+    // An answer from before that card was made is none to this, and nobody answers what nobody asked yet.
     site.acts(word("2026-12-30T10:00:00Z")).await;
     site.settles_down().await;
     assert_eq!(site.asked_for(), 0);

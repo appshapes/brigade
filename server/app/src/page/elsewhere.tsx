@@ -4,7 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { andOf, cameWith, cardWords, dueWords, markedThere, toolName } from "../core/elsewhere.ts";
 import { becomes, goingTo, readBy, takesNew } from "../core/goes-there.ts";
-import { allStays, isUnclear, staysSaid, type Has } from "../core/in-step.ts";
+import { allStays, isAsked, isUnclear, staysSaid, type Has } from "../core/in-step.ts";
 import type { Shown } from "../core/store.ts";
 import type { BoardFollowed, Elsewhere, Event, Item, ItemWhole, StaysHere } from "../shapes.ts";
 import { Pick, type At, type Option } from "./dialog.tsx";
@@ -111,19 +111,19 @@ export function StaysOf({ item, whole, then }: { item: Item; whole: ItemWhole; /
   const boards = useBoards();
   const all = boards.flatMap(({ name, stays = [] }) => stays.filter(({ number }) => number === item.number).map((one) => ({ ...one, board: name })));
   const says = [...new Set(all.map(({ board }) => board))].map((board) => allStays(all.filter((one) => one.board === board && !isOfItsCard(one)), hasHere(shown, item, board))).filter(Boolean).join(" ");
-  const card = whole.elsewhere ? undefined : all.find((one) => isOfItsCard(one) && (one.why !== "unclear" || isUnclear(one, whole)));
+  const card = whole.elsewhere ? undefined : all.find((one) => isOfItsCard(one) && (!isAsked(one) || isUnclear(one, whole)));
   if (!card) return says ? <p className="quiet small when-done"><b>Does not go to Trello:</b> {says}</p> : null;
   const words = staysSaid(card, hasHere(shown, item, card.board));
   if (card.why === "waits") return <p className="quiet small when-done">{words}</p>;
   return (
     <div className="lost" role="note">
       <p>{words}</p>
-      {card.why === "unclear" && <TwoWays item={item} whole={whole} of={card} then={then} />}
+      {isAsked(card) && <TwoWays item={item} whole={whole} of={card} then={then} />}
     </div>
   );
 }
 /** Whether that says why something has no card yet, and not what of it does not go to one. */
-const isOfItsCard = ({ why }: StaysHere): boolean => why === "waits" || why === "unread" || why === "unclear";
+const isOfItsCard = (one: StaysHere): boolean => one.why === "waits" || one.why === "unread" || isAsked(one);
 
 /** Where nobody knows whether something has a card: the way to where that can be, and the way to one all the same. */
 function TwoWays({ item, whole, of, then }: { item: Item; whole: ItemWhole; of: StaysHere; then: (event: MouseEvent) => void }) {
@@ -154,7 +154,7 @@ export function whetherItGoes(item: Item, whole: ItemWhole, boards: readonly Boa
   if (!to) return boards.some(takesNew) ? "Only here" : undefined;
   const { board: { name, stays = [] }, waits } = to;
   // Why stands under it.
-  if (stays.some((one) => one.number === item.number && (one.why !== "unclear" || isUnclear(one, whole)))) return `Not on ${name} yet`;
+  if (stays.some((one) => one.number === item.number && (!isAsked(one) || isUnclear(one, whole)))) return `Not on ${name} yet`;
   return waits ? `Waits to go to ${name}` : `On its way to ${name}`;
 }
 

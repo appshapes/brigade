@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ask, Failed, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
 import { clockOf } from "../core/followed.ts";
 import { takesNew } from "../core/goes-there.ts";
-import { allStays, apartName, apartSaid, barOf, cameSaid, standsOf, stayed, UNCLEAR, unreadSaid, waitSaid } from "../core/in-step.ts";
+import { allStays, apartName, apartSaid, askedSaid, barOf, cameSaid, isAsked, standsOf, stayed, unreadSaid, waitSaid } from "../core/in-step.ts";
 import { count } from "../core/look.ts";
 import { nameThere } from "../core/elsewhere.ts";
 import { dayOf } from "../core/project.ts";
@@ -251,7 +251,8 @@ export function ItsWork({ board: its, came: all = [], isYours, isOne }: { board:
   // One that does not go there says why, and stands there alone.
   const none = items.flatMap((item) => {
     const why = kept.filter(({ number }) => number === item.number);
-    const says = why.some((one) => one.why === "unclear") ? UNCLEAR : allStays(why, hasHere(shown, item, its.name));
+    const asked = why.find(isAsked);
+    const says = asked ? askedSaid(asked) : allStays(why, hasHere(shown, item, its.name));
     return says ? [{ item, says, waits: why.some((one) => one.why === "waits"), isUnread: why.some((one) => one.why === "unread") }] : [];
   });
   // Those that wait for one answer all say the same.

@@ -6,7 +6,7 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { cardWords, isNobodys, lastOf } from "../src/core/elsewhere.ts";
 import { coloursOf, heardFollowed, isNews, nextIn } from "../src/core/followed.ts";
-import { allStays, alsoThere, apartName, apartSaid, barSaid, cameSaid, isBehind, isCut, isUnclear, numberSaid, numbersSaid, standsOf, stayed, staysSaid, waitSaid, wordsThere } from "../src/core/in-step.ts";
+import { allStays, alsoThere, apartName, apartSaid, askedSaid, barSaid, cameSaid, isBehind, isCut, isUnclear, numberSaid, numbersSaid, standsOf, stayed, staysSaid, waitSaid, wordsThere } from "../src/core/in-step.ts";
 import { hueOf } from "../src/core/look.ts";
 import type { ApartFrom, BoardFollowed, FollowedAnswer, LeftThere } from "../src/shapes.ts";
 import { TEAMS, THERE } from "../standin/server.ts";
@@ -135,6 +135,8 @@ test("why something does not go there is said of what it is", () => {
   const unclear = (on: string) => `Trello’s answer was lost, so it is not known whether this has a card on ${on}. Look there first: a card that is there comes here as a work item of its own. If there is none, make one.`;
   assert.equal(staysSaid({ why: "unclear", on: "Quays" }, HAS), unclear("Quays"), "the board that was asked, wherever it goes now");
   assert.equal(staysSaid({ why: "unclear" }, HAS), unclear("Ferry app"));
+  assert.equal(staysSaid({ why: "not_made", on: "Quays" }, HAS), "It has no card yet, and Brigade does not know why. Look on Quays first: a card that is there comes here as a work item of its own. If there is none, make one.");
+  assert.equal(askedSaid({ why: "not_made" }), "It has no card yet, and Brigade does not know why. Open it to look, and to make one.");
   assert.equal(staysSaid({ why: "no_card" }, HAS), "Its title is only a line or a link, and Trello makes something else of that than a card. With another title it gets one.");
   assert.equal(staysSaid({ why: "full" }, HAS), "It can take no more changes, so it gets no card.");
   assert.equal(staysSaid({ why: "refused", field: "state" }, HAS), "Trello did not take the change. It is tried again within the hour.");
@@ -154,6 +156,8 @@ test("it is unclear whether something has a card until somebody says what is to 
   assert.equal(isUnclear(one, to), false, "in this tab a moment ago");
   assert.equal(isUnclear({ why: "unclear" }, {}), true, "it goes by the team's switch");
   assert.equal(isUnclear({ why: "unclear" }, { ...to, goes_to_at: said }), false);
+  assert.equal(isUnclear({ ...one, why: "not_made" }, { ...to, goes_to_at: said }), true);
+  assert.equal(isUnclear({ ...one, why: "not_made" }, { ...to, goes_to_at: "2026-12-30T10:00:05Z" }), false);
   assert.equal(isUnclear({ why: "waits" }, {}), false);
   assert.equal(waitSaid(12), "12 work items wait for their cards. Trello has not answered yet. They come after that, mostly within a few minutes.");
 });

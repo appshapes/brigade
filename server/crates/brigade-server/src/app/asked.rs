@@ -122,9 +122,9 @@ pub struct Asked {
     /// not know it, so that this is not forgotten with the file of its board.
     pub known: BTreeMap<String, Option<Whose>>,
     pub unclear: Vec<Unclear>,
-    /// By the work items that somebody had another card made for because nothing told why they have none, when that was: what was made for one
-    /// before is not its own any more.
-    pub given_up: BTreeMap<String, Moment>,
+    /// The cards that were made for a work item of which somebody read later that it has none and that nobody knows why, and had another one made:
+    /// they are nobody's, also when what is remembered of a board says another thing.
+    pub given_up: BTreeSet<String>,
 }
 
 impl Default for Asked {
@@ -141,7 +141,7 @@ impl Default for Asked {
             open: None,
             known: BTreeMap::new(),
             unclear: Vec::new(),
-            given_up: BTreeMap::new(),
+            given_up: BTreeSet::new(),
         }
     }
 }
@@ -221,27 +221,32 @@ impl Asked {
         }
     }
 
-    /// Somebody read at a time that a work item has no card and that nobody knows why, and has one made: whatever was made for it before is nobody's.
-    pub fn gives_up(&mut self, team_ref: &str, item: &str, at: Moment) {
-        // That one is asked about, and this was no answer to it.
-        if self.is_unclear(team_ref, item).is_some() {
+    /// Somebody read at a time that a work item has no card and that nobody knows why, and has one made: what was made for it before is nobody's.
+    /// `held` are the cards that its boards hold for it.
+    pub fn gives_up(&mut self, team_ref: &str, item: &str, at: Moment, held: BTreeSet<String>) {
+        let is_open = { self.open.as_ref() }.is_some_and(|open| open.item == item);
+        // One that is asked about, or is on its way: this was no answer to that.
+        if is_open || self.is_unclear(team_ref, item).is_some() {
             return;
         }
-        self.given_up.insert(item.to_owned(), at);
-        let given_up = std::mem::take(&mut self.given_up);
-        for (card, whose) in &mut self.known {
-            if { whose.as_ref() }.is_some_and(|whose| is_given_up(&given_up, &whose.item, card)) {
-                *whose = None;
-            }
+        let is_its = |whose: &Whose| whose.team_ref == team_ref && whose.item == item;
+        let its = self
+            .known
+            .iter()
+            .filter(|(_, whose)| whose.as_ref().is_some_and(is_its));
+        // Whoever pressed read nothing of a card that was made since.
+        let is_before = |card: &String| made_at(card).is_none_or(|made| made.seconds < at.seconds - CLOCKS);
+        let cards = held
+            .into_iter()
+            .chain(its.map(|(card, _)| card.clone()))
+            .filter(is_before);
+        for card in cards.collect::<Vec<String>>() {
+            self.known.insert(card.clone(), None);
+            self.given_up.insert(card);
         }
-        self.given_up = given_up;
         if self.before.at < at {
             self.before.cleared.insert((team_ref.to_owned(), item.to_owned()));
         }
-    }
-
-    pub fn is_given_up(&self, item: &str, card: &str) -> bool {
-        is_given_up(&self.given_up, item, card)
     }
 
     /// The card that was made for a work item cannot be told to it any more: another one has it, or its board is followed no more. Nobody knows
@@ -360,11 +365,6 @@ impl State {
 /// is asked for, and is beside the directory of the others and not in it: by it a server that lost all of them is told from one that never asked.
 fn beside(path: &Path) -> PathBuf {
     path.parent().unwrap_or(path).with_extension("asked")
-}
-
-fn is_given_up(given_up: &BTreeMap<String, Moment>, item: &str, card: &str) -> bool {
-    let at = given_up.get(item).map(|at| at.seconds - CLOCKS);
-    at.is_some_and(|at| made_at(card).is_some_and(|made| made.seconds < at))
 }
 
 /// Has one card be asked for at a time.
@@ -655,6 +655,45 @@ mod tests {
             .changes(|asked| asked.have_one("t", &["i".to_owned()].into()))
             .unwrap();
         assert!(asking.awaited(BTreeSet::new()).cards.is_empty());
+    }
+
+    /// The press for a work item of which nobody knows why it has no card gives up what was made for it before that was read, and nothing else.
+    #[test]
+    fn what_was_made_before_is_given_up() {
+        let at = instant(now());
+        let card = |ago: i64| format!("{:08x}0000000000000001", at.seconds - ago);
+        let whose = |item: &str| {
+            Some(Whose {
+                team_ref: "t".to_owned(),
+                connection: "c".to_owned(),
+                board: "b".to_owned(),
+                on: "Ferry app".to_owned(),
+                item: item.to_owned(),
+                making: Making::default(),
+            })
+        };
+        let known = [
+            (card(100), whose("i")),
+            (card(-5), whose("i")),
+            (card(101), whose("other")),
+        ];
+        let mut asked = Asked {
+            known: known.clone().into(),
+            open: Some(open("t", "i")),
+            ..Asked::default()
+        };
+        let held = || BTreeSet::from([card(200)]);
+        // It is on its way.
+        asked.gives_up("t", "i", at, held());
+        assert_eq!((asked.known.clone(), asked.given_up.len()), (known.into(), 0));
+        asked.open = None;
+        asked.gives_up("t", "i", at, held());
+        assert_eq!(asked.given_up, [card(100), card(200)].into());
+        let its = |ago: i64| asked.known[&card(ago)].is_some();
+        assert_eq!(
+            [its(100), its(200), its(-5), its(101)],
+            [false, false, true, true]
+        );
     }
 
     /// Either file can be lost, both, or one after the other: a team that asked is known, or any can have.

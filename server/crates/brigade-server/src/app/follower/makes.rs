@@ -209,15 +209,22 @@ pub fn word_over(act: &Act) -> Option<(String, String)> {
 }
 
 /// Somebody who was told that nobody knows whether a work item has a card, of the request of that time, has one made all the same.
-pub async fn is_made_anew(disk: Arc<Disk>, team_ref: String, item: String, asked_at: String) {
+/// `held` are the cards that its boards hold for it ([`Follower::made_for`]).
+pub async fn is_made_anew(
+    disk: Arc<Disk>,
+    (team_ref, item): (String, String),
+    asked_at: String,
+    held: BTreeSet<String>,
+) {
     on_disk(move || {
         disk.asking.changes(|asked| {
             let is_it = |one: &Unclear| {
                 (&one.team_ref, &one.item) == (&team_ref, &item) && one.there.rfc3339() == asked_at
             };
             if !asked.unclear.iter().any(is_it) {
+                // Nobody read anything later than now.
                 if let Some(at) = Moment::parse(&asked_at) {
-                    asked.gives_up(&team_ref, &item, at);
+                    asked.gives_up(&team_ref, &item, at.min(instant(now())), held);
                 }
                 return;
             }
@@ -469,6 +476,14 @@ impl Follower {
         }
     }
 
+    /// The cards that the boards of a team hold for a work item that does not know them yet.
+    pub fn made_for(&self, team_ref: &str, item: &str) -> BTreeSet<String> {
+        let all = held(&self.its);
+        let its = all.iter().filter(|((team, _), _)| team == team_ref);
+        its.filter_map(|(_, its)| Some(its.kept.went.making.get(item)?.card.id.clone()))
+            .collect()
+    }
+
     /// Once the server's file can be read again, each board knows from it which cards were made there, also one that is not read now. And none
     /// holds one that was given up.
     pub(super) fn knows_what_was_made(&self, with: &With, all: &[AtWork]) {
@@ -483,8 +498,7 @@ impl Follower {
             }
             if let Some(its) = its.get_mut(&of(work)) {
                 let had = its.kept.went.making.len();
-                { &mut its.kept.went.making }
-                    .retain(|item, making| !asked.is_given_up(item, &making.card.id));
+                { &mut its.kept.went.making }.retain(|_, making| !asked.given_up.contains(&making.card.id));
                 if its.kept.went.making.len() < had {
                     its.settled = None;
                 }

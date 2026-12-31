@@ -1367,11 +1367,11 @@ export interface NamedThere {
 /** A change of one work item that does not go to its card. */
 export interface StaysHere {
   number: number;
-  why: "no_list" | "nobody_there" | "not_whole" | "too_long" | "password" | "refused" | "full" | "no_card" | "waits" | "unread" | "unclear" | Unknown;
+  why: "no_list" | "nobody_there" | "not_whole" | "too_long" | "password" | "refused" | "full" | "no_card" | "waits" | "unread" | "unclear" | "not_made" | Unknown;
   field?: "title" | "text" | "list" | "place" | "person" | "tags" | "state" | Unknown;
-  /** The name of the board that was asked for its card, where it is unclear whether that has one. */
+  /** The name of the board that was asked for its card, where it is unclear whether that has one, or of the one on which it has none for minutes and nobody knows why. */
   on?: string;
-  /** Of the same: when that was asked. Whoever has a card made all the same says that with it. */
+  /** Of the same: when that was asked, or when it was seen to have none. Whoever has a card made all the same says that with it. */
   asked_at?: Time;
   /** Of the same: when somebody said last where the work item goes. */
   goes_to_at?: Time;

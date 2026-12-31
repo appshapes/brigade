@@ -1711,7 +1711,9 @@ mod tests {
             folds.act(self.engine(), Some(DANA.to_owned()), of, act).await?;
             if let Some((item, asked_at)) = over {
                 let disk = Arc::clone(&self.with.disk);
-                super::makes::is_made_anew(disk, self.rig.team_ref.clone(), item, asked_at).await;
+                let of = (self.rig.team_ref.clone(), item);
+                let cards = self.follower.made_for(&of.0, &of.1);
+                super::makes::is_made_anew(disk, of, asked_at, cards).await;
             }
             Ok(())
         }
