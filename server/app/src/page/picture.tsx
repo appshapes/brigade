@@ -1,6 +1,6 @@
 // The team's own picture: left of its name in place of Brigade's mark, in the list of a person's teams, and on People, where the owner sets it.
 
-import { useRef, useState, useSyncExternalStore, type ChangeEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type ReactNode } from "react";
 import { sentence } from "../core/ask.ts";
 import { isUndrawn, onPictures, pictureOf, setPicture } from "../core/pictures.ts";
 import { Dialog } from "./dialog.tsx";
@@ -37,6 +37,20 @@ export function TeamInList({ team, name }: { team: string; name: string }) {
 
 /** Brigade's mark, for a team whose picture stands where the mark was. */
 export const MarkBeside = ({ team }: { team: string }) => usePicture(team) !== undefined && <Mark />;
+
+/** The browser's tab shows the team's picture for as long as the team is shown. Else it has the page's own icons, which are Brigade's mark. */
+export function useTabIcon(team: string, isShown: boolean): void {
+  const url = usePicture(team);
+  useLayoutEffect(() => {
+    if (!isShown || !url) return;
+    // A browser takes the one of the size that it likes best, so the others go meanwhile.
+    const own = [...document.head.querySelectorAll('link[rel="icon"]')];
+    const its = Object.assign(document.createElement("link"), { rel: "icon", type: url.slice(url.indexOf(":") + 1, url.indexOf(";")), href: url });
+    for (const one of own) one.remove();
+    document.head.append(its);
+    return () => its.replaceWith(...own);
+  }, [url, isShown]);
+}
 
 type Made = { url: string } | { no: string };
 

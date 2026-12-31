@@ -45,6 +45,9 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 - **The files can be in an S3 bucket** (work item 784, ADR 0135). A server on a machine at AWS takes `--files s3://<bucket>/<prefix>` and goes in with the machine's role, so there is no key to keep. `--check-files` tries a place and names the right that is missing, and `--move-files` takes the files that a server has to another place
   ([Files in an S3 bucket](docs/project-owner/server/run-the-server.md#files-in-an-s3-bucket)).
 
+- **The browser's tab shows the picture of the team that is open** (work item 797), so you find the tab of each team by it. A team without a picture has Brigade's mark there, as before
+  ([Give the team its own picture](docs/team-admin/configure/team-picture.md)).
+
 #### Fixed
 
 - **A wide table and a long line of code in a description of a work item are not cut off** (work item 783). Each is moved sideways, as in a comment.

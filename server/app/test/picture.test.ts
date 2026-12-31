@@ -319,6 +319,47 @@ for (const name of BROWSERS) describe(`the team's own picture, in ${name}`, () =
     }
   });
 
+  test("the browser's tab has the picture of the team that is open, and Brigade's mark without one", async () => {
+    const on = await start();
+    try {
+      const page = await on.open("people", TEAMS.large);
+      await its(page).waitFor();
+      const icons = () => page.locator('link[rel="icon"]').evaluateAll((all: HTMLLinkElement[]) => all.map((one) => one.href));
+      const marks = await icons();
+      assert.equal(marks.length, 2);
+      /** Waits until the tab's one icon is the picture that stands beside the team's name. */
+      const hasIts = (colour: string) => until(async () => {
+        const [icon, ...others] = await icons();
+        const shown = head(page).locator(".team-picture img");
+        return !others.length && icon !== marks[0] && (await shown.count()) === 1 && (await shown.getAttribute("src")) === icon && (await colours(head(page).locator(".team-picture")))[0]!.startsWith(colour);
+      }, `the picture of ${colour}`);
+      const hasMark = (why: string) => until(async () => JSON.stringify(await icons()) === JSON.stringify(marks), why);
+      await file(page).setInputFiles(await drawn(page, 200, 200, "#0f766e"));
+      await dialog(page).getByRole("button", { name: "Use this picture" }).click();
+      await hasIts("15 ");
+      await file(page).setInputFiles(await drawn(page, 200, 200, "#991b1b"));
+      await dialog(page).getByRole("button", { name: "Use this picture" }).click();
+      await hasIts("153 ");
+      // Another team in the same tab, which has none, and back.
+      const goes = async (team: string) => {
+        await head(page).click();
+        await dialog(page).getByRole("option", { name: new RegExp(`^${team}`) }).click();
+        await page.getByRole("button", { name: `Team: ${team}` }).waitFor();
+      };
+      await goes("harbour");
+      await hasMark("the mark for a team without one");
+      await goes("lantern");
+      await hasIts("153 ");
+      await page.reload();
+      await hasIts("153 ");
+      await on.open("people", TEAMS.large, page);
+      await its(page).getByRole("button", { name: "Take it away" }).click();
+      await hasMark("the mark once it is taken away");
+    } finally {
+      await on.end();
+    }
+  });
+
   test("a picture that no browser can draw is as none", async () => {
     const on = await start();
     try {
