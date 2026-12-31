@@ -928,6 +928,13 @@ impl Store {
         if team.has(&id, piece.is_small)? {
             // The last piece came twice, or somebody asks how far a file is that is here.
             let is = team.is(&id, piece.is_small).map_err(broken)?;
+            // Somebody else was faster: what came of this one holds room for nothing.
+            if team.coming.remove(&way).is_some()
+                && let Ok(about) = fs::metadata(&coming)
+            {
+                fs::remove_file(&coming).map_err(broken)?;
+                team.bytes = team.bytes.saturating_sub(about.len());
+            }
             return if is_named(&is) {
                 Ok(Came::Whole(team.fields(&id, &is)?))
             } else {

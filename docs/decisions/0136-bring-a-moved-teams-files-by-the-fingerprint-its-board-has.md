@@ -13,7 +13,7 @@ A server that takes a file gives it an id of its own. The board of a moved team 
 ## Decision
 
 - **A server takes the bytes of a file that the board names, under the id that the board has**, when their fingerprint is the one that the board gives. Every work item that has the file has to give the same one. `/v1/file/push` and `file push` have an optional `file_id` for it.
-- **No right is needed for that beside being an active member.** Whoever brings the bytes can bring only those that the board describes, so there is nothing to gain by it. Who may open the file is asked as for every other.
+- **No right is needed for that beside being an active member.** Whoever brings the bytes can bring only those that the board describes, so there is nothing to gain by it that a change written by hand does not give already. Who may open the file is asked as for every other.
 - **The server says which files it lacks**, in `/v1/file/missing` and `file missing`. So nobody keeps a list of what was copied: a copy that broke off goes on where it was, from any machine.
 - **`brigade team move` copies them, after the move is done and said to be done**, through the machine that it runs on, one at a time. What becomes of the files does not undo a move. The command says how many are left, why, and what brings them, which is always the same command once more.
 - **Files that were removed are not copied**, and the command says so before it asks, with how many could still be put back.
@@ -37,11 +37,14 @@ A server that takes a file gives it an id of its own. The board of a moved team 
 - `TestAMovedTeamsFilesComeWithIt`, with two built servers: a copy that breaks off in the middle, the same command that goes on with what is left, and every file opened on the new server by a member who followed.
 - `a_team_that_moves_brings_its_files_in_one_go` at the server: the list is made by an owner alone, once, nothing is added to it, and it is over when it is empty, also after a restart.
 - `a_file_that_the_board_names_already_is_brought_after_it` at the server: another file under the id, an id that no work item has, and two work items that differ about a file are refused.
+- `TestWhatAMoveReadsOfTheServerItLeaves`: the old server is given nothing that was written after the move, and while its board cannot be read the command does not say that every file is there.
 - C-61 of the conformance suite holds an adapter to it.
 
 ## Consequences
 
-The new server cannot tell a move from an owner who adds files: it knows that the asker owns the team there, that the board names the very file, that its bytes are the ones the board describes, and that it does not have it yet. An owner who wrote made-up files onto the board before the first copy could so fill the team's room at once and not in a day, one time. What another member's machine brings of the board after that is not on the list, and its files come within the hour's bound. The old server has to stay up until the command says that no file is left there.
+The new server cannot tell a move from an owner who adds files: it knows that the asker owns the team there, that the board names the very file, that its bytes are the ones the board describes, and that it does not have it yet. An owner who wrote made-up files onto the board before the first copy could so fill the team's room at once and not in a day, one time. What another member's machine brings of the board after that is not on the list, and its files come within the hour's bound. The old server has to stay up until every member has followed and the command, run once more, says that every file is on the new one.
+
+The id of a file that comes from another tool can be worked out beforehand by a member who knows the file there, so that member could bring other bytes under it, with a change that describes them, before the server fetches the file. Any member can write such a change without this too: what the board says of a file is a member's text.
 
 Files are in trial, so an owner turns them on at the new server before they can be copied. The command says that too.
 

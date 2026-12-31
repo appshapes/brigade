@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/appshapes/brigade/internal/protocol"
 	"github.com/appshapes/brigade/internal/testutil"
 	"github.com/appshapes/brigade/internal/testutil/fakesock"
 )
@@ -159,5 +160,73 @@ func TestAMovedTeamsFilesComeWithIt(t *testing.T) {
 		if came, err := os.ReadFile(path); got.exit != 0 || err != nil || !bytes.Equal(came, content) {
 			t.Errorf("%s on the new server: exit %d, %d bytes, %v\n%s\n%s", name, got.exit, len(came), err, got.stdout, got.stderr)
 		}
+	}
+}
+
+// TestWhatAMoveReadsOfTheServerItLeaves: the same command run again after a
+// move reads the board of the server that the team left, and gives it nothing
+// that was written since. When that server does not answer for its board or
+// its files, the command says so, and never that every file is there.
+func TestWhatAMoveReadsOfTheServerItLeaves(t *testing.T) {
+	t.Parallel()
+	var filesOff, boardDown, leaked atomic.Bool
+	_, old := startFront(t, startRestBackend(t), func(req *http.Request, body []byte) (int, string) {
+		switch {
+		case req.URL.Path == "/v1/board/push" && bytes.Contains(body, []byte("Said after the move")):
+			leaked.Store(true)
+		case req.URL.Path == "/v1/file/read" && filesOff.Load():
+			return http.StatusConflict, `{"ok":false,"protocol_version":"` + protocol.ProtocolVersion + `","error":{"code":"conflict","message":"files are not on","retryable":false,"details":{"reason":"files_not_on"}}}`
+		case req.URL.Path == "/v1/board/changes" && boardDown.Load():
+			return http.StatusServiceUnavailable, unreachable
+		}
+		return 0, ""
+	}, nil)
+	next := startRestBackend(t)
+	b := newBoardTeam(t, old, map[string]any{"board": true}, false)
+	b.startAlice()
+	b.startBob()
+	b.workItem(b.alice, "The page\n", "add")
+	b.settled(b.alice)
+	add := func(s session, name string) {
+		t.Helper()
+		path := filepath.Join(b.checkout, name)
+		if err := os.WriteFile(path, []byte(name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		b.changes(s, "", "file", "add", "1", path)
+	}
+	add(b.alice, "plan.md")
+	b.settled(b.alice)
+	b.restHook(b.alice, "session-end", b.alice.hookDoc("SessionEnd", map[string]any{"reason": "exit"}))
+
+	m := newMovingTeam(t, b.rig, b.restAdapterAs(b.configDir))
+	every := "every file on the team's work items is on " + hostOf(next)
+	move := func(says string, isEvery bool) {
+		t.Helper()
+		res := m.move(m.terminal, "y\n", moveArgs(next, b.secretFile)...)
+		if res.exit != 0 || !strings.Contains(res.stdout, says) || strings.Contains(res.stdout, every) != isEvery {
+			t.Errorf("exit %d; %q is to be said, and that all is there: %v\n%s\n%s", res.exit, says, isEvery, res.stdout, res.stderr)
+		}
+	}
+	filesOff.Store(true)
+	move("1 file is still on "+m.oldHost+": files are in trial on "+m.oldHost, false)
+	filesOff.Store(false)
+	move("copied 1 file, ", true)
+
+	// bob has not followed, and adds a file on the server that the team left.
+	add(b.bob, "late.md")
+	boardDown.Store(true)
+	move("the board on "+m.oldHost+" could not be read to its end", false)
+	boardDown.Store(false)
+	move("copied 1 file, ", true)
+
+	alice := b.newSession("alice", "", "alice-web", fakesock.New(t).Path(), "cc-messaging-secret-alice2-MUST-NOT-LEAK-"+testutil.RunID())
+	m.start(alice)
+	b.liveWatcher(alice)
+	b.arrives(alice)
+	b.workItem(alice, "Said after the move\n", "add")
+	move("", true)
+	if leaked.Load() {
+		t.Error("what was written on the new server went to the one that the team left")
 	}
 }
