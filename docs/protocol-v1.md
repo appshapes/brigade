@@ -171,7 +171,7 @@ so that every adapter uses the same words, gated by capability, and permitted ex
 | `board part` | `{principal_ref}` or `{person_id}` | `{team_ref, principal_ref?, person_id}` | convention, capability `board.people`; the team's owner only; an installation is a person of its own from now on, or a person is nobody else (4.4.12, C-58) |
 | `board owner` | `{person_id, owner}` or `{principal_ref, owner: false}` | `{team_ref, person_id?, principal_ref?, name, owner, changed}` | convention, capability `board.owners`; an owner of the team only; a person owns the team from now on, or owns it no more (4.4.12, C-60) |
 | `board name` | `{person_id?, name?}` | `{team_ref, person_id, name, changed}` | convention, capability `board.people`; a member for themselves, the team's owner for anybody; the name a person is shown with in place of their label (4.4.12, C-58) |
-| `board describe` | `{person_id?, says}` | `{team_ref, person_id, says, changed}` | convention, capability `board.describe`; a member for themselves, the team's owner for anybody; one line on what a person does (4.4.12, C-62) |
+| `board describe` | `{person_id?, says}` | `{team_ref, person_id, says?, changed}` | convention, capability `board.describe`; a member for themselves, the team's owner for anybody; one line on what a person does (4.4.12, C-62) |
 | `board open` | none | `{team_ref, app_url, link?, ends_at?}` | convention, capability `board.app`; every active member; the address of the board's app, and a one-use link of the member's own (4.4.13, C-59) |
 | `board invite` | `{name}` or `{person_id}` | `{team_ref, invitation_id, name, person_id?, link, ends_at, waits?}` | convention, capability `board.app`; every active member, with `person_id` the team's owner only; a link that lets one person in, once (4.4.13, C-59) |
 | `board withdraw` | `{invitation_id}` | `{team_ref, invitation_id, name}` | convention, capability `board.app`; whoever made the invitation, and the team's owner (4.4.13, C-59) |
@@ -1262,7 +1262,7 @@ reads who is on the board. A member describes themselves, and leaves `person_id`
 }
 ```
 
-Result, with what is said of the person now, which for a gateway that nobody described is what it is by itself, and whether that is another than before (C-62):
+Result, with what is said of the person now, absent where nothing is, which for a gateway that nobody described is what it is by itself, and whether that is another than before (C-62):
 
 ```json
 {

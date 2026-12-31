@@ -124,7 +124,7 @@ func TestThePeopleOfABoard(t *testing.T) {
 	})
 	oneBoardRequestEach(t, protocol.ReasonServerLacksDescribe, []boardRequest{
 		{"describe", pathBoardDescribe, `{"person_id":"` + id + `","says":"The app"}`, `{"team_ref":"t","person_id":"` + id + `","says":"The app","changed":true}`, `{"person_id":"` + id + `"}`},
-		{"describe", pathBoardDescribe, `{"says":""}`, `{"team_ref":"t","person_id":"` + id + `","says":"","changed":false}`, `{"says":"` + strings.Repeat("x", 81) + `"}`},
+		{"describe", pathBoardDescribe, `{"says":""}`, `{"team_ref":"t","person_id":"` + id + `","changed":false}`, `{"says":"` + strings.Repeat("x", 81) + `"}`},
 	})
 	// A server can have the four and not this one, so its refusal says which.
 	oneBoardRequestEach(t, protocol.ReasonServerLacksNames, []boardRequest{
