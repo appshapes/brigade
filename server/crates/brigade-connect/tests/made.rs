@@ -254,11 +254,11 @@ fn what_stays_is_known_after_a_stop() {
     let look = both.look();
     both.here = board_then(&both.here, &look.files);
     assert_eq!(both.dues(), [(31, vec![], 1)], "nobody remembers it");
-    let (known, stay, anothers) = known_by_now(&both.here, &both.back());
-    assert_eq!((known.len(), stay.len()), (1, 1));
-    assert!(anothers.is_empty());
-    both.went.making.clear();
-    both.went.notes.extend(stay);
+    let learned = known_by_now(&both.here, &both.back());
+    assert_eq!((learned.known.len(), learned.stay.len()), (1, 1));
+    assert!(learned.anothers.is_empty());
+    learned.is_kept(&mut both.went);
+    assert!(both.went.making.is_empty());
     assert_eq!(both.dues(), []);
 }
 

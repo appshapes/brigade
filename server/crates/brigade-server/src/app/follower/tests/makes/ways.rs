@@ -1061,3 +1061,167 @@ async fn nobody_is_asked_before_it_can_be_seen() {
     assert_eq!(says(site.followed_later(0).await), "unclear");
     assert_eq!(site.asked_for(), 1);
 }
+
+/// The server is killed right after the board says of a new card whose it is, before that is written down beside it, or what is written there is
+/// gone. The card shows a picture of ours by its name. That is no text of anybody there, so ours stays as it is.
+#[tokio::test]
+async fn a_picture_here_outlives_a_kill() {
+    const OURS: &str = "As on ![quay.png](file:3f2a9c01d4e87b56), both sides.";
+    const CHANGED: &str = "As on ![quay.png](file:3f2a9c01d4e87b56), one side first.";
+    let hows = [
+        "killed",
+        "killed and paused",
+        "nothing is left of it",
+        "all is as old",
+        "killed and changed here",
+        "killed, changed here and paused",
+        "changed before and killed",
+        "changed before, nothing is left of it",
+        "changed here, nothing is left of it",
+    ];
+    for (nth, how) in hows.into_iter().enumerate() {
+        let mut site = Site::with_new_work(&format!("ways-kill-{nth}")).await;
+        let item = site.adds("Paint the gate", json!({"description": OURS})).await;
+        site.there(|there, _| there.mood.fails = Some("actions_limit".to_owned()));
+        site.looks(false).await;
+        site.there(|there, _| there.mood.fails = None);
+        let all = std::fs::read_dir(site.with.disk.directory()).unwrap();
+        let all = all.map(|file| file.unwrap().path());
+        let is_its = |file: &std::path::PathBuf| file.file_name().unwrap().to_str().unwrap().contains('-');
+        let files: Vec<_> = all
+            .filter(is_its)
+            .map(|file| (std::fs::read(&file).unwrap(), file))
+            .collect();
+        assert!(
+            files
+                .iter()
+                .any(|(had, _)| String::from_utf8_lossy(had).contains("making")),
+            "{how}"
+        );
+        let asked = site.with.disk.directory().join("asked.json");
+        let had = std::fs::read(&asked).unwrap();
+        let mut ours = OURS;
+        if how.starts_with("changed before") {
+            ours = CHANGED;
+            let text = json!({"was": OURS, "is": ours});
+            site.acts(json!({"do": "edit", "id": item["id"], "description": text}))
+                .await;
+        }
+        site.looks(false).await;
+        assert!(site.now_of(&item).await["elsewhere"]["id"].is_string(), "{how}");
+
+        for (had, file) in files {
+            if how.ends_with("nothing is left of it") {
+                std::fs::remove_file(file).unwrap();
+            } else {
+                std::fs::write(file, had).unwrap();
+            }
+        }
+        if how == "all is as old" {
+            std::fs::write(asked, had).unwrap();
+        }
+        site.starts_again();
+        if how.contains("changed here") {
+            ours = CHANGED;
+            let text = json!({"was": OURS, "is": ours});
+            site.acts(json!({"do": "edit", "id": item["id"], "description": text}))
+                .await;
+        }
+        let paused =
+            |is_on| move |browser, team, tool, board| ConnectionAsk::Pause(browser, team, tool, board, is_on);
+        if how.ends_with("paused") {
+            site.owner(paused(true)).await;
+            site.settles_down().await;
+            site.owner(paused(false)).await;
+        }
+        site.settles_down().await;
+        site.after(61).await;
+        let then = site.now_of(&item).await;
+        assert_eq!(
+            (&then["description"], &then["description_beside"]),
+            (&json!(ours), &Value::Null),
+            "{how}"
+        );
+        assert_eq!(site.asked_for(), 1, "{how}");
+
+        let card = site.the_card("Paint the gate");
+        let there = ours.replace("![quay.png](file:3f2a9c01d4e87b56)", "quay.png");
+        assert_eq!(site.card(&card)["desc"], json!(there), "{how}");
+
+        // What somebody there writes comes.
+        site.there(|there, board| there.set(board, &card, KIM, "desc", json!("As on quay.png, one side.")));
+        site.after(1).await;
+        assert_eq!(
+            site.now_of(&item).await["description"],
+            "As on quay.png, one side.",
+            "{how}"
+        );
+    }
+}
+
+/// So does a text without one that was changed here while its card was on the way: what the card was made with is nobody's word there.
+#[tokio::test]
+async fn a_text_that_was_changed_meanwhile_outlives_a_kill() {
+    let mut site = Site::with_new_work("ways-kill-plain").await;
+    let words = json!({"description": "Both sides."});
+    let item = site.adds("Paint the gate", words).await;
+    site.there(|there, _| there.mood.fails = Some("actions_limit".to_owned()));
+    site.looks(false).await;
+    site.there(|there, _| there.mood.fails = None);
+    let all = std::fs::read_dir(site.with.disk.directory()).unwrap();
+    let all = all.map(|file| file.unwrap().path());
+    let files: Vec<_> = all.map(|file| (std::fs::read(&file).unwrap(), file)).collect();
+    let text = json!({"was": "Both sides.", "is": "One side."});
+    let title = json!({"was": "Paint the gate", "is": "Paint the quay gate"});
+    site.acts(json!({"do": "edit", "id": item["id"], "title": title, "description": text}))
+        .await;
+    site.looks(false).await;
+    for (had, file) in files {
+        std::fs::write(file, had).unwrap();
+    }
+    site.starts_again();
+    site.settles_down().await;
+    site.after(61).await;
+    let then = site.now_of(&item).await;
+    assert_eq!(
+        (&then["title"], &then["description"]),
+        (&json!("Paint the quay gate"), &json!("One side."))
+    );
+    assert_eq!(
+        (&then["title_beside"], &then["description_beside"]),
+        (&Value::Null, &Value::Null)
+    );
+    let card = site.card(&site.the_card("Paint the quay gate"));
+    assert_eq!((&card["desc"], site.asked_for()), (&json!("One side."), 1));
+}
+
+/// The server's own folder is lost after a text with a picture took the place of an earlier one there: that one was ours too, whoever is asked.
+#[tokio::test]
+async fn an_earlier_picture_of_ours_is_nobodys_word() {
+    const TEXTS: [&str; 2] = [
+        "As on ![quay.png](file:3f2a9c01d4e87b56), both sides.",
+        "As on ![quay.png](file:3f2a9c01d4e87b56), one side.",
+    ];
+    let mut site = Site::with_new_work("ways-earlier").await;
+    let item = site
+        .adds("Paint the gate", json!({"description": TEXTS[0]}))
+        .await;
+    site.looks(false).await;
+    site.after(61).await;
+    let text = json!({"was": TEXTS[0], "is": TEXTS[1]});
+    site.acts(json!({"do": "edit", "id": item["id"], "description": text}))
+        .await;
+    site.after(1).await;
+    let card = site.the_card("Paint the gate");
+    assert_eq!(site.card(&card)["desc"], "As on quay.png, one side.");
+    std::fs::remove_dir_all(site.with.disk.directory()).unwrap();
+    site.starts_again();
+    site.settles_down().await;
+    site.after(61).await;
+    let then = site.now_of(&item).await;
+    assert_eq!(
+        (&then["description"], &then["description_beside"]),
+        (&json!(TEXTS[1]), &Value::Null)
+    );
+    assert_eq!(site.card(&card)["desc"], "As on quay.png, one side.");
+}

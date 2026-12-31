@@ -604,6 +604,12 @@ fn forms(text: &str, (item, card): (&Item, &str)) -> Forms {
     }
 }
 
+/// Whether what stands on a card is a text of ours with a file of ours in it: by its name, or as the tool shows one.
+pub(crate) fn shows_ours(ours: &str, (item, card): (&Item, &str), there: &str) -> bool {
+    let forms = forms(ours, (item, card));
+    forms.names != ours && forms.is(card, there)
+}
+
 /// A text of ours with the address that each file of ours has there, where it has one, and with its name alone where it has none:
 /// `![quay-3.jpg](file:3f2a9c01d4e87b56)` leads nowhere there.
 #[must_use]

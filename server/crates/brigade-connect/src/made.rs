@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::arrive::{tags_each, write_as};
 use crate::back::{
-    Back, Field, MOST_THERE, Marker, Row, Stayed, Stays, is_person, lists_for, person_there, place_in,
+    Back, Field, MOST_THERE, Marker, Row, Stayed, Stays, Went, is_person, lists_for, person_there, place_in,
     set_at, with_files,
 };
 pub use crate::follow::CLOCKS;
@@ -374,25 +374,23 @@ pub(crate) fn is_anothers(board: &Board, making: &Making) -> bool {
     board.items().any(of)
 }
 
-/// Of the work items that a card was being made for, those that have one by now; what is not to go to it of what they had before it, as after a
-/// stop between what the board says and what is kept beside it; and those whose card is another one's, with the card's id.
+/// What is known by now of the work items that a card was being made for, as after a stop between what the board says and what is kept beside
+/// it. Nothing is written for it.
 #[must_use]
-pub fn known_by_now(
-    board: &Board,
-    back: &Back<'_>,
-) -> (BTreeSet<String>, BTreeSet<u64>, BTreeMap<String, String>) {
+pub fn known_by_now(board: &Board, back: &Back<'_>) -> Learned {
     let marks = Marker::new(back.key);
-    let (mut known, mut stay, mut anothers) = (BTreeSet::new(), BTreeSet::new(), BTreeMap::new());
+    let mut out = Learned::default();
     for (id, making) in &back.went.making {
         let item = board.item(id);
         if let Some((item, from)) = item.and_then(|item| Some((item, item.elsewhere.as_ref()?))) {
-            known.insert(id.clone());
-            stay.extend(making.stay(item, &marks, &from.id));
+            out.known.insert(id.clone());
+            out.stay.extend(making.stay(item, &marks, &from.id));
+            out.forms.insert(from.id.clone(), making.forms.clone());
         } else if is_anothers(board, making) {
-            anothers.insert(id.clone(), making.card.id.clone());
+            out.anothers.insert(id.clone(), making.card.id.clone());
         }
     }
-    (known, stay, anothers)
+    out
 }
 
 /// Whether a work item takes so many changes no more that it could say of a card that this is its own.
@@ -473,10 +471,9 @@ pub fn new_card(
     Some(Ok((card, making)))
 }
 
-/// What the work items learn whose cards were made on a board that cannot be read any more.
+/// What became of the work items that a card was made for.
 #[derive(Debug, Default)]
-pub struct Unread {
-    pub files: Vec<File>,
+pub struct Learned {
     /// Those that know by now that they have a card, or have another one.
     pub known: BTreeSet<String>,
     /// Those whose card is another one's by now, with the card's id: they learn nothing.
@@ -485,6 +482,17 @@ pub struct Unread {
     pub stay: BTreeSet<u64>,
     /// By the card, what tells its title and its text as they were asked for.
     pub forms: BTreeMap<String, Vec<u64>>,
+}
+
+impl Learned {
+    /// Remembers it: what goes there and what comes from there is told by it from here on.
+    pub fn is_kept(self, went: &mut Went) {
+        went.making.retain(|id, _| !self.known.contains(id));
+        went.notes.extend(self.stay);
+        for (card, forms) in self.forms {
+            went.forms.entry(card).or_default().splice(0..0, forms);
+        }
+    }
 }
 
 /// The changes that say of the work items whose cards were made there that they have one, on a board that nobody reads now: each stands as it
@@ -496,9 +504,9 @@ pub fn on_unread(
     board: &Board,
     back: &Back<'_>,
     (name, lists): (&str, &BTreeMap<String, String>),
-) -> Result<Unread, Refused> {
+) -> Result<(Vec<File>, Learned), Refused> {
     let marks = Marker::new(back.key);
-    let mut out = Unread::default();
+    let (mut files, mut out) = (Vec::new(), Learned::default());
     for (id, making) in &back.went.making {
         let made = &making.card;
         let is_known = board.item(id).is_some_and(|item| item.elsewhere.is_some());
@@ -524,11 +532,11 @@ pub fn on_unread(
         };
         match learns((board, back.known), (item, making), &marks, from) {
             Err(Refused::Full) => {}
-            file => out.files.push(file?),
+            file => files.push(file?),
         }
         out.forms.insert(made.id.clone(), making.forms.clone());
     }
-    Ok(out)
+    Ok((files, out))
 }
 
 /// Has a work item know its card, which nobody can read here now, as it was made: whom it was given to and its labels are said as they were

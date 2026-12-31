@@ -44,6 +44,10 @@ struct Run {
     /// The boards by their names: the team has the first two at the beginning, the account is on the third too, and not on the fourth.
     boards: Vec<(&'static str, String)>,
     items: Vec<Value>,
+    /// The texts that members gave them last, by their ids. Nobody writes one there.
+    texts: BTreeMap<String, String>,
+    /// What the server keeps of the boards was lost once, so it cannot always say which of two texts of ours is the later one.
+    has_lost: bool,
     /// The file of what is asked for, while an older server runs or while it cannot be read.
     aside: Option<Vec<u8>>,
     /// The cards that other work items than theirs had when that was looked at last.
@@ -109,6 +113,8 @@ impl Run {
             draws,
             boards,
             items: Vec::new(),
+            texts: BTreeMap::new(),
+            has_lost: false,
             aside: None,
             had: BTreeSet::new(),
             trace,
@@ -195,13 +201,15 @@ impl Run {
     }
 
     async fn event(&mut self) {
-        match self.draws.to(35) {
+        match self.draws.to(37) {
             0..=5 if self.items.len() < 5 => {
                 let title = format!("Work {}", self.items.len());
                 let on = ["Ferry app", "Quays"][self.draws.to(2)];
                 self.says(&format!("{title} is added, for {on}"));
-                let onto = json!({"onto": {"id": self.id_of(on), "name": on}});
+                let text = self.text();
+                let onto = json!({"onto": {"id": self.id_of(on), "name": on}, "description": text});
                 let item = self.site.adds(&title, onto).await;
+                self.texts.insert(item["id"].as_str().unwrap().to_owned(), text);
                 self.items.push(item);
                 if self.draws.is(75) {
                     self.answers_badly();
@@ -211,6 +219,7 @@ impl Run {
             33 if !self.older() && self.aside.is_none() && self.draws.is(30) => {
                 self.says("the whole folder is gone");
                 std::fs::remove_dir_all(self.site.with.disk.directory()).unwrap();
+                self.has_lost = true;
                 self.starts(false);
             }
             0..=2 => self.answers_badly(),
@@ -313,6 +322,7 @@ impl Run {
                     self.aside = std::fs::read(self.asked_file()).ok();
                     drop(std::fs::remove_file(self.asked_file()));
                     self.forgets_what_is_newer();
+                    self.has_lost = true;
                     self.starts(true);
                 }
             }
@@ -345,6 +355,7 @@ impl Run {
                 for file in self.board_files() {
                     std::fs::write(file, "{").unwrap();
                 }
+                self.has_lost = true;
                 self.starts(self.older());
             }
             23 | 24 => {
@@ -414,6 +425,28 @@ impl Run {
                     "the account is on {name}, which everybody can read: {is_on:?}"
                 ));
             }
+            35 => {
+                let Some(item) = self.draws.one(&self.items).cloned() else {
+                    return;
+                };
+                let (was, is) = (self.site.now_of(&item).await, self.text());
+                self.says(&format!("{} says {is}", item["title"]));
+                let was = was["description"].as_str().unwrap_or_default();
+                let text = json!({"was": was, "is": is});
+                let edits = json!({"do": "edit", "id": item["id"], "description": text});
+                self.site.acts(edits).await;
+                self.texts.insert(item["id"].as_str().unwrap().to_owned(), is);
+            }
+            36 => {
+                self.says("the server is killed after a look, before it kept what it has of the boards");
+                let files = self.board_files().into_iter();
+                let had: Vec<_> = files.map(|file| (std::fs::read(&file).unwrap(), file)).collect();
+                self.passes(1).await;
+                for (had, file) in had {
+                    std::fs::write(file, had).unwrap();
+                }
+                self.starts(self.older());
+            }
             29 => {
                 let (name, id) = self.boards[self.draws.to(4)].clone();
                 let is_closed = self.site.there(|there, _| {
@@ -436,6 +469,15 @@ impl Run {
                     });
                 });
             }
+        }
+    }
+
+    /// A text with a picture, which is shown otherwise there, or without one.
+    fn text(&mut self) -> String {
+        let nth = self.draws.to(1000);
+        match self.draws.is(50) {
+            true => format!("As on ![quay.png](file:3f2a9c01d4e87b56), {nth}."),
+            false => format!("Both sides, {nth}."),
         }
     }
 
@@ -713,9 +755,25 @@ impl Run {
         }
         let whose = self.whose().await?;
         match whose.iter().find(|(_, all)| all.len() > 1) {
-            Some((card, all)) => Err(format!("{card} is of {all:?}")),
-            None => Ok(()),
+            Some((card, all)) => return Err(format!("{card} is of {all:?}")),
+            None => {}
         }
+        for (id, text) in &self.texts {
+            let item = self.site.now_of(&json!({"id": id})).await;
+            let beside = item["description_beside"].as_array();
+            let mut beside = beside.into_iter().flatten().map(|one| &one["text"]);
+            let is_there = match item["description"] == json!(text) {
+                true => self.has_lost || beside.next().is_none(),
+                false => self.has_lost && beside.any(|one| *one == json!(text)),
+            };
+            if !is_there {
+                return Err(format!(
+                    "{} says {} and {}, and not {text}",
+                    item["title"], item["description"], item["description_beside"]
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// Nobody else than the one that it was made for gets a card that can be the one that is asked for.
@@ -819,6 +877,16 @@ impl Run {
                 "\n    {} {} {} card {} {} {} to {}",
                 item["id"], item["title"], item["state"], e["id"], e["board"], e["stands"], item["goes_to"]
             );
+            let card = e["id"].as_str().unwrap_or_default();
+            let there = self.site.there(|there, _| {
+                let board = there.board_of(card)?;
+                let cards = there.boards.get(&board)?["cards"].as_array()?.iter();
+                { cards }
+                    .find(|one| one["id"] == card)
+                    .map(|one| one["desc"].clone())
+            });
+            let (ours, beside) = (&item["description"], &item["description_beside"]);
+            let _ = write!(says, " says {ours} and {beside}, there {there:?}");
         }
         let there = self
             .site

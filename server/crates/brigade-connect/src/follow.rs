@@ -22,7 +22,7 @@ use brigade_board::place::Place;
 use brigade_board::stands::{DONE, LATER, OPEN};
 use brigade_board::text::{line, lower, same_without_case};
 use brigade_board::time::Instant;
-use brigade_board::versions::Over;
+use brigade_board::versions::{Had, Over};
 use brigade_board::write::{File, Refused};
 use ring::hmac;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -31,7 +31,7 @@ use crate::arrive::{
     Answers, Arrival, CardComes, Here, ListGoes, MOST_CARDS, Settled, Why, arrive_with, as_here, board_name,
     going_on, id_of, is_open, known_cards, name_of, note_text, open_lists, signed, tags_of,
 };
-use crate::back::{Field, Marker, Seen, Went, set_at};
+use crate::back::{Field, Marker, Seen, Went, set_at, shows_ours};
 use crate::lists::Plan;
 use crate::made::{self, Making};
 use crate::numbers;
@@ -585,7 +585,10 @@ impl<'a> Look<'a> {
                 Field::Text
             };
             let is_ours = self.is_form(&card.id, field, &was);
-            let is_known = was.is_empty() || is_ours || had.iter().any(|had| had.text.text == was);
+            // It can stand there with a picture of ours by its name.
+            let is_one =
+                |had: &Had| had.text.text == was || shows_ours(&had.text.text, (item, &card.id), &was);
+            let is_known = was.is_empty() || is_ours || had.iter().any(is_one);
             let by = kind().rfind(|deed| !deed.is_own && deed.at <= ours.at);
             (!is_known).then_some((by, was))
         })
@@ -601,6 +604,15 @@ impl<'a> Look<'a> {
                 .any(|of| forms.contains(&self.marks.there(of, field, text)))
         };
         forms.is_some_and(is_one)
+    }
+
+    /// Whether a text there is one that stood here, with a file of ours in it as it is shown there. What is remembered of its going can be
+    /// gone, as after the server was killed or its file was lost.
+    fn had_its_picture(&self, item: &Item, card: &str, text: &str) -> bool {
+        let had = self.here.board.texts(TextOf::Description(&item.id));
+        let had = had.unwrap_or_default();
+        had.iter()
+            .any(|had| shows_ours(&had.text.text, (item, card), text))
     }
 
     /// The title or the text that a card has now, held against ours: what the tool says of it, if anything is to be written, and what is
@@ -688,7 +700,7 @@ impl<'a> Look<'a> {
         if had.is_none() && (said.is(text) && there.is_none() || is_form) {
             return None;
         }
-        if is_own {
+        if is_own || !is_theirs && field == Field::Text && self.had_its_picture(item, card, text) {
             if !is_form {
                 seen.forms.push(mark);
             }

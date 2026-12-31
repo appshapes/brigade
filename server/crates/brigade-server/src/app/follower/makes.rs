@@ -12,7 +12,7 @@ use brigade_board::act::Act;
 use brigade_connect::Awaited;
 use brigade_connect::back::{Back, Stayed, Stays, Went};
 use brigade_connect::made::{
-    Making, New, OVER_AFTER, Settled, Unread, due_new, is_full, is_still_due, known_by_now, made_after,
+    Learned, Making, New, OVER_AFTER, Settled, due_new, is_full, is_still_due, known_by_now, made_after,
     new_card, not_known, on_unread,
 };
 use brigade_connect::source::{Label, Source};
@@ -331,13 +331,10 @@ impl Follower {
         if went.making.is_empty() {
             return Ok(());
         }
-        let (known, stay, anothers) = reads(with, work, (went, Waits::default()), known_by_now).await?;
-        if !known.is_empty() {
-            self.remembers(with, work, |went| {
-                went.making.retain(|id, _| !known.contains(id));
-                went.notes.extend(&stay);
-            })
-            .await;
+        let mut learned = reads(with, work, (went, Waits::default()), known_by_now).await?;
+        let anothers = std::mem::take(&mut learned.anothers);
+        if !learned.known.is_empty() {
+            self.remembers(with, work, |went| learned.is_kept(went)).await;
         }
         self.gives_up(with, work, anothers).await;
         Ok(())
@@ -652,11 +649,10 @@ impl Follower {
                 known: Some(here.known()),
                 key: &key,
             };
-            let mut unread = on_unread(&here.board, &back, (&of.followed.name, &lists))?;
-            let files = std::mem::take(&mut unread.files);
+            let (files, mut unread) = on_unread(&here.board, &back, (&of.followed.name, &lists))?;
             // Once they are written, there is nothing left to say, and this is asked again for that.
             let mut says = held(&says);
-            let of: &mut Unread = says.get_or_insert_default();
+            let of: &mut Learned = says.get_or_insert_default();
             of.known.append(&mut unread.known);
             of.stay.append(&mut unread.stay);
             of.anothers.append(&mut unread.anothers);
@@ -674,14 +670,10 @@ impl Follower {
         with.arrivals
             .write(&with.folds, &with.engine, (work, None), made)
             .await?;
-        let said = held(&done).take().unwrap_or_default();
-        self.gives_up(with, work, said.anothers).await;
-        self.remembers(with, work, |went| {
-            went.making.retain(|id, _| !said.known.contains(id));
-            went.notes.extend(&said.stay);
-            went.forms.extend(said.forms);
-        })
-        .await;
+        let mut said = held(&done).take().unwrap_or_default();
+        self.gives_up(with, work, std::mem::take(&mut said.anothers))
+            .await;
+        self.remembers(with, work, |went| said.is_kept(went)).await;
         Ok(())
     }
 
