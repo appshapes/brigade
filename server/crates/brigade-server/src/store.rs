@@ -16,7 +16,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
-use std::io::{ErrorKind, Write};
+use std::io::{ErrorKind, Read as _, Seek as _, SeekFrom, Write};
 use std::os::unix::fs::{DirBuilderExt, FileExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -808,6 +808,30 @@ impl Store {
         }
         team.spare(ids)?;
         Ok(found)
+    }
+
+    /// What a file is, and [`MAX_PIECE`] of its bytes from one on, for somebody who was found to be allowed to have them. None are
+    /// left at its end.
+    ///
+    /// # Errors
+    /// `not_found` when it is not here.
+    pub fn piece(&self, team_ref: &str, id: &str, at: u64) -> Result<(FileFields, Vec<u8>), Error> {
+        let is = {
+            let team = self.team(team_ref)?;
+            let mut team = held(&team);
+            if !team.has(id, false) {
+                return Err(Error::no_such_file());
+            }
+            let is = team.is(id, false).map_err(|error| failed(&error))?;
+            team.fields(id, &is)
+        };
+        let mut bytes = Vec::new();
+        let opened = self.give(team_ref, id, false)?;
+        let mut from = &*opened.file;
+        from.seek(SeekFrom::Start(at))
+            .and_then(|_| from.take(MAX_PIECE as u64).read_to_end(&mut bytes))
+            .map_err(|error| failed(&error))?;
+        Ok((is, bytes))
     }
 
     /// Whether a file is here that a work item had, for whoever is about to put it back: it is safe from the coming nights.

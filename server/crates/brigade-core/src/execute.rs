@@ -74,10 +74,15 @@ const CAPABILITIES: [&str; 6] = [
 ];
 
 /// What a server carries beyond the required surface: with an address for its app, people sign in to it there (section
-/// 3f).
+/// 3f), and one that keeps files gives them out (section 3g).
 #[must_use]
-pub fn capabilities(app: Option<&str>) -> Vec<&'static str> {
-    CAPABILITIES.into_iter().chain(app.map(|_| "board.app")).collect()
+pub fn capabilities(app: Option<&str>, keeps_files: bool) -> Vec<&'static str> {
+    let also = [("board.app", app.is_some()), ("board.files", keeps_files)];
+    let also = also.into_iter().filter(|(_, is_here)| *is_here);
+    CAPABILITIES
+        .into_iter()
+        .chain(also.map(|(name, _)| name))
+        .collect()
 }
 
 /// One request as it arrived.
@@ -96,6 +101,8 @@ pub struct Request<'a> {
     pub may_own: bool,
     /// The address of the server's app, where the operator set up who signs in to it.
     pub app: Option<&'a str>,
+    /// Whether the server keeps the files of work items.
+    pub keeps_files: bool,
     /// The path of the request.
     pub path: &'a str,
     /// The body of the request.
@@ -190,7 +197,7 @@ pub fn answer(
         match command {
             Command::BoardOpen(_) => outcome.result["app_url"] = json!(format!("{app}/app/")),
             Command::SessionRegister(_) => {
-                outcome.result["server_capabilities"] = json!(capabilities(request.app));
+                outcome.result["server_capabilities"] = json!(capabilities(request.app, request.keeps_files));
             }
             _ => {}
         }
@@ -1643,7 +1650,7 @@ fn session_register(
     result.insert("resumed".into(), json!(request.resume.is_some()));
     result.insert("lease_seconds".into(), json!(lease_seconds));
     result.insert("server_time".into(), json!(now.rfc3339()));
-    result.insert("server_capabilities".into(), json!(capabilities(None)));
+    result.insert("server_capabilities".into(), json!(capabilities(None, false)));
     Ok(Outcome {
         result: Value::Object(result),
         entry,

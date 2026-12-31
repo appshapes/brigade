@@ -5,6 +5,7 @@ import (
 
 	adlog "github.com/appshapes/brigade/internal/adapterkit/log"
 	"github.com/appshapes/brigade/internal/harness/endedunread"
+	"github.com/appshapes/brigade/internal/harness/fetched"
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
@@ -16,6 +17,7 @@ func (w *watcher) endedUnreadAnew() {
 		w.log.Warn("the earlier list of messages that ended unread is still there", adlog.Err(err))
 	}
 	endedunread.Prune(dir, w.deps.Clock())
+	fetched.Prune(dir, w.deps.Clock())
 }
 
 // endedUnread takes what the backend says of this member's messages that

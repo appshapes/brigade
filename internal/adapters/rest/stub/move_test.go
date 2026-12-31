@@ -29,8 +29,8 @@ func moveBody(team, url, ticket, rest string) string {
 func TestInfoListsTeamMove(t *testing.T) {
 	t.Parallel()
 	without := newHarness(t, Options{WithoutTeamMove: true})
-	if kept, _ := without.must("", "/v1/info", `{}`)["capabilities"].([]any); fmt.Sprint(kept) != "[team.admin team.take_in board.exchange]" {
-		t.Errorf("/v1/info of a server without the record of a move: capabilities %v, want [team.admin team.take_in board.exchange]", kept)
+	if kept, _ := without.must("", "/v1/info", `{}`)["capabilities"].([]any); fmt.Sprint(kept) != "[team.admin team.take_in board.exchange board.files]" {
+		t.Errorf("/v1/info of a server without the record of a move: capabilities %v, want [team.admin team.take_in board.exchange board.files]", kept)
 	}
 	alice := without.create("ops")
 	unknown := without.post(alice.credential, "/v1/nosuch", `{}`)

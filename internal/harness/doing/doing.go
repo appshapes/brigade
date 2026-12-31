@@ -8,7 +8,9 @@
 package doing
 
 import (
+	"bytes"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -125,6 +127,26 @@ func CarriesCredential(text string, secrets ...string) bool {
 		}
 	}
 	return false
+}
+
+// A file has these where a line has the bare prefix: in many bytes that are
+// no text the four letters of one come by chance.
+var (
+	secretInBytes = regexp.MustCompile(`(?:` + strings.Join(secretPrefixes, `|`) + `)[A-Za-z0-9_-]{16}`)
+	privateKey    = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[A-Za-z0-9+/=:,\\ \r\n-]{64}`)
+)
+
+// FileCarriesCredential is the credential rule for the bytes of a file, in
+// whatever encoding a text is: a text of two bytes a letter is one with a
+// zero byte beside each. It knows a private key's block besides. What is
+// packed, as in an archive, it does not see.
+func FileCarriesCredential(content []byte, secrets ...string) bool {
+	if utf8.Valid(content) && !bytes.ContainsRune(content, 0) {
+		return privateKey.Match(content) || CarriesCredential(string(content), secrets...)
+	}
+	content = bytes.ReplaceAll(content, []byte{0}, nil)
+	return privateKey.Match(content) || secretInBytes.Match(content) || log.SecretShaped(string(content)) ||
+		slices.ContainsFunc(secrets, func(s string) bool { return s != "" && bytes.Contains(content, []byte(s)) })
 }
 
 // CleanText is Clean with the cap a parameter: the same rules for the

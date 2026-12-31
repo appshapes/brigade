@@ -17,6 +17,8 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use brigade_board::act::Act;
 use brigade_board::files::MAX_FILES_IN_CHANGE;
+use brigade_core::board::FILE_PUSH_PATH;
+use brigade_core::json::Document;
 use brigade_core::trials::FILES;
 use brigade_core::{Code, Error, Timestamp};
 use http_body_util::{Either, Full};
@@ -32,7 +34,7 @@ use tokio::time::Instant;
 
 use super::board::Question;
 use super::{App, Asked, asked_for, browser, file, head, is_uuid, words};
-use crate::engine::{BoardAsk, Client};
+use crate::engine::{BoardAsk, Client, MemberAsk};
 use crate::note::{note, now};
 use crate::store::{Came, MAX_PIECE, Opened, Piece, Sender, Store};
 
@@ -259,6 +261,45 @@ impl App {
         self.store.as_ref().ok_or_else(keeps_none)
     }
 
+    /// Whether the server keeps files.
+    pub fn keeps_files(&self) -> bool {
+        self.store.is_some()
+    }
+
+    /// Answers a member's request about a file (the contract's section 3g): a piece of one that is given, or of one that is asked
+    /// for.
+    pub async fn of_a_member(
+        &self,
+        engine: &Client,
+        credential: Option<String>,
+        path: &str,
+        body: &[u8],
+    ) -> Result<Value, Error> {
+        let asked = Asked(Document::parse(body)?);
+        let ask = MemberAsk {
+            credential,
+            // Whose request it is comes before what is wrong with it.
+            team_ref: asked.text("team_ref").ok().flatten().unwrap_or_default(),
+            folded: None,
+        };
+        let team_ref = ask.team_ref.clone();
+        if path == FILE_PUSH_PATH {
+            let board = engine.board_for_member(ask).await?;
+            return self.take_of(team_ref, board.reader.account, &asked).await;
+        }
+        let store = self.store()?;
+        engine.board_for_member(ask.clone()).await?;
+        let id = asked.must("file_id")?;
+        if !brigade_board::change::valid_id(&id) {
+            return Err(Error::refused_value("file_id", "sixteen hexadecimal digits"));
+        }
+        let at = asked.0.named_integer("at", 0, 0, i64::MAX)?.unsigned_abs();
+        self.folds.file_of(engine, ask, id.clone()).await?;
+        let read = aside(store, move |store| store.piece(&team_ref, &id, at));
+        let (file, bytes) = read.await?;
+        Ok(json!({"file": file, "at": at, "bytes": STANDARD.encode(bytes)}))
+    }
+
     /// Takes a piece of a file for somebody who may read the team's board: how far it is, or what it is once all of it is here.
     pub(super) async fn take_piece(
         &self,
@@ -266,7 +307,7 @@ impl App {
         asked: &Asked,
         headers: &HeaderMap,
     ) -> Result<Value, Error> {
-        let store = self.store()?;
+        self.store()?;
         let team_ref = asked.must("team_ref")?;
         let ask = BoardAsk {
             browser: browser(headers),
@@ -279,7 +320,12 @@ impl App {
         if board.stand.is_none() {
             return Err(Error::no_board());
         }
-        let account = board.reader.account;
+        self.take_of(team_ref, board.reader.account, asked).await
+    }
+
+    /// Takes a piece of a file for an account or an installation.
+    async fn take_of(&self, team_ref: String, account: String, asked: &Asked) -> Result<Value, Error> {
+        let store = self.store()?;
         let upload = asked.must("upload")?.to_ascii_lowercase();
         if !is_uuid(&upload) {
             return Err(Error::refused_value("upload", "a UUID"));

@@ -35,6 +35,7 @@ const (
 // its devices are refused beside it.
 var (
 	boardPath   = regexp.MustCompile(`^(?:[a-z0-9-]{1,32}/){1,2}[0-9]{9}-[0-9]{13}-[0-9a-f]{8}\.json$`)
+	fileID      = regexp.MustCompile(`^[0-9a-f]{16}$`)
 	boardDevice = regexp.MustCompile(`(?:^|/)(?:con|prn|aux|nul|com[0-9]|lpt[0-9])/`)
 )
 

@@ -49,7 +49,7 @@ pub const TRELLO: Trial = Trial {
 pub const FILES: Trial = Trial {
     name: "files",
     title: "Files",
-    says: "Pictures and other files stand on a work item. Everybody in the team can open and add them.",
+    says: "Pictures and other files stand on a work item. Everybody in the team can open and add them. A session whose Brigade plugin is older than 0.77.0 sees none and does not say so: have the team update first.",
     is_whole: true,
 };
 

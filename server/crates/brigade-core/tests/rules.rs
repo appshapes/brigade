@@ -79,6 +79,7 @@ impl Rig {
             may_create: self.may_create,
             may_own: self.may_own,
             app: Some("https://brigade.example.com"),
+            keeps_files: false,
             path,
             body,
         };

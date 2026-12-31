@@ -797,6 +797,7 @@ pub mod tests {
                 snapshot_every: 2000,
                 feed_roll_bytes: 16 << 20,
                 app: Some("https://board.example.com".to_owned()),
+                keeps_files: false,
             })
             .unwrap()
             .client;

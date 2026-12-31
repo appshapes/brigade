@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/appshapes/brigade/internal/boardcases"
 	"github.com/appshapes/brigade/internal/protocol"
@@ -91,6 +92,10 @@ func (c *actCase) run(f *fixture) error {
 			None: c.Flags.None, Label: c.Flags.Label, Heading: c.Flags.Heading, Settle: c.Flags.Settle,
 			Since: c.Flags.Since, Correct: c.Flags.Correct, TakeBack: c.Flags.TakeBack, Wording: c.Flags.Wording, Demand: c.Flags.Demand,
 		})
+	}
+	if c.Command[1] == workItemFile {
+		// A removed file can be put back for 30 days, and the cases' changes are of this one.
+		inv.Deps.Now = func() time.Time { return time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC) }
 	}
 	return WorkItem(inv, WorkItemOptions{
 		List: c.Flags.List, To: c.Flags.To, Each: c.Flags.Each, Tag: c.Flags.Tag, Nobody: c.Flags.Nobody, NoDescription: c.Flags.NoDescription,

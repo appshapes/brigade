@@ -21,6 +21,11 @@ import (
 // boardItem and boardResult are the members of `brigade work-item --json`
 // this file reads.
 type boardItem struct {
+	Files []struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+		Size int    `json:"size"`
+	} `json:"files"`
 	ID        string `json:"id"`
 	Number    int    `json:"number"`
 	Title     string `json:"title"`

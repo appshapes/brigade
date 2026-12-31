@@ -223,6 +223,36 @@
         "confirmed"
       ]
     },
+    "BoardFile": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "print": {
+          "type": "string"
+        },
+        "wide": {
+          "type": "integer"
+        },
+        "high": {
+          "type": "integer"
+        },
+        "small": {
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "required": [
+        "id",
+        "print"
+      ]
+    },
     "BoardInstallation": {
       "properties": {
         "principal_ref": {
@@ -1053,6 +1083,54 @@
         "code",
         "message",
         "retryable"
+      ]
+    },
+    "FilePush": {
+      "properties": {
+        "path": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "path"
+      ]
+    },
+    "FilePushResult": {
+      "properties": {
+        "file": {
+          "$ref": "#/$defs/BoardFile"
+        }
+      },
+      "type": "object",
+      "required": [
+        "file"
+      ]
+    },
+    "FileRead": {
+      "properties": {
+        "file_id": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "file_id",
+        "path"
+      ]
+    },
+    "FileReadResult": {
+      "properties": {
+        "file": {
+          "$ref": "#/$defs/BoardFile"
+        }
+      },
+      "type": "object",
+      "required": [
+        "file"
       ]
     },
     "HeartbeatRequest": {
