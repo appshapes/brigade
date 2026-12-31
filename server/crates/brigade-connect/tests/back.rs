@@ -1171,6 +1171,25 @@ fn a_picture_in_a_text_goes_by_its_name() {
     way.is_in_step();
 }
 
+/// So does each picture in a comment, once, whatever the server remembers of what went.
+#[test]
+fn a_comment_with_pictures_goes_once_with_their_names() {
+    let mut way = Ways::new();
+    let text = "Before ![a.png](file:3f2a9c01d4e87b56) and after ![b.png](file:3f2a9c01d4e87b57).";
+    way.comments(6, text);
+    way.goes();
+    let notes = way.own_notes(6);
+    assert_eq!(notes.len(), 1);
+    assert!(
+        format!("{notes:?}").contains("Before a.png and after b.png."),
+        "{notes:?}"
+    );
+    way.goes();
+    assert_eq!(way.own_notes(6).len(), 1);
+    assert_eq!(way.both.item(6).comments.last().unwrap().text, text);
+    way.is_in_step();
+}
+
 #[test]
 fn a_file_in_a_text_is_found_wherever_it_stands() {
     let is = [

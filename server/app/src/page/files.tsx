@@ -262,6 +262,14 @@ export function InText({ id, name }: { id: string; name: string }) {
   return <a className="names-file" data-file={id} href={addressOf(store.team_ref, id)} title={opens(file) ? "Read it" : "Download it"} {...(opens(file) ? { onClick: sees(id) } : { download: file.name })}><Icon is="clip" />{file.name}</a>;
 }
 
+/** A picture that a text from Trello shows, by its id there. One that is not here is at Trello, and its address leads there. */
+export function InTextThere({ there, name, to }: { there: string; name: string; to: string }) {
+  const here = useContext(FilesContext);
+  const isIt = (one: BoardFile) => one.there === there;
+  const file = here?.files.find(isIt) ?? here?.gone.find(isIt);
+  return file ? <InText id={file.id} name={file.name} /> : <a href={to} target="_blank" rel="noopener noreferrer">{name}</a>;
+}
+
 function Bar({ of: { sent, size } }: { of: Upload }) {
   return <span className="up" aria-hidden="true"><i style={{ width: `${partOf(sent, size)}%` }} /></span>;
 }
@@ -285,7 +293,7 @@ export function Files({ whole, left }: { whole: ItemWhole; /** What is said of t
   const coming = useUploads(whole.id, "item");
   const isOn = useContext(FilesContext) !== undefined;
   const { files = NOTHING, description = "", comments } = whole;
-  const inTexts = useMemo(() => shownIn([description, ...comments.map(({ text }) => text)]), [description, comments]);
+  const inTexts = useMemo(() => shownIn([description, ...comments.map(({ text }) => text)], files), [description, comments, files]);
   if (!isOn) return null;
   const here = files.filter((one) => !(isPicture(one) && inTexts.has(one.id)));
   if (here.length === 0 && coming.length === 0 && !left) return null;
@@ -394,7 +402,7 @@ export function PutBack({ of = [], at }: { of?: string[] | undefined; at: string
 
 /** Those that open here, as they stand on the work item: the pictures of the description, those below it and those of the comments, and then the texts. */
 function inOrder({ files = [], description = "", comments }: ItemWhole): BoardFile[] {
-  const [first, last] = [[...shownIn([description])], [...shownIn(comments.map(({ text }) => text))]];
+  const [first, last] = [[...shownIn([description], files)], [...shownIn(comments.map(({ text }) => text), files)]];
   const place = ({ id }: BoardFile): number => (first.includes(id) ? first.indexOf(id) - first.length : last.includes(id) ? 1 + last.indexOf(id) : 0);
   const every = files.filter(opens);
   return [...every.filter(isPicture).sort((a, b) => place(a) - place(b)), ...every.filter((one) => !isPicture(one))];
