@@ -750,7 +750,7 @@ pub mod tests {
     use brigade_board::change::Fields;
     use brigade_board::write::{Author, File};
     use brigade_connect::arrive::Goes;
-    use brigade_connect::source::{Is, Source, SourceBoard, SourceCard, SourceList};
+    use brigade_connect::source::{Is, Source, SourceBoard, SourceCard, SourceList, Stands};
     use brigade_core::access::{Act, Identity, SignIn};
     use brigade_core::hash::sha256_hex;
     use brigade_core::trials::{For, TRELLO};
@@ -777,7 +777,7 @@ pub mod tests {
             text: String::new(),
             list: format!("{board}-list"),
             order: 0,
-            is_archived: false,
+            stands: Stands::Open,
             is_in_part: false,
             active: String::new(),
             people: Vec::new(),
@@ -785,7 +785,7 @@ pub mod tests {
             unknown_labels: 0,
             checklists: Vec::new(),
             due: None,
-            is_complete: false,
+            says_done: false,
             files: 0,
             attached: Vec::new(),
             comments: 0,

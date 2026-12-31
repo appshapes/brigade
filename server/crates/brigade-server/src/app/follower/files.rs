@@ -167,7 +167,7 @@ impl Files {
         let Some(board) = apart.as_ref().unwrap_or(&look.source).boards.first() else {
             return;
         };
-        let open = |card: &&brigade_connect::source::SourceCard| !card.is_archived;
+        let open = |card: &&brigade_connect::source::SourceCard| card.stands.is_open();
         let hangs = board.cards.iter().filter(open);
         let hangs = hangs.map(|card| (card.id.clone(), Hangs::from(card)));
         if look.is_whole {
@@ -175,7 +175,7 @@ impl Files {
             self.people.clear();
             self.full.clear();
         } else if let Some(cards) = &mut self.cards {
-            for card in board.cards.iter().filter(|card| card.is_archived) {
+            for card in board.cards.iter().filter(|card| !card.stands.is_open()) {
                 cards.remove(&card.id);
             }
             for gone in &board.gone {

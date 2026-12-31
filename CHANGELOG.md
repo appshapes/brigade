@@ -10,6 +10,21 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 From 0.74.0 on a release is the plugin, the Brigade server and the board's app under one number, and its section has a part for the plugin and one for the server and its app. The
 server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGELOG.md).
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing; the plugin did not change, so no update is needed.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Server and app
+
+#### Fixed
+
+- **A card that goes to Trello beside one that still waits to be moved there gets a place of its own** (work item 793). It could get the same one, and Trello then showed the two in
+  either order.
+
 ## [0.77.0] — 2026-12-31
 
 **Who must act**

@@ -16,8 +16,8 @@ use brigade_board::time::Instant;
 use brigade_board::write::Author;
 use brigade_connect::arrive::Goes;
 use brigade_connect::arrive::{Here, MOST_PEOPLE, Why};
-use brigade_connect::source::Source;
-use brigade_connect::trello::{Answered, read};
+use brigade_connect::source::{Source, Stands};
+use brigade_connect::trello::{Answered, read, stands};
 use brigade_connect::{Answers, Arrival, arrive, connection_of, let_go};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -608,7 +608,7 @@ fn a_labels_tag_does_not_hang_on_the_order_of_the_cards() {
 fn of_a_card_that_was_moved_while_the_boards_were_read_the_open_one_comes() {
     let mut source = large(2, 4, 2);
     let moved = source.boards[0].cards[0].clone();
-    source.boards[0].cards[0].is_archived = true;
+    source.boards[0].cards[0].stands = Stands::Away;
     source.boards[1].cards[0] = brigade_connect::source::SourceCard {
         list: source.boards[1].cards[0].list.clone(),
         ..moved
@@ -1107,7 +1107,8 @@ fn a_board_that_is_brought_again_changes_no_card() {
     let gone = let_go(&here, of, Instant::parse("2027-01-03T09:00:00Z").unwrap()).unwrap();
     let gone = with(&here, gone.iter());
     for card in &mut source.boards[0].cards {
-        (card.is_complete, card.due) = (!card.is_complete, None);
+        (card.says_done, card.due) = (!card.says_done, None);
+        card.stands = stands(!card.stands.is_open(), card.says_done);
         card.checklists.clear();
     }
     let again = there.arrive(&source, &gone).files(&gone).unwrap();

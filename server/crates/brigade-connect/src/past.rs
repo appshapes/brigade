@@ -17,7 +17,7 @@ use crate::arrive::{
 };
 use crate::follow::{board_then, goes_on};
 use crate::lists::Plan;
-use crate::source::{Is, Source, SourceBoard, SourceCard, Tool};
+use crate::source::{Is, Source, SourceBoard, SourceCard, Stands, Tool};
 
 /// The most archived cards of one board that come.
 pub const MOST_ARCHIVED: usize = 5_000;
@@ -109,6 +109,7 @@ pub fn past(
         return Ok(Vec::new());
     };
     let comes = archived_there(board, source.tool, here.board);
+    let open = open_lists(board);
     let mut opened = board.clone();
     opened
         .cards
@@ -127,7 +128,10 @@ pub fn past(
             (card.id.clone(), ended.min(before))
         })
         .collect();
-    opened.cards.iter_mut().for_each(|card| card.is_archived = false);
+    opened
+        .cards
+        .iter_mut()
+        .for_each(|card| card.stands = Stands::Open);
     opened.lists.iter_mut().for_each(|list| list.is_archived = false);
     let lists = &here.board.lists.current;
     let finished = here.board.finished_list().map(|list| list.key.as_str());
@@ -181,11 +185,13 @@ pub fn past(
         };
         // Whether it ended as done or only ended is told as of one that is archived while the board is here: many mark a card as
         // complete and archive it in one step, from whatever list it is in (work item 778).
-        let there = opened.boards[0].cards.iter().find(|card| card.id == id);
-        let is_marked = there.is_some_and(|card| card.is_complete);
+        let there = board.cards.iter().find(|card| card.id == id);
         let list = there.and_then(|card| goes.get(&card.list));
-        let is_done =
-            is_marked || finished == Some(draft.list.as_str()) && list.map(String::as_str) == finished;
+        let is_done = match there.map(|card| card.stands_in(&open)) {
+            Some(Stands::Done) => true,
+            Some(Stands::Dropped) => false,
+            _ => finished == Some(draft.list.as_str()) && list.map(String::as_str) == finished,
+        };
         let set = Fields {
             state: is_done.then(|| DONE.to_owned()),
             closed: (!is_done).then_some(true),
