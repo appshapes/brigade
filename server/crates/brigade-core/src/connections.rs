@@ -774,7 +774,7 @@ pub fn write_back(
 }
 
 /// Right before an owner has the files go that are added here: those on the team's board whose dates lie `ahead` are from before that, and go
-/// to none of its boards.
+/// to none of the boards that they go to by it. Where files go by a yes that stands, that one goes on.
 ///
 /// # Errors
 /// `not_member`, `not_owner` or `not_on` for whoever may not; `conflict` for too many of them.
@@ -786,23 +786,24 @@ pub fn were_before(
     now: Timestamp,
 ) -> Result<Outcome, Error> {
     let (team, _) = owner(state, browser, team_ref, now)?;
+    if ahead.len() > MOST_BEFORE {
+        return Err(Error::conflict(
+            "More than 1,000 files on this team's board say that they were added later than now. Look at the clocks of the \
+             machines that added them. Nothing was changed.",
+            "clocks_ahead",
+        ));
+    }
+    let has_files = team.trials.contains_key(FILES.name);
     let mut events = Vec::new();
     if let Some((connection, had)) = team.connected(tool) {
         for (id, board) in &had.boards {
-            let mut then = board.clone();
-            // Without a yes there is none that the ones from before it could be of.
-            if then.gives.is_none() {
-                then.before.clear();
+            if !has_files || board.gives.is_none() {
+                let then = Followed {
+                    before: ahead.clone(),
+                    ..board.clone()
+                };
+                events.extend(team.says(connection, id, Some(then), None));
             }
-            then.before.extend(ahead.iter().cloned());
-            if then.before.len() > MOST_BEFORE {
-                return Err(Error::conflict(
-                    "More than 1,000 files on this team's board say that they were added later than now. Look at the clocks of the \
-                     machines that added them. Nothing was changed.",
-                    "clocks_ahead",
-                ));
-            }
-            events.extend(team.says(connection, id, Some(then), None));
         }
     }
     Ok(crate::access::outcome(state, events, json!({}), now))

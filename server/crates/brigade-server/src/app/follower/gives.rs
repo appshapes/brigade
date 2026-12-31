@@ -37,6 +37,9 @@ use crate::note::now;
 use crate::store::Store;
 use crate::trello::{TRIES, Trouble};
 
+/// How far ahead a date may lie for a text to wait for its file: a clock that is a little wrong.
+const AHEAD_AT_MOST: Duration = Duration::from_secs(5 * 60);
+
 /// For how long nothing is tried again of a file that the tool did not take.
 const REFUSED_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -149,7 +152,7 @@ impl Gives {
     }
 
     /// Whether a file is not going, however long it is waited for.
-    fn stays(&self, id: &str, size: u64) -> bool {
+    pub(super) fn stays(&self, id: &str, size: u64) -> bool {
         self.refused.contains_key(id) || self.is_too_large(size)
     }
 
@@ -165,16 +168,22 @@ impl Gives {
     }
 
     /// Leaves alone for a moment what was to go before this began, because it can be on its way there still, and what was added by a clock
-    /// that is ahead of this one until this one is there: what hangs on a card is known by when it was put there. By one that is far
-    /// ahead nothing goes, and none of those that were here `before` an owner had files go, whatever their dates say. Whether there is a new
-    /// one of these is the answer.
-    fn lets_arrive(&mut self, all: &[(String, Moment)], before: &BTreeSet<String>) -> bool {
+    /// that is ahead of this one until this one is there: what hangs on a card is known by when it was put there. For one that is far ahead
+    /// no text waits. None goes of those that were here `before` an owner had files go, whatever their dates say. Whether there is a new one
+    /// for which none waits is the answer.
+    pub(super) fn lets_arrive(&mut self, all: &[(String, Moment)], before: &BTreeSet<String>) -> bool {
         let mut is_new = false;
         let here = instant(now()).seconds;
         for (id, at) in all {
             let ahead = Duration::from_secs(u64::try_from(at.seconds - here).unwrap_or_default());
-            if ahead > LEFT_AT_MOST || before.contains(id) {
-                let until = Instant::now() + REFUSED_FOR;
+            let is_before = before.contains(id);
+            if ahead > AHEAD_AT_MOST || is_before {
+                let wait = if is_before {
+                    REFUSED_FOR
+                } else {
+                    ahead.min(REFUSED_FOR)
+                };
+                let until = Instant::now() + wait;
                 is_new |= self.refused.insert(id.clone(), until).is_none();
             } else if !ahead.is_zero() {
                 self.failing
@@ -206,7 +215,7 @@ impl Gives {
     }
 
     /// Forgets what is over by now.
-    fn forgets(&mut self) {
+    pub(super) fn forgets(&mut self) {
         let now = Instant::now();
         self.refused.retain(|_, until| *until > now);
         self.too_large = self.too_large.filter(|(_, until)| *until > now);
