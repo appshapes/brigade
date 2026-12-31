@@ -229,6 +229,39 @@ for (const name of BROWSERS) describe(`the files on a work item, in ${name}`, ()
     }
   });
 
+  test("one that the server does not have yet is said to be missing, and is nowhere a picture that does not load", async () => {
+    const { on, page, id } = await start();
+    try {
+      const board = on.board();
+      const [shown, row, note, here] = [await drawn(page, "in-text.png", 60, 40), await drawn(page, "row.png", 70, 40), text("note.txt", "a line"), await drawn(page, "here.png", 80, 40)].map(({ name, buffer }) => ({ ...board.files.put(buffer), name }));
+      const act = (what: Act) => board.act(crypto.randomUUID(), what, { session: "worker" });
+      act({ do: "files", id, add: [shown!, row!, note!, here!] });
+      for (const one of [shown!, row!, note!]) board.files.kept.delete(one.id);
+      act({ do: "edit", id, description: { was: on.there(id).description!, is: `The page as it is now:\n\n![](file:${shown!.id})\n\nThe line below it goes.` } });
+      const asked: string[] = [];
+      page.on("request", (one) => void (one.url().includes("/app/file/") && asked.push(one.url())));
+      await panel(page).locator(".text.description").getByText("in-text.png is not on this server yet.").waitFor();
+      await files(page).getByText("row.png").waitFor();
+      assert.equal(await files(page).getByText("not on this server yet").count(), 2);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/away ${name}.png` });
+      // One that is here opens, and the arrows go to no other.
+      await files(page).getByRole("button", { name: /^here\.png/ }).click();
+      await dialog(page).getByText("here.png").first().waitFor();
+      assert.equal(await dialog(page).getByText(/ of \d/).count(), 0);
+      await page.keyboard.press("Escape");
+      assert.deepEqual(asked.filter((url) => !url.includes(here!.id)), []);
+      // It can be removed as every other can.
+      await files(page).getByRole("button", { name: "Remove row.png" }).click();
+      await files(page).getByText("row.png").waitFor({ state: "detached" });
+      // The copy goes on: it is there when the work item is read again.
+      board.files.put(Buffer.from("a line"));
+      await page.reload();
+      await files(page).getByRole("link", { name: /note\.txt/ }).waitFor();
+    } finally {
+      await on.end();
+    }
+  });
+
   /** Holds what the page sends to one address until it is let go. */
   const holds = async (page: Page, to: "file" | "act", fits: (body: string) => boolean = () => true) => {
     let go!: () => void;
