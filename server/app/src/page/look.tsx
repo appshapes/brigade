@@ -263,7 +263,7 @@ function Cards({ column: { list, items }, shown }: { column: Column; shown: Show
   );
 }
 
-const Sentences = ({ of, files }: { of: Said[]; /** What stands behind the sentence about them. */ files?: ReactNode }) => <>{of.map(({ what, then }) => <li key={what}><b>{what}</b> {then}{what === "Files" && files && <> {files}</>}</li>)}</>;
+const Sentences = ({ of, files }: { of: Said[]; /** What stands behind the sentence about them. */ files?: ReactNode }) => <>{of.map(({ what, then }) => <li key={`${what} ${then}`}><b>{what}</b> {then}{what === "Files" && files && <> {files}</>}</li>)}</>;
 
 interface Panel {
   look: LookAnswer;

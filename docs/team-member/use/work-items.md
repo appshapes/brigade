@@ -426,6 +426,7 @@ The board can hold work items that are cards of a Trello board. An owner of your
 
 - **Where it is from.** `show` has a line `from Trello: card 41 of the board Ferry app, in In progress there`, with the link. In the app `Trello` stands among the work item's facts, and a press opens the
   card there. Under it stands who else is on the card, and how many files and comments stayed there.
+- **The links on the card** stand under `links to:`, and in the app at **Links to**. One that leads to a card which is here too has the number and the title of its work item, and opens it.
 - **Its number is the card's**, and work that is made here is numbered from 10001 on, far above the cards, so that no number is given twice. That is why the numbers jump on the day the board comes. When the cards come near 10001, new work is numbered from 20001 on.
   - Work from before keeps its number. A card whose number it has gets another one here, and says its own beside it: `Ferry app, card 12`. You find it by both.
   - Work that you add while your machine is offline can get a number of a card. It is given another one once your machine is back, and `was 2743:` in the commands says so, as for [two machines that took one number](#two-machines-one-number).

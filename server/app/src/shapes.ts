@@ -237,6 +237,8 @@ export interface Elsewhere {
   /** How many files the card has there, and how many comments stayed there. */
   files?: number;
   comments_left?: number;
+  /** The links on the card. `to` is the work item of a card that is here too. */
+  links?: { name?: string; link: string; to?: Pick<Item, "id" | "number" | "title"> }[];
   /** What the card says that has no place in a work item, a title among it that is longer than one here can be. */
   added?: { title?: string; ticks?: { name?: string; items: { text: string; done?: true }[] }[]; due?: Time; complete?: true };
 }

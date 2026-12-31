@@ -478,6 +478,10 @@ li:has(> .pick:checked) > .line:not([aria-current]):hover { background: var(--ch
 /* What is read here and changed elsewhere stands where a button's words would. */
 .beside dd .as-it-is { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: var(--control); padding-block: 3px; font-weight: var(--strong); overflow-wrap: anywhere; }
 .as-it-is .quiet { font-weight: var(--plain); }
+/* Several under each other: their name stands beside the first. */
+.beside dl > div:has(.links) { align-items: baseline; }
+.as-it-is .links { display: grid; gap: 6px; }
+.beside dd .links button { min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 4px; background: none; box-shadow: none; font-weight: var(--plain); }
 .as-it-is .somebody { display: inline-flex; align-items: center; gap: 6px; }
 .as-it-is a { color: inherit; font-weight: var(--plain); text-decoration: none; }
 .as-it-is a:hover b { text-decoration: underline; }
@@ -1115,6 +1119,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .beside dd { max-width: 100%; }
   .beside dd button { min-height: 34px; margin: 0; padding-inline: 10px; border-radius: var(--pill); background: var(--raised); box-shadow: var(--rests); }
   .beside dl > .none dt, .beside dl > :is([data-fact="Waits on"], :has(.as-it-is)) dt { position: static; width: auto; height: auto; clip-path: none; flex: none; align-self: center; margin-right: 6px; }
+  .beside dl > div:has(.links) dt { align-self: baseline; }
   .beside > header { padding-left: 16px; }
   .column { flex-basis: min(300px, 84vw); }
   .as-columns { scroll-snap-type: x proximity; scroll-padding-left: 10px; }

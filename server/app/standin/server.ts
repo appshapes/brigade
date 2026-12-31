@@ -10,7 +10,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
-import type { Act, ActAnswer, BoardAtTrello, BoardFollowed, BoardTold, CameIn, DoorRequests, FollowedAnswer, FromTrelloAnswer, Held, Invitation, LinkAnswer, LookAnswer, LookAnswers, MeAnswer, Once, OwnerSince, OwnerTold, OwnerWaits, PeopleAnswer, Person, Refusal, Requests, ShownLists, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
+import type { Act, ActAnswer, BoardAtTrello, BoardFollowed, BoardTold, CameIn, DoorRequests, FollowedAnswer, FromTrelloAnswer, Held, Invitation, LinkAnswer, LookAnswer, LookAnswers, MeAnswer, Once, OwnerSince, OwnerTold, OwnerWaits, PeopleAnswer, Person, Refusal, Requests, ShownLists, StayThere, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
 import { build, type Built } from "../build.ts";
 import { Board, Refused, refuse } from "./board.ts";
 import { berths } from "./berths.ts";
@@ -89,6 +89,8 @@ interface Switches {
   listsChange?: (() => void) | undefined;
   /** Where the lists go, as the last press said it. */
   shown?: ShownLists | undefined;
+  /** What stays there of the files, beside what the example has. */
+  stay?: StayThere[];
   /** What a press on "Bring it here" said with it. */
   answers?: LookAnswers | undefined;
   /** Whoever looks made each team. */
@@ -241,7 +243,9 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       if ("reading" in asks && switches.forgets) return (switches.forgets = false), refuse("conflict", "read_again", "Brigade does not have what it read of that board any more. Look at it again.");
       if ("board" in asks && asks.board !== THERE.id) return refuse("conflict", "not_seen", "Brigade does not see that board any more. Look for it again. If it does not show up, add Brigade to it on Trello once more.");
       if ("board" in asks && switches.reading > 0) return { still_reading: { cards: 1000 * switches.reading-- } };
-      return lookOf(switches.look!, board, you(board).id, switches.app ?? built.app, switches.version, asks.answers);
+      const look = lookOf(switches.look!, board, you(board).id, switches.app ?? built.app, switches.version, asks.answers);
+      look.beside.hangs?.files?.stay?.push(...(switches.stay ?? []));
+      return look;
     },
     "from-trello": ({ another, had }, board) => {
       ownersTrello(board);

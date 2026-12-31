@@ -265,6 +265,45 @@ async fn what_is_refused_alone_holds_up_no_other() {
     assert_eq!(site.files().items[&41].stay[0].why, Why::NotGiven);
 }
 
+/// A link on a card says to a page which work item it leads to, where its card is here too.
+#[tokio::test]
+async fn a_link_to_a_card_that_is_here_names_its_work_item() {
+    let site = with_files("files-links", 10_000_000).await;
+    let to = site.item(12).await;
+    let page = to["elsewhere"]["link"].as_str().unwrap();
+    for link in [&format!("{page}/12-its-title"), "https://harbour.example/map"] {
+        site.there(|there, board| {
+            let card = there.numbered(board, 41);
+            let one =
+                json!({"id": there.id(), "name": link, "url": link, "idMember": KIM, "isUpload": false});
+            there.hangs((board, &card), KIM, true, one);
+        });
+    }
+    site.after(1).await;
+    let links = site.item(41).await["elsewhere"]["links"].clone();
+    let is = json!({"id": to["id"], "number": 12, "title": to["title"]});
+    assert_eq!((&links[0]["to"], &links[1]["to"]), (&is, &Value::Null), "{links}");
+}
+
+/// Those that were refused before are asked for after those that nobody asked for yet, however many they are.
+#[tokio::test]
+async fn what_was_refused_waits_behind_what_is_new() {
+    let site = with_files("files-refused-first", 10_000_000).await;
+    let refused: Vec<_> = (1..=4)
+        .map(|nth| site.attaches(41, KIM, &format!("refused-{nth}.txt"), &[nth]))
+        .collect();
+    site.there(|there, _| there.mood.withheld.extend(refused));
+    site.attaches(41, KIM, "good.txt", b"good");
+    site.after(1).await;
+    site.says(FilesSay::Come(true)).await;
+    // The second round has the two that the first left out, and the third the good one, before any that was refused.
+    for round in 1..=2 {
+        assert_eq!(names(&site.item(41).await), [""; 0], "{round}");
+        site.after(1).await;
+    }
+    assert_eq!(names(&site.item(41).await), ["good.txt"]);
+}
+
 /// An owner who says no while a file is on its way is obeyed.
 #[tokio::test]
 async fn a_file_on_its_way_does_not_come_after_a_no() {

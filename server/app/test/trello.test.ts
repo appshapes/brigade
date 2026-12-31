@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import type { Browser, Locator, Page } from "playwright-core";
 import { arriving, canBeNew, differences, goals, hueOf, isMatched, listsOf, numbersOf, sent, shownOf, whoIsWho } from "../src/core/look.ts";
-import type { LeftThere, ListThere, LookAnswer, PersonThere } from "../src/shapes.ts";
+import type { LeftThere, ListThere, LookAnswer, PersonThere, StayThere } from "../src/shapes.ts";
 import type { LookName } from "../standin/look.ts";
 import { happened } from "../src/core/followed.ts";
 import { ago, noBoardYet, troubleSaid } from "../src/core/from-trello.ts";
@@ -211,8 +211,9 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
     await dialog(page).getByRole("heading", { name: "Bring Trello here" }).waitFor();
   };
 
-  async function start(look: LookName = "empty") {
+  async function start(look: LookName = "empty", stay: StayThere[] = []) {
     const on = await owned(look);
+    on.server.switches.stay = stay;
     // Two who are here have the names that two have there.
     for (const full of ["Dana Whitfield", "Sam Okafor"]) on.board().people.find(({ name }) => name.startsWith(full.split(" ")[0]!.toLowerCase()))!.name = full;
     const page = await on.open(`trello?board=${THERE.id}`);
@@ -260,7 +261,8 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
   const comes = (page: Page) => its(page).getByRole("button", { name: "Bring it here" }).click();
 
   test("whether files come too is chosen with the board, and off for the team it says how they could", async () => {
-    const { on, page } = await start();
+    // Two of them begin with the same words, "1 file".
+    const { on, page } = await start("empty", [{ why: "harmful", count: 1, size: 9 }, { why: "no_size", count: 1, size: 0 }]);
     try {
       const its = page.locator(".look");
       const files = its.getByRole("region", { name: "Files come too" });
@@ -274,6 +276,12 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await files.getByText("3 files stay on Trello. You can let them come later, on the page Trello.").waitFor();
       assert.equal(await files.getByText(/is too large/).count(), 0);
       assert.equal(await its.getByText(/one that is removed there/).count(), 0);
+      const lines = files.getByRole("listitem");
+      assert.match((await lines.allInnerTexts()).join("; "), /^3 links come as links\.[^;]+$/);
+      await files.getByRole("switch", { name: /^Files come too/ }).click();
+      await files.getByText(/1 file is too large/).waitFor();
+      const says = await lines.allInnerTexts();
+      assert.deepEqual([says.length, new Set(says).size], [5, 5]);
     } finally {
       await on.end();
     }

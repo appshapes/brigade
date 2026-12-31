@@ -273,7 +273,10 @@ impl Follower {
                         && !its.kept.tried.get(id).is_some_and(is_over)
                 };
                 let come = to_do.come.into_iter();
-                come.filter(|(_, _, one)| is_free(&one.id)).collect::<Vec<_>>()
+                let mut come: Vec<_> = come.filter(|(_, _, one)| is_free(&one.id)).collect();
+                // One that was refused before keeps none waiting that was not asked for yet: two in a row end a round.
+                come.sort_by_key(|(_, _, one)| its.kept.tried.get(&one.id).map_or(0, |tried| tried.times));
+                come
             });
             if come.is_empty() {
                 return Ok(());

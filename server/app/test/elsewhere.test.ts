@@ -42,14 +42,14 @@ function came(session: Session, id: string, team: string): ItemWhole {
 }
 
 for (const browser of BROWSERS) {
-  const each = (name: string, run: (session: Session, page: Page, id: string) => Promise<void>, { team = TEAMS.ours, before = () => {} }: { team?: string; before?: (whole: ItemWhole) => void } = {}) =>
+  const each = (name: string, run: (session: Session, page: Page, id: string) => Promise<void>, { team = TEAMS.ours, before = () => {} }: { team?: string; before?: (whole: ItemWhole, session: Session) => void } = {}) =>
     test(`${browser}: ${name}`, async () => {
       const opened = await KINDS[browser].launch();
       const session = await Session.start({ browser: opened });
       try {
         for (const { whole } of session.board(team).held.values()) whole.comments = [];
         const { id } = session.some(({ stands, list, waits_on, kind }) => stands === "lists" && list === "todo" && !waits_on && !kind, team);
-        before(came(session, id, team));
+        before(came(session, id, team), session);
         await session.open(`board/${id}`, team);
         await panel(session.page).getByText("Comments and history").waitFor();
         await run(session, session.page, id);
@@ -87,6 +87,29 @@ for (const browser of BROWSERS) {
     await panel(page).getByText("1 comment stayed on Trello.", { exact: true }).waitFor();
     assert.ok(session.there(id));
   });
+
+  const to = (item: ItemWhole, links: number) => {
+    const page = (nth: number) => ({ link: `https://harbour.example/timetable/${nth}` });
+    item.elsewhere!.links = [{ name: "The café's menu", link: "https://harbour.example/men%C3%BC%27s" }, { link: "https://trello.com/c/EfGh5678" }, ...Array.from({ length: links - 2 }, (_, at) => page(at + 3))];
+  };
+
+  each("the links on the card stand among its facts, and one to a card that is here opens the work item", async (session, page) => {
+    const links = panel(page).locator('[data-fact="Links to"]').getByRole("link");
+    const other = session.some(({ stands, list, kind }) => stands === "lists" && list === "doing" && !kind);
+    assert.equal(await links.count(), 5, "and how many more there are");
+    assert.deepEqual([await links.nth(0).innerText(), await links.nth(0).getAttribute("href"), await links.nth(0).getAttribute("rel")], ["The café's menu", "https://harbour.example/men%C3%BC%27s", "noopener noreferrer"]);
+    assert.equal(await links.nth(2).innerText(), "harbour.example/timetable/3");
+    await panel(page).getByRole("button", { name: "4 more links" }).click();
+    await until(async () => (await links.count()) === 9, "all of them");
+    await until(() => links.nth(5).evaluate((one) => one === document.activeElement), "the first that came has the focus");
+    assert.equal(await links.nth(1).innerText(), `${other.number} ${other.title}`);
+    await links.nth(1).click();
+    await panel(page).getByRole("heading", { level: 1, name: other.title }).waitFor();
+  }, { before: (whole, session) => {
+    to(whole, 9);
+    const { id, number } = session.some(({ stands, list, kind }) => stands === "lists" && list === "doing" && !kind);
+    whole.elsewhere!.links![1]!.to = { id, number, title: "What it was called before" };
+  } });
 
   each("whoever wrote there is named with it, and a name that only looks so is not confirmed", async (_, page) => {
     const story = panel(page).getByRole("listitem");

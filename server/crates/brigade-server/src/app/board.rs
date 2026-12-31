@@ -565,10 +565,22 @@ impl Fold {
 
     fn item(&self, id: &str) -> Result<String, Error> {
         let item = self.board.item(id).ok_or_else(Error::no_such_work_item)?;
+        let mut whole = self.board.whole(item);
+        // A link that leads to a card which is here says which work item that is: a page does not have every card's address.
+        let links = item.elsewhere.as_ref().map_or(&[][..], |from| &from.links);
+        if !links.is_empty() {
+            let cards = self.board.cards();
+            for (at, link) in links.iter().enumerate() {
+                if let Some(to) = cards.linked_to(&link.link) {
+                    whole["elsewhere"]["links"][at]["to"] =
+                        json!({ "id": to.id, "number": to.number, "title": to.title });
+                }
+            }
+        }
         Ok(format!(
             "{{\"position\":{},\"item\":{}}}",
             self.position,
-            text(&self.board.whole(item))?
+            text(&whole)?
         ))
     }
 
