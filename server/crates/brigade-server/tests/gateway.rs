@@ -91,7 +91,7 @@ fn seconds_now() -> String {
 
 /// Writes a secret to a file of the test's own, as its one line, and answers the file's path.
 fn put(scratch: &Scratch, name: &str, secret: &str) -> String {
-    let path = scratch.path(name);
+    let path = scratch.join(name);
     std::fs::write(&path, format!("{secret}\n")).unwrap();
     path.display().to_string()
 }
@@ -135,7 +135,7 @@ fn gateways_file(
             }],
         },
     });
-    let file = scratch.path("gateways.json");
+    let file = scratch.join("gateways.json");
     std::fs::write(&file, config.to_string()).unwrap();
     file.display().to_string()
 }
@@ -331,7 +331,7 @@ impl World {
     /// How many messages wait for a gateway's session, asked as the gateway with what its state holds.
     fn waiting_for_gateway(&self, kind: &str) -> usize {
         let state: Value =
-            serde_json::from_slice(&std::fs::read(self.scratch.path("data/gateway/state.json")).unwrap())
+            serde_json::from_slice(&std::fs::read(self.scratch.join("data/gateway/state.json")).unwrap())
                 .unwrap();
         let membership = state["memberships"]
             .as_array()
@@ -407,7 +407,7 @@ impl World {
 
     /// What the server wrote about itself since it was last started.
     fn said(&self) -> String {
-        std::fs::read_to_string(self.scratch.path("stderr")).unwrap()
+        std::fs::read_to_string(self.scratch.join("stderr")).unwrap()
     }
 
     /// Nothing the server wrote about itself holds a secret, a credential or a word of a message.
@@ -557,7 +557,7 @@ fn the_gateways_are_members_on_the_roster_and_their_endpoints_are_the_configured
     // Told to stop, the server ends its gateways' turns with everything else and goes.
     let World { scratch, server, .. } = world;
     server.stop();
-    let said = std::fs::read_to_string(scratch.path("stderr")).unwrap();
+    let said = std::fs::read_to_string(scratch.join("stderr")).unwrap();
     assert!(said.contains("stopped at position"), "{said}");
 }
 
@@ -1044,7 +1044,7 @@ fn mail_reaches_a_session_through_postmark_and_a_session_reaches_a_person() {
         "to: alice@example.com\n\nlet me in",
     );
     let bearer = format!("Bearer {POSTMARK_HOOK}");
-    let state = || std::fs::read(world.scratch.path("data/gateway/state.json")).unwrap();
+    let state = || std::fs::read(world.scratch.join("data/gateway/state.json")).unwrap();
     let before = state();
     let dropped = (
         200,
@@ -1408,7 +1408,7 @@ fn the_gateways_join_again_by_themselves_once_their_file_holds_the_rotated_secre
 
     // The operator replaces the file both gateways are configured with, and the owner then revokes
     // everyone who joined with the old secret, which the two gateways did.
-    std::fs::write(world.scratch.path("ops.secret"), format!("{new_secret}\n")).unwrap();
+    std::fs::write(world.scratch.join("ops.secret"), format!("{new_secret}\n")).unwrap();
     let swept = world.server.ok(
         &world.credential,
         "/v1/team/revoke-member",
@@ -1484,9 +1484,9 @@ fn the_gateways_join_again_by_themselves_once_their_file_holds_the_rotated_secre
 #[test]
 fn the_gateways_of_a_removed_team_are_out_until_a_team_of_its_reference_is_there_again() {
     let world = World::start("removed", "postmark", "[]", standin::postmark);
-    let (data, team_ref) = (world.scratch.path("data"), world.team_ref.clone());
+    let (data, team_ref) = (world.scratch.join("data"), world.team_ref.clone());
     let log = ["--log".to_owned(), "file".to_owned()];
-    let state_file = world.scratch.path("data/gateway/state.json");
+    let state_file = world.scratch.join("data/gateway/state.json");
     // Another team on the server, which has no gateway.
     let (status, created) = world.server.post(
         None,
@@ -1585,7 +1585,7 @@ fn the_gateways_of_a_removed_team_are_out_until_a_team_of_its_reference_is_there
     // a start, with the secret file the gateways are configured with. Each gateway joins it at the start
     // with the credential it kept, so as the principal it was and never as its owner, and registers a
     // session there: nothing of the gateways' own state had to be mended.
-    let secret_file = world.scratch.path("ops.secret");
+    let secret_file = world.scratch.join("ops.secret");
     let world = world.started_again(|server| {
         server.stop();
         let (status, wrote) = import_team(&data, &log, "ops", &secret_file);
@@ -1645,7 +1645,7 @@ fn the_real_teams_gateways_stay_configured_and_join_once_the_strangers_team_is_r
     const REFERENCE: &str = "0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f";
     let scratch = Scratch::new("gateway-stranger");
     let log = log_arguments("file", &scratch);
-    let data = scratch.path("data");
+    let data = scratch.join("data");
     let (slack, mail) = (StandIn::start(standin::slack), StandIn::start(standin::postmark));
     // The secrets are put together here: no file of the repository holds the shape of one.
     let real = format!("brg1.{REFERENCE}.kept-from-the-other-backend");
@@ -1655,7 +1655,7 @@ fn the_real_teams_gateways_stay_configured_and_join_once_the_strangers_team_is_r
     let configured = std::fs::read(&config).unwrap();
     let mut arguments = log.clone();
     arguments.extend(["--gateway-config".to_owned(), config.clone()]);
-    let said = || std::fs::read_to_string(scratch.path("stderr")).unwrap();
+    let said = || std::fs::read_to_string(scratch.join("stderr")).unwrap();
     // What a gateway says when the team its secret names is not there, or is there under another secret:
     // one line, which names the team by its reference, the one name the gateway has for it.
     let refused = |gateway: &str| {
@@ -1773,13 +1773,13 @@ fn the_real_teams_gateways_stay_configured_and_join_once_the_strangers_team_is_r
 fn a_configuration_that_does_not_read_ends_the_start_with_its_reason() {
     let scratch = Scratch::new("gateway-config");
     let arguments = |file: &str, content: &str| {
-        let path = scratch.path(file);
+        let path = scratch.join(file);
         std::fs::write(&path, content).unwrap();
         let mut arguments = log_arguments("file", &scratch);
         arguments.extend(["--gateway-config".to_owned(), path.display().to_string()]);
         arguments
     };
-    let token = scratch.path("token");
+    let token = scratch.join("token");
     std::fs::write(&token, format!("{BOT_TOKEN}\n")).unwrap();
     let token = token.display().to_string();
 
@@ -1808,7 +1808,7 @@ fn a_configuration_that_does_not_read_ends_the_start_with_its_reason() {
     assert!(refused.contains("does not hold a join secret"), "{refused}");
     assert!(!refused.contains("MUST-NOT-LEAK"), "{refused}");
     // Nothing was listened on and no log was opened for any of them.
-    assert!(!scratch.path("data/log").exists());
+    assert!(!scratch.join("data/log").exists());
 
     // A file that names neither gateway is a server with none.
     let server = Server::start(&scratch, &arguments("none.json", "{}"));
@@ -1821,7 +1821,7 @@ fn a_configuration_that_does_not_read_ends_the_start_with_its_reason() {
 
     // A team that cannot be joined is noted before the server listens, and the server starts all the
     // same: the loop tries the join again.
-    let unknown = scratch.path("unknown-team.secret");
+    let unknown = scratch.join("unknown-team.secret");
     std::fs::write(
         &unknown,
         format!("brg1.{}.{}\n", "0123456789abcdef".repeat(2), "f".repeat(32)),
@@ -1838,7 +1838,7 @@ fn a_configuration_that_does_not_read_ends_the_start_with_its_reason() {
         &arguments("refused-join.json", &refused_join.to_string()),
     );
     let said = until("the server to say where it listens", || {
-        let said = std::fs::read_to_string(scratch.path("stderr")).unwrap();
+        let said = std::fs::read_to_string(scratch.join("stderr")).unwrap();
         said.contains("listening on").then_some(said)
     });
     let refused = said

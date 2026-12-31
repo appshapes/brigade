@@ -966,7 +966,7 @@ first-class answer, not a failure.
 | `board.people` | `board people` / `board confirm` / `board join` / `board part` (who each installation is; the team's owner only) and `board name` (what a person is shown with; a member's own, or the owner for anybody; shapes in 4.4.12), and `person_id`, or `waiting_id` for one who waits, in a registration's result. A backend with it has `board.exchange` too, and writes the people into the board itself (C-58) |
 | `board.owners` | `board owner` (several owners of one team, all equal; shapes in 4.4.12). It goes with `board.people` |
 | `board.app` | `board open` / `board invite` / `board withdraw` / `board remove` (who opens the board in a browser; shapes in 4.4.13). A backend with it has `board.people` too, and is the app itself: the pages, the sign-in and the rules by which an account is let in are its own. Name it in `server_capabilities` only where people can sign in (C-59) |
-| `board.files` | `file push` / `file read` (the files of work items, from path to path; shapes in 4.4.14). A backend with it has `board.exchange` too, and reads in the board's changes which files a work item has: it gives out no other (C-61) |
+| `board.files` | `file push` / `file read` / `file missing` (the files of work items, from path to path, and which the backend lacks; shapes in 4.4.14). A backend with it has `board.exchange` too, and reads in the board's changes which files a work item has: it gives out no other (C-61) |
 | **`message.receive`** | `message receive` — **required in v1 and still advertised** (C-18) |
 | `message.watch.push` | events arrive without polling: `ready.mode` is `push` and a message is expected within 5 s. Omit it and you **must** send `ready.mode = "polling"`. 4.4.9 relaxes live delivery to "within two poll intervals" for a polling adapter, but `describe` carries no poll-interval member, so **the suite applies the same 5 s deadline either way** (C-35; C-40's catch-up deadline is 10 s). Poll fast enough to clear both |
 | `message.watch.stdin_commands` | NDJSON commands on `message watch` stdin |
@@ -1380,7 +1380,7 @@ in `docs/protocol-v1.md` beside this file and in the schema generated from the s
 | `board push`, `board changes`, `board_follow` and the `board` event (capability `board.exchange`) | 4.4.11 and 4.4.9 |
 | `board people`, `board confirm`, `board join`, `board part`, `board name` and their results (capability `board.people`) | 4.4.12 |
 | `board open`, `board invite`, `board withdraw`, `board remove` and their results (capability `board.app`) | 4.4.13 |
-| `file push`, `file read` and their results (capability `board.files`) | 4.4.14 |
+| `file push`, `file read`, `file missing` and their results (capability `board.files`) | 4.4.14 |
 | every member's type, requiredness and cap, machine-readable | `docs/protocol-v1.schema.json` (`make schema` regenerates it from the same Go types the reference adapter uses; JSON convention 6: where the schema and `Validate()` disagree, `Validate()` wins) |
 
 Three decisions in that territory are genuinely yours, and inventing an answer is the right thing to do:

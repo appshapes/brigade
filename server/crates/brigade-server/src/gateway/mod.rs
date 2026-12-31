@@ -684,7 +684,6 @@ mod tests {
         assert!(!refused.contains("fedcba"));
 
         assert_eq!(plain("ops\nteam\u{1b}[2J"), "ops team [2J");
-        let _ = std::fs::remove_dir_all(&data);
     }
 
     #[tokio::test]
@@ -734,6 +733,5 @@ mod tests {
         assert!(gateways.carry("slack:Ev2").is_some());
         drop(first);
         assert!(gateways.carry("slack:Ev1").is_some());
-        let _ = std::fs::remove_dir_all(&data);
     }
 }

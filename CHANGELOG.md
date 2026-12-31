@@ -32,10 +32,14 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 - **In trial: a session opens and adds the files of a work item** (work item 785, ADR 0134). `brigade work-item show` lists them, `file show` prints a text, `file get` writes any file to a folder of Brigade's outside the checkout and prints where, `file add` puts a file of the checkout, or of Claude Code's scratch folder, on the work item for the whole team, and `file remove` and `file restore` take one away and put it back. A file in which a credential of a known form or a private key can be read is refused.
   It needs a Brigade server from 0.77.0 on, with files turned on for the team ([Files on a work item](docs/team-member/use/work-items.md#files-on-a-work-item), [Security, section 23](docs/security.md#23-the-board-in-a-browser)). For whoever writes an adapter or a server: the capability `board.files`, two commands and two paths, which both may leave out ([BAP/1, 4.4.14](docs/protocol-v1.md#4414-the-files-of-work-items), [The REST backend, section 3g](docs/backend-rest-v1.md#3g-the-files-of-a-teams-work-items)).
 
+- **In trial: a team that moves to another Brigade server takes its files along** (work item 787, ADR 0136). `brigade team move` copies them through your machine once the move is done, says how many are left when it breaks off, and goes on with those when it is run again. Files that were removed are not copied, and the command says how many there are before it asks
+  ([The files on its work items](docs/team-admin/members/move-the-team.md#the-files-on-its-work-items)). It needs 0.77.0 on both servers. For whoever writes an adapter or a server: `file_id` in `file push`, and `file missing` ([BAP/1, 4.4.14](docs/protocol-v1.md#4414-the-files-of-work-items)).
+
 ### Server and app
 
 #### Added
 
+- **A server says which files of a team it lacks, and takes them** (work item 787, ADR 0136), after the team moved there from another. Until a file is there, the app says that it is not on this server yet, and shows it by itself once it is.
 - **Work that is made here can get a card there** (work item 762, ADR 0138). An owner of the team turns on **New work goes there too** for a board that changes go to, after reading who will read it, and whoever adds something can still keep it here. Without that, anybody puts a single work item there. It takes the number of its card and is found by its first one too.
   When an answer of Trello's is lost, the server finds out which card it made, wherever somebody took it meanwhile, before it makes another. Where nothing tells, the work item says so, and one press makes a card. What cannot go says why ([Put new work on Trello](docs/team-admin/configure/features-in-trial.md#put-new-work-on-trello)).
 - **In trial: pictures and other files on a work item** (work item 783, ADR 0132). An owner of the team turns **Files** on for everybody. Then you add a file with **Add a file**, by dropping it on the open work item or by pasting it, also into the description and into a comment. A picture is seen large, a text is read in the page, and everything else is downloaded. What is removed can be put back for
@@ -50,6 +54,8 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 - **The links on a card come as links,** and one that leads to another card of the board opens its work item here (work item 786). A board that is here already gets them the next time it is read whole, within the hour.
 - **The files can be in an S3 bucket** (work item 784, ADR 0135). A server on a machine at AWS takes `--files s3://<bucket>/<prefix>` and goes in with the machine's role, so there is no key to keep. `--check-files` tries a place and names the right that is missing, and `--move-files` takes the files that a server has to another place
   ([Files in an S3 bucket](docs/project-owner/server/run-the-server.md#files-in-an-s3-bucket)).
+- **The browser's tab shows the picture of the team that is open** (work item 797), so you find the tab of each team by it. A team without a picture has Brigade's mark there, as before
+  ([Give the team its own picture](docs/team-admin/configure/team-picture.md)).
 
 #### Changed
 

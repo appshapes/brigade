@@ -98,8 +98,9 @@ unless this table adds a member.
 | `board invite` | `/v1/board/invite` | `{"team_ref": <team>, "name"}` or `{"team_ref": <team>, "person_id"}` | 4.4.13 (§3f) |
 | `board withdraw` | `/v1/board/withdraw` | `{"team_ref": <team>, "invitation_id"}` | 4.4.13 (§3f) |
 | `board remove` | `/v1/board/remove` | `{"team_ref": <team>, "person_id"}` | 4.4.13 (§3f) |
-| `file push` | `/v1/file/push` | `{"team_ref": <team>, "upload", "size", "print", "at", "bytes"}`, one request for each piece | `{"here", "file"?}` (§3g) |
+| `file push` | `/v1/file/push` | `{"team_ref": <team>, "upload", "file_id"?, "size", "print", "at", "bytes"}`, one request for each piece | `{"here", "file"?}` (§3g) |
 | `file read` | `/v1/file/read` | `{"team_ref": <team>, "file_id", "at"}`, one request for each piece | `{"file", "at", "bytes"}` (§3g) |
+| `file missing` | `/v1/file/missing` | `{"team_ref": <team>, "after"?, "cannot_come"?}` | `{"file_ids": […], "more", "exempt"?}` (§3g) |
 | `profile revoke-credentials` | `/v1/credential/revoke` | `{}` | `{"revoked": true}` |
 | (none) | `/v1/info` | `{}` | `{"contract_version": "1", "server": {"name", "version"}, "capabilities"?: […]}` |
 
@@ -553,7 +554,18 @@ server's own: `brigade-server` takes 25 MB for a file, 5 GB for a team and 250 M
 it has `size` bytes. A file is there while a work item of the team's board has it: any other is `not_found` with `reason` `no_such_file`, whether the server has its
 bytes or not, and it is judged at every piece.
 
-**Who is answered.** Both paths answer every active member of the team, by §3's rule. A server that has files for some teams only answers the others, to a member, `conflict` with
+**`/v1/file/missing`** answers with the ids of the files that work items of the team's board have and the server lacks, in their order, those after `after` where
+the request has it, 1000 at most; `more` says that there are others. A team that came from another server has them (work item 787,
+[ADR 0136](decisions/0136-bring-a-moved-teams-files-by-the-fingerprint-its-board-has.md)).
+
+**A file that the board names already** is given with `/v1/file/push` and `file_id`, the board's id for it. The server then holds every piece to the
+board: `print` has to be the fingerprint that the board gives, in every work item that has the file, else `conflict` with `another_file`; and an id that no work item has
+is `not_found` with `no_such_file`. `file` in the answer has that `file_id` as its `id`. A file that is there already is answered at once, and is not changed. The bounds are
+those of every file, but that a server may take what the team lacked when it moved there without the hour's, from an owner of the team. `brigade-server` does: it writes the list down when an
+owner first asks `/v1/file/missing` while the team's move is open there, adds nothing to it later, and takes off it what came, what no work item has any more, and what the owner names in `cannot_come`: up to 1000 ids of files that will never come. It tells an owner, and nobody
+else, how many are left in `exempt`. Without the member there is no such list.
+
+**Who is answered.** The three paths answer every active member of the team, by §3's rule. A server that has files for some teams only answers the others, to a member, `conflict` with
 `reason` `files_not_on`. `brigade-server` does so while files are in trial, until an owner of the team turns them on in the app.
 
 **`"board.files"`** is in the two lists of capabilities of a server with this section.
@@ -642,7 +654,7 @@ answers `app_not_set_up` it is `config` with that reason. Every `brigade-server`
 `/v1/board/owner` of §3e can be left out by itself: such a server answers `not_found` and does not list `board.owners`, and the adapter answers `config`
 with `details.reason = "server_lacks_board_owners"`. Every `brigade-server` before 0.76.0 is such a server.
 
-Section 3g is a seventh addition, left out in the same way: a server that does not carry it answers its two paths
+Section 3g is a seventh addition, left out in the same way: a server that does not carry it answers its three paths
 `not_found`, and the adapter then answers `config` with `details.reason = "server_lacks_board_files"`. Every `brigade-server` before 0.77.0 leaves it out, and
 so does a later one that has no app or whose operator turned files off.
 

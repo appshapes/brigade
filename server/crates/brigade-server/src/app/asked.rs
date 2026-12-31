@@ -586,16 +586,18 @@ impl Asking {
 
 #[cfg(test)]
 mod tests {
+    use brigade_scratch::Scratch;
+
     use super::*;
 
     const SECOND: Duration = Duration::from_secs(1);
 
-    fn directory(name: &str) -> PathBuf {
-        let at = std::env::temp_dir().join(format!("brigade-asked-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&at);
-        let _ = std::fs::remove_file(at.with_extension("asked"));
-        std::fs::create_dir_all(&at).unwrap();
-        at
+    /// The test's folder and, in it, the directory asked for: a file is written beside that one too.
+    fn directory(name: &str) -> (Scratch, PathBuf) {
+        let folder = Scratch::new(&format!("asked-{name}"));
+        let at = folder.join("trello");
+        std::fs::create_dir(&at).unwrap();
+        (folder, at)
     }
 
     fn open(team: &str, item: &str) -> Open {
@@ -626,7 +628,7 @@ mod tests {
     /// Whatever was asked for can still be on its way when the server starts, however long ago Trello's clock says that it was.
     #[test]
     fn a_start_begins_the_time_again() {
-        let at = directory("start");
+        let (_folder, at) = directory("start");
         let asking = Asking::open(&at);
         asking.is_old();
         asking.begins(open("t", "i")).unwrap();
@@ -646,7 +648,8 @@ mod tests {
     /// A card that was made for a work item is nobody else's until that knows it, also where its board's own file is lost.
     #[test]
     fn a_card_of_ours_waits_for_its_work_item() {
-        let asking = Asking::open(&directory("waits"));
+        let (_folder, at) = directory("waits");
+        let asking = Asking::open(&at);
         asking.begins(open("t", "i")).unwrap();
         let mut making = Making::default();
         making.card.id = "card".to_owned();
@@ -706,7 +709,7 @@ mod tests {
     /// Either file can be lost, both, or one after the other: a team that asked is known, or any can have.
     #[test]
     fn whoever_asked_is_known_after_a_loss() {
-        let at = directory("loss");
+        let (_folder, at) = directory("loss");
         let (file, ever) = (at.join(FILE), beside(&at.join(FILE)));
         let starts = |lost: &[&PathBuf]| {
             for file in lost {
@@ -740,7 +743,7 @@ mod tests {
     /// The second file is like the first: while it cannot be read, nothing is asked for and nothing is written over it.
     #[test]
     fn the_second_file_cannot_be_read() {
-        let at = directory("second");
+        let (_folder, at) = directory("second");
         Asking::open(&at).begins(open("t", "i")).unwrap();
         let had = std::fs::read(beside(&at.join(FILE))).unwrap();
         std::fs::write(beside(&at.join(FILE)), "{").unwrap();

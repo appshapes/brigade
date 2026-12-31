@@ -2,7 +2,8 @@
 
 The picture stands left of the team's name in the board's app, where Brigade's mark stands without one, and at the team in the list of
 teams. It needs a Brigade server from 0.75.0 on. Only an owner of the team can set it, in the app and nowhere else: there is no
-command for it, and a session cannot do it for you.
+command for it, and a session cannot do it for you. From 0.77.0 on it is on the browser's tab as well while the team is open, so
+that you find the tab of each team by its picture.
 
 1. Open **People** in the app. **The team's picture** is the last part of the page.
 2. Press **Choose a picture…**, and take a PNG or a JPEG from your computer.
@@ -25,7 +26,8 @@ pixels. That alone goes to the server, never the file ([what the server keeps](.
 
 ## What stays as it is
 
-Brigade's mark stays on the page where people sign in, on the browser's tab, and beside the version in the menu under your name. The
-app's colours do not change with the picture. Mail, Slack and Microsoft Teams do not show it.
+Brigade's mark stays on the page where people sign in, and beside the version in the menu under your name. A tab with no team open, or
+with a team that has no picture, shows it too. The app's colours do not change with the picture. Mail, Slack and Microsoft Teams do
+not show it.
 
 After a move to another server, set it again there ([Move the team to a server](../members/move-the-team.md)).

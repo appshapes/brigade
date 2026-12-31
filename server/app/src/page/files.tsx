@@ -36,6 +36,13 @@ export function FilesOf({ whole, children }: { whole: ItemWhole | null | undefin
   const isOn = useTrial("files") !== undefined;
   const id = whole?.id;
   const { files, files_gone } = whole ?? {};
+  const { store } = useTeam();
+  const isAway = isOn && !!files?.some((one) => one.is_away);
+  useEffect(() => {
+    if (!isAway) return;
+    const timer = setInterval(() => document.visibilityState === "visible" && store.looksForFiles(id!), 30_000);
+    return () => clearInterval(timer);
+  }, [isAway, store, id]);
   const here = useMemo<FilesHere | undefined>(() => (isOn && id !== undefined ? { id, files: files ?? [], gone: files_gone ?? [] } : undefined), [isOn, id, files, files_gone]);
   return <FilesContext value={here}>{children}</FilesContext>;
 }
@@ -256,6 +263,7 @@ export function InText({ id, name }: { id: string; name: string }) {
   const sees = useSees();
   const file = here?.files.find((one) => one.id === id);
   if (!file) return here?.gone.some((one) => one.id === id) ? <span className="quiet">{name} was removed.</span> : name;
+  if (file.is_away) return <span className="quiet">{file.name} is not on this server yet.</span>;
   if (isPicture(file)) {
     const { wide, high } = file as { wide: number; high: number };
     return <button type="button" className="in-text" data-file={id} title="See it large" style={{ width: Math.round(Math.min(wide, (IN_TEXT * wide) / high)), aspectRatio: `${wide} / ${high}` }} onClick={sees(id)}><Shot file={file} /></button>;
@@ -286,10 +294,14 @@ function toNext(nth: number): void {
 }
 const placeOf = (id: string): number => Math.max(0, [...document.querySelectorAll<HTMLElement>(".files [data-file]")].findIndex(({ dataset }) => dataset.file === id));
 
+function Of({ file }: { file: BoardFile }) {
+  const shown = useShown();
+  return <span className="words"><span className="name">{file.name}</span> <span className="quiet small of-it">{inBytes(file.size)}, {called(shown, file.by, file.theirs) ?? "somebody"}, <When at={file.at} />{file.is_away && ", not on this server yet"}</span></span>;
+}
+
 /** Those that no text of the work item shows, and what is on its way to it. */
 export function Files({ whole, left, goes }: { whole: ItemWhole; /** What is said of those that are not here. */ left?: ReactNode; /** What is said of them and the card in another tool. */ goes?: ReturnType<typeof useFilesGo> }) {
   const { store, act } = useTeam();
-  const shown = useShown();
   const sees = useSees();
   const coming = useUploads(whole.id, "item");
   const isOn = useContext(FilesContext) !== undefined;
@@ -299,7 +311,8 @@ export function Files({ whole, left, goes }: { whole: ItemWhole; /** What is sai
   if (!isOn) return null;
   const here = files.filter((one) => !(isPicture(one) && inTexts.has(one.id)));
   if (here.length === 0 && coming.length === 0 && !left && !goes?.isAsked) return null;
-  const [pictures, others] = [here.filter(isPicture), here.filter((one) => !isPicture(one))];
+  const isShot = (one: BoardFile) => isPicture(one) && !one.is_away;
+  const [pictures, others] = [here.filter(isShot), here.filter((one) => !isShot(one))];
   const isDrawn = (one: Upload) => !!one.looks && one.is === "goes";
   const remove = (file: BoardFile) => {
     const nth = placeOf(file.id);
@@ -322,11 +335,11 @@ export function Files({ whole, left, goes }: { whole: ItemWhole; /** What is sai
       {(others.length > 0 || coming.some((one) => !isDrawn(one))) && (
         <ul className="others">
           {others.map((file) => (
-            <li key={file.id}>
-              <a href={addressOf(store.team_ref, file.id)} data-file={file.id} title={opens(file) ? "Read it" : "Download it"} {...(opens(file) ? { onClick: sees(file.id) } : { download: file.name })}>
+            <li key={file.id} className={file.is_away && "no"}>
+              {file.is_away ? <span className="as" data-file={file.id} tabIndex={-1}><Icon is="page" /><Of file={file} /></span> : <a href={addressOf(store.team_ref, file.id)} data-file={file.id} title={opens(file) ? "Read it" : "Download it"} {...(opens(file) ? { onClick: sees(file.id) } : { download: file.name })}>
                 <Icon is={opens(file) ? "page" : "down"} />
-                <span className="words"><span className="name">{file.name}</span> <span className="quiet small of-it">{inBytes(file.size)}, {called(shown, file.by, file.theirs) ?? "somebody"}, <When at={file.at} /></span></span>
-              </a>
+                <Of file={file} />
+              </a>}
               <button type="button" className="quiet-act" aria-label={removal(file).replace("it", file.name)} title={removal(file)} onClick={() => remove(file)}><Icon is="close" /></button>
             </li>
           ))}
@@ -407,7 +420,7 @@ export function PutBack({ of = [], at }: { of?: string[] | undefined; at: string
 function inOrder({ files = [], description = "", comments }: ItemWhole): BoardFile[] {
   const [first, last] = [[...shownIn([description], files)], [...shownIn(comments.map(({ text }) => text), files)]];
   const place = ({ id }: BoardFile): number => (first.includes(id) ? first.indexOf(id) - first.length : last.includes(id) ? 1 + last.indexOf(id) : 0);
-  const every = files.filter(opens);
+  const every = files.filter((one) => opens(one) && !one.is_away);
   return [...every.filter(isPicture).sort((a, b) => place(a) - place(b)), ...every.filter((one) => !isPicture(one))];
 }
 

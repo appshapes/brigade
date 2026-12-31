@@ -97,7 +97,8 @@ export class Board {
     const { whole } = this.of(id);
     const came = whole.history.findLast(({ what }) => what.includes(` in ${whole.list_name}`) || what.includes(` to ${whole.list_name}`));
     const in_progress_since = isInProgress({ ...this.framed(), byId: new Map() }, whole) && !whole.kind && (came?.at ?? whole.created_at);
-    return { position: this.position, item: { ...structuredClone(whole), ...(in_progress_since && { in_progress_since }) } };
+    const files = whole.files?.map((one) => (this.files.kept.has(one.id) ? one : { ...one, is_away: true as const }));
+    return { position: this.position, item: { ...structuredClone(whole), ...(files && { files: structuredClone(files) }), ...(in_progress_since && { in_progress_since }) } };
   }
 
   /** What sessions on the roster say of their work, as `say` puts it there. */

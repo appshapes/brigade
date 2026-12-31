@@ -17,7 +17,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use brigade_board::act::Act;
 use brigade_board::files::MAX_FILES_IN_CHANGE;
-use brigade_core::board::FILE_PUSH_PATH;
+use brigade_core::board::{FILE_MISSING_PATH, FILE_PUSH_PATH};
 use brigade_core::json::Document;
 use brigade_core::trials::FILES;
 use brigade_core::{Code, Error, Timestamp};
@@ -260,6 +260,17 @@ pub(super) async fn aside<T: Send + 'static>(
     working.await.unwrap_or_else(broken)
 }
 
+/// The most ids in one answer about what is not here.
+const MOST_MISSING: usize = 1000;
+
+fn file_id(id: String) -> Result<String, Error> {
+    if brigade_board::change::valid_id(&id) {
+        Ok(id)
+    } else {
+        Err(Error::refused_value("file_id", "sixteen hexadecimal digits"))
+    }
+}
+
 impl App {
     /// Where the files are, on a server that keeps any.
     pub(super) fn store(&self) -> Result<&Arc<Store>, Error> {
@@ -272,7 +283,7 @@ impl App {
     }
 
     /// Answers a member's request about a file (the contract's section 3g): a piece of one that is given, or of one that is asked
-    /// for.
+    /// for, or which are not here.
     pub async fn of_a_member(
         &self,
         engine: &Client,
@@ -289,15 +300,46 @@ impl App {
         };
         let team_ref = ask.team_ref.clone();
         if path == FILE_PUSH_PATH {
-            let board = engine.board_for_member(ask).await?;
-            return self.take_of(team_ref, board.reader.account, &asked).await;
+            let board = engine.board_for_member(ask.clone()).await?;
+            let named = asked.text("file_id")?.map(file_id).transpose()?;
+            if let Some(id) = &named {
+                // Whoever brings a file that the board names already brings the one that it describes, or none.
+                let print = self.folds.file_of(engine, ask, id.clone()).await?;
+                if print != asked.must("print")? || asked.says("small")? {
+                    return Err(Error::conflict(
+                        "The board has another file under this name.",
+                        "another_file",
+                    ));
+                }
+            }
+            let named = named.map(|id| (id, board.owns.0));
+            return self.take_of(team_ref, board.reader.account, named, &asked).await;
         }
         let store = self.store()?;
-        engine.board_for_member(ask.clone()).await?;
-        let id = asked.must("file_id")?;
-        if !brigade_board::change::valid_id(&id) {
-            return Err(Error::refused_value("file_id", "sixteen hexadecimal digits"));
+        let board = engine.board_for_member(ask.clone()).await?;
+        if path == FILE_MISSING_PATH {
+            let after = asked.text("after")?.unwrap_or_default();
+            let given_up = asked.0.named_texts("cannot_come")?;
+            let named = self.folds.files_of(engine, ask).await?;
+            let (is_owner, is_moving) = board.owns;
+            let (mut lacks, exempt) = aside(store, team_ref, move |store, team_ref| {
+                let lacks = store.lacks(team_ref, named)?;
+                let exempt = is_owner
+                    .then(|| store.exempt(team_ref, &lacks, &given_up, is_moving))
+                    .transpose()?;
+                Ok((lacks, exempt.flatten()))
+            })
+            .await?;
+            lacks.retain(|id| *id > after);
+            let more = lacks.len() > MOST_MISSING;
+            lacks.truncate(MOST_MISSING);
+            let mut answer = json!({"file_ids": lacks, "more": more});
+            if let Some(exempt) = exempt {
+                answer["exempt"] = json!(exempt);
+            }
+            return Ok(answer);
         }
+        let id = file_id(asked.must("file_id")?)?;
         let at = asked.0.named_integer("at", 0, 0, i64::MAX)?.unsigned_abs();
         self.folds.file_of(engine, ask, id.clone()).await?;
         let read = aside(store, team_ref, move |store, team_ref| {
@@ -327,11 +369,18 @@ impl App {
         if board.stand.is_none() {
             return Err(Error::no_board());
         }
-        self.take_of(team_ref, board.reader.account, asked).await
+        self.take_of(team_ref, board.reader.account, None, asked).await
     }
 
-    /// Takes a piece of a file for an account or an installation.
-    async fn take_of(&self, team_ref: String, account: String, asked: &Asked) -> Result<Value, Error> {
+    /// Takes a piece of a file for an account or an installation; `named` is the id that the board has for it already, and
+    /// whether an owner of the team brings it.
+    async fn take_of(
+        &self,
+        team_ref: String,
+        account: String,
+        named: Option<(String, bool)>,
+        asked: &Asked,
+    ) -> Result<Value, Error> {
         let store = self.store()?;
         let upload = asked.must("upload")?.to_ascii_lowercase();
         if !is_uuid(&upload) {
@@ -349,8 +398,13 @@ impl App {
         let came = aside(store, team_ref, move |store, team_ref| {
             let piece = Piece {
                 team_ref,
-                by: Sender::Account(&account, &print),
+                by: if matches!(named, Some((_, true))) {
+                    Sender::Owner(&account, &print)
+                } else {
+                    Sender::Account(&account, &print)
+                },
                 upload: &upload,
+                named: named.as_ref().map(|(id, _)| id.as_str()),
                 is_small,
                 size,
                 at,
@@ -362,6 +416,41 @@ impl App {
             Came::Far(here) => json!({"here": here}),
             Came::Whole(file) => json!({"here": size, "file": file}),
         })
+    }
+
+    /// A work item as its reader sees it: of each file whose bytes this server does not have it says so, and a small version that is
+    /// not here is none. `said` is the answer without that.
+    pub(super) async fn with_away(&self, team_ref: &str, said: String) -> String {
+        let (Some(store), true) = (&self.store, said.contains("\"files\":[{")) else {
+            return said;
+        };
+        let Ok(mut answer) = serde_json::from_str::<Value>(&said) else {
+            return said;
+        };
+        let ids = |answer: &Value| -> Vec<String> {
+            let files = answer["item"]["files"].as_array().into_iter().flatten();
+            files
+                .map(|file| file["id"].as_str().unwrap_or_default().to_owned())
+                .collect()
+        };
+        let (of, asked) = (team_ref.to_owned(), ids(&answer));
+        // A server that cannot tell says nothing of it.
+        let Ok(here) = aside(store, of, move |store, of| store.are_here(of, &asked)).await else {
+            return said;
+        };
+        let files = answer["item"]["files"].as_array_mut().into_iter().flatten();
+        for (file, (is_here, has_small)) in files.zip(here) {
+            let Some(file) = file.as_object_mut() else {
+                continue;
+            };
+            if !has_small {
+                file.remove("small");
+            }
+            if !is_here {
+                file.insert("is_away".to_owned(), Value::Bool(true));
+            }
+        }
+        answer.to_string()
     }
 
     /// Gives a file to somebody who may read the board, if a work item has it: `address` is what follows `/app/file/`.
@@ -439,6 +528,7 @@ mod tests {
     use std::sync::Arc;
     use std::time::Duration;
 
+    use brigade_scratch::Scratch;
     use http_body_util::BodyExt as _;
     use tokio::sync::watch;
     use tokio::time::Instant;
@@ -448,10 +538,10 @@ mod tests {
 
     #[tokio::test]
     async fn a_connection_keeps_its_place_as_long_as_its_file_is_taken() {
-        let path = std::env::temp_dir().join(format!("brigade-going-{}", std::process::id()));
+        let folder = Scratch::new("going");
+        let path = folder.join("file");
         std::fs::write(&path, vec![7; 3 * READ_BYTES]).unwrap();
         let file = Arc::new(std::fs::File::open(&path).unwrap());
-        std::fs::remove_file(&path).unwrap();
         let hour = Duration::from_secs(60 * 60);
         // An hour for each piece, and the file's own time beside that: the end moves with each and stays before the last.
         let begun = Instant::now();
@@ -473,8 +563,7 @@ mod tests {
     /// A team whose files take long leaves places for the others.
     #[tokio::test]
     async fn one_team_does_not_take_every_place() {
-        let data = std::env::temp_dir().join(format!("brigade-places-{}", std::process::id()));
-        std::fs::create_dir_all(&data).unwrap();
+        let data = Scratch::new("places");
         let setting = Setting {
             at: At::Data,
             most: Most::DEFAULT,
@@ -507,7 +596,6 @@ mod tests {
         }
         assert_eq!(store.turns_of("slow").available_permits(), OF_A_TEAM);
         drop(store);
-        std::fs::remove_dir_all(data).unwrap();
     }
 
     #[test]

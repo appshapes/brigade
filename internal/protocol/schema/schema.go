@@ -125,6 +125,8 @@ func rootTypes() []any {
 		protocol.FilePushResult{},            // 4.4.14, board.files
 		protocol.FileRead{},                  // 4.4.14, board.files
 		protocol.FileReadResult{},            // 4.4.14, board.files
+		protocol.FileMissing{},               // 4.4.14, board.files
+		protocol.FileMissingResult{},         // 4.4.14, board.files
 	}
 }
 

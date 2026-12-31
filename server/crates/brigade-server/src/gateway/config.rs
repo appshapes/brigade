@@ -434,13 +434,12 @@ pub fn read(path: &Path) -> Result<Gateways, String> {
 
 #[cfg(test)]
 mod tests {
+    use brigade_scratch::Scratch;
+
     use super::*;
 
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("brigade-gateway-config-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        dir
+    fn scratch(name: &str) -> Scratch {
+        Scratch::new(&format!("gateway-config-{name}"))
     }
 
     fn put(dir: &Path, name: &str, text: &str) -> String {
@@ -488,7 +487,6 @@ mod tests {
         assert_eq!(mail.provider, MailProvider::Resend);
         assert_eq!(mail.teams[0].inbox, "ops@in.example.com");
         assert_eq!(mail.teams[0].allowed_senders, ["@example.com"]);
-        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -542,7 +540,6 @@ mod tests {
         let none = put(&dir, "none.json", "{}");
         let gateways = read(Path::new(&none)).unwrap();
         assert!(gateways.slack.is_none() && gateways.mail.is_none());
-        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -576,7 +573,6 @@ mod tests {
             assert!(!refused.contains(short.trim()), "{refused}");
         }
         assert_eq!(with("0123456789abcdef0123456789abcdef\n"), Ok(true));
-        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -613,7 +609,6 @@ mod tests {
             );
         }
         assert_eq!(with("web@in.example.com"), Ok(2));
-        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -712,7 +707,6 @@ mod tests {
                 "{name}: {refused}"
             );
         }
-        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -786,6 +780,5 @@ mod tests {
                 "{refused}"
             );
         }
-        let _ = fs::remove_dir_all(&dir);
     }
 }

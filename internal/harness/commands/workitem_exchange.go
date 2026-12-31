@@ -59,6 +59,9 @@ type boardServer struct {
 	// lacks says that the server keeps no boards after all: an older build
 	// runs there than when this session registered.
 	lacks bool
+	// reads says that the server is only read: it is one that the team left,
+	// and what this machine has since is not for it.
+	reads bool
 	// wrote is the change files the command wrote.
 	wrote []string
 }
@@ -153,7 +156,7 @@ func (s *boardServer) ask(ctx context.Context) (failed, wait bool) {
 	defer x.Release()
 	err = x.Read(ctx)
 	failed = err != nil
-	if err == nil {
+	if err == nil && !s.reads {
 		// A push that did not get through is the next command's to make,
 		// and this one's board is whole without it.
 		now := time.Now()

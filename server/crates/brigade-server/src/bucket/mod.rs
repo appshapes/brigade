@@ -412,8 +412,9 @@ impl Bucket {
         }
     }
 
-    /// What a refusal to read a name means. To a role that may list the names under the prefix alone S3 does not say that it has nothing of
-    /// a name: it refuses, as it does for a role that may not read. So the listing of that name is asked.
+    /// What a refusal to read a name means. By others' reports S3 refuses, where it has nothing of a name, a role that may list the names
+    /// under the prefix alone, as it refuses one that may not read. It answered such a role of ours 404 (2026-12-31). Where it does
+    /// refuse, the listing of that name is asked.
     async fn or_absent(
         &self,
         key: &str,
@@ -684,8 +685,9 @@ async fn of_the_machine(out: &Outbound, machine: &str, path: &str) -> Result<Str
             answer.status
         ))),
         Err(_) => Err(Failed::Other(format!(
-            "{OF_THE_MACHINE} did not answer, where a machine at AWS has the pass of its role. A server in a container needs the \
-             instance's http-put-response-hop-limit at 2; a machine that is not at AWS cannot use a bucket"
+            "{OF_THE_MACHINE} did not answer, where a machine at AWS has the pass of its role. A unit with \
+             IPAddressDeny for that address closes it; a server in a container needs the instance's http-put-response-hop-limit at 2; a \
+             machine that is not at AWS cannot use a bucket"
         ))),
     }
 }
@@ -749,6 +751,8 @@ fn first<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
 mod tests {
     use std::io::Write as _;
 
+    use brigade_scratch::Scratch;
+
     use super::standin::StandIn;
     use super::*;
 
@@ -768,18 +772,12 @@ mod tests {
         )
     }
 
-    /// A file with no name, which is gone with the test.
+    /// A file with no name: its folder is gone when this returns.
     fn tempfile() -> File {
-        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-        let next = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        let path = std::env::temp_dir().join(format!("brigade-bucket-{}-{next}", std::process::id()));
-        let options = File::options()
-            .read(true)
-            .write(true)
-            .create_new(true)
-            .open(&path);
-        std::fs::remove_file(&path).unwrap();
-        options.unwrap()
+        let folder = Scratch::new("bucket");
+        let mut options = File::options();
+        options.read(true).write(true).create_new(true);
+        options.open(folder.join("file")).unwrap()
     }
 
     fn names(all: &[Listed]) -> Vec<(&str, u64)> {

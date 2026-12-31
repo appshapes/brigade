@@ -204,7 +204,6 @@ mod tests {
         );
         // What is left names nobody, so there is nothing more to do or to say.
         assert!(look(&data, day(100)).is_empty());
-        let _ = std::fs::remove_dir_all(&data);
     }
 
     #[test]
@@ -219,7 +218,6 @@ mod tests {
         assert!(look(&data, day(69)).is_empty());
         assert_eq!(look(&data, day(70)).len(), 1);
         assert_eq!(kept(&data, msteams::STORE)["places"], Value::Null);
-        let _ = std::fs::remove_dir_all(&data);
     }
 
     #[test]
@@ -241,7 +239,6 @@ mod tests {
         put(&data, msteams::STORE, &copy);
         look(&data, day(50));
         assert_eq!(kept(&data, msteams::STORE)["off_since"], json!(day(50)));
-        let _ = std::fs::remove_dir_all(&data);
     }
 
     #[test]
@@ -272,7 +269,6 @@ mod tests {
         };
         assert!(Off::beside(Some(&on), &data).look(day(500)).is_empty());
         assert_eq!(kept(&data, STATE), state(vec![new]));
-        let _ = std::fs::remove_dir_all(&data);
     }
 
     #[test]
@@ -290,7 +286,6 @@ mod tests {
         std::fs::remove_file(data.join("gateway").join(msteams::STORE)).unwrap();
         assert_eq!(look(&data, day(31)).len(), 1);
         assert!(!data.join("gateway").join(msteams::STORE).exists());
-        let _ = std::fs::remove_dir_all(&data);
     }
 
     #[test]
@@ -312,7 +307,6 @@ mod tests {
         look(&data, day(0));
         look(&data, day(30));
         assert_eq!(kept(&data, msteams::STORE)["places"], Value::Null);
-        let _ = std::fs::remove_dir_all(&data);
     }
 
     #[tokio::test]
@@ -333,6 +327,5 @@ mod tests {
         tokio::time::timeout(Duration::from_secs(30), gone).await.unwrap();
         stop.send(true).unwrap();
         running.await.unwrap();
-        let _ = std::fs::remove_dir_all(&data);
     }
 }

@@ -217,12 +217,13 @@ impl Disk {
 
 #[cfg(test)]
 mod tests {
+    use brigade_scratch::Scratch;
+
     use super::*;
 
     #[test]
     fn what_is_kept_is_there_after_a_start_and_goes_with_the_board() {
-        let data = std::env::temp_dir().join(format!("brigade-kept-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&data);
+        let data = Scratch::new("kept");
         let disk = Disk::open(&data, [7; 32]).unwrap();
         assert_eq!(disk.kept("c1", "b1"), Kept::default());
         let at = Moment::parse("2026-12-30T10:00:00Z").unwrap();

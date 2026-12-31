@@ -659,6 +659,21 @@ func Push(ctx context.Context, client Client, folder string, rels []string, log 
 	return send()
 }
 
+// PushAll pushes every change file of the folder to a server that may have
+// none of them, as Push does: one that is no change for all its name is
+// passed over.
+func PushAll(ctx context.Context, client Client, folder string, log *slog.Logger) error {
+	rels, err := changeFiles(folder)
+	if err != nil {
+		return err
+	}
+	rels = slices.DeleteFunc(rels, func(rel string) bool {
+		_, err := readChange(filepath.Join(folder, filepath.FromSlash(rel)))
+		return err != nil
+	})
+	return Push(ctx, client, folder, rels, log)
+}
+
 // errNoChange is a file that no reader of a board takes, whatever its name.
 var errNoChange = errors.New("boardexchange: not a change file")
 

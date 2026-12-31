@@ -99,6 +99,10 @@ move itself is not one of them: it meets the session's own permission rule, as a
   update, and a team the server already holds for another owner is the operator's to settle. Do none of that yourself.
 - If it stopped **after** the team was taken in, it says `Run the same command again`: do that once the cause is
   gone. Every step is safe to repeat.
+- If it says that **files are still on** the server the team left, or your call was cut off after `copying … files`: the team
+  has moved, and only files of its work items are left behind. The line says what brings them. Turning **Files** on in the
+  new server's app is your user's to do, and so is asking its operator for more room. Then run the same command again, as
+  often as it still copies something: it goes on with the files that are left. Until then the old server has to stay up.
 - If it says that this machine has joined the team on more than one other backend, the team moved before and
   which backend it is leaving now is not settled: nothing in this checkout says it, or the backend this checkout
   was joined to is not the only one that records a move to the server. The refusal names them and prints the
