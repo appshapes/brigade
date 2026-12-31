@@ -1213,9 +1213,9 @@ impl<'a> Work<'a> {
                 Err(_) => return,
             },
         };
-        let is_tied = { self.people.ties.get(principal_ref) }.is_some_and(|tie| tie.confirmed);
-        if !is_tied {
-            self.tie(principal_ref, &id, true);
+        // It is no more certain than for whoever joins with a label of their own: nobody has said it for the owner's place.
+        if !self.people.ties.contains_key(principal_ref) {
+            self.tie(principal_ref, &id, false);
         }
         let gateway = Gateway {
             carries,

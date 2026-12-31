@@ -13,7 +13,7 @@ Nothing said either what a person does in the team.
 ## Decision
 
 - **The server says which people are its own gateways**, from what it runs: at each start for every team, and with a gateway's first heartbeat after it joined a team. It goes by the installation that the gateway joined with. No label says it, no word of a session and no request: anybody can call themselves "slack gateway".
-- **A person with an account of the board's app, with another installation in the team, or who owns the team is no gateway** whatever else is theirs, so that nobody loses their place by a wrong join. A gateway cannot be made an owner.
+- **A person with an account of the board's app, with another installation in the team, or who owns the team is no gateway** whatever else is theirs, so that nobody loses their place by a wrong join. The server's word about a gateway makes nobody eligible as an owner: who can be made one is as it was before.
 - **A gateway is offered nowhere that a person is chosen.** The server puts it among those who are gone, which every such list of the app leaves out already. It is not counted with the people, and nothing asks an owner whose computer it is. `brigade work-item assign` takes its name as before.
 - **It is called "Email", "Slack" or "Microsoft Teams"** and has a line that says what it carries. Both are what is shown while nobody said otherwise. They are not kept as a given name: nobody is said to have given them, somebody whose name is Slack can have it, and a later version can word them better.
 - **A gateway that joins the team anew is the same one**, and waits for nobody. One that the server has no more, or that was put out of the team, goes from the list, and what it wrote keeps its name.

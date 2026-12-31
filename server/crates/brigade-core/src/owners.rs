@@ -664,12 +664,6 @@ pub fn set(
     };
     let changed = is_one != asked.owner;
     if changed && asked.owner {
-        if team.people.persons[&person_id].gateway.is_some() {
-            return Err(Error::refused_value(
-                "person_id",
-                "a person: that one is a gateway",
-            ));
-        }
         if team.is_removed(&person_id) || team.people.persons[&person_id].waits || !team.can_act(&person_id) {
             return Err(Error::conflict(
                 "an owner is somebody who is signed in to the board, or has a computer that is theirs for certain, and whose name is confirmed",

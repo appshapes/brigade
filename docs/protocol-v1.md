@@ -1198,7 +1198,7 @@ turned out to be another, is `invalid_input` naming `person_id`. A backend from 
 **`board owner`** (capability `board.owners`) says with `"owner": true` that a person owns the team from now on, and with `false`
 that they own it no more. An owner says it of anybody, of themselves too, and nobody is asked first. The person has to be known for
 certain, with a principal of theirs or an account (4.4.13): one who is not, or whose name waits for a word, is `conflict` with
-`details.reason = "not_known_yet"`. A gateway of the backend's own is made no owner: `invalid_input` naming `person_id`. A team always keeps an owner who can act: taking that from the last one is `conflict` with
+`details.reason = "not_known_yet"`. A team always keeps an owner who can act: taking that from the last one is `conflict` with
 `"last_owner"`. Whoever owns the team no more stays a member, and a person of the board.
 
 ```json

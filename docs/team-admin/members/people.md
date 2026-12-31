@@ -140,7 +140,7 @@ The [gateways](../../project-owner/server/gateways.md) that the team's server ru
 choose an owner, whose work something is or who is asked, and none waits for your word. An owner can give one another name or another line with `Edit…`, and an empty field gives back what it had.
 When the server's operator turns one off, or you put it out of the team, it goes from the list, and what it wrote keeps its name. In the roster and in messages it stays `mail-gateway`, `slack-gateway` or `teams-gateway`.
 
-In `brigade board people` each has `(gateway)` before its line. None can be made an owner. A gateway of a Supabase project, and the webhook gateway, are in the list as members, because the server does not run them. A server before 0.77.0 lists its own so too.
+In `brigade board people` each has `(gateway)` before its line. A gateway of a Supabase project, and the webhook gateway, are in the list as members, because the server does not run them. A server before 0.77.0 lists its own so too.
 
 ## People who came with Trello
 

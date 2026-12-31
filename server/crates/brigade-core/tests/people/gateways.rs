@@ -314,13 +314,22 @@ fn a_gateway_whose_installation_was_parted_from_it_is_another_from_then_on() {
 }
 
 #[test]
-fn a_gateway_owns_no_team() {
+fn the_servers_word_about_a_gateway_gives_it_no_owners_place() {
     let (mut rig, dana, mail) = Rig::with_mail();
     rig.runs(&[(&mail, Carries::Email)], true);
     let id = rig.person(&mail).unwrap();
     let to_it = json!({"person_id": id, "owner": true});
+    let error = rig
+        .of_member(&dana, "/v1/board/owner", to_it.clone())
+        .unwrap_err();
+    assert_eq!(reason(&error), "not_known_yet");
+    // One that joined anew is no more certain.
+    rig.leave(&mail);
+    let mail = rig.join("mail gateway");
+    rig.runs(&[(&mail, Carries::Email)], true);
+    assert_eq!(rig.person(&mail).as_ref(), Some(&id));
     let error = rig.of_member(&dana, "/v1/board/owner", to_it).unwrap_err();
-    assert_eq!(refused(&error), (Code::InvalidInput, "person_id"));
+    assert_eq!(reason(&error), "not_known_yet");
     // An owner whose computer runs under a gateway's name stays the person they are.
     let dana_id = rig.person(&dana).unwrap();
     rig.runs(&[(&dana, Carries::Slack), (&mail, Carries::Email)], true);
