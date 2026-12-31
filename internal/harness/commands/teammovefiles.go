@@ -153,7 +153,12 @@ func (inv Invocation) moveFiles(m *serverMove, says func(string)) *movedFiles {
 	}
 	folder := m.boardOfMove()
 	budget := cmp.Or(inv.Deps.BoardBudget, boardMoveBudget)
-	old := inv.newBoardServer(boardexchange.Place{Folder: folder, StateDir: m.from.stateDir, TeamKey: m.sourceKey}, m.from.client)
+	place := boardexchange.Place{Folder: folder, StateDir: m.from.stateDir, TeamKey: m.sourceKey}
+	if !place.Known() && (m.file.Sync == nil || !m.file.Sync.Board) {
+		// A team with no board, as far as anybody here can tell.
+		return nil
+	}
+	old := inv.newBoardServer(place, m.from.client)
 	old.deadline = time.Now().Add(budget)
 	board, err := old.read(folder)
 	if err != nil {
