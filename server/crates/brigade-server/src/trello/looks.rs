@@ -566,7 +566,7 @@ impl Trello {
         let closed = more.lists.iter().filter(|list| list.is_archived);
         let closed: BTreeSet<&str> = closed.map(|list| list.id.as_str()).collect();
         let ended = more.cards.drain(..);
-        let ended = ended.filter(|card| card.is_archived || closed.contains(card.list.as_str()));
+        let ended = ended.filter(|card| !card.stands.is_open() || closed.contains(card.list.as_str()));
         let ended: Vec<_> = ended.collect();
         let its = look.its();
         // What was written on one right before it ended is on it alone where nothing of the board but its open cards was read.
@@ -680,7 +680,7 @@ fn take_rows(board: &mut SourceBoard, rows: &mut Rows) {
     let open = board.lists.iter().filter(|list| !list.is_archived);
     let open: BTreeSet<&str> = open.map(|list| list.id.as_str()).collect();
     for card in &board.cards {
-        if card.is_archived || !open.contains(card.list.as_str()) {
+        if !card.stands.is_open() || !open.contains(card.list.as_str()) {
             rows.remove(&card.id);
             continue;
         }

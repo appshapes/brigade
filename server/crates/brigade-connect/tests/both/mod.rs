@@ -12,9 +12,9 @@ use brigade_connect::back::Went;
 use brigade_connect::follow::{Following, Prints, board_then, follow};
 use brigade_connect::right::KnownAs;
 use brigade_connect::source::{
-    Deed, Does, Is, Label, Row, Source, SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson,
+    Deed, Does, Is, Label, Row, Source, SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson, Stands,
 };
-use brigade_connect::trello::TRELLO;
+use brigade_connect::trello::{TRELLO, stands};
 use brigade_connect::{Answers, Awaited, Changes, arrive};
 
 pub const CONNECTION: &str = "00000000000000ee";
@@ -42,6 +42,31 @@ pub fn label(name: &str) -> Label {
     }
 }
 
+/// The two switches that Trello has for how a card stands, turned one at a time as somebody there does.
+pub trait Switches {
+    fn archived(&mut self, is: bool);
+    fn complete(&mut self, is: bool);
+    fn is_archived(&self) -> bool;
+    fn turns_archived(&mut self) {
+        self.archived(!self.is_archived());
+    }
+}
+
+impl Switches for SourceCard {
+    fn archived(&mut self, is: bool) {
+        self.stands = stands(is, self.says_done);
+    }
+
+    fn complete(&mut self, is: bool) {
+        self.says_done = is;
+        self.stands = stands(self.is_archived(), is);
+    }
+
+    fn is_archived(&self) -> bool {
+        !self.stands.is_open()
+    }
+}
+
 pub fn card(nth: usize, list: &str) -> SourceCard {
     SourceCard {
         id: format!("card{nth}"),
@@ -52,7 +77,7 @@ pub fn card(nth: usize, list: &str) -> SourceCard {
         text: String::new(),
         list: list.to_owned(),
         order: (nth as u64) << 40,
-        is_archived: false,
+        stands: Stands::Open,
         is_in_part: false,
         active: String::new(),
         people: Vec::new(),
@@ -60,7 +85,7 @@ pub fn card(nth: usize, list: &str) -> SourceCard {
         unknown_labels: 0,
         checklists: Vec::new(),
         due: None,
-        is_complete: false,
+        says_done: false,
         files: 0,
         attached: Vec::new(),
         comments: 0,
@@ -162,7 +187,7 @@ impl Both {
             let (read, others): (Vec<_>, Vec<_>) =
                 cards.into_iter().partition(|card| read.contains(&card.id));
             board.cards = read;
-            let others = others.into_iter().filter(|card| !card.is_archived);
+            let others = others.into_iter().filter(|card| !card.is_archived());
             let row = |card: SourceCard| Row {
                 id: card.id,
                 list: card.list,
@@ -334,7 +359,7 @@ impl Both {
     pub fn row_there(&self, name: &str) -> Vec<i64> {
         let cards = self.there.cards.iter();
         cards
-            .filter(|card| card.list == name && !card.is_archived)
+            .filter(|card| card.list == name && !card.is_archived())
             .map(|card| card.number)
             .collect()
     }

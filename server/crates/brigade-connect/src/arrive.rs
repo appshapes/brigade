@@ -617,9 +617,9 @@ struct Arriving<'a> {
     left: Vec<Left>,
 }
 
-/// Whether a card is work that is open there. One in an archived list is not, though the tool may call it open.
+/// Whether a card is work that is open there.
 pub(crate) fn is_open(card: &SourceCard, open: &BTreeSet<&str>) -> bool {
-    !card.is_archived && open.contains(card.list.as_str())
+    card.stands_in(open).is_open()
 }
 
 pub(crate) fn open_lists(board: &SourceBoard) -> BTreeSet<&str> {
@@ -1328,7 +1328,7 @@ impl Arriving<'_> {
                     title: if is_cut { whole.text } else { String::new() },
                     ticks,
                     due: card.due,
-                    complete: card.is_complete,
+                    complete: card.says_done,
                 })
                 .filter(|added| *added != Added::default()),
             },
@@ -1836,7 +1836,7 @@ pub fn connection_of(team: &str, tool: Tool, workspace: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::source::{SourceList, Tick};
+    use crate::source::{SourceList, Stands, Tick};
     use crate::withheld::tests::A_FAULT;
 
     fn card(number: i64) -> SourceCard {
@@ -1849,7 +1849,7 @@ mod tests {
             text: "What it is about.".to_owned(),
             list: "list".to_owned(),
             order: 0,
-            is_archived: false,
+            stands: Stands::Open,
             is_in_part: false,
             active: String::new(),
             people: Vec::new(),
@@ -1857,7 +1857,7 @@ mod tests {
             unknown_labels: 0,
             checklists: Vec::new(),
             due: None,
-            is_complete: false,
+            says_done: false,
             files: 0,
             attached: Vec::new(),
             comments: 0,

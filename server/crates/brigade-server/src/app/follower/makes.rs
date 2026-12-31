@@ -10,13 +10,13 @@ use std::time::Duration;
 
 use brigade_board::act::Act;
 use brigade_connect::Awaited;
-use brigade_connect::back::{Back, Stayed, Stays, Went};
+use brigade_connect::back::{Back, InList, Stayed, Stays, Went};
 use brigade_connect::made::{
     Learned, Making, New, OVER_AFTER, Settled, due_new, is_full, is_still_due, known_by_now, made_after,
     new_card, not_known, on_unread,
 };
 use brigade_connect::source::{Label, Source};
-use brigade_connect::trello::{TRELLO, made_at, writes};
+use brigade_connect::trello::{TRELLO, made_at, places, writes};
 use brigade_core::people::instant;
 use tokio::sync::OwnedMutexGuard;
 use tokio::task::JoinHandle;
@@ -747,7 +747,7 @@ impl Follower {
         work: &AtWork,
         new: &New,
         (source, labels): &There,
-        placed: &mut Vec<(String, String, f64)>,
+        placed: &mut Vec<(String, String, InList)>,
     ) -> Result<Came, Stopped> {
         let stays = |why, field| {
             let number = new.number;
@@ -800,7 +800,9 @@ impl Follower {
                 Some(Err((why, field))) => return Ok(stays(why, field)),
                 Some(Ok(made)) => made,
             };
-            let Some(write) = writes::makes(&card) else {
+            let stand = source.boards.first();
+            let number = stand.map(|there| places::number_of_new(there, placed, (&card.list, &card.place)));
+            let Some(write) = number.and_then(|number| writes::makes(&card, number)) else {
                 return Ok(stays(Stays::NoCard, None));
             };
             // By this it is told later which cards were there before.
@@ -860,7 +862,7 @@ impl Follower {
                         asking.loses();
                     }
                     drop(turn);
-                    placed.push((new.id.clone(), card.list.clone(), card.place));
+                    placed.push((new.id.clone(), card.list.clone(), card.place.clone()));
                     return Ok(Came::Made(id));
                 }
                 // It says nothing that could be read of the card.

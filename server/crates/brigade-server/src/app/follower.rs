@@ -24,7 +24,7 @@ use brigade_connect::numbers::settle;
 use brigade_connect::past::all_archived;
 use brigade_connect::source::{Label, Source};
 use brigade_connect::trello::writes::Write;
-use brigade_connect::trello::{TRELLO, way, writes};
+use brigade_connect::trello::{TRELLO, places, way, writes};
 use brigade_connect::{Answers, Following, Shown, arrive_among, follow};
 use brigade_core::connections::{BETWEEN_TWO, Cut, Found};
 use brigade_core::people::{Known, instant};
@@ -825,7 +825,11 @@ impl Follower {
                 return Ok(None);
             };
             let ways = self.ways(with, &work, &look).await?;
-            let told = self.tells(with, &work, &ways).await?;
+            let there = look.source.boards.first();
+            let numbers = there.map(|there| places::numbers(there, &ways.goes));
+            let told = self
+                .tells(with, &work, &ways, &numbers.unwrap_or_default())
+                .await?;
             let Some(rows) = self.at(with, &work, |its| its.rows.clone()) else {
                 return Ok(None);
             };
@@ -857,13 +861,20 @@ impl Follower {
         ways.await
     }
 
-    /// Tells the tool, one card after the other, and remembers what went as soon as it did.
-    async fn tells(&self, with: &With, work: &AtWork, ways: &Way) -> Result<Told, Stopped> {
+    /// Tells the tool, one card after the other, and remembers what went as soon as it did. `numbers` are those of the new places.
+    async fn tells(
+        &self,
+        with: &With,
+        work: &AtWork,
+        ways: &Way,
+        numbers: &BTreeMap<String, f64>,
+    ) -> Result<Told, Stopped> {
         self.remembers(with, work, |went| went.notes.extend(&ways.are_there))
             .await;
         let (mut told, mut in_a_row) = (Told::default(), 0);
         for goes in &ways.goes {
-            match self.tells_card(with, work, goes).await? {
+            let number = numbers.get(&goes.card).copied();
+            match self.tells_card(with, work, goes, number).await? {
                 Card::Taken => {}
                 Card::NotTaken => {
                     // Whether it is this one's, or nothing at all is taken there, is asked at the first of them.
@@ -939,7 +950,13 @@ impl Follower {
     }
 
     /// Tells the tool what goes to one card, and remembers each field of which all has gone, whatever became of the rest.
-    async fn tells_card(&self, with: &With, work: &AtWork, goes: &Goes) -> Result<Card, Stopped> {
+    async fn tells_card(
+        &self,
+        with: &With,
+        work: &AtWork,
+        goes: &Goes,
+        number: Option<f64>,
+    ) -> Result<Card, Stopped> {
         self.remembers(with, work, |went| {
             if !goes.tags.is_empty() {
                 went.tags.entry(goes.card.clone()).or_default().extend(&goes.tags);
@@ -952,7 +969,7 @@ impl Follower {
         let mut then = Card::Taken;
         let mut fields = goes.fields.clone();
         let mut over = None;
-        for (of, write) in &writes::card(goes) {
+        for (of, write) in &writes::card(goes, number) {
             if over.is_none() {
                 match self.tells_one(with, work, write).await {
                     Ok(One::Taken) => continue,

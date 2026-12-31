@@ -13,13 +13,45 @@ use serde::{Deserialize, Deserializer};
 use crate::made::{Made, Told};
 use crate::source::{
     Attached, Checklist, Commenters, Deed, Does, Gone, Is, Kept, Label, Row, Smaller, Source, SourceBoard,
-    SourceCard, SourceList, SourceNote, SourcePerson, Tick, Tool, Uses,
+    SourceCard, SourceList, SourceNote, SourcePerson, Stands, Takes, Tick, Tool, Uses,
 };
+
+/// The longest text that a card or a comment takes, in characters.
+const MOST: usize = 16_384;
 
 pub const TRELLO: Tool = Tool {
     key: "trello",
     name: "Trello",
+    takes: Takes {
+        title: MOST,
+        text: MOST,
+        comment: Some(MOST),
+        // Its texts are the Markdown that comes here.
+        is_text_ours_to_write: true,
+        shows: asks::shows,
+        with_names: asks::with_names,
+    },
 };
+
+/// How a card stands, by the two switches that Trello has for it: whether it is archived, and whether it is marked as complete.
+#[must_use]
+pub fn stands(is_archived: bool, is_complete: bool) -> Stands {
+    match (is_archived, is_complete) {
+        (false, _) => Stands::Open,
+        (true, true) => Stands::Done,
+        (true, false) => Stands::Away,
+    }
+}
+
+/// The two switches of a card that is to stand so.
+#[must_use]
+pub fn switches(stands: Stands) -> (bool, bool) {
+    match stands {
+        Stands::Open => (false, false),
+        Stands::Done => (true, true),
+        Stands::Dropped | Stands::Away => (true, false),
+    }
+}
 
 /// What Trello answered of one board.
 #[derive(Clone, Copy, Debug, Default)]
@@ -72,6 +104,7 @@ macro_rules! members {
 }
 
 pub mod asks;
+pub mod places;
 pub mod way;
 pub mod writes;
 
@@ -223,7 +256,7 @@ pub fn smaller(answer: &str) -> Option<Vec<Smaller>> {
 pub struct Hung {
     /// The board that it is on by now.
     pub board: String,
-    pub is_archived: bool,
+    pub is_open: bool,
     pub all: Vec<Attached>,
 }
 
@@ -241,7 +274,7 @@ pub fn attachments(answer: &str, account: &str) -> Option<Hung> {
     let good = card.attachments.into_iter().filter(|one| asks::is_id(&one.id));
     Some(Hung {
         board: card.board,
-        is_archived: card.closed,
+        is_open: !card.closed,
         all: good.map(|one| attached(one, account)).collect(),
     })
 }
@@ -447,6 +480,7 @@ pub fn rows(text: &str) -> Option<Vec<Row>> {
     let row = |card: Standing| Row {
         id: card.id,
         list: card.list,
+        // Trello's are greater than nothing, and of two such numbers the greater one has the greater bits.
         order: card.pos.to_bits(),
         active: card.active,
     };
@@ -594,7 +628,7 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
         text: card.desc,
         list: card.list,
         order: card.pos.to_bits(),
-        is_archived: card.closed,
+        stands: stands(card.closed, card.complete),
         is_in_part: false,
         active: card.active,
         people: card.members.into_iter().filter(|id| id != account).collect(),
@@ -606,7 +640,7 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
         unknown_labels: card.labels.iter().filter(|id| !labels.contains_key(*id)).count(),
         checklists: checklists.remove(&card.id).unwrap_or_default(),
         due: Instant::parse(&card.due),
-        is_complete: card.complete,
+        says_done: card.complete,
         files: match card.attached.is_empty() {
             true => card.badges.attachments,
             false => card.attached.iter().filter(|one| one.is_file).count(),
@@ -624,7 +658,7 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
     // A list that has our word for its name shows whose the board is. With a card that is open somebody works in it: then it is one of theirs.
     let used: BTreeSet<&str> = cards
         .iter()
-        .filter(|card| !card.is_archived)
+        .filter(|card| card.stands.is_open())
         .map(|card| card.list.as_str())
         .collect();
     let (ours, lists): (Vec<List>, Vec<List>) = of
@@ -748,4 +782,57 @@ fn uses(board: &Board) -> Vec<Uses> {
     .into_iter()
     .filter_map(|(uses, is)| is.then_some(uses))
     .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    /// Every pair of the two switches, in a list that is open and in one that was archived: how the card stands, and which switches it
+    /// gets when it is told to stand so.
+    #[test]
+    fn the_two_switches_say_how_a_card_stands() {
+        let stands_in = |card: &SourceCard, open: &[&str]| {
+            let open: BTreeSet<&str> = open.iter().copied().collect();
+            card.stands_in(&open)
+        };
+        // Archived, complete; how it stands; how it stands in an archived list; the switches of the first.
+        let all = [
+            ((false, false), Stands::Open, Stands::Away, (false, false)),
+            // One that is marked as complete and not archived is open work, and is done once its list is archived.
+            ((false, true), Stands::Open, Stands::Done, (false, false)),
+            ((true, false), Stands::Away, Stands::Away, (true, false)),
+            ((true, true), Stands::Done, Stands::Done, (true, true)),
+        ];
+        for ((is_archived, is_complete), alone, in_archived, back) in all {
+            let answer = json!({
+                "id": "board", "name": "Ferry", "closed": false,
+                "lists": [{"id": "list", "name": "Doing", "closed": false, "pos": 1}],
+                "cards": [{
+                    "id": "6b34512c7bd0d77a891018e1", "name": "Paint it", "desc": "", "idList": "list", "pos": 1,
+                    "closed": is_archived, "dueComplete": is_complete, "idShort": 1,
+                    "shortUrl": "https://trello.com/c/a", "dateLastActivity": "2026-12-01T10:00:00.000Z",
+                }],
+            });
+            let answered = Answered {
+                board: &answer.to_string(),
+                ..Answered::default()
+            };
+            let source = read(&[answered], "me").unwrap();
+            let card = &source.boards[0].cards[0];
+            assert_eq!(card.stands, alone, "{is_archived} {is_complete}");
+            assert_eq!(card.says_done, is_complete);
+            assert_eq!(stands_in(card, &["list"]), alone);
+            assert_eq!(stands_in(card, &[]), in_archived);
+            assert_eq!(switches(alone), back);
+        }
+        // What ends here without being done is archived and not marked, and reads as ended in no way that Trello says.
+        assert_eq!(switches(Stands::Dropped), (true, false));
+        for one in [Stands::Open, Stands::Done, Stands::Away] {
+            let (is_archived, is_complete) = switches(one);
+            assert_eq!(stands(is_archived, is_complete), one);
+        }
+    }
 }

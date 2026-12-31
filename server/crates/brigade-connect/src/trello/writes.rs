@@ -22,9 +22,9 @@ pub struct Write {
 
 /// The change of a card. All that is the card's own is one request, so that nobody sees half of it there. Each who comes onto it or goes off
 /// it, and each label, is one of its own: a whole list of them would take off what somebody puts on it at this moment. Each has the fields
-/// that it is of. None for what changes nothing, or has an id that is none.
+/// that it is of. None for what changes nothing, or has an id that is none. `number` is the one of its place ([`super::places::numbers`]).
 #[must_use]
-pub fn card(goes: &Goes) -> Vec<(BTreeSet<Field>, Write)> {
+pub fn card(goes: &Goes, number: Option<f64>) -> Vec<(BTreeSet<Field>, Write)> {
     let Set {
         title,
         text,
@@ -33,8 +33,7 @@ pub fn card(goes: &Goes) -> Vec<(BTreeSet<Field>, Write)> {
         people,
         everybody,
         labels,
-        archived,
-        complete,
+        stands,
     } = &goes.set;
     let mut body = Map::new();
     let mut set = |name: &str, value: Option<Value>| {
@@ -45,10 +44,11 @@ pub fn card(goes: &Goes) -> Vec<(BTreeSet<Field>, Write)> {
     set("name", title.as_ref().map(|title| json!(title)));
     set("desc", text.as_ref().map(|text| json!(text)));
     set("idList", list.as_ref().map(|list| json!(list)));
-    set("pos", place.map(|place| json!(place)));
+    set("pos", number.map(|number| json!(number)));
     set("idMembers", everybody.as_ref().map(|all| json!(all)));
-    set("closed", archived.map(|is| json!(is)));
-    set("dueComplete", complete.map(|is| json!(is)));
+    let switches = stands.map(super::switches);
+    set("closed", switches.map(|(is_archived, _)| json!(is_archived)));
+    set("dueComplete", switches.map(|(_, is_complete)| json!(is_complete)));
     let turns = [("idMembers", people), ("idLabels", labels)];
     let ids = turns
         .iter()
@@ -66,7 +66,7 @@ pub fn card(goes: &Goes) -> Vec<(BTreeSet<Field>, Write)> {
             (list.is_some() || place.is_some(), Field::List),
             (list.is_some() || place.is_some(), Field::Place),
             (everybody.is_some(), Field::Person),
-            (archived.is_some() || complete.is_some(), Field::State),
+            (stands.is_some(), Field::State),
         ];
         let of = of.into_iter().filter(|(is, _)| *is).map(|(_, field)| field);
         let write = Write {
@@ -105,12 +105,12 @@ fn is_no_card(title: &str) -> bool {
 
 /// A new card, all of it in one request, so that nobody sees half of it there. None for one that would be no card, or has an id that is none.
 #[must_use]
-pub fn makes(card: &NewCard) -> Option<Write> {
+pub fn makes(card: &NewCard, number: f64) -> Option<Write> {
     let NewCard {
         title,
         text,
         list,
-        place,
+        place: _,
         people,
         labels,
     } = card;
@@ -119,7 +119,7 @@ pub fn makes(card: &NewCard) -> Option<Write> {
         return None;
     }
     let body = json!({
-        "name": title, "desc": text, "idList": list, "pos": place, "idMembers": people, "idLabels": labels,
+        "name": title, "desc": text, "idList": list, "pos": number, "idMembers": people, "idLabels": labels,
     });
     Some(Write {
         method: "POST",
@@ -179,7 +179,8 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
     use super::*;
-    use crate::back::Turns;
+    use crate::back::{InList, Turns};
+    use crate::source::Stands;
 
     const CARD: &str = "aaaaaaaaaaaaaaaaaaaaaaaa";
     const LIST: &str = "bbbbbbbbbbbbbbbbbbbbbbbb";
@@ -202,16 +203,15 @@ mod tests {
             title: Some("The gate & the quay".to_owned()),
             text: Some(String::new()),
             list: Some(LIST.to_owned()),
-            place: Some(65536.5),
+            place: Some(InList::First),
             people: Turns {
                 on: vec![LIST.to_owned()],
                 off: vec![CARD.to_owned()],
             },
-            archived: Some(true),
-            complete: Some(true),
+            stands: Some(Stands::Done),
             ..Set::default()
         };
-        let all = card(&goes(set));
+        let all = card(&goes(set), Some(65536.5));
         let (of, write) = &all[0];
         let its = [Field::Title, Field::Text, Field::List, Field::Place, Field::State];
         assert_eq!(*of, BTreeSet::from(its));
@@ -248,11 +248,11 @@ mod tests {
             title: "Paint the gate".to_owned(),
             text: "Both sides.".to_owned(),
             list: LIST.to_owned(),
-            place: 65536.5,
+            place: InList::First,
             people: vec![CARD.to_owned()],
             labels: Vec::new(),
         };
-        let write = makes(&new).unwrap();
+        let write = makes(&new, 65536.5).unwrap();
         assert_eq!((write.method, write.path.as_str()), ("POST", "/1/cards"));
         let body: Value = serde_json::from_str(&write.body).unwrap();
         let then = json!({
@@ -261,10 +261,11 @@ mod tests {
         });
         assert_eq!(body, then);
         let titled = |title: &str| {
-            makes(&NewCard {
+            let new = NewCard {
                 title: title.to_owned(),
                 ..new.clone()
-            })
+            };
+            makes(&new, 1.0)
         };
         for title in ["---", " ----- ", "https://example.com/a", "HTTP://example.com"] {
             assert!(titled(title).is_none(), "{title}");
@@ -280,7 +281,7 @@ mod tests {
             list: "../x".to_owned(),
             ..new.clone()
         };
-        assert!(makes(&nowhere).is_none());
+        assert!(makes(&nowhere, 1.0).is_none());
 
         let answer =
             format!(r#"{{"id":"{CARD}","idShort":312,"shortUrl":"https://trello.com/c/a","name":"x"}}"#);
@@ -294,21 +295,19 @@ mod tests {
 
     #[test]
     fn nothing_goes_with_an_id_that_is_none() {
-        assert!(card(&goes(Set::default())).is_empty());
+        assert!(card(&goes(Set::default()), None).is_empty());
         let to = |list: &str| {
             goes(Set {
                 list: Some(list.to_owned()),
                 ..Set::default()
             })
         };
-        assert!(card(&to("../members/me")).is_empty());
-        assert!(
-            card(&Goes {
-                card: "x?name=y".to_owned(),
-                ..to(LIST)
-            })
-            .is_empty()
-        );
+        assert!(card(&to("../members/me"), None).is_empty());
+        let nobody = Goes {
+            card: "x?name=y".to_owned(),
+            ..to(LIST)
+        };
+        assert!(card(&nobody, None).is_empty());
         assert!(comment("x/../y", "Hello").is_none());
     }
 
