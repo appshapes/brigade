@@ -1433,8 +1433,11 @@ pub fn check(at: &At) -> Result<String, String> {
     check_on(&at.shelf(Path::new(""))?)
 }
 
+/// How the name of what a try writes begins. Nothing that is kept has such a name.
+const TRIED: &str = "check-";
+
 fn check_on(shelf: &Shelf) -> Result<String, String> {
-    let (says, name) = (shelf.says(), format!("check-{}", &new_mark()?[..16]));
+    let (says, name) = (shelf.says(), format!("{TRIED}{}", &new_mark()?[..16]));
     let far = match shelf {
         Shelf::Bucket(far) => far,
         Shelf::Folder(folder) => {
@@ -1461,12 +1464,16 @@ fn check_on(shelf: &Shelf) -> Result<String, String> {
         &format!("s3:PutObject on {objects}"),
         bucket.put_text(&name, "brigade").map(|_| ()),
     )?;
-    let listed = bucket.list(&name, false).map(|_| ());
+    // With those that a try left there whose role could not delete.
+    let listed = bucket.list(TRIED, false);
     let read = bucket.text(&name).map(|_| ());
     // It is taken away in any case before anything is said.
     let deleted = bucket.delete(&name);
+    for left in listed.iter().flatten().filter(|one| one.name != name) {
+        let _ = bucket.delete(&left.name);
+    }
     let of_bucket = format!("s3:ListBucket on {}", bucket.address.bucket);
-    step("listing", &of_bucket, listed)?;
+    step("listing", &of_bucket, listed.map(|_| ()))?;
     step("reading", &format!("s3:GetObject on {objects}"), read)?;
     let is_gone = deleted.as_ref().is_ok_and(|is_gone| *is_gone);
     step(
@@ -2439,6 +2446,17 @@ mod tests {
         );
         s3.forbid("DELETE versionId");
         assert!(tried().unwrap().contains("s3:DeleteObjectVersion"));
+        s3.forbid("DELETE");
+        assert!(
+            tried()
+                .unwrap_err()
+                .contains("deleting did not work (s3:DeleteObject on")
+        );
+        assert_eq!(s3.names().len(), 1);
+        s3.allow();
+        // What that one had to leave there goes with the next.
+        assert!(tried().is_ok());
+        assert_eq!(s3.names(), Vec::<String>::new());
         s3.forbid("GET list-type");
         assert!(tried().unwrap_err().contains("s3:ListBucket on stand-in"));
         s3.allow();
