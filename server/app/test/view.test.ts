@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Item, ProjectRow } from "../src/shapes.ts";
+import { after, undo, type Seen } from "../src/core/acts.ts";
 import { goesOutIn, marked } from "../src/core/view.ts";
 
 test("every word that was looked for is marked, as the server compares them, and no letter of the text is lost", () => {
@@ -38,6 +39,7 @@ test("what an item goes out in is its own release, or its roadmap item's while i
   assert.equal(is({ stands: "later" }), " own");
   assert.equal(is({}, { stands: "later" }), " own");
   assert.equal(is({ project: "d2", in_project: "d2" }), " own", "work of another project");
+  assert.equal(is({ project: "d1" }), "1.5 roadmap", "work that is put in the same project by itself");
   assert.equal(is({ project: "d3", in_project: "d3" }, { releases: [] }), undefined, "a project with no release");
   // It was closed: whether that was before the last release came out, the server says.
   assert.equal(is({ stands: "done", state: "done" }), " own");
@@ -59,4 +61,15 @@ test("what an item goes out in is its own release, or its roadmap item's while i
   // Opened again since, it goes out with its roadmap item once more; under none, what it was in is all there is to say.
   assert.equal(is({ releases: [out], in_releases: { [out]: "earlier" } }), "1.5 roadmap");
   assert.equal(is({ releases: [out], in_releases: { [out]: "earlier" } }, { releases: [] }), "1.4 own");
+});
+
+test("what a release carried is what it carried before, once the item is opened again, and what is put off is put back into none", () => {
+  const item = { id: "b1", number: 7, title: "Open a booking", list: "done", state: "open", stands: "done", shipped: true, releases: ["f1"], in_releases: { f1: "carried" } } as unknown as Item;
+  const seen = { lists: ["todo", "doing", "done"].map((key) => ({ key, name: key })), finished_list: "done", byId: new Map([[item.id, item]]) } as unknown as Seen;
+  const moved = after(item, { do: "move", id: item.id, list: "doing" } as never, seen);
+  assert.deepEqual([moved.stands, moved.shipped, moved.in_releases], ["lists", undefined, { f1: "earlier" }]);
+  assert.deepEqual(after(item, { do: "state", id: item.id, is: "done" }, seen).in_releases, { f1: "carried" });
+  const back = (stands: Item["stands"]) => undo({ do: "releases", id: item.id, add: [], remove: ["f2"] }, seen, { ...seen, byId: new Map([[item.id, { ...item, stands }]]) }, item.id);
+  assert.deepEqual(back("lists"), { acts: [{ do: "releases", id: item.id, add: ["f2"], remove: [] }] });
+  assert.deepEqual(back("later"), { not: "What is put off or dropped goes out in no release." });
 });

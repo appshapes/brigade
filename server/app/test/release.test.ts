@@ -133,8 +133,7 @@ for (const browser of BROWSERS) {
     const goal = board.held.get(board.order[0]!)!.whole;
     const item = board.held.get(work[1]!.id)!.whole;
     Object.assign(goal, { releases: [NEXT], in_project: LANTERN, project: LANTERN });
-    Object.assign(item, { roadmap: goal.id, in_project: LANTERN });
-    delete item.project;
+    Object.assign(item, { roadmap: goal.id, in_project: LANTERN, project: LANTERN });
     // An act is on the page before the board has it: what it named is read there, and nothing is set before it is.
     const names = (...ids: string[]) => until(() => Promise.resolve(JSON.stringify(item.releases ?? []) === JSON.stringify(ids)), `the board to have ${ids.join(" and ") || "none"}`);
     // The page keeps the rows it has, so what is set here is written by somebody, as on a board.

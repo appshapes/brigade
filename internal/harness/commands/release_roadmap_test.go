@@ -109,9 +109,10 @@ func TestPublishingCarriesTheWorkUnderARoadmapItem(t *testing.T) {
 	if want := []string{"created", "said what it carried", "published"}; !slices.Equal(what, want) {
 		t.Errorf("the release's history is %q, want %q", what, want)
 	}
-	// Opened again, it goes out with its roadmap item once more.
+	// Opened again, it goes out with its roadmap item once more, and is still what 1.5 carried.
 	f.workItem(t, with, "", "move", "2", "doing")
 	hasAll(t, f.workItem(t, with, "", "show", "2"), "  release: to go out in Mooring 1.6, as its roadmap item\n")
+	hasAll(t, f.say(t, Release, none, "", "show", "Mooring", "1.5"), "\"Skippers change a booking\": 1 done")
 }
 
 // A publish that stopped after the roadmap item went on is sent again, and what

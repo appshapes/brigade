@@ -413,7 +413,7 @@ func (b *Board) WithRoadmap(it *Item) []string {
 		switch b.InRelease(it, id) {
 		case InPlanned:
 			// What somebody closed before the last release came out was over then.
-			if r == nil || done == nil || !it.Ended() || !b.outSince(r, done.At) {
+			if r == nil || !it.Ended() || !b.outSince(r, it.closed().At) {
 				out = append(out, id)
 			}
 		case InUnsaid:
@@ -423,6 +423,15 @@ func (b *Board) WithRoadmap(it *Item) []string {
 		}
 	}
 	return out
+}
+
+// closed is the step after which the item has been closed, for one that is.
+func (it *Item) closed() *footing {
+	i := len(it.trail) - 1
+	for i > 0 && it.trail[i-1].state == it.State {
+		i--
+	}
+	return &it.trail[i]
 }
 
 // goesOut reports whether the item is one that can go out: on the lists or done,
@@ -455,9 +464,11 @@ func (b *Board) With(release string) []*Item {
 // Within is everything that is in the release, by number: what names it, and the
 // work that is in it because its roadmap item is. InRelease says how.
 func (b *Board) Within(release string) []*Item {
-	in := append(b.Planning(release), b.With(release)...)
-	slices.SortStableFunc(in, func(x, y *Item) int { return slices.Index(b.Items, x) - slices.Index(b.Items, y) })
-	return in
+	is := map[*Item]bool{}
+	for _, it := range append(b.Planning(release), b.With(release)...) {
+		is[it] = true
+	}
+	return slices.DeleteFunc(slices.Clone(b.Items), func(it *Item) bool { return !is[it] })
 }
 
 // GoesOut is what is to go out in the release, by number, and what it carried

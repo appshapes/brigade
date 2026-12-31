@@ -339,7 +339,8 @@ impl<'a> Contents<'a> {
         }
         let id = release.record.id.as_str();
         let all = self.within(id).iter().copied();
-        all.filter(|item| self.board.in_release(item, id) == PLANNED).collect()
+        all.filter(|item| self.board.in_release(item, id) == PLANNED)
+            .collect()
     }
 
     /// The roadmap items of what [`Contents::goes_out`] has, which are those in it and those with work in it. With each,
@@ -347,7 +348,13 @@ impl<'a> Contents<'a> {
     #[must_use]
     pub fn goals(&self, release: &Release) -> Vec<(&'a Item, usize)> {
         let (id, all) = (release.record.id.as_str(), self.goes_out(release));
-        let of = |item: &Item| if item.is_roadmap() { item.id.clone() } else { item.roadmap.clone() };
+        let of = |item: &Item| {
+            if item.is_roadmap() {
+                item.id.clone()
+            } else {
+                item.roadmap.clone()
+            }
+        };
         let of: BTreeSet<String> = all.iter().map(|item| of(item)).collect();
         let held: BTreeSet<&str> = all.iter().map(|item| item.id.as_str()).collect();
         // Nobody has said whether it was in it.
@@ -356,11 +363,18 @@ impl<'a> Contents<'a> {
         };
         let more = |above: &Item| {
             let left = self.left.get(above.id.as_str()).into_iter().flatten();
-            left.filter(|item| !held.contains(item.id.as_str()) && !is_asked(item)).count()
+            left.filter(|item| !held.contains(item.id.as_str()) && !is_asked(item))
+                .count()
         };
         let goals = self.roadmap.iter().filter(|above| of.contains(&above.id));
         goals.map(|above| (*above, more(above))).collect()
     }
+}
+
+/// When the item was closed, for one that is: the step after which its state has been what it is.
+fn closed_at(item: &Item) -> Option<Instant> {
+    let since = item.trail.iter().rev().take_while(|had| had.state == item.state);
+    since.last().map(|had| had.said.at)
 }
 
 impl Board {
@@ -477,9 +491,10 @@ impl Board {
             }
             match self.in_release(item, id) {
                 // What somebody closed before the last release came out was over then.
-                PLANNED => !(item.ended() && done.is_some_and(|at| self.out_since(release, at))),
+                PLANNED => !(item.ended() && closed_at(item).is_some_and(|at| self.out_since(release, at))),
                 NOT_SAID => {
-                    let carried = { release.says.get(&above.id) }.is_some_and(|(version, _)| !version.is_empty());
+                    let carried =
+                        { release.says.get(&above.id) }.is_some_and(|(version, _)| !version.is_empty());
                     carried && !item.ended() && done.is_some_and(|at| at <= release.at)
                 }
                 _ => false,

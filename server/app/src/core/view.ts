@@ -277,9 +277,10 @@ export function goesOutIn(shown: Pick<Shown, "byId" | "projects">, item: Item): 
   if (carried.length > 0) return { releases: carried, by: "carried", isAsked: false };
   const over = above(shown, item);
   const said = item.with_roadmap ?? {};
+  const ofItsProject = item.project && new Set(shown.projects?.find(({ id }) => id === item.project)?.releases?.map(({ id }) => id));
   // What somebody just did is here before the server has said what follows; what was closed is as the server says.
   const follows = canGoOut(item) && over && canGoOut(over) && !item.shipped
-    ? named(over.releases).filter(({ id, published, project }) => (published ? said[id] === "unsaid" : hasEnded(item) ? said[id] === "planned" : !item.project || item.project === project))
+    ? named(over.releases).filter(({ id, published }) => (published ? said[id] === "unsaid" : hasEnded(item) ? said[id] === "planned" : !ofItsProject || ofItsProject.has(id)))
     : [];
   if (follows.length > 0) return { releases: follows, by: "roadmap", isAsked: follows.length === 1 && !!follows[0]!.published };
   if (all.length > 0) return { releases: all, by: "own", isAsked: false };

@@ -236,7 +236,7 @@ function ItsRelease({ item, change }: { item: Item; change: (event: MouseEvent) 
   const [one] = releases.length === 1 ? releases : [];
   const how = by === "own" && releases.length > 1 && releases.every(({ id }) => item.in_releases?.[id] === "without") ? "which came out without it" : one?.published && {
     planned: undefined, carried: `out since ${dayOf(one.published)}`, unsaid: "not said whether it was in it", without: "which came out without it", earlier: "until it was opened again",
-  }[isAsked ? "unsaid" : by === "carried" ? "carried" : item.in_releases?.[one.id] || "carried"];
+  }[isAsked ? "unsaid" : by === "carried" ? "carried" : item.in_releases?.[one.id] || "planned"];
   return (
     <Fact name="Release" none={releases.length === 0} change={change}>
       <span>{releases.length === 0 ? "None" : listed(releases.map(releaseName))}{by === "roadmap" && !isAsked && ", as its roadmap item"}{how && <span className="quiet">, {how}</span>}</span>

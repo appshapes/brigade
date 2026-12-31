@@ -897,7 +897,11 @@ impl Board {
     }
 
     /// How the item is in each of those releases.
-    fn hows<'a>(&self, item: &Item, releases: impl IntoIterator<Item = &'a str>) -> BTreeMap<&'a str, &'static str> {
+    fn hows<'a>(
+        &self,
+        item: &Item,
+        releases: impl IntoIterator<Item = &'a str>,
+    ) -> BTreeMap<&'a str, &'static str> {
         let each = releases.into_iter();
         each.map(|id| (id, self.in_release(item, id))).collect()
     }
@@ -1126,9 +1130,12 @@ impl Board {
                 id: &above.id,
                 number: above.number,
                 title: &above.title,
-                work: { all.iter().filter(|item| !item.is_roadmap() && item.roadmap == above.id) }
-                    .map(|item| item.id.as_str())
-                    .collect(),
+                work: {
+                    all.iter()
+                        .filter(|item| !item.is_roadmap() && item.roadmap == above.id)
+                }
+                .map(|item| item.id.as_str())
+                .collect(),
                 more,
             })
             .collect();

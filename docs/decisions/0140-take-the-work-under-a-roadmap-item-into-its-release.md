@@ -18,7 +18,7 @@ This adds to rule 6 of ADR 0070 and takes nothing of it away.
 2. **It is worked out by reading, and never written on the work item.** Work that is put under the roadmap item, or taken off it, is in the release or out of it at once. It holds for a release of the work item's own project only, for what is on the lists or done, and not for work that was closed before the last release of that line came out.
 3. **`release publish` carries the finished work under its roadmap items**, and writes each on the release, as it does for work that names it. A roadmap item that has not ended is asked for like unfinished work: close it, or say where it goes on. Its finished work goes out now either way, and the rest goes where it goes. One that names another release still to come as well is asked nothing, and goes on in that one.
 4. **What a release carried is written down before anything moves on**, and its day last. A call that stops half way is sent again.
-5. **A release that a Brigade from before this published says nothing of the work under its roadmap items.** That work reads "nobody has said whether it came out with it", until somebody says so with `release carried`.
+5. **A release that a Brigade from before this published says nothing of the work under its roadmap items.** Where the roadmap item had ended and went out with it, that work reads "nobody has said whether it came out with it", until somebody says so with `release carried`. Where the roadmap item went on to another release, the work goes on with it.
 6. **A requirement's mark is asked about as before**, by the releases that work names itself.
 
 The page of a release, in the app and from the command, shows its work by the roadmap item it is under.
@@ -41,6 +41,7 @@ The page of a release, in the app and from the command, shows its work by the ro
 
 - Planning a release is one word for each goal.
 - A team that named a release on a roadmap item before sees its work there after the update, without having written anything. When it publishes that release, the finished work leaves the lists with it.
+- **Work goes out with the first of its roadmap item's releases that comes out once it is done.** On one line of releases that is so. In a product that is released in parts, on several lines, it may not be: a roadmap item in a release of each line has all of its finished work go out with whichever comes first. There, a work item names the release of its own part, or both where it is in both, as it had to before this.
 - An older plugin or server on the same board does not show this work in a release to come. What a newer one published it reads as carried, because the release says so by itself.
 - The rule is written in two languages and once more in the app, which has to be right before the server answers. The boards hold the first two together, and the app's own tests the third.
 

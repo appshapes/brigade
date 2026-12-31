@@ -339,7 +339,8 @@ func (c *boardCall) showsRelease(r *workitem.Release) *releaseShown {
 		for _, it := range in {
 			if c.board.RoadmapOf(it) == goal.Item {
 				one.Work++
-				if c.board.Stands(it) == workitem.StateDone {
+				// What it carried was done then, also when it was opened again since.
+				if r.Out() || c.board.Stands(it) == workitem.StateDone {
 					one.Done++
 				}
 			}
