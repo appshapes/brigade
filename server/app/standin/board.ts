@@ -120,8 +120,8 @@ export class Board {
 
   /** Whom the server set apart from a gateway, by the gateway's id. */
   readonly apart = new Map<string, { people: By[]; at: string }>();
-  /** Who may have been a gateway before it joined anew, by its id. */
-  readonly before = new Map<string, By[]>();
+  /** Who may have been a gateway before, by its id. */
+  readonly before = new Map<string, (By & { person_id: string })[]>();
 
   /** Says of these that they are gone, and of everybody else that they are not. */
   go(...gone: string[]): void {

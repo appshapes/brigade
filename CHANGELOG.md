@@ -15,7 +15,9 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 **Who must act**
 
 - **Team Member:** nothing.
-- **Team Admin:** before you turn **Files** on for your team, have its members update their plugin to 0.77.0: a session on an older one sees no files, and may say that nothing was attached
+- **Team Admin:** if your team has a mail, Slack or Microsoft Teams gateway of its Brigade server, open **People** once after the server's update to 0.78.0. It says "mail gateway may be what the gateway Email was before", for each gateway. Press **Yes, it was…** beside it, and the gateway's old work reads as the gateway's. Until then both stand in the list, and nothing else changes
+  ([The gateways in the list](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md#the-gateways-in-the-list)).
+  Before you turn **Files** on for your team, have its members update their plugin to 0.77.0: a session on an older one sees no files, and may say that nothing was attached
   ([Try a new part of the app first](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md)).
   When you turn **Files** on for a team that has a Trello board here, the files on its open cards come too, a day after you or another owner saw the notice on Home. Press **Leave them on Trello** there if they are to stay
   ([The files on its cards](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md#the-files-on-its-cards)). No file goes to Trello until you turn **Files** on. From then on what your team adds goes onto the cards of every board to which you let changes go, where everybody who can read that board can open it, unless you turn that board's files off
@@ -40,7 +42,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 - **People says what somebody does, and what a gateway is** (work item 796, ADR 0139). Everybody can write a line about themselves, and an owner one about anybody: `Name…` is now `Edit…` and has both fields. The server's own gateways stand after the people as Email, Slack and Microsoft Teams, with a line on what each carries, and are offered nowhere that a person is chosen
   ([The gateways in the list](docs/team-admin/members/people.md#the-gateways-in-the-list)).
-  A gateway can no longer be joined with a person, parted, made an owner, given the team or invited: the server refuses it with `is_a_gateway`. One that an owner had joined with a person by mistake is set apart at the update, and `People` and `brigade board people` tell an owner who stands alone again: look whether the names of the two are right then
+  A gateway can no longer be joined with a person, parted, made an owner, given the team or invited: the server refuses it with `is_a_gateway`. What a gateway was before the update stays in the list as `mail gateway`, `slack gateway` or `Microsoft Teams gateway`, with its old work, until an owner says under `People` that it was the gateway. One that an owner had joined with a person by mistake is set apart at the update, and `People` and `brigade board people` tell an owner who stands alone again: look whether the name of that person is right then
   ([A gateway that was joined with a person](docs/team-admin/members/people.md#the-gateways-in-the-list)).
   Going back to 0.77.0 loses the lines, and they have to be written again.
 - **In trial: pictures and other files on a work item** (work item 783, ADR 0132). An owner of the team turns **Files** on for everybody. Then you add a file with **Add a file**, by dropping it on the open work item or by pasting it, also into the description and into a comment. A picture is seen large, a text is read in the page, and everything else is downloaded. What is removed can be put back for

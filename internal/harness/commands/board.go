@@ -495,7 +495,7 @@ func gatewayLines(list *protocol.BoardPeopleResult, p *protocol.BoardPerson) []s
 		out = append(out, dashed(names)+" and the gateway "+boardWord(p.Name)+" were one person on the board until "+boardDay(&a.At)+", and each stands alone again")
 	}
 	for _, one := range p.Gateway.Before {
-		out = append(out, personLine(list.People, one.PersonID)+" may be what the gateway "+boardWord(p.Name)+" was before it joined the team anew; if so: brigade board join "+short(one.PersonID)+" "+short(p.PersonID))
+		out = append(out, personLine(list.People, one.PersonID)+" may be what the gateway "+boardWord(p.Name)+" was before; if so: brigade board join "+short(one.PersonID)+" "+short(p.PersonID))
 	}
 	return out
 }

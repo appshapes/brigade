@@ -143,12 +143,13 @@ When the server's operator turns one off, or you put it out of the team, it goes
 In `brigade board people` each has `(gateway)` before its line. A gateway of a Supabase project, and the webhook gateway, are in the list as members, because the server does not run them. A server before 0.78.0 lists its own so too.
 
 **If a gateway was joined with a person** on an older server, by `The same as…` or `brigade board join`, the update to 0.78.0 sets the two apart. `People` and `brigade board people` tell you for a month who stands alone again.
-The person keeps their label, their accounts, their computers and an owner's place. Look at two things:
+The person keeps their accounts, their computers, an owner's place and everything that was done as that one person. Look at two things:
 
-- **A name** that one of the two had been given can be missing, or stand with the other: give it again with `Edit…`.
-- **What the gateway wrote with the person's id** while they were joined stays the person's. Nothing says any more which of the two it was.
+- **The name.** If you had joined the person into the gateway, and not the gateway into the person, they are called `mail gateway` as before the update. Give them their own with `Edit…`. A name that you had given the two can be missing: give it again.
+- **What the gateway wrote** while they were joined stays the person's, and so does what it wrote before, if they had been joined since. Nothing says any more which of the two it was.
 
-**If the list still has somebody called `mail gateway`, `slack gateway` or `Microsoft Teams gateway`** beside the gateway itself, that is a member that the gateway was once and left behind when it joined anew, or that came with a team from another server. `People` and `brigade board people` say so and show the command. It is the gateway's past when you say so, and then its work reads as the gateway's:
+**If the list still has somebody called `mail gateway`, `slack gateway` or `Microsoft Teams gateway`** beside the gateway itself, that is most likely what the gateway was before the update to 0.78.0, before it joined the team anew, or on the server that your team came from. The server does not decide it by itself, because a colleague's computer can have had that name too, and then the work is your colleague's.
+Look at what it did. If it was the gateway, press **Yes, it was…** under `People`, once for each, and its work reads as the gateway's. In a session or a terminal `brigade board people` shows the command:
 
 ```sh
 brigade board join <the old one's> <the gateway's>

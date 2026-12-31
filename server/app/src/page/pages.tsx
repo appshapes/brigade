@@ -483,7 +483,8 @@ export function PeoplePage(): ReactNode {
         ))}
         {own && people?.people.map(({ person_id, gateway }) => gateway?.before?.map((was) => (
           <p key={was.person_id} className="quiet">
-            {was.name} may be what the gateway {nameOf(person_id)} was before it joined the team anew. If so, have a session run <code>brigade board join {was.person_id} {person_id}</code>, and it is one.
+            {nameOf(was.person_id)} may be what the gateway {nameOf(person_id)} was before.{" "}
+            <button type="button" aria-haspopup="dialog" onClick={() => setAsks({ is: "join", person: was.person_id, into: person_id })}>Yes, it was…<span className="said"> {nameOf(was.person_id)} was the gateway {nameOf(person_id)}</span></button>
           </p>
         )))}
         <ul className={own ? "settings own folks" : "settings folks"}>
@@ -567,7 +568,15 @@ export function PeoplePage(): ReactNode {
           {named(asks.person)} cannot open the board in a browser any more, and the invitations they made end. Their work items stay as they are. A Brigade they have installed goes on until you revoke it with the command.
         </Sure>
       )}
-      {asks?.is === "join" && (
+      {asks?.is === "join" && gatewayOf(asks.into) && (
+        <Sure
+          label={`Was ${nameOf(asks.person)} the gateway ${nameOf(asks.into)}?`} yes="Yes, it was" close={() => setAsks(undefined)}
+          run={() => void run(ask("join-persons", { team_ref: team, person_id: asks.person, into: asks.into }))}
+        >
+          Everything {named(asks.person)} did reads as the gateway’s from then on, and {named(asks.person)} goes from the list. Say no if that was somebody’s computer. This cannot be undone.
+        </Sure>
+      )}
+      {asks?.is === "join" && !gatewayOf(asks.into) && (
         <Sure
           label={`Is ${nameOf(asks.person)} the same person as ${nameOf(asks.into)}?`} yes="Yes, one person" close={() => setAsks(undefined)}
           run={() => {

@@ -242,15 +242,30 @@ for (const browser of BROWSERS) {
     }
   });
 
-  each("an owner is told of whoever may be what a gateway was, and what to type", async (session, page) => {
+  each("an owner says of whoever may be what a gateway was that they were, and a colleague is left alone", async (session, page) => {
     const board = session.board(TEAMS.large);
     const mail = board.carry("email");
     const old = { id: "00000000000000e9", name: "mail gateway", came: "2026-12-20T08:00:00Z" };
     board.people.push(old);
     board.before.set(mail.id, [{ person_id: old.id, name: old.name }]);
     await session.open("people", TEAMS.large);
-    await page.getByText("mail gateway may be what the gateway Email was before it joined the team anew.").waitFor();
-    await page.getByText(`brigade board join ${old.id} ${mail.id}`, { exact: true }).waitFor();
+    const told = page.getByText("mail gateway may be what the gateway Email was before.");
+    const row = team(page).filter({ hasText: /^.{0,3}mail gateway/ });
+    await told.waitFor();
+    assert.equal(await row.count(), 1);
+    const press = page.getByRole("button", { name: "Yes, it was… mail gateway was the gateway Email" });
+    const asked = page.getByRole("dialog", { name: "Was mail gateway the gateway Email?" });
+    // Nothing is said by the first press, and "No" is what the keyboard stands on.
+    await press.click();
+    await asked.getByRole("button", { name: "No" }).click();
+    await asked.waitFor({ state: "detached" });
+    assert.ok(board.before.has(mail.id));
+    await press.click();
+    await asked.getByRole("button", { name: "Yes, it was" }).click();
+    await told.waitFor({ state: "detached" });
+    await until(async () => (await row.count()) === 0, "one row fewer");
+    assert.equal(mail.name, "Email");
+    assert.deepEqual(mail.former_ids, [old.id]);
   });
 
   each("the last character of a description can be an emoji, and one that is pasted is not cut in two", async (session, page) => {

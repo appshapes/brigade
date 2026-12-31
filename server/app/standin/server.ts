@@ -507,6 +507,10 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
 
   const join = (board: Board, person_id: string, into: string): { team_ref: string; person_id: string } => {
     const [one, other] = [person(board, person_id), person(board, into)];
+    const were = board.before.get(into)?.filter((was) => was.person_id !== person_id);
+    if (other.gateway && were?.length === board.before.get(into)?.length) refuse("conflict", "is_a_gateway", "That is a gateway, and nobody can be joined with it.");
+    if (were?.length) board.before.set(into, were);
+    else board.before.delete(into);
     board.people = board.people.filter((who) => who !== one);
     other.former_ids = [...(other.former_ids ?? []), one.id, ...(one.former_ids ?? [])];
     one.name = other.name;
