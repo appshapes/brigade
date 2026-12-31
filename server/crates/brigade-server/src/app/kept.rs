@@ -165,8 +165,6 @@ impl Disk {
         for (item, making) in self.asking.made_on(connection, board) {
             kept.went.making.entry(item).or_insert(making);
         }
-        let asked = self.asking.now();
-        { &mut kept.went.making }.retain(|_, making| !asked.given_up.contains(&making.card.id));
         kept
     }
 

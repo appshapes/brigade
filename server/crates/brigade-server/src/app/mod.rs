@@ -1131,8 +1131,7 @@ impl App {
                 .await?;
             if let Some(((item, asked_at), disk)) = over.zip(self.disk.get()) {
                 let disk = Arc::clone(disk);
-                let held = self.follower.made_for(&team_ref, &item);
-                follower::makes::is_made_anew(disk, (team_ref, item), asked_at, held).await;
+                follower::makes::is_made_anew(disk, team_ref, item, asked_at).await;
                 self.follower.look();
             }
             return Ok(done);

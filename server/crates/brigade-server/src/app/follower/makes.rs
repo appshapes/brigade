@@ -209,13 +209,7 @@ pub fn word_over(act: &Act) -> Option<(String, String)> {
 }
 
 /// Somebody who was told that nobody knows whether a work item has a card, of the request of that time, has one made all the same.
-/// `held` are the cards that its boards hold for it ([`Follower::made_for`]).
-pub async fn is_made_anew(
-    disk: Arc<Disk>,
-    (team_ref, item): (String, String),
-    asked_at: String,
-    held: BTreeSet<String>,
-) {
+pub async fn is_made_anew(disk: Arc<Disk>, team_ref: String, item: String, asked_at: String) {
     on_disk(move || {
         disk.asking.changes(|asked| {
             let is_it = |one: &Unclear| {
@@ -224,7 +218,7 @@ pub async fn is_made_anew(
             if !asked.unclear.iter().any(is_it) {
                 // Nobody read anything later than now.
                 if let Some(at) = Moment::parse(&asked_at) {
-                    asked.gives_up(&team_ref, &item, at.min(instant(now())), &held);
+                    asked.gives_up(&team_ref, &item, at.min(instant(now())));
                 }
                 return;
             }
@@ -480,18 +474,9 @@ impl Follower {
         }
     }
 
-    /// The cards that the boards of a team hold for a work item that does not know them yet.
-    pub fn made_for(&self, team_ref: &str, item: &str) -> BTreeSet<String> {
-        let all = held(&self.its);
-        let its = all.iter().filter(|((team, _), _)| team == team_ref);
-        its.filter_map(|(_, its)| Some(its.kept.went.making.get(item)?.card.id.clone()))
-            .collect()
-    }
-
-    /// Once the server's file can be read again, each board knows from it which cards were made there, also one that is not read now. And none
-    /// holds one that was given up.
+    /// Once the server's file can be read again, each board knows from it which cards were made there, also one that is not read now.
     pub(super) fn knows_what_was_made(&self, with: &With, all: &[AtWork]) {
-        let (mended, asked) = (with.disk.asking.mended(), with.disk.asking.now());
+        let mended = with.disk.asking.mended();
         let mut its = held(&self.its);
         for work in all {
             // One that is not looked at yet reads it with its own file.
@@ -499,13 +484,6 @@ impl Follower {
                 let made = with.disk.asking.made_on(&work.connection, &work.board);
                 its.kept.went.making.extend(made);
                 (its.mended, its.settled) = (mended, None);
-            }
-            if let Some(its) = its.get_mut(&of(work)) {
-                let had = its.kept.went.making.len();
-                { &mut its.kept.went.making }.retain(|_, making| !asked.given_up.contains(&making.card.id));
-                if its.kept.went.making.len() < had {
-                    its.settled = None;
-                }
             }
         }
     }

@@ -124,9 +124,6 @@ pub struct Asked {
     /// not know it, so that this is not forgotten with the file of its board.
     pub known: BTreeMap<String, Option<Whose>>,
     pub unclear: Vec<Unclear>,
-    /// The cards that were made for a work item of which somebody read later that it has none and that nobody knows why, and had another one made:
-    /// they are nobody's, also when what is remembered of a board says another thing.
-    pub given_up: BTreeSet<String>,
 }
 
 impl Default for Asked {
@@ -143,7 +140,6 @@ impl Default for Asked {
             open: None,
             known: BTreeMap::new(),
             unclear: Vec::new(),
-            given_up: BTreeSet::new(),
         }
     }
 }
@@ -238,24 +234,19 @@ impl Asked {
     }
 
     /// Somebody read at a time that a work item has no card and that nobody knows why, and has one made: what was made for it before is nobody's.
-    /// `held` are the cards that its boards hold for it.
-    pub fn gives_up(&mut self, team_ref: &str, item: &str, at: Moment, held: &BTreeSet<String>) {
+    pub fn gives_up(&mut self, team_ref: &str, item: &str, at: Moment) {
         let is_open = { self.open.as_ref() }.is_some_and(|open| open.item == item);
         // One that is asked about, or is on its way: this was no answer to that.
         if is_open || self.is_unclear(team_ref, item).is_some() {
             return;
         }
-        let is_its = |whose: &Whose| whose.team_ref == team_ref && whose.item == item;
-        // Whoever pressed read nothing of a card that the server knows since then. All of it is told by the server's own clock, because Trello's is
-        // another. What a board holds and this file does not know is from before the file.
-        let is_before = |card: &String| match self.known.get(card) {
-            Some(Some(whose)) => is_its(whose) && whose.since < at,
-            _ => held.contains(card) && self.before.at < at,
-        };
-        let cards = { held.iter().chain(self.known.keys()) }.filter(|card| is_before(card));
-        for card in cards.cloned().collect::<Vec<String>>() {
-            self.known.insert(card.clone(), None);
-            self.given_up.insert(card);
+        for whose in self.known.values_mut() {
+            // Whoever pressed read nothing of a card that the server knows since then. Both are told by the server's own clock, because Trello's is
+            // another.
+            let is_its = |whose: &Whose| whose.team_ref == team_ref && whose.item == item && whose.since < at;
+            if whose.as_ref().is_some_and(is_its) {
+                *whose = None;
+            }
         }
         if self.before.at < at {
             self.before.cleared.insert((team_ref.to_owned(), item.to_owned()));
@@ -701,15 +692,14 @@ mod tests {
             ..Asked::default()
         };
         asked.before.at = at(1000);
-        let held = BTreeSet::from(["new".to_owned(), "held".to_owned()]);
         // It is on its way.
-        asked.gives_up("t", "i", at(50), &held);
-        assert_eq!((asked.known.clone(), asked.given_up.len()), (known.into(), 0));
+        asked.gives_up("t", "i", at(50));
+        assert_eq!(asked.known, known.into());
         assert_eq!(asked.on_their_way("t", 0), ["i".to_owned()].into());
         asked.open = None;
         assert_eq!(asked.on_their_way("t", 10), ["i".to_owned()].into());
-        asked.gives_up("t", "i", at(50), &held);
-        assert_eq!(asked.given_up, ["held".to_owned(), "old".to_owned()].into());
+        asked.gives_up("t", "i", at(50));
+        assert!(asked.known["old"].is_none());
         assert!(asked.known["new"].is_some() && asked.known["others"].is_some());
     }
 
