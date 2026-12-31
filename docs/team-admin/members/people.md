@@ -170,6 +170,8 @@ On `People` they stand under `On Trello, and not in the team`, each with two way
 - **`Invite`** makes a link that is theirs, as `brigade board invite --person <person>` does. What was given to them is theirs when they open it.
 - **`The same as…`** says which person of the team they are, as `brigade board join` does. It cannot be undone. What they wrote on Trello keeps `on Trello` behind the name.
 
+Two people who have one name on Trello are told apart by their usernames there: `Kim Ortiz (kim-ortiz)` and `Kim Ortiz (sam.okafor)`. Somebody of your team keeps the name that they have here, also when they are one of the two.
+
 Nobody is matched by a name here, because Trello gives a name and no address. Whoever you leave as they are can be given work and is asked nothing.
 
 ## In a session

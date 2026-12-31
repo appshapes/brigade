@@ -40,6 +40,11 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   ([Say what somebody does](docs/team-admin/members/people.md#say-what-somebody-does)). For whoever writes an adapter or a server: the capability `board.describe`, one command and one path, which both may leave out
   ([BAP/1, 4.4.12](docs/protocol-v1.md#4412-the-people-of-a-board), [The REST backend, section 3e](docs/backend-rest-v1.md#3e-the-people-of-a-teams-board)).
 
+#### Fixed
+
+- **A name that two people on Trello have is given to neither of them by accident** (work item 813). `--to "Kim Ortiz"` names the two as the board shows them and changes nothing, on `add`, `assign`, `list` and `waits`, and so do `comment --for` and `brigade decision --to`
+  ([Work that comes from Trello](docs/team-member/use/work-items.md#work-that-comes-from-trello)).
+
 ### Server and app
 
 #### Added
@@ -74,6 +79,9 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 #### Fixed
 
+- **Two people who have one name on Trello are told apart** (work item 813), wherever you pick somebody: each has the username behind the name, `Kim Ortiz (kim-ortiz)`. After the first look at the board both read `Kim Ortiz (Trello)`, and where changes go to Trello
+  the card went to whichever of them you had picked. "Who is who" on the page **Trello** and its question name the username too, and "And on it" at a work item shows the name that somebody has here today
+  ([Work that comes from Trello](docs/team-member/use/work-items.md#work-that-comes-from-trello)).
 - **A wide table and a long line of code in a description of a work item are not cut off** (work item 783). Each is moved sideways, as in a comment.
 - **A board that is brought from Trello keeps the titles and texts that it has there** (work item 762). Where the server's account had written over
   somebody's title or text in the ten minutes before, as for a server that was begun anew, the older one came in the place of the one on the card.

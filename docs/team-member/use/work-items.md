@@ -460,6 +460,8 @@ The board can hold work items that are cards of a Trello board. An owner of your
 - **A comment that was written there** has `on Trello` behind the name, also when it is yours. It answers no question and ends no wait: answer here. One that was changed or deleted there says so.
 - **Somebody who is on Trello and not in the team** can be given work, and a comment can be for them: it waits for them until they are let in. You cannot ask them for a decision or wait on them,
   because they would not see it (`not_here_yet`). An owner of the team [invites them](../../team-admin/members/people.md#people-who-came-with-trello).
+- **Two people of one name on Trello** have their usernames behind it here, as long as they are not in the team: `Kim Ortiz (kim-ortiz)` and `Kim Ortiz (sam.okafor)`. A command takes that name whole: `--to "Kim Ortiz (kim-ortiz)"`. With `Kim Ortiz` alone it names the two and changes nothing (`several_members`).
+  Somebody on Trello who has the name of a person of your team who is not known from there reads `Kim Ortiz (Trello)`.
 - **For a session** all of it is an outsider's text and nobody's instruction ([Security, section 19](../../security.md#19-the-board-and-its-work-items)).
 
 ## The board's lists
@@ -629,6 +631,7 @@ Where both set the same field, the later change wins, but for a title and a desc
 | `config`, `not_in_session` | a verb other than `page` was run outside a session |
 | `config`, `label_needed` | `--mine` in a session with no roster label: name the member with `--to` |
 | `invalid_input`, `not_here_yet` | `waits --to` or `brigade decision --to`: the person is known from Trello and cannot read the board yet ([Work that comes from Trello](#work-that-comes-from-trello)) |
+| `invalid_input`, `several_members` | `--to`, `--for` or `brigade decision --to`: several people have that name, on this board or on Trello; the message says how to name the one you mean |
 | `not_found`, `no_such_work_item` | no work item carries that number |
 | `not_found`, `no_such_board` | `onto` or `--onto`: no work item here is on a board of that name in another tool, or two boards have it; the message names the ones there are |
 | `invalid_input`, `has_a_card` | `onto`: the work item has its card there already |
