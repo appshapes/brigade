@@ -9,6 +9,7 @@ pub mod standin;
 
 use std::fs::File;
 use std::os::unix::fs::FileExt as _;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -35,7 +36,7 @@ const WAIT: Duration = Duration::from_millis(if cfg!(test) { 1 } else { 400 });
 /// for each.
 const AWAY: Duration = Duration::from_secs(10);
 
-/// How long a start waits for an answer that it can do without.
+/// How long an answer is waited for, and once, in a start that can do without it.
 const SOON: Duration = Duration::from_secs(5);
 
 /// How long before its end a pass is asked for anew: AWS has the next one at least five minutes before.
@@ -161,6 +162,8 @@ pub struct Bucket {
     /// Until when S3 is taken for away, and why.
     away: Mutex<Option<(std::time::Instant, String)>>,
     away_for: Duration,
+    /// Whether nobody can wait for long.
+    is_hurried: AtomicBool,
     /// None only while it is dropped.
     runtime: Option<Runtime>,
 }
@@ -229,6 +232,7 @@ impl Bucket {
             pass: Mutex::default(),
             away: Mutex::default(),
             away_for: AWAY,
+            is_hurried: AtomicBool::new(false),
             runtime: Some(runtime),
         })
     }
@@ -271,6 +275,11 @@ impl Bucket {
                 "S3 did not say where the bucket is (it answered {status})"
             )),
         }
+    }
+
+    /// Has each call asked once and waited for shortly, or as ever again.
+    pub fn hurry(&self, is_hurried: bool) {
+        self.is_hurried.store(is_hurried, Ordering::SeqCst);
     }
 
     pub fn region(&self) -> &str {
@@ -367,7 +376,11 @@ impl Bucket {
         self.is_there()?;
         let (mut tries, mut is_new_wanted) = (0, false);
         let size = call.file.map_or(0, |(_, size)| size);
-        let within = CALL_TIMEOUT + Duration::from_secs(size / SLOWEST);
+        let (most, within) = if self.is_hurried.load(Ordering::SeqCst) {
+            (1, SOON)
+        } else {
+            (TRIES, CALL_TIMEOUT + Duration::from_secs(size / SLOWEST))
+        };
         loop {
             tries += 1;
             let request = self.signed(call, is_new_wanted).await;
@@ -392,7 +405,7 @@ impl Bucket {
                 }
                 Err(none) => Failed::Other(none.why),
             };
-            if tries >= TRIES {
+            if tries >= most {
                 return Err(self.had_none(failed));
             }
             tokio::time::sleep(WAIT * tries).await;
@@ -566,25 +579,6 @@ impl Bucket {
     pub fn text(&self, name: &str) -> Result<String, Failed> {
         let key = self.address.key(name);
         let answer = self.wait(self.asked("GET", &key, async |call| self.made(call).await))?;
-        Ok(String::from_utf8_lossy(&answer.body).into_owned())
-    }
-
-    /// [`Self::text`] for a start, which can do without: asked once, and waited for shortly.
-    ///
-    /// # Errors
-    /// [`Failed`].
-    pub fn text_soon(&self, name: &str) -> Result<String, Failed> {
-        let once = async |call: &Call<'_>| {
-            let request = self.signed(call, false).await?;
-            let answer = self.out.bytes(&request, None, MOST_OF_AN_ANSWER, SOON).await;
-            let answer = answer.map_err(|none| Failed::Other(none.why))?;
-            if answer.status < 300 {
-                Ok(answer)
-            } else {
-                Err(refused(&answer))
-            }
-        };
-        let answer = self.wait(self.asked("GET", &self.address.key(name), once))?;
         Ok(String::from_utf8_lossy(&answer.body).into_owned())
     }
 
