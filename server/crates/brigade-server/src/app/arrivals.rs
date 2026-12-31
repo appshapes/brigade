@@ -13,7 +13,7 @@ use brigade_board::item::Item;
 use brigade_board::write::Refused;
 use brigade_connect::arrive::Why;
 use brigade_connect::back::{Back, Went as Sent};
-use brigade_connect::made::{Told, let_go_of_made};
+use brigade_connect::made::{Own, let_go_of_made};
 use brigade_connect::past::{Of as Past, archived_here, archived_there, past, room_for_archived};
 use brigade_connect::source::Source;
 use brigade_connect::trello::TRELLO as THERE;
@@ -204,9 +204,6 @@ pub trait Reads: Send + Sync {
         std::future::ready(Unsettled::default())
     }
 }
-
-/// Those of the cards that the server's account made that are surely of one board, and those that can be: of them the title has to say it.
-pub type Own = (Vec<Told>, Vec<Told>);
 
 /// What went to a board that is let go of, and the cards that the server's account made since the first that it asked for in vain.
 #[derive(Default)]
@@ -424,11 +421,10 @@ impl Arrivals {
                         goes: &goes_there,
                         since: at,
                         went: &asked.went,
-                        known: None,
+                        known: Some(here.known()),
                         key: &asked.key,
                     };
-                    let own = (&asked.own.0[..], &asked.own.1[..]);
-                    files.extend(let_go_of_made(&here.board, &back, &name, (own, at))?);
+                    files.extend(let_go_of_made(&here.board, &back, &name, &asked.own)?);
                     let is_its = |item: &&Item| {
                         let from = item.elsewhere.as_ref();
                         from.is_some_and(|from| from.tool == THERE.key && from.board_id == board)

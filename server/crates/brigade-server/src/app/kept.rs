@@ -36,6 +36,9 @@ pub struct Kept {
     /// What went there of what was changed here.
     #[serde(default)]
     pub went: Went,
+    /// The cards that can be what another board of the team is making, by their ids: nothing was said of them yet.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub left_alone: BTreeSet<String>,
 }
 
 /// The files.
@@ -179,6 +182,7 @@ mod tests {
         assert_eq!(disk.kept("c1", "b1"), Kept::default());
         let at = Moment::parse("2026-12-30T10:00:00Z").unwrap();
         let kept = Kept {
+            left_alone: BTreeSet::new(),
             looked: Some(at),
             changed: None,
             prints: Prints::new(),

@@ -1203,3 +1203,299 @@ async fn a_card_without_an_answer_is_known_when_its_board_is_let_go_of() {
     );
     assert_eq!((site.count().await, site.asked_for()), (before, 1));
 }
+
+const SAM: &str = "aaaaaaaaaaaaaaaaaaaaaa04";
+
+impl Site {
+    /// The id of somebody here.
+    async fn person(&self, name: &str) -> Value {
+        let people = self.asks(Question::Board).await["people"].clone();
+        let mut all = people.as_array().unwrap().iter();
+        all.find(|one| one["name"] == name).unwrap()["id"].clone()
+    }
+
+    async fn now_of(&self, item: &Value) -> Value {
+        let id = item["id"].as_str().unwrap().to_owned();
+        self.asks(Question::Item(id)).await["item"].clone()
+    }
+
+    /// Whoever is on the board is on that other one too, which has its labels as well.
+    fn shares_people(&self, other: &str) {
+        self.there(|there, board| {
+            for field in ["members", "memberships", "labels"] {
+                let all = there.boards[board][field].clone();
+                there.boards.get_mut(other).unwrap()[field] = all;
+            }
+        });
+    }
+}
+
+/// No answer came, and then an owner takes back that anything goes to that board: the work item is free for another one all the same.
+#[tokio::test]
+async fn a_board_that_nothing_goes_to_any_more_keeps_no_other_waiting() {
+    let site = Site::with_new_work("makes-no-yes").await;
+    let other = site.has_another("Quays").await;
+    let item = site.adds("Paint the gate", json!({})).await;
+    site.there(|there, _| there.mood.makes_none = 1);
+    site.looks(false).await;
+    site.owner(|browser, team, tool, board| ConnectionAsk::WriteBack(browser, team, tool, board, false))
+        .await;
+    site.acts(json!({"do": "onto", "id": item["id"], "board": {"id": other, "name": "Quays"}}))
+        .await;
+    site.after(1).await;
+    site.made_before(120);
+    for _ in 0..3 {
+        site.after(1).await;
+    }
+    assert_eq!(site.asked_for(), 2);
+    assert_eq!(site.now_of(&item).await["elsewhere"]["board"], "Quays");
+}
+
+/// Two work items of one title go to two boards, and no answer came for the one: it does not take the other's card for its own.
+#[tokio::test]
+async fn two_of_one_title_get_a_card_each() {
+    let site = Site::with_new_work("makes-one-title").await;
+    let other = site.has_another("Quays").await;
+    let onto = json!({"onto": {"id": other, "name": "Quays"}});
+    let second = site.adds("Follow up", onto).await;
+    site.there(|there, _| there.mood.fails = Some("actions_limit".to_owned()));
+    site.looks(false).await;
+    let first = site.adds("Follow up", json!({})).await;
+    site.there(|there, _| there.mood.makes_none = 1);
+    site.looks(false).await;
+    site.after(1).await;
+    site.there(|there, _| there.mood.fails = None);
+    site.made_before(120);
+    for _ in 0..5 {
+        site.after(1).await;
+    }
+    let on = |item: &Value| {
+        (
+            item["elsewhere"]["board"].clone(),
+            item["elsewhere"]["id"].clone(),
+        )
+    };
+    let (first, second) = (on(&site.now_of(&first).await), on(&site.now_of(&second).await));
+    assert_eq!((&first.0, &second.0), (&json!("Ferry app"), &json!("Quays")));
+    assert_ne!(first.1, second.1);
+}
+
+/// Neither was answered for, and only one of them is there: it is the one's whose board it is on.
+#[tokio::test]
+async fn of_two_of_one_title_the_right_one_gets_the_card() {
+    // Which of the two is asked for first is not settled.
+    for nth in 0..4 {
+        let site = Site::with_new_work(&format!("makes-both-{nth}")).await;
+        let other = site.has_another("Quays").await;
+        let second = site
+            .adds("Follow up", json!({"onto": {"id": other, "name": "Quays"}}))
+            .await;
+        let first = site.adds("Follow up", json!({})).await;
+        site.there(|there, _| (there.mood.makes_none, there.mood.makes_and_loses) = (1, 1));
+        site.looks(false).await;
+        site.after(1).await;
+        site.made_before(120);
+        for _ in 0..5 {
+            site.after(1).await;
+        }
+        let (first, second) = (site.now_of(&first).await, site.now_of(&second).await);
+        assert_eq!(first["elsewhere"]["board"], "Ferry app");
+        assert_eq!(second["elsewhere"]["board"], "Quays");
+        assert_ne!(first["elsewhere"]["id"], second["elsewhere"]["id"]);
+        assert_eq!(site.asked_for(), 3);
+    }
+}
+
+/// Somebody there takes a person off the new card and then takes it to another board, before anybody here has read it.
+#[tokio::test]
+async fn whoever_is_taken_off_a_card_that_is_moved_at_once_has_it_no_more() {
+    for (nth, (moves, is_lost)) in [(false, false), (true, false), (true, true)]
+        .into_iter()
+        .enumerate()
+    {
+        let site = Site::with_new_work(&format!("makes-off-{nth}")).await;
+        let other = site.has_another("Quays").await;
+        site.shares_people(&other);
+        let sam = site.person("Sam Okafor").await;
+        let item = site
+            .adds("Paint the gate", json!({"assignee": {"person_id": sam}}))
+            .await;
+        site.there(|there, _| {
+            if is_lost {
+                there.mood.makes_and_loses = 1;
+            } else {
+                there.mood.fails = Some("actions_limit".to_owned());
+            }
+        });
+        site.looks(false).await;
+        let card = site.cards_titled("Paint the gate")[0].clone();
+        assert_eq!(card["idMembers"], json!([SAM]));
+        let card = card["id"].as_str().unwrap();
+        site.there(|there, board| {
+            there.mood.fails = None;
+            assert!(there.turns((board, card), KIM, ("idMembers", SAM), false));
+            if moves {
+                let list = there.boards[&other]["lists"][0]["id"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned();
+                there.moves_to(board, card, (&other, &list), KIM);
+            }
+        });
+        for _ in 0..5 {
+            site.after(1).await;
+        }
+        let then = site.now_of(&item).await;
+        assert_eq!(
+            then["elsewhere"]["board"],
+            if moves { "Quays" } else { "Ferry app" }
+        );
+        assert_eq!(
+            then["assignee"],
+            Value::Null,
+            "moves {moves}, lost {is_lost}: {then}"
+        );
+    }
+}
+
+/// The work is given to somebody else here, and a tag goes, before anybody has read the new card: that stands, wherever the card is by then.
+#[tokio::test]
+async fn what_is_changed_here_before_the_card_is_read_stands() {
+    for (nth, how) in ["stays", "closed", "moved"].into_iter().enumerate() {
+        let site = Site::with_new_work(&format!("makes-given-{nth}")).await;
+        let other = site.has_another("Quays").await;
+        site.shares_people(&other);
+        let (sam, mira) = (site.person("Sam Okafor").await, site.person("Mira Lund").await);
+        let more = json!({"assignee": {"person_id": sam}, "tags": ["Bug", "App"]});
+        let item = site.adds("Paint the gate", more).await;
+        site.there(|there, _| there.mood.fails = Some("actions_limit".to_owned()));
+        site.looks(false).await;
+        let card = site.cards_titled("Paint the gate")[0]["id"].clone();
+        site.there(|there, board| {
+            there.mood.fails = None;
+            match how {
+                "closed" => there.boards.get_mut(board).unwrap()["closed"] = json!(true),
+                "moved" => {
+                    let list = there.boards[&other]["lists"][0]["id"]
+                        .as_str()
+                        .unwrap()
+                        .to_owned();
+                    there.moves_to(board, card.as_str().unwrap(), (&other, &list), KIM);
+                }
+                _ => {}
+            }
+        });
+        site.acts(json!({"do": "assign", "id": item["id"], "to": {"person_id": mira}}))
+            .await;
+        site.acts(json!({"do": "tag", "id": item["id"], "add": [], "remove": ["Bug"]}))
+            .await;
+        for _ in 0..3 {
+            site.after(1).await;
+        }
+        if how == "closed" {
+            site.there(|there, board| there.boards.get_mut(board).unwrap()["closed"] = json!(false));
+        }
+        for _ in 0..4 {
+            site.after(1).await;
+        }
+        let then = site.now_of(&item).await;
+        assert_eq!(
+            (&then["assignee"], &then["tags"], &then["elsewhere"]["stands"]),
+            (&json!("Mira Lund"), &json!(["App"]), &json!("open")),
+            "{how}: {then}"
+        );
+    }
+}
+
+/// The first board waits for a card and is paused. Somebody makes one of that title on the second, which is in step all the while, and has
+/// the card with its comment once the first goes on.
+#[tokio::test]
+async fn a_board_is_in_step_though_one_of_its_cards_waits() {
+    let site = Site::with_new_work("makes-in-step").await;
+    let other = site.has_another("Quays").await;
+    site.shares_people(&other);
+    site.adds("Paint the gate", json!({})).await;
+    site.there(|there, _| there.mood.makes_none = 1);
+    site.looks(false).await;
+    let pauses = |is_on| {
+        site.owner(move |browser, team, tool, board| ConnectionAsk::Pause(browser, team, tool, board, is_on))
+    };
+    pauses(true).await;
+    site.there(|there, _| {
+        let list = there.boards[&other]["lists"][0]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let card = there.make(&other, &list, KIM, "Paint the gate");
+        there.comment(&other, &card, KIM, "Both sides of it");
+    });
+    let before = site.count().await;
+    for _ in 0..15 {
+        site.after(1).await;
+    }
+    let whole = site.at.count("cards/visible");
+    for _ in 0..5 {
+        site.after(1).await;
+    }
+    assert_eq!(site.at.count("cards/visible"), whole, "nothing there changes");
+    assert_eq!(site.count().await, before);
+    pauses(false).await;
+    site.made_before(120);
+    for _ in 0..4 {
+        site.after(1).await;
+    }
+    assert_eq!(site.count().await, before + 1);
+    let board = site.asks(Question::Board).await;
+    let all = board["items"].as_array().unwrap().iter();
+    let mut texts = Vec::new();
+    for item in all.filter(|item| item["title"] == "Paint the gate") {
+        let item = site.now_of(item).await;
+        let comments = item["comments"].as_array().unwrap().iter();
+        texts.extend(comments.map(|one| one["text"].clone()));
+    }
+    assert_eq!(texts, [json!("Both sides of it")]);
+}
+
+/// What the account did there for another team is none of this one's, also on a board that was closed since.
+#[tokio::test]
+async fn a_card_for_another_team_is_not_taken() {
+    let site = Site::with_new_work("makes-other-team").await;
+    let item = site.adds("Paint the gate", json!({})).await;
+    site.there(|there, _| there.mood.makes_none = 1);
+    site.looks(false).await;
+    let since = now();
+    site.there(|there, board| {
+        let list = there.list_named(board, "Next up");
+        there.make(board, &list, crate::gateway::trello::ACCOUNT, "Another team's");
+        there.boards.get_mut(board).unwrap()["closed"] = json!(true);
+    });
+    site.after(1).await;
+    held(&site.follower.its).clear();
+    let mut work = site.engine().here().await.unwrap().remove(0);
+    work.for_others = vec![(since, None)];
+    if let Some(settles) = site.follower.settles_cut(&site.with, &work) {
+        settles.await.unwrap();
+    }
+    assert_eq!(site.now_of(&item).await["elsewhere"], Value::Null);
+}
+
+/// While one card is waited for, a change here has Trello asked for it once a minute, and that Trello does not say is said.
+#[tokio::test]
+async fn a_card_is_looked_for_once_a_minute() {
+    let site = Site::with_new_work("makes-seldom").await;
+    site.adds("Paint the gate", json!({})).await;
+    site.there(|there, _| there.mood.makes_none = 1);
+    site.looks(false).await;
+    let other = site.item(41).await;
+    site.looks(false).await;
+    let asked = site.at.count("members/me/actions");
+    for nth in 0..4 {
+        site.acts(json!({"do": "urgent", "id": other["id"], "is": nth % 2 == 0}))
+            .await;
+        site.looks(false).await;
+    }
+    assert_eq!(site.at.count("members/me/actions"), asked);
+    site.there(|there, _| there.mood.fails = Some("members/me/actions".to_owned()));
+    site.after(1).await;
+    assert_ne!(site.stands().await["held"], Value::Null);
+}

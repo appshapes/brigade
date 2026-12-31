@@ -119,17 +119,21 @@ pub(crate) const CLOCKS: i64 = 10;
 /// on its way, and the clocks.
 const LATE: i64 = 30;
 
-/// The same, with what the account did for another team told as that of a person who is on the board. None where it did nothing for one.
-fn with_others(source: &Source, times: &[(Instant, Option<Instant>)]) -> Option<Source> {
+/// Whether the account did something for another team, by when that was.
+#[must_use]
+pub fn is_for_others(at: Instant, times: &[(Instant, Option<Instant>)]) -> bool {
     let near = |at: Instant, by: i64| Instant {
         seconds: at.seconds + by,
         ..at
     };
-    let is_others = |at: Instant| {
-        times.iter().any(|(since, until)| {
-            near(*since, -CLOCKS) <= at && until.is_none_or(|until| at <= near(until, LATE))
-        })
-    };
+    { times.iter() }.any(|(since, until)| {
+        near(*since, -CLOCKS) <= at && until.is_none_or(|until| at <= near(until, LATE))
+    })
+}
+
+/// The same, with what the account did for another team told as that of a person who is on the board. None where it did nothing for one.
+fn with_others(source: &Source, times: &[(Instant, Option<Instant>)]) -> Option<Source> {
+    let is_others = |at: Instant| is_for_others(at, times);
     let [board] = &source.boards[..] else { return None };
     let deeds = board.deeds.iter().any(|deed| deed.is_own && is_others(deed.at));
     let cards = { board.cards.iter() }.any(|card| card.is_own && is_others(card.made_at));
@@ -944,8 +948,7 @@ impl<'a> Look<'a> {
             .collect();
         out.unsure = unsure;
         out.left_alone.clone_from(&self.left_alone);
-        let files = self.gone_again(&arrival, &mut bound, &mut out.went)?;
-        out.files.extend(files);
+        self.gone_again(&mut bound, &mut out)?;
         for (item, card) in bound {
             if !self.board.gone.iter().any(|gone| gone.card == card) {
                 out.unsure.push(card);
@@ -980,7 +983,7 @@ impl<'a> Look<'a> {
         };
         let as_of = making.as_of(item, &self.marks);
         let from = Elsewhere {
-            tags: making.tags(item, &self.marks, &card.elsewhere.tags),
+            tags: making.tags(self.here.board, &self.marks, &card.elsewhere.tags),
             ..card.elsewhere.clone()
         };
         let set = making.says(item, &self.marks, from);
@@ -1022,15 +1025,9 @@ impl<'a> Look<'a> {
         seen
     }
 
-    /// The work items whose card was taken off the board again before anybody read it: each says so, and gets no other one.
-    /// `went` are those that are on another board that is followed.
-    fn gone_again(
-        &self,
-        arrival: &Arrival,
-        bound: &mut Vec<(String, String)>,
-        went: &mut Vec<(String, String)>,
-    ) -> Result<Vec<File>, Refused> {
-        let mut files = Vec::new();
+    /// The work items whose card was taken off the board again before anybody read it: each says so, and gets no other one. Where it is on
+    /// another board that is followed, that one says what became of it.
+    fn gone_again(&self, bound: &mut Vec<(String, String)>, out: &mut Changes) -> Result<(), Refused> {
         for gone in &self.board.gone {
             let making = { self.following.went.making.iter() }
                 .find(|(_, making)| making.card.as_ref().is_some_and(|made| made.id == gone.card));
@@ -1043,20 +1040,26 @@ impl<'a> Look<'a> {
                 continue;
             };
             let name = board_name(self.board, self.source.tool);
+            let there = gone.to.as_ref();
+            let there = there.filter(|(board, _)| self.following.followed.contains(board));
             let whose = (self.source.tool.key, self.here.connection);
-            let stands = if gone.to.is_none() { DELETED } else { MOVED };
-            let to = gone.to.iter().map(|(board, _)| board);
-            let to = to.filter(|board| self.following.followed.contains(*board));
-            went.extend(to.map(|board| (board.clone(), gone.card.clone())));
-            let from = made::gone(made, whose, (&self.board.id, &name), stands);
-            let of = ("made", gone.card.as_str());
-            let said = arrival.write(("", ""), making.at, of, |who| {
-                who.say_elsewhere(item, from, arrival.theirs("", "", Instant::default()))
-            });
-            files.extend(or_full(said)?);
+            let from = match there {
+                Some((board, name)) => {
+                    out.went.push((board.clone(), gone.card.clone()));
+                    let name = name_of(name, brigade_board::elsewhere::MAX_NAME, "");
+                    made::gone(made, whose, (board, &name), STANDS_OPEN)
+                }
+                None if gone.to.is_some() => made::gone(made, whose, (&self.board.id, &name), MOVED),
+                None => made::gone(made, whose, (&self.board.id, &name), DELETED),
+            };
+            let here = (self.here.board, self.here.known);
+            let said = made::learns(here, (item, making, made), &self.marks, from);
+            out.files
+                .extend(or_full(said.map(|file| vec![file]))?.unwrap_or_default());
+            out.stay.extend(making.stay(item, &self.marks, &gone.card));
             bound.push((id.clone(), gone.card.clone()));
         }
-        Ok(files)
+        Ok(())
     }
 
     /// The cards that nobody touched and whose list, or board, has another name by now, each with that name.

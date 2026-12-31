@@ -135,6 +135,10 @@ struct Its {
     unmade: BTreeMap<String, u64>,
     /// The work items whose cards are being made and that take no more changes, by their ids: nothing waits for them.
     full: BTreeSet<String>,
+    /// When Trello was asked last for a card that it had not answered for.
+    sought: Option<Instant>,
+    /// The work items whose cards other boards made when cards were left alone here for that, by their ids.
+    waits_on: BTreeSet<String>,
     /// By which words of the team's owner the settled numbers were looked through: what goes there, and what is made here.
     yes: [Option<Timestamp>; 2],
 }
@@ -176,6 +180,8 @@ type More = (Vec<Left>, BTreeMap<String, String>, BTreeSet<i64>);
 struct Came {
     changes: brigade_connect::Changes,
     more: Option<More>,
+    /// Of the other boards, the work items whose cards were being made then.
+    waits_on: BTreeSet<String>,
 }
 
 /// What the follower works with.
@@ -419,6 +425,18 @@ impl Follower {
             },
         };
         for work in all {
+            let left_alone = self.at(with, &work, |its| {
+                (its.kept.left_alone.clone(), its.waits_on.clone())
+            });
+            if !left_alone.0.is_empty()
+                && work.followed.cut.is_none()
+                && self
+                    .is_making(with, &work)
+                    .await
+                    .is_some_and(|now| now != left_alone.1)
+            {
+                heard.entry(work.board.clone()).or_default().extend(left_alone.0);
+            }
             let pulse = pulses.as_ref().and_then(|all| all.get(&work.board));
             let is_read = match &pulses {
                 Some(_) => self.may_be_read(with, &work, pulse).await,
@@ -958,6 +976,10 @@ impl Follower {
             nanos: 0,
         };
         let added = (since, &work.followed.words, work.followed.added.as_str());
+        let of_these = match &what {
+            What::Cards(cards, _) => cards.clone(),
+            _ => BTreeSet::new(),
+        };
         let asked = with.trello.look_again(&work.board, added, what).await;
         let cut = match &asked {
             // Taken off and added again it can be another team's by now, so nothing of it is read.
@@ -988,10 +1010,14 @@ impl Follower {
         self.meets(with, work, &look.source).await?;
 
         let (mut place, mut cards, mut told, mut unsure) = (Some(place), 0, None, 0);
-        let mut left_alone = Vec::new();
+        let mut left_alone = (Vec::new(), BTreeSet::new());
         for round in 1..=ROUNDS {
             let came = write(self, with, work, (&look, begun), &kept, place.take().flatten()).await?;
-            let Came { changes, more } = came;
+            let Came {
+                changes,
+                more,
+                waits_on,
+            } = came;
             cards += if is_ours { 0 } else { changes.cards };
             // The last round has every card that was asked for.
             told = more.or(told);
@@ -1002,8 +1028,8 @@ impl Follower {
                 let its = self.at(with, work, |its| its.kept.clone());
                 keeps(with, work, its).await;
             }
-            unsure = changes.unsure.len() + changes.left_alone.len();
-            left_alone = changes.left_alone;
+            unsure = changes.unsure.len();
+            left_alone = (changes.left_alone, waits_on);
             for (board, card) in &changes.went {
                 self.heard(board, Some(card));
             }
@@ -1036,8 +1062,17 @@ impl Follower {
             tells(with, work, found).await?;
         }
 
-        // The next look reads them again.
-        look.rows.retain(|card, _| !left_alone.contains(card));
+        // It is in step all the same, and hears of those once the other boards are done.
+        let (left_alone, waits_on) = left_alone;
+        let read = { look.source.boards.iter() }.flat_map(|board| &board.cards);
+        let read: BTreeSet<&str> = { read.map(|card| card.id.as_str()) }
+            .chain(of_these.iter().map(String::as_str))
+            .collect();
+        // One that this look had nothing of waits as before, for what it waited for then.
+        kept.left_alone
+            .retain(|card| !look.is_whole && !read.contains(card.as_str()));
+        let waits_on = kept.left_alone.is_empty().then_some(waits_on);
+        kept.left_alone.extend(left_alone);
         // Where more cards went than one look asks for, the next minute goes on, and it is not in step before.
         let is_all = unsure == 0;
         if is_all {
@@ -1051,6 +1086,7 @@ impl Follower {
         keeps(with, work, kept.clone()).await;
         self.at(with, work, |its| {
             its.kept = kept;
+            its.waits_on = waits_on.unwrap_or_else(|| std::mem::take(&mut its.waits_on));
             its.rows = Some(look.rows.clone());
             if look.is_whole {
                 its.whole = Some(Instant::now());
@@ -1189,7 +1225,17 @@ async fn reads<T: Send + 'static>(
     let Some(writes) = &work.followed.writes else {
         return Err(Stopped::NotFollowed);
     };
-    let (since, key) = (instant(writes.since), with.disk.key);
+    reads_since(with, work, (went, instant(writes.since)), does).await
+}
+
+/// The same, of what was changed since a moment, whether or not anything may go there.
+async fn reads_since<T: Send + 'static>(
+    with: &With,
+    work: &AtWork,
+    (went, since): (Went, Moment),
+    does: impl Fn(&Board, &Back<'_>) -> T + Send + Sync + 'static,
+) -> Result<T, Stopped> {
+    let key = with.disk.key;
     let (connection, board) = (work.connection.clone(), work.board.clone());
     let goes = work.followed.goes.clone();
     let read = Arc::new(Mutex::new(None));
@@ -1293,6 +1339,9 @@ async fn write(
     let followed: BTreeSet<String> = followed.map(|one| one.board).collect();
     // Before the board is read: one whose card was found meanwhile is known there then.
     let others = follower.others(with, work).await?;
+    let waits_on = { others.iter() }
+        .flat_map(|(_, making)| making.keys().cloned())
+        .collect();
     let others: Vec<Making> = others
         .into_iter()
         .flat_map(|(_, making)| making.into_values())
@@ -1364,6 +1413,7 @@ async fn write(
             .max(changes.cards);
         changes.cards = cards;
         *says = Some(Came {
+            waits_on: BTreeSet::new(),
             more: more.or_else(|| {
                 let arrival = arrive_among(&source, &its, &answers);
                 let boards = || source.boards.iter();
@@ -1385,6 +1435,7 @@ async fn write(
         .write(&with.folds, &with.engine, (work, place), made)
         .await?;
     let came = held(&came).take();
+    let came = came.map(|came| Came { waits_on, ..came });
     came.ok_or(Stopped::Held(Held::Fault))
 }
 
@@ -1527,6 +1578,7 @@ mod tests {
             let back = |at: &mut Instant| *at = at.checked_sub(time).unwrap();
             for its in held(&self.follower.its).values_mut() {
                 its.whole.iter_mut().for_each(back);
+                its.sought.iter_mut().for_each(back);
                 its.until.iter_mut().for_each(back);
                 its.silent.iter_mut().for_each(back);
                 its.failing.values_mut().for_each(|(_, until)| back(until));

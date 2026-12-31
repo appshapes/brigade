@@ -660,6 +660,22 @@ pub(crate) fn place_in(
     }
 }
 
+/// Who on the team's board an account there is, by the server's own word or by the board's.
+pub(crate) fn person_there(board: &Board, known: Option<&KnownAs>, tool: &str, id: &str) -> Option<String> {
+    let said = known.and_then(|known| known.get(&(tool.to_owned(), id.to_owned())));
+    let theirs = Theirs {
+        tool: tool.to_owned(),
+        by: id.to_owned(),
+        ..Theirs::default()
+    };
+    let is_it = |one: &PersonElsewhere| one.tool == tool && one.id == id;
+    let has_it = || { board.people.everyone() }.find(|who| who.elsewhere.iter().any(is_it));
+    let who = { said.map(String::as_str) }
+        .or_else(|| board.people.is_there(&theirs))
+        .map(str::to_owned);
+    who.or_else(|| has_it().map(|who| who.id.clone()))
+}
+
 /// Whether an account there is a person of the team's board.
 pub(crate) fn is_person(board: &Board, back: &Back<'_>, id: &str, person: &str) -> bool {
     let people = &board.people;

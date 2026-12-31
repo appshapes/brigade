@@ -30,5 +30,5 @@ pub mod trello;
 pub mod withheld;
 
 pub use arrive::{Answers, Arrival, Shown, arrive, arrive_among, connection_of, let_go};
-pub use follow::{Changes, Following, Print, Prints, follow};
+pub use follow::{Changes, Following, Print, Prints, follow, is_for_others};
 pub use past::past;
