@@ -52,4 +52,4 @@ We look at this again when teams with many files move often, or when somebody ha
 
 ## References
 
-Work item 787 of roadmap item 780; ADRs 0058, 0132 and 0134; the plan, [`.context/plans/files-on-work-items.md`](../../.context/plans/files-on-work-items.md), section 8; [Move the team to a server](../team-admin/members/move-the-team.md#the-files-on-its-work-items); [The REST backend, section 3g](../backend-rest-v1.md#3g-the-files-of-a-teams-work-items).
+Work item 787 of roadmap item 780; the owner's decision `787 6a017260` on the hour's bound; ADRs 0058, 0132 and 0134; the plan, [`.context/plans/files-on-work-items.md`](../../.context/plans/files-on-work-items.md), section 8; [Move the team to a server](../team-admin/members/move-the-team.md#the-files-on-its-work-items); [The REST backend, section 3g](../backend-rest-v1.md#3g-the-files-of-a-teams-work-items).
