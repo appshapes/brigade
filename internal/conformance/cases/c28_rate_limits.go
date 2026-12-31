@@ -2,6 +2,7 @@ package cases
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/appshapes/brigade/internal/conformance"
 	"github.com/appshapes/brigade/internal/protocol"
@@ -18,7 +19,8 @@ import (
 // it: every budget is reached by fresh sessions of three extra principals
 // (P1, P2, P3) sending to fresh sessions of A and B, and nothing is ever
 // acknowledged. The per-hour windows are not reachable within the suite's
-// budget and are recorded as a Note.
+// budget and are recorded as a Note, and so is a minute window whose sends
+// took longer than the minute: an adapter that then accepts is right.
 func c28RateLimits() conformance.Case {
 	return conformance.Case{
 		ID:    "C-28",
@@ -74,6 +76,9 @@ func runC28(t *conformance.T) {
 	_, q1 := t.Register(p2, nameFor(t, "C-28", "q1"), nil)
 	refusedSend(t, p2, q1, r0, "recipient_inbox_full")
 
+	// P2's minute begins with its first accepted send, which comes after this.
+	principalBegun := time.Now()
+
 	// (b) Q1 → X: the per-pair cap, then the 16th is refused while a third
 	// session (Q2) can still reach X.
 	_, x := t.Register(a, nameFor(t, "C-28", "x"), nil)
@@ -90,9 +95,10 @@ func runC28(t *conformance.T) {
 	_, y := t.Register(a, nameFor(t, "C-28", "y"), nil)
 	_, z := t.Register(a, nameFor(t, "C-28", "z"), nil)
 	_, q3 := t.Register(p2, nameFor(t, "C-28", "q3"), nil)
+	sessionBegun := time.Now()
 	sendSplit(t, p2, q3, y, z, perMinute)
 	accepted += perMinute
-	refusedSend(t, p2, q3, y, "send_per_minute")
+	refusedWithin(t, p2, q3, y, "send_per_minute", sessionBegun)
 
 	// (d) Q4 spends another full window over Y and Z; Q5 tops P2 up to its
 	// principal budget; Q6's first send is refused although Q6's own window
@@ -109,7 +115,7 @@ func runC28(t *conformance.T) {
 		t.Send(p2, q5, y, "top-up", nil)
 	}
 	_, q6 := t.Register(p2, nameFor(t, "C-28", "q6"), nil)
-	refusedSend(t, p2, q6, y, "principal_per_minute")
+	refusedWithin(t, p2, q6, y, "principal_per_minute", principalBegun)
 
 	t.Note("send_per_hour and principal_per_hour are not assertable within the suite's budget (%d and %d sends)",
 		lim.SendRate.PerHour, lim.PrincipalSendRate.PerHour)
@@ -128,11 +134,30 @@ func sendSplit(t *conformance.T, p *conformance.Principal, sender, y, z string, 
 	}
 }
 
+// refusedWithin is refusedSend for a budget of one minute, all of whose
+// sends came after begun. Accepted once that minute is over, the message
+// says nothing of the budget: the first of those sends counts no longer.
+func refusedWithin(t *conformance.T, p *conformance.Principal, sender, recipient, reason string, begun time.Time) {
+	r := sendOneMore(t, p, sender, recipient)
+	if took := time.Since(begun); took >= time.Minute && r.Envelope != nil && r.Envelope.OK {
+		t.Note("%s is not asserted: its sends took %s, and it counts those of one minute", reason, took.Round(time.Second))
+		return
+	}
+	refused(t, r, reason)
+}
+
 // refusedSend sends one message and asserts the rate_limited refusal of
 // 4.5.12: exit 8, `retryable` present and true (through Fail), the given
 // details.reason and retry_after_ms > 0.
 func refusedSend(t *conformance.T, p *conformance.Principal, sender, recipient, reason string) {
-	r := t.SendRaw(p, mustMarshal(t, protocol.SendRequest{SenderSessionID: sender, RecipientSessionID: recipient, Body: "one more"}))
+	refused(t, sendOneMore(t, p, sender, recipient), reason)
+}
+
+func sendOneMore(t *conformance.T, p *conformance.Principal, sender, recipient string) *conformance.Result {
+	return t.SendRaw(p, mustMarshal(t, protocol.SendRequest{SenderSessionID: sender, RecipientSessionID: recipient, Body: "one more"}))
+}
+
+func refused(t *conformance.T, r *conformance.Result, reason string) {
 	e := t.Fail(r, protocol.CodeRateLimited)
 	if got := e.Details["reason"]; got != reason {
 		t.Errorf("message send: want details.reason %q, got %q (4.5.12)", reason, got)
