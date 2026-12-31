@@ -8,7 +8,7 @@ use brigade_board::time::Instant;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use super::has_address;
+use super::names::has_address;
 use crate::trello::or_none;
 use crate::withheld::is_language;
 
