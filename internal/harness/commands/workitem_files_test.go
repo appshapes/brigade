@@ -86,6 +86,15 @@ func TestOwnFile(t *testing.T) {
 			t.Errorf("%s: %q, %v, want it refused for %s", path, content, err, reason)
 		}
 	}
+	// On a Mac and on Windows a name in other letters is the same file.
+	other := filepath.Join(checkout, "BRIGADE", "p", "credential.json")
+	if _, err := os.Stat(other); err == nil {
+		inv := f.inv(f.sessionEnv(), "")
+		inv.Deps.Getwd = func() (string, error) { return checkout, nil }
+		if content, err := inv.ownFile(other, checkout, temporary, []string{filepath.Join(checkout, "brigade")}); err == nil {
+			t.Errorf("%s was taken: %q", other, content)
+		}
+	}
 	// A session whose map names no checkout has its scratch folder alone.
 	if _, err := f.inv(f.sessionEnv(), "").ownFile(inside, "", temporary, nil); err == nil {
 		t.Error("a file was taken with no checkout to be in")
