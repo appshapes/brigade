@@ -2118,6 +2118,25 @@ mod tests {
         assert_eq!(site.item(44).await["elsewhere"]["stands"], "archived");
     }
 
+    /// Ends once the clock is in its next second: a board tells its times to the second.
+    async fn in_the_next_second() {
+        let of_this_one = u64::try_from(now().0.rem_euclid(1_000_000_000)).unwrap();
+        tokio::time::sleep(Duration::from_nanos(1_020_000_000 - of_this_one)).await;
+    }
+
+    /// Runs a test's cases beside each other, each on a server and a board of its own: they mostly wait.
+    async fn each_at_once<C>(cases: impl IntoIterator<Item = C>, runs: impl AsyncFn(C)) {
+        let mut all: Vec<_> = { cases.into_iter() }.map(|case| Box::pin(runs(case))).collect();
+        std::future::poll_fn(|cx| {
+            all.retain_mut(|one| one.as_mut().poll(cx).is_pending());
+            match all.is_empty() {
+                true => std::task::Poll::Ready(()),
+                false => std::task::Poll::Pending,
+            }
+        })
+        .await;
+    }
+
     impl Site {
         /// Its owner has what is changed here go there too. A board tells its times to the second, and what was changed in the very second
         /// of the yes does not go, so this ends in the next.
@@ -2127,7 +2146,7 @@ mod tests {
                 ConnectionAsk::WriteBack(browser, team, tool, board, (true, false))
             })
             .await;
-            tokio::time::sleep(Duration::from_millis(1100)).await;
+            in_the_next_second().await;
         }
 
         /// What was written there, as its requests: the method and the path, and the body.

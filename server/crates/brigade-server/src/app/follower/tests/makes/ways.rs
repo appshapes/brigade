@@ -113,23 +113,27 @@ async fn what_can_hide_a_card_is_not_taken_for_none() {
 /// has ended: the card is that one's only.
 #[tokio::test]
 async fn a_card_that_another_has_is_given_to_nobody_else() {
-    for how in ["nothing", "nothing goes there", "stays here", "has ended"] {
-        let mut site = Site::with_new_work(&format!("ways-both-{}", how.replace(' ', "-"))).await;
-        let (item, card) = site.lost("Paint the gate").await;
-        let id = &item["id"];
-        site.has_an_older_one(async |site| match how {
-            "nothing goes there" => site.nothing_goes_there().await,
-            "stays here" => site.acts(json!({"do": "onto", "id": id, "board": null})).await,
-            "has ended" => site.acts(json!({"do": "state", "id": id, "is": "dropped"})).await,
-            _ => {}
-        })
-        .await;
-        site.settles_down().await;
-        site.there(|there, board| there.set(board, &card, KIM, "name", json!("Paint the old gate")));
-        site.after(1).await;
-        assert_eq!(site.has_it(&card).await, ["Paint the old gate"], "{how}");
-        assert_eq!(site.now_of(&item).await["elsewhere"], Value::Null, "{how}");
-    }
+    each_at_once(
+        ["nothing", "nothing goes there", "stays here", "has ended"],
+        async |how| {
+            let mut site = Site::with_new_work(&format!("ways-both-{}", how.replace(' ', "-"))).await;
+            let (item, card) = site.lost("Paint the gate").await;
+            let id = &item["id"];
+            site.has_an_older_one(async |site| match how {
+                "nothing goes there" => site.nothing_goes_there().await,
+                "stays here" => site.acts(json!({"do": "onto", "id": id, "board": null})).await,
+                "has ended" => site.acts(json!({"do": "state", "id": id, "is": "dropped"})).await,
+                _ => {}
+            })
+            .await;
+            site.settles_down().await;
+            site.there(|there, board| there.set(board, &card, KIM, "name", json!("Paint the old gate")));
+            site.after(1).await;
+            assert_eq!(site.has_it(&card).await, ["Paint the old gate"], "{how}");
+            assert_eq!(site.now_of(&item).await["elsewhere"], Value::Null, "{how}");
+        },
+    )
+    .await;
 }
 
 /// The one that the card was made for says that nobody knows whether it has one, with nobody doing anything for that.
@@ -147,7 +151,7 @@ async fn what_another_has_by_now_is_said_by_itself() {
 /// Somebody archives the card that its work item does not know yet, and its owner has the archived cards of that board come.
 #[tokio::test]
 async fn an_answered_card_does_not_come_with_the_archived_ones() {
-    for is_off in [false, true] {
+    each_at_once([false, true], async |is_off| {
         let site = Site::with_new_work(&format!("ways-archived-{is_off}")).await;
         let its = site.stands().await["archived"].clone();
         let all = usize::try_from(its["can_come"].as_u64().unwrap()).unwrap();
@@ -162,14 +166,15 @@ async fn an_answered_card_does_not_come_with_the_archived_ones() {
         site.settles_down().await;
         assert_eq!(site.has_it(&card).await, ["Paint the gate"], "off {is_off}");
         assert_eq!(site.now_of(&item).await["elsewhere"]["id"], card, "off {is_off}");
-    }
+    })
+    .await;
 }
 
 /// Whose card it is stands in the server's own file. What is remembered of the board goes: it is let go of while the server has no account at
 /// Trello, and brought again, or its file is lost.
 #[tokio::test]
 async fn whose_card_it_is_outlasts_what_is_remembered_of_its_board() {
-    for how in ["let go of", "lost"] {
+    each_at_once(["let go of", "lost"], async |how| {
         let mut site = Site::with_new_work(&format!("ways-known-{}", how.len())).await;
         let (item, card) = site.answered("Paint the gate").await;
         if how == "lost" {
@@ -191,7 +196,8 @@ async fn whose_card_it_is_outlasts_what_is_remembered_of_its_board() {
         }
         assert_eq!(site.has_it(&card).await, ["Paint the gate"], "{how}");
         assert_eq!(site.asked_for(), 1, "{how}");
-    }
+    })
+    .await;
 }
 
 /// A board that is let go of while the server has no account at Trello any more.
@@ -214,7 +220,7 @@ impl Reads for WithoutTrello {
 /// The file of what is asked for is gone at a start: nobody knows of what is meant for the board, whenever that was said, and all else goes on.
 #[tokio::test]
 async fn a_file_that_is_gone_is_said() {
-    for is_older_word in [false, true] {
+    each_at_once([false, true], async |is_older_word| {
         let mut site = Site::with_new_work(&format!("ways-gone-{is_older_word}")).await;
         let onto = json!({"id": site.board, "name": "Ferry app"});
         let item = site.adds("Paint the gate", json!({"onto": onto})).await;
@@ -231,11 +237,11 @@ async fn a_file_that_is_gone_is_said() {
                 site.board.clone(),
                 (true, false),
             );
-            tokio::time::sleep(Duration::from_millis(1100)).await;
+            in_the_next_second().await;
             site.engine().connection(yes).await.unwrap();
         }
         std::fs::remove_file(site.with.disk.directory().join("asked.json")).unwrap();
-        tokio::time::sleep(Duration::from_millis(1100)).await;
+        in_the_next_second().await;
         site.starts_again();
         site.settles_down().await;
         site.acts(json!({"do": "onto", "id": item["id"], "board": onto}))
@@ -247,7 +253,8 @@ async fn a_file_that_is_gone_is_said() {
         site.adds("Oil the hinges", json!({"onto": onto})).await;
         site.settles_down().await;
         assert_eq!(site.cards_titled("Oil the hinges").len(), 1, "{is_older_word}");
-    }
+    })
+    .await;
 }
 
 /// The team lets go of a board while everybody waits for the answer of another one: that takes seconds.
@@ -307,7 +314,7 @@ async fn what_was_to_stay_here_is_not_known_either() {
     site.acts(json!({"do": "onto", "id": item["id"], "board": null}))
         .await;
     std::fs::remove_file(site.with.disk.directory().join("asked.json")).unwrap();
-    tokio::time::sleep(Duration::from_millis(1100)).await;
+    in_the_next_second().await;
     site.starts_again();
     site.settles_down().await;
     assert_eq!(site.unclear().await.len(), 0, "nobody asks for one");
@@ -322,7 +329,7 @@ impl Site {
     /// The file of what is asked for is taken away and the server is started: it begins another one.
     async fn loses_its_file(&mut self) {
         std::fs::remove_file(self.with.disk.directory().join("asked.json")).unwrap();
-        tokio::time::sleep(Duration::from_millis(1100)).await;
+        in_the_next_second().await;
         self.starts_again();
     }
 }
@@ -354,8 +361,8 @@ async fn a_card_that_was_on_its_way_when_the_file_was_lost() {
 /// No answer came, the file is lost while the work item is not open or is meant for another board, and then it is meant for this one again.
 #[tokio::test]
 async fn what_was_not_open_when_the_file_was_lost() {
-    let mut wrong = Vec::new();
-    for how in ["later", "done", "dropped", "another board"] {
+    let wrong = std::cell::RefCell::new(Vec::new());
+    each_at_once(["later", "done", "dropped", "another board"], async |how| {
         let mut site = Site::with_new_work(&format!("ways-{}", how.replace(' ', "-"))).await;
         let (item, _) = site.lost("Paint the gate").await;
         let id = &item["id"];
@@ -377,9 +384,11 @@ async fn what_was_not_open_when_the_file_was_lost() {
         }
         site.settles_down().await;
         if site.asked_for() != 1 {
-            wrong.push(how);
+            wrong.borrow_mut().push(how);
         }
-    }
+    })
+    .await;
+    let wrong = wrong.into_inner();
     assert!(wrong.is_empty(), "{wrong:?}");
 }
 
@@ -455,8 +464,8 @@ async fn a_card_that_was_answered_for_when_the_file_was_lost() {
 /// The card is there and its board is paused before it was read, and the work item is meant for another board: it is not silent.
 #[tokio::test]
 async fn a_paused_board_has_its_card() {
-    let mut wrong = Vec::new();
-    for how in ["nothing", "archived", "deleted", "taken away"] {
+    let wrong = std::cell::RefCell::new(Vec::new());
+    each_at_once(["nothing", "archived", "deleted", "taken away"], async |how| {
         let site = Site::with_new_work(&format!("ways-paused-{}", how.replace(' ', "-"))).await;
         let quays = site.has_another("Quays").await;
         let (item, card) = site.answered("Paint the gate").await;
@@ -482,9 +491,11 @@ async fn a_paused_board_has_its_card() {
         site.settles_down().await;
         let (now, unclear) = (site.now_of(&item).await, site.unclear().await);
         if now["elsewhere"]["id"] != card.as_str() && unclear.is_empty() {
-            wrong.push(how);
+            wrong.borrow_mut().push(how);
         }
-    }
+    })
+    .await;
+    let wrong = wrong.into_inner();
     assert!(wrong.is_empty(), "{wrong:?}");
 }
 
@@ -512,7 +523,7 @@ async fn it_is_asked_once_after_the_file_was_lost() {
 /// one says nothing of what was asked for before it.
 #[tokio::test]
 async fn the_folder_is_gone_and_the_word_is_a_new_one() {
-    for is_yes in [true, false] {
+    each_at_once([true, false], async |is_yes| {
         let mut site = Site::with_new_work(&format!("ways-both-{is_yes}")).await;
         let item = if is_yes {
             let onto = json!({"id": site.board, "name": "Ferry app"});
@@ -525,7 +536,7 @@ async fn the_folder_is_gone_and_the_word_is_a_new_one() {
         let onto = |board: Value| json!({"do": "onto", "id": item["id"], "board": board});
         site.acts(onto(Value::Null)).await;
         std::fs::remove_dir_all(site.with.disk.directory()).unwrap();
-        tokio::time::sleep(Duration::from_millis(1100)).await;
+        in_the_next_second().await;
         site.starts_again();
         site.settles_down().await;
         site.acts(onto(json!({"id": site.board, "name": "Ferry app"})))
@@ -534,7 +545,8 @@ async fn the_folder_is_gone_and_the_word_is_a_new_one() {
         assert_eq!(site.asked_for(), 1, "a second card");
         let number = item["number"].as_i64().unwrap();
         assert!(site.unclear().await.contains_key(&number));
-    }
+    })
+    .await;
 }
 
 /// No answer came, an owner lets go of the board while Trello is silent, and then the whole folder of what the server remembers is gone. It is
@@ -616,7 +628,7 @@ async fn it_is_meant_for_a_board_that_nothing_went_to() {
     let onto = json!({"id": quays, "name": "Quays"});
     site.acts(json!({"do": "onto", "id": item["id"], "board": onto}))
         .await;
-    tokio::time::sleep(Duration::from_millis(1100)).await;
+    in_the_next_second().await;
     site.settles_down().await;
     site.owner(changes(true)).await;
     site.settles_down().await;
@@ -692,8 +704,8 @@ async fn its_board_was_brought_again_meanwhile() {
 /// No answer came, the board is paused or was closed there when the file is lost, and then the work item is meant for another board.
 #[tokio::test]
 async fn its_board_was_not_looked_at_when_the_file_was_lost() {
-    let mut wrong = Vec::new();
-    for how in ["paused", "closed"] {
+    let wrong = std::cell::RefCell::new(Vec::new());
+    each_at_once(["paused", "closed"], async |how| {
         let mut site = Site::with_new_work(&format!("ways-unlooked-{how}")).await;
         let quays = site.has_another("Quays").await;
         let (item, _) = site.lost("Paint the gate").await;
@@ -709,17 +721,19 @@ async fn its_board_was_not_looked_at_when_the_file_was_lost() {
             .await;
         site.settles_down().await;
         if site.asked_for() != 1 {
-            wrong.push(how);
+            wrong.borrow_mut().push(how);
         }
-    }
+    })
+    .await;
+    let wrong = wrong.into_inner();
     assert!(wrong.is_empty(), "{wrong:?}");
 }
 
 /// Nobody knows whether it has a card, and it is put off. The file is lost at any time after that, and then it is open again.
 #[tokio::test]
 async fn what_nobody_knew_of_is_forgotten_with_the_file() {
-    let mut wrong = Vec::new();
-    for how in ["open", "later"] {
+    let wrong = std::cell::RefCell::new(Vec::new());
+    each_at_once(["open", "later"], async |how| {
         let mut site = Site::with_new_work(&format!("ways-forgotten-{how}")).await;
         let (item, card) = site.lost("Paint the gate").await;
         site.there(|there, board| {
@@ -741,9 +755,11 @@ async fn what_nobody_knew_of_is_forgotten_with_the_file() {
             .await;
         site.settles_down().await;
         if site.asked_for() != 1 {
-            wrong.push(how);
+            wrong.borrow_mut().push(how);
         }
-    }
+    })
+    .await;
+    let wrong = wrong.into_inner();
     assert!(wrong.is_empty(), "{wrong:?}");
 }
 
@@ -751,7 +767,7 @@ async fn what_nobody_knew_of_is_forgotten_with_the_file() {
 /// order of things, whatever its time says. One that is made after the loss gets its card.
 #[tokio::test]
 async fn a_clock_is_ahead_when_the_file_is_lost() {
-    for ahead in [0, 3600] {
+    each_at_once([0, 3600], async |ahead| {
         let mut site = Site::with_new_work(&format!("ways-ahead-{ahead}")).await;
         site.rig
             .pushes(|who, board| {
@@ -774,7 +790,8 @@ async fn a_clock_is_ahead_when_the_file_is_lost() {
         let new = site.adds("Oil the hinges", json!({})).await;
         site.settles_down().await;
         assert!(site.now_of(&new).await["elsewhere"]["id"].is_string());
-    }
+    })
+    .await;
 }
 
 /// The answer came, and from then on its board alone cannot be read. The work item is meant for another board by then, which says that it waits.
@@ -803,32 +820,37 @@ async fn the_board_of_its_card_cannot_be_read() {
 /// also while it does not.
 #[tokio::test]
 async fn the_file_is_mended_while_its_board_is_paused() {
-    for how in ["goes on", "goes on after another card", "stays paused"] {
-        let mut site = Site::with_new_work(&format!("ways-paused-{}", how.len())).await;
-        let quays = site.has_another("Quays").await;
-        let (item, card) = site.answered("Paint the gate").await;
-        let had = site.starts_unread().await;
-        let pauses =
-            |is: bool| move |browser, team, tool, board| ConnectionAsk::Pause(browser, team, tool, board, is);
-        site.owner(pauses(true)).await;
-        site.looks(true).await;
-        std::fs::write(site.with.disk.directory().join("asked.json"), had).unwrap();
-        site.settles_down().await;
-        let onto = json!({"id": quays, "name": "Quays"});
-        if how != "stays paused" {
-            if how != "goes on" {
-                site.adds("Oil the hinges", json!({"onto": onto})).await;
-                site.settles_down().await;
+    each_at_once(
+        ["goes on", "goes on after another card", "stays paused"],
+        async |how| {
+            let mut site = Site::with_new_work(&format!("ways-paused-{}", how.len())).await;
+            let quays = site.has_another("Quays").await;
+            let (item, card) = site.answered("Paint the gate").await;
+            let had = site.starts_unread().await;
+            let pauses = |is: bool| {
+                move |browser, team, tool, board| ConnectionAsk::Pause(browser, team, tool, board, is)
+            };
+            site.owner(pauses(true)).await;
+            site.looks(true).await;
+            std::fs::write(site.with.disk.directory().join("asked.json"), had).unwrap();
+            site.settles_down().await;
+            let onto = json!({"id": quays, "name": "Quays"});
+            if how != "stays paused" {
+                if how != "goes on" {
+                    site.adds("Oil the hinges", json!({"onto": onto})).await;
+                    site.settles_down().await;
+                }
+                site.owner(pauses(false)).await;
             }
-            site.owner(pauses(false)).await;
-        }
-        site.settles_down().await;
-        assert_eq!(
-            site.now_of(&item).await["elsewhere"]["id"],
-            card.as_str(),
-            "{how}"
-        );
-    }
+            site.settles_down().await;
+            assert_eq!(
+                site.now_of(&item).await["elsewhere"]["id"],
+                card.as_str(),
+                "{how}"
+            );
+        },
+    )
+    .await;
 }
 
 /// The second file cannot be read, a request is open, and Trello is down: the board goes all the same.
@@ -925,7 +947,7 @@ async fn a_paused_board_says_nothing_of_one_that_has_its_card() {
 /// It is asked about all the same.
 #[tokio::test]
 async fn both_files_are_damaged() {
-    for is_damaged in [true, false] {
+    each_at_once([true, false], async |is_damaged| {
         let mut site = Site::with_new_work(&format!("ways-damaged-{is_damaged}")).await;
         let _ = site.lost("Paint the gate").await;
         let first = site.with.disk.directory().join("asked.json");
@@ -939,7 +961,7 @@ async fn both_files_are_damaged() {
         } else {
             std::fs::remove_dir_all(site.with.disk.directory()).unwrap();
         }
-        tokio::time::sleep(Duration::from_millis(1100)).await;
+        in_the_next_second().await;
         site.starts_again();
         site.settles_down().await;
         assert!(
@@ -954,7 +976,8 @@ async fn both_files_are_damaged() {
             (1, 1),
             "{is_damaged}"
         );
-    }
+    })
+    .await;
 }
 
 /// Trello is down for some minutes, answers for one, and never for the board, again and again. The work item says that it waits, all the time.
@@ -995,7 +1018,7 @@ async fn trello_comes_and_goes() {
 /// one's press comes. Trello's clock is behind the server's, or not.
 #[tokio::test]
 async fn two_press_what_they_read_at_one_moment() {
-    for ahead in [0, 20] {
+    each_at_once([0, 20], async |ahead| {
         let site = Site::with_new_work(&format!("ways-press-{ahead}")).await;
         site.there(|there, _| there.mood.ahead = -ahead);
         site.looks(true).await;
@@ -1012,7 +1035,8 @@ async fn two_press_what_they_read_at_one_moment() {
         site.settles_down().await;
         assert_eq!(site.asked_for(), 1, "a second card, {ahead} seconds ahead");
         assert!(site.now_of(&item).await["elsewhere"]["id"].is_string());
-    }
+    })
+    .await;
 }
 
 /// While its card is on its way, and until it knows it, a work item waits, however long that takes.
@@ -1079,7 +1103,7 @@ async fn a_picture_here_outlives_a_kill() {
         "changed before, nothing is left of it",
         "changed here, nothing is left of it",
     ];
-    for (nth, how) in hows.into_iter().enumerate() {
+    each_at_once(hows.into_iter().enumerate(), async |(nth, how)| {
         let mut site = Site::with_new_work(&format!("ways-kill-{nth}")).await;
         let item = site.adds("Paint the gate", json!({"description": OURS})).await;
         site.there(|there, _| there.mood.fails = Some("actions_limit".to_owned()));
@@ -1156,7 +1180,8 @@ async fn a_picture_here_outlives_a_kill() {
             "As on quay.png, one side.",
             "{how}"
         );
-    }
+    })
+    .await;
 }
 
 /// So does a text without one that was changed here while its card was on the way: what the card was made with is nobody's word there.
@@ -1230,8 +1255,8 @@ async fn an_earlier_picture_of_ours_is_nobodys_word() {
 /// is not gone: it stands, or beside the other for somebody to choose.
 #[tokio::test]
 async fn a_text_that_was_changed_meanwhile_outlives_a_way_round() {
-    let mut wrong = Vec::new();
-    for how in ["there and back", "to another that is followed"] {
+    let wrong = std::cell::RefCell::new(Vec::new());
+    each_at_once(["there and back", "to another that is followed"], async |how| {
         let mut site = Site::with_new_work(&format!("ways-round-{}", how.len())).await;
         let quays = site.has_another("Quays").await;
         let words = json!({"description": "Both sides."});
@@ -1271,9 +1296,11 @@ async fn a_text_that_was_changed_meanwhile_outlives_a_way_round() {
         let beside = then["description_beside"].as_array();
         let mut all = beside.into_iter().flatten().map(|one| &one["text"]);
         if then["description"] != "One side." && !all.any(|text| text == "One side.") {
-            wrong.push(format!("{how}: {}", then["description"]));
+            wrong.borrow_mut().push(format!("{how}: {}", then["description"]));
         }
         assert_eq!(then["elsewhere"]["id"], card.as_str());
-    }
+    })
+    .await;
+    let wrong = wrong.into_inner();
     assert!(wrong.is_empty(), "{wrong:?}");
 }

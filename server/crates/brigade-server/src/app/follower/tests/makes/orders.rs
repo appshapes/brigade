@@ -123,7 +123,7 @@ impl Run {
         for at in [0, 1] {
             run.has_changes_go(&run.boards[at].1).await;
         }
-        tokio::time::sleep(Duration::from_millis(1100)).await;
+        in_the_next_second().await;
         run.site.looks(true).await;
         run
     }
@@ -1000,7 +1000,7 @@ impl Run {
         }
         // What was meant for a board before its owner's yes stays here, so it is said again.
         let has = self.has().await;
-        tokio::time::sleep(Duration::from_millis(1100)).await;
+        in_the_next_second().await;
         for item in self.items.clone() {
             let item = self.site.now_of(&item).await;
             let goes = has
