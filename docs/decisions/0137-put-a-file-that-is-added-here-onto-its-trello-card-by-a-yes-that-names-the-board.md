@@ -52,5 +52,5 @@ A file that is removed here and put back has a new address at Trello. A text tha
 
 ## References
 
-Work item 788 of roadmap item 780, with the advisor's calls on it (decision `788 544d0f60`); the plan, [`.context/plans/files-on-work-items.md`](../../.context/plans/files-on-work-items.md), sections 7 and 14; ADRs [0131](0131-write-a-boards-changes-to-trello-after-a-yes-of-its-own.md) and [0133](0133-bring-the-files-of-a-trello-board-a-day-after-an-owner-saw-that-they-come.md);
+Work item 788 of roadmap item 780, with the owner's yes to what it makes weaker in [`docs/security.md`](../security.md) (decision `788 bb14edb0`); the plan, [`.context/plans/files-on-work-items.md`](../../.context/plans/files-on-work-items.md), sections 7 and 14; ADRs [0131](0131-write-a-boards-changes-to-trello-after-a-yes-of-its-own.md) and [0133](0133-bring-the-files-of-a-trello-board-a-day-after-an-owner-saw-that-they-come.md);
 [Let changes go to Trello](../team-admin/configure/features-in-trial.md#let-changes-go-to-trello).
