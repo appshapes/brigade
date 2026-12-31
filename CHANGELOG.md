@@ -36,7 +36,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   each with an option. A removed file is closed at once and deleted after 30 days, and the server never fills its disk. A nightly copy need not wait for the files
   ([Files on work items](docs/project-owner/server/run-the-server.md#files-on-work-items), [Back it up](docs/project-owner/server/keep-the-server.md#back-it-up), [Security, section 23](docs/security.md#23-the-board-in-a-browser)).
 
-- **The files can be in an S3 bucket** (work item 784, ADR 0134). A server on a machine at AWS takes `--files s3://<bucket>/<prefix>` and goes in with the machine's role, so there is no key to keep. `--check-files` tries a place and names the right that is missing, and `--move-files` takes the files that a server has to another place
+- **The files can be in an S3 bucket** (work item 784, ADR 0135). A server on a machine at AWS takes `--files s3://<bucket>/<prefix>` and goes in with the machine's role, so there is no key to keep. `--check-files` tries a place and names the right that is missing, and `--move-files` takes the files that a server has to another place
   ([Files in an S3 bucket](docs/project-owner/server/run-the-server.md#files-in-an-s3-bucket)).
 
 #### Fixed
