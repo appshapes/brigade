@@ -313,7 +313,7 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
     }
   });
 
-  test("the day begins once the words are in an owner's window, not where they stand further down", async () => {
+  withEachLetters(test, "the day begins once the words are in an owner's window, not where they stand further down", async () => {
     const { on, page } = await start();
     try {
       const { switches } = on.server;
