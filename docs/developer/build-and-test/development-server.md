@@ -36,7 +36,8 @@ text is the `version` in `/v1/info`. A release never carries `-dev`.
    pushes it as `ghcr.io/appshapes/brigade-server:development`. **That tag is not a release.** It is one file with no
    system around it, it is replaced by every push, and nobody but this server should run it. The releases' tags and
    `latest` are not touched, though the package's page may show `development` as the newest upload.
-3. Each minute the machine looks at the tag. It checks the file against its SHA-256, keeps the build that runs, puts the
+3. Each minute the machine looks at the tag. It takes a build once and never a second time, because now and then the
+   registry still names an old one. It checks the file against its SHA-256, keeps the build that runs, puts the
    new one in its place and restarts the server. When the new one does not answer within a minute and a half, it goes
    back to the one before.
 4. The workflow reads `/build` until it names the commit.
