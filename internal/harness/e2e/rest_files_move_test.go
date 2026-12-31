@@ -169,6 +169,9 @@ func TestAMovedTeamsFilesComeWithIt(t *testing.T) {
 // its files, the command says so, and never that every file is there.
 func TestWhatAMoveReadsOfTheServerItLeaves(t *testing.T) {
 	t.Parallel()
+	if os.Getenv(serverBinVar) != "" {
+		t.Skip("the built server is TestAMovedTeamsFilesComeWithIt's")
+	}
 	var filesOff, boardDown, leaked atomic.Bool
 	_, old := startFront(t, startRestBackend(t), func(req *http.Request, body []byte) (int, string) {
 		switch {
