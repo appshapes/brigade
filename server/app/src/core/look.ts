@@ -69,6 +69,7 @@ const WORDS: Record<LeftThere["why"], (all: LeftThere[], sum: number, tool: stri
   changed_label: (all) => ({ what: `${many(all.length, "label")} ${all.length === 1 ? "has" : "have"} another name here.`, then: `${all.length === 1 ? "It is" : "They are"} ${some(all.map(({ name }) => quoted(name)), "labels")}.` }),
   missing_labels: (all, sum, tool) => ({ what: `${many(sum, "label")} did not come.`, then: `${tool} did not say what ${sum === 1 ? "it is" : "they are"}. ${sum === 1 ? "It is" : "They are"} on ${some(all.map(({ card }) => `card ${card}`), "cards")}.` }),
   files: (_, __, tool) => ({ what: "Files", then: `stay on ${tool}. A card that has some says so, with a link.` }),
+  odd_links: (all, sum, tool) => ({ what: `${many(sum, "link")} did not come.`, then: `${sum === 1 ? "It is" : "They are"} on ${some(all.map(({ card }) => `card ${card}`), "cards")}, and ${sum === 1 ? "has an address" : "have addresses"} that cannot be kept here. ${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
   due_dates: () => ({ what: "Due dates", then: "become a line under the text." }),
   checklists: () => ({ what: "Checklists", then: "stand under the text, with what is ticked." }),
   empty_checklists: (_, sum, tool) => ({ what: `${many(sum, "checklist")} with nothing in ${sum === 1 ? "it" : "them"}.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),

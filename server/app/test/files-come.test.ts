@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { filesAt, filesDecided, filesSaid, filesStay, filesWait, isOver, sizeOf } from "../src/core/files-come.ts";
+import { filesAt, filesDecided, filesFirst, filesSaid, filesStay, filesWait, hangsSaid, isOver, sizeOf } from "../src/core/files-come.ts";
 import type { BoardFollowed, FilesCome } from "../src/shapes.ts";
 import { inEachZone } from "./when.ts";
 
@@ -73,4 +73,17 @@ test("a work item says what is on its way and why the rest is not", () => {
   const film = { why: "too_large", count: 1, files: [{ name: "film.mov", size: 31_000_000 }] };
   assert.equal(filesStay({ coming: 3, stay: [film, { why: "not_given", count: 1, files: [{ name: "a.txt", size: 3 }] }], strangers: 1 }, 25_000_000), "film.mov stays on Trello: it has 31 MB, and this server takes files up to 25 MB. Trello did not give a.txt. It is tried again within the hour. 1 file by somebody who is not on that board stayed on Trello.");
   for (const why of ["harmful", "too_many", "disk_full", "not_given", "never_given", "tomorrow"]) assert.ok(says({ stay: [{ why, count: 1, files: [{ name: "a", size: 1 }] }] })[0]!.length > 10);
+});
+
+test("the first look says what comes with the cards, and what of it stays", () => {
+  const first = { files: 7, bytes: 465_000, cards: 5, room: 4_800_000_000, most: 25_000_000, comes: true };
+  assert.equal(filesFirst(first, "Trello"), "7 files from its open cards, 465 KB together. They come after the cards.");
+  assert.equal(filesFirst({ ...first, comes: false }, "Trello"), "7 files stay on Trello. You can let them come later, on the page Trello.");
+  assert.equal(filesFirst({ ...first, files: 1230, bytes: 6_100_000_000 }, "Trello"), "1,230 files from its open cards, 6.1 GB together. There is room here for 4.8 GB of them: the cards that changed last come first, and the rest waits on Trello.");
+  assert.equal(filesFirst({ ...first, files: 0, bytes: 0, cards: 0 }, "Trello"), undefined);
+  const said = (...of: Parameters<typeof hangsSaid>) => hangsSaid(...of).map(({ what, then }) => `${what} ${then}`);
+  const stay = [{ why: "too_large", count: 1, size: 31_000_000 }, { why: "stranger", count: 2, size: 10 }];
+  assert.deepEqual(said({ links: 6, links_here: 4, files: { ...first, stay } }, "Trello"), ["1 file is too large. It has 31 MB, and this server takes files up to 25 MB. It stays on Trello.", "2 files by people who are not on the Trello board. They stay on Trello.", "6 links come as links. 4 of them lead to cards of this board, and open the work items here."]);
+  assert.deepEqual(said({ links: 1, files: { ...first, comes: false, stay } }, "Trello"), ["1 link comes as a link."]);
+  assert.deepEqual(said({}, "Trello"), []);
 });

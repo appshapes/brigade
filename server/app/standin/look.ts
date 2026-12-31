@@ -21,6 +21,7 @@ export function lookOf(name: LookName, of: Board, you: string, app: string, vers
   Object.assign(board, { team_ref: of.ref, team_name: of.name, you, app, version });
   board.people = board.people.map((one) => of.people.find(({ id }) => id === one.id) ?? one);
 
+  if (beside.hangs?.files && answers.files === false) beside.hangs.files.comes = false;
   const known = board.items.filter(({ id }) => of.held.has(id)).length;
   for (const one of beside.boards) if (one.comes) one.known = known;
 

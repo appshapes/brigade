@@ -236,6 +236,7 @@ function ofCard({ why, count: n }: LeftThere): string | undefined {
     case "too_many_on_card": return `${more(n, "person is", "people are")} on it than can be named here.`;
     case "too_many_labels": return `${more(n, "label is", "labels are")} on it than a work item can have.`;
     case "missing_labels": return `Trello did not say what ${n === 1 ? "one of its labels is" : `${count(n)} of its labels are`}.`;
+    case "odd_links": return `${n === 1 ? "A link on it has an address" : `${count(n)} links on it have addresses`} that cannot be kept here. ${n === 1 ? "It is" : "They are"} on Trello.`;
     case "old_comments": return `It has very many comments. The newest are here, and ${count(n)} older ${n === 1 ? "one is" : "ones are"} on Trello.`;
     case "missing_comments": return `Trello counts ${more(n, "comment")} on it than it hands out.`;
     default: return undefined;

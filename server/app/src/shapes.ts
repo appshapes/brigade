@@ -1328,6 +1328,8 @@ export interface LookAnswers {
   boards?: string[];
   lists?: Record<string, { to: string } | { with: string } | "new">;
   people?: Record<string, PersonId>;
+  /** Whether the files on its open cards come too, where they can. They do while nobody says otherwise. */
+  files?: boolean;
 }
 /** Where each list there goes, for `bring`: the key here by the id there, the names of those that are new here by their keys, whether they come in place of those that the board began with, and the ids of those there that hold nothing and stay there. */
 export interface ShownLists {
@@ -1353,8 +1355,25 @@ export interface LookAnswer {
     /** The cards get new numbers as well, because the team follows another board already. */
     numbers_anew?: true;
     shown?: ShownLists;
+    hangs?: HangsThere;
   };
   reading: string;
+}
+/** What hangs on the cards that would come. */
+export interface HangsThere {
+  /** How many links, and how many of them lead to a card that comes too. */
+  links?: number;
+  links_here?: number;
+  /** The server keeps files, and they are off for the team. */
+  is_off?: true;
+  /** Where files can come: those that would, whether they do, how much room there is, and what stays there all the same. */
+  files?: { files: number; bytes: number; cards: number; room: number; most: number; comes: boolean; stay?: StayThere[] };
+}
+/** How many files stay there for one reason, and how large the largest of them is. */
+export interface StayThere {
+  why: "too_large" | "harmful" | "stranger" | "too_many" | Unknown;
+  count: number;
+  size: number;
 }
 export interface BoardThere {
   id: string;
@@ -1403,7 +1422,7 @@ export interface PersonThere {
 export interface LeftThere {
   why:
     | "closed_board" | "other_workspace" | "too_many_cards" | "empty_lists" | "joined_lists" | "cut_list" | "our_lists" | "too_many_people" | "unassigned" | "too_many_on_card" | "unread" | "long_title" | "password"
-    | "long_text" | "long_ticks" | "too_many_labels" | "changed_label" | "missing_labels" | "files" | "due_dates" | "checklists" | "empty_checklists" | "strangers" | "old_comments" | "missing_comments"
+    | "long_text" | "long_ticks" | "too_many_labels" | "changed_label" | "missing_labels" | "files" | "odd_links" | "due_dates" | "checklists" | "empty_checklists" | "strangers" | "old_comments" | "missing_comments"
     | "own_comments" | "archived_cards" | "lines" | "mirrors" | "links" | "templates";
   board: string;
   /** The number of the work item here, and its title. */

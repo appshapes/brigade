@@ -16,8 +16,10 @@ use brigade_board::text::line;
 use brigade_board::time::Instant;
 use brigade_board::write::{File as Written, Refused};
 
-use crate::arrive::write_as;
-use crate::source::{Attached, Kept, Smaller, SourceCard, Tool};
+use serde::Serialize;
+
+use crate::arrive::{Arrival, write_as};
+use crate::source::{Attached, Kept, Smaller, Source, SourceCard, Tool};
 use crate::withheld::clean;
 
 /// The most files on a work item.
@@ -114,7 +116,8 @@ impl From<&SourceCard> for Hangs {
 }
 
 /// Why a file stays there, whatever is tried.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Stays {
     /// It is larger than the server takes.
     TooLarge,
@@ -281,6 +284,64 @@ pub fn to_do(
         out.gone.extend(its.gone.into_iter().map(|id| (card.clone(), id)));
     }
     out
+}
+
+/// What hangs on the cards of a board that is about to come.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Hang {
+    /// How many files are to come, their bytes, and on how many cards they are.
+    pub files: usize,
+    pub bytes: u64,
+    pub cards: usize,
+    /// How many stay there for each reason, and the bytes of the largest of them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub stay: Vec<StayThere>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct StayThere {
+    pub why: Stays,
+    pub count: usize,
+    pub size: u64,
+}
+
+/// The files on the cards that come, on boards of `source`. What of them is here since the board came before is not among them.
+#[must_use]
+pub fn hang(source: &Source, arrival: &Arrival, board: &Board, most: u64) -> Hang {
+    let comes: BTreeSet<&str> = arrival
+        .cards
+        .iter()
+        .map(|card| card.elsewhere.id.as_str())
+        .collect();
+    let mut cards = BTreeMap::new();
+    let mut people = BTreeSet::new();
+    for board in &source.boards {
+        let its = { board.cards.iter() }.filter(|card| comes.contains(card.id.as_str()));
+        cards.extend(its.map(|card| (card.id.clone(), Hangs::from(card))));
+        let its = board.people.iter().chain(&board.former);
+        people.extend(its.map(|person| person.id.as_str()));
+    }
+    let of = (arrival.tool, arrival.connection.as_str());
+    let to_do = to_do(&cards, board, of, (&people, most), true);
+    let mut stay: BTreeMap<Stays, (usize, u64)> = BTreeMap::new();
+    for (_, one, why) in &to_do.stay {
+        let its = stay.entry(*why).or_default();
+        *its = (its.0 + 1, its.1.max(one.size()));
+    }
+    Hang {
+        files: to_do.come.len(),
+        bytes: to_do.bytes(),
+        cards: to_do
+            .come
+            .iter()
+            .map(|(card, ..)| card)
+            .collect::<BTreeSet<_>>()
+            .len(),
+        stay: stay
+            .into_iter()
+            .map(|(why, (count, size))| StayThere { why, count, size })
+            .collect(),
+    }
 }
 
 /// Whether the tool said already that a file was taken off there: what it says first of one is that it came.

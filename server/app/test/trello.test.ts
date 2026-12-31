@@ -47,7 +47,7 @@ test("what does not come is said with its card and its reason, and by how many t
   // Every reason of the server has words, or a part of its own.
   const WHYS: Record<LeftThere["why"], true> = {
     closed_board: true, other_workspace: true, too_many_cards: true, empty_lists: true, joined_lists: true, cut_list: true, our_lists: true, too_many_people: true, long_title: true, password: true, long_text: true, unassigned: true, unread: true, too_many_on_card: true, missing_labels: true, checklists: true, empty_checklists: true,
-    long_ticks: true, too_many_labels: true, changed_label: true, files: true, due_dates: true, strangers: true, old_comments: true, missing_comments: true, own_comments: true, archived_cards: true,
+    long_ticks: true, too_many_labels: true, changed_label: true, files: true, odd_links: true, due_dates: true, strangers: true, old_comments: true, missing_comments: true, own_comments: true, archived_cards: true,
     lines: true, mirrors: true, links: true, templates: true,
   };
   for (const why of Object.keys(WHYS) as LeftThere["why"][]) for (const many of [1, 2]) {
@@ -254,6 +254,36 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
 
   const side = (page: Page) => page.locator(".side").getByRole("link", { name: "Trello" });
   const comes = (page: Page) => its(page).getByRole("button", { name: "Bring it here" }).click();
+
+  test("whether files come too is chosen with the board, and off for the team it says how they could", async () => {
+    const { on, page } = await start();
+    try {
+      const its = page.locator(".look");
+      const files = its.getByRole("region", { name: "Files come too" });
+      await files.getByText("3 files from its open cards, 465 KB together. They come after the cards.").waitFor();
+      await files.getByText(/1 file is too large\. It has 31 MB/).waitFor();
+      await files.getByText(/1 file by somebody who is not on the Trello board/).waitFor();
+      await files.getByText(/3 links come as links\. 2 of them lead to cards of this board/).waitFor();
+      await its.getByText(/one that is removed there is removed here too/).waitFor();
+      assert.equal(await its.getByText(/A card that has some says so/).count(), 0);
+      await files.getByRole("switch", { name: /^Files come too/ }).click();
+      await files.getByText("3 files stay on Trello. You can let them come later, on the page Trello.").waitFor();
+      assert.equal(await files.getByText(/is too large/).count(), 0);
+      assert.equal(await its.getByText(/one that is removed there/).count(), 0);
+    } finally {
+      await on.end();
+    }
+    const off = await start("work");
+    try {
+      const its = off.page.locator(".look");
+      await its.getByText(/They can come once “Files” is on for your team\./).waitFor();
+      assert.equal(await its.getByRole("switch").count(), 0);
+      await its.getByRole("link", { name: "Turn it on" }).click();
+      await off.page.getByRole("heading", { name: "In trial" }).waitFor();
+    } finally {
+      await off.on.end();
+    }
+  });
 
   test("one press brings it, with what was chosen, and it is let go of again", async () => {
     const { on, page } = await start();

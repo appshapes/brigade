@@ -54,7 +54,7 @@ use serde_json::{Value, json};
 use tokio::sync::{Semaphore, watch};
 
 use self::arrivals::{Arrivals, Held, Reads};
-use self::board::{Folds, Question};
+use self::board::{FilesThere, Folds, Question};
 use self::config::Config;
 use self::filed::Answered;
 use self::files::Files;
@@ -589,6 +589,8 @@ struct WayIn<'a> {
     team_ref: String,
     team_name: String,
     is_alone: bool,
+    /// Whether files are on for the team.
+    has_files: bool,
 }
 
 impl WayIn<'_> {
@@ -1074,6 +1076,7 @@ impl App {
             team_ref: team_ref.to_owned(),
             team_name,
             is_alone: of["is_only"] == true,
+            has_files: of["has_files"] == true,
         })
     }
 
@@ -1147,9 +1150,21 @@ impl App {
                     Looked::Still(cards) => return Ok(json!({"still_reading": {"cards": cards}}).to_string()),
                 },
             };
+            // On a server that keeps no files nothing is said of them but that they stay there.
+            let files = match self.store.clone() {
+                Some(store) if way_in.has_files => {
+                    let team_ref = team_ref.clone();
+                    let room = move || Ok((store.room(&team_ref)?, store.most_of_a_file()));
+                    let room = tokio::task::spawn_blocking(room).await;
+                    let (room, most) = room.map_err(|_| Error::internal("the files of a team"))??;
+                    FilesThere::Come { room, most }
+                }
+                Some(_) => FilesThere::Off,
+                None => FilesThere::None,
+            };
             return self
                 .folds
-                .look(engine, browser, &team_ref, reading, answers)
+                .look(engine, browser, &team_ref, (reading, files), answers)
                 .await;
         }
         if name == "bring-archived" {

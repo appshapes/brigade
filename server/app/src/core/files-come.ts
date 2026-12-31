@@ -1,8 +1,8 @@
 // The files that hang on the cards of a board of another tool, in trial (work item 786): how many come, when, and why one does not. The
 // server says what is so; the sentences are made here.
 
-import type { BoardFollowed, FileStays, FilesAt, FilesCome } from "../shapes.ts";
-import { count } from "./look.ts";
+import type { BoardFollowed, FileStays, FilesAt, FilesCome, HangsThere } from "../shapes.ts";
+import { count, type Said } from "./look.ts";
 
 /** How large something is, as it is read: "465 KB", "4.8 GB". */
 export function sizeOf(bytes: number): string {
@@ -150,3 +150,33 @@ export const filesStay = ({ stay = [], strangers = 0 }: Partial<FilesAt>, most: 
     ...stay.flatMap(({ why, count: n, files = [] }) => (files.length === n ? files.map(({ name, size }) => whyStays(why, 1, size, most, name)) : [whyStays(why, n, undefined, most)])),
     ...filesAt({ strangers }, 0, most).map(({ says }) => says),
   ].join(" ");
+
+/** What the first look says of the files on the cards, beside the switch. None where no card has one that could come. */
+export function filesFirst({ files, bytes, room, comes }: NonNullable<HangsThere["files"]>, tool: string): string | undefined {
+  if (files === 0) return undefined;
+  if (!comes) return `${filesOf(files)} ${files === 1 ? "stays" : "stay"} on ${tool}. You can let ${files === 1 ? "it" : "them"} come later, on the page ${tool}.`;
+  const from = `${filesOf(files)} from its open cards, ${sizeOf(bytes)}${files === 1 ? "" : " together"}.`;
+  if (bytes > room) return `${from} There is room here for ${sizeOf(room)} of them: the cards that changed last come first, and the rest waits on ${tool}.`;
+  return `${from} ${files === 1 ? "It comes" : "They come"} after the cards.`;
+}
+
+/** What of the files does not come though the others do, and what becomes of the links: each a sentence that begins with what it is. */
+export function hangsSaid({ files, links = 0, links_here: here = 0 }: HangsThere, tool: string): Said[] {
+  const said: Said[] = [];
+  // With the files off, all of them stay for that one reason.
+  for (const { why, count: n, size } of files?.comes ? (files.stay ?? []) : []) {
+    const stays = n === 1 ? `It stays on ${tool}.` : `They stay on ${tool}.`;
+    switch (why) {
+      case "too_large": said.push(n === 1 ? { what: "1 file is too large.", then: `It has ${sizeOf(size)}, and this server takes files up to ${sizeOf(files!.most)}. ${stays}` } : { what: `${filesOf(n)} are too large.`, then: `This server takes files up to ${sizeOf(files!.most)}. ${stays}` }); break;
+      case "harmful": said.push({ what: filesOf(n), then: `that ${tool} marks as harmful. ${stays}` }); break;
+      case "stranger": said.push({ what: filesOf(n), then: `by ${n === 1 ? "somebody who is" : "people who are"} not on the ${tool} board. ${stays}` }); break;
+      case "too_many": said.push({ what: `${filesOf(n)} too many`, then: `for one work item. ${stays}` }); break;
+      default: said.push({ what: filesOf(n), then: `${n === 1 ? "stays" : "stay"} on ${tool}.` });
+    }
+  }
+  if (links > 0) {
+    const lead = here === 0 ? "" : links === 1 ? " It leads to a card of this board, and opens the work item here." : here === links ? " They lead to cards of this board, and open the work items here." : here === 1 ? " 1 of them leads to a card of this board, and opens the work item here." : ` ${count(here)} of them lead to cards of this board, and open the work items here.`;
+    said.push({ what: links === 1 ? "1 link" : `${count(links)} links`, then: `${links === 1 ? "comes as a link" : "come as links"}.${lead}` });
+  }
+  return said;
+}
