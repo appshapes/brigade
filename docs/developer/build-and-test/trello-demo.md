@@ -19,7 +19,7 @@ The sync with Trello (roadmap item 754) is shown in three minutes on [the develo
 | | What is shown | What to do |
 | --- | --- | --- |
 | 0:00 | The Trello board, as everybody knows it, beside an empty Brigade Board | |
-| 0:15 | Their board drawn as ours, with nothing written yet | On the page **Trello**: **Bring it from Trello**. The account that the app names is on the board already. At Trello, make the list that it names |
+| 0:15 | Their board drawn as ours, with nothing written yet | On **Home**: **Bring it from Trello**. The account that the app names is on the board already. At Trello, make the list that it names |
 | 0:50 | The cards with their numbers, people and comments | **Bring it here** |
 | 1:15 | What moves there moves here, with nobody touching the page | At Trello, move card 41 and comment on it |
 | 1:35 | The way back, with a yes of its own | **Let them go to Trello…** on the page **Trello** |

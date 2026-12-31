@@ -33,7 +33,7 @@ export function useFollowed(): FollowedAnswer | undefined {
   return useSyncExternalStore(onFollowed, () => followedOf(team_ref));
 }
 
-/** The question, on an empty board and on the page of the lists, for whom it is for. */
+/** The question, on Home while the board is empty and on the page of the lists, for whom it is for. */
 export function AsksForTrello({ children }: { children: ReactNode }) {
   const ui = useUi();
   if (!useFromTrello()) return null;
