@@ -550,8 +550,9 @@ green run says nothing about them, and you have to test them yourself:
 | B-10 | An unacknowledged message is retained at least `retention.unacked_message_seconds` | 7 days by default; write a sweep test of your own |
 
 Two more limits are worth knowing: C-28 exercises only the per-*minute* send budgets (the per-hour ones are
-normative but would need 200 and 600 sends), and C-29b cannot wait out `implicit_reply_window_seconds` (600 s), so
-the "a fresh message after the window has `hop_count` 0" arm is unasserted. Both are reported as notes on the passing
+normative but would need 200 and 600 sends), and of those only the ones whose sends fit into the minute, which an
+adapter that takes a second for each does not reach; and C-29b cannot wait out `implicit_reply_window_seconds` (600 s), so
+the "a fresh message after the window has `hop_count` 0" arm is unasserted. All of it is reported as notes on the passing
 case.
 
 ## Start here: `describe` and `session list`
