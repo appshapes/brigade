@@ -434,7 +434,11 @@ func TestWatchABoardThatHangsHoldsUpNoMessage(t *testing.T) {
 		}
 		return &canned{status: http.StatusBadGateway, body: "gateway"}
 	})
-	w := p.alice.watch(defaultTiming(), "--session", p.aliceSes)
+	tm := defaultTiming()
+	if tm.beside > 2*time.Second {
+		t.Errorf("a message waits %s for the board's answer", tm.beside)
+	}
+	w := p.alice.watch(tm, "--session", p.aliceSes)
 	w.ready()
 	w.command(`{"type":"board_follow"}`)
 	eventually(t, "the board's request", func() bool { return len(b.seen(pathBoardChanges)) == 1 })

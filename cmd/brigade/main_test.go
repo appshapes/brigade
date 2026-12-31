@@ -71,12 +71,12 @@ func TestMain(m *testing.M) {
 // brigadeMain is the shipped binary's entrypoint. It repeats the one line
 // of main() rather than calling it, because main() is not callable; the
 // built-binary test below is what keeps the real main() honest. Only the
-// hooks' budgets are longer: a hook that has none left says nothing, and a
-// scenario must not fail because the machine was busy.
+// hooks have longer for what they ask of git and of an adapter: one that has
+// no time left says nothing, and a busy machine must not decide that.
 func brigadeMain() {
 	deps := hook.RealDeps()
 	deps.PromptBudget, deps.StopBudget, deps.EndBudget = hangs, hangs, hangs
-	deps.GrokStartBudget, deps.GitBudget = hangs, hangs
+	deps.GrokStartBudget, deps.GitBudget, deps.CallBudget = hangs, hangs, hangs
 	//nolint:forbidigo // this is a main(); naming the process streams is the point (7.3)
 	os.Exit(app.RunWith(os.Args[1:], os.Stdin, os.Stdout, os.Stderr, os.Environ(), deps))
 }

@@ -193,6 +193,7 @@ func TestWorkItemWithNothingOfTheBoardYet(t *testing.T) {
 	t.Run("a watcher is reading it", func(t *testing.T) {
 		t.Parallel()
 		f := newFixture(t)
+		f.boardBudget = 0
 		place := f.withServedBoard(t)
 		x, err := boardexchange.Take(place, nil, nil)
 		if err != nil {
@@ -330,6 +331,7 @@ func TestASlowServerDoesNotKeepAChangeBack(t *testing.T) {
 	f.withServedBoard(t)
 	f.rec.on("board changes", changesDoc(t, "1", false, boardItem("00000000000000aa", "01", "First")), answer{hangs: true})
 	f.workItem(t, WorkItemOptions{}, "", "list")
+	f.boardBudget = 0
 	f.rec.on("board push", awayAnswer())
 	if got := f.workItem(t, WorkItemOptions{}, "", "close", "1", "done"); !strings.HasPrefix(got, "done: ") {
 		t.Errorf("close = %q", got)
