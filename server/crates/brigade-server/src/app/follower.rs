@@ -102,6 +102,10 @@ pub struct Standing {
     pub stays: Vec<Stayed>,
     /// What keeps all of it from going there.
     pub bar: Option<Bar>,
+    /// Since when it is looked at, when this was asked, and when a card was made there last.
+    pub looks: Option<Moment>,
+    pub asked: Option<Moment>,
+    pub made: Option<Moment>,
     /// Its lists there that are not archived, in their order: each by its id and its name.
     pub lists: Vec<(String, String)>,
     /// The id of the work item that a card was asked for there and that Trello has not said of yet whether it has one.
@@ -285,6 +289,7 @@ impl Its {
         let stands = Standing {
             read: disk.read_at(&work.connection, &work.board),
             changed: kept.changed,
+            looks: Some(instant(now())),
             ..Standing::default()
         };
         Self {
@@ -379,6 +384,7 @@ impl Follower {
         let its = all.iter().filter(|((team, _), _)| team == team_ref);
         its.map(|(of, its)| {
             let mut stands = its.stands.clone();
+            stands.asked = Some(instant(now()));
             stands.waits_for = asking.and_then(|asking| asking.is_waited_for(team_ref, &of.1));
             if let Some(files) = &mut stands.files {
                 files.wanted = files::wanted_by_others(&all, of);

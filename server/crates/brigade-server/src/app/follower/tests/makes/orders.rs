@@ -669,6 +669,33 @@ impl Run {
         made
     }
 
+    /// Whatever happened: a work item that is to go to a board where it can go, and has no card, says something minutes later.
+    async fn is_never_silent(&self) -> Result<(), String> {
+        let has = self.site.followed_later(600).await;
+        for item in &self.items {
+            let item = self.site.now_of(item).await;
+            let of = |board: &&Value| board["id"] == item["goes_to"]["board_id"];
+            let Some(board) = has.iter().find(of) else {
+                continue;
+            };
+            let time = |at: &Value| Moment::parse(at.as_str().unwrap()).unwrap();
+            let is_open = ["paused", "cut"].iter().all(|why| board[why].is_null());
+            let can_go = board["writes"].is_object() && board["writes"]["bar"].is_null() && is_open;
+            let is_to = can_go && item["state"] == "open" && item["elsewhere"].is_null();
+            if !is_to || time(&item["goes_to_at"]) <= time(&board["writes"]["since"]) {
+                continue;
+            }
+            let mut stays = board["stays"].as_array().into_iter().flatten();
+            if !stays.any(|one| one["number"] == item["number"]) {
+                return Err(format!(
+                    "minutes later nothing is said of {}: {board}",
+                    item["title"]
+                ));
+            }
+        }
+        Ok(())
+    }
+
     /// What holds at any time.
     async fn holds(&self) -> Result<(), String> {
         let twice = self.site.there(|there, _| there.twice.clone());
@@ -803,6 +830,7 @@ impl Run {
             self.event().await;
             self.tells().await;
             self.is_nobodys().await?;
+            self.is_never_silent().await?;
             if self.draws.is(75) {
                 let seconds = if self.draws.is(45) {
                     60 + self.draws.to(15)

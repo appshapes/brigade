@@ -216,6 +216,9 @@ pub async fn is_made_anew(disk: Arc<Disk>, team_ref: String, item: String, asked
                 (&one.team_ref, &one.item) == (&team_ref, &item) && one.there.rfc3339() == asked_at
             };
             if !asked.unclear.iter().any(is_it) {
+                if let Some(at) = Moment::parse(&asked_at) {
+                    asked.gives_up(&team_ref, &item, at);
+                }
                 return;
             }
             // It has none of those that were made for it before.
@@ -466,9 +469,10 @@ impl Follower {
         }
     }
 
-    /// Once the server's file can be read again, each board knows from it which cards were made there, also one that is not read now.
+    /// Once the server's file can be read again, each board knows from it which cards were made there, also one that is not read now. And none
+    /// holds one that was given up.
     pub(super) fn knows_what_was_made(&self, with: &With, all: &[AtWork]) {
-        let mended = with.disk.asking.mended();
+        let (mended, asked) = (with.disk.asking.mended(), with.disk.asking.now());
         let mut its = held(&self.its);
         for work in all {
             // One that is not looked at yet reads it with its own file.
@@ -476,6 +480,14 @@ impl Follower {
                 let made = with.disk.asking.made_on(&work.connection, &work.board);
                 its.kept.went.making.extend(made);
                 (its.mended, its.settled) = (mended, None);
+            }
+            if let Some(its) = its.get_mut(&of(work)) {
+                let had = its.kept.went.making.len();
+                { &mut its.kept.went.making }
+                    .retain(|item, making| !asked.is_given_up(item, &making.card.id));
+                if its.kept.went.making.len() < had {
+                    its.settled = None;
+                }
             }
         }
     }
@@ -695,6 +707,7 @@ impl Follower {
                     made.insert(card);
                     self.at(with, work, |its| {
                         its.failing.remove(&new.id);
+                        its.stands.made = Some(instant(now()));
                         its.stands.stays.retain(|one| one.number != new.number);
                     });
                 }

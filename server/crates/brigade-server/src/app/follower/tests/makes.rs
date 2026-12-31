@@ -115,6 +115,17 @@ impl Site {
             .collect()
     }
 
+    /// The boards as the page has them so many seconds later, when nothing has happened since.
+    async fn followed_later(&self, seconds: i64) -> Vec<Value> {
+        let asking = Some(&self.with.disk.asking);
+        let mut stands = self.follower.stand(&self.rig.team_ref, asking);
+        for its in stands.values_mut() {
+            its.asked.as_mut().unwrap().seconds += seconds;
+        }
+        let all = self.asks(Question::Followed(HashMap::new(), stands)).await;
+        all["boards"].as_array().unwrap().clone()
+    }
+
     /// The files of the boards are lost, and the server's own cannot be read when it starts. What was in that one.
     async fn starts_unread(&mut self) -> Vec<u8> {
         let directory = self.with.disk.directory().to_owned();

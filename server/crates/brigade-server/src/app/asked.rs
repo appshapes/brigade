@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use brigade_board::time::Instant as Moment;
 use brigade_connect::Awaited;
-use brigade_connect::made::{Making, New};
+use brigade_connect::made::{CLOCKS, Making, New};
 use brigade_connect::trello::made_at;
 use brigade_core::people::instant;
 use serde::{Deserialize, Serialize};
@@ -126,6 +126,9 @@ pub struct Asked {
     /// not know it, so that this is not forgotten with the file of its board.
     pub known: BTreeMap<String, Option<Whose>>,
     pub unclear: Vec<Unclear>,
+    /// By the work items that somebody had another card made for because nothing told why they have none, when that was: what was made for one
+    /// before is not its own any more.
+    pub given_up: BTreeMap<String, Moment>,
 }
 
 impl Default for Asked {
@@ -142,6 +145,7 @@ impl Default for Asked {
             open: None,
             known: BTreeMap::new(),
             unclear: Vec::new(),
+            given_up: BTreeMap::new(),
         }
     }
 }
@@ -219,6 +223,29 @@ impl Asked {
         if self.is_unclear(&unclear.team_ref, &unclear.item).is_none() {
             self.unclear.push(unclear);
         }
+    }
+
+    /// Somebody read at a time that a work item has no card and that nobody knows why, and has one made: whatever was made for it before is nobody's.
+    pub fn gives_up(&mut self, team_ref: &str, item: &str, at: Moment) {
+        // That one is asked about, and this was no answer to it.
+        if self.is_unclear(team_ref, item).is_some() {
+            return;
+        }
+        self.given_up.insert(item.to_owned(), at);
+        let given_up = std::mem::take(&mut self.given_up);
+        for (card, whose) in &mut self.known {
+            if { whose.as_ref() }.is_some_and(|whose| is_given_up(&given_up, &whose.item, card)) {
+                *whose = None;
+            }
+        }
+        self.given_up = given_up;
+        if self.before.at < at {
+            self.before.cleared.insert((team_ref.to_owned(), item.to_owned()));
+        }
+    }
+
+    pub fn is_given_up(&self, item: &str, card: &str) -> bool {
+        is_given_up(&self.given_up, item, card)
     }
 
     /// The card that was made for a work item cannot be told to it any more: another one has it, or its board is followed no more. Nobody knows
@@ -335,6 +362,11 @@ impl State {
 /// them are gone: by it a server that lost them is told from one that never asked.
 fn mark(path: &Path) -> Option<PathBuf> {
     path.parent().map(|directory| directory.with_extension("asked"))
+}
+
+fn is_given_up(given_up: &BTreeMap<String, Moment>, item: &str, card: &str) -> bool {
+    let at = given_up.get(item).map(|at| at.seconds - CLOCKS);
+    at.is_some_and(|at| made_at(card).is_some_and(|made| made.seconds < at))
 }
 
 /// Has one card be asked for at a time.

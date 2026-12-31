@@ -16,6 +16,7 @@ use std::sync::{Mutex, PoisonError};
 use brigade_board::time::Instant as Moment;
 use brigade_connect::Prints;
 use brigade_connect::back::Went;
+use brigade_connect::made::Making;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -165,6 +166,9 @@ impl Disk {
         for (item, making) in self.asking.made_on(connection, board) {
             kept.went.making.entry(item).or_insert(making);
         }
+        let asked = self.asking.now();
+        let is_its = |item: &String, making: &mut Making| !asked.is_given_up(item, &making.card.id);
+        kept.went.making.retain(is_its);
         kept
     }
 

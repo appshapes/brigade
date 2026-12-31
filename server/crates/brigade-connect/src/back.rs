@@ -151,6 +151,8 @@ pub enum Stays {
     Unclear,
     /// The server cannot read what it wrote down of the cards that it asked for.
     Unread,
+    /// It has no card after some minutes, and nothing that is known says why.
+    NotMade,
     /// A fault of ours while its card was read.
     Fault,
 }

@@ -1,6 +1,9 @@
 //! Ways to a second card of a work item, or to the card of another one, that somebody found by reading: none of them is one any more.
 
+use brigade_connect::made::Making;
+
 use super::*;
+use crate::app::asked::{Asked, Whose};
 
 impl Site {
     fn the_card(&self, title: &str) -> String {
@@ -837,4 +840,56 @@ async fn a_board_goes_though_the_second_file_cannot_be_read() {
     let asked = site.with.disk.asking.now();
     let open = asked.open.expect("it is still open");
     assert!(open.is_let_go && item["id"] == open.item.as_str());
+}
+
+/// Something keeps a work item from its card that nobody thought of: here the server holds that it was given one, of which nothing is there. It says
+/// after some minutes that it has none and that nobody knows why, and one press gives it one.
+#[tokio::test]
+async fn whatever_keeps_it_from_its_card_it_says_so() {
+    let site = Site::with_new_work("ways-silent").await;
+    let work = site.with.engine.followed().await.unwrap().remove(0);
+    let of = |item: &Value| Whose {
+        team_ref: site.rig.team_ref.clone(),
+        connection: work.connection.clone(),
+        board: work.board.clone(),
+        on: "Ferry app".to_owned(),
+        item: item["id"].as_str().unwrap().to_owned(),
+        making: Making::default(),
+    };
+    site.there(|there, _| there.mood.is_down = true);
+    let item = site.adds("Paint the gate", json!({})).await;
+    let card = format!("{:08x}0000000000000009", now().0 / 1_000_000_000 - 100);
+    let whose = of(&item);
+    let holds = |asked: &mut Asked| drop(asked.known.insert(card.clone(), Some(whose)));
+    site.with.disk.asking.changes(holds).unwrap();
+    site.there(|there, _| there.mood.is_down = false);
+    site.looks(true).await;
+    site.looks(true).await;
+    assert_eq!(
+        (site.asked_for(), site.said_of(&item).await.len()),
+        (0, 0),
+        "it waits"
+    );
+    let says = |boards: Vec<Value>| boards[0]["stays"][0].clone();
+    assert!(says(site.followed_later(299).await).is_null());
+    let said = says(site.followed_later(301).await);
+    assert_eq!(
+        (&said["why"], &said["number"]),
+        (&json!("not_made"), &item["number"])
+    );
+    assert_eq!(said["on"], "Ferry app");
+
+    let word = |asked_at: &str| {
+        let board = json!({"id": site.board, "name": "Ferry app"});
+        json!({"do": "onto", "id": item["id"], "board": board, "unclear": asked_at})
+    };
+    // An answer from before that card was made is none to this.
+    site.acts(word("2026-12-30T10:00:00Z")).await;
+    site.settles_down().await;
+    assert_eq!(site.asked_for(), 0);
+    site.acts(word(said["asked_at"].as_str().unwrap())).await;
+    site.settles_down().await;
+    assert_eq!(site.asked_for(), 1);
+    assert!(site.now_of(&item).await["elsewhere"]["id"].is_string());
+    assert!(says(site.followed_later(1000).await).is_null());
 }

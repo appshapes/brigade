@@ -30,7 +30,9 @@ use brigade_board::write::{Author, File};
 use brigade_connect::apart::apart;
 use brigade_connect::arrive::{BoardComes, Here, Left, ListGoes, PersonComes, Why};
 use brigade_connect::attached::{Hang, hang};
+use brigade_connect::back::Stayed;
 use brigade_connect::follow::{Apart, CameIn, came_in, differs};
+use brigade_connect::made::{SILENT_AT_MOST, Silent, silent};
 use brigade_connect::past::{MOST_ARCHIVED, Of as Past, archived_here, missing, room_for_archived};
 use brigade_connect::right::{KnownAs, goes_with, put_right};
 use brigade_connect::source::{Source, Tool};
@@ -869,7 +871,8 @@ impl Fold {
                 if board.is == Stage::Here {
                     let mut others = others.remove(id.as_str()).unwrap_or_default();
                     others.sort_by_key(|one| one.number);
-                    let its = follow.get(id).cloned().unwrap_or_default();
+                    let mut its = follow.get(id).cloned().unwrap_or_default();
+                    its.stays.extend(self.is_silent((id, board), &its));
                     is_here(&mut one, board, &its, &others);
                     let waits_for = its.waits_for.as_ref().and_then(|id| self.board.item(id));
                     if let Some(item) = waits_for {
@@ -930,6 +933,29 @@ impl Fold {
             all["colours"] = json!(colours);
         }
         text(&all)
+    }
+
+    /// Of the work that is to have a card on a board and has none for minutes: what is said of each of which nothing else is.
+    fn is_silent(&self, (id, board): (&str, &Followed), its: &Standing) -> Vec<Stayed> {
+        // While it waits there, that is said of all of it.
+        let waits = board.paused.is_some() || board.cut.is_some() || its.bar.is_some();
+        let Some(writes) = board.writes.as_ref().filter(|_| !waits) else {
+            return Vec::new();
+        };
+        let now = its.asked.unwrap_or_else(|| instant(now()));
+        let is_lately = |at: Moment| now.seconds - at.seconds < SILENT_AT_MOST;
+        // One that was behind goes on from when it was in step again.
+        let since = [its.looks, board.went_on.map(instant), its.came.map(|(at, _)| at)];
+        let of = Silent {
+            board: id,
+            name: &board.name,
+            since: instant(writes.since),
+            new_work: board.new_work.as_ref().map(|new| instant(new.since)),
+            looks: since.into_iter().flatten().max().unwrap_or_default(),
+            is_known: its.held.is_some() || its.looks.is_none() || its.made.is_some_and(is_lately),
+            now,
+        };
+        silent(&self.board, &its.stays, &of)
     }
 
     fn found(&self, query: &str) -> Result<String, Error> {

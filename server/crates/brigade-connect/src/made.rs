@@ -22,8 +22,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::arrive::{tags_each, write_as};
 use crate::back::{
-    Back, Field, MOST_THERE, Marker, Row, Stays, is_person, lists_for, person_there, place_in, set_at,
-    with_names,
+    Back, Field, MOST_THERE, Marker, Row, Stayed, Stays, is_person, lists_for, person_there, place_in,
+    set_at, with_names,
 };
 pub use crate::follow::CLOCKS;
 use crate::right::KnownAs;
@@ -241,14 +241,62 @@ pub struct NewCard {
     pub labels: Vec<String>,
 }
 
-/// Whether a work item is to have a card on that board. `new_work`: since when what is made here goes there too.
-fn is_due(item: &Item, back: &Back<'_>, new_work: Option<Instant>) -> bool {
-    let is_asked = match &item.goes_to {
+/// Since when a work item is to have a card on that board: since that was said of it, or since it was made where all of it goes there, and not before it
+/// was opened again. None where it has one, or is to have none there. `since` is when changes began to go there, and `new_work` when what is made here did.
+fn due_since(item: &Item, board: &str, since: Instant, new_work: Option<Instant>) -> Option<Instant> {
+    let at = match &item.goes_to {
         // What was said before its owner let changes go there does not go, as nothing else from before does.
-        Some(to) => to.board_id == back.board && item.ours.goes_to.is_some_and(|at| at > back.since),
-        None => new_work.is_some_and(|since| item.created_at > since),
+        Some(to) => { item.ours.goes_to }.filter(|at| to.board_id == board && *at > since)?,
+        None => Some(item.created_at).filter(|at| new_work.is_some_and(|since| *at > since))?,
     };
-    is_asked && item.elsewhere.is_none() && item.state == OPEN && !item.is_roadmap()
+    let is_to = item.elsewhere.is_none() && item.state == OPEN && !item.is_roadmap();
+    is_to.then(|| item.ours.state.map_or(at, |opened| at.max(opened)))
+}
+
+fn is_due(item: &Item, back: &Back<'_>, new_work: Option<Instant>) -> bool {
+    due_since(item, back.board, back.since, new_work).is_some()
+}
+
+/// After so many seconds without a card, a work item says so, whatever the reason.
+pub const SILENT_AT_MOST: i64 = 300;
+
+/// How a board stands for the work that waits for a card on it.
+pub struct Silent<'a> {
+    pub board: &'a str,
+    pub name: &'a str,
+    /// Since when what changes here goes there, and what is made here.
+    pub since: Instant,
+    pub new_work: Option<Instant>,
+    /// Since when the server looks at it without a break.
+    pub looks: Instant,
+    /// Cards are being made there, or it is known that Trello does not answer for it.
+    pub is_known: bool,
+    pub now: Instant,
+}
+
+/// What is said of every work item that is to have a card on a board and has none for minutes, where `said` has nothing of it. It is worked out from
+/// what is so, and not from anything that was noticed, so nothing waits and says nothing, for whatever reason.
+#[must_use]
+pub fn silent(board: &Board, said: &[Stayed], of: &Silent<'_>) -> Vec<Stayed> {
+    let is_said: BTreeSet<i64> = said.iter().map(|one| one.number).collect();
+    let says = |item: &Item| {
+        let since = due_since(item, of.board, of.since, of.new_work)?;
+        if is_said.contains(&item.number) {
+            return None;
+        }
+        let waits = of.now.seconds - since.max(of.looks).seconds;
+        // Of one from a machine whose clock is ahead nobody can tell how long it waits.
+        if waits < -SILENT_AT_MOST || waits >= SILENT_AT_MOST && of.is_known {
+            return Some(Stayed::new(item.number, Stays::Waits, None));
+        }
+        (waits >= SILENT_AT_MOST).then(|| Stayed {
+            on: Some(of.name.to_owned()),
+            asked_at: Some(of.now.rfc3339()),
+            goes_to_at: item.ours.goes_to.map(Instant::rfc3339),
+            ..Stayed::new(item.number, Stays::NotMade, None)
+        })
+    };
+    board.items().filter_map(says).collect()
 }
 
 /// A work item that is to have a card there.
