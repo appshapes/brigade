@@ -1,10 +1,9 @@
 // One team's board in this tab: what the server last said, with the acts it has not answered yet laid over it.
 
-import type { ActAnswer, BoardAnswer, BoardFile, Cause, Changes, Comment, Frame, Item, ItemWhole, Limits, List, Project, ProjectLimits, ProjectSinceAnswer, ProjectText, RequirementWhole, Saying, Sessions, ToSay, WrittenAnswer } from "../shapes.ts";
+import type { ActAnswer, BoardAnswer, Cause, Changes, Comment, Frame, Item, ItemWhole, Limits, List, Project, ProjectLimits, ProjectSinceAnswer, ProjectText, RequirementWhole, Saying, Sessions, ToSay, WrittenAnswer } from "../shapes.ts";
 import { actOf, added, after, answeredBy, answersOf, frameAfter, idOf, isDeciding, isKeyFor, isSaidOf, keyFor, markIn, markOf, placeFor, placeOf, placeOfNew, said, saidOf, SINCE, TEXTS, undo, wired, withIds, type Act, type ActOn, type Seen } from "./acts.ts";
 import { decidedOn } from "./decisions.ts";
 import { ask, Failed, outlives, sentence } from "./ask.ts";
-import type { Added } from "./files.ts";
 import type { KeptAct } from "./kept.ts";
 import { called, signed } from "./called.ts";
 import { bareId, onProject, ofRequirement } from "./named.ts";
@@ -88,6 +87,8 @@ export interface How {
   also?: string | undefined;
   /** What it is told of as, when it is the last part of more. */
   as?: Act;
+  /** What is told of it stays until something else is, or it is put away. */
+  stays?: true;
   /** It is one of several that are told of together, by whoever does them. */
   together?: boolean;
   /** The roadmap item that somebody moved: the order alone does not say which of two changed places. */
@@ -694,7 +695,7 @@ export class Store {
       const text = how.also ? sentences([is, how.also]) : is;
       // Nobody had said how it ended, and nothing says so again.
       const isFinal = FINAL.has(act.do) || (act.do === "edit" && !!settledBy(act)) || (act.do === "state" && before.byId.get(this.now(act.id))?.state === "ended");
-      this.tell({ kind: "done", text: undoes && act.do !== "take-back-mark" && act.do !== "take-back-decision" && act.do !== "withdraw-decision" ? `Put back: ${text}` : text, undo: undoes || isFinal ? undefined : (batch ?? sent.act_id), id: id ?? how.moved, act, back: undoes });
+      this.tell({ kind: "done", text: undoes && act.do !== "files" && act.do !== "take-back-mark" && act.do !== "take-back-decision" && act.do !== "withdraw-decision" ? `Put back: ${text}` : text, undo: undoes || isFinal ? undefined : (batch ?? sent.act_id), id: id ?? how.moved, act, back: undoes, ...(how.stays && { several: "" }) });
     }
     void this.send();
     return id;
@@ -1185,8 +1186,8 @@ const reasonsOf = (refused: Notice[]): string => distinct(refused.map(({ text })
 function asOne(acts: Act[]): Act {
   const [first, last] = [acts[0]!, acts.at(-1)!];
   if (first.do === "files") {
-    const of = <Is extends "add" | "remove" | "back">(is: Is) => acts.flatMap((act) => (act.do === "files" ? (act[is] ?? []) : []));
-    return { do: "files", id: first.id, add: of("add") as Added[], remove: of("remove") as BoardFile[], back: of("back") as BoardFile[] };
+    const all = acts.flatMap((act) => (act.do === "files" ? act : []));
+    return { do: "files", id: first.id, add: all.flatMap(({ add = [] }) => add), remove: all.flatMap(({ remove = [] }) => remove), back: all.flatMap(({ back = [] }) => back) };
   }
   if (first === last || first.do !== "edit" || last.do !== "edit") return first;
   const text = (field: (typeof TEXTS)[number]) => {

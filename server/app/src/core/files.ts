@@ -6,8 +6,9 @@
 import type { BoardFile, NewFile } from "../shapes.ts";
 import { ask, Failed, sentence } from "./ask.ts";
 import { read, type Block, type Span } from "./marks.ts";
-import { NoPicture, withoutPlace } from "./photo.ts";
+import { isHeic, mayShowPlace, NoPicture, withoutPlace } from "./photo.ts";
 import type { Store } from "./store.ts";
+import { trialEnded } from "./trials.ts";
 
 /** The four kinds that a browser shows as a picture. */
 const PICTURES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
@@ -17,7 +18,9 @@ const COMES_BY_ITSELF = 5_000_000;
 type Is = Pick<BoardFile, "size"> & Partial<Pick<BoardFile, "kind" | "wide" | "high" | "small">>;
 export const isPicture = ({ kind = "", wide, high }: Is): boolean => PICTURES.has(kind) && !!wide && !!high;
 /** Whether a press opens it here. Everything else is downloaded. */
-export const opens = (file: Is): boolean => isPicture(file) || file.kind === "text/plain";
+/** These are texts to the server, and nothing that anybody reads. */
+const NOT_READ = /\.(svg|pdf|eps|ps|rtf)$/i;
+export const opens = (file: Is & { name: string }): boolean => isPicture(file) || (file.kind === "text/plain" && !NOT_READ.test(file.name));
 export const comesByItself = ({ size, small }: Is): boolean => !!small || size <= COMES_BY_ITSELF;
 
 export const addressOf = (team_ref: string, id: string, isSmall = false): string => `/app/file/${id}?team_ref=${team_ref}${isSmall ? "&small=1" : ""}`;
@@ -61,7 +64,10 @@ let most: number | undefined;
 export const readFileBytes = (bytes: number | undefined): void => void (most = bytes);
 
 /** A file as an act has it: the server takes its id and its name, and the page knows the rest until the server says it. */
-export type Added = Omit<BoardFile, "at" | "is_coming">;
+export type Added = Omit<BoardFile, "at" | "is_coming"> & {
+  /** It may show where it was taken. Only whoever adds it is told so, and the server is not. */
+  may_show?: true;
+};
 
 /** A file that somebody adds in this tab. */
 export interface Upload {
@@ -97,8 +103,10 @@ export const isGoingUp = (): boolean => uploads.some((one) => one.is === "goes" 
 const looks = new Map<string, string>();
 export const looksOf = (id: string): string | undefined => looks.get(id);
 
-const PIECE = 512 << 10;
-const LEAST_PIECE = 64 << 10;
+/** The first piece is small, so that a slow line shows soon that something goes; each one that goes fast is followed by a larger one. */
+const PIECE = 128 << 10;
+const [LEAST_PIECE, MOST_PIECE] = [64 << 10, 512 << 10];
+const FAST = 2000;
 const MOST_SMALL = 200 << 10;
 /** A small version is this large at most, which is sharp on every screen where one stands. */
 const SMALL = { wide: 1400, high: 640 };
@@ -187,6 +195,19 @@ async function drawn(bytes: Uint8Array<ArrayBuffer>, type: string): Promise<{ lo
   return { looks, ...(small && { small }) };
 }
 
+async function asJpeg(bytes: Uint8Array<ArrayBuffer>, type: string): Promise<Uint8Array<ArrayBuffer> | undefined> {
+  const picture = await createImageBitmap(new Blob([bytes], { type: type || "image/heic" }));
+  const canvas = Object.assign(document.createElement("canvas"), { width: picture.width, height: picture.height });
+  const on = canvas.getContext("2d")!;
+  on.fillStyle = "#fff";
+  on.fillRect(0, 0, canvas.width, canvas.height);
+  on.drawImage(picture, 0, 0);
+  picture.close();
+  // Nothing comes back from one that is larger than this browser's canvas.
+  const blob = await new Promise<Blob | null>((then) => canvas.toBlob(then, "image/jpeg", 0.9));
+  return blob ? new Uint8Array(await blob.arrayBuffer()) : undefined;
+}
+
 /** Adds a file to a work item or to a comment on it, and hands it to `then` once all of it is at the server. */
 export async function goesUp(store: Store, to: Pick<Upload, "on" | "as">, file: File, then: Goes["then"]): Promise<void> {
   const key = crypto.randomUUID();
@@ -194,7 +215,7 @@ export async function goesUp(store: Store, to: Pick<Upload, "on" | "as">, file: 
   const one: Upload = { key, team_ref: store.team_ref, ...to, name, size: file.size, sent: 0, is: "goes" };
   if (most === undefined) return set([...uploads, { ...one, is: "not", why: "This server keeps no files." }]);
   if (file.size > most) {
-    return set([...uploads, { ...one, is: "not", why: `It has ${inBytes(file.size)}. This server takes files up to ${inBytes(most)}.` }]);
+    return set([...uploads, { ...one, is: "not", why: tooLarge(file.size) }]);
   }
   const over = new AbortController();
   going.set(key, { store, bytes: new Uint8Array(), small: undefined, prints: { whole: "" }, over, then });
@@ -206,8 +227,11 @@ export async function goesUp(store: Store, to: Pick<Upload, "on" | "as">, file: 
 /** Ends with an error once it is stopped: a file on a drive that went away is never read to its end, and would keep its turn. */
 const isOver = (signal: AbortSignal): Promise<never> => new Promise((_, no) => signal.addEventListener("abort", () => no(new Error("stopped")), { once: true }));
 
+const tooLarge = (size: number): string => `It has ${inBytes(size) === inBytes(most!) ? "a little over " : ""}${inBytes(size)}. This server takes files up to ${inBytes(most!)}.`;
+
 async function begins(key: string, file: File, one: Goes): Promise<void> {
   if (!going.has(key)) return;
+  const name = file.name || "file";
   let bytes: Uint8Array<ArrayBuffer>;
   try {
     bytes = withoutPlace(new Uint8Array(await Promise.race([file.arrayBuffer(), isOver(one.over.signal)])));
@@ -217,7 +241,11 @@ async function begins(key: string, file: File, one: Goes): Promise<void> {
     return void (going.has(key) && (going.delete(key), change(key, { is: "not", why: "It cannot be read. A folder goes up as an archive, such as a ZIP file." })));
   }
   // One that this browser has no room to draw goes up all the same.
-  const picture = await drawn(bytes, file.type).catch(() => undefined);
+  // What only some browsers draw becomes what all of them do, and says nothing any more of where it was taken.
+  const jpeg = isHeic(bytes) ? await asJpeg(bytes, file.type).catch(() => undefined) : undefined;
+  if (jpeg) (bytes = jpeg), change(key, { name: `${name.replace(/\.[^.]*$/, "")}.jpg`, size: jpeg.length });
+  if (bytes.length > most!) return going.delete(key), change(key, { is: "not", why: tooLarge(bytes.length) });
+  const picture = await drawn(bytes, jpeg ? "image/jpeg" : file.type).catch(() => undefined);
   if (picture) change(key, { looks: picture.looks });
   const small = picture?.small;
   const prints = { whole: await print(bytes), ...(small && { small: await print(small) }) };
@@ -246,11 +274,13 @@ async function sends(key: string): Promise<void> {
     for (let at = isSmall ? 0 : (uploads.find((one) => one.key === key)?.sent ?? 0); ; ) {
       try {
         const piece = all.subarray(at, at + most);
+        const began = Date.now();
         const signal = AbortSignal.any([over.signal, AbortSignal.timeout(60_000)]);
         const answer = await ask("file", { team_ref, upload: key, size: all.length, print, at, bytes: in64(piece), ...(isSmall && { small: true }) }, signal);
         tries = 0;
         if (over.signal.aborted) return undefined;
         at = answer.here;
+        if (Date.now() - began < FAST) most = Math.min(MOST_PIECE, most * 2);
         if (!isSmall) change(key, { sent: at });
         if (answer.file) return answer.file;
       } catch (error) {
@@ -270,7 +300,7 @@ async function sends(key: string): Promise<void> {
     if (!file || name === undefined) return;
     if (drawn) looks.set(file.id, drawn.url);
     stop(key);
-    then({ ...file, name });
+    then({ ...file, name, ...(mayShowPlace(bytes) && { may_show: true }) });
   } catch (error) {
     if (error instanceof Failed && error.code === "rate_limited") {
       change(key, { is: "waits", why: sentence(error) });
@@ -278,6 +308,12 @@ async function sends(key: string): Promise<void> {
     } else if (error instanceof Failed && error.retryable) {
       const { sent = 0 } = uploads.find((one) => one.key === key) ?? {};
       change(key, { is: "off", why: `It broke off at ${partOf(sent, bytes.length)} %.` });
+    } else if (error instanceof Failed && error.reason === "not_on") {
+      // The owner turned them off since the page was loaded.
+      const { name = "The file" } = uploads.find((one) => one.key === key) ?? {};
+      stop(key);
+      store.say(`Files were turned off for you, so ${name} was not added.`, false);
+      trialEnded(team_ref, "files");
     } else {
       going.delete(key);
       change(key, { is: "not", why: sentence(error) });

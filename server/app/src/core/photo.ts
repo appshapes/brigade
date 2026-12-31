@@ -1,4 +1,4 @@
-// Takes out of a JPEG what a camera wrote beside the picture: where and when it was taken, with what, and a small picture of its own.
+// Takes out of a picture what a camera wrote beside the picture: where and when it was taken, with what, and a small picture of its own.
 //
 // The picture itself is not touched. What stays is what a browser draws it by: its colours, and which side is up.
 
@@ -30,12 +30,119 @@ function saysSide(side: number): Uint8Array {
 
 export const isJpeg = (bytes: Uint8Array): boolean => bytes[0] === 0xff && bytes[1] === SOI && bytes[2] === 0xff;
 
-/** What begins as a JPEG and has no picture in it. What else it holds cannot be told apart. */
+/** What begins as a picture and has none in it. What else it holds cannot be told apart. */
 export class NoPicture extends Error {}
 
-/** The same JPEG without what the camera wrote beside it, and any other file as it is. */
+/** The same JPEG, PNG or WebP without what a camera or a program wrote beside the picture, and any other file as it is. */
 export function withoutPlace(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
-  if (!isJpeg(bytes)) return bytes;
+  if (isJpeg(bytes)) return ofJpeg(bytes);
+  if (says(bytes, 0, "\x89PNG\r\n\x1a\n")) return ofPng(bytes);
+  return says(bytes, 0, "RIFF") && says(bytes, 8, "WEBP") ? ofWebp(bytes) : bytes;
+}
+
+/**
+ * Whether a file may show where it was taken, when nothing was taken out of it: a HEIC, a TIFF and with it a camera's raw file, and a film. Of a film
+ * that is picture and sound and says nothing more than with what and when it was made, such as one of a screen, it is certain that it shows none.
+ */
+export const mayShowPlace = (bytes: Uint8Array): boolean =>
+  says(bytes, 0, "II*\0") || says(bytes, 0, "MM\0*") || (["ftyp", "moov", "mdat", "wide"].some((word) => says(bytes, 4, word)) && !isBareFilm(bytes));
+
+/** The boxes that one part of a film has, by the names of their kinds; nothing when they do not fit into it. */
+function boxesIn(bytes: Uint8Array): [kind: string, box: Uint8Array][] | undefined {
+  const of = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const all: [string, Uint8Array][] = [];
+  for (let at = 0; at < bytes.length; ) {
+    if (at + 8 > bytes.length) return undefined;
+    const kind = String.fromCharCode(...bytes.subarray(at + 4, at + 8));
+    const said = of.getUint32(at);
+    const [head, size] = said === 1 && at + 16 <= bytes.length ? [16, Number(of.getBigUint64(at + 8))] : [8, said === 0 ? bytes.length - at : said];
+    if (size < head || at + size > bytes.length) return undefined;
+    all.push([kind, bytes.subarray(at + head, at + size)]);
+    at += size;
+  }
+  return all;
+}
+/** Each kind of box that says how a film is played, and nothing in words. */
+const PLAYS = ["ftyp", "mdat", "free", "skip", "wide", "moov", "mvhd", "trak", "tkhd", "edts", "elst", "tapt", "mdia", "mdhd", "minf", "stbl", "vmhd", "smhd", "gmhd", "dinf", "mvex", "mehd", "trex", "iods"];
+const HOLDS = ["moov", "trak", "mdia", "udta"];
+/** What a program or a camera says beside a film that is no place: with what it was made, when, and its name. */
+const BESIDE = ["\xa9too", "\xa9swr", "\xa9day", "\xa9nam", "\xa9mak", "\xa9mod"];
+const NAMES = ["software", "creationdate", "make", "model", "displayname", "title", "version"];
+
+/** Whether a film's own list of what is said beside it has nothing but these: by such names, or by the keys that stand before it. */
+function isBareList(bytes: Uint8Array): boolean {
+  // In one kind of film four more bytes stand before the boxes.
+  const all = boxesIn(bytes.subarray(bytes.subarray(0, 4).some((byte) => byte !== 0) ? 0 : 4));
+  const keys = all?.find(([kind]) => kind === "keys")?.[1];
+  return !!all?.every(([kind, box]) => {
+    if (kind === "ilst") return !!keys || !!boxesIn(box)?.every(([kind]) => BESIDE.includes(kind));
+    if (kind === "keys") return !!boxesIn(box.subarray(8))?.every(([, name]) => NAMES.some((one) => String.fromCharCode(...name) === `com.apple.quicktime.${one}`));
+    return kind === "hdlr" || kind === "free";
+  });
+}
+function isBareFilm(bytes: Uint8Array): boolean {
+  const isBare = (bytes: Uint8Array): boolean =>
+    !!boxesIn(bytes)?.every(([kind, box]) => {
+      if (HOLDS.includes(kind)) return isBare(box);
+      if (kind === "meta") return isBareList(box);
+      // A track of anything else is one that a camera or a drone writes where it is.
+      if (kind === "hdlr") return ["vide", "soun"].some((word) => says(box, 8, word));
+      return PLAYS.includes(kind) || BESIDE.includes(kind);
+    });
+  return !!boxesIn(bytes)?.some(([kind]) => kind === "moov") && isBare(bytes);
+}
+/** Whether it is one picture as an iPhone takes it, or of the kin of that. */
+export const isHeic = (bytes: Uint8Array): boolean => says(bytes, 4, "ftyp") && ["heic", "heix", "heim", "heis", "mif1", "avif"].some((word) => says(bytes, 8, word));
+
+function joined(parts: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
+  const all = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  let to = 0;
+  for (const part of parts) {
+    all.set(part, to);
+    to += part.length;
+  }
+  return all;
+}
+
+function ofPng(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+  const of = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const kept: Uint8Array[] = [bytes.subarray(0, 8)];
+  let isDrawn = false;
+  // Behind the last part nothing is of the picture.
+  for (let at = 8, isLast = false; at + 8 <= bytes.length && !isLast; ) {
+    const end = at + 12 + of.getUint32(at);
+    const is = (word: string) => says(bytes, at + 4, word);
+    if (!["eXIf", "tEXt", "zTXt", "iTXt", "tIME"].some(is)) kept.push(bytes.subarray(at, end));
+    isDrawn ||= is("IDAT");
+    isLast = is("IEND");
+    at = end;
+  }
+  if (!isDrawn) throw new NoPicture();
+  return joined(kept);
+}
+
+function ofWebp(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+  const of = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const kept: Uint8Array[] = [bytes.slice(0, 12)];
+  let isDrawn = false;
+  const last = Math.min(bytes.length, 8 + of.getUint32(4, true));
+  for (let at = 12; at + 8 <= last; ) {
+    const size = of.getUint32(at + 4, true);
+    const end = at + 8 + size + (size % 2);
+    const part = bytes.slice(at, end);
+    // Two bits of the first part say that what is taken out is there.
+    if (says(part, 0, "VP8X")) part[8]! &= ~0x0c;
+    if (!says(part, 0, "EXIF") && !says(part, 0, "XMP ")) kept.push(part);
+    isDrawn ||= says(part, 0, "VP8 ") || says(part, 0, "VP8L") || says(part, 0, "ANMF");
+    at = end;
+  }
+  if (!isDrawn) throw new NoPicture();
+  const all = joined(kept);
+  new DataView(all.buffer).setUint32(4, all.length - 8, true);
+  return all;
+}
+
+function ofJpeg(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
   const kept: Uint8Array[] = [bytes.subarray(0, 2)];
   let side: number | undefined;
   let at = 2;
@@ -72,11 +179,5 @@ export function withoutPlace(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBu
   // Behind the end some cameras put a second picture or a film, which can say it all again.
   kept.push(Uint8Array.of(0xff, EOI));
   if (side !== undefined && side > 1) kept.splice(1, 0, saysSide(side));
-  const all = new Uint8Array(kept.reduce((sum, part) => sum + part.length, 0));
-  let to = 0;
-  for (const part of kept) {
-    all.set(part, to);
-    to += part.length;
-  }
-  return all;
+  return joined(kept);
 }

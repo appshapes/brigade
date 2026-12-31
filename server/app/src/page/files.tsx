@@ -5,7 +5,7 @@
 
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type TouchEvent } from "react";
 import { flushSync } from "react-dom";
-import { useBlocker } from "@tanstack/react-router";
+import { useRouter } from "@tanstack/react-router";
 import { sentence } from "../core/ask.ts";
 import { addressOf, comesByItself, goesUp, goOn, inBytes, isPicture, looksOf, nameIn, onUploads, opens, partOf, shownIn, stop, uploadsNow, type Added, type Upload } from "../core/files.ts";
 import type { Store } from "../core/store.ts";
@@ -48,9 +48,23 @@ function useUploads(id: string, as: Upload["as"]): Upload[] {
 // Adding
 
 function addTo(store: Store, id: string, files: Iterable<File>): void {
-  const batch = crypto.randomUUID();
-  for (const file of files) void goesUp(store, { on: id, as: "item" }, file, (file) => void store.act({ do: "files", id: store.now(id), add: [file] }, { batch }));
+  const adds = adding(store, id);
+  for (const file of files) void goesUp(store, { on: id, as: "item" }, file, adds);
 }
+
+/** Puts those that were chosen together on a work item, each as it arrives, and tells of them as one. That one of them may show where it was taken is told here alone, so it stays to be read. */
+function adding(store: Store, id: string): (file: Added) => void {
+  const batch = crypto.randomUUID();
+  let [all, show] = [0, 0];
+  return (file) => {
+    all++;
+    if (file.may_show) show++;
+    store.act({ do: "files", id: store.now(id), add: [file] }, { batch, ...(show > 0 && { also: showsPlace(all, show), stays: true }) });
+  };
+}
+/** What is told with them, of those that may show it. */
+export const showsPlace = (all: number, show: number): string =>
+  `${all === 1 ? "It" : show === all ? "They" : show === 1 ? "One of them" : `${show} of them`} may show where ${show === 1 ? "it was" : "they were"} taken`;
 
 const commentKey = (store: Store, id: string): string => `${store.team_ref} ${store.now(id)} comment`;
 /** They go with the comment that is being written, and are on the work item once that is. */
@@ -64,32 +78,41 @@ function addToComment(store: Store, id: string, files: Iterable<File>): void {
   }
 }
 
+/** Where each picture stands once it has arrived, by the text it goes into: what was before the cursor when it was pasted, the first pasted first. */
+const comes = new Map<string, { before: string }[]>();
 /** A picture that is pasted into a description stands where the cursor was, or at the end when what was before it is another text by then. */
 function addToText(store: Store, id: string, box: HTMLTextAreaElement, files: Iterable<File>, most: number): void {
-  let before = box.value.slice(0, box.selectionStart);
-  const batch = crypto.randomUUID();
-  for (const file of files) {
-    void goesUp(store, { on: id, as: "item" }, file, (file) => {
-      store.act({ do: "files", id: store.now(id), add: [file] }, { batch });
-      whenRead(store, id, "description", (board) => board !== undefined && puts(file, board));
-    });
-  }
-  const puts = (file: Added, board: string) => {
+  const key = keyOf(store, id, "description");
+  const adds = adding(store, id);
+  const puts = (one: { before: string }, file: Added, board: string) => {
     const key = keyOf(store, id, "description");
     const text = textIn("description", draftOf(key), board);
-    const at = text.startsWith(before) ? before.length : text.length;
+    const at = text.startsWith(one.before) ? one.before.length : text.length;
     const [head, tail] = [text.slice(0, at), text.slice(at)];
     const put = `${head === "" || head.endsWith("\n") ? "" : "\n"}${nameIn(file)}${tail.startsWith("\n") ? "" : "\n"}`;
     // It is on the work item all the same.
     if (text.length + put.length > most) return;
-    before = head + put;
+    // Those that were pasted behind it stand behind it, however late it comes.
+    const all = comes.get(key) ?? [];
+    const nth = all.indexOf(one);
+    for (const [its, other] of all.entries()) {
+      if (other !== one && other.before.startsWith(head) && (other.before.length > at || its > nth)) other.before = head + put + other.before.slice(at);
+    }
     // The one that is there now: it can have been left and opened again.
     const box = isShown(key) ? document.querySelector<HTMLTextAreaElement>(".text.description textarea") : null;
     const [from, to] = [box?.selectionStart ?? 0, box?.selectionEnd ?? 0].map((caret) => (caret >= at ? caret + put.length : caret)) as [number, number];
-    flushSync(() => typed(store, id, "description", before + tail));
+    flushSync(() => typed(store, id, "description", head + put + tail));
     if (box) box.setSelectionRange(from, to);
     else keep(store, id, "description", true);
   };
+  for (const file of files) {
+    const one = { before: box.value.slice(0, box.selectionStart) };
+    comes.set(key, [...(comes.get(key) ?? []), one]);
+    void goesUp(store, { on: id, as: "item" }, file, (file) => {
+      adds(file);
+      whenRead(store, id, "description", (board) => board !== undefined && puts(one, file, board));
+    });
+  }
 }
 
 const hasFiles = (of: DataTransfer | null): boolean => !!of && [...of.types].includes("Files");
@@ -324,7 +347,7 @@ export function useWithComment(id: string | undefined): { files: Added[]; isComi
     stands: (
       <ul className="with-it" aria-label="Goes with the comment">
         {files.map((file) => (
-          <li key={file.id}>{looksOf(file.id) ? <img src={looksOf(file.id)} alt="" /> : <Icon is="page" />}<span className="name">{file.name}</span><button type="button" className="quiet-act" aria-label={`Leave it out: ${file.name}`} title="Leave it out" onClick={(event) => (leaves(event), without(file))}><Icon is="close" /></button></li>
+          <li key={file.id}>{looksOf(file.id) ? <img src={looksOf(file.id)} alt="" /> : <Icon is="page" />}<span className="name">{file.name}{file.may_show && <span className="quiet small"> may show where it was taken</span>}</span><button type="button" className="quiet-act" aria-label={`Leave it out: ${file.name}`} title="Leave it out" onClick={(event) => (leaves(event), without(file))}><Icon is="close" /></button></li>
         ))}
         {coming.map((one) => (
           <li key={one.key} className={one.is === "goes" ? undefined : "no"}>{one.looks ? <img src={one.looks.url} alt="" /> : <Icon is="page" />}<span className="name">{one.name} <span className={one.is === "goes" ? "quiet small" : "warn small"} {...(one.is !== "goes" && { role: "alert" })}>{saysOf(one)}</span></span><Ends one={one} /></li>
@@ -355,6 +378,26 @@ function inOrder({ files = [], description = "", comments }: ItemWhole): BoardFi
   return [...every.filter(isPicture).sort((a, b) => place(a) - place(b)), ...every.filter((one) => !isPicture(one))];
 }
 
+/**
+ * What is over the page is a step of its own, so that the way back, which a phone has a gesture for, closes it and stays on the work item,
+ * also when nothing was open before that. Closed in another way, it takes the step back.
+ */
+function useStep(close: () => void) {
+  const { history } = useRouter();
+  const closes = useRef(close);
+  closes.current = close;
+  useEffect(() => {
+    const isOurs = () => "isOver" in history.location.state;
+    history.push(history.location.href, { isOver: true } as object);
+    const off = history.subscribe(() => isOurs() || closes.current());
+    return () => {
+      off();
+      if (isOurs()) history.back();
+    };
+  }, [history]);
+  return history;
+}
+
 /** A picture or a text, over the whole page. The arrows go through all that open here. */
 export function FileOver({ id: asked, file: at, close }: { id: string; file: string; close: () => void }) {
   const { store, act } = useTeam();
@@ -367,8 +410,7 @@ export function FileOver({ id: asked, file: at, close }: { id: string; file: str
   const file = all[nth];
   const isGone = !!whole && !file;
   const began = useRef<number>(undefined);
-  // The way back, which a phone has a gesture for, closes what is over the page and stays on it.
-  useBlocker({ shouldBlockFn: ({ action }) => action !== "REPLACE" && (close(), action !== "PUSH"), enableBeforeUnload: false });
+  const history = useStep(close);
   // What had the focus is gone with the file before, or is the arrow at the end: the keys go on all the same.
   const stands = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -400,6 +442,14 @@ export function FileOver({ id: asked, file: at, close }: { id: string; file: str
       began.current = undefined;
     },
   };
+  // A link of the text leads on from the work item, and not from what is over it.
+  const goes = (event: MouseEvent) => {
+    const link = (event.target as Element).closest<HTMLAnchorElement>("a[href]");
+    if (!link || !isPlain(event) || link.target || link.origin !== location.origin || !link.pathname.startsWith("/app/") || link.hasAttribute("download")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    history.replace(link.pathname + link.search + link.hash);
+  };
   const isText = !isPicture(file);
   return (
     <Dialog label={file.name} as="seen-large" close={close}>
@@ -409,7 +459,7 @@ export function FileOver({ id: asked, file: at, close }: { id: string; file: str
         <button type="button" className="plain" title="Remove it" onClick={remove}><Icon is="minus" /><span>Remove</span></button>
         <button type="button" className="quiet-act" aria-label="Close" title="Close (Esc)" onClick={close}><Icon is="close" /></button>
       </header>
-      <div ref={stands} className={isText ? "whole reads" : "whole"} onKeyDown={keys} {...swipe}>
+      <div ref={stands} className={isText ? "whole reads" : "whole"} onKeyDown={keys} onClickCapture={goes} {...swipe}>
         <button type="button" className="quiet-act" aria-label="The one before" title="The one before (←)" disabled={nth === 0} onClick={() => go(-1)}><Icon is="back" /></button>
         {isText ? <Reads key={file.id} file={file} /> : <div key={file.id} className="picture" tabIndex={-1} data-first><Shot file={file} isWhole /></div>}
         <button type="button" className="quiet-act" aria-label="The next one" title="The next one (→)" disabled={nth === all.length - 1} onClick={() => go(1)}><Icon is="next" /></button>
@@ -425,10 +475,10 @@ function Reads({ file }: { file: BoardFile }) {
   const [error, setError] = useState("");
   useEffect(() => {
     const over = new AbortController();
-    fetch(addressOf(store.team_ref, file.id), { signal: over.signal }).then(
-      async (answer) => (answer.ok ? setText(await answer.text()) : setError(sentence((await answer.text()).trim()))),
-      () => over.signal.aborted || setError("The server could not be reached."),
-    );
+    // It can be put away while the answer is still being read.
+    fetch(addressOf(store.team_ref, file.id), { signal: over.signal })
+      .then(async (answer) => (answer.ok ? setText(await answer.text()) : setError(sentence((await answer.text()).trim()))))
+      .catch(() => over.signal.aborted || setError("The server could not be reached."));
     return () => over.abort();
   }, [store, file.id]);
   return (

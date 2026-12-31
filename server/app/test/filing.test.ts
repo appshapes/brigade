@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { after, said, undo, wired, type Act, type Seen } from "../src/core/acts.ts";
 import { inBytes, nameIn, opens, shownIn, type Added } from "../src/core/files.ts";
 import { inShort, read, spans } from "../src/core/marks.ts";
-import { NoPicture, withoutPlace } from "../src/core/photo.ts";
+import { isHeic, mayShowPlace, NoPicture, withoutPlace } from "../src/core/photo.ts";
 import { standIn } from "../standin/server.ts";
 import type { Item, ItemWhole } from "../src/shapes.ts";
 
@@ -36,7 +36,7 @@ test("a photo goes up without where and when it was taken, and as it stands and 
 });
 
 test("a file that is no photo goes up as it is, half of one as far as it goes, and one whose parts cannot be told apart not at all", () => {
-  for (const bytes of [[], [0xff], ascii("a line"), [0x89, ...ascii("PNG\r\n\x1a\n")]]) {
+  for (const bytes of [[], [0xff], ascii("a line"), ascii("GIF89a")]) {
     const file = Uint8Array.from(bytes);
     assert.deepEqual(withoutPlace(file), file);
   }
@@ -55,6 +55,32 @@ test("a file that is no photo goes up as it is, half of one as far as it goes, a
   assert.throws(() => withoutPlace(jpeg([0xff, 0xd8], camera(1), size, picture)), NoPicture);
 });
 
+test("a PNG and a WebP go up without what a camera or a program wrote into them", () => {
+  const long = (size: number, isLittle = false) => { const all = [size >>> 24, (size >> 16) & 255, (size >> 8) & 255, size & 255]; return isLittle ? all.reverse() : all; };
+  const of = (kind: string, bytes: number[]) => [...long(bytes.length), ...ascii(kind), ...bytes, 1, 2, 3, 4];
+  const png = (...parts: number[][]) => Uint8Array.from([0x89, ...ascii("PNG\r\n\x1a\n"), ...parts.flat()]);
+  const [head, colour, drawn, end] = [of("IHDR", [0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0]), of("iCCP", [7]), of("IDAT", [5, 6]), of("IEND", [])];
+  const place = ascii("48.2082 N");
+  assert.deepEqual([...withoutPlace(png(head, of("eXIf", place), colour, of("iTXt", place), of("tEXt", place), drawn, of("tIME", [1]), end, place))], [...png(head, colour, drawn, end)]);
+  assert.throws(() => withoutPlace(png(head, of("eXIf", place))), NoPicture);
+  const riff = (kind: string, bytes: number[]) => [...ascii(kind), ...long(bytes.length, true), ...bytes, ...(bytes.length % 2 ? [0] : [])];
+  const webp = (...parts: number[][]) => Uint8Array.from([...ascii("RIFF"), ...long(4 + parts.flat().length, true), ...ascii("WEBP"), ...parts.flat()]);
+  assert.deepEqual([...withoutPlace(webp(riff("VP8X", [0x3c, 0, 0, 0, 1, 0, 0, 1, 0, 0]), riff("VP8 ", [1, 2, 3]), riff("EXIF", place), riff("XMP ", place)))], [...webp(riff("VP8X", [0x30, 0, 0, 0, 1, 0, 0, 1, 0, 0]), riff("VP8 ", [1, 2, 3]))]);
+});
+
+test("it is known of which file it may show where it was taken", () => {
+  const box = (kind: string, ...inside: number[][]) => { const all = inside.flat(); const size = all.length + 8; return [0, 0, size >> 8, size & 255, ...ascii(kind), ...all]; };
+  const track = (kind: string) => box("trak", box("tkhd", [1]), box("mdia", box("mdhd", [1]), box("hdlr", [0, 0, 0, 0, 0, 0, 0, 0, ...ascii(kind)]), box("minf", box("stbl", [1]))));
+  const film = (...inside: number[][]) => Uint8Array.from([...box("ftyp", ascii("isom")), ...box("mdat", [1, 2]), ...box("moov", box("mvhd", [1]), track("vide"), ...inside)]);
+  assert.equal(mayShowPlace(film(track("soun"))), false, "a film of a screen");
+  assert.equal(mayShowPlace(film(box("udta", box("\xa9xyz", ascii("+48.2+16.3/"))))), true);
+  assert.equal(mayShowPlace(film(track("meta"))), true, "a camera's own track");
+  assert.equal(mayShowPlace(Uint8Array.from([...film(), ...box("uuid", [1])])), true);
+  assert.equal(mayShowPlace(film().slice(0, -3)), true, "nobody can tell");
+  const heic = Uint8Array.from([...box("ftyp", ascii("heic")), ...box("meta", [1])]);
+  assert.deepEqual([isHeic(heic), mayShowPlace(heic), isHeic(film()), mayShowPlace(Uint8Array.from(ascii("II*\0abcd"))), mayShowPlace(Uint8Array.from(ascii("a line")))], [true, true, false, true, false]);
+});
+
 test("a text names a file by its id, whatever its name is, and everything else in brackets is a text", () => {
   const id = "00000000000000f1";
   for (const [name, is] of [["a.png", "a.png"], ["a [1] (2).png", "a  1  (2).png"], ["a\\]b.png", "a  b.png"], ["**b**.png", "**b**.png"]] as const) {
@@ -71,7 +97,7 @@ test("a text names a file by its id, whatever its name is, and everything else i
 test("a size is said as a person says it", () => {
   const of: [number, string][] = [[0, "0 bytes"], [1, "1 byte"], [999, "999 bytes"], [1_400, "1 KB"], [999_499, "999 KB"], [999_500, "1 MB"], [1_240_000, "1.2 MB"], [25_000_000, "25 MB"], [1_500_000_000, "1.5 GB"]];
   for (const [bytes, words] of of) assert.equal(inBytes(bytes), words);
-  assert.deepEqual([opens({ size: 1, kind: "text/plain" }), opens({ size: 1, kind: "image/png" }), opens({ size: 1, kind: "application/pdf" })], [true, false, false]);
+  assert.deepEqual([opens({ size: 1, kind: "text/plain", name: "a.log" }), opens({ size: 1, kind: "image/png", name: "a.png" }), opens({ size: 1, name: "a.pdf" }), opens({ size: 1, kind: "text/plain", name: "Sign.SVG" })], [true, false, false, false]);
 });
 
 test("an act shows its files before the server has it, sends their ids and names alone, and is undone", async () => {

@@ -261,6 +261,57 @@ for (const name of BROWSERS) describe(`the files on a work item, in ${name}`, ()
     }
   });
 
+  test("pictures stand in the order in which they were pasted, however late the first arrives, and beside what was typed between them", async () => {
+    const { on, page, id } = await start();
+    try {
+      const [first, second, third] = [await drawn(page, "first.png", 40, 30), await drawn(page, "second.png", 41, 30), await drawn(page, "third.png", 42, 30)];
+      const box = await edit(page, "Top.\n\nEnd.");
+      const at = (to: number) => box.evaluate((box: HTMLTextAreaElement, to) => box.setSelectionRange(to, to), to);
+      let held: string | undefined;
+      const goes = await holds(page, "file", (body) => (held ??= JSON.parse(body).upload) === JSON.parse(body).upload);
+      const arrived = (count: number) => until(async () => ((await box.inputValue()).match(/\(file:/g) ?? []).length === count, `${count} stand in it`);
+      await at(5);
+      await hands(box, "paste", [first]);
+      await hands(box, "paste", [second]);
+      await arrived(1);
+      await page.keyboard.type("mid");
+      await hands(box, "paste", [third]);
+      await arrived(2);
+      goes();
+      await arrived(3);
+      const names = (await box.inputValue()).replace(/!\[(\w+)\.png\]\(file:\w+\)/g, "$1");
+      assert.equal(names, "Top.\nfirst\nsecondmid\nthird\nEnd.");
+      await page.keyboard.press("Escape");
+      await until(() => (on.there(id).description!.match(/\(file:/g) ?? []).length === 3, "and are kept");
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("a photo that may show where it was taken says so to whoever adds it, and one that this browser draws goes up without that", async () => {
+    const { on, page, id, number } = await start();
+    try {
+      const photo = { name: "IMG_1.heic", mimeType: "image/heic", buffer: await readFile(new URL("photo.heic", import.meta.url)) };
+      await adds(page).setInputFiles([photo]);
+      if (name === "webkit") {
+        await page.getByText(`IMG_1.jpg was added to ${number}`).waitFor();
+        assert.deepEqual(on.there(id).files!.map(({ kind, wide, high }) => [kind, wide, high]), [["image/jpeg", 128, 96]]);
+        assert.equal(await page.getByText("where it was taken").count(), 0);
+        return;
+      }
+      await page.getByText(`IMG_1.heic was added to ${number}. It may show where it was taken.`, { exact: true }).waitFor();
+      await adds(page).setInputFiles([photo, text("a.txt", "a")].map((one, nth) => ({ ...one, buffer: Buffer.concat([one.buffer, Buffer.from([nth])]) })));
+      await page.getByText(`2 files were added to ${number}. One of them may show where it was taken.`, { exact: true }).waitFor();
+      // It is the only time that it is said, so it stays until it is put away.
+      await page.getByRole("button", { name: "Put this away" }).click();
+      const comment = panel(page).getByRole("textbox", { name: "Comment" });
+      await hands(comment, "paste", [photo]);
+      await panel(page).getByRole("list", { name: "Goes with the comment" }).getByText("IMG_1.heic may show where it was taken").waitFor();
+    } finally {
+      await on.end();
+    }
+  });
+
   test("many go up a few at a time, and one Undo takes all of them back", async () => {
     const { on, page, id, number } = await start();
     try {
@@ -349,16 +400,32 @@ for (const name of BROWSERS) describe(`the files on a work item, in ${name}`, ()
     }
   });
 
-  test("the way back closes the large view and stays on the work item", async () => {
+  test("the way back closes the large view and stays on the work item, also when it was opened by its address", async () => {
     const { on, page, id } = await start();
     try {
-      await adds(page).setInputFiles([await drawn(page, "a.png", 60, 40)]);
+      await adds(page).setInputFiles([await drawn(page, "a.png", 60, 40), text("read.md", `See [the other](/app/${TEAMS.ours}/board/${on.some((one) => one.id !== id).id}).`)]);
+      const shot = files(page).getByRole("button", { name: /^a\.png/ });
+      const large = async () => {
+        await shot.click();
+        await dialog(page).waitFor();
+      };
+      await large();
+      await page.evaluate(() => history.back());
+      await dialog(page).waitFor({ state: "detached" });
+      await panel(page).waitFor();
+      assert.ok(page.url().includes(id));
+      // Closed in another way it leaves no step behind.
+      await large();
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("Escape");
+      await dialog(page).waitFor({ state: "detached" });
+      await until(() => page.evaluate(() => !("isOver" in history.state)), "the step is taken back");
+      assert.ok(await panel(page).evaluate((panel) => panel.contains(document.activeElement)), "the focus is where it was");
       const other = on.some((one) => one.id !== id && one.list === "todo");
       await page.locator(`#main [data-id="${other.id}"]`).click();
       await panel(page).getByRole("heading", { name: other.title }).waitFor();
       await page.locator(`#main [data-id="${id}"]`).click();
-      await files(page).getByRole("button", { name: /^a\.png/ }).click();
-      await dialog(page).waitFor();
+      await large();
       await page.evaluate(() => history.back());
       await dialog(page).waitFor({ state: "detached" });
       await until(() => page.url().includes(id), "it is still open");
@@ -416,19 +483,21 @@ for (const name of BROWSERS) describe(`the files on a work item, in ${name}`, ()
       await files(page).getByRole("button", { name: "Put this away: film.mov" }).click();
       await until(async () => (await files(page).count()) === 0, "nothing of it is left");
 
-      // The second part of three meets a server that is not there, five times.
+      // The second part meets a server that is not there, five times.
       let parts = 0;
       let isBroken = true;
       await page.route("**/app/api/file", (route) => (++parts > 1 && isBroken ? route.abort() : route.continue()));
       await adds(page).setInputFiles({ name: "all.zip", mimeType: "application/zip", buffer: Buffer.alloc(1_500_000, 3) });
       const goOn = files(page).getByRole("button", { name: "Go on" });
       await goOn.waitFor({ timeout: 60_000 });
-      await files(page).getByText("It broke off at 34 %.").first().waitFor();
+      await files(page).getByText("It broke off at 8 %.").first().waitFor();
       isBroken = false;
-      const before = parts;
+      const from: number[] = [];
+      page.on("request", (request) => request.url().endsWith("/app/api/file") && from.push(JSON.parse(request.postData()!).at));
       await goOn.click();
       await until(() => on.there(id).files?.length === 1, "all of it is there");
-      assert.equal(parts - before, 2, "what was there was not sent again");
+      assert.equal(from[0], 128 << 10, "what was there is not sent again");
+      assert.ok(from.every((at, nth) => nth === 0 || at > from[nth - 1]!), String(from));
 
       isBroken = true;
       await adds(page).setInputFiles({ name: "other.zip", mimeType: "application/zip", buffer: Buffer.alloc(1_500_000, 4) });

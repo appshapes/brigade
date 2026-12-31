@@ -127,13 +127,20 @@ Pictures and other files stand on a work item when an owner of your team has tur
 
 - **Add one** with `Add a file` beside `Edit`, or drop it on the open work item. A picture that you copied is added by pasting it there.
 - **Paste a picture into the description** while you write it, and it stands where the cursor was. **Into the box for a comment**, and it goes with your comment, as every other file does that you paste there. It stands under the box until you send it, and you can leave it out again.
-- **See it large, or read it:** press a picture, or a text such as a log or a `.md` file. The arrow keys, or a swipe, go to the next one. Every other file is downloaded.
+- **See it large, or read it:** press a picture, or a text such as a log or a `.md` file. The arrow keys, or a swipe, go to the next one, and the way back closes it. Every other file is downloaded, a PDF and an SVG among them.
 - **Remove it** there, or with the cross in its line. It is closed for everybody at once. `Put it back` stands in the history of the work item for 30 days; then the file is deleted.
 - **A card with a clip** beside its number has files.
 
 The server says how large a file can be, 25 MB unless whoever runs it chose otherwise. One that is on its way shows how far it is. When it breaks off, `Go on` sends the rest. Keep the page open until it is there.
 
-A photo loses what the camera wrote into it, such as the place it was taken at, before it leaves your browser. **That is so of a JPEG alone:** a PNG, a film or a document goes up as it is. Look at what you add as you would at a comment: everybody who can read the board can open it and keep a copy.
+**What a camera wrote into a picture**, such as the place it was taken at, is taken out before the picture leaves your browser:
+
+- Out of a JPEG, a PNG and a WebP, in every browser.
+- Out of a HEIC, which is how an iPhone keeps its photos, where your browser can draw one, as Safari can. It is added as a JPEG then, which everybody on the board can see.
+- Out of nothing else. A HEIC in another browser, a TIFF, a camera's raw file and a film go up as they are, and the app tells you when one of them may show where it was taken. A GIF, a PDF and every other document go up as they are too, with whatever is written in them.
+- Not out of what a session adds.
+
+Look at what you add as you would at a comment: everybody who can read the board can open it and keep a copy.
 
 ## What you can do there
 
