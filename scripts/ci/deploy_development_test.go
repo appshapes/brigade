@@ -325,6 +325,12 @@ func TestTheDevelopmentServerTakesABuildAndGoesBackFromOneThatDoesNotAnswer(t *t
 		}
 		f.publish("brigade-server", serverSaying(old))
 		expect(t, f, f.follow(), 0, serverSaying(old), old, old, "running")
+		// Now and then the registry names a build of days ago under the tag.
+		f.publish("brigade-server", serverSaying(mid))
+		if r := f.follow(); r.code != 0 || restarts(f) != 4 {
+			t.Fatalf("a build of before is not taken again: code %d, %d restarts\n%s", r.code, restarts(f), r.all())
+		}
+		expect(t, f, f.follow(), 0, serverSaying(old), old, old, "running")
 	})
 	t.Run("a run cut off after the swap still has the build before", func(t *testing.T) {
 		t.Parallel()

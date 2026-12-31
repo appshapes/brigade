@@ -51,7 +51,7 @@ var expectedDefs = []string{
 	"BoardAccount", "BoardInviter", "BoardInvitation", "BoardLetOut", "BoardRemains",
 	"BoardOpenResult", "BoardInvite", "BoardInviteResult", "BoardWithdraw", "BoardWithdrawResult", "BoardRemove", "BoardRemoveResult",
 	// 4.4.14 the files of work items
-	"FilePush", "FilePushResult", "FileRead", "FileReadResult", "BoardFile",
+	"FilePush", "FilePushResult", "FileRead", "FileReadResult", "FileMissing", "FileMissingResult", "BoardFile",
 }
 
 // TestDocumentStable pins the byte-stability acceptance criterion of

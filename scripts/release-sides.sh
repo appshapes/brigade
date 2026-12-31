@@ -76,7 +76,7 @@ same() {
 
 server=yes
 if same server/crates server/app/built server/msteams server/Cargo.toml server/Cargo.lock server/rust-toolchain.toml server/Dockerfile \
-  ':(exclude,glob)server/crates/*/tests/**'; then server=no; fi
+  ':(exclude,glob)server/crates/*/tests/**' ':(exclude)server/crates/brigade-scratch'; then server=no; fi
 
 plugin=yes
 if same plugin muse/brigade codex/brigade grok/brigade antigravity/brigade \

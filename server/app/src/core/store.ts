@@ -535,6 +535,9 @@ export class Store {
     return project ? this.projects.opened(project) : this.items.opened(id);
   }
 
+  /** Looks whether files of a work item that is open have arrived: the board does not change when they do. */
+  looksForFiles = (id: string): void => this.items.again(id);
+
   /** Reads one that somebody is about to open. */
   ahead(id: string): void {
     const { project } = onProject(id) ?? {};

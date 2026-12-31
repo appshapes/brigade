@@ -4,7 +4,9 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/appshapes/brigade/internal/protocol"
@@ -61,6 +63,7 @@ func (s *Server) filePush(c *call) (any, *protocol.Error) {
 	var in struct {
 		TeamRef string `json:"team_ref"`
 		Upload  string `json:"upload"`
+		FileID  string `json:"file_id"`
 		Size    int64  `json:"size"`
 		Print   string `json:"print"`
 		At      int64  `json:"at"`
@@ -89,6 +92,18 @@ func (s *Server) filePush(c *call) (any, *protocol.Error) {
 	id := printOf([]byte(in.TeamRef + "\n" + c.who.ref + "\n" + strings.ToLower(in.Upload)))[7:23]
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if in.FileID != "" {
+		id = in.FileID
+		prints, ok := s.boardOf(in.TeamRef).files()[id]
+		switch {
+		case !fileID.MatchString(id):
+			return nil, invalid("file_id", "invalid_value", "file_id is sixteen hexadecimal digits")
+		case !ok:
+			return nil, noSuchFile("no work item of the board has such a file")
+		case len(prints) != 1 || prints[0] != in.Print:
+			return nil, &protocol.Error{Code: protocol.CodeConflict, Message: "the board has another file under this name", Details: map[string]string{"reason": protocol.ReasonAnotherFile}}
+		}
+	}
 	files := s.files[in.TeamRef]
 	if files == nil {
 		files = map[string]*kept{}
@@ -139,41 +154,88 @@ func (s *Server) fileRead(c *call) (any, *protocol.Error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	one := s.files[in.TeamRef][in.FileID]
-	if one == nil || !one.isWhole() || !s.boardOf(in.TeamRef).has(in.FileID) {
-		return nil, &protocol.Error{Code: protocol.CodeNotFound, Message: "no work item of the board has such a file", Details: map[string]string{"reason": protocol.ReasonNoSuchFile}}
+	if _, ok := s.boardOf(in.TeamRef).files()[in.FileID]; !ok {
+		return nil, noSuchFile("no work item of the board has such a file")
+	}
+	if one == nil || !one.isWhole() {
+		return nil, noSuchFile("this server does not have that file, or does not have it yet")
 	}
 	at := min(in.At, one.size)
 	piece := one.bytes[at:min(at+maxPieceBytes, one.size)]
 	return &readFile{File: one.file(in.FileID), At: in.At, Bytes: base64.StdEncoding.EncodeToString(piece)}, nil
 }
 
-// has reports whether a work item has the file by the board's changes. This
-// is the one thing the stub reads a change for, and it reads no more of it:
-// in each work item, whatever its last change of the file said.
-func (b *board) has(id string) bool {
-	last := map[string]change{}
-	has := map[string]bool{}
-	for _, one := range b.changes {
-		folder := one.Path[:strings.LastIndexByte(one.Path, '/')]
-		var said struct {
-			Files []struct {
-				ID   string `json:"id"`
-				Gone bool   `json:"gone"`
-			} `json:"files"`
-		}
-		if !strings.HasPrefix(folder, "items/") || protocol.Unmarshal([]byte(one.Content), &said) != nil {
+func noSuchFile(says string) *protocol.Error {
+	return &protocol.Error{Code: protocol.CodeNotFound, Message: says, Details: map[string]string{"reason": protocol.ReasonNoSuchFile}}
+}
+
+// fileMissing answers which files that the board names are not here.
+func (s *Server) fileMissing(c *call) (any, *protocol.Error) {
+	if perr := s.inTeam(c); perr != nil {
+		return nil, perr
+	}
+	var in struct {
+		TeamRef string `json:"team_ref"`
+		After   string `json:"after"`
+	}
+	if protocol.Unmarshal(c.body, &in) != nil {
+		return nil, invalid("body", "wrong_type", "a member has another type than the contract's")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	res := &protocol.FileMissingResult{}
+	for _, id := range slices.Sorted(maps.Keys(s.boardOf(in.TeamRef).files())) {
+		if one := s.files[in.TeamRef][id]; id <= in.After || one != nil && one.isWhole() {
 			continue
 		}
-		for _, file := range said.Files {
-			if file.ID == id && one.Path > last[folder].Path {
-				last[folder], has[folder] = one, !file.Gone
+		if len(res.FileIDs) == protocol.MaxMissingFiles {
+			res.More = true
+			break
+		}
+		res.FileIDs = append(res.FileIDs, id)
+	}
+	return res, nil
+}
+
+// files is the fingerprints of each file that a work item has, by the board's
+// changes: one, unless work items differ in it. This is the one thing the
+// stub reads a change for, and it reads no more of it: in each work item, a
+// file is what its first change said, and there or not as the last one did.
+func (b *board) files() map[string][]string {
+	type said struct{ first, last, print, id string }
+	of := map[string]*said{}
+	gone := map[string]bool{}
+	for _, one := range b.changes {
+		folder := one.Path[:strings.LastIndexByte(one.Path, '/')]
+		var says struct {
+			Files []struct {
+				ID    string `json:"id"`
+				Print string `json:"print"`
+				Gone  bool   `json:"gone"`
+			} `json:"files"`
+		}
+		if !strings.HasPrefix(folder, "items/") || protocol.Unmarshal([]byte(one.Content), &says) != nil {
+			continue
+		}
+		for _, file := range says.Files {
+			key := folder + " " + file.ID
+			if of[key] == nil {
+				of[key] = &said{id: file.ID}
+			}
+			is := of[key]
+			if !file.Gone && (is.first == "" || one.Path < is.first) {
+				is.first, is.print = one.Path, file.Print
+			}
+			if one.Path > is.last {
+				is.last, gone[key] = one.Path, file.Gone
 			}
 		}
 	}
-	for _, is := range has {
-		if is {
-			return true
+	files := map[string][]string{}
+	for key, is := range of {
+		if is.first != "" && !gone[key] && !slices.Contains(files[is.id], is.print) {
+			files[is.id] = append(files[is.id], is.print)
 		}
 	}
-	return false
+	return files
 }

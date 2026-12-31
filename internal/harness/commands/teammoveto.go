@@ -4,6 +4,7 @@ import (
 	"context"
 	json "encoding/json/v2"
 	"errors"
+	"io"
 	"net"
 	"net/url"
 	"os"
@@ -46,6 +47,12 @@ import (
 //	d. record the move on the backend the team leaves (recordMoveTo)
 //	e. only then rewrite the team file, the binding and the pin (writeMove)
 //	f. say what was done and what is left (reportMove)
+//	g. from one Brigade server to another, copy the files of the team's
+//	   work items (moveFiles, work item 787)
+//
+// Step g comes last because the new server judges each file by the board,
+// which names it, and because a move is done without it: until a file is
+// there, the board's app says that it is not.
 //
 // Step b' is for a team that comes back (A to B, then B to A): the server
 // it returns to still says that the team went away. That record is cleared
@@ -161,6 +168,9 @@ type moveToResult struct {
 	FormerOwners []formerOwner `json:"former_owners"`
 	OwnersUnread bool          `json:"former_owners_unread,omitzero"`
 	Gateway      bool          `json:"gateway"`
+	// Files is what became of the files on the team's work items, absent for
+	// a team that has none and one that came from no Brigade server.
+	Files *movedFiles `json:"files,omitzero"`
 }
 
 // A serverMove is one `team move --to` as its checks worked it out.
@@ -211,6 +221,9 @@ type serverMove struct {
 	// team having left it, which step b' cleared; nil when it held none.
 	memberThere bool
 	returned    *protocol.TeamMoveResult
+	// filesSaid is what the administrator is told of the files on the
+	// team's work items, "" where there is nothing to say.
+	filesSaid string
 }
 
 // moveTo runs the move.
@@ -255,7 +268,15 @@ func (inv Invocation) moveTo(flags moveFlags) error {
 	if err := inv.writeMove(m, taken); err != nil {
 		return m.stopped(err, "the move is recorded on "+m.fromHost()+", and this checkout was not written")
 	}
-	return inv.reportMove(m, taken, opened, recorded)
+	if inv.JSON {
+		files := inv.moveFiles(m, func(line string) { _, _ = io.WriteString(inv.Err, line+"\n") })
+		return inv.reportMove(m, taken, opened, recorded, files)
+	}
+	if err := inv.reportMove(m, taken, opened, recorded, nil); err != nil {
+		return err
+	}
+	files := inv.moveFiles(m, func(line string) { _ = writeLines(inv.Out, line) })
+	return writeLines(inv.Out, files.lines(m)...)
 }
 
 // checkMove is step a: everything that can refuse a move, asked before
@@ -437,6 +458,7 @@ func (inv Invocation) checkMove(flags moveFlags) (*serverMove, error) {
 	if err := inv.checkOldBackend(m); err != nil {
 		return nil, err
 	}
+	m.filesSaid = inv.filesConsequence(m)
 	return m, nil
 }
 
@@ -1154,7 +1176,7 @@ func (m *serverMove) consequence() string {
 	if older := olderLine(m.older, m.rosterCut, teammove.FollowsFrom(m.source.Adapter)); older != "" {
 		out += " " + older + "."
 	}
-	return out
+	return out + m.filesSaid
 }
 
 // olderLine names the sessions that will not follow, "" when there is
@@ -1645,7 +1667,7 @@ func (m *serverMove) stopped(err error, where string) error {
 }
 
 // reportMove is step f: what was done, and what is left and whose.
-func (inv Invocation) reportMove(m *serverMove, taken *protocol.TeamTakeInResult, opened *protocol.TeamOpenMoveResult, recorded *protocol.TeamMoveResult) error {
+func (inv Invocation) reportMove(m *serverMove, taken *protocol.TeamTakeInResult, opened *protocol.TeamOpenMoveResult, recorded *protocol.TeamMoveResult, files *movedFiles) error {
 	gateway := m.file.Gateway != nil || m.file.GatewayUnusable != ""
 	owners, asked := ownersBeside(m.from, m.source.PrincipalRef)
 	if inv.JSON {
@@ -1669,6 +1691,7 @@ func (inv Invocation) reportMove(m *serverMove, taken *protocol.TeamTakeInResult
 			FormerOwners:    append([]formerOwner{}, owners...),
 			OwnersUnread:    !asked,
 			Gateway:         gateway,
+			Files:           files,
 		})
 	}
 	ends := opened.EndsAt.UTC().Format("2006-01-02")

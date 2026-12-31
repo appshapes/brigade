@@ -7,29 +7,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+pub use brigade_scratch::Scratch;
 use serde_json::Value;
-
-/// A directory of the test's own, removed when the test ends.
-pub struct Scratch(PathBuf);
-
-impl Scratch {
-    pub fn new(test: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("brigade-server-{test}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        Self(dir)
-    }
-
-    pub fn path(&self, name: &str) -> PathBuf {
-        self.0.join(name)
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
 
 /// A UDP port nothing is bound to now, and that no other test of this run was given: the tests run side by
 /// side, and the system hands a port out again as soon as it is free.
@@ -75,7 +54,7 @@ pub fn log_arguments(log: &str, scratch: &Scratch) -> Vec<String> {
         ];
         let driver = [
             "--driver-dir".to_owned(),
-            scratch.path("driver").display().to_string(),
+            scratch.join("driver").display().to_string(),
         ];
         arguments.into_iter().chain(feed).chain(driver).collect()
     } else {
@@ -140,12 +119,12 @@ impl Server {
 
     /// Starts the server that `binary` is: this build's, or a released one whose directory a test reads.
     pub fn try_start_the(binary: &Path, scratch: &Scratch, arguments: &[String]) -> Result<Self, String> {
-        let address = scratch.path("address");
+        let address = scratch.join("address");
         let _ = std::fs::remove_file(&address);
-        let stderr = std::fs::File::create(scratch.path("stderr")).unwrap();
+        let stderr = std::fs::File::create(scratch.join("stderr")).unwrap();
         let mut child = Command::new(binary)
             .arg("--data")
-            .arg(scratch.path("data"))
+            .arg(scratch.join("data"))
             .args(["--listen", "127.0.0.1:0", "--address-file"])
             .arg(&address)
             .args(arguments)
@@ -162,13 +141,13 @@ impl Server {
                 return Ok(Self {
                     child,
                     url: url.trim().to_owned(),
-                    stderr: scratch.path("stderr"),
+                    stderr: scratch.join("stderr"),
                 });
             }
             if child.try_wait().unwrap().is_some() || Instant::now() > deadline {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(std::fs::read_to_string(scratch.path("stderr")).unwrap_or_default());
+                return Err(std::fs::read_to_string(scratch.join("stderr")).unwrap_or_default());
             }
             std::thread::sleep(Duration::from_millis(20));
         }

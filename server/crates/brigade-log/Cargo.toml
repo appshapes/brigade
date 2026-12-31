@@ -28,3 +28,6 @@ ring.workspace = true
 cavalry = { git = "https://github.com/appshapes/cavalry", rev = "d265af823b8311ed878ae1cc3643d52a58737cdc", default-features = false, optional = true }
 # The catalog's reader, which `cavalry` does not re-export.
 cavalry-log = { git = "https://github.com/appshapes/cavalry", rev = "d265af823b8311ed878ae1cc3643d52a58737cdc", optional = true }
+
+[dev-dependencies]
+brigade-scratch.workspace = true

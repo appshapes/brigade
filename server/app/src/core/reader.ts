@@ -41,6 +41,11 @@ export class Reader<One> {
     if (!this.held.has(id) && !id.startsWith("new-")) void this.read(id);
   }
 
+  /** Reads one that is open once more: something of it is new that is no change of the board's. */
+  again(id: string): void {
+    if (this.open.has(id)) void this.read(id);
+  }
+
   get = (id: string): Read<One> | undefined => this.held.get(id);
   isReading = (id: string): boolean => this.reading.has(id);
   /** Everything that is held or open. */

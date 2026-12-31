@@ -55,7 +55,7 @@ fn microsoft(asked: &Asked) -> Said {
 }
 
 fn put(scratch: &Scratch, name: &str, content: &str) -> String {
-    let path = scratch.path(name);
+    let path = scratch.join(name);
     std::fs::write(&path, content).unwrap();
     path.display().to_string()
 }
@@ -180,7 +180,7 @@ fn who_adds_the_app_is_written_to_also_after_a_power_cut_and_a_request_nobody_si
         );
     }
     // One that is killed between a post and its row posts it once more: this is about what comes after both.
-    let file = scratch.path("data").join("gateway/msteams.json");
+    let file = scratch.join("data").join("gateway/msteams.json");
     until("the row of the first post", || {
         let kept = std::fs::read_to_string(&file).unwrap();
         kept.contains("1700000000100").then_some(())
@@ -230,8 +230,8 @@ fn who_adds_the_app_is_written_to_also_after_a_power_cut_and_a_request_nobody_si
     assert_eq!(api.asked().len(), asked);
 
     server.kill();
-    let kept = everything_under(&scratch.path("data"));
-    let logged = std::fs::read(scratch.path("stderr")).unwrap();
+    let kept = everything_under(&scratch.join("data"));
+    let logged = std::fs::read(scratch.join("stderr")).unwrap();
     let has = |all: &[u8], words: &str| all.windows(words.len()).any(|part| part == words.as_bytes());
     // The search finds what is there.
     assert!(has(&kept, "1700000000100"));
@@ -244,8 +244,8 @@ fn who_adds_the_app_is_written_to_also_after_a_power_cut_and_a_request_nobody_si
     assert_eq!(all.len(), 3);
     assert!(text(&all[2], "text").contains("And it is live."));
 
-    let said = std::fs::read_to_string(scratch.path("stderr")).unwrap();
-    let kept = std::fs::read_to_string(scratch.path("data").join("gateway/msteams.json")).unwrap();
+    let said = std::fs::read_to_string(scratch.join("stderr")).unwrap();
+    let kept = std::fs::read_to_string(scratch.join("data").join("gateway/msteams.json")).unwrap();
     for secret in [APP_SECRET, BOT_TOKEN] {
         assert!(!said.contains(secret) && !kept.contains(secret));
     }
@@ -290,7 +290,7 @@ fn a_person_on_slack_and_teams_loses_the_teams_chat_alone_when_that_gateway_has_
     let both = with("both.json", json!({"slack": on_slack, "msteams": on_teams}));
     let slack_alone = with("slack.json", json!({"slack": on_slack}));
     let state = |name: &str| -> Value {
-        serde_json::from_slice(&std::fs::read(scratch.path("data").join("gateway").join(name)).unwrap())
+        serde_json::from_slice(&std::fs::read(scratch.join("data").join("gateway").join(name)).unwrap())
             .unwrap()
     };
     let roster = |server: &Server| {
@@ -371,7 +371,7 @@ fn a_person_on_slack_and_teams_loses_the_teams_chat_alone_when_that_gateway_has_
     until("both messages' rows", || {
         let there = ["state.json", "msteams.json"]
             .iter()
-            .all(|name| scratch.path("data").join("gateway").join(name).exists() && rows(name) == 1);
+            .all(|name| scratch.join("data").join("gateway").join(name).exists() && rows(name) == 1);
         there.then_some(())
     });
     let (membership, on_slack_before, board_before) = (
@@ -423,7 +423,7 @@ fn a_person_on_slack_and_teams_loses_the_teams_chat_alone_when_that_gateway_has_
     put(&scratch, "data/gateway/msteams.json", &off.to_string());
     let server = Server::start(&scratch, &slack_alone);
     let said = until("what it kept to go", || {
-        let said = std::fs::read_to_string(scratch.path("stderr")).unwrap();
+        let said = std::fs::read_to_string(scratch.join("stderr")).unwrap();
         said.contains("(people: 1, Teams teams: 0)").then_some(said)
     });
     assert!(!said.contains("Dana Reed"));

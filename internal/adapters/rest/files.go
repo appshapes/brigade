@@ -20,7 +20,8 @@ import (
 )
 
 // The files of work items (4.4.14): `file push` and `file read`, each as
-// many requests of the contract's section 3g as the file has pieces.
+// many requests of the contract's section 3g as the file has pieces, and
+// `file missing`.
 
 // A piece is made smaller when it did not get through, because a server
 // waits only so long for a request's body, and larger again after that.
@@ -38,6 +39,7 @@ const pieceWait = 500 * time.Millisecond
 type filePushBody struct {
 	TeamRef string `json:"team_ref"`
 	Upload  string `json:"upload"`
+	FileID  string `json:"file_id,omitzero"`
 	Size    int64  `json:"size"`
 	Print   string `json:"print"`
 	At      int64  `json:"at"`
@@ -62,6 +64,12 @@ type fileReadBody struct {
 	TeamRef string `json:"team_ref"`
 	FileID  string `json:"file_id"`
 	At      int64  `json:"at"`
+}
+
+type fileMissingBody struct {
+	TeamRef    string   `json:"team_ref"`
+	After      string   `json:"after,omitzero"`
+	CannotCome []string `json:"cannot_come,omitempty"`
 }
 
 type fileReadAnswer struct {
@@ -89,6 +97,16 @@ func (c *command) fileCommand() (any, error) {
 			return nil, err
 		}
 		return c.fileRead(in)
+	case "missing":
+		in := &protocol.FileMissing{}
+		if err := c.readBoardInput(in); err != nil {
+			return nil, err
+		}
+		answer := &protocol.FileMissingResult{}
+		if err := fileRefusal(c.call(pathFileMissing, &fileMissingBody{TeamRef: c.profile.TeamRef, After: in.After, CannotCome: in.CannotCome}, answer)); err != nil {
+			return nil, err
+		}
+		return answer, nil
 	default:
 		return nil, errUsage("unknown file verb")
 	}
@@ -117,7 +135,11 @@ func (c *command) filePush(in *protocol.FilePush) (any, error) {
 	if err != nil {
 		return nil, errInternal("the upload could not be named")
 	}
-	body := &filePushBody{TeamRef: c.profile.TeamRef, Upload: upload, Size: size, Print: printOf(sum)}
+	if in.FileID != "" {
+		// The same at every try, so that one that broke off goes on.
+		upload = uploadOf(in.FileID)
+	}
+	body := &filePushBody{TeamRef: c.profile.TeamRef, Upload: upload, FileID: in.FileID, Size: size, Print: printOf(sum)}
 	piece, tries, bytes := 0, 0, make([]byte, mostPiece)
 	for {
 		n, err := file.ReadAt(bytes[:min(int64(piece), size-body.At)], body.At)
@@ -242,6 +264,16 @@ func newUpload() (string, error) {
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", err
 	}
+	return uuidOf(b), nil
+}
+
+// uploadOf is the name of the upload of a file that the board names already.
+func uploadOf(id string) string {
+	sum := sha256.Sum256([]byte("brigade file\n" + id))
+	return uuidOf([16]byte(sum[:16]))
+}
+
+func uuidOf(b [16]byte) string {
 	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:]), nil
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
 }

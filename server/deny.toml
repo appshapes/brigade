@@ -34,6 +34,7 @@ allow = [
     "brigade-core",
     "brigade-gateway",
     "brigade-log",
+    "brigade-scratch",
     "brigade-server",
 
     # Cavalry, a git dependency pinned to one commit until its first release, and what it links.

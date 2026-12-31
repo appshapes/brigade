@@ -264,7 +264,7 @@ impl Asking<'_> {
 fn operator(binary: &Path, scratch: &Scratch, log: &[String], arguments: &[&str]) {
     let output = Command::new(binary)
         .arg("--data")
-        .arg(scratch.path("data"))
+        .arg(scratch.join("data"))
         .args(log)
         .args(arguments)
         .stdin(Stdio::null())
@@ -395,11 +395,11 @@ fn first_run(server: &Server) -> FirstRun {
 /// team.
 fn between_the_runs(binary: &Path, scratch: &Scratch, log: &[String], first: &FirstRun) -> String {
     let secret = format!("brg1.{ELSEWHERE}.kept-from-the-other-backend");
-    let secret_file = scratch.path("elsewhere.join-secret");
+    let secret_file = scratch.join("elsewhere.join-secret");
     std::fs::write(&secret_file, format!("{secret}\n")).unwrap();
     let (secret_file, ticket_file) = (
         secret_file.display().to_string(),
-        scratch.path("elsewhere.move-ticket").display().to_string(),
+        scratch.join("elsewhere.move-ticket").display().to_string(),
     );
     let commands: [&[&str]; 4] = [
         &["--import-team", "elsewhere", "--join-secret-file", &secret_file],
@@ -525,9 +525,9 @@ fn act(team_ref: &str, number: u32, act: Value) -> Value {
 /// Configures a server's app with the stand-ins of the providers and of Trello.
 fn configured(scratch: &Scratch, providers: &Providers, trello: &Trello) -> Vec<String> {
     let arguments = providers.configured(scratch);
-    let path = scratch.path("app.json");
+    let path = scratch.join("app.json");
     let mut config: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    config["trello"] = trello.configured(&scratch.path(""));
+    config["trello"] = trello.configured(&scratch.join(""));
     std::fs::write(path, config.to_string()).unwrap();
     arguments
 }
@@ -792,13 +792,13 @@ fn keep_the_feed(from: &Path, to: &Path) -> String {
 /// was cut given its length again. The zeros come back as a hole, which costs nothing on the disk.
 #[cfg(feature = "cavalry")]
 fn the_feed_a_release_left(release: &str, scratch: &Scratch) {
-    copy_the_directory(&kept(release).join("feed-data"), &scratch.path("data"));
+    copy_the_directory(&kept(release).join("feed-data"), &scratch.join("data"));
     let lengths = std::fs::read_to_string(kept(release).join("feed-lengths")).unwrap();
     for line in lengths.lines() {
         let (length, file) = line.split_once(' ').expect("a length and a file");
         std::fs::OpenOptions::new()
             .write(true)
-            .open(scratch.path("data").join(file))
+            .open(scratch.join("data").join(file))
             .unwrap()
             .set_len(length.parse().unwrap())
             .unwrap();
@@ -812,14 +812,14 @@ fn with_the_tests_key(scratch: &Scratch) {
 
     std::fs::DirBuilder::new()
         .mode(0o700)
-        .create(scratch.path("data"))
+        .create(scratch.join("data"))
         .unwrap();
     std::io::Write::write_all(
         &mut std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
             .mode(0o600)
-            .open(scratch.path("data").join("record.key"))
+            .open(scratch.join("data").join("record.key"))
             .unwrap(),
         key_file().as_bytes(),
     )
@@ -846,7 +846,7 @@ fn leave_a_directory(binary: &Path, whole: &Path) {
     the_board_goes_on(&server, &providers, &mut with_a_board);
     server.stop();
 
-    copy_the_directory(&scratch.path("data"), &whole.join("data"));
+    copy_the_directory(&scratch.join("data"), &whole.join("data"));
     let opened: Vec<u8> = entries_of(&whole.join("data"))
         .into_iter()
         .flat_map(|entry| [entry, b"\n".to_vec()].concat())
@@ -880,13 +880,13 @@ fn leave_a_feed(binary: &Path, whole: &Path) {
     the_board_goes_on(&server, &providers, &mut with_a_board);
     // Killed while nothing is being answered: everything the directory holds was answered.
     server.kill();
-    let lengths = keep_the_feed(&scratch.path("data"), &whole.join("feed-data"));
+    let lengths = keep_the_feed(&scratch.join("data"), &whole.join("feed-data"));
     std::fs::write(whole.join("feed-lengths"), lengths).unwrap();
 
     // What the release itself makes of what it left: started again, it reads the entries after its newest
     // snapshot and writes the state at the feed's end.
     start().stop();
-    let (_, end) = snapshots_of(&scratch.path("data")).pop().unwrap();
+    let (_, end) = snapshots_of(&scratch.join("data")).pop().unwrap();
     std::fs::copy(end, whole.join("feed-end.json")).unwrap();
 }
 
@@ -923,14 +923,14 @@ fn write_the_directory_a_released_server_leaves() {
     // Put together in the test's own directory first: what can fail, the reading of the log among it, has
     // failed before anything is at the place asked for, so a directory with a release's name is whole.
     let whole = Scratch::new("stored-whole");
-    leave_a_directory(&binary, &whole.path("0"));
+    leave_a_directory(&binary, &whole.join("0"));
     // A kept directory has both, and the tests ask every one for both.
     #[cfg(not(feature = "cavalry"))]
     panic!("the writer leaves a directory on the Cavalry feed too: run it with the default features");
     #[cfg(feature = "cavalry")]
-    leave_a_feed(&binary, &whole.path("0"));
+    leave_a_feed(&binary, &whole.join("0"));
     #[cfg(feature = "cavalry")]
-    copy_everything(&whole.path("0"), &out);
+    copy_everything(&whole.join("0"), &out);
 }
 
 /// What of the state a released server does not have and so loses when an operator goes back to it, each with the last
@@ -1077,7 +1077,7 @@ fn going_back_to(binary: &Path, release: Option<&str>) {
         let had = of(&server);
         // And everything else: the state as its snapshot has it, without what each entry moves on.
         let whole = || {
-            let mut state = state_in(&snapshots_of(&scratch.path("data")).pop().unwrap().1);
+            let mut state = state_in(&snapshots_of(&scratch.join("data")).pop().unwrap().1);
             for counted in ["entries", "latest_at", "swept_at"] {
                 state.as_object_mut().unwrap().remove(counted);
             }
@@ -1182,8 +1182,8 @@ fn state_in(snapshot: &Path) -> Value {
 fn the_log_a_release_left_opens_to_the_entries_kept_beside_it() {
     for release in &releases() {
         let scratch = Scratch::new(&format!("stored-log-{release}"));
-        copy_the_directory(&kept(release).join("data"), &scratch.path("data"));
-        let opened: Vec<String> = entries_of(&scratch.path("data"))
+        copy_the_directory(&kept(release).join("data"), &scratch.join("data"));
+        let opened: Vec<String> = entries_of(&scratch.join("data"))
             .into_iter()
             .map(|entry| String::from_utf8(entry).unwrap())
             .collect();
@@ -1209,18 +1209,18 @@ fn this_build_starts_on_the_directory_a_release_left_and_reaches_the_state_the_r
         // Starts this build on the directory, stops it, and returns what it said.
         let started_clean = |scratch: &Scratch| {
             Server::start(scratch, &arguments).stop();
-            let said = std::fs::read_to_string(scratch.path("stderr")).unwrap();
+            let said = std::fs::read_to_string(scratch.join("stderr")).unwrap();
             assert!(!said.contains("passed over"), "server {release}: {said}");
             said
         };
 
         // The directory as the release left it.
         let scratch = Scratch::new(&format!("stored-start-{release}"));
-        copy_the_directory(&kept(release).join("data"), &scratch.path("data"));
+        copy_the_directory(&kept(release).join("data"), &scratch.join("data"));
         let said = started_clean(&scratch);
         assert!(!said.contains("records after the newest snapshot"), "{said}");
         assert_eq!(
-            snapshots_of(&scratch.path("data")).len(),
+            snapshots_of(&scratch.join("data")).len(),
             left.len(),
             "a start that read nothing after the newest snapshot wrote none"
         );
@@ -1228,10 +1228,10 @@ fn this_build_starts_on_the_directory_a_release_left_and_reaches_the_state_the_r
         // The same directory without its newest snapshot, as after a kill: the entries after the one
         // before it are read again.
         let scratch = Scratch::new(&format!("stored-replay-{release}"));
-        copy_the_directory(&kept(release).join("data"), &scratch.path("data"));
+        copy_the_directory(&kept(release).join("data"), &scratch.join("data"));
         std::fs::remove_file(
             scratch
-                .path("data")
+                .join("data")
                 .join("snapshots")
                 .join(newest_file.file_name().unwrap()),
         )
@@ -1244,7 +1244,7 @@ fn this_build_starts_on_the_directory_a_release_left_and_reaches_the_state_the_r
             after > 0 && said.contains(&format!("read {after} records after the newest snapshot")),
             "{after} entries: {said}"
         );
-        let written = snapshots_of(&scratch.path("data"));
+        let written = snapshots_of(&scratch.join("data"));
         let (position, file) = written.last().unwrap();
         assert_eq!(position, newest, "this build's snapshot is of the log's end");
         assert_eq!(
@@ -1274,7 +1274,7 @@ fn this_build_starts_on_the_feed_a_release_left_killed_and_the_feed_goes_on() {
         the_feed_a_release_left(release, &scratch);
         let arguments = common::log_arguments("cavalry", &scratch);
         let entries = |snapshot: &Path| state_in(snapshot)["entries"].as_u64().unwrap();
-        let left = snapshots_of(&scratch.path("data"));
+        let left = snapshots_of(&scratch.join("data"));
         let (newest, newest_file) = left.last().unwrap().clone();
         // What the release reached: its own snapshot of the feed's end, with its position in its header.
         let reached = kept(release).join("feed-end.json");
@@ -1288,7 +1288,7 @@ fn this_build_starts_on_the_feed_a_release_left_killed_and_the_feed_goes_on() {
         );
         let said_after_stopping = |server: Server| {
             server.stop();
-            let said = std::fs::read_to_string(scratch.path("stderr")).unwrap();
+            let said = std::fs::read_to_string(scratch.join("stderr")).unwrap();
             assert!(!said.contains("passed over"), "server {release}: {said}");
             said
         };
@@ -1299,7 +1299,7 @@ fn this_build_starts_on_the_feed_a_release_left_killed_and_the_feed_goes_on() {
             said.contains(&format!("read {after} records after the newest snapshot")),
             "{after} entries: {said}"
         );
-        let written = snapshots_of(&scratch.path("data"));
+        let written = snapshots_of(&scratch.join("data"));
         let (position, file) = written.last().unwrap();
         assert_eq!(*position, end, "this build's feed ends where the release's did");
         assert_eq!(
@@ -1322,13 +1322,13 @@ fn this_build_starts_on_the_feed_a_release_left_killed_and_the_feed_goes_on() {
         // is still there, and what it needs of the feed is, because a server keeps three snapshots and lets
         // go of nothing after the oldest of them, and this test has started it twice.
         assert!(
-            snapshots_of(&scratch.path("data"))
+            snapshots_of(&scratch.join("data"))
                 .iter()
                 .any(|(position, _)| *position == newest),
             "the release's newest snapshot is gone after two starts: the server keeps fewer than three now, \
              or this test starts it more often before this stage"
         );
-        for (position, file) in snapshots_of(&scratch.path("data")) {
+        for (position, file) in snapshots_of(&scratch.join("data")) {
             if position > newest {
                 std::fs::remove_file(file).unwrap();
             }
@@ -1339,7 +1339,7 @@ fn this_build_starts_on_the_feed_a_release_left_killed_and_the_feed_goes_on() {
             "{} entries: {said}",
             after + 1
         );
-        let (_, file) = snapshots_of(&scratch.path("data")).pop().unwrap();
+        let (_, file) = snapshots_of(&scratch.join("data")).pop().unwrap();
         let state = state_in(&file);
         assert_eq!(state["entries"].as_u64(), Some(entries(&reached) + 1));
         assert!(

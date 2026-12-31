@@ -60,12 +60,14 @@ get -H "Authorization: Bearer $token" -H 'Accept: application/vnd.oci.image.mani
 	-o "$work/manifest" "https://ghcr.io/v2/$image/manifests/$tag" ||
 	{ say "the registry gave no build; the next run asks again"; exit 0; }
 manifest=$(sha256sum <"$work/manifest" | cut -d' ' -f1)
-[ "$manifest" != "$(cat "$state/tried" 2>/dev/null || true)" ] || exit 0
+# Every build that was tried is remembered, not the last alone: now and then the registry names one of days ago under
+# the tag (seen on 2026-12-31).
+! grep -qxF "$manifest" "$state/tried" 2>/dev/null || exit 0
 
 # From here a build that is not as it has to be is written down as tried, so that it is not fetched each minute.
 refuse() {
 	say "$1: not taken"
-	printf '%s\n' "$manifest" >"$state/tried"
+	printf '%s\n' "$manifest" >>"$state/tried"
 	exit 1
 }
 layer=$(jq -er 'select(.layers | length == 1) | .layers[0].digest' "$work/manifest") || refuse "the build is not one file"
@@ -92,7 +94,7 @@ place "$next" "$bin"
 systemctl reset-failed brigade-server 2>/dev/null || true
 systemctl restart brigade-server || true
 if answers "$version"; then
-	printf '%s\n' "$manifest" >"$state/tried"
+	printf '%s\n' "$manifest" >>"$state/tried"
 	tell "$version" "$version" running
 	say "runs $version"
 	exit 0
@@ -102,7 +104,7 @@ place "$bin.before" "$bin"
 before=$(version_of "$bin") || before=
 systemctl reset-failed brigade-server 2>/dev/null || true
 systemctl restart brigade-server || true
-printf '%s\n' "$manifest" >"$state/tried"
+printf '%s\n' "$manifest" >>"$state/tried"
 if answers "$before"; then
 	tell "$before" "$version" "went back"
 	say "runs $before again"

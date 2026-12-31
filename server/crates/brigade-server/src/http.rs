@@ -594,6 +594,7 @@ mod tests {
     use std::sync::Arc;
     use std::time::{Duration, Instant};
 
+    use brigade_scratch::Scratch;
     use hyper::header::{AUTHORIZATION, HeaderMap, HeaderValue};
     use serde_json::Value;
     use tokio::net::TcpListener;
@@ -605,7 +606,6 @@ mod tests {
 
     /// A server on a directory of its own, and a team on it.
     struct Rig {
-        data: std::path::PathBuf,
         address: std::net::SocketAddr,
         runtime: tokio::runtime::Runtime,
         serving: tokio::task::JoinHandle<()>,
@@ -613,15 +613,14 @@ mod tests {
         stop: watch::Sender<bool>,
         credential: String,
         team_ref: String,
+        _data: Scratch,
     }
 
     impl Rig {
         fn new(name: &str, times: Times) -> Self {
-            let data = std::env::temp_dir().join(format!("brigade-http-{name}-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&data);
-            std::fs::create_dir_all(&data).unwrap();
+            let data = Scratch::new(&format!("http-{name}"));
             let started = start(Settings {
-                data: data.clone(),
+                data: data.to_path_buf(),
                 log: LogKind::File,
                 feed_control: String::new(),
                 feed_self: String::new(),
@@ -647,7 +646,6 @@ mod tests {
             let address = listener.local_addr().unwrap();
             let serving = runtime.spawn(serve(listener, None, shared, Duration::from_secs(5)));
             let mut rig = Self {
-                data,
                 address,
                 runtime,
                 serving,
@@ -655,6 +653,7 @@ mod tests {
                 stop,
                 credential: String::new(),
                 team_ref: String::new(),
+                _data: data,
             };
             let made = rig.ask(&mut rig.connect(), "/v1/team/create", r#"{"team_name":"ops"}"#);
             let made: Value = serde_json::from_str(made.split_once("\r\n\r\n").unwrap().1).unwrap();
@@ -703,7 +702,6 @@ mod tests {
             self.runtime.block_on(self.serving).unwrap();
             drop(self.runtime);
             self.thread.join().unwrap();
-            std::fs::remove_dir_all(self.data).unwrap();
         }
     }
 

@@ -36,7 +36,8 @@ text is the `version` in `/v1/info`. A release never carries `-dev`.
    pushes it as `ghcr.io/appshapes/brigade-server:development`. **That tag is not a release.** It is one file with no
    system around it, it is replaced by every push, and nobody but this server should run it. The releases' tags and
    `latest` are not touched, though the package's page may show `development` as the newest upload.
-3. Each minute the machine looks at the tag. It checks the file against its SHA-256, keeps the build that runs, puts the
+3. Each minute the machine looks at the tag. It takes a build once and never a second time, because now and then the
+   registry still names an old one. It checks the file against its SHA-256, keeps the build that runs, puts the
    new one in its place and restarts the server. When the new one does not answer within a minute and a half, it goes
    back to the one before.
 4. The workflow reads `/build` until it names the commit.
@@ -64,7 +65,8 @@ runs there is in `server/development/`, and a change to one of these files is pu
 | --- | --- |
 | `brigade-follow`, `.service`, `.timer` | step 3 above. `journalctl -u brigade-follow` says what it did. To keep the machine as it is, stop the timer |
 | `brigade-start-empty` | `brigade-start-empty yes` starts the last build taken, also one that the server went back from, on a new, empty directory. The old one is kept once, as `/srv/brigade/data.before`. [Tell first](../../agent/repository/releasing.md#the-rules-of-each-stage): real people have a place there |
-| `brigade-server.service`, `brigade-server-start` | the server, which refuses a directory that holds no server's data |
+| `brigade-server.service`, `brigade-server-start` | the server, which refuses a directory that holds no server's data. It reaches the machine's address, where it gets the role's pass for the bucket, so it can do whatever the role may: that bucket, and Session Manager for this one machine. A machine with a real team's data should have a [role for the bucket alone](../../project-owner/server/run-the-server.md#files-in-an-s3-bucket) |
+| `/etc/brigade-server/files`, on the machine alone | one line, where the files of the work items are, as [`--files`](../../project-owner/server/run-the-server.md#files-on-work-items) takes it. With a bucket there, `brigade-start-empty` leaves the old teams' files in it |
 | `app.json` | the sign-in, without the ids; the secrets are files that the server's user alone reads. And the account at Trello, below |
 | `Caddyfile`, `site/` | the proxy with the certificate, and the pages `/about` and `/privacy` |
 

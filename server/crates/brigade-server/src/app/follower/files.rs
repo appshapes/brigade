@@ -811,6 +811,7 @@ impl Into<'_> {
                 team_ref,
                 by: Sender::Server,
                 upload: &upload,
+                named: None,
                 is_small,
                 size,
                 at,
