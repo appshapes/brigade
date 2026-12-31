@@ -1,6 +1,7 @@
 // What a person is called where they are named in passing.
 
 import type { Person, Theirs } from "../shapes.ts";
+import { nameThere, toolName } from "./elsewhere.ts";
 import { short } from "./named.ts";
 
 /** What is said of somebody whom a line names, while the team's owner has not said who they are. */
@@ -24,7 +25,7 @@ export const isSureAgain = (): void => void (wasSaid = false);
 
 /** A name as it is said, with that behind it. */
 export const signed = (shown: { people: Person[] }, name: string, id: string | undefined, said = name, theirs?: Theirs): string =>
-  theirs ? name : isUnsure(shown, name, id) ? `${said} ${NOT_CONFIRMED}` : said;
+  theirs ? `${nameThere(name, theirs)} on ${toolName(theirs.tool)}` : isUnsure(shown, name, id) ? `${said} ${NOT_CONFIRMED}` : said;
 
 interface Names {
   /** How many go by each short name, letter case aside: one who was given a name goes by their label as well. */
