@@ -666,6 +666,30 @@ fn a_text_that_was_written_over_there_stands_beside_ours() {
     way.is_in_step();
 }
 
+/// The server's account wrote over somebody's text before the board came here, for whomever that was.
+#[test]
+fn what_was_written_over_before_the_board_came_is_no_news() {
+    let mut way = Ways::new();
+    let minute = std::mem::replace(&mut way.both.minute, -5);
+    for (does, was) in [(Does::Titles, "An old title"), (Does::Describes, "An old text.")] {
+        way.both.deed(6, does, "kim");
+        way.both.deed(6, does, "sam");
+        let ours = way.both.there.deeds.last_mut().unwrap();
+        (ours.is_own, ours.was) = (true, Some(was.to_owned()));
+    }
+    way.both.minute = minute;
+    // The first look at it after it came.
+    way.both.prints.clear();
+    let before = way.both.item(6).clone();
+    way.both.looks();
+    let item = way.both.item(6);
+    assert_eq!(
+        (&item.title, &item.description),
+        (&before.title, &before.description)
+    );
+    assert!(item.title_beside.is_empty() && item.description_beside.is_empty());
+}
+
 /// A person here is on that board when somebody of there is known to be them.
 #[test]
 fn whoever_it_is_given_to_is_on_the_card() {
