@@ -19,7 +19,9 @@ is still accepted with the same meaning; given both, they must agree. `scripts/r
    catalog's digest, which counts every file there; no Muse Code is needed since card 114), a
    selectable `go<go.mod line>` toolchain, a `## [<v>]` section in `CHANGELOG.md` and no `## [Unreleased]` left (that section
    is given the version and the date; read its "Who must act" lines against its entries first, because they are what
-   a member reads before an update and what the release-notes email's "Before you update" is taken from; and read
+   a member reads before an update and what the release-notes email's "Before you update" is taken from; give what they ask of
+   somebody its row in the two tables of [What the releases between ask of you](../../project-owner/server/keep-the-server.md#what-the-releases-between-ask-of-you), which
+   an operator reads who updates over several releases at once; and read
    each harness's `status` in `docs/harnesses.json` against what happened since the last release, a live session
    that passed or failed, a gap closed or found, because the install pages show it and no check can judge it:
    ADR 0022),
