@@ -416,20 +416,12 @@ async fn one_that_is_full_and_meant_for_another_board() {
         .await;
     site.settles_down().await;
     let boards = site.followed().await["boards"].clone();
-    let now = site.now_of(&item).await;
-    let is_said = |board: &Value| {
-        let all = board["stays"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .cloned()
-            .collect::<Vec<_>>();
-        all.iter().any(|one| one["number"] == item["number"])
-    };
-    assert!(
-        now["elsewhere"]["id"].is_string() || boards.as_array().unwrap().iter().any(is_said),
-        "it waits and nothing says so"
-    );
+    let whys = boards.as_array().unwrap().iter().flat_map(|board| {
+        let stays = board["stays"].as_array().into_iter().flatten();
+        stays.filter(|one| one["number"] == item["number"])
+    });
+    // Not that it waits: that would never be over.
+    assert_eq!(whys.map(|one| &one["why"]).collect::<Vec<_>>(), ["full"]);
 }
 
 /// The answer had come and the look after it had not when the file is lost. The next one is asked for on another board, and gets that card.
