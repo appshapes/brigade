@@ -617,6 +617,24 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
     }
   });
 
+  test("whoever lets go of a board while Trello has not answered reads which work item that is of, for as long as it is so", async () => {
+    const { on, page } = await start();
+    try {
+      const { switches } = on.server;
+      const item = [...on.board().held.values()].map(({ whole }) => whole).find((one) => !one.kind && one.state === "open")!;
+      switches.stands = { waits_for: item.number };
+      await on.open("trello");
+      await its(page).getByRole("button", { name: "Let go of it…" }).click();
+      const said = dialog(page).getByText(`Trello has not said yet whether ${item.number} ${item.title} got a card there. Mostly it does within a few minutes. If you let go now, Brigade does not find out any more, and you have to look on Ferry app yourself.`);
+      await said.waitFor();
+      switches.stands = {};
+      await said.waitFor({ state: "detached" });
+      await dialog(page).getByRole("button", { name: "Let go of it", exact: true }).waitFor();
+    } finally {
+      await on.end();
+    }
+  });
+
   test("whoever is nobody of the team becomes one of them for good, as on the page People", async () => {
     const { on, page } = await start();
     try {

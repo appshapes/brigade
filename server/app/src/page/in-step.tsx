@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ask, Failed, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
 import { clockOf } from "../core/followed.ts";
 import { takesNew } from "../core/goes-there.ts";
-import { allStays, apartName, apartSaid, barOf, cameSaid, standsOf, stayed, UNCLEAR, waitSaid } from "../core/in-step.ts";
+import { allStays, apartName, apartSaid, barOf, cameSaid, standsOf, stayed, UNCLEAR, unreadSaid, waitSaid } from "../core/in-step.ts";
 import { count } from "../core/look.ts";
 import { nameThere } from "../core/elsewhere.ts";
 import { dayOf } from "../core/project.ts";
@@ -252,17 +252,19 @@ export function ItsWork({ board: its, came: all = [], isYours, isOne }: { board:
   const none = items.flatMap((item) => {
     const why = kept.filter(({ number }) => number === item.number);
     const says = why.some((one) => one.why === "unclear") ? UNCLEAR : allStays(why, hasHere(shown, item, its.name));
-    return says ? [{ item, says, waits: why.some((one) => one.why === "waits") }] : [];
+    return says ? [{ item, says, waits: why.some((one) => one.why === "waits"), isUnread: why.some((one) => one.why === "unread") }] : [];
   });
   // Those that wait for one answer all say the same.
   const waiting = none.filter(({ waits }) => waits).length;
-  const here = waiting > 1 ? none.filter(({ waits }) => !waits) : none;
+  const unread = none.filter(({ isUnread }) => isUnread).length;
+  const here = none.filter(({ waits, isUnread }) => !isUnread && !(waits && waiting > 1));
   const apart = others.filter(({ number }) => !kept.some((one) => one.number === number));
   const apart_count = many - others.length + apart.length;
   const listOf = (id: string) => shown.byId.get(id)?.list;
   return (
     <>
       {waiting > 1 && <p className="quiet small">{waitSaid(waiting)}</p>}
+      {unread > 0 && <div className="lost" role="note"><p>{unreadSaid(unread)}</p></div>}
       {here.length > 0 && (
         <Its name="Does not go to Trello" count={here.length}>
           <Some of={here}>{({ item, says }) => <Row key={item.id} id={item.id} number={item.number} title={item.title} says={says} mark={<ListMark shown={shown} list={item.list} />} />}</Some>

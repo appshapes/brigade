@@ -601,6 +601,8 @@ dialog [role="combobox"] { flex: 1; min-width: 0; min-height: 42px; padding: 0 1
 .options { flex: 1; min-height: 0; max-height: 46vh; padding: 5px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .options li { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; min-height: 32px; padding: 4px 9px; border-radius: var(--round); cursor: pointer; }
 .options li.active { background: var(--over); }
+.options li[aria-disabled="true"] { color: var(--faint); cursor: default; }
+dialog.picker .inside > .lost { flex: none; margin: 10px; }
 .options li[data-group]::before { content: attr(data-group); flex: 0 0 100%; padding-top: 6px; color: var(--quiet); font-size: var(--small); }
 .options li > .icon { color: var(--quiet); }
 .options .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }

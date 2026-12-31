@@ -251,7 +251,7 @@ for (const name of BROWSERS) describe(`work that goes on a board of Trello too, 
       const [item, other, third] = free as [(typeof free)[0], (typeof free)[0], (typeof free)[0]];
       const goes = { goes_to: { board_id: THERE.id, board: THERE.name }, goes_to_at: new Date(Date.now() - 60_000).toISOString() };
       for (const one of [item, other, third]) Object.assign(one, goes);
-      const unclear = { number: item.number, why: "unclear", on: THERE.name, goes_to_at: goes.goes_to_at };
+      const unclear = { number: item.number, why: "unclear", on: THERE.name, asked_at: "2026-12-30T09:59:00Z", goes_to_at: goes.goes_to_at };
       switches.stands = { writes, stays: [unclear, { number: other.number, why: "waits" }] };
       const part = its(page).getByRole("region", { name: "Does not go to Trello" });
       await on.open("trello");
@@ -266,7 +266,20 @@ for (const name of BROWSERS) describe(`work that goes on a board of Trello too, 
       const note = panel(page).getByRole("note").filter({ hasText: lost });
       await note.getByText("Look there first: a card that is there comes here as a work item of its own. If there is none, make one.").waitFor();
       assert.equal(await note.getByRole("link", { name: "Look on Ferry app" }).getAttribute("href"), "https://trello.com/b/MadeUp");
+      // Where it goes cannot be said over that question, but that it goes nowhere.
+      await fact(page).getByRole("button").click();
+      const window = page.getByRole("dialog");
+      await window.getByText("First say whether it has a card on Ferry app already.").waitFor();
+      const off = window.getByRole("option", { name: "On Ferry app too" });
+      assert.equal(await off.getAttribute("aria-disabled"), "true");
+      await off.dispatchEvent("click");
+      assert.equal(await window.getByRole("option", { name: "Only here" }).getAttribute("aria-disabled"), null);
+      assert.equal(await window.getByRole("link", { name: "Look on Ferry app" }).count(), 1);
+      await window.getByRole("button", { name: "Make a card" }).waitFor();
+      await page.keyboard.press("Escape");
+      const sent = page.waitForRequest((one) => one.url().endsWith("/act") && !!one.postData()?.includes('"onto"'));
       await note.getByRole("button", { name: "Make a card" }).click();
+      assert.equal(((await sent).postDataJSON() as { act: { unclear?: string } }).act.unclear, unclear.asked_at, "it says which question that answers");
       await fact(page).getByText("On its way to Ferry app").waitFor();
       assert.equal(await note.count(), 0, "at once, before the server says more");
       await until(() => fact(page).evaluate((of) => of.contains(document.activeElement)), "whoever pressed is at what it says now");
@@ -285,6 +298,14 @@ for (const name of BROWSERS) describe(`work that goes on a board of Trello too, 
       await on.open(`board/${third.id}`);
       await panel(page).getByText("Trello has not answered yet. Its card comes after that, mostly within a few minutes.").waitFor();
       assert.equal(await panel(page).getByText("Does not go to Trello:").count(), 0);
+
+      const tells = "Brigade’s server cannot read its own list of the cards it asked for. Please tell whoever runs the server. The reason is in its log. Once that is put right, this goes on by itself.";
+      switches.stands = { writes, stays: [{ number: third.number, why: "unread" }] };
+      await on.open("trello");
+      await its(page).getByText(`1 work item waits for its card: ${tells}`).waitFor();
+      assert.equal(await part.count(), 0);
+      await on.open(`board/${third.id}`);
+      await panel(page).getByText(`It cannot get a card now: ${tells}`).waitFor();
     } finally {
       await on.end();
     }

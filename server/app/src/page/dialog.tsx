@@ -170,6 +170,8 @@ export interface Option {
   mark?: ReactNode;
   hint?: ReactNode;
   group?: string;
+  /** It stands there and cannot be taken now. */
+  isOff?: boolean;
 }
 
 interface Common {
@@ -195,6 +197,8 @@ interface Common {
   initial?: string;
   /** The key that opens this, shown where the words are typed. */
   keys?: ReactNode;
+  /** What is to be read before any of them. */
+  over?: ReactNode;
   /** What is said under the options, such as why somebody is none of them. */
   under?: ReactNode;
 }
@@ -256,7 +260,7 @@ export function PickSome({ pick, chosen, ticked, ...common }: Common & { chosen:
 
 const SHOWN = 100;
 
-function Options({ label, about, hint, keys, digits: byDigit, options, chosen, take: taken, words: tell, make, found = [], isDue, none = "Nothing has these words.", many, initial = "" }: Common & {
+function Options({ label, about, hint, keys, digits: byDigit, over, options, chosen, take: taken, words: tell, make, found = [], isDue, none = "Nothing has these words.", many, initial = "" }: Common & {
   chosen: string[];
   take: (key: string) => void;
   many?: boolean;
@@ -266,6 +270,7 @@ function Options({ label, about, hint, keys, digits: byDigit, options, chosen, t
   const list = useRef<HTMLUListElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const take = (key: string) => {
+    if (options.some((option) => option.key === key && option.isOff)) return;
     taken(key);
     // Where several are picked, the next words take the place of these.
     if (many) input.current?.select();
@@ -356,12 +361,14 @@ function Options({ label, about, hint, keys, digits: byDigit, options, chosen, t
         />
         {keys}
       </div>
+      {over}
       <ul id={id} ref={list} role="listbox" aria-label={label} aria-multiselectable={many} className="options">
         {shown.map((option, index) => (
           <li
             key={option.key}
             id={`${id}-${index}`}
             role="option"
+            aria-disabled={option.isOff}
             aria-selected={many ? chosen.includes(option.key) : index === active}
             className={index === active ? "active" : undefined}
             data-group={option.group !== shown[index - 1]?.group ? option.group || undefined : undefined}

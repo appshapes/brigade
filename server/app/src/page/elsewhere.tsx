@@ -6,7 +6,7 @@ import { andOf, cameWith, cardWords, dueWords, markedThere, toolName } from "../
 import { becomes, goingTo, readBy, takesNew } from "../core/goes-there.ts";
 import { allStays, isUnclear, staysSaid, type Has } from "../core/in-step.ts";
 import type { Shown } from "../core/store.ts";
-import type { BoardFollowed, Elsewhere, Event, Item, ItemWhole } from "../shapes.ts";
+import type { BoardFollowed, Elsewhere, Event, Item, ItemWhole, StaysHere } from "../shapes.ts";
 import { Pick, type At, type Option } from "./dialog.tsx";
 import { useFollowed } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
@@ -70,22 +70,34 @@ export function MarkedThere({ of, history, yes }: { of: Elsewhere; history: read
 /** Why something that changed here is another on its card, on a board where what changes here goes there, and why it has none yet. */
 export function StaysOf({ item, whole, then }: { item: Item; whole: ItemWhole; /** Before something is pressed that goes with it. */ then: (event: MouseEvent) => void }) {
   const shown = useShown();
-  const { act } = useTeam();
   const boards = useBoards();
   const all = boards.flatMap(({ name, stays = [] }) => stays.filter(({ number }) => number === item.number).map((one) => ({ ...one, board: name })));
-  const says = [...new Set(all.map(({ board }) => board))].map((board) => allStays(all.filter((one) => one.board === board && one.why !== "waits" && one.why !== "unclear"), hasHere(shown, item, board))).filter(Boolean).join(" ");
-  const card = whole.elsewhere ? undefined : all.find((one) => one.why === "waits" || isUnclear(one, whole));
-  const to = goingTo(item, whole, boards)?.board;
+  const says = [...new Set(all.map(({ board }) => board))].map((board) => allStays(all.filter((one) => one.board === board && !isOfItsCard(one)), hasHere(shown, item, board))).filter(Boolean).join(" ");
+  const card = whole.elsewhere ? undefined : all.find((one) => isOfItsCard(one) && (one.why !== "unclear" || isUnclear(one, whole)));
   if (!card) return says ? <p className="quiet small when-done"><b>Does not go to Trello:</b> {says}</p> : null;
   const words = staysSaid(card, hasHere(shown, item, card.board));
   if (card.why === "waits") return <p className="quiet small when-done">{words}</p>;
-  const link = boards.find(({ name }) => name === card.on)?.link;
   return (
     <div className="lost" role="note">
       <p>{words}</p>
-      {link && <a className="button" href={link} target="_blank" rel="noopener noreferrer">Look on {card.on} <Icon is="out" /></a>}
-      {to && <button type="button" onClick={(event) => (then(event), act({ do: "onto", id: item.id, board: { id: to.id, name: to.name } }))}>Make a card</button>}
+      {card.why === "unclear" && <TwoWays item={item} whole={whole} of={card} then={then} />}
     </div>
+  );
+}
+/** Whether that says why something has no card yet, and not what of it does not go to one. */
+const isOfItsCard = ({ why }: StaysHere): boolean => why === "waits" || why === "unread" || why === "unclear";
+
+/** Where nobody knows whether something has a card: the way to where that can be, and the way to one all the same. */
+function TwoWays({ item, whole, of, then }: { item: Item; whole: ItemWhole; of: StaysHere; then: (event: MouseEvent) => void }) {
+  const { act } = useTeam();
+  const boards = useBoards();
+  const to = goingTo(item, whole, boards)?.board;
+  const link = boards.find(({ name }) => name === of.on)?.link;
+  return (
+    <>
+      {link && <a className="button" href={link} target="_blank" rel="noopener noreferrer">Look on {of.on} <Icon is="out" /></a>}
+      {to && <button type="button" onClick={(event) => (then(event), act({ do: "onto", id: item.id, board: { id: to.id, name: to.name }, ...(of.asked_at && { unclear: of.asked_at }) }))}>Make a card</button>}
+    </>
   );
 }
 
@@ -110,13 +122,13 @@ export function whetherItGoes(item: Item, whole: ItemWhole, boards: readonly Boa
 
 const HERE = "here";
 /** Whether a work item goes on a board there too, and on which. `chosen` is a board's id, "" for none, and `item` one that is here already. */
-export function PickBoard({ label, about, list, chosen, item, at, close, pick }: { label: string; about?: string; list: string; chosen: string; item?: Item; at?: At | undefined; close: () => void; pick: (board: BoardFollowed | undefined) => void }) {
+export function PickBoard({ label, about, list, chosen, item, over, at, close, pick }: { label: string; /** What is to be said before it can go on any. */ over?: ReactNode; about?: string; list: string; chosen: string; item?: Item; at?: At | undefined; close: () => void; pick: (board: BoardFollowed | undefined) => void }) {
   const boards = useBoards().filter(takesNew);
   const [only] = boards;
-  const options: Option[] = [{ key: HERE, name: "Only here", mark: <Icon is="home" /> }, ...boards.map(({ id, name }): Option => ({ key: id, name: `On ${name} too`, mark: <Icon is="board" /> }))];
+  const options: Option[] = [{ key: HERE, name: "Only here", mark: <Icon is="home" /> }, ...boards.map(({ id, name }): Option => ({ key: id, name: `On ${name} too`, mark: <Icon is="board" />, isOff: !!over }))];
   return (
     <Pick
-      label={label} about={about} hint="Where does it go?" at={at} close={close} digits options={options} chosen={chosen || HERE}
+      label={label} about={about} hint="Where does it go?" at={at} close={close} digits options={options} chosen={chosen || HERE} over={over}
       under={boards.length === 0 ? "No board on Trello takes new work now." : item ? becomes(item, boards) : boards.length === 1 ? readBy(only!, list) : "Everybody who can read a board on Trello reads what goes there."}
       pick={(key) => key !== (chosen || HERE) && pick(boards.find(({ id }) => id === key))}
     />
@@ -129,7 +141,14 @@ export function Onto({ item, at, close }: { item: Item; at?: At | undefined; clo
   const boards = useBoards();
   const whole = store.whole(item.id);
   if (!whole) return null;
-  return <PickBoard label={`Where ${item.number || "it"} goes`} about={`${item.number || ""} ${item.title}`.trim()} list={item.list} item={item} chosen={goingTo(item, whole, boards)?.board.id ?? ""} at={at} close={close} pick={(board) => act({ do: "onto", id: item.id, board: board ? { id: board.id, name: board.name } : null })} />;
+  const unclear = boards.flatMap(({ stays = [] }) => stays).find((one) => one.number === item.number && isUnclear(one, whole));
+  const over = unclear && (
+    <div className="lost" role="note">
+      <p>First say whether it has a card on {unclear.on} already.</p>
+      <TwoWays item={item} whole={whole} of={unclear} then={close} />
+    </div>
+  );
+  return <PickBoard label={`Where ${item.number || "it"} goes`} about={`${item.number || ""} ${item.title}`.trim()} list={item.list} item={item} over={over} chosen={goingTo(item, whole, boards)?.board.id ?? ""} at={at} close={close} pick={(board) => act({ do: "onto", id: item.id, board: board ? { id: board.id, name: board.name } : null })} />;
 }
 
 /** What is said of a work item that does not go to its card on a board. */

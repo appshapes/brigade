@@ -978,7 +978,8 @@ export type Act =
       onto?: NamedThere | null;
     }
   /** The board of another tool that it goes on too, or none. One that has its card already is refused `has_a_card`. */
-  | { do: "onto"; id: ItemId; board: NamedThere | null }
+  /** `unclear`: when a card was asked for of which nobody knows whether it is there, by whoever read that and has one made all the same. */
+  | { do: "onto"; id: ItemId; board: NamedThere | null; unclear?: Time }
   /** Both texts are written, or neither. */
   | { do: "edit"; id: ItemId; title?: NewText; description?: NewText }
   /**
@@ -1195,6 +1196,8 @@ export interface BoardFollowed {
   since: string;
   /** Its work is on its way here, is here, or is being let go of. */
   is: "arriving" | "here" | "leaving" | Unknown;
+  /** The number of the work item of which Trello has not said yet whether it got a card there. */
+  waits_for?: number;
   /** How many work items of it are here, and how many there will be, where the server knows it. */
   cards: number;
   of?: number;
@@ -1238,11 +1241,13 @@ export interface NamedThere {
 /** A change of one work item that does not go to its card. */
 export interface StaysHere {
   number: number;
-  why: "no_list" | "nobody_there" | "not_whole" | "too_long" | "password" | "refused" | "full" | "no_card" | "waits" | "unclear" | Unknown;
+  why: "no_list" | "nobody_there" | "not_whole" | "too_long" | "password" | "refused" | "full" | "no_card" | "waits" | "unread" | "unclear" | Unknown;
   field?: "title" | "text" | "list" | "place" | "person" | "tags" | "state" | Unknown;
   /** The name of the board that was asked for its card, where it is unclear whether that has one. */
   on?: string;
-  /** Of the same: when somebody said last where the work item goes. A later word settles it. */
+  /** Of the same: when that was asked. Whoever has a card made all the same says that with it. */
+  asked_at?: Time;
+  /** Of the same: when somebody said last where the work item goes. */
   goes_to_at?: Time;
 }
 export interface ArchivedCards {

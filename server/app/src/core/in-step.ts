@@ -180,6 +180,9 @@ export const isUnclear = ({ why, goes_to_at: then }: Pick<StaysHere, "why" | "go
 
 /** What the page says once for all that wait for Trello's answer. */
 export const waitSaid = (n: number): string => `${count(n)} work items wait for their cards. Trello has not answered yet. They come after that, mostly within a few minutes.`;
+const UNREAD = "Brigade’s server cannot read its own list of the cards it asked for. Please tell whoever runs the server. The reason is in its log.";
+/** What it says once for all that get no card because of a fault of the server's own. */
+export const unreadSaid = (n: number): string => `${n === 1 ? "1 work item waits for its card" : `${count(n)} work items wait for their cards`}: ${UNREAD} Once that is put right, this goes on by itself.`;
 /** What it says of one of which it is not known whether it has a card. */
 export const UNCLEAR = "Trello’s answer was lost, so it is not known whether this has a card. Open it to look, and to make one.";
 
@@ -193,6 +196,7 @@ export function staysSaid({ why, field, on }: Pick<StaysHere, "why" | "field" | 
     case "too_long": return `${field ? `Its ${what}` : "A comment on it"} is too long for Trello.`;
     case "password": return `${field ? `Its ${what}` : "A comment on it"} has what looks like a password, which stays here.`;
     case "waits": return "Trello has not answered yet. Its card comes after that, mostly within a few minutes.";
+    case "unread": return `It cannot get a card now: ${UNREAD} Once that is put right, this goes on by itself.`;
     case "unclear": return `Trello’s answer was lost, so it is not known whether this has a card on ${on || board}. Look there first: a card that is there comes here as a work item of its own. If there is none, make one.`;
     case "no_card": return "Its title is only a line or a link, and Trello makes something else of that than a card. With another title it gets one.";
     case "full": return "It can take no more changes, so it gets no card.";
