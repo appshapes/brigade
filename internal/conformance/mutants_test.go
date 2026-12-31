@@ -58,6 +58,7 @@ func failingIDs(tb testing.TB, adapter string) []string {
 	for _, res := range rep.Results {
 		if res.Status == conformance.StatusFail {
 			ids = append(ids, res.ID)
+			tb.Logf("%s failed after %d ms: %s", res.ID, res.DurationMS, res.Reason)
 		}
 	}
 	sort.Strings(ids)
