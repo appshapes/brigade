@@ -170,6 +170,8 @@ export interface Option {
   mark?: ReactNode;
   hint?: ReactNode;
   group?: string;
+  /** It stands there and cannot be taken now. */
+  isOff?: boolean;
 }
 
 interface Common {
@@ -195,6 +197,8 @@ interface Common {
   initial?: string;
   /** The key that opens this, shown where the words are typed. */
   keys?: ReactNode;
+  /** What is to be read before any of them. */
+  over?: ReactNode;
   /** What is said under the options, such as why somebody is none of them. */
   under?: ReactNode;
 }
@@ -256,7 +260,7 @@ export function PickSome({ pick, chosen, ticked, ...common }: Common & { chosen:
 
 const SHOWN = 100;
 
-function Options({ label, about, hint, keys, digits: byDigit, options, chosen, take: taken, words: tell, make, found = [], isDue, none = "Nothing has these words.", many, initial = "" }: Common & {
+function Options({ label, about, hint, keys, digits: byDigit, over, options, chosen, take: taken, words: tell, make, found = [], isDue, none = "Nothing has these words.", many, initial = "" }: Common & {
   chosen: string[];
   take: (key: string) => void;
   many?: boolean;
@@ -266,6 +270,7 @@ function Options({ label, about, hint, keys, digits: byDigit, options, chosen, t
   const list = useRef<HTMLUListElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const take = (key: string) => {
+    if (options.some((option) => option.key === key && option.isOff)) return;
     taken(key);
     // Where several are picked, the next words take the place of these.
     if (many) input.current?.select();
@@ -285,7 +290,8 @@ function Options({ label, about, hint, keys, digits: byDigit, options, chosen, t
     const more = found.filter(({ key }) => !fits.some((option) => option.key === key));
     return [...fits.slice(0, SHOWN), ...more, ...(made && !fits.some(({ key }) => key === made.key) ? [made] : [])];
   }, [options, words, make, found]);
-  const first = many ? 0 : Math.max(0, shown.findIndex(({ key }) => chosen.includes(key)));
+  // Where some cannot be taken, none is gone to by itself: Enter would mean the only one that can.
+  const first = many ? 0 : shown.some(({ isOff }) => isOff) ? -1 : Math.max(0, shown.findIndex(({ key }) => chosen.includes(key)));
   // One of `options` is gone to by its key: when others come or go in the list that is open, Enter means the same one, and none when it
   // is that one that went. What the server finds comes and goes with the words.
   const placed = (at: number) => ({ at, key: options.find(({ key }) => key === shown[at]?.key)?.key });
@@ -322,7 +328,9 @@ function Options({ label, about, hint, keys, digits: byDigit, options, chosen, t
     const move = { ArrowDown: 1, ArrowUp: -1, PageDown: 8, PageUp: -8 }[event.key];
     if (move) {
       event.preventDefault();
-      if (shown.length > 0) setAt(Math.abs(move) === 1 ? (Math.max(active, move > 0 ? -1 : 0) + move + shown.length) % shown.length : Math.min(shown.length - 1, Math.max(0, active + move)));
+      const to = Math.abs(move) === 1 ? (Math.max(active, move > 0 ? -1 : 0) + move + shown.length) % shown.length : Math.min(shown.length - 1, Math.max(0, active + move));
+      const at = shown[to]?.isOff ? shown.findIndex(({ isOff }) => !isOff) : to;
+      if (shown.length > 0) setAt(at);
     } else if (event.key === "Enter" && !isSend(event) && !event.nativeEvent.isComposing) {
       event.preventDefault();
       const one = shown[active];
@@ -356,16 +364,18 @@ function Options({ label, about, hint, keys, digits: byDigit, options, chosen, t
         />
         {keys}
       </div>
+      {over}
       <ul id={id} ref={list} role="listbox" aria-label={label} aria-multiselectable={many} className="options">
         {shown.map((option, index) => (
           <li
             key={option.key}
             id={`${id}-${index}`}
             role="option"
+            aria-disabled={option.isOff}
             aria-selected={many ? chosen.includes(option.key) : index === active}
             className={index === active ? "active" : undefined}
             data-group={option.group !== shown[index - 1]?.group ? option.group || undefined : undefined}
-            onPointerMove={() => index !== active && setAt(index)}
+            onPointerMove={() => index !== active && !option.isOff && setAt(index)}
             onClick={() => take(option.key)}
           >
             {many && <span className={chosen.includes(option.key) ? "box done" : "box"} />}

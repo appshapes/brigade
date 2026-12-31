@@ -64,7 +64,8 @@ runs there is in `server/development/`, and a change to one of these files is pu
 | --- | --- |
 | `brigade-follow`, `.service`, `.timer` | step 3 above. `journalctl -u brigade-follow` says what it did. To keep the machine as it is, stop the timer |
 | `brigade-start-empty` | `brigade-start-empty yes` starts the last build taken, also one that the server went back from, on a new, empty directory. The old one is kept once, as `/srv/brigade/data.before`. [Tell first](../../agent/repository/releasing.md#the-rules-of-each-stage): real people have a place there |
-| `brigade-server.service`, `brigade-server-start` | the server, which refuses a directory that holds no server's data |
+| `brigade-server.service`, `brigade-server-start` | the server, which refuses a directory that holds no server's data. It reaches the machine's address, where it gets the role's pass for the bucket, so it can do whatever the role may: that bucket, and Session Manager for this one machine. A machine with a real team's data should have a [role for the bucket alone](../../project-owner/server/run-the-server.md#files-in-an-s3-bucket) |
+| `/etc/brigade-server/files`, on the machine alone | one line, where the files of the work items are, as [`--files`](../../project-owner/server/run-the-server.md#files-on-work-items) takes it. With a bucket there, `brigade-start-empty` leaves the old teams' files in it |
 | `app.json` | the sign-in, without the ids; the secrets are files that the server's user alone reads. And the account at Trello, below |
 | `Caddyfile`, `site/` | the proxy with the certificate, and the pages `/about` and `/privacy` |
 

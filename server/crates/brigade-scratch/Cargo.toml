@@ -1,0 +1,12 @@
+[package]
+name = "brigade-scratch"
+description = "A folder for one test of the server's, which is gone when the test is over"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

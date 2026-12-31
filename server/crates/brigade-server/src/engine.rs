@@ -16,7 +16,7 @@
 //! A failed append ends the process: the state already holds what the log does not, and nothing may be
 //! answered from it. So does a board's file that could not be written ([`Boards`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -147,14 +147,20 @@ pub enum ConnectionAsk {
     Done(String, String, String, Stage, (BTreeMap<String, String>, usize)),
     /// Stop reading one for a while, or go on: as for letting go of one.
     Pause(Option<String>, String, &'static str, String, bool),
-    /// Have what is changed here go to one too, or no more: as for letting go of one.
-    WriteBack(Option<String>, String, &'static str, String, bool),
+    /// Have what is changed here go to one too, or no more, and the files that are added here with it where that was said: as for letting
+    /// go of one.
+    WriteBack(Option<String>, String, &'static str, String, (bool, bool)),
+    /// Have new work go to one too, or no more: as for letting go of one.
+    NewWork(Option<String>, String, &'static str, String, bool),
     /// Take one back that the server's account was added to again, and when that was.
     TakeAgain(Option<String>, String, &'static str, String, String),
     /// Have the archived cards of one come too: as for letting go of one, with how many of them are here and how many more come.
     Past(Option<String>, String, &'static str, String, (usize, usize)),
-    /// Have the files of one come too, or stay, or say that an owner saw that they will: as for letting go of one.
+    /// Have the files of one come too, or stay, or go there, or say that an owner saw that they will come: as for letting go of one.
     Files(Option<String>, String, &'static str, String, FilesSay),
+    /// Right before those go that are added here: which are on the team's board already and bear a date that lies ahead. The browser, the
+    /// team and the tool.
+    Before(Option<String>, String, &'static str, BTreeSet<String>),
     /// So many of them have come: the team, the connection and the board there.
     PastCame(String, String, String, (usize, usize)),
     /// What the server found out about one that is here: the team, the connection and the board there.
@@ -236,6 +242,8 @@ enum Done {
 enum Which {
     /// Those on their way or being let go of.
     Unfinished,
+    /// Every one.
+    Followed,
     /// Those that are here.
     Here,
 }
@@ -472,6 +480,14 @@ impl Client {
     /// `unavailable` when the server is stopping.
     pub async fn here(&self) -> Result<Vec<AtWork>, Error> {
         self.boards_of(Which::Here).await
+    }
+
+    /// The boards of other tools that teams follow, whatever becomes of them now and whether the tool is on.
+    ///
+    /// # Errors
+    /// `unavailable` when the server is stopping.
+    pub async fn followed(&self) -> Result<Vec<AtWork>, Error> {
+        self.boards_of(Which::Followed).await
     }
 
     async fn boards_of(&self, which: Which) -> Result<Vec<AtWork>, Error> {
@@ -727,7 +743,18 @@ impl Entropy for SystemEntropy {
 /// Ends the process, because what it holds in memory is no longer what a file holds: a start reads both again.
 fn stop(why: &str) -> ! {
     note(&format!("{why}; the server stops"));
+    end()
+}
+
+#[cfg(not(test))]
+fn end() -> ! {
     std::process::exit(1);
+}
+/// A test's folder may be gone while its engine still closes: then its thread ends, and not the process with every other
+/// test in it.
+#[cfg(test)]
+fn end() -> ! {
+    std::panic::resume_unwind(Box::new("the engine stops"));
 }
 
 /// A place between two steps of the engine's work. A test looks at the directory there, as a kill would leave it.
@@ -1046,7 +1073,7 @@ impl Engine {
             note(&format!(
                 "the log could not be shortened, and the server stops: {error}"
             ));
-            std::process::exit(1);
+            end();
         }
         for sentence in self.log.notes() {
             note(&sentence);
@@ -1214,6 +1241,10 @@ impl Engine {
                 let of = (team_ref.as_str(), *tool, board.as_str());
                 connections::write_back(state, browser.as_deref(), of, *is_on, now)
             }
+            ConnectionAsk::NewWork(browser, team_ref, tool, board, is_on) => {
+                let of = (team_ref.as_str(), *tool, board.as_str());
+                connections::new_work(state, browser.as_deref(), of, *is_on, now)
+            }
             ConnectionAsk::Past(browser, team_ref, tool, board, cards) => {
                 let of = (team_ref.as_str(), *tool, board.as_str());
                 connections::bring_past(state, browser.as_deref(), of, *cards, now)
@@ -1221,6 +1252,9 @@ impl Engine {
             ConnectionAsk::Files(browser, team_ref, tool, board, says) => {
                 let of = (team_ref.as_str(), *tool, board.as_str());
                 connections::files_come(state, browser.as_deref(), of, *says, now)
+            }
+            ConnectionAsk::Before(browser, team_ref, tool, ahead) => {
+                connections::were_before(state, browser.as_deref(), (team_ref, tool), ahead, now)
             }
             ConnectionAsk::PastCame(team_ref, connection, board, items) => {
                 let of = (team_ref.as_str(), connection.as_str(), board.as_str());
@@ -1262,6 +1296,7 @@ impl Engine {
                             is_on && (followed.is != Stage::Here || followed.past_that_comes().is_some())
                         }
                         Which::Here => followed.is == Stage::Here,
+                        Which::Followed => true,
                     };
                     if is_wanted {
                         all.push(AtWork {
@@ -1468,7 +1503,7 @@ impl Engine {
                     Err(error) => {
                         // The state holds what the log does not. Nothing may be answered from it.
                         note(&format!("an append failed, and the server stops: {error}"));
-                        std::process::exit(1);
+                        end();
                     }
                 }
                 for sentence in self.log.notes() {
@@ -1512,6 +1547,7 @@ pub mod tests {
     use brigade_core::hash::sha256_hex;
     use brigade_core::limits::PUSHED_BYTES_PER_HOUR;
     use brigade_core::record::{Event, Record};
+    use brigade_scratch::Scratch;
     use serde_json::{Value, json};
     use tokio::sync::{mpsc, oneshot, watch};
 
@@ -1545,11 +1581,8 @@ pub mod tests {
         CLOCKS.lock().unwrap().insert(data.join("snapshots"), seconds);
     }
 
-    fn scratch(test: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("brigade-engine-{test}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        dir
+    fn scratch(test: &str) -> Scratch {
+        Scratch::new(&format!("engine-{test}"))
     }
 
     fn copy(from: &Path, to: &Path) {
@@ -1720,7 +1753,6 @@ pub mod tests {
             .filter(|path| path.starts_with("items/"))
             .collect();
         assert_eq!(paths, [1, 2, 3].map(|n| written(n).path));
-        fs::remove_dir_all(data).unwrap();
     }
 
     /// The bytes of an hour are each account's own: somebody who used theirs up keeps nobody else from writing.
@@ -1753,7 +1785,6 @@ pub mod tests {
         let refused = writes(&kim, most + 1, mebibyte.clone());
         assert!(refused.to_string().contains("board_bytes"), "{refused}");
         assert_eq!(writes(&lee, most + 1, mebibyte), json!({"ok": true}));
-        fs::remove_dir_all(data).unwrap();
     }
 
     /// The directory as each step of the engine's work leaves it is what a kill there leaves. A start on every one
@@ -1774,7 +1805,8 @@ pub mod tests {
         let taken: std::rc::Rc<RefCell<Vec<Taken>>> = std::rc::Rc::default();
         let progress = std::rc::Rc::new(RefCell::new((0_usize, 0_usize)));
         {
-            let (taken, progress, data, root) = (taken.clone(), progress.clone(), data.clone(), root.clone());
+            let (taken, progress, data, root) =
+                (taken.clone(), progress.clone(), data.clone(), root.to_path_buf());
             AT_EACH_STEP.set(Some(Box::new(move |name| {
                 let to = root.join(format!("copy-{}", taken.borrow().len()));
                 copy(&data, &to);
@@ -1848,7 +1880,6 @@ pub mod tests {
                 drop(cursor);
             }
         }
-        fs::remove_dir_all(root).unwrap();
     }
 
     /// The boards of a server's last release have nobody made for them. The next start makes the persons from the
@@ -1925,7 +1956,6 @@ pub mod tests {
         let engine = open(&data, 1000).unwrap();
         assert_eq!(engine.state.entries, entries);
         assert!(engine.state.teams[&team].people == people);
-        fs::remove_dir_all(&data).unwrap();
     }
 
     /// Boards with no key are what is left of a server: no new key is made beside them.
@@ -1935,7 +1965,6 @@ pub mod tests {
         fs::create_dir(data.join("boards")).unwrap();
         assert!(open(&data, 1).err().unwrap().contains("no record.key"));
         assert!(!data.join("record.key").exists());
-        fs::remove_dir_all(data).unwrap();
     }
 
     #[test]
@@ -1972,7 +2001,6 @@ pub mod tests {
         let mut engine = open(&data, 1).unwrap();
         assert!(all(&mut engine, &credential, &team, 500).0 == changes);
         assert_eq!(fs::read(&file).unwrap(), whole);
-        fs::remove_dir_all(root).unwrap();
     }
 
     /// A start from an older snapshot, which still names the board of a team that was removed since, finds the
@@ -2054,6 +2082,5 @@ pub mod tests {
             assert_eq!(boards(&to), 2);
             assert_eq!(all(&mut engine, &other_credential, &other, 2).0.len(), 9);
         }
-        fs::remove_dir_all(root).unwrap();
     }
 }

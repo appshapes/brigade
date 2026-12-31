@@ -1,7 +1,8 @@
 //! What the server remembers of the boards of other tools that are here, in files of its data directory: for each the prints of its
 //! cards, and for all of them when each was last known to be in step.
 //!
-//! None of it is needed for a board to stay right. Without a print a card is held against what the team's board says that the tool
+//! None of it is needed for the cards that are here to stay right, but for a card that was made and that no work item knows of yet. What is
+//! being asked for is in a file of its own ([`super::asked`]). Without a print a card is held against what the team's board says that the tool
 //! said last. A print says of a card whether it changed and nothing of what is on it: it is a hash with a key, which is made of the
 //! server's record key and is in no file.
 
@@ -18,7 +19,9 @@ use brigade_connect::back::Went;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use super::asked::Asking;
 use super::follower::Tried;
+use crate::note::note;
 
 /// The directory in the data directory.
 const DIRECTORY: &str = "trello";
@@ -37,6 +40,9 @@ pub struct Kept {
     /// What went there of what was changed here.
     #[serde(default)]
     pub went: Went,
+    /// The cards that can be what was asked for, by their ids: nothing was said of them yet.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub left_alone: BTreeSet<String>,
     /// The files that the tool did not give, by their ids there.
     #[serde(default)]
     pub tried: BTreeMap<String, Tried>,
@@ -46,19 +52,33 @@ pub struct Kept {
 pub struct Disk {
     directory: PathBuf,
     pub key: [u8; 32],
+    /// What is asked for there, of all boards.
+    pub asking: Asking,
     /// As the file has it.
     read: Mutex<BTreeMap<String, Moment>>,
 }
 
 fn read<T: DeserializeOwned>(path: &Path) -> Option<T> {
-    serde_json::from_slice(&fs::read(path).ok()?).ok()
+    whole(path).ok().flatten()
+}
+
+/// The content of a file, none where there is no such file.
+///
+/// # Errors
+/// When it is there and cannot be read: what is in it is not known then, which is not nothing.
+pub(super) fn whole<T: DeserializeOwned>(path: &Path) -> std::io::Result<Option<T>> {
+    match fs::read(path) {
+        Ok(text) => Ok(Some(serde_json::from_slice(&text)?)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 /// Writes a file beside its name and moves it into place, so that one with that name is always whole.
 ///
 /// # Errors
 /// A sentence with the directory alone: the name of a file has the id of a board.
-fn write(path: &Path, content: &impl Serialize) -> Result<(), String> {
+pub(super) fn write(path: &Path, content: &impl Serialize) -> Result<(), String> {
     let within = path.parent().unwrap_or(path).display();
     let failed = |error: std::io::Error| format!("a file in {within} could not be written: {error}");
     let text = serde_json::to_vec(content).map_err(|error| failed(error.into()))?;
@@ -78,6 +98,19 @@ fn write(path: &Path, content: &impl Serialize) -> Result<(), String> {
         .parent()
         .map_or(Ok(()), |directory| File::open(directory)?.sync_all());
     directory.map_err(failed)
+}
+
+/// Does something with a file beside the requests. That it could not be done is said in the log, and is no trouble for the cards that are
+/// here.
+pub async fn on_disk(does: impl FnOnce() -> Result<(), String> + Send + 'static) -> bool {
+    match tokio::task::spawn_blocking(does).await {
+        Ok(Ok(())) => true,
+        Ok(Err(why)) => {
+            note(&why);
+            false
+        }
+        Err(_) => false,
+    }
 }
 
 /// The name of a board's file: of the connection, which is a team's own, and the board there.
@@ -105,18 +138,34 @@ impl Disk {
         let had = read(&directory.join(READ)).unwrap_or_default();
         Ok(Self {
             read: Mutex::new(had),
+            asking: Asking::open(&directory),
             directory,
             key,
         })
+    }
+
+    /// Whether a server had them in its data directory before.
+    pub fn is_there(data: &Path) -> bool {
+        data.join(DIRECTORY).is_dir()
+    }
+
+    #[cfg(test)]
+    pub fn directory(&self) -> &Path {
+        &self.directory
     }
 
     fn path(&self, connection: &str, board: &str) -> PathBuf {
         self.directory.join(format!("{}.json", named(connection, board)))
     }
 
-    /// What is remembered of a board; nothing of one that is new, and where the file cannot be read.
+    /// What is remembered of a board; nothing of one that is new, and where the file cannot be read. The cards that were made on it and that
+    /// their work items do not know yet are written down twice.
     pub fn kept(&self, connection: &str, board: &str) -> Kept {
-        read(&self.path(connection, board)).unwrap_or_default()
+        let mut kept: Kept = read(&self.path(connection, board)).unwrap_or_default();
+        for (item, making) in self.asking.made_on(connection, board) {
+            kept.went.making.entry(item).or_insert(making);
+        }
+        kept
     }
 
     /// # Errors
@@ -168,16 +217,18 @@ impl Disk {
 
 #[cfg(test)]
 mod tests {
+    use brigade_scratch::Scratch;
+
     use super::*;
 
     #[test]
     fn what_is_kept_is_there_after_a_start_and_goes_with_the_board() {
-        let data = std::env::temp_dir().join(format!("brigade-kept-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&data);
+        let data = Scratch::new("kept");
         let disk = Disk::open(&data, [7; 32]).unwrap();
         assert_eq!(disk.kept("c1", "b1"), Kept::default());
         let at = Moment::parse("2026-12-30T10:00:00Z").unwrap();
         let kept = Kept {
+            left_alone: BTreeSet::new(),
             looked: Some(at),
             changed: None,
             prints: Prints::new(),
@@ -197,7 +248,9 @@ mod tests {
             (Some(at), None)
         );
 
+        fs::write(again.directory.join("asked.json"), "{}").unwrap();
         again.read_now(&BTreeMap::new(), &[of("b2")].into()).unwrap();
+        assert!(again.directory.join("asked.json").exists(), "it is no board's");
         assert_eq!(
             (again.kept("c1", "b1"), again.read_at("c1", "b1")),
             (Kept::default(), None)

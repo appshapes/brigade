@@ -1,6 +1,6 @@
 // The team's own picture: left of its name in place of Brigade's mark, in the list of a person's teams, and on People, where the owner sets it.
 
-import { useRef, useState, useSyncExternalStore, type ChangeEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ChangeEvent, type ReactNode } from "react";
 import { sentence } from "../core/ask.ts";
 import { isUndrawn, onPictures, pictureOf, setPicture } from "../core/pictures.ts";
 import { Dialog } from "./dialog.tsx";
@@ -37,6 +37,51 @@ export function TeamInList({ team, name }: { team: string; name: string }) {
 
 /** Brigade's mark, for a team whose picture stands where the mark was. */
 export const MarkBeside = ({ team }: { team: string }) => usePicture(team) !== undefined && <Mark />;
+
+/** The pictures as the tab has them, so that whoever goes back to a team sees its own at once. */
+const onTabs = new Map<string, string>();
+
+/** A picture with the corners of Brigade's own icon, which it stands beside: 3.52 of 16. Always a PNG, because a JPEG has no clear corners. */
+async function onTab(url: string): Promise<string> {
+  const picture = Object.assign(new Image(), { src: url });
+  await picture.decode();
+  const canvas = Object.assign(document.createElement("canvas"), { width: SIDE, height: SIDE });
+  const context = canvas.getContext("2d")!;
+  context.roundRect(0, 0, SIDE, SIDE, SIDE * 0.22);
+  context.clip();
+  context.drawImage(picture, 0, 0, SIDE, SIDE);
+  const icon = canvas.toDataURL("image/png");
+  onTabs.set(url, icon);
+  return icon;
+}
+
+/** The browser's tab shows the team's picture for as long as the team is shown. Else it has the page's own icons, which are Brigade's mark. */
+export function useTabIcon(team: string, isShown: boolean): void {
+  const url = usePicture(team);
+  useLayoutEffect(() => {
+    if (!isShown || !url) return;
+    let ends: (() => void) | undefined;
+    let isOver = false;
+    const shows = (href: string): void => {
+      // It may come when another team is open, or none.
+      if (isOver) return;
+      // A browser takes the one of the size that it likes best, so the others go meanwhile.
+      const own = [...document.head.querySelectorAll('link[rel="icon"]')];
+      const its = Object.assign(document.createElement("link"), { rel: "icon", type: "image/png", href });
+      for (const one of own) one.remove();
+      document.head.append(its);
+      ends = () => its.replaceWith(...own);
+    };
+    const had = onTabs.get(url);
+    if (had) shows(had);
+    // One that cannot be drawn leaves the mark, here as beside the team's name.
+    else onTab(url).then(shows, () => undefined);
+    return () => {
+      isOver = true;
+      ends?.();
+    };
+  }, [url, isShown]);
+}
 
 type Made = { url: string } | { no: string };
 
@@ -138,7 +183,10 @@ export function TeamPicture() {
       <ul className="settings its-picture">
         <li>
           <Picture url={now} large other={<i className="large-mark"><Mark /></i>} />
-          <span className="cut">{now ? team_name : "No picture"}</span>
+          <span>
+            <span className="cut">{now ? team_name : "No picture"}</span>
+            <span className="small quiet">Works best: a square PNG, 512 by 512 pixels, your logo without its words.</span>
+          </span>
           <span className="space" />
           <button ref={chooses} type="button" aria-haspopup="dialog" aria-disabled={isSending} onClick={choose}>{now ? "Replace…" : "Choose a picture…"}</button>
           {now && <button type="button" aria-disabled={isSending} onClick={() => void sets(undefined)}>Take it away</button>}

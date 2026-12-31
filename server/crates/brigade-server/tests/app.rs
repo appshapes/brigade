@@ -162,7 +162,7 @@ impl World {
     }
 
     fn log(&self) -> String {
-        std::fs::read_to_string(self.scratch.path("stderr")).unwrap()
+        std::fs::read_to_string(self.scratch.join("stderr")).unwrap()
     }
 }
 
@@ -414,7 +414,7 @@ fn whom_a_team_let_go_is_told_so_and_is_let_in_nowhere() {
 fn a_fault_says_a_reference_that_the_log_has() {
     let world = World::new("app-fault");
     let mut kim = world.invited("kim");
-    let boards = world.scratch.path("data").join("boards");
+    let boards = world.scratch.join("data").join("boards");
     let files: Vec<_> = std::fs::read_dir(&boards)
         .unwrap()
         .map(|file| file.unwrap().path())
@@ -650,7 +650,7 @@ fn a_token_that_does_not_hold_signs_nobody_in() {
     assert_eq!(browser.sign_in(&world, "kim", what("google")).status, 303);
 
     // A secret the provider does not take any more is said to be that.
-    std::fs::write(world.scratch.path("secret"), "replaced").unwrap();
+    std::fs::write(world.scratch.join("secret"), "replaced").unwrap();
     let page = Browser::default().sign_in(&world, "kim", json!({"provider": "google"}));
     assert_eq!(page.status, 503);
     assert!(
@@ -660,7 +660,7 @@ fn a_token_that_does_not_hold_signs_nobody_in() {
         page.body
     );
     // And the new one is used without a restart.
-    std::fs::write(world.scratch.path("secret"), SECRET).unwrap();
+    std::fs::write(world.scratch.join("secret"), SECRET).unwrap();
     assert_eq!(
         Browser::default()
             .sign_in(&world, "kim", json!({"provider": "google"}))
@@ -668,12 +668,12 @@ fn a_token_that_does_not_hold_signs_nobody_in() {
         303
     );
     // A file that holds nothing, or is not there, is not told as the provider's refusal of the one before.
-    std::fs::write(world.scratch.path("secret"), "\n").unwrap();
+    std::fs::write(world.scratch.join("secret"), "\n").unwrap();
     for _ in 0..2 {
         let page = Browser::default().sign_in(&world, "kim", json!({"provider": "google"}));
         assert_eq!(page.status, 503);
         assert!(page.body.contains("did not confirm who you are"), "{}", page.body);
-        let _ = std::fs::remove_file(world.scratch.path("secret"));
+        let _ = std::fs::remove_file(world.scratch.join("secret"));
     }
     let log = world.log();
     assert!(log.contains("client secret holds nothing"), "{log}");
@@ -994,7 +994,7 @@ fn a_request_is_the_apps_own_page_s_and_nothing_personal_is_in_the_log() {
     ] {
         assert!(!log.contains(never), "{never}: {log}");
     }
-    let data = std::fs::read_dir(world.scratch.path("data")).unwrap();
+    let data = std::fs::read_dir(world.scratch.join("data")).unwrap();
     assert!(data.count() > 0);
 }
 
@@ -2212,9 +2212,9 @@ fn what_was_written_on_a_day_is_read_by_whom_the_timeline_is_on_for() {
 
 /// Turns Trello on for a server's stand-in of it, from its next start on, with what else is to stand in the file beside it.
 fn with_trello(mut world: World, trello: &Trello, more: &Value) -> World {
-    let path = world.scratch.path("app.json");
+    let path = world.scratch.join("app.json");
     let mut config: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    config["trello"] = trello.configured(&world.scratch.path(""));
+    config["trello"] = trello.configured(&world.scratch.join(""));
     for (name, is) in more.as_object().into_iter().flatten() {
         config["trello"][name] = is.clone();
     }
@@ -2712,6 +2712,13 @@ fn a_board_that_is_here_follows_trello_and_can_wait() {
     until(&mut kim, "it writes there", &|one| {
         one["writes"]["by"].is_string()
     });
+    assert_eq!(kim.ask(&world, "new-work", writes(true)).0, 403);
+    assert_eq!(Browser::default().ask(&world, "new-work", writes(true)).0, 401);
+    let new_work = dana.ok(&world, "new-work", writes(true));
+    assert_eq!(new_work, json!({"new_work": true}));
+    until(&mut kim, "new work goes there", &|one| {
+        one["new_work"]["by"].is_string()
+    });
     assert_eq!(
         dana.ok(&world, "write-back", writes(false)),
         json!({"writes": false})
@@ -3008,14 +3015,14 @@ fn a_server_with_no_sign_in_has_no_app() {
     server.stop();
 
     std::fs::write(
-        scratch.path("app.json"),
+        scratch.join("app.json"),
         r#"{"address": "http://brigade.example.com", "providers": []}"#,
     )
     .unwrap();
     let mut arguments = log_arguments("file", &scratch);
     arguments.extend([
         "--app-config".to_owned(),
-        scratch.path("app.json").display().to_string(),
+        scratch.join("app.json").display().to_string(),
     ]);
     let refused = Server::try_start(&scratch, &arguments).err().unwrap();
     assert!(
@@ -3565,13 +3572,13 @@ fn files_go_when_no_work_item_has_them_and_with_their_team() {
     );
     world.server.kill_in_place();
     // Thirty nights later, with a server that starts then.
-    let folder = std::fs::read_dir(world.scratch.path("data/files"))
+    let folder = std::fs::read_dir(world.scratch.join("data/files"))
         .unwrap()
         .flatten();
     let folder = folder.map(|one| one.path()).find(|path| path.is_dir()).unwrap();
     let nights = json!({text(&kept, "id"): 30, text(&left, "id"): 30});
     std::fs::write(folder.join("nights.json"), nights.to_string()).unwrap();
-    std::fs::write(world.scratch.path("data/files/night"), "1").unwrap();
+    std::fs::write(world.scratch.join("data/files/night"), "1").unwrap();
     world.server = Server::start(&world.scratch, &world.arguments);
     let from = Instant::now();
     while folder.join(text(&left, "id")).exists() {
@@ -3587,7 +3594,105 @@ fn files_go_when_no_work_item_has_them_and_with_their_team() {
         ..
     } = world;
     server.stop();
-    let (status, said) = common::remove_team(&scratch.path("data"), &log_arguments("file", &scratch), &team);
+    let (status, said) = common::remove_team(&scratch.join("data"), &log_arguments("file", &scratch), &team);
     assert_eq!(status, Some(0), "{said}");
     assert!(!folder.exists());
+}
+
+/// Right before an owner has files go to Trello, whichever way they say it, those that are here already are noted: also one from a machine
+/// whose clock is ahead, whose date says that it was added after that.
+#[test]
+fn a_file_with_a_date_ahead_of_an_owners_yes_stays_here() {
+    let trello = Trello::start();
+    let world = World::new("app-files-ahead");
+    let mut dana = world.owner_in();
+    let board = trello.with(|there| {
+        there.writes = true;
+        let board = there.add("ferry-app", "Ferry app", KIM);
+        for number in [12, 41] {
+            let card = there.numbered(&board, number);
+            there.set(&board, &card, KIM, "badges", json!({"attachments": 0}));
+        }
+        board
+    });
+    let world = with_trello(world, &trello, &json!({}));
+    let team = json!({"team_ref": world.team});
+    let with = |more: Value| {
+        let mut all = json!({"team_ref": world.team, "board": board});
+        for (name, is) in more.as_object().unwrap() {
+            all[name] = is.clone();
+        }
+        all
+    };
+    let trial = |name: &str, is: &str| with(json!({"name": name, "is": is, "goes_to": [board]}));
+    dana.ok(&world, "trial", trial("trello", "everybody"));
+    dana.ok(&world, "trial", trial("files", "everybody"));
+    dana.ok(&world, "from-trello", team.clone());
+    let look = dana.ok(&world, "look", with(json!({})));
+    let bring = json!({"team_ref": world.team, "reading": look["reading"]});
+    dana.ok(&world, "bring", bring);
+    followed(&mut dana, &world);
+    let whole = dana.ok(&world, "board", team);
+    let items = whole["items"].as_array().unwrap();
+    let id = text(items.iter().find(|item| item["number"] == 41).unwrap(), "id");
+    let hang = || {
+        trello.with(|there| {
+            let card = there.numbered(&board, 41);
+            let all = there.boards[&board]["cards"].as_array().unwrap().iter();
+            let its = all.clone().find(|one| one["id"] == json!(card)).unwrap();
+            let its = its["attachments"].as_array().cloned().unwrap_or_default();
+            its.iter().map(|one| text(one, "name")).collect::<Vec<_>>()
+        })
+    };
+
+    let mut went = Vec::new();
+    let writes = |is: bool| ("write-back", with(json!({"is_on": is, "with_files": is})));
+    let says = |says: &str| ("files-come", with(json!({"says": says})));
+    let rounds = [
+        (writes(false), writes(true)),
+        (says("no"), says("both")),
+        (
+            ("trial", trial("files", "off")),
+            ("trial", trial("files", "everybody")),
+        ),
+    ];
+    for (nth, (off, on)) in (1_u32..).zip(rounds) {
+        let early = uploaded(&world, &mut dana, nth * 2, format!("early {nth}").as_bytes(), 100);
+        dana.ok(&world, off.0, off.1);
+        let ahead = std::time::SystemTime::now() + Duration::from_secs(4);
+        let ahead = ahead.duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let at = brigade_core::time::Timestamp(i64::try_from(ahead).unwrap()).rfc3339();
+        let mut file = early.clone();
+        file["name"] = json!(format!("early-{nth}.txt"));
+        let content = json!({"v": 1, "item": id, "seq": 50 + nth, "at": at, "by": "sam", "files": [file]});
+        let path = format!("items/{id}/{:09}-1767225600000-0000000{nth}.json", 50 + nth);
+        world.member(
+            "push",
+            json!({"changes": [{"path": path, "content": content.to_string()}]}),
+        );
+        dana.ok(&world, on.0, on.1);
+        // Its date is over by then.
+        std::thread::sleep(Duration::from_secs(5));
+        let late = uploaded(
+            &world,
+            &mut dana,
+            nth * 2 + 1,
+            format!("late {nth}").as_bytes(),
+            100,
+        );
+        let name = format!("late-{nth}.txt");
+        let files = json!([{"id": late["id"], "name": name}]);
+        let added = json!({"do": "files", "id": id, "add": files});
+        dana.ok(&world, "act", act(&world, nth, added));
+        went.push(name);
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while hang().len() < went.len() {
+            assert!(Instant::now() < deadline, "round {nth}: {:?}", hang());
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        went.sort();
+        let mut hang = hang();
+        hang.sort();
+        assert_eq!(hang, went, "round {nth}");
+    }
 }

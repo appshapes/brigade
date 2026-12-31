@@ -535,7 +535,12 @@ func fileLines(board *workitem.Board, it *workitem.Item) []string {
 	}
 	for i := range it.Files {
 		f := &it.Files[i]
-		out = append(out, "  "+strconv.Quote(workItemText(f.Name))+fileFacts(f)+", id "+f.ID+", "+f.At.UTC().Format(workItemStamp)+workItemBy(board, f.By, f.ByID, f.Session, f.Theirs))
+		line := "  " + strconv.Quote(workItemText(f.Name)) + fileFacts(f) + ", id " + f.ID + ", " + f.At.UTC().Format(workItemStamp) + workItemBy(board, f.By, f.ByID, f.Session, f.Theirs)
+		if f.Went != "" && it.Elsewhere != nil {
+			// Whoever can read that board can open it there.
+			line += ", on its card on " + workitem.ToolName(it.Elsewhere.Tool) + " too"
+		}
+		out = append(out, line)
 	}
 	if gone := len(it.FilesGone); gone > 0 && len(it.Files) == 0 {
 		out = append(out, "")

@@ -10,17 +10,20 @@ use std::sync::atomic::AtomicUsize;
 
 use brigade_board::time::Instant as Moment;
 use brigade_connect::apart::apart;
-use brigade_connect::source::{Gone, Label, Row, Smaller, Source, SourceBoard};
+use brigade_connect::made::{Made, Told};
+use brigade_connect::source::{Attached, Gone, Label, Row, Smaller, Source, SourceBoard};
 use brigade_connect::trello::way;
-use brigade_connect::trello::writes::Write;
-use brigade_connect::trello::{self, Answered, asks};
+use brigade_connect::trello::writes::{self, Write};
+use brigade_connect::trello::{self, Answered, Hung, asks};
 use brigade_core::Error;
+use ring::rand::{SecureRandom, SystemRandom};
 use tokio::time::Instant;
 
 use super::calls::Trouble;
 use super::reading::{self, Pages, Whole};
 use super::{ASKED_EVERY, Added, Asking, State, Trello, since};
-use crate::outbound::Takes;
+use crate::app::filed::Going;
+use crate::outbound::{Between, Takes};
 
 /// How many cards are read one by one: with more, the whole board takes no longer.
 const ONE_BY_ONE: usize = 30;
@@ -210,6 +213,110 @@ impl Trello {
     /// `NotTaken` or `Gone` where it is this one thing, else why nothing goes now. What was not answered for can have been done.
     pub async fn writes(&self, write: &Write) -> Result<(), Trouble> {
         self.calls.writes(write).await
+    }
+
+    /// Makes a card, once, for whoever has waited for its turn. None where Trello took it and did not say which it is.
+    ///
+    /// # Errors
+    /// As [`Self::writes`]'s: what was not answered for can have been made.
+    pub async fn makes(&self, write: &Write) -> Result<Option<Made>, Trouble> {
+        let answer = self.calls.makes(write).await?;
+        Ok(apart(|| writes::made(&answer)).flatten())
+    }
+
+    /// What time it is there, by its own answers.
+    pub fn time_there(&self) -> Option<Moment> {
+        self.calls.time_there()
+    }
+
+    /// When it last answered what it was asked.
+    pub fn answered(&self) -> Option<Instant> {
+        self.calls.answered()
+    }
+
+    /// The id of the server's account there.
+    ///
+    /// # Errors
+    /// Why Trello did not say.
+    pub async fn own_id(&self) -> Result<String, Trouble> {
+        Ok(self.own().await?.id)
+    }
+
+    /// The cards that the account made since a moment, on whatever board they are. It tells of none on a board that the account may not
+    /// read.
+    ///
+    /// # Errors
+    /// Why Trello did not say.
+    pub async fn own_cards(&self, since: Moment) -> Result<Vec<Told>, Trouble> {
+        let mut room = MOST_BYTES;
+        let mut pages = Pages::new(&self.calls, &mut room);
+        let asks = |_, last: Option<&str>| asks::own_cards(since, last);
+        let (pages, is_all) = pages.read(usize::MAX, asks, |_| ()).await?;
+        if !is_all {
+            return Err(Trouble::TooLarge);
+        }
+        let read = || pages.iter().map(|page| trello::own_cards(page)).collect();
+        let read: Option<Vec<Vec<_>>> = apart(read).flatten();
+        Ok(read.ok_or(Trouble::Unread)?.into_iter().flatten().collect())
+    }
+
+    /// What can hide a card that was made on a board since a moment, by the board's own history. That is looked through from `looked` on.
+    ///
+    /// # Errors
+    /// Why Trello did not say.
+    pub async fn left(
+        &self,
+        board: &str,
+        (looked, since): (Moment, Moment),
+    ) -> Result<trello::Left, Trouble> {
+        let account = self.own_id().await?;
+        let mut room = MOST_BYTES;
+        let mut pages = Pages::new(&self.calls, &mut room);
+        let asks = |_, last: Option<&str>| asks::left(board, looked, last);
+        let (pages, is_all) = pages.read(usize::MAX, asks, |_| ()).await?;
+        if !is_all {
+            return Err(Trouble::TooLarge);
+        }
+        apart(|| trello::left(&pages, &account, since))
+            .flatten()
+            .ok_or(Trouble::Unread)
+    }
+
+    /// What hangs on one card now, and the account's own id, by which its own are known.
+    ///
+    /// # Errors
+    /// Why Trello did not say.
+    pub async fn attachments(&self, card: &str) -> Result<(Hung, String), Trouble> {
+        let account = self.own().await?.id;
+        let asks = asks::attachments(card).ok_or(Trouble::Unread)?;
+        let its = account.clone();
+        let read = move |text: &str| brigade_connect::trello::attachments(text, &its);
+        Ok((self.calls.read(&asks, read).await?, account))
+    }
+
+    /// Puts a file on a card, once, for whoever has waited for its turn. It does not become the card's picture.
+    ///
+    /// # Errors
+    /// `TooLarge` where Trello takes none so large there, and else as [`Self::writes`].
+    pub async fn gives(
+        &self,
+        card: &str,
+        (name, kind): (&str, &str),
+        file: Going,
+    ) -> Result<Attached, Trouble> {
+        let account = self.own().await?.id;
+        let asks = asks::gives(card).ok_or(Trouble::Unread)?;
+        let boundary = boundary().ok_or(Trouble::Down)?;
+        let (before, after) = form(&boundary, name, kind);
+        let body = Between {
+            before: before.into(),
+            file,
+            after: after.into(),
+        };
+        let answer = self.calls.gives(&asks, &boundary, body).await?;
+        apart(|| brigade_connect::trello::given(&answer, &account))
+            .flatten()
+            .ok_or(Trouble::Unread)
     }
 
     /// The smaller versions of a picture on a card.
@@ -623,7 +730,76 @@ pub(super) async fn parsed(
     read.await.ok().flatten().flatten().ok_or(Trouble::Unread)
 }
 
+/// What stands between the parts of a form: nothing that a file has in it, whoever made that.
+fn boundary() -> Option<String> {
+    let mut bytes = [0; 16];
+    SystemRandom::new().fill(&mut bytes).ok()?;
+    let digits: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    Some(format!("brigade-{digits}"))
+}
+
+/// The form with which a file is put on a card: what stands before its bytes, and what behind them.
+fn form(boundary: &str, name: &str, kind: &str) -> (String, String) {
+    let part = |of: &str, says: &str| {
+        format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{of}\"\r\n\r\n{says}\r\n")
+    };
+    let kind = if kind.is_empty() {
+        "application/octet-stream"
+    } else {
+        kind
+    };
+    // The name goes as a text of its own. In the file's own part, from which a download there has its name, it could end what it stands
+    // in, so there it is without what does.
+    let plain = |c: char| {
+        if c.is_control() || ['"', '\\', '/'].contains(&c) {
+            '_'
+        } else {
+            c
+        }
+    };
+    let of_file: String = name.chars().map(plain).collect();
+    let before = [
+        part("name", name),
+        part("setCover", "false"),
+        format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{of_file}\"\r\nContent-Type: {kind}\r\n\r\n"
+        ),
+    ];
+    (before.concat(), format!("\r\n--{boundary}--\r\n"))
+}
+
 async fn sourced(whole: Whole, account: String, words: BTreeSet<String>) -> Result<Source, Trouble> {
     let read = tokio::task::spawn_blocking(move || apart(|| whole.source(&account, &words)));
     read.await.ok().flatten().flatten().ok_or(Trouble::Unread)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::form;
+
+    /// The name goes whole in a part of its own, and in the file's part without what would end that line or be a path.
+    #[test]
+    fn a_name_ends_nothing_of_the_form() {
+        let (before, after) = form("b", "a \"quay\"; name=\"x\"/käse.png", "");
+        let lines: Vec<&str> = before.split("\r\n").collect();
+        assert_eq!(
+            lines,
+            [
+                "--b",
+                "Content-Disposition: form-data; name=\"name\"",
+                "",
+                "a \"quay\"; name=\"x\"/käse.png",
+                "--b",
+                "Content-Disposition: form-data; name=\"setCover\"",
+                "",
+                "false",
+                "--b",
+                "Content-Disposition: form-data; name=\"file\"; filename=\"a _quay_; name=_x__käse.png\"",
+                "Content-Type: application/octet-stream",
+                "",
+                "",
+            ]
+        );
+        assert_eq!(after, "\r\n--b--\r\n");
+    }
 }

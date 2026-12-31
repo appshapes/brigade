@@ -67,6 +67,10 @@ type FileFields struct {
 	// it by that.
 	There string `json:"there,omitzero"`
 	Gone  *bool  `json:"gone,omitzero"`
+	// Went is the id that the tool gave it when it was put on the card there,
+	// and empty once it is there no more. The server says it, of a file that
+	// the item has.
+	Went *string `json:"went,omitzero"`
 }
 
 // A File is a file of a work item, and who added it when.
@@ -80,6 +84,9 @@ type File struct {
 	High    int       `json:"high,omitzero"`
 	Small   bool      `json:"small,omitzero"`
 	There   string    `json:"there,omitzero"`
+	// Went is its id on the card in another tool that it was added to from
+	// here.
+	Went    string    `json:"went,omitzero"`
 	At      time.Time `json:"at"`
 	By      string    `json:"by,omitzero"`
 	ByID    string    `json:"by_id,omitzero"`
@@ -120,12 +127,15 @@ func validPrint(of string) bool {
 func cleanFiles(all []FileFields) []FileFields {
 	var out []FileFields
 	for _, f := range all {
-		if !ValidID(f.ID) || f.Gone == nil && !validPrint(f.Print) || len(out) >= MaxFilesInChange ||
+		if !ValidID(f.ID) || f.Gone == nil && f.Went == nil && !validPrint(f.Print) || len(out) >= MaxFilesInChange ||
 			slices.ContainsFunc(out, func(had FileFields) bool { return had.ID == f.ID }) {
 			continue
 		}
-		if f.Gone != nil {
-			out = append(out, FileFields{ID: f.ID, Gone: f.Gone})
+		if f.Gone != nil || f.Went != nil {
+			if f.Went != nil && *f.Went != "" && !validElsewhereID(*f.Went) {
+				f.Went = nil
+			}
+			out = append(out, FileFields{ID: f.ID, Gone: f.Gone, Went: f.Went})
 			continue
 		}
 		f.Name, f.There = fileName(f.Name), elsewhereID(f.There)
@@ -146,9 +156,12 @@ func cleanFiles(all []FileFields) []FileFields {
 func (it *Item) keepFiles(c *Change, by, byID string) (what, of []string) {
 	for _, f := range c.Files {
 		i := slices.IndexFunc(it.files, func(had File) bool { return had.ID == f.ID })
+		if f.Went != nil && i >= 0 && c.Theirs != nil {
+			it.files[i].Went = *f.Went
+		}
 		done := "added "
 		switch {
-		case f.Gone == nil && i < 0 && len(it.files) < maxFilesRead:
+		case f.Gone == nil && f.Went == nil && i < 0 && len(it.files) < maxFilesRead:
 			i = len(it.files)
 			it.files = append(it.files, File{ID: f.ID, Name: f.Name, Size: f.Size, Kind: f.Kind, Print: f.Print, Wide: f.Wide, High: f.High, Small: f.Small,
 				There: f.There, At: c.At, By: by, ByID: byID, Session: c.Session, Theirs: c.Theirs})

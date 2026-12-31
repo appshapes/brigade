@@ -19,6 +19,7 @@ pub struct Asked {
     target: String,
     headers: Vec<(String, String)>,
     body: String,
+    bytes: Vec<u8>,
 }
 
 impl Asked {
@@ -39,6 +40,12 @@ impl Asked {
             .iter()
             .find(|(header, _)| header.eq_ignore_ascii_case(name))
             .map(|(_, value)| value.as_str())
+    }
+
+    /// The bytes of the body, for one that is no text.
+    #[allow(dead_code, reason = "a file that is put on a card alone is such")]
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes
     }
 
     /// The body as it came.
@@ -245,6 +252,7 @@ fn read(mut stream: &TcpStream) -> Option<Asked> {
         target,
         headers,
         body: String::from_utf8_lossy(&body).into_owned(),
+        bytes: body,
     })
 }
 

@@ -12,6 +12,7 @@ use brigade_board::files::FileFields;
 use brigade_board::time::Instant as Moment;
 use brigade_board::write::{File as Written, Refused as NotMade};
 use brigade_connect::attached::{By, Hangs, Stays, ToDo, came, files, items, small, to_do, went};
+use brigade_connect::follow::with_others;
 use brigade_connect::source::{Attached, SourcePerson};
 use brigade_connect::trello::{TRELLO, asks};
 use brigade_core::Error;
@@ -132,11 +133,11 @@ pub struct Tried {
 #[derive(Default)]
 pub struct Files {
     /// Those of its open cards, by the cards' ids; none before the board was read whole.
-    cards: Option<BTreeMap<String, Hangs>>,
+    pub(super) cards: Option<BTreeMap<String, Hangs>>,
     /// The names of whoever is on the board there, by their ids.
     people: BTreeMap<String, String>,
     /// Who took off what hung on a card, and when, by its id.
-    off: BTreeMap<String, (SourcePerson, Moment)>,
+    pub(super) off: BTreeMap<String, (SourcePerson, Moment)>,
     /// Something is another than when the plan was made.
     is_new: bool,
     /// The plan that was made last, by what was said of the files and where the team's board stood.
@@ -160,8 +161,10 @@ pub(super) fn brings_any(work: &AtWork) -> bool {
 
 impl Files {
     /// Takes in what a look saw.
-    pub fn sees(&mut self, look: &Look) {
-        let Some(board) = look.source.boards.first() else {
+    /// `for_others`: when the server's account wrote there for other teams, whose files are somebody else's.
+    pub fn sees(&mut self, look: &Look, for_others: &[(Moment, Option<Moment>)]) {
+        let apart = with_others(&look.source, for_others);
+        let Some(board) = apart.as_ref().unwrap_or(&look.source).boards.first() else {
             return;
         };
         let open = |card: &&brigade_connect::source::SourceCard| !card.is_archived;
@@ -574,7 +577,7 @@ fn is_over(tried: &Tried) -> bool {
 }
 
 /// A change of a work item, or none where it takes no more: that holds up no other.
-fn or_full(made: Result<Written, NotMade>) -> Result<Option<Written>, NotMade> {
+pub(super) fn or_full(made: Result<Written, NotMade>) -> Result<Option<Written>, NotMade> {
     match made {
         Ok(written) => Ok(Some(written)),
         Err(NotMade::Full) => Ok(None),
@@ -724,12 +727,17 @@ impl AtItem {
 
 /// The board as it stands now, where its files are seen to.
 async fn stands(with: &With, work: &AtWork) -> Result<Option<AtWork>, Stopped> {
+    Ok(is_read(with, work).await?.filter(|now| now.has_files))
+}
+
+/// The same where it is read, whether the team has files on or not.
+pub(super) async fn is_read(with: &With, work: &AtWork) -> Result<Option<AtWork>, Stopped> {
     let all = with.engine.here().await?;
     let mut all = all.into_iter();
     let now = all.find(|one| one.connection == work.connection && one.board == work.board);
     Ok(now.filter(|now| {
         let is_read = now.followed.paused.is_none() && now.followed.cut.is_none();
-        now.is_on && now.has_files && is_read
+        now.is_on && is_read
     }))
 }
 
@@ -820,7 +828,7 @@ impl Into<'_> {
 }
 
 /// Writes one change on the team's board as it stands, where `made` makes one. Whether it did.
-async fn writes(
+pub(super) async fn writes(
     with: &With,
     work: &AtWork,
     made: impl Fn(&Looking, Moment) -> Result<Option<Written>, NotMade> + Send + Sync + 'static,
@@ -842,7 +850,7 @@ async fn writes(
 }
 
 /// Reads the team's board as it stands.
-async fn with_board<T: Send + 'static>(
+pub(super) async fn with_board<T: Send + 'static>(
     with: &With,
     work: &AtWork,
     does: impl Fn(&Looking) -> T + Send + Sync + 'static,

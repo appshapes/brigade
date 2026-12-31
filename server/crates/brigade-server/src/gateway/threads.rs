@@ -126,7 +126,6 @@ mod tests {
         assert_eq!(store.by_thread("C0GENERAL1", "1700000000.000100"), Some(slack));
         assert_eq!(store.by_thread("C0GENERAL1", "1700000000.000200"), None);
         assert_eq!(store.by_brigade_id("m-other"), None);
-        let _ = std::fs::remove_dir_all(&data);
     }
 
     #[test]
@@ -154,6 +153,5 @@ mod tests {
         );
         assert_eq!(store.by_mail_ids(&ids(&["<2@example.com>"])), None);
         assert_eq!(store.by_mail_ids(&[]), None);
-        let _ = std::fs::remove_dir_all(&data);
     }
 }

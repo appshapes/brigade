@@ -177,7 +177,19 @@
             "apart_count": 1,
             "writes": {
               "by": "00000000000000c1",
-              "since": "2026-12-29T09:00:00Z"
+              "since": "2026-12-29T09:00:00Z",
+              "to": {
+                "first": "Ideas",
+                "lists": {
+                  "todo": "Next up",
+                  "doing": "In progress",
+                  "done": "Done"
+                }
+              }
+            },
+            "new_work": {
+              "by": "00000000000000c1",
+              "since": "2026-12-29T09:01:00Z"
             },
             "stays": [
               {
@@ -538,6 +550,22 @@
       "protocol_version": "1",
       "result": {
         "writes": true
+      }
+    }
+  },
+  {
+    "shows": "And what is made here from now on.",
+    "request": "new-work",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "board": "6b3444be92b17fd20739d7ca",
+      "is_on": true
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "new_work": true
       }
     }
   },

@@ -269,7 +269,6 @@ mod tests {
             reopened.membership(&team_ref, Kind::Slack).unwrap().session_id,
             session_id
         );
-        let _ = std::fs::remove_dir_all(&data);
     }
 
     #[tokio::test]
@@ -342,7 +341,6 @@ mod tests {
         assert!(!anew.credential.is_empty() && anew.credential != kept.credential);
         assert!(anew.session_id.is_empty());
         assert_eq!(held().await, anew);
-        let _ = std::fs::remove_dir_all(&data);
     }
 
     #[tokio::test]
@@ -375,6 +373,5 @@ mod tests {
             member_of(&engine, &store, Kind::Slack, "not a secret").await,
             Err(Failure::Broken(_))
         ));
-        let _ = std::fs::remove_dir_all(&data);
     }
 }

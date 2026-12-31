@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::decisions::{DecisionFields, DecisionRef};
 use crate::elsewhere::{Elsewhere, Theirs};
 use crate::files::FileFields;
+use crate::goesto::GoesTo;
 use crate::json::{Malformed, Members};
 use crate::marks::MAX_RELEASES_NAMED;
 use crate::marks::MarkFields;
@@ -109,6 +110,10 @@ pub struct Fields {
     /// of it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub elsewhere: Option<Elsewhere>,
+    /// The board in another tool that the item is to go on too, or that it stays here alone ([`crate::goesto`]). A reader from before
+    /// work item 762 shows none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub goes_to: Option<GoesTo>,
 }
 
 /// One change. A board keeps all of them, so what few of them say is apart and takes no room in the others.
@@ -278,6 +283,7 @@ impl Fields {
             releases: Links::read(members, "releases")?,
             urgent: members.get("urgent")?,
             elsewhere: Elsewhere::read(members, "elsewhere")?,
+            goes_to: GoesTo::read(members, "goes_to")?,
         })
     }
 
@@ -311,6 +317,7 @@ impl Fields {
             links.sanitize(MAX_RELEASES_NAMED);
         }
         self.elsewhere = self.elsewhere.take().and_then(Elsewhere::clean);
+        self.goes_to = self.goes_to.take().and_then(GoesTo::clean);
         self.place = self
             .place
             .take()

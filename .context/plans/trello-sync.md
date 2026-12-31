@@ -360,7 +360,7 @@ The link, the marks and the versions are built for both from the first step. Unt
 a work item that came from Trello stays here, and the item says how its card stands.
 
 **What goes back:** title, description, list and order, comments, ended and reopened, labels, and who is assigned where that person is on the Trello
-board. A new work item stays here unless somebody puts it on Trello, on a board that they name there: sessions make many. **What never goes back:** ticks and dates,
+board. A new work item stays here unless somebody puts it on Trello, on a board that they name, or an owner has said by a yes of its own that new work goes there (work item 762, ADR 0138): sessions make many. **What never goes back:** ticks and dates,
 decisions, waits, marks, requirements, releases, what sessions say of their work, and a text that we cut or left something out of. A
 comment goes to Trello only if it was written after the way back was turned on. What differed before that stays as it is until somebody changes it
 again, and stays in the list "Moved here and not on Trello", so that nobody believes that it went.
@@ -402,7 +402,8 @@ again, and stays in the list "Moved here and not on Trello", so that nobody beli
 
 ## 8. The demo, in three minutes, on the development server
 
-A made-up company's Trello board of about 60 cards with comments, labels and three people, and a Brigade team with nothing on it.
+The made-up company's board `Ferry app`, 22 open cards with comments and labels and some 30 archived ones, and a Brigade team with nothing on it.
+`cmd/brigade-trello-demo` puts the board back before each showing (work item 762).
 
 As on the designer's sheet:
 

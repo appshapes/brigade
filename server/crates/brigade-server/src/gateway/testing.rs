@@ -3,7 +3,7 @@
 //!
 //! Every secret here is an obvious fake.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use brigade_core::hash::sha256_hex;
@@ -17,6 +17,8 @@ use super::served::Served;
 use super::standin::StandIn;
 use super::state::Kind;
 use super::turns::{Tally, Turns};
+use brigade_scratch::Scratch;
+
 use super::{Gateways, Team};
 use crate::engine::{self, Client, Settings};
 use crate::options::LogKind;
@@ -31,11 +33,8 @@ pub const API_KEY: &str = "fake-provider-key-MUST-NOT-LEAK";
 pub const WEBHOOK_SECRET: &str = "whsec_ZmFrZS13ZWJob29rLXNlY3JldA==";
 
 /// A directory of the test's own.
-pub fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("brigade-gateway-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+pub fn scratch(name: &str) -> Scratch {
+    Scratch::new(&format!("gateway-{name}"))
 }
 
 /// A running engine on the file log.
@@ -243,8 +242,6 @@ pub fn gateways(data: &Path, engine: &Client, config: config::Gateways) -> Gatew
 
 /// A team, its gateways and the loop's place between two passes: what a test of a handler stands on.
 pub struct World {
-    /// The test's directory.
-    pub data: PathBuf,
     /// The engine.
     pub engine: Client,
     /// The team `ops` and its member's session.
@@ -257,6 +254,8 @@ pub struct World {
     config: config::Gateways,
     /// Says the server is not stopping; kept so that the loop's side of it stays open.
     stop: watch::Sender<bool>,
+    /// The test's directory.
+    pub data: Scratch,
 }
 
 impl World {
@@ -270,13 +269,13 @@ impl World {
         let turns = Turns::new(&gateways);
         let (stop, _) = watch::channel(false);
         Self {
-            data,
             engine,
             ops,
             gateways,
             turns,
             config,
             stop,
+            data,
         }
     }
 
@@ -345,12 +344,6 @@ impl World {
     /// What waits for the gateway's session of a kind.
     pub async fn waiting(&self, kind: Kind) -> usize {
         self.gateway(kind).await.inbox().await.unwrap().0.len()
-    }
-}
-
-impl Drop for World {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.data);
     }
 }
 

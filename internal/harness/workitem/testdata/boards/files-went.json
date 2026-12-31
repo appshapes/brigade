@@ -1,0 +1,188 @@
+{
+  "rule": "The server says of a file that was added here under which id it is on the card in another tool, and that it is there no more. It is no line of the history, nobody else can say it, and it says nothing of a file that the work item does not have (work item 788).",
+  "files": [
+    {
+      "path": "people/00000000000000a1/000000001-1796083200000-00000001.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a1\", \"seq\": 1, \"at\": \"2026-12-01T00:00:00Z\", \"person\": {\"name\": \"Dana Whitfield\", \"labels\": [{\"label\": \"dana@example.com\"}]}}"
+    },
+    {
+      "path": "items/0000000000000001/000000001-1796083260000-00000002.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 1, \"at\": \"2026-12-01T00:01:00Z\", \"set\": {\"number\": 41, \"title\": \"The boarding pass does not open\", \"list\": \"doing\"}, \"files\": [{\"id\": \"00000000000000f1\", \"name\": \"checkout.png\", \"size\": 100, \"print\": \"sha256:0000000000000000000000000000000000000000000000000000000000000000\"}, {\"id\": \"00000000000000f2\", \"name\": \"ticket.pdf\", \"size\": 200, \"print\": \"sha256:1111111111111111111111111111111111111111111111111111111111111111\"}, {\"id\": \"00000000000000f3\", \"name\": \"notes.md\", \"size\": 300, \"print\": \"sha256:2222222222222222222222222222222222222222222222222222222222222222\"}], \"by\": \"dana@example.com\", \"by_id\": \"00000000000000a1\", \"session\": \"worker\"}"
+    },
+    {
+      "path": "items/0000000000000001/000000002-1796083320000-00000003.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 2, \"at\": \"2026-12-01T00:02:00Z\", \"files\": [{\"id\": \"00000000000000f1\", \"went\": \"6b356f28c86e8bba93b39a17\"}, {\"id\": \"00000000000000f2\", \"went\": \"6b356f28c86e8bba93b39a18\"}], \"theirs\": {\"tool\": \"trello\", \"old\": true}}"
+    },
+    {
+      "path": "items/0000000000000001/000000003-1796083380000-00000004.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 3, \"at\": \"2026-12-01T00:03:00Z\", \"files\": [{\"id\": \"00000000000000f3\", \"went\": \"6b356f28c86e8bba93b39a17\"}], \"by\": \"dana@example.com\", \"by_id\": \"00000000000000a1\", \"session\": \"worker\"}"
+    },
+    {
+      "path": "items/0000000000000001/000000004-1796083440000-00000005.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 4, \"at\": \"2026-12-01T00:04:00Z\", \"files\": [{\"id\": \"00000000000000f1\", \"gone\": true}], \"by\": \"dana@example.com\", \"by_id\": \"00000000000000a1\", \"session\": \"worker\"}"
+    },
+    {
+      "path": "items/0000000000000001/000000005-1796083500000-00000006.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 5, \"at\": \"2026-12-01T00:05:00Z\", \"files\": [{\"id\": \"00000000000000f1\", \"went\": \"\"}], \"theirs\": {\"tool\": \"trello\", \"old\": true}}"
+    },
+    {
+      "path": "items/0000000000000001/000000006-1796083560000-00000007.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 6, \"at\": \"2026-12-01T00:06:00Z\", \"files\": [{\"id\": \"00000000000000f1\", \"gone\": false}], \"by\": \"dana@example.com\", \"by_id\": \"00000000000000a1\", \"session\": \"worker\"}"
+    },
+    {
+      "path": "items/0000000000000001/000000007-1796083620000-00000008.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 7, \"at\": \"2026-12-01T00:07:00Z\", \"files\": [{\"id\": \"00000000000000f2\", \"gone\": true, \"went\": \"\"}], \"by\": \"Mira Lund, on Trello\", \"theirs\": {\"tool\": \"trello\", \"by\": \"5f00000000000000000000b2\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000008-1796083680000-00000009.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 8, \"at\": \"2026-12-01T00:08:00Z\", \"files\": [{\"id\": \"00000000000000f3\", \"went\": \"a b\"}, {\"id\": \"00000000000000ff\", \"went\": \"6b356f28c86e8bba93b39a17\"}], \"theirs\": {\"tool\": \"trello\", \"old\": true}}"
+    },
+    {
+      "path": "items/0000000000000001/000000009-1796083740000-00000010.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 9, \"at\": \"2026-12-01T00:09:00Z\", \"files\": [{\"id\": \"00000000000000f3\", \"gone\": true, \"went\": \"a b\"}, {\"id\": \"00000000000000f1\", \"name\": \"another.png\", \"size\": 100, \"print\": \"sha256:0000000000000000000000000000000000000000000000000000000000000000\", \"went\": \"6b356f28c86e8bba93b39a17\"}], \"theirs\": {\"tool\": \"trello\", \"old\": true}}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 41,
+        "title": "The boarding pass does not open",
+        "title_version": "00000002",
+        "list": "doing",
+        "list_name": "Doing",
+        "tags": [],
+        "state": "open",
+        "files": [
+          {
+            "id": "00000000000000f1",
+            "name": "checkout.png",
+            "size": 100,
+            "print": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "went": "6b356f28c86e8bba93b39a17",
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker"
+          }
+        ],
+        "files_gone": [
+          {
+            "id": "00000000000000f3",
+            "name": "notes.md",
+            "size": 300,
+            "print": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker",
+            "gone_at": "2026-12-01T00:09:00Z"
+          },
+          {
+            "id": "00000000000000f2",
+            "name": "ticket.pdf",
+            "size": 200,
+            "print": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker",
+            "gone_at": "2026-12-01T00:07:00Z"
+          }
+        ],
+        "created_at": "2026-12-01T00:01:00Z",
+        "created_by": "Dana Whitfield",
+        "created_by_id": "00000000000000a1",
+        "updated_at": "2026-12-01T00:09:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker",
+            "what": "created in Doing; added checkout.png; added ticket.pdf; added notes.md",
+            "files": [
+              "00000000000000f1",
+              "00000000000000f2",
+              "00000000000000f3"
+            ]
+          },
+          {
+            "at": "2026-12-01T00:04:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker",
+            "what": "removed checkout.png",
+            "files": [
+              "00000000000000f1"
+            ]
+          },
+          {
+            "at": "2026-12-01T00:06:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker",
+            "what": "put back checkout.png",
+            "files": [
+              "00000000000000f1"
+            ]
+          },
+          {
+            "at": "2026-12-01T00:07:00Z",
+            "by": "Mira Lund, on Trello",
+            "what": "removed ticket.pdf",
+            "theirs": {
+              "tool": "trello",
+              "by": "5f00000000000000000000b2"
+            },
+            "files": [
+              "00000000000000f2"
+            ]
+          },
+          {
+            "at": "2026-12-01T00:09:00Z",
+            "what": "removed notes.md",
+            "theirs": {
+              "tool": "trello",
+              "old": true
+            },
+            "files": [
+              "00000000000000f3"
+            ]
+          }
+        ],
+        "stands": "lists",
+        "in_progress": true
+      }
+    ],
+    "skipped": 0,
+    "next_number": 42,
+    "finished_list": "done",
+    "people": [
+      {
+        "id": "00000000000000a1",
+        "name": "Dana Whitfield",
+        "labels": [
+          {
+            "label": "dana@example.com"
+          }
+        ]
+      }
+    ]
+  }
+}

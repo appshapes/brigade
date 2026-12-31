@@ -863,7 +863,6 @@ mod tests {
                 "Sent to *storefront* (`…{web_tail}`) on team *web*, an idle session of bob@example.com. Accepted means stored for that session, not read; its reply will come to you here."
             ))
         );
-        let _ = std::fs::remove_dir_all(&data);
     }
 
     #[tokio::test]
@@ -1011,7 +1010,6 @@ mod tests {
         assert_eq!(named(&slack, "POST /api/chat.postMessage").len(), posted);
         assert_eq!(named(&slack, "POST /api/reactions.add").len(), 3);
         assert_eq!(ops.inbox().await.len(), 4);
-        let _ = std::fs::remove_dir_all(&data);
     }
 
     #[tokio::test]
@@ -1079,7 +1077,6 @@ mod tests {
         assert_eq!(told.last().unwrap().json()["text"], json!(sent));
         assert_eq!(ops.inbox().await.len(), 2);
         assert!(web.inbox().await.is_empty());
-        let _ = std::fs::remove_dir_all(&data);
     }
 
     #[tokio::test]

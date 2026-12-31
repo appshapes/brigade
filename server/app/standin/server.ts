@@ -10,7 +10,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
-import type { Act, ActAnswer, BoardAtTrello, BoardFollowed, BoardTold, CameIn, DoorRequests, FollowedAnswer, FromTrelloAnswer, Held, Invitation, LinkAnswer, LookAnswer, LookAnswers, MeAnswer, Once, OwnerSince, OwnerTold, OwnerWaits, PeopleAnswer, Person, Refusal, Requests, ShownLists, StayThere, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
+import type { Act, ActAnswer, BoardAtTrello, BoardFollowed, BoardTold, CameIn, DoorRequests, FilesCome, FollowedAnswer, FromTrelloAnswer, Held, Invitation, LinkAnswer, LookAnswer, LookAnswers, MeAnswer, Once, OwnerSince, OwnerTold, OwnerWaits, PeopleAnswer, Person, Refusal, Requests, ShownLists, StayThere, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
 import { build, type Built } from "../build.ts";
 import { Board, Refused, refuse } from "./board.ts";
 import { berths } from "./berths.ts";
@@ -71,6 +71,8 @@ interface Switches {
   brings: { cards: number; every: number; /** So many are here and no more while a test looks: a moment between two of them is not one that a test can count on. */ stopsAt?: number | undefined; /** Why it does not go on. */ held?: Held | undefined; /** How long it is at work on letting go. */ leaves?: number };
   /** How a board stands that is here, beside that it was read a moment ago. */
   stands: Partial<BoardFollowed>;
+  /** The boards that are here beside it. */
+  others?: BoardFollowed[];
   /** The colours of its labels there. */
   colours?: Record<string, string>;
   /** The name for a list that the page said last it has. */
@@ -164,7 +166,9 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       trials: offered().map((trial) => {
         const on = switches.trials.get(`${board.ref} ${trial.name}`);
         const left = Array.isArray(on) ? on.filter((id) => !removed.has(`${board.ref} ${id}`)) : [];
-        return { ...trial, ...(on === "everybody" ? { is: on } : left.length ? { is: "some", people: left } : { is: "off" }) };
+        const { writes, files } = switches.stands;
+        const goes = trial.name === "files" && writes && files?.is !== "no" && (on !== "everybody" || files?.goes?.since) && isFollowed(board).boards.some(({ is }) => is === "here");
+        return { ...trial, ...(goes && { goes_to: [{ id: THERE.id, name: THERE.name }] }), ...(on === "everybody" ? { is: on } : left.length ? { is: "some", people: left } : { is: "off" }) };
       }),
     };
   };
@@ -274,7 +278,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       const stands = { read: new Date(now - 20_000).toISOString(), ...switches.stands };
       return {
         ...others, now: new Date(now).toISOString(), ...(boards.length > 0 && came.length > 0 && { came }), ...(boards.length > 0 && colours && { colours }),
-        boards: boards.map((one) => (one.is === "here" ? { ...one, cards: one.cards + (stands.archived?.here ?? 0), ...stands } : held && one.is === "arriving" ? { ...one, held } : one)),
+        boards: boards.map((one) => (one.is === "here" ? { ...one, cards: one.cards + (stands.archived?.here ?? 0), ...stands } : held && one.is === "arriving" ? { ...one, held } : one)).concat(boards.length > 0 ? (switches.others ?? []) : []),
       };
     },
     pause: ({ is_paused }, board) => {
@@ -291,17 +295,33 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       if (says === "seen") {
         if (files.is === "unsaid") Object.assign(files, { is: "seen", begins: new Date(now + 24 * 60 * 60_000).toISOString() });
       } else {
-        const { begins: _, ...others } = files;
-        switches.stands.files = { ...others, is: says, by: you(board).id, since: new Date(now).toISOString() };
+        const { begins: _, goes, stays, ...others } = files;
+        const act = { by: you(board).id, since: new Date(now).toISOString() };
+        const of = goes ?? stays ?? {};
+        switches.stands.files = {
+          ...(says === "go" ? { ...others, ...(files.begins && { begins: files.begins }) } : { ...others, is: says === "both" ? "yes" : says, ...act }),
+          ...(switches.stands.writes && (says === "no" ? { stays: of } : { goes: says === "both" || says === "go" ? { ...of, ...act } : of })),
+        };
       }
       return { board: THERE.id };
     },
-    "write-back": ({ is_on }, board) => {
+    "write-back": ({ is_on, with_files }, board) => {
       ownersTrello(board);
       if (is_on && switches.noWrite) refuse("conflict", switches.noWrite, NO_WRITE[switches.noWrite]);
-      const { writes: _, ...others } = switches.stands;
-      switches.stands = is_on ? { ...others, writes: { by: you(board).id, since: new Date().toISOString() } } : others;
+      const { writes: _, new_work: __, files, ...others } = switches.stands;
+      const act = { by: you(board).id, since: new Date().toISOString() };
+      const { goes, stays: ___, ...its } = files ?? {};
+      const with_ = files && { files: { ...its, ...(is_on && files.is !== "no" && { goes: { ...goes, ...(with_files && act) } }) } as FilesCome };
+      switches.stands = { ...others, ...with_, ...(is_on && { writes: act }) };
       return { writes: is_on };
+    },
+    "new-work": ({ is_on }, board) => {
+      ownersTrello(board);
+      if (is_on && !switches.stands.writes) refuse("conflict", "not_written", "Nothing that is changed here goes to that board. Turn that on first.");
+      const { new_work: _, ...others } = switches.stands;
+      switches.stands = is_on ? { ...others, new_work: { by: you(board).id, since: new Date().toISOString() } } : others;
+      if (is_on) for (const one of switches.others ?? []) delete one.new_work;
+      return { new_work: is_on };
     },
     "who-is": ({ member, person_id }, board) => {
       ownersTrello(board);
@@ -394,6 +414,9 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       }
       if (asks.is === "everybody" || (asks.is === "some" && asks.people.length)) switches.trials.set(of, asks.is === "some" ? asks.people : asks.is);
       else switches.trials.delete(of);
+      // What is added goes to the boards that the press named, and to no other by a word from before.
+      const { writes, files } = switches.stands;
+      if (asks.name === "files" && writes && files?.goes) files.goes = asks.is === "everybody" && asks.goes_to?.includes(THERE.id) ? { ...files.goes, by: you(board).id, since: new Date().toISOString() } : {};
       return switchesOf(board);
     },
     "put-away": ({ what }, board) => {

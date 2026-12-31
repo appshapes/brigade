@@ -57,7 +57,13 @@ const holds = async (page: Page, request: string) => {
 /** The colours of a picture at its corner and in its middle, as the page draws it. */
 const colours = (picture: Locator): Promise<string[]> =>
   picture.locator("img").evaluate(async (img: HTMLImageElement) => {
-    await img.decode();
+    // One that another takes the place of meanwhile is refused, and that other one is waited for.
+    for (let src = ""; src !== img.src; ) {
+      src = img.src;
+      await img.decode().catch((error) => {
+        if (img.src === src) throw error;
+      });
+    }
     const canvas = Object.assign(document.createElement("canvas"), { width: img.naturalWidth, height: img.naturalHeight });
     const on = canvas.getContext("2d", { willReadFrequently: true })!;
     on.drawImage(img, 0, 0);
@@ -319,6 +325,93 @@ for (const name of BROWSERS) describe(`the team's own picture, in ${name}`, () =
     }
   });
 
+  test("the browser's tab has the picture of the team that is open, and Brigade's mark without one", async () => {
+    const on = await start();
+    try {
+      const page = await on.open("people", TEAMS.large);
+      await its(page).waitFor();
+      const icons = () => page.locator('link[rel="icon"]').evaluateAll((all: HTMLLinkElement[]) => all.map((one) => one.href));
+      const marks = await icons();
+      assert.equal(marks.length, 2);
+      /** Waits until the tab's one icon is a PNG of this colour, whose corners are clear. */
+      const hasIts = (colour: string) => until(async () => {
+        const [icon, ...others] = await icons();
+        if (others.length || !icon!.startsWith("data:image/png;")) return false;
+        const seen = await page.evaluate(async (src) => {
+          const image = Object.assign(new Image(), { src });
+          await image.decode();
+          const context = Object.assign(document.createElement("canvas"), { width: image.naturalWidth, height: image.naturalHeight }).getContext("2d", { willReadFrequently: true })!;
+          context.drawImage(image, 0, 0);
+          const at = (x: number, y: number) => [...context.getImageData(x, y, 1, 1).data];
+          return { corner: at(1, 1)[3], side: at(64, 1).join(" "), middle: at(64, 64).join(" ") };
+        }, icon!);
+        return seen.corner === 0 && seen.side === `${colour} 255` && seen.middle === `${colour} 255`;
+      }, `the picture of ${colour}`);
+      const hasMark = (why: string) => until(async () => JSON.stringify(await icons()) === JSON.stringify(marks), why);
+      await file(page).setInputFiles(await drawn(page, 200, 200, "#0f766e"));
+      await dialog(page).getByRole("button", { name: "Use this picture" }).click();
+      await hasIts("15 118 110");
+      await file(page).setInputFiles(await drawn(page, 200, 200, "#991b1b"));
+      await dialog(page).getByRole("button", { name: "Use this picture" }).click();
+      await hasIts("153 27 27");
+      // Another team in the same tab, which has none, and back.
+      const goes = async (team: string) => {
+        await head(page).click();
+        await dialog(page).getByRole("option", { name: new RegExp(`^${team}`) }).click();
+        await page.getByRole("button", { name: `Team: ${team}` }).waitFor();
+      };
+      await goes("harbour");
+      await hasMark("the mark for a team without one");
+      // From here no picture is made ready for the tab until it is let go: one that the tab had is there without that.
+      await page.evaluate(() => {
+        const { decode } = HTMLImageElement.prototype;
+        const held = new Promise<void>((then) => Object.assign(window, { letGo: async () => {
+          HTMLImageElement.prototype.decode = decode;
+          then();
+          // Whoever waited for it has gone on when these have come.
+          for (let turn = 0; turn < 3; turn++) await new Promise((then) => setTimeout(then, 20));
+        } }));
+        HTMLImageElement.prototype.decode = async function () {
+          await decode.call(this);
+          if (!this.isConnected) await held;
+        };
+      });
+      await goes("lantern");
+      await until(async () => (await icons()).length === 1, "the picture that the tab had");
+      await page.getByRole("link", { name: "People", exact: true }).click();
+      await file(page).setInputFiles(await drawn(page, 200, 200, "#1d4ed8"));
+      await dialog(page).getByRole("button", { name: "Use this picture" }).click();
+      await dialog(page).waitFor({ state: "detached" });
+      await hasMark("the mark while the new one is made ready");
+      // One that is ready too late is not another team's.
+      await goes("harbour");
+      await page.evaluate(() => (window as unknown as { letGo: () => Promise<void> }).letGo());
+      assert.deepEqual(await icons(), marks);
+      await goes("lantern");
+      await hasIts("29 78 216");
+      await page.reload();
+      await hasIts("29 78 216");
+      // A JPEG has no clear corners, and the tab's has them all the same.
+      on.server.switches.pictures.set(TEAMS.ours, (await drawn(page, 128, 128, "#000000", "image/jpeg")).buffer.toString("base64"));
+      await page.reload();
+      await goes("harbour");
+      await hasIts("0 0 0");
+      await on.open("people", TEAMS.large, page);
+      await its(page).getByRole("button", { name: "Take it away" }).click();
+      await hasMark("the mark once it is taken away");
+      // Whoever is signed out sees nothing of the team in the tab either.
+      await file(page).setInputFiles(await drawn(page, 200, 200, "#0f766e"));
+      await dialog(page).getByRole("button", { name: "Use this picture" }).click();
+      await hasIts("15 118 110");
+      on.server.switches.signedOut = true;
+      for (const board of on.server.boards.values()) board.wake();
+      await page.getByRole("heading", { name: "You are signed out" }).waitFor();
+      await hasMark("the mark once somebody is signed out");
+    } finally {
+      await on.end();
+    }
+  });
+
   test("a picture that no browser can draw is as none", async () => {
     const on = await start();
     try {
@@ -354,6 +447,12 @@ for (const name of BROWSERS) describe(`the team's own picture, in ${name}`, () =
         on.server.switches.pictures.set(TEAMS.large, (await drawn(page, 128, 128, "#0f766e")).buffer.toString("base64"));
         await page.reload();
         await its(page).locator(".team-picture").waitFor();
+        // Which one works best stands there whole, under a name that is as long as it likes.
+        const name = its(page).locator(".cut");
+        await name.evaluate((one) => (one.textContent = "harbour and everybody who works at the northern quay of the strait ".repeat(4)));
+        const [its_name, line] = [await name.boundingBox(), await its(page).getByText("Works best: a square PNG, 512 by 512 pixels, your logo without its words.").boundingBox()];
+        assert.ok(line!.y >= its_name!.y + its_name!.height && line!.x === its_name!.x, "the line stands under the name");
+        assert.ok(await name.evaluate((one) => one.scrollWidth > one.clientWidth && one.clientHeight < 30), "the name is cut, on one line");
         await brings();
         assert.deepEqual([await head(page).locator(".team-picture").boundingBox(), await head(page).locator("b").boundingBox()], before);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "nothing leaves the page");

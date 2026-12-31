@@ -204,6 +204,7 @@ pub struct Ours {
     pub place: Option<Instant>,
     pub assignee: Option<Instant>,
     pub state: Option<Instant>,
+    pub goes_to: Option<Instant>,
 }
 
 /// A text as the other tool gave it last: the version that has it here, and what tells another text from it.
@@ -561,7 +562,7 @@ impl Change {
         self.answers.clear();
         (self.decision, self.decided, self.mark) = (None, None, None);
         if let Some(set) = &mut self.set {
-            set.waits_on = None;
+            (set.waits_on, set.goes_to) = (None, None);
             if let Some(over) = &mut set.over {
                 over.next.clear();
             }
@@ -585,6 +586,7 @@ impl Item {
                 (&mut ours.place, set.place.is_some()),
                 (&mut ours.assignee, set.assignee.is_some()),
                 (&mut ours.state, set.state.is_some() || set.closed.is_some()),
+                (&mut ours.goes_to, set.goes_to.is_some()),
             ] {
                 if is_set {
                     *at = Some(change.at);

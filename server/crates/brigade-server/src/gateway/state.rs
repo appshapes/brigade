@@ -946,13 +946,12 @@ impl Store {
 mod tests {
     use std::os::unix::fs::PermissionsExt;
 
+    use brigade_scratch::Scratch;
+
     use super::*;
 
-    fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("brigade-gateway-state-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        dir
+    fn scratch(name: &str) -> Scratch {
+        Scratch::new(&format!("gateway-state-{name}"))
     }
 
     fn at(seconds: i64) -> Timestamp {
@@ -984,7 +983,8 @@ mod tests {
 
     #[test]
     fn a_persons_chat_is_the_one_microsoft_said_is_theirs() {
-        let mut store = Store::open(&scratch("places")).unwrap();
+        let data = scratch("places");
+        let mut store = Store::open(&data).unwrap();
         let place = |person: &str, conversation: &str| Place {
             person: person.to_owned(),
             user: format!("29:{person}"),
@@ -1079,7 +1079,6 @@ mod tests {
             fs::metadata(data.join("gateway")).unwrap().permissions().mode() & 0o777,
             0o700
         );
-        let _ = fs::remove_dir_all(&data);
     }
 
     #[test]
@@ -1142,7 +1141,6 @@ mod tests {
             ))
             .unwrap();
         assert_eq!(store.thread("out").unwrap().address, "C1");
-        let _ = fs::remove_dir_all(&data);
     }
 
     #[test]
@@ -1176,7 +1174,6 @@ mod tests {
         assert!(store.thread("new").is_some());
         assert!(!store.delivered("old"));
         assert!(store.delivered("new"));
-        let _ = fs::remove_dir_all(&data);
     }
 
     #[test]
@@ -1206,7 +1203,6 @@ mod tests {
         store.record_delivery("slack:E1", at(102)).unwrap();
         let reopened = Store::open(&data).unwrap();
         assert!(reopened.delivered("slack:E1") && reopened.thread("m1").is_some());
-        let _ = fs::remove_dir_all(&data);
     }
 
     #[test]
@@ -1226,7 +1222,6 @@ mod tests {
         );
         assert!(store.carried_in(Kind::Email, "E1").is_none());
         assert!(store.carried_in(Kind::Slack, "E2").is_none());
-        let _ = fs::remove_dir_all(&data);
     }
 
     #[test]
@@ -1243,6 +1238,5 @@ mod tests {
         .unwrap();
         assert!(Store::open(&data).err().unwrap().contains("format"));
         assert!(fs::read(&file).unwrap().starts_with(b"{\"format\":2"));
-        let _ = fs::remove_dir_all(&data);
     }
 }

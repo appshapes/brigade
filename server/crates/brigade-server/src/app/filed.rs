@@ -72,7 +72,7 @@ struct Held {
 
 impl Going {
     /// Reads the file as fast as it is taken, on threads that answer no other request.
-    fn of(file: Arc<File>, size: u64) -> Self {
+    pub fn of(file: Arc<File>, size: u64) -> Self {
         let (to, pieces) = mpsc::channel(WAITING);
         tokio::spawn(async move {
             let mut at = 0;
@@ -94,6 +94,11 @@ impl Going {
                 }
             }
         });
+        Self::from_pieces(pieces, size)
+    }
+
+    /// One of `size` bytes, of what comes in these pieces.
+    pub fn from_pieces(pieces: mpsc::Receiver<std::io::Result<Bytes>>, size: u64) -> Self {
         Self {
             pieces,
             left: size,
@@ -523,6 +528,7 @@ mod tests {
     use std::sync::Arc;
     use std::time::Duration;
 
+    use brigade_scratch::Scratch;
     use http_body_util::BodyExt as _;
     use tokio::sync::watch;
     use tokio::time::Instant;
@@ -532,10 +538,10 @@ mod tests {
 
     #[tokio::test]
     async fn a_connection_keeps_its_place_as_long_as_its_file_is_taken() {
-        let path = std::env::temp_dir().join(format!("brigade-going-{}", std::process::id()));
+        let folder = Scratch::new("going");
+        let path = folder.join("file");
         std::fs::write(&path, vec![7; 3 * READ_BYTES]).unwrap();
         let file = Arc::new(std::fs::File::open(&path).unwrap());
-        std::fs::remove_file(&path).unwrap();
         let hour = Duration::from_secs(60 * 60);
         // An hour for each piece, and the file's own time beside that: the end moves with each and stays before the last.
         let begun = Instant::now();
@@ -557,8 +563,7 @@ mod tests {
     /// A team whose files take long leaves places for the others.
     #[tokio::test]
     async fn one_team_does_not_take_every_place() {
-        let data = std::env::temp_dir().join(format!("brigade-places-{}", std::process::id()));
-        std::fs::create_dir_all(&data).unwrap();
+        let data = Scratch::new("places");
         let setting = Setting {
             at: At::Data,
             most: Most::DEFAULT,
@@ -591,7 +596,6 @@ mod tests {
         }
         assert_eq!(store.turns_of("slow").available_permits(), OF_A_TEAM);
         drop(store);
-        std::fs::remove_dir_all(data).unwrap();
     }
 
     #[test]

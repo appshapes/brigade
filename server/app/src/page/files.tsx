@@ -13,6 +13,7 @@ import type { BoardFile, ItemWhole } from "../shapes.ts";
 import { isPlain } from "./bar.tsx";
 import { Dialog } from "./dialog.tsx";
 import { choose, chosen, draftOf, type ForWhom } from "./drafts.ts";
+import { useCard, useFilesGo } from "./files-go.tsx";
 import { Icon } from "./icons.tsx";
 import { isShown, keep, keyOf, textIn, type as typed, whenRead } from "./keeping.ts";
 import { called } from "./looks.tsx";
@@ -270,10 +271,10 @@ export function InText({ id, name }: { id: string; name: string }) {
   return <a className="names-file" data-file={id} href={addressOf(store.team_ref, id)} title={opens(file) ? "Read it" : "Download it"} {...(opens(file) ? { onClick: sees(id) } : { download: file.name })}><Icon is="clip" />{file.name}</a>;
 }
 
-/** A picture that a text from Trello shows, by its id there. One that is not here is at Trello, and its address leads there. */
+/** A picture that a text from Trello shows, by its id there, also one that was put there from here. One that is not here is at Trello, and its address leads there. */
 export function InTextThere({ there, name, to }: { there: string; name: string; to: string }) {
   const here = useContext(FilesContext);
-  const isIt = (one: BoardFile) => one.there === there;
+  const isIt = (one: BoardFile) => one.there === there || one.went === there;
   const file = here?.files.find(isIt) ?? here?.gone.find(isIt);
   return file ? <InText id={file.id} name={file.name} /> : <a href={to} target="_blank" rel="noopener noreferrer">{name}</a>;
 }
@@ -299,16 +300,17 @@ function Of({ file }: { file: BoardFile }) {
 }
 
 /** Those that no text of the work item shows, and what is on its way to it. */
-export function Files({ whole, left }: { whole: ItemWhole; /** What is said of those that are not here. */ left?: ReactNode }) {
+export function Files({ whole, left, goes }: { whole: ItemWhole; /** What is said of those that are not here. */ left?: ReactNode; /** What is said of them and the card in another tool. */ goes?: ReturnType<typeof useFilesGo> }) {
   const { store, act } = useTeam();
   const sees = useSees();
   const coming = useUploads(whole.id, "item");
   const isOn = useContext(FilesContext) !== undefined;
+  const { removal } = useCard(whole);
   const { files = NOTHING, description = "", comments } = whole;
   const inTexts = useMemo(() => shownIn([description, ...comments.map(({ text }) => text)], files), [description, comments, files]);
   if (!isOn) return null;
   const here = files.filter((one) => !(isPicture(one) && inTexts.has(one.id)));
-  if (here.length === 0 && coming.length === 0 && !left) return null;
+  if (here.length === 0 && coming.length === 0 && !left && !goes?.isAsked) return null;
   const isShot = (one: BoardFile) => isPicture(one) && !one.is_away;
   const [pictures, others] = [here.filter(isShot), here.filter((one) => !isShot(one))];
   const isDrawn = (one: Upload) => !!one.looks && one.is === "goes";
@@ -338,7 +340,7 @@ export function Files({ whole, left }: { whole: ItemWhole; /** What is said of t
                 <Icon is={opens(file) ? "page" : "down"} />
                 <Of file={file} />
               </a>}
-              <button type="button" className="quiet-act" aria-label={`Remove ${file.name}`} title="Remove it" onClick={() => remove(file)}><Icon is="close" /></button>
+              <button type="button" className="quiet-act" aria-label={removal(file).replace("it", file.name)} title={removal(file)} onClick={() => remove(file)}><Icon is="close" /></button>
             </li>
           ))}
           {coming.filter((one) => !isDrawn(one)).map((one) => (
@@ -350,6 +352,7 @@ export function Files({ whole, left }: { whole: ItemWhole; /** What is said of t
         </ul>
       )}
       {left}
+      {goes?.says}
       <p role="alert" className="said">{coming.flatMap((one) => (one.why ? `${one.name}: ${one.why}` : [])).join(" ")}</p>
     </section>
   );
@@ -468,6 +471,7 @@ export function FileOver({ id: asked, file: at, close }: { id: string; file: str
   const ui = useUi();
   const id = store.now(asked);
   const whole = useWhole(id);
+  const { removal: removes, isThere } = useCard(whole);
   const all = useMemo(() => (whole ? inOrder(whole) : []), [whole]);
   const nth = all.findIndex((one) => one.id === at);
   const file = all[nth];
@@ -514,12 +518,13 @@ export function FileOver({ id: asked, file: at, close }: { id: string; file: str
     history.replace(link.pathname + link.search + link.hash);
   };
   const isText = !isPicture(file);
+  const removal = removes(file);
   return (
     <Dialog label={file.name} as="seen-large" close={close}>
       <header>
-        <span className="cut"><b>{file.name}</b><span className="quiet"> {inBytes(file.size)}, {called(shown, file.by) ?? "somebody"}, <When at={file.at} /></span></span><span className="space" />
+        <span className="cut"><b>{file.name}</b><span className="quiet"> {inBytes(file.size)}, {called(shown, file.by) ?? "somebody"}, <When at={file.at} />{isThere(file) && ", on the card on Trello too"}</span></span><span className="space" />
         <a className="button plain" href={addressOf(store.team_ref, file.id)} download={file.name} title="Download it"><Icon is="down" /><span>Download</span></a>
-        <button type="button" className="plain" title="Remove it" onClick={remove}><Icon is="minus" /><span>Remove</span></button>
+        <button type="button" className="plain" title={removal} aria-label={removal} onClick={remove}><Icon is="minus" /><span>Remove</span></button>
         <button type="button" className="quiet-act" aria-label="Close" title="Close (Esc)" onClick={close}><Icon is="close" /></button>
       </header>
       <div ref={stands} className={isText ? "whole reads" : "whole"} onKeyDown={keys} onClickCapture={goes} {...swipe}>

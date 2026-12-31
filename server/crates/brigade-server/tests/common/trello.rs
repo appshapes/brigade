@@ -7,7 +7,7 @@
 
 #![allow(dead_code, reason = "each test uses a part of it")]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -40,16 +40,37 @@ pub struct Mood {
     pub busy_writes: (usize, u64),
     /// So many answers are lost on their way.
     pub loses: usize,
-    /// The questions with this in their address alone cannot be answered.
+    /// The questions with this in their address alone, or in their method and path, cannot be answered.
     pub fails: Option<String>,
     /// The cards that it lets nobody change, by their ids.
     pub locked: Vec<String>,
+    /// So many cards that it is asked for are made, and the answers are lost on their way.
+    pub makes_and_loses: usize,
+    /// So many are not made, and it says that it cannot answer.
+    pub makes_none: usize,
+    /// So many seconds is it later there than here.
+    pub ahead: i64,
     /// A list that is made only once its board has been answered: by its id.
     pub makes_late: Option<String>,
+    /// The next card that it is asked for is there so many seconds later, and no answer comes.
+    pub makes_after: Option<i64>,
     /// The files that it gives to nobody, by their ids.
     pub withheld: Vec<String>,
     /// No file is answered until this is over.
     pub holds_files: bool,
+    /// The largest file that it takes, where it is not 10 MB.
+    pub takes_up_to: Option<usize>,
+    /// Whoever asks where a card is right before a file goes there hears that it is on this board by now.
+    pub moves: Option<String>,
+    /// So many files are put on their cards without an answer that says so.
+    pub says_nothing: usize,
+}
+
+/// A card that was asked for and is not there yet.
+struct Late {
+    due: i64,
+    board: String,
+    body: Value,
 }
 
 /// What is there.
@@ -64,8 +85,23 @@ pub struct There {
     pub calls: Vec<Value>,
     /// What the token may do besides reading.
     pub writes: bool,
+    /// A card that goes to another board takes along what the history says of its making: whether Trello does that is not known.
+    pub takes_history: bool,
     /// The most cards that it gives in one answer before that is longer than the server reads: for a test of long ones.
     pub longest: Option<usize>,
+    /// Those that it is not on, as one that it was taken off: nobody tells it of them.
+    pub hidden: BTreeMap<String, Value>,
+    /// Another account that the token is of, instead of the first.
+    pub account: Option<String>,
+    late: Vec<Late>,
+    /// Boards that everybody can read and that it is not on: they are read, and it is told of none of its cards there.
+    pub off_public: BTreeSet<String>,
+    /// The cards that it was asked for, by their first titles.
+    pub asked_for: Vec<(String, String)>,
+    /// Those of them that somebody knew of who had another one made all the same.
+    pub excused: BTreeSet<String>,
+    /// The titles of which a card was made while another one was there.
+    pub twice: Vec<String>,
     /// What the files on its cards and their smaller versions have in them, by their ids.
     pub bytes: BTreeMap<String, Vec<u8>>,
     made: u32,
@@ -102,12 +138,90 @@ impl There {
         id
     }
 
+    pub fn account(&self) -> String {
+        self.account.clone().unwrap_or_else(|| ACCOUNT.to_owned())
+    }
+
+    /// Whether a card is anywhere there, and on which board.
+    pub fn board_of(&self, card: &str) -> Option<String> {
+        let all = self.boards.iter().chain(&self.hidden);
+        let has = |board: &Value| {
+            let mut cards = board["cards"].as_array().unwrap().iter();
+            cards.any(|one| one["id"] == card)
+        };
+        all.into_iter()
+            .find_map(|(id, board)| has(board).then(|| id.clone()))
+    }
+
+    /// Does something on a board, whether or not the account is on it.
+    pub fn on_any<T>(&mut self, boards: &[&str], does: impl FnOnce(&mut Self) -> T) -> T {
+        let hidden = boards.iter().filter_map(|id| self.hidden.remove_entry(*id));
+        let hidden: Vec<(String, Value)> = hidden.collect();
+        self.boards.extend(hidden.iter().cloned());
+        let done = does(self);
+        for (id, _) in hidden {
+            let board = self.boards.remove(&id).unwrap();
+            self.hidden.insert(id, board);
+        }
+        done
+    }
+
+    /// A card that it was asked for is made.
+    fn makes(&mut self, board: &str, body: &Value) -> Value {
+        let (list, name) = (
+            body["idList"].as_str().unwrap(),
+            body["name"].as_str().unwrap().trim(),
+        );
+        let had = self.asked_for.iter().filter(|(title, _)| title == name);
+        let mut had = had.filter(|(_, card)| !self.excused.contains(card));
+        if had.any(|(_, card)| self.board_of(card).is_some()) {
+            self.twice.push(name.to_owned());
+        }
+        let account = self.account();
+        let id = self.make(board, list, &account, name);
+        self.asked_for.push((name.to_owned(), id.clone()));
+        let card = self.card(board, &id);
+        for field in ["desc", "pos", "idMembers", "idLabels"] {
+            card[field] = body[field].clone();
+        }
+        card.clone()
+    }
+
+    /// The cards are made that are there by now.
+    pub fn comes_late(&mut self) {
+        let now = self.seconds();
+        let (due, late) = std::mem::take(&mut self.late)
+            .into_iter()
+            .partition(|late| late.due <= now);
+        self.late = late;
+        for Late { due, board, body } in due {
+            // It has the time of when it was made.
+            self.mood.ahead -= now - due;
+            // On the board where its list is by then.
+            let all = self.boards.iter().chain(&self.hidden);
+            let has = |board: &Value| {
+                let lists = board["lists"].as_array().unwrap();
+                lists.iter().any(|list| list["id"] == body["idList"])
+            };
+            let on = all.into_iter().find(|(_, board)| has(board));
+            let on = on.map_or(board, |(id, _)| id.clone());
+            self.on_any(&[&on], |there| there.makes(&on, &body));
+            self.mood.ahead += now - due;
+        }
+    }
+
+    /// The seconds there, since 1970.
+    fn seconds(&self) -> i64 {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+        i64::try_from(now.as_secs()).unwrap() + self.mood.ahead
+    }
+
     /// The time there, which is a millisecond later whenever something changes.
     fn now(&mut self) -> String {
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis();
         self.last = now.max(self.last + 1);
         let at = brigade_board::time::Instant {
-            seconds: i64::try_from(self.last / 1000).unwrap(),
+            seconds: i64::try_from(self.last / 1000).unwrap() + self.mood.ahead,
             nanos: u32::try_from(self.last % 1000).unwrap() * 1_000_000,
         };
         at.rfc3339()
@@ -144,7 +258,7 @@ impl There {
 
     /// The board of a card that the token may change.
     fn may_change(&self, card: &str) -> Option<String> {
-        let only_looks = |of: &&Value| of["idMember"] == ACCOUNT && of["memberType"] == "observer";
+        let only_looks = |of: &&Value| of["idMember"] == *self.account() && of["memberType"] == "observer";
         let mut members = { self.boards.values() }.flat_map(|board| board["memberships"].as_array().unwrap());
         if members.any(|one| only_looks(&one))
             || !self.writes
@@ -156,7 +270,8 @@ impl There {
             let cards = self.boards[*board]["cards"].as_array().unwrap();
             cards.iter().any(|one| one["id"] == card)
         };
-        self.boards.keys().find(has).cloned()
+        let on = self.boards.keys().find(has)?;
+        (!self.off_public.contains(on)).then(|| on.clone())
     }
 
     fn told(&mut self, board: &str, card: &str) -> Value {
@@ -299,7 +414,7 @@ impl There {
 
     /// Somebody makes a card. The answer is its id.
     pub fn make(&mut self, board: &str, list: &str, by: &str, name: &str) -> String {
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+        let now = self.seconds();
         self.made += 1;
         let id = format!("{now:08x}{:016x}", self.made);
         let all = self.boards.get_mut(board).unwrap()["cards"]
@@ -348,11 +463,40 @@ impl There {
         cards.unwrap().retain(|one| one["id"] != card);
         let cards = self.boards.get_mut(to).unwrap()["cards"].as_array_mut();
         cards.unwrap().push(moved);
+        if self.takes_history {
+            let is_made =
+                |entry: &Value| entry["type"] == "createCard" && entry["data"]["card"]["id"] == card;
+            let history = self.history.get_mut(board).unwrap();
+            let mut its: Vec<Value> = history.extract_if(.., |entry| is_made(entry)).collect();
+            its.iter_mut()
+                .for_each(|entry| entry["data"]["board"] = json!({"id": to}));
+            self.history.entry(to.to_owned()).or_default().extend(its);
+        }
         let at = self.moves_time(board, None);
         self.entry_at(board, "moveCardFromBoard", by, data, &at);
         let at = self.moves_time(to, Some(card));
         let data = self.told(to, card);
         self.entry_at(to, "moveCardToBoard", by, data, &at);
+    }
+
+    /// Somebody moves the whole list of a card to another board. The history of the two has that of the list, and nothing of its cards.
+    pub fn moves_list(&mut self, board: &str, card: &str, to: &str, by: &str) {
+        let list = self.card(board, card)["idList"].clone();
+        let all = self.boards[board]["lists"].as_array().unwrap();
+        let its = all.iter().find(|one| one["id"] == list).unwrap().clone();
+        let data =
+            json!({"list": picked(&its, "id,name"), "board": {"id": board}, "boardTarget": {"id": to}});
+        for kind in ["lists", "cards"] {
+            let is_its = |one: &Value| one[if kind == "lists" { "id" } else { "idList" }] == list;
+            let from = self.boards.get_mut(board).unwrap()[kind].as_array_mut().unwrap();
+            let gone: Vec<Value> = from.extract_if(.., |one| is_its(one)).collect();
+            let onto = self.boards.get_mut(to).unwrap()[kind].as_array_mut().unwrap();
+            onto.extend(gone);
+        }
+        let at = self.moves_time(board, None);
+        self.entry_at(board, "moveListFromBoard", by, data.clone(), &at);
+        let at = self.moves_time(to, None);
+        self.entry_at(to, "moveListToBoard", by, data, &at);
     }
 
     /// Somebody takes the account off a board. Where that is not open to all, it is as if it were not there.
@@ -383,9 +527,36 @@ impl There {
         id
     }
 
+    /// Has the lists, cards and labels of a board that was just added go by ids of their own, where another one was made of the same files:
+    /// a card is made on the board that has its list.
+    pub fn has_its_own_ids(&mut self, board: &str) {
+        self.made += 1;
+        let mut text = self.boards[board].to_string();
+        for kind in ["lists", "cards", "labels", "checklists"] {
+            for one in self.boards[board][kind].as_array().into_iter().flatten() {
+                let id = one["id"].as_str().unwrap();
+                // The first eight digits are the time that it was made.
+                let own = format!("{}{:04x}{}", &id[..8], self.made, &id[12..]);
+                text = text.replace(id, &own);
+            }
+        }
+        self.boards
+            .insert(board.to_owned(), serde_json::from_str(&text).unwrap());
+    }
+
+    /// Somebody closes a board, or opens it again. What the account did on a closed one is not told, as far as is known.
+    pub fn closes(&mut self, board: &str, is_closed: bool, by: &str) {
+        self.boards.get_mut(board).unwrap()["closed"] = json!(is_closed);
+        let data = json!({"board": {"id": board, "closed": is_closed}, "old": {"closed": !is_closed}});
+        let at = self.moves_time(board, None);
+        self.entry_at(board, "updateBoard", by, data, &at);
+    }
+
+    /// The account is put on a board again.
     pub fn add_again(&mut self, board: &str, by: &str) {
-        let data = json!({"idMemberAdded": ACCOUNT, "memberType": "normal", "board": {"id": board}});
-        self.entry(board, "addMemberToBoard", by, data);
+        let data = json!({"idMemberAdded": self.account(), "memberType": "normal", "board": {"id": board}});
+        let at = self.moves_time(board, None);
+        self.entry_at(board, "addMemberToBoard", by, data, &at);
     }
 
     /// Somebody makes a list, and it stands there as the last.
@@ -412,7 +583,11 @@ impl Trello {
         let there = Arc::new(Mutex::new(There::default()));
         let of = Arc::clone(&there);
         Self {
-            stand_in: StandIn::start(move |asked| said(&of, asked)),
+            stand_in: StandIn::start(move |asked| {
+                let said = said(&of, asked);
+                let now = of.lock().unwrap().seconds();
+                said.with("Date", &http_date(now))
+            }),
             there,
         }
     }
@@ -443,6 +618,17 @@ impl Trello {
     }
 }
 
+/// A time as an answer's head has it: `Wed, 30 Dec 2026 10:00:00 GMT`.
+fn http_date(seconds: i64) -> String {
+    let at = brigade_board::time::Instant { seconds, nanos: 0 }.rfc3339();
+    let months = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let month = months[at[5..7].parse::<usize>().unwrap() - 1];
+    // Nobody reads which day of the week it is.
+    format!("Wed, {} {month} {} {} GMT", &at[8..10], &at[..4], &at[11..19])
+}
+
 /// What a card is asked with that is left out unless it is.
 const NESTED: [(&str, &str); 2] = [("customFieldItems", "true"), ("stickers", "true")];
 
@@ -453,6 +639,8 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
         std::thread::sleep(Duration::from_millis(5));
     }
     let mut there = there.lock().unwrap();
+    there.comes_late();
+    let account = there.account();
     let authorization = format!(r#"OAuth oauth_consumer_key="{KEY}", oauth_token="{TOKEN}""#);
     if there.mood.loses > 0 {
         there.mood.loses -= 1;
@@ -461,7 +649,7 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
     if there.mood.is_down {
         return Said::text(503, "<html>Service unavailable</html>");
     }
-    let is_it = |of: &String| asked.target().contains(of.as_str());
+    let is_it = |of: &String| asked.target().contains(of.as_str()) || asked.named().contains(of.as_str());
     if there.mood.fails.as_ref().is_some_and(is_it) {
         return Said::text(503, "<html>Service unavailable</html>");
     }
@@ -483,10 +671,26 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
     let ok = |body: Value| Said::json(200, &body);
     match parts[..] {
         ["members", "me"] => {
-            ok(json!({"id": ACCOUNT, "username": "brigadesync", "fullName": "Brigade (sync)"}))
+            ok(json!({"id": account, "username": "brigadesync", "fullName": "Brigade (sync)"}))
+        }
+        ["members", "me", "actions"] => {
+            assert_eq!(query["filter"], "createCard");
+            let open = { there.boards.iter() }
+                .filter(|(id, one)| one["closed"] != true && !there.off_public.contains(*id));
+            let all = open.flat_map(|(board, _)| there.history.get(board).into_iter().flatten());
+            let is_its = |entry: &&Value| {
+                entry["type"] == "createCard"
+                    && entry["idMemberCreator"] == *account
+                    && entry["date"].as_str() >= Some(query["since"])
+            };
+            ok(Value::Array(page(all.filter(is_its).cloned().collect(), &query)))
         }
         ["members", "me", "boards"] => {
-            let boards = there.boards.values();
+            let boards = there
+                .boards
+                .iter()
+                .filter(|(id, _)| !there.off_public.contains(*id));
+            let boards = boards.map(|(_, board)| board);
             assert_eq!((query["filter"], query["lists"]), ("all", "all"));
             ok(boards
                 .map(|board| {
@@ -521,6 +725,47 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
             there.calls.retain(|one| one["id"] != id);
             ok(json!({"_value": null}))
         }
+        ["cards"] if asked.named().starts_with("POST ") => {
+            if there.mood.makes_none > 0 {
+                there.mood.makes_none -= 1;
+                return Said::text(503, "<html>Service unavailable</html>");
+            }
+            let body: Value = serde_json::from_str(asked.body()).unwrap();
+            let has = |board: &Value| {
+                let lists = board["lists"].as_array().unwrap();
+                lists.iter().any(|list| list["id"] == body["idList"])
+            };
+            let board = there.boards.iter().find(|(_, board)| has(board));
+            let Some(board) = board.map(|(id, _)| id.clone()) else {
+                return Said::text(400, "invalid value for idList");
+            };
+            let only_looks = |of: &Value| of["idMember"] == *account && of["memberType"] == "observer";
+            let members = there.boards[&board]["memberships"].as_array().unwrap();
+            if !there.writes || members.iter().any(only_looks) || there.off_public.contains(&board) {
+                return Said::text(401, "unauthorized permission requested");
+            }
+            for (field, kind) in [("idMembers", "members"), ("idLabels", "labels")] {
+                let all = there.boards[&board][kind].as_array().unwrap();
+                let is_there = |of: &Value| all.iter().any(|one| one["id"] == *of);
+                if !body[field].as_array().unwrap().iter().all(is_there) {
+                    return Said::text(400, "invalid value for a field");
+                }
+            }
+            if body["name"].as_str().unwrap().is_empty() || !body["pos"].is_f64() {
+                return Said::text(400, "invalid value for a field");
+            }
+            if let Some(after) = there.mood.makes_after.take() {
+                let due = there.seconds() + after;
+                there.late.push(Late { due, board, body });
+                return Said::lost();
+            }
+            let card = there.makes(&board, &body);
+            if there.mood.makes_and_loses > 0 {
+                there.mood.makes_and_loses -= 1;
+                return Said::lost();
+            }
+            ok(card)
+        }
         ["cards", id] if asked.named().starts_with("PUT ") => {
             let Some(board) = there.may_change(id) else {
                 return Said::text(401, "unauthorized card permission requested");
@@ -545,7 +790,7 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
             }
             for (field, to) in body {
                 if there.card(&board, id)[&field] != to {
-                    there.set(&board, id, ACCOUNT, &field, to);
+                    there.set(&board, id, &account, &field, to);
                 }
             }
             ok(json!({"id": id}))
@@ -564,7 +809,7 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
             };
             let all = if kind == "idMembers" { "members" } else { "labels" };
             let mut known = there.boards[&board][all].as_array().unwrap().iter();
-            if !known.any(|one| one["id"] == who) || !there.turns((&board, id), ACCOUNT, (kind, &who), is_on)
+            if !known.any(|one| one["id"] == who) || !there.turns((&board, id), &account, (kind, &who), is_on)
             {
                 return Said::text(400, "invalid value for value");
             }
@@ -575,8 +820,63 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
                 return Said::text(401, "unauthorized card permission requested");
             };
             let body: Value = serde_json::from_str(asked.body()).unwrap();
-            let id = there.comment(&board, id, ACCOUNT, body["text"].as_str().unwrap());
+            let id = there.comment(&board, id, &account, body["text"].as_str().unwrap());
             ok(json!({"id": id}))
+        }
+        ["cards", card] if query.get("fields") == Some(&"idBoard,closed") => {
+            assert!(query["attachments"] == "true" && query["attachment_fields"].contains("isUpload"));
+            let is_it = |(id, board): (&String, &Value)| {
+                let mut cards = board["cards"].as_array().unwrap().iter();
+                Some((id.clone(), cards.find(|one| one["id"] == card)?.clone()))
+            };
+            let Some((board, card)) = there.boards.iter().find_map(is_it) else {
+                return Said::text(404, "The requested resource was not found.");
+            };
+            let all = Some(&card["attachments"]).filter(|all| !all.is_null()).cloned();
+            ok(json!({
+                "id": card["id"], "closed": card["closed"] == true, "attachments": all.unwrap_or(json!([])),
+                "idBoard": there.mood.moves.clone().unwrap_or(board),
+            }))
+        }
+        ["cards", card, "attachments"] if asked.named().starts_with("POST ") => {
+            let (parts, kind) = form(asked);
+            let text = |name: &str| {
+                parts
+                    .get(name)
+                    .map(|part| String::from_utf8(part.clone()).unwrap())
+            };
+            assert_eq!(text("setCover").as_deref(), Some("false"), "it is nobody's cover");
+            let (name, bytes) = (text("name").unwrap(), &parts["file"]);
+            if bytes.len() > there.mood.takes_up_to.unwrap_or(10 << 20) {
+                return Said::text(413, "File too large");
+            }
+            let Some(board) = there.may_change(card) else {
+                return Said::text(401, "unauthorized card permission requested");
+            };
+            let id = there.attach((&board, card), ACCOUNT, (&name, bytes), None);
+            if there.mood.says_nothing > 0 {
+                there.mood.says_nothing -= 1;
+                return Said::lost();
+            }
+            let all = there.card(&board, card)["attachments"].clone();
+            let one = all.as_array().unwrap().iter().find(|one| one["id"] == id);
+            let mut one = one.unwrap().clone();
+            one["mimeType"] = json!(kind);
+            ok(one)
+        }
+        ["cards", card, "attachments", id] if asked.named().starts_with("DELETE ") => {
+            let Some(board) = there.may_change(card) else {
+                return Said::text(401, "unauthorized card permission requested");
+            };
+            let hangs = |all: &Value| {
+                all.as_array()
+                    .is_some_and(|all| all.iter().any(|one| one["id"] == id))
+            };
+            if !hangs(&there.card(&board, card)["attachments"]) {
+                return Said::text(404, "The requested resource was not found.");
+            }
+            there.hangs((&board, card), ACCOUNT, false, json!({"id": id}));
+            ok(json!({"limits": {}}))
         }
         ["cards", card, "attachments", ref more @ ..] => {
             if let ([id], Some(&"previews")) = (more, query.get("fields")) {
@@ -645,6 +945,29 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
         },
         _ => Said::text(404, "Cannot GET"),
     }
+}
+
+/// The parts of a form by their names, and the kind that its file is said to be of.
+fn form(asked: &Asked) -> (BTreeMap<String, Vec<u8>>, String) {
+    let kind = asked.header("content-type").unwrap();
+    let boundary = kind.strip_prefix("multipart/form-data; boundary=").unwrap();
+    let find = |all: &[u8], what: &[u8]| all.windows(what.len()).position(|some| some == what);
+    let (between, mut rest) = (format!("\r\n--{boundary}"), asked.bytes());
+    let (mut parts, mut kind) = (BTreeMap::new(), String::new());
+    rest = rest.strip_prefix(&between.as_bytes()[2..]).unwrap();
+    while let Some(part) = rest.strip_prefix(b"\r\n") {
+        let end = find(part, between.as_bytes()).unwrap();
+        let head = find(part, b"\r\n\r\n").unwrap();
+        let says = std::str::from_utf8(&part[..head]).unwrap();
+        let name = says.split_once("; name=\"").unwrap().1.split_once('"').unwrap().0;
+        if let Some((_, is)) = says.split_once("Content-Type: ") {
+            is.clone_into(&mut kind);
+        }
+        parts.insert(name.to_owned(), part[head + 4..end].to_vec());
+        rest = &part[end + between.len()..];
+    }
+    assert_eq!(rest, b"--\r\n");
+    (parts, kind)
 }
 
 /// A card with what it was asked with.

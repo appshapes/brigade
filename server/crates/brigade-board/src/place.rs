@@ -164,6 +164,15 @@ impl Item {
         (!list.is_empty()).then(|| at + &self.id)
     }
 
+    /// Where it stands in its list, as a place that it keeps whatever number it gets.
+    #[must_use]
+    pub fn stands_at(&self) -> Place {
+        let place = self.place.as_ref().filter(|place| place.list == self.list);
+        let at = place.map_or_else(|| point_of(self.number), |place| place.at.clone());
+        let list = self.list.clone();
+        Place { list, at }
+    }
+
     /// The text a list is ordered by, compared byte by byte: no two work items have the same one.
     #[must_use]
     pub fn standing(&self) -> String {

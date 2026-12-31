@@ -10,7 +10,8 @@ import { useCommands } from "./commands.tsx";
 import { AsksYou } from "./decision.tsx";
 import { atOf } from "./dialog.tsx";
 import { useFilesLeft } from "./files-come.tsx";
-import { Added, AlsoOnIt, LeftThere, LinksOf, MarkedThere, NotHere, OfCard, StaysOf } from "./elsewhere.tsx";
+import { useFilesGo } from "./files-go.tsx";
+import { Added, AlsoOnIt, LeftThere, LinksOf, MarkedThere, NotHere, OfCard, StaysOf, useBoards, whetherItGoes } from "./elsewhere.tsx";
 import { AddFile, DropHere, Files, FilesOf, useTakesFiles } from "./files.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Face, ItemMark, ListMark, listName, numbered, standing, standWord, Tag, Title, Urgent, waitName, waitWords, whereWord } from "./looks.tsx";
@@ -118,6 +119,8 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
   const roadmap = above(shown, item);
   const ended = hasEnded(item) || (isByItsList(item) && item.stands === "done");
   const waits = waitWords(shown, item);
+  const boards = useBoards();
+  const goes = whole && whetherItGoes(item, whole, boards);
   const change = (is: ChangeOf) => (event: MouseEvent) => ui.setOver({ is, id: item.id, at: atOf(event) });
   const atMove = useMemo(() => (whole ? commentAtMove(whole, shown) : undefined), [whole, shown]);
   const [sought, setSought] = useState<Sought>();
@@ -138,6 +141,7 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
     seekEntry(undefined);
   }, [entry, seekEntry, item.id]);
   const filesLeft = useFilesLeft(whole);
+  const filesGo = useFilesGo(whole);
   return (
     <FilesOf whole={whole}>
       <header>
@@ -172,16 +176,17 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
           {!ended && item.stands !== "done" && <Fact name="Waits on" none={!waits} change={change("waits")}>{waits ?? "Nothing"}</Fact>}
           {whole?.elsewhere && <OfCard id={whole.id} number={whole.number} of={whole.elsewhere} list={item.kind ? undefined : listName(shown, item.list)} history={whole.history} />}
           {whole?.elsewhere && <LinksOf of={whole.elsewhere} />}
+          {goes && <Fact name="Trello" change={change("onto")}>{goes}</Fact>}
         </dl>
         {atMove && <WhenDone {...atMove} list={listName(shown, item.list)} go={() => setSought({ comment: atMove.comment, from: document.activeElement })} />}
         {whole?.elsewhere && !item.kind && item.stands === "lists" && <MarkedThere of={whole.elsewhere} history={whole.history} yes={(event) => (toFact(event, "Stands"), act({ do: "state", id: item.id, is: "done" }))} />}
-        {whole?.elsewhere && !item.kind && <StaysOf item={item} />}
+        {whole && !item.kind && <StaysOf item={item} whole={whole} then={(event) => toFact(event, "Trello")} />}
         {/* What is asked on work that ended or is put off waits for nobody. */}
         {item.stands === "lists" && <AsksYou on={item.id} comments={whole?.comments ?? NOTHING} />}
         <Waiting item={item} />
         <Sayings item={item} whole={whole} />
         <Description id={item.id} whole={whole} at={at} setAt={setAt} />
-        {whole && <Files whole={whole} left={filesLeft} />}
+        {whole && <Files whole={whole} left={filesLeft} goes={filesGo} />}
         {whole?.elsewhere && <Added of={whole.elsewhere} />}
         {item.kind && <Carried item={item} />}
         <Said item={item} whole={whole} {...(sought && { sought })} found={found} />
