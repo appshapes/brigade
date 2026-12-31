@@ -620,9 +620,10 @@ Where both set the same field, the later change wins, but for a title and a desc
 
 ## Refusals
 
-A refusal that the board has no such thing (a work item, a file, a list, a person, a project, a requirement, a mark, a
-release, a decision) also says, on a machine that has not read all of the board from the team's Brigade server, that this
-may not be so. Run the command again before you make the thing anew.
+A refusal that the board has no such thing, such as a work item, a file, a list, a person, a requirement or a decision,
+can also say that this machine has not read all of the team's board yet. Then the thing may be there: run the command again
+in a moment, or once the team's Brigade server can be reached, before you make it anew. `brigade decision --to` and
+`--close` say it of an ask that was made or closed all the same, and are not run again.
 
 | The refusal | What it means |
 | --- | --- |

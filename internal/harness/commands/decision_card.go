@@ -56,7 +56,7 @@ func (inv Invocation) cardCall(m *sessionmap.ByPID, ask *state.Decision) (*board
 		return c, at, server, nil
 	}
 	at, err := c.spot([]string{itoa(ask.Card)})
-	return c, at, server, server.missing(err)
+	return c, at, server, err
 }
 
 // askOnBoard writes the question of an ask on the work item it names. What
@@ -96,7 +96,7 @@ func (inv Invocation) askOnBoard(m *sessionmap.ByPID, d *state.Decision) (on *de
 	inv.logger().Info("decision: the question is not on the board", log.Err(err))
 	why = "the board could not be written"
 	var perr *protocol.Error
-	if errors.As(err, &perr) {
+	if errors.As(server.missingSo(err, boardAskStands), &perr) {
 		why = perr.Message
 	}
 	return nil, []string{"not on the board: " + why}, why
@@ -140,11 +140,13 @@ func (inv Invocation) closeOnBoard(m *sessionmap.ByPID, d *state.Decision, opts 
 		if on != nil {
 			on.Unshared = inv.boardUnshared(m)
 			lines = append(inv.boardUnsharedLines(m), lines...)
+		} else if n := len(lines); n > 0 && server != nil && server.behind {
+			lines[n-1] += ". " + boardNotWhole + boardAskStands
 		}
 		return on, outcome, lines, server, server.missing(err)
 	}
 	if isReason(err, ReasonNoBoard) || isReason(err, ReasonNoSuchWorkItem) {
-		return nil, "", []string{"not on the board: " + messageOf(err)}, nil, nil
+		return nil, "", []string{"not on the board: " + messageOf(server.missingSo(err, boardAskStands))}, nil, nil
 	}
 	return nil, "", nil, nil, err
 }

@@ -1,10 +1,14 @@
 package commands
 
 import (
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/appshapes/brigade/internal/harness/boardexchange"
+	"github.com/appshapes/brigade/internal/harness/foldersync"
+	"github.com/appshapes/brigade/internal/harness/state"
 	"github.com/appshapes/brigade/internal/harness/workitem"
 	"github.com/appshapes/brigade/internal/protocol"
 )
@@ -39,6 +43,8 @@ func TestWhatIsMissingOnAPartOfTheBoard(t *testing.T) {
 		}
 	}
 
+	asked := asks(t, place.Folder, colour())
+
 	workItem := func(opts WorkItemOptions, stdin string, args ...string) func() error {
 		return func() error { return WorkItem(f.inv(f.sessionEnv(), stdin, args...), opts) }
 	}
@@ -64,27 +70,30 @@ func TestWhatIsMissingOnAPartOfTheBoard(t *testing.T) {
 		{"a mark", ReasonNoSuchMark, project(Requirement, none, "mark", "Lantern", "R1", "still-so")},
 		{"a release", ReasonNoSuchRelease, project(Release, none, "show", "Lantern", "2.0")},
 		{"a decision", ReasonNoSuchDecision, decision("show", "1", version)},
+		{"an answer that another takes the place of", ReasonVersion, func() error {
+			return Decision(f.inv(f.sessionEnv(), "chosen: Red\n", "answer", "1", asked), DecisionOptions{GivenBy: "me", Over: version})
+		}},
 		{"a decision that a change follows from", ReasonNoSuchDecision, func() error {
 			return Project(f.inv(f.sessionEnv(), "Another opening.", "edit", "Lantern"), ProjectOptions{Decided: "1 " + version})
 		}},
 		{"a roadmap item", ReasonNoSuchWorkItem, func() error { return Roadmap(f.inv(f.sessionEnv(), "", "put", "41", "42"), RoadmapOptions{}) }},
 	}
-	hold := func(name, want string) {
+	hold := func(name string, behind bool) {
 		t.Helper()
 		for _, tc := range cases {
 			err := tc.run()
 			if reasonOf(err) != tc.reason {
 				t.Fatalf("%s, %s: %v", name, tc.name, err)
 			}
-			if says := strings.Contains(err.Error(), "may not be so"); says != (want != "") || want != "" && !strings.HasSuffix(err.Error(), ". "+want) {
+			if says := strings.Contains(err.Error(), "may not be so"); says != behind || behind && !strings.HasSuffix(err.Error(), ". "+boardNotWhole+boardRunAgain) {
 				t.Errorf("%s, %s: %v", name, tc.name, err)
 			}
 		}
 	}
-	hold("the whole of it", "")
+	hold("the whole of it", false)
 
 	f.rec.on("board changes", awayAnswer())
-	hold("the server away", workItemNotAsked)
+	hold("the server away", true)
 
 	f.rec.used["board changes"] = 0
 	f.rec.on("board changes", changesDoc(t, "2", true), awayAnswer())
@@ -94,7 +103,7 @@ func TestWhatIsMissingOnAPartOfTheBoard(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer x.Release()
-	hold("a watcher that still reads", workItemStillComes)
+	hold("a watcher that still reads", true)
 
 	// What was found, and a word that is wrong, are so on any part of the board.
 	for name, tc := range map[string]struct {
@@ -110,4 +119,68 @@ func TestWhatIsMissingOnAPartOfTheBoard(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+}
+
+// TestWhatIsMissingWithoutAWorkItem: a board that has a project and not one
+// work item is as little up to date when the server is away.
+func TestWhatIsMissingWithoutAWorkItem(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.withServedBoard(t)
+	f.rec.on("board push", awayAnswer())
+	f.rec.on("board changes", changesDoc(t, "1", false))
+	f.say(t, Project, ProjectOptions{}, "", "add", "Lantern")
+	show := func() string {
+		return f.refused(t, Requirement(f.inv(f.sessionEnv(), "", "show", "Lantern", "R7"), ProjectOptions{}))
+	}
+	if got := show(); strings.Contains(got, boardNotWhole) {
+		t.Errorf("on the whole of it: %s", got)
+	}
+	f.rec.on("board changes", awayAnswer())
+	if got := show(); !strings.HasSuffix(got, ". "+boardNotWhole+boardRunAgain) {
+		t.Errorf("with the server away: %s", got)
+	}
+}
+
+// TestAnAskOnAPartOfTheBoardIsMadeOnce: an ask or a close goes on without the
+// board, so what it says of the board never tells a session to run it again.
+func TestAnAskOnAPartOfTheBoardIsMadeOnce(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	shared := f.withStateFolder(t)
+	f.withServedBoard(t)
+	m := f.byPID()
+	m.SyncAdapter, m.SyncRoot, m.LabelOption = "syncthing", filepath.Join(f.dirs.Root, "checkout"), "alice@example.com"
+	m.StateFolder, m.BoardFolder, m.BoardExchange = shared, foldersync.BoardPath(f.stateDir, fixtureTeamRef), true
+	f.writeMap(t, m)
+	f.rec.on("session list", okAnswer(rosterWith(false, false)))
+	f.rec.on("board push", awayAnswer())
+	f.rec.on("board changes", changesDoc(t, "1", false, boardItem("00000000000000aa", "01", "First")))
+	f.workItem(t, WorkItemOptions{}, "", "list")
+	holds := func(behind bool, card int) {
+		t.Helper()
+		says := func(what, out string) {
+			t.Helper()
+			if !strings.Contains(out, "not on the board: ") || strings.Contains(out, boardNotWhole+boardAskStands) != behind || strings.Contains(out, boardRunAgain) {
+				t.Errorf("behind %v, %s: %s", behind, what, out)
+			}
+		}
+		out := f.decision(t, DecisionOptions{To: "dana@example.com", Options: "Red | Blue", Default: "Red", Card: 99}, "Which colour?\n")
+		says("an ask", out)
+		d, err := state.ReadDecision(shared, regexp.MustCompile(`recorded: decision (\S+)`).FindStringSubmatch(out)[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.Card = card
+		if err := (state.Store{StateDir: f.stateDir, Folder: shared}).SaveDecision(d); err != nil {
+			t.Fatal(err)
+		}
+		says("a close", f.decision(t, DecisionOptions{Close: d.ID, DefaultTaken: true}, ""))
+	}
+	// The work item is not there, and then the question alone is not.
+	holds(false, 99)
+	holds(false, 1)
+	f.rec.on("board changes", awayAnswer())
+	holds(true, 99)
+	holds(true, 1)
 }

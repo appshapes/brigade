@@ -42,11 +42,14 @@ const WorkItemArriving = "the team's Brigade Board is still arriving on this mac
 // WorkItemNotReached is that message where the server did not answer.
 const WorkItemNotReached = "this machine has nothing of the team's Brigade Board yet, and the team's Brigade server could not be asked for it: nothing was read or changed; run the command again once the server can be reached"
 
-// workItemStillComes and workItemNotAsked end the refusal of what the board
-// does not have, on a machine that does not have all of the board.
+// boardNotWhole is said of what the board does not have, on a machine that
+// has not read all of the board; the other two say what to do then.
+// boardAskStands is for an ask that was made or closed all the same: the same
+// command again would ask the person twice.
 const (
-	workItemStillComes = "This machine has not read all of the team's board from its Brigade server yet, so that may not be so: run the command again in a moment"
-	workItemNotAsked   = "This machine could not ask the team's Brigade server for all of the board, so that may not be so: run the command again once the server can be reached"
+	boardNotWhole  = "This machine has not read all of the team's board yet, so that may not be so"
+	boardRunAgain  = ": run the command again in a moment, or once the team's Brigade server can be reached"
+	boardAskStands = "; what was asked or closed stands, so do not run the command again"
 )
 
 // ReasonBoardArriving is the details.reason of WorkItemArriving and WorkItemNotReached.
@@ -63,8 +66,9 @@ type boardServer struct {
 	// part says that the command holds only a part of what the server has:
 	// a clash of two numbers it sees may be mended already.
 	part bool
-	// comes says that waiting may bring the rest of it: the server answers.
-	comes bool
+	// behind says that the server may have more than was read. It is part, but
+	// for a board without one work item, on which there is no clash to mend.
+	behind bool
 	// lacks says that the server keeps no boards after all: an older build
 	// runs there than when this session registered.
 	lacks bool
@@ -117,7 +121,6 @@ func (s *boardServer) read(folder string) (*workitem.Board, error) {
 	ctx, cancel := context.WithDeadline(context.Background(), s.deadline.Add(-boardReserve))
 	defer cancel()
 	failed, wait := s.ask(ctx)
-	s.comes = wait
 	for {
 		before := s.place.State()
 		board, err := workitem.Read(folder)
@@ -128,6 +131,7 @@ func (s *boardServer) read(folder string) (*workitem.Board, error) {
 		// answer, as they are while the holder says the board is not whole.
 		whole := before.Whole && before == s.place.State()
 		s.part = failed || !whole
+		s.behind = s.part
 		if len(board.Items) > 0 {
 			return board, nil
 		}
@@ -211,30 +215,30 @@ func (inv Invocation) boardServerOfTeam(stateDir, folder string, f *teamfile.Fil
 func (s *boardServer) partial() bool { return s != nil && s.part }
 
 // missing is err, and for a refusal that the board has no such thing, on a
-// machine that lacks a part of the board, also that this may not be so: who
-// takes it for certain makes the same thing a second time.
-func (s *boardServer) missing(err error) error {
+// machine that has not read all of the board, also that this may not be so:
+// who takes it for certain makes the same thing a second time.
+func (s *boardServer) missing(err error) error { return s.missingSo(err, boardRunAgain) }
+
+// missingSo is missing with what to do then.
+func (s *boardServer) missingSo(err error, then string) error {
 	perr, ok := errors.AsType[*protocol.Error](err)
-	if !ok || !s.partial() || !isMissing(perr) {
+	if !ok || s == nil || !s.behind || !isMissing(perr) {
 		return err
 	}
 	said := *perr
-	said.Message += ". " + workItemNotAsked
-	if s.comes {
-		said.Message = perr.Message + ". " + workItemStillComes
-	}
+	said.Message += ". " + boardNotWhole + then
 	return &said
 }
 
-// detailFound is the details of a refusal with a "no such" reason that did
-// find what the caller named: how many, when it was dropped or is not one only.
+// detailFound is the details of a refusal whose reason does not tell whether
+// the board has what the caller named: how many it has.
 const detailFound = "found"
 
 // isMissing reports whether a refusal says that the board lacks what the
 // caller named, and not that the server does, or that it is something else.
 func isMissing(perr *protocol.Error) bool {
-	if perr.Details[detailFound] != "" {
-		return false
+	if found := perr.Details[detailFound]; found != "" {
+		return found == "0"
 	}
 	switch perr.Details["reason"] {
 	case ReasonNoSuchList, ReasonNoSuchMember:
