@@ -38,7 +38,7 @@ use crate::note::{note, now};
 use crate::trello::looks::{Bar, Look, Pulse, Rows, What};
 use crate::trello::{TRIES, Trello, Trouble};
 
-mod makes;
+pub mod makes;
 
 use makes::New;
 

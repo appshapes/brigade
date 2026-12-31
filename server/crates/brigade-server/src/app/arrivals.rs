@@ -12,7 +12,8 @@ use brigade_board::elsewhere::LET_GO;
 use brigade_board::item::Item;
 use brigade_board::write::Refused;
 use brigade_connect::arrive::Why;
-use brigade_connect::made::{Made, let_go_of_made};
+use brigade_connect::back::{Back, Went as Sent};
+use brigade_connect::made::{Told, let_go_of_made};
 use brigade_connect::past::{Of as Past, archived_here, archived_there, past, room_for_archived};
 use brigade_connect::source::Source;
 use brigade_connect::trello::TRELLO as THERE;
@@ -198,10 +199,21 @@ pub trait Reads: Send + Sync {
         cards: Option<&[String]>,
     ) -> impl Future<Output = Result<Source, Held>> + Send;
 
-    /// The cards that were made there and that their work items do not know yet, by the ids of those.
-    fn made(&self, _: &AtWork) -> BTreeMap<String, Made> {
-        BTreeMap::new()
+    /// What was asked for there and is not settled yet, with what the server's account made since, as far as Trello says it now.
+    fn asked(&self, _: &Client, _: &AtWork) -> impl Future<Output = Unsettled> + Send {
+        std::future::ready(Unsettled::default())
     }
+}
+
+/// Those of the cards that the server's account made that are surely of one board, and those that can be: of them the title has to say it.
+pub type Own = (Vec<Told>, Vec<Told>);
+
+/// What went to a board that is let go of, and the cards that the server's account made since the first that it asked for in vain.
+#[derive(Default)]
+pub struct Unsettled {
+    pub went: Sent,
+    pub own: Own,
+    pub key: [u8; 32],
 }
 
 /// The archived cards of a board as [`Reads::archive`] has them, of one that is still open there and where it was.
@@ -401,16 +413,22 @@ impl Arrivals {
                 let of = (work.team_ref.clone(), work.board.clone());
                 // Nothing more is asked for by now, but for one card that can be on its way.
                 let asks = self.asks(&of).await;
-                let made = reads.made(work);
-                let name = work.followed.name.clone();
+                let asked = reads.asked(engine, work).await;
+                let (name, goes_there) = (work.followed.name.clone(), work.followed.goes.clone());
                 let goes = self.write(folds, engine, (work, place), move |here, at| {
                     let mut files = let_go(&here.board, (THERE, &connection, &board), at)?;
-                    files.extend(let_go_of_made(
-                        &here.board,
-                        (THERE, &connection),
-                        (&board, &name),
-                        (&made, at),
-                    )?);
+                    let back = Back {
+                        tool: THERE,
+                        connection: &connection,
+                        board: &board,
+                        goes: &goes_there,
+                        since: at,
+                        went: &asked.went,
+                        known: None,
+                        key: &asked.key,
+                    };
+                    let own = (&asked.own.0[..], &asked.own.1[..]);
+                    files.extend(let_go_of_made(&here.board, &back, &name, (own, at))?);
                     let is_its = |item: &&Item| {
                         let from = item.elsewhere.as_ref();
                         from.is_some_and(|from| from.tool == THERE.key && from.board_id == board)

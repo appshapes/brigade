@@ -15,6 +15,28 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 **Who must act**
 
 - **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Plugin
+
+#### Added
+
+- **`brigade work-item onto`, and `--onto` with `add`** (work item 762, ADR 0132) put a work item on a Trello board that the team has here, or say that it stays here alone. The server makes the card, once an owner of the team lets changes go to that board. A session does it at its user's word only
+  ([Work that comes from Trello](docs/team-member/use/work-items.md#work-that-comes-from-trello)).
+
+### Server and app
+
+#### Added
+
+- **Work that is made here can get a card there** (work item 762, ADR 0132). An owner of the team turns on **New work goes there too** for a board that changes go to, after reading who will read it, and whoever adds something can still keep it here. Without that, anybody puts a single work item there. It takes the number of its card and is found by its first one too.
+  An answer that Trello never gave makes no second card, and what cannot go says why ([Put new work on Trello](docs/team-admin/configure/features-in-trial.md#put-new-work-on-trello)).
+
+## [0.76.0] — 2026-12-30
+
+**Who must act**
+
+- **Team Member:** nothing.
 - **Team Admin:** on a Brigade server, look at `brigade board people` before the server is updated: from 0.76.0 on every computer that is confirmed as yours can do there what an owner of the team can, and so can what you sign in to the board's app with. Part a computer that is not yours
   ([Have several owners](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/owners.md)).
 - **Project Owner:** nothing before the update. Going back to 0.75.0 afterwards keeps one owner of each team and loses the others. It keeps every work item that came from Trello, and loses which boards teams follow there and that people are known from Trello alone. Whoever put `trello` into the app's file takes it out first, or 0.75.0 does not start
@@ -31,8 +53,6 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 - **`brigade work-item list` and `show` say that a card is marked as complete on Trello** (work item 761, ADR 0131), with `complete_on` in the `--json` of `list`. The skill `brigade:work-item-next` passes such work over and says how many there are.
 - **`brigade team owner add` and `brigade team owner remove`** (work item 773, ADR 0129). On a Brigade server of 0.76.0 or later they make somebody an owner of the team beside you, or one no more. They run in a terminal, ask first, name what the person signs in with, and refuse in a session. `brigade board people` says who the owners are, since when and by whose word, and
   `brigade team move` prints who owned the team beside you, because the new server knows you alone. Adapters gain the capability `board.owners` ([Have several owners](docs/team-admin/members/owners.md)).
-- **`brigade work-item onto`, and `--onto` with `add`** (work item 762, ADR 0132) put a work item on a Trello board that the team has here, or say that it stays here alone. The server makes the card, once an owner of the team lets changes go to that board. A session does it at its user's word only
-  ([Work that comes from Trello](docs/team-member/use/work-items.md#work-that-comes-from-trello)).
 
 ### Server and app
 
@@ -52,8 +72,6 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
     ([Work that comes from Trello](docs/team-member/use/work-items.md#work-that-comes-from-trello)).
   - **What changes here can go to Trello, once an owner of the team lets it** (work item 761, ADR 0131). They are asked for each board by itself on the page **Trello**, and read first that everybody who can read that board there then reads what you and your sessions write on its work items. Then a card is moved, given to somebody, commented on, retitled and labelled as its work item is, and archived when that ends: a release that ends many work items archives as many cards.
     What is there already does not go again, also after the server was stopped in between, and what cannot go says why at its work item. An owner stops it with one press. For this the server's token has to be one that may write ([Let changes go to Trello](docs/team-admin/configure/features-in-trial.md#let-changes-go-to-trello)).
-  - **Work that is made here can get a card there** (work item 762, ADR 0132). An owner of the team turns on **New work goes there too** for a board that changes go to, after reading who will read it, and whoever adds something can still keep it here. Without that, anybody puts a single work item there. It takes the number of its card and is found by its first one too.
-    An answer that Trello never gave makes no second card, and what cannot go says why ([Put new work on Trello](docs/team-admin/configure/features-in-trial.md#put-new-work-on-trello)).
   - **A card that is marked as complete on Trello and stays open** says so here, and the work item asks whether it is done here too (work item 761).
   - The board can be paused and let go of on that page, and every work item stays where it was. Letting go of it, and bringing it again, is no change of a card.
   - **A wrong match can be put right** (work item 769). When somebody on Trello was taken for the wrong person, an owner of the team chooses the right one on the page **Trello**, or says that they are not in the team. The work that Trello gave them goes along, and what somebody here gave to a person stays with that person.

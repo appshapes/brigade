@@ -1,11 +1,10 @@
 //! Work that was made here, and its card there.
 
-use brigade_connect::made::Made;
-
+use super::super::super::arrivals::Unsettled;
 use super::*;
 
 /// A board that is let go of, with what the server's files have of it.
-struct Remembered(Arc<Disk>);
+struct Remembered(Arc<Disk>, Arc<Trello>);
 
 impl Reads for Remembered {
     async fn read(&self, _: &AtWork) -> Result<Arc<Reading>, Held> {
@@ -16,8 +15,8 @@ impl Reads for Remembered {
         Err(Held::Fault)
     }
 
-    fn made(&self, of: &AtWork) -> BTreeMap<String, Made> {
-        self.0.made(of)
+    async fn asked(&self, engine: &Client, of: &AtWork) -> Unsettled {
+        super::super::makes::asked(&self.0, &self.1, engine, of).await
     }
 }
 
@@ -114,6 +113,10 @@ impl Site {
             making.for_each(|one| one.at.seconds -= seconds);
         };
         held(&self.follower.its).values_mut().for_each(kept);
+    }
+
+    fn remembers(&self) -> Remembered {
+        Remembered(Arc::clone(&self.with.disk), Arc::clone(&self.with.trello))
     }
 
     /// How many work items the board has.
@@ -721,7 +724,7 @@ async fn a_board_that_is_let_go_of_meanwhile_brings_no_second_work_item() {
     // Another card can be on its way at that moment: what comes of it is waited for.
     let of = (site.rig.team_ref.clone(), site.board.clone());
     let asks = site.with.arrivals.asks(&of).await;
-    let kept = Remembered(Arc::clone(&site.with.disk));
+    let kept = site.remembers();
     {
         let leaves = site.rig.works(&site.board, &kept);
         let mut leaves = std::pin::pin!(leaves);
@@ -888,7 +891,7 @@ async fn a_board_that_is_let_go_of_keeps_the_others_from_making_one() {
     site.after(1).await;
     site.after(1).await;
     assert_eq!(site.asked_for(), 1);
-    let kept = Remembered(Arc::clone(&site.with.disk));
+    let kept = site.remembers();
     assert_eq!(site.rig.works(&site.board, &kept).await, None);
     site.after(1).await;
     assert_eq!(site.asked_for(), 1);
@@ -914,7 +917,7 @@ async fn what_a_board_that_is_let_go_of_needs_is_kept_while_trello_is_off() {
     trial(None).await.unwrap();
     site.after(1).await;
     trial(Some(brigade_core::trials::For::Everybody)).await.unwrap();
-    let kept = Remembered(Arc::clone(&site.with.disk));
+    let kept = site.remembers();
     assert_eq!(site.rig.works(&site.board, &kept).await, None);
     let card = site.cards_titled("Paint the gate")[0]["id"].clone();
     assert_eq!(site.titled("Paint the gate").await["elsewhere"]["id"], card);
@@ -1168,4 +1171,35 @@ async fn a_board_that_is_cut_off_keeps_no_other_one_waiting() {
             "{case}: {then}"
         );
     }
+}
+
+/// No answer came for a card, and the board is let go of before the server has looked: the card is its own work item's all the same,
+/// also when the board is brought again.
+#[tokio::test]
+async fn a_card_without_an_answer_is_known_when_its_board_is_let_go_of() {
+    let mut site = Site::with_new_work("makes-lost-let-go").await;
+    let item = site.adds("Paint the gate", json!({})).await;
+    let before = site.count().await;
+    site.there(|there, _| there.mood.makes_and_loses = 1);
+    site.looks(false).await;
+    site.owner(ConnectionAsk::LetGo).await;
+    let kept = site.remembers();
+    assert_eq!(site.rig.works(&site.board, &kept).await, None);
+    let then = site.titled("Paint the gate").await;
+    assert_eq!(
+        then["elsewhere"]["id"],
+        site.cards_titled("Paint the gate")[0]["id"],
+        "{then}"
+    );
+    site.after(1).await;
+    site.brings(&site.board).await;
+    site.starts_again();
+    site.looks(true).await;
+    site.after(1).await;
+    let then = site.titled("Paint the gate").await;
+    assert_eq!(
+        (&then["id"], &then["elsewhere"]["stands"]),
+        (&item["id"], &json!("open"))
+    );
+    assert_eq!((site.count().await, site.asked_for()), (before, 1));
 }

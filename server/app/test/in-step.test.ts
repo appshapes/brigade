@@ -213,6 +213,19 @@ test("a line of the history names nobody only when it says nothing but that a ma
   assert.equal(lastOf([]), undefined);
 });
 
+test("what the server did there for somebody here is not what happened last, and what somebody there did is", () => {
+  const theirs = { tool: "trello", old: true as const };
+  const kim = { at: "1", by: "Kim", what: "ended: done" };
+  const echo = { at: "2", by: "", what: "archived on Trello", theirs };
+  assert.equal(lastOf([kim, echo, { ...echo, what: "marked complete on Trello" }]), kim);
+  const opened = { at: "3", by: "", what: "is open again on Trello", theirs: { tool: "trello" } };
+  assert.equal(lastOf([kim, echo, opened]), opened);
+  const number = { ...echo, what: "renumbered from 7 to 3" };
+  assert.equal(lastOf([kim, number]), number);
+  // A card that came with its board has nothing else.
+  assert.equal(lastOf([echo]), echo);
+});
+
 for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`, () => {
   let browser: Browser;
   before(async () => void (browser = await KINDS[name].launch()));

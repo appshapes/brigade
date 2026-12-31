@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::arrive::{known_cards, tags_each, write_as};
 use crate::back::{Back, Field, MOST_THERE, Marker, Row, Stays, is_person, lists_for, place_in, set_at};
-use crate::source::{Label, SourceBoard, SourceCard, Tool};
+use crate::source::{Label, SourceBoard, SourceCard};
 use crate::withheld::{clean, clean_under};
 
 /// How long after a request that was not answered the card can still come to be there, in seconds.
@@ -510,22 +510,25 @@ pub(crate) fn gone(
 }
 
 /// The changes that say of the work items whose cards were made and not read yet that they have one, on a board that is let go of now: when it
-/// is brought again, each is the card of its own work item.
+/// is brought again, each is the card of its own work item. `own` as for [`lost`].
 ///
 /// # Errors
 /// When a change is too large, which one that says so little is not.
 pub fn let_go_of_made(
     board: &Board,
-    (tool, connection): (Tool, &str),
-    there: (&str, &str),
-    (made, at): (&BTreeMap<String, Made>, Instant),
+    back: &Back<'_>,
+    name: &str,
+    (own, at): ((&[Told], &[Told]), Instant),
 ) -> Result<Vec<File>, Refused> {
     let mut files = Vec::new();
-    for (id, made) in made {
+    let (tool, connection) = (back.tool, back.connection);
+    let named = back.went.making.iter();
+    let named = named.filter_map(|(id, one)| Some((id.clone(), one.card.clone()?)));
+    for (id, made) in &named.chain(lost(board, back, own)).collect::<Vec<_>>() {
         let Some(item) = board.item(id).filter(|item| item.elsewhere.is_none()) else {
             continue;
         };
-        let now = gone(made, (tool.key, connection), there, LET_GO);
+        let now = gone(made, (tool.key, connection), (back.board, name), LET_GO);
         let theirs = Theirs {
             tool: tool.key.to_owned(),
             old: true,

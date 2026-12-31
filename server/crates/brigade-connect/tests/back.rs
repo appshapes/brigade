@@ -10,6 +10,7 @@ use brigade_board::place::Spot;
 use brigade_board::stands::{DONE, DROPPED, LATER, OPEN};
 use brigade_board::versions::Over;
 use brigade_connect::back::{Back, Field, Goes, Set, Stayed, Stays, Turns, Way, Went, due, marks, way};
+use brigade_connect::follow::came_in;
 use brigade_connect::source::{Deed, Does, Label, SourceNote};
 use brigade_connect::trello::TRELLO;
 
@@ -328,6 +329,77 @@ fn ended_work_is_put_away_there_and_opened_again() {
     way.goes();
     assert_eq!(is(&mut way, 6), (true, true));
     way.is_in_step();
+}
+
+/// The server's own acts there are no news from there, and what somebody there does with the same card is.
+#[test]
+fn what_the_server_did_there_is_not_told_as_come_from_there() {
+    let mut way = Ways::new();
+    let came = |way: &Ways| -> Vec<(i64, String, String)> {
+        let all = came_in(&way.both.here, TRELLO.key, 20).into_iter();
+        all.map(|one| (one.number, one.by.to_owned(), one.what.to_owned()))
+            .collect()
+    };
+    let doing = way.both.goes["Doing"].clone();
+    way.both.sets(6, state(DONE));
+    way.both.sets(7, state(DROPPED));
+    way.both.sets(
+        8,
+        Fields {
+            list: Some(doing),
+            tags: Some(vec!["bug".to_owned()]),
+            ..title("Quay 8, both sides")
+        },
+    );
+    way.comments(8, "I take it.");
+    way.goes();
+    assert_eq!(came(&way), []);
+    // What is so there now is in the history all the same.
+    assert!(
+        told(way.both.item(6))
+            .iter()
+            .any(|one| one.contains("archived on Trello"))
+    );
+    way.both.sets(6, state(OPEN));
+    way.goes();
+    assert_eq!(came(&way), []);
+
+    // Somebody there opens a card that the server put away.
+    way.both.minute += 5;
+    let card = way.both.card(7);
+    card.is_archived = false;
+    way.both.deed(7, Does::Opens, "kim");
+    way.both.looks();
+    let opened = came(&way);
+    assert_eq!(opened.len(), 1, "{opened:?}");
+    assert_eq!((opened[0].0, opened[0].1.as_str()), (7, "Kim Ortiz, on Trello"));
+    assert_eq!(way.both.item(7).state, OPEN);
+    // So does one of whom nothing says who they are, after the server put it away once more.
+    way.both.sets(7, state(DROPPED));
+    way.goes();
+    assert_eq!(came(&way).len(), 1);
+    way.both.minute += 5;
+    way.both.there.deeds.clear();
+    way.both.card(7).is_archived = false;
+    way.both.looks();
+    assert_eq!(came(&way).len(), 2, "{:?}", came(&way));
+    // A mark of the server's and what somebody there does come in one look: each stays its own.
+    way.both.sets(9, state(DONE));
+    let all = way.way();
+    way.takes(&all.goes[0]);
+    let went = way.both.went.fields.entry(all.goes[0].card.clone()).or_default();
+    went.extend(&all.goes[0].fields);
+    way.both.minute += 1;
+    way.both.card(9).title = "Quay nine".to_owned();
+    way.both.deed(9, Does::Titles, "kim");
+    way.both.looks();
+    let last = came(&way);
+    let of: Vec<_> = last.iter().filter(|one| one.0 == 9).collect();
+    assert_eq!(of.len(), 1, "{of:?}");
+    assert_eq!(
+        (of[0].1.as_str(), of[0].2.as_str()),
+        ("Kim Ortiz, on Trello", "retitled")
+    );
 }
 
 #[test]

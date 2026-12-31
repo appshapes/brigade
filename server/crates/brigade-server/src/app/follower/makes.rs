@@ -17,11 +17,11 @@ use brigade_core::people::instant;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
-use super::super::arrivals::{Far, Held, Stopped};
+use super::super::arrivals::{Far, Held, Own, Stopped, Unsettled};
 use super::super::board::{Coming, Looking};
 use super::{
-    AT_ONCE, Busy, FAILS_UNTIL_SAID, Follower, Its, LEFT_AT_MOST, LEFT_FIRST, Moment, Of, With, held,
-    is_its_turn, may_go, of, reads,
+    AT_ONCE, Busy, Client, Disk, FAILS_UNTIL_SAID, Follower, Its, LEFT_AT_MOST, LEFT_FIRST, Moment, Of,
+    Trello, With, held, is_its_turn, may_go, of, reads,
 };
 use crate::engine::AtWork;
 use crate::note::now;
@@ -85,22 +85,19 @@ fn asked_since(went: &Went) -> Option<Moment> {
     Some(Moment { seconds, nanos: 0 })
 }
 
-/// Those of the cards that the server's account made that are surely of one board, and those that can be: of them the title has to say it.
-type Own = (Vec<Told>, Vec<Told>);
-
 /// The cards that the server's account made. Trello can say of one that was moved where it was made, or where it is by now, so one
 /// elsewhere counts too, but for the boards of other teams.
 async fn own_cards(
-    with: &With,
+    (trello, engine): (&Trello, &Client),
     work: &AtWork,
     since: Moment,
     went_from_here: impl Fn(&str) -> bool,
 ) -> Result<Result<Own, Trouble>, Stopped> {
-    let all = match with.trello.own_cards(since).await {
+    let all = match trello.own_cards(since).await {
         Ok(all) => all,
         Err(trouble) => return Ok(Err(trouble)),
     };
-    let followed = with.engine.followed().await?;
+    let followed = engine.followed().await?;
     let of_others = followed.iter().filter(|other| other.team_ref != work.team_ref);
     let of_others: BTreeSet<&str> = of_others.map(|other| other.board.as_str()).collect();
     let is_sure = |(board, told): &(String, Told)| *board == work.board || went_from_here(&told.card.id);
@@ -113,6 +110,21 @@ async fn own_cards(
         sure.into_iter().map(told).collect(),
         rest.map(told).collect(),
     )))
+}
+
+/// What was asked for on a board that is let go of. Where Trello does not say what the account made, only the cards that it had answered with
+/// are known.
+pub async fn asked(disk: &Disk, trello: &Trello, engine: &Client, work: &AtWork) -> Unsettled {
+    let went = disk.kept(&work.connection, &work.board).went;
+    let own = match asked_since(&went) {
+        None => Own::default(),
+        Some(since) => match own_cards((trello, engine), work, since, |_| false).await {
+            Ok(Ok(own)) => own,
+            _ => Own::default(),
+        },
+    };
+    let key = disk.key;
+    Unsettled { went, own, key }
 }
 
 /// Since when what is made here goes there too.
@@ -256,7 +268,9 @@ impl Follower {
             return Ok(false);
         };
         let went_from_here = |card: &str| board.gone.iter().any(|gone| gone.card == card);
-        let Ok((own, mut left)) = own_cards(with, work, since, went_from_here).await? else {
+        let Ok((own, mut left)) =
+            own_cards((&with.trello, &with.engine), work, since, went_from_here).await?
+        else {
             return Ok(false);
         };
         left.extend(board.left.iter().cloned());
@@ -300,7 +314,7 @@ impl Follower {
         let own = match asked_since(&went) {
             None => Own::default(),
             Some(since) => {
-                let own = own_cards(with, work, since, |_| false).await?;
+                let own = own_cards((&with.trello, &with.engine), work, since, |_| false).await?;
                 own.map_err(|trouble| Stopped::Held(Held::By(trouble)))?
             }
         };

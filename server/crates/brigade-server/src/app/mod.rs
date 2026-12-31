@@ -18,7 +18,6 @@ mod provider;
 mod right;
 mod words;
 
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
@@ -27,7 +26,6 @@ use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use brigade_board::time::Instant as Moment;
 use brigade_connect::Answers;
-use brigade_connect::made::Made;
 use brigade_connect::source::Source;
 use brigade_core::access::{Act, BROWSER_SECONDS, Invitation, Pictures, SignIn};
 use brigade_core::error::PROTOCOL_VERSION;
@@ -53,7 +51,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::{Semaphore, watch};
 
-use self::arrivals::{Arrivals, Held, Reads};
+use self::arrivals::{Arrivals, Held, Reads, Unsettled};
 use self::board::{Folds, Question};
 use self::config::Config;
 use self::files::Files;
@@ -276,8 +274,11 @@ impl Reads for App {
         read.map_err(Held::By)?.ok_or(Held::Again)
     }
 
-    fn made(&self, of: &AtWork) -> BTreeMap<String, Made> {
-        self.disk.get().map_or_else(BTreeMap::new, |disk| disk.made(of))
+    async fn asked(&self, engine: &Client, of: &AtWork) -> Unsettled {
+        match (self.disk.get(), &self.trello) {
+            (Some(disk), Some(trello)) => follower::makes::asked(disk, trello, engine, of).await,
+            _ => Unsettled::default(),
+        }
     }
 }
 

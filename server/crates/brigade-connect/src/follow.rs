@@ -450,6 +450,8 @@ struct Lists {
 #[derive(Default)]
 struct Step<'a> {
     by: Option<&'a Deed>,
+    /// That the server did it itself, for a work item here: whoever did it here did it, and what is so there now is no news.
+    is_ours: bool,
     set: Fields,
     /// What it changes of where the work item comes from, in this order.
     from: Vec<From>,
@@ -1281,6 +1283,7 @@ impl<'a> Look<'a> {
         let mut step = |does: &[Does], set: Fields, from: &[From]| {
             steps.push(Step {
                 by: self.deed(&raw.id, does).filter(|deed| !deed.is_own),
+                is_ours: self.is_own(&raw.id, does),
                 set,
                 from: from.to_vec(),
             });
@@ -1412,6 +1415,7 @@ impl<'a> Look<'a> {
         // Such a one stands beside ours, until somebody says which it is to be.
         steps.extend(title_over.map(|(by, title)| Step {
             by,
+            is_ours: false,
             set: Fields {
                 title: Some(title),
                 ..Fields::default()
@@ -1420,6 +1424,7 @@ impl<'a> Look<'a> {
         }));
         steps.extend(text_over.map(|(by, text)| Step {
             by,
+            is_ours: false,
             set: Fields {
                 description: Some(text),
                 ..Fields::default()
@@ -1450,7 +1455,7 @@ impl<'a> Look<'a> {
         let mut from = item.elsewhere.clone().unwrap_or_default();
         let mut steps = steps.into_iter().peekable();
         while let Some(mut step) = steps.next() {
-            let who = |step: &Step<'_>| step.by.map(|deed| deed.by.id.clone());
+            let who = |step: &Step<'_>| (step.is_ours, step.by.map(|deed| deed.by.id.clone()));
             while let Some(next) = steps.next_if(|next| who(next) == who(&step)) {
                 step.by = next.by;
                 step.set = both(step.set, next.set);
@@ -1474,7 +1479,9 @@ impl<'a> Look<'a> {
             let (at, more) = (at(&step), files.len());
             let id = format!("{}:{}", from.id, extent(item) + more);
             let file = arrival.write((&by, ""), at, ("change", &id), |who| {
-                who.change_there(item, more, step.set, arrival.theirs("", &by_id, at))
+                let mut theirs = arrival.theirs("", &by_id, at);
+                theirs.old |= step.is_ours;
+                who.change_there(item, more, step.set, theirs)
             });
             files.push(file?);
         }
@@ -1641,6 +1648,7 @@ impl<'a> Look<'a> {
             };
             let step = Step {
                 by: by.filter(|by| !by.is_own),
+                is_ours,
                 set,
                 from: vec![From::Stands, From::List],
             };

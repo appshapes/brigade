@@ -16,11 +16,8 @@ use std::sync::{Mutex, PoisonError};
 use brigade_board::time::Instant as Moment;
 use brigade_connect::Prints;
 use brigade_connect::back::Went;
-use brigade_connect::made::Made;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-
-use crate::engine::AtWork;
 
 /// The directory in the data directory.
 const DIRECTORY: &str = "trello";
@@ -127,15 +124,6 @@ impl Disk {
     /// A sentence without a word of the board.
     pub fn keep(&self, connection: &str, board: &str, kept: &Kept) -> Result<(), String> {
         write(&self.path(connection, board), kept)
-    }
-
-    /// The cards that were made for work items which do not know them yet, by the ids of those.
-    pub fn made(&self, of: &AtWork) -> BTreeMap<String, Made> {
-        let making = self.kept(&of.connection, &of.board).went.making;
-        let made = making
-            .into_iter()
-            .filter_map(|(item, one)| Some((item, one.card?)));
-        made.collect()
     }
 
     /// When a board was last known to be in step.
