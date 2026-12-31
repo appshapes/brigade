@@ -37,6 +37,8 @@ pub struct Far {
     /// Held while one more is put there, and what is too much is taken away.
     room: Mutex<()>,
     next: AtomicU64,
+    /// How many bytes are on their way from the bucket, or are to be.
+    on_its_way: AtomicU64,
     /// What each team has there, with its size. This server alone changes it, so it is listed once.
     there: Mutex<HashMap<String, Sizes>>,
 }
@@ -120,6 +122,7 @@ impl Shelf {
             near: state.join("near"),
             room: Mutex::default(),
             next: AtomicU64::default(),
+            on_its_way: AtomicU64::default(),
             there: Mutex::default(),
         }))
     }
@@ -153,6 +156,17 @@ impl Shelf {
             Self::Folder(root) => fs::read_to_string(root.join(name)),
             Self::Bucket(far) => far.bucket.text(name).map_err(std::io::Error::from),
         })
+    }
+
+    /// [`Self::text`] for a start that can do without a bucket's answer: asked once, and waited for shortly.
+    ///
+    /// # Errors
+    /// When it cannot be read.
+    pub fn text_soon(&self, name: &str) -> std::io::Result<Option<String>> {
+        match self {
+            Self::Folder(_) => self.text(name),
+            Self::Bucket(far) => is_none(far.bucket.text_soon(name).map_err(std::io::Error::from)),
+        }
     }
 
     /// # Errors
@@ -285,6 +299,22 @@ impl Shelf {
     }
 }
 
+/// Counts a file's bytes for as long as it is on its way.
+struct Coming<'a>(&'a AtomicU64, u64);
+
+impl<'a> Coming<'a> {
+    fn of(all: &'a AtomicU64, size: u64) -> Self {
+        all.fetch_add(size, Ordering::SeqCst);
+        Self(all, size)
+    }
+}
+
+impl Drop for Coming<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(self.1, Ordering::SeqCst);
+    }
+}
+
 impl Far {
     fn held(&self) -> std::sync::MutexGuard<'_, HashMap<String, Sizes>> {
         self.there.lock().unwrap_or_else(PoisonError::into_inner)
@@ -347,7 +377,15 @@ impl Far {
             let _ = file.set_times(FileTimes::new().set_modified(SystemTime::now()));
             return Ok(file);
         }
-        let stays = self.make_room(size, NEAR_BYTES.saturating_sub(size))?;
+        let _coming = Coming::of(&self.on_its_way, size);
+        // What is given out and has no name any more is on the disk as well until the last who reads it is done, and is counted by the
+        // disk alone.
+        let all_coming = self.on_its_way.load(Ordering::SeqCst);
+        if !self.make_room(all_coming, NEAR_BYTES.saturating_sub(size))? {
+            return Err(std::io::Error::other(
+                "the disk has no room for a file on its way from S3",
+            ));
+        }
         let next = self.next.fetch_add(1, Ordering::SeqCst);
         let path = self.near.join(format!("{ON_ITS_WAY}{next}"));
         let options = OpenOptions::new()
@@ -364,14 +402,8 @@ impl Far {
             Ok(()) => Err(std::io::Error::other("a file did not come whole from S3")),
             Err(failed) => Err(failed.into()),
         };
-        // It is open, so that it can be read whatever becomes of its name: on a full disk its room is free again once it was given out.
-        let done = whole.and_then(|()| {
-            if stays {
-                fs::rename(&path, self.near.join(&near))
-            } else {
-                fs::remove_file(&path)
-            }
-        });
+        // It is open, so that it can be read whatever becomes of its name.
+        let done = whole.and_then(|()| fs::rename(&path, self.near.join(&near)));
         match done {
             Ok(()) => {
                 // Deleted while it came: then it does not stay at hand.
