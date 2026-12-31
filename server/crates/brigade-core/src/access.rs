@@ -1531,8 +1531,9 @@ pub enum Act {
     Owner(String, owners::Asked),
     /// Say that what the person is told of the owners was seen: the team, and up to which change.
     OwnersSeen(String, u64),
-    /// Turn one on or off: the team, its name and for whom it is on.
-    Trial(String, String, Option<For>),
+    /// Turn one on or off: the team, its name and for whom it is on, and the boards of another tool that whoever does it was told of, by
+    /// their ids there: from now on what the feature is about goes to each of these.
+    Trial(String, String, Option<For>, BTreeSet<String>),
     /// Who is in the team.
     People(String),
     /// Give a person the name they are shown with.
@@ -1616,7 +1617,7 @@ pub fn act(
             of_owner(state, team_ref)?;
             Ok(Outcome::read(state.teams[team_ref].switches()))
         }
-        Act::Trial(team_ref, name, is) => {
+        Act::Trial(team_ref, name, is, goes_to) => {
             of_owner(state, team_ref)?;
             let trial = trials::named(name)?;
             let team = &state.teams[team_ref];
@@ -1636,7 +1637,15 @@ pub fn act(
                 }),
                 follows: None,
             });
-            let mut outcome = outcome(state, changed.into_iter().collect(), Value::Null, now);
+            let mut events: Vec<Event> = changed.into_iter().collect();
+            if !events.is_empty()
+                && is.is_some()
+                && trial.name == trials::FILES.name
+                && let Some(by) = team.person_of_account(&account)
+            {
+                events.extend(crate::connections::give_to(team, goes_to, by, now));
+            }
+            let mut outcome = outcome(state, events, Value::Null, now);
             outcome.result = state.teams[team_ref].switches();
             Ok(outcome)
         }
