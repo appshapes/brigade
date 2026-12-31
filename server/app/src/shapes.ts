@@ -1214,6 +1214,48 @@ export interface BoardFollowed {
   writes?: { by: PersonId; since: Time; bar?: "key_only_reads" | "board_only_reads" };
   /** What of it does not go there, and why. `field` is absent for a comment. */
   stays?: StaysHere[];
+  /** How the files on its cards stand. It is missing where the team has files off, and while the board was not read whole. */
+  files?: FilesCome;
+}
+/** The files on the open cards of a board. What stays there for good is in none of the numbers. */
+export interface FilesCome {
+  /** Nobody said whether they come; an owner has seen that they will, which is in a day; or an owner said that they do, or do not. */
+  is: "unsaid" | "seen" | "yes" | "no" | Unknown;
+  /** Who said it, and when. */
+  by?: PersonId;
+  since?: Time;
+  /** When they begin to come by themselves. */
+  begins?: Time;
+  files: number;
+  cards: number;
+  bytes: number;
+  here: number;
+  here_bytes: number;
+  /** How many bytes there is room for, and how many one file may have. */
+  room: number;
+  most: number;
+  /** What has no room for the others. */
+  full?: "team" | "disk" | Unknown;
+  items?: (FilesAt & { number: number })[];
+}
+/** What there is to say of the files of one card that are not here. */
+export interface FilesAt {
+  coming?: number;
+  /** How many are by people who are not on that board. */
+  strangers?: number;
+  stay?: FileStays[];
+}
+/** Files that are not here for one reason, which are named where they are few. */
+export interface FileStays {
+  why: "too_large" | "harmful" | "too_many" | "team_full" | "disk_full" | "not_given" | "never_given" | Unknown;
+  count: number;
+  files?: { name: string; size: number }[];
+}
+/** `files-come`: an owner of the team had it in front of them that files will come, or says whether they do. */
+export interface FilesComeAsk {
+  team_ref: string;
+  board: string;
+  says: "seen" | "yes" | "no";
 }
 /** A change of one work item that does not go to its card. */
 export interface StaysHere {

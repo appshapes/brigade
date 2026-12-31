@@ -1,0 +1,69 @@
+// What is said of the files on the cards of a board of Trello (work item 786).
+
+import assert from "node:assert/strict";
+import { beforeEach, test } from "node:test";
+import { filesAt, filesSaid, filesWait, isOver, sizeOf } from "../src/core/files-come.ts";
+import type { BoardFollowed, FilesCome } from "../src/shapes.ts";
+import { inEachZone } from "./when.ts";
+
+let NOW: number;
+beforeEach(() => {
+  NOW = new Date(2026, 11, 30, 14, 30, 0).getTime();
+});
+const in_ = (minutes: number): string => new Date(NOW + minutes * 60_000).toISOString();
+const files = (more: Partial<FilesCome> = {}): FilesCome => ({ is: "yes", files: 7, cards: 5, bytes: 465_000, here: 0, here_bytes: 0, room: 4_800_000_000, most: 25_000_000, ...more });
+const said = (more: Partial<FilesCome>, board: Partial<BoardFollowed> = {}) => filesSaid(files(more), board, NOW).says;
+const board = (its: FilesCome | undefined, more: Partial<BoardFollowed> = {}) => ({ id: "b", name: "Ferry app", is: "here", ...(its && { files: its }), ...more }) as BoardFollowed;
+
+test("how large something is", () => {
+  assert.deepEqual([0, 1, 999, 1000, 1460, 465_000, 999_499, 999_600, 31_000_000, 4_800_000_000, 6_050_000_000_000].map(sizeOf), ["0 bytes", "1 byte", "999 bytes", "1 KB", "1.5 KB", "465 KB", "999 KB", "1 MB", "31 MB", "4.8 GB", "6,050 GB"]);
+});
+
+inEachZone(test, "the page says when they come, and how far they are", () => {
+  assert.equal(said({ is: "unsaid" }), "7 files on 5 open cards, 465 KB together. They come a day after an owner has seen this.");
+  assert.equal(said({ is: "seen", begins: in_(24 * 60) }), "7 files on 5 open cards, 465 KB together. They begin to come tomorrow.");
+  assert.match(said({ is: "seen", begins: in_(120) }), /They begin to come later today\.$/);
+  assert.match(said({ is: "seen", begins: in_(20) }), /They begin to come within the hour\.$/);
+  assert.match(said({ is: "seen", begins: in_(-1) }), /They come one after the other\.$/);
+  assert.equal(said({ here: 3, here_bytes: 180_000 }), "3 of 7 files are here, 180 KB of 465 KB. The others come one after the other.");
+  assert.equal(said({ here: 7, here_bytes: 465_000 }), "7 files are here, 465 KB together. What is attached there later comes too.");
+  assert.equal(said({ files: 0, cards: 0, bytes: 0 }), "No open card has a file now. What is attached there later comes too.");
+  assert.equal(said({ here: 3 }, { paused: { by: "c1", since: in_(-1) } }), "3 of 7 files are here. The others come once it goes on.");
+  assert.equal(said({ files: 1, cards: 1, here: 1 }), "1 file is here, 465 KB. What is attached there later comes too.");
+});
+
+test("off, what is here stays and the rest is on Trello", () => {
+  assert.equal(said({ is: "no", here: 3 }), "3 files are here and stay. 4 more stay on Trello, and so does what is attached there later.");
+  assert.equal(said({ is: "no" }), "7 files on 5 open cards stay on Trello, and so does what is attached there later.");
+  assert.equal(said({ is: "no", here: 7 }), "7 files are here and stay. What is attached there later stays on Trello.");
+});
+
+test("without room it says who can make some", () => {
+  assert.deepEqual(filesSaid(files({ here: 3, full: "team" }), {}, NOW), { isFull: true, says: "3 of 7 files are here. The others wait: there is no more room for them. Remove some files here, or ask whoever runs the server for more room." });
+  assert.match(said({ here: 6, full: "disk" }), /The other one waits: the server has no room left\. Whoever runs it can give it more\.$/);
+  const over = files({ is: "seen", begins: in_(-60), files: 1230, bytes: 6_100_000_000 });
+  assert.ok(isOver(over) && !isOver({ ...over, is: "yes" }));
+  assert.match(filesSaid(over, {}, NOW).says, /There is room here for 4\.8 GB of them\. Turn this on, and the cards that changed last come first/);
+});
+
+inEachZone(test, "an owner is told on Home before they come, of several boards in one line", () => {
+  const seen = files({ is: "seen", begins: in_(24 * 60 - 5) });
+  assert.deepEqual(filesWait([board(seen)], NOW), [{ isOver: false, boards: ["b"], title: "7 files come from Ferry app tomorrow", says: "On 5 open cards at Trello, 465 KB together." }]);
+  assert.equal(filesWait([board(files({ is: "unsaid" }))], NOW)[0]!.title, "7 files come from Ferry app tomorrow");
+  const two = filesWait([board(seen), board(files({ is: "seen", begins: in_(90), files: 45 }), { id: "c" })], NOW);
+  assert.deepEqual([two.length, two[0]!.title, two[0]!.boards], [1, "52 files come from 2 boards on Trello today", ["b", "c"]]);
+  const over = filesWait([board(files({ is: "unsaid", files: 1230, bytes: 6_100_000_000 }))], NOW);
+  assert.deepEqual([over[0]!.title, over[0]!.isOver], ["1,230 files on Ferry app are more than there is room for", true]);
+  assert.match(over[0]!.says, /There is room here for 4\.8 GB\. None comes until an owner says so\.$/);
+  // Nothing is said once somebody spoke, once they come, while it is paused, and where nothing hangs.
+  for (const one of [board(files()), board(files({ is: "no" })), board(files({ is: "seen", begins: in_(-1) })), board(seen, { paused: { by: "c1", since: in_(-1) } }), board(files({ is: "unsaid", files: 0, bytes: 0 })), board(undefined)]) assert.deepEqual(filesWait([one], NOW), []);
+});
+
+test("a work item says what is on its way and why the rest is not", () => {
+  const says = (at: Parameters<typeof filesAt>[0], here = 0) => filesAt(at, here, 25_000_000).map(({ name, says }) => (name ? `${name}: ${says}` : says));
+  assert.deepEqual(says({ coming: 2 }), ["2 files are on their way from Trello."]);
+  assert.deepEqual(says({ coming: 2 }, 1), ["2 more are on their way from Trello."]);
+  assert.deepEqual(says({ stay: [{ why: "too_large", count: 1, files: [{ name: "film.mov", size: 31_000_000 }] }], strangers: 1 }), ["film.mov: It stays on Trello: it has 31 MB, and this server takes files up to 25 MB.", "1 file by somebody who is not on that board stayed on Trello."]);
+  assert.deepEqual(says({ stay: [{ why: "team_full", count: 40 }], strangers: 2 }), ["40 files wait on Trello: the team has no room for them.", "2 files by people who are not on that board stayed on Trello."]);
+  for (const why of ["harmful", "too_many", "disk_full", "not_given", "never_given", "tomorrow"]) assert.ok(says({ stay: [{ why, count: 1, files: [{ name: "a", size: 1 }] }] })[0]!.length > 10);
+});
