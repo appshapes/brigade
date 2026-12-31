@@ -8,7 +8,7 @@
 //! nothing else, and so does the ticket of a team's move.
 
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use brigade_core::{MOVE_TICKET_DEFAULT_DAYS, MOVE_TICKET_MAX_DAYS};
 
@@ -296,7 +296,10 @@ pub enum Asked {
 fn place(files: &str) -> Result<Option<At>, String> {
     match files {
         "off" => Ok(None),
-        folder if folder.starts_with('/') => Ok(Some(At::Folder(PathBuf::from(folder)))),
+        folder if folder.starts_with('/') => {
+            // The same folder is one text, however many `/` it is written with.
+            Ok(Some(At::Folder(Path::new(folder).components().collect())))
+        }
         bucket if bucket.starts_with("s3://") => {
             Address::read(bucket).map(|address| Some(At::Bucket(address)))
         }

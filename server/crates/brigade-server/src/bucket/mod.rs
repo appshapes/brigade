@@ -36,6 +36,9 @@ const RENEWED_BEFORE_MS: i64 = 4 * 60 * 1000;
 /// The most of an answer that is no file: a listing of 1,000 names is far below it.
 const MOST_OF_AN_ANSWER: usize = 4 << 20;
 
+/// The header that says which version an answer is about.
+const VERSION: &str = "x-amz-version-id";
+
 /// Where the files are kept: a bucket, and what the names there begin with.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Address {
@@ -176,11 +179,12 @@ struct Call<'a> {
 }
 
 impl Bucket {
-    /// The bucket at an address, once S3 said in which region it is. Whether the role may use it is not asked here.
+    /// The bucket at an address, once S3 said in which region it is, or, when it says nothing, in the one that is `known`. Whether the
+    /// role may use it is not asked here.
     ///
     /// # Errors
     /// A sentence for the operator.
-    pub fn at(address: Address) -> Result<Self, String> {
+    pub fn at(address: Address, known: Option<String>) -> Result<Self, String> {
         let runtime = runtime()?;
         let out = Outbound::new().asking_the_machine();
         let asked = HttpRequest {
@@ -189,17 +193,31 @@ impl Bucket {
             headers: Vec::new(),
             body: None,
         };
-        let answer = runtime
-            .block_on(out.bytes(&asked, None, MOST_OF_AN_ANSWER, CALL_TIMEOUT))
-            .map_err(|none| format!("S3 could not be asked where the bucket is: {}", none.why))?;
-        let region = match (answer.status, answer.header("x-amz-bucket-region")) {
-            (_, Some(region)) if is_region(region) => region.to_owned(),
-            (404, _) => return Err(format!("there is no bucket {} at S3", address.bucket)),
-            (status, _) => {
+        let told = runtime.block_on(async {
+            let mut tries = 1;
+            loop {
+                match out.bytes(&asked, None, MOST_OF_AN_ANSWER, CALL_TIMEOUT).await {
+                    Ok(answer) if answer.status < 500 => return Ok(answer),
+                    Ok(answer) if tries >= TRIES => return Err(format!("it answered {}", answer.status)),
+                    Err(none) if tries >= TRIES => return Err(none.why),
+                    _ => tokio::time::sleep(WAIT * tries).await,
+                }
+                tries += 1;
+            }
+        });
+        let answer = told.as_ref().ok();
+        let region = match answer.map(|answer| (answer.status, answer.header("x-amz-bucket-region"))) {
+            Some((_, Some(region))) if is_region(region) => region.to_owned(),
+            Some((404, _)) => return Err(format!("there is no bucket {} at S3", address.bucket)),
+            Some((status, _)) => {
                 return Err(format!(
                     "S3 did not say where the bucket is (it answered {status})"
                 ));
             }
+            None => known.ok_or_else(|| {
+                let why = told.err().unwrap_or_default();
+                format!("S3 could not be asked where the bucket is: {why}")
+            })?,
         };
         let places = Places {
             bucket: format!("https://{}.s3.{region}.amazonaws.com", address.bucket),
@@ -213,6 +231,10 @@ impl Bucket {
             pass: Mutex::default(),
             runtime: Some(runtime),
         })
+    }
+
+    pub fn region(&self) -> &str {
+        &self.region
     }
 
     fn wait<T>(&self, call: impl Future<Output = T>) -> T {
@@ -330,7 +352,9 @@ impl Bucket {
                 Ok(answer) if answer.status < 300 => return Ok(answer),
                 Ok(answer) => {
                     let failed = refused(&answer);
-                    let is_ended = is_code(&answer, "ExpiredToken");
+                    // The answer to a HEAD has no body that says so.
+                    let is_ended =
+                        is_code(&answer, "ExpiredToken") || (call.method, answer.status) == ("HEAD", 400);
                     // Two that want one name at once are told apart by S3 with a 409: the next try finds what is there.
                     let is_passing = answer.status >= 500 || matches!(answer.status, 409 | 429);
                     if is_ended && !is_new_wanted {
@@ -411,15 +435,54 @@ impl Bucket {
         self.wait(self.made(&call)).map(|_| ())
     }
 
-    /// Writes a small text, over the one that is there.
+    /// Writes a small text in the place of the one that is there. No version of that one is kept.
     ///
     /// # Errors
     /// [`Failed`].
     pub fn write(&self, name: &str, text: &str) -> Result<(), Failed> {
+        let key = self.address.key(name);
+        let before = self.version(&key)?;
         let call = Call {
             method: "PUT",
-            key: self.address.key(name),
+            key: key.clone(),
             text: Some(text),
+            ..Call::default()
+        };
+        let answer = self.wait(self.made(&call))?;
+        // A bucket that keeps versions no longer calls every one `null`: then the old one is written over.
+        match before
+            .flatten()
+            .filter(|before| answer.header(VERSION) != Some(before))
+        {
+            Some(before) => match self.delete_one(&key, Some(&before)) {
+                Err(Failed::NotAllowed(_)) => Ok(()),
+                deleted => deleted,
+            },
+            None => Ok(()),
+        }
+    }
+
+    /// The version of what has a name, which only a bucket that keeps them says; or none when nothing has it.
+    fn version(&self, key: &str) -> Result<Option<Option<String>>, Failed> {
+        let call = Call {
+            method: "HEAD",
+            key: key.to_owned(),
+            ..Call::default()
+        };
+        match self.wait(self.made(&call)) {
+            Ok(answer) => Ok(Some(answer.header(VERSION).map(str::to_owned))),
+            Err(Failed::NotThere) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Deletes a version, or, with none, what is there now.
+    fn delete_one(&self, key: &str, version: Option<&str>) -> Result<(), Failed> {
+        let query = version.map(|version| format!("versionId={}", sign::encoded(version, false)));
+        let call = Call {
+            method: "DELETE",
+            key: key.to_owned(),
+            query: query.unwrap_or_default(),
             ..Call::default()
         };
         self.wait(self.made(&call)).map(|_| ())
@@ -481,39 +544,24 @@ impl Bucket {
         })
     }
 
-    /// Deletes what has a name. In a bucket that keeps versions, that is its version: without it the bytes would stay. Says whether they are
-    /// gone: a role that may delete, and no version, only hides them.
+    /// Deletes what has a name. In a bucket that keeps versions, those are its versions: without them the bytes would stay. Says whether they
+    /// are gone: a role that may delete, and no version, only hides them.
     ///
     /// # Errors
     /// [`Failed`]; nothing of that name is none.
     pub fn delete(&self, name: &str) -> Result<bool, Failed> {
         let key = self.address.key(name);
-        let head = Call {
-            method: "HEAD",
-            key: key.clone(),
-            ..Call::default()
-        };
-        let version = match self.wait(self.made(&head)) {
-            Ok(answer) => answer.header("x-amz-version-id").map(str::to_owned),
-            Err(Failed::NotThere) => return Ok(true),
-            Err(error) => return Err(error),
-        };
-        let delete = |query: String| {
-            let call = Call {
-                method: "DELETE",
-                key: key.clone(),
-                query,
-                ..Call::default()
+        // The one before a version that is deleted is there again.
+        while let Some(version) = self.version(&key)? {
+            let Some(version) = version else {
+                return self.delete_one(&key, None).map(|()| true);
             };
-            self.wait(self.made(&call)).map(|_| ())
-        };
-        let Some(version) = version.filter(|version| version != "null") else {
-            return delete(String::new()).map(|()| true);
-        };
-        match delete(format!("versionId={}", sign::encoded(&version, false))) {
-            Err(Failed::NotAllowed(_)) => delete(String::new()).map(|()| false),
-            deleted => deleted.map(|()| true),
+            match self.delete_one(&key, Some(&version)) {
+                Err(Failed::NotAllowed(_)) => return self.delete_one(&key, None).map(|()| false),
+                deleted => deleted?,
+            }
         }
+        Ok(true)
     }
 }
 
@@ -679,6 +727,24 @@ mod tests {
         assert_eq!(bucket.delete("team/one"), Ok(true));
         assert_eq!(bucket.delete("team/one"), Ok(true));
         assert_eq!(s3.versions("files/team/one"), 0);
+        // So are those from before the bucket kept versions, and an empty one is a file as well.
+        let (none, _, hash_of_none) = file(b"");
+        s3.keep_one(true);
+        bucket.put("team/empty", &none, 0, &hash_of_none).unwrap();
+        bucket.write("text", "a").unwrap();
+        bucket.write("text", "b").unwrap();
+        assert_eq!(s3.versions("files/text"), 1);
+        s3.keep_one(false);
+        bucket.write("text", "c").unwrap();
+        assert_eq!(
+            (s3.versions("files/text"), bucket.text("text").unwrap().as_str()),
+            (1, "c")
+        );
+        assert_eq!(
+            (bucket.delete("team/empty"), bucket.delete("text")),
+            (Ok(true), Ok(true))
+        );
+        assert_eq!(s3.versions("files/team/empty") + s3.versions("files/text"), 0);
         // A role that may not delete a version hides the file, and it is said.
         bucket.put("team/one", &is, size, &hash).unwrap();
         s3.forbid("DELETE versionId");

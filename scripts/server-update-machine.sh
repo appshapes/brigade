@@ -115,10 +115,12 @@ if [ -d "$data/files" ] && [ ! -L "$data/files" ] && [ "$(df -Pk "$data/files" |
 fi
 used=$(du -sk "$data" | cut -f1)
 [ ! -d "$data/files" ] || used=$((used - $(du -sk "$data/files" | cut -f1)))
+# What a server with a bucket has at hand of it, which it fetches again.
+[ ! -d "$data/file-state/near" ] || used=$((used - $(du -sk "$data/file-state/near" | cut -f1)))
 for disk in "$backups" "$parent"; do
 	[ "$(free "$disk")" -gt $((used * 3)) ] || no "$disk has $(free "$disk") KB free, and the data directory takes $used KB"
 done
-set -- --exclude="$name/files" -C "$parent" "$name"
+set -- --exclude="$name/files" --exclude="$name/file-state/near" -C "$parent" "$name"
 [ -z "$also" ] || set -- "$@" -C /
 for file in $(echo "$also" | tr ',' ' '); do
 	[ -f "$file" ] || no "$file, which also= names, is not a file there"

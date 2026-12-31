@@ -18,7 +18,7 @@ use std::time::Duration;
 use brigade_gateway::HttpRequest;
 use http_body_util::{BodyExt, Either, Full, LengthLimitError, Limited};
 use hyper::body::{Body, Bytes, Frame, Incoming, SizeHint};
-use hyper::header::{CONNECTION, HOST, USER_AGENT};
+use hyper::header::{CONNECTION, CONTENT_LENGTH, HOST, USER_AGENT};
 use hyper::{Request, Response, Uri};
 use hyper_util::rt::TokioIo;
 use rustls::pki_types::ServerName;
@@ -456,6 +456,11 @@ where
         .header(CONNECTION, "close");
     for (name, value) in &request.headers {
         builder = builder.header(*name, value.as_str());
+    }
+    // Said for an empty one too, of which hyper says no size.
+    if request.method == "PUT" {
+        let text = request.body.as_ref().map_or(0, String::len) as u64;
+        builder = builder.header(CONTENT_LENGTH, file.as_ref().map_or(text, |file| file.size));
     }
     let body = match file {
         Some(file) => Either::Right(file),

@@ -151,7 +151,8 @@ A server on a machine at AWS can keep them in a bucket. It goes in with the role
 - **In a bucket that keeps versions**, the server deletes a removed file with its version. Without `s3:DeleteObjectVersion` the file is only hidden and its bytes stay, until a rule of the bucket ends them; the check says so.
 - **The bucket is in no copy of the data directory.** A copy of it is yours to set up. Keep one of everything for longer than 30 days, or none of what is deleted, as you promised your team.
 - **Each server has a prefix of its own.** Start a copy of a data directory with `--files off`: with the same bucket, it would count the days in the place of the server that it was made of.
-- **In a container** the machine's address for the role is one step too far: set the instance's `http-put-response-hop-limit` to 2.
+- **In a container** the machine's address for the role is one step too far: set the instance's `http-put-response-hop-limit` to 2. Give the container a fixed `--hostname` as well: `--move-files` and `--remove-team` take the bucket's files for another server's when the name changes with each container.
+- **When S3 does not answer**, no file can be opened or added, and the messages and the boards go on. The server also starts then, except the first time.
 - S3 through a NAT gateway costs money for each GB; a gateway endpoint for S3 costs none.
 - A bucket with a KMS key of your own needs the rights on that key as well. We did not try that.
 

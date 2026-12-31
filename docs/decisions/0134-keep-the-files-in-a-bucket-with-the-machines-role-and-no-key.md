@@ -16,10 +16,12 @@ A bucket differs from a folder in three ways that matter here. A lock on it does
 
 - **`--files s3://<bucket>/<prefix>` keeps every whole file in the bucket, and the server still passes all bytes itself.** Who may open a file is asked as before, no bucket is public, and nobody is given an address of S3's.
 - **The machine's role is the only way in.** The server asks the instance for the role's pass, with the token that AWS wants first, and signs each request itself with `ring`. There is no option for a key, and no new crate. `169.254.169.254` is the one address besides this machine's own that is asked over plain HTTP, by the client for the bucket alone.
-- **What comes and what is counted stays on the server's disk**, in `file-state/` in the data directory: the pieces of an upload, the nights, and of the files those that were asked for last, up to 1 GB. All of that can be lost. Which files a team has, the bucket itself says.
+- **The bucket has all that must not be lost or be older than the files**: which files a team has, how many nights each had no work item, and when the last night was. A copy of the data directory that is put back brings no old count with it, for which a file could be deleted too early.
+- **What comes stays on the server's disk**, in `file-state/` in the data directory: the pieces of an upload, and of the files those that were asked for last, up to 1 GB and as long as the disk has room. All of that can be lost.
+- **A server that had files in the bucket starts without S3.** Messages and boards do not wait for it. Until S3 answers, no file can be opened or added, and none is deleted. A first start needs S3.
 - **A file is written once and under its own hash.** S3 refuses it when its bytes are not those of the hash, or when something has its name.
 - **A file is deleted by its version.** Where the role may not do that, it is hidden, and the log and `--check-files` say that its bytes stay.
-- **The last server that started on a prefix is the one that deletes there.** Each start writes who it is into the bucket, and before a night deletes anything the server reads that it is still the last. One that is not deletes nothing and says so in its log.
+- **The last server that started on a prefix is the one that deletes there.** Each start writes who it is into the bucket, and before a night deletes anything the server reads that it is still the last. One that started without S3 writes it when S3 answers. One that is not deletes nothing and says so in its log.
 - **`--check-files` tries a place, and `--move-files` takes the files to another one** while the server is stopped. The new place gets its mark last, so a server does not start on half of the files. Nothing is deleted in the old one.
 
 ## Alternatives considered

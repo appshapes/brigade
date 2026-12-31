@@ -10,7 +10,7 @@ use brigade_core::hash::sha256_hex_of;
 use super::{Address, Bucket, Places, runtime};
 use crate::outbound::Outbound;
 
-/// A version of a name: its number, and its bytes, or none for a mark that says it is deleted.
+/// A version of a name: its number, which is 0 for one from before the bucket kept versions, and its bytes, or none for a mark that says it is deleted.
 type Version = (u32, Option<Vec<u8>>);
 
 #[derive(Default)]
@@ -29,6 +29,17 @@ struct Has {
     is_lost: bool,
     /// After how many more files none is taken.
     takes: Option<u32>,
+    /// Whether it keeps no versions yet.
+    keeps_one: bool,
+}
+
+/// How a version is called.
+fn called(number: u32) -> String {
+    if number == 0 {
+        "null".to_owned()
+    } else {
+        format!("v{number}")
+    }
 }
 
 pub struct StandIn {
@@ -191,11 +202,12 @@ impl Has {
             "GET" if name.is_empty() => self.list(asked),
             "GET" | "HEAD" => match self.is(&name) {
                 Some((version, Some(bytes))) => {
-                    let version = vec![("x-amz-version-id", format!("v{version}"))];
+                    let version = vec![("x-amz-version-id", called(*version))];
                     (200, version, bytes.clone())
                 }
                 _ => error(404, "NoSuchKey"),
             },
+            "PUT" if !asked.headers.contains_key("content-length") => error(411, "MissingContentLength"),
             "PUT" => {
                 if asked.headers.contains_key("if-none-match") && self.is(&name).is_some() {
                     return error(412, "PreconditionFailed");
@@ -208,17 +220,20 @@ impl Has {
                     *takes -= 1;
                 }
                 self.next += 1;
-                let version = (self.next, Some(asked.body.clone()));
-                self.names.entry(name).or_default().push(version);
+                let number = if self.keeps_one { 0 } else { self.next };
+                let version = (number, Some(asked.body.clone()));
+                let versions = self.names.entry(name).or_default();
+                versions.retain(|(one, _)| *one != 0 || number != 0);
+                versions.push(version);
                 if is_file && std::mem::take(&mut self.is_lost) {
                     return error(500, "InternalError");
                 }
-                (200, Vec::new(), Vec::new())
+                (200, vec![("x-amz-version-id", called(number))], Vec::new())
             }
             "DELETE" => {
                 let versions = self.names.entry(name.clone()).or_default();
                 if let Some(version) = asked.query.get("versionId") {
-                    versions.retain(|(number, _)| format!("v{number}") != *version);
+                    versions.retain(|(number, _)| called(*number) != *version);
                 } else {
                     self.next += 1;
                     versions.push((self.next, None));
@@ -317,6 +332,11 @@ impl StandIn {
         let has = self.has();
         let names = has.names.keys().filter(|name| has.is(name).is_some());
         names.cloned().collect()
+    }
+
+    /// Whether it writes over what is there, as a bucket does before it is told to keep versions.
+    pub fn keep_one(&self, keeps_one: bool) {
+        self.has().keeps_one = keeps_one;
     }
 
     pub fn end_the_pass(&self) {

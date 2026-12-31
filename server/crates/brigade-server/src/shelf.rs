@@ -16,7 +16,7 @@ use hyper::body::Bytes;
 
 use crate::bucket::{Bucket, Failed};
 use crate::outbound::Takes;
-use crate::store::id_in;
+use crate::store::{free_at, id_in};
 
 /// The most bytes that stay on the server's disk of the files of a bucket: those that were asked for last. One file may be longer.
 const NEAR_BYTES: u64 = if cfg!(test) { 100 } else { 1 << 30 };
@@ -164,6 +164,17 @@ impl Shelf {
         }
     }
 
+    /// Whether the disk of `folder`, which is the store's own, has room for so many bytes. What is at hand of a bucket gives way to them.
+    ///
+    /// # Errors
+    /// When that cannot be told.
+    pub fn has_room(&self, folder: &Path, more: u64) -> std::io::Result<bool> {
+        match self {
+            Self::Folder(_) => Ok(free_at(folder)? >= more),
+            Self::Bucket(far) => far.make_room(more, u64::MAX),
+        }
+    }
+
     /// The names of the teams' folders.
     ///
     /// # Errors
@@ -254,7 +265,7 @@ impl Shelf {
             Self::Bucket(far) => {
                 // Its name goes last: a run that broke off finds the rest again.
                 let mut all = far.bucket.list(&format!("{team}/"), false)?;
-                all.sort_by_key(|one| id_in(one.name.rsplit('/').next().unwrap_or_default()).is_none());
+                all.sort_by_key(|one| one.name.ends_with("/team"));
                 for one in all {
                     far.forget(&one.name.replace('/', "-"))?;
                     far.gone(far.bucket.delete(&one.name)?);
@@ -306,20 +317,21 @@ impl Far {
             .collect()
     }
 
-    /// Makes room for one more, and puts it there.
-    fn put_near(&self, from: &Path, name: &str, size: u64) -> std::io::Result<()> {
+    /// Lets go of what was asked for first until no more than `most` bytes are at hand and the disk has room for `more`. Says whether it has.
+    fn make_room(&self, more: u64, most: u64) -> std::io::Result<bool> {
         let _held = self.room.lock().unwrap_or_else(PoisonError::into_inner);
         let mut all = self.at_hand();
         all.sort_by_key(|(_, _, at)| *at);
-        let mut sum = size + all.iter().map(|(_, size, _)| size).sum::<u64>();
+        let mut sum = all.iter().map(|(_, size, _)| size).sum::<u64>();
         for (path, size, _) in all {
-            if sum <= NEAR_BYTES {
-                break;
+            if sum <= most && free_at(&self.near)? >= more {
+                return Ok(true);
             }
-            fs::remove_file(path)?;
+            // A night, or a deletion, can have been here first.
+            is_none(fs::remove_file(path))?;
             sum -= size;
         }
-        fs::rename(from, self.near.join(name))
+        Ok(free_at(&self.near)? >= more)
     }
 
     fn forget(&self, near: &str) -> std::io::Result<()> {
@@ -335,6 +347,7 @@ impl Far {
             let _ = file.set_times(FileTimes::new().set_modified(SystemTime::now()));
             return Ok(file);
         }
+        let stays = self.make_room(size, NEAR_BYTES.saturating_sub(size))?;
         let next = self.next.fetch_add(1, Ordering::SeqCst);
         let path = self.near.join(format!("{ON_ITS_WAY}{next}"));
         let options = OpenOptions::new()
@@ -351,8 +364,15 @@ impl Far {
             Ok(()) => Err(std::io::Error::other("a file did not come whole from S3")),
             Err(failed) => Err(failed.into()),
         };
-        // It is open, so that it can be read whatever becomes of its name.
-        match whole.and_then(|()| self.put_near(&path, &near, size)) {
+        // It is open, so that it can be read whatever becomes of its name: on a full disk its room is free again once it was given out.
+        let done = whole.and_then(|()| {
+            if stays {
+                fs::rename(&path, self.near.join(&near))
+            } else {
+                fs::remove_file(&path)
+            }
+        });
+        match done {
             Ok(()) => {
                 // Deleted while it came: then it does not stay at hand.
                 if !self.sizes(team, |sizes| sizes.contains_key(name))? {
@@ -385,7 +405,13 @@ impl Far {
                 .entry(team.to_owned())
                 .or_default()
                 .insert(name.to_owned(), size);
-            self.put_near(from, &format!("{team}-{name}"), size)?;
+            // The bucket has it: whether it is at hand too decides nothing.
+            let is_near = self.make_room(0, NEAR_BYTES.saturating_sub(size));
+            if !is_near.is_ok_and(|is_near| is_near)
+                || fs::rename(from, self.near.join(format!("{team}-{name}"))).is_err()
+            {
+                is_none(fs::remove_file(from))?;
+            }
             return Ok(true);
         }
         // What is there is known from the bucket alone.

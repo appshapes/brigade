@@ -272,7 +272,7 @@ What the server of 782 does otherwise than the sections before say, or more exac
 
 What the bucket of 784 has besides (ADR 0134):
 
-- **The server's own disk stays in it**: the pieces of an upload, the nights and up to 1 GB of the files that were asked for last, in `file-state/` in the data directory. A download out of the bucket begins once the server has the whole file.
+- **The server's own disk has a part in it**: the pieces of an upload and up to 1 GB of the files that were asked for last, in `file-state/` in the data directory. The nights are counted in the bucket, so that a copy of the data directory brings no old count. A download out of the bucket begins once the server has the whole file.
 - **Two servers on one prefix**: the last one that started deletes, the other says in its log that it does not.
 - **`--move-files`** goes on where it broke off. The place that was left still has the mark, so `file-place.json` names it, and no server starts there until the files are moved back.
 - **The bucket's name has no dot in it**, because its host name would not fit the certificate.

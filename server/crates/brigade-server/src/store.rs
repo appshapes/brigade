@@ -137,7 +137,12 @@ impl At {
     fn shelf(&self, data: &Path) -> Result<Shelf, String> {
         let root = self.root(data);
         match self {
-            Self::Bucket(address) => Bucket::at(address.clone()).map(|bucket| Shelf::far(bucket, &root)),
+            Self::Bucket(address) => {
+                let noted = read::<Place>(&data.join(PLACE));
+                let noted = noted.filter(|noted| noted.bucket.as_ref() == Some(&address.to_string()));
+                let known = noted.and_then(|noted| noted.region);
+                Bucket::at(address.clone(), known).map(|bucket| Shelf::far(bucket, &root))
+            }
             _ => Ok(Shelf::Folder(root)),
         }
     }
@@ -201,6 +206,9 @@ struct Place {
     /// The bucket, where it is one: `s3://<bucket>/<prefix>`. A server that knows of none finds no folder with the mark, and does not start.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     bucket: Option<String>,
+    /// The bucket's region, so that a server can start while S3 says nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    region: Option<String>,
     /// Whether a file was ever kept there. Before that, nothing can be lost from sight.
     is_used: bool,
     /// The places that the files were moved away from. They still have the mark, and what was there then.
@@ -209,9 +217,13 @@ struct Place {
 }
 
 impl Place {
-    fn of(at: &At, mark: String, is_used: bool, left: BTreeSet<String>) -> Self {
+    fn of(at: &At, shelf: &Shelf, mark: String, is_used: bool, left: BTreeSet<String>) -> Self {
         Self {
             mark,
+            region: match shelf {
+                Shelf::Bucket(far) => Some(far.bucket.region().to_owned()),
+                Shelf::Folder(_) => None,
+            },
             left,
             folder: match at {
                 At::Folder(folder) => Some(folder.clone()),
@@ -269,6 +281,8 @@ pub struct Store {
     shelf: Arc<Shelf>,
     /// What the shelf has of the server that uses it: its data directory, its machine and this start.
     whose: String,
+    /// Whether the shelf has that yet: not while S3 is away.
+    is_told: AtomicBool,
     /// Held as long as the server uses the folder.
     _lock: File,
     place_at: PathBuf,
@@ -430,7 +444,9 @@ impl Team {
         let sum = |sizes: std::io::Result<Sizes>| sizes.map(|sizes| sizes.values().sum::<u64>());
         let bytes = sum(store.shelf.sizes(&name)).map_err(|error| failed(&error))?
             + sum(sizes_in(&folder.join(COMING))).map_err(|error| failed(&error))?;
-        let nights = read(&folder.join(NIGHTS)).unwrap_or_default();
+        let nights = store.shelf.text(&format!("{name}/{NIGHTS}"));
+        let nights = nights.map_err(|error| failed(&error))?.unwrap_or_default();
+        let nights = serde_json::from_str(&nights).unwrap_or_default();
         Ok(Self {
             shelf: Arc::clone(&store.shelf),
             name,
@@ -443,8 +459,9 @@ impl Team {
     }
 
     fn write_nights(&self) -> Result<(), Error> {
-        let text = serde_json::to_vec(&self.nights).map_err(|error| failed(&error.into()))?;
-        write(&self.folder.join(NIGHTS), &text).map_err(|error| failed(&error))
+        let text = serde_json::to_string(&self.nights).map_err(|error| failed(&error.into()))?;
+        let written = self.shelf.write(&format!("{}/{NIGHTS}", self.name), &text);
+        written.map_err(|error| failed(&error))
     }
 
     /// What a file is that is here: read once, because reading one takes as long as it is large.
@@ -504,7 +521,20 @@ impl Store {
         let failed = |error: std::io::Error| format!("{} could not be used for files: {error}", shelf.says());
         let place_at = data.join(PLACE);
         let noted = read::<Place>(&place_at);
-        let there = shelf.text(MARK).map_err(failed)?;
+        // Messages and boards do not wait for S3: a server that had files there before starts without them, and has them once it answers.
+        let is_same = |noted: &Place| noted.is_used && noted.at().as_ref() == Ok(&setting.at);
+        let (there, is_away) = match (shelf.text(MARK), noted.as_ref().filter(|noted| is_same(noted))) {
+            (Err(error), Some(noted))
+                if matches!(shelf, Shelf::Bucket(_)) && error.kind() == ErrorKind::Other =>
+            {
+                crate::note::note(&format!(
+                    "{} does not answer, and until it does no file can be opened or added: {error}",
+                    shelf.says()
+                ));
+                (Some(noted.mark.clone()), true)
+            }
+            (there, _) => (there.map_err(failed)?, false),
+        };
         // Refused before anything is made: a folder that is made where another belongs would stand in its way.
         if let Some(noted) = noted.as_ref().filter(|noted| noted.is_used)
             && (there.as_ref() != Some(&noted.mark) || noted.left.contains(&setting.at.noted(data)))
@@ -542,16 +572,19 @@ impl Store {
             Shelf::Folder(_) => own,
             Shelf::Bucket(_) => format!("{own}\n{}", new_mark()?),
         };
-        shelf.write(WHOSE, &whose).map_err(failed)?;
-        find_teams(&shelf, &root).map_err(failed)?;
+        if !is_away {
+            shelf.write(WHOSE, &whose).map_err(failed)?;
+            find_teams(&shelf, &root).map_err(failed)?;
+        }
         // An older copy of the data directory can be from before the first file.
         let is_used = noted.as_ref().is_some_and(|noted| noted.is_used) || !teams_in(&root).is_empty();
         let left = noted.as_ref().map(|noted| noted.left.clone());
-        let place = Place::of(&setting.at, mark, is_used, left.unwrap_or_default());
+        let place = Place::of(&setting.at, &shelf, mark, is_used, left.unwrap_or_default());
         let store = Self {
             root,
             shelf: Arc::new(shelf),
             whose,
+            is_told: AtomicBool::new(!is_away),
             _lock: lock,
             place_at,
             is_used: AtomicBool::new(is_used),
@@ -618,6 +651,12 @@ impl Store {
         if matches!(*self.shelf, Shelf::Folder(_)) {
             return Ok(true);
         }
+        if !self.is_told.load(Ordering::SeqCst) {
+            // It started while S3 was away.
+            self.shelf.write(WHOSE, &self.whose)?;
+            find_teams(&self.shelf, &self.root)?;
+            self.is_told.store(true, Ordering::SeqCst);
+        }
         let whose = self.shelf.text(WHOSE)?.unwrap_or_default();
         if whose != self.whose {
             crate::note::note(&format!(
@@ -663,7 +702,7 @@ impl Store {
         let mut count = 0;
         for team_ref in &teams {
             let name = named(team_ref);
-            let (old, new) = (self.root.join(&name), root.join(&name));
+            let new = root.join(&name);
             make_directory(&new).map_err(failed)?;
             shelf.write(&format!("{name}/{TEAM}"), team_ref).map_err(failed)?;
             write(&new.join(TEAM), team_ref.as_bytes()).map_err(failed)?;
@@ -687,13 +726,13 @@ impl Store {
                 }
                 count += 1;
             }
-            if let Some(nights) = read::<BTreeMap<String, u32>>(&old.join(NIGHTS)) {
-                let text = serde_json::to_vec(&nights).map_err(|error| failed(error.into()))?;
-                write(&new.join(NIGHTS), &text).map_err(failed)?;
+            let nights = format!("{name}/{NIGHTS}");
+            if let Some(text) = self.shelf.text(&nights).map_err(failed)? {
+                shelf.write(&nights, &text).map_err(failed)?;
             }
         }
-        if let Ok(night) = fs::read(self.root.join(NIGHT)) {
-            write(&root.join(NIGHT), &night).map_err(failed)?;
+        if let Some(night) = self.shelf.text(NIGHT).map_err(failed)? {
+            shelf.write(NIGHT, &night).map_err(failed)?;
         }
         // Last, in this order: a server starts on a place that has its mark.
         let own = own(data, &shelf).map_err(failed)?;
@@ -702,7 +741,7 @@ impl Store {
         let mut left = self.place.left.clone();
         left.insert(self.place.at()?.noted(data));
         left.remove(&at.noted(data));
-        let place = Place::of(at, self.place.mark.clone(), true, left);
+        let place = Place::of(at, &shelf, self.place.mark.clone(), true, left);
         let place = serde_json::to_vec(&place).map_err(|error| failed(error.into()))?;
         write(&self.place_at, &place).map_err(failed)?;
         let teams = teams.len();
@@ -713,13 +752,13 @@ impl Store {
     }
 
     fn team(&self, team_ref: &str) -> Result<Arc<Mutex<Team>>, Error> {
-        let mut teams = held(&self.teams);
-        if let Some(team) = teams.get(team_ref) {
+        if let Some(team) = held(&self.teams).get(team_ref) {
             return Ok(Arc::clone(team));
         }
+        // With nothing held, so that no team waits for another's list. Of two that open one, the first is the team's.
         let team = Arc::new(Mutex::new(Team::open(self, team_ref)?));
-        teams.insert(team_ref.to_owned(), Arc::clone(&team));
-        Ok(team)
+        let mut teams = held(&self.teams);
+        Ok(Arc::clone(teams.entry(team_ref.to_owned()).or_insert(team)))
     }
 
     /// The id that an upload's file has: the same for each of its pieces, and nobody else's.
@@ -778,7 +817,13 @@ impl Store {
     pub fn room(&self, team_ref: &str) -> Result<u64, Error> {
         let team = self.team(team_ref)?;
         let had = held(&team).bytes;
-        Ok(self.most_fetched().saturating_sub(had).min(self.free()?))
+        let left = self.most_fetched().saturating_sub(had);
+        let has_room = self.shelf.has_room(&self.root, left);
+        Ok(if has_room.map_err(|error| failed(&error))? {
+            left
+        } else {
+            left.min(self.free()?)
+        })
     }
 
     /// Refuses a file before any of it is kept, when there is no room for it.
@@ -812,7 +857,8 @@ impl Store {
 
     /// Refuses that many bytes more when the disk has no room for them.
     fn disk_has(&self, more: u64) -> Result<(), Error> {
-        if self.free()? < more {
+        let has_room = self.shelf.has_room(&self.root, more);
+        if !has_room.map_err(|error| failed(&error))? {
             return no_room("The server’s disk has no room for this file.", "disk_full");
         }
         Ok(())
@@ -1024,25 +1070,23 @@ impl Store {
     /// # Errors
     /// `unavailable` when that cannot be written.
     pub fn night(&self, now: Timestamp) -> Result<bool, Error> {
-        let is_one = self.is_a_night(now)?;
-        if is_one {
-            // What was deleted while another copy of it was on its way is not at hand for longer than a day.
-            self.shelf.clear();
-        }
-        Ok(is_one && self.is_alone().map_err(|error| failed(&error))?)
-    }
-
-    fn is_a_night(&self, now: Timestamp) -> Result<bool, Error> {
-        let path = self.root.join(NIGHT);
-        let last = fs::read_to_string(&path)
-            .ok()
-            .and_then(|text| text.trim().parse::<i64>().ok());
+        let broken = |error: std::io::Error| failed(&error);
+        let last = self.shelf.text(NIGHT).map_err(broken)?;
+        let last = last.and_then(|text| text.trim().parse::<i64>().ok());
         let now = now.0.div_euclid(1_000_000_000);
         let since = last.map(|last| now.saturating_sub(last));
         // One that lies ahead was written with a wrong clock: it is counted from now on.
-        if since.is_none_or(|since| !(0..NIGHT_SECONDS).contains(&since)) {
-            write(&path, now.to_string().as_bytes()).map_err(|error| failed(&error))?;
+        if since.is_some_and(|since| (0..NIGHT_SECONDS).contains(&since)) {
+            return Ok(false);
         }
+        // What was deleted while another copy of it was on its way is not at hand for longer than a day.
+        self.shelf.clear();
+        // The night is the bucket's, so only the one that deletes there says when it was.
+        if !self.is_alone().map_err(broken)? {
+            return Ok(false);
+        }
+        let written = self.shelf.write(NIGHT, &now.to_string());
+        written.map_err(broken)?;
         Ok(since.is_some_and(|since| since >= NIGHT_SECONDS))
     }
 
@@ -1139,7 +1183,7 @@ impl Team {
 /// How many bytes more the disk of a folder has room for.
 // The fields are 64 bits wide on Linux and narrower on macOS: idle on one, the conversions are needed on the other.
 #[allow(clippy::useless_conversion)]
-fn free_at(folder: &Path) -> std::io::Result<u64> {
+pub fn free_at(folder: &Path) -> std::io::Result<u64> {
     let disk = statvfs(folder)?;
     let block = u64::from(disk.fragment_size());
     let (free, whole) = (
@@ -1900,6 +1944,7 @@ mod tests {
 
         store.remove("team").unwrap();
         assert_eq!(s3.names(), ["files/mark", "files/server"]);
+        assert_eq!((s3.versions("files/mark"), s3.versions("files/server")), (1, 1));
         assert!(!store.has_team("team"));
         fs::remove_dir_all(data).unwrap();
     }
@@ -1924,6 +1969,54 @@ mod tests {
                 .count(),
             0
         );
+        fs::remove_dir_all(data).unwrap();
+    }
+
+    #[test]
+    fn a_copy_of_the_data_directory_that_is_put_back_brings_no_count_of_a_bucket() {
+        let (both, s3) = (scratch("far-back"), StandIn::start());
+        let (live, copy) = (both.join("live"), both.join("copy"));
+        make_directory(&live).unwrap();
+        let store = open_far(&live, &s3).unwrap();
+        let file = whole(send(&store, &upload(1), b"one", 9, at(0)));
+        for _ in 1..KEPT_NIGHTS {
+            assert_eq!(store.a_night("team", &BTreeSet::new()).unwrap(), 0);
+        }
+        let status = std::process::Command::new("cp")
+            .arg("-Rp")
+            .arg(&live)
+            .arg(&copy)
+            .status();
+        assert!(status.unwrap().success());
+        // Put on a work item again after the copy: its days begin anew.
+        store.holds("team", &file.id).unwrap();
+        drop(store);
+        fs::remove_dir_all(&live).unwrap();
+        fs::rename(&copy, &live).unwrap();
+        let store = open_far(&live, &s3).unwrap();
+        assert_eq!(store.a_night("team", &BTreeSet::new()).unwrap(), 0);
+        assert_eq!(given(&store, &file.id), b"one");
+        fs::remove_dir_all(both).unwrap();
+    }
+
+    #[test]
+    fn a_server_that_had_files_in_a_bucket_starts_while_s3_is_away() {
+        let (data, s3) = (scratch("far-away"), StandIn::start());
+        s3.stumble(100);
+        // One that never had any is told at once.
+        assert!(open_far(&data, &s3).is_err());
+        s3.stumble(0);
+        let store = open_far(&data, &s3).unwrap();
+        let file = whole(send(&store, &upload(1), b"one", 9, at(0)));
+        assert!(!store.night(at(0)).unwrap());
+        drop(store);
+        s3.stumble(100);
+        let store = open_far(&data, &s3).unwrap();
+        assert!(store.give("team", &file.id, false).is_err() && store.night(at(DAY)).is_err());
+        s3.stumble(0);
+        assert_eq!(given(&store, &file.id), b"one");
+        assert!(store.night(at(DAY)).unwrap());
+        assert_eq!(s3.versions("files/server"), 1);
         fs::remove_dir_all(data).unwrap();
     }
 
@@ -1975,6 +2068,7 @@ mod tests {
         let files: Vec<String> = (1..=3)
             .map(|nth| whole(send(&store, &upload(nth), upload(nth).as_bytes(), 9, at(0))).id)
             .collect();
+        let empty = whole(send(&store, &upload(4), b"", 9, at(0))).id;
         store.night(at(0)).unwrap();
         store
             .a_night("team", &BTreeSet::from([files[0].clone()]))
@@ -1994,7 +2088,7 @@ mod tests {
         assert!(open_far(&data, &s3).is_err());
         let said = store.copy_to(&data, &to, shelf()).unwrap();
         assert!(
-            said.starts_with("3 files of 1 teams are in s3://stand-in/files."),
+            said.starts_with("4 files of 1 teams are in s3://stand-in/files."),
             "{said}"
         );
         drop(store);
@@ -2009,8 +2103,9 @@ mod tests {
         for (nth, id) in files.iter().enumerate() {
             assert_eq!(given(&store, id), upload(nth + 1).as_bytes());
         }
+        assert_eq!(given(&store, &empty), b"");
         // The nights went along.
-        assert_eq!(held(&store.team("team").unwrap()).nights.len(), 2);
+        assert_eq!(held(&store.team("team").unwrap()).nights.len(), 3);
         assert!(store.night(at(DAY)).unwrap());
 
         // Back into a folder of its own, but into none that another server has.
