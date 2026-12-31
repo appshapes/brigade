@@ -5,17 +5,14 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, DirBuilder, File, FileTimes, OpenOptions};
-use std::io::{ErrorKind, Seek as _, Write as _};
+use std::io::{ErrorKind, Write as _};
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
-use hyper::body::Bytes;
-
 use crate::bucket::{Bucket, Failed};
-use crate::outbound::Takes;
 use crate::store::{free_at, id_in};
 
 /// The most bytes that stay on the server's disk of the files of a bucket: those that were asked for last. One file may be longer.
@@ -100,18 +97,6 @@ pub fn sizes_in(folder: &Path) -> std::io::Result<Sizes> {
         }
     }
     Ok(sizes)
-}
-
-/// Writes what comes to a file, on a thread that may wait.
-struct To(File);
-
-impl Takes for To {
-    type Refused = std::io::Error;
-
-    // The bucket's own runtime does nothing but this.
-    async fn takes(&mut self, bytes: Bytes) -> std::io::Result<()> {
-        self.0.write_all(&bytes)
-    }
 }
 
 impl Shelf {
@@ -394,9 +379,10 @@ impl Far {
             .create_new(true)
             .mode(0o600)
             .open(&path);
-        let mut to = To(options?);
-        let fetched = self.bucket.fetch(&format!("{team}/{name}"), size, &mut to);
-        let long = to.0.metadata().map_or(0, |about| about.len());
+        // Nothing moves where it is read from: it is written at each place by itself.
+        let to = options?;
+        let fetched = self.bucket.fetch(&format!("{team}/{name}"), size, &to);
+        let long = to.metadata().map_or(0, |about| about.len());
         let whole = match fetched {
             Ok(()) if long == size => Ok(()),
             Ok(()) => Err(std::io::Error::other("a file did not come whole from S3")),
@@ -411,8 +397,7 @@ impl Far {
                     self.forget(&near)?;
                     return Err(not_there());
                 }
-                to.0.rewind()?;
-                Ok(to.0)
+                Ok(to)
             }
             Err(error) => {
                 let _ = fs::remove_file(&path);
