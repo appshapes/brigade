@@ -95,7 +95,8 @@ type roadmapRef struct {
 // the order, from 1; Total the work items under it and Counts how many of
 // them stand in each way; Stands how the roadmap item itself does; and
 // OnTheLists the work items under it that are on the lists, by number.
-// Part is workitem.Board.Part.
+// Part is workitem.Board.Part, and GoesOutIn the releases still to come that
+// it names, as people name them.
 type roadmapEntry struct {
 	Place      int            `json:"place"`
 	ID         string         `json:"id"`
@@ -107,6 +108,7 @@ type roadmapEntry struct {
 	Total      int            `json:"total"`
 	Counts     workItemCounts `json:"counts"`
 	OnTheLists []workItemRow  `json:"on_the_lists"`
+	GoesOutIn  []string       `json:"goes_out_in,omitzero"`
 }
 
 // roadmapAsk is one call of `brigade roadmap` once its words are read.
@@ -517,6 +519,9 @@ func roadmapEntries(board *workitem.Board, items []*workitem.Item) []roadmapEntr
 			continue
 		}
 		e := roadmapEntry{Place: len(out) + 1, ID: r.ID, Number: r.Number, Title: r.Title, Part: part, Stands: board.Stands(r), WaitsOn: workItemWaitsOf(board, r), OnTheLists: []workItemRow{}}
+		for _, id := range board.Unreleased(r) {
+			e.GoesOutIn = append(e.GoesOutIn, releaseCited(board, id))
+		}
 		under := board.Under(r.ID)
 		e.Total, e.Counts = len(under), workItemCountsOf(board, under)
 		for _, it := range under {
@@ -548,6 +553,9 @@ func roadmapHead(e roadmapEntry, part string) string {
 	}
 	if words := workItemWaitWords(e.WaitsOn); words != "" {
 		far += "; " + words
+	}
+	if len(e.GoesOutIn) > 0 {
+		far += "; to go out in " + strings.Join(e.GoesOutIn, " and ")
 	}
 	return itoa(e.Place) + ". " + itoa(e.Number) + " " + strconv.Quote(workItemText(e.Title)) + part + ": " + far
 }

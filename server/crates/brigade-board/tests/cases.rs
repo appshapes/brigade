@@ -191,6 +191,7 @@ fn board_of(board: &Board, counts: bool) -> Value {
     let ids = |items: Vec<&brigade_board::item::Item>| {
         items.iter().map(|item| item.id.clone()).collect::<Vec<String>>()
     };
+    let contents = board.contents();
     let releases = board.releases().into_iter().map(|one| {
         let mut value = json!(one);
         let planning = board
@@ -198,10 +199,25 @@ fn board_of(board: &Board, counts: bool) -> Value {
             .into_iter()
             .filter(|item| item.releases.contains(&one.record.id));
         let (carried, without) = board.carried(one);
+        let id = one.record.id.as_str();
+        let with = board.by_number().into_iter();
+        let with = with.filter(|item| board.with_roadmap(item).contains(&id));
+        let goals = contents.goals(one).into_iter().map(|(above, more)| {
+            let mut goal = json!({"item": above.id});
+            if more > 0 {
+                goal["more"] = more.into();
+            }
+            goal
+        });
+        let goals: Vec<Value> = goals.collect();
+        if !goals.is_empty() {
+            value["goals"] = goals.into();
+        }
         for (name, items) in [
             ("planning", planning.collect()),
             ("carried", carried),
             ("without", without),
+            ("with", with.collect()),
         ] {
             if !items.is_empty() {
                 value[name] = json!(ids(items));
@@ -268,6 +284,10 @@ fn board_of(board: &Board, counts: bool) -> Value {
         let carried_by = board.carried_by(item);
         if !carried_by.is_empty() {
             value["carried_by"] = carried_by.into();
+        }
+        let with_roadmap = board.with_roadmap(item);
+        if !with_roadmap.is_empty() {
+            value["with_roadmap"] = with_roadmap.into();
         }
         if board.shipped(item) {
             value["shipped"] = true.into();

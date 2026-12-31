@@ -28,7 +28,7 @@ use crate::projects::{
     MAX_HEADING, MAX_LABEL_OF_REQUIREMENT, MAX_LINKS, MAX_OUT_OF_SCOPE, MAX_PROJECT_NAME, MAX_PROJECT_TEXT,
     MAX_REQUIREMENT_TEXT, Project, Requirement, Text,
 };
-use crate::releases::{EARLIER, MAX_RELEASE, NOT_SAID, PLANNED, Release};
+use crate::releases::{Contents, EARLIER, MAX_RELEASE, NOT_SAID, PLANNED, Release};
 use crate::stands::{DONE, DROPPED, MAX_WAIT, MAX_WAITS, ON_THE_LISTS, Wait};
 use crate::text::without_case;
 use crate::time::Instant;
@@ -362,6 +362,23 @@ pub struct ReleaseRow<'a> {
     /// What is to go out in it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub planned: Vec<Work<'a>>,
+    /// The roadmap items of what is to go out in it, or of what it carried once it is out, in their order.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub roadmap: Vec<Goal<'a>>,
+}
+
+/// A roadmap item as a release has it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Goal<'a> {
+    pub id: &'a str,
+    pub number: i64,
+    pub title: &'a str,
+    /// Its work items in this release.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub work: Vec<&'a str>,
+    /// How much more of its work is still to go out and is not in this release.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub more: usize,
 }
 
 /// A work item as a project's page names it.
@@ -855,6 +872,10 @@ impl Board {
         if !carried_by.is_empty() {
             whole["carried_by"] = carried_by.into();
         }
+        let with_roadmap = self.with_roadmap(item);
+        if !with_roadmap.is_empty() {
+            whole["with_roadmap"] = with_roadmap.into();
+        }
         if self.shipped(item) {
             whole["shipped"] = true.into();
         }
@@ -1038,7 +1059,10 @@ impl Board {
         let of = linked
             .into_iter()
             .filter_map(|id| Some(self.requirement(id)?.project.clone()));
-        let named = item.trail.iter().flat_map(|had| &had.releases);
+        // A release has the work under its roadmap items too.
+        let above = item.trail.iter().filter_map(|had| self.item(&had.roadmap));
+        let trails = above.chain([item]).flat_map(|item| &item.trail);
+        let named = trails.flat_map(|had| &had.releases);
         let said_in = self.said_in.get(&item.id).into_iter().flatten();
         let named: BTreeSet<&String> = named.chain(said_in).collect();
         let in_releases = named
@@ -1050,13 +1074,11 @@ impl Board {
     /// A release with the work items in it.
     #[must_use]
     pub fn release_row<'a>(&'a self, release: &'a Release) -> ReleaseRow<'a> {
-        let mut named = self.by_number();
-        named.retain(|item| item.releases.contains(&release.record.id));
-        self.row_of(release, &named)
+        self.row_of(release, &self.contents())
     }
 
-    /// The row of a release that those work items name.
-    fn row_of<'a>(&'a self, release: &'a Release, named: &[&'a Item]) -> ReleaseRow<'a> {
+    /// The row of a release with what is in it.
+    fn row_of<'a>(&'a self, release: &'a Release, contents: &Contents<'a>) -> ReleaseRow<'a> {
         let mut row = ReleaseRow {
             name: release_name(release),
             has_notes: release.has_notes(),
@@ -1065,9 +1087,10 @@ impl Board {
             unsaid: Vec::new(),
             again: Vec::new(),
             planned: Vec::new(),
+            roadmap: Vec::new(),
         };
         let id = release.record.id.as_str();
-        for item in named {
+        for item in contents.within(id) {
             match self.in_release(item, id) {
                 PLANNED => row.planned.push(self.work(item)),
                 NOT_SAID => row.unsaid.push(self.work(item)),
@@ -1080,6 +1103,18 @@ impl Board {
             let (carried, without) = self.carried(release);
             (row.carried, row.without) = (of(carried), of(without));
         }
+        let all = contents.goes_out(release);
+        row.roadmap = { contents.goals(release).into_iter() }
+            .map(|(above, more)| Goal {
+                id: &above.id,
+                number: above.number,
+                title: &above.title,
+                work: { all.iter().filter(|item| !item.is_roadmap() && item.roadmap == above.id) }
+                    .map(|item| item.id.as_str())
+                    .collect(),
+                more,
+            })
+            .collect();
         row
     }
 
@@ -1104,16 +1139,8 @@ impl Board {
         whole["requirements"] = json!(rows);
         let releases = self.releases().into_iter();
         let releases = releases.filter(|one| one.project == project.record.id && !one.dropped);
-        let mut named: BTreeMap<&str, Vec<&Item>> = BTreeMap::new();
-        for item in self.by_number() {
-            for id in &item.releases {
-                named.entry(id).or_default().push(item);
-            }
-        }
-        let releases = releases.map(|one| {
-            let named = named.get(one.record.id.as_str());
-            self.row_of(one, named.map_or(&[], Vec::as_slice))
-        });
+        let contents = self.contents();
+        let releases = releases.map(|one| self.row_of(one, &contents));
         let releases: Vec<ReleaseRow<'_>> = releases.collect();
         whole["releases"] = json!(releases);
         whole

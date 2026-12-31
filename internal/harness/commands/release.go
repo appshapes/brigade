@@ -59,8 +59,19 @@ type releaseShown struct {
 	// in it, and Again what it carried that was opened again since.
 	Unsaid []projectWork `json:"unsaid,omitzero"`
 	Again  []projectWork `json:"again,omitzero"`
+	// Roadmap is the roadmap items of Planned, or of Carried once it is out.
+	Roadmap []releaseGoal `json:"roadmap,omitzero"`
 	// ToConfirm is the marks said ahead of it.
 	ToConfirm []markAhead `json:"to_confirm,omitzero"`
+}
+
+// releaseGoal is a roadmap item as a release has it: how its work in the release
+// stands, and how much more under it is still to go out and is not in this one.
+type releaseGoal struct {
+	roadmapRef `json:",inline"`
+	Work       int `json:"work"`
+	Done       int `json:"done"`
+	More       int `json:"more,omitzero"`
 }
 
 // markAhead is one mark that was said ahead of a release.
@@ -305,8 +316,8 @@ func (c *boardCall) freeRelease(project, line, name, but string) error {
 // showsRelease is the release with the work in it.
 func (c *boardCall) showsRelease(r *workitem.Release) *releaseShown {
 	out := &releaseShown{Release: r, HasNotes: r.HasNotes(), ToConfirm: c.meant(c.ahead(r))}
-	for _, it := range c.board.Planning(r.ID) {
-		one := c.work([]*workitem.Item{it})
+	for _, it := range c.board.Within(r.ID) {
+		one := c.releaseWork(r, it)
 		switch c.board.InRelease(it, r.ID) {
 		case workitem.InPlanned:
 			out.Planned = append(out.Planned, one...)
@@ -318,9 +329,46 @@ func (c *boardCall) showsRelease(r *workitem.Release) *releaseShown {
 	}
 	if r.Out() {
 		carried, without := c.board.Carried(r)
-		out.Carried, out.Without = c.work(carried), c.work(without)
+		out.Carried, out.Without = c.releaseWork(r, carried...), c.releaseWork(r, without...)
+	}
+	in := c.board.GoesOut(r)
+	for _, goal := range c.board.Goals(r) {
+		one := releaseGoal{roadmapRef: roadmapRef{ID: goal.Item.ID, Number: goal.Item.Number, Title: goal.Item.Title, Stands: c.board.Stands(goal.Item)}, More: goal.More}
+		for _, it := range in {
+			if c.board.RoadmapOf(it) == goal.Item {
+				one.Work++
+				if c.board.Stands(it) == workitem.StateDone {
+					one.Done++
+				}
+			}
+		}
+		out.Roadmap = append(out.Roadmap, one)
 	}
 	return out
+}
+
+// releaseWork is work with what a release says of it as well.
+func (c *boardCall) releaseWork(r *workitem.Release, items ...*workitem.Item) []projectWork {
+	out := c.work(items)
+	for i, it := range items {
+		out[i].Kind = it.Kind
+		if above := c.board.RoadmapOf(it); above != nil {
+			out[i].Roadmap = above.ID
+		}
+		out[i].WithRoadmap = slices.Contains(c.board.WithRoadmap(it), r.ID)
+	}
+	return out
+}
+
+// workItems is how many of them are work items, and no roadmap items.
+func workItems(all []projectWork) int {
+	n := 0
+	for _, w := range all {
+		if w.Kind != workitem.KindRoadmap {
+			n++
+		}
+	}
+	return n
 }
 
 // ahead is the last mark that was said of each requirement ahead of the release
@@ -376,22 +424,66 @@ func (c *boardCall) releaseLines(shown *releaseShown) []string {
 		out = append(append(out, ""), beside...)
 	}
 	for _, part := range []struct {
-		word string
-		all  []projectWork
+		word  string
+		all   []projectWork
+		goals bool
 	}{
-		{"to go out in it", shown.Planned}, {"it carried", shown.Carried}, {"it came out without", shown.Without},
-		{"nobody has said whether it carried (release carried says it, with --not when it did not)", shown.Unsaid},
-		{"opened again since it carried them", shown.Again},
+		{"to go out in it", shown.Planned, true}, {"it carried", shown.Carried, true}, {"it came out without", shown.Without, false},
+		{"nobody has said whether it carried (release carried says it, with --not when it did not)", shown.Unsaid, false},
+		{"opened again since it carried them", shown.Again, false},
 	} {
 		if len(part.all) == 0 {
 			continue
 		}
 		out = append(out, "", part.word+":")
+		if part.goals {
+			out = append(out, c.goalLines(shown.Roadmap, part.all)...)
+			continue
+		}
 		for _, w := range part.all {
 			out = append(out, "  "+c.workLine(w))
 		}
 	}
 	return append(append(out, c.aheadLines(r, shown.ToConfirm)...), saidLines(c.board, r.Comments, r.History)...)
+}
+
+// goalLines is the work by the roadmap item it is under, and what is under none
+// last; as one list where no roadmap item is in it.
+func (c *boardCall) goalLines(goals []releaseGoal, all []projectWork) []string {
+	var out []string
+	under := func(id, indent string) {
+		for _, w := range all {
+			if w.Roadmap == id && w.Kind != workitem.KindRoadmap {
+				out = append(out, indent+c.workLine(w))
+			}
+		}
+	}
+	if len(goals) == 0 {
+		under("", "  ")
+		return out
+	}
+	for _, goal := range goals {
+		words := "nothing under it"
+		if left := goal.Work - goal.Done; goal.Work > 0 {
+			words = itoa(goal.Done) + " done"
+			if left > 0 {
+				words += ", " + itoa(left) + " on the lists"
+			}
+		}
+		switch {
+		case goal.More == 1:
+			words += "; 1 more under it is not in this release"
+		case goal.More > 1:
+			words += "; " + itoa(goal.More) + " more under it are not in this release"
+		}
+		out = append(out, "  "+itoa(goal.Number)+" "+strconv.Quote(protocol.TruncateRunes(workItemText(goal.Title), workItemTitleCell))+": "+words)
+		under(goal.ID, "      ")
+	}
+	if slices.ContainsFunc(all, func(w projectWork) bool { return w.Roadmap == "" && w.Kind != workitem.KindRoadmap }) {
+		out = append(out, "  under no roadmap item:")
+		under("", "      ")
+	}
+	return out
 }
 
 func (c *boardCall) releaseBesides(r *workitem.Release) []string {
@@ -457,19 +549,19 @@ func (c *boardCall) releases(p *workitem.Project) []string {
 		bare := *r
 		bare.Notes, shown.Release = workitem.Text{}, &bare
 		c.res.Releases = append(c.res.Releases, shown)
-		out, work := "no", itoa(len(shown.Planned))+" to go out"
+		out, work := "no", itoa(workItems(shown.Planned))+" to go out"
 		if r.Out() {
-			out, work = workitem.DayOf(r.Published), itoa(len(shown.Carried))+" carried"
-			if n := len(shown.Without); n > 0 {
+			out, work = workitem.DayOf(r.Published), itoa(workItems(shown.Carried))+" carried"
+			if n := workItems(shown.Without); n > 0 {
 				work += ", " + itoa(n) + " not"
 			}
-			if n := len(shown.Unsaid); n > 0 {
+			if n := workItems(shown.Unsaid); n > 0 {
 				work += ", " + itoa(n) + " unsaid"
 			}
 		} else {
 			done := 0
 			for _, w := range shown.Planned {
-				if w.Stands == workitem.StateDone {
+				if w.Stands == workitem.StateDone && w.Kind != workitem.KindRoadmap {
 					done++
 				}
 			}
@@ -560,7 +652,7 @@ func (c *boardCall) releaseVerb(ask *projectAsk) ([]string, error) {
 		set.Dropped, change = &drop, drop != r.Dropped
 		if drop && change {
 			var planned []string
-			for _, it := range c.board.Planning(r.ID) {
+			for _, it := range c.board.Within(r.ID) {
 				if c.board.InRelease(it, r.ID) == workitem.InPlanned {
 					planned = append(planned, itoa(it.Number))
 				}
@@ -627,6 +719,11 @@ func (c *boardCall) addRelease(ask *projectAsk, p *workitem.Project) ([]string, 
 	return said, nil
 }
 
+// goalOf is the number of the first roadmap item among them.
+func goalOf(items []*workitem.Item) int {
+	return items[slices.IndexFunc(items, (*workitem.Item).IsRoadmap)].Number
+}
+
 // unfinished is where what a release comes out without goes: the release
 // named, or none.
 func (c *boardCall) unfinished(ask *projectAsk, p *workitem.Project, r *workitem.Release, left []*workitem.Item) (*workitem.Release, error) {
@@ -634,14 +731,31 @@ func (c *boardCall) unfinished(ask *projectAsk, p *workitem.Project, r *workitem
 		if len(left) == 0 {
 			return nil, nil
 		}
-		var named []string
+		in, says := strconv.Quote(c.citeRelease(r)), []string{}
+		var goals, named []string
 		for _, it := range left {
-			named = append(named, itoa(it.Number)+" "+strconv.Quote(protocol.TruncateRunes(workItemText(it.Title), workItemTitleCell))+" ("+c.stands(it.ID)+")")
+			name := itoa(it.Number) + " " + strconv.Quote(protocol.TruncateRunes(workItemText(it.Title), workItemTitleCell))
+			if it.IsRoadmap() {
+				goals = append(goals, name)
+			} else {
+				named = append(named, name+" ("+c.stands(it.ID)+")")
+			}
+		}
+		if len(named) > 0 {
+			says = append(says, "work that is to go out in "+in+" is not done: "+strings.Join(named, "; ")+". Say where it goes: --unfinished <release> puts all of it in another, --unfinished none in none, and "+
+				"brigade work-item release <number> "+c.word(p)+" <release> one of them")
+		}
+		switch {
+		case len(goals) == 1:
+			says = append(says, "roadmap item "+goals[0]+" is to go out in "+in+" and nobody has said that it ended: close it if it has (brigade work-item close "+itoa(goalOf(left))+" done), or say where it goes on with --unfinished <release> or --unfinished none; "+
+				"either way its finished work goes out now, and the rest goes where it goes")
+		case len(goals) > 1:
+			says = append(says, "roadmap items are to go out in "+in+" and nobody has said that they ended: "+strings.Join(goals, "; ")+". Close each that has (brigade work-item close <number> done), and say where the others go on with --unfinished <release> or --unfinished none; "+
+				"either way their finished work goes out now, and the rest goes where they go")
 		}
 		return nil, &protocol.Error{
-			Code: protocol.CodeConflict,
-			Message: "work that is to go out in " + strconv.Quote(c.citeRelease(r)) + " is not done: " + strings.Join(named, "; ") + ". Say where it goes: --unfinished <release> puts all of it in another, --unfinished none in none, and " +
-				"brigade work-item release <number> " + c.word(p) + " <release> one of them; nothing was changed",
+			Code:    protocol.CodeConflict,
+			Message: strings.Join(says, ". And ") + "; nothing was changed",
 			Details: map[string]string{"field": "unfinished", "reason": ReasonUnfinished},
 		}
 	}
@@ -659,8 +773,10 @@ func (c *boardCall) unfinished(ask *projectAsk, p *workitem.Project, r *workitem
 }
 
 // publish says that a release is out, and what it carried: every item that is
-// done and names it. What is not done goes where the caller says first, so a
-// call that stops half way is sent again.
+// done and names it, or is in it because its roadmap item is. What is not done
+// goes where the caller says before that, so a call that stops half way is sent
+// again; and what goes out with a roadmap item that goes on is written down
+// first, because it would go on with it otherwise.
 func (c *boardCall) publish(ask *projectAsk, p *workitem.Project, r *workitem.Release) ([]string, error) {
 	name := strconv.Quote(c.citeRelease(r))
 	now := c.board.NextOut(p.ID, c.inv.Deps.now())
@@ -701,11 +817,23 @@ func (c *boardCall) publish(ask *projectAsk, p *workitem.Project, r *workitem.Re
 		return wrote(c.wroteRelease(r.ID, "published: "+name+" came out on "+*when))
 	}
 	set := workitem.ReleaseFields{Published: when, Notes: notes, Carried: map[string]string{}}
-	var left []*workitem.Item
-	for _, it := range c.board.Planning(r.ID) {
-		if by := c.board.DoneBy(it); by != "" {
+	var left, goesOn, along []*workitem.Item
+	withRoadmap := false
+	for _, it := range c.board.Within(r.ID) {
+		names := slices.Contains(it.Releases, r.ID)
+		switch by := c.board.DoneBy(it); {
+		case by != "":
 			set.Carried[it.ID] = by
-		} else {
+			withRoadmap = withRoadmap || !names
+		case names && it.IsRoadmap() && len(c.board.Unreleased(it)) > 1:
+			// Its work is spread over several releases, so it goes on in the others.
+			goesOn = append(goesOn, it)
+		case names:
+			left = append(left, it)
+		case c.board.DoneBy(c.board.RoadmapOf(it)) == "":
+			along = append(along, it)
+		case len(c.board.WithRoadmap(it)) == 1:
+			// Its roadmap item has ended, and takes it nowhere.
 			left = append(left, it)
 		}
 	}
@@ -713,11 +841,40 @@ func (c *boardCall) publish(ask *projectAsk, p *workitem.Project, r *workitem.Re
 	if err != nil {
 		return nil, err
 	}
+	ahead, count := c.board.SaidAhead(r), 0
+	for _, it := range c.board.Items {
+		if !it.IsRoadmap() && (set.Carried[it.ID] != "" || slices.Contains(ahead, it)) {
+			count++
+		}
+	}
+	if withRoadmap && len(left)+len(goesOn) > 0 {
+		if err := c.store.ChangeRelease(r, workitem.ReleaseFields{Carried: set.Carried}, c.who); err != nil {
+			return nil, projectWriteError(err)
+		}
+		if err := c.again(); err != nil {
+			return nil, err
+		}
+		if r = c.board.Release(r.ID); r == nil {
+			return nil, &protocol.Error{Code: protocol.CodeInternal, Message: "the release was written and could not be read back"}
+		}
+		set.Carried = map[string]string{}
+	}
+	for _, it := range goesOn {
+		if err := c.store.Change(it, &workitem.Fields{Releases: &workitem.Links{Drop: []string{r.ID}}}, "", c.who); err != nil {
+			return nil, workItemWriteError(err)
+		}
+	}
 	var moved []string
 	for _, it := range left {
-		links := &workitem.Links{Drop: []string{r.ID}}
+		links := &workitem.Links{}
+		if slices.Contains(it.Releases, r.ID) {
+			links.Drop = []string{r.ID}
+		}
 		if next != nil && !slices.Contains(it.Releases, next.ID) {
 			links.Add = []string{next.ID}
+		}
+		if len(links.Add)+len(links.Drop) == 0 {
+			continue
 		}
 		if err := c.store.Change(it, &workitem.Fields{Releases: links}, "", c.who); err != nil {
 			return nil, workItemWriteError(err)
@@ -727,7 +884,7 @@ func (c *boardCall) publish(ask *projectAsk, p *workitem.Project, r *workitem.Re
 	if err := c.store.ChangeRelease(r, set, c.who); err != nil {
 		return nil, projectWriteError(err)
 	}
-	lines, err := wrote(c.wroteRelease(r.ID, "published: "+name+", with "+counted(len(set.Carried), "work item", "work items")))
+	lines, err := wrote(c.wroteRelease(r.ID, "published: "+name+", with "+counted(count, "work item", "work items")))
 	if err != nil {
 		return nil, err
 	}
@@ -737,6 +894,16 @@ func (c *boardCall) publish(ask *projectAsk, p *workitem.Project, r *workitem.Re
 			where = "to go out in " + strconv.Quote(c.citeRelease(next)) + " now: "
 		}
 		lines = append(lines, where+strings.Join(moved, ", "))
+	}
+	for _, it := range goesOn {
+		lines = append(lines, "goes on: "+itoa(it.Number)+", "+strings.Join(releaseWords(c.board, c.board.ByID(it.ID)), "; "))
+	}
+	if len(along) > 0 {
+		var with []string
+		for _, it := range along {
+			with = append(with, itoa(it.Number))
+		}
+		lines = append(lines, "not done, and goes where its roadmap item does: "+strings.Join(with, ", "))
 	}
 	return append(append(lines, c.waitedFor(r.ID)...), c.aheadLines(c.board.Release(r.ID), c.res.Release.ToConfirm)...), nil
 }
@@ -884,7 +1051,8 @@ func (c *boardCall) carried(ask *projectAsk, r *workitem.Release) ([]string, err
 	return c.wroteRelease(r.ID, "said: "+name+word+strings.Join(said, ", "))
 }
 
-// releaseWords is how the item is in each release that it names.
+// releaseWords is how the item is in each release that it names, and in each
+// that it is in because its roadmap item is.
 func releaseWords(board *workitem.Board, it *workitem.Item) []string {
 	var out []string
 	for _, id := range it.Releases {
@@ -900,7 +1068,18 @@ func releaseWords(board *workitem.Board, it *workitem.Item) []string {
 		out = append(out, words)
 	}
 	for _, id := range board.CarriedBy(it) {
-		out = append(out, releaseCited(board, id)+" came out with it already, though it does not name that")
+		words := releaseCited(board, id) + " came out with it already, though it does not name that"
+		if board.RoadmapOf(it) != nil && len(it.Releases) == 0 {
+			words = "out in " + releaseCited(board, id)
+		}
+		out = append(out, words)
+	}
+	for _, id := range board.WithRoadmap(it) {
+		words := "to go out in " + releaseCited(board, id) + ", as its roadmap item"
+		if board.InRelease(it, id) == workitem.InUnsaid {
+			words = "nobody has said whether " + releaseCited(board, id) + " came out with it, as with its roadmap item"
+		}
+		out = append(out, words)
 	}
 	return out
 }
@@ -909,10 +1088,20 @@ func releaseWords(board *workitem.Board, it *workitem.Item) []string {
 // names is out: that one came out without it, or nobody has said, or it was
 // opened again and names no other. "" for any other.
 func releaseLeft(board *workitem.Board, it *workitem.Item) string {
-	if len(it.Releases) == 0 || board.Stands(it) != workitem.StateDone || board.Shipped(it) {
+	with := board.WithRoadmap(it)
+	if len(it.Releases)+len(with) == 0 || board.Stands(it) != workitem.StateDone || board.Shipped(it) {
 		return ""
 	}
 	words, asks, over := releaseWords(board, it), []string{}, []string{}
+	if len(with) > 0 {
+		// None of its own counts: it goes out with its roadmap item, or did.
+		for i, id := range with {
+			if board.InRelease(it, id) == workitem.InUnsaid {
+				asks = append(asks, words[len(words)-len(with)+i])
+			}
+		}
+		return strings.Join(asks, "; ")
+	}
 	for i, id := range it.Releases {
 		switch board.InRelease(it, id) {
 		case workitem.InWithout, workitem.InUnsaid:

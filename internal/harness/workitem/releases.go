@@ -368,14 +368,151 @@ func (b *Board) doneSince(it *Item, version string) bool {
 // DoneBy is the version of the change after which the item stands as done;
 // "" for one that does not.
 func (b *Board) DoneBy(it *Item) string {
+	if done := b.done(it); done != nil {
+		return done.version
+	}
+	return ""
+}
+
+// done is the step after which the item stands as done; nil for one that does
+// not.
+func (b *Board) done(it *Item) *footing {
 	if b.Stands(it) != StateDone {
-		return ""
+		return nil
 	}
 	i := len(it.trail) - 1
 	for i > 0 && b.stood(&it.trail[i-1]) == StateDone {
 		i--
 	}
-	return it.trail[i].version
+	return &it.trail[i]
+}
+
+// WithRoadmap is the releases that a work item is in because its roadmap item
+// names them and it names none of its own that counts (work item 819). Nobody
+// writes it on the item: it follows its roadmap item for as long as it is under
+// it. They are those still to come, and those that came out with the roadmap
+// item when the item was done while nobody has said whether they carried it,
+// as a Brigade from before this one leaves it. InRelease says which.
+func (b *Board) WithRoadmap(it *Item) []string {
+	above := b.RoadmapOf(it)
+	if above == nil || len(above.Releases) == 0 || !b.goesOut(above) || !b.goesOut(it) || b.Shipped(it) {
+		return nil
+	}
+	for _, id := range it.Releases {
+		if word := b.InRelease(it, id); word != "" && word != InEarlier {
+			return nil
+		}
+	}
+	var out []string
+	done := b.done(it)
+	for _, id := range above.Releases {
+		r := b.Release(id)
+		if r != nil && it.Project != "" && it.Project != r.Project {
+			continue
+		}
+		switch b.InRelease(it, id) {
+		case InPlanned:
+			// What somebody closed before the last release came out was over then.
+			if r == nil || done == nil || !it.Ended() || !b.outSince(r, done.At) {
+				out = append(out, id)
+			}
+		case InUnsaid:
+			if r.says[above.ID].version != "" && done != nil && !it.Ended() && !done.At.After(r.at) {
+				out = append(out, id)
+			}
+		}
+	}
+	return out
+}
+
+// goesOut reports whether the item is one that can go out: on the lists or done,
+// and not put off, dropped, or ended with nobody saying how.
+func (b *Board) goesOut(it *Item) bool {
+	stands := b.Stands(it)
+	return stands == StandsOnLists || stands == StateDone
+}
+
+// outSince reports whether another release of r's line came out after that
+// moment.
+func (b *Board) outSince(r *Release, at time.Time) bool {
+	return slices.ContainsFunc(b.releases, func(one *Release) bool {
+		return one.Project == r.Project && one.Line == r.Line && one.Out() && !one.Dropped && one.at.After(at)
+	})
+}
+
+// With is every work item that is in the release because its roadmap item is,
+// by number.
+func (b *Board) With(release string) []*Item {
+	var out []*Item
+	for _, it := range b.Items {
+		if slices.Contains(b.WithRoadmap(it), release) {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+// Within is everything that is in the release, by number: what names it, and the
+// work that is in it because its roadmap item is. InRelease says how.
+func (b *Board) Within(release string) []*Item {
+	in := append(b.Planning(release), b.With(release)...)
+	slices.SortStableFunc(in, func(x, y *Item) int { return slices.Index(b.Items, x) - slices.Index(b.Items, y) })
+	return in
+}
+
+// GoesOut is what is to go out in the release, by number, and what it carried
+// once it is out.
+func (b *Board) GoesOut(r *Release) []*Item {
+	if r.Out() {
+		carried, _ := b.Carried(r)
+		return carried
+	}
+	return slices.DeleteFunc(b.Within(r.ID), func(it *Item) bool { return b.InRelease(it, r.ID) != InPlanned })
+}
+
+// A Goal is a roadmap item as a release has it: itself, and how much more of
+// its work is still to go out and is not in this release.
+type Goal struct {
+	Item *Item
+	More int
+}
+
+// Goals is the roadmap items of what GoesOut has, work and roadmap items: in the
+// order of the roadmap, and after them those that ended, by number.
+func (b *Board) Goals(r *Release) []Goal {
+	in, release := b.GoesOut(r), r.ID
+	var goals []Goal
+	for _, above := range append(b.RoadmapItems(), b.EndedRoadmapItems()...) {
+		if !slices.ContainsFunc(in, func(it *Item) bool { return it == above || b.RoadmapOf(it) == above }) {
+			continue
+		}
+		goal := Goal{Item: above}
+		for _, it := range b.Under(above.ID) {
+			switch {
+			case !b.goesOut(it), b.OffBoard(it), slices.Contains(in, it):
+			case b.InRelease(it, release) == InUnsaid && slices.Contains(append(b.WithRoadmap(it), it.Releases...), release):
+				// Nobody has said whether it was in it.
+			default:
+				goal.More++
+			}
+		}
+		goals = append(goals, goal)
+	}
+	return goals
+}
+
+// SaidAhead is what the release was said to carry before it is out, and still
+// stands as done: publishing it stopped after that.
+func (b *Board) SaidAhead(r *Release) []*Item {
+	var out []*Item
+	if !r.Out() {
+		for _, it := range b.Items {
+			if says := r.says[it.ID]; says.version != "" && b.doneSince(it, says.version) {
+				out = append(out, it)
+			}
+		}
+	}
+	return out
 }
 
 // Shipped reports whether the item is done and out: a release carried it, one

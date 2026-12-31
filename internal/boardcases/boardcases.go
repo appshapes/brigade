@@ -204,8 +204,10 @@ type Item struct {
 	// stands as done, on a board with a release.
 	InReleases map[string]string `json:"in_releases,omitempty"`
 	CarriedBy  []string          `json:"carried_by,omitempty"`
-	Shipped    bool              `json:"shipped,omitzero"`
-	DoneBy     string            `json:"done_by,omitzero"`
+	// WithRoadmap is the releases it is in because its roadmap item is.
+	WithRoadmap []string `json:"with_roadmap,omitempty"`
+	Shipped     bool     `json:"shipped,omitzero"`
+	DoneBy      string   `json:"done_by,omitzero"`
 }
 
 // A Release is a release, with the items that plan it, those it carried and
@@ -216,6 +218,17 @@ type Release struct {
 	Planning []string `json:"planning,omitempty"`
 	Carried  []string `json:"carried,omitempty"`
 	Without  []string `json:"without,omitempty"`
+	// With is the work that is in it because its roadmap item is, and Goals the
+	// roadmap items it is shown by, in their order, each with how much more of
+	// its work is still to go out.
+	With  []string `json:"with,omitempty"`
+	Goals []Goal   `json:"goals,omitempty"`
+}
+
+// A Goal is a roadmap item as a release has it.
+type Goal struct {
+	Item string `json:"item"`
+	More int    `json:"more,omitzero"`
 }
 
 // each hands put every file f stands for.
@@ -391,7 +404,7 @@ func boardOf(b *workitem.Board, counts bool) Board {
 		if len(b.AllReleases()) > 0 {
 			item.DoneBy = b.DoneBy(it)
 		}
-		item.Shipped, item.CarriedBy = b.Shipped(it), b.CarriedBy(it)
+		item.Shipped, item.CarriedBy, item.WithRoadmap = b.Shipped(it), b.CarriedBy(it), b.WithRoadmap(it)
 		for _, id := range it.Releases {
 			if item.InReleases == nil {
 				item.InReleases = map[string]string{}
@@ -469,7 +482,10 @@ func boardOf(b *workitem.Board, counts bool) Board {
 		one := Release{Release: *r, Planning: idsOf(b.Planning(r.ID))}
 		one.Record, one.Notes.Beside = utcRecord(r.Record), utcTexts(r.Notes.Beside)
 		carried, without := b.Carried(r)
-		one.Carried, one.Without = idsOf(carried), idsOf(without)
+		one.Carried, one.Without, one.With = idsOf(carried), idsOf(without), idsOf(b.With(r.ID))
+		for _, goal := range b.Goals(r) {
+			one.Goals = append(one.Goals, Goal{Item: goal.Item.ID, More: goal.More})
+		}
 		out.Releases = append(out.Releases, one)
 	}
 	for _, r := range b.LabelClashes() {

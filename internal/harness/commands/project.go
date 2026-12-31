@@ -129,6 +129,11 @@ type projectWork struct {
 	Stands   string         `json:"stands"`
 	Assignee string         `json:"assignee,omitzero"`
 	WaitsOn  []workItemWait `json:"waits_on,omitzero"`
+	// What a release says of it as well: Kind and Roadmap are the item's own,
+	// and WithRoadmap says that it is in the release because its roadmap item is.
+	Kind        string `json:"kind,omitzero"`
+	Roadmap     string `json:"roadmap,omitzero"`
+	WithRoadmap bool   `json:"with_roadmap,omitzero"`
 }
 
 // requirementShown is a requirement and the work that serves it or breaks it.
