@@ -269,8 +269,9 @@ export function goesOutIn(shown: Pick<Shown, "byId" | "projects">, item: Item): 
   const all = named(item.releases);
   const how = (id: string) => item.in_releases?.[id];
   const counts = all.filter(({ id }) => how(id) !== "earlier");
-  // One that came out without it says how it is only while nothing else does.
-  const own = counts.some(({ id }) => how(id) !== "without") ? counts.filter(({ id }) => how(id) !== "without") : counts;
+  // One that came out without it is left out while another is still to come. After that it is why the item is still on the lists.
+  const without = counts.filter(({ id }) => how(id) === "without");
+  const own = without.length === 0 ? counts : counts.some(({ published }) => !published) ? counts.filter((one) => !without.includes(one)) : without;
   if (own.length > 0) return { releases: own, by: "own", isAsked: own.length === 1 && !!own[0]!.published && how(own[0]!.id) === "unsaid" };
   const carried = item.shipped ? named(item.carried_by) : [];
   if (carried.length > 0) return { releases: carried, by: "carried", isAsked: false };

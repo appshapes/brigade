@@ -227,12 +227,13 @@ function Projects({ is, id: asked, at, close }: { is: "project" | "release" | "s
       .filter(({ id, published, dropped }) => !dropped && (!published || item.in_releases?.[id] === "without")).map(({ id }) => id);
     const goes = canGoOut(item);
     const all = goes ? toCome(shown, item) : [];
+    const now = all.filter(({ id }) => own.includes(id));
     const over = above(shown, item);
     const isWithIt = goes && !!over && all.some(({ id }) => over.releases?.includes(id));
     const none: Option = { key: NONE, name: item.kind || !goes ? "None" : "None of its own", ...(isWithIt ? { hint: "as its roadmap item" } : !goes && { hint: "it is no work now" }) };
     return (
       <Pick
-        {...common} label={`The release of ${name}`} hint="Which release does it go out in?" keys={<Keys keys="Shift+O" />} digits chosen={own.length > 1 ? undefined : own.length === 0 ? NONE : all.find(({ id }) => id === own[0])?.id}
+        {...common} label={`The release of ${name}`} hint="Which release does it go out in?" keys={<Keys keys="Shift+O" />} digits chosen={own.length === 0 ? NONE : now.length === 1 ? now[0]!.id : undefined}
         options={[...all.map((one): Option => ({ key: one.id, name: releaseName(one), mark: <Icon is="waits" /> })), none]}
         pick={(key) => {
           const [add, remove] = [key === NONE || own.includes(key) ? [] : [key], own.filter((id) => id !== key)];

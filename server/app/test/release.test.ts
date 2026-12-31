@@ -184,6 +184,17 @@ for (const browser of BROWSERS) {
     await options.filter({ hasText: "None of its own" }).click();
     await until(async () => (await fact.textContent()) === "ReleaseRelease: 1.5, as its roadmap item", "it follows its roadmap item");
     await names();
+    // Beside one that is to come, which is ticked, it goes with whatever is pressed.
+    item.releases = [SECOND, "00000000000000f6"];
+    told();
+    await until(async () => (await fact.textContent()) === "ReleaseRelease: 1.6", "the one to come alone");
+    await fact.getByRole("button").click();
+    assert.equal(await options.filter({ has: page.locator(".said", { hasText: "now" }) }).locator(".name").textContent(), "1.6");
+    await options.filter({ hasText: "1.6" }).click();
+    await names("00000000000000f6");
+    item.releases = [];
+    told();
+    await until(async () => (await fact.textContent()) === "ReleaseRelease: 1.5, as its roadmap item", "none of its own again");
     // The roadmap has what is still to come behind the project's name, and nothing that is out.
     goal.releases = [SECOND, NEXT];
     await session.open("roadmap");

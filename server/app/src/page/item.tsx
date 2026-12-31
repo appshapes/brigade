@@ -234,7 +234,7 @@ function ItsRelease({ item, change }: { item: Item; change: (event: MouseEvent) 
   if (!goes) return null;
   const { releases, by, isAsked } = goes;
   const [one] = releases.length === 1 ? releases : [];
-  const how = one?.published && {
+  const how = by === "own" && releases.length > 1 && releases.every(({ id }) => item.in_releases?.[id] === "without") ? "which came out without it" : one?.published && {
     planned: undefined, carried: `out since ${dayOf(one.published)}`, unsaid: "not said whether it was in it", without: "which came out without it", earlier: "until it was opened again",
   }[isAsked ? "unsaid" : by === "carried" ? "carried" : item.in_releases?.[one.id] || "carried"];
   return (

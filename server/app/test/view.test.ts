@@ -52,6 +52,10 @@ test("what an item goes out in is its own release, or its roadmap item's while i
   assert.equal(is({ releases: [out], in_releases: without }), "1.4 own");
   assert.equal(is({ releases: [out, last], in_releases: without }), "1.6 own");
   assert.equal(is({ releases: [out, last], in_releases: { [out]: "carried" } }), "1.4,1.6 own");
+  // The other one is out too, and carried it: the first is why it is still on the lists.
+  const later = { id: "f6", name: "1.45", published: "2026-12-20" };
+  projects[0]!.releases!.push(later as never);
+  assert.equal(is({ stands: "done", releases: [out, later.id], in_releases: { ...without, [later.id]: "carried" } }), "1.4 own");
   // Opened again since, it goes out with its roadmap item once more; under none, what it was in is all there is to say.
   assert.equal(is({ releases: [out], in_releases: { [out]: "earlier" } }), "1.5 roadmap");
   assert.equal(is({ releases: [out], in_releases: { [out]: "earlier" } }, { releases: [] }), "1.4 own");
