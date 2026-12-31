@@ -1225,3 +1225,55 @@ async fn an_earlier_picture_of_ours_is_nobodys_word() {
     );
     assert_eq!(site.card(&card)["desc"], "As on quay.png, one side.");
 }
+
+/// The card is taken to another board before anybody read it, and its text is changed here. Once it is on a board that the team follows, ours
+/// is not gone: it stands, or beside the other for somebody to choose.
+#[tokio::test]
+async fn a_text_that_was_changed_meanwhile_outlives_a_way_round() {
+    let mut wrong = Vec::new();
+    for how in ["there and back", "to another that is followed"] {
+        let mut site = Site::with_new_work(&format!("ways-round-{}", how.len())).await;
+        let quays = site.has_another("Quays").await;
+        let words = json!({"description": "Both sides."});
+        let item = site.adds("Paint the gate", words).await;
+        site.there(|there, _| there.mood.fails = Some("actions_limit".to_owned()));
+        site.looks(false).await;
+        let card = site.the_card("Paint the gate");
+        let other = site.there(|there, board| {
+            there.mood.fails = None;
+            let other = if how == "there and back" {
+                there.add("labels", "Private", KIM)
+            } else {
+                quays.clone()
+            };
+            let list = there.boards[&other]["lists"][0]["id"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            there.moves_to(board, &card, (&other, &list), KIM);
+            other
+        });
+        let text = json!({"was": "Both sides.", "is": "One side."});
+        site.acts(json!({"do": "edit", "id": item["id"], "description": text}))
+            .await;
+        site.settles_down().await;
+        if how == "there and back" {
+            assert_eq!(site.now_of(&item).await["elsewhere"]["stands"], "moved");
+            site.starts_again();
+            site.there(|there, board| {
+                let list = there.boards[board]["lists"][0]["id"].as_str().unwrap().to_owned();
+                there.moves_to(&other, &card, (board, &list), KIM);
+            });
+            site.settles_down().await;
+        }
+        site.after(61).await;
+        let then = site.now_of(&item).await;
+        let beside = then["description_beside"].as_array();
+        let mut all = beside.into_iter().flatten().map(|one| &one["text"]);
+        if then["description"] != "One side." && !all.any(|text| text == "One side.") {
+            wrong.push(format!("{how}: {}", then["description"]));
+        }
+        assert_eq!(then["elsewhere"]["id"], card.as_str());
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+}

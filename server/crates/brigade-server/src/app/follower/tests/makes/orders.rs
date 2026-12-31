@@ -46,8 +46,9 @@ struct Run {
     items: Vec<Value>,
     /// The texts that members gave them last, by their ids. Nobody writes one there.
     texts: BTreeMap<String, String>,
-    /// What the server keeps of the boards was lost once, so it cannot always say which of two texts of ours is the later one.
-    has_lost: bool,
+    /// What the server keeps of the boards was lost once, or somebody took a card to another board. Then two texts of ours can stand beside
+    /// each other for somebody to choose.
+    can_be_beside: bool,
     /// The file of what is asked for, while an older server runs or while it cannot be read.
     aside: Option<Vec<u8>>,
     /// The cards that other work items than theirs had when that was looked at last.
@@ -114,7 +115,7 @@ impl Run {
             boards,
             items: Vec::new(),
             texts: BTreeMap::new(),
-            has_lost: false,
+            can_be_beside: false,
             aside: None,
             had: BTreeSet::new(),
             trace,
@@ -219,7 +220,7 @@ impl Run {
             33 if !self.older() && self.aside.is_none() && self.draws.is(30) => {
                 self.says("the whole folder is gone");
                 std::fs::remove_dir_all(self.site.with.disk.directory()).unwrap();
-                self.has_lost = true;
+                self.can_be_beside = true;
                 self.starts(false);
             }
             0..=2 => self.answers_badly(),
@@ -322,7 +323,7 @@ impl Run {
                     self.aside = std::fs::read(self.asked_file()).ok();
                     drop(std::fs::remove_file(self.asked_file()));
                     self.forgets_what_is_newer();
-                    self.has_lost = true;
+                    self.can_be_beside = true;
                     self.starts(true);
                 }
             }
@@ -355,7 +356,7 @@ impl Run {
                 for file in self.board_files() {
                     std::fs::write(file, "{").unwrap();
                 }
-                self.has_lost = true;
+                self.can_be_beside = true;
                 self.starts(self.older());
             }
             23 | 24 => {
@@ -389,6 +390,7 @@ impl Run {
                     return;
                 }
                 self.says(&format!("the list of {card} goes to {name} there"));
+                self.can_be_beside = true;
                 self.site.there(|there, _| {
                     there.on_any(&[&on, &to], |there| {
                         there.moves_list(&on, &card, &to, KIM);
@@ -597,6 +599,7 @@ impl Run {
     /// Somebody takes a card to another board, or to another list of its own.
     fn moves(&mut self) {
         let Some(card) = self.card() else { return };
+        self.can_be_beside = true;
         let (name, to) = self.boards[self.draws.to(4)].clone();
         self.says(&format!("{card} goes to {name} there"));
         self.site.there(|there, _| {
@@ -762,8 +765,8 @@ impl Run {
             let beside = item["description_beside"].as_array();
             let mut beside = beside.into_iter().flatten().map(|one| &one["text"]);
             let is_there = match item["description"] == json!(text) {
-                true => self.has_lost || beside.next().is_none(),
-                false => self.has_lost && beside.any(|one| *one == json!(text)),
+                true => self.can_be_beside || beside.next().is_none(),
+                false => self.can_be_beside && beside.any(|one| *one == json!(text)),
             };
             if !is_there {
                 return Err(format!(
