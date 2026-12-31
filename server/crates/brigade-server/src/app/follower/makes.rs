@@ -237,7 +237,7 @@ fn not_known_of(new: &New, unclear: &Unclear) -> Stayed {
 }
 
 /// Since when what is made here goes there too.
-pub(super) fn new_work(work: &AtWork) -> Option<Moment> {
+fn new_work(work: &AtWork) -> Option<Moment> {
     work.followed.new_work.as_ref().map(|new| instant(new.since))
 }
 
@@ -766,7 +766,8 @@ impl Follower {
                 making: making.clone(),
             };
             let disk = Arc::clone(&with.disk);
-            if !on_disk(move || disk.asking.begins(open)).await {
+            let is_marked = self.remembers(with, &work, |went| went.asks = true).await;
+            if !is_marked || !on_disk(move || disk.asking.begins(open)).await {
                 // After a stop nobody would know that it was asked for.
                 return Err(Stopped::Held(Held::Fault));
             }

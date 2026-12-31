@@ -306,8 +306,14 @@ impl Run {
                 }
             }
             21 if !self.older() && self.aside.is_none() && self.draws.is(30) => {
-                self.says("the file of who ever asked is gone");
+                let is_both = self.draws.is(40);
+                self.says(&format!(
+                    "the file of who ever asked is gone, the other one too: {is_both}"
+                ));
                 std::fs::remove_file(self.asked_file().with_file_name("ever.json")).unwrap();
+                if is_both {
+                    std::fs::remove_file(self.asked_file()).unwrap();
+                }
                 self.starts(false);
             }
             21 if !self.older() => {
@@ -482,6 +488,7 @@ impl Run {
             kept.as_object_mut().unwrap().remove("left_alone");
             if let Some(went) = kept["went"].as_object_mut() {
                 went.remove("making");
+                went.remove("asks");
             }
             std::fs::write(file, kept.to_string()).unwrap();
         }

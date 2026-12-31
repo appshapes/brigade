@@ -1062,7 +1062,10 @@ async fn what_a_board_that_is_let_go_of_needs_is_kept_while_trello_is_off() {
     assert_eq!(site.titled("Paint the gate").await["elsewhere"]["id"], card);
     // And it goes with the board.
     site.after(1).await;
-    assert_eq!(site.with.disk.kept(&of.connection, &of.board), Kept::default());
+    let mut kept = site.with.disk.kept(&of.connection, &of.board);
+    // The server still knows that it asked for one once.
+    assert!(std::mem::take(&mut kept.went.asks));
+    assert_eq!(kept, Kept::default());
 }
 
 /// No answer came for a card, and then the server may only read that board: that there is no card is found all the same, and another board

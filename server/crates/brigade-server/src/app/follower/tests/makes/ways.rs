@@ -506,6 +506,48 @@ async fn it_is_asked_once_after_the_file_was_lost() {
     assert!(site.unclear().await.is_empty());
 }
 
+/// No answer came, new work goes there no more, and both files are gone. Then it goes there again, by a new yes or by a word of its own: the new
+/// one says nothing of what was asked for before it.
+#[tokio::test]
+async fn both_files_are_gone_and_the_word_is_a_new_one() {
+    for is_yes in [true, false] {
+        let mut site = Site::with_new_work(&format!("ways-both-{is_yes}")).await;
+        let item = if is_yes {
+            let onto = json!({"id": site.board, "name": "Ferry app"});
+            site.adds("Paint the gate", json!({"onto": onto})).await
+        } else {
+            site.adds("Paint the gate", json!({})).await
+        };
+        site.there(|there, _| there.mood.makes_and_loses = 1);
+        site.looks(false).await;
+        let onto = |board: Value| json!({"do": "onto", "id": item["id"], "board": board});
+        site.acts(onto(Value::Null)).await;
+        std::fs::remove_file(site.with.disk.directory().join("ever.json")).unwrap();
+        site.loses_its_file().await;
+        site.settles_down().await;
+        site.acts(onto(json!({"id": site.board, "name": "Ferry app"})))
+            .await;
+        site.settles_down().await;
+        assert_eq!(site.asked_for(), 1, "a second card");
+        let number = item["number"].as_i64().unwrap();
+        assert!(site.unclear().await.contains_key(&number));
+    }
+}
+
+/// On a server that never asked for a card nobody is asked whether there is one, however old the word is: a member's machine can have the
+/// newer plugin first.
+#[tokio::test]
+async fn the_first_one_of_all_is_asked_about_by_nobody() {
+    let mut site = Site::with_new_work("ways-first").await;
+    let onto = json!({"id": site.board, "name": "Ferry app"});
+    let item = site.adds("Paint the gate", json!({"onto": onto})).await;
+    std::fs::remove_file(site.with.disk.directory().join("ever.json")).unwrap();
+    site.loses_its_file().await;
+    site.settles_down().await;
+    assert!(site.unclear().await.is_empty());
+    assert!(site.now_of(&item).await["elsewhere"]["id"].is_string());
+}
+
 /// The file of the board is lost, and the server's own cannot be read when it starts. That one is mended while the server runs: it knows again
 /// whose card that is, and so does the board.
 #[tokio::test]

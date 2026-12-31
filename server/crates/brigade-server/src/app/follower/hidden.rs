@@ -8,7 +8,6 @@ use brigade_connect::trello::made_at;
 
 use super::super::asked::{Asking, Open};
 use super::Moment;
-use super::makes::new_work;
 use crate::engine::AtWork;
 use crate::trello::{Trello, Trouble};
 
@@ -73,8 +72,8 @@ pub async fn hides(asking: &Asking, of: Where<'_>) -> Result<(Option<Hidden>, Ve
     let (trello, request) = match of {
         _ if asking.is_unread() => return only(Hidden::OwnFileUnread),
         Where::Here(work, new) => {
-            let is_new = is_new(asking, work, new).then_some(Hidden::OwnFileNew);
-            return Ok((is_new, Vec::new()));
+            let is_new = asking.now().is_from_before(&work.team_ref, new);
+            return Ok((is_new.then_some(Hidden::OwnFileNew), Vec::new()));
         }
         Where::There(trello, request) => (trello, request),
     };
@@ -119,12 +118,6 @@ pub async fn hides(asking: &Asking, of: Where<'_>) -> Result<(Option<Hidden>, Ve
         return only(Hidden::NotSaid);
     }
     Err(trouble)
-}
-
-/// Whether a card can have been asked for of a work item before the file began that says so.
-fn is_new(asking: &Asking, work: &AtWork, new: &New) -> bool {
-    let since = new.word.or(new_work(work));
-    asking.now().is_from_before(&work.team_ref, new, since)
 }
 
 fn back_by(at: Moment, seconds: i64) -> Moment {

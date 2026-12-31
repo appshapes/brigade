@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::OwnedMutexGuard;
 use tokio::time::Instant;
 
-use super::kept::{whole, write};
+use super::kept::{has_asked, whole, write};
 use crate::note::{note, now};
 
 /// The file. No board's has such a name.
@@ -92,10 +92,8 @@ pub enum Then {
 /// Who ever asked.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Ever {
-    /// When this file began, by the server's clock: one of before can have been lost.
-    pub began: Moment,
-    /// The one of before was, because the other file was there.
-    pub is_short: bool,
+    /// When this file began, by the server's clock, where there had been one before and it was lost: anybody can have asked by then.
+    pub lost: Option<Moment>,
     /// The accounts there, by their ids: a card of an earlier one is ours, too.
     pub accounts: BTreeSet<String>,
     pub teams: BTreeSet<String>,
@@ -106,9 +104,9 @@ pub struct Ever {
 pub struct Before {
     /// When this file began, by the server's clock.
     pub at: Moment,
-    /// The teams that had asked by then, and since when that is known: any can have asked before.
+    /// The teams that had asked by then, and until when any can have, because that was lost as well.
     pub teams: BTreeSet<String>,
-    pub teams_since: Moment,
+    pub any_until: Option<Moment>,
     /// What was asked for then is there by now, or never comes. Nothing is asked for before.
     pub is_over: bool,
     /// The work items from before of which somebody said since that they get a card, by their teams.
@@ -133,7 +131,7 @@ impl Default for Asked {
             before: Before {
                 at: instant(now()),
                 teams: BTreeSet::new(),
-                teams_since: instant(now()),
+                any_until: None,
                 is_over: false,
                 cleared: BTreeSet::new(),
             },
@@ -146,10 +144,9 @@ impl Default for Asked {
 
 impl Asked {
     /// Whether a card can have been asked for of a work item before this file began, whatever became of the work item or was said of it since.
-    /// `since`: when it was said that it goes to the board that it is meant for now.
-    pub fn is_from_before(&self, team_ref: &str, new: &New, since: Option<Moment>) -> bool {
+    pub fn is_from_before(&self, team_ref: &str, new: &New) -> bool {
         let before = &self.before;
-        let is_unknown = || since.is_some_and(|since| since <= before.teams_since);
+        let is_unknown = || before.any_until.is_some_and(|until| new.made <= until);
         let has_asked = before.teams.contains(team_ref) || is_unknown();
         let is_cleared = || before.cleared.contains(&(team_ref.to_owned(), new.id.clone()));
         has_asked && new.made <= before.at && !is_cleared()
@@ -284,9 +281,9 @@ impl State {
         // Both are there from now on, so that a later one is seen to be another. This one first, because the other says since when it knows.
         let ever = of_ever.ok().map(|ever| {
             ever.unwrap_or_else(|| {
+                let was_there = !matches!(read, Ok(None)) || path.parent().is_none_or(has_asked);
                 let ever = Ever {
-                    began: instant(now()),
-                    is_short: !matches!(read, Ok(None)),
+                    lost: was_there.then(|| instant(now())),
                     accounts: BTreeSet::new(),
                     teams: BTreeSet::new(),
                 };
@@ -296,7 +293,7 @@ impl State {
         });
         if let (Ok(None), Some(its)) = (&read, &ever) {
             let mut asked = Asked::default();
-            (asked.before.teams, asked.before.teams_since) = (its.teams.clone(), its.began);
+            (asked.before.teams, asked.before.any_until) = (its.teams.clone(), its.lost);
             begins(write(path, &asked));
             return Self {
                 asked,
@@ -401,6 +398,12 @@ impl Asking {
         self.state().mended
     }
 
+    /// Whether a card was ever asked for, as far as anybody knows.
+    pub fn has_asked(&self) -> bool {
+        let state = self.state();
+        { state.ever.as_ref() }.is_some_and(|ever| !ever.teams.is_empty() || ever.lost.is_some())
+    }
+
     /// The cards that were made on a board for work items which do not know them yet, by those.
     pub fn made_on(&self, connection: &str, board: &str) -> Vec<(String, Making)> {
         let state = self.state();
@@ -418,7 +421,7 @@ impl Asking {
         let accounts = match open {
             Some(open) => Some([open.by.clone()].into()),
             None => { state.ever.as_ref() }
-                .filter(|ever| !ever.is_short)
+                .filter(|ever| ever.lost.is_none())
                 .map(|ever| ever.accounts.clone()),
         };
         let made = state.asked.known.iter().filter(|(_, whose)| whose.is_some());
@@ -563,18 +566,15 @@ mod tests {
         }
     }
 
-    /// Whether a work item of a team can have been asked for before the file began, as it was meant for its board `since` seconds from now.
-    fn is_from_before(asking: &Asking, team: &str, since: i64) -> bool {
-        let at = |seconds: i64| {
-            let mut at = instant(now());
-            at.seconds += seconds;
-            at
-        };
+    /// Whether a work item of a team can have been asked for before the file began, which was made `ago` seconds ago.
+    fn is_from_before(asking: &Asking, team: &str, ago: i64) -> bool {
+        let mut made = instant(now());
+        made.seconds -= ago;
         let new = New {
-            made: at(-100),
+            made,
             ..New::default()
         };
-        asking.now().is_from_before(team, &new, Some(at(since)))
+        asking.now().is_from_before(team, &new)
     }
 
     /// Whatever was asked for can still be on its way when the server starts, however long ago Trello's clock says that it was.
@@ -624,11 +624,19 @@ mod tests {
             }
             Asking::open(&at)
         };
-        let first = Asking::open(&at);
-        assert!(!is_from_before(&first, "t", 5), "nobody asked yet");
+        // The first of all: nobody ever asked, however old a work item is.
+        assert!(!is_from_before(&Asking::open(&at), "t", 5));
+        let first = starts(&[FILE, EVER]);
+        assert!(!is_from_before(&first, "t", 5));
         first.begins(open("t", "i")).unwrap();
+        let board = |asks: bool| {
+            let mut kept = super::super::kept::Kept::default();
+            kept.went.asks = asks;
+            write(&at.join("c-b.json"), &kept).unwrap();
+        };
+        board(true);
         let second = starts(&[FILE]);
-        assert!(is_from_before(&second, "t", 5));
+        assert!(is_from_before(&second, "t", 5) && !is_from_before(&second, "t", -5));
         assert!(!is_from_before(&second, "other", 5));
 
         // The other one goes, somebody else asks, and then the first goes too: that one alone is in it.
@@ -636,12 +644,15 @@ mod tests {
         assert_eq!(third.awaited(BTreeSet::new()).accounts, None);
         third.begins(open("other", "i")).unwrap();
         let fourth = starts(&[FILE]);
-        assert!(is_from_before(&fourth, "other", 5));
-        assert!(is_from_before(&fourth, "t", -50), "it can have asked before");
-        assert!(!is_from_before(&fourth, "t", 5));
+        assert!(is_from_before(&fourth, "other", 5) && is_from_before(&fourth, "t", 5));
+        assert!(!is_from_before(&fourth, "t", -5));
 
-        let both = starts(&[FILE, EVER]);
-        assert!(is_from_before(&both, "t", -50) && !is_from_before(&both, "t", 5));
+        // With both gone, a board's own file says that something was asked for once, also one that cannot be read.
+        assert!(is_from_before(&starts(&[FILE, EVER]), "t", 5));
+        std::fs::write(at.join("c-b.json"), "{").unwrap();
+        assert!(is_from_before(&starts(&[FILE, EVER]), "t", 5));
+        board(false);
+        assert!(!is_from_before(&starts(&[FILE, EVER]), "t", 5));
     }
 
     /// The second file is like the first: while it cannot be read, nothing is asked for and nothing is written over it.
