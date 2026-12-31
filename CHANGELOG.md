@@ -16,7 +16,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 - **Team Member:** nothing.
 - **Team Admin:** nothing.
-- **Project Owner:** nothing before the update, but where the server has an account at Trello: that account is for this one server, and nobody makes cards on Trello with it. Going back to 0.76.0 afterwards keeps every work item and card, and loses which teams let new work go to Trello
+- **Project Owner:** nothing before the update, but where the server has an account at Trello: that account is for this one server, and nobody makes cards on Trello with it. Going back to 0.76.0 afterwards keeps every work item and card, and loses which teams let new work go to Trello. While a card is being made, that can leave a work item of which nobody knows whether it has a card: after the next update its page asks
   ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
 
 ### Plugin

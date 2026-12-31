@@ -106,7 +106,7 @@ The server makes the card within seconds. It has the title, the description, who
 - **The work item gets the number of its card,** and is found by the one that it had. On a second board, whose cards have other numbers here, it keeps its own.
 - Only open work goes, and no roadmap item. Comments from before the card do not go; later ones do.
 - When it cannot go, the work item says why: **Not on Ferry app yet**. While the board is paused or closed, it waits.
-- **When Trello does not answer,** no other card is made until the server knows what became of that one. That takes a few minutes, and what waits says so. Now and then nothing tells whether there is a card. Then the work item says that. Look on the board: a card that is there comes here as a work item of its own, and you say **Only here** at this one. If there is none, press **Make a card**.
+- **When Trello does not answer,** no other card is made until the server knows what became of that one. That takes a few minutes, and what waits says so. Now and then nothing tells whether there is a card. Then the work item says that, and none is made by itself. Look on the board: a card that is there comes here as a work item of its own, and you say **Only here** at this one. If there is none, press **Make a card**. That is asked in the app alone: `brigade work-item onto` does not answer it.
 - When somebody moves the new card, gives it to somebody or labels it there at once, that comes here like any later change. When they take it to another board, the work item goes along where your team has that board here, and says that its card was moved away where not. No second card is made.
 - What somebody meant for the board before you let changes go there stays here. Say it again, and it goes.
 - **Once the card is there, it stays there.** Turning the switch off, or **Only here**, does not take it back. End the work here, or delete the card on Trello.
@@ -119,7 +119,8 @@ It waits for your press, because whoever took Brigade off may have meant it. Whe
 **Who came with it** stands on **People** ([People who came with Trello](../members/people.md#people-who-came-with-trello)). They are not let in until you invite them.
 
 **Let go of it** on the page **Trello**. Every work item stays, with its comments and its number, and each says that it is followed no more. That is no change of theirs: they keep their place in every order, and Home says it once, of the board. Nothing more comes from there. From then on nothing changes on Trello, and Brigade stays on your board there until somebody takes it off.
-You can bring boards of one workspace at a time: let go of what is here before you bring one of another. Turning Trello off here lets go of nothing. The work items stay as well, and a board that was on its way waits until you turn it on again.
+You can bring boards of one workspace at a time: let go of what is here before you bring one of another. When a card is being made at that moment and Trello does not say what became of it, you can let go all the same. You read before you press which work item can have a card there then. Whoever wants to put it on a board later is asked first whether it has one.
+Turning Trello off here lets go of nothing. The work items stay as well, and a board that was on its way waits until you turn it on again.
 
 **Take the board back** by removing Brigade from it on Trello. Turning the part off here leaves Brigade on your board. It reads nothing of it then.
 

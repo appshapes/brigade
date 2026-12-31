@@ -69,6 +69,7 @@ start. What happened after the copy is gone: the messages, a member who joined s
 join secret rotated since: the earlier one joins again, so rotate it again. A team's board is as it was at the copy
 too, and the machines of its members have what came after: from the plugin that exchanges the board with the server,
 their sessions push it again by themselves.
+Where new work goes to Trello, the server does not know the cards that it made after the copy. They come as work items of their own, and a work item from before the copy that got its card after it gets a second one. So have each team look at its board on Trello: archive there what is twice, or say **Only here** at the work item.
 
 **A board's file that is damaged.** The server holds each file in `boards/` against the newest snapshot at a start, and
 ends with status 1 at one that does not match: `the board file <file> does not hold what the snapshot says of it: …`.
@@ -228,7 +229,7 @@ Who became an owner, or none any more, is an entry of the log that 0.75.0 does n
 snapshot's position, <n>: not an entry: unknown variant `team.owner_set`, expected one of …`. To go back all the same, start the 0.76.0 once, stop it, and then start the 0.75.0. With [the script](#update-it-with-the-script) that is a second `back`, as for 0.75.0 above.
 
 From 0.77.0: work that is made here can get a card on Trello ([Put new work on Trello](../../team-admin/configure/features-in-trial.md#put-new-work-on-trello)). 0.76.0 starts on the directory and keeps every work item, card and number. **Going back loses the owners' second yes**, so nothing new gets a card until an owner gives it again after the next update. What was meant for a board one by one stays on the
-work item, and goes with that update when changes still go to the board. When a work item waits for Trello's answer at the moment that you go back, its card, if one was made, comes as a second work item, and the next update does not join the two.
+work item, and goes with that update when changes still go to the board. When a work item waits for its card at the moment that you go back, the card, if one was made, comes as a second work item under 0.76.0. The next update does not join the two. It makes no second card either: the work item that waited says that nobody knows whether it has one, and somebody presses **Make a card** or **Only here** there.
 
 ## Update it with the script
 

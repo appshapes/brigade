@@ -26,6 +26,23 @@ impl Reads for Remembered {
     }
 }
 
+/// The archived cards are read as the server reads them, and what waits for an answer does not come.
+struct Archived(Archive, Remembered);
+
+impl Reads for Archived {
+    async fn read(&self, of: &AtWork) -> Result<Arc<Reading>, Held> {
+        self.0.read(of).await
+    }
+
+    async fn archive(&self, of: &AtWork, cards: Option<&[String]>) -> Result<Source, Held> {
+        self.0.archive(of, cards).await
+    }
+
+    async fn awaited(&self, engine: &Client, of: &AtWork) -> Result<brigade_connect::Awaited, Stopped> {
+        self.1.awaited(engine, of).await
+    }
+}
+
 impl Site {
     /// A second board there that the team follows, and that changes go to.
     async fn has_another(&self, name: &str) -> String {
@@ -2029,7 +2046,7 @@ async fn a_card_is_archived_before_it_is_known_and_the_archived_come() {
     let its = site.stands().await["archived"].clone();
     let all = usize::try_from(its["can_come"].as_u64().unwrap()).unwrap();
     assert!(all > 0, "{its}");
-    site.adds("Paint the gate", json!({})).await;
+    let item = site.adds("Paint the gate", json!({})).await;
     site.there(|there, _| there.mood.makes_and_loses = 1);
     site.looks(false).await;
     let card = site.cards_titled("Paint the gate")[0]["id"]
@@ -2038,10 +2055,14 @@ async fn a_card_is_archived_before_it_is_known_and_the_archived_come() {
         .to_owned();
     site.there(|there, board| there.set(board, &card, KIM, "closed", json!(true)));
     site.brings_the_archived(all).await.unwrap();
-    assert_eq!(site.rig.works(&site.board, &Archive::of(&site, 9)).await, None);
+    let reads = Archived(Archive::of(&site, 9), site.remembers());
+    assert_eq!(site.rig.works(&site.board, &reads).await, None);
     site.settles_down().await;
     let whose = site.whose(&card).await;
     assert_eq!(whose.len(), 1, "{whose:?}");
+    // It is the one that it was made for, which stands as archived now.
+    let its = site.now_of(&item).await;
+    assert_eq!(its["elsewhere"]["id"], card, "{its}");
 }
 
 /// The key is refused for a moment while a board is let go of, and the next board's request is lost within ten seconds.
