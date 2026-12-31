@@ -134,7 +134,13 @@ async fn a_board_shows_up_with_who_added_the_account_and_none_that_nobody_added_
         (board["by"].as_str(), board["workspace"].as_str()),
         (Some("Kim Ortiz"), Some("Strait Ferries"))
     );
-    assert!(board["at"].as_str().unwrap().starts_with("2026-12-30T10:"));
+    let added = at.with(|there| {
+        let mut all = there.history[&first].iter();
+        let added = all.find(|one| one["type"] == "addMemberToBoard").unwrap();
+        added["date"].as_str().unwrap().to_owned()
+    });
+    // To the second.
+    assert_eq!(board["at"].as_str().unwrap()[..19], added[..19]);
     assert!(
         matches!(trello.look(ferry, &own, WAITS).await, Err(error) if error.message.contains("does not see"))
     );
