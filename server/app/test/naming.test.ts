@@ -242,7 +242,8 @@ for (const browser of BROWSERS) {
     await offered("an owner");
     const one = session.some(({ stands, kind }) => stands === "lists" && !kind, TEAMS.large);
     await session.open(`board/${one.id}`, TEAMS.large);
-    await panel(page).getByRole("button", { name: /^Assigned to|^Nobody|^Assign/ }).first().click();
+    await panel(page).getByRole("heading", { name: one.title }).waitFor();
+    await page.keyboard.press("a");
     await offered("whose work it is");
     // Whoever is there with gateways alone is told that they are the only one.
     board.people.splice(1, board.people.length - 3);
