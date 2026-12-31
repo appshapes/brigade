@@ -1084,9 +1084,14 @@ for (const browser of BROWSERS) {
     await page.getByRole("status").getByRole("button", { name: /^Undo/ }).click();
     await page.getByText("The answer on R3 is taken back").waitFor();
     const acts: string[] = [];
-    await page.close();
-    session.server.switches.failing.delete("act");
+    // A page that was closed goes on for a moment, and would send both itself: the server answers again once that one has let its lock go.
     const next = await session.context.newPage();
+    await next.goto(`${session.server.address}/app/licences.txt`);
+    const held = () => next.evaluate(async () => (await navigator.locks.query()).held!.filter(({ name }) => name!.startsWith("brigade-drafts ")).length);
+    assert.equal(await held(), 1);
+    await page.close();
+    await until(async () => (await held()) === 0, "the closed page is gone");
+    session.server.switches.failing.delete("act");
     next.on("request", (request) => request.url().endsWith("/app/api/act") && acts.push(JSON.parse(request.postData()!).act.do));
     await session.open(AT, undefined, next);
     await until(() => acts.length === 2, "both, in their order");
