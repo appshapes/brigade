@@ -67,6 +67,37 @@ impl Site {
         id
     }
 
+    /// A session on a machine whose clock is so many seconds ahead adds a file that the server has.
+    async fn adds_ahead(&self, number: i64, id: &str, name: &str, ahead: i64) {
+        let all = self.engine().here().await.ok().unwrap();
+        let work = all.into_iter().find(|one| one.board == self.board).unwrap();
+        let store = self.with.store.as_ref().unwrap();
+        let mut file = store
+            .new_ones(&self.rig.team_ref, &[id.to_owned()])
+            .unwrap()
+            .remove(0);
+        name.clone_into(&mut file.name);
+        let written = crate::app::follower::files::writes(&self.with, &work, move |here, at| {
+            let item = here.board.items().find(|item| item.number == number).unwrap();
+            let mut who = brigade_board::write::Author {
+                member: "kim",
+                person: "",
+                session: "tides",
+                at: Moment {
+                    seconds: at.seconds + ahead,
+                    ..at
+                },
+                random: &mut |out| out.fill(7),
+            };
+            let note = brigade_board::write::Note {
+                files: vec![file.clone()],
+                ..Default::default()
+            };
+            crate::app::follower::files::or_full(who.change_note(item, None, note))
+        });
+        assert!(written.await.is_ok_and(|is| is));
+    }
+
     async fn removes(&self, number: i64, id: &str) {
         let item = self.item(number).await["id"].clone();
         self.files_act(json!({"do": "files", "id": item, "remove": [id]}))
@@ -351,6 +382,46 @@ async fn a_file_on_its_way_at_a_stop_does_not_go_twice() {
     site.settles_down().await;
     assert_eq!((site.hang(41).len(), site.sent()), (1, 1));
     assert!(file_of(&site, 41, &id).await.get("went").is_some());
+}
+
+/// A machine whose clock is ahead adds a file. It goes once the server's clock is there too, so that a lost answer sends nothing twice. By
+/// a clock that is far ahead it stays here, and no text waits for it.
+#[tokio::test]
+async fn a_file_from_a_clock_that_is_ahead_waits_for_it() {
+    for (nth, ahead) in [3, 2 * 60 * 60].into_iter().enumerate() {
+        let site = that_gives(&format!("gives-ahead-{nth}")).await;
+        let id = site.sends("quay.png", &picture(50));
+        site.adds_ahead(41, &id, "quay.png", ahead).await;
+        let item = site.item(41).await["id"].clone();
+        site.files_act(json!({"do": "comment", "id": item, "text": format!("![quay.png](file:{id})")}))
+            .await;
+        site.settles_down().await;
+        assert_eq!(site.sent(), 0);
+        let card = site.there(|there, board| there.numbered(board, 41));
+        let given = site.given().items.get(&41).map(|item| item.going);
+        if ahead == 3 {
+            assert_eq!((given, site.own_notes(&card).len()), (Some(1), 0));
+            tokio::time::sleep(Duration::from_millis(4100)).await;
+            site.settles_down().await;
+            assert_eq!(site.hang_names(41), ["quay.png"]);
+        } else {
+            assert_eq!((given, site.own_notes(&card).len()), (None, 1));
+        }
+    }
+}
+
+/// What the board says of when a file was added is its writer's word. One whose bytes were here before an owner had files go stays here.
+#[tokio::test]
+async fn a_file_that_came_before_the_yes_stays_here_whatever_its_date() {
+    let site = that_gives("gives-before").await;
+    let id = site.adds(41, "tides.txt", b"high at noon").await;
+    let store = site.with.store.as_ref().unwrap();
+    let opened = store.give(&site.rig.team_ref, &id, false).unwrap();
+    let before = std::time::SystemTime::now() - Duration::from_secs(60 * 60);
+    opened.file.set_modified(before).unwrap();
+    site.settles_down().await;
+    assert_eq!((site.sent(), site.hang(41).len()), (0, 0));
+    assert!(!site.given().items.contains_key(&41));
 }
 
 /// Somebody there takes a file of ours off while files are off. It stays here when they are turned on again, as the page says.

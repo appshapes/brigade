@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, UNIX_EPOCH};
 
 use brigade_board::Board;
 use brigade_board::elsewhere::{ARCHIVED, STANDS_OPEN};
@@ -164,15 +164,33 @@ impl Gives {
         failed.is_some_and(|(times, _)| *times >= FAILS_UNTIL_SAID)
     }
 
-    /// Leaves alone for a moment what was to go before this began: it can be on its way there still.
-    fn lets_arrive(&mut self, all: &[(String, Moment)]) {
-        let Some((began, at)) = self.began else { return };
+    /// Leaves alone for a moment what was to go before this began, because it can be on its way there still, and what was added by a clock
+    /// that is ahead of this one until this one is there: what hangs on a card is known by when it was put there. By one that is far
+    /// ahead nothing goes, and it is said whether there is a new one of these.
+    fn lets_arrive(&mut self, all: &[(String, Moment)]) -> bool {
+        let mut is_new = false;
+        let here = instant(now()).seconds;
+        for (id, at) in all.iter().filter(|(_, at)| at.seconds > here) {
+            let ahead = Duration::from_secs(at.seconds.abs_diff(here));
+            if ahead > LEFT_AT_MOST {
+                let until = Instant::now() + REFUSED_FOR;
+                is_new |= self.refused.insert(id.clone(), until).is_none();
+            } else {
+                self.failing
+                    .entry(id.clone())
+                    .or_insert((0, Instant::now() + ahead));
+            }
+        }
+        let Some((began, at)) = self.began else {
+            return is_new;
+        };
         let until = at + LEFT_FIRST;
         if until > Instant::now() {
             for (id, _) in all.iter().filter(|(_, at)| *at <= began) {
                 self.failing.entry(id.clone()).or_insert((0, until));
             }
         }
+        is_new
     }
 
     /// Something had no answer. How often in a row that is.
@@ -469,10 +487,11 @@ impl Follower {
             all.filter(|(.., its)| !its.is_nothing()).collect::<Vec<_>>()
         });
         let judged = judged.await?;
+        let since: Vec<_> = judged.iter().flat_map(|(.., one)| one.since.clone()).collect();
+        if self.at(with, work, |its| its.gives.lets_arrive(&since)) {
+            self.waits_no_more(with, work);
+        }
         Ok(self.at(with, work, |its| {
-            for (.., one) in &judged {
-                its.gives.lets_arrive(&one.since);
-            }
             let is_barred = its.barred.is_some();
             let gives = &its.gives;
             let mut given = Given {
@@ -608,6 +627,9 @@ impl Follower {
             }
         }
         let Some(store) = &with.store else { return Ok(is) };
+        if self.at(with, work, |its| its.gives.lets_arrive(&does.since)) {
+            self.waits_no_more(with, work);
+        }
         for (file, name, size, kind) in &does.go {
             let is_kept =
                 |its: &mut super::Its| its.gives.stays(file, *size) || its.gives.is_left_alone(file);
@@ -782,6 +804,16 @@ impl Follower {
                 self.stays_here(with, work, file);
                 return Ok(One::Not);
             };
+            // Whoever added it said when that was. When its bytes came is the server's own to know.
+            let came = opened.file.metadata().and_then(|about| about.modified());
+            let since = gives_since(with, work).map(|since| since.0);
+            let since = since
+                .and_then(|since| u64::try_from(since).ok())
+                .map(Duration::from_nanos);
+            if came.is_ok_and(|came| since.is_none_or(|since| came < UNIX_EPOCH + since)) {
+                self.stays_here(with, work, file);
+                return Ok(One::Not);
+            }
             let going = Going::of(opened.file, opened.size);
             let trouble = match with.trello.gives(card, (name, kind), going).await {
                 Ok(one) => {
@@ -854,9 +886,10 @@ impl Follower {
     /// A file is not tried again for a while, and no text waits for it.
     fn stays_here(&self, with: &With, work: &AtWork, file: &str) {
         self.at(with, work, |its| {
-            its.gives
-                .refused
-                .insert(file.to_owned(), Instant::now() + REFUSED_FOR)
+            let until = Instant::now() + REFUSED_FOR;
+            its.gives.refused.insert(file.to_owned(), until);
+            // It is said of it at once that it is here alone.
+            its.gives.is_new = true;
         });
         self.waits_no_more(with, work);
     }
@@ -914,7 +947,7 @@ impl Judged {
                 .chain(there)
                 .chain(known)
                 .collect(),
-            since: { its.go.iter() }.map(|file| (file.id.clone(), file.at)).collect(),
+            since: since_when(its),
             off: ids(&its.off_here).into_iter().collect(),
             still: its.still,
             not_there: ids(&its.not_there),
@@ -923,11 +956,19 @@ impl Judged {
     }
 }
 
+/// Since when each is here that is to go.
+fn since_when(its: &ToGive<'_>) -> Vec<(String, Moment)> {
+    let go = its.go.iter();
+    go.map(|file| (file.id.clone(), file.at)).collect()
+}
+
 /// The same with all that it takes to do it: the ids here of the files, and what each has beside that.
 #[derive(Debug, Default)]
 struct Does {
     /// The name, the size and the kind.
     go: Vec<(String, String, u64, String)>,
+    /// Since when each of these is here.
+    since: Vec<(String, Moment)>,
     /// The ids there.
     are_there: Vec<(String, String)>,
     off_here: Vec<(String, String)>,
@@ -949,6 +990,7 @@ impl Does {
         let are_there = its.are_there.iter();
         Self {
             go: go.collect(),
+            since: since_when(its),
             are_there: are_there
                 .map(|(file, id)| (file.id.clone(), id.clone()))
                 .collect(),
