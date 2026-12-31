@@ -70,15 +70,42 @@ test("a PNG and a WebP go up without what a camera or a program wrote into them"
 
 test("it is known of which file it may show where it was taken", () => {
   const box = (kind: string, ...inside: number[][]) => { const all = inside.flat(); const size = all.length + 8; return [0, 0, size >> 8, size & 255, ...ascii(kind), ...all]; };
-  const track = (kind: string) => box("trak", box("tkhd", [1]), box("mdia", box("mdhd", [1]), box("hdlr", [0, 0, 0, 0, 0, 0, 0, 0, ...ascii(kind)]), box("minf", box("stbl", [1]))));
+  const track = (kind: string) => box("trak", box("tkhd", [1]), box("mdia", box("mdhd", [1]), box("hdlr", [0, 0, 0, 0, 0, 0, 0, 0, ...ascii(kind)]), box("minf", box("stbl", box("stts", [1])))));
   const film = (...inside: number[][]) => Uint8Array.from([...box("ftyp", ascii("isom")), ...box("mdat", [1, 2]), ...box("moov", box("mvhd", [1]), track("vide"), ...inside)]);
-  assert.equal(mayShowPlace(film(track("soun"))), false, "a film of a screen");
-  assert.equal(mayShowPlace(film(box("udta", box("\xa9xyz", ascii("+48.2+16.3/"))))), true);
-  assert.equal(mayShowPlace(film(track("meta"))), true, "a camera's own track");
-  assert.equal(mayShowPlace(Uint8Array.from([...film(), ...box("uuid", [1])])), true);
-  assert.equal(mayShowPlace(film().slice(0, -3)), true, "nobody can tell");
+  const may = (bytes: Uint8Array<ArrayBuffer>, name = "film.mp4", type = "") => mayShowPlace(bytes, name, type);
+  const place = ascii("+48.2+16.3/");
+  assert.equal(may(film(track("soun"))), false, "a film of a screen");
+  assert.equal(may(film(box("free", [0, 0]))), false);
+  for (const inside of [box("udta", box("\xa9xyz", place)), track("meta"), box("free", box("\xa9xyz", place)), box("skip", place), box("trak", box("mdia", box("minf", box("gmhd", place))))]) assert.equal(may(film(inside)), true, String(inside));
+  assert.equal(may(Uint8Array.from([...box("free", [0]), ...film(box("udta", box("\xa9xyz", place)))])), true, "one that begins with room");
+  assert.equal(may(Uint8Array.from([...film(), ...box("uuid", [1])])), true);
+  assert.equal(may(film().slice(0, -3)), true, "nobody can tell");
+  let deep: number[] = [];
+  for (let nth = 0; nth < 7000; nth++) deep = [0, 0, (deep.length + 8) >> 8, (deep.length + 8) & 255, ...ascii("moov"), ...deep];
+  assert.equal(may(Uint8Array.from([...box("ftyp", ascii("isom")), ...deep])), true, "one that is made to be too deep");
+
+  const matroska = (...inside: number[][]) => Uint8Array.from([0x1a, 0x45, 0xdf, 0xa3, ...inside.flat()]);
+  assert.deepEqual([may(matroska([1, 2])), may(matroska([0x12, 0x54, 0xc3, 0x67], place))], [false, true]);
   const heic = Uint8Array.from([...box("ftyp", ascii("heic")), ...box("meta", [1])]);
-  assert.deepEqual([isHeic(heic), mayShowPlace(heic), isHeic(film()), mayShowPlace(Uint8Array.from(ascii("II*\0abcd"))), mayShowPlace(Uint8Array.from(ascii("a line")))], [true, true, false, true, false]);
+  const avif = Uint8Array.from([...box("ftyp", ascii("avif\0\0\0\0mif1")), ...box("meta", [1])]);
+  assert.deepEqual([isHeic(heic), isHeic(avif), isHeic(film())], [true, false, false]);
+  assert.deepEqual([may(heic, "a"), may(avif, "a")], [true, true]);
+  // Those of which the browser does not say what they are go by their first characters, or by their names.
+  for (const [bytes, name] of [["II*\0abcd", "a"], ["IIRO", "P1.ORF"], ["IIU\0", "P1.rw2"], ["FUJIFILMCCD-RAW", "D.RAF"], ["RIFFabcdAVI ", "a.avi"], ["abcd", "a.3gp"]] as const) assert.equal(may(Uint8Array.from(ascii(bytes)), name), true, name);
+  for (const [bytes, name, type] of [["a line", "a.txt", "text/plain"], ["GIF89a", "a.gif", "image/gif"], ["%PDF", "a.pdf", "application/pdf"], ["<svg", "a.svg", "image/svg+xml"]] as const) assert.equal(may(Uint8Array.from(ascii(bytes)), name, type), false, name);
+});
+
+test("a picture keeps what it is drawn by, and nothing that nobody here knows", () => {
+  const long = (value: number) => [value >>> 24, (value >> 16) & 255, (value >> 8) & 255, value & 255];
+  const part = (kind: string, bytes: number[]) => [...long(bytes.length), ...ascii(kind), ...bytes, 0, 0, 0, 0];
+  const png = (...parts: number[][]) => Uint8Array.from([0x89, ...ascii("PNG\r\n\x1a\n"), ...parts.flat()]);
+  const [size, dots, end] = [part("IHDR", [1]), part("IDAT", [1, 2]), part("IEND", [])];
+  assert.deepEqual([...withoutPlace(png(size, part("caBX", [7]), part("zXIf", [7]), part("gAMA", [1]), dots, end, [9, 9]))], [...png(size, part("gAMA", [1]), dots, end)]);
+  // Which side is up is no place.
+  const side = [...ascii("MM\0*"), ...long(8), 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0];
+  const kept = withoutPlace(png(size, part("eXIf", [...side, ...ascii("+48.2+16.3/")]), dots, end));
+  const said = String.fromCharCode(...kept);
+  assert.ok(said.includes("eXIf") && !said.includes("+48.2"), JSON.stringify(said));
 });
 
 test("a text names a file by its id, whatever its name is, and everything else in brackets is a text", () => {

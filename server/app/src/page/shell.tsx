@@ -28,7 +28,7 @@ import { sideIsOver, useSide } from "./sidebar.ts";
 import { ColoursContext, listName, PeopleContext, standWord } from "./looks.tsx";
 import { goneFrom, goneTo, isOffered, read, useTelling } from "./stores.ts";
 import { BUILD, NotLetIn, SignedOut, TeamContext, useAnother, useLastShown, useLine, useShown, useTeam, useWhole } from "./team.tsx";
-import { useNoFileOpens } from "./files.tsx";
+import { useNoFileOpens, useNoStepLeft } from "./files.tsx";
 import { useTrial } from "./timeline.tsx";
 import { UiContext, useOpenItem, useSetView, useQuery, useToProject, useUi, useView, useWhere, type AnswerSought, type Over as Open, type Ui, type Writing } from "./ui.tsx";
 
@@ -111,6 +111,7 @@ function Frame({ over }: { over: Open | undefined }) {
   const isFollowing = useTrial("trello") !== undefined;
   const hasFiles = useTrial("files") !== undefined;
   useNoFileOpens();
+  useNoStepLeft();
   const { out, side, menu, bring, putAway, leave } = useDrawer();
   const commands = useCommands();
   // Once it is gone it comes back with the board read again, and never as it was.

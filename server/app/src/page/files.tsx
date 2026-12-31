@@ -53,8 +53,7 @@ function addTo(store: Store, id: string, files: Iterable<File>): void {
 }
 
 /** Puts those that were chosen together on a work item, each as it arrives, and tells of them as one. That one of them may show where it was taken is told here alone, so it stays to be read. */
-function adding(store: Store, id: string): (file: Added) => void {
-  const batch = crypto.randomUUID();
+function adding(store: Store, id: string, batch: string = crypto.randomUUID()): (file: Added) => void {
   let [all, show] = [0, 0];
   return (file) => {
     all++;
@@ -78,35 +77,50 @@ function addToComment(store: Store, id: string, files: Iterable<File>): void {
   }
 }
 
-/** Where each picture stands once it has arrived, by the text it goes into: what was before the cursor when it was pasted, the first pasted first. */
-const comes = new Map<string, { before: string }[]>();
-/** A picture that is pasted into a description stands where the cursor was, or at the end when what was before it is another text by then. */
+/** A place in a text: what is before it and what is behind it. */
+interface Place {
+  before: string;
+  after: string;
+}
+/** Where it is by now: with what was before it still there, or else with what was behind it, and at the end when both are other texts. */
+const placeIn = (text: string, { before, after }: Place): number => (text.startsWith(before) ? before.length : text.endsWith(after) ? text.length - after.length : text.length);
+const placeAt = (text: string, at: number): Place => ({ before: text.slice(0, at), after: text.slice(at) });
+
+/** Where each picture stands once it has arrived, by the text that it goes into, the first pasted first. */
+const comes = new Map<string, Place[]>();
+/** A picture that is pasted into a description stands where the cursor was. */
 function addToText(store: Store, id: string, box: HTMLTextAreaElement, files: Iterable<File>, most: number): void {
-  const key = keyOf(store, id, "description");
-  const adds = adding(store, id);
-  const puts = (one: { before: string }, file: Added, board: string) => {
+  const batch = crypto.randomUUID();
+  const adds = adding(store, id, batch);
+  const puts = (one: Place, file: Added, board: string) => {
     const key = keyOf(store, id, "description");
     const text = textIn("description", draftOf(key), board);
-    const at = text.startsWith(one.before) ? one.before.length : text.length;
-    const [head, tail] = [text.slice(0, at), text.slice(at)];
+    const at = placeIn(text, one);
+    const { before: head, after: tail } = placeAt(text, at);
     const put = `${head === "" || head.endsWith("\n") ? "" : "\n"}${nameIn(file)}${tail.startsWith("\n") ? "" : "\n"}`;
     // It is on the work item all the same.
     if (text.length + put.length > most) return;
+    const is = head + put + tail;
     // Those that were pasted behind it stand behind it, however late it comes.
     const all = comes.get(key) ?? [];
     const nth = all.indexOf(one);
     for (const [its, other] of all.entries()) {
-      if (other !== one && other.before.startsWith(head) && (other.before.length > at || its > nth)) other.before = head + put + other.before.slice(at);
+      const place = placeIn(text, other);
+      Object.assign(other, placeAt(is, place > at || (place === at && its > nth) ? place + put.length : place));
     }
+    comes.set(key, all.filter((other) => other !== one));
     // The one that is there now: it can have been left and opened again.
     const box = isShown(key) ? document.querySelector<HTMLTextAreaElement>(".text.description textarea") : null;
     const [from, to] = [box?.selectionStart ?? 0, box?.selectionEnd ?? 0].map((caret) => (caret >= at ? caret + put.length : caret)) as [number, number];
-    flushSync(() => typed(store, id, "description", head + put + tail));
-    if (box) box.setSelectionRange(from, to);
-    else keep(store, id, "description", true);
+    flushSync(() => typed(store, id, "description", is));
+    if (box) return box.setSelectionRange(from, to);
+    keep(store, id, "description", true);
+    // That the text was edited is told of now, over what is said here alone.
+    if (file.may_show) store.saysAgain(batch);
   };
+  const key = keyOf(store, id, "description");
   for (const file of files) {
-    const one = { before: box.value.slice(0, box.selectionStart) };
+    const one = placeAt(box.value, box.selectionStart);
     comes.set(key, [...(comes.get(key) ?? []), one]);
     void goesUp(store, { on: id, as: "item" }, file, (file) => {
       adds(file);
@@ -378,6 +392,23 @@ function inOrder({ files = [], description = "", comments }: ItemWhole): BoardFi
   return [...every.filter(isPicture).sort((a, b) => place(a) - place(b)), ...every.filter((one) => !isPicture(one))];
 }
 
+const markOf = ({ location: { state } }: { location: { state: object } }): unknown => ("isOver" in state ? state.isOver : undefined);
+/** The step of what is over the page now. */
+let standing: string | undefined;
+
+/** Steps back over one that has nothing over the page any more, after a reload or by the way forward: the one before it is the same page. */
+export function useNoStepLeft(): void {
+  const { history } = useRouter();
+  useEffect(() => {
+    const look = () => {
+      const mark = markOf(history);
+      if (mark !== undefined && mark !== standing) history.back();
+    };
+    look();
+    return history.subscribe(look);
+  }, [history]);
+}
+
 /**
  * What is over the page is a step of its own, so that the way back, which a phone has a gesture for, closes it and stays on the work item,
  * also when nothing was open before that. Closed in another way, it takes the step back.
@@ -387,11 +418,14 @@ function useStep(close: () => void) {
   const closes = useRef(close);
   closes.current = close;
   useEffect(() => {
-    const isOurs = () => "isOver" in history.location.state;
-    history.push(history.location.href, { isOver: true } as object);
+    const mark = crypto.randomUUID();
+    const isOurs = () => markOf(history) === mark;
+    standing = mark;
+    history.push(history.location.href, { isOver: mark } as object);
     const off = history.subscribe(() => isOurs() || closes.current());
     return () => {
       off();
+      standing = undefined;
       if (isOurs()) history.back();
     };
   }, [history]);

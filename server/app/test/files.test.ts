@@ -288,6 +288,36 @@ for (const name of BROWSERS) describe(`the files on a work item, in ${name}`, ()
     }
   });
 
+  test("a picture keeps its place when what stands before it is edited, and a film's warning is seen when the text was left before it came", async () => {
+    const { on, page, id } = await start();
+    try {
+      const box = await edit(page, "Top.\n\nEnd.");
+      const at = (to: number) => box.evaluate((box: HTMLTextAreaElement, to) => box.setSelectionRange(to, to), to);
+      let held: string | undefined;
+      const goes = await holds(page, "file", (body) => (held ??= JSON.parse(body).upload) === JSON.parse(body).upload);
+      await at(5);
+      await hands(box, "paste", [await drawn(page, "first.png", 40, 30)]);
+      await hands(box, "paste", [await drawn(page, "second.png", 41, 30)]);
+      await until(async () => (await box.inputValue()).includes("(file:"), "the second is there");
+      await at(0);
+      await page.keyboard.type("Hey ");
+      goes();
+      await until(async () => (await box.inputValue()).includes("first"), "the first is there");
+      assert.equal((await box.inputValue()).replace(/!\[(\w+)\.png\]\(file:\w+\)/g, "$1"), "Hey Top.\nfirst\nsecond\nEnd.");
+
+      held = undefined;
+      const lands = await holds(page, "file", () => true);
+      await hands(box, "paste", [{ name: "walk.mkv", mimeType: "video/x-matroska", buffer: Buffer.from("\x1a\x45\xdf\xa3\x12\x54\xc3\x67+48.2+16.3/", "latin1") }]);
+      await page.keyboard.press("Escape");
+      await box.waitFor({ state: "detached" });
+      lands();
+      await until(() => /walk\.mkv/.test(on.there(id).description!), "it stands in the text");
+      await page.getByText(/^walk\.mkv was added to \d+\. It may show where it was taken\.$/).waitFor();
+    } finally {
+      await on.end();
+    }
+  });
+
   test("a photo that may show where it was taken says so to whoever adds it, and one that this browser draws goes up without that", async () => {
     const { on, page, id, number } = await start();
     try {
@@ -414,12 +444,24 @@ for (const name of BROWSERS) describe(`the files on a work item, in ${name}`, ()
       await dialog(page).waitFor({ state: "detached" });
       await panel(page).waitFor();
       assert.ok(page.url().includes(id));
+      // A step that is left with nothing over it is stepped over: by the way forward, and when the page is loaded again.
+      const isNoStep = () => until(() => page.evaluate(() => !("isOver" in history.state)), "no step is left");
+      await page.evaluate(() => history.forward());
+      await isNoStep();
+      await large();
+      await page.reload();
+      await panel(page).waitFor();
+      await isNoStep();
+      await large();
+      await page.evaluate(() => history.back());
+      await dialog(page).waitFor({ state: "detached" });
+      await panel(page).waitFor();
       // Closed in another way it leaves no step behind.
       await large();
       await page.keyboard.press("ArrowRight");
       await page.keyboard.press("Escape");
       await dialog(page).waitFor({ state: "detached" });
-      await until(() => page.evaluate(() => !("isOver" in history.state)), "the step is taken back");
+      await isNoStep();
       assert.ok(await panel(page).evaluate((panel) => panel.contains(document.activeElement)), "the focus is where it was");
       const other = on.some((one) => one.id !== id && one.list === "todo");
       await page.locator(`#main [data-id="${other.id}"]`).click();

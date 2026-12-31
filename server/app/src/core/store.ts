@@ -695,7 +695,9 @@ export class Store {
       const text = how.also ? sentences([is, how.also]) : is;
       // Nobody had said how it ended, and nothing says so again.
       const isFinal = FINAL.has(act.do) || (act.do === "edit" && !!settledBy(act)) || (act.do === "state" && before.byId.get(this.now(act.id))?.state === "ended");
-      this.tell({ kind: "done", text: undoes && act.do !== "files" && act.do !== "take-back-mark" && act.do !== "take-back-decision" && act.do !== "withdraw-decision" ? `Put back: ${text}` : text, undo: undoes || isFinal ? undefined : (batch ?? sent.act_id), id: id ?? how.moved, act, back: undoes, ...(how.stays && { several: "" }) });
+      const notice: Notice = { kind: "done", text: undoes && act.do !== "files" && act.do !== "take-back-mark" && act.do !== "take-back-decision" && act.do !== "withdraw-decision" ? `Put back: ${text}` : text, undo: undoes || isFinal ? undefined : (batch ?? sent.act_id), id: id ?? how.moved, act, back: undoes, ...(how.stays && { several: "" }) };
+      if (batch !== undefined) this.ofBatch = { batch, notice };
+      this.tell(notice);
     }
     void this.send();
     return id;
@@ -881,6 +883,15 @@ export class Store {
   waitsNoMore(edit: string): void {
     this.undoable = this.undoable.filter((one) => !("drop" in one) || one.edit !== edit);
   }
+
+  /** Tells once more of what was chosen together: what followed from it was told of over it. */
+  saysAgain(batch: string): void {
+    const one = this.editOf(batch);
+    if (!one || this.ofBatch?.batch !== batch) return;
+    this.undoable = [...this.undoable.filter((other) => other !== one), one];
+    this.tell(this.ofBatch.notice);
+  }
+  private ofBatch: { batch: string; notice: Notice } | undefined;
 
   /** Tells of an edit that is over, once, when it has written anything. */
   edited(edit: string): void {

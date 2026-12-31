@@ -134,6 +134,7 @@ interface Goes {
   bytes: Uint8Array<ArrayBuffer>;
   small: Uint8Array<ArrayBuffer> | undefined;
   prints: { whole: string; small?: string };
+  may_show?: boolean;
   over: AbortController;
   then: (file: Added) => void;
 }
@@ -243,15 +244,15 @@ async function begins(key: string, file: File, one: Goes): Promise<void> {
   // One that this browser has no room to draw goes up all the same.
   // What only some browsers draw becomes what all of them do, and says nothing any more of where it was taken.
   const jpeg = isHeic(bytes) ? await asJpeg(bytes, file.type).catch(() => undefined) : undefined;
-  if (jpeg) (bytes = jpeg), change(key, { name: `${name.replace(/\.[^.]*$/, "")}.jpg`, size: jpeg.length });
-  if (bytes.length > most!) return going.delete(key), change(key, { is: "not", why: tooLarge(bytes.length) });
-  const picture = await drawn(bytes, jpeg ? "image/jpeg" : file.type).catch(() => undefined);
+  // One that this server would not take any more stays as it was chosen.
+  if (jpeg && jpeg.length <= most!) (bytes = jpeg), change(key, { name: `${name.replace(/\.[^.]*$/, "")}.jpg`, size: jpeg.length });
+  const picture = await drawn(bytes, bytes === jpeg ? "image/jpeg" : file.type).catch(() => undefined);
   if (picture) change(key, { looks: picture.looks });
   const small = picture?.small;
   const prints = { whole: await print(bytes), ...(small && { small: await print(small) }) };
   // It can have been stopped meanwhile.
   if (!going.has(key)) return;
-  going.set(key, { ...one, bytes, small, prints });
+  going.set(key, { ...one, bytes, small, prints, may_show: mayShowPlace(bytes, name, file.type) });
   change(key, { size: bytes.length });
   await sends(key);
 }
@@ -300,7 +301,7 @@ async function sends(key: string): Promise<void> {
     if (!file || name === undefined) return;
     if (drawn) looks.set(file.id, drawn.url);
     stop(key);
-    then({ ...file, name, ...(mayShowPlace(bytes) && { may_show: true }) });
+    then({ ...file, name, ...(one.may_show && { may_show: true }) });
   } catch (error) {
     if (error instanceof Failed && error.code === "rate_limited") {
       change(key, { is: "waits", why: sentence(error) });
@@ -310,9 +311,9 @@ async function sends(key: string): Promise<void> {
       change(key, { is: "off", why: `It broke off at ${partOf(sent, bytes.length)} %.` });
     } else if (error instanceof Failed && error.reason === "not_on") {
       // The owner turned them off since the page was loaded.
-      const { name = "The file" } = uploads.find((one) => one.key === key) ?? {};
-      stop(key);
-      store.say(`Files were turned off for you, so ${name} was not added.`, false);
+      const all = uploads.filter((one) => one.team_ref === team_ref && one.is !== "not");
+      for (const { key } of all) stop(key);
+      store.say(`Files were turned off for you, so ${all.length === 1 ? `${all[0]!.name} was` : `${all.length} files were`} not added.`, false);
       trialEnded(team_ref, "files");
     } else {
       going.delete(key);
