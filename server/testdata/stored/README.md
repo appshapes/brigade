@@ -159,3 +159,7 @@ the last release that does not have it. Once the directory of a later release is
   (commit `f484393c`), whose sha256 is its line of `checksums.txt`, on macOS, arm64, by `scripts/release-stored.sh`. On the
   file log, 103 entries and 3 snapshots of format 5. On the feed: recordings 13 to 15, counted from 0, with the last live,
   and the feed's end at position 160896.
+- `0.76.0`: written on 2026-12-31 by the published `brigade-server_0.76.0_darwin_arm64` of the release `v0.76.0`
+  (commit `22a36a46`), whose sha256 is its line of `checksums.txt`, on macOS, arm64, by `scripts/release-stored.sh`. On the
+  file log, 111 entries and 3 snapshots of format 5. On the feed: recordings 14 to 16, counted from 0, with the last live,
+  and the feed's end at position 193120.
