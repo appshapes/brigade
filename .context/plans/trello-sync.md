@@ -511,6 +511,59 @@ free; its own format for text; projects, epics and sub-tasks; far larger project
 
 Jira Data Center, which ends on 2029-03-28, is left out.
 
+### 11.1 The way back held against this, 2026-12-31
+
+Written after work item 761 by the session that built it, and agreed by the advisor's session.
+As of 0.76.0, so without work item 762. What is said of our code was read in the code. What is said of Jira is from
+[the research](../../docs/research/board-sync.md), and nothing of it was tried at a real Jira.
+
+The section above holds: a second tool takes about four fifths of the server's code for this as it is (counted in lines, tests among them, the app not counted). The part that decides what changes, in both
+directions, knows no tool. Five things in it are shaped like Trello all the same. They change before Jira is begun, because each is
+small now and costs a rework later. Two questions about Jira have no answer in our code at all: who may bring a project, and where the credentials come from.
+
+**What a second tool takes as it is**
+
+- **What becomes of a board here** (`arrive`, `lists`, `past`, `right`): lists, who is who, comments, what does not come and why.
+- **What changed, on either side** (`follow`, `back`): both ask what differs and keep no queue. That is why nothing went twice or was lost
+  in 49 kills of the server. It rests on one fact from the tool: which changes our own account made. Jira names the account too.
+- **The guards**: passwords found (`withheld`), a fault that stays at its text (`apart`), an outsider's text marked as one.
+- **The ties** (`connections`): pause, let go, cut off, one yes for each board, one of two teams writes.
+- **What a person sees of it**: the page's states, "does not go to ...", both texts beside each other, a member's plugin. Plugins say "Jira" already.
+- **A refused way back as an ordinary state**, and **a text that is readable and not safely writable**, are there: a field that stays says why, and `NotWhole` is that second state.
+
+**What is Trello's alone**
+
+- Reading and writing its shapes, its pace, its calls and their signature (`brigade-connect/src/trello*`, `brigade-server/src/trello`): some 3,800 lines, tests in part among them.
+- **The way in.** A list named `ferry-7Q2K` proves that whoever presses here looks after the board there. Jira has no list that a person can just name.
+- **One question a minute for all boards**, whose answer says whether anything changed. Jira answers per project what was updated since a time, by the minute, some minutes late.
+- **Everything read again each hour.** That is right for a board with some thousand cards; the plan expects far larger projects at Jira, and Jira counts what is asked of it by the hour.
+- **Several people on one card**, and the care for whoever else is on it. Jira has one, as we do.
+- **Numbers.** Cards of one board keep theirs, and work made here begins at 10001. In Jira each project counts from 1, so two projects have the same numbers, and a key changes when an issue moves.
+
+**What changes before Jira is begun**
+
+1. **How a card stands is one word, not two switches.** `is_archived` and `is_complete` are Trello's; at Jira a status in the group "done" ends an issue, with nothing archived. The tool's module should say open, done, dropped or away, and take the same words back.
+2. **A place is "behind this one", not a number.** `back` counts out a number between two cards. Jira takes "before" or "after" an issue. The neighbour is known already where the number is made.
+3. **A move can need a way.** Today a list there is always free. Jira allows only some steps from each status, and some ask for fields. The tool's module has to say which lists a card can go to now, and "no way there from where it stands" becomes one more reason to stay.
+4. **What a tool can take is the tool's.** The longest text (16,384) stands in `back` as one constant; so does "a comment is a comment". It belongs beside the tool, with whether text goes back at all: Jira's is a tree, and a text that lost something on its way here must not go back.
+5. **The follower speaks to "Trello" by name** in some seven calls (did anything change, look, look at these cards, write, is it still allowed, what bars it, call me). They become one interface, and Trello is its first user. "Look at everything" gets a second form: "what changed since".
+
+Points 1, 2 and 4 are work item 793. Points 3 and 5 are the first step of Jira, because a second user shows whether an interface is right. None of the first three changes a file on a member's machine or what a person sees.
+
+**What nobody has answered yet**
+
+- **Who may bring a project, and how do we know?** At Trello the owner shows it by naming a list. For Jira this needs a design of its own, and the designer.
+- **Whose service account?** One for the server, as at Trello, fits when the server and the Jira are one organisation's. Only an organisation's admin can make it. Whether its id and secret may be given to a program was not found out ([part 5](../../docs/research/board-sync.md#2-jira-cloud)).
+- **Names of people**: whether what we keep has to be reported every seven days. The plan names it as the owner's question.
+- **Mail**: Jira writes to everybody who watches an issue at each change. The page of the yes has to say so, and a session that writes ten comments sends ten rounds of mail.
+- **Epics and sub-tasks** have a parent; a card here has none. An epic could be a roadmap item. That is a question of what a team wants to see, not of code.
+
+**What the way back taught**
+
+- **Ask what differs each time; remember only what went.** Both faults that QA found in 761 were in what we remembered, none in the comparing.
+- **Say at every change whose deed it was.** The last fault of 761, our own act told as somebody's at Trello, was one missing word on that.
+- **Try it at the real tool before the last review.** That fault was in no test, though the stand-in could have shown it; the real board showed it in a minute.
+
 ## 12. Tried at the real Trello, 2026-12-30
 
 With the account "Brigade (sync)" and the made-up board "Ferry app", whose cards have the numbers of the sheet.
