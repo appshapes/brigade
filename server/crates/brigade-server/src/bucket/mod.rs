@@ -8,6 +8,7 @@ mod sign;
 pub mod standin;
 
 use std::fs::File;
+use std::os::unix::fs::FileExt as _;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -20,7 +21,7 @@ use tokio::runtime::Runtime;
 
 use self::sign::{Pass, Signed};
 use crate::note::now;
-use crate::outbound::{Answer, OF_THE_MACHINE, Outbound, Sent, Takes};
+use crate::outbound::{Answer, Lost, OF_THE_MACHINE, Outbound, Sent, Takes};
 
 /// How long a call may take that brings no file, and the slowest that a file may go at, in bytes a second.
 const CALL_TIMEOUT: Duration = Duration::from_secs(20);
@@ -186,6 +187,22 @@ struct Call<'a> {
     text: Option<&'a str>,
     file: Option<(&'a Arc<File>, u64)>,
     hash: Option<&'a str>,
+}
+
+/// Writes what comes to a file. The runtime of a bucket does nothing but this, so it may wait for the disk.
+struct Into<'a> {
+    to: &'a File,
+    came: u64,
+}
+
+impl Takes for Into<'_> {
+    type Refused = std::io::Error;
+
+    async fn takes(&mut self, bytes: Bytes) -> std::io::Result<()> {
+        self.to.write_all_at(&bytes, self.came)?;
+        self.came += bytes.len() as u64;
+        Ok(())
+    }
 }
 
 impl Bucket {
@@ -382,6 +399,49 @@ impl Bucket {
         }
     }
 
+    /// What a refusal to read a name means. To a role that may list the names under the prefix alone S3 does not say that it has nothing of
+    /// a name: it refuses, as it does for a role that may not read. So the listing of that name is asked.
+    async fn or_absent(
+        &self,
+        key: &str,
+        failed: Failed,
+        ask: impl AsyncFn(&Call<'_>) -> Result<Answer, Failed>,
+    ) -> Failed {
+        if !matches!(failed, Failed::NotAllowed(_)) {
+            return failed;
+        }
+        let listing = Call {
+            method: "GET",
+            // The name itself comes before every longer one.
+            query: format!("list-type=2&max-keys=1&prefix={}", sign::encoded(key, false)),
+            ..Call::default()
+        };
+        match ask(&listing).await {
+            Ok(answer) if first(&String::from_utf8_lossy(&answer.body), "Key") != Some(key) => {
+                Failed::NotThere
+            }
+            _ => failed,
+        }
+    }
+
+    /// Asks for what has a name.
+    async fn asked(
+        &self,
+        method: &'static str,
+        key: &str,
+        ask: impl AsyncFn(&Call<'_>) -> Result<Answer, Failed>,
+    ) -> Result<Answer, Failed> {
+        let call = Call {
+            method,
+            key: key.to_owned(),
+            ..Call::default()
+        };
+        match ask(&call).await {
+            Ok(answer) => Ok(answer),
+            Err(failed) => Err(self.or_absent(key, failed, ask).await),
+        }
+    }
+
     /// Everything whose name begins with `within`, or, with `is_by_part`, the parts up to the next `/` that names have there.
     ///
     /// # Errors
@@ -452,11 +512,10 @@ impl Bucket {
         let key = self.address.key(name);
         let before = self.version(&key)?;
         let answer = self.put_text(name, text)?;
-        // A bucket that keeps versions no longer calls every one `null`: then the old one is written over.
-        match before
-            .flatten()
-            .filter(|before| answer.header(VERSION) != Some(before))
-        {
+        // A bucket that keeps versions no longer calls every new one `null`, or does not say what it calls it: that one is written over
+        // the one before of that name.
+        let is = answer.header(VERSION).unwrap_or("null");
+        match before.flatten().filter(|before| before != is) {
             Some(before) => match self.delete_one(&key, Some(&before)) {
                 Err(Failed::NotAllowed(_)) => Ok(()),
                 deleted => deleted,
@@ -481,12 +540,7 @@ impl Bucket {
 
     /// The version of what has a name, which only a bucket that keeps them says; or none when nothing has it.
     fn version(&self, key: &str) -> Result<Option<Option<String>>, Failed> {
-        let call = Call {
-            method: "HEAD",
-            key: key.to_owned(),
-            ..Call::default()
-        };
-        match self.wait(self.made(&call)) {
+        match self.wait(self.asked("HEAD", key, async |call| self.made(call).await)) {
             Ok(answer) => Ok(Some(answer.header(VERSION).map(str::to_owned))),
             Err(Failed::NotThere) => Ok(None),
             Err(error) => Err(error),
@@ -510,12 +564,8 @@ impl Bucket {
     /// # Errors
     /// [`Failed`].
     pub fn text(&self, name: &str) -> Result<String, Failed> {
-        let call = Call {
-            method: "GET",
-            key: self.address.key(name),
-            ..Call::default()
-        };
-        let answer = self.wait(self.made(&call))?;
+        let key = self.address.key(name);
+        let answer = self.wait(self.asked("GET", &key, async |call| self.made(call).await))?;
         Ok(String::from_utf8_lossy(&answer.body).into_owned())
     }
 
@@ -524,38 +574,31 @@ impl Bucket {
     /// # Errors
     /// [`Failed`].
     pub fn text_soon(&self, name: &str) -> Result<String, Failed> {
-        let call = Call {
-            method: "GET",
-            key: self.address.key(name),
-            ..Call::default()
-        };
-        self.wait(async {
-            let request = self.signed(&call, false).await?;
+        let once = async |call: &Call<'_>| {
+            let request = self.signed(call, false).await?;
             let answer = self.out.bytes(&request, None, MOST_OF_AN_ANSWER, SOON).await;
             let answer = answer.map_err(|none| Failed::Other(none.why))?;
             if answer.status < 300 {
-                Ok(String::from_utf8_lossy(&answer.body).into_owned())
+                Ok(answer)
             } else {
                 Err(refused(&answer))
             }
-        })
+        };
+        let answer = self.wait(self.asked("GET", &self.address.key(name), once))?;
+        Ok(String::from_utf8_lossy(&answer.body).into_owned())
     }
 
-    /// Brings a file of at most `most` bytes, which are handed on as they come.
+    /// Brings a file of at most `most` bytes into `to`, which has nothing else in it then. One that broke off is begun again.
     ///
     /// # Errors
-    /// [`Failed`]; what was handed on until then is no whole file.
-    pub fn fetch<T: Takes<Refused = std::io::Error>>(
-        &self,
-        name: &str,
-        most: u64,
-        to: &mut T,
-    ) -> Result<(), Failed> {
+    /// [`Failed`]; what is in `to` then is no whole file.
+    pub fn fetch(&self, name: &str, most: u64, to: &File) -> Result<(), Failed> {
         let call = Call {
             method: "GET",
             key: self.address.key(name),
             ..Call::default()
         };
+        let unwritten = |error| Failed::Other(format!("a file could not be written: {error}"));
         self.is_there()?;
         self.wait(async {
             let (mut tries, mut is_new_wanted) = (0, false);
@@ -563,27 +606,36 @@ impl Bucket {
                 tries += 1;
                 let request = self.signed(&call, is_new_wanted).await;
                 let request = request.map_err(|failed| self.had_none(failed))?;
-                let fetched = self.out.fetch(&request, most, to).await;
-                let reply = fetched
-                    .map_err(|none| self.had_none(Failed::Other(none.why)))?
-                    .map_err(|error| Failed::Other(format!("a file could not be written: {error}")))?;
-                match reply.status {
-                    200 => return Ok(()),
-                    // The body of such an answer is not read: this is a pass that ended, or nothing that a new one mends.
-                    400 if tries < TRIES => is_new_wanted = true,
-                    500.. if tries < TRIES => {}
-                    status => {
+                to.set_len(0).map_err(unwritten)?;
+                let mut into = Into { to, came: 0 };
+                let (failed, is_final) = match self.out.fetch(&request, most, &mut into).await {
+                    Ok(Err(error)) => return Err(unwritten(error)),
+                    // Whoever waited that long does not wait once more.
+                    Err(none) => (Failed::Other(none.why), none.lost != Lost::Broken),
+                    Ok(Ok(reply)) if reply.status == 200 => return Ok(()),
+                    Ok(Ok(reply)) => {
+                        // The body of such an answer is not read: a 400 is a pass that ended, or nothing that a new one mends.
+                        is_new_wanted = reply.status == 400;
                         let failed = refused(&Answer {
-                            status,
+                            status: reply.status,
                             headers: Vec::new(),
                             body: Bytes::new(),
                         });
-                        return Err(if status >= 500 {
-                            self.had_none(failed)
-                        } else {
-                            failed
-                        });
+                        if reply.status != 400 && reply.status < 500 {
+                            return Err(self
+                                .or_absent(&call.key, failed, async |call| self.made(call).await)
+                                .await);
+                        }
+                        (failed, false)
                     }
+                };
+                if is_final || tries >= TRIES {
+                    // An S3 that gave a part of the file, or that refuses the pass, is not away.
+                    return Err(if into.came > 0 || is_new_wanted {
+                        failed
+                    } else {
+                        self.had_none(failed)
+                    });
                 }
                 tokio::time::sleep(WAIT * tries).await;
             }
@@ -706,14 +758,10 @@ mod tests {
     use super::standin::StandIn;
     use super::*;
 
-    struct Came(Vec<u8>);
-
-    impl Takes for Came {
-        type Refused = std::io::Error;
-
-        async fn takes(&mut self, bytes: Bytes) -> std::io::Result<()> {
-            self.0.write_all(&bytes)
-        }
+    fn read(file: &File) -> Vec<u8> {
+        let mut bytes = vec![0; usize::try_from(file.metadata().unwrap().len()).unwrap()];
+        file.read_exact_at(&mut bytes, 0).unwrap();
+        bytes
     }
 
     fn file(bytes: &[u8]) -> (Arc<File>, u64, String) {
@@ -793,10 +841,23 @@ mod tests {
             ))
         );
 
-        let mut came = Came(Vec::new());
-        bucket.fetch("team/one", size, &mut came).unwrap();
-        assert_eq!(came.0, bytes);
-        assert_eq!(bucket.fetch("team/two", size, &mut came), Err(Failed::NotThere));
+        let came = tempfile();
+        bucket.fetch("team/one", size, &came).unwrap();
+        assert_eq!(read(&came), bytes);
+        // One that breaks off is begun again, and S3 is not taken for away when it does each time.
+        s3.break_off(2);
+        bucket.fetch("team/one", size, &came).unwrap();
+        assert_eq!(read(&came), bytes);
+        s3.break_off(3);
+        assert!(matches!(
+            bucket.fetch("team/one", size, &came),
+            Err(Failed::Other(_))
+        ));
+        assert!(bucket.away.lock().unwrap().is_none());
+        // S3 says that there is nothing only to a role that may list every name.
+        assert_eq!(bucket.fetch("team/two", size, &came), Err(Failed::NotThere));
+        s3.list_all();
+        assert_eq!(bucket.fetch("team/two", size, &came), Err(Failed::NotThere));
 
         bucket.write("mark", "a").unwrap();
         bucket.write("mark", "b").unwrap();
@@ -814,6 +875,10 @@ mod tests {
         bucket.write("text", "b").unwrap();
         assert_eq!(s3.versions("files/text"), 1);
         s3.keep_one(false);
+        bucket.write("text", "c").unwrap();
+        // It keeps none any more.
+        s3.keep_one(true);
+        bucket.write("text", "b").unwrap();
         bucket.write("text", "c").unwrap();
         assert_eq!(
             (s3.versions("files/text"), bucket.text("text").unwrap().as_str()),
@@ -862,9 +927,9 @@ mod tests {
         s3.end_the_pass();
         assert_eq!(bucket.text("a").unwrap(), "1");
         s3.end_the_pass();
-        let mut came = Came(Vec::new());
-        bucket.fetch("b", 9, &mut came).unwrap();
-        assert_eq!((came.0.as_slice(), s3.passes()), (&b"2"[..], 3));
+        let came = tempfile();
+        bucket.fetch("b", 9, &came).unwrap();
+        assert_eq!((read(&came).as_slice(), s3.passes()), (&b"2"[..], 3));
 
         s3.stumble(2);
         assert_eq!(bucket.text("a").unwrap(), "1");
@@ -897,7 +962,7 @@ mod tests {
         assert_eq!(bucket.text("a"), Err(none.clone()));
         // S3 is well again, and is not asked yet.
         assert_eq!(bucket.text("a"), Err(none.clone()));
-        assert_eq!(bucket.fetch("a", 9, &mut Came(Vec::new())), Err(none));
+        assert_eq!(bucket.fetch("a", 9, &tempfile()), Err(none));
         *bucket.away.lock().unwrap() = None;
         assert_eq!(bucket.text("a").unwrap(), "1");
     }

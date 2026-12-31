@@ -30,8 +30,12 @@ struct Has {
     is_lost: bool,
     /// After how many more files none is taken.
     takes: Option<u32>,
-    /// Whether it keeps no versions yet.
+    /// Whether it keeps no versions, not yet or not any more.
     keeps_one: bool,
+    /// Whether the role may list every name of the bucket, and not those under its prefix alone, as the operator's page has it.
+    lists_all: bool,
+    /// How many of the next files break off in the middle.
+    breaks: u32,
 }
 
 /// How a version is called.
@@ -110,6 +114,12 @@ fn error(status: u16, code: &str) -> Answered {
 }
 
 impl Has {
+    fn breaks_off(&mut self) -> bool {
+        let breaks = self.breaks > 0;
+        self.breaks = self.breaks.saturating_sub(1);
+        breaks
+    }
+
     fn is(&self, name: &str) -> Option<&(u32, Option<Vec<u8>>)> {
         self.names.get(name)?.last().filter(|(_, bytes)| bytes.is_some())
     }
@@ -138,6 +148,9 @@ impl Has {
 
     fn list(&self, asked: &Asked) -> Answered {
         let prefix = &asked.query["prefix"];
+        if !self.lists_all && !prefix.contains('/') {
+            return error(403, "AccessDenied");
+        }
         let after = asked.query.get("continuation-token").cloned().unwrap_or_default();
         let mut parts: Vec<(String, String)> = Vec::new();
         for name in self.names.keys().filter(|name| name.starts_with(prefix.as_str())) {
@@ -209,8 +222,8 @@ impl Has {
                     let version = vec![("x-amz-version-id", called(*version))];
                     (200, version, bytes.clone())
                 }
-                // S3 does not say that there is nothing to a role that may not list.
-                _ if self.forbidden.iter().any(|what| what == "GET list-type") => error(403, "AccessDenied"),
+                // To a role that may list a part of the names alone, S3 does not say that there is nothing.
+                _ if !self.lists_all => error(403, "AccessDenied"),
                 _ => error(404, "NoSuchKey"),
             },
             "PUT" if !asked.headers.contains_key("content-length") => error(411, "MissingContentLength"),
@@ -234,7 +247,9 @@ impl Has {
                 if is_file && std::mem::take(&mut self.is_lost) {
                     return error(500, "InternalError");
                 }
-                (200, vec![("x-amz-version-id", called(number))], Vec::new())
+                // It does not say so of one that is no version.
+                let version = (number != 0).then(|| ("x-amz-version-id", called(number)));
+                (200, version.into_iter().collect(), Vec::new())
             }
             "DELETE" => {
                 let versions = self.names.entry(name.clone()).or_default();
@@ -267,6 +282,8 @@ impl StandIn {
                 std::thread::spawn(move || {
                     let Some(asked) = read(&mut stream) else { return };
                     let (status, headers, body) = has.lock().unwrap().answer(&asked);
+                    let is_broken =
+                        asked.method == "GET" && body.len() > 1000 && has.lock().unwrap().breaks_off();
                     let headers: String = headers
                         .iter()
                         .map(|(name, value)| format!("{name}: {value}\r\n"))
@@ -277,7 +294,8 @@ impl StandIn {
                         "HTTP/1.1 {status} So\r\ncontent-length: {long}\r\n{headers}\r\n"
                     );
                     if asked.method != "HEAD" {
-                        let _ = stream.write_all(&body);
+                        let sent = if is_broken { body.len() / 2 } else { body.len() };
+                        let _ = stream.write_all(&body[..sent]);
                     }
                 });
             }
@@ -355,6 +373,14 @@ impl StandIn {
     /// How often the pass was given out.
     pub fn passes(&self) -> u32 {
         self.has().given
+    }
+
+    pub fn break_off(&self, times: u32) {
+        self.has().breaks = times;
+    }
+
+    pub fn list_all(&self) {
+        self.has().lists_all = true;
     }
 
     pub fn stumble(&self, times: u32) {
