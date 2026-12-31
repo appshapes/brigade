@@ -754,9 +754,8 @@ impl Run {
             return Err(format!("two cards of {twice:?}"));
         }
         let whose = self.whose().await?;
-        match whose.iter().find(|(_, all)| all.len() > 1) {
-            Some((card, all)) => return Err(format!("{card} is of {all:?}")),
-            None => {}
+        if let Some((card, all)) = whose.iter().find(|(_, all)| all.len() > 1) {
+            return Err(format!("{card} is of {all:?}"));
         }
         for (id, text) in &self.texts {
             let item = self.site.now_of(&json!({"id": id})).await;
