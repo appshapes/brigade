@@ -1,0 +1,123 @@
+Quay app (https://quay.example/browse/QUAY)
+The highest key is 412.
+
+== Someday
+
+QUAY-13 In very many versions
+    tags: Task
+    release: Harbour 1
+    release: Harbour 2
+    release: Harbour 3
+    release: Harbour 4
+    release: Harbour 5
+    release: Harbour 6
+    release: Harbour 7
+    release: Harbour 8
+    priority: Medium
+    in these versions too: 1.8, 2027-02-01
+
+== To do
+
+QUAY-5 Say how old the pass is
+    tags: Subtask, Boarding without a signal
+    priority: Medium
+    part of QUAY-4 The boarding pass opens without a signal
+
+== Under way
+
+QUAY-4 The boarding pass opens without a signal
+    assignee: Mira Lund (Jira 2)
+    tags: Task, Boarding without a signal, harbour, paper
+    release: 1.8
+    due: 2027-01-09
+    priority: High
+    reported by: Mira Lund (Jira 1)
+    is blocked by QUAY-9 (no title)
+    relates to HARBOUR-112 (no title)
+    | We **lose** the page in the tunnel, see [the plan](https://quay.example/plan).
+    |
+    | - Keep the last pass
+    | - Say how old it is
+    |
+    | Ask @Tomas Reed first.
+    | (something of this text stays at Jira)
+    Mira Lund (Jira 1), on Jira: It works on my phone now.
+    Kim Ortiz, on Jira: The last one, from the second page.
+
+== In review
+
+QUAY-15 Work of an epic that only some may read
+    tags: Task
+    priority: Medium
+
+== Made since
+
+QUAY-12 Its text has a panel
+    tags: Task
+    release: Release 2027-02-01
+    priority: Medium
+    | The tide table is old.
+    | (something of this text stays at Jira)
+
+== Shipped
+
+QUAY-7 Finished lately
+    tags: Task
+    priority: Medium
+    blocks QUAY-4 The boarding pass opens without a signal
+
+QUAY-6 Prams are counted twice
+    tags: Bug, label-1, label-2, label-3, label-4, label-5, label-6, label-7, label-8, label-9, label-10, label-11
+    release: 1.8
+    resolution: Fixed
+    priority: Medium
+
+What comes out: Versions
+- 1.8 [1.8] 2027-01-15
+    https://quay.example/projects/QUAY/versions/10080
+    Boarding works in the tunnel.
+- Release 2027-02-01 [2027-02-01]
+    https://quay.example/projects/QUAY/versions/10090
+
+- Harbour 1 [Harbour 1]
+    https://quay.example/projects/QUAY/versions/10201
+
+- Harbour 2 [Harbour 2]
+    https://quay.example/projects/QUAY/versions/10202
+
+- Harbour 3 [Harbour 3]
+    https://quay.example/projects/QUAY/versions/10203
+
+- Harbour 4 [Harbour 4]
+    https://quay.example/projects/QUAY/versions/10204
+
+- Harbour 5 [Harbour 5]
+    https://quay.example/projects/QUAY/versions/10205
+
+- Harbour 6 [Harbour 6]
+    https://quay.example/projects/QUAY/versions/10206
+
+- Harbour 7 [Harbour 7]
+    https://quay.example/projects/QUAY/versions/10207
+
+- Harbour 8 [Harbour 8]
+    https://quay.example/projects/QUAY/versions/10208
+
+
+What stays:
+Stays {
+    for_some: 3,
+    hidden: 2,
+    epics: 1,
+    above: 1,
+    notes_for_some: 4,
+    notes_of_others: 3,
+    not_whole: 2,
+}
+It uses {Sprints, Estimates, Components, OwnFields}
+- Unassigned 1 Tomas Reed []
+- TooManyLabels 2  ["label-12", "label-13"]
+- ChangedLabel 1 Boarding without a signal ["Boarding, without a signal"]
+- Files 1  []
+- OwnComments 1  []
+- ArchivedCards 3  []

@@ -1,0 +1,1724 @@
+{
+ "expand": "schema,names",
+ "issues": [
+  {
+   "id": "1005101",
+   "key": "PIER-1",
+   "fields": {
+    "summary": "Nobody has to call the harbour for their money any more",
+    "description": {
+     "type": "doc",
+     "version": 1,
+     "content": [
+      {
+       "type": "paragraph",
+       "content": [
+        {
+         "type": "text",
+         "text": "Every cancelled crossing costs a morning on the phone."
+        }
+       ]
+      }
+     ]
+    },
+    "status": {
+     "id": "10511",
+     "name": "In Progress",
+     "description": "",
+     "statusCategory": {
+      "id": 4,
+      "key": "indeterminate",
+      "name": "In Progress"
+     }
+    },
+    "statusCategory": {
+     "id": 4,
+     "key": "indeterminate",
+     "name": "In Progress"
+    },
+    "statuscategorychangedate": "2026-12-20T10:00:00.000+0100",
+    "resolution": null,
+    "resolutiondate": null,
+    "issuetype": {
+     "id": "10500",
+     "name": "Epic",
+     "subtask": false,
+     "hierarchyLevel": 1
+    },
+    "project": {
+     "id": "10051",
+     "key": "PIER",
+     "name": "Pier desk",
+     "projectTypeKey": "software",
+     "simplified": true
+    },
+    "fixVersions": [],
+    "versions": [],
+    "labels": [],
+    "priority": {
+     "id": "3",
+     "name": "Medium"
+    },
+    "duedate": "2027-02-01",
+    "creator": {
+     "accountId": "account-mira",
+     "displayName": "Mira Lund",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-mira@quay.example"
+    },
+    "reporter": {
+     "accountId": "account-mira",
+     "displayName": "Mira Lund",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-mira@quay.example"
+    },
+    "assignee": null,
+    "subtasks": [],
+    "issuelinks": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 20,
+     "total": 0,
+     "startAt": 0
+    },
+    "attachment": [],
+    "security": null,
+    "issuerestriction": {
+     "issuerestrictions": {},
+     "shouldDisplay": true
+    },
+    "components": [],
+    "votes": {
+     "votes": 0,
+     "hasVoted": false
+    },
+    "watches": {
+     "watchCount": 1,
+     "isWatching": false
+    },
+    "timetracking": {},
+    "timeoriginalestimate": null,
+    "timespent": null,
+    "worklog": {
+     "startAt": 0,
+     "maxResults": 20,
+     "total": 0,
+     "worklogs": []
+    },
+    "created": "2026-12-10T08:30:00.000+0100",
+    "updated": "2026-12-28T16:12:09.120+0100",
+    "customfield_10000": "{}",
+    "customfield_10014": null,
+    "customfield_10018": {
+     "hasEpicLinkFieldDependency": false,
+     "showField": false,
+     "nonEditableReason": {
+      "reason": "PLUGIN_LICENSE_ERROR"
+     }
+    },
+    "customfield_10019": "0|i0499:",
+    "customfield_10020": null,
+    "customfield_10021": null
+   },
+   "changelog": {
+    "startAt": 0,
+    "maxResults": 100,
+    "total": 0,
+    "histories": []
+   }
+  },
+  {
+   "id": "1005102",
+   "key": "PIER-2",
+   "fields": {
+    "summary": "Nobody has to call the harbour for their money, in Gothenburg",
+    "description": null,
+    "status": {
+     "id": "10510",
+     "name": "To Do",
+     "description": "",
+     "statusCategory": {
+      "id": 2,
+      "key": "new",
+      "name": "To Do"
+     }
+    },
+    "statusCategory": {
+     "id": 2,
+     "key": "new",
+     "name": "To Do"
+    },
+    "statuscategorychangedate": "2026-12-20T10:00:00.000+0100",
+    "resolution": null,
+    "resolutiondate": null,
+    "issuetype": {
+     "id": "10500",
+     "name": "Epic",
+     "subtask": false,
+     "hierarchyLevel": 1
+    },
+    "project": {
+     "id": "10051",
+     "key": "PIER",
+     "name": "Pier desk",
+     "projectTypeKey": "software",
+     "simplified": true
+    },
+    "fixVersions": [],
+    "versions": [],
+    "labels": [],
+    "priority": {
+     "id": "3",
+     "name": "Medium"
+    },
+    "duedate": null,
+    "creator": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "reporter": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "assignee": null,
+    "subtasks": [],
+    "issuelinks": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 20,
+     "total": 0,
+     "startAt": 0
+    },
+    "attachment": [],
+    "security": null,
+    "issuerestriction": {
+     "issuerestrictions": {},
+     "shouldDisplay": true
+    },
+    "components": [],
+    "votes": {
+     "votes": 0,
+     "hasVoted": false
+    },
+    "watches": {
+     "watchCount": 1,
+     "isWatching": false
+    },
+    "timetracking": {},
+    "timeoriginalestimate": null,
+    "timespent": null,
+    "worklog": {
+     "startAt": 0,
+     "maxResults": 20,
+     "total": 0,
+     "worklogs": []
+    },
+    "created": "2026-12-10T08:30:00.000+0100",
+    "updated": "2026-12-28T16:12:09.120+0100",
+    "customfield_10000": "{}",
+    "customfield_10014": null,
+    "customfield_10018": {
+     "hasEpicLinkFieldDependency": false,
+     "showField": false,
+     "nonEditableReason": {
+      "reason": "PLUGIN_LICENSE_ERROR"
+     }
+    },
+    "customfield_10019": "0|i0498:",
+    "customfield_10020": null,
+    "customfield_10021": null
+   },
+   "changelog": {
+    "startAt": 0,
+    "maxResults": 100,
+    "total": 0,
+    "histories": []
+   }
+  },
+  {
+   "id": "1005103",
+   "key": "PIER-3",
+   "fields": {
+    "summary": "All its work is finished",
+    "description": null,
+    "status": {
+     "id": "10511",
+     "name": "In Progress",
+     "description": "",
+     "statusCategory": {
+      "id": 4,
+      "key": "indeterminate",
+      "name": "In Progress"
+     }
+    },
+    "statusCategory": {
+     "id": 4,
+     "key": "indeterminate",
+     "name": "In Progress"
+    },
+    "statuscategorychangedate": "2026-12-20T10:00:00.000+0100",
+    "resolution": null,
+    "resolutiondate": null,
+    "issuetype": {
+     "id": "10500",
+     "name": "Epic",
+     "subtask": false,
+     "hierarchyLevel": 1
+    },
+    "project": {
+     "id": "10051",
+     "key": "PIER",
+     "name": "Pier desk",
+     "projectTypeKey": "software",
+     "simplified": true
+    },
+    "fixVersions": [],
+    "versions": [],
+    "labels": [],
+    "priority": {
+     "id": "3",
+     "name": "Medium"
+    },
+    "duedate": null,
+    "creator": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "reporter": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "assignee": null,
+    "subtasks": [],
+    "issuelinks": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 20,
+     "total": 0,
+     "startAt": 0
+    },
+    "attachment": [],
+    "security": null,
+    "issuerestriction": {
+     "issuerestrictions": {},
+     "shouldDisplay": true
+    },
+    "components": [],
+    "votes": {
+     "votes": 0,
+     "hasVoted": false
+    },
+    "watches": {
+     "watchCount": 1,
+     "isWatching": false
+    },
+    "timetracking": {},
+    "timeoriginalestimate": null,
+    "timespent": null,
+    "worklog": {
+     "startAt": 0,
+     "maxResults": 20,
+     "total": 0,
+     "worklogs": []
+    },
+    "created": "2026-12-10T08:30:00.000+0100",
+    "updated": "2026-12-28T16:12:09.120+0100",
+    "customfield_10000": "{}",
+    "customfield_10014": null,
+    "customfield_10018": {
+     "hasEpicLinkFieldDependency": false,
+     "showField": false,
+     "nonEditableReason": {
+      "reason": "PLUGIN_LICENSE_ERROR"
+     }
+    },
+    "customfield_10019": "0|i0497:",
+    "customfield_10020": null,
+    "customfield_10021": null
+   },
+   "changelog": {
+    "startAt": 0,
+    "maxResults": 100,
+    "total": 0,
+    "histories": []
+   }
+  },
+  {
+   "id": "1005104",
+   "key": "PIER-4",
+   "fields": {
+    "summary": "Finished with work left",
+    "description": null,
+    "status": {
+     "id": "10512",
+     "name": "Done",
+     "description": "",
+     "statusCategory": {
+      "id": 3,
+      "key": "done",
+      "name": "Done"
+     }
+    },
+    "statusCategory": {
+     "id": 3,
+     "key": "done",
+     "name": "Done"
+    },
+    "statuscategorychangedate": "2026-12-20T10:00:00.000+0100",
+    "resolution": null,
+    "resolutiondate": null,
+    "issuetype": {
+     "id": "10500",
+     "name": "Epic",
+     "subtask": false,
+     "hierarchyLevel": 1
+    },
+    "project": {
+     "id": "10051",
+     "key": "PIER",
+     "name": "Pier desk",
+     "projectTypeKey": "software",
+     "simplified": true
+    },
+    "fixVersions": [],
+    "versions": [],
+    "labels": [],
+    "priority": {
+     "id": "3",
+     "name": "Medium"
+    },
+    "duedate": null,
+    "creator": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "reporter": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "assignee": null,
+    "subtasks": [],
+    "issuelinks": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 20,
+     "total": 0,
+     "startAt": 0
+    },
+    "attachment": [],
+    "security": null,
+    "issuerestriction": {
+     "issuerestrictions": {},
+     "shouldDisplay": true
+    },
+    "components": [],
+    "votes": {
+     "votes": 0,
+     "hasVoted": false
+    },
+    "watches": {
+     "watchCount": 1,
+     "isWatching": false
+    },
+    "timetracking": {},
+    "timeoriginalestimate": null,
+    "timespent": null,
+    "worklog": {
+     "startAt": 0,
+     "maxResults": 20,
+     "total": 0,
+     "worklogs": []
+    },
+    "created": "2026-12-10T08:30:00.000+0100",
+    "updated": "2026-12-28T16:12:09.120+0100",
+    "customfield_10000": "{}",
+    "customfield_10014": null,
+    "customfield_10018": {
+     "hasEpicLinkFieldDependency": false,
+     "showField": false,
+     "nonEditableReason": {
+      "reason": "PLUGIN_LICENSE_ERROR"
+     }
+    },
+    "customfield_10019": "0|i0496:",
+    "customfield_10020": null,
+    "customfield_10021": null
+   },
+   "changelog": {
+    "startAt": 0,
+    "maxResults": 100,
+    "total": 0,
+    "histories": []
+   }
+  },
+  {
+   "id": "1005105",
+   "key": "PIER-5",
+   "fields": {
+    "summary": "Nothing in it",
+    "description": null,
+    "status": {
+     "id": "10510",
+     "name": "To Do",
+     "description": "",
+     "statusCategory": {
+      "id": 2,
+      "key": "new",
+      "name": "To Do"
+     }
+    },
+    "statusCategory": {
+     "id": 2,
+     "key": "new",
+     "name": "To Do"
+    },
+    "statuscategorychangedate": "2026-12-20T10:00:00.000+0100",
+    "resolution": null,
+    "resolutiondate": null,
+    "issuetype": {
+     "id": "10500",
+     "name": "Epic",
+     "subtask": false,
+     "hierarchyLevel": 1
+    },
+    "project": {
+     "id": "10051",
+     "key": "PIER",
+     "name": "Pier desk",
+     "projectTypeKey": "software",
+     "simplified": true
+    },
+    "fixVersions": [],
+    "versions": [],
+    "labels": [],
+    "priority": {
+     "id": "3",
+     "name": "Medium"
+    },
+    "duedate": null,
+    "creator": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "reporter": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "assignee": null,
+    "subtasks": [],
+    "issuelinks": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 20,
+     "total": 0,
+     "startAt": 0
+    },
+    "attachment": [],
+    "security": null,
+    "issuerestriction": {
+     "issuerestrictions": {},
+     "shouldDisplay": true
+    },
+    "components": [],
+    "votes": {
+     "votes": 0,
+     "hasVoted": false
+    },
+    "watches": {
+     "watchCount": 1,
+     "isWatching": false
+    },
+    "timetracking": {},
+    "timeoriginalestimate": null,
+    "timespent": null,
+    "worklog": {
+     "startAt": 0,
+     "maxResults": 20,
+     "total": 0,
+     "worklogs": []
+    },
+    "created": "2026-12-10T08:30:00.000+0100",
+    "updated": "2026-12-28T16:12:09.120+0100",
+    "customfield_10000": "{}",
+    "customfield_10014": null,
+    "customfield_10018": {
+     "hasEpicLinkFieldDependency": false,
+     "showField": false,
+     "nonEditableReason": {
+      "reason": "PLUGIN_LICENSE_ERROR"
+     }
+    },
+    "customfield_10019": "0|i0495:",
+    "customfield_10020": null,
+    "customfield_10021": null
+   },
+   "changelog": {
+    "startAt": 0,
+    "maxResults": 100,
+    "total": 0,
+    "histories": []
+   }
+  },
+  {
+   "id": "1005106",
+   "key": "PIER-6",
+   "fields": {
+    "summary": "Pay back a cancelled crossing",
+    "description": null,
+    "status": {
+     "id": "10511",
+     "name": "In Progress",
+     "description": "",
+     "statusCategory": {
+      "id": 4,
+      "key": "indeterminate",
+      "name": "In Progress"
+     }
+    },
+    "statusCategory": {
+     "id": 4,
+     "key": "indeterminate",
+     "name": "In Progress"
+    },
+    "statuscategorychangedate": "2026-12-20T10:00:00.000+0100",
+    "resolution": null,
+    "resolutiondate": null,
+    "issuetype": {
+     "id": "10501",
+     "name": "Story",
+     "subtask": false,
+     "hierarchyLevel": 0
+    },
+    "project": {
+     "id": "10051",
+     "key": "PIER",
+     "name": "Pier desk",
+     "projectTypeKey": "software",
+     "simplified": true
+    },
+    "fixVersions": [],
+    "versions": [],
+    "labels": [],
+    "priority": {
+     "id": "3",
+     "name": "Medium"
+    },
+    "duedate": null,
+    "creator": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "reporter": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "assignee": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "parent": {
+     "id": "1005101",
+     "key": "PIER-1",
+     "fields": {
+      "summary": "Nobody has to call the harbour for their money any more",
+      "status": {
+       "id": "10511",
+       "name": "In Progress",
+       "description": "",
+       "statusCategory": {
+        "id": 4,
+        "key": "indeterminate",
+        "name": "In Progress"
+       }
+      },
+      "priority": {
+       "id": "3",
+       "name": "Medium"
+      },
+      "issuetype": {
+       "id": "10500",
+       "name": "Epic",
+       "subtask": false,
+       "hierarchyLevel": 1
+      }
+     }
+    },
+    "subtasks": [],
+    "issuelinks": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 20,
+     "total": 0,
+     "startAt": 0
+    },
+    "attachment": [],
+    "security": null,
+    "issuerestriction": {
+     "issuerestrictions": {},
+     "shouldDisplay": true
+    },
+    "components": [],
+    "votes": {
+     "votes": 0,
+     "hasVoted": false
+    },
+    "watches": {
+     "watchCount": 1,
+     "isWatching": false
+    },
+    "timetracking": {},
+    "timeoriginalestimate": null,
+    "timespent": null,
+    "worklog": {
+     "startAt": 0,
+     "maxResults": 20,
+     "total": 0,
+     "worklogs": []
+    },
+    "created": "2026-12-10T08:30:00.000+0100",
+    "updated": "2026-12-28T16:12:09.120+0100",
+    "customfield_10000": "{}",
+    "customfield_10014": null,
+    "customfield_10018": {
+     "hasEpicLinkFieldDependency": false,
+     "showField": false,
+     "nonEditableReason": {
+      "reason": "PLUGIN_LICENSE_ERROR"
+     }
+    },
+    "customfield_10019": "0|i0494:",
+    "customfield_10020": null,
+    "customfield_10021": null
+   },
+   "changelog": {
+    "startAt": 0,
+    "maxResults": 100,
+    "total": 0,
+    "histories": []
+   }
+  },
+  {
+   "id": "1005107",
+   "key": "PIER-7",
+   "fields": {
+    "summary": "Show the day on which it is paid",
+    "description": null,
+    "status": {
+     "id": "10510",
+     "name": "To Do",
+     "description": "",
+     "statusCategory": {
+      "id": 2,
+      "key": "new",
+      "name": "To Do"
+     }
+    },
+    "statusCategory": {
+     "id": 2,
+     "key": "new",
+     "name": "To Do"
+    },
+    "statuscategorychangedate": "2026-12-20T10:00:00.000+0100",
+    "resolution": null,
+    "resolutiondate": null,
+    "issuetype": {
+     "id": "10502",
+     "name": "Subtask",
+     "subtask": true,
+     "hierarchyLevel": -1
+    },
+    "project": {
+     "id": "10051",
+     "key": "PIER",
+     "name": "Pier desk",
+     "projectTypeKey": "software",
+     "simplified": true
+    },
+    "fixVersions": [],
+    "versions": [],
+    "labels": [],
+    "priority": {
+     "id": "3",
+     "name": "Medium"
+    },
+    "duedate": null,
+    "creator": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "reporter": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "assignee": null,
+    "parent": {
+     "id": "1005106",
+     "key": "PIER-6",
+     "fields": {
+      "summary": "Pay back a cancelled crossing",
+      "status": {
+       "id": "10511",
+       "name": "In Progress",
+       "description": "",
+       "statusCategory": {
+        "id": 4,
+        "key": "indeterminate",
+        "name": "In Progress"
+       }
+      },
+      "priority": {
+       "id": "3",
+       "name": "Medium"
+      },
+      "issuetype": {
+       "id": "10501",
+       "name": "Story",
+       "subtask": false,
+       "hierarchyLevel": 0
+      }
+     }
+    },
+    "subtasks": [],
+    "issuelinks": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 20,
+     "total": 0,
+     "startAt": 0
+    },
+    "attachment": [],
+    "security": null,
+    "issuerestriction": {
+     "issuerestrictions": {},
+     "shouldDisplay": true
+    },
+    "components": [],
+    "votes": {
+     "votes": 0,
+     "hasVoted": false
+    },
+    "watches": {
+     "watchCount": 1,
+     "isWatching": false
+    },
+    "timetracking": {},
+    "timeoriginalestimate": null,
+    "timespent": null,
+    "worklog": {
+     "startAt": 0,
+     "maxResults": 20,
+     "total": 0,
+     "worklogs": []
+    },
+    "created": "2026-12-10T08:30:00.000+0100",
+    "updated": "2026-12-28T16:12:09.120+0100",
+    "customfield_10000": "{}",
+    "customfield_10014": null,
+    "customfield_10018": {
+     "hasEpicLinkFieldDependency": false,
+     "showField": false,
+     "nonEditableReason": {
+      "reason": "PLUGIN_LICENSE_ERROR"
+     }
+    },
+    "customfield_10019": "0|i0493:",
+    "customfield_10020": null,
+    "customfield_10021": null
+   },
+   "changelog": {
+    "startAt": 0,
+    "maxResults": 100,
+    "total": 0,
+    "histories": []
+   }
+  },
+  {
+   "id": "1005108",
+   "key": "PIER-8",
+   "fields": {
+    "summary": "Pay back in kronor",
+    "description": null,
+    "status": {
+     "id": "10512",
+     "name": "Done",
+     "description": "",
+     "statusCategory": {
+      "id": 3,
+      "key": "done",
+      "name": "Done"
+     }
+    },
+    "statusCategory": {
+     "id": 3,
+     "key": "done",
+     "name": "Done"
+    },
+    "statuscategorychangedate": "2026-12-30T10:00:00.000+0100",
+    "resolution": null,
+    "resolutiondate": null,
+    "issuetype": {
+     "id": "10501",
+     "name": "Story",
+     "subtask": false,
+     "hierarchyLevel": 0
+    },
+    "project": {
+     "id": "10051",
+     "key": "PIER",
+     "name": "Pier desk",
+     "projectTypeKey": "software",
+     "simplified": true
+    },
+    "fixVersions": [],
+    "versions": [],
+    "labels": [],
+    "priority": {
+     "id": "3",
+     "name": "Medium"
+    },
+    "duedate": null,
+    "creator": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "reporter": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "assignee": null,
+    "parent": {
+     "id": "1005101",
+     "key": "PIER-1",
+     "fields": {
+      "summary": "Nobody has to call the harbour for their money any more",
+      "status": {
+       "id": "10511",
+       "name": "In Progress",
+       "description": "",
+       "statusCategory": {
+        "id": 4,
+        "key": "indeterminate",
+        "name": "In Progress"
+       }
+      },
+      "priority": {
+       "id": "3",
+       "name": "Medium"
+      },
+      "issuetype": {
+       "id": "10500",
+       "name": "Epic",
+       "subtask": false,
+       "hierarchyLevel": 1
+      }
+     }
+    },
+    "subtasks": [],
+    "issuelinks": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 20,
+     "total": 0,
+     "startAt": 0
+    },
+    "attachment": [],
+    "security": null,
+    "issuerestriction": {
+     "issuerestrictions": {},
+     "shouldDisplay": true
+    },
+    "components": [],
+    "votes": {
+     "votes": 0,
+     "hasVoted": false
+    },
+    "watches": {
+     "watchCount": 1,
+     "isWatching": false
+    },
+    "timetracking": {},
+    "timeoriginalestimate": null,
+    "timespent": null,
+    "worklog": {
+     "startAt": 0,
+     "maxResults": 20,
+     "total": 0,
+     "worklogs": []
+    },
+    "created": "2026-12-10T08:30:00.000+0100",
+    "updated": "2026-12-28T16:12:09.120+0100",
+    "customfield_10000": "{}",
+    "customfield_10014": null,
+    "customfield_10018": {
+     "hasEpicLinkFieldDependency": false,
+     "showField": false,
+     "nonEditableReason": {
+      "reason": "PLUGIN_LICENSE_ERROR"
+     }
+    },
+    "customfield_10019": "0|i0492:",
+    "customfield_10020": null,
+    "customfield_10021": null
+   },
+   "changelog": {
+    "startAt": 0,
+    "maxResults": 100,
+    "total": 0,
+    "histories": []
+   }
+  },
+  {
+   "id": "1005109",
+   "key": "PIER-9",
+   "fields": {
+    "summary": "Pay back in Gothenburg",
+    "description": null,
+    "status": {
+     "id": "10510",
+     "name": "To Do",
+     "description": "",
+     "statusCategory": {
+      "id": 2,
+      "key": "new",
+      "name": "To Do"
+     }
+    },
+    "statusCategory": {
+     "id": 2,
+     "key": "new",
+     "name": "To Do"
+    },
+    "statuscategorychangedate": "2026-12-20T10:00:00.000+0100",
+    "resolution": null,
+    "resolutiondate": null,
+    "issuetype": {
+     "id": "10501",
+     "name": "Story",
+     "subtask": false,
+     "hierarchyLevel": 0
+    },
+    "project": {
+     "id": "10051",
+     "key": "PIER",
+     "name": "Pier desk",
+     "projectTypeKey": "software",
+     "simplified": true
+    },
+    "fixVersions": [],
+    "versions": [],
+    "labels": [],
+    "priority": {
+     "id": "3",
+     "name": "Medium"
+    },
+    "duedate": null,
+    "creator": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "reporter": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "assignee": null,
+    "parent": {
+     "id": "1005102",
+     "key": "PIER-2",
+     "fields": {
+      "summary": "Nobody has to call the harbour for their money, in Gothenburg",
+      "status": {
+       "id": "10510",
+       "name": "To Do",
+       "description": "",
+       "statusCategory": {
+        "id": 2,
+        "key": "new",
+        "name": "To Do"
+       }
+      },
+      "priority": {
+       "id": "3",
+       "name": "Medium"
+      },
+      "issuetype": {
+       "id": "10500",
+       "name": "Epic",
+       "subtask": false,
+       "hierarchyLevel": 1
+      }
+     }
+    },
+    "subtasks": [],
+    "issuelinks": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 20,
+     "total": 0,
+     "startAt": 0
+    },
+    "attachment": [],
+    "security": null,
+    "issuerestriction": {
+     "issuerestrictions": {},
+     "shouldDisplay": true
+    },
+    "components": [],
+    "votes": {
+     "votes": 0,
+     "hasVoted": false
+    },
+    "watches": {
+     "watchCount": 1,
+     "isWatching": false
+    },
+    "timetracking": {},
+    "timeoriginalestimate": null,
+    "timespent": null,
+    "worklog": {
+     "startAt": 0,
+     "maxResults": 20,
+     "total": 0,
+     "worklogs": []
+    },
+    "created": "2026-12-10T08:30:00.000+0100",
+    "updated": "2026-12-28T16:12:09.120+0100",
+    "customfield_10000": "{}",
+    "customfield_10014": null,
+    "customfield_10018": {
+     "hasEpicLinkFieldDependency": false,
+     "showField": false,
+     "nonEditableReason": {
+      "reason": "PLUGIN_LICENSE_ERROR"
+     }
+    },
+    "customfield_10019": "0|i0491:",
+    "customfield_10020": null,
+    "customfield_10021": null
+   },
+   "changelog": {
+    "startAt": 0,
+    "maxResults": 100,
+    "total": 0,
+    "histories": []
+   }
+  },
+  {
+   "id": "1005110",
+   "key": "PIER-10",
+   "fields": {
+    "summary": "Finished last week",
+    "description": null,
+    "status": {
+     "id": "10512",
+     "name": "Done",
+     "description": "",
+     "statusCategory": {
+      "id": 3,
+      "key": "done",
+      "name": "Done"
+     }
+    },
+    "statusCategory": {
+     "id": 3,
+     "key": "done",
+     "name": "Done"
+    },
+    "statuscategorychangedate": "2026-12-27T10:00:00.000+0100",
+    "resolution": null,
+    "resolutiondate": null,
+    "issuetype": {
+     "id": "10501",
+     "name": "Story",
+     "subtask": false,
+     "hierarchyLevel": 0
+    },
+    "project": {
+     "id": "10051",
+     "key": "PIER",
+     "name": "Pier desk",
+     "projectTypeKey": "software",
+     "simplified": true
+    },
+    "fixVersions": [],
+    "versions": [],
+    "labels": [],
+    "priority": {
+     "id": "3",
+     "name": "Medium"
+    },
+    "duedate": null,
+    "creator": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "reporter": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "assignee": null,
+    "parent": {
+     "id": "1005103",
+     "key": "PIER-3",
+     "fields": {
+      "summary": "All its work is finished",
+      "status": {
+       "id": "10511",
+       "name": "In Progress",
+       "description": "",
+       "statusCategory": {
+        "id": 4,
+        "key": "indeterminate",
+        "name": "In Progress"
+       }
+      },
+      "priority": {
+       "id": "3",
+       "name": "Medium"
+      },
+      "issuetype": {
+       "id": "10500",
+       "name": "Epic",
+       "subtask": false,
+       "hierarchyLevel": 1
+      }
+     }
+    },
+    "subtasks": [],
+    "issuelinks": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 20,
+     "total": 0,
+     "startAt": 0
+    },
+    "attachment": [],
+    "security": null,
+    "issuerestriction": {
+     "issuerestrictions": {},
+     "shouldDisplay": true
+    },
+    "components": [],
+    "votes": {
+     "votes": 0,
+     "hasVoted": false
+    },
+    "watches": {
+     "watchCount": 1,
+     "isWatching": false
+    },
+    "timetracking": {},
+    "timeoriginalestimate": null,
+    "timespent": null,
+    "worklog": {
+     "startAt": 0,
+     "maxResults": 20,
+     "total": 0,
+     "worklogs": []
+    },
+    "created": "2026-12-10T08:30:00.000+0100",
+    "updated": "2026-12-28T16:12:09.120+0100",
+    "customfield_10000": "{}",
+    "customfield_10014": null,
+    "customfield_10018": {
+     "hasEpicLinkFieldDependency": false,
+     "showField": false,
+     "nonEditableReason": {
+      "reason": "PLUGIN_LICENSE_ERROR"
+     }
+    },
+    "customfield_10019": "0|i0490:",
+    "customfield_10020": null,
+    "customfield_10021": null
+   },
+   "changelog": {
+    "startAt": 0,
+    "maxResults": 100,
+    "total": 0,
+    "histories": []
+   }
+  },
+  {
+   "id": "1005111",
+   "key": "PIER-11",
+   "fields": {
+    "summary": "Left over",
+    "description": null,
+    "status": {
+     "id": "10510",
+     "name": "To Do",
+     "description": "",
+     "statusCategory": {
+      "id": 2,
+      "key": "new",
+      "name": "To Do"
+     }
+    },
+    "statusCategory": {
+     "id": 2,
+     "key": "new",
+     "name": "To Do"
+    },
+    "statuscategorychangedate": "2026-12-20T10:00:00.000+0100",
+    "resolution": null,
+    "resolutiondate": null,
+    "issuetype": {
+     "id": "10501",
+     "name": "Story",
+     "subtask": false,
+     "hierarchyLevel": 0
+    },
+    "project": {
+     "id": "10051",
+     "key": "PIER",
+     "name": "Pier desk",
+     "projectTypeKey": "software",
+     "simplified": true
+    },
+    "fixVersions": [],
+    "versions": [],
+    "labels": [],
+    "priority": {
+     "id": "3",
+     "name": "Medium"
+    },
+    "duedate": null,
+    "creator": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "reporter": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "assignee": null,
+    "parent": {
+     "id": "1005104",
+     "key": "PIER-4",
+     "fields": {
+      "summary": "Finished with work left",
+      "status": {
+       "id": "10512",
+       "name": "Done",
+       "description": "",
+       "statusCategory": {
+        "id": 3,
+        "key": "done",
+        "name": "Done"
+       }
+      },
+      "priority": {
+       "id": "3",
+       "name": "Medium"
+      },
+      "issuetype": {
+       "id": "10500",
+       "name": "Epic",
+       "subtask": false,
+       "hierarchyLevel": 1
+      }
+     }
+    },
+    "subtasks": [],
+    "issuelinks": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 20,
+     "total": 0,
+     "startAt": 0
+    },
+    "attachment": [],
+    "security": null,
+    "issuerestriction": {
+     "issuerestrictions": {},
+     "shouldDisplay": true
+    },
+    "components": [],
+    "votes": {
+     "votes": 0,
+     "hasVoted": false
+    },
+    "watches": {
+     "watchCount": 1,
+     "isWatching": false
+    },
+    "timetracking": {},
+    "timeoriginalestimate": null,
+    "timespent": null,
+    "worklog": {
+     "startAt": 0,
+     "maxResults": 20,
+     "total": 0,
+     "worklogs": []
+    },
+    "created": "2026-12-10T08:30:00.000+0100",
+    "updated": "2026-12-28T16:12:09.120+0100",
+    "customfield_10000": "{}",
+    "customfield_10014": null,
+    "customfield_10018": {
+     "hasEpicLinkFieldDependency": false,
+     "showField": false,
+     "nonEditableReason": {
+      "reason": "PLUGIN_LICENSE_ERROR"
+     }
+    },
+    "customfield_10019": "0|i0489:",
+    "customfield_10020": null,
+    "customfield_10021": null
+   },
+   "changelog": {
+    "startAt": 0,
+    "maxResults": 100,
+    "total": 0,
+    "histories": []
+   }
+  },
+  {
+   "id": "1005112",
+   "key": "PIER-12",
+   "fields": {
+    "summary": "Finished in the autumn",
+    "description": null,
+    "status": {
+     "id": "10512",
+     "name": "Done",
+     "description": "",
+     "statusCategory": {
+      "id": 3,
+      "key": "done",
+      "name": "Done"
+     }
+    },
+    "statusCategory": {
+     "id": 3,
+     "key": "done",
+     "name": "Done"
+    },
+    "statuscategorychangedate": "2026-10-27T10:00:00.000+0100",
+    "resolution": null,
+    "resolutiondate": null,
+    "issuetype": {
+     "id": "10501",
+     "name": "Story",
+     "subtask": false,
+     "hierarchyLevel": 0
+    },
+    "project": {
+     "id": "10051",
+     "key": "PIER",
+     "name": "Pier desk",
+     "projectTypeKey": "software",
+     "simplified": true
+    },
+    "fixVersions": [],
+    "versions": [],
+    "labels": [],
+    "priority": {
+     "id": "3",
+     "name": "Medium"
+    },
+    "duedate": null,
+    "creator": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "reporter": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "assignee": null,
+    "parent": {
+     "id": "1005101",
+     "key": "PIER-1",
+     "fields": {
+      "summary": "Nobody has to call the harbour for their money any more",
+      "status": {
+       "id": "10511",
+       "name": "In Progress",
+       "description": "",
+       "statusCategory": {
+        "id": 4,
+        "key": "indeterminate",
+        "name": "In Progress"
+       }
+      },
+      "priority": {
+       "id": "3",
+       "name": "Medium"
+      },
+      "issuetype": {
+       "id": "10500",
+       "name": "Epic",
+       "subtask": false,
+       "hierarchyLevel": 1
+      }
+     }
+    },
+    "subtasks": [],
+    "issuelinks": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 20,
+     "total": 0,
+     "startAt": 0
+    },
+    "attachment": [],
+    "security": null,
+    "issuerestriction": {
+     "issuerestrictions": {},
+     "shouldDisplay": true
+    },
+    "components": [],
+    "votes": {
+     "votes": 0,
+     "hasVoted": false
+    },
+    "watches": {
+     "watchCount": 1,
+     "isWatching": false
+    },
+    "timetracking": {},
+    "timeoriginalestimate": null,
+    "timespent": null,
+    "worklog": {
+     "startAt": 0,
+     "maxResults": 20,
+     "total": 0,
+     "worklogs": []
+    },
+    "created": "2026-12-10T08:30:00.000+0100",
+    "updated": "2026-12-28T16:12:09.120+0100",
+    "customfield_10000": "{}",
+    "customfield_10014": null,
+    "customfield_10018": {
+     "hasEpicLinkFieldDependency": false,
+     "showField": false,
+     "nonEditableReason": {
+      "reason": "PLUGIN_LICENSE_ERROR"
+     }
+    },
+    "customfield_10019": "0|i0488:",
+    "customfield_10020": null,
+    "customfield_10021": null
+   },
+   "changelog": {
+    "startAt": 0,
+    "maxResults": 100,
+    "total": 0,
+    "histories": []
+   }
+  },
+  {
+   "id": "1005113",
+   "key": "PIER-13",
+   "fields": {
+    "summary": "On no list of anybody",
+    "description": null,
+    "status": {
+     "id": "10510",
+     "name": "To Do",
+     "description": "",
+     "statusCategory": {
+      "id": 2,
+      "key": "new",
+      "name": "To Do"
+     }
+    },
+    "statusCategory": {
+     "id": 2,
+     "key": "new",
+     "name": "To Do"
+    },
+    "statuscategorychangedate": "2026-12-20T10:00:00.000+0100",
+    "resolution": null,
+    "resolutiondate": null,
+    "issuetype": {
+     "id": "10501",
+     "name": "Story",
+     "subtask": false,
+     "hierarchyLevel": 0
+    },
+    "project": {
+     "id": "10051",
+     "key": "PIER",
+     "name": "Pier desk",
+     "projectTypeKey": "software",
+     "simplified": true
+    },
+    "fixVersions": [],
+    "versions": [],
+    "labels": [],
+    "priority": {
+     "id": "3",
+     "name": "Medium"
+    },
+    "duedate": null,
+    "creator": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "reporter": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "assignee": null,
+    "subtasks": [],
+    "issuelinks": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 20,
+     "total": 0,
+     "startAt": 0
+    },
+    "attachment": [],
+    "security": null,
+    "issuerestriction": {
+     "issuerestrictions": {},
+     "shouldDisplay": true
+    },
+    "components": [],
+    "votes": {
+     "votes": 0,
+     "hasVoted": false
+    },
+    "watches": {
+     "watchCount": 1,
+     "isWatching": false
+    },
+    "timetracking": {},
+    "timeoriginalestimate": null,
+    "timespent": null,
+    "worklog": {
+     "startAt": 0,
+     "maxResults": 20,
+     "total": 0,
+     "worklogs": []
+    },
+    "created": "2026-12-10T08:30:00.000+0100",
+    "updated": "2026-12-28T16:12:09.120+0100",
+    "customfield_10000": "{}",
+    "customfield_10014": null,
+    "customfield_10018": {
+     "hasEpicLinkFieldDependency": false,
+     "showField": false,
+     "nonEditableReason": {
+      "reason": "PLUGIN_LICENSE_ERROR"
+     }
+    },
+    "customfield_10019": "0|i0487:",
+    "customfield_10020": null,
+    "customfield_10021": null
+   },
+   "changelog": {
+    "startAt": 0,
+    "maxResults": 100,
+    "total": 0,
+    "histories": []
+   }
+  }
+ ],
+ "issueErrors": []
+}

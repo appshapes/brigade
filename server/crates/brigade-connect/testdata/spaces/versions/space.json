@@ -1,0 +1,13 @@
+{
+ "id": "10041",
+ "key": "QUAY",
+ "name": "Quay app",
+ "projectTypeKey": "software",
+ "simplified": false,
+ "style": "classic",
+ "isPrivate": false,
+ "insight": {
+  "totalIssueCount": 18,
+  "lastIssueUpdateTime": "2026-12-28T15:12:09.120+0000"
+ }
+}

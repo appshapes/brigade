@@ -1,0 +1,26 @@
+Buoy (https://quay.example/browse/BUOY)
+The highest key is 2.
+
+== To Do
+
+BUOY-2 Paint the buoy
+    tags: Story
+    priority: Medium
+
+== In Progress
+
+== Done
+
+What comes out: Epics
+
+What stays:
+Stays {
+    for_some: 0,
+    hidden: 1,
+    epics: 0,
+    above: 0,
+    notes_for_some: 0,
+    notes_of_others: 0,
+    not_whole: 0,
+}
+It uses {}

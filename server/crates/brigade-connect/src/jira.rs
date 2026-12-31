@@ -240,7 +240,7 @@ members!(Fields {
     creator: Account,
     reporter: Account,
     assignee: Account,
-    parent: Option<Parent>,
+    parent: Option<Linked>,
     links = "issuelinks": Vec<Link>,
     notes = "comment": Notes,
     files = "attachment": Vec<serde::de::IgnoredAny>,
@@ -256,21 +256,15 @@ members!(Named { name: String });
 members!(Votes { votes: usize });
 // A mail address can be with it, and has no member here.
 members!(Account { id = "accountId": String, name = "displayName": String, active: bool, is = "accountType": String });
-members!(Parent {
+// Another issue, as one names it. Its title comes with it, whoever may read that one, and has no member here.
+members!(Linked {
     id: String,
-    key: String,
-    fields: OfParent
+    key: String
 });
-members!(OfParent { is = "issuetype": Type });
 members!(Link { is = "type": Words, inward = "inwardIssue": Option<Linked>, outward = "outwardIssue": Option<Linked> });
 members!(Words {
     inward: String,
     outward: String
-});
-// Its title comes with it, whoever may read that one, and has no member here.
-members!(Linked {
-    id: String,
-    key: String
 });
 members!(Notes { comments: Vec<Note>, total: usize });
 members!(Note {
@@ -289,7 +283,8 @@ struct OwnPage {
     #[serde(default, deserialize_with = "or_none")]
     issues: Vec<Own>,
 }
-members!(Own { id: String, fields: BTreeMap<String, Value> });
+// Each is read by itself, so that one which cannot be read stops no other.
+members!(Own { id: String, fields: BTreeMap<String, Box<RawValue>> });
 
 /// A time as Jira writes it, `2026-12-31T18:21:11.806-0500`: no colon is in its offset.
 fn instant(text: &str) -> Option<Instant> {
@@ -411,7 +406,7 @@ fn lists(types: &[Type], issues: &[Issue], settled: &Settled) -> (Vec<SourceList
 
 /// The rank of an issue, which is in one of the fields that a Jira numbers by itself. Beside it, whether it has a sprint, and any other of
 /// them that says something.
-fn own_fields(issue: &Own) -> (Option<&str>, BTreeSet<Uses>) {
+fn own_fields(issue: &Own) -> (Option<String>, BTreeSet<Uses>) {
     let is_rank = |text: &str| {
         let parts = text.split_once('|').filter(|(bucket, _)| bucket.len() == 1);
         let rank = parts.and_then(|(_, rank)| rank.split_once(':'));
@@ -421,21 +416,23 @@ fn own_fields(issue: &Own) -> (Option<&str>, BTreeSet<Uses>) {
         let first = value.as_array().and_then(|all| all.first());
         first.is_some_and(|one| one.get("boardId").is_some() && one.get("state").is_some())
     };
-    let parent = issue.fields.get("parent").and_then(|parent| parent.get("key"));
+    let value = |raw: &RawValue| serde_json::from_str::<Value>(raw.get()).unwrap_or(Value::Bool(true));
+    let parent = issue.fields.get("parent").map(|parent| value(parent));
+    let epic = parent.as_ref().and_then(|parent| parent.get("key"));
     let (mut rank, mut uses) = (None, BTreeSet::new());
     let own = issue
         .fields
         .iter()
         .filter(|(name, _)| name.starts_with("customfield_"));
-    for (_, value) in own {
-        match value {
-            Value::String(is) if is_rank(is) => rank = Some(is.as_str()),
+    for (_, raw) in own {
+        match &value(raw) {
+            Value::String(is) if is_rank(is) => rank = Some(is.clone()),
             // Nothing, and what Jira itself keeps in such fields: the epic a second time, and what its own pages need.
             Value::Null | Value::Bool(false) => {}
             Value::String(text) if text.is_empty() || text == "{}" => {}
             Value::Array(all) if all.is_empty() => {}
             Value::Object(all) if all.is_empty() || all.contains_key("showField") => {}
-            value if Some(value) == parent => {}
+            value if Some(value) == epic => {}
             value if is_sprint(value) => {
                 uses.insert(Uses::Sprints);
             }
@@ -574,7 +571,7 @@ pub fn read(
         let list = goes.get(&issue.fields.status.id);
         lists.iter().position(|one| Some(&one.id) == list)
     };
-    let rank = |issue: &Issue| own.get(issue.id.as_str()).and_then(|(rank, _)| *rank);
+    let rank = |issue: &Issue| own.get(issue.id.as_str()).and_then(|(rank, _)| rank.as_deref());
     cards.sort_by_key(|(issue, _)| (nth(issue), rank(issue), number_of(&issue.key)));
     let comes: Vec<&Issue> = { cards.iter() }
         .filter(|(_, stands)| stands.is_open())

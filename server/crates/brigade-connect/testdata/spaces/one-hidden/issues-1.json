@@ -1,0 +1,122 @@
+{
+ "expand": "schema,names",
+ "issues": [
+  {
+   "id": "1006102",
+   "key": "BUOY-2",
+   "fields": {
+    "summary": "Paint the buoy",
+    "description": null,
+    "status": {
+     "id": "10510",
+     "name": "To Do",
+     "description": "",
+     "statusCategory": {
+      "id": 2,
+      "key": "new",
+      "name": "To Do"
+     }
+    },
+    "statusCategory": {
+     "id": 2,
+     "key": "new",
+     "name": "To Do"
+    },
+    "statuscategorychangedate": "2026-12-20T10:00:00.000+0100",
+    "resolution": null,
+    "resolutiondate": null,
+    "issuetype": {
+     "id": "10501",
+     "name": "Story",
+     "subtask": false,
+     "hierarchyLevel": 0
+    },
+    "project": {
+     "id": "10061",
+     "key": "BUOY",
+     "name": "Buoy",
+     "projectTypeKey": "software",
+     "simplified": true
+    },
+    "fixVersions": [],
+    "versions": [],
+    "labels": [],
+    "priority": {
+     "id": "3",
+     "name": "Medium"
+    },
+    "duedate": null,
+    "creator": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "reporter": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "assignee": null,
+    "subtasks": [],
+    "issuelinks": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 20,
+     "total": 0,
+     "startAt": 0
+    },
+    "attachment": [],
+    "security": null,
+    "issuerestriction": {
+     "issuerestrictions": {},
+     "shouldDisplay": true
+    },
+    "components": [],
+    "votes": {
+     "votes": 0,
+     "hasVoted": false
+    },
+    "watches": {
+     "watchCount": 1,
+     "isWatching": false
+    },
+    "timetracking": {},
+    "timeoriginalestimate": null,
+    "timespent": null,
+    "worklog": {
+     "startAt": 0,
+     "maxResults": 20,
+     "total": 0,
+     "worklogs": []
+    },
+    "created": "2026-12-10T08:30:00.000+0100",
+    "updated": "2026-12-28T16:12:09.120+0100",
+    "customfield_10000": "{}",
+    "customfield_10014": null,
+    "customfield_10018": {
+     "hasEpicLinkFieldDependency": false,
+     "showField": false,
+     "nonEditableReason": {
+      "reason": "PLUGIN_LICENSE_ERROR"
+     }
+    },
+    "customfield_10019": "0|i0498:",
+    "customfield_10020": null,
+    "customfield_10021": null
+   },
+   "changelog": {
+    "startAt": 0,
+    "maxResults": 100,
+    "total": 0,
+    "histories": []
+   }
+  }
+ ],
+ "issueErrors": []
+}

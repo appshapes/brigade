@@ -1,0 +1,13 @@
+{
+ "id": "10051",
+ "key": "PIER",
+ "name": "Pier desk",
+ "projectTypeKey": "software",
+ "simplified": true,
+ "style": "next-gen",
+ "isPrivate": true,
+ "insight": {
+  "totalIssueCount": 13,
+  "lastIssueUpdateTime": "2026-12-28T15:12:09.120+0000"
+ }
+}

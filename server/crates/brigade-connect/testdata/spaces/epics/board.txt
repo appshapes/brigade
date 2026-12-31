@@ -1,0 +1,63 @@
+Pier desk (https://quay.example/browse/PIER)
+The highest key is 13.
+
+== To Do
+
+PIER-13 On no list of anybody
+    tags: Story
+    priority: Medium
+
+PIER-11 Left over
+    tags: Story
+    priority: Medium
+
+PIER-9 Pay back in Gothenburg
+    tags: Story
+    release: PIER-2 Nobody has to call the harbour for…
+    priority: Medium
+
+PIER-7 Show the day on which it is paid
+    tags: Subtask
+    release: Nobody has to call the harbour for their money…
+    priority: Medium
+    part of PIER-6 Pay back a cancelled crossing
+
+== In Progress
+
+PIER-6 Pay back a cancelled crossing
+    assignee: Kim Ortiz
+    tags: Story
+    release: Nobody has to call the harbour for their money…
+    priority: Medium
+
+== Done
+
+PIER-10 Finished last week
+    tags: Story
+    priority: Medium
+
+PIER-8 Pay back in kronor
+    tags: Story
+    release: Nobody has to call the harbour for their money…
+    priority: Medium
+
+What comes out: Epics
+- Nobody has to call the harbour for their money… [Nobody has to call the harbour for their money any more] 2027-02-01
+    https://quay.example/browse/PIER-1
+    Every cancelled crossing costs a morning on the phone.
+- PIER-2 Nobody has to call the harbour for… [Nobody has to call the harbour for their money, in Gothenburg]
+    https://quay.example/browse/PIER-2
+
+
+What stays:
+Stays {
+    for_some: 0,
+    hidden: 0,
+    epics: 3,
+    above: 0,
+    notes_for_some: 0,
+    notes_of_others: 0,
+    not_whole: 0,
+}
+It uses {}
+- ArchivedCards 1  []

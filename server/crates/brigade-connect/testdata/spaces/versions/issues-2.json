@@ -1,0 +1,1073 @@
+{
+ "expand": "schema,names",
+ "issues": [
+  {
+   "id": "1004110",
+   "key": "QUAY-10",
+   "fields": {
+    "summary": "Finished long ago",
+    "description": null,
+    "status": {
+     "id": "10104",
+     "name": "Shipped",
+     "description": "",
+     "statusCategory": {
+      "id": 3,
+      "key": "done",
+      "name": "Done"
+     }
+    },
+    "statusCategory": {
+     "id": 3,
+     "key": "done",
+     "name": "Done"
+    },
+    "statuscategorychangedate": "2026-11-02T10:00:00.000+0100",
+    "resolution": null,
+    "resolutiondate": null,
+    "issuetype": {
+     "id": "10001",
+     "name": "Task",
+     "subtask": false,
+     "hierarchyLevel": 0
+    },
+    "project": {
+     "id": "10041",
+     "key": "QUAY",
+     "name": "Quay app",
+     "projectTypeKey": "software",
+     "simplified": false
+    },
+    "fixVersions": [],
+    "versions": [],
+    "labels": [],
+    "priority": {
+     "id": "3",
+     "name": "Medium"
+    },
+    "duedate": null,
+    "creator": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "reporter": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "assignee": null,
+    "subtasks": [],
+    "issuelinks": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 20,
+     "total": 0,
+     "startAt": 0
+    },
+    "attachment": [],
+    "security": null,
+    "issuerestriction": null,
+    "components": [],
+    "votes": {
+     "votes": 0,
+     "hasVoted": false
+    },
+    "watches": {
+     "watchCount": 1,
+     "isWatching": false
+    },
+    "timetracking": {},
+    "timeoriginalestimate": null,
+    "timespent": null,
+    "worklog": {
+     "startAt": 0,
+     "maxResults": 20,
+     "total": 0,
+     "worklogs": []
+    },
+    "created": "2026-12-10T08:30:00.000+0100",
+    "updated": "2026-12-28T16:12:09.120+0100",
+    "customfield_10000": "{}",
+    "customfield_10014": null,
+    "customfield_10018": {
+     "hasEpicLinkFieldDependency": false,
+     "showField": false,
+     "nonEditableReason": {
+      "reason": "PLUGIN_LICENSE_ERROR"
+     }
+    },
+    "customfield_10019": "0|i0490:",
+    "customfield_10020": null,
+    "customfield_10021": null
+   },
+   "changelog": {
+    "startAt": 0,
+    "maxResults": 100,
+    "total": 0,
+    "histories": []
+   }
+  },
+  {
+   "id": "1004111",
+   "key": "QUAY-11",
+   "fields": {
+    "summary": "Not going to be done",
+    "description": null,
+    "status": {
+     "id": "10105",
+     "name": "Not going to happen",
+     "description": "",
+     "statusCategory": {
+      "id": 3,
+      "key": "done",
+      "name": "Done"
+     }
+    },
+    "statusCategory": {
+     "id": 3,
+     "key": "done",
+     "name": "Done"
+    },
+    "statuscategorychangedate": "2027-01-01T10:00:00.000+0100",
+    "resolution": {
+     "id": "2",
+     "name": "Won't do"
+    },
+    "resolutiondate": null,
+    "issuetype": {
+     "id": "10001",
+     "name": "Task",
+     "subtask": false,
+     "hierarchyLevel": 0
+    },
+    "project": {
+     "id": "10041",
+     "key": "QUAY",
+     "name": "Quay app",
+     "projectTypeKey": "software",
+     "simplified": false
+    },
+    "fixVersions": [
+     {
+      "id": "10080",
+      "name": "1.8",
+      "archived": false,
+      "released": false
+     }
+    ],
+    "versions": [],
+    "labels": [],
+    "priority": {
+     "id": "3",
+     "name": "Medium"
+    },
+    "duedate": null,
+    "creator": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "reporter": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "assignee": null,
+    "subtasks": [],
+    "issuelinks": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 20,
+     "total": 0,
+     "startAt": 0
+    },
+    "attachment": [],
+    "security": null,
+    "issuerestriction": null,
+    "components": [],
+    "votes": {
+     "votes": 0,
+     "hasVoted": false
+    },
+    "watches": {
+     "watchCount": 1,
+     "isWatching": false
+    },
+    "timetracking": {},
+    "timeoriginalestimate": null,
+    "timespent": null,
+    "worklog": {
+     "startAt": 0,
+     "maxResults": 20,
+     "total": 0,
+     "worklogs": []
+    },
+    "created": "2026-12-10T08:30:00.000+0100",
+    "updated": "2026-12-28T16:12:09.120+0100",
+    "customfield_10000": "{}",
+    "customfield_10014": null,
+    "customfield_10018": {
+     "hasEpicLinkFieldDependency": false,
+     "showField": false,
+     "nonEditableReason": {
+      "reason": "PLUGIN_LICENSE_ERROR"
+     }
+    },
+    "customfield_10019": "0|i0489:",
+    "customfield_10020": null,
+    "customfield_10021": null
+   },
+   "changelog": {
+    "startAt": 0,
+    "maxResults": 100,
+    "total": 0,
+    "histories": []
+   }
+  },
+  {
+   "id": "1004112",
+   "key": "QUAY-12",
+   "fields": {
+    "summary": "Its text has a panel",
+    "description": {
+     "type": "doc",
+     "version": 1,
+     "content": [
+      {
+       "type": "panel",
+       "attrs": {
+        "panelType": "info"
+       },
+       "content": [
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "The tide table is old."
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "status": {
+     "id": "10106",
+     "name": "Made since",
+     "description": "",
+     "statusCategory": {
+      "id": 4,
+      "key": "indeterminate",
+      "name": "In Progress"
+     }
+    },
+    "statusCategory": {
+     "id": 4,
+     "key": "indeterminate",
+     "name": "In Progress"
+    },
+    "statuscategorychangedate": "2026-12-20T10:00:00.000+0100",
+    "resolution": null,
+    "resolutiondate": null,
+    "issuetype": {
+     "id": "10001",
+     "name": "Task",
+     "subtask": false,
+     "hierarchyLevel": 0
+    },
+    "project": {
+     "id": "10041",
+     "key": "QUAY",
+     "name": "Quay app",
+     "projectTypeKey": "software",
+     "simplified": false
+    },
+    "fixVersions": [
+     {
+      "id": "10090",
+      "name": "2027-02-01",
+      "archived": false,
+      "released": false
+     },
+     {
+      "id": "10060",
+      "name": "MARK-dropped-version",
+      "archived": true,
+      "released": false
+     }
+    ],
+    "versions": [],
+    "labels": [],
+    "priority": {
+     "id": "3",
+     "name": "Medium"
+    },
+    "duedate": null,
+    "creator": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "reporter": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "assignee": null,
+    "subtasks": [],
+    "issuelinks": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 20,
+     "total": 0,
+     "startAt": 0
+    },
+    "attachment": [],
+    "security": null,
+    "issuerestriction": null,
+    "components": [
+     {
+      "id": "1",
+      "name": "Tide"
+     }
+    ],
+    "votes": {
+     "votes": 0,
+     "hasVoted": false
+    },
+    "watches": {
+     "watchCount": 1,
+     "isWatching": false
+    },
+    "timetracking": {},
+    "timeoriginalestimate": 3600,
+    "timespent": null,
+    "worklog": {
+     "startAt": 0,
+     "maxResults": 20,
+     "total": 0,
+     "worklogs": []
+    },
+    "created": "2026-12-10T08:30:00.000+0100",
+    "updated": "2026-12-28T16:12:09.120+0100",
+    "customfield_10000": "{}",
+    "customfield_10014": null,
+    "customfield_10018": {
+     "hasEpicLinkFieldDependency": false,
+     "showField": false,
+     "nonEditableReason": {
+      "reason": "PLUGIN_LICENSE_ERROR"
+     }
+    },
+    "customfield_10019": "0|i0488:",
+    "customfield_10020": [
+     {
+      "id": 1,
+      "name": "Sprint 1",
+      "state": "active",
+      "boardId": 1
+     }
+    ],
+    "customfield_10021": null,
+    "customfield_10031": {
+     "value": "Gold"
+    }
+   },
+   "changelog": {
+    "startAt": 0,
+    "maxResults": 100,
+    "total": 0,
+    "histories": []
+   }
+  },
+  {
+   "id": "1004113",
+   "key": "QUAY-13",
+   "fields": {
+    "summary": "In very many versions",
+    "description": null,
+    "status": {
+     "id": "10100",
+     "name": "Someday",
+     "description": "",
+     "statusCategory": {
+      "id": 2,
+      "key": "new",
+      "name": "To Do"
+     }
+    },
+    "statusCategory": {
+     "id": 2,
+     "key": "new",
+     "name": "To Do"
+    },
+    "statuscategorychangedate": "2026-12-20T10:00:00.000+0100",
+    "resolution": null,
+    "resolutiondate": null,
+    "issuetype": {
+     "id": "10001",
+     "name": "Task",
+     "subtask": false,
+     "hierarchyLevel": 0
+    },
+    "project": {
+     "id": "10041",
+     "key": "QUAY",
+     "name": "Quay app",
+     "projectTypeKey": "software",
+     "simplified": false
+    },
+    "fixVersions": [
+     {
+      "id": "10201",
+      "name": "Harbour 1",
+      "archived": false,
+      "released": false
+     },
+     {
+      "id": "10202",
+      "name": "Harbour 2",
+      "archived": false,
+      "released": false
+     },
+     {
+      "id": "10203",
+      "name": "Harbour 3",
+      "archived": false,
+      "released": false
+     },
+     {
+      "id": "10204",
+      "name": "Harbour 4",
+      "archived": false,
+      "released": false
+     },
+     {
+      "id": "10205",
+      "name": "Harbour 5",
+      "archived": false,
+      "released": false
+     },
+     {
+      "id": "10206",
+      "name": "Harbour 6",
+      "archived": false,
+      "released": false
+     },
+     {
+      "id": "10207",
+      "name": "Harbour 7",
+      "archived": false,
+      "released": false
+     },
+     {
+      "id": "10208",
+      "name": "Harbour 8",
+      "archived": false,
+      "released": false
+     },
+     {
+      "id": "10080",
+      "name": "1.8",
+      "archived": false,
+      "released": false
+     },
+     {
+      "id": "10090",
+      "name": "2027-02-01",
+      "archived": false,
+      "released": false
+     }
+    ],
+    "versions": [],
+    "labels": [],
+    "priority": {
+     "id": "3",
+     "name": "Medium"
+    },
+    "duedate": null,
+    "creator": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "reporter": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "assignee": null,
+    "subtasks": [],
+    "issuelinks": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 20,
+     "total": 0,
+     "startAt": 0
+    },
+    "attachment": [],
+    "security": null,
+    "issuerestriction": null,
+    "components": [],
+    "votes": {
+     "votes": 0,
+     "hasVoted": false
+    },
+    "watches": {
+     "watchCount": 1,
+     "isWatching": false
+    },
+    "timetracking": {},
+    "timeoriginalestimate": null,
+    "timespent": null,
+    "worklog": {
+     "startAt": 0,
+     "maxResults": 20,
+     "total": 0,
+     "worklogs": []
+    },
+    "created": "2026-12-10T08:30:00.000+0100",
+    "updated": "2026-12-28T16:12:09.120+0100",
+    "customfield_10000": "{}",
+    "customfield_10014": null,
+    "customfield_10018": {
+     "hasEpicLinkFieldDependency": false,
+     "showField": false,
+     "nonEditableReason": {
+      "reason": "PLUGIN_LICENSE_ERROR"
+     }
+    },
+    "customfield_10019": "0|i0487:",
+    "customfield_10020": null,
+    "customfield_10021": null
+   },
+   "changelog": {
+    "startAt": 0,
+    "maxResults": 100,
+    "total": 0,
+    "histories": []
+   }
+  },
+  {
+   "id": "1004114",
+   "key": "QUAY-14",
+   "fields": {
+    "summary": "MARK-restricted-epic",
+    "description": null,
+    "status": {
+     "id": "10102",
+     "name": "Under way",
+     "description": "",
+     "statusCategory": {
+      "id": 4,
+      "key": "indeterminate",
+      "name": "In Progress"
+     }
+    },
+    "statusCategory": {
+     "id": 4,
+     "key": "indeterminate",
+     "name": "In Progress"
+    },
+    "statuscategorychangedate": "2026-12-20T10:00:00.000+0100",
+    "resolution": null,
+    "resolutiondate": null,
+    "issuetype": {
+     "id": "10000",
+     "name": "Epic",
+     "subtask": false,
+     "hierarchyLevel": 1
+    },
+    "project": {
+     "id": "10041",
+     "key": "QUAY",
+     "name": "Quay app",
+     "projectTypeKey": "software",
+     "simplified": false
+    },
+    "fixVersions": [],
+    "versions": [],
+    "labels": [],
+    "priority": {
+     "id": "3",
+     "name": "Medium"
+    },
+    "duedate": null,
+    "creator": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "reporter": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "assignee": null,
+    "subtasks": [],
+    "issuelinks": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 20,
+     "total": 0,
+     "startAt": 0
+    },
+    "attachment": [],
+    "security": {
+     "id": "10300",
+     "name": "MARK-level",
+     "description": ""
+    },
+    "issuerestriction": null,
+    "components": [],
+    "votes": {
+     "votes": 0,
+     "hasVoted": false
+    },
+    "watches": {
+     "watchCount": 1,
+     "isWatching": false
+    },
+    "timetracking": {},
+    "timeoriginalestimate": null,
+    "timespent": null,
+    "worklog": {
+     "startAt": 0,
+     "maxResults": 20,
+     "total": 0,
+     "worklogs": []
+    },
+    "created": "2026-12-10T08:30:00.000+0100",
+    "updated": "2026-12-28T16:12:09.120+0100",
+    "customfield_10000": "{}",
+    "customfield_10014": null,
+    "customfield_10018": {
+     "hasEpicLinkFieldDependency": false,
+     "showField": false,
+     "nonEditableReason": {
+      "reason": "PLUGIN_LICENSE_ERROR"
+     }
+    },
+    "customfield_10019": "0|i0486:",
+    "customfield_10020": null,
+    "customfield_10021": null
+   },
+   "changelog": {
+    "startAt": 0,
+    "maxResults": 100,
+    "total": 0,
+    "histories": []
+   }
+  },
+  {
+   "id": "1004115",
+   "key": "QUAY-15",
+   "fields": {
+    "summary": "Work of an epic that only some may read",
+    "description": null,
+    "status": {
+     "id": "10103",
+     "name": "In review",
+     "description": "",
+     "statusCategory": {
+      "id": 4,
+      "key": "indeterminate",
+      "name": "In Progress"
+     }
+    },
+    "statusCategory": {
+     "id": 4,
+     "key": "indeterminate",
+     "name": "In Progress"
+    },
+    "statuscategorychangedate": "2026-12-20T10:00:00.000+0100",
+    "resolution": null,
+    "resolutiondate": null,
+    "issuetype": {
+     "id": "10001",
+     "name": "Task",
+     "subtask": false,
+     "hierarchyLevel": 0
+    },
+    "project": {
+     "id": "10041",
+     "key": "QUAY",
+     "name": "Quay app",
+     "projectTypeKey": "software",
+     "simplified": false
+    },
+    "fixVersions": [],
+    "versions": [],
+    "labels": [],
+    "priority": {
+     "id": "3",
+     "name": "Medium"
+    },
+    "duedate": null,
+    "creator": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "reporter": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "assignee": {
+     "accountId": "account-tomas",
+     "displayName": "Tomas Reed",
+     "active": false,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-tomas@quay.example"
+    },
+    "parent": {
+     "id": "1004114",
+     "key": "QUAY-14",
+     "fields": {
+      "summary": "MARK-restricted-epic",
+      "status": {
+       "id": "10102",
+       "name": "Under way",
+       "description": "",
+       "statusCategory": {
+        "id": 4,
+        "key": "indeterminate",
+        "name": "In Progress"
+       }
+      },
+      "priority": {
+       "id": "3",
+       "name": "Medium"
+      },
+      "issuetype": {
+       "id": "10000",
+       "name": "Epic",
+       "subtask": false,
+       "hierarchyLevel": 1
+      }
+     }
+    },
+    "subtasks": [],
+    "issuelinks": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 20,
+     "total": 0,
+     "startAt": 0
+    },
+    "attachment": [],
+    "security": null,
+    "issuerestriction": null,
+    "components": [],
+    "votes": {
+     "votes": 0,
+     "hasVoted": false
+    },
+    "watches": {
+     "watchCount": 1,
+     "isWatching": false
+    },
+    "timetracking": {},
+    "timeoriginalestimate": null,
+    "timespent": null,
+    "worklog": {
+     "startAt": 0,
+     "maxResults": 20,
+     "total": 0,
+     "worklogs": []
+    },
+    "created": "2026-12-10T08:30:00.000+0100",
+    "updated": "2026-12-28T16:12:09.120+0100",
+    "customfield_10000": "{}",
+    "customfield_10014": "QUAY-14",
+    "customfield_10018": {
+     "hasEpicLinkFieldDependency": false,
+     "showField": false,
+     "nonEditableReason": {
+      "reason": "PLUGIN_LICENSE_ERROR"
+     }
+    },
+    "customfield_10019": "0|i0485:",
+    "customfield_10020": null,
+    "customfield_10021": null
+   },
+   "changelog": {
+    "startAt": 0,
+    "maxResults": 100,
+    "total": 0,
+    "histories": []
+   }
+  },
+  {
+   "id": "1004512",
+   "key": "QUAY-412",
+   "fields": {
+    "summary": "MARK-restricted-highest",
+    "description": null,
+    "status": {
+     "id": "10101",
+     "name": "To do",
+     "description": "",
+     "statusCategory": {
+      "id": 2,
+      "key": "new",
+      "name": "To Do"
+     }
+    },
+    "statusCategory": {
+     "id": 2,
+     "key": "new",
+     "name": "To Do"
+    },
+    "statuscategorychangedate": "2026-12-20T10:00:00.000+0100",
+    "resolution": null,
+    "resolutiondate": null,
+    "issuetype": {
+     "id": "10002",
+     "name": "Bug",
+     "subtask": false,
+     "hierarchyLevel": 0
+    },
+    "project": {
+     "id": "10041",
+     "key": "QUAY",
+     "name": "Quay app",
+     "projectTypeKey": "software",
+     "simplified": false
+    },
+    "fixVersions": [],
+    "versions": [],
+    "labels": [],
+    "priority": {
+     "id": "3",
+     "name": "Medium"
+    },
+    "duedate": null,
+    "creator": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "reporter": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "assignee": null,
+    "subtasks": [],
+    "issuelinks": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 20,
+     "total": 0,
+     "startAt": 0
+    },
+    "attachment": [],
+    "security": {
+     "id": "10300",
+     "name": "MARK-level",
+     "description": ""
+    },
+    "issuerestriction": null,
+    "components": [],
+    "votes": {
+     "votes": 0,
+     "hasVoted": false
+    },
+    "watches": {
+     "watchCount": 1,
+     "isWatching": false
+    },
+    "timetracking": {},
+    "timeoriginalestimate": null,
+    "timespent": null,
+    "worklog": {
+     "startAt": 0,
+     "maxResults": 20,
+     "total": 0,
+     "worklogs": []
+    },
+    "created": "2026-12-10T08:30:00.000+0100",
+    "updated": "2026-12-28T16:12:09.120+0100",
+    "customfield_10000": "{}",
+    "customfield_10014": null,
+    "customfield_10018": {
+     "hasEpicLinkFieldDependency": false,
+     "showField": false,
+     "nonEditableReason": {
+      "reason": "PLUGIN_LICENSE_ERROR"
+     }
+    },
+    "customfield_10019": "0|i0088:",
+    "customfield_10020": null,
+    "customfield_10021": null
+   },
+   "changelog": {
+    "startAt": 0,
+    "maxResults": 100,
+    "total": 0,
+    "histories": []
+   }
+  },
+  {
+   "id": "1004312",
+   "key": "HARBOUR-112",
+   "fields": {
+    "summary": "MARK-title-of-another-space",
+    "description": null,
+    "status": {
+     "id": "10101",
+     "name": "To do",
+     "description": "",
+     "statusCategory": {
+      "id": 2,
+      "key": "new",
+      "name": "To Do"
+     }
+    },
+    "statusCategory": {
+     "id": 2,
+     "key": "new",
+     "name": "To Do"
+    },
+    "statuscategorychangedate": "2026-12-20T10:00:00.000+0100",
+    "resolution": null,
+    "resolutiondate": null,
+    "issuetype": {
+     "id": "10001",
+     "name": "Task",
+     "subtask": false,
+     "hierarchyLevel": 0
+    },
+    "project": {
+     "id": "10042",
+     "key": "HARBOUR",
+     "name": "MARK-other-space",
+     "projectTypeKey": "software",
+     "simplified": false
+    },
+    "fixVersions": [],
+    "versions": [],
+    "labels": [],
+    "priority": {
+     "id": "3",
+     "name": "Medium"
+    },
+    "duedate": null,
+    "creator": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "reporter": {
+     "accountId": "account-kim",
+     "displayName": "Kim Ortiz",
+     "active": true,
+     "accountType": "atlassian",
+     "timeZone": "Europe/Stockholm",
+     "emailAddress": "MARK-address-account-kim@quay.example"
+    },
+    "assignee": null,
+    "subtasks": [],
+    "issuelinks": [],
+    "comment": {
+     "comments": [],
+     "maxResults": 20,
+     "total": 0,
+     "startAt": 0
+    },
+    "attachment": [],
+    "security": null,
+    "issuerestriction": null,
+    "components": [],
+    "votes": {
+     "votes": 0,
+     "hasVoted": false
+    },
+    "watches": {
+     "watchCount": 1,
+     "isWatching": false
+    },
+    "timetracking": {},
+    "timeoriginalestimate": null,
+    "timespent": null,
+    "worklog": {
+     "startAt": 0,
+     "maxResults": 20,
+     "total": 0,
+     "worklogs": []
+    },
+    "created": "2026-12-10T08:30:00.000+0100",
+    "updated": "2026-12-28T16:12:09.120+0100",
+    "customfield_10000": "{}",
+    "customfield_10014": null,
+    "customfield_10018": {
+     "hasEpicLinkFieldDependency": false,
+     "showField": false,
+     "nonEditableReason": {
+      "reason": "PLUGIN_LICENSE_ERROR"
+     }
+    },
+    "customfield_10019": "0|i0388:",
+    "customfield_10020": null,
+    "customfield_10021": null
+   },
+   "changelog": {
+    "startAt": 0,
+    "maxResults": 100,
+    "total": 0,
+    "histories": []
+   }
+  }
+ ],
+ "issueErrors": []
+}
