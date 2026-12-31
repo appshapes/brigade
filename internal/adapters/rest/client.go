@@ -1,6 +1,7 @@
 package rest
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -9,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"os"
 	"strings"
 	"time"
@@ -26,17 +28,17 @@ import (
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
-// The HTTP budget: 20 s per request, 17 of them at the most until there is
-// a connection. The harness gives a command 20 s in total, so a request
-// that takes longer is lost either way; the per-request deadline turns a
+// The HTTP budget: 19 s per request, 17 of them at the most until there is
+// a connection. The harness gives a command 20 s in total and ends it then,
+// so a request ends a second before that: the per-request deadline turns a
 // hung server into `unavailable`/timeout with an envelope instead of a
 // killed child. A long poll of the watch carries its own, longer deadline
 // (watch.go).
 const (
-	requestTimeout = 20 * time.Second
+	requestTimeout = 19 * time.Second
 	connectTimeout = 17 * time.Second
-	// connectAgain is how long a request waits for a connection before
-	// another one is begun beside it (reach.go).
+	// connectAgain is how long a connection may take before another one is
+	// begun beside it (dial.go).
 	connectAgain = 5 * time.Second
 	// maxRequestBytes is the contract's cap on a request body (section 1).
 	maxRequestBytes = 1 << 20
@@ -113,8 +115,6 @@ type client struct {
 	baseURL string
 	log     *slog.Logger
 	offline bool
-	// again and whole bound the wait for a connection (reach.go).
-	again, whole time.Duration
 }
 
 // newClient builds the client for a profile's server. baseURL is the base
@@ -123,12 +123,12 @@ type client struct {
 // `describe`.
 //
 // The client has no timeout of its own: every request carries a context
-// with a deadline, because a long poll must outlive the 20 s every other
+// with a deadline, because a long poll must outlive the 19 s every other
 // request gets. It follows no redirect: a 3xx is an answer that is not an
 // envelope, and a server that moved says so to its operator, not by
 // sending the credential to another origin.
 func newClient(baseURL, pin string, environ []string, log *slog.Logger) (*client, error) {
-	transport, err := newTransport(environ, pin)
+	transport, _, err := newTransport(environ, pin)
 	if err != nil {
 		return nil, err
 	}
@@ -140,8 +140,6 @@ func newClient(baseURL, pin string, environ []string, log *slog.Logger) (*client
 		baseURL: strings.TrimRight(baseURL, "/"),
 		log:     log,
 		offline: adapterkit.Getenv(environ, offlineVar) != "",
-		again:   connectAgain,
-		whole:   connectTimeout,
 	}, nil
 }
 
@@ -157,30 +155,7 @@ func newClient(baseURL, pin string, environ []string, log *slog.Logger) (*client
 // checked on every connection, a resumed one included, and through a proxy
 // it is still the server's certificate that is compared: the proxy only
 // carries the bytes.
-func newTransport(environ []string, pin string) (*http.Transport, error) {
-	dialer := &net.Dialer{Timeout: connectTimeout, KeepAlive: 30 * time.Second}
-	offline := adapterkit.Getenv(environ, offlineVar) != ""
-	transport := &http.Transport{
-		// The process environment IS the environment the harness built from
-		// scratch (PATH, HOME, the proxy variables and little else), so the
-		// standard resolver reads exactly the variables 4.1 allows. It also
-		// honours NO_PROXY and never proxies loopback.
-		Proxy: http.ProxyFromEnvironment,
-		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			if offline {
-				return nil, errOffline
-			}
-			return dialer.DialContext(ctx, network, addr)
-		},
-		ForceAttemptHTTP2:     true,
-		TLSHandshakeTimeout:   connectTimeout,
-		ExpectContinueTimeout: time.Second,
-		// A server may close a connection that has been idle for a minute, and
-		// brigade-server does. Given up before that, none is closed under a
-		// request that is on its way.
-		IdleConnTimeout: 50 * time.Second,
-		MaxIdleConns:    4,
-	}
+func newTransport(environ []string, pin string) (*http.Transport, *dialer, error) {
 	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
 	if pin != "" {
 		// The usual verification is replaced, not removed: VerifyConnection
@@ -194,16 +169,43 @@ func newTransport(environ []string, pin string) (*http.Transport, error) {
 			}
 			return nil
 		}
-		transport.TLSClientConfig = tlsConfig
-		return transport, nil
-	}
-	if pool, ok, err := rootPool(environ); err != nil {
-		return nil, err
+	} else if pool, ok, err := rootPool(environ); err != nil {
+		return nil, nil, err
 	} else if ok {
 		tlsConfig.RootCAs = pool
 	}
-	transport.TLSClientConfig = tlsConfig
-	return transport, nil
+	network := &net.Dialer{KeepAlive: 30 * time.Second}
+	offline := adapterkit.Getenv(environ, offlineVar) != ""
+	dials := &dialer{
+		again: connectAgain,
+		whole: connectTimeout,
+		connect: func(ctx context.Context, kind, addr string) (net.Conn, error) {
+			if offline {
+				return nil, errOffline
+			}
+			return network.DialContext(ctx, kind, addr)
+		},
+		tls: tlsConfig,
+	}
+	return &http.Transport{
+		// The process environment IS the environment the harness built from
+		// scratch (PATH, HOME, the proxy variables and little else), so the
+		// standard resolver reads exactly the variables 4.1 allows. It also
+		// honours NO_PROXY and never proxies loopback.
+		Proxy:          http.ProxyFromEnvironment,
+		DialContext:    dials.dial,
+		DialTLSContext: dials.dialTLS,
+		// Behind a proxy the handshake is the transport's own.
+		TLSClientConfig:       tlsConfig.Clone(),
+		TLSHandshakeTimeout:   connectTimeout,
+		ForceAttemptHTTP2:     true,
+		ExpectContinueTimeout: time.Second,
+		// A server may close a connection that has been idle for a minute, and
+		// brigade-server does. Given up before that, none is closed under a
+		// request that is on its way.
+		IdleConnTimeout: 50 * time.Second,
+		MaxIdleConns:    4,
+	}, dials, nil
 }
 
 // rootPool builds the CA pool when SSL_CERT_FILE or SSL_CERT_DIR is set:
@@ -269,19 +271,25 @@ func (cl *client) post(ctx context.Context, path, bearer string, headers map[str
 		cl.log.Debug("dial refused", slog.String("reason", reasonOffline), slog.String("path", path))
 		return nil, mapTransportError(errOffline)
 	}
-	header := http.Header{}
-	header.Set("Content-Type", "application/json")
-	header.Set("Accept", "application/json")
-	header.Set("User-Agent", userAgent())
+	way := &wayTo{began: time.Now()}
+	ctx = httptrace.WithClientTrace(ctx, way.trace())
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cl.baseURL+path, bytes.NewReader(body))
+	if err != nil {
+		return nil, errInternal("the request could not be built")
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", userAgent())
 	if bearer != "" {
-		header.Set("Authorization", "Bearer "+bearer)
+		req.Header.Set("Authorization", "Bearer "+bearer)
 	}
 	for k, v := range headers {
-		header.Set(k, v)
+		req.Header.Set(k, v)
 	}
 	started := time.Now()
-	resp, err := cl.reach(ctx, path, header, body)
+	resp, err := cl.http.Do(req)
 	if err != nil {
+		err = way.failure(err)
 		cl.log.Debug("request failed", slog.String("path", path), slog.Duration("took", time.Since(started)), adapterlog.Err(err))
 		return nil, mapTransportError(err)
 	}

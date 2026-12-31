@@ -3,7 +3,6 @@
 package rest
 
 import (
-	"context"
 	"encoding/pem"
 	"net/http"
 	"net/http/httptest"
@@ -146,15 +145,14 @@ func TestHTTPS(t *testing.T) {
 }
 
 // TestASlowBackendIsATimeout: a request that outlives its deadline is
-// `unavailable` with reason timeout. The command's own deadline is 20 s,
+// `unavailable` with reason timeout. The command's own deadline is 19 s,
 // so the test drives the request seam with one that is over once the
 // server has the request.
 func TestASlowBackendIsATimeout(t *testing.T) {
 	t.Parallel()
-	ctx, over := context.WithCancelCause(t.Context())
-	release := make(chan struct{})
+	has, release := make(chan struct{}), make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-		over(context.DeadlineExceeded)
+		close(has)
 		<-release
 	}))
 	t.Cleanup(srv.Close)
@@ -173,7 +171,7 @@ func TestASlowBackendIsATimeout(t *testing.T) {
 	if err := c.connect(p); err != nil {
 		t.Fatal(err)
 	}
-	err = c.do(ctx, &request{path: pathSessionList})
+	err = c.do(overOnce{t.Context(), has}, &request{path: pathSessionList})
 	perr := asProtocolError(err)
 	if perr.Code != protocol.CodeUnavailable || perr.Details["reason"] != reasonTimeout {
 		t.Errorf("a request past its deadline: %s %v, want unavailable with reason timeout", perr.Code, perr.Details)

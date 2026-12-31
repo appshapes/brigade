@@ -37,16 +37,11 @@ const (
 	reasonTLS                 = "tls"
 	reasonOffline             = "offline"
 	reasonTimeout             = "timeout"
-	// reasonNoConnection and reasonNoHandshake: the request never left,
-	// because in its time no connection came about, or one did and its TLS
-	// handshake had no answer.
-	reasonNoConnection    = protocol.ReasonNoConnection
-	reasonNoHandshake     = protocol.ReasonNoHandshake
-	reasonUnreachable     = "unreachable"
-	reasonBackendError    = "backend_error"
-	reasonBackendResponse = "unexpected_response"
-	reasonSecretFile      = "secret_file_unwritable" //nolint:gosec // G101: a details.reason token, not a credential
-	reasonCreateTokenFile = "create_token_file"      //nolint:gosec // G101: a details.reason token, not a credential
+	reasonUnreachable         = "unreachable"
+	reasonBackendError        = "backend_error"
+	reasonBackendResponse     = "unexpected_response"
+	reasonSecretFile          = "secret_file_unwritable" //nolint:gosec // G101: a details.reason token, not a credential
+	reasonCreateTokenFile     = "create_token_file"      //nolint:gosec // G101: a details.reason token, not a credential
 	// reasonServerLacksTeamAdmin: the profile's server does not list
 	// team.admin in /v1/info (the contract's section 5).
 	reasonServerLacksTeamAdmin = "server_lacks_team_admin"
@@ -193,7 +188,7 @@ func asProtocolError(err error) *protocol.Error {
 // `unavailable` (the contract's section 1: refused, timed out, TLS): a
 // certificate the verifier rejects is reason "tls" with the SSL_CERT_FILE
 // hint, a dial refused by BRIGADE_TEST_OFFLINE is "offline", a request
-// that never left is errUnreached's (reach.go), a deadline after that is
+// that never left was named before (wayTo.failure, dial.go), a deadline after that is
 // "timeout", and everything else (DNS, connection refused, a reset) is
 // "unreachable".
 func mapTransportError(err error) *protocol.Error {

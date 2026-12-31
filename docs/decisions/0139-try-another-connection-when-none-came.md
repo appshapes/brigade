@@ -14,14 +14,16 @@ Each command is a process of its own and makes a new connection. `send` repeated
 
 ## Decision
 
-- **The adapter for a Brigade server begins another connection each 5 seconds until there is one**, for every request. Those before go on beside it, and the first that is there carries the request. The others are closed with the answer.
-- **All of them together have 17 seconds**, of the 20 that the harness gives a command. A caller with less time keeps its own limit.
-- **A request that was sent is never repeated.** It counts as sent once there is a connection for it. One that is given up before that can no longer have its body read, so its body is never sent.
-- **The failure says how far it came.** `no_connection` and `no_handshake` are new values of `details.reason`, optional for an adapter, and `timeout` is left for a request that was sent. `send` and `decision` repeat none of the three, because the time is used up.
+- **The adapter for a Brigade server begins another connection each 5 seconds until there is one.** Those before go on beside it, and the first that is there, its TLS handshake done, is taken. The others are closed. One that fails leaves the others going.
+- **All of them together have 17 seconds**, of the 20 that the harness gives a command, and a request ends after 19, so that the command can still say why. A caller with less time keeps its own limit.
+- **This lies in the dialler, one level under the request** (`internal/adapters/rest/dial.go`). A request is handed over once, to the connection that was taken, and is never repeated by it.
+- **The failure says how far it came.** `no_connection` and `no_handshake` are new values of `details.reason`, optional for an adapter, and `timeout` is left for a request that had a connection. `send` and `decision` repeat none of the three, because the time is used up.
+- **What cannot do without the roster has the whole time for it**: `send` with a short id or `--member`, and `decision --to`. They had 5 seconds, which is less than such a silence lasts. With a full id the roster stays an aid of 5 seconds.
 
 ## Alternatives considered
 
-- **In `send` alone.** The gaps met commands of every kind, and only the adapter knows whether anything was sent.
+- **In `send` alone.** The gaps met commands of every kind, and only the adapter knows how far a request came.
+- **To begin the request again, on another connection.** This was built first. A later attempt that failed at once ended an earlier one that was still coming, a kept connection that had gone got no help, and the headers of a request could go out twice.
 - **A second try after the first one's ten seconds.** It would fall into the end of the same gap, with too little time left.
 - **A second connection and no more.** Its own questions are four seconds apart by the tenth second, so a gap that ends at the thirteenth would be noticed at the sixteenth. As many as there is time for is also the simpler code.
 - **One connection with a longer limit.** A connection asks each second for about five seconds, and then after two, four and eight, so the longer it has waited, the later it notices that the network is back.
@@ -30,13 +32,17 @@ Each command is a process of its own and makes a new connection. `send` repeated
 
 ## Evidence
 
-`internal/adapters/rest/reach_test.go`: a first connection that never comes and a later one that does, and the other way round, with one request at the server each time; none that comes; a connection whose handshake is not answered; a hundred requests whose connections come together, or as they are given up, each at the server once; the connections that lost, closed; a request that was sent and not answered, seen once.
+`internal/adapters/rest/dial_test.go`: a first connection that never comes and a later one that does, and the other way round, also after one that failed; none that comes; a handshake that is not answered, over HTTP/1.1 and HTTP/2; a hundred times several connections that come together, with the request at the server once, one connection kept for the next request and the others closed; a request that was sent and not answered, seen once.
 
 Whether such failures end where they were counted is seen after the release, in the same kind of log.
 
 ## Consequences
 
-A gap of up to about fifteen seconds is passed over inside one command, which then takes that long and says nothing of it. Where a server is slow to take connections, a client makes up to four instead of one. When a connection comes at the very moment that its request is given up, the server may see the headers of a request whose body breaks off, and then the request itself. It answers the first with a refusal and does nothing with it (`body_of` in `server/crates/brigade-server/src/http.rs`); a server that somebody else writes has to hold to that too, as the contract's section 1 has every request be one whole JSON document. A command fails after 17 seconds, where it failed after 10, when a server's address gives no answer at all.
+A gap of up to about fifteen seconds is passed over inside one command, which then takes that long and says nothing of it. A command fails after 17 seconds, where it failed after 10, when a server's address gives no answer at all; `send` with a full id takes 5 more, for the roster it then does without.
+
+Behind a proxy it is the connection to the proxy that is begun again, not the one from the proxy to the server, which is the proxy's own.
+
+Where a server is slow to take connections, a client makes up to four instead of one. Each connection that a machine closes keeps its port for a while, 30 seconds on macOS, and a machine has some 16,000 to 28,000 of them. One that has none left cannot connect anywhere, and every command there fails at once with `the backend could not be reached`. Four for a request that waits 17 seconds is far from that. A test of this work was not: it opened thousands of connections in minutes and stopped the other work on its machine. Its connections lie in memory now.
 
 The adapter for Supabase is as it was: Brigade is leaving it.
 

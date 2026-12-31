@@ -221,7 +221,7 @@ func Decision(inv Invocation, opts DecisionOptions) error {
 	}
 	// The roster is read once, for the hold and for the send.
 	var sessions []protocol.SessionRecord
-	list, rosterErr := callWithin(RosterTimeout, func(ctx context.Context) (*adapterclient.ListResult, error) {
+	list, rosterErr := call(func(ctx context.Context) (*adapterclient.ListResult, error) {
 		return t.client.ListSessions(ctx, false)
 	})
 	if rosterErr == nil {

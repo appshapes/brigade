@@ -37,8 +37,9 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 #### Changed
 
-- **A command waits out a network that is silent for some seconds** (work item 801, ADR 0139). While there is no connection to the Brigade server, it begins another one each 5 seconds, for up to 17 seconds, and the first that comes carries the request. Before, a command gave up after 10. It is safe for every command, because nothing was sent yet. A request that was sent and not answered is not
-  repeated, as before. The failure says which it was: `could not reach the server`, or `the server was reached and did not answer in time`
+- **A command waits out a network that is silent for up to about fifteen seconds** (work item 801, ADR 0139). While there is no connection to the Brigade server, it begins another one each 5 seconds, for up to 17 seconds, and the first that comes carries the request. Before, a command gave up after 10. It is safe for every command, because nothing was sent yet. A request that was sent and not answered is not
+  repeated, as before. The failure says which it was: `could not reach the server`, or `the server was reached and did not answer in time`.
+  `brigade send` to a short id or a `--member`, and `brigade decision --to`, wait as long for the roster they need, where they gave up after 5 seconds
   ([Ride out a network drop](docs/team-member/use/network-drops.md)). For whoever writes an adapter: two optional reasons, `no_connection` and `no_handshake` ([BAP/1, 4.6](docs/protocol-v1.md#46-exit-codes-and-error-codes)).
 
 ### Server and app

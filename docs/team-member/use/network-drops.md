@@ -8,12 +8,12 @@ Nothing to do. Your session keeps trying to reconnect for as long as it runs.
   session as `offline` until then.
 
 A command that begins while the network is silent waits for it: it begins another connection to the Brigade server each 5 seconds
-and takes the first that comes, for up to 17 seconds. When none does, nothing was sent, and running the command again does nothing twice. What it says tells you where to look:
+and takes the first that comes, for up to 17 seconds. What a failure says tells you where to look:
 
 | The failure says | What it means |
 | --- | --- |
-| `could not reach the server: no connection in 17 s` | Nothing came back from the server's address. Your network, or the server is down. |
-| `could not reach the server: it was connected, and the secure connection did not come about in 17 s` | The same, a moment later on the way. |
+| `could not reach the server: no connection in 17 s` | Nothing came back from the server's address, and the request was not sent. Your network, or the server is down. |
+| `could not reach the server: it was connected, and the secure connection did not come about in 17 s` | The same, a step further on the way. |
 | `the server was reached and did not answer in time` | The server has the request and gave no answer. It may have done what was asked. The server's operator can look. |
 
 At your next prompt you see one line:

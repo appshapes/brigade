@@ -823,6 +823,22 @@ func TestSendRosterBudget(t *testing.T) {
 	if b := f.rec.budgetOf("message send"); b <= RosterTimeout {
 		t.Errorf("send budget = %v, want the 20 s of 4.1", b)
 	}
+	// Where nothing can be sent without it, the read has the whole time.
+	for name, inv := range map[string]struct {
+		args []string
+		opts SendOptions
+	}{"a short id": {args: []string{shortSession(recipientID)}}, "--member": {opts: SendOptions{Member: "nobody"}}} {
+		f := newFixture(t)
+		never := &protocol.Error{Code: protocol.CodeUnavailable, Message: "no connection", Details: map[string]string{"reason": protocol.ReasonNoConnection}}
+		f.rec.on("session list", answer{spawnErr: never}).on("message send", okAnswer(sendResultJSON("m-b", false)))
+		wantCode(t, Send(f.inv(f.sessionEnv(), "body", inv.args...), inv.opts), protocol.CodeUnavailable, protocol.ReasonNoConnection)
+		if b := f.rec.budgetOf("session list"); b <= RosterTimeout {
+			t.Errorf("%s: roster budget = %v, want the 20 s of 4.1", name, b)
+		}
+		if n := len(f.rec.specsOf("message send")); n != 0 {
+			t.Errorf("%s: %d sends with no roster and no network, want none", name, n)
+		}
+	}
 }
 
 // TestResolveRecipient is the matching rule on its own: the id byte for

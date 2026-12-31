@@ -483,7 +483,12 @@ func isCode(err error, code protocol.Code) bool {
 // would double the wait: no answer came, or no connection did, which the
 // adapter tried several times by itself.
 func isTimeUsedUp(err error) bool {
-	return isReason(err, "timeout") || isReason(err, protocol.ReasonNoConnection) || isReason(err, protocol.ReasonNoHandshake)
+	return isReason(err, "timeout") || isNeverReached(err)
+}
+
+// isNeverReached says that a call had no connection in its time.
+func isNeverReached(err error) bool {
+	return isReason(err, protocol.ReasonNoConnection) || isReason(err, protocol.ReasonNoHandshake)
 }
 
 // isReason reports whether err is a *protocol.Error whose details.reason is
