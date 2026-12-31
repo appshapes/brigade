@@ -5,9 +5,10 @@ import { createHash, randomBytes } from "node:crypto";
 import type {
   Comment, NoteWaiting,
   Act, ActAnswer, Assignee, BoardAnswer, ChangesAnswer, DecisionAct, Found, Frame, Given, Item, ItemAnswer, ItemWhole, Limits, List,
-  Person, ProjectAnswer, ProjectSinceAnswer, Reason, Refusal, ReleaseAnswer, RequirementAnswer, Saying, SearchAnswer, Sessions, Spot, Stands, TextsAnswer, TextsAsk, Wait, Written, WrittenAnswer,
+  Person, ProjectAnswer, ProjectSinceAnswer, Reason, Refusal, ReleaseAnswer, RequirementAnswer, Saying, SearchAnswer, Sessions, Spot, Stands, TextsAnswer, TextsAsk, Theirs, Wait, Written, WrittenAnswer,
 } from "../src/shapes.ts";
 import { sameWaits } from "../src/core/acts.ts";
+import { toolName } from "../src/core/elsewhere.ts";
 import { isInProgress, isOff } from "../src/core/view.ts";
 import { Decisions } from "./decisions.ts";
 import { Files } from "./files.ts";
@@ -38,6 +39,8 @@ export function refuse(code: Refusal["code"], reason: Reason, message: string, f
 export interface Author {
   person?: Person;
   session?: string;
+  /** That they wrote it in another tool. */
+  theirs?: Theirs;
 }
 
 export type Whole = ItemWhole & { list_name?: string };
@@ -174,7 +177,7 @@ export class Board {
   /** Has a work item read otherwise, and hands back what its history says of that. */
   private rewrites(whole: Whole, field: "title" | "description", text: string, by: Author, over: "shown" | "all" | "none"): string | undefined {
     const place = `items/${whole.id}`;
-    const wrote = this.versions.write(place, field, text, { at: now(), ...said(by) }, { was: whole[field] ?? "", first: { at: whole.created_at!, ...(whole.created_by && { by: whole.created_by }), ...(whole.created_by_id && { by_id: whole.created_by_id }) }, over });
+    const wrote = this.versions.write(place, field, text, { at: now(), ...said(by) }, { was: whole[field] ?? "", first: { at: whole.created_at!, ...(whole.created_by && { by: whole.created_by }), ...(whole.created_theirs ? { theirs: whole.created_theirs } : whole.created_by_id && { by_id: whole.created_by_id }) }, over });
     if (!wrote) return undefined;
     Object.assign(whole, { [field]: text });
     if (!whole.description) delete whole.description;
@@ -936,7 +939,9 @@ function answers(comments: Comment[], { person, session }: Author, showed: strin
   for (const one of comments) if (person && !session && one.version && showed.includes(one.version) && one.for_id === person.id && one.by_id !== person.id) one.answered = true;
 }
 
-export function said({ person, session }: Author): { by?: string; by_id?: string; session?: string } {
+export function said({ person, session, theirs }: Author): { by?: string; by_id?: string; session?: string; theirs?: Theirs } {
+  // Whoever wrote it in another tool is known by the name they have there, and by nothing else.
+  if (theirs) return { by: `${person!.name}, on ${toolName(theirs.tool)}`, theirs };
   return { ...(person ? { by: person.name, by_id: person.id } : {}), ...(session ? { session } : {}) };
 }
 

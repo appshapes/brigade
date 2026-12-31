@@ -67,6 +67,8 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 - **A wide table and a long line of code in a description of a work item are not cut off** (work item 783). Each is moved sideways, as in a comment.
 - **A board that is brought from Trello keeps the titles and texts that it has there** (work item 762). Where the server's account had written over
   somebody's title or text in the ten minutes before, as for a server that was begun anew, the older one came in the place of the one on the card.
+- **Beside two texts and at a file, whoever wrote or attached it at Trello is named as everywhere else** (work item 812): "Mira Lund on Trello". Beside
+  two texts it could say "Mira Lund, on Trello (name not confirmed)", as if somebody had to say who that is.
 
 ## [0.76.0] — 2026-12-30
 
