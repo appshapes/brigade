@@ -3,6 +3,7 @@
 //!
 //! - no card was made for a work item while another one of it was there, but for one that somebody knew of who had one made all the same;
 //! - no card is of two work items, and none that was made for one is another one's;
+//! - no work item gets a card that can be the one that is asked for, after each single event;
 //! - whatever is to have a card at the end has one, or the page says why it has none.
 
 use std::fmt::Write as _;
@@ -43,6 +44,8 @@ struct Run {
     items: Vec<Value>,
     /// The file of what is asked for, while an older server runs or while it cannot be read.
     aside: Option<Vec<u8>>,
+    /// The cards that work items had when that was looked at last.
+    had: BTreeSet<String>,
     trace: Arc<Mutex<String>>,
 }
 
@@ -105,6 +108,7 @@ impl Run {
             boards,
             items: Vec::new(),
             aside: None,
+            had: BTreeSet::new(),
             trace,
         };
         for at in [0, 1] {
@@ -454,6 +458,16 @@ impl Run {
         let Some(its) = self.has().await.remove("Ferry app") else {
             return;
         };
+        if self.draws.is(50) {
+            let card = self.card();
+            self.site.there(|there, board| {
+                if let Some(card) = card.filter(|card| there.board_of(card).as_deref() == Some(board)) {
+                    there.on_any(&[board], |there| {
+                        there.set(board, &card, KIM, "closed", json!(true))
+                    });
+                }
+            });
+        }
         let can_come = its["archived"]["can_come"].as_u64().unwrap_or(0);
         let can_come = usize::try_from(can_come).unwrap();
         self.says(&format!("{can_come} archived cards come"));
@@ -495,12 +509,36 @@ impl Run {
 
     /// What holds at any time.
     async fn holds(&self) -> Result<(), String> {
-        let (twice, asked_for) = self
-            .site
-            .there(|there, _| (there.twice.clone(), there.asked_for.clone()));
+        let twice = self.site.there(|there, _| there.twice.clone());
         if !twice.is_empty() {
             return Err(format!("two cards of {twice:?}"));
         }
+        let whose = self.whose().await?;
+        match whose.iter().find(|(_, all)| all.len() > 1) {
+            Some((card, all)) => Err(format!("{card} is of {all:?}")),
+            None => Ok(()),
+        }
+    }
+
+    /// Nobody gets a card that can be the one that is asked for.
+    async fn is_nobodys(&mut self) -> Result<(), String> {
+        let has: BTreeSet<String> = self.whose().await?.into_keys().collect();
+        let awaited = self.site.with.disk.asking.awaited(BTreeSet::new());
+        let ours = self.site.there(|there, _| there.asked_for.clone());
+        let new = has.difference(&self.had);
+        let mut new = new.filter(|id| ours.iter().any(|(_, card)| card == *id));
+        // An older server knows nothing of it.
+        let is_wrong = |id: &&String| awaited.has(id, brigade_connect::trello::made_at(id).unwrap());
+        if let Some(card) = new.find(is_wrong).filter(|_| !self.older()) {
+            return Err(format!("{card} is somebody's while it can be what is asked for"));
+        }
+        self.had = has;
+        Ok(())
+    }
+
+    /// The cards of the work items, with their titles.
+    async fn whose(&self) -> Result<BTreeMap<String, Vec<String>>, String> {
+        let asked_for = self.site.there(|there, _| there.asked_for.clone());
         let board = self.site.asks(Question::Board).await;
         let mut whose: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for row in board["items"].as_array().unwrap() {
@@ -516,10 +554,7 @@ impl Run {
                 whose.entry(card.to_owned()).or_default().push(title);
             }
         }
-        match whose.iter().find(|(_, all)| all.len() > 1) {
-            Some((card, all)) => Err(format!("{card} is of {all:?}")),
-            None => Ok(()),
-        }
+        Ok(whose)
     }
 
     /// Whatever is to go to a board has its card there, or the page says why not. How many have one, and of how many something is said.
@@ -549,6 +584,7 @@ impl Run {
     async fn goes(&mut self) -> Result<Ends, String> {
         for _ in 0..EVENTS {
             self.event().await;
+            self.is_nobodys().await?;
             if self.draws.is(75) {
                 let seconds = if self.draws.is(45) {
                     60 + self.draws.to(15)
@@ -557,6 +593,7 @@ impl Run {
                 };
                 self.says(&format!("{seconds} seconds"));
                 self.passes(u64::try_from(seconds).unwrap()).await;
+                self.is_nobodys().await?;
             }
         }
         self.says("all is put right");
