@@ -552,8 +552,8 @@ Points 1, 2 and 4 are work item 793. Points 3 and 5 are the first step of Jira, 
 
 **What nobody has answered yet**
 
-- **Who may bring a project, and how do we know?** At Trello the owner shows it by naming a list. For Jira this needs a design of its own, and the designer.
-- **Whose service account?** One for the server, as at Trello, fits when the server and the Jira are one organisation's. Only an organisation's admin can make it. Whether its id and secret may be given to a program was not found out ([part 5](../../docs/research/board-sync.md#2-jira-cloud)).
+- **Who may bring a project, and how do we know?** At Trello the owner shows it by naming a list. For Jira this needs a design of its own, and the designer. What Jira has for it: a code in the project's description, or a version with a name that our page gives; on Jira's Free plan neither proves much ([jira-way-in.md](../../docs/research/jira-way-in.md), part 1).
+- **Whose service account?** One for the server, as at Trello, fits when the server and the Jira are one organisation's. Only an organisation's admin can make it. For its API token Atlassian's staff said no; for its id and secret no page says yes or no, so that is a question for Atlassian ([jira-way-in.md](../../docs/research/jira-way-in.md), part 2).
 - **Names of people**: whether what we keep has to be reported every seven days. The plan names it as the owner's question.
 - **Mail**: Jira writes to everybody who watches an issue at each change. The page of the yes has to say so, and a session that writes ten comments sends ten rounds of mail.
 - **Epics and sub-tasks** have a parent; a card here has none. An epic could be a roadmap item. That is a question of what a team wants to see, not of code.
