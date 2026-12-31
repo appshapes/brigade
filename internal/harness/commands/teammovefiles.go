@@ -115,7 +115,7 @@ func (inv Invocation) filesConsequence(m *serverMove) string {
 	files, removed := filesOn(board, inv.Deps.now())
 	out := ""
 	if len(files) > 0 {
-		out = " The " + howMany(len(files), "file") + " on its work items " + isOrAre(len(files)) + " then copied to " + m.toHost() + " through this machine."
+		out = " The " + countFiles(len(files)) + " on its work items " + isOrAre(len(files)) + " then copied to " + m.toHost() + " through this machine."
 	}
 	if removed > 0 {
 		out += " " + removedStay(removed, m) + ", so put back first what is still wanted."
@@ -128,14 +128,14 @@ func removedStay(n int, m *serverMove) string {
 	if n != 1 {
 		stays = " that were removed from their work items in the last 30 days stay on "
 	}
-	return howMany(n, "file") + stays + m.fromHost() + " and cannot be opened on " + m.toHost()
+	return countFiles(n) + stays + m.fromHost() + " and cannot be opened on " + m.toHost()
 }
 
-func howMany(n int, of string) string {
-	if n != 1 {
-		of += "s"
+func countFiles(n int) string {
+	if n == 1 {
+		return "1 file"
 	}
-	return itoa(n) + " " + of
+	return itoa(n) + " files"
 }
 
 func isOrAre(n int) string {
@@ -200,7 +200,7 @@ func (inv Invocation) moveFiles(m *serverMove, says func(string)) *movedFiles {
 	for _, id := range missing {
 		bytes += int64(files[id].Size)
 	}
-	says("copying " + howMany(len(missing), "file") + ", " + fileSize(int(bytes)) + ", from " + m.fromHost() + " to " + m.toHost() + ". The move is done: when this is stopped, the same command run again goes on with the files that are left")
+	says("copying " + countFiles(len(missing)) + ", " + fileSize(int(bytes)) + ", from " + m.fromHost() + " to " + m.toHost() + ". The move is done: when this is stopped, the same command run again goes on with the files that are left")
 	said := time.Now()
 	for i, id := range missing {
 		size, left, at, err := copyFile(m, id, path)
@@ -215,7 +215,7 @@ func (inv Invocation) moveFiles(m *serverMove, says func(string)) *movedFiles {
 		}
 		if time.Since(said) >= movingSaidEvery && i+1 < len(missing) {
 			said = time.Now()
-			says("copied " + itoa(res.Copied) + " of " + howMany(len(missing), "file"))
+			says("copied " + itoa(res.Copied) + " of " + countFiles(len(missing)))
 		}
 	}
 	return res
@@ -287,12 +287,12 @@ func (f *movedFiles) lines(m *serverMove) []string {
 	}
 	var out []string
 	if f.Copied > 0 {
-		out = append(out, "copied "+howMany(f.Copied, "file")+", "+fileSize(int(f.Bytes))+", to "+m.toHost())
+		out = append(out, "copied "+countFiles(f.Copied)+", "+fileSize(int(f.Bytes))+", to "+m.toHost())
 	} else if f.Stopped == "" && len(f.Left) == 0 && f.StillThere == 0 {
 		out = append(out, "every file on the team's work items is on "+m.toHost())
 	}
 	if len(f.Left) > 0 {
-		out = append(out, howMany(len(f.Left), "file")+" could not be copied:")
+		out = append(out, countFiles(len(f.Left))+" could not be copied:")
 		why := map[string]string{
 			reasonFileNotThere:          m.fromHost() + " does not have it any more",
 			reasonFileNotHeld:           "the board does not describe the file that " + m.fromHost() + " has, or its work items describe it differently",
@@ -319,7 +319,7 @@ func (f *movedFiles) stillThere(m *serverMove) string {
 	again := "run the same command again"
 	what := "the team's files are still on " + m.fromHost()
 	if f.StillThere > 0 {
-		what = howMany(f.StillThere, "file") + " " + isOrAre(f.StillThere) + " still on " + m.fromHost()
+		what = countFiles(f.StillThere) + " " + isOrAre(f.StillThere) + " still on " + m.fromHost()
 	}
 	switch f.Stopped {
 	case protocol.ReasonFilesNotOn:
