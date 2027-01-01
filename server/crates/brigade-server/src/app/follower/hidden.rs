@@ -4,12 +4,12 @@
 use std::collections::BTreeSet;
 
 use brigade_connect::made::{CLOCKS, LOOKED_BACK, New, Settled, Told, settled};
-use brigade_connect::trello::made_at;
 
 use super::super::asked::{Asking, Open};
 use super::Moment;
 use crate::engine::AtWork;
-use crate::trello::{Trello, Trouble};
+use crate::tool::There;
+use crate::trello::Trouble;
 
 /// A reason for which nobody can say that there is no card.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,11 +37,11 @@ pub enum Hidden {
 const UNSAID_AT_MOST: u32 = 10;
 
 /// Where a card can be hidden.
-pub enum Where<'a> {
+pub enum Where<'a, T> {
     /// In what the server wrote down itself, of a work item that is meant for a board.
     Here(&'a AtWork, &'a New),
     /// At Trello, which is asked for the card of a request.
-    There(&'a Trello, &'a Request<'a>),
+    There(&'a T, &'a Request<'a>),
 }
 
 /// A card that was asked for and not answered for.
@@ -67,7 +67,10 @@ impl Request<'_> {
 ///
 /// # Errors
 /// Why Trello did not say it now, though it can say it the next time.
-pub async fn hides(asking: &Asking, of: Where<'_>) -> Result<(Option<Hidden>, Vec<Told>), Trouble> {
+pub async fn hides<T: There>(
+    asking: &Asking,
+    of: Where<'_, T>,
+) -> Result<(Option<Hidden>, Vec<Told>), Trouble> {
     let only = |hidden| Ok((Some(hidden), Vec::new()));
     let (trello, request) = match of {
         _ if asking.is_unread() => return only(Hidden::OwnFileUnread),
@@ -82,14 +85,19 @@ pub async fn hides(asking: &Asking, of: Where<'_>) -> Result<(Option<Hidden>, Ve
         if trello.own_id().await? != request.open.by {
             return only(Hidden::AnotherAccount);
         }
-        let all = trello.own_cards(back_by(there, LOOKED_BACK)).await?;
+        let all = trello
+            .own_cards(
+                &BTreeSet::from([request.open.board.clone()]),
+                back_by(there, LOOKED_BACK),
+            )
+            .await?;
         if request.is(&all) != Settled::NotMade {
             return Ok((None, all));
         }
         let looked = back_by(there, LOOKED_BACK);
         let left = trello.left(&request.open.board, (looked, there)).await?;
         let can_be = |card: &String| {
-            !request.known.contains(card) && made_at(card).is_none_or(|at| at >= back_by(there, CLOCKS))
+            !request.known.contains(card) && T::made_at(card).is_none_or(|at| at >= back_by(there, CLOCKS))
         };
         let hidden = if left.cards.iter().any(can_be) {
             Some(Hidden::CardTaken)

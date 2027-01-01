@@ -16,8 +16,7 @@ use brigade_connect::attached::{
     By, Gives as ToGive, Goes, Hangs, gives, hung, items, on_their_way, removed_here, to_go_off, went,
 };
 use brigade_connect::follow::is_for_others;
-use brigade_connect::source::{Attached, Kept, SourcePerson};
-use brigade_connect::trello::{TRELLO, writes as asks};
+use brigade_connect::source::{Attached, Kept, SourcePerson, Tool};
 use brigade_core::Code;
 use brigade_core::connections::{Since, Stage};
 use brigade_core::people::instant;
@@ -36,6 +35,7 @@ use super::{
 use crate::engine::AtWork;
 use crate::note::now;
 use crate::store::Store;
+use crate::tool::There;
 use crate::trello::{TRIES, Trouble};
 
 /// How far ahead a date may lie for a text to wait for its file: a clock that is a little wrong.
@@ -237,11 +237,11 @@ pub(super) struct Waits {
 
 impl Waits {
     /// The ids here of the files that are on their way.
-    pub fn on(&self, board: &Board, connection: &str) -> BTreeSet<String> {
+    pub fn on(&self, board: &Board, of: (Tool, &str)) -> BTreeSet<String> {
         let Some(since) = self.since else {
             return BTreeSet::new();
         };
-        let mut all = on_their_way(board, (TRELLO, connection), &self.open, since);
+        let mut all = on_their_way(board, of, &self.open, since);
         all.retain(|id| !self.not.contains(id));
         if let Some(most) = self.too_large {
             let files = board.items().flat_map(|item| &item.files);
@@ -254,7 +254,7 @@ impl Waits {
 }
 
 /// Since when what is added to a board here goes there: not at all where the team has files off, or the server keeps none.
-fn gives_since(with: &With, work: &AtWork) -> Option<Timestamp> {
+fn gives_since<T: There>(with: &With<T>, work: &AtWork) -> Option<Timestamp> {
     let may = with.store.is_some() && work.is_on && work.has_files && work.followed.may_give();
     work.followed
         .gives
@@ -274,7 +274,7 @@ fn changes_since(work: &AtWork) -> Option<Timestamp> {
         .map(|writes| writes.since)
 }
 
-fn goes(with: &With, work: &AtWork) -> Goes {
+fn goes<T: There>(with: &With<T>, work: &AtWork) -> Goes {
     Goes {
         files: gives_since(with, work).map(instant),
         changes: changes_since(work).map(instant),
@@ -282,7 +282,7 @@ fn goes(with: &With, work: &AtWork) -> Goes {
 }
 
 /// Whether files still go there, by the same act of its owner.
-async fn may_give(with: &With, work: &AtWork) -> Result<bool, Stopped> {
+async fn may_give<T: There>(with: &With<T>, work: &AtWork) -> Result<bool, Stopped> {
     let now = is_read(with, work).await?;
     let since = now.and_then(|now| gives_since(with, &now));
     Ok(since.is_some() && since == gives_since(with, work))
@@ -333,7 +333,7 @@ enum Puts {
 
 impl Follower {
     /// Has the texts gone through again when files go there since another word than before, or no more.
-    pub(super) fn sees_yes(&self, with: &With, work: &AtWork) {
+    pub(super) fn sees_yes<T: There>(&self, with: &With<T>, work: &AtWork) {
         let since = gives_since(with, work);
         self.at(with, work, |its| {
             if its.gives.had.replace(since).is_some_and(|had| had != since) {
@@ -343,7 +343,7 @@ impl Follower {
     }
 
     /// Whether there is something to be seen to of the files that go to a board there.
-    pub(super) fn has_gives_due(&self, with: &With, work: &AtWork) -> bool {
+    pub(super) fn has_gives_due<T: There>(&self, with: &With<T>, work: &AtWork) -> bool {
         let is_for_files = with.store.is_some() && work.has_files;
         let since = [gives_since(with, work), changes_since(work)];
         self.at(with, work, |its| {
@@ -356,7 +356,7 @@ impl Follower {
     }
 
     /// For which files a text of the board waits.
-    pub(super) fn waits(&self, with: &With, work: &AtWork) -> Waits {
+    pub(super) fn waits<T: There>(&self, with: &With<T>, work: &AtWork) -> Waits {
         self.at(with, work, |its| {
             let gives = &its.gives;
             let slow: BTreeSet<&String> = gives.failing.keys().filter(|id| gives.is_slow(id)).collect();
@@ -377,13 +377,17 @@ impl Follower {
     }
 
     /// A text that waited for a file goes without it, or the next time.
-    fn waits_no_more(&self, with: &With, work: &AtWork) {
+    fn waits_no_more<T: There>(&self, with: &With<T>, work: &AtWork) {
         self.at(with, work, |its| (its.settled, its.is_anew) = (None, true));
         self.look();
     }
 
     /// Sees to the files that go to a board there until there is nothing more to be done now. Only one does at a time.
-    pub(super) async fn gives_files(self: &Arc<Self>, with: &With, work: &AtWork) -> Result<(), Stopped> {
+    pub(super) async fn gives_files<T: There>(
+        self: &Arc<Self>,
+        with: &With<T>,
+        work: &AtWork,
+    ) -> Result<(), Stopped> {
         if !self.has_gives_due(with, work) {
             return Ok(());
         }
@@ -398,7 +402,7 @@ impl Follower {
         given
     }
 
-    async fn gives_all(&self, with: &With, work: &AtWork) -> Result<(), Stopped> {
+    async fn gives_all<T: There>(&self, with: &With<T>, work: &AtWork) -> Result<(), Stopped> {
         let mut in_a_row = 0;
         while let Some(work) = is_read(with, work).await? {
             let due = self.judges(with, &work).await?;
@@ -441,7 +445,7 @@ impl Follower {
     }
 
     /// Which cards have something to do, by what the last look saw and the team's board as it stands, and how it stands with them.
-    async fn judges(&self, with: &With, work: &AtWork) -> Result<Vec<Due>, Stopped> {
+    async fn judges<T: There>(&self, with: &With<T>, work: &AtWork) -> Result<Vec<Due>, Stopped> {
         let since = goes(with, work);
         let stood = (work.stands_at, [gives_since(with, work), changes_since(work)]);
         let is_for_files = with.store.is_some() && work.has_files;
@@ -458,7 +462,7 @@ impl Follower {
         });
         let (connection, of, at) = (work.connection.clone(), work.board.clone(), now());
         let judged = with_board(with, work, move |here| {
-            let all = items(&here.board, (TRELLO, &connection));
+            let all = items(&here.board, (T::TOOL, &connection));
             let all = all.into_iter().filter(|(_, item)| {
                 let from = item.elsewhere.as_ref();
                 from.is_some_and(|from| {
@@ -475,13 +479,13 @@ impl Follower {
                         let open = BTreeSet::from([card.to_owned()]);
                         let goes = since
                             .files
-                            .map(|since| on_their_way(&here.board, (TRELLO, &connection), &open, since));
+                            .map(|since| on_their_way(&here.board, (T::TOOL, &connection), &open, since));
                         Judged {
                             unread: goes.is_some_and(|goes| !goes.is_empty()),
                             ..Judged::default()
                         }
                     }
-                    Some(hangs) => Judged::of(&gives(hangs, item, TRELLO, since)),
+                    Some(hangs) => Judged::of(&gives(hangs, item, T::TOOL, since)),
                     // What hangs on an archived one is not looked at with the board. Where something is to be taken off, it is read then.
                     None => {
                         let (_, still) = removed_here(item, since.changes);
@@ -565,7 +569,7 @@ impl Follower {
     }
 
     /// Sees to one card, which is read before: what hangs there now is what counts.
-    async fn sees_to_card(&self, with: &With, work: &AtWork, due: &Due) -> Result<One, Stopped> {
+    async fn sees_to_card<T: There>(&self, with: &With<T>, work: &AtWork, due: &Due) -> Result<One, Stopped> {
         let card = &due.card;
         let (there, account) = match with.trello.attachments(card).await {
             Ok(all) => all,
@@ -592,8 +596,8 @@ impl Follower {
         since.files = since.files.filter(|_| due.is_open && there.is_open);
         let (of, connection, its) = (card.clone(), work.connection.clone(), hangs.clone());
         let judged = with_board(with, work, move |here| {
-            let item = items(&here.board, (TRELLO, &connection)).remove(of.as_str());
-            item.map(|item| Does::of(&gives(&its, item, TRELLO, since)))
+            let item = items(&here.board, (T::TOOL, &connection)).remove(of.as_str());
+            item.map(|item| Does::of(&gives(&its, item, T::TOOL, since)))
         });
         let Some(does) = judged.await? else {
             return Ok(One::Not);
@@ -668,7 +672,7 @@ impl Follower {
     }
 
     /// What a trouble with one thing means for the rest: it alone is left for a while, or nothing goes now.
-    fn fails(&self, with: &With, work: &AtWork, id: &str, trouble: Trouble) -> One {
+    fn fails<T: There>(&self, with: &With<T>, work: &AtWork, id: &str, trouble: Trouble) -> One {
         if trouble.is_of_all() {
             return One::Stopped;
         }
@@ -679,7 +683,7 @@ impl Follower {
     }
 
     /// Remembers that a file of ours hangs on a card, which the last look does not know.
-    fn hangs(&self, with: &With, work: &AtWork, card: &str, one: &Attached) {
+    fn hangs<T: There>(&self, with: &With<T>, work: &AtWork, card: &str, one: &Attached) {
         self.at(with, work, |its| {
             let hangs = its.files.cards.as_mut().and_then(|cards| cards.get_mut(card));
             if let Some(hangs) = hangs.filter(|hangs| hangs.all.iter().all(|had| had.id != one.id)) {
@@ -691,9 +695,9 @@ impl Follower {
 
     /// Writes down here under which id a file hangs on its card, or, with none, that it does no more. It can have been removed here
     /// meanwhile.
-    async fn is_there(
+    async fn is_there<T: There>(
         &self,
-        with: &With,
+        with: &With<T>,
         work: &AtWork,
         card: &str,
         (file, id): (&str, &str),
@@ -701,22 +705,22 @@ impl Follower {
         let (card, connection) = (card.to_owned(), work.connection.clone());
         let (file, id) = (file.to_owned(), id.to_owned());
         let written = writes(with, work, move |here, at| {
-            let Some(item) = items(&here.board, (TRELLO, &connection)).remove(card.as_str()) else {
+            let Some(item) = items(&here.board, (T::TOOL, &connection)).remove(card.as_str()) else {
                 return Ok(None);
             };
             let mut all = item.files.iter().chain(&item.files_gone);
             let Some(file) = all.find(|one| one.id == file && one.went != id) else {
                 return Ok(None);
             };
-            or_full(hung(item, (TRELLO, &connection), file, (&id, at)))
+            or_full(hung(item, (T::TOOL, &connection), file, (&id, at)))
         });
         Ok(if written.await? { One::Done } else { One::Not })
     }
 
     /// Takes a file of ours off its work item, because somebody took it off its card.
-    async fn takes_off_here(
+    async fn takes_off_here<T: There>(
         &self,
-        with: &With,
+        with: &With<T>,
         work: &AtWork,
         card: &str,
         (file, account): (&str, &str),
@@ -726,7 +730,7 @@ impl Follower {
         let (card, connection) = (card.to_owned(), work.connection.clone());
         let (file, account) = (file.to_owned(), account.to_owned());
         let written = writes(with, work, move |here, at| {
-            let item = items(&here.board, (TRELLO, &connection)).remove(card.as_str());
+            let item = items(&here.board, (T::TOOL, &connection)).remove(card.as_str());
             let file = item.and_then(|item| Some((item, item.files.iter().find(|one| one.id == file)?)));
             let Some((item, file)) = file else {
                 return Ok(None);
@@ -734,11 +738,11 @@ impl Follower {
             let (person, when) = match off.get(&file.went) {
                 // We did, before somebody here put it back.
                 Some((person, _)) if person.id == account => {
-                    return or_full(hung(item, (TRELLO, &connection), file, ("", at)));
+                    return or_full(hung(item, (T::TOOL, &connection), file, ("", at)));
                 }
                 // Files were off then, and what was on each side stays.
                 Some((_, when)) if since.is_none_or(|since| *when < since) => {
-                    return or_full(hung(item, (TRELLO, &connection), file, ("", at)));
+                    return or_full(hung(item, (T::TOOL, &connection), file, ("", at)));
                 }
                 Some((person, when)) => (person.clone(), *when),
                 None => (SourcePerson::default(), at),
@@ -749,20 +753,20 @@ impl Follower {
                 at: when,
                 is_old: false,
             };
-            or_full(went(item, (TRELLO, &connection), file, by))
+            or_full(went(item, (T::TOOL, &connection), file, by))
         });
         Ok(if written.await? { One::Done } else { One::Not })
     }
 
     /// Takes a file of ours off its card, because somebody removed it here.
-    async fn takes_off_there(
+    async fn takes_off_there<T: There>(
         &self,
-        with: &With,
+        with: &With<T>,
         work: &AtWork,
         card: &str,
         (file, id): (&str, &str),
     ) -> Result<One, Stopped> {
-        let Some(write) = asks::takes_off(card, id) else {
+        let Some(write) = T::takes_off(card, id) else {
             return self.is_there(with, work, card, (file, "")).await;
         };
         // That changes still go there is asked right before.
@@ -789,9 +793,9 @@ impl Follower {
 
     /// Puts one file on its card, at its turn. The owner can have it stop while many are on their way: it is asked right before each, and
     /// again when Trello wanted a pause, and so is where the card is.
-    async fn puts_there(
+    async fn puts_there<T: There>(
         &self,
-        with: &With,
+        with: &With<T>,
         work: &AtWork,
         store: &Arc<Store>,
         card: &str,
@@ -873,9 +877,9 @@ impl Follower {
     }
 
     /// Whether a file is still to be put on its card, as the team's board says now.
-    async fn is_to_be_put(
+    async fn is_to_be_put<T: There>(
         &self,
-        with: &With,
+        with: &With<T>,
         work: &AtWork,
         card: &str,
         file: &str,
@@ -889,7 +893,7 @@ impl Follower {
         );
         with_board(with, work, move |here| {
             let mut is_here = false;
-            for (its, item) in items(&here.board, (TRELLO, &connection)) {
+            for (its, item) in items(&here.board, (T::TOOL, &connection)) {
                 let from = item.elsewhere.as_ref().filter(|from| from.board_id == of);
                 let Some(from) = from.filter(|from| [STANDS_OPEN, ARCHIVED].contains(&from.stands.as_str()))
                 else {
@@ -907,7 +911,7 @@ impl Follower {
     }
 
     /// A file is not tried again for a while, and no text waits for it.
-    fn stays_here(&self, with: &With, work: &AtWork, file: &str) {
+    fn stays_here<T: There>(&self, with: &With<T>, work: &AtWork, file: &str) {
         self.at(with, work, |its| {
             let until = Instant::now() + REFUSED_FOR;
             its.gives.refused.insert(file.to_owned(), until);

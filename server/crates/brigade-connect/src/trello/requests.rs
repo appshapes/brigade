@@ -9,7 +9,8 @@ use crate::source::SourceBoard;
 use crate::tells::{Ask, Requests, Write};
 
 pub struct Asks<'a> {
-    there: &'a SourceBoard,
+    /// None where the board could not be read: then nothing goes there.
+    there: Option<&'a SourceBoard>,
     /// The numbers of the cards that go to another place, counted once for all of them.
     numbers: BTreeMap<String, f64>,
     /// The cards that were made since the board was read: the work item of each, its list and its place there.
@@ -21,10 +22,12 @@ pub struct Asks<'a> {
 impl<'a> Asks<'a> {
     /// `goes` are all that go to the board as it was read.
     #[must_use]
-    pub fn of(there: &'a SourceBoard, goes: &[Goes]) -> Self {
+    pub fn of(there: Option<&'a SourceBoard>, goes: &[Goes]) -> Self {
         Self {
             there,
-            numbers: places::numbers(there, goes),
+            numbers: there
+                .map(|there| places::numbers(there, goes))
+                .unwrap_or_default(),
             made: Vec::new(),
             asked: None,
         }
@@ -50,7 +53,7 @@ impl Requests for Asks<'_> {
 
     /// Trello takes no mark.
     fn makes(&mut self, card: &NewCard, _: Option<&str>) -> Option<Write> {
-        let number = places::number_of_new(self.there, &self.made, (&card.list, &card.place));
+        let number = places::number_of_new(self.there?, &self.made, (&card.list, &card.place));
         self.asked = Some((card.list.clone(), card.place.clone()));
         writes::makes(card, number)
     }
@@ -120,7 +123,7 @@ mod tests {
         let (there, behind) = (there(), |nth: usize| InList::Behind(id(nth)));
         let all = [goes(3, InList::First), goes(7, behind(3)), goes(8, behind(7))];
         let counted = places::numbers(&there, &all);
-        let mut asks = Asks::of(&there, &all);
+        let mut asks = Asks::of(Some(&there), &all);
         for goes in all.iter().rev() {
             asks.did_not_move(&id(3));
             let of_it = asks.card(goes);
@@ -141,7 +144,7 @@ mod tests {
             place,
             ..NewCard::default()
         };
-        let mut asks = Asks::of(&there, &[]);
+        let mut asks = Asks::of(Some(&there), &[]);
         let mut at = |place: InList| pos(&asks.makes(&card(place), None).unwrap());
         assert_eq!(at(InList::Behind(id(1))), json!(15.0));
         // That one was refused.

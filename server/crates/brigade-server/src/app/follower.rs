@@ -18,13 +18,14 @@ use brigade_board::elsewhere::Elsewhere;
 use brigade_board::people::PersonElsewhere;
 use brigade_board::time::Instant as Moment;
 use brigade_connect::arrive::{Left, board_name, labels_of};
-use brigade_connect::back::{Back, Goes, Marks, Stayed, Stays, Way, Went, due, marks, way as way_back};
+use brigade_connect::back::{
+    Back, Field, Goes, Marks, Stayed, Stays, Way, Went, due, marks, way as way_back,
+};
 use brigade_connect::made::{New, QUIET_AT_MOST};
 use brigade_connect::numbers::settle;
 use brigade_connect::past::all_archived;
 use brigade_connect::source::{Label, Source};
-use brigade_connect::trello::writes::Write;
-use brigade_connect::trello::{TRELLO, places, way, writes};
+use brigade_connect::tells::{Ask, Requests, Write};
 use brigade_connect::{Answers, Following, Shown, arrive_among, follow};
 use brigade_core::connections::{BETWEEN_TWO, Cut, Found};
 use brigade_core::people::{Known, instant};
@@ -43,6 +44,7 @@ use super::kept::{Disk, Kept, on_disk};
 use crate::engine::{AtWork, Client, ConnectionAsk};
 use crate::note::{note, now};
 use crate::store::Store;
+use crate::tool::There;
 use crate::trello::looks::{Bar, Look, Pulse, Rows, What};
 use crate::trello::{TRIES, Trello, Trouble};
 
@@ -52,7 +54,7 @@ pub mod makes;
 /// How often all boards are asked after.
 const LOOK_EVERY: Duration = Duration::from_secs(60);
 
-/// How often a board is read whole, for what moves no time there: the name of a label, and who is on the board.
+/// How often the tool is told again for which boards to call, and how often the files of a board are gone through.
 const WHOLE_EVERY: Duration = Duration::from_secs(60 * 60);
 
 /// After how long the tool is told again to call, when it was not told before.
@@ -64,9 +66,6 @@ const SETTLES: Duration = Duration::from_millis(400);
 /// After how many seconds without an answer a board is read whole, and after how many it was behind.
 const BREAK: i64 = 10 * 60;
 const BEHIND: i64 = 3 * 60;
-
-/// How much earlier than the last look the history is asked for: the clocks there and here are not one.
-const OVERLAP: i64 = 10 * 60;
 
 /// How long a board is left after something that the next minute will not mend, twice as long each time.
 const LEFT_FIRST: Duration = Duration::from_secs(60);
@@ -208,15 +207,27 @@ struct Came {
 }
 
 /// What the follower works with.
-#[derive(Clone)]
-pub struct With {
+pub struct With<T = Trello> {
     pub folds: Arc<Folds>,
     pub engine: Client,
-    pub trello: Arc<Trello>,
+    pub trello: Arc<T>,
     pub arrivals: Arc<Arrivals>,
     pub disk: Arc<Disk>,
     /// Where the files are, on a server that keeps any.
     pub store: Option<Arc<Store>>,
+}
+
+impl<T> Clone for With<T> {
+    fn clone(&self) -> Self {
+        Self {
+            folds: Arc::clone(&self.folds),
+            engine: self.engine.clone(),
+            trello: Arc::clone(&self.trello),
+            arrivals: Arc::clone(&self.arrivals),
+            disk: Arc::clone(&self.disk),
+            store: self.store.clone(),
+        }
+    }
 }
 
 /// For which boards the tool was told to call, and until when that is good.
@@ -312,11 +323,12 @@ impl Its {
     }
 
     /// What there is to look at: nothing when the board is as it was, or is left alone for a while.
-    fn what(&mut self, pulse: Option<&Pulse>, heard: Option<&BTreeSet<String>>) -> Option<What> {
+    fn what<T: There>(&mut self, pulse: Option<&Pulse>, heard: Option<&BTreeSet<String>>) -> Option<What> {
         if self.until.is_some_and(|until| Instant::now() < until) {
             return None;
         }
-        let is_due = self.whole.is_none_or(|at| Instant::now() >= at + WHOLE_EVERY);
+        let every = T::whole_every(self.rows.as_ref().map_or(0, BTreeMap::len));
+        let is_due = self.whole.is_none_or(|at| Instant::now() >= at + every);
         let Some(rows) = self.rows.as_ref().filter(|_| !is_due && !self.is_behind(BREAK)) else {
             return Some(What::Whole);
         };
@@ -420,7 +432,7 @@ impl Follower {
     }
 
     /// Keeps the boards in step until the server stops.
-    pub async fn run(self: Arc<Self>, with: With, mut stopping: watch::Receiver<bool>) {
+    pub async fn run<T: There>(self: Arc<Self>, with: With<T>, mut stopping: watch::Receiver<bool>) {
         let mut every = tokio::time::interval(LOOK_EVERY);
         every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut changes = with.engine.changes();
@@ -442,9 +454,9 @@ impl Follower {
     }
 
     /// Asks after all boards, or after those that were heard of, and goes to look at those that changed.
-    async fn pass(
+    async fn pass<T: There>(
         self: &Arc<Self>,
-        with: &With,
+        with: &With<T>,
         is_minute: bool,
         stopping: &watch::Receiver<bool>,
     ) -> Vec<JoinHandle<()>> {
@@ -477,9 +489,10 @@ impl Follower {
         let is_new = |work: &AtWork| !held(&self.its).contains_key(&of(work));
         // One that has just come, or goes on again, is asked after at once.
         let asks = is_minute || all.iter().any(|work| is_new(work) && work.followed.cut.is_none());
+        let followed = all.iter().map(|work| work.board.clone()).collect();
         let pulses = match asks {
             false => None,
-            true => match with.trello.pulses().await {
+            true => match with.trello.pulses(&followed).await {
                 Ok(pulses) => Some(pulses),
                 Err(trouble) => {
                     for work in all.iter().filter(|work| work.followed.cut.is_none()) {
@@ -534,7 +547,7 @@ impl Follower {
                 if one.told_of != unclear {
                     one.settled = None;
                 }
-                (one.what(pulse, its), one.settled)
+                (one.what::<T>(pulse, its), one.settled)
             });
             // The numbers can wait for the minute, and what goes there does not.
             let is_asked = asks || work.followed.writes.is_some();
@@ -603,9 +616,9 @@ impl Follower {
 
     /// Has the tool call for the boards that are read, when they are others than they were, and once an hour whatever it was told: it
     /// forgets by itself.
-    fn is_called_for(
+    fn is_called_for<T: There>(
         self: &Arc<Self>,
-        with: &With,
+        with: &With<T>,
         all: &[AtWork],
         stopping: &watch::Receiver<bool>,
     ) -> Option<JoinHandle<()>> {
@@ -633,7 +646,8 @@ impl Follower {
             {
                 let why = trouble.name();
                 note(&format!(
-                    "Trello was not told to call for every board, which are read each minute all the same: {why}"
+                    "{} was not told to call for every board, which are read each minute all the same: {why}",
+                    T::TOOL.name
                 ));
             }
             let wait = if told.is_err() { TOLD_AGAIN } else { WHOLE_EVERY };
@@ -647,7 +661,7 @@ impl Follower {
     }
 
     /// Does something with what is known of a board, which is read from the disk the first time.
-    fn at<T>(&self, with: &With, work: &AtWork, does: impl FnOnce(&mut Its) -> T) -> T {
+    fn at<T: There, R>(&self, with: &With<T>, work: &AtWork, does: impl FnOnce(&mut Its) -> R) -> R {
         let mut its = held(&self.its);
         let one = its
             .entry(of(work))
@@ -656,7 +670,7 @@ impl Follower {
     }
 
     /// Forgets the boards that are followed no more, and once a minute keeps when the others were in step.
-    async fn forget(&self, with: &With, all: &[AtWork], is_minute: bool) {
+    async fn forget<T: There>(&self, with: &With<T>, all: &[AtWork], is_minute: bool) {
         let followed: HashSet<Of> = all.iter().map(of).collect();
         let read = {
             let mut its = held(&self.its);
@@ -686,7 +700,7 @@ impl Follower {
     }
 
     /// Whether the server may read a board, by what the question for all boards said of it, which is written down where it changed.
-    async fn may_be_read(&self, with: &With, work: &AtWork, pulse: Option<&Pulse>) -> bool {
+    async fn may_be_read<T: There>(&self, with: &With<T>, work: &AtWork, pulse: Option<&Pulse>) -> bool {
         let had = work.followed.cut.as_ref().map(|cut| cut.is);
         let is = match pulse {
             None if had == Some(Cut::TakenOff) => had,
@@ -700,10 +714,11 @@ impl Follower {
                 Ok(true) => return false,
             },
             Some(_) if matches!(had, Some(Cut::TakenOff | Cut::AddedAgain)) => Some(Cut::AddedAgain),
-            Some(pulse) if pulse.workspace != work.workspace => Some(Cut::MovedAway),
-            Some(_) if matches!(had, Some(Cut::MovedAway | Cut::MovedBack)) => Some(Cut::MovedBack),
-            Some(pulse) if pulse.is_closed => Some(Cut::Closed),
-            Some(_) => None,
+            Some(pulse) => match T::cut(&work.workspace, (&pulse.workspace, pulse.is_closed)) {
+                Some(Cut::MovedAway) => Some(Cut::MovedAway),
+                _ if matches!(had, Some(Cut::MovedAway | Cut::MovedBack)) => Some(Cut::MovedBack),
+                cut => cut,
+            },
         };
         if is != had {
             let found = Found {
@@ -718,9 +733,9 @@ impl Follower {
     }
 
     /// Has the numbers be right, and says what was changed here and is to go there, by the cards, and what is to have a card there.
-    async fn settles(
+    async fn settles<T: There>(
         &self,
-        with: &With,
+        with: &With<T>,
         work: &AtWork,
     ) -> Result<(BTreeMap<String, Marks>, Vec<New>), Stopped> {
         if !work.followed.anew {
@@ -759,9 +774,9 @@ impl Follower {
     }
 
     /// What of the work here is another than there, by the cards: all of it, or what did not go yet.
-    async fn dues(
+    async fn dues<T: There>(
         &self,
-        with: &With,
+        with: &With<T>,
         work: &AtWork,
         is_all: bool,
     ) -> Result<BTreeMap<String, Marks>, Stopped> {
@@ -785,9 +800,9 @@ impl Follower {
     /// Has what was changed here be so there, some cards at a time: each is read before, because what was changed there meanwhile comes
     /// first, and after, so that the team's board says what is so. False when something is left for the next time, and none when nothing more
     /// may go now.
-    async fn goes_back(
+    async fn goes_back<T: There>(
         &self,
-        with: &With,
+        with: &With<T>,
         work: &AtWork,
         goes: BTreeMap<String, Marks>,
     ) -> Result<Option<bool>, Stopped> {
@@ -825,11 +840,10 @@ impl Follower {
                 return Ok(None);
             };
             let ways = self.ways(with, &work, &look).await?;
-            let there = look.source.boards.first();
-            let numbers = there.map(|there| places::numbers(there, &ways.goes));
-            let told = self
-                .tells(with, &work, &ways, &numbers.unwrap_or_default())
-                .await?;
+            let told = {
+                let mut asks = with.trello.requests(&look, &ways.goes);
+                self.tells(with, &work, &ways, &mut asks).await?
+            };
             let Some(rows) = self.at(with, &work, |its| its.rows.clone()) else {
                 return Ok(None);
             };
@@ -850,8 +864,8 @@ impl Follower {
     }
 
     /// What goes to the cards that were read.
-    async fn ways(&self, with: &With, work: &AtWork, look: &Look) -> Result<Way, Stopped> {
-        let (source, labels) = (Arc::clone(&look.source), look.labels());
+    async fn ways<T: There>(&self, with: &With<T>, work: &AtWork, look: &Look) -> Result<Way, Stopped> {
+        let (source, labels) = (Arc::clone(&look.source), T::labels(look));
         let went = self.at(with, work, |its| its.kept.went.clone());
         let waits = self.waits(with, work);
         let ways = reads(with, work, (went, waits), move |board, back| {
@@ -861,20 +875,19 @@ impl Follower {
         ways.await
     }
 
-    /// Tells the tool, one card after the other, and remembers what went as soon as it did. `numbers` are those of the new places.
-    async fn tells(
+    /// Tells the tool, one card after the other, and remembers what went as soon as it did. `asks` has the requests of them all.
+    async fn tells<T: There>(
         &self,
-        with: &With,
+        with: &With<T>,
         work: &AtWork,
         ways: &Way,
-        numbers: &BTreeMap<String, f64>,
+        asks: &mut T::Requests<'_>,
     ) -> Result<Told, Stopped> {
         self.remembers(with, work, |went| went.notes.extend(&ways.are_there))
             .await;
         let (mut told, mut in_a_row) = (Told::default(), 0);
         for goes in &ways.goes {
-            let number = numbers.get(&goes.card).copied();
-            match self.tells_card(with, work, goes, number).await? {
+            match self.tells_card(with, work, goes, asks).await? {
                 Card::Taken => {}
                 Card::NotTaken => {
                     // Whether it is this one's, or nothing at all is taken there, is asked at the first of them.
@@ -916,7 +929,7 @@ impl Follower {
     }
 
     /// Whether the server may only read at that board, as Trello says now. Nothing is known where it says nothing.
-    async fn is_barred(&self, with: &With, work: &AtWork) -> bool {
+    async fn is_barred<T: There>(&self, with: &With<T>, work: &AtWork) -> bool {
         let Ok(bar) = with.trello.bars(&work.board).await else {
             return false;
         };
@@ -930,7 +943,12 @@ impl Follower {
 
     /// Has one thing be done there, at its turn. The owner can take the yes back, or have it wait, while many are on their way: it is
     /// asked right before, and again when Trello wanted a pause.
-    async fn tells_one(&self, with: &With, work: &AtWork, write: &Write) -> Result<One, Stopped> {
+    async fn tells_one<T: There>(
+        &self,
+        with: &With<T>,
+        work: &AtWork,
+        write: &Write,
+    ) -> Result<One, Stopped> {
         for tries in 1.. {
             with.trello.turn().await;
             if may_go(with, work).await?.is_none() {
@@ -950,12 +968,12 @@ impl Follower {
     }
 
     /// Tells the tool what goes to one card, and remembers each field of which all has gone, whatever became of the rest.
-    async fn tells_card(
+    async fn tells_card<T: There>(
         &self,
-        with: &With,
+        with: &With<T>,
         work: &AtWork,
         goes: &Goes,
-        number: Option<f64>,
+        asks: &mut T::Requests<'_>,
     ) -> Result<Card, Stopped> {
         self.remembers(with, work, |went| {
             if !goes.tags.is_empty() {
@@ -969,10 +987,15 @@ impl Follower {
         let mut then = Card::Taken;
         let mut fields = goes.fields.clone();
         let mut over = None;
-        for (of, write) in &writes::card(goes, number) {
-            if over.is_none() {
+        let all = asks.card(goes);
+        let mut taken = vec![false; all.len()];
+        for (nth, Ask { of, write, needs }) in all.iter().enumerate() {
+            if over.is_none() && needs.is_none_or(|first| taken[first]) {
                 match self.tells_one(with, work, write).await {
-                    Ok(One::Taken) => continue,
+                    Ok(One::Taken) => {
+                        taken[nth] = true;
+                        continue;
+                    }
                     Ok(One::NotTaken) => then = Card::NotTaken,
                     Ok(One::Failed(why)) => over = Some(Ok(Card::Failed(why))),
                     Ok(One::Stopped) => over = Some(Ok(Card::Stopped)),
@@ -980,6 +1003,9 @@ impl Follower {
                 }
             }
             fields.retain(|field, _| !of.contains(field));
+            if of.contains(&Field::Place) {
+                asks.did_not_move(&goes.card);
+            }
         }
         if !fields.is_empty() {
             self.remembers(with, work, |went| {
@@ -992,7 +1018,7 @@ impl Follower {
             return over;
         }
         for (text, mark) in &goes.notes {
-            let Some(write) = writes::comment(&goes.card, text) else {
+            let Some(write) = asks.comment(&goes.card, text) else {
                 continue;
             };
             match self.tells_one(with, work, &write).await? {
@@ -1009,7 +1035,7 @@ impl Follower {
     }
 
     /// Remembers something of what goes. Whether that is written down.
-    async fn remembers(&self, with: &With, work: &AtWork, does: impl FnOnce(&mut Went)) -> bool {
+    async fn remembers<T: There>(&self, with: &With<T>, work: &AtWork, does: impl FnOnce(&mut Went)) -> bool {
         let _keeping = self.keeping.lock().await;
         let kept = self.at(with, work, |its| {
             let had = its.kept.went.clone();
@@ -1023,9 +1049,9 @@ impl Follower {
     }
 
     /// After cards were written to: forgets what is so on both sides by now, and says what stays here.
-    async fn went(
+    async fn went<T: There>(
         &self,
-        with: &With,
+        with: &With<T>,
         work: &AtWork,
         cards: &BTreeSet<String>,
         (ways, told): (Way, Told),
@@ -1069,9 +1095,9 @@ impl Follower {
 
     /// Looks at a board, and writes what changed. What it saw, where it could be read. `is_ours`: only what this server wrote there is
     /// looked for, which is no change of anybody's there.
-    async fn looks(
+    async fn looks<T: There>(
         &self,
-        with: &With,
+        with: &With<T>,
         work: &AtWork,
         what: What,
         (as_it_is, is_ours): (Option<String>, bool),
@@ -1081,7 +1107,7 @@ impl Follower {
         let mut kept = self.at(with, work, |its| its.kept.clone());
         let since = kept.looked.unwrap_or_else(|| instant(work.followed.since));
         let since = Moment {
-            seconds: since.seconds - OVERLAP,
+            seconds: since.seconds - T::OVERLAP,
             nanos: 0,
         };
         let added = (since, &work.followed.words, work.followed.added.as_str());
@@ -1095,11 +1121,8 @@ impl Follower {
             Ok(None) => Some(Cut::AddedAgain),
             Err(Trouble::Gone) if with.trello.is_on(&work.board).await == Ok(false) => Some(Cut::TakenOff),
             // A call can come before the minute's question for all boards has said so.
-            Ok(Some(look)) => look.source.boards.first().and_then(|board| match board {
-                board if board.workspace != work.workspace => Some(Cut::MovedAway),
-                board if board.is_closed => Some(Cut::Closed),
-                _ => None,
-            }),
+            Ok(Some(look)) => { look.source.boards.first() }
+                .and_then(|board| T::cut(&work.workspace, (&board.workspace, board.is_closed))),
             Err(_) => None,
         };
         if cut.is_some() {
@@ -1218,7 +1241,7 @@ impl Follower {
                 // Its lists can have been changed since that was asked, or by what a call told of, and no time says so: then the
                 // next minute looks again.
                 let mut as_it_is = as_it_is.unwrap_or_else(|| std::mem::take(&mut its.as_it_is));
-                if way::lists_in(&as_it_is) != look.lists {
+                if !T::has_lists_of(&look, &as_it_is) {
                     as_it_is.clear();
                 }
                 its.as_it_is = as_it_is;
@@ -1241,7 +1264,7 @@ impl Follower {
     }
 
     /// Has whoever is new on the board there be known on the team's board, before their cards come.
-    async fn meets(&self, with: &With, work: &AtWork, source: &Source) -> Result<(), Stopped> {
+    async fn meets<T: There>(&self, with: &With<T>, work: &AtWork, source: &Source) -> Result<(), Stopped> {
         let people = source.boards.iter().flat_map(|board| &board.people);
         let known = people.map(|person| Known {
             elsewhere: PersonElsewhere {
@@ -1290,7 +1313,7 @@ impl Its {
 }
 
 /// Tells the engine what was found out about a board.
-async fn tells(with: &With, work: &AtWork, found: Found) -> Result<(), Stopped> {
+async fn tells<T: There>(with: &With<T>, work: &AtWork, found: Found) -> Result<(), Stopped> {
     let (team, connection, board) = (work.team_ref.clone(), work.connection.clone(), work.board.clone());
     let ask = ConnectionAsk::Found(team, connection, board, found);
     with.engine.connection(ask).await?;
@@ -1319,7 +1342,7 @@ fn is_its_turn(work: &AtWork) -> bool {
 }
 
 /// The board as it stands now, where what is changed here may still go to it by the same yes.
-async fn may_go(with: &With, work: &AtWork) -> Result<Option<AtWork>, Stopped> {
+async fn may_go<T: There>(with: &With<T>, work: &AtWork) -> Result<Option<AtWork>, Stopped> {
     let all = with.engine.here().await?;
     let mut all = all.into_iter();
     let now = all.find(|one| one.connection == work.connection && one.board == work.board);
@@ -1338,12 +1361,12 @@ fn times_of(work: &AtWork) -> Vec<(Moment, Option<Moment>)> {
         .collect()
 }
 
-async fn reads<T: Send + 'static>(
-    with: &With,
+async fn reads<T: There, R: Send + 'static>(
+    with: &With<T>,
     work: &AtWork,
     (went, waits): (Went, Waits),
-    does: impl Fn(&Board, &Back<'_>) -> T + Send + Sync + 'static,
-) -> Result<T, Stopped> {
+    does: impl Fn(&Board, &Back<'_>) -> R + Send + Sync + 'static,
+) -> Result<R, Stopped> {
     // Where nothing goes there, nothing of this does; what is there already is known all the same.
     let since = instant(
         work.followed
@@ -1357,10 +1380,10 @@ async fn reads<T: Send + 'static>(
     let read = Arc::new(Mutex::new(None));
     let says = Arc::clone(&read);
     let made = move |here: &Looking, _: Moment| {
-        let waits = waits.on(&here.board, &connection);
+        let waits = waits.on(&here.board, (T::TOOL, &connection));
         let back = Back {
             waits: &waits,
-            tool: TRELLO,
+            tool: T::TOOL,
             connection: &connection,
             board: &board,
             goes: &goes,
@@ -1388,7 +1411,7 @@ async fn reads<T: Send + 'static>(
 }
 
 /// Writes down what is remembered of a board. Whether it is there then.
-async fn keeps(with: &With, work: &AtWork, kept: Kept) -> bool {
+async fn keeps<T: There>(with: &With<T>, work: &AtWork, kept: Kept) -> bool {
     let disk = Arc::clone(&with.disk);
     let (connection, board) = (work.connection.clone(), work.board.clone());
     on_disk(move || disk.keep(&connection, &board, &kept)).await
@@ -1408,11 +1431,11 @@ fn take(kept: &mut Kept, changes: &brigade_connect::Changes) {
 }
 
 /// Gives work that has a number of the cards' its right one, as after a machine that was offline while the board came.
-async fn settles(with: &With, work: &AtWork) -> Result<(), Stopped> {
+async fn settles<T: There>(with: &With<T>, work: &AtWork) -> Result<(), Stopped> {
     let (connection, board, above) = (work.connection.clone(), work.board.clone(), work.followed.above);
     let made = move |here: &Looking, at: Moment| {
         Ok(Coming {
-            files: settle(&here.board, (TRELLO, &connection, &board), above, at)?,
+            files: settle(&here.board, (T::TOOL, &connection, &board), above, at)?,
             goes: BTreeMap::new(),
             items: 0,
             is: Far::default(),
@@ -1426,9 +1449,9 @@ async fn settles(with: &With, work: &AtWork) -> Result<(), Stopped> {
 }
 
 /// Writes what a look comes to on the team's board as it stands.
-async fn write(
+async fn write<T: There>(
     follower: &Follower,
-    with: &With,
+    with: &With<T>,
     work: &AtWork,
     (look, read_at): (&Look, Moment),
     kept: &Kept,

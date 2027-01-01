@@ -96,8 +96,8 @@ pub struct Look {
     pub is_whole: bool,
     /// The board's name and its lists, as [`way::lists_in`] has them of a pulse.
     pub lists: String,
-    /// The board with its lists and labels, as Trello answered it.
-    board: String,
+    /// The board as the tool answered it, for what the tool itself still asks of it: at Trello with its lists and labels.
+    pub board: String,
 }
 
 impl Look {
@@ -110,12 +110,6 @@ impl Look {
     /// Labels that its board has besides those of the cards that were read.
     pub fn has_labels(&mut self, labels: Vec<Label>) {
         self.its().labels = labels;
-    }
-
-    /// All labels of its board, with their ids.
-    #[must_use]
-    pub fn labels(&self) -> Vec<(String, Label)> {
-        apart(|| trello::writes::labels(&self.board)).unwrap_or_default()
     }
 }
 
