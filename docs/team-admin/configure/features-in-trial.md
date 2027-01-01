@@ -238,7 +238,7 @@ The page **Jira**, under **The team**, tells everybody in the team how many work
 - **Pause** it, and **Go on** later.
 - **Let go of it…** All work items stay here, with their comments and their keys, and nothing in Jira changes. Brigade reads nothing more in that space. It can still open it, until somebody takes that away in Jira.
 
-**It stays in step.** What somebody adds, moves, changes or finishes in Jira is so here mostly within a minute, and so is a comment. A few things can take up to an hour, and longer in a very large space: a link between two work items, one that went to another space, and one that Brigade may not open any more.
+**It stays in step.** What somebody adds, moves, changes or finishes in Jira is so here mostly within a minute, and so is a comment. A few things can take up to an hour, and longer in a very large space: a link between two work items, one that went to another space, and one that Brigade may not open any more. Once a day Brigade reads the whole space again, and a change that it did not recognise before comes then.
 
 - **A version that is released in Jira comes out here,** and its finished work leaves the lists with it. In a space with no versions an epic that is done does the same. When Jira takes that back, the release is one to come here again, and Home says so.
 - **Finished work with no version to wait for** leaves the lists 14 days after it was finished.

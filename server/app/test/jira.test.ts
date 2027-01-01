@@ -226,6 +226,7 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       switches.jira = { space: { ...FERRY, in_name: true }, administers: true };
       await over.getByText("We saw your code in its name, and you can take it out now. What changed there meanwhile comes once you bring it back.").waitFor();
       await over.getByText("Brigade has the rights of an admin in this space, and on Jira’s Free plan everybody has them.").waitFor();
+      await over.getByText("Bring it back only if it is yours to share with harbour.").waitFor();
       assert.equal(await over.getByRole("button", { name: "It is another space" }).count(), 0);
 
       // The code ended between the last look and the press.

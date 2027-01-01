@@ -7,7 +7,7 @@ use brigade_core::access::Act;
 use brigade_core::trials::{For, JIRA as TRIAL};
 
 use super::*;
-use crate::app::arrivals::is_cut;
+use crate::app::arrivals::{Arrivals, is_cut};
 use crate::engine::AppAsk;
 use crate::gateway::jira::Jira as StandIn;
 use crate::gateway::standin::{Asked, Said};
@@ -187,6 +187,25 @@ impl Space {
         let now = crate::trello::workspaces::ThereNow::default();
         let all = self.with.arrivals.stand(self.team());
         self.asks(Question::Followed(all, stands, now)).await["boards"][0].clone()
+    }
+
+    /// The server was started again: what the owner's page had is gone, and what is on its way goes on.
+    fn starts_again(&self) -> (Arc<Arrivals>, tokio::task::JoinHandle<()>) {
+        let (arrivals, with) = (Arc::new(Arrivals::default()), &self.with);
+        let (folds, engine) = (Arc::clone(&with.folds), with.engine.clone());
+        let served = Arc::new(self.served());
+        let run = Arc::clone(&arrivals).run(folds, engine, served, self.stopping.subscribe());
+        (arrivals, tokio::spawn(run))
+    }
+
+    async fn waits_until(&self, what: &str, is_so: impl Fn(&Value) -> bool) {
+        let waits = async {
+            while !is_so(&self.stands().await) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        let waited = tokio::time::timeout(Duration::from_secs(60), waits).await;
+        assert!(waited.is_ok(), "{what}: {}", self.stands().await);
     }
 
     /// Somebody does something on the board here.
@@ -639,24 +658,10 @@ async fn another_issue_is_named_by_its_key_alone() {
 async fn a_space_that_is_shut_on_its_way_waits_too() {
     let space = Space::pressed_for("shut-on-its-way", "QUAY").await;
     space.at.shuts(0, true);
-    // The server was started again: what the owner's page had is gone.
-    let arrivals = Arc::new(crate::app::arrivals::Arrivals::default());
-    let stopping = watch::Sender::new(false);
-    let runs = |arrivals: &Arc<crate::app::arrivals::Arrivals>| {
-        let with = &space.with;
-        let served = Arc::new(space.served());
-        let (folds, engine) = (Arc::clone(&with.folds), with.engine.clone());
-        tokio::spawn(Arc::clone(arrivals).run(folds, engine, served, stopping.subscribe()))
-    };
-    let run = runs(&arrivals);
-    let waits = async {
-        while space.stands().await["held"] != "gone" {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    };
-    tokio::time::timeout(Duration::from_secs(60), waits)
-        .await
-        .unwrap();
+    let (arrivals, run) = space.starts_again();
+    space
+        .waits_until("it is held", |stands| stands["held"] == "gone")
+        .await;
     assert!(space.with.trello.is_shown(space.team(), &space.id).is_err());
     space.at.shuts(0, false);
     arrivals.look();
@@ -669,16 +674,45 @@ async fn a_space_that_is_shut_on_its_way_waits_too() {
     space.owner(ConnectionAsk::LetGo).await;
     arrivals.look();
     space.is_shown().await;
-    let gone = async {
-        while space.stands().await != Value::Null {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    };
-    tokio::time::timeout(Duration::from_secs(60), gone).await.unwrap();
+    space.waits_until("it is gone", Value::is_null).await;
     space.brings(Answers::default()).await;
     assert_eq!(space.rig.works(&space.id, &space.served()).await, None);
     assert_eq!(space.numbers().await, [4, 5, 6, 7, 12, 13, 15]);
-    stopping.send_replace(true);
+    space.stopping.send_replace(true);
+    run.await.unwrap();
+}
+
+/// The same while finished work of it is on its way, with a code from before the break: none of it comes before the owner takes the space back.
+#[tokio::test]
+async fn finished_work_of_a_space_that_was_shut_waits_too() {
+    let space = Space::new("shut-past").await;
+    space.looks().await;
+    let can_come = space.stands().await["archived"]["can_come"].as_u64().unwrap();
+    assert!(can_come > 0);
+    let can_come = usize::try_from(can_come).unwrap();
+    space
+        .owner(|browser, team, tool, board| ConnectionAsk::Past(browser, team, tool, board, (0, can_come)))
+        .await;
+    space.at.shuts(0, true);
+    let (arrivals, run) = space.starts_again();
+    space
+        .waits_until("it is cut", |stands| stands["cut"]["is"] == "taken_off")
+        .await;
+    space.at.shuts(0, false);
+    space.after(1).await;
+    assert_eq!(space.stands().await["cut"]["is"], "added_again");
+    arrivals.look();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(space.stands().await["archived"]["here"], 0);
+    assert!(space.with.trello.is_shown(space.team(), &space.id).is_err());
+
+    space.is_shown().await;
+    space.is_taken_back().await;
+    arrivals.look();
+    space
+        .waits_until("all of it came", |stands| stands["archived"]["here"] == can_come)
+        .await;
+    space.stopping.send_replace(true);
     run.await.unwrap();
 }
 

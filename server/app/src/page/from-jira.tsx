@@ -121,7 +121,7 @@ export function FromJira({ close, back }: { close: () => void; /** The one that 
         </ul>
       )}
       {brings.failed && <p role="alert">{brings.failed}</p>}
-      {space && answer?.administers && <p className="looks-for"><span className="in-full"><b>Brigade has the rights of an admin in this space, and on Jira’s Free plan everybody has them.</b> On that plan the code shows only that somebody who uses this Jira put it there, and not that they look after the space. Bring it only if it is yours to share with {team_name}.</span></p>}
+      {space && answer?.administers && <p className="looks-for"><span className="in-full"><b>Brigade has the rights of an admin in this space, and on Jira’s Free plan everybody has them.</b> On that plan the code shows only that somebody who uses this Jira put it there, and not that they look after the space. Bring it {back && "back "}only if it is yours to share with {team_name}.</span></p>}
       {/* The seconds are not said to whoever hears the page, only what has come. */}
       <p className="said" role="status">{space ? `${space.name} is there.` : ""}</p>
       <footer className="its-end">
