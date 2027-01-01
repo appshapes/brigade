@@ -15,13 +15,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use brigade_board::Board;
 use brigade_board::board::TextOf;
 use brigade_board::change::{Fields, MAX_ITEMS, MAX_LISTS, MAX_TAGS};
-use brigade_board::elsewhere::{
-    ARCHIVED, Added, DELETED, Elsewhere, FOR_SOME, LET_GO, MOVED, STANDS_OPEN, UNREADABLE,
-};
+use brigade_board::elsewhere::{Added, DELETED, Elsewhere, FOR_SOME, LET_GO, MOVED, STANDS_OPEN, UNREADABLE};
 use brigade_board::item::Item;
 use brigade_board::lists::List;
 use brigade_board::place::Place;
-use brigade_board::stands::{DONE, LATER, OPEN};
+use brigade_board::stands::{DONE, DROPPED, LATER, OPEN};
 use brigade_board::text::{line, lower, same_without_case};
 use brigade_board::time::Instant;
 use brigade_board::versions::{Had, Over};
@@ -299,7 +297,15 @@ fn print(
         to.text(&card.title);
         to.text(&card.text);
     });
-    parts[Part::List as usize] = hashed(Part::List, &|to| to.text(&card.list));
+    // What a tool does not hand over is in no print, so that one from before is as it was.
+    parts[Part::List as usize] = hashed(Part::List, &|to| {
+        to.text(&card.list);
+        for word in [&card.stands_as, &card.ended_as] {
+            if !word.is_empty() {
+                to.text(word);
+            }
+        }
+    });
     parts[Part::Order as usize] = hashed(Part::Order, &|to| {
         to.text(&card.list);
         to.number(card.order);
@@ -346,6 +352,10 @@ fn print(
             }
         }
         to.text(&card.title);
+        if !(card.key.is_empty() && card.lines.is_empty()) {
+            to.text(&card.key);
+            to.text(&format!("{:?}", card.lines));
+        }
     });
     parts[Part::Notes as usize] = hashed(Part::Notes, &|to| {
         to.number(card.comments as u64);
@@ -587,6 +597,7 @@ impl From {
                 (into.files, into.comments_left) = (now.files, now.comments_left);
                 into.links.clone_from(&now.links);
                 (into.number, into.link) = (now.number, now.link.clone());
+                into.key.clone_from(&now.key);
             }
             Self::Stands => {
                 into.stands.clone_from(&now.stands);
@@ -1432,10 +1443,17 @@ impl<'a> Look<'a> {
         let is_ended = !goes_on(&item.state);
         let is_later = |at: Instant| item.ours.state.is_none_or(|ours| ours < at);
         let had_ended_there = is_ended && item.state == said.state && said.state_at.is_some_and(is_later);
-        if was.stands != STANDS_OPEN || was.connection != from.connection || had_ended_there {
+        // It was finished there and goes on there since, after somebody here had ended it.
+        let finished = self.here.board.finished_list().map(|list| list.key.as_str());
+        let was_finished = was.stands == self.source.tool.ended
+            || was.is_complete()
+            || finished == Some(was.list_key.as_str());
+        let is_taken_up =
+            is_ended && was_finished && !raw.says_done && raw.stands_since.is_some_and(is_later);
+        if was.stands != STANDS_OPEN || was.connection != from.connection || had_ended_there || is_taken_up {
             let opens = match self.deed(&raw.id, &[Does::Opens]) {
                 Some(deed) => !deed.is_own && !self.is_later_here(item.ours.state, Some(deed)),
-                None => item.state == said.state,
+                None => item.state == said.state || is_taken_up,
             };
             // That it is open there again is said also where it was opened from here.
             let is_opened_here = !is_ended && is_own(Does::Opens);
@@ -1773,7 +1791,7 @@ impl<'a> Look<'a> {
                 unsure.push((*id).to_owned());
                 continue;
             } else if there.get(id).is_some_and(|card| !is_open(card, &open)) {
-                stands_now(&mut now, ARCHIVED);
+                stands_now(&mut now, self.source.tool.ended);
                 does = &[Does::Archives];
             } else {
                 if is_awaited && !said_of.contains(id) {
@@ -1791,31 +1809,36 @@ impl<'a> Look<'a> {
             // Many mark a card as complete and archive it in one step, from whatever list it is in. Where the tool does not say how it
             // ended, the list says it.
             let how = card
-                .filter(|_| now.stands == ARCHIVED)
+                .filter(|_| now.stands == self.source.tool.ended)
                 .map(|card| card.stands_in(&open));
-            let is_done = match how {
-                Some(Stands::Done) => true,
-                Some(Stands::Dropped) => false,
-                _ => is_finished(Some(&item.list)) || is_finished(list.map(String::as_str)),
+            let state = match how {
+                Some(Stands::Done) => Some(DONE),
+                Some(Stands::Dropped) => Some(DROPPED),
+                _ => (is_finished(Some(&item.list)) || is_finished(list.map(String::as_str))).then_some(DONE),
             };
             // Somebody here worked on it, so that it was deleted there does not end it here.
             let is_ours = item.history.iter().any(|event| event.theirs.is_none());
             let is_open = goes_on(&item.state);
             let ends = ends_there && is_open && !(now.stands == DELETED && is_ours);
             let set = Fields {
-                state: (ends && is_done).then(|| DONE.to_owned()),
-                closed: (ends && !is_done).then_some(true),
+                state: state.filter(|_| ends).map(str::to_owned),
+                closed: (ends && state.is_none()).then_some(true),
                 ..Fields::default()
             };
             let by = self.deed(id, does);
             // Somebody here said since how it stands, or it was archived for what they said.
             let is_ours = by.is_some_and(|by| by.is_own);
+            // Somebody here took it out of the finished work since it was finished there, and has more to do on it.
+            let goes_on_here = !is_finished(Some(&item.list)) && {
+                card.and_then(|card| card.stands_since).zip(item.ours.list)
+            }
+            .is_some_and(|(since, ours)| ours > since);
             let set = match () {
                 () if is_ours => Fields {
                     state: (!is_open).then(|| item.state.clone()),
                     ..Fields::default()
                 },
-                () if self.is_later_here(item.ours.state, by) => Fields::default(),
+                () if goes_on_here || self.is_later_here(item.ours.state, by) => Fields::default(),
                 () => set,
             };
             let step = Step {

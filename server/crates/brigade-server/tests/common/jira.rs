@@ -9,6 +9,9 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use brigade_board::time::Instant as Moment;
 
 use serde_json::{Value, json};
 
@@ -29,6 +32,14 @@ pub struct Space {
     issues: Vec<Value>,
     /// All comments of an issue, by its id, where not all come with it: the oldest first.
     comments: BTreeMap<String, Vec<Value>>,
+    /// The issues that somebody changed since the test began, each with when.
+    changed: BTreeMap<String, Instant>,
+    /// How often something was changed in it.
+    times: u32,
+    /// How many issues were moved away of which it does not say so yet.
+    moved: i64,
+    /// Whether the account cannot open it any more.
+    is_shut: bool,
 }
 
 /// What is there, and how it is in a test.
@@ -97,7 +108,26 @@ impl Space {
             versions: all("versions", "values"),
             issues,
             comments,
+            changed: BTreeMap::new(),
+            times: 0,
+            moved: 0,
+            is_shut: false,
         }
+    }
+
+    /// An issue by its key.
+    fn issue(&mut self, key: &str) -> &mut Value {
+        let mut issues = self.issues.iter_mut();
+        issues.find(|issue| issue["key"] == key).unwrap()
+    }
+
+    /// Says that so many more issues are there, and when one of them was changed last: an issue that is no more changes that for the others.
+    fn has_changed(&mut self, more: i64) {
+        let insight = &mut self.about["insight"];
+        let total = insight["totalIssueCount"].as_i64().unwrap();
+        insight["totalIssueCount"] = (total + more - std::mem::take(&mut self.moved)).into();
+        self.times += 1;
+        insight["lastIssueUpdateTime"] = format!("2026-12-29T15:12:09.{:03}+0000", self.times).into();
     }
 
     pub fn id(&self) -> u64 {
@@ -125,6 +155,16 @@ fn page(asked: &Asked, all: &[Value], of: &str) -> Said {
     Said::json(200, &body)
 }
 
+/// Now, as Jira writes it.
+fn now_there() -> String {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    let now = Moment {
+        seconds: i64::try_from(since.as_secs()).unwrap(),
+        nanos: 0,
+    };
+    now.rfc3339().replace('Z', ".000+0000")
+}
+
 /// An issue with the fields that were asked for alone.
 fn only(issue: &Value, fields: &Value) -> Value {
     let named: Vec<&str> = { fields.as_array().unwrap().iter() }
@@ -140,7 +180,8 @@ fn only(issue: &Value, fields: &Value) -> Value {
 
 impl There {
     fn space(&self, id: &str) -> Option<&Space> {
-        self.spaces.iter().find(|space| space.about["id"] == id)
+        let mut open = self.spaces.iter().filter(|space| !space.is_shut);
+        open.find(|space| space.about["id"] == id)
     }
 
     fn pass(&self) -> String {
@@ -195,10 +236,14 @@ impl There {
             return self.says.remove(0);
         }
         match (method, path.split('/').collect::<Vec<_>>().as_slice()) {
-            ("GET", ["project", "search"]) if of_query(asked, "keys").is_some() => {
-                assert_eq!(of_query(asked, "expand"), Some("description"));
-                let key = of_query(asked, "keys").unwrap();
-                let found = self.spaces.iter().find(|space| space.about["key"] == key);
+            ("GET", ["project", "search"]) if of_query(asked, "expand") == Some("description") => {
+                let (key, id) = (of_query(asked, "keys"), of_query(asked, "id"));
+                assert!(key.is_some() != id.is_some());
+                let is = |space: &&Space| match key {
+                    Some(key) => space.about["key"] == key,
+                    None => space.about["id"] == id.unwrap(),
+                };
+                let found = self.spaces.iter().filter(|space| !space.is_shut).find(is);
                 let found = found.map(|space| {
                     let mut about = space.about.clone();
                     about.as_object_mut().unwrap().remove("insight");
@@ -215,20 +260,41 @@ impl There {
             }
             ("GET", ["project", "search"]) => {
                 assert_eq!(of_query(asked, "expand"), Some("insight"));
-                let mut found = self
-                    .space(of_query(asked, "id").unwrap())
-                    .map(|one| one.about.clone());
+                let (_, query) = asked.target().split_once('?').unwrap();
+                let ids: Vec<&str> = { query.split('&') }
+                    .filter_map(|member| member.strip_prefix("id="))
+                    .collect();
+                assert!(
+                    !ids.is_empty() && ids.len() <= 50,
+                    "without an id it gives every space there is"
+                );
+                let mut found: Vec<Value> = { ids.iter() }
+                    .filter_map(|id| Some(self.space(id)?.about.clone()))
+                    .collect();
                 if self.too_many > 0 {
                     self.too_many -= 1;
-                    let total = &mut found.as_mut().unwrap()["insight"]["totalIssueCount"];
+                    let total = &mut found[0]["insight"]["totalIssueCount"];
                     *total = (total.as_u64().unwrap() + 1).into();
                 }
-                Said::json(200, &json!({"values": found.as_slice(), "isLast": true}))
+                Said::json(200, &json!({"values": found, "isLast": true}))
+            }
+            ("GET", ["project", id, _]) if self.space(id).is_none() => {
+                let says = json!({"errorMessages": [format!("No project could be found with id '{id}'.")]});
+                Said::json(404, &says)
             }
             ("GET", ["project", id, "statuses"]) => Said::json(200, &self.space(id).unwrap().statuses),
             ("GET", ["project", id, "version"]) => {
-                assert_eq!(of_query(asked, "expand"), Some("issuesstatus"));
-                page(asked, &self.space(id).unwrap().versions, "values")
+                let mut versions = self.space(id).unwrap().versions.clone();
+                match of_query(asked, "expand") {
+                    Some(expand) => assert_eq!(expand, "issuesstatus"),
+                    None => versions.iter_mut().for_each(|version| {
+                        version
+                            .as_object_mut()
+                            .unwrap()
+                            .remove("issuesStatusForFixVersion");
+                    }),
+                }
+                page(asked, &versions, "values")
             }
             ("POST", ["search", "jql"]) => self.rows(&asked.json()),
             ("POST", ["issue", "bulkfetch"]) => self.whole(&asked.json()),
@@ -250,14 +316,23 @@ impl There {
             let says = json!({"errorMessages": ["The value does not exist for the field 'project'."]});
             return Said::json(400, &says);
         };
+        // None for all of them.
+        let minutes: Option<u64> = jql
+            .split_once("updated >= -")
+            .map(|(_, rest)| rest.split_once('m').unwrap().0.parse().unwrap());
+        let is_asked_for = |issue: &&Value| {
+            let changed = space.changed.get(issue["id"].as_str().unwrap());
+            minutes.is_none_or(|minutes| changed.is_some_and(|at| at.elapsed().as_secs() <= minutes * 60))
+        };
+        let issues: Vec<&Value> = space.issues.iter().filter(is_asked_for).collect();
         let from = asked["nextPageToken"]
             .as_str()
             .map_or(0, |next| next.strip_prefix("from ").unwrap().parse().unwrap());
-        let some = space.issues.iter().skip(from).take(ON_A_PAGE);
+        let some = issues.iter().skip(from).take(ON_A_PAGE);
         let some: Vec<Value> = some.map(|issue| only(issue, &asked["fields"])).collect();
         let next = from + some.len();
-        let mut body = json!({"issues": some, "isLast": next >= space.issues.len()});
-        if next < space.issues.len() {
+        let mut body = json!({"issues": some, "isLast": next >= issues.len()});
+        if next < issues.len() {
             body["nextPageToken"] = format!("from {next}").into();
         }
         Said::json(200, &body)
@@ -266,7 +341,8 @@ impl There {
     fn whole(&mut self, asked: &Value) -> Said {
         let ids = asked["issueIdsOrKeys"].as_array().unwrap();
         assert!(!ids.is_empty() && ids.len() <= 100);
-        let all = self.spaces.iter().flat_map(|space| &space.issues);
+        let open = self.spaces.iter().filter(|space| !space.is_shut);
+        let all = open.flat_map(|space| &space.issues);
         let (left_out, some): (Vec<&Value>, Vec<&Value>) = all
             .filter(|issue| ids.contains(&issue["id"]))
             .partition(|issue| self.left_out.iter().any(|key| issue["key"] == **key));
@@ -328,6 +404,117 @@ impl Jira {
                 status["name"] = json!(name);
             }
         });
+    }
+
+    /// Somebody changes an issue.
+    pub fn edit(&self, nth: usize, key: &str, does: impl FnOnce(&mut Value)) {
+        self.edit_late(nth, key, 0, does);
+    }
+
+    /// The same, where the search has it so many minutes later only.
+    pub fn edit_late(&self, nth: usize, key: &str, minutes: u64, does: impl FnOnce(&mut Value)) {
+        self.with(|there| {
+            let space = &mut there.spaces[nth];
+            let issue = space.issue(key);
+            does(&mut issue["fields"]);
+            let id = issue["id"].as_str().unwrap().to_owned();
+            let at = Instant::now().checked_sub(Duration::from_secs(minutes * 60));
+            space.changed.insert(id, at.unwrap());
+            space.has_changed(0);
+        });
+    }
+
+    /// Somebody moves an issue to another status of its space.
+    pub fn moves(&self, nth: usize, key: &str, status: &str) {
+        let status = self.with(|there| {
+            let types = there.spaces[nth].statuses.as_array().unwrap().iter();
+            let mut all = types.flat_map(|one| one["statuses"].as_array().unwrap());
+            all.find(|one| one["name"] == status).unwrap().clone()
+        });
+        self.edit(nth, key, |fields| {
+            if fields["status"]["statusCategory"]["key"] != status["statusCategory"]["key"] {
+                fields["statuscategorychangedate"] = json!(now_there());
+            }
+            fields["status"] = status;
+        });
+    }
+
+    /// So many days go by since an issue was finished. Nothing there says that they did.
+    pub fn is_finished_since(&self, nth: usize, key: &str, days: i64) {
+        self.with(|there| {
+            let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+            let seconds = i64::try_from(since.as_secs()).unwrap() - days * 86_400;
+            let at = Moment { seconds, nanos: 0 }.rfc3339().replace('Z', ".000+0000");
+            there.spaces[nth].issue(key)["fields"]["statuscategorychangedate"] = json!(at);
+        });
+    }
+
+    /// Somebody makes an issue as another one is, under the next key.
+    pub fn makes(&self, nth: usize, like: &str, title: &str) -> String {
+        self.with(|there| {
+            let space = &mut there.spaces[nth];
+            let mut issue = space.issue(like).clone();
+            let last =
+                { space.issues.iter() }.map(|issue| issue["id"].as_str().unwrap().parse::<u64>().unwrap());
+            let id = (last.max().unwrap() + 1).to_string();
+            let key = format!(
+                "{}-{}",
+                space.about["key"].as_str().unwrap(),
+                500 + space.issues.len()
+            );
+            (issue["id"], issue["key"], issue["fields"]["summary"]) = (json!(id), json!(key), json!(title));
+            space.changed.insert(id, Instant::now());
+            space.issues.insert(0, issue);
+            space.has_changed(1);
+            key
+        })
+    }
+
+    /// Somebody deletes an issue.
+    pub fn deletes(&self, nth: usize, key: &str) {
+        self.counts_less(nth);
+        self.shows_no_more(nth, key);
+    }
+
+    /// The first half of that: the space counts one less, and the search has it still.
+    pub fn counts_less(&self, nth: usize) {
+        self.with(|there| there.spaces[nth].has_changed(-1));
+    }
+
+    pub fn shows_no_more(&self, nth: usize, key: &str) {
+        self.with(|there| there.spaces[nth].issues.retain(|issue| issue["key"] != key));
+    }
+
+    /// Somebody moves an issue to another space, where it has another key. The space that it leaves does not say so before its next change, as
+    /// it was at a real Jira.
+    pub fn moves_away(&self, nth: usize, key: &str, to: (usize, &str)) {
+        self.with(|there| {
+            let mut issue = there.spaces[nth].issue(key).clone();
+            there.spaces[nth].issues.retain(|issue| issue["key"] != key);
+            there.spaces[nth].moved += 1;
+            let space = &mut there.spaces[to.0];
+            issue["key"] = json!(to.1);
+            issue["fields"]["project"] =
+                json!({"id": space.about["id"], "key": space.about["key"], "name": space.about["name"]});
+            space
+                .changed
+                .insert(issue["id"].as_str().unwrap().to_owned(), Instant::now());
+            space.issues.insert(0, issue);
+            space.has_changed(1);
+        });
+    }
+
+    /// Somebody changes a version. No time of the space says so.
+    pub fn version(&self, nth: usize, name: &str, does: impl FnOnce(&mut Value)) {
+        self.with(|there| {
+            let mut versions = there.spaces[nth].versions.iter_mut();
+            does(versions.find(|version| version["name"] == name).unwrap());
+        });
+    }
+
+    /// The account cannot open the nth space any more, or can again.
+    pub fn shuts(&self, nth: usize, is_shut: bool) {
+        self.with(|there| there.spaces[nth].is_shut = is_shut);
     }
 
     /// The id of the nth space.

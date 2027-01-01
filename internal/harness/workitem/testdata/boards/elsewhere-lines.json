@@ -1,5 +1,5 @@
 {
-  "rule": "A work item of another tool has the whole key that people call it by there, and the fields of that tool as lines under its text. It can stand as done there, with that tool's own word for it in a line.",
+  "rule": "A work item of another tool has the whole key that people call it by there, and the fields of that tool as lines under its text. It can stand as done there, with that tool's own word for it in a line. Of one that had ended here before, the history says that it finished there.",
   "files": [
     {
       "path": "projects/00000000000000d1/000000001-1796083200000-00000001.json",
@@ -28,6 +28,10 @@
     {
       "path": "items/0000000000000004/000000001-1796104800000-00000007.json",
       "text": "{\"v\": 1, \"item\": \"0000000000000004\", \"seq\": 1, \"at\": \"2026-12-01T06:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"70f0:mira\"}, \"set\": {\"number\": 44, \"title\": \"Many lines\", \"list\": \"todo\", \"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"id\": \"10044\", \"number\": 44, \"key\": \"FERRY-44\", \"link\": \"https://ferry.example.com/browse/FERRY-44\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"In Progress\", \"stands\": \"open\", \"added\": {\"lines\": [{\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-1\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-2\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-3\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-4\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-5\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-6\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-7\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-8\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-9\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-10\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-11\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-12\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-13\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-14\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-15\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-16\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-17\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-18\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-19\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-20\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-21\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-22\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-23\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-24\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-25\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-26\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-27\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-28\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-29\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-30\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-31\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-32\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-33\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-34\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-35\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-36\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-37\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-38\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-39\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-40\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-41\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-42\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-43\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-44\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-45\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-46\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-47\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-48\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-49\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-50\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-51\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-52\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-53\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-54\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-55\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-56\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-57\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-58\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-59\"}, {\"name\": \"Linked\", \"text\": \"relates to\", \"key\": \"HARBOUR-60\"}]}}}}"
+    },
+    {
+      "path": "items/0000000000000002/000000002-1796101200000-00000006.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000002\", \"seq\": 2, \"at\": \"2026-12-01T05:00:00Z\", \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"70f0:mira\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"id\": \"10042\", \"number\": 42, \"key\": \"FERRY-42\", \"link\": \"https://ferry.example.com/browse/FERRY-42\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"In Progress\", \"stands\": \"done\"}}}"
     }
   ],
   "board": {
@@ -125,7 +129,7 @@
           {
             "at": "2026-12-01T04:00:00Z",
             "by": "Mira Lund, on Jira",
-            "what": "ended: done; done in Jira; changed in Jira",
+            "what": "ended: done; changed in Jira",
             "theirs": {
               "tool": "jira",
               "by": "70f0:mira"
@@ -154,7 +158,7 @@
           "board_id": "10001",
           "board": "Ferry app",
           "list": "In Progress",
-          "stands": "open"
+          "stands": "done"
         },
         "created_at": "2026-12-01T02:00:00Z",
         "created_by": "Mira Lund, on Jira",
@@ -162,13 +166,22 @@
           "tool": "jira",
           "by": "70f0:mira"
         },
-        "updated_at": "2026-12-01T02:00:00Z",
+        "updated_at": "2026-12-01T05:00:00Z",
         "comments": [],
         "history": [
           {
             "at": "2026-12-01T02:00:00Z",
             "by": "Mira Lund, on Jira",
             "what": "created in Todo",
+            "theirs": {
+              "tool": "jira",
+              "by": "70f0:mira"
+            }
+          },
+          {
+            "at": "2026-12-01T05:00:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "finished in Jira",
             "theirs": {
               "tool": "jira",
               "by": "70f0:mira"

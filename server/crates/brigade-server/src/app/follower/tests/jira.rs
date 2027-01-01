@@ -1,0 +1,618 @@
+//! A space of Jira that is here, and what somebody does there since.
+
+use brigade_connect::jira::Settled;
+use brigade_core::access::Act;
+use brigade_core::trials::{For, JIRA as TRIAL};
+
+use super::*;
+use crate::app::arrivals::is_cut;
+use crate::engine::AppAsk;
+use crate::gateway::jira::Jira as StandIn;
+use crate::gateway::standin::{Asked, Said};
+use crate::jira::Jira;
+use crate::jira::tests::{code, page, setting, time_passes as there};
+
+/// A space is read for its arrival as the server reads it.
+struct Served(Arc<Jira>);
+
+impl Reads for Served {
+    async fn read(&self, of: &AtWork) -> Result<Arc<Reading>, Held> {
+        self.0.read_on(of).await.map_err(Held::By)
+    }
+
+    async fn archive(&self, of: &AtWork, issues: Option<&[String]>) -> Result<Source, Held> {
+        self.0.archive(of, issues).await.map_err(Held::By)
+    }
+
+    async fn is_shut(&self, engine: &Client, of: &AtWork) -> bool {
+        is_cut(&*self.0, engine, of).await
+    }
+}
+
+/// A team whose space of Jira is here, and the server that follows it. No time goes by but where a test says so.
+struct Space {
+    rig: Rig,
+    at: StandIn,
+    with: With<Jira>,
+    follower: Arc<Follower>,
+    id: String,
+    stopping: watch::Sender<bool>,
+}
+
+impl Space {
+    async fn new(name: &str) -> Self {
+        let space = Self::pressed_for(name).await;
+        assert_eq!(space.rig.works(&space.id, &space.served()).await, None);
+        space
+    }
+
+    /// Its owner has pressed, and nothing of it is here yet.
+    async fn pressed_for(name: &str) -> Self {
+        let (rig, at) = (
+            Rig::new(&format!("jira-{name}")).await,
+            StandIn::start(&["versions", "epics"]),
+        );
+        let act = Act::Trial(
+            rig.team_ref.clone(),
+            TRIAL.name.to_owned(),
+            Some(For::Everybody),
+            BTreeSet::new(),
+        );
+        let browser = Some(DANA.to_owned());
+        rig.engine.app(AppAsk::Act { browser, act }).await.unwrap();
+        let space = Self {
+            with: With {
+                folds: Arc::clone(&rig.folds),
+                engine: rig.engine.clone(),
+                trello: Arc::new(Jira::new(setting(&at))),
+                arrivals: Arc::clone(&rig.arrivals),
+                disk: {
+                    let disk = Disk::of::<Jira>(&rig.data, [7; 32]).unwrap();
+                    disk.asking.is_old();
+                    Arc::new(disk)
+                },
+                store: None,
+            },
+            follower: Arc::default(),
+            id: at.id(0).to_string(),
+            stopping: watch::Sender::new(false),
+            rig,
+            at,
+        };
+        space.with.arrivals.knows(&space.with.disk);
+        space.is_shown().await;
+        space.brings().await;
+        space
+    }
+
+    fn served(&self) -> Served {
+        Served(Arc::clone(&self.with.trello))
+    }
+
+    fn team(&self) -> &str {
+        &self.rig.team_ref
+    }
+
+    /// Somebody puts the code of the team's owner into the space, and the server finds it there.
+    async fn is_shown(&self) {
+        let said = page(&self.with.trello, self.team(), "QUAY").await;
+        self.at.describe(0, code(&said));
+        let said = page(&self.with.trello, self.team(), "QUAY").await;
+        assert_eq!(said["space"]["id"], json!(self.id), "{said}");
+    }
+
+    /// The owner presses for it as the look has it.
+    async fn brings(&self) {
+        let wait = Duration::from_secs(60);
+        let looked = self
+            .with
+            .trello
+            .look(self.team(), &self.id, Settled::default(), wait);
+        let Ok(Looked::Read(reading)) = looked.await else {
+            panic!("it is read within a moment")
+        };
+        self.rig.brings_it(reading).await;
+    }
+
+    /// The server looks, as each minute, and is through with it.
+    async fn looks(&self) {
+        let stopping = self.stopping.subscribe();
+        for look in self.follower.pass(&self.with, true, &stopping).await {
+            look.await.unwrap();
+        }
+    }
+
+    /// So many minutes go by, at whose end it looks once.
+    async fn after(&self, minutes: u64) {
+        let time = Duration::from_secs(minutes * 60);
+        there(&self.with.trello, time);
+        time_passes(&self.follower, time);
+        self.looks().await;
+    }
+
+    async fn asks(&self, question: Question) -> Value {
+        let browser = Some(DANA.to_owned());
+        let answer = self
+            .rig
+            .folds
+            .answer(&self.rig.engine, browser, self.team(), question);
+        serde_json::from_str(&answer.await.unwrap()).unwrap()
+    }
+
+    async fn cursor(&self) -> Value {
+        self.asks(Question::Board).await["cursor"].clone()
+    }
+
+    /// The numbers of the work items that are here from it.
+    async fn numbers(&self) -> Vec<i64> {
+        let board = self.asks(Question::Board).await;
+        let items = board["items"].as_array().unwrap().iter();
+        let mut numbers: Vec<i64> = { items }
+            .filter(|item| item["state"] == "open" && item["number"] != 900)
+            .map(|item| item["number"].as_i64().unwrap())
+            .collect();
+        numbers.sort_unstable();
+        numbers
+    }
+
+    async fn item(&self, number: i64) -> Value {
+        let board = self.asks(Question::Board).await;
+        let mut items = board["items"].as_array().unwrap().iter();
+        let Some(row) = items.find(|item| item["number"] == number) else {
+            return Value::Null;
+        };
+        let id = row["id"].as_str().unwrap().to_owned();
+        self.asks(Question::Item(id)).await["item"].clone()
+    }
+
+    /// How the space stands, as the page has it.
+    async fn stands(&self) -> Value {
+        let stands = self.follower.stand(self.team(), None);
+        let now = crate::trello::workspaces::ThereNow::default();
+        let all = self.with.arrivals.stand(self.team());
+        self.asks(Question::Followed(all, stands, now)).await["boards"][0].clone()
+    }
+
+    /// Somebody does something on the board here.
+    async fn acts(&self, act: Value) {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let id = format!(
+            "6f1d2c3b-4a59-4687-9786-{:012x}",
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        );
+        let act = (serde_json::from_value(act).unwrap(), None);
+        let browser = Some(DANA.to_owned());
+        let done = self
+            .rig
+            .folds
+            .act(&self.rig.engine, browser, (self.team(), &id), act);
+        done.await.unwrap();
+    }
+
+    /// The owner says something of the space.
+    async fn owner(&self, ask: impl FnOnce(Option<String>, String, &'static str, String) -> ConnectionAsk) {
+        let browser = Some(DANA.to_owned());
+        let ask = ask(browser, self.team().to_owned(), "jira", self.id.clone());
+        self.rig.engine.connection(ask).await.unwrap();
+    }
+
+    /// The owner lets the server read it again, once it was shown to be theirs.
+    async fn is_taken_back(&self) {
+        self.with.trello.is_shown(self.team(), &self.id).unwrap();
+        self.owner(|browser, team, tool, space| {
+            ConnectionAsk::TakeAgain(browser, team, tool, space, <_>::default())
+        })
+        .await;
+    }
+}
+
+/// What is done to an issue there is so here at the next look, one that was deleted or moved to another space leaves, and a look at a space that
+/// nobody touched asks for no issue and writes nothing.
+#[tokio::test]
+async fn what_changes_there_changes_here_within_a_minute() {
+    let space = Space::new("follow").await;
+    // It writes one thing: a comment of the server's own account is not missing any more once its work item is here.
+    space.looks().await;
+    let before = space.cursor().await;
+    space.after(61).await;
+    assert_eq!(space.cursor().await, before, "it came as it is there");
+    assert_eq!(space.stands().await["held"], Value::Null);
+    assert_eq!(space.numbers().await, [4, 5, 6, 7, 12, 13, 15]);
+
+    space.at.moves(0, "QUAY-4", "In review");
+    space.at.edit(0, "QUAY-5", |fields| {
+        fields["summary"] = json!("Say when the pass was read")
+    });
+    let made = space.at.makes(0, "QUAY-5", "Count the lifebelts");
+    space.at.deletes(0, "QUAY-12");
+    space.at.moves_away(0, "QUAY-15", (1, "PIER-77"));
+    space.after(1).await;
+    let item = space.item(4).await;
+    assert_eq!(item["elsewhere"]["list"], "In review", "{item}");
+    assert_eq!(space.item(5).await["title"], "Say when the pass was read");
+    let number: i64 = made.rsplit_once('-').unwrap().1.parse().unwrap();
+    assert_eq!(space.item(number).await["title"], "Count the lifebelts");
+    assert_eq!(space.numbers().await, [4, 5, 6, 7, 13, number]);
+    for number in [12, 15] {
+        let item = space.item(number).await;
+        assert_ne!(item["state"], "open", "{item}");
+    }
+    // Nothing in the space says that one was moved away: the rows of all do.
+    space.at.moves_away(0, "QUAY-13", (1, "PIER-78"));
+    space.after(1).await;
+    assert_eq!(space.item(13).await["state"], "open");
+    space.after(61).await;
+    assert_eq!(space.item(13).await["elsewhere"]["stands"], "moved");
+
+    let after = space.cursor().await;
+    let asked = space.at.count("");
+    space.after(5).await;
+    space.after(1).await;
+    // Once more after some minutes, because the search can be later than the time that says that there is something.
+    let of_issues = space.at.count("search/jql");
+    let at_rest = space.at.count("");
+    space.after(1).await;
+    assert_eq!(space.at.count("search/jql"), of_issues);
+    assert!(space.at.count("") - at_rest <= 5, "{asked} {at_rest}");
+    // A break does not have the rows of all read: what was changed since is enough, and a space that is read whole costs as many as it has.
+    let of_all = || {
+        let asked = space.at.stand_in.asked();
+        let of_all =
+            |one: &&Asked| one.body().contains("project = 10041 ORDER") && !one.body().contains("from ");
+        asked.iter().filter(of_all).count()
+    };
+    let rows = of_all();
+    space.after(15).await;
+    assert_eq!(of_all(), rows);
+    space.after(61).await;
+    assert_eq!(of_all(), rows + 1);
+    space.after(25 * 60).await;
+    assert_eq!(space.cursor().await, after);
+}
+
+/// Jira's search can be later than its count. What was changed comes with the next rows of all, and what was deleted once the search knows it.
+#[tokio::test]
+async fn what_the_search_is_late_with_comes_too() {
+    let space = Space::new("late").await;
+    space.looks().await;
+    space.at.edit_late(0, "QUAY-5", 30, |fields| {
+        fields["summary"] = json!("Say when the pass was read")
+    });
+    space.at.counts_less(0);
+    space.after(1).await;
+    assert_ne!(space.item(5).await["title"], "Say when the pass was read");
+    assert_eq!(space.item(12).await["state"], "open");
+    space.after(1).await;
+    space.at.shows_no_more(0, "QUAY-12");
+    space.after(1).await;
+    assert_eq!(space.item(12).await["elsewhere"]["stands"], "deleted");
+    // One that we never saw is deleted: it is not looked for without end.
+    space.at.counts_less(0);
+    for _ in 0..10 {
+        space.after(1).await;
+    }
+    let asked = space.at.count("search/jql");
+    space.after(5).await;
+    assert_eq!(space.at.count("search/jql"), asked);
+    space.after(61).await;
+    assert_eq!(space.item(5).await["title"], "Say when the pass was read");
+}
+
+/// So is what stands beside its text. One that was given a security level leaves as one that only some may see, and what it says since is not
+/// asked for.
+#[tokio::test]
+async fn what_stands_beside_the_text_changes_too() {
+    let space = Space::new("beside").await;
+    space.looks().await;
+    space.at.edit(0, "QUAY-5", |fields| {
+        fields["duedate"] = json!("2027-03-01");
+        fields["priority"]["name"] = json!("Highest");
+        let who = json!({"accountId": "account-mira", "accountType": "atlassian", "active": true, "displayName": "Mira Lund"});
+        let note = json!({"id": "990", "author": who, "body": null, "created": fields["created"], "updated": fields["created"]});
+        fields["assignee"] = who;
+        fields["comment"] = json!({"total": 1, "comments": [note]});
+    });
+    space.at.edit(0, "QUAY-6", |fields| {
+        fields["security"] = json!({"id": "7", "name": "Some"});
+        fields["summary"] = json!("The secret name");
+    });
+    space.after(1).await;
+    let item = space.item(5).await;
+    assert_eq!(
+        item["elsewhere"]["added"]["due"], "2027-03-01T10:00:00Z",
+        "{item}"
+    );
+    assert_eq!(item["elsewhere"]["people"][0]["id"], "account-mira");
+    assert!(item["elsewhere"]["added"].to_string().contains("Highest"));
+    assert_eq!(item["comments"].as_array().unwrap().len(), 1, "{item}");
+    let item = space.item(6).await;
+    let is = (&item["elsewhere"]["stands"], &item["elsewhere"]["gone"]);
+    assert_eq!(is, (&json!("deleted"), &json!("for some")), "{item}");
+    assert!(!item.to_string().contains("secret"), "{item}");
+}
+
+/// What is not going to be done ends here at once, as dropped. What is finished stands in the list for it, and ends as done once its days are
+/// over, though nothing there says so. An issue that is taken up again there is open here again, whoever had ended it here.
+#[tokio::test]
+async fn what_ends_there_ends_here() {
+    let space = Space::new("ends").await;
+    space.looks().await;
+    let how = |item: &Value| {
+        let what = item["history"].as_array().unwrap().last().unwrap()["what"].clone();
+        (item["state"].clone(), item["elsewhere"]["stands"].clone(), what)
+    };
+    space.at.moves(0, "QUAY-4", "Not going to happen");
+    space.at.moves(0, "QUAY-5", "Shipped");
+    space.after(1).await;
+    let (four, five) = (space.item(4).await, space.item(5).await);
+    assert_eq!(
+        how(&four),
+        (json!("dropped"), json!("done"), json!("ended: dropped"))
+    );
+    assert_eq!((&five["state"], &five["list"]), (&json!("open"), &json!("done")));
+
+    space.at.is_finished_since(0, "QUAY-5", 15);
+    space.after(1).await;
+    assert_eq!(space.item(5).await["state"], "open", "nobody was told of it");
+    space.after(61).await;
+    let five = space.item(5).await;
+    assert_eq!(how(&five), (json!("done"), json!("done"), json!("ended: done")));
+    let still = space.cursor().await;
+    space.after(61).await;
+    assert_eq!(space.cursor().await, still);
+
+    for key in ["QUAY-4", "QUAY-5"] {
+        space.at.moves(0, key, "In review");
+    }
+    space.after(1).await;
+    for number in [4, 5] {
+        let item = space.item(number).await;
+        let is = (
+            &item["state"],
+            &item["elsewhere"]["stands"],
+            &item["elsewhere"]["list"],
+        );
+        assert_eq!(
+            is,
+            (&json!("open"), &json!("open"), &json!("In review")),
+            "{item}"
+        );
+    }
+}
+
+/// What somebody here said of finished work since holds: one that they took up again is not ended by its days there. One that they ended is open
+/// again once it goes on there.
+#[tokio::test]
+async fn what_was_said_here_of_finished_work_holds() {
+    let space = Space::new("said").await;
+    space.looks().await;
+    let id = async |number: i64| space.item(number).await["id"].clone();
+    for key in ["QUAY-4", "QUAY-5"] {
+        space.at.moves(0, key, "Shipped");
+        space.at.is_finished_since(0, key, 1);
+    }
+    space.after(1).await;
+    space
+        .acts(json!({"do": "state", "id": id(4).await, "is": "done"}))
+        .await;
+    space
+        .acts(json!({"do": "move", "id": id(5).await, "list": "doing"}))
+        .await;
+    for key in ["QUAY-4", "QUAY-5"] {
+        space.at.is_finished_since(0, key, 15);
+    }
+    space.after(61).await;
+    let five = space.item(5).await;
+    let is = (&five["state"], &five["list"], &five["elsewhere"]["stands"]);
+    assert_eq!(is, (&json!("open"), &json!("doing"), &json!("done")), "{five}");
+
+    tokio::time::sleep(Duration::from_millis(1_100)).await;
+    space.at.moves(0, "QUAY-4", "In review");
+    space.after(1).await;
+    let four = space.item(4).await;
+    assert_eq!(
+        (&four["state"], &four["list"]),
+        (&json!("open"), &json!("in-review")),
+        "{four}"
+    );
+}
+
+/// The network goes and comes back: nothing is lost, and nothing comes twice. The same holds over a start.
+#[tokio::test]
+async fn after_a_break_nothing_is_missed_and_nothing_comes_twice() {
+    let mut space = Space::new("break").await;
+    space.looks().await;
+    space.at.moves(0, "QUAY-4", "In review");
+    let down = || Said::json(503, &json!({}));
+    space
+        .at
+        .with(|there| there.says = (0..40).map(|_| down()).collect());
+    space.after(1).await;
+    assert_eq!(space.item(4).await["elsewhere"]["list"], "Under way");
+    assert_eq!(space.stands().await["held"], "down");
+    let made = space.at.makes(0, "QUAY-5", "Count the lifebelts");
+    space.at.with(|there| there.says.clear());
+    for _ in 0..3 {
+        space.after(10).await;
+    }
+    let number: i64 = made.rsplit_once('-').unwrap().1.parse().unwrap();
+    assert_eq!(space.item(4).await["elsewhere"]["list"], "In review");
+    assert_eq!(space.numbers().await, [4, 5, 6, 7, 12, 13, 15, number]);
+    assert_eq!(space.stands().await["held"], Value::Null);
+
+    let after = space.cursor().await;
+    space.at.deletes(0, &made);
+    space.follower = Arc::default();
+    space.with.trello = Arc::new(Jira::new(setting(&space.at)));
+    space.with.disk = Arc::new(Disk::of::<Jira>(&space.rig.data, [7; 32]).unwrap());
+    space.with.arrivals.knows(&space.with.disk);
+    space.after(1).await;
+    assert_ne!(space.cursor().await, after);
+    assert_eq!(space.numbers().await, [4, 5, 6, 7, 12, 13, 15]);
+}
+
+/// The code that the owner had in the space's name is no part of it, and that it is taken out again is no news.
+#[tokio::test]
+async fn a_code_in_the_name_is_no_news() {
+    let space = Space::new("name").await;
+    space.looks().await;
+    let before = space.cursor().await;
+    for name in ["Quay app ferry-7Q2K", "Quay app", "Quay app ferry-8R3L"] {
+        space.at.rename(0, name);
+        space.after(1).await;
+        assert_eq!(space.stands().await["name"], "Quay app");
+        assert_eq!(space.cursor().await, before);
+    }
+    space.at.rename(0, "Quay and pier app");
+    space.after(1).await;
+    assert_eq!(space.stands().await["name"], "Quay and pier app");
+}
+
+/// A space that could not be opened and can again waits for its owner and for a code that was given since. What was changed meanwhile comes
+/// then.
+#[tokio::test]
+async fn a_space_that_was_shut_waits_for_its_owner_and_another_code() {
+    let space = Space::new("shut").await;
+    space.looks().await;
+    space.with.trello.is_shown(space.team(), &space.id).unwrap();
+    let was = space.cursor().await;
+    space.at.shuts(0, true);
+    space.at.moves(0, "QUAY-4", "In review");
+    space.after(1).await;
+    assert_eq!(space.stands().await["cut"]["is"], "taken_off");
+    // The code from before stands there still, and counts no more.
+    space.at.shuts(0, false);
+    space.after(1).await;
+    let asked = space.at.count("search/jql");
+    space.after(61).await;
+    assert_eq!(space.stands().await["cut"]["is"], "added_again");
+    assert!(space.with.trello.is_shown(space.team(), &space.id).is_err());
+    assert_eq!(space.at.count("search/jql"), asked);
+    assert_eq!(space.item(4).await["elsewhere"]["list"], "Under way");
+    assert_eq!(space.cursor().await, was);
+
+    // It is shut once more after the owner has shown it: what they showed is from before that.
+    space.is_shown().await;
+    space.at.shuts(0, true);
+    space.after(1).await;
+    space.at.shuts(0, false);
+    space.after(1).await;
+    assert!(space.with.trello.is_shown(space.team(), &space.id).is_err());
+
+    // A code that is given while it is shut counts once it is open.
+    space.at.shuts(0, true);
+    space.after(1).await;
+    let said = page(&space.with.trello, space.team(), "QUAY").await;
+    space.at.describe(0, code(&said));
+    space.at.shuts(0, false);
+    space.after(1).await;
+    page(&space.with.trello, space.team(), "QUAY").await;
+    space.is_taken_back().await;
+    space.after(1).await;
+    assert_eq!(space.stands().await["cut"], Value::Null);
+    assert_eq!(space.item(4).await["elsewhere"]["list"], "In review");
+    assert_eq!(space.numbers().await, [4, 5, 6, 7, 12, 13, 15]);
+}
+
+/// The same where it was shut and opened again in a pause, in which no issue of it is asked for.
+#[tokio::test]
+async fn a_space_that_was_shut_in_a_pause_waits_too() {
+    let space = Space::new("pause").await;
+    space.looks().await;
+    let pauses = async |is_paused| {
+        let asks = |browser, team, tool, space| ConnectionAsk::Pause(browser, team, tool, space, is_paused);
+        space.owner(asks).await;
+    };
+    pauses(true).await;
+    space.at.moves(0, "QUAY-4", "In review");
+    let asked = space.at.count("search/jql");
+    space.after(61).await;
+    assert_eq!(space.stands().await["cut"], Value::Null);
+    space.at.shuts(0, true);
+    space.after(1).await;
+    space.at.shuts(0, false);
+    space.after(1).await;
+    pauses(false).await;
+    space.after(1).await;
+    assert_eq!(space.stands().await["cut"]["is"], "added_again");
+    assert_eq!(space.at.count("search/jql"), asked);
+    assert_eq!(space.item(4).await["elsewhere"]["list"], "Under way");
+}
+
+/// A link that somebody makes there is here with the key of the other issue and never with its title, which Jira sends also where that one is
+/// in a space that nobody brought.
+#[tokio::test]
+async fn another_issue_is_named_by_its_key_alone() {
+    let space = Space::new("linked").await;
+    space.looks().await;
+    for (id, key) in [("1004108", "QUAY-8"), ("77", "PIER-78")] {
+        let other = json!({"id": id, "key": key, "fields": {"summary": "Fold the secret pass"}});
+        let link = json!([{"type": {"inward": "is blocked by", "outward": "blocks"}, "outwardIssue": other}]);
+        space.at.edit(0, "QUAY-4", |fields| fields["issuelinks"] = link);
+        space.after(1).await;
+        let item = space.item(4).await.to_string();
+        assert!(item.contains(key) && !item.contains("the secret pass"), "{item}");
+    }
+}
+
+/// The same of a space that is shut on its way: it does not go on by itself, also after a start. Its owner lets go of it and brings it again.
+#[tokio::test]
+async fn a_space_that_is_shut_on_its_way_waits_too() {
+    let space = Space::pressed_for("shut-on-its-way").await;
+    space.at.shuts(0, true);
+    // The server was started again: what the owner's page had is gone.
+    let arrivals = Arc::new(crate::app::arrivals::Arrivals::default());
+    let stopping = watch::Sender::new(false);
+    let runs = |arrivals: &Arc<crate::app::arrivals::Arrivals>| {
+        let with = &space.with;
+        let served = Arc::new(space.served());
+        let (folds, engine) = (Arc::clone(&with.folds), with.engine.clone());
+        tokio::spawn(Arc::clone(arrivals).run(folds, engine, served, stopping.subscribe()))
+    };
+    let run = runs(&arrivals);
+    let waits = async {
+        while space.stands().await["held"] != "gone" {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(60), waits)
+        .await
+        .unwrap();
+    assert!(space.with.trello.is_shown(space.team(), &space.id).is_err());
+    space.at.shuts(0, false);
+    arrivals.look();
+    space.after(1).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(space.stands().await["held"], "gone");
+    assert_eq!(space.stands().await["is"], "arriving");
+    assert_eq!(space.numbers().await, Vec::<i64>::new());
+
+    space.owner(ConnectionAsk::LetGo).await;
+    arrivals.look();
+    space.is_shown().await;
+    let gone = async {
+        while space.stands().await != Value::Null {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(60), gone).await.unwrap();
+    space.brings().await;
+    assert_eq!(space.rig.works(&space.id, &space.served()).await, None);
+    assert_eq!(space.numbers().await, [4, 5, 6, 7, 12, 13, 15]);
+    stopping.send_replace(true);
+    run.await.unwrap();
+}
+
+/// Of a later space nobody is told: Jira's stand-in gets no question that names none.
+#[tokio::test]
+async fn nobody_is_told_of_another_space() {
+    let space = Space::new("others").await;
+    space.looks().await;
+    space.after(61).await;
+    let later = space.with.trello.later("any", "any").await;
+    assert_eq!(later, Ok(None));
+    let other = space.at.id(1).to_string();
+    for asked in space.at.stand_in.asked() {
+        assert!(!format!("{} {}", asked.target(), asked.body()).contains(&other));
+    }
+}

@@ -5,7 +5,7 @@
 
 use brigade_board::Board;
 use brigade_board::change::{Fields, MAX_ITEMS};
-use brigade_board::elsewhere::{ARCHIVED, Elsewhere};
+use brigade_board::elsewhere::Elsewhere;
 use brigade_board::item::Item;
 use brigade_board::stands::{DONE, DROPPED};
 use brigade_board::time::Instant;
@@ -38,8 +38,9 @@ pub struct Of<'a> {
 /// Whether a work item came as one that was archived already: it had ended there before its board came.
 fn was_archived(item: &Item, of: Of<'_>) -> bool {
     let from = item.elsewhere.as_ref();
-    from.is_some_and(|from| from.tool == of.tool.key && from.board_id == of.board && from.stands == ARCHIVED)
-        && !item.said.state.is_empty()
+    from.is_some_and(|from| {
+        from.tool == of.tool.key && from.board_id == of.board && from.stands == of.tool.ended
+    }) && !item.said.state.is_empty()
         && !goes_on(&item.said.state)
         && item.said.state_at.is_some_and(|at| at < of.since)
 }
@@ -201,7 +202,7 @@ pub fn past(
             state: state.map(str::to_owned),
             closed: state.is_none().then_some(true),
             elsewhere: Some(Elsewhere {
-                stands: ARCHIVED.to_owned(),
+                stands: source.tool.ended.to_owned(),
                 ..card.elsewhere.clone()
             }),
             ..Fields::default()

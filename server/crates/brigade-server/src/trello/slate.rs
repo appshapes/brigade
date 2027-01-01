@@ -23,6 +23,7 @@ use tokio::time::Instant;
 use super::looks::{Bar, Look, Pulse, Rows, What};
 use super::{Trello, Trouble};
 use crate::app::filed::Going;
+use crate::engine::AtWork;
 use crate::note::now;
 use crate::outbound::Takes;
 use crate::tool::There;
@@ -33,6 +34,7 @@ pub const SLATE: Tool = Tool {
     takes: TRELLO.takes,
     writers: Writers::AsTold,
     was: Was::PartOfIt,
+    ended: TRELLO.ended,
 };
 
 /// How many seconds before a look its own search was complete.
@@ -268,21 +270,16 @@ impl There for Slate {
         Ok(None)
     }
 
-    async fn look_again(
-        &self,
-        board: &str,
-        of: (Moment, &BTreeSet<String>, &str),
-        what: What,
-    ) -> Result<Option<Look>, Trouble> {
-        self.says().since.push(of.0);
+    async fn look_again(&self, of: &AtWork, since: Moment, what: What) -> Result<Option<Look>, Trouble> {
+        self.says().since.push(since);
         // Only these are read, so what was changed of the others since then is still to be asked for.
-        let until = matches!(what, What::Cards(..)).then_some(of.0);
+        let until = matches!(what, What::Cards(..)).then_some(since);
         let what = match what {
             What::Whole => What::Whole,
             What::Changed(rows) => What::Changed(each_row(rows, numbered)),
             What::Cards(cards, rows) => What::Cards(cards, each_row(rows, numbered)),
         };
-        let look = There::look_again(&*self.trello, board, of, what).await?;
+        let look = There::look_again(&*self.trello, of, since, what).await?;
         Ok(look.map(|look| {
             let look = self.look(look);
             Look {
@@ -292,10 +289,10 @@ impl There for Slate {
         }))
     }
 
-    async fn look_for_cards(&self, board: &str, look: &mut Look, cards: &[String]) -> Result<(), Trouble> {
+    async fn look_for_cards(&self, of: &AtWork, look: &mut Look, cards: &[String]) -> Result<(), Trouble> {
         let its = &mut Arc::make_mut(&mut look.source).boards[0];
         each(its, numbered);
-        let found = There::look_for_cards(&*self.trello, board, look, cards).await;
+        let found = There::look_for_cards(&*self.trello, of, look, cards).await;
         self.tells(&mut Arc::make_mut(&mut look.source).boards[0]);
         found
     }

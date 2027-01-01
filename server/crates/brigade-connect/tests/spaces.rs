@@ -19,11 +19,13 @@ use brigade_connect::arrive::{Here, Numbered};
 use brigade_connect::back::Went;
 use brigade_connect::follow::{Awaited, Following, Prints, board_then, follow};
 use brigade_connect::jira::differs::differs;
-use brigade_connect::jira::{Answered, EPIC, JIRA, Part, ROW, Settled, Unreadable, Wanted, read, wanted};
+use brigade_connect::jira::{
+    Answered, EPIC, JIRA, Kept, Part, ROW, Settled, Unreadable, Wanted, read, wanted,
+};
 use brigade_connect::past::{Of, archived_here, archived_there, past};
 use brigade_connect::source::{
-    Behind, Line, NotHere, Other, ReleasesAre, Source, SourceBoard, SourceCard, SourcePerson, SourceRelease,
-    Ways,
+    Behind, Gone, How, Line, NotHere, Other, ReleasesAre, Row, Source, SourceBoard, SourceCard, SourcePerson,
+    SourceRelease, Ways,
 };
 use brigade_connect::{Answers, Arrival, arrive};
 use serde_json::{Value, json};
@@ -48,6 +50,12 @@ struct Texts {
 
 fn directory() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/spaces")
+}
+
+/// Leaves an issue the fields of those names.
+fn only(issue: &mut Value, names: &[&str]) {
+    let fields = issue["fields"].as_object_mut().unwrap();
+    fields.retain(|name, _| names.contains(&name.as_str()));
 }
 
 impl Texts {
@@ -99,10 +107,6 @@ impl Texts {
 
     /// Reads as the server does: the rows of all, and then of some what is asked for of them.
     fn read(&self) -> Result<SourceBoard, Unreadable> {
-        let only = |issue: &mut Value, names: &[&str]| {
-            let fields = issue["fields"].as_object_mut().unwrap();
-            fields.retain(|name, _| names.contains(&name.as_str()));
-        };
         let rows = self.pages(|issue| {
             only(issue, &ROW);
             true
@@ -124,28 +128,37 @@ impl Texts {
         rows: &[String],
         issues: impl Fn(&Wanted) -> Vec<String>,
     ) -> Result<SourceBoard, Unreadable> {
+        let issues = issues(&self.answers(rows, &[], |answered| wanted(answered, &self.settled, read_at()))?);
+        self.answers(rows, &issues, |answered| {
+            read(answered, ACCOUNT, &self.settled, read_at())
+        })
+    }
+
+    /// What `does` makes of the space with those rows and those issues.
+    fn answers<T>(&self, rows: &[String], issues: &[String], does: impl FnOnce(&Answered<'_>) -> T) -> T {
         fn texts(of: &[String]) -> Vec<&str> {
             of.iter().map(String::as_str).collect()
         }
-        let (versions, rows) = (texts(&self.versions), texts(rows));
         let comments: Vec<(&str, &str)> = { self.comments.iter() }
             .map(|(id, text)| (id.as_str(), text.as_str()))
             .collect();
-        let answered = Answered {
+        does(&Answered {
             site: "https://quay.example",
             space: &self.space,
             statuses: &self.statuses,
-            versions: &versions,
-            rows: &rows,
-            issues: &[],
+            versions: &texts(&self.versions),
+            rows: &texts(rows),
+            issues: &texts(issues),
             comments: &comments,
-        };
-        let issues = issues(&wanted(&answered, &self.settled, read_at())?);
-        let answered = Answered {
-            issues: &texts(&issues),
-            ..answered
-        };
-        read(&answered, ACCOUNT, &self.settled, read_at())
+        })
+    }
+
+    /// The rows of the issues of those numbers.
+    fn rows(&self, numbers: &[i64]) -> Vec<String> {
+        self.pages(|issue| {
+            only(issue, &ROW);
+            numbers.contains(&number(issue["id"].as_str().unwrap()))
+        })
     }
 
     /// The same with something else about the issue of that number.
@@ -801,4 +814,213 @@ fn one_that_is_gone_when_it_is_to_be_read_does_not_come_without_its_text() {
     assert_eq!(releases(&space).len(), releases(&before).len() - 1);
     // Jira counted it, and its row was there: nobody is told that something is hidden.
     assert!(!space.behind.iter().any(|one| matches!(one, Behind::Hidden(_))));
+}
+
+/// The space `versions` after it was read whole, and what Jira has of it now.
+struct Again {
+    kept: Kept,
+    texts: Texts,
+}
+
+/// The number of an issue there, by its id.
+fn number(id: &str) -> i64 {
+    id.parse::<i64>().unwrap() - 1_004_100
+}
+
+/// The open ones, by their numbers, each where it stands.
+fn rows(space: &SourceBoard) -> BTreeMap<i64, Row> {
+    let read = space.cards.iter().map(|card| Row {
+        id: card.id.clone(),
+        list: card.list.clone(),
+        rank: card.rank.clone(),
+        stands_since: card.stands_since,
+        ..Row::default()
+    });
+    let all = read.chain(space.others.iter().cloned());
+    all.map(|row| (number(&row.id), row)).collect()
+}
+
+fn read_now(space: &SourceBoard) -> Vec<i64> {
+    let mut all: Vec<i64> = space.cards.iter().map(|card| number(&card.id)).collect();
+    all.sort_unstable();
+    all
+}
+
+impl Again {
+    fn new() -> Self {
+        let texts = Texts::of("versions");
+        let kept = texts.answers(&texts.pages(|_| true), &[], |answered| {
+            Kept::of(answered).unwrap()
+        });
+        let mut again = Self { kept, texts };
+        again.reads(&[], read_at());
+        again
+    }
+
+    fn with(mut self, number: i64, changes: impl Fn(&mut Value)) -> Self {
+        self.texts = self.texts.with(number, changes);
+        self
+    }
+
+    /// Takes in the rows of those issues, as what was changed.
+    fn hears_of(&mut self, numbers: &[i64]) {
+        let rows = self.texts.rows(numbers);
+        let kept = &mut self.kept;
+        self.texts
+            .answers(&rows, &[], |answered| kept.takes(answered, false).unwrap());
+    }
+
+    /// Takes in the rows of all but those.
+    fn goes_through(&mut self, but: &[i64]) {
+        let rows = self.texts.pages(|issue| {
+            let id = number(issue["id"].as_str().unwrap());
+            !but.contains(&id)
+        });
+        let kept = &mut self.kept;
+        self.texts
+            .answers(&rows, &[], |answered| kept.takes(answered, true).unwrap());
+    }
+
+    /// Which issues are to be read now, by their numbers.
+    fn wanted(&self, at: Instant) -> Vec<i64> {
+        let wanted = self.kept.wanted(&self.texts.settled, at);
+        let all = wanted.cards.iter().chain(&wanted.epics);
+        let mut all: Vec<i64> = all.map(|id| number(id)).collect();
+        all.sort_unstable();
+        all
+    }
+
+    /// Reads those, and for `gone` Jira has no answer.
+    fn reads(&mut self, gone: &[i64], at: Instant) -> SourceBoard {
+        let wanted = self.wanted(at);
+        let issues = self.texts.pages(|issue| {
+            let id = number(issue["id"].as_str().unwrap());
+            wanted.contains(&id) && !gone.contains(&id)
+        });
+        let (kept, settled) = (&mut self.kept, &self.texts.settled);
+        self.texts.answers(&[], &issues, |answered| {
+            kept.read(answered, ACCOUNT, settled, at).unwrap()
+        })
+    }
+}
+
+fn goes_to(fields: &mut Value, status: &str, name: &str, group: &str) {
+    fields["status"] = json!({"id": status, "name": name, "statusCategory": {"key": group}});
+    fields["statuscategorychangedate"] = json!("2027-01-02T08:30:00.000+0000");
+}
+
+#[test]
+fn a_space_that_is_as_it_was_is_not_asked_for_again() {
+    let mut again = Again::new();
+    let whole = Texts::of("versions").read().unwrap();
+    again.hears_of(&[]);
+    assert_eq!(again.wanted(read_at()), [0_i64; 0]);
+    let space = again.reads(&[], read_at());
+    assert_eq!(read_now(&space), [0_i64; 0]);
+    assert_eq!(rows(&space), rows(&whole));
+    assert_eq!(
+        (space.releases, space.lists, space.highest),
+        (whole.releases, whole.lists, whole.highest)
+    );
+}
+
+#[test]
+fn of_what_was_changed_alone_the_whole_is_read() {
+    let mut again = Again::new().with(5, |fields| {
+        goes_to(fields, "10102", "Under way", "indeterminate");
+        fields["summary"] = json!("Say how old it is");
+    });
+    again.hears_of(&[5]);
+    assert_eq!(again.wanted(read_at()), [5]);
+    let space = again.reads(&[], read_at());
+    assert_eq!(read_now(&space), [5]);
+    assert_eq!(rows(&space), rows(&again.texts.read().unwrap()));
+    let card = &space.cards[0];
+    assert_eq!(
+        (card.title.as_str(), card.list.as_str()),
+        ("Say how old it is", "10102")
+    );
+    // The name of its epic is known still.
+    assert_eq!(card.tags[1].name, "Boarding, without a signal");
+}
+
+/// The search for what was changed can be a moment behind, and it never names an issue that is gone.
+#[test]
+fn the_rows_of_all_show_what_the_search_did_not() {
+    let mut again = Again::new().with(4, |fields| goes_to(fields, "10101", "To do", "new"));
+    again.goes_through(&[12]);
+    assert_eq!(again.wanted(read_at()), [4]);
+    let space = again.reads(&[], read_at());
+    let stand = rows(&space);
+    assert!(!stand.contains_key(&12));
+    assert_eq!(stand[&4].list, "10101");
+    assert_eq!(read_now(&space), [4]);
+}
+
+#[test]
+fn what_could_not_be_read_is_wanted_until_it_was() {
+    let mut again = Again::new();
+    again.hears_of(&[5, 2]);
+    assert_eq!(again.wanted(read_at()), [2, 5]);
+    // Jira did not answer, and the next minute names another one.
+    again.hears_of(&[4]);
+    assert_eq!(again.wanted(read_at()), [2, 4, 5]);
+    let space = again.reads(&[5], read_at());
+    assert_eq!(read_now(&space), [4]);
+    // It is gone, and is not asked for again and again.
+    assert!(!rows(&space).contains_key(&5));
+    assert_eq!(again.wanted(read_at()), [0_i64; 0]);
+}
+
+/// Nothing is changed at an issue when its version comes out, or when its 14 days are over.
+#[test]
+fn finished_work_leaves_by_what_is_known_of_it() {
+    let mut again = Again::new();
+    again.texts.versions = { again.texts.versions.iter() }
+        .map(|page| {
+            let mut all: Value = serde_json::from_str(page).unwrap();
+            for version in all["values"].as_array_mut().unwrap() {
+                if version["name"] == "1.8" {
+                    version["released"] = json!(true);
+                }
+            }
+            all.to_string()
+        })
+        .collect();
+    again.hears_of(&[]);
+    let stand = rows(&again.reads(&[], read_at()));
+    assert!(!stand.contains_key(&6) && stand.contains_key(&7));
+    let later = Instant::parse("2027-01-03T09:00:00Z").unwrap();
+    assert!(!rows(&again.reads(&[], later)).contains_key(&7));
+    assert_eq!(again.wanted(later), [0_i64; 0]);
+}
+
+/// Nothing of it is asked for then, and its row says so.
+#[test]
+fn one_that_only_some_may_read_from_now_on_is_gone_and_is_not_deleted() {
+    let mut again = Again::new().with(5, |fields| fields["security"] = json!({"id": "1"}));
+    again.hears_of(&[5]);
+    assert_eq!(again.wanted(read_at()), [0_i64; 0]);
+    let space = again.reads(&[], read_at());
+    assert!(!rows(&space).contains_key(&5));
+    let gone = Gone {
+        card: "1004105".to_owned(),
+        to: None,
+        how: How::ForSome,
+    };
+    assert!(space.gone.contains(&gone));
+}
+
+#[test]
+fn a_status_with_another_name_is_one_list_and_no_issue_is_read_for_it() {
+    let mut again = Again::new();
+    let statuses = again.texts.statuses.replace("In review", "Being read");
+    assert_ne!(again.texts.statuses, statuses);
+    again.texts.statuses = statuses;
+    again.hears_of(&[]);
+    assert_eq!(again.wanted(read_at()), [0_i64; 0]);
+    let space = again.reads(&[], read_at());
+    let named = space.lists.iter().filter(|list| list.id == "10103");
+    let named: Vec<&str> = named.map(|list| list.name.as_str()).collect();
+    assert_eq!(named, ["Being read"]);
 }

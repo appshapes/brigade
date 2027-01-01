@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use brigade_board::time::Instant as Moment;
 use brigade_connect::jira::asks::{self, Ask};
+use brigade_connect::jira::way::Named;
 use brigade_connect::jira::{Answered, Settled, read};
 use brigade_connect::source::SourceBoard;
 use serde_json::{Value, json};
@@ -19,7 +20,7 @@ use crate::gateway::jira::{ACCOUNT, Jira as StandIn, SECRET};
 use crate::gateway::standin::Said;
 use crate::trello::{Looked, Trouble};
 
-fn setting(at: &StandIn) -> Setting {
+pub fn setting(at: &StandIn) -> Setting {
     Setting {
         site: "quay.example".to_owned(),
         client_id: "an-id".to_owned(),
@@ -68,7 +69,7 @@ pub fn of_files(name: &str) -> SourceBoard {
 async fn of_jira(at: &StandIn, calls: &Calls) -> Result<SourceBoard, Trouble> {
     let (settled, count) = (Settled::default(), AtomicUsize::new(0));
     let whole = whole(calls, at.id(0), &settled, read_at(), &count).await?;
-    let space = whole.space(&settled, read_at())?;
+    let (space, _) = whole.space(&settled, read_at())?;
     assert!(count.load(Ordering::Relaxed) >= space.cards.len());
     Ok(space)
 }
@@ -139,7 +140,10 @@ async fn a_pass_that_is_over_is_followed_by_another_and_one_refusal_stops_nothin
 fn the_log_says_what_jira_refuses() {
     let says = |ask: Ask| refusal(&ask, 401).replace("Jira answers 401 when this server asks for ", "");
     assert_eq!(says(asks::rights(10041)), "mypermissions");
-    assert_eq!(says(asks::named("FERRY")), "project/search");
+    assert_eq!(
+        says(asks::named(&Named::Key("FERRY".to_owned()))),
+        "project/search"
+    );
     assert_eq!(says(asks::versions(10041, 50)), "project/…/version");
     assert_eq!(says(asks::cards(&[20007])), "issue/bulkfetch");
 }
@@ -205,7 +209,8 @@ fn way_in() -> (StandIn, Arc<Jira>) {
 }
 
 /// Moves what is known into the past, as if time had gone by.
-fn time_passes(jira: &Jira, time: Duration) {
+pub fn time_passes(jira: &Jira, time: Duration) {
+    jira.spaces().goes_by(time);
     for way in jira.state().ways.values_mut() {
         let times = [
             Some(&mut way.ends),
@@ -220,13 +225,15 @@ fn time_passes(jira: &Jira, time: Duration) {
 }
 
 /// What the page of a team says that has this key on it, once Jira may be asked again.
-async fn page(jira: &Arc<Jira>, team: &str, key: &str) -> Value {
+pub async fn page(jira: &Arc<Jira>, team: &str, key: &str) -> Value {
     time_passes(jira, ASKED_EVERY);
-    jira.look_for(team, team, Some(key), false).await.unwrap();
+    jira.look_for(team, team, Some(Jira::typed(key)), false)
+        .await
+        .unwrap();
     jira.said(team)
 }
 
-fn code(said: &Value) -> &str {
+pub fn code(said: &Value) -> &str {
     said["code"].as_str().unwrap()
 }
 
@@ -303,7 +310,8 @@ async fn a_space_is_there_once_its_description_has_the_code_and_nothing_in_it_is
     assert_eq!(page(&jira, "ferry", "QUAY").await, said);
     assert_eq!(at.stand_in.asked().len(), asked);
     // An answer that was asked for before the code was found, and came after it.
-    jira.look_for_code("ferry", &word, Some("QUAY".to_owned())).await;
+    jira.look_for_code("ferry", &word, Some(Named::Key("QUAY".to_owned())))
+        .await;
     assert_eq!(jira.said("ferry"), said);
 
     // Another space takes another code, whether somebody says so or names it. The one that was used opens nothing more.
@@ -420,7 +428,7 @@ async fn a_code_is_good_for_an_hour_and_jira_is_not_asked_more_often_for_another
     let given = code(&page(&jira, "ferry", "QUAY").await).to_owned();
     let asked = at.count("project/search");
     for key in ["PIER", "QUAY", "PIER"] {
-        jira.look_for("ferry", "ferry", Some(key), key == "QUAY")
+        jira.look_for("ferry", "ferry", Some(Jira::typed(key)), key == "QUAY")
             .await
             .unwrap();
     }

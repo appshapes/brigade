@@ -589,7 +589,7 @@ impl Item {
             }
         }
         if let Some(elsewhere) = &set.elsewhere {
-            what.extend(self.set_elsewhere(elsewhere));
+            what.extend(self.set_elsewhere(elsewhere, set.state.is_some()));
         }
         what
     }

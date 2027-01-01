@@ -177,12 +177,30 @@ pub fn key(typed: &str) -> Option<String> {
     (is_key && (2..=255).contains(&key.len())).then_some(key)
 }
 
-/// The space of that key when its description or its name has the code, and else none, whatever the reason is: nobody is to learn here which
+/// How a space is named in which a code is looked for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Named {
+    /// By what somebody typed: a [`key`].
+    Key(String),
+    /// One that is here already. Its key can be another by now.
+    Space(Id),
+}
+
+impl Named {
+    fn is(&self, one: &OfSpace) -> bool {
+        match self {
+            Self::Key(key) => one.key == *key,
+            Self::Space(id) => one.id.parse() == Ok(*id),
+        }
+    }
+}
+
+/// The space that was named when its description or its name has the code, and else none, whatever the reason is: nobody is to learn here which
 /// spaces there are. The outer one is none for what is no answer of Jira's.
 #[must_use]
-pub fn with_code(text: &str, key: &str, code: &str) -> Option<Option<Shown>> {
+pub fn with_code(text: &str, named: &Named, code: &str) -> Option<Option<Shown>> {
     let of: Spaces = serde_json::from_str(text).ok()?;
-    let Some(one) = of.values.into_iter().find(|one| one.key == key) else {
+    let Some(one) = of.values.into_iter().find(|one| named.is(one)) else {
         return Some(None);
     };
     let is_in_name = !has(&one.text, code);
@@ -235,7 +253,7 @@ mod tests {
             let of = serde_json::json!({"values": [{
                 "id": "10041", "key": key, "name": "Ferry app", "description": description,
             }]});
-            with_code(&of.to_string(), "FERRY", "ferry-7Q2K").unwrap()
+            with_code(&of.to_string(), &ferry_by_key(), "ferry-7Q2K").unwrap()
         };
         let ferry = Shown {
             id: 10041,
@@ -250,8 +268,24 @@ mod tests {
             assert_eq!(found("FERRY", has_not), None, "{has_not}");
         }
         assert_eq!(found("QUAY", "ferry-7Q2K"), None);
-        assert_eq!(with_code(r#"{"values": []}"#, "FERRY", "ferry-7Q2K"), Some(None));
-        assert_eq!(with_code("<html>", "FERRY", "ferry-7Q2K"), None);
+        assert_eq!(
+            with_code(r#"{"values": []}"#, &ferry_by_key(), "ferry-7Q2K"),
+            Some(None)
+        );
+        assert_eq!(with_code("<html>", &ferry_by_key(), "ferry-7Q2K"), None);
+    }
+
+    fn ferry_by_key() -> Named {
+        Named::Key("FERRY".to_owned())
+    }
+
+    #[test]
+    fn a_space_that_is_here_is_found_by_its_id_whatever_its_key_is_by_now() {
+        let of = r#"{"values": [{"id": "10041", "key": "BOATS", "name": "Ferry app", "description": "ferry-7Q2K"}]}"#;
+        let found = |named: &Named| with_code(of, named, "ferry-7Q2K").unwrap().map(|one| one.key);
+        assert_eq!(found(&Named::Space(10041)).as_deref(), Some("BOATS"));
+        assert_eq!(found(&Named::Space(10042)), None);
+        assert_eq!(found(&ferry_by_key()), None);
     }
 
     #[test]
@@ -260,7 +294,7 @@ mod tests {
             let of = serde_json::json!({"values": [{
                 "id": "10041", "key": "FERRY", "name": name, "description": description,
             }]});
-            let found = with_code(&of.to_string(), "FERRY", "ferry-7Q2K").unwrap();
+            let found = with_code(&of.to_string(), &ferry_by_key(), "ferry-7Q2K").unwrap();
             found.map(|one| (one.name, one.is_in_name))
         };
         let ferry = |is_in_name| Some(("Ferry app".to_owned(), is_in_name));

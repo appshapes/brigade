@@ -24,8 +24,7 @@ use brigade_connect::back::{
 use brigade_connect::copies::Issue;
 use brigade_connect::made::{New, QUIET_AT_MOST};
 use brigade_connect::numbers::settle;
-use brigade_connect::past::all_archived;
-use brigade_connect::source::{Label, Source, SourceTag};
+use brigade_connect::source::{Behind, Label, Source, SourceTag};
 use brigade_connect::tells::{Ask, Requests, Write};
 use brigade_connect::{Answers, Following, Shown, arrive_among, follow};
 use brigade_core::connections::{BETWEEN_TWO, Cut, Found};
@@ -510,6 +509,18 @@ impl Follower {
         }
     }
 
+    /// Writes down which of the boards that are paused cannot be read, or can again: else they would go on as if nothing had been.
+    async fn sees_breaks<T: There>(
+        &self,
+        with: &With<T>,
+        paused: &[AtWork],
+        pulses: &BTreeMap<String, Pulse>,
+    ) {
+        for work in paused.iter().filter(|_| T::TELLS_NO_BREAK) {
+            self.may_be_read(with, work, pulses.get(&work.board)).await;
+        }
+    }
+
     /// Asks after all boards, or after those that were heard of, and goes to look at those that changed.
     async fn pass<T: There>(
         self: &Arc<Self>,
@@ -542,9 +553,10 @@ impl Follower {
         }
         if all.is_empty() {
             // A pause is of the boards that are read: what else there is in their workspace is told of all the same.
-            if is_minute && paused.iter().any(|work| work.whole.is_some()) {
+            if is_minute && { paused.iter() }.any(|work| T::TELLS_NO_BREAK || work.whole.is_some()) {
                 let boards = paused.iter().map(|work| work.board.clone()).collect();
-                if with.trello.pulses(&boards).await.is_ok() {
+                if let Ok(pulses) = with.trello.pulses(&boards).await {
+                    self.sees_breaks(with, &paused, &pulses).await;
                     self.sees_later_boards(with, &Vec::from_iter(&paused)).await;
                 }
             }
@@ -553,11 +565,13 @@ impl Follower {
         let is_new = |work: &AtWork| !held(&self.its).contains_key(&of(work));
         // One that has just come, or goes on again, is asked after at once.
         let asks = is_minute || all.iter().any(|work| is_new(work) && work.followed.cut.is_none());
-        let followed = all.iter().map(|work| work.board.clone()).collect();
+        let also = { paused.iter() }.filter(|_| T::TELLS_NO_BREAK);
+        let followed = all.iter().chain(also).map(|work| work.board.clone()).collect();
         let pulses = match asks {
             false => None,
             true => match with.trello.pulses(&followed).await {
                 Ok(pulses) => {
+                    self.sees_breaks(with, &paused, &pulses).await;
                     if is_minute {
                         self.sees_later_boards(with, &Vec::from_iter(all.iter().chain(&paused)))
                             .await;
@@ -1198,12 +1212,11 @@ impl Follower {
             seconds: since.seconds - T::OVERLAP,
             nanos: 0,
         };
-        let added = (since, &work.followed.words, work.followed.added.as_str());
         let of_these = match &what {
             What::Cards(cards, _) => cards.clone(),
             _ => BTreeSet::new(),
         };
-        let asked = with.trello.look_again(&work.board, added, what).await;
+        let asked = with.trello.look_again(work, since, what).await;
         let cut = match &asked {
             // Taken off and added again it can be another team's by now, so nothing of it is read.
             Ok(None) => Some(Cut::AddedAgain),
@@ -1260,10 +1273,7 @@ impl Follower {
             if changes.unsure.is_empty() || round == ROUNDS {
                 break;
             }
-            let asked = with
-                .trello
-                .look_for_cards(&work.board, &mut look, &changes.unsure)
-                .await;
+            let asked = with.trello.look_for_cards(work, &mut look, &changes.unsure).await;
             asked.map_err(|trouble| Stopped::Held(Held::By(trouble)))?;
         }
         let name = look
@@ -1299,8 +1309,6 @@ impl Follower {
         if cards > 0 {
             kept.changed = Some(instant(now()));
         }
-        let whole = look.source.boards.first().filter(|_| look.is_whole);
-        let archived = whole.map(all_archived);
         let keeping = self.keeping.lock().await;
         kept.tried = self.at(with, work, |its| its.kept.tried.clone());
         keeps(with, work, kept.clone()).await;
@@ -1349,9 +1357,19 @@ impl Follower {
             }
             let (left, colours, read) = told.unwrap_or_default();
             its.takes_left(look.is_whole, &read, left);
-            if let Some(archived) = archived {
+            if let Some(archived) = look.archived.take() {
                 its.stands.archived = Arc::new(archived);
             }
+            let behind = { look.source.boards.iter() }.flat_map(|board| &board.behind);
+            let (mut for_some, mut hidden) = (0, 0);
+            for behind in behind {
+                match behind {
+                    Behind::ForSome(count) => for_some = *count,
+                    Behind::Hidden(count) => hidden = *count,
+                    _ => {}
+                }
+            }
+            its.stands.closed = Some((for_some, hidden));
             match &mut its.stands.colours {
                 Some(had) if !look.is_whole => had.extend(colours),
                 had => *had = Some(colours),
@@ -1445,7 +1463,9 @@ impl Its {
 async fn tells<T: There>(with: &With<T>, work: &AtWork, found: Found) -> Result<(), Stopped> {
     let (team, connection, board) = (work.team_ref.clone(), work.connection.clone(), work.board.clone());
     let ask = ConnectionAsk::Found(team, connection, board, found);
-    with.engine.connection(ask).await?;
+    if with.engine.connection(ask).await?["is_cut_now"] == true {
+        with.trello.is_shut(&work.team_ref, &work.board);
+    }
     Ok(())
 }
 
@@ -1751,6 +1771,7 @@ mod tests {
         }
     }
 
+    mod jira;
     mod later;
     mod makes;
     mod slate;
@@ -1763,6 +1784,23 @@ mod tests {
         follower: Arc<Follower>,
         board: String,
         stopping: watch::Sender<bool>,
+    }
+
+    /// So much time goes by for what a follower has in its memory.
+    fn time_passes(follower: &Follower, time: Duration) {
+        let back = |at: &mut Instant| *at = at.checked_sub(time).unwrap();
+        for its in held(&follower.its).values_mut() {
+            its.whole.iter_mut().for_each(back);
+            its.until.iter_mut().for_each(back);
+            its.silent.iter_mut().for_each(back);
+            its.failing.values_mut().for_each(|(_, until)| back(until));
+            its.barred.iter_mut().for_each(|(until, _)| back(until));
+            its.files.goes_by(time);
+            its.gives.goes_by(time);
+            let read = its.stands.read.iter_mut();
+            read.for_each(|at| at.seconds -= i64::try_from(time.as_secs()).unwrap());
+        }
+        held(&follower.called).until.iter_mut().for_each(back);
     }
 
     /// A tool that the tests are run with.
@@ -1949,19 +1987,7 @@ mod tests {
 
         /// So much time goes by for what the server has in its memory of the boards.
         fn goes_by(&self, time: Duration) {
-            let back = |at: &mut Instant| *at = at.checked_sub(time).unwrap();
-            for its in held(&self.follower.its).values_mut() {
-                its.whole.iter_mut().for_each(back);
-                its.until.iter_mut().for_each(back);
-                its.silent.iter_mut().for_each(back);
-                its.failing.values_mut().for_each(|(_, until)| back(until));
-                its.barred.iter_mut().for_each(|(until, _)| back(until));
-                its.files.goes_by(time);
-                its.gives.goes_by(time);
-                let read = its.stands.read.iter_mut();
-                read.for_each(|at| at.seconds -= i64::try_from(time.as_secs()).unwrap());
-            }
-            held(&self.follower.called).until.iter_mut().for_each(back);
+            time_passes(&self.follower, time);
         }
 
         /// The server is started again on the same directory.

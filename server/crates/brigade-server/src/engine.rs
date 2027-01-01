@@ -1436,9 +1436,7 @@ impl Engine {
                 let is_on = tool::is_on(team, tool.key);
                 for (board, followed) in &connection.boards {
                     let is_wanted = match which {
-                        Which::Unfinished => {
-                            is_on && (followed.is != Stage::Here || followed.past_that_comes().is_some())
-                        }
+                        Which::Unfinished => is_on && followed.is_unfinished(),
                         Which::Here => followed.is == Stage::Here,
                         Which::Followed => true,
                     };

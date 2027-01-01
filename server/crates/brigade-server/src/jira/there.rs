@@ -1,0 +1,463 @@
+//! Jira as the follower asks it. It has no history and calls nobody, and what goes there is work items 837 and 838: until then it takes nothing.
+//!
+//! **What is known of a space** is in memory: the row of each of its issues, without a title. So a minute in which something was changed asks for
+//! that alone. What no search shows is found by the rows of all: an issue that was deleted or moved away, and a link.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::atomic::AtomicUsize;
+use std::sync::{Arc, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use brigade_board::time::Instant as Moment;
+use brigade_connect::back::Goes;
+use brigade_connect::jira::asks::{self, Id, MOST_ISSUES, MOST_SPACES};
+use brigade_connect::jira::{JIRA, Kept};
+use brigade_connect::made::NewCard;
+use brigade_connect::made::{Made, Told};
+use brigade_connect::source::{Attached, Label, Row, Smaller, Source, SourceBoard, Tool};
+use brigade_connect::tells::{Ask, Requests, Write};
+use brigade_connect::trello::{Hung, Left};
+use brigade_core::connections::{Cut, Named};
+use brigade_core::people::instant;
+use tokio::time::Instant;
+
+use super::{Jira, reading, settled};
+use crate::app::filed::Going;
+use crate::engine::AtWork;
+use crate::note::now;
+use crate::outbound::Takes;
+use crate::tool::There;
+use crate::trello::Trouble;
+use crate::trello::looks::{Bar, Look, Pulse, What};
+
+/// How often the rows of all issues are read, and how many of them in that time for all spaces together: a quarter of what Jira allows a
+/// program, which counts each.
+const ROWS_EVERY: Duration = Duration::from_secs(60 * 60);
+const ROWS_AT_MOST: usize = 16_000;
+
+/// How often a space is read whole, for what neither the search nor the rows show: the name of an epic that is a tag.
+const WHOLE_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// How long after a change it is asked once more: Jira's search can be later than its word that something was changed.
+const ONCE_MORE: Duration = Duration::from_secs(3 * 60);
+
+/// One space, for one team.
+#[derive(Default)]
+struct Its {
+    /// None while somebody looks at it, and before the first time.
+    kept: Option<Kept>,
+    /// How many issues it has.
+    total: usize,
+    has_versions: bool,
+    /// When it was read whole.
+    whole: Option<Instant>,
+    /// When the rows of all its issues were read, how often that was, and how often as it was said last.
+    rows: Option<Instant>,
+    nth: u64,
+    said: u64,
+}
+
+impl Its {
+    /// `misses`: one of its issues is missing, and only the rows say which.
+    fn is_due(&self, least: Duration, misses: bool) -> bool {
+        let every = if misses { least } else { least.max(ROWS_EVERY) };
+        self.rows.is_none_or(|at| at.elapsed() >= every)
+    }
+}
+
+/// A space as the one question for all of them had it last.
+#[derive(Default)]
+struct Beats {
+    as_it_is: String,
+    since: Option<Instant>,
+    /// Its versions, where a team has those as its releases.
+    versions: u64,
+}
+
+/// What is known of the spaces that are followed.
+#[derive(Default)]
+pub(super) struct Spaces {
+    /// By the team and the space.
+    its: HashMap<(String, Id), Its>,
+    beats: HashMap<Id, Beats>,
+}
+
+impl Spaces {
+    /// How long there is between two readings of all rows at least, so that all spaces together stay within what is theirs.
+    fn least(&self) -> Duration {
+        let all: usize = self.its.values().map(|its| its.total).sum();
+        ROWS_EVERY.mul_f64(all as f64 / ROWS_AT_MOST as f64)
+    }
+}
+
+#[cfg(test)]
+impl Spaces {
+    /// Moves what is known into the past, as if time had gone by.
+    pub fn goes_by(&mut self, time: Duration) {
+        let its = self.its.values_mut();
+        let read = its.flat_map(|its| its.rows.iter_mut().chain(&mut its.whole));
+        let since = self.beats.values_mut().filter_map(|beats| beats.since.as_mut());
+        for at in read.chain(since) {
+            *at = at.checked_sub(time).unwrap();
+        }
+    }
+}
+
+/// Nothing goes to Jira yet.
+pub struct Nothing;
+
+impl Requests for Nothing {
+    fn card(&mut self, _: &Goes) -> Vec<Ask> {
+        Vec::new()
+    }
+
+    fn comment(&self, _: &str, _: &str) -> Option<Write> {
+        None
+    }
+
+    fn makes(&mut self, _: &NewCard, _: Option<&str>) -> Option<Write> {
+        None
+    }
+
+    fn became(&mut self, _: &str, _: &str) {}
+
+    fn did_not_move(&mut self, _: &str) {}
+}
+
+/// Where each open issue stands.
+fn rows(space: &SourceBoard) -> BTreeMap<String, Row> {
+    let read = space.cards.iter().map(|card| Row {
+        id: card.id.clone(),
+        list: card.list.clone(),
+        order: card.order,
+        rank: card.rank.clone(),
+        active: card.active.clone(),
+        stands_since: card.stands_since,
+    });
+    let all = read.chain(space.others.iter().cloned());
+    all.map(|row| (row.id.clone(), row)).collect()
+}
+
+impl Jira {
+    pub(super) fn spaces(&self) -> MutexGuard<'_, Spaces> {
+        self.spaces.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether the account can open a space, and its site is the one that it was brought from.
+    async fn opens(&self, space: Id) -> Result<bool, Trouble> {
+        Ok(self
+            .calls
+            .read(&asks::space(space), asks::of_space)
+            .await?
+            .1
+            .is_some())
+    }
+
+    async fn beats(&self, spaces: &BTreeSet<Id>) -> Result<BTreeMap<String, Pulse>, Trouble> {
+        let site = self.calls.id_of_site().await?;
+        let mut beats = Vec::new();
+        for some in Vec::from_iter(spaces.iter().copied()).chunks(MOST_SPACES) {
+            beats.extend(self.calls.read(&asks::spaces(some), asks::of_spaces).await?.1);
+        }
+        // To bring a version out moves no time of the space.
+        let has_versions: BTreeSet<Id> = {
+            let all = self.spaces();
+            let with = all.its.iter().filter(|(_, its)| its.has_versions);
+            with.map(|((_, space), _)| *space).collect()
+        };
+        for beat in beats.iter().filter(|beat| has_versions.contains(&beat.id)) {
+            match reading::versions(&self.calls, beat.id).await {
+                Ok(text) => {
+                    let mut hasher = DefaultHasher::new();
+                    text.hash(&mut hasher);
+                    self.spaces().beats.entry(beat.id).or_default().versions = hasher.finish();
+                }
+                // The next minute asks again, and the other spaces do not wait for it.
+                Err(trouble) => self.say(trouble),
+            }
+        }
+        let mut all = self.spaces();
+        let least = all.least();
+        let Spaces { its, beats: known } = &mut *all;
+        let pulses = beats.into_iter().map(|beat| {
+            let mut nth = 0;
+            for its in { its.iter_mut() }.filter(|((_, space), _)| *space == beat.id) {
+                let misses = its.1.kept.as_ref().is_some_and(Kept::misses);
+                its.1.said = its.1.nth + u64::from(its.1.is_due(least, misses));
+                nth += its.1.said;
+            }
+            let had = known.entry(beat.id).or_default();
+            let as_it_is = format!("{} {} {}", beat.changed, beat.total, beat.name);
+            if had.as_it_is != as_it_is {
+                (had.as_it_is, had.since) = (as_it_is, Some(Instant::now()));
+            }
+            let is_late = had.since.is_some_and(|since| since.elapsed() >= ONCE_MORE);
+            let as_it_is = format!("{} {nth} {} {is_late}", had.as_it_is, had.versions);
+            let pulse = Pulse {
+                name: beat.name,
+                workspace: site.clone(),
+                is_closed: false,
+                as_it_is,
+            };
+            (beat.id.to_string(), pulse)
+        });
+        Ok(pulses.collect())
+    }
+
+    /// Looks at a space, all of it, or what was changed since and where the rest stands.
+    async fn looked(&self, of: &AtWork, since: Moment, what: What) -> Result<Look, Trouble> {
+        let id: Id = of.board.parse().map_err(|_| Trouble::Gone)?;
+        let site = self.calls.id_of_site().await?;
+        if site != of.workspace {
+            return Err(Trouble::Gone);
+        }
+        let key = (of.team_ref.clone(), id);
+        let (settled, at) = (settled(of, None), instant(now()));
+        let had = {
+            let mut all = self.spaces();
+            let its = all.its.entry(key.clone()).or_default();
+            its.has_versions = of.followed.space.as_ref().is_some_and(|space| space.versions);
+            // Nobody else looks at it meanwhile, and after an error that leaves it half read it is read whole. After a break the search has
+            // what was changed since, however long it was.
+            let is_known = its.whole.is_some_and(|at| at.elapsed() < WHOLE_EVERY);
+            its.kept.take().filter(|_| what != What::Whole || is_known)
+        };
+        let is_whole = had.is_none();
+        let (space, kept, are_all) = match had {
+            None => {
+                let whole = reading::whole(&self.calls, id, &settled, at, &AtomicUsize::new(0)).await?;
+                let of = settled.clone();
+                let read = tokio::task::spawn_blocking(move || whole.space(&of, at));
+                let (space, kept) = read.await.map_err(|_| Trouble::Unread)??;
+                (space, kept, true)
+            }
+            Some(mut kept) => {
+                let since = Duration::from_secs(u64::try_from(at.seconds - since.seconds).unwrap_or(0));
+                // With the rows of all comes what was changed since those before, because the search can have been late with it.
+                let since = {
+                    let all = self.spaces();
+                    let its = all.its.get(&key).filter(|its| its.is_due(all.least(), false));
+                    let rows = its.and_then(|its| its.rows).map(|at| at.elapsed());
+                    rows.map_or(since, |rows| since.max(rows + ONCE_MORE))
+                };
+                let are_all = |misses: bool| {
+                    let mut all = self.spaces();
+                    let least = all.least();
+                    all.its.entry(key.clone()).or_default().is_due(least, misses)
+                };
+                // They count as read whatever becomes of the rest.
+                let were_read = || {
+                    let mut all = self.spaces();
+                    all.its.entry(key.clone()).or_default().rows = Some(Instant::now());
+                };
+                let how = (since.as_secs() / 60 + 1, are_all, were_read);
+                let read = reading::again(&self.calls, id, &mut kept, how, (&settled, at)).await;
+                if let Err(trouble) = read
+                    && trouble != Trouble::Unread
+                {
+                    self.spaces().its.entry(key).or_default().kept = Some(kept);
+                    return Err(trouble);
+                }
+                let (space, are_all) = read?;
+                (space, kept, are_all)
+            }
+        };
+        let archived = kept.finished(&settled, at);
+        {
+            let mut all = self.spaces();
+            let its = all.its.entry(key).or_default();
+            its.total = kept.total();
+            its.kept = Some(kept);
+            if are_all {
+                (its.rows, its.nth) = (Some(Instant::now()), its.said);
+            }
+            if is_whole {
+                its.whole = its.rows;
+            }
+        }
+        let space = SourceBoard {
+            workspace: site,
+            workspace_name: self.site.clone(),
+            ..space
+        };
+        Ok(Look {
+            rows: rows(&space),
+            source: Arc::new(Source {
+                tool: JIRA,
+                boards: vec![space],
+            }),
+            is_whole,
+            archived: Some(archived),
+            lists: String::new(),
+            board: String::new(),
+            until: None,
+        })
+    }
+}
+
+impl There for Jira {
+    const TOOL: Tool = JIRA;
+    const OVERLAP: i64 = 5 * 60;
+    const TELLS_NO_BREAK: bool = true;
+    const LARGEST: &'static [u64] = &[];
+
+    type Requests<'a> = Nothing;
+
+    fn whole_every(_: usize) -> Duration {
+        WHOLE_EVERY
+    }
+
+    async fn pulses(&self, boards: &BTreeSet<String>) -> Result<BTreeMap<String, Pulse>, Trouble> {
+        let spaces: BTreeSet<Id> = boards.iter().filter_map(|space| space.parse().ok()).collect();
+        {
+            // What no team follows any more is not kept.
+            let mut all = self.spaces();
+            all.its.retain(|(_, space), _| spaces.contains(space));
+            all.beats.retain(|space, _| spaces.contains(space));
+        }
+        let asked = self.beats(&spaces).await;
+        asked.inspect_err(|trouble| self.say(*trouble))
+    }
+
+    /// It does not say: no owner decided that anybody may be told of a space that nobody brought.
+    async fn later(&self, _: &str, _: &str) -> Result<Option<Vec<Named>>, Trouble> {
+        Ok(None)
+    }
+
+    /// Jira does not say that the account was let in anew. A space that could not be opened for a while waits for its owner all the same.
+    async fn look_again(&self, of: &AtWork, since: Moment, what: What) -> Result<Option<Look>, Trouble> {
+        let looked = self.looked(of, since, what).await;
+        looked.map(Some).inspect_err(|trouble| self.say(*trouble))
+    }
+
+    async fn look_for_cards(&self, of: &AtWork, look: &mut Look, cards: &[String]) -> Result<(), Trouble> {
+        let id: Id = of.board.parse().map_err(|_| Trouble::Gone)?;
+        let key = (of.team_ref.clone(), id);
+        let kept = self.spaces().its.get_mut(&key).and_then(|its| its.kept.take());
+        // The next look knows of them.
+        let Some(mut kept) = kept else { return Ok(()) };
+        let some = &cards[..cards.len().min(MOST_ISSUES)];
+        let how = (settled(of, None), instant(now()));
+        let read = reading::finished(&self.calls, id, &mut kept, some, how).await;
+        if !matches!(read, Err(Trouble::Unread)) {
+            self.spaces().its.entry(key).or_default().kept = Some(kept);
+        }
+        let (mut ended, mut gone) = read.inspect_err(|trouble| self.say(*trouble))?;
+        // When the account was put out of the space meanwhile, every issue of it seems to be gone.
+        if !gone.is_empty() && !self.opens(id).await? {
+            return Err(Trouble::Gone);
+        }
+        let Some(its) = Arc::make_mut(&mut look.source).boards.first_mut() else {
+            return Ok(());
+        };
+        its.cards.append(&mut ended.cards);
+        its.notes.append(&mut ended.notes);
+        its.stays.append(&mut ended.stays);
+        its.gone.append(&mut gone);
+        ended
+            .people
+            .retain(|one| !its.people.iter().any(|had| had.id == one.id));
+        its.people.append(&mut ended.people);
+        Ok(())
+    }
+
+    async fn is_on(&self, board: &str) -> Result<bool, Trouble> {
+        self.opens(board.parse().map_err(|_| Trouble::Gone)?).await
+    }
+
+    /// Jira does not say that a space is archived or in the bin: it cannot be opened then. Another Jira can have a space of the same id.
+    fn cut(had: &str, (site, _): (&str, bool)) -> Option<Cut> {
+        (site != had).then_some(Cut::TakenOff)
+    }
+
+    fn is_shut(&self, team_ref: &str, space: &str) {
+        Self::is_shut(self, team_ref, space);
+    }
+
+    fn has_lists_of(_: &Look, _: &str) -> bool {
+        true
+    }
+
+    fn labels(_: &Look) -> Vec<(String, Label)> {
+        Vec::new()
+    }
+
+    async fn bars(&self, _: &str) -> Result<Option<Bar>, Trouble> {
+        Ok(Some(Bar::Key))
+    }
+
+    async fn turn(&self) {}
+
+    fn requests<'a>(&'a self, _: &'a Look, _: &[Goes]) -> Nothing {
+        Nothing
+    }
+
+    async fn writes(&self, _: &Write) -> Result<(), Trouble> {
+        Err(Trouble::NotTaken)
+    }
+
+    async fn makes(&self, _: &Write) -> Result<Option<Made>, Trouble> {
+        Err(Trouble::NotTaken)
+    }
+
+    fn mark(&self, _: &str) -> Option<String> {
+        None
+    }
+
+    async fn marked(&self, _: &str, _: &str) -> Result<Option<Made>, Trouble> {
+        Ok(None)
+    }
+
+    async fn own_id(&self) -> Result<String, Trouble> {
+        Ok(self.calls.own().await?.id)
+    }
+
+    async fn own_cards(&self, _: &BTreeSet<String>, _: Moment) -> Result<Vec<Told>, Trouble> {
+        Ok(Vec::new())
+    }
+
+    async fn left(&self, _: &str, _: (Moment, Moment)) -> Result<Left, Trouble> {
+        Ok(Left::default())
+    }
+
+    fn made_at(_: &str) -> Option<Moment> {
+        None
+    }
+
+    fn time_there(&self) -> Option<Moment> {
+        None
+    }
+
+    fn answered(&self) -> Option<Instant> {
+        None
+    }
+
+    async fn attachments(&self, _: &str) -> Result<(Hung, String), Trouble> {
+        Err(Trouble::NotTaken)
+    }
+
+    async fn gives(&self, _: &str, _: (&str, &str), _: Going) -> Result<Attached, Trouble> {
+        Err(Trouble::NotTaken)
+    }
+
+    async fn smaller(&self, _: &str, _: &str) -> Result<Vec<Smaller>, Trouble> {
+        Ok(Vec::new())
+    }
+
+    fn file(_: &str, _: &str, _: Option<&str>) -> Option<String> {
+        None
+    }
+
+    fn takes_off(_: &str, _: &str) -> Option<Write> {
+        None
+    }
+
+    async fn fetch<F: Takes>(&self, _: &str, _: u64, _: &mut F) -> Result<Result<(), F::Refused>, Trouble> {
+        Err(Trouble::NotTaken)
+    }
+
+    async fn is_called_for(&self, _: &BTreeSet<String>) -> Result<(), Trouble> {
+        Ok(())
+    }
+}
