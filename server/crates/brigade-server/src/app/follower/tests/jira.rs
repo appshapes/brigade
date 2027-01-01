@@ -897,6 +897,18 @@ async fn a_version_comes_out_here_as_it_does_there() {
     let (release, within) = space.release("10080").await;
     assert_eq!((release.is_out(), within), (false, vec![4, 6, 7]));
     assert_eq!(space.numbers().await, [4, 5, 7, 12, 13, 15]);
+    // It is finished there as before. Home has one line for the release and its work, which were changed in one moment.
+    let item = space.item(7).await;
+    let said = item["history"].as_array().unwrap().last().unwrap();
+    assert_eq!(said["what"], "reopened", "{said}");
+    let board = space.asks(Question::Board).await;
+    let releases = board["projects"][0]["releases"].as_array().unwrap().iter();
+    let back: Vec<&Value> = releases.filter_map(|one| one.get("taken_back")).collect();
+    assert_eq!(back.len(), 1, "{back:?}");
+    assert_eq!(back[0]["theirs"]["tool"], "jira", "{back:?}");
+    assert_eq!(back[0]["at"], item["updated_at"], "{back:?}");
+    let had = back[0]["had_carried"].as_array().unwrap();
+    assert!(had.contains(&item["id"]), "{back:?}");
     let after = space.cursor().await;
     space.after(61).await;
     assert_eq!(space.cursor().await, after);

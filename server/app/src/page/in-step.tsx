@@ -7,7 +7,7 @@ import { askOf, clockOf, toolOf } from "../core/followed.ts";
 import { takesNew } from "../core/goes-there.ts";
 import { useTrial } from "./timeline.tsx";
 import { filesGo, goingOf, largeAt, TAKES_ALONG, wentStays } from "../core/files-go.ts";
-import { allStays, apartName, apartSaid, askedSaid, barOf, cameSaid, isAsked, standsOf, stayed, unreadSaid, waitSaid } from "../core/in-step.ts";
+import { allStays, apartName, apartSaid, askedSaid, barOf, cameLine, isAsked, standsOf, stayed, unreadSaid, waitSaid } from "../core/in-step.ts";
 import { count, tellsOf } from "../core/look.ts";
 import { copiesRow } from "../core/copies.ts";
 import { nameThere, numbered } from "../core/elsewhere.ts";
@@ -325,7 +325,7 @@ export function ItsWork({ boards, came: all = [], isYours, isOne }: { boards: re
       )}
       {came.length > 0 && (
         <Its name="What came">
-          <Some of={came}>{(one) => <Row key={`${one.id} ${one.at} ${one.what}`} {...one} number={calledBy(one)} says={`${on(one.board)}${nameThere(one.by, one.theirs, shown.people) || "Somebody"} ${cameSaid(one)}`} mark={<Writer shown={shown} name={one.by} id={undefined} theirs={one.theirs} />} end={<When at={one.at} />} />}</Some>
+          <Some of={came}>{(one) => <Row key={`${one.id} ${one.at} ${one.what}`} {...one} number={calledBy(one)} says={`${on(one.board)}${cameLine(one, nameThere(one.by, one.theirs, shown.people))}`} mark={<Writer shown={shown} name={one.by} id={undefined} theirs={one.theirs} />} end={<When at={one.at} />} />}</Some>
         </Its>
       )}
       {(stays.length > 0 || archived.length > 0 || copied.length > 0) && (

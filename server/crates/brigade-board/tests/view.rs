@@ -1151,4 +1151,8 @@ fn a_key_stands_with_the_number_and_an_epic_says_that_it_is_one() {
         json!([release["had_carried"], release["carried"]]),
         json!([[work], null])
     );
+    // Home has it without the page: when, by whom, and what it had carried.
+    let row = json!(board.frame())["projects"][0]["releases"][0].clone();
+    assert_eq!(row["taken_back"]["had_carried"], json!([work]), "{row}");
+    assert_eq!(row["taken_back"]["at"], changed[0]["at"], "{row}");
 }

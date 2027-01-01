@@ -6,7 +6,7 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { cardWords, isNobodys, lastOf } from "../src/core/elsewhere.ts";
 import { coloursOf, heardFollowed, isNews, nextIn } from "../src/core/followed.ts";
-import { allStays, allThere, alsoThere, apartName, apartSaid, askedSaid, barSaid, cameSaid, isBehind, isCut, isUnclear, numberSaid, numbersSaid, standsOf, stayed, staysSaid, waitSaid, wordsThere } from "../src/core/in-step.ts";
+import { allStays, allThere, alsoThere, apartName, apartSaid, askedSaid, barSaid, cameLine, cameSaid, isBehind, isCut, isUnclear, numberSaid, numbersSaid, standsOf, stayed, staysSaid, waitSaid, wordsThere } from "../src/core/in-step.ts";
 import { hueOf } from "../src/core/look.ts";
 import type { ApartFrom, BoardFollowed, FollowedAnswer, LeftThere } from "../src/shapes.ts";
 import { TEAMS, THERE } from "../standin/server.ts";
@@ -198,6 +198,15 @@ test("what came is said as somebody says it", () => {
     ["retitled; title settled", "changed the title"],
     ["title settled", "title settled"],
   ] as const) assert.equal(cameSaid({ what, theirs }), said);
+  // What nobody is named for stands alone where the tool did it, and nobody opened what came back with its version.
+  const jira = { tool: "jira" };
+  assert.deepEqual([
+    cameLine({ what: "cannot be read in Jira any more; closed", theirs: jira }, undefined),
+    cameLine({ what: "is shown only to some people in Jira; closed", theirs: jira }, undefined),
+    cameLine({ what: "reopened", theirs: jira }, undefined),
+    cameLine({ what: "reopened", theirs: jira }, "Kim Ortiz"),
+    cameLine({ what: "commented", theirs: jira }, undefined),
+  ], ["In Jira: cannot be read any more; closed here", "In Jira: shown only to some people; closed here", "It is on the lists again", "Kim Ortiz opened it again", "Somebody commented"]);
   // Beside a name that says where that was, it is not said twice.
   assert.equal(wordsThere("moved to Done; archived on Trello", theirs), "moved to Done; archived");
 });

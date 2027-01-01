@@ -1931,6 +1931,28 @@ for (const browser of BROWSERS) {
     await part.getByText("And 3 older ones, which are not shown.").waitFor();
   });
 
+  each("a release that was taken back in another tool is one line on Home, with the work that came back with it", async (session, page) => {
+    const { held, projects } = session.board();
+    const at = new Date().toISOString();
+    const work = [...held.values()].map(({ whole }) => whole).filter(({ kind, list, state, shipped }) => !kind && list === "done" && !hasEnded({ state }) && !shipped)[0]!;
+    work.updated_at = at;
+    const one = (projects as unknown as { all: Map<string, { project: Project }> }).all.get(LANTERN)!;
+    one.project.releases.push({ id: "00000000000000f4", name: "4.0 Quay", had_carried: [work.id] });
+    projects.back.set("00000000000000f4", { at, by: "", theirs: { tool: "jira" } });
+    await session.open("home");
+    const part = page.getByRole("region", { name: "What changed", exact: true });
+    const line = part.getByRole("link", { name: /4\.0 Quay is not out any more/ });
+    await line.getByText(/^Taken back in Jira · 1 work item is back in \S+$/).waitFor();
+    assert.equal(await part.locator(`[data-id="${work.id}"]`).count(), 0);
+    await line.click();
+    await panel(page).getByRole("heading", { name: "4.0 Quay" }).waitFor();
+    // What becomes of the work later is a line of its own again.
+    theirs(session, { do: "comment", id: work.id, text: "It needs another look." });
+    await session.open("home");
+    await part.locator(`[data-id="${work.id}"]`).waitFor();
+    await line.waitFor();
+  });
+
   inEachZone(each, "what changed since a day is on the project's page, and the day is in its address", async (session, page) => {
     const one = (session.board().projects as unknown as { all: Map<string, { project: Project; requirements: Requirement[] }> }).all.get(LANTERN)!;
     for (const need of one.requirements) delete need.doubt;

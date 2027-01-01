@@ -360,6 +360,18 @@ pub struct ReleaseName<'a> {
     /// That it is an epic of another tool: those have no order, and none of them is the next.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub epic: bool,
+    /// That it is not out after all, where the projects are listed: Home tells of it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub taken_back: Option<TakenBack<'a>>,
+}
+
+/// When somebody said of a release that it is not out after all and who that was, and the ids of what it had carried.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct TakenBack<'a> {
+    #[serde(flatten)]
+    pub said: &'a Said,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub had_carried: Vec<&'a str>,
 }
 
 /// A release on its project's page, with the work items in it by number.
@@ -777,6 +789,7 @@ fn release_name(release: &Release) -> ReleaseName<'_> {
         published: &release.published,
         dropped: release.dropped,
         epic: release.elsewhere.as_ref().is_some_and(|there| there.is == EPIC),
+        taken_back: None,
     }
 }
 
@@ -1128,6 +1141,11 @@ impl Board {
         self.row_of(release, &self.contents())
     }
 
+    fn had_carried<'a>(&'a self, release: &Release) -> Vec<&'a str> {
+        let had = self.carried(release).0;
+        had.into_iter().map(|item| item.id.as_str()).collect()
+    }
+
     /// The row of a release with what is in it.
     fn row_of<'a>(&'a self, release: &'a Release, contents: &Contents<'a>) -> ReleaseRow<'a> {
         let mut row = ReleaseRow {
@@ -1156,8 +1174,7 @@ impl Board {
             let (carried, without) = self.carried(release);
             (row.carried, row.without) = (of(carried), of(without));
         } else if release.was_out() {
-            let had = self.carried(release).0;
-            row.had_carried = had.into_iter().map(|item| item.id.as_str()).collect();
+            row.had_carried = self.had_carried(release);
         }
         let all = contents.goes_out(release);
         row.roadmap = { contents.goals(release).into_iter() }
@@ -1307,7 +1324,14 @@ impl Board {
         }
         for release in self.releases() {
             if let Some(row) = at.get(release.project.as_str()).and_then(|at| rows.get_mut(*at)) {
-                row.releases.push(release_name(release));
+                let is_back = release.was_out() && !release.dropped;
+                row.releases.push(ReleaseName {
+                    taken_back: is_back.then(|| TakenBack {
+                        said: &release.out,
+                        had_carried: self.had_carried(release),
+                    }),
+                    ..release_name(release)
+                });
             }
         }
         let behind = self.behind();

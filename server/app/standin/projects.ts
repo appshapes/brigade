@@ -97,7 +97,10 @@ export class Projects {
       const { id, name, requirements } = page;
       const count = (...reads: Requirement["reads"][]) => requirements.filter((one) => reads.includes(one.reads)).length;
       return {
-        id, name, releases: one.project.releases.map(({ id, line, name, published, dropped }) => ({ id, name, ...(line && { line }), ...(published && { published }), ...(dropped && { dropped }) })), requirements: requirements.length, holds: count("holds"), in_part: count("in_part"), does_not_hold: count("not_yet", "no_longer"), unsaid: count("unsaid"),
+        id, name, releases: one.project.releases.map(({ id, line, name, published, dropped, had_carried }) => {
+          const back = !published && !dropped && this.back.get(id);
+          return { id, name, ...(line && { line }), ...(published && { published }), ...(dropped && { dropped }), ...(back && { taken_back: { ...back, ...(had_carried && { had_carried }) } }) };
+        }), requirements: requirements.length, holds: count("holds"), in_part: count("in_part"), does_not_hold: count("not_yet", "no_longer"), unsaid: count("unsaid"),
         ...(count("no_longer") > 0 && { no_longer: count("no_longer") }), ...(requirements.some((one) => isAwaiting(page, one)) && { awaits: requirements.filter((one) => isAwaiting(page, one)).length }),
         in_doubt: requirements.filter(({ doubt }) => doubt).length, changed: one.at,
       };
