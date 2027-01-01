@@ -20,7 +20,7 @@ use crate::gateway::jira::{ACCOUNT, Jira as StandIn, SECRET};
 use crate::gateway::standin::Said;
 use crate::trello::{Looked, Trouble};
 
-fn setting(at: &StandIn) -> Setting {
+pub fn setting(at: &StandIn) -> Setting {
     Setting {
         site: "quay.example".to_owned(),
         client_id: "an-id".to_owned(),
@@ -209,7 +209,8 @@ fn way_in() -> (StandIn, Arc<Jira>) {
 }
 
 /// Moves what is known into the past, as if time had gone by.
-fn time_passes(jira: &Jira, time: Duration) {
+pub fn time_passes(jira: &Jira, time: Duration) {
+    jira.spaces().goes_by(time);
     for way in jira.state().ways.values_mut() {
         let times = [
             Some(&mut way.ends),
@@ -224,7 +225,7 @@ fn time_passes(jira: &Jira, time: Duration) {
 }
 
 /// What the page of a team says that has this key on it, once Jira may be asked again.
-async fn page(jira: &Arc<Jira>, team: &str, key: &str) -> Value {
+pub async fn page(jira: &Arc<Jira>, team: &str, key: &str) -> Value {
     time_passes(jira, ASKED_EVERY);
     jira.look_for(team, team, Some(Jira::typed(key)), false)
         .await
@@ -232,7 +233,7 @@ async fn page(jira: &Arc<Jira>, team: &str, key: &str) -> Value {
     jira.said(team)
 }
 
-fn code(said: &Value) -> &str {
+pub fn code(said: &Value) -> &str {
     said["code"].as_str().unwrap()
 }
 

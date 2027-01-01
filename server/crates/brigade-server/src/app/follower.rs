@@ -1744,6 +1744,7 @@ mod tests {
         }
     }
 
+    mod jira;
     mod later;
     mod makes;
     mod slate;
@@ -1756,6 +1757,23 @@ mod tests {
         follower: Arc<Follower>,
         board: String,
         stopping: watch::Sender<bool>,
+    }
+
+    /// So much time goes by for what a follower has in its memory.
+    fn time_passes(follower: &Follower, time: Duration) {
+        let back = |at: &mut Instant| *at = at.checked_sub(time).unwrap();
+        for its in held(&follower.its).values_mut() {
+            its.whole.iter_mut().for_each(back);
+            its.until.iter_mut().for_each(back);
+            its.silent.iter_mut().for_each(back);
+            its.failing.values_mut().for_each(|(_, until)| back(until));
+            its.barred.iter_mut().for_each(|(until, _)| back(until));
+            its.files.goes_by(time);
+            its.gives.goes_by(time);
+            let read = its.stands.read.iter_mut();
+            read.for_each(|at| at.seconds -= i64::try_from(time.as_secs()).unwrap());
+        }
+        held(&follower.called).until.iter_mut().for_each(back);
     }
 
     /// A tool that the tests are run with.
@@ -1942,19 +1960,7 @@ mod tests {
 
         /// So much time goes by for what the server has in its memory of the boards.
         fn goes_by(&self, time: Duration) {
-            let back = |at: &mut Instant| *at = at.checked_sub(time).unwrap();
-            for its in held(&self.follower.its).values_mut() {
-                its.whole.iter_mut().for_each(back);
-                its.until.iter_mut().for_each(back);
-                its.silent.iter_mut().for_each(back);
-                its.failing.values_mut().for_each(|(_, until)| back(until));
-                its.barred.iter_mut().for_each(|(until, _)| back(until));
-                its.files.goes_by(time);
-                its.gives.goes_by(time);
-                let read = its.stands.read.iter_mut();
-                read.for_each(|at| at.seconds -= i64::try_from(time.as_secs()).unwrap());
-            }
-            held(&self.follower.called).until.iter_mut().for_each(back);
+            time_passes(&self.follower, time);
         }
 
         /// The server is started again on the same directory.

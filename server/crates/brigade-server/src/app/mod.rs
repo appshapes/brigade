@@ -34,7 +34,7 @@ use brigade_connect::source::{Source, Tool};
 use brigade_connect::trello::TRELLO as AT_TRELLO;
 use brigade_connect::{Answers, Awaited};
 use brigade_core::access::{Act, BROWSER_SECONDS, Invitation, Pictures, SignIn};
-use brigade_core::connections::{Cut, FilesSay, Found, MOST_BOARDS};
+use brigade_core::connections::{FilesSay, MOST_BOARDS};
 use brigade_core::error::PROTOCOL_VERSION;
 use brigade_core::hash::sha256_hex;
 use brigade_core::json::Document;
@@ -339,19 +339,7 @@ impl Reads for App {
         let Some(jira) = self.jira_for(of) else {
             return false;
         };
-        let found = Found {
-            cut: Some(Some(Cut::TakenOff)),
-            ..Found::default()
-        };
-        let (team_ref, board) = (of.team_ref.clone(), of.board.clone());
-        let ask = ConnectionAsk::Found(team_ref, of.connection.clone(), board, found);
-        let Ok(said) = engine.connection(ask).await else {
-            return false;
-        };
-        if said["is_cut_now"] == true {
-            jira.is_shut(&of.team_ref, &of.board);
-        }
-        true
+        arrivals::is_cut(&**jira, engine, of).await
     }
 
     async fn awaited(&self, engine: &Client, of: &AtWork) -> Result<Awaited, Stopped> {

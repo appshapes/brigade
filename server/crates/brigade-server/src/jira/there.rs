@@ -87,6 +87,18 @@ impl Spaces {
     }
 }
 
+#[cfg(test)]
+impl Spaces {
+    /// Moves what is known into the past, as if time had gone by.
+    pub fn goes_by(&mut self, time: Duration) {
+        let read = self.its.values_mut().filter_map(|its| its.rows.as_mut());
+        let since = self.beats.values_mut().filter_map(|beats| beats.since.as_mut());
+        for at in read.chain(since) {
+            *at = at.checked_sub(time).unwrap();
+        }
+    }
+}
+
 /// Nothing goes to Jira yet.
 pub struct Nothing;
 
@@ -123,7 +135,7 @@ fn rows(space: &SourceBoard) -> BTreeMap<String, Row> {
 }
 
 impl Jira {
-    fn spaces(&self) -> MutexGuard<'_, Spaces> {
+    pub(super) fn spaces(&self) -> MutexGuard<'_, Spaces> {
         self.spaces.lock().unwrap_or_else(PoisonError::into_inner)
     }
 

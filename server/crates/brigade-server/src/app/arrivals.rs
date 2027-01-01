@@ -21,7 +21,7 @@ use brigade_connect::source::{Source, SourceCard, Tool};
 use brigade_connect::trello::TRELLO as THERE;
 use brigade_connect::whose::one_each;
 use brigade_connect::{Answers, Arrival, Awaited, Shown, arrive_among, let_go};
-use brigade_core::connections::Stage;
+use brigade_core::connections::{Cut, Found, Stage};
 use brigade_core::error::{Code, Error};
 use brigade_core::people::instant;
 use serde::Serialize;
@@ -33,6 +33,7 @@ use super::follower::makes::Settles;
 use super::kept::{Disk, on_disk};
 use crate::engine::{AtWork, Client, ConnectionAsk};
 use crate::note::note;
+use crate::tool::There;
 use crate::trello::archive::AT_ONCE as CARDS_AT_ONCE;
 use crate::trello::{KEPT, Reading, Trouble};
 
@@ -220,6 +221,23 @@ pub trait Reads: Send + Sync {
     fn awaited(&self, _: &Client, _: &AtWork) -> impl Future<Output = Result<Awaited, Stopped>> + Send {
         std::future::ready(Ok(Awaited::default()))
     }
+}
+
+/// Writes down that a board on its way, or one whose archived cards are, cannot be read any more: its owner has to do something.
+pub async fn is_cut<T: There>(there: &T, engine: &Client, of: &AtWork) -> bool {
+    let found = Found {
+        cut: Some(Some(Cut::TakenOff)),
+        ..Found::default()
+    };
+    let (team_ref, board) = (of.team_ref.clone(), of.board.clone());
+    let ask = ConnectionAsk::Found(team_ref, of.connection.clone(), board, found);
+    let Ok(said) = engine.connection(ask).await else {
+        return false;
+    };
+    if said["is_cut_now"] == true {
+        there.is_shut(&of.team_ref, &of.board);
+    }
+    true
 }
 
 /// A board as it was read, but for the cards that can be those of work items that are here. The first looks at it bring them, as they bring

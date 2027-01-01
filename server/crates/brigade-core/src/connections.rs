@@ -1414,7 +1414,7 @@ pub fn is_here(
 }
 
 /// What the server found out about a board that is here, or that one on its way cannot be read any more. Nothing changes when it is neither. The
-/// answer says whether it is from now on that it cannot be read.
+/// answer says whether it is from now on that the account is not on it.
 pub fn found(
     state: &mut State,
     (team_ref, connection, board): (&str, &str, &str),
@@ -1439,7 +1439,8 @@ pub fn found(
         {
             // Since when it is not read stays, when it is only for another reason.
             let since = then.cut.as_ref().map_or(now, |had| had.since);
-            is_from_now_on = then.cut.is_none();
+            // One that was added again and is shut once more is so for a second time, and what was shown in between counts no more.
+            is_from_now_on = cut == Some(Cut::TakenOff);
             then.cut = cut.map(|is| Since { is, since });
             if cut.is_none() {
                 then.went_on = Some(now);
