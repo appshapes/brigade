@@ -36,6 +36,9 @@ use crate::trello::looks::{Bar, Look, Pulse, What};
 const ROWS_EVERY: Duration = Duration::from_secs(60 * 60);
 const ROWS_AT_MOST: usize = 16_000;
 
+/// How often a space is read whole, for what neither the search nor the rows show: the name of an epic that is a tag.
+const WHOLE_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+
 /// How long after a change it is asked once more: Jira's search can be later than its word that something was changed.
 const ONCE_MORE: Duration = Duration::from_secs(3 * 60);
 
@@ -47,6 +50,8 @@ struct Its {
     /// How many issues it has.
     total: usize,
     has_versions: bool,
+    /// When it was read whole.
+    whole: Option<Instant>,
     /// When the rows of all its issues were read, how often that was, and how often as it was said last.
     rows: Option<Instant>,
     nth: u64,
@@ -90,7 +95,8 @@ impl Spaces {
 impl Spaces {
     /// Moves what is known into the past, as if time had gone by.
     pub fn goes_by(&mut self, time: Duration) {
-        let read = self.its.values_mut().filter_map(|its| its.rows.as_mut());
+        let its = self.its.values_mut();
+        let read = its.flat_map(|its| its.rows.iter_mut().chain(&mut its.whole));
         let since = self.beats.values_mut().filter_map(|beats| beats.since.as_mut());
         for at in read.chain(since) {
             *at = at.checked_sub(time).unwrap();
@@ -182,7 +188,7 @@ impl Jira {
                 nth += its.1.said;
             }
             let had = known.entry(beat.id).or_default();
-            let as_it_is = format!("{} {}", beat.changed, beat.total);
+            let as_it_is = format!("{} {} {}", beat.changed, beat.total, beat.name);
             if had.as_it_is != as_it_is {
                 (had.as_it_is, had.since) = (as_it_is, Some(Instant::now()));
             }
@@ -212,8 +218,10 @@ impl Jira {
             let mut all = self.spaces();
             let its = all.its.entry(key.clone()).or_default();
             its.has_versions = of.followed.space.as_ref().is_some_and(|space| space.versions);
-            // Nobody else looks at it meanwhile, and after an error that leaves it half read it is read whole.
-            its.kept.take().filter(|_| what != What::Whole)
+            // Nobody else looks at it meanwhile, and after an error that leaves it half read it is read whole. After a break the search has
+            // what was changed since, however long it was.
+            let is_known = its.whole.is_some_and(|at| at.elapsed() < WHOLE_EVERY);
+            its.kept.take().filter(|_| what != What::Whole || is_known)
         };
         let is_whole = had.is_none();
         let (space, kept, are_all) = match had {
@@ -225,14 +233,26 @@ impl Jira {
                 (space, kept, true)
             }
             Some(mut kept) => {
-                let minutes = u64::try_from((at.seconds - since.seconds).max(0)).unwrap_or(0) / 60 + 1;
+                let since = Duration::from_secs(u64::try_from(at.seconds - since.seconds).unwrap_or(0));
+                // With the rows of all comes what was changed since those before, because the search can have been late with it.
+                let since = {
+                    let all = self.spaces();
+                    let its = all.its.get(&key).filter(|its| its.is_due(all.least(), false));
+                    let rows = its.and_then(|its| its.rows).map(|at| at.elapsed());
+                    rows.map_or(since, |rows| since.max(rows + ONCE_MORE))
+                };
                 let are_all = |misses: bool| {
                     let mut all = self.spaces();
                     let least = all.least();
                     all.its.entry(key.clone()).or_default().is_due(least, misses)
                 };
-                let read =
-                    reading::again(&self.calls, id, &mut kept, (minutes, are_all), (&settled, at)).await;
+                // They count as read whatever becomes of the rest.
+                let were_read = || {
+                    let mut all = self.spaces();
+                    all.its.entry(key.clone()).or_default().rows = Some(Instant::now());
+                };
+                let how = (since.as_secs() / 60 + 1, are_all, were_read);
+                let read = reading::again(&self.calls, id, &mut kept, how, (&settled, at)).await;
                 if let Err(trouble) = read
                     && trouble != Trouble::Unread
                 {
@@ -251,6 +271,9 @@ impl Jira {
             its.kept = Some(kept);
             if are_all {
                 (its.rows, its.nth) = (Some(Instant::now()), its.said);
+            }
+            if is_whole {
+                its.whole = its.rows;
             }
         }
         let space = SourceBoard {
@@ -281,9 +304,8 @@ impl There for Jira {
 
     type Requests<'a> = Nothing;
 
-    /// For what neither the search nor the rows show: the title of an issue that a link names, and the name of an epic that is a tag.
     fn whole_every(_: usize) -> Duration {
-        Duration::from_secs(24 * 60 * 60)
+        WHOLE_EVERY
     }
 
     async fn pulses(&self, boards: &BTreeSet<String>) -> Result<BTreeMap<String, Pulse>, Trouble> {

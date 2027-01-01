@@ -247,10 +247,8 @@ impl Reads<'_> {
     async fn again(
         &mut self,
         kept: &mut Kept,
-        minutes: u64,
-        are_all: impl FnOnce(bool) -> bool,
-        settled: &Settled,
-        at: Moment,
+        (minutes, are_all, were_read): (u64, impl FnOnce(bool) -> bool, impl FnOnce()),
+        (settled, at): (&Settled, Moment),
     ) -> Result<(SourceBoard, bool), Trouble> {
         let (mut whole, _) = self.begun().await?;
         let space = self.space;
@@ -261,6 +259,7 @@ impl Reads<'_> {
         if are_all {
             whole.rows = self.rows(|next| asks::rows(space, next)).await?;
             whole.read(|answered| kept.takes(answered, true).ok())?;
+            were_read();
         }
         let wanted = kept.wanted(settled, at);
         self.wanted(&wanted, &mut whole, &AtomicUsize::new(0)).await?;
@@ -329,7 +328,7 @@ fn reads(calls: &Calls, space: Id) -> Reads<'_> {
 }
 
 /// Reads of a space what was changed in the last so many minutes. The rows of all its issues are read as well where `are_all` says so, which is
-/// told whether Jira counts fewer issues than before. Beside the space, whether they were.
+/// told whether Jira counts fewer issues than before; `were_read` is called once they are. Beside the space, whether they were.
 ///
 /// # Errors
 /// What Jira did not answer. What was changed is read by the next look then. After `Unread`, `kept` is not to be used any more.
@@ -337,11 +336,11 @@ pub async fn again(
     calls: &Calls,
     space: Id,
     kept: &mut Kept,
-    (minutes, are_all): (u64, impl FnOnce(bool) -> bool),
+    how: (u64, impl FnOnce(bool) -> bool, impl FnOnce()),
     (settled, at): (&Settled, Moment),
 ) -> Result<(SourceBoard, bool), Trouble> {
     let mut reads = reads(calls, space);
-    let read = reads.again(kept, minutes, are_all, settled, at);
+    let read = reads.again(kept, how, (settled, at));
     tokio::time::timeout(MOST_TIME, read)
         .await
         .unwrap_or(Err(Trouble::Late))

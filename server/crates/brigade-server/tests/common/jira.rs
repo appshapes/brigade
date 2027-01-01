@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use brigade_board::time::Instant as Moment;
 
@@ -36,6 +36,8 @@ pub struct Space {
     changed: BTreeMap<String, Instant>,
     /// How often something was changed in it.
     times: u32,
+    /// How many issues were moved away of which it does not say so yet.
+    moved: i64,
     /// Whether the account cannot open it any more.
     is_shut: bool,
 }
@@ -108,6 +110,7 @@ impl Space {
             comments,
             changed: BTreeMap::new(),
             times: 0,
+            moved: 0,
             is_shut: false,
         }
     }
@@ -122,7 +125,7 @@ impl Space {
     fn has_changed(&mut self, more: i64) {
         let insight = &mut self.about["insight"];
         let total = insight["totalIssueCount"].as_i64().unwrap();
-        insight["totalIssueCount"] = (total + more).into();
+        insight["totalIssueCount"] = (total + more - std::mem::take(&mut self.moved)).into();
         self.times += 1;
         insight["lastIssueUpdateTime"] = format!("2026-12-29T15:12:09.{:03}+0000", self.times).into();
     }
@@ -405,12 +408,18 @@ impl Jira {
 
     /// Somebody changes an issue.
     pub fn edit(&self, nth: usize, key: &str, does: impl FnOnce(&mut Value)) {
+        self.edit_late(nth, key, 0, does);
+    }
+
+    /// The same, where the search has it so many minutes later only.
+    pub fn edit_late(&self, nth: usize, key: &str, minutes: u64, does: impl FnOnce(&mut Value)) {
         self.with(|there| {
             let space = &mut there.spaces[nth];
             let issue = space.issue(key);
             does(&mut issue["fields"]);
             let id = issue["id"].as_str().unwrap().to_owned();
-            space.changed.insert(id, Instant::now());
+            let at = Instant::now().checked_sub(Duration::from_secs(minutes * 60));
+            space.changed.insert(id, at.unwrap());
             space.has_changed(0);
         });
     }
@@ -463,19 +472,26 @@ impl Jira {
 
     /// Somebody deletes an issue.
     pub fn deletes(&self, nth: usize, key: &str) {
-        self.with(|there| {
-            let space = &mut there.spaces[nth];
-            space.issues.retain(|issue| issue["key"] != key);
-            space.has_changed(-1);
-        });
+        self.counts_less(nth);
+        self.shows_no_more(nth, key);
     }
 
-    /// Somebody moves an issue to another space, where it has another key.
+    /// The first half of that: the space counts one less, and the search has it still.
+    pub fn counts_less(&self, nth: usize) {
+        self.with(|there| there.spaces[nth].has_changed(-1));
+    }
+
+    pub fn shows_no_more(&self, nth: usize, key: &str) {
+        self.with(|there| there.spaces[nth].issues.retain(|issue| issue["key"] != key));
+    }
+
+    /// Somebody moves an issue to another space, where it has another key. The space that it leaves does not say so before its next change, as
+    /// it was at a real Jira.
     pub fn moves_away(&self, nth: usize, key: &str, to: (usize, &str)) {
         self.with(|there| {
             let mut issue = there.spaces[nth].issue(key).clone();
             there.spaces[nth].issues.retain(|issue| issue["key"] != key);
-            there.spaces[nth].has_changed(-1);
+            there.spaces[nth].moved += 1;
             let space = &mut there.spaces[to.0];
             issue["key"] = json!(to.1);
             issue["fields"]["project"] =

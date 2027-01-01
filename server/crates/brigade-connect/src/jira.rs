@@ -535,7 +535,12 @@ pub struct Kept {
     read: BTreeMap<String, String>,
     /// How many more issues Jira counted than it gave, when it gave all.
     hidden: i64,
+    /// How often the rows of all were read for one that is missing, and had it still.
+    looked_for: u8,
 }
+
+/// How often at most that is done.
+const LOOKED_FOR: u8 = 5;
 
 impl Kept {
     /// What is read of a space before the whole of any issue. Where an issue is in two of the rows, the first holds.
@@ -567,8 +572,10 @@ impl Kept {
             issues,
             read: BTreeMap::new(),
             hidden: 0,
+            looked_for: 0,
         };
-        kept.hidden = kept.unseen();
+        // The rows can have more than was counted a moment ago, and none of those is hidden.
+        kept.hidden = kept.unseen().max(0);
         Ok(kept)
     }
 
@@ -583,7 +590,12 @@ impl Kept {
         if are_all {
             self.issues.retain(|id, _| now.issues.contains_key(id));
             self.read.retain(|id, _| now.issues.contains_key(id));
-            self.hidden = now.hidden;
+            // The search can be later than the count, so one that is missing is looked for some times before it counts as one that we never saw.
+            let is_looked_for = now.hidden < self.hidden && self.looked_for < LOOKED_FOR;
+            self.looked_for = if is_looked_for { self.looked_for + 1 } else { 0 };
+            if !is_looked_for {
+                self.hidden = now.hidden;
+            }
         }
         for (id, row) in now.issues {
             if !are_all || self.issues.get(&id).is_none_or(|had| !had.stands_as(&row)) {

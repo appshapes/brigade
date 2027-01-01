@@ -8,7 +8,7 @@ use super::*;
 use crate::app::arrivals::is_cut;
 use crate::engine::AppAsk;
 use crate::gateway::jira::Jira as StandIn;
-use crate::gateway::standin::Said;
+use crate::gateway::standin::{Asked, Said};
 use crate::jira::Jira;
 use crate::jira::tests::{code, page, setting, time_passes as there};
 
@@ -237,6 +237,12 @@ async fn what_changes_there_changes_here_within_a_minute() {
         let item = space.item(number).await;
         assert_ne!(item["state"], "open", "{item}");
     }
+    // Nothing in the space says that one was moved away: the rows of all do.
+    space.at.moves_away(0, "QUAY-13", (1, "PIER-78"));
+    space.after(1).await;
+    assert_eq!(space.item(13).await["state"], "open");
+    space.after(61).await;
+    assert_eq!(space.item(13).await["elsewhere"]["stands"], "moved");
 
     let after = space.cursor().await;
     let asked = space.at.count("");
@@ -248,9 +254,48 @@ async fn what_changes_there_changes_here_within_a_minute() {
     space.after(1).await;
     assert_eq!(space.at.count("search/jql"), of_issues);
     assert!(space.at.count("") - at_rest <= 5, "{asked} {at_rest}");
+    // A break does not have the rows of all read: what was changed since is enough, and a space that is read whole costs as many as it has.
+    let of_all = || {
+        let asked = space.at.stand_in.asked();
+        let of_all =
+            |one: &&Asked| one.body().contains("project = 10041 ORDER") && !one.body().contains("from ");
+        asked.iter().filter(of_all).count()
+    };
+    let rows = of_all();
+    space.after(15).await;
+    assert_eq!(of_all(), rows);
     space.after(61).await;
+    assert_eq!(of_all(), rows + 1);
     space.after(25 * 60).await;
     assert_eq!(space.cursor().await, after);
+}
+
+/// Jira's search can be later than its count. What was changed comes with the next rows of all, and what was deleted once the search knows it.
+#[tokio::test]
+async fn what_the_search_is_late_with_comes_too() {
+    let space = Space::new("late").await;
+    space.looks().await;
+    space.at.edit_late(0, "QUAY-5", 30, |fields| {
+        fields["summary"] = json!("Say when the pass was read")
+    });
+    space.at.counts_less(0);
+    space.after(1).await;
+    assert_ne!(space.item(5).await["title"], "Say when the pass was read");
+    assert_eq!(space.item(12).await["state"], "open");
+    space.after(1).await;
+    space.at.shows_no_more(0, "QUAY-12");
+    space.after(1).await;
+    assert_eq!(space.item(12).await["elsewhere"]["stands"], "deleted");
+    // One that we never saw is deleted: it is not looked for without end.
+    space.at.counts_less(0);
+    for _ in 0..10 {
+        space.after(1).await;
+    }
+    let asked = space.at.count("search/jql");
+    space.after(5).await;
+    assert_eq!(space.at.count("search/jql"), asked);
+    space.after(61).await;
+    assert_eq!(space.item(5).await["title"], "Say when the pass was read");
 }
 
 /// So is what stands beside its text. One that was given a security level leaves as one that only some may see, and what it says since is not
@@ -412,7 +457,7 @@ async fn a_code_in_the_name_is_no_news() {
     let space = Space::new("name").await;
     space.looks().await;
     let before = space.cursor().await;
-    for name in ["Quay app ferry-7Q2K", "Quay app"] {
+    for name in ["Quay app ferry-7Q2K", "Quay app", "Quay app ferry-8R3L"] {
         space.at.rename(0, name);
         space.after(1).await;
         assert_eq!(space.stands().await["name"], "Quay app");
