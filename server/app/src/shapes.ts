@@ -1449,7 +1449,7 @@ export interface BoardFollowed {
   /** The cards that were archived there before it came, or what was finished in a space by then, where it has any: how many of them are here, how many are not, and how many of those can come. */
   archived?: ArchivedCards;
   /** Of a space of Jira: the key of one of its issues, how many of them only some may read, and up to how many more Jira does not show. */
-  space?: Pick<SpaceThere, "key" | "for_some" | "hidden"> & { /** What each of several people of one name there has of it here, by their id there. */ has?: SpaceLooked["has"] };
+  space?: Pick<SpaceThere, "key" | "for_some" | "hidden"> & { /** What each of several people of one name there has of it here, by their id there. */ has?: SpaceLooked["has"]; /** How many of its work items were copies here before. */ copied?: number; copies?: CopiesWaiting };
   /** What is another here than there, the first hundred, and how many there are. */
   apart?: ApartFrom[];
   apart_count?: number;
@@ -1642,6 +1642,8 @@ export interface LookAnswers {
   people?: Record<string, PersonId>;
   /** Whether the files on its open cards come too, where they can. They do while nobody says otherwise. */
   files?: boolean;
+  /** The work items in Jira whose copy here has another title and is theirs all the same: by their ids, what the copy was called when that was said. It holds for no other title. */
+  same?: Record<string, string>;
 }
 /** Where each list there goes, for `bring`: the key here by the id there, the names of those that are new here by their keys, whether they come in place of those that the board began with, and the ids of those there that hold nothing and stay there. */
 export interface ShownLists {
@@ -1671,6 +1673,7 @@ export interface LookAnswer {
     shown?: ShownLists;
     hangs?: HangsThere;
     there?: SpaceLooked;
+    copies?: CopiesHere;
   };
   /** One for each of `beside.boards`, in their order, which is that in which they were made there. */
   readings: string[];
@@ -1756,8 +1759,9 @@ export interface LeftThere {
     | "long_text" | "long_ticks" | "too_many_labels" | "changed_label" | "missing_labels" | "files" | "link_password" | "odd_links" | "too_many_links" | "due_dates" | "checklists" | "empty_checklists" | "strangers" | "old_comments" | "missing_comments"
     | "comments_no_person" | "comments_for_some" | "own_comments" | "archived_cards" | "lines" | "mirrors" | "links" | "templates";
   board: string;
-  /** The number of the work item here, and its title. */
+  /** The number of the work item here, its key there where it has one, and its title. */
   card?: number;
+  key?: string;
   title?: string;
   /** Whose it is, or what it is called here. */
   name?: string;
@@ -1794,6 +1798,38 @@ export interface SpaceThere {
   /** Fields that a company made for itself. */
   more_fields: number;
 }
+/** A work item in Jira that stays there, because its copy here is not clear: another title, or more than one copy. */
+export interface UnclearCopy {
+  /** Its id, its key and its title there. */
+  id: string;
+  key: string;
+  title: string;
+  /** The owner says that the copy is it. */
+  same: boolean;
+  here: { id: ItemId; number: number; title: string }[];
+}
+/** What becomes of the work items here that somebody copied from a space by a script before the space came. */
+export interface CopiesHere {
+  /** How many follow Jira then, how many of them go on there, and the title of the first as it is here. */
+  tied: number;
+  open: number;
+  first: string;
+  /** One of them has the tag of the script, which goes. */
+  tagged: boolean;
+  /** How many comments from there are on them already. */
+  notes: number;
+  /** How many of them go on here and were finished there long ago, as done and as dropped; and how many had ended here and go on there. */
+  done: number;
+  dropped: number;
+  opened: number;
+  /** Roadmap items with the key of an epic, and copies whose key no work item has that can come. */
+  roadmap: number;
+  others: number;
+  differ: UnclearCopy[];
+  several: UnclearCopy[];
+}
+/** Those that did not come because their copies were not clear: how they stand now, and how many are clear since. */
+export type CopiesWaiting = Partial<Pick<CopiesHere, "differ" | "several">> & { clear?: number };
 /** What the look says of a Jira space alone. */
 export interface SpaceLooked extends SpaceThere {
   /** Where people open that Jira. */
@@ -2154,6 +2190,8 @@ export interface Requests {
   "bring-archived": { asks: OfBoard & { cards: number }; answers: { board: string } };
   /** Of boards that wait for an owner's yes: they stay there. One that does not wait stays as it is. */
   "leave-there": { asks: { team_ref: string; boards: string[] }; answers: { left: true } };
+  /** Has those work items of a space come that did not because their copies here were not clear: those that are by now, and the ones of `same`. */
+  "follow-copies": { asks: OfBoard & { same: Record<string, string> }; answers: { follow: number } | StillReading };
   "let-go": { asks: OfBoard; answers: { let_go: true } };
   pause: { asks: OfBoard & { is_paused: boolean }; answers: { paused: boolean } };
   /** Who somebody there is here, by their id there: the person, or an empty id for nobody of the team. Without one nothing changes, and the answer is how many work items go with them. */

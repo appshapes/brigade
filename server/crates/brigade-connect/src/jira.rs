@@ -18,9 +18,9 @@ use serde_json::value::RawValue;
 
 use crate::releases::{OfOneKind, ReleasesHere};
 use crate::source::{
-    Behind, Commenters, End, Given, Gone, How, Is, Label, Line, Means, NotHere, Other, Piece, ReleasesAre,
-    Row, SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson, SourceRelease, SourceTag, Stands,
-    StaysThere, Takes, Tool, Uses, Was, Ways, Writers,
+    Aside, Behind, Commenters, End, Given, Gone, How, Is, Label, Line, Means, NotHere, Other, Piece,
+    ReleasesAre, Row, SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson, SourceRelease,
+    SourceTag, Stands, StaysThere, Takes, Tool, Uses, Was, Ways, Writers,
 };
 use crate::trello::or_none;
 
@@ -36,6 +36,7 @@ macro_rules! members {
 }
 
 pub mod asks;
+mod copied;
 pub mod differs;
 pub mod names;
 pub mod text;
@@ -117,6 +118,8 @@ pub struct Wanted {
     pub cards: Vec<String>,
     /// With [`EPIC`].
     pub epics: Vec<String>,
+    /// With its title alone: what is finished there and has a copy here.
+    pub aside: Vec<String>,
 }
 
 /// One of those answers; the number is the page's.
@@ -147,6 +150,8 @@ pub struct Settled {
     pub dropped: Option<BTreeSet<String>>,
     /// Instead of what comes with the space, what was finished by then: all of it in part, and these whole, by their ids.
     pub past: Option<BTreeSet<String>>,
+    /// The keys at the front of what is here ([`crate::copies::keys_here`]).
+    pub copied: BTreeSet<String>,
     /// What came of its releases here by now; nothing where the space is not here yet.
     pub here: ReleasesHere,
 }
@@ -558,7 +563,8 @@ fn page<'a, T: Deserialize<'a>>(text: &'a str, part: Part) -> Result<T, Unreadab
 
 /// What Jira answered of one space, kept from one look at it to the next, so that what is as it was is not asked for again.
 ///
-/// Of an issue it has the row alone, and of an epic what [`EPIC`] asks for, because a release and a tag have that of it.
+/// Of an issue it has the row alone, and of an epic what [`EPIC`] asks for, because a release and a tag have that of it. An issue that stays
+/// there because its copy here is not clear has its title too, which the page names.
 pub struct Kept {
     space: Project,
     types: Vec<Type>,
@@ -567,6 +573,8 @@ pub struct Kept {
     issues: BTreeMap<String, Issue>,
     /// The rank of each that was read as it is now. Any other one is read before something is said of it.
     read: BTreeMap<String, String>,
+    /// The title of each that is not here and has a copy here, as it is now.
+    called: BTreeMap<String, String>,
     /// How many more issues Jira counted than it gave, when it gave all: less than none where its count stays behind.
     hidden: i64,
     /// How often the rows of all were read for one that is missing, and had it still.
@@ -607,6 +615,7 @@ impl Kept {
             versions,
             issues,
             read: BTreeMap::new(),
+            called: BTreeMap::new(),
             hidden: 0,
             looked_for: 0,
             epics_gone: BTreeSet::new(),
@@ -628,6 +637,7 @@ impl Kept {
         if are_all {
             self.issues.retain(|id, _| now.issues.contains_key(id));
             self.read.retain(|id, _| now.issues.contains_key(id));
+            self.called.retain(|id, _| now.issues.contains_key(id));
             // The search can be later than the count, so one that is missing is looked for some times before it counts as one that we never saw.
             let is_looked_for = unseen < self.hidden && self.looked_for < LOOKED_FOR;
             self.looked_for = if is_looked_for { self.looked_for + 1 } else { 0 };
@@ -638,6 +648,7 @@ impl Kept {
         for (id, row) in now.issues {
             if !are_all || self.issues.get(&id).is_none_or(|had| !had.stands_as(&row)) {
                 self.read.remove(&id);
+                self.called.remove(&id);
                 self.issues.insert(id, row);
             }
         }
@@ -674,7 +685,7 @@ impl Kept {
     pub fn finished(&self, settled: &Settled, at: Instant) -> Vec<String> {
         let whole = self.issues.keys().cloned().collect();
         let those = self.those(settled, Some(&whole), at);
-        let work = those.filter(|row| row.fields.is.level < 1);
+        let work = those.into_iter().filter(|row| row.fields.is.level < 1);
         work.map(|row| row.id.clone()).collect()
     }
 
@@ -754,13 +765,13 @@ impl Kept {
         })
     }
 
-    /// Those of which more than the row is read: the open ones, or the finished ones among `past`.
-    fn those<'a>(
+    /// What `says` finds by the rows of all: how each stands, and which epic it belongs to.
+    fn judged<'a, T>(
         &'a self,
         settled: &Settled,
-        past: Option<&'a BTreeSet<String>>,
         at: Instant,
-    ) -> impl Iterator<Item = &'a Issue> {
+        says: impl FnOnce(&Judge<'_>, &Issues<'a>, Vec<&'a Issue>) -> T,
+    ) -> T {
         let out = self.out(settled);
         let rows: Vec<&Issue> = self.issues.values().collect();
         let ends = lists(&self.types, &rows, settled, out).ends;
@@ -778,20 +789,34 @@ impl Kept {
                 .map(|row| (row.id.as_str(), *row))
                 .collect(),
         };
-        let those = rows.iter().filter(|row| judge.is_read(row, all.epic(row), past));
-        those.copied().collect::<Vec<_>>().into_iter()
+        says(&judge, &all, rows)
+    }
+
+    /// Those of which more than the row is read: the open ones, or the finished ones among `past`.
+    fn those(&self, settled: &Settled, past: Option<&BTreeSet<String>>, at: Instant) -> Vec<&Issue> {
+        self.judged(settled, at, |judge, all, rows| {
+            let those = rows.into_iter();
+            those
+                .filter(|row| judge.is_read(row, all.epic(row), past))
+                .collect()
+        })
     }
 
     /// Which issues are to be read, by the rows of all.
     #[must_use]
     pub fn wanted(&self, settled: &Settled, at: Instant) -> Wanted {
         let those = self.those(settled, settled.past.as_ref(), at);
-        let those = those.filter(|row| !self.read.contains_key(&row.id));
+        let those = those.into_iter().filter(|row| !self.read.contains_key(&row.id));
         let (epics, cards): (Vec<&Issue>, Vec<&Issue>) = those.partition(|row| row.fields.is.level == 1);
         let ids = |of: Vec<&Issue>| of.into_iter().map(|row| row.id.clone()).collect();
+        let ended = self
+            .copied(settled, at)
+            .into_iter()
+            .filter(|(_, stands)| !stands.is_open());
         Wanted {
             cards: ids(cards),
             epics: ids(epics),
+            aside: ended.map(|(row, _)| row.id.clone()).collect(),
         }
     }
 }
@@ -1006,6 +1031,30 @@ impl Kept {
         let cards = issues.iter().copied().filter(|issue| issue.fields.is.level < 1);
         let (mut comes, finished): (Vec<&Issue>, Vec<&Issue>) =
             cards.partition(|issue| judge.stands(issue, all.epic(issue)).is_open());
+        // What is finished there stays, but for what ties a copy of it that is here.
+        let has_copy = |issue: &&&Issue| settled.copied.contains(&issue.key) && whole.contains_key(&issue.id);
+        let aside = { finished.iter() }.filter(|issue| settled.past.is_none() && has_copy(issue));
+        let aside = aside.map(|issue| {
+            let list = lists.goes.get(&issue.fields.status.id).cloned();
+            let status = &issue.fields.status.name;
+            let its = { lists.all.iter() }.find(|one| Some(&one.id) == list.as_ref());
+            Aside {
+                id: issue.id.clone(),
+                number: number_of(&issue.key),
+                key: issue.key.clone(),
+                link: all.link(&issue.key),
+                title: issue.fields.title.clone(),
+                stands_as: { its.filter(|list| !same_without_case(&list.name, status)) }
+                    .map(|_| status.clone())
+                    .unwrap_or_default(),
+                list: list.unwrap_or_default(),
+                stands: judge.stands(issue, all.epic(issue)),
+            }
+        });
+        let aside: Vec<Aside> = aside.collect();
+        let epic_keys = { issues.iter() }.filter(|issue| issue.fields.is.level == 1);
+        let epic_keys = epic_keys.map(|issue| issue.key.clone()).collect();
+        let stays_finished = finished.len() - aside.len();
         let nth = |issue: &Issue| {
             let list = lists.goes.get(&issue.fields.status.id);
             lists.all.iter().position(|one| Some(&one.id) == list)
@@ -1058,7 +1107,7 @@ impl Kept {
         let behind = [
             (for_some.len(), Behind::ForSome(for_some.len())),
             (hidden, Behind::Hidden(hidden)),
-            (finished.len(), Behind::Finished(finished.len())),
+            (stays_finished, Behind::Finished(stays_finished)),
             (epics, Behind::Epics(epics)),
             (
                 above.len(),
@@ -1277,6 +1326,9 @@ impl Kept {
             releases_gone,
             ends: lists.ends,
             highest,
+            key: space.key.clone(),
+            epics: epic_keys,
+            aside,
             id: space.id.clone(),
             name: way::name(&space.name, &space.key),
             ..SourceBoard::default()

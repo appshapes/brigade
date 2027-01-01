@@ -16,6 +16,15 @@ const NOW = "2027-01-01T12:00:00Z";
 const space = (is: Partial<BoardFollowed> = {}): BoardFollowed => ({ tool: "jira", id: "10041", name: "Ferry app", link: "", by: "", since: NOW, is: "here", cards: 22, space: { key: "FERRY-41", for_some: 0, hidden: 0 }, ...is });
 const left = (why: LeftThere["why"], is: Partial<LeftThere> = {}): LeftThere => ({ why, board: "Ferry app", count: 2, ...is });
 
+test("what does not come whole is named by its key in Jira, also where a copy has a number of its own here", () => {
+  const said = (why: LeftThere["why"]) => differences({ tool: "Jira", boards: [], left: [left(why, { card: 212, key: "FERRY-41", count: 360 })], key: "FERRY-7" }).map(({ then }) => then).join(" ");
+  for (const why of ["long_title", "long_text", "too_many_labels", "unread", "old_comments"] as const) {
+    assert.match(said(why), /FERRY-41\b/, why);
+    assert.doesNotMatch(said(why), /212/, why);
+  }
+  assert.match(differences({ tool: "Trello", boards: [], left: [left("long_title", { card: 212, count: 360 })] })[0]!.then, /^Card 212 /);
+});
+
 test("no sentence about a space of Jira speaks of Trello, of a card or of an archive", () => {
   const t = tellsOf(space());
   const at = Date.parse(NOW);

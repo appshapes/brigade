@@ -1586,6 +1586,9 @@ dialog .its-rows li > div > .icon { flex: none; width: 16px; color: var(--quiet)
 .its-rows .small { display: block; }
 .its-rows li > p { margin: 0 0 8px; }
 .its-rows + p { margin-top: 8px; }
+.copies:not(:first-child) { margin-top: 20px; }
+.copies > .acts { margin-top: 8px; }
+.copies .first[aria-disabled="true"], .copies .first[aria-disabled="true"]:hover { background: var(--chosen); color: var(--quiet); cursor: default; }
 .look .notice { margin-block: 12px; padding: 10px 14px; border-radius: var(--round-card); box-shadow: inset 0 0 0 1px var(--line); }
 .who-is-who .of-board { display: grid; flex: 1; min-width: 0; padding-block: 4px; line-height: 1.35; }
 /* The name of a card's board takes what the line has, up to whose the card is. */

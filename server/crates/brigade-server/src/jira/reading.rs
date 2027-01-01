@@ -240,6 +240,7 @@ impl Reads<'_> {
             return Err(Trouble::TooLarge);
         }
         self.issues(&wanted.epics, asks::epics, whole, count).await?;
+        self.issues(&wanted.aside, asks::titles, whole, count).await?;
         self.issues(&wanted.cards, asks::cards, whole, count).await
     }
 
@@ -379,6 +380,18 @@ pub async fn finished(
     tokio::time::timeout(MOST_TIME, read)
         .await
         .unwrap_or(Err(Trouble::Late))
+}
+
+/// What those issues are called now, a few at a time.
+///
+/// # Errors
+/// What Jira did not answer.
+pub async fn titles(calls: &Calls, space: Id, issues: &[String]) -> Result<Vec<String>, Trouble> {
+    let (mut reads, mut whole, count) = (reads(calls, space), Whole::default(), AtomicUsize::new(0));
+    let read = reads.issues(issues, asks::titles, &mut whole, &count);
+    let read = tokio::time::timeout(MOST_TIME, read).await;
+    read.unwrap_or(Err(Trouble::Late))?;
+    Ok(whole.issues)
 }
 
 /// The versions of a space as Jira writes them: another text once one of them is another.

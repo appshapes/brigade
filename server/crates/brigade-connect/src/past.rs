@@ -15,6 +15,7 @@ use crate::arrive::{
     Answers, Here, ListGoes, Settled, arrive_with, id_of, is_open, item_in, known_cards, name_of, open_lists,
     tags_of,
 };
+use crate::copies::Found;
 use crate::follow::{board_then, goes_on};
 use crate::lists::Plan;
 use crate::source::{Is, Source, SourceBoard, SourceCard, Stands, Tool};
@@ -34,9 +35,10 @@ pub struct Of<'a> {
     pub since: Instant,
 }
 
-/// Whether a work item came as one that was archived already: it had ended there before its board came.
+/// Whether a work item came as one that was archived already: it had ended there before its board came. One that was here before, and was
+/// tied to its card, did not come.
 fn was_archived(item: &Item, of: Of<'_>) -> bool {
-    let from = item.elsewhere.as_ref();
+    let from = item.elsewhere.as_ref().filter(|_| item.created_theirs.is_some());
     from.is_some_and(|from| {
         from.tool == of.tool.key && from.board_id == of.board && from.stands == of.tool.ended
     }) && !item.said.state.is_empty()
@@ -79,12 +81,13 @@ pub fn missing(cards: &[String], tool: Tool, board: &Board) -> usize {
         .count()
 }
 
-/// The archived cards of a board there that are not here, by their ids: those that changed last first.
+/// The archived cards of a board there that are not here, by their ids: those that changed last first. One that has a copy here is tied to it
+/// by its owner's press alone ([`crate::copies`]), and is none of them.
 #[must_use]
 pub fn archived_there(source: &SourceBoard, tool: Tool, board: &Board) -> Vec<String> {
-    let known = known_cards(tool, board);
+    let (known, copied) = (known_cards(tool, board), Found::on(board, &source.key));
     let mut cards: Vec<&SourceCard> = archived(source)
-        .filter(|card| !known.contains_key(card.id.as_str()))
+        .filter(|card| !known.contains_key(card.id.as_str()) && !copied.has(&card.key))
         .collect();
     cards.sort_by_cached_key(|card| std::cmp::Reverse((Instant::parse(&card.active), card.id.clone())));
     cards.into_iter().map(|card| card.id.clone()).collect()

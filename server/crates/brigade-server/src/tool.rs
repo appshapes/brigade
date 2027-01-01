@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use brigade_board::time::Instant as Moment;
 use brigade_connect::back::Goes;
+use brigade_connect::copies::{Issue, Those};
 use brigade_connect::jira::JIRA;
 use brigade_connect::made::{Made, Told};
 use brigade_connect::source::{Attached, Label, Smaller, Tool};
@@ -119,6 +120,16 @@ pub trait There: Send + Sync + 'static {
 
     /// Why a board is read no more, as it stands there now. `had` is the workspace that it was brought from.
     fn cut(had: &str, now: (&str, bool)) -> Option<Cut>;
+
+    /// The cards of a board that are not on the team's board though somebody copied them by a script: which of them are meant is said with
+    /// what was found there.
+    fn copied(
+        &self,
+        _of: &AtWork,
+        _those: &Those,
+    ) -> impl Future<Output = Result<Vec<Issue>, Trouble>> + Send {
+        std::future::ready(Ok(Vec::new()))
+    }
 
     /// A board of a team cannot be read any more, from now on.
     fn is_shut(&self, _team_ref: &str, _board: &str) {}

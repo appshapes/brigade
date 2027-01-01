@@ -162,6 +162,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0152. Stop the monthly repository review, and keep its workflow](0152-stop-the-monthly-repository-review-and-keep-its-workflow.md)
 - [0153. Run the Go tests of CI on the limits that ship](0153-run-the-go-tests-of-ci-on-the-limits-that-ship.md)
 - [0154. Wait for an owner once a space of Jira could not be opened](0154-wait-for-an-owner-once-a-space-of-jira-could-not-be-opened.md)
+- [0156. Tie a copy from before a space of Jira by the key at the front of its title](0156-tie-a-copy-from-before-a-space-of-jira-by-the-key-at-the-front-of-its-title.md)
 
 ## Record a decision
 

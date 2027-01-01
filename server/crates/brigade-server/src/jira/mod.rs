@@ -136,6 +136,7 @@ fn settled(of: &AtWork, past: Option<BTreeSet<String>>) -> Settled {
         dropped: Some(its.dropped),
         past,
         here: of.releases.clone(),
+        ..Settled::default()
     }
 }
 
@@ -152,7 +153,7 @@ pub fn there(space: &SourceBoard, site: &str, (administers, only_reads): (bool, 
     }
     let has = { has.iter() }
         .map(|(person, (key, cards))| ((*person).to_owned(), json!({"key": key, "cards": cards})));
-    let mut there = json!(differs(space));
+    let mut there = json!(differs(space, &BTreeSet::new()));
     there["has"] = Value::Object(has.collect());
     there["site"] = json!(site);
     there["ends"] = ends.collect();
@@ -413,12 +414,31 @@ impl Jira {
         }))
     }
 
-    /// Reads a space that a team follows already, as its owner settled it: that it is the team's was shown when it was brought.
+    /// Reads a space that a team follows already, as its owner settled it: that it is the team's was shown when it was brought. `copied` has the
+    /// keys at the front of what is here.
     ///
     /// # Errors
     /// What Jira did not answer, and a space that is not there any more, or not on the site it was brought from.
-    pub async fn read_on(&self, of: &AtWork) -> Result<Arc<Reading>, Trouble> {
-        self.read_as_settled(of, None).await
+    pub async fn read_on(&self, of: &AtWork, copied: BTreeSet<String>) -> Result<Arc<Reading>, Trouble> {
+        self.read_as_settled(of, None, copied).await
+    }
+
+    /// The same for an owner who waits for it at a page. After `most` it says that it is not read yet, and reads on.
+    ///
+    /// # Errors
+    /// What stops it, in words for that owner.
+    pub async fn look_on(
+        self: &Arc<Self>,
+        of: &AtWork,
+        copied: BTreeSet<String>,
+        most: Duration,
+    ) -> Result<Looked<Arc<Reading>>, Error> {
+        let name = format!("{} that is here {copied:?}", of.board);
+        let (this, its) = (Arc::clone(self), of.clone());
+        let read = |_| async move { this.read_as_settled(&its, None, copied).await };
+        let of = (of.team_ref.clone(), name);
+        let looked = self.readings.look(of, most, read).await;
+        looked.map_err(|trouble| trouble.error(JIRA))
     }
 
     /// What was finished in such a space by now: all of it in part, or, where `issues` names some, those alone and whole.
@@ -429,7 +449,7 @@ impl Jira {
     /// As above.
     pub async fn archive(&self, of: &AtWork, issues: Option<&[String]>) -> Result<Source, Trouble> {
         let whole = issues.unwrap_or_default().iter().cloned().collect();
-        let reading = self.read_as_settled(of, Some(whole)).await?;
+        let reading = self.read_as_settled(of, Some(whole), BTreeSet::new()).await?;
         let mut source = Source::clone(&reading.source);
         if issues.is_some() {
             { source.boards.iter_mut() }.for_each(|space| space.cards.retain(|card| !card.is_in_part));
@@ -441,9 +461,13 @@ impl Jira {
         &self,
         of: &AtWork,
         past: Option<BTreeSet<String>>,
+        copied: BTreeSet<String>,
     ) -> Result<Arc<Reading>, Trouble> {
         let id: Id = of.board.parse().map_err(|_| Trouble::Gone)?;
-        let settled = settled(of, past);
+        let settled = Settled {
+            copied,
+            ..settled(of, past)
+        };
         let read = match self.calls.id_of_site().await {
             Ok(site) if site != of.workspace => Err(Trouble::Gone),
             Ok(_) => {

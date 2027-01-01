@@ -134,7 +134,7 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
       await its.getByText("Only this space of strait-ferries.example comes here. It follows Jira after that: what changes there changes here. Nothing goes back to Jira yet.").waitFor();
       await its.getByText("You can change this later on the page Jira.").waitFor();
       const different = await textOf(its.locator("section", { has: page.getByRole("heading", { name: "What is different here" }) }).getByRole("listitem"));
-      assert.ok(different.includes("What is finished stands in Shipped until its version is out, and for 14 days where there is no version to wait for. Then it ends here. What is dropped here ends at once, and is in no release. 3 work items would have ended here by now, and stay in Jira. Once the space is here, you can bring them too."), different.join("\n"));
+      assert.ok(different.includes("What is finished stands in Shipped until its version is out, and for 14 days where there is no version to wait for. Then it ends here. What is dropped here ends at once. 3 work items would have ended here by now, and stay in Jira. Once the space is here, you can bring them too."), different.join("\n"));
       assert.ok(different.includes("2 labels too many. QUAY-6 has more than a work item can. They stay in Jira."), different.join("\n"));
       assert.equal(different.at(-1), "Brigade may only read there. That is enough for all of this.");
       assert.doesNotMatch((await its.innerText()).replaceAll("Somebody on Jira", ""), /Trello|\bcards?\b|on Jira/i);
