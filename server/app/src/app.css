@@ -1470,6 +1470,9 @@ input.its-key { width: 9rem; text-transform: uppercase; }
 .trello .lines .number { color: var(--quiet); font-weight: var(--plain); }
 .trello .who-is-who { max-width: 28rem; }
 .trello .more { margin-top: 4px; }
+.trello .lines + p.small { margin-top: 8px; }
+/* What is no work item has a sentence there, and not a title. */
+.trello .lines .room .title { white-space: normal; }
 /* Its words begin where the sentence over it does. */
 .trello .new-work { max-width: 28rem; margin-top: 10px; padding-inline: 0; }
 .trello .new-work:hover { background: none; }

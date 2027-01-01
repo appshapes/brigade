@@ -10,6 +10,7 @@ import { tellsOf } from "../src/core/look.ts";
 import type { ApartFrom, BoardFollowed, LeftThere } from "../src/shapes.ts";
 import { TEAMS } from "../standin/server.ts";
 import { BROWSERS, dialog, KINDS, Session } from "./browser.ts";
+import { withEachLetters } from "./letters.ts";
 
 const NOW = "2027-01-01T12:00:00Z";
 const space = (is: Partial<BoardFollowed> = {}): BoardFollowed => ({ tool: "jira", id: "10041", name: "Ferry app", link: "", by: "", since: NOW, is: "here", cards: 22, space: { key: "FERRY-41", for_some: 0, hidden: 0 }, ...is });
@@ -136,6 +137,22 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       await its.getByText("No space from Jira comes here.").waitFor();
       await its.getByText("7 work items here are from one that this team has let go of.").waitFor();
       await side(page).waitFor({ state: "detached" });
+    } finally {
+      await on.end();
+    }
+  });
+
+  withEachLetters(test, "what only some may read is whole on a phone", async () => {
+    const { on, page, its } = await start();
+    try {
+      await page.getByRole("button", { name: "Bring it here" }).click();
+      await page.locator(".told").getByText("Ferry app is here").waitFor();
+      on.server.switches.stands = { space: { key: "FERRY-41", for_some: 1, hidden: 3 }, left: [{ why: "comments_for_some", board: "Ferry app", count: 9 }] };
+      await page.setViewportSize({ width: 390, height: 844 });
+      await on.open("jira");
+      const some = its.getByText("9 comments and up to 4 work items that only some may read");
+      await some.waitFor();
+      assert.ok(await some.evaluate((one) => one.scrollWidth <= one.clientWidth));
     } finally {
       await on.end();
     }
