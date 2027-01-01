@@ -138,7 +138,11 @@ members!(Spaces { values: Vec<Box<RawValue>> });
 members!(Counted {
     insight: super::Insight
 });
-members!(Beats { id: String, name: String, insight: Insight });
+members!(Beats {
+    id: String,
+    name: String,
+    insight: Insight
+});
 members!(Insight { total = "totalIssueCount": usize, changed = "lastIssueUpdateTime": String });
 members!(Versions { values: Vec<IgnoredAny>, is_last = "isLast": bool });
 members!(Rows { issues: Vec<IgnoredAny>, next = "nextPageToken": Option<String>, is_last = "isLast": bool });
@@ -232,7 +236,10 @@ mod tests {
         let ask = spaces(&[10_001, 10_002]);
         assert_eq!(
             (ask.path.as_str(), ask.body),
-            ("/rest/api/3/project/search?id=10001&id=10002&expand=insight", None)
+            (
+                "/rest/api/3/project/search?id=10001&id=10002&expand=insight",
+                None
+            )
         );
     }
 

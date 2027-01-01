@@ -16,16 +16,16 @@ use serde_json::Value;
 use serde_json::value::RawValue;
 
 use crate::source::{
-    Behind, Commenters, End, Given, Is, Label, Line, Means, NotHere, Other, Piece, ReleasesAre, SourceBoard,
-    SourceCard, SourceList, SourceNote, SourcePerson, SourceRelease, SourceTag, Stands, StaysThere, Takes,
-    Tool, Uses, Was, Ways, Writers,
+    Behind, Commenters, End, Given, Gone, How, Is, Label, Line, Means, NotHere, Other, Piece, ReleasesAre,
+    Row, SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson, SourceRelease, SourceTag, Stands,
+    StaysThere, Takes, Tool, Uses, Was, Ways, Writers,
 };
 use crate::trello::or_none;
 
 /// A struct of members that may each be missing or `null`.
 macro_rules! members {
     ($name:ident { $($member:ident $(= $theirs:literal)?: $type:ty),* $(,)? }) => {
-        #[derive(Default, Deserialize)]
+        #[derive(Clone, Default, Deserialize)]
         #[serde(default)]
         struct $name {
             $($(#[serde(rename = $theirs)])? #[serde(deserialize_with = "or_none")] $member: $type,)*
@@ -345,7 +345,7 @@ struct Lists {
 
 /// A status is a list, those of one name are one, and all that end work are the last one. Where an epic is a release, its own statuses end
 /// work too, and are no list.
-fn lists(types: &[Type], issues: &[Issue], settled: &Settled, out: ReleasesAre) -> Lists {
+fn lists(types: &[Type], issues: &[&Issue], settled: &Settled, out: ReleasesAre) -> Lists {
     let above: BTreeSet<&str> = { issues.iter() }
         .filter(|issue| issue.fields.is.level > 0)
         .map(|issue| issue.fields.is.id.as_str())
@@ -520,17 +520,25 @@ fn page<'a, T: Deserialize<'a>>(text: &'a str, part: Part) -> Result<T, Unreadab
     })
 }
 
-/// What is read of a space before the whole of any issue.
-struct Begun {
+/// What Jira answered of one space, kept from one look at it to the next, so that what is as it was is not asked for again.
+///
+/// Of an issue it has the row alone, and of an epic what [`EPIC`] asks for, because a release and a tag have that of it.
+pub struct Kept {
     space: Project,
     types: Vec<Type>,
     versions: Vec<Version>,
-    /// Each issue once, as its row has it.
-    rows: Vec<Issue>,
+    /// Each issue by its id.
+    issues: BTreeMap<String, Issue>,
+    /// The rank of each that was read as it is now. Any other one is read before something is said of it.
+    read: BTreeMap<String, String>,
 }
 
-impl Begun {
-    fn of(answered: &Answered<'_>) -> Result<Self, Unreadable> {
+impl Kept {
+    /// What is read of a space before the whole of any issue. Where an issue is in two of the rows, the first holds.
+    ///
+    /// # Errors
+    /// For an answer that is none of Jira's.
+    pub fn of(answered: &Answered<'_>) -> Result<Self, Unreadable> {
         let space: Project = page(answered.space, Part::Space)?;
         let types = page(answered.statuses, Part::Statuses)?;
         let mut versions = Vec::new();
@@ -540,18 +548,56 @@ impl Begun {
         // One can be on two pages when somebody orders them between the two answers.
         let mut seen = BTreeSet::new();
         versions.retain(|version: &Version| seen.insert(version.id.clone()));
-        let mut rows = Vec::new();
+        let mut issues = BTreeMap::new();
         for (nth, text) in answered.rows.iter().enumerate() {
-            rows.extend(page::<IssuePage>(text, Part::Rows(nth))?.issues);
+            for issue in page::<IssuePage>(text, Part::Rows(nth))?.issues {
+                if space.has(&issue) {
+                    issues.entry(issue.id.clone()).or_insert_with(|| issue.row());
+                }
+            }
         }
-        let mut seen = BTreeSet::new();
-        rows.retain(|issue: &Issue| space.has(issue) && seen.insert(issue.id.clone()));
         Ok(Self {
             space,
             types,
             versions,
-            rows,
+            issues,
+            read: BTreeMap::new(),
         })
+    }
+
+    /// Takes in what Jira answers now. `are_all`: the rows are those of all its issues, and one that is in none of them is not there any
+    /// more. Else they are those of the issues that were changed.
+    ///
+    /// # Errors
+    /// For an answer that is none of Jira's: then it is as it was.
+    pub fn takes(&mut self, answered: &Answered<'_>, are_all: bool) -> Result<(), Unreadable> {
+        let now = Self::of(answered)?;
+        (self.space, self.types, self.versions) = (now.space, now.types, now.versions);
+        if are_all {
+            self.issues.retain(|id, _| now.issues.contains_key(id));
+            self.read.retain(|id, _| now.issues.contains_key(id));
+        }
+        for (id, row) in now.issues {
+            if !are_all || self.issues.get(&id).is_none_or(|had| !had.stands_as(&row)) {
+                self.read.remove(&id);
+                self.issues.insert(id, row);
+            }
+        }
+        // A status has another name, and no issue was changed by that.
+        let named = self.types.iter().flat_map(|one| &one.statuses);
+        let named: BTreeMap<&str, &Status> = named.map(|status| (status.id.as_str(), status)).collect();
+        for issue in self.issues.values_mut() {
+            if let Some(now) = named.get(issue.fields.status.id.as_str()) {
+                issue.fields.status = Status::clone(now);
+            }
+        }
+        Ok(())
+    }
+
+    /// How many issues Jira counted in it.
+    #[must_use]
+    pub fn total(&self) -> usize {
+        self.space.insight.total
     }
 
     fn has_versions(&self) -> bool {
@@ -563,6 +609,68 @@ impl Begun {
             true => ReleasesAre::Versions,
             false => ReleasesAre::Epics,
         })
+    }
+
+    /// Which issues are to be read, by the rows of all.
+    #[must_use]
+    pub fn wanted(&self, settled: &Settled, at: Instant) -> Wanted {
+        let versions: BTreeMap<&str, &Version> = { self.versions.iter() }
+            .map(|one| (one.id.as_str(), one))
+            .collect();
+        let out = self.out(settled);
+        let rows: Vec<&Issue> = self.issues.values().collect();
+        let ends = lists(&self.types, &rows, settled, out).ends;
+        let how = (out, settled.past.as_ref());
+        let those = { rows.into_iter() }
+            .filter(|row| !self.read.contains_key(&row.id) && is_read(row, how, &versions, &ends, at));
+        let (epics, cards): (Vec<&Issue>, Vec<&Issue>) = those.partition(|row| row.fields.is.level == 1);
+        let ids = |of: Vec<&Issue>| of.into_iter().map(|row| row.id.clone()).collect();
+        Wanted {
+            cards: ids(cards),
+            epics: ids(epics),
+        }
+    }
+}
+
+impl Issue {
+    /// Of an issue no more than its row: what stands in it beside that is not kept, the title of the one above it neither.
+    fn row(&self) -> Self {
+        let has = &self.fields;
+        let above = has.parent.as_ref().map(|above| Linked {
+            id: above.id.clone(),
+            key: above.key.clone(),
+            fields: Titled::default(),
+        });
+        Self {
+            id: self.id.clone(),
+            key: self.key.clone(),
+            fields: Fields {
+                status: has.status.clone(),
+                since: has.since.clone(),
+                is: has.is.clone(),
+                project: has.project.clone(),
+                versions: has.versions.clone(),
+                level: has.level,
+                parent: above,
+                ..Fields::default()
+            },
+        }
+    }
+
+    /// Whether a row says of it what this one does.
+    fn stands_as(&self, row: &Self) -> bool {
+        fn of(issue: &Issue) -> (&str, &str, &str, bool, Option<&str>, BTreeSet<&str>) {
+            let has = &issue.fields;
+            (
+                &has.status.id,
+                &has.since,
+                &has.is.id,
+                has.level.is_some(),
+                has.parent.as_ref().map(|above| above.id.as_str()),
+                has.versions.iter().map(|one| one.id.as_str()).collect(),
+            )
+        }
+        of(self) == of(row)
     }
 }
 
@@ -591,25 +699,12 @@ fn is_read(
     fields.level.is_none() && comes()
 }
 
-/// Which issues are to be read, by the rows of all.
+/// Which issues of a space are to be read that was not here before, by the rows of all.
 ///
 /// # Errors
 /// For an answer that is none of Jira's.
 pub fn wanted(answered: &Answered<'_>, settled: &Settled, at: Instant) -> Result<Wanted, Unreadable> {
-    let begun = Begun::of(answered)?;
-    let versions: BTreeMap<&str, &Version> = { begun.versions.iter() }
-        .map(|one| (one.id.as_str(), one))
-        .collect();
-    let out = begun.out(settled);
-    let ends = lists(&begun.types, &begun.rows, settled, out).ends;
-    let how = (out, settled.past.as_ref());
-    let those = { begun.rows.iter() }.filter(|row| is_read(row, how, &versions, &ends, at));
-    let (epics, cards): (Vec<&Issue>, Vec<&Issue>) = those.partition(|row| row.fields.is.level == 1);
-    let ids = |of: Vec<&Issue>| of.into_iter().map(|row| row.id.clone()).collect();
-    Ok(Wanted {
-        cards: ids(cards),
-        epics: ids(epics),
-    })
+    Ok(Kept::of(answered)?.wanted(settled, at))
 }
 
 /// Reads what Jira answered of one space. `account` is the id of the account that asked. `at` is when it was asked.
@@ -622,288 +717,381 @@ pub fn read(
     settled: &Settled,
     at: Instant,
 ) -> Result<SourceBoard, Unreadable> {
-    let begun = Begun::of(answered)?;
-    let (out, has_versions) = (begun.out(settled), begun.has_versions());
-    let Begun {
-        space,
-        types,
-        versions,
-        rows,
-    } = begun;
-    let (mut whole, mut own) = (BTreeMap::new(), BTreeMap::new());
-    for (nth, text) in answered.issues.iter().enumerate() {
-        let issues = page::<IssuePage>(text, Part::Issues(nth))?.issues;
-        whole.extend(issues.into_iter().map(|one| (one.id.clone(), one)));
-        let of = page::<OwnPage>(text, Part::Issues(nth))?.issues;
-        own.extend(of.into_iter().map(|one| (one.id.clone(), one)));
-    }
-    let mut more: BTreeMap<&str, Vec<Note>> = BTreeMap::new();
-    for (nth, (issue, text)) in answered.comments.iter().enumerate() {
-        let notes = page::<Notes>(text, Part::Comments(nth))?.comments;
-        more.entry(issue).or_default().extend(notes);
-    }
-    let highest = rows.iter().map(|row| number_of(&row.key)).max();
-    let highest = highest.unwrap_or_default();
-    let hidden = space.insight.total.saturating_sub(rows.len());
-    // The whole one is the newer.
-    let issues = rows.into_iter().map(|row| whole.remove(&row.id).unwrap_or(row));
-    let (mut issues, for_some): (Vec<Issue>, Vec<Issue>) =
-        { issues.filter(|issue| space.has(issue)) }.partition(|issue| issue.fields.level.is_none());
-    let for_some = for_some.len();
-    issues.sort_by_key(|issue| number_of(&issue.key));
-    let by_id: BTreeMap<&str, &Version> = versions.iter().map(|one| (one.id.as_str(), one)).collect();
-    let lists = lists(&types, &issues, settled, out);
-    // One that is not there any more when it was to be read whole.
-    let how = (out, settled.past.as_ref());
-    issues.retain(|issue| own.contains_key(&issue.id) || !is_read(issue, how, &by_id, &lists.ends, at));
+    Kept::of(answered)?.read(answered, account, settled, at)
+}
 
-    let own: BTreeMap<&str, _> = { issues.iter() }
-        .filter_map(|issue| Some((issue.id.as_str(), own_fields(own.get(&issue.id)?))))
-        .collect();
-    let all = Issues {
-        site: answered.site,
-        all: issues.iter().map(|issue| (issue.id.as_str(), issue)).collect(),
-    };
-
-    let cards = issues.iter().filter(|issue| issue.fields.is.level < 1);
-    let (mut comes, finished): (Vec<&Issue>, Vec<&Issue>) =
-        cards.partition(|issue| stands(&issue.fields, out, &by_id, &lists.ends, at).is_open());
-    let nth = |issue: &Issue| {
-        let list = lists.goes.get(&issue.fields.status.id);
-        lists.all.iter().position(|one| Some(&one.id) == list)
-    };
-    let rank = |issue: &Issue| own.get(issue.id.as_str()).and_then(|(rank, ..)| rank.as_deref());
-    comes.sort_by_key(|issue| (nth(issue), rank(issue), number_of(&issue.key)));
-    let mut uses: BTreeSet<Uses> = comes.iter().flat_map(|issue| issue.fields.uses()).collect();
-    let of_those = || comes.iter().filter_map(|issue| own.get(issue.id.as_str()));
-    if of_those().any(|(_, has_sprint, _)| *has_sprint) {
-        uses.insert(Uses::Sprints);
-    }
-    uses.insert(Uses::WebLinks);
-    let more_fields: BTreeSet<&str> = of_those()
-        .flat_map(|(_, _, others)| others.iter().copied())
-        .collect();
-    let more_fields = more_fields.len();
-
-    let (releases, releases_gone) = releases(&space, &versions, &comes, &all, &lists.ends, out);
-    let go_on = || issues.iter().filter(|issue| !issue.fields.status.is_done());
-    let above: Vec<&Issue> = go_on().filter(|issue| issue.fields.is.level > 1).collect();
-    let used: BTreeSet<&str> = match out {
-        ReleasesAre::Epics => releases.iter().map(|one| one.id.as_str()).collect(),
-        ReleasesAre::Versions => { comes.iter() }
-            .filter_map(|issue| Some(all.epic(issue)?.id.as_str()))
-            .collect(),
-    };
-    let epics = go_on().filter(|issue| issue.fields.is.level == 1);
-    let epics = epics.filter(|issue| !used.contains(issue.id.as_str())).count();
-    let types: BTreeSet<&str> = above.iter().map(|issue| issue.fields.is.name.as_str()).collect();
-    let behind = [
-        (for_some, Behind::ForSome(for_some)),
-        (hidden, Behind::Hidden(hidden)),
-        (finished.len(), Behind::Finished(finished.len())),
-        (epics, Behind::Epics(epics)),
-        (
-            above.len(),
-            Behind::AboveEpics {
-                count: above.len(),
-                types: types.into_iter().map(str::to_owned).collect(),
-            },
-        ),
-    ];
-    let behind = behind.into_iter().filter(|(count, _)| *count > 0);
-
-    let comes = match settled.past {
-        None => comes,
-        Some(_) => finished,
-    };
-
-    // Whose texts come, and which.
-    let mut said: BTreeMap<&str, Vec<&Note>> = BTreeMap::new();
-    let mut stays = Vec::new();
-    for issue in &comes {
-        let mut had = BTreeSet::new();
-        // Those that were asked for by themselves are the newer: one can be for some only since.
-        let later = more.get(issue.id.as_str()).into_iter().flatten();
-        for note in later.chain(&issue.fields.notes.comments) {
-            if !had.insert(&note.id) {
-                continue;
-            }
-            let why = if note.some.is_some() || note.is_public == Some(false) {
-                NotHere::ForSome
-            } else if note.author.id != account && !note.author.is_active_person() {
-                NotHere::NoActivePerson
-            } else {
-                said.entry(&issue.id).or_default().push(note);
-                continue;
-            };
-            stays.push(StaysThere {
-                id: note.id.clone(),
-                card: issue.id.clone(),
-                is: Piece::Note,
-                why,
-            });
+impl Kept {
+    /// The space with the issues that were read now, and of the others where they stand. Of `answered` it is the site, the issues and the
+    /// comments: the rest was taken in before.
+    ///
+    /// # Errors
+    /// For an answer that is none of Jira's.
+    pub fn read(
+        &mut self,
+        answered: &Answered<'_>,
+        account: &str,
+        settled: &Settled,
+        at: Instant,
+    ) -> Result<SourceBoard, Unreadable> {
+        let (mut whole, mut own) = (BTreeMap::new(), BTreeMap::new());
+        for (nth, text) in answered.issues.iter().enumerate() {
+            let issues = page::<IssuePage>(text, Part::Issues(nth))?.issues;
+            whole.extend(issues.into_iter().map(|one| (one.id.clone(), one)));
+            let of = page::<OwnPage>(text, Part::Issues(nth))?.issues;
+            own.extend(of.into_iter().map(|one| (one.id.clone(), one)));
         }
-    }
-    let mut people: Vec<&Account> = Vec::new();
-    let mut seen = BTreeSet::from(["", account]);
-    let mut by_number = comes.clone();
-    by_number.sort_by_key(|issue| number_of(&issue.key));
-    for issue in by_number {
-        let fields = &issue.fields;
-        let writers = { said.get(issue.id.as_str()).into_iter().flatten() }.map(|note| &note.author);
-        let of_it = [&fields.creator, &fields.reporter, &fields.assignee]
-            .into_iter()
-            .chain(writers);
-        people.extend(of_it.filter(|one| seen.insert(&one.id)));
-    }
-    // Jira calls somebody by their mail address who was invited and has not said a name yet. It comes nowhere.
-    let named = |one: &Account| Some(line(&one.name)).filter(|name| !has_address(name));
-    let person = |one: &Account| SourcePerson {
-        link: format!("{}/jira/people/{}", answered.site, one.id),
-        id: one.id.clone(),
-        name: named(one).unwrap_or_default(),
-        // Jira has none.
-        username: String::new(),
-    };
-
-    let mut notes = Vec::new();
-    for (issue, all) in &said {
-        notes.extend(all.iter().map(|note| {
-            let (made, changed) = (instant(&note.created), instant(&note.updated));
-            SourceNote {
-                id: note.id.clone(),
-                card: (*issue).to_owned(),
-                by: person(&note.author),
-                is_own: note.author.id == account,
-                at: made.unwrap_or_default(),
-                changed_at: changed.filter(|_| changed != made),
-                text: markdown(note.body.as_deref()).text,
-            }
-        }));
-    }
-    notes.sort_by(|a, b| (a.at, &a.id).cmp(&(b.at, &b.id)));
-
-    let is_person = |one: &&Account| !one.id.is_empty() && one.id != account;
-    let cards: Vec<SourceCard> = { comes.iter() }
-        .map(|issue| {
-            let fields = &issue.fields;
-            let text = markdown(fields.text.as_deref());
-            let list = lists.goes.get(&fields.status.id).cloned().unwrap_or_default();
-            let its = { lists.all.iter() }.find(|one| one.id == list);
-            let epic = all.epic(issue);
-            let tag = |name: &str, key: &str| SourceTag {
-                name: name.to_owned(),
-                key: key.to_owned(),
-            };
-            let of_epic = epic.filter(|_| out == ReleasesAre::Versions);
-            let tags: Vec<SourceTag> = Some(tag(&fields.is.name, ""))
-                .into_iter()
-                .chain(of_epic.map(|epic| tag(&epic.fields.title, &epic.key)))
-                .collect();
-            let labels = { fields.labels.iter() }.map(|name| Label {
-                name: name.clone(),
-                colour: String::new(),
-            });
-            let is_another = |word: &String| !same_without_case(word, &fields.status.name);
-            let stands = stands(fields, out, &by_id, &lists.ends, at);
-            SourceCard {
-                id: issue.id.clone(),
-                number: number_of(&issue.key),
-                key: issue.key.clone(),
-                link: all.link(&issue.key),
-                is: Is::Work,
-                title: fields.title.clone(),
-                text: text.text,
-                stands_as: { its.map(|list| &list.name).filter(|name| is_another(name)) }
-                    .map(|_| fields.status.name.clone())
-                    .unwrap_or_default(),
-                // Jira can leave the word on an issue that was opened again.
-                ended_as: Some(&fields.resolution.name)
-                    .filter(|word| fields.status.is_done() && is_another(word))
-                    .cloned()
-                    .unwrap_or_default(),
-                stands_since: instant(&fields.since),
-                list,
-                // The rank alone says it.
-                order: 0,
-                rank: rank(issue).unwrap_or_default().to_owned(),
-                stands,
-                is_in_part: !own.contains_key(issue.id.as_str()),
-                active: match (&settled.past, instant(&fields.since)) {
-                    // It ended then, whatever was written on it since.
-                    (Some(_), Some(since)) => since.rfc3339(),
-                    _ => fields.updated.clone(),
-                },
-                people: Some(&fields.assignee)
-                    .filter(is_person)
-                    .map(|one| one.id.clone())
-                    .into_iter()
-                    .collect(),
-                labels: labels.collect(),
-                unknown_labels: 0,
-                checklists: Vec::new(),
-                due: None,
-                says_done: fields.status.is_done(),
-                attached: Vec::new(),
-                files: fields.files.len(),
-                comments: fields.notes.total,
-                made_at: instant(&fields.created).unwrap_or_default(),
-                made_by: Some(&fields.creator).filter(is_person).map(person),
-                is_own: fields.creator.id == account,
-                tags,
-                lines: lines(issue, &all, account),
-                releases: match out {
-                    // What is not going to be done goes out in none.
-                    _ if stands == Stands::Dropped => Vec::new(),
-                    ReleasesAre::Epics => epic.iter().map(|epic| epic.id.clone()).collect(),
-                    ReleasesAre::Versions => fields.versions.iter().map(|one| one.id.clone()).collect(),
-                },
-                has_lost: !text.is_whole,
-                ways: Ways::Unknown,
-            }
-        })
-        .collect();
-
-    let is_shown = |one: &&&Account| {
-        let is_writer = notes.iter().any(|note| note.by.id == one.id);
-        let is_on = |card: &SourceCard| {
-            let is_reporter = |line: &Line| matches!(line, Line::ReportedBy(id) if *id == one.id);
-            card.people.contains(&one.id)
-                || card.made_by.as_ref().is_some_and(|by| by.id == one.id)
-                || card.lines.iter().any(is_reporter)
+        let mut more: BTreeMap<&str, Vec<Note>> = BTreeMap::new();
+        for (nth, (issue, text)) in answered.comments.iter().enumerate() {
+            let notes = page::<Notes>(text, Part::Comments(nth))?.comments;
+            more.entry(issue).or_default().extend(notes);
+        }
+        let said = Said {
+            answered,
+            account,
+            settled,
+            at,
+            whole,
+            own,
+            more,
         };
-        is_writer || cards.iter().any(is_on)
-    };
-    // Nobody can say which of the team a program is, or somebody without a name: they stand where the accounts that are closed do.
-    let comes_along =
-        |one: &&Account| one.is_active_person() && named(one).is_some_and(|name| !name.is_empty());
-    let (people, former): (Vec<&Account>, Vec<&Account>) =
-        { people.iter() }.filter(is_shown).copied().partition(comes_along);
-    Ok(SourceBoard {
-        link: all.link(&space.key),
-        commenters: match space.private {
-            true => Commenters::Members,
-            false => Commenters::Workspace,
-        },
-        lists: lists.all,
-        people: people.into_iter().map(person).collect(),
-        former: former.into_iter().map(person).collect(),
-        cards,
-        notes,
-        uses: uses.into_iter().collect(),
-        more_fields,
-        stays,
-        behind: behind.map(|(_, one)| one).collect(),
-        releases: Some(releases),
-        releases_are: Some(out),
-        could_be_versions: out == ReleasesAre::Epics && has_versions,
-        releases_gone,
-        ends: lists.ends,
-        highest,
-        id: space.id,
-        name: way::name(&space.name, &space.key),
-        ..SourceBoard::default()
-    })
+        let hidden = self.space.insight.total.saturating_sub(self.issues.len());
+        let highest = self.issues.values().map(|row| number_of(&row.key)).max();
+        // The whole one is the newer.
+        for issue in said.whole.values() {
+            let is_epic = issue.fields.is.level == 1 && issue.fields.level.is_none();
+            let kept = if is_epic { issue.clone() } else { issue.row() };
+            self.issues.insert(issue.id.clone(), kept);
+        }
+        let space = &self.space;
+        self.issues.retain(|_, issue| space.has(issue));
+        let (board, missing) = self.board(&said, (highest.unwrap_or_default(), hidden));
+        for issue in missing {
+            self.issues.remove(&issue);
+        }
+        let ranks = { said.own.iter() }.map(|(id, one)| (id.clone(), own_fields(one).0.unwrap_or_default()));
+        self.read.extend(ranks);
+        self.read.retain(|id, _| self.issues.contains_key(id));
+        Ok(board)
+    }
+}
+
+/// What was asked of some issues, and how it is to be read.
+struct Said<'a> {
+    answered: &'a Answered<'a>,
+    account: &'a str,
+    settled: &'a Settled,
+    at: Instant,
+    whole: BTreeMap<String, Issue>,
+    own: BTreeMap<String, Own>,
+    more: BTreeMap<&'a str, Vec<Note>>,
+}
+
+impl Kept {
+    /// The space as it comes here, and beside it the issues that were not there any more when they were to be read whole.
+    fn board(&self, said: &Said<'_>, (highest, hidden): (i64, usize)) -> (SourceBoard, Vec<String>) {
+        let Said {
+            answered,
+            account,
+            settled,
+            at,
+            whole,
+            own,
+            more,
+        } = said;
+        let (account, settled, at) = (*account, *settled, *at);
+        let Self {
+            space,
+            types,
+            versions,
+            read,
+            ..
+        } = self;
+        let (out, has_versions) = (self.out(settled), self.has_versions());
+        let issues = self.issues.values().map(|row| whole.get(&row.id).unwrap_or(row));
+        let (mut issues, for_some): (Vec<&Issue>, Vec<&Issue>) =
+            issues.partition(|issue| issue.fields.level.is_none());
+        issues.sort_by_key(|issue| number_of(&issue.key));
+        let by_id: BTreeMap<&str, &Version> = versions.iter().map(|one| (one.id.as_str(), one)).collect();
+        let lists = lists(types, &issues, settled, out);
+        let how = (out, settled.past.as_ref());
+        let is_known = |issue: &Issue| own.contains_key(&issue.id) || read.contains_key(&issue.id);
+        let (issues, missing): (Vec<&Issue>, Vec<&Issue>) = { issues.into_iter() }
+            .partition(|issue| is_known(issue) || !is_read(issue, how, &by_id, &lists.ends, at));
+        let missing = missing.into_iter().map(|issue| issue.id.clone()).collect();
+
+        let own: BTreeMap<&str, _> = { issues.iter() }
+            .filter_map(|issue| Some((issue.id.as_str(), own_fields(own.get(&issue.id)?))))
+            .collect();
+        let all = Issues {
+            site: answered.site,
+            all: issues.iter().map(|issue| (issue.id.as_str(), *issue)).collect(),
+        };
+
+        let cards = issues.iter().copied().filter(|issue| issue.fields.is.level < 1);
+        let (mut comes, finished): (Vec<&Issue>, Vec<&Issue>) =
+            cards.partition(|issue| stands(&issue.fields, out, &by_id, &lists.ends, at).is_open());
+        let nth = |issue: &Issue| {
+            let list = lists.goes.get(&issue.fields.status.id);
+            lists.all.iter().position(|one| Some(&one.id) == list)
+        };
+        let rank = |issue: &Issue| own.get(issue.id.as_str()).and_then(|(rank, ..)| rank.as_deref());
+        comes.sort_by_key(|issue| (nth(issue), rank(issue), number_of(&issue.key)));
+        let mut uses: BTreeSet<Uses> = comes.iter().flat_map(|issue| issue.fields.uses()).collect();
+        let of_those = || comes.iter().filter_map(|issue| own.get(issue.id.as_str()));
+        if of_those().any(|(_, has_sprint, _)| *has_sprint) {
+            uses.insert(Uses::Sprints);
+        }
+        uses.insert(Uses::WebLinks);
+        let more_fields: BTreeSet<&str> = of_those()
+            .flat_map(|(_, _, others)| others.iter().copied())
+            .collect();
+        let more_fields = more_fields.len();
+
+        let (releases, releases_gone) = releases(space, versions, &comes, &all, &lists.ends, out);
+        let go_on = || {
+            issues
+                .iter()
+                .copied()
+                .filter(|issue| !issue.fields.status.is_done())
+        };
+        let above: Vec<&Issue> = go_on().filter(|issue| issue.fields.is.level > 1).collect();
+        let used: BTreeSet<&str> = match out {
+            ReleasesAre::Epics => releases.iter().map(|one| one.id.as_str()).collect(),
+            ReleasesAre::Versions => { comes.iter() }
+                .filter_map(|issue| Some(all.epic(issue)?.id.as_str()))
+                .collect(),
+        };
+        let epics = go_on().filter(|issue| issue.fields.is.level == 1);
+        let epics = epics.filter(|issue| !used.contains(issue.id.as_str())).count();
+        let types: BTreeSet<&str> = above.iter().map(|issue| issue.fields.is.name.as_str()).collect();
+        let behind = [
+            (for_some.len(), Behind::ForSome(for_some.len())),
+            (hidden, Behind::Hidden(hidden)),
+            (finished.len(), Behind::Finished(finished.len())),
+            (epics, Behind::Epics(epics)),
+            (
+                above.len(),
+                Behind::AboveEpics {
+                    count: above.len(),
+                    types: types.into_iter().map(str::to_owned).collect(),
+                },
+            ),
+        ];
+        let behind = behind.into_iter().filter(|(count, _)| *count > 0);
+
+        let (comes, others): (Vec<&Issue>, Vec<&Issue>) = match settled.past {
+            None => { comes.into_iter() }.partition(|issue| own.contains_key(issue.id.as_str())),
+            Some(_) => (finished, Vec::new()),
+        };
+        let others = { others.iter() }.map(|issue| Row {
+            id: issue.id.clone(),
+            list: lists
+                .goes
+                .get(&issue.fields.status.id)
+                .cloned()
+                .unwrap_or_default(),
+            rank: read.get(&issue.id).cloned().unwrap_or_default(),
+            stands_since: instant(&issue.fields.since),
+            ..Row::default()
+        });
+        let others = others.collect();
+        let gone = { for_some.iter() }.map(|issue| Gone {
+            card: issue.id.clone(),
+            to: None,
+            how: How::ForSome,
+        });
+
+        // Whose texts come, and which.
+        let mut said: BTreeMap<&str, Vec<&Note>> = BTreeMap::new();
+        let mut stays = Vec::new();
+        for issue in &comes {
+            let mut had = BTreeSet::new();
+            // Those that were asked for by themselves are the newer: one can be for some only since.
+            let later = more.get(issue.id.as_str()).into_iter().flatten();
+            for note in later.chain(&issue.fields.notes.comments) {
+                if !had.insert(&note.id) {
+                    continue;
+                }
+                let why = if note.some.is_some() || note.is_public == Some(false) {
+                    NotHere::ForSome
+                } else if note.author.id != account && !note.author.is_active_person() {
+                    NotHere::NoActivePerson
+                } else {
+                    said.entry(&issue.id).or_default().push(note);
+                    continue;
+                };
+                stays.push(StaysThere {
+                    id: note.id.clone(),
+                    card: issue.id.clone(),
+                    is: Piece::Note,
+                    why,
+                });
+            }
+        }
+        let mut people: Vec<&Account> = Vec::new();
+        let mut seen = BTreeSet::from(["", account]);
+        let mut by_number = comes.clone();
+        by_number.sort_by_key(|issue| number_of(&issue.key));
+        for issue in by_number {
+            let fields = &issue.fields;
+            let writers = { said.get(issue.id.as_str()).into_iter().flatten() }.map(|note| &note.author);
+            let of_it = [&fields.creator, &fields.reporter, &fields.assignee]
+                .into_iter()
+                .chain(writers);
+            people.extend(of_it.filter(|one| seen.insert(&one.id)));
+        }
+        // Jira calls somebody by their mail address who was invited and has not said a name yet. It comes nowhere.
+        let named = |one: &Account| Some(line(&one.name)).filter(|name| !has_address(name));
+        let person = |one: &Account| SourcePerson {
+            link: format!("{}/jira/people/{}", answered.site, one.id),
+            id: one.id.clone(),
+            name: named(one).unwrap_or_default(),
+            // Jira has none.
+            username: String::new(),
+        };
+
+        let mut notes = Vec::new();
+        for (issue, all) in &said {
+            notes.extend(all.iter().map(|note| {
+                let (made, changed) = (instant(&note.created), instant(&note.updated));
+                SourceNote {
+                    id: note.id.clone(),
+                    card: (*issue).to_owned(),
+                    by: person(&note.author),
+                    is_own: note.author.id == account,
+                    at: made.unwrap_or_default(),
+                    changed_at: changed.filter(|_| changed != made),
+                    text: markdown(note.body.as_deref()).text,
+                }
+            }));
+        }
+        notes.sort_by(|a, b| (a.at, &a.id).cmp(&(b.at, &b.id)));
+
+        let is_person = |one: &&Account| !one.id.is_empty() && one.id != account;
+        let cards: Vec<SourceCard> = { comes.iter() }
+            .map(|issue| {
+                let fields = &issue.fields;
+                let text = markdown(fields.text.as_deref());
+                let list = lists.goes.get(&fields.status.id).cloned().unwrap_or_default();
+                let its = { lists.all.iter() }.find(|one| one.id == list);
+                let epic = all.epic(issue);
+                let tag = |name: &str, key: &str| SourceTag {
+                    name: name.to_owned(),
+                    key: key.to_owned(),
+                };
+                let of_epic = epic.filter(|_| out == ReleasesAre::Versions);
+                let tags: Vec<SourceTag> = Some(tag(&fields.is.name, ""))
+                    .into_iter()
+                    .chain(of_epic.map(|epic| tag(&epic.fields.title, &epic.key)))
+                    .collect();
+                let labels = { fields.labels.iter() }.map(|name| Label {
+                    name: name.clone(),
+                    colour: String::new(),
+                });
+                let is_another = |word: &String| !same_without_case(word, &fields.status.name);
+                let stands = stands(fields, out, &by_id, &lists.ends, at);
+                SourceCard {
+                    id: issue.id.clone(),
+                    number: number_of(&issue.key),
+                    key: issue.key.clone(),
+                    link: all.link(&issue.key),
+                    is: Is::Work,
+                    title: fields.title.clone(),
+                    text: text.text,
+                    stands_as: { its.map(|list| &list.name).filter(|name| is_another(name)) }
+                        .map(|_| fields.status.name.clone())
+                        .unwrap_or_default(),
+                    // Jira can leave the word on an issue that was opened again.
+                    ended_as: Some(&fields.resolution.name)
+                        .filter(|word| fields.status.is_done() && is_another(word))
+                        .cloned()
+                        .unwrap_or_default(),
+                    stands_since: instant(&fields.since),
+                    list,
+                    // The rank alone says it.
+                    order: 0,
+                    rank: rank(issue).unwrap_or_default().to_owned(),
+                    stands,
+                    is_in_part: !own.contains_key(issue.id.as_str()),
+                    active: match (&settled.past, instant(&fields.since)) {
+                        // It ended then, whatever was written on it since.
+                        (Some(_), Some(since)) => since.rfc3339(),
+                        _ => fields.updated.clone(),
+                    },
+                    people: Some(&fields.assignee)
+                        .filter(is_person)
+                        .map(|one| one.id.clone())
+                        .into_iter()
+                        .collect(),
+                    labels: labels.collect(),
+                    unknown_labels: 0,
+                    checklists: Vec::new(),
+                    due: None,
+                    says_done: fields.status.is_done(),
+                    attached: Vec::new(),
+                    files: fields.files.len(),
+                    comments: fields.notes.total,
+                    made_at: instant(&fields.created).unwrap_or_default(),
+                    made_by: Some(&fields.creator).filter(is_person).map(person),
+                    is_own: fields.creator.id == account,
+                    tags,
+                    lines: lines(issue, &all, account),
+                    releases: match out {
+                        // What is not going to be done goes out in none.
+                        _ if stands == Stands::Dropped => Vec::new(),
+                        ReleasesAre::Epics => epic.iter().map(|epic| epic.id.clone()).collect(),
+                        ReleasesAre::Versions => fields.versions.iter().map(|one| one.id.clone()).collect(),
+                    },
+                    has_lost: !text.is_whole,
+                    ways: Ways::Unknown,
+                }
+            })
+            .collect();
+
+        let is_shown = |one: &&&Account| {
+            let is_writer = notes.iter().any(|note| note.by.id == one.id);
+            let is_on = |card: &SourceCard| {
+                let is_reporter = |line: &Line| matches!(line, Line::ReportedBy(id) if *id == one.id);
+                card.people.contains(&one.id)
+                    || card.made_by.as_ref().is_some_and(|by| by.id == one.id)
+                    || card.lines.iter().any(is_reporter)
+            };
+            is_writer || cards.iter().any(is_on)
+        };
+        // Nobody can say which of the team a program is, or somebody without a name: they stand where the accounts that are closed do.
+        let comes_along =
+            |one: &&Account| one.is_active_person() && named(one).is_some_and(|name| !name.is_empty());
+        let (people, former): (Vec<&Account>, Vec<&Account>) =
+            { people.iter() }.filter(is_shown).copied().partition(comes_along);
+        let board = SourceBoard {
+            link: all.link(&space.key),
+            commenters: match space.private {
+                true => Commenters::Members,
+                false => Commenters::Workspace,
+            },
+            lists: lists.all,
+            people: people.into_iter().map(person).collect(),
+            former: former.into_iter().map(person).collect(),
+            cards,
+            others,
+            gone: gone.collect(),
+            notes,
+            uses: uses.into_iter().collect(),
+            more_fields,
+            stays,
+            behind: behind.map(|(_, one)| one).collect(),
+            releases: Some(releases),
+            releases_are: Some(out),
+            could_be_versions: out == ReleasesAre::Epics && has_versions,
+            releases_gone,
+            ends: lists.ends,
+            highest,
+            id: space.id.clone(),
+            name: way::name(&space.name, &space.key),
+            ..SourceBoard::default()
+        };
+        (board, missing)
+    }
 }
 
 fn markdown(text: Option<&RawValue>) -> text::Text {
