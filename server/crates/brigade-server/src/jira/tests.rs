@@ -292,12 +292,14 @@ async fn on_a_free_site_the_page_says_that_the_code_can_be_anybodys() {
 #[tokio::test]
 async fn a_code_is_good_for_an_hour_and_jira_is_not_asked_more_often_for_another_key() {
     let (at, jira) = way_in();
-    page(&jira, "ferry", "QUAY").await;
+    let given = code(&page(&jira, "ferry", "QUAY").await).to_owned();
     let asked = at.count("project/search");
     for key in ["PIER", "QUAY", "PIER"] {
         jira.look_for("ferry", "ferry", key, key == "QUAY").await.unwrap();
     }
     assert_eq!(at.count("project/search"), asked);
+    // Nor is there another code for the asking, before a space had this one.
+    assert_eq!(code(&jira.said("ferry")), given);
 
     let (at, jira) = way_in();
     let first = code(&page(&jira, "ferry", "QUAY").await).to_owned();

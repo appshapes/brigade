@@ -125,7 +125,8 @@ impl Jira {
     /// done lately. It waits for the answer only a moment.
     ///
     /// `typed` is what stands on the page as the key, or empty. The code stays while the key is put right. Once it was found it is used up:
-    /// then another key gets another code, as `is_another` does.
+    /// then another key gets another code, as `is_another` does. Before that nobody gets one: whoever could ask for as many as they like
+    /// would have, sooner or later, the one that stands in the space of somebody else.
     ///
     /// # Errors
     /// `unavailable` without randomness for a code.
@@ -142,7 +143,9 @@ impl Jira {
             state.ways.retain(|_, way| way.ends > now);
             let is_over = |way: &Way| {
                 let is_other = |found: &Found| key.as_ref().is_some_and(|key| *key != found.space.key);
-                is_another || way.found.as_ref().is_some_and(is_other)
+                way.found
+                    .as_ref()
+                    .is_some_and(|found| is_another || is_other(found))
             };
             if state.ways.get(team_ref).is_none_or(is_over) {
                 let mut way = Way::new(team_name)?;
