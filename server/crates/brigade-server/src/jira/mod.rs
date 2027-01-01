@@ -324,6 +324,14 @@ impl Jira {
         }
     }
 
+    /// Each space that a team showed to be its own within the hour.
+    fn shown(&self) -> Vec<(String, Id)> {
+        let (state, now) = (self.state(), Instant::now());
+        let ways = state.ways.iter().filter(|(_, way)| way.ends > now);
+        ways.filter_map(|(team_ref, way)| Some((team_ref.clone(), way.found.as_ref()?.space.id)))
+            .collect()
+    }
+
     /// The space of that id, when this team showed it to be its own within the hour.
     fn theirs(&self, team_ref: &str, space: &str) -> Option<Found> {
         let (state, now) = (self.state(), Instant::now());

@@ -612,6 +612,37 @@ async fn a_space_that_was_shut_waits_for_its_owner_and_another_code() {
     assert_eq!(space.numbers().await, [4, 5, 6, 7, 12, 13, 15]);
 }
 
+/// Nobody looks at it while it is shut, and no space is here for any team. That Jira does not answer, or not now, is no such break.
+#[tokio::test]
+async fn a_space_that_was_found_and_shut_between_two_looks_wants_another_code() {
+    let space = Space::shown("found-shut", "QUAY").await;
+    let (jira, wait) = (&space.with.trello, Duration::from_secs(20));
+    let looks = || jira.look(space.team(), &space.id, Settled::default(), wait);
+    for status in [503, 429, 401] {
+        let says = || Said::json(status, &json!({})).with("Retry-After", "0");
+        space
+            .at
+            .with(|there| there.says = (0..40).map(|_| says()).collect());
+        space.after(1).await;
+        let left = space.at.with(|there| std::mem::take(&mut there.says).len());
+        assert!(left < 40, "{status} was heard");
+        space.after(1).await;
+        assert!(looks().await.is_ok(), "{status}");
+    }
+
+    space.at.shuts(0, true);
+    space.after(1).await;
+    space.at.shuts(0, false);
+    // The code from before stands there still.
+    assert!(looks().await.is_err());
+    // Where no space is found, none is asked for.
+    let asked = space.at.count("");
+    space.after(1).await;
+    assert_eq!(space.at.count(""), asked);
+    space.is_shown().await;
+    assert!(looks().await.is_ok());
+}
+
 /// The same where it was shut and opened again in a pause, in which no issue of it is asked for.
 #[tokio::test]
 async fn a_space_that_was_shut_in_a_pause_waits_too() {

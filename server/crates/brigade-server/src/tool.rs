@@ -123,6 +123,11 @@ pub trait There: Send + Sync + 'static {
     /// A board of a team cannot be read any more, from now on.
     fn is_shut(&self, _team_ref: &str, _board: &str) {}
 
+    /// Forgets what a team showed to be its own where that cannot be read any more. Asked each minute, because no look is at what nobody brought.
+    fn sees_shown(&self) -> impl Future<Output = ()> + Send {
+        async {}
+    }
+
     /// Whether the lists of a board are in a look as its pulse has them.
     fn has_lists_of(look: &Look, as_it_is: &str) -> bool;
 

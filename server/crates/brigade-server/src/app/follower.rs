@@ -526,6 +526,9 @@ impl Follower {
         is_minute: bool,
         stopping: &watch::Receiver<bool>,
     ) -> Vec<JoinHandle<()>> {
+        if is_minute {
+            with.trello.sees_shown().await;
+        }
         let Ok(all) = with.here().await else {
             return Vec::new();
         };
