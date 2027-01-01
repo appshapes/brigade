@@ -137,13 +137,18 @@ fn is_of_word(one: char) -> bool {
     one.is_ascii_alphanumeric() || one == '-'
 }
 
+/// A word of a name, without the brackets or the point around it.
+fn bare(word: &str) -> &str {
+    word.trim_matches(|one| !is_of_word(one))
+}
+
 /// A space's name without a code of ours, whichever team was given it and whenever: a space that a team manages itself has no description, so
 /// the code goes behind its name for a while. A name that was nothing else is the key.
 #[must_use]
 pub fn name(name: &str, key: &str) -> String {
     let all = line(name);
     let words = all.split(' ').collect::<Vec<_>>();
-    let own = { words.iter().copied() }.filter(|word| !has_our_form(word.trim_matches(|one| !is_of_word(one))));
+    let own = { words.iter().copied() }.filter(|word| !has_our_form(bare(word)));
     let own = own.collect::<Vec<_>>();
     if own.len() == words.len() {
         return all;
@@ -171,12 +176,14 @@ pub fn key(typed: &str) -> Option<String> {
 #[must_use]
 pub fn with_code(text: &str, key: &str, code: &str) -> Option<Option<Shown>> {
     let of: Spaces = serde_json::from_str(text).ok()?;
-    let has_code = |text: &str| { text.split(|one| !is_of_word(one)) }.any(|word| word.eq_ignore_ascii_case(code));
+    let has_code =
+        |text: &str| { text.split(|one| !is_of_word(one)) }.any(|word| word.eq_ignore_ascii_case(code));
     let Some(one) = of.values.into_iter().find(|one| one.key == key) else {
         return Some(None);
     };
+    // In the name it counts where `name` leaves it out, and nowhere else.
     let is_in_name = !has_code(&one.text);
-    if is_in_name && !has_code(&one.name) {
+    if is_in_name && !{ one.name.split_whitespace() }.any(|word| bare(word).eq_ignore_ascii_case(code)) {
         return Some(None);
     }
     Some(Some(Shown {
@@ -267,7 +274,13 @@ mod tests {
         assert_eq!(found("Ferry app ferry-7Q2K", "ferry-7Q2K"), ferry(false));
         assert_eq!(found("Ferry app ferry-4M7X", "ferry-7Q2K"), ferry(false));
         assert_eq!(found("ferry-7Q2K", ""), Some(("FERRY".to_owned(), true)));
-        assert_eq!(found("Ferry app ferry-4M7X", ""), None);
+        for has_not in [
+            "Ferry app ferry-4M7X",
+            "Ferry app/ferry-7Q2K",
+            "Ferry app-ferry-7Q2K",
+        ] {
+            assert_eq!(found(has_not, ""), None, "{has_not}");
+        }
         for own in ["Ferry app -", "Roadmap-FY26", "Sprint-24Q4 (two)"] {
             assert_eq!(super::name(own, "FERRY"), own);
         }
