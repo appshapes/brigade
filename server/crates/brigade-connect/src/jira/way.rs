@@ -113,11 +113,6 @@ pub fn account(text: &str) -> Option<Own> {
 
 members!(Spaces { values: Vec<OfSpace> });
 members!(OfSpace { id: String, key: String, name: String, text = "description": String });
-members!(Plans { applications: Vec<Plan> });
-members!(Plan {
-    id: String,
-    plan: String
-});
 members!(Rights {
     permissions: Permissions
 });
@@ -163,18 +158,7 @@ pub fn with_code(text: &str, key: &str, code: &str) -> Option<Option<Shown>> {
     }))
 }
 
-/// Whether the site is on the plan that costs nothing.
-#[must_use]
-pub fn is_free(text: &str) -> Option<bool> {
-    let of: Plans = serde_json::from_str(text).ok()?;
-    let jira = of
-        .applications
-        .into_iter()
-        .find(|one| one.id == "jira-software")?;
-    Some(jira.plan == "FREE")
-}
-
-/// Whether the account looks after a space, and whether it may change work in it.
+/// Whether the account has the rights of an admin in a space, and whether it may change work in it.
 #[must_use]
 pub fn rights(text: &str) -> Option<(bool, bool)> {
     let of: Rights = serde_json::from_str(text).ok()?;

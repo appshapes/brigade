@@ -86,9 +86,11 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
       await dialog(page).getByText("Ferry app, FERRY").waitFor();
       await dialog(page).getByText("We saw your code in its description, and you can take it out now.").waitFor();
       assert.equal(await dialog(page).locator("code").count(), 0);
-      assert.equal(await dialog(page).getByText("everybody can change every space").count(), 0);
-      switches.jira.is_everybodys = true;
-      await dialog(page).getByText("Bring it only if it is yours to share with harbour.").waitFor();
+      assert.equal(await dialog(page).getByText("the rights of an admin").count(), 0);
+      switches.jira.administers = true;
+      const warns = dialog(page).getByRole("paragraph").filter({ hasText: "the rights of an admin" });
+      await warns.waitFor();
+      assert.equal(await textOf(warns), "Brigade has the rights of an admin in this space, and on Jira's Free plan everybody has them. On that plan the code shows only that somebody who uses this Jira put it there, and not that they look after the space. Bring it only if it is yours to share with harbour.");
       await dialog(page).getByRole("button", { name: "It is another space" }).click();
       await dialog(page).locator("code", { hasText: "ferry-4M7X" }).waitFor();
       assert.equal(await key.inputValue(), "");
@@ -103,7 +105,7 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
   });
 
   /** The look at a space that has the code. */
-  async function looked(space: "versions" | "epics", is: { is_everybodys?: true } = {}) {
+  async function looked(space: "versions" | "epics", is: { administers?: true } = {}) {
     const on = await owned();
     Object.assign(on.server.switches, { jira: { key: "FERRY", space: FERRY, ...is }, spaceLook: space });
     const page = await on.open(`jira?board=${FERRY.id}`);
@@ -200,12 +202,12 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
     }
   });
 
-  test("on a Jira where everybody can change every space the look says so first, and where Brigade can write it does not say that it only reads", async () => {
-    const { on, page, its } = await looked("epics", { is_everybodys: true });
+  test("where Brigade has the rights of an admin the look says so first, and where Brigade can write it does not say that it only reads", async () => {
+    const { on, page, its } = await looked("epics", { administers: true });
     try {
       await page.getByText("7 work items and 2 epics. None of them is here yet.").waitFor();
       const readers = await textOf(its.locator("section", { has: page.getByRole("heading", { name: "Who can read it then" }) }).getByRole("paragraph"));
-      assert.match(readers[0]!, /^On this Jira, everybody can change every space\. So we cannot tell .+ Bring it only if it is yours to share with harbour\.$/);
+      assert.match(readers[0]!, /^Brigade has the rights of an admin in this space, and on Jira's Free plan everybody has them\. So we cannot tell whether you look after this one\. Bring it only if it is yours to share with harbour\.$/);
       assert.match(readers[1]!, /^All \d+ people in harbour and their coding sessions, and a copy lies on their computers\. What is deleted in Jira later stays here\.$/);
       assert.equal(await its.getByText("Brigade may only read there.").count(), 0);
     } finally {
@@ -288,7 +290,7 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
       const page = await on.open("home");
       for (const width of [1280, 390, 320]) {
         await page.setViewportSize({ width, height: 800 });
-        for (const is of [{ key: long.toUpperCase(), account: { name: long, address: `${long}@serviceaccount.example` }, site: `${long}.example` }, { space: { ...FERRY, name: long, key: long.toUpperCase() }, is_everybodys: true as const }]) {
+        for (const is of [{ key: long.toUpperCase(), account: { name: long, address: `${long}@serviceaccount.example` }, site: `${long}.example` }, { space: { ...FERRY, name: long, key: long.toUpperCase() }, administers: true as const }]) {
           on.server.switches.jira = is;
           await bring(page);
           await dialog(page).getByText(is.space ? "Nothing comes here before you bring it." : "No code in").waitFor();

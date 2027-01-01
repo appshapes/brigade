@@ -6,11 +6,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use brigade_board::time::Instant as Moment;
+use brigade_connect::jira::asks::{self, Ask};
 use brigade_connect::jira::{Answered, Settled, read};
 use brigade_connect::source::SourceBoard;
 use serde_json::{Value, json};
 
-use super::calls::Calls;
+use super::calls::{Calls, refusal};
 use super::reading::whole;
 use super::{ASKED_EVERY, ASKED_EVERY_WHEN_REFUSED, Jira, LASTS, Setting};
 use crate::gateway::config::Secret;
@@ -122,7 +123,7 @@ async fn a_pass_that_is_over_is_followed_by_another_and_one_refusal_stops_nothin
     assert_eq!(at.count("oauth"), 2);
     // What the account may not ask for is refused with the same number.
     at.with(|there| there.closed = Some("statuses"));
-    assert_eq!(of_jira(&at, &calls).await, Err(Trouble::Down));
+    assert_eq!(of_jira(&at, &calls).await, Err(Trouble::Refused));
     at.with(|there| there.closed = None);
     of_jira(&at, &calls).await.unwrap();
     assert_eq!(at.count("oauth"), 3);
@@ -131,6 +132,16 @@ async fn a_pass_that_is_over_is_followed_by_another_and_one_refusal_stops_nothin
     at.with(|there| there.lasts = 60);
     of_jira(&at, &calls).await.unwrap();
     assert!(at.count("oauth") > 1, "one that is at its end is not used");
+}
+
+/// Its operator reads which question it was. What somebody typed is not in the log, nor any id.
+#[test]
+fn the_log_says_what_jira_refuses() {
+    let says = |ask: Ask| refusal(&ask, 401).replace("Jira answers 401 when this server asks for ", "");
+    assert_eq!(says(asks::rights(10041)), "mypermissions");
+    assert_eq!(says(asks::named("FERRY")), "project/search");
+    assert_eq!(says(asks::versions(10041, 50)), "project/…/version");
+    assert_eq!(says(asks::cards(&[20007])), "issue/bulkfetch");
 }
 
 /// The issue was deleted after it was read.
@@ -282,7 +293,7 @@ async fn a_space_is_there_once_its_description_has_the_code_and_nothing_in_it_is
     let said = page(&jira, "ferry", "QUAY").await;
     let space = json!({"id": "10041", "key": "QUAY", "name": "Quay app"});
     assert_eq!((&said["space"], &said["code"]), (&space, &Value::Null));
-    assert_eq!(said["is_everybodys"], Value::Null);
+    assert_eq!(said["administers"], Value::Null);
     for read in ["search/jql", "bulkfetch", "statuses", "version"] {
         assert_eq!(at.count(read), 0, "{read}");
     }
@@ -369,22 +380,26 @@ async fn a_space_is_read_for_the_team_whose_code_it_had_and_for_no_other() {
     assert!(jira.together("ferry", &ids).is_none());
 }
 
+/// It is not asked to be one. So everybody is one there, as on a Free site, or somebody made it one: Jira does not tell an id of ours which.
 #[tokio::test]
-async fn on_a_free_site_the_page_says_that_the_code_can_be_anybodys() {
-    for (is_free, administers) in [(true, true), (true, false), (false, true)] {
+async fn the_page_says_where_brigade_has_the_rights_of_an_admin() {
+    for administers in [true, false] {
         let (at, jira) = way_in();
-        at.with(|there| (there.is_free, there.administers) = (is_free, administers));
+        at.with(|there| there.administers = administers);
         at.describe(0, code(&page(&jira, "ferry", "QUAY").await));
         let said = page(&jira, "ferry", "QUAY").await;
         assert_eq!(said["space"]["key"], "QUAY");
-        assert_eq!(said["is_everybodys"] == true, is_free && administers);
+        assert_eq!(said["administers"] == true, administers);
     }
-    // Where Jira does not say it, the space is not there yet: nobody presses without that sentence.
+    // Where Jira does not say it, the space is not there yet: nobody presses without that sentence. And that is no silence of Jira's.
     let (at, jira) = way_in();
     at.describe(0, code(&page(&jira, "ferry", "QUAY").await));
-    at.with(|there| there.closed = Some("license"));
+    at.with(|there| there.closed = Some("mypermissions"));
     let said = page(&jira, "ferry", "QUAY").await;
-    assert_eq!((&said["space"], &said["trouble"]), (&Value::Null, &json!("down")));
+    assert_eq!(
+        (&said["space"], &said["trouble"]),
+        (&Value::Null, &json!("refused"))
+    );
 }
 
 #[tokio::test]
