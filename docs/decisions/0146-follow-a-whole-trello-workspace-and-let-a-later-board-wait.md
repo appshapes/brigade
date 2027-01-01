@@ -33,7 +33,7 @@ board was made on purpose for Brigade.
 
 ## Evidence
 
-The owner chose between drawn pages. What the account may do in a workspace was tried at the real Trello on 2026-12-31, in a made-up free workspace in which Trello had made it an admin: it sees and reads a board
+The owner chose between drawn pages (`.context/plans/trello-workspace.png`). What the account may do in a workspace was tried at the real Trello on 2026-12-31, in a made-up free workspace in which Trello had made it an admin: it sees and reads a board
 that nobody added it to when that board is visible to the workspace, gets 401 for a private one, and may write there only where the board's "Workspace editing" is on. That an admin of a paid workspace can open
 its private boards is from Atlassian's pages and was not tried, nor was an ordinary member. Nothing was measured of how often teams make new boards: no team has used this yet.
 

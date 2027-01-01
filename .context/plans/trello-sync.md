@@ -4,7 +4,7 @@ Status: **a plan, 2026-12-29**. Work item 756, under roadmap item 754. Nothing o
 own code was read on `master` at `a95d334e`. What is said of Trello is the research of work item 755 (`docs/research/board-sync.md`, read
 from Trello's own pages on 2026-12-29 without an account). **(to try)** marks what no page says and a real account
 answers; section 12 has what was tried on 2026-12-30. What a person sees is the designer's second sheet
-([`trello-sync.png`](trello-sync.png), brought in line with what is built on 2026-12-31; the whole workspace has one of its own, which comes with 764), and where the two differ the sheet is right about the page and this plan about the server.
+([`trello-sync.png`](trello-sync.png), brought in line with what is built on 2026-12-31; the whole workspace has one of its own, [`trello-workspace.png`](trello-workspace.png)), and where the two differ the sheet is right about the page and this plan about the server.
 
 At least one way, into the board; the aim is both ways (decision `Brigade 5c39b1a7`, 2026-12-29).
 
