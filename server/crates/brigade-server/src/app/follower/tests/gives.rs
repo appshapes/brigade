@@ -1255,6 +1255,9 @@ async fn a_stop_at_any_point_sends_what_goes_along_once() {
             let (text, names) = site.gate_has();
             assert_eq!((text.as_str(), names.len()), ("As on quay.png, both sides.", 2));
         }
+        if point == "a file is lost" {
+            site.there(|there, _| assert_eq!(there.mood.says_nothing, 0));
+        }
         // One that was refused was asked for as well.
         let before = site.texts_sent();
         site.starts_again();
