@@ -92,7 +92,7 @@ Where an owner of a team lets files go to their board, what the team adds goes t
 | The team's Trello workspace | The account on it |
 | --- | --- |
 | Free | costs nothing |
-| Standard or Premium | is free as a guest on one board. On two or more boards of the same workspace Trello [bills it like a member](https://support.atlassian.com/trello/docs/multi-board-guests/) |
+| Standard or Premium | takes a seat as a member of the workspace. It is free as a guest on one board. On two or more boards of the same workspace Trello [bills it like a member](https://support.atlassian.com/trello/docs/multi-board-guests/) |
 
 That is the team's own bill. A workspace can also let only its own people onto its boards. Then Trello refuses the address, and an admin of the workspace has to let it in.
 

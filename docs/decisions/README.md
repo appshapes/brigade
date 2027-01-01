@@ -153,6 +153,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0143. Keep a whole key, lines and a release's origin on the board](0143-keep-a-whole-key-lines-and-a-releases-origin-on-the-board.md)
 - [0144. Speak to every other tool through one interface, and hold it with a made-up tool](0144-speak-to-every-other-tool-through-one-interface-and-hold-it-with-a-made-up-tool.md)
 - [0145. Try a change that another tool did not take again when its card changes](0145-try-a-change-that-another-tool-did-not-take-again-when-its-card-changes.md)
+- [0146. Follow a whole Trello workspace, and let a later board wait for an owner](0146-follow-a-whole-trello-workspace-and-let-a-later-board-wait.md)
 
 ## Record a decision
 

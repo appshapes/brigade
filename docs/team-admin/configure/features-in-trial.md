@@ -16,7 +16,7 @@ A page that somebody has open follows when it is loaded again, or when they come
 | | |
 | --- | --- |
 | Timeline, from 0.75.0 on | A page that shows which work items were written on along a day, and who wrote what when you point at a mark ([The timeline](../../team-member/use/board-in-a-browser.md#the-timeline-in-trial)). |
-| Trello, from 0.76.0 on | You bring a board of yours on Trello here, with its cards, comments, people and files, and see before how it will look ([below](#a-board-from-trello)). It is there when whoever runs the server has given it an account at Trello, and only an owner of the team can look and bring. |
+| Trello, from 0.76.0 on | You bring a board of yours on Trello here, or a whole workspace from 0.78.0 on, with its cards, comments, people and files, and see before how it will look ([below](#a-board-from-trello)). It is there when whoever runs the server has given it an account at Trello, and only an owner of the team can look and bring. |
 | Files, from 0.77.0 on | Pictures and other files stand on a work item, and everybody in the team can add, open and remove them ([Files](../../team-member/use/board-in-a-browser.md#files-in-trial)). It has **Everybody** alone, and is there unless whoever runs the server turned files off. Have the members [update their plugin](../../team-member/update/README.md) to 0.77.0 first: a session on an older one sees no files, and may say that nothing was attached. |
 
 The timeline shows what every member can read on the board already, in a new form. That form makes it easy to see at which hours something was written, so tell your team before you turn it on.
@@ -35,6 +35,24 @@ Look at who is who before you go on. You can change it later on the page **Trell
 look, and nowhere else. Nobody else in the team sees any of it yet.
 
 5. Press **Bring it here**. The cards come into the lists that you were shown, also when somebody adds work to the board here meanwhile. When a list that they were to go to is gone, nothing comes, and you see how it would come now. The cards come by themselves. You can close the page: everybody in the team sees how many are here already, and a server that is started again in the middle goes on.
+
+### A whole workspace
+
+Brigade can bring all the boards of one Trello workspace at once. They come here as one board: lists of one name are one, and each card says which Trello board it is from.
+
+1. On Trello, add Brigade to the workspace by the same address, as an ordinary member where Trello lets you choose. Where the window gives you a name, an admin of the workspace makes the list, on any board of it.
+2. The workspace shows up by itself. Press **See how it looks here**. To take one board alone, press **Bring only one of them**.
+3. Look at all of it, or at one board at a time. Where the boards have more than 10,000 open cards together, you say which of them come. One that is too large to be read, or that could not be read, is named with the reason.
+4. Press **Bring it here**. The boards come one after the other.
+
+- **Cards get new numbers,** because each board on Trello counts from 1. Searching for the number on the card finds it too.
+- **A board that appears there later waits for you.** That is one that somebody makes, opens again or makes visible to the workspace. Home says so to every owner under **Waiting on you**, with its name and no more. On the page **Trello**, press **See how it looks here** and bring it, or **Leave it there**. You can still bring one that you left.
+- **A closed board** stays on Trello. So does **a private one**, until somebody adds Brigade to that board itself. It is then offered in the window **Bring Trello here**, and not on Home.
+- **Each board stands by itself** on the page **Trello**: how it is read, whether its files come, whether changes go there, and letting go. One that stops keeps none of the others. **Let go of Trello…** asks which ones, and what you have brought stays here.
+- **On some boards Brigade may only read.** To let changes go there, add Brigade to that board, or have an admin of it turn on "Workspace editing".
+- **One team has one workspace.** To bring another, let go of all the boards of the first.
+
+The board here has a filter **Trello board** as soon as work of two boards is on it.
 
 **When it stops on its way,** the page **Trello** says why, and what has come stays. When Trello does not answer, the server tries again by itself. These need you:
 
@@ -94,7 +112,7 @@ When somebody on Trello changes a text that you wrote here with pictures in it, 
 
 ### Let changes go to Trello
 
-On the page **Trello**, under **Changes made here stay here**, an owner of the team presses **Let them go to Trello…** and reads what that means. It is asked for each board by itself. From then on:
+On the page **Trello**, under **Changes made here stay here**, an owner of the team presses **Let them go to Trello…** and reads what that means. It is asked for each board by itself: with several, the window has a box for each, none of them ticked, and says who can read it there. From then on:
 
 | Here | On its card |
 | --- | --- |
