@@ -354,11 +354,13 @@ export function useLong(root: React.RefObject<HTMLElement | null>, names: string
 
 /**
  * Brings one of a list in sight, from where the list stands now: what it last heard of its own scrolling can be a step behind,
- * and it would go back there.
+ * and it would go back there. While somebody scrolls in Safari what is drawn stands off its place by what was measured above it
+ * meanwhile, which the list makes good once they stop: that counts as well, or it would jump by as much.
  */
 function bring(virtual: Virtualizer<HTMLDivElement, Element>, at: number): void {
   const box = virtual.scrollElement;
-  if (box && box.clientHeight > 0) virtual.scrollOffset = box.scrollTop;
+  const first = virtual.getVirtualItems()[0];
+  if (box && first) virtual.scrollOffset = box.scrollTop + virtual.measurementsCache[first.index]!.start - first.start;
   virtual.scrollToIndex(at, { align: "auto" });
 }
 
