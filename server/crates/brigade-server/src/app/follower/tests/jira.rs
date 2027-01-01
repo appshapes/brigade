@@ -1,5 +1,7 @@
 //! A space of Jira that is here, and what somebody does there since.
 
+use brigade_board::Board;
+use brigade_board::releases::Release;
 use brigade_connect::jira::Settled;
 use brigade_core::access::Act;
 use brigade_core::trials::{For, JIRA as TRIAL};
@@ -36,22 +38,36 @@ struct Space {
     with: With<Jira>,
     follower: Arc<Follower>,
     id: String,
+    key: &'static str,
     stopping: watch::Sender<bool>,
 }
 
 impl Space {
     async fn new(name: &str) -> Self {
-        let space = Self::pressed_for(name).await;
+        Self::of(name, "QUAY").await
+    }
+
+    /// The same of the space that has this key.
+    async fn of(name: &str, key: &'static str) -> Self {
+        let space = Self::pressed_for(name, key).await;
         assert_eq!(space.rig.works(&space.id, &space.served()).await, None);
         space
     }
 
     /// Its owner has pressed, and nothing of it is here yet.
-    async fn pressed_for(name: &str) -> Self {
-        let (rig, at) = (
-            Rig::new(&format!("jira-{name}")).await,
-            StandIn::start(&["versions", "epics"]),
-        );
+    async fn pressed_for(name: &str, key: &'static str) -> Self {
+        let space = Self::shown(name, key).await;
+        space.brings(Answers::default()).await;
+        space
+    }
+
+    /// The server has found it by its code.
+    async fn shown(name: &str, key: &'static str) -> Self {
+        let spaces = match key {
+            "QUAY" => ["versions", "epics"],
+            _ => ["epics", "versions"],
+        };
+        let (rig, at) = (Rig::new(&format!("jira-{name}")).await, StandIn::start(&spaces));
         let act = Act::Trial(
             rig.team_ref.clone(),
             TRIAL.name.to_owned(),
@@ -75,13 +91,13 @@ impl Space {
             },
             follower: Arc::default(),
             id: at.id(0).to_string(),
+            key,
             stopping: watch::Sender::new(false),
             rig,
             at,
         };
         space.with.arrivals.knows(&space.with.disk);
         space.is_shown().await;
-        space.brings().await;
         space
     }
 
@@ -95,14 +111,14 @@ impl Space {
 
     /// Somebody puts the code of the team's owner into the space, and the server finds it there.
     async fn is_shown(&self) {
-        let said = page(&self.with.trello, self.team(), "QUAY").await;
+        let said = page(&self.with.trello, self.team(), self.key).await;
         self.at.describe(0, code(&said));
-        let said = page(&self.with.trello, self.team(), "QUAY").await;
+        let said = page(&self.with.trello, self.team(), self.key).await;
         assert_eq!(said["space"]["id"], json!(self.id), "{said}");
     }
 
-    /// The owner presses for it as the look has it.
-    async fn brings(&self) {
+    /// The owner presses for it as the look has it, but for what they answer.
+    async fn brings(&self, answers: Answers) {
         let wait = Duration::from_secs(60);
         let looked = self
             .with
@@ -111,7 +127,7 @@ impl Space {
         let Ok(Looked::Read(reading)) = looked.await else {
             panic!("it is read within a moment")
         };
-        self.rig.brings_it(reading).await;
+        self.rig.brings_of(reading, answers, None).await.unwrap();
     }
 
     /// The server looks, as each minute, and is through with it.
@@ -210,7 +226,7 @@ impl Space {
 /// nobody touched asks for no issue and writes nothing.
 #[tokio::test]
 async fn what_changes_there_changes_here_within_a_minute() {
-    let space = Space::new("follow").await;
+    let mut space = Space::new("follow").await;
     // It writes one thing: a comment of the server's own account is not missing any more once its work item is here.
     space.looks().await;
     let before = space.cursor().await;
@@ -268,6 +284,67 @@ async fn what_changes_there_changes_here_within_a_minute() {
     assert_eq!(of_all(), rows + 1);
     space.after(25 * 60).await;
     assert_eq!(space.cursor().await, after);
+    // Somebody who begins to look at a space that the server knows does that once, and not each minute until the daily look.
+    space.follower = Arc::default();
+    space.after(1).await;
+    let asked = space.at.count("search/jql");
+    space.after(1).await;
+    assert_eq!(space.at.count("search/jql"), asked);
+}
+
+/// The rows of all were read and what they showed could not be: the next look asks for that again, and not in an hour.
+#[tokio::test]
+async fn what_could_not_be_read_after_the_rows_is_asked_for_at_the_next_look() {
+    let space = Space::new("rows-then-down").await;
+    for _ in 0..3 {
+        space.after(5).await;
+    }
+    let title = "Say when the pass was read";
+    space
+        .at
+        .edit_late(0, "QUAY-5", 30, |fields| fields["summary"] = json!(title));
+    space.at.with(|there| there.down = Some("bulkfetch"));
+    for _ in 0..55 {
+        space.after(1).await;
+    }
+    space.at.with(|there| there.down = None);
+    assert_ne!(space.item(5).await["title"], title);
+    assert_eq!(space.stands().await["held"], "down");
+    space.after(30).await;
+    assert_eq!(space.item(5).await["title"], title);
+    assert_eq!(space.stands().await["held"], Value::Null);
+}
+
+/// What somebody here ended stays ended while it only goes from one open status to another there, also where a list for open work goes into our
+/// list for finished work and the finished work of theirs into another.
+#[tokio::test]
+async fn work_that_was_never_finished_there_stays_ended_here() {
+    let space = Space::shown("never-finished", "QUAY").await;
+    let goes = |list: &str| brigade_connect::arrive::Goes::To(list.to_owned());
+    let lists = [("10103", "done"), ("done", "doing")].map(|(there, here)| (there.to_owned(), goes(here)));
+    let lists = lists.into();
+    space
+        .brings(Answers {
+            lists,
+            ..Answers::default()
+        })
+        .await;
+    assert_eq!(space.rig.works(&space.id, &space.served()).await, None);
+    space.looks().await;
+    space.at.moves(0, "QUAY-4", "In review");
+    space.after(1).await;
+    assert_eq!(space.item(4).await["list"], "done");
+    for number in [4, 5] {
+        let id = space.item(number).await["id"].clone();
+        space.acts(json!({"do": "state", "id": id, "is": "done"})).await;
+    }
+    tokio::time::sleep(Duration::from_millis(1_100)).await;
+    space.at.moves(0, "QUAY-4", "To do");
+    space.at.moves(0, "QUAY-5", "In review");
+    space.after(1).await;
+    for number in [4, 5] {
+        assert_eq!(space.item(number).await["state"], "done", "{number}");
+    }
 }
 
 /// Jira's search can be later than its count. What was changed comes with the next rows of all, and what was deleted once the search knows it.
@@ -286,8 +363,10 @@ async fn what_the_search_is_late_with_comes_too() {
     space.at.shows_no_more(0, "QUAY-12");
     space.after(1).await;
     assert_eq!(space.item(12).await["elsewhere"]["stands"], "deleted");
-    // One that we never saw is deleted: it is not looked for without end.
-    space.at.counts_less(0);
+    // One that we never saw is deleted, and then Jira counts one less than it shows: nothing is looked for without end.
+    for _ in 0..3 {
+        space.at.counts_less(0);
+    }
     for _ in 0..10 {
         space.after(1).await;
     }
@@ -558,7 +637,7 @@ async fn another_issue_is_named_by_its_key_alone() {
 /// The same of a space that is shut on its way: it does not go on by itself, also after a start. Its owner lets go of it and brings it again.
 #[tokio::test]
 async fn a_space_that_is_shut_on_its_way_waits_too() {
-    let space = Space::pressed_for("shut-on-its-way").await;
+    let space = Space::pressed_for("shut-on-its-way", "QUAY").await;
     space.at.shuts(0, true);
     // The server was started again: what the owner's page had is gone.
     let arrivals = Arc::new(crate::app::arrivals::Arrivals::default());
@@ -596,7 +675,7 @@ async fn a_space_that_is_shut_on_its_way_waits_too() {
         }
     };
     tokio::time::timeout(Duration::from_secs(60), gone).await.unwrap();
-    space.brings().await;
+    space.brings(Answers::default()).await;
     assert_eq!(space.rig.works(&space.id, &space.served()).await, None);
     assert_eq!(space.numbers().await, [4, 5, 6, 7, 12, 13, 15]);
     stopping.send_replace(true);
@@ -615,4 +694,310 @@ async fn nobody_is_told_of_another_space() {
     for asked in space.at.stand_in.asked() {
         assert!(!format!("{} {}", asked.target(), asked.body()).contains(&other));
     }
+}
+
+impl Space {
+    /// The team's board as it stands.
+    async fn board(&self) -> Board {
+        let all = self.rig.engine.here().await.unwrap();
+        let work = all.into_iter().find(|work| work.board == self.id).unwrap();
+        let board = Arc::new(Mutex::default());
+        let says = Arc::clone(&board);
+        let made = move |here: &Looking, _| {
+            *held(&says) = Some(here.board.clone());
+            Ok(Coming::default())
+        };
+        let with = &self.with;
+        let looked = with
+            .arrivals
+            .write(&with.folds, &with.engine, (&work, None), made);
+        assert!(looked.await.is_ok());
+        let board = held(&board).take();
+        board.unwrap()
+    }
+
+    /// A release of it by its id there, and the numbers of the work that is in it, or went out with it.
+    async fn release(&self, id: &str) -> (Release, Vec<i64>) {
+        let board = self.board().await;
+        let mut all = board.releases().into_iter();
+        let release = all.find(|one| one.elsewhere.as_ref().is_some_and(|from| from.id == id));
+        let release = release.unwrap().clone();
+        let within = match release.is_out() {
+            true => board.carried(&release).0,
+            false => board.contents().within(&release.record.id).to_vec(),
+        };
+        let mut numbers: Vec<i64> = within.iter().map(|item| item.number).collect();
+        numbers.sort_unstable();
+        (release, numbers)
+    }
+}
+
+/// A version is a release here: what is done in it goes out with it on that day and leaves the lists, and the rest stays and is in it no more.
+/// One that is taken back there is not out here, and what was finished lately is on the lists again.
+#[tokio::test]
+async fn a_version_comes_out_here_as_it_does_there() {
+    let space = Space::new("version").await;
+    space.looks().await;
+    let (release, within) = space.release("10080").await;
+    assert_eq!((release.name.as_str(), release.is_out()), ("1.8", false));
+    assert_eq!(within, [4, 6]);
+    assert!(
+        release
+            .notes
+            .text
+            .contains("Planned in Jira for January 15, 2027.")
+    );
+
+    // What somebody changes of it there.
+    space.at.version(0, "1.8", |version| {
+        version["name"] = json!("Spring");
+        version["releaseDate"] = json!("2027-01-20");
+    });
+    space.after(1).await;
+    let (release, _) = space.release("10080").await;
+    assert_eq!(release.name, "Spring");
+    assert!(
+        release
+            .notes
+            .text
+            .contains("Planned in Jira for January 20, 2027.")
+    );
+    // Work goes into another one, and into this one.
+    let of = |id: &str| json!([{"id": id, "name": "any", "released": false, "archived": false}]);
+    space
+        .at
+        .edit(0, "QUAY-4", |fields| fields["fixVersions"] = of("10090"));
+    space
+        .at
+        .edit(0, "QUAY-7", |fields| fields["fixVersions"] = of("10080"));
+    space.after(1).await;
+    assert_eq!(space.release("10080").await.1, [6, 7]);
+    assert_eq!(space.release("10090").await.1, [4, 12]);
+    space
+        .at
+        .edit(0, "QUAY-4", |fields| fields["fixVersions"] = of("10080"));
+    space.after(1).await;
+    assert_eq!(space.release("10080").await.1, [4, 6, 7]);
+
+    let is_out = |is_out: bool| {
+        move |version: &mut Value| {
+            version["released"] = json!(is_out);
+            version["releaseDate"] = json!("2026-12-31");
+        }
+    };
+    space.at.version(0, "Spring", is_out(true));
+    space.after(1).await;
+    let (release, within) = space.release("10080").await;
+    assert_eq!((release.published.as_str(), within), ("2026-12-31", vec![6, 7]));
+    assert!(!release.notes.text.contains("Planned"), "{}", release.notes.text);
+    assert_eq!(space.numbers().await, [4, 5, 12, 13, 15]);
+    assert_eq!(space.item(7).await["state"], "done");
+    let board = space.board().await;
+    let open = board.items().find(|item| item.number == 4).unwrap();
+    assert!(open.releases.is_empty(), "{:?}", open.releases);
+    let after = space.cursor().await;
+    space.after(1).await;
+    space.after(61).await;
+    assert_eq!(space.cursor().await, after);
+
+    // It was not out after all. The one of the two that was finished long ago does not come back.
+    space.at.version(0, "Spring", is_out(false));
+    space.after(1).await;
+    let (release, within) = space.release("10080").await;
+    assert_eq!((release.is_out(), within), (false, vec![4, 6, 7]));
+    assert_eq!(space.numbers().await, [4, 5, 7, 12, 13, 15]);
+    let after = space.cursor().await;
+    space.after(61).await;
+    assert_eq!(space.cursor().await, after);
+
+    space.at.version(0, "Spring", is_out(true));
+    space.after(1).await;
+    let (release, within) = space.release("10080").await;
+    assert_eq!((release.is_out(), within), (true, vec![6, 7]));
+    assert_eq!(space.numbers().await, [4, 5, 12, 13, 15]);
+
+    // One that is archived before it came out, or deleted, is none any more, and can be again.
+    let archived = |is: bool| move |version: &mut Value| version["archived"] = json!(is);
+    space.at.version(0, "2027-02-01", archived(true));
+    space.at.deletes_version(0, "Harbour 1");
+    space.after(1).await;
+    assert!(space.release("10090").await.0.dropped);
+    assert!(space.release("10201").await.0.dropped);
+    space.at.version(0, "2027-02-01", archived(false));
+    space.after(1).await;
+    assert!(!space.release("10090").await.0.dropped);
+    // No time there says that an issue names one less: the rows of all do.
+    space.after(61).await;
+    let after = space.cursor().await;
+    space.after(61).await;
+    assert_eq!(space.cursor().await, after);
+}
+
+/// Work that somebody here put into another release than it has there, or into none, is said on the page until both have it in the same one.
+/// Of work that has none there it is not said.
+#[tokio::test]
+async fn work_that_is_in_another_release_here_is_told_of() {
+    let space = Space::new("other-release").await;
+    space.looks().await;
+    let apart = async || {
+        let all = space.stands().await["apart"].clone();
+        let all = all.as_array().into_iter().flatten();
+        all.map(|one| (one["number"].as_i64().unwrap(), one["what"].clone()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(apart().await, []);
+    let (spring, february) = (space.release("10080").await, space.release("10090").await);
+    assert_eq!((&spring.1, &february.1), (&vec![4, 6], &vec![12]));
+    let id = |release: &(Release, Vec<i64>)| json!([release.0.record.id]);
+    for (number, add, remove) in [
+        (6, id(&february), id(&spring)),
+        (12, json!([]), id(&february)),
+        (5, id(&spring), json!([])),
+    ] {
+        let item = space.item(number).await;
+        assert_eq!(item["releases"] == Value::Null, number == 5, "{item}");
+        let act = json!({"do": "releases", "id": item["id"], "add": add, "remove": remove});
+        space.acts(act).await;
+    }
+    assert_eq!(
+        apart().await,
+        [(6, json!(["release"])), (12, json!(["no_release"]))]
+    );
+
+    // There it goes to the same one.
+    let of = |id: &str| json!([{"id": id, "name": "any", "released": false, "archived": false}]);
+    space
+        .at
+        .edit(0, "QUAY-6", |fields| fields["fixVersions"] = of("10090"));
+    space.after(1).await;
+    assert_eq!(apart().await, [(12, json!(["no_release"]))]);
+    assert_eq!(space.release("10090").await.1, [6]);
+
+    // What was taken out of one here is not put back into it with the rest: 6 is done and goes out with it, 12 is in it there alone.
+    for is_out in [true, false] {
+        space
+            .at
+            .version(0, "2027-02-01", |version| version["released"] = json!(is_out));
+        space.after(1).await;
+        let (release, within) = space.release("10090").await;
+        assert_eq!((release.is_out(), within), (is_out, vec![6]));
+    }
+}
+
+/// A release that an issue got there comes with whatever else was done to it in that minute, and the next one that it gets leaves alone what
+/// somebody here did with the others.
+#[tokio::test]
+async fn a_release_comes_beside_every_other_change() {
+    let space = Space::new("beside-release").await;
+    space.looks().await;
+    let of = |ids: &[&str]| -> Value {
+        let one = |id: &&str| json!({"id": id, "name": "any", "released": false, "archived": false});
+        ids.iter().map(one).collect()
+    };
+    space.at.edit(0, "QUAY-4", |fields| {
+        fields["fixVersions"] = of(&["10090"]);
+        fields["summary"] = json!("Show the tides");
+    });
+    space.at.moves(0, "QUAY-5", "In review");
+    space
+        .at
+        .edit(0, "QUAY-5", |fields| fields["fixVersions"] = of(&["10090"]));
+    space.after(1).await;
+    assert_eq!(space.item(4).await["title"], "Show the tides");
+    assert_eq!(space.release("10090").await.1, [4, 5, 12]);
+    assert_eq!(space.release("10080").await.1, [6]);
+
+    let id = async |id: &str| json!([space.release(id).await.0.record.id]);
+    let act = json!({"do": "releases", "id": space.item(4).await["id"], "add": id("10080").await, "remove": id("10090").await});
+    space.acts(act).await;
+    space.at.edit(0, "QUAY-4", |fields| {
+        fields["fixVersions"] = of(&["10090", "10201"])
+    });
+    space.after(1).await;
+    let (of_1_8, of_february, of_harbour) = (
+        space.release("10080").await.1,
+        space.release("10090").await.1,
+        space.release("10201").await.1,
+    );
+    assert_eq!((of_1_8, of_february), (vec![4, 6], vec![5, 12]));
+    assert!(of_harbour.contains(&4), "{of_harbour:?}");
+    let after = space.cursor().await;
+    space.after(61).await;
+    assert_eq!(space.cursor().await, after);
+}
+
+/// Work goes with the epic above it, also where nobody touched the work itself: a sub-task with its story, and what is finished once its epic has
+/// open work and is a release for that.
+#[tokio::test]
+async fn work_goes_with_its_epic() {
+    let space = Space::of("with-epic", "PIER").await;
+    space.looks().await;
+    assert_eq!(space.release("1005102").await.1, [9]);
+    let under = |id: &str| json!({"id": id, "key": "any"});
+    space
+        .at
+        .edit(0, "PIER-6", |fields| fields["parent"] = under("1005102"));
+    space
+        .at
+        .edit(0, "PIER-13", |fields| fields["parent"] = under("1005103"));
+    space.after(1).await;
+    assert_eq!(space.release("1005102").await.1, [6, 7, 9]);
+    assert_eq!(space.release("1005101").await.1, [8]);
+    assert_eq!(space.release("1005103").await.1, [10, 13]);
+    let after = space.cursor().await;
+    space.after(61).await;
+    assert_eq!(space.cursor().await, after);
+}
+
+/// Where a space has no versions its epics are the releases: one that is done is out, with the work that is done in it.
+#[tokio::test]
+async fn an_epic_comes_out_here_once_it_is_done_there() {
+    let space = Space::of("epic", "PIER").await;
+    space.looks().await;
+    let id = "1005101";
+    let (release, within) = space.release(id).await;
+    assert_eq!((release.is_out(), within), (false, vec![6, 7, 8]));
+    for key in ["PIER-6", "PIER-7"] {
+        space.at.moves(0, key, "Done");
+    }
+    space.after(1).await;
+    // It has no open work any more, and is not out for that.
+    assert_eq!(space.release(id).await.1, [6, 7, 8]);
+    let before = space.cursor().await;
+    space.after(61).await;
+    assert_eq!(space.cursor().await, before);
+
+    space.at.moves(0, "PIER-1", "Done");
+    space.after(1).await;
+    let (release, within) = space.release(id).await;
+    assert_eq!((release.is_out(), within), (true, vec![6, 7, 8]));
+    let numbers = space.numbers().await;
+    assert!(
+        !numbers.iter().any(|number| [6, 7, 8].contains(number)),
+        "{numbers:?}"
+    );
+    let after = space.cursor().await;
+    space.after(61).await;
+    assert_eq!(space.cursor().await, after);
+
+    space.at.moves(0, "PIER-1", "In Progress");
+    space.after(1).await;
+    assert!(!space.release(id).await.0.is_out());
+    let numbers = space.numbers().await;
+    assert!(
+        [6, 7, 8].iter().all(|number| numbers.contains(number)),
+        "{numbers:?}"
+    );
+
+    // One that is deleted takes its work with it nowhere.
+    space
+        .at
+        .edit(0, "PIER-9", |fields| fields["parent"] = Value::Null);
+    space.at.deletes(0, "PIER-2");
+    space.after(1).await;
+    assert!(space.release("1005102").await.0.dropped);
+    assert_eq!(space.item(9).await["state"], "open");
+    let after = space.cursor().await;
+    space.after(61).await;
+    assert_eq!(space.cursor().await, after);
 }

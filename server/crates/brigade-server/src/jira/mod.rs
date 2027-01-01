@@ -135,6 +135,7 @@ fn settled(of: &AtWork, past: Option<BTreeSet<String>>) -> Settled {
         }),
         dropped: Some(its.dropped),
         past,
+        here: of.releases.clone(),
     }
 }
 

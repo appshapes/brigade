@@ -297,6 +297,12 @@ impl Release {
         !self.is_out() && self.out.at != Instant::default()
     }
 
+    /// Whether it is out, or was until somebody said that it is not out after all.
+    #[must_use]
+    pub fn has_been_out(&self) -> bool {
+        self.is_out() || self.was_out()
+    }
+
     /// When it came out, once it has.
     pub(crate) fn out_at(&self) -> Option<Instant> {
         self.is_out().then_some(self.at)

@@ -137,6 +137,14 @@ pub struct Record {
     pub(crate) made_from: Option<DecisionRef>,
 }
 
+impl Record {
+    /// How many changes it has.
+    #[must_use]
+    pub fn changes(&self) -> usize {
+        self.extent.changes
+    }
+}
+
 /// One product with a page of its own.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Project {

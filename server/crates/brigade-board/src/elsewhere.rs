@@ -16,6 +16,7 @@ use crate::item::{Comment, Item};
 use crate::json::{Malformed, Members};
 use crate::people::People;
 use crate::place::Place;
+use crate::releases::MAX_RELEASES_READ;
 use crate::text::{cut, cut_at_a_word, line};
 use crate::time::Instant;
 
@@ -270,6 +271,8 @@ pub struct Said {
     /// When it was that it said so.
     pub state_at: Option<Instant>,
     pub place: Option<Place>,
+    /// The releases that it put the work item into, by their ids here.
+    pub releases: Vec<String>,
     /// The connection and the board there that its card is on, by their ids, and since when: what was written here before that was
     /// written for another board, or for none.
     pub on: (String, String),
@@ -788,6 +791,9 @@ impl Item {
         }
         if set.place.is_some() {
             said.place.clone_from(&self.place);
+        }
+        if let Some(links) = &set.releases {
+            links.apply(&mut said.releases, MAX_RELEASES_READ, "", "");
         }
         if let Some(from) = &set.elsewhere {
             if !from.list_key.is_empty() {

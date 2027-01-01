@@ -228,6 +228,8 @@ pub struct SourceRelease {
     /// As 2027-01-31.
     pub day: Option<String>,
     pub is_out: bool,
+    /// The ids of all cards that are in it there, also of those that are not handed over.
+    pub cards: Vec<String>,
 }
 
 /// What ends the work of a card that comes to it.
