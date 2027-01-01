@@ -342,6 +342,7 @@ Two things have to be there first: an id and secret with the rights to write, fr
 - **How the server knows its own rights:** the answer that gives the pass has a field `scope` [tried]. No call to Jira is needed.
 - **How it knows what its role allows:** `GET /mypermissions` for the space. That answer looks at the role alone. To an id that may only read it said that the account may edit [tried]. So the server asks both, its own rights first.
   Of the role it wants three at once: to comment, to move an issue and to edit it. A role that lacks one of them counts as one that may not write, so that an admin is asked for a role once and not twice. To ask for a right that Jira does not know is an error, 400 [tried].
+  To assign somebody and to make an issue each have a right of their own, `ASSIGN_ISSUES` and `CREATE_ISSUES` [tried]. What the page says where one of those is missing is settled with step 9.
 - **The page says what Brigade may do there, and not which role it has.** Our account cannot read the names of the roles [tried]. By the rights that Jira tells us, "Viewer" may write comments and nothing else [tried]. Try 8b has to show that a refusal agrees.
 - **When it could write and cannot any more,** what changes at Jira still comes, and what is changed here waits. The page says which of the two is missing then as well.
 
