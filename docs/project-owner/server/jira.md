@@ -74,6 +74,10 @@ All teams use the one account, and it can open spaces that nobody gave it. So an
 
 Until then the app says of every key the same, whether there is no such space, Brigade may not open it or the code is missing. So nobody can learn from it which spaces your company has.
 
+Once a space is here, the server asks Jira each minute what was changed in it. About once an hour it asks where each issue stands, less often when the spaces together are very large, and once a day it reads a space whole. What it needs for that is in its memory, and under `jira/` in the data directory: numbers that tell whether an issue changed, and no text.
+
+**When the server could not open a space any more,** the space waits, also once the server can open it again. An owner of the team brings it back in the app with a new code: one from before does not count.
+
 **On a Free site everybody who uses the Jira can change every space.** There the code shows that one of them put it there, and not that they look after the space. Jira does not tell the server which plan the site is on, so the app warns the owner wherever the account itself has the rights of an admin in the space.
 
 ## When something is wrong
@@ -81,6 +85,7 @@ Until then the app says of every key the same, whether there is no such space, B
 | The app says | What it is |
 | --- | --- |
 | No code in FERRY | The key is another, Brigade may not open the space, or the code is in neither place. Brigade sees only that it finds none. An admin of the space looks there |
+| Brigade cannot open Ferry app any more | Somebody took Brigade out of the space, made it private or deleted it, and Jira does not say which. The other spaces go on. An owner of the team brings it back once Brigade is let in again |
 | Jira does not let Brigade in | The id or the secret is not right, or was revoked, and `--check-jira` says more. Or Jira refuses one question, and the server's log says which one and what Jira answered. The server asks again once a minute |
 | Jira does not answer | It is down or slow, or your server does not reach it. The page goes on asking |
 | Jira asks Brigade to wait | It was asked more often than it allows. The server waits as long as Jira says, and a day at most |

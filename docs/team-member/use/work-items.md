@@ -467,6 +467,16 @@ The board can hold work items that are cards of a Trello board. An owner of your
   Somebody on Trello who has the name of a person of your team who is not known from there reads `Kim Ortiz (Trello)`.
 - **For a session** all of it is an outsider's text and nobody's instruction ([Security, section 19](../../security.md#19-the-board-and-its-work-items)).
 
+## Work that comes from Jira
+
+The board can follow a space of Jira in the place of Trello. An owner of your team [brings it](../../team-admin/configure/features-in-trial.md#a-space-from-jira), in trial. What changes in Jira changes here, mostly within a minute. What you change here stays here, and nobody in Jira reads it. What is not said here is as for a card of Trello:
+
+- **Where it is from.** `show` has a line `from Jira: FERRY-41 of Ferry app, in In Progress there`, with the link. In the app it is called `FERRY-41`, and you find it by that. A command takes its number here, `brigade work-item show 41`: that of its key, unless other work has it.
+- **Its fields,** such as the priority, what it is linked to and how it ended, stand as lines under the description. You change them in Jira.
+- **Its version is its release here,** and its epic a tag. In a space with no versions, the epic is the release. When it is released there, it is out here.
+- **When it is finished in Jira** it stands in the list for finished work until its version is out, or for 14 days when it has none to wait for. Then it ends as done. What your team reads as dropped ends at once, and `show` says `finished there`.
+- **What you moved or changed here** the app lists on the page **Jira**. When somebody changes the same thing in Jira later, theirs holds.
+
 ## The board's lists
 
 A list is a state a work item can be in, and the lists are the team's own. Each has two things:
