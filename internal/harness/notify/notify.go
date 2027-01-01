@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/appshapes/brigade/internal/adapterkit"
+	"github.com/appshapes/brigade/internal/limits"
 )
 
 // The interval between two sounds, or two banners, for one session — a
@@ -40,7 +41,7 @@ const (
 // Timeout bounds one run; a player or notifier that has not returned by
 // then is ended (SIGTERM, then SIGKILL after the spawn seam's wait
 // delay).
-const Timeout = 10 * time.Second
+const Timeout = 10 * limits.Times * time.Second
 
 // Title is the banner's title, Brigade's own word.
 const Title = "Brigade"
