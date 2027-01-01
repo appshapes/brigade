@@ -49,11 +49,11 @@ pub fn plan() -> Ask {
     get("/rest/api/3/instance/license".to_owned())
 }
 
-/// Whether the account looks after that space.
+/// Whether the account looks after that space, and whether it may change work in it.
 #[must_use]
 pub fn rights(space: Id) -> Ask {
     get(format!(
-        "/rest/api/3/mypermissions?permissions=ADMINISTER_PROJECTS&projectId={space}"
+        "/rest/api/3/mypermissions?permissions=ADMINISTER_PROJECTS,EDIT_ISSUES&projectId={space}"
     ))
 }
 

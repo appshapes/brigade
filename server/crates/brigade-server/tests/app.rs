@@ -2334,10 +2334,47 @@ fn an_owner_finds_the_space_of_jira_that_has_their_code() {
         assert!(since.elapsed() < Duration::from_secs(30), "{said}");
         std::thread::sleep(Duration::from_millis(250));
     };
+    let found_id = found["space"]["id"].clone();
     is_as(2, found);
     for read in ["search/jql", "bulkfetch"] {
         assert_eq!(jira.count(read), 0, "{read}");
     }
+    // The look at it is the owner's too, and of that space alone.
+    let space = found_id.as_str().unwrap();
+    let one = json!({"team_ref": world.team, "tool": "jira", "board": space});
+    let other = json!({"team_ref": world.team, "tool": "jira", "board": "99"});
+    assert_eq!(kim.ask(&world, "look", one.clone()).0, 403);
+    assert_eq!(dana.ask(&world, "look", other).0, 409);
+    assert_eq!(jira.count("search/jql"), 0);
+    let before = dana.ok(&world, "board", json!({"team_ref": world.team}));
+    let look = dana.ok(&world, "look", one.clone());
+    assert_eq!(look["beside"]["tool"], "Jira");
+    let there = &look["beside"]["there"];
+    assert_eq!(
+        (&there["key"], &there["only_reads"]),
+        (&json!("QUAY-13"), &json!(true))
+    );
+    assert!(!look["board"]["items"].as_array().unwrap().is_empty());
+    let asked = jira.count("");
+    let again = json!({"team_ref": world.team, "tool": "jira", "reading": look["reading"]});
+    assert_eq!(dana.ok(&world, "look", again), look);
+    assert_eq!(jira.count(""), asked);
+    // To look writes nothing, and the press for Trello does not take it.
+    let after = dana.ok(&world, "board", json!({"team_ref": world.team}));
+    assert_eq!(after["items"], before["items"]);
+    let press = json!({"team_ref": world.team, "tool": "jira", "reading": look["reading"]});
+    assert_eq!(dana.ask(&world, "bring", press).0, 404);
+    // What the owner says of what ends work there has it read anew.
+    let end = there["ends"][0]["id"].clone();
+    let mut said = one;
+    said["dropped"] = json!([end]);
+    assert_eq!(
+        dana.ok(&world, "look", said.clone())["beside"]["there"]["ends"][0]["is_dropped"],
+        true
+    );
+    said["dropped"] = json!("all");
+    assert_eq!(dana.ask(&world, "look", said).0, 400);
+
     let another = json!({"team_ref": world.team, "another": true});
     is_as(4, dana.ok(&world, "from-jira", another));
 

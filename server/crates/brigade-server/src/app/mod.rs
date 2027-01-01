@@ -28,6 +28,7 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use brigade_board::time::Instant as Moment;
+use brigade_connect::jira::Settled;
 use brigade_connect::source::Source;
 use brigade_connect::{Answers, Awaited};
 use brigade_core::access::{Act, BROWSER_SECONDS, Invitation, Pictures, SignIn};
@@ -606,6 +607,14 @@ impl Asked {
     }
 }
 
+/// For a page that was left open until what was read for it was let go.
+fn read_again() -> Error {
+    Error::conflict(
+        "Brigade does not have what it read of that board any more. Look at it again.",
+        "read_again",
+    )
+}
+
 /// A team whose owner brings a board from Trello, as the engine knows it now.
 struct WayIn<'a> {
     trello: &'a Arc<Trello>,
@@ -1128,6 +1137,54 @@ impl App {
         })
     }
 
+    /// How a space of Jira would look on the team's board. What ends work there is `dropped` where its owner says so, and until they do as the
+    /// names say.
+    async fn look_at_a_space(
+        &self,
+        engine: &Client,
+        team_ref: String,
+        asked: &Asked,
+        headers: &HeaderMap,
+    ) -> Result<String, Error> {
+        let jira = self.jira.as_ref().ok_or_else(Error::not_on)?;
+        self.way_in(engine, &JIRA, &team_ref, headers).await?;
+        let answers = match asked.0.present("answers") {
+            true => asked
+                .0
+                .required_shape("answers", "what was said of the lists and the people")?,
+            false => Answers::default(),
+        };
+        let id = match asked.text("reading")? {
+            Some(id) => id,
+            None => {
+                let dropped = match asked.0.present("dropped") {
+                    true => Some(
+                        asked
+                            .0
+                            .required_shape("dropped", "a list of the ids of statuses")?,
+                    ),
+                    false => None,
+                };
+                let settled = Settled { out: None, dropped };
+                let space = asked.must("board")?;
+                match jira.look(&team_ref, &space, settled, READING_WAITS).await? {
+                    Looked::Read(reading) => {
+                        // As for a board of Trello.
+                        self.way_in(engine, &JIRA, &team_ref, headers).await?;
+                        reading.id.clone()
+                    }
+                    Looked::Still(cards) => return Ok(json!({"still_reading": {"cards": cards}}).to_string()),
+                }
+            }
+        };
+        let reading = jira.reading(&team_ref, &id).ok_or_else(read_again)?;
+        let there = jira.there(&team_ref, &reading);
+        let its = (reading, FilesThere::None);
+        self.folds
+            .look(engine, browser(headers), &team_ref, its, answers, (&JIRA, there))
+            .await
+    }
+
     /// Answers a request about what a team's board says.
     async fn of_board(
         &self,
@@ -1160,6 +1217,9 @@ impl App {
         if name == "file" {
             return Ok(self.take_piece(engine, asked, headers).await?.to_string());
         }
+        if name == "look" && asked.text("tool")?.as_deref() == Some(JIRA.name) {
+            return self.look_at_a_space(engine, team_ref, asked, headers).await;
+        }
         if let "look" | "bring" = name {
             let mut answers = match asked.0.present("answers") {
                 true => asked
@@ -1169,14 +1229,7 @@ impl App {
             };
             let way_in = self.trello_of(engine, &team_ref, headers).await?;
             let (trello, of) = (way_in.trello, way_in.asking());
-            let had = |id: &str| {
-                trello.reading(of, id).ok_or_else(|| {
-                    Error::conflict(
-                        "Brigade does not have what it read of that board any more. Look at it again.",
-                        "read_again",
-                    )
-                })
-            };
+            let had = |id: &str| trello.reading(of, id).ok_or_else(read_again);
             if name == "bring" {
                 // Where the lists go as the page shows it. One that is older than this says only what was chosen.
                 if asked.0.present("shown") {
@@ -1220,7 +1273,14 @@ impl App {
             };
             return self
                 .folds
-                .look(engine, browser, &team_ref, (reading, files), answers)
+                .look(
+                    engine,
+                    browser,
+                    &team_ref,
+                    (reading, files),
+                    answers,
+                    (&TRELLO, None),
+                )
                 .await;
         }
         if name == "bring-archived" {

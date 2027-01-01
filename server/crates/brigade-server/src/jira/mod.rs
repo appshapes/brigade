@@ -12,18 +12,23 @@
 
 mod calls;
 pub mod check;
-#[cfg_attr(not(test), expect(dead_code, reason = "no page reads a space yet"))]
 mod reading;
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use brigade_connect::jira::asks;
+use brigade_connect::jira::asks::{self, Id};
+use brigade_connect::jira::differs::differs;
 use brigade_connect::jira::way::{self, Own, Shown};
+use brigade_connect::jira::{JIRA, Settled};
+use brigade_connect::source::Source;
 use brigade_core::Error;
+use brigade_core::people::instant;
+use ring::rand::{SecureRandom, SystemRandom};
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
@@ -31,7 +36,8 @@ use self::calls::Calls;
 use crate::gateway::config::Secret;
 use crate::gateway::refusals::Refusals;
 use crate::note::{note, now};
-use crate::trello::{Trouble, new_word};
+use crate::readings::Readings;
+use crate::trello::{Looked, Reading, Trouble, new_word};
 
 /// How long a code is good for, and how long a space is a team's to look at once its code was found.
 const LASTS: Duration = Duration::from_secs(60 * 60);
@@ -59,6 +65,8 @@ struct Found {
     space: Shown,
     /// Whether everybody who uses this Jira can change every space: then the code says no more than that one of them put it there.
     is_everybodys: bool,
+    /// Whether the account may change nothing in that space.
+    only_reads: bool,
 }
 
 /// What a team was given, and what was seen of it.
@@ -109,8 +117,17 @@ pub struct Jira {
     site: String,
     calls: Calls,
     state: Mutex<State>,
+    readings: Arc<Readings>,
     /// Keeps the log from filling with one line.
     refusals: Refusals,
+}
+
+/// What a team is told when a space is not there for it, whether there is one or not.
+pub fn not_seen() -> Error {
+    Error::conflict(
+        "Brigade does not see that space any more. Look for it again.",
+        "not_seen",
+    )
 }
 
 impl Jira {
@@ -119,6 +136,7 @@ impl Jira {
             site: setting.site.clone(),
             calls: Calls::new(setting),
             state: Mutex::default(),
+            readings: Arc::default(),
             refusals: Refusals::default(),
         }
     }
@@ -176,7 +194,7 @@ impl Jira {
         };
         if let Some((code, key)) = ask {
             let (this, team_ref) = (Arc::clone(self), team_ref.to_owned());
-            let looking = tokio::spawn(async move { this.look(&team_ref, &code, key).await });
+            let looking = tokio::spawn(async move { this.look_for_code(&team_ref, &code, key).await });
             // It goes on beside whoever waited.
             let _ = tokio::time::timeout(PAGE_WAITS, looking).await;
         }
@@ -200,7 +218,7 @@ impl Jira {
     }
 
     /// Looks for a team's code, and keeps what was seen where the team still waits for that.
-    async fn look(&self, team_ref: &str, code: &str, key: Option<String>) {
+    async fn look_for_code(&self, team_ref: &str, code: &str, key: Option<String>) {
         let found = self.found(code, key.as_deref()).await;
         if let Err(trouble) = &found {
             self.say(*trouble);
@@ -232,9 +250,98 @@ impl Jira {
         };
         // A Jira that once was paid for keeps its roles on the free plan: then our account looks after no space that it was not given.
         let (plan, rights) = (asks::plan(), asks::rights(space.id));
-        let is_everybodys = self.calls.read(&plan, way::is_free).await?.1
-            && self.calls.read(&rights, way::administers).await?.1;
-        Ok(Some(Found { space, is_everybodys }))
+        let is_free = self.calls.read(&plan, way::is_free).await?.1;
+        let (administers, edits) = self.calls.read(&rights, way::rights).await?.1;
+        Ok(Some(Found {
+            space,
+            is_everybodys: is_free && administers,
+            only_reads: !edits,
+        }))
+    }
+
+    /// The space of that id, when this team showed it to be its own within the hour.
+    fn theirs(&self, team_ref: &str, space: &str) -> Option<Found> {
+        let (state, now) = (self.state(), Instant::now());
+        let way = state.ways.get(team_ref).filter(|way| way.ends > now)?;
+        { way.found.as_ref() }
+            .filter(|found| found.space.id.to_string() == space)
+            .cloned()
+    }
+
+    /// Reads a space for the team that showed it to be its own, or goes on with what is being read of it already. After `most` it says how
+    /// far it is, and reads on. Each thing that the owner says of what ends work there has it read anew: other issues come then.
+    ///
+    /// # Errors
+    /// A space that is not this team's, and what Jira did not answer.
+    pub async fn look(
+        self: &Arc<Self>,
+        team_ref: &str,
+        space: &str,
+        settled: Settled,
+        most: Duration,
+    ) -> Result<Looked, Error> {
+        let id = self.theirs(team_ref, space).ok_or_else(not_seen)?.space.id;
+        let of = (team_ref.to_owned(), format!("{id} {settled:?}"));
+        let (this, team_ref) = (Arc::clone(self), team_ref.to_owned());
+        let read = |cards: Arc<AtomicUsize>| async move {
+            let read = this.read(team_ref, id, settled, &cards).await;
+            if let Err(trouble) = &read {
+                this.say(*trouble);
+            }
+            read
+        };
+        match self.readings.look(of, most, read).await {
+            Err(Trouble::Gone) => Err(not_seen()),
+            looked => looked.map_err(Trouble::error),
+        }
+    }
+
+    async fn read(
+        &self,
+        team_ref: String,
+        id: Id,
+        settled: Settled,
+        cards: &AtomicUsize,
+    ) -> Result<Arc<Reading>, Trouble> {
+        let read_at = instant(now());
+        let whole = reading::whole(&self.calls, id, &settled, read_at, cards).await?;
+        let space = tokio::task::spawn_blocking(move || whole.space(&settled, read_at));
+        let space = space.await.map_err(|_| Trouble::Unread)??;
+        let mut name = [0_u8; 16];
+        SystemRandom::new().fill(&mut name).map_err(|_| Trouble::Down)?;
+        Ok(Arc::new(Reading {
+            id: name.iter().map(|byte| format!("{byte:02x}")).collect(),
+            team_ref,
+            board: id.to_string(),
+            source: Arc::new(Source {
+                tool: JIRA,
+                boards: vec![space],
+            }),
+            read_at,
+            added: String::new(),
+            words: BTreeSet::new(),
+        }))
+    }
+
+    /// What was read for this team, as long as it is kept and the space is the team's.
+    pub fn reading(&self, team_ref: &str, id: &str) -> Option<Arc<Reading>> {
+        let reading = self.readings.reading(team_ref, id)?;
+        self.theirs(team_ref, &reading.board)?;
+        Some(reading)
+    }
+
+    /// What the look at a space says of it beside what it says of a board of any tool.
+    pub fn there(&self, team_ref: &str, reading: &Reading) -> Option<Value> {
+        let found = self.theirs(team_ref, &reading.board)?;
+        let space = reading.source.boards.first()?;
+        let ends = { space.ends.iter() }
+            .map(|end| json!({"id": end.id, "name": end.name, "is_dropped": end.is_dropped}));
+        let mut there = serde_json::to_value(differs(space)).ok()?;
+        there["site"] = json!(self.site);
+        there["ends"] = ends.collect();
+        there["is_everybodys"] = json!(found.is_everybodys);
+        there["only_reads"] = json!(found.only_reads);
+        Some(there)
     }
 
     /// The way in, as the owner's page has it.
@@ -249,7 +356,10 @@ impl Jira {
         let Some(way) = state.ways.get(team_ref) else {
             return said;
         };
-        if let Some(Found { space, is_everybodys }) = &way.found {
+        if let Some(Found {
+            space, is_everybodys, ..
+        }) = &way.found
+        {
             said["space"] = json!({"id": space.id.to_string(), "key": space.key, "name": space.name});
             if *is_everybodys {
                 said["is_everybodys"] = json!(true);

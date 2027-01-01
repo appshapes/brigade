@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
@@ -15,7 +16,7 @@ use super::{ASKED_EVERY, ASKED_EVERY_WHEN_REFUSED, Jira, LASTS, Setting};
 use crate::gateway::config::Secret;
 use crate::gateway::jira::{ACCOUNT, Jira as StandIn, SECRET};
 use crate::gateway::standin::Said;
-use crate::trello::Trouble;
+use crate::trello::{Looked, Trouble};
 
 fn setting(at: &StandIn) -> Setting {
     Setting {
@@ -281,6 +282,66 @@ async fn a_space_is_there_once_its_description_has_the_code_and_nothing_in_it_is
     assert_eq!(page(&jira, "ferry", "PIER").await["space"]["key"], "PIER");
     jira.look_for("ferry", "ferry", None, true).await.unwrap();
     assert!(![word, second].iter().any(|had| had == code(&jira.said("ferry"))));
+}
+
+#[tokio::test]
+async fn a_space_is_read_for_the_team_whose_code_it_had_and_for_no_other() {
+    let (at, jira) = way_in();
+    let wait = Duration::from_secs(20);
+    at.describe(0, code(&page(&jira, "ferry", "QUAY").await));
+    let (quay, pier) = (at.id(0).to_string(), at.id(1).to_string());
+    // Its code is there, and the server has not seen it.
+    let as_named = Settled::default;
+    assert!(jira.look("ferry", &quay, as_named(), wait).await.is_err());
+    page(&jira, "ferry", "QUAY").await;
+    page(&jira, "harbour", "QUAY").await;
+    let mut refused = Vec::new();
+    for (team, space) in [
+        ("harbour", &quay),
+        ("ferry", &pier),
+        ("harbour", &"99".to_owned()),
+    ] {
+        let looked = jira.look(team, space, as_named(), wait).await;
+        refused.push(format!("{:?}", looked.err().unwrap()));
+    }
+    assert!(refused.iter().all(|one| *one == refused[0]), "{refused:?}");
+    assert_eq!((at.count("search/jql"), at.count("bulkfetch")), (0, 0));
+
+    let read = async |settled: Settled| match jira.look("ferry", &quay, settled, wait).await {
+        Ok(Looked::Read(reading)) => reading,
+        _ => panic!("it is read within a moment"),
+    };
+    let reading = read(as_named()).await;
+    assert_eq!((&*reading.team_ref, &reading.board), ("ferry", &quay));
+    let space = &reading.source.boards[0];
+    assert_eq!((space.name.as_str(), space.cards.len()), ("Quay app", 7));
+    assert!(jira.reading("ferry", &reading.id).is_some());
+    assert!(jira.reading("harbour", &reading.id).is_none());
+
+    // What the page is told beside the work, as the owner says what ends it. Another word has the space read anew.
+    let there = jira.there("ferry", &reading).unwrap();
+    assert_eq!(
+        (&there["site"], &there["only_reads"]),
+        (&json!("quay.example"), &json!(true))
+    );
+    let ended = |there: &Value| -> Vec<(String, bool)> {
+        let ends = there["ends"].as_array().unwrap().iter();
+        let end = |end: &Value| (end["id"].as_str().unwrap().to_owned(), end["is_dropped"] == true);
+        ends.map(end).collect()
+    };
+    let ends = ended(&there);
+    assert_eq!(ends, [("10104".to_owned(), false), ("10105".to_owned(), true)]);
+    let none = Settled {
+        out: None,
+        dropped: Some(BTreeSet::new()),
+    };
+    let other = read(none).await;
+    assert_ne!(other.id, reading.id);
+    assert_eq!(other.source.boards[0].cards.len(), 8);
+    assert!(!ended(&jira.there("ferry", &other).unwrap())[1].1);
+    // Somebody asked for another code: the page that is open still has the space of the one before no more.
+    jira.look_for("ferry", "ferry", None, true).await.unwrap();
+    assert!(jira.reading("ferry", &reading.id).is_none());
 }
 
 #[tokio::test]

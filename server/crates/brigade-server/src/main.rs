@@ -16,6 +16,7 @@ mod jwt;
 mod note;
 mod options;
 mod outbound;
+mod readings;
 mod said;
 mod shelf;
 mod snapshot;

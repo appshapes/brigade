@@ -121,7 +121,7 @@ members!(Plan {
 members!(Rights {
     permissions: Permissions
 });
-members!(Permissions { administers = "ADMINISTER_PROJECTS": Right });
+members!(Permissions { administers = "ADMINISTER_PROJECTS": Right, edits = "EDIT_ISSUES": Right });
 members!(Right { has = "havePermission": bool });
 
 /// A space whose description has the code that a team was given.
@@ -174,10 +174,11 @@ pub fn is_free(text: &str) -> Option<bool> {
     Some(jira.plan == "FREE")
 }
 
+/// Whether the account looks after a space, and whether it may change work in it.
 #[must_use]
-pub fn administers(text: &str) -> Option<bool> {
+pub fn rights(text: &str) -> Option<(bool, bool)> {
     let of: Rights = serde_json::from_str(text).ok()?;
-    Some(of.permissions.administers.has)
+    Some((of.permissions.administers.has, of.permissions.edits.has))
 }
 
 #[cfg(test)]

@@ -73,7 +73,7 @@ impl Texts {
             comments: comments.collect(),
             settled: Settled {
                 out: None,
-                dropped: dropped.map(|id| id.as_str().unwrap().to_owned()).collect(),
+                dropped: Some(dropped.map(|id| id.as_str().unwrap().to_owned()).collect()),
             },
         }
     }
@@ -490,7 +490,7 @@ fn statuses_of_one_name_end_work_alike() {
         statuses.push(ends(&format!("2000{nth}"), "Rejected"));
     }
     texts.statuses = all.to_string();
-    texts.settled.dropped = BTreeSet::from(["20001".to_owned()]);
+    texts.settled.dropped = Some(BTreeSet::from(["20001".to_owned()]));
     // The epic that is finished, too: what is not going to be done does not come out.
     let space = texts
         .with(10, |fields| fields["status"] = ends("20000", "rejected"))
@@ -506,13 +506,25 @@ fn statuses_of_one_name_end_work_alike() {
     assert!(!space.cards.iter().any(|card| card.key == "PIER-10"));
 }
 
+/// Until the owner says it, what ends work that is not going to be done is known by its name. Jira has only one word for both.
+#[test]
+fn what_is_dropped_is_proposed_by_the_name_of_its_status() {
+    let mut texts = Texts::of("versions");
+    let said = texts.read().unwrap();
+    texts.settled.dropped = None;
+    assert_eq!(texts.read().unwrap(), said);
+    texts.settled.dropped = Some(BTreeSet::new());
+    let ends = texts.read().unwrap().ends;
+    assert!(ends.len() == 2 && ends.iter().all(|end| !end.is_dropped));
+}
+
 /// A company can give its epics a status of their own. The owner is asked about it where an epic is a release, and it is the name of no list.
 #[test]
 fn an_epic_ends_in_a_status_that_no_card_has() {
     let abandoned = json!({"id": "20009", "name": "Abandoned", "statusCategory": {"key": "done"}});
     let texts = |out: ReleasesAre| {
         let mut texts = Texts::of("epics").with(4, |fields| fields["status"] = abandoned.clone());
-        (texts.settled.out, texts.settled.dropped) = (Some(out), BTreeSet::from(["20009".to_owned()]));
+        (texts.settled.out, texts.settled.dropped) = (Some(out), Some(BTreeSet::from(["20009".to_owned()])));
         texts.read().unwrap()
     };
     let space = texts(ReleasesAre::Epics);

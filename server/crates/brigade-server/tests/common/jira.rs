@@ -52,6 +52,8 @@ pub struct There {
     /// Whether the site is on the plan that costs nothing, and whether the account looks after every space.
     pub is_free: bool,
     pub administers: bool,
+    /// Whether the account may change work in every space.
+    pub edits: bool,
     /// How many of the next counts of a space are one too many.
     pub too_many: usize,
 }
@@ -209,8 +211,10 @@ impl There {
             }
             ("GET", ["mypermissions"]) => {
                 assert!(self.space(of_query(asked, "projectId").unwrap()).is_some());
-                let has = json!({"key": "ADMINISTER_PROJECTS", "havePermission": self.administers});
-                Said::json(200, &json!({"permissions": {"ADMINISTER_PROJECTS": has}}))
+                let has = |has: bool| json!({"havePermission": has});
+                let rights =
+                    json!({"ADMINISTER_PROJECTS": has(self.administers), "EDIT_ISSUES": has(self.edits)});
+                Said::json(200, &json!({"permissions": rights}))
             }
             ("GET", ["project", "search"]) => {
                 assert_eq!(of_query(asked, "expand"), Some("insight"));

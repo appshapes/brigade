@@ -44,7 +44,7 @@ use brigade_core::connections::{Bringing, Connection, Followed, Stage, Told};
 use brigade_core::limits::{MAX_BOARD_CHANGES, MAX_CHANGE_BYTES};
 use brigade_core::people::{Carries, Known, gateway_of, instant};
 use brigade_core::state::Sentence;
-use brigade_core::trials::{FILES, TIMELINE, TRELLO};
+use brigade_core::trials::{FILES, TIMELINE, TRELLO, Trial};
 use brigade_core::{Code, Error};
 use ring::digest::{SHA256, digest};
 use serde::Serialize;
@@ -234,6 +234,9 @@ struct LookBeside<'a> {
     /// Where each list goes, for whoever brings it as they see it.
     shown: Shown,
     hangs: HangsThere,
+    /// What its tool alone has to say of it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    there: Option<Value>,
 }
 
 /// The projects whose pages have something of a change in one of the board's directories.
@@ -1277,6 +1280,7 @@ impl Looking {
         (team_ref, build): (&str, &str),
         (source, answers, read_at): (&Source, &Answers, Moment),
         files: FilesThere,
+        there: Option<Value>,
     ) -> Result<String, Error> {
         let (people, connection) = (self.people(), connection_to(team_ref, source));
         let arrival = arrive(
@@ -1330,6 +1334,7 @@ impl Looking {
             numbers_anew: !self.keeps(source),
             shown: arrival.shown(),
             hangs,
+            there,
         })?;
         Ok(format!("{{\"board\":{whole},\"beside\":{beside}}}"))
     }
@@ -1832,13 +1837,14 @@ impl Folds {
         team_ref: &str,
         (reading, files): (Arc<Reading>, FilesThere),
         answers: Answers,
+        (trial, there): (&'static Trial, Option<Value>),
     ) -> Result<String, Error> {
         let ask = BoardAsk {
             browser,
             team_ref: team_ref.to_owned(),
             after: None,
             folded: None,
-            trial: Some(&TRELLO),
+            trial: Some(trial),
         };
         // Before a fold is made or kept for anybody.
         stand_of(&engine.board(ask.clone()).await?)?;
@@ -1853,7 +1859,7 @@ impl Folds {
         let working = self.at_once(move || {
             apart(|| {
                 let of = (&*reading.source, &answers, reading.read_at);
-                let look = looking.answer((&team_ref, &build), of, files)?;
+                let look = looking.answer((&team_ref, &build), of, files, there)?;
                 // The reading by which the same board is looked at again, or brought here.
                 Ok(format!("{{\"reading\":{},{}", text(&reading.id)?, &look[1..]))
             })
@@ -2496,6 +2502,7 @@ mod tests {
                 (team, "app-4f1c09aa"),
                 (&of(directory, files), &answers, at),
                 files,
+                None,
             );
             let mut look: Value = serde_json::from_str(&look.unwrap()).unwrap();
             look["board"]["version"] = json!("0.19.0");

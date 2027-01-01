@@ -138,8 +138,33 @@ pub struct Unreadable {
 pub struct Settled {
     /// None: as the space has it now.
     pub out: Option<ReleasesAre>,
-    /// The ids of the statuses that end work which is not going to be done.
-    pub dropped: BTreeSet<String>,
+    /// The ids of the statuses that end work which is not going to be done. None: as their names say.
+    pub dropped: Option<BTreeSet<String>>,
+}
+
+/// How a status begins that ends work which is not going to be done. It is a proposal: the owner sees it before the space comes.
+const DROPS: [&str; 16] = [
+    "reject",
+    "won't",
+    "won’t",
+    "wont",
+    "cancel",
+    "declin",
+    "dropped",
+    "abandon",
+    "discard",
+    "duplicate",
+    "obsolete",
+    "invalid",
+    "not doing",
+    "not going",
+    "not needed",
+    "not planned",
+];
+
+fn looks_dropped(name: &str) -> bool {
+    let name = name.to_lowercase();
+    DROPS.iter().any(|word| name.starts_with(word))
 }
 
 members!(Project { id: String, key: String, name: String, style: String, private = "isPrivate": bool, insight: Insight });
@@ -251,7 +276,7 @@ impl Status {
         self.group.key == "done"
     }
 
-    /// Whether the team's owner said of it that it ends work which is not going to be done.
+    /// Whether it ends work which is not going to be done, as the team's owner said or its name does.
     fn is_dropped(&self, ends: &[End]) -> bool {
         let is_it = |end: &End| end.is_dropped && same_without_case(&end.name, &self.name);
         self.is_done() && ends.iter().any(is_it)
@@ -356,7 +381,10 @@ fn lists(types: &[Type], issues: &[Issue], settled: &Settled, out: ReleasesAre) 
     let of_epics = of_epics.chain(used.map(|issue| &issue.fields.status));
     let of_epics = of_epics.filter(|_| out == ReleasesAre::Epics);
     for status in { all.iter().copied().chain(of_epics) }.filter(|status| status.is_done()) {
-        let is_dropped = settled.dropped.contains(&status.id);
+        let is_dropped = match &settled.dropped {
+            Some(ids) => ids.contains(&status.id),
+            None => looks_dropped(&status.name),
+        };
         match { lists.ends.iter_mut() }.find(|end| same_without_case(&end.name, &status.name)) {
             Some(end) => end.is_dropped |= is_dropped,
             None => lists.ends.push(End {
