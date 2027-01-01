@@ -1243,6 +1243,7 @@ impl Board {
                 is.said.at == event.at && had.releases.contains(id) && others.eq(&is.releases)
             };
             release.dropped
+                && event.at >= release.dropped_by.at
                 && !release.turned.contains(&event.at)
                 && event.by.is_empty()
                 && event.theirs.is_some()

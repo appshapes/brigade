@@ -1074,6 +1074,43 @@ async fn work_says_why_it_ends_and_why_it_is_back() {
     assert!(!with_it.contains(&back["id"]), "{line}");
 }
 
+/// A version that is taken back and archived in one minute was taken back all the same: Home has that line, and no work is
+/// left saying that it is out.
+#[tokio::test]
+async fn what_is_taken_back_and_gone_in_one_look_was_taken_back() {
+    let space = Space::new("back-and-gone").await;
+    space.looks().await;
+    space
+        .at
+        .version(0, "1.8", |version| version["released"] = json!(true));
+    space.after(1).await;
+    let out = line_of(&space, "came_out").await;
+    assert!(out["went"].as_i64() > Some(0), "{out}");
+    space.at.version(0, "1.8", |version| {
+        version["released"] = json!(false);
+        version["archived"] = json!(true);
+    });
+    space.after(1).await;
+    let release = space.release("10080").await.0;
+    assert_eq!((release.dropped, release.is_out()), (true, false));
+    let line = line_of(&space, "taken_back").await;
+    assert_eq!(line["with_it"], out["with_it"], "{line}");
+    // That its work names it no more comes with the next reading of all, and changes nothing of that.
+    space.after(61).await;
+    assert_eq!(line_of(&space, "taken_back").await, line);
+    let after = space.cursor().await;
+    space.after(61).await;
+    assert_eq!(space.cursor().await, after);
+    // It is released again, and is here as before.
+    space.at.version(0, "1.8", |version| {
+        version["released"] = json!(true);
+        version["archived"] = json!(false);
+    });
+    space.after(1).await;
+    let release = space.release("10080").await.0;
+    assert_eq!((release.dropped, release.is_out()), (false, true));
+}
+
 /// Work that was taken up and finished again there since it ended is back for that, and its version's being taken back in the same minute is not
 /// said to be why. What was dropped there before does not count as work that the version came out without.
 #[tokio::test]

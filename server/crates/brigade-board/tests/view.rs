@@ -1296,7 +1296,9 @@ fn a_release_stands_for_the_work_that_it_alone_changed() {
     ));
     let takes_out = change(&id(1), 4, 30, &json!({"set": {"releases": {"drop": [out]}}}));
     let goes_on = by_it(1, 4, 30, json!({"releases": {"drop": [out], "add": [next]}}));
-    for one in [takes_out, goes_on] {
+    // Nor for one that had left it in Jira before the release was dropped, where nobody is named for that.
+    let had_left = by_it(1, 4, 25, json!({"releases": {"drop": [out]}}));
+    for one in [takes_out, goes_on, had_left] {
         let mut files = back.clone();
         files.push(one);
         assert_eq!(of(&files, "taken_back")["with_it"], json!([id(5), id(6)]));
