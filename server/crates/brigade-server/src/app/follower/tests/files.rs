@@ -336,9 +336,7 @@ async fn a_file_on_its_way_does_not_come_after_a_no() {
     site.after(1).await;
     site.there(|there, _| there.mood.holds_files = true);
     let says_no = async {
-        while site.fetched() == 0 {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
+        until(|| site.fetched() > 0).await;
         site.owner(|browser, team, tool, board| {
             ConnectionAsk::Files(browser, team, tool, board, FilesSay::Come(false))
         })
