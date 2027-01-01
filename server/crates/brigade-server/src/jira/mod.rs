@@ -362,6 +362,30 @@ impl Jira {
     /// # Errors
     /// What Jira did not answer, and a space that is not there any more, or not on the site it was brought from.
     pub async fn read_on(&self, of: &AtWork) -> Result<Arc<Reading>, Trouble> {
+        self.read_as_settled(of, None).await
+    }
+
+    /// What was finished in such a space by now: all of it in part, or, where `issues` names some, those alone and whole.
+    ///
+    /// shortcut: the rows of the space are read anew for each few of them. Keep them over the few once a large space is slow to come.
+    ///
+    /// # Errors
+    /// As above.
+    pub async fn archive(&self, of: &AtWork, issues: Option<&[String]>) -> Result<Source, Trouble> {
+        let whole = issues.unwrap_or_default().iter().cloned().collect();
+        let reading = self.read_as_settled(of, Some(whole)).await?;
+        let mut source = Source::clone(&reading.source);
+        if issues.is_some() {
+            { source.boards.iter_mut() }.for_each(|space| space.cards.retain(|card| !card.is_in_part));
+        }
+        Ok(source)
+    }
+
+    async fn read_as_settled(
+        &self,
+        of: &AtWork,
+        past: Option<BTreeSet<String>>,
+    ) -> Result<Arc<Reading>, Trouble> {
         let id: Id = of.board.parse().map_err(|_| Trouble::Gone)?;
         let its = of.followed.space.clone().unwrap_or_default();
         let settled = Settled {
@@ -370,7 +394,7 @@ impl Jira {
                 false => ReleasesAre::Epics,
             }),
             dropped: Some(its.dropped),
-            past: None,
+            past,
         };
         let read = match self.calls.id_of_site().await {
             Ok(site) if site != of.workspace => Err(Trouble::Gone),

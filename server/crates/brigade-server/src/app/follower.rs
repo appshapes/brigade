@@ -117,6 +117,8 @@ pub struct Standing {
     pub files: Option<Stand>,
     /// How those stand that were added here; none where the team has files off, and before it was read whole.
     pub given: Option<Given>,
+    /// Of a space of Jira that was read: how many issues only some may read, and up to how many more Jira does not show.
+    pub closed: Option<(usize, usize)>,
 }
 
 /// What is known of one board since the server was started.
@@ -465,7 +467,7 @@ impl Follower {
         loop {
             let is_minute = tokio::select! {
                 _ = every.tick() => true,
-                () = with.arrivals.came() => false,
+                () = with.arrivals.came(T::TOOL) => false,
                 () = self.wake.notified() => false,
                 Ok(()) = changes.changed(), if self.writes.load(Ordering::Acquire) => false,
                 _ = stopping.wait_for(|stopping| *stopping) => return,

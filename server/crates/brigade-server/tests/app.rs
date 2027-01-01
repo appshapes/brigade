@@ -2362,10 +2362,10 @@ fn an_owner_finds_the_space_of_jira_that_has_their_code() {
     let again = json!({"team_ref": world.team, "tool": "jira", "reading": look["reading"]});
     assert_eq!(dana.ok(&world, "look", again), look);
     assert_eq!(jira.count(""), asked);
-    // To look writes nothing, and the press for Trello does not take it.
+    // To look writes nothing, and the press for a board of Trello does not take it.
     let after = dana.ok(&world, "board", json!({"team_ref": world.team}));
     assert_eq!(after["items"], before["items"]);
-    let press = json!({"team_ref": world.team, "tool": "jira", "reading": look["reading"]});
+    let press = json!({"team_ref": world.team, "reading": look["reading"]});
     assert_eq!(dana.ask(&world, "bring", press).0, 404);
     // What the owner says of what ends work there has it read anew.
     let end = there["ends"][0]["id"].clone();
@@ -2591,6 +2591,204 @@ fn followed(browser: &mut Browser, world: &World) -> Value {
         assert!(Instant::now() < deadline, "{followed}");
         std::thread::sleep(Duration::from_millis(20));
     }
+}
+
+/// The id of the one space of Jira, once an owner's code is in its description and the server has seen it there.
+fn with_their_code(owner: &mut Browser, world: &World, jira: &Jira) -> String {
+    let named = json!({"team_ref": world.team, "key": "quay"});
+    let first = owner.ok(world, "from-jira", named.clone());
+    jira.describe(0, first["code"].as_str().unwrap());
+    let since = Instant::now();
+    loop {
+        let said = owner.ok(world, "from-jira", named.clone());
+        if let Some(id) = said["space"]["id"].as_str() {
+            return id.to_owned();
+        }
+        assert!(since.elapsed() < Duration::from_secs(30), "{said}");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// An owner brings a space of Jira with one press, and it is on the team's board as the look had it, also when the server ends in the middle.
+/// The page Jira then says by its reason what did not come, what was finished there comes by a second press, and who is who, a pause and
+/// letting go are the owner's. Nothing goes there.
+#[test]
+fn a_space_of_jira_is_brought_and_let_go_of() {
+    let jira = Jira::start(&["versions"]);
+    let world = World::new("app-bring-jira");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    let is = jira.configured(&world.scratch.join(""));
+    let mut world = with_tool(world, "jira", is);
+    let asked = json!({"team_ref": world.team});
+    let on = json!({"team_ref": world.team, "name": "jira", "is": "everybody"});
+    dana.ok(&world, "trial", on);
+    let space = with_their_code(&mut dana, &world, &jira);
+    let of = json!({"team_ref": world.team, "tool": "jira", "board": space});
+    let with = |more: Value| {
+        let mut of = of.clone();
+        of.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        of
+    };
+    let look = dana.ok(&world, "look", of.clone());
+    let press = |look: &Value| json!({"team_ref": of["team_ref"], "tool": "jira", "reading": look["reading"], "shown": look["beside"]["shown"]});
+    for (name, asks) in [("bring", &press(&look)), ("let-go", &of)] {
+        assert_eq!(kim.ask(&world, name, asks.clone()).0, 403, "{name}");
+        assert_eq!(
+            Browser::default().ask(&world, name, asks.clone()).0,
+            401,
+            "{name}"
+        );
+    }
+    assert_eq!(dana.ok(&world, "bring", press(&look))["board"], json!(space));
+    world.server.kill_in_place();
+    world.server = Server::start(&world.scratch, &world.arguments);
+
+    let rows = |browser: &mut Browser, world: &World| {
+        let whole = browser.ok(world, "board", asked.clone());
+        let items = whole["items"].as_array().unwrap().iter();
+        let rows: BTreeSet<_> = items
+            .map(|item| (item["number"].as_i64(), text(item, "title"), text(item, "list")))
+            .collect();
+        (rows, whole["lists"].clone())
+    };
+    let shown = look["board"]["items"].as_array().unwrap().iter();
+    let shown: BTreeSet<_> = shown
+        .map(|item| (item["number"].as_i64(), text(item, "title"), text(item, "list")))
+        .collect();
+    followed(&mut kim, &world);
+    assert_eq!(
+        rows(&mut kim, &world),
+        (shown.clone(), look["board"]["lists"].clone())
+    );
+
+    // What the page says is so again after a start, with nobody pressing for it.
+    world.server.kill_in_place();
+    world.server = Server::start(&world.scratch, &world.arguments);
+    let until = |browser: &mut Browser, world: &World, what: &str, is: &dyn Fn(&Value) -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(120);
+        loop {
+            let all = browser.ok(world, "followed", asked.clone());
+            if is(&all["boards"][0]) {
+                return all;
+            }
+            assert!(Instant::now() < deadline, "{what}: {all}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    let is = until(&mut kim, &world, "it is read", &|one| one["read"].is_string());
+    let one = &is["boards"][0];
+    assert_eq!(
+        (&is["workspace"], &one["tool"], &one["cards"]),
+        (
+            &json!("strait-ferries.example"),
+            &json!("jira"),
+            &json!(shown.len())
+        )
+    );
+
+    let stayed = |why: &str| {
+        let mut left = one["left"].as_array().unwrap().iter();
+        left.find(|left| left["why"] == why)
+            .map(|left| left["count"].clone())
+    };
+    let whys = ["comments_no_person", "comments_for_some", "files"];
+    assert_eq!(whys.map(stayed), [3, 4, 1].map(|count| Some(json!(count))));
+    assert_eq!(
+        (&one["space"]["for_some"], &one["space"]["hidden"]),
+        (&json!(3), &json!(2))
+    );
+    assert_eq!(
+        one["space"]["has"],
+        json!({"account-mira": {"key": "", "cards": 0}, "account-mira-2": {"key": "QUAY-4", "cards": 1}}),
+        "two there have one name"
+    );
+
+    // What was finished there comes by a second press, as many as the page said.
+    let three = json!({"here": 0, "there": 3, "can_come": 3});
+    assert_eq!(one["archived"], three);
+    assert_eq!(
+        kim.ask(&world, "bring-archived", with(json!({"cards": 3}))).0,
+        403
+    );
+    assert_eq!(
+        dana.ask(&world, "bring-archived", with(json!({"cards": 2}))).0,
+        409
+    );
+    dana.ok(&world, "bring-archived", with(json!({"cards": 3})));
+    let is = until(&mut kim, &world, "the finished work is here", &|one| {
+        one["archived"]["came"].is_object()
+    });
+    let past = &is["boards"][0]["archived"];
+    assert_eq!(
+        (&past["here"], &past["there"], &past["came"]["items"]),
+        (&json!(3), &json!(0), &json!(3))
+    );
+    let all = kim.ok(&world, "board", asked.clone());
+    let all = all["items"].as_array().unwrap().iter();
+    let mut ended: Vec<_> = all
+        .filter(|item| {
+            item["number"]
+                .as_i64()
+                .is_some_and(|number| [8, 10, 11].contains(&number))
+        })
+        .map(|item| (item["number"].clone(), item["state"].clone()))
+        .collect();
+    ended.sort_by_key(|(number, _)| number.as_i64());
+    assert_eq!(json!(ended), json!([[8, "done"], [10, "done"], [11, "dropped"]]));
+    let whole = rows(&mut kim, &world).0;
+    assert_eq!(whole.len(), shown.len() + 3);
+
+    // Nothing goes to Jira, and no file comes from there.
+    for (name, more) in [
+        ("write-back", json!({"is_on": true})),
+        ("new-work", json!({"is_on": true})),
+        ("files-come", json!({"is_on": true})),
+        ("take-back", json!({})),
+    ] {
+        assert_eq!(dana.ask(&world, name, with(more)).0, 404, "{name}");
+    }
+
+    // The same space once more changes nothing.
+    let before = kim.ok(&world, "board", asked.clone())["cursor"].clone();
+    with_their_code(&mut dana, &world, &jira);
+    let again = dana.ok(&world, "look", of.clone());
+    dana.ok(&world, "bring", press(&again));
+    followed(&mut dana, &world);
+    assert_eq!(kim.ok(&world, "board", asked.clone())["cursor"], before);
+
+    let kims = kim.me(&world)["teams"][0]["person_id"].clone();
+    let who = with(json!({"member": "account-mira-2"}));
+    let is_kim = with(json!({"member": "account-mira-2", "person_id": kims}));
+    assert_eq!(kim.ask(&world, "who-is", is_kim.clone()).0, 403);
+    assert_eq!(dana.ok(&world, "who-is", who)["goes"], 1);
+    assert_eq!(dana.ok(&world, "who-is", is_kim), json!({"person_id": kims}));
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        let all = kim.ok(&world, "board", asked.clone());
+        let mut items = all["items"].as_array().unwrap().iter();
+        if items.any(|item| item["number"] == 4 && item["assignee_id"] == kims) {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the work of who that is goes with them: {all}"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    for paused in [true, false] {
+        let asks = with(json!({"is_paused": paused}));
+        assert_eq!(kim.ask(&world, "pause", asks.clone()).0, 403);
+        assert_eq!(dana.ok(&world, "pause", asks)["paused"], paused);
+        let is = kim.ok(&world, "followed", asked.clone());
+        assert_eq!(is["boards"][0].get("paused").is_some(), paused);
+    }
+    dana.ok(&world, "let-go", of.clone());
+    let gone = followed(&mut dana, &world);
+    assert_eq!((&gone["boards"], &gone["let_go"]), (&json!([]), &json!(0)));
+    assert_eq!(gone["let_go_jira"], json!(shown.len() + 3));
+    assert_eq!(rows(&mut kim, &world).0, whole);
 }
 
 /// The owner says who somebody there is, by the page of the boards that are here or by bringing another one: either way the cards that

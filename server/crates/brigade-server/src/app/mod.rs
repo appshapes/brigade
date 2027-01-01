@@ -18,9 +18,10 @@ mod follower;
 mod kept;
 pub mod provider;
 mod right;
+mod spaces;
 mod words;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
@@ -62,10 +63,11 @@ use self::board::{FilesThere, Folds, Question};
 use self::config::Config;
 use self::filed::Answered;
 use self::files::Files;
-use self::follower::{Follower, With};
+use self::follower::{Follower, Standing, With};
 use self::kept::Disk;
 use self::provider::{Provider, Refused};
 use self::right::Rights;
+use self::spaces::Spaces;
 use crate::engine::{self, AppAsk, AtWork, Client, ConnectionAsk};
 use crate::gateway::refusals::Refusals;
 use crate::http::{body_of, response};
@@ -259,6 +261,8 @@ pub struct App {
     arrivals: Arc<Arrivals>,
     /// What keeps those that are here in step.
     follower: Arc<Follower>,
+    /// The same of spaces of Jira, as far as the server keeps any in step.
+    spaces: Arc<Spaces>,
     /// What is remembered of them over a stop.
     disk: OnceLock<Arc<Disk>>,
     /// What puts cards right after the owner said that somebody there is somebody else.
@@ -275,6 +279,14 @@ impl App {
     /// The server's account at Trello, where a board is from there.
     fn trello_for(&self, of: &AtWork) -> Option<&Arc<Trello>> {
         self.trello.as_ref().filter(|_| of.tool == Trello::TOOL)
+    }
+
+    /// How the boards of a team stand that are here, by their ids there.
+    fn stand(&self, team_ref: &str) -> HashMap<String, Standing> {
+        let asking = self.disk.get().map(|disk| &disk.asking);
+        let mut all = self.follower.stand(team_ref, asking);
+        all.extend(self.spaces.stand(team_ref));
+        all
     }
 
     /// The server's account at Jira, where a space is from there.
@@ -297,6 +309,9 @@ impl Reads for App {
     }
 
     async fn archive(&self, of: &AtWork, cards: Option<&[String]>) -> Result<Source, Held> {
+        if let Some(jira) = self.jira_for(of) {
+            return jira.archive(of, cards).await.map_err(Held::By);
+        }
         let trello = self.trello_for(of).ok_or(Held::NoAccount)?;
         let (board, added) = (of.board.as_str(), of.followed.added.as_str());
         let read = match cards {
@@ -694,6 +709,7 @@ impl App {
             folds: Arc::new(Folds::new(&files.build)),
             arrivals: Arc::default(),
             follower: Arc::default(),
+            spaces: Arc::default(),
             disk: OnceLock::new(),
             rights: Arc::default(),
             files,
@@ -807,13 +823,32 @@ impl App {
                 follows.await;
             }
         };
+        let spaces = self.jira.as_ref().map(|jira| {
+            let with = spaces::With {
+                folds: Arc::clone(&folds),
+                engine: engine.clone(),
+                arrivals: Arc::clone(&arrivals),
+                jira: Arc::clone(jira),
+            };
+            Arc::clone(&self.spaces).run(with, stopping.clone())
+        });
+        let spaces = async {
+            if let Some(spaces) = spaces {
+                spaces.await;
+            }
+        };
         let with = right::With {
             folds: Arc::clone(&folds),
             engine: engine.clone(),
             arrivals: Arc::clone(&arrivals),
         };
         let rights = Arc::clone(&self.rights).run(with, stopping.clone());
-        tokio::join!(arrivals.run(folds, engine, self, stopping), follows, rights);
+        tokio::join!(
+            arrivals.run(folds, engine, self, stopping),
+            follows,
+            spaces,
+            rights
+        );
     }
 
     /// Answers Trello, which calls when something changed on a board, and once before it takes the address.
@@ -1333,7 +1368,7 @@ impl App {
             let cards = asked
                 .0
                 .required_shape::<usize>("cards", "how many archived cards come")?;
-            let its = self.follower.stand(&team_ref, None).remove(&board);
+            let its = self.stand(&team_ref).remove(&board);
             let there = its.map(|its| its.archived).unwrap_or_default();
             let brings = self
                 .folds
@@ -1450,13 +1485,7 @@ impl App {
                 field: asked.must("field")?,
                 before: asked.0.named_text("before")?,
             },
-            "followed" => {
-                let asking = self.disk.get().map(|disk| &disk.asking);
-                Question::Followed(
-                    self.arrivals.stand(&team_ref),
-                    self.follower.stand(&team_ref, asking),
-                )
-            }
+            "followed" => Question::Followed(self.arrivals.stand(&team_ref), self.stand(&team_ref)),
             "written" => stretch(&asked.must("from")?, &asked.must("until")?)?,
             "changes" => {
                 let after = asked.must("after")?;

@@ -33,10 +33,12 @@ use brigade_connect::arrive::{BoardComes, Here, Left, ListGoes, PersonComes, Why
 use brigade_connect::attached::{Hang, hang};
 use brigade_connect::back::Stayed;
 use brigade_connect::follow::{Apart, CameIn, came_in, differs};
+use brigade_connect::jira::JIRA;
 use brigade_connect::made::{QUIET_AT_MOST, Silent, silent};
 use brigade_connect::past::{MOST_ARCHIVED, Of as Past, archived_here, missing, room_for_archived};
 use brigade_connect::right::{KnownAs, goes_with, put_right};
 use brigade_connect::source::{ReleasesAre, Source, SourceBoard, Tool};
+use brigade_connect::trello::TRELLO;
 use brigade_connect::{Answers, Shown, arrive, connection_of, numbers};
 use brigade_core::access::Reader;
 use brigade_core::board::Change;
@@ -849,7 +851,7 @@ impl Fold {
         (stand, follow): (&HashMap<String, Stands>, &HashMap<String, Standing>),
     ) -> Result<String, Error> {
         let tool = tool_of(connected);
-        let (mut here, mut let_go) = (HashMap::<&str, usize>::new(), 0);
+        let (mut here, mut let_go) = (HashMap::<&str, usize>::new(), HashMap::<&str, usize>::new());
         let mut renumbered = HashMap::<&str, usize>::new();
         let mut others = HashMap::<&str, Vec<Apart<'_>>>::new();
         let mut has_one = BTreeSet::new();
@@ -861,7 +863,7 @@ impl Fold {
             };
             has_one.insert(item.number);
             if from.stands == LET_GO {
-                let_go += 1;
+                *let_go.entry(from.tool.as_str()).or_default() += 1;
             } else {
                 *here.entry(from.board_id.as_str()).or_default() += 1;
                 let files = item.files.iter().chain(&item.files_gone);
@@ -896,6 +898,9 @@ impl Fold {
                     "since": board.since.rfc3339(), "is": board.is,
                     "cards": here.get(id.as_str()).copied().unwrap_or_default(),
                 });
+                if tool == JIRA {
+                    one["tool"] = json!(tool.key);
+                }
                 if board.anew {
                     one["anew"] = json!(true);
                 } else if let Some(others) = renumbered.get(id.as_str()) {
@@ -917,6 +922,9 @@ impl Fold {
                         .retain(|one| !(one.why.is_of_none() && has_one.contains(&one.number)));
                     its.stays.extend(self.is_silent((id, board), &its));
                     is_here(&mut one, board, &its, &others);
+                    if tool == JIRA {
+                        one["space"] = space_here(&self.board, id, its.closed.unwrap_or_default());
+                    }
                     let waits_for = its.waits_for.as_ref().and_then(|id| self.board.item(id));
                     if let Some(item) = waits_for {
                         one["waits_for"] = json!(item.number);
@@ -955,9 +963,13 @@ impl Fold {
             true => Vec::new(),
             false => came_in(&self.board, tool.key, MOST_CAME),
         };
+        let let_go = |tool: Tool| let_go.get(tool.key).copied().unwrap_or_default();
         let mut all = json!({
-            "now": now().rfc3339(), "workspace": workspace.unwrap_or_default(), "boards": boards, "let_go": let_go, "told": told,
+            "now": now().rfc3339(), "workspace": workspace.unwrap_or_default(), "boards": boards, "let_go": let_go(TRELLO), "told": told,
         });
+        if let_go(JIRA) > 0 {
+            all["let_go_jira"] = json!(let_go(JIRA));
+        }
         if !came.is_empty() {
             all["came"] = json!(came);
         }
@@ -1083,10 +1095,39 @@ fn is_here(one: &mut Value, board: &Followed, its: &Standing, others: &[Apart<'_
     }
 }
 
+/// What the page says of a space beside what it says of a board of any tool: the key of one of its issues, how many of them are closed
+/// to us, and what each of several people of one name there has of it here, by their id there.
+fn space_here(board: &Board, space: &str, (for_some, hidden): (usize, usize)) -> Value {
+    let mut named = BTreeMap::<String, BTreeSet<&str>>::new();
+    // What tells two of one name apart here stands behind it.
+    let behind = format!(" ({}", JIRA.name);
+    let people = board.people.everyone().flat_map(|who| &who.elsewhere);
+    for one in people.filter(|one| one.tool == JIRA.key) {
+        let name = one.shown.split(&behind).next().unwrap_or_default();
+        named.entry(name.to_lowercase()).or_default().insert(&one.id);
+    }
+    let of_one_name = named.into_values().filter(|ids| ids.len() > 1).flatten();
+    let mut has: BTreeMap<&str, (&str, usize)> = of_one_name.map(|id| (id, ("", 0))).collect();
+    let mut first = "";
+    let here = board.items().filter_map(|item| item.elsewhere.as_ref());
+    for from in here.filter(|from| from.board_id == space && from.stands != LET_GO) {
+        first = if first.is_empty() { &from.key } else { first };
+        for person in &from.people {
+            if let Some((key, count)) = has.get_mut(person.id.as_str()) {
+                *key = if *count == 0 { &from.key } else { key };
+                *count += 1;
+            }
+        }
+    }
+    let has = { has.into_iter() }.map(|(id, (key, cards))| (id, json!({"key": key, "cards": cards})));
+    let has: BTreeMap<&str, Value> = has.collect();
+    json!({"key": first, "for_some": for_some, "hidden": hidden, "has": has})
+}
+
 /// The tool that a team is connected to.
 fn tool_of(connected: Option<&Connection>) -> Tool {
     let named = connected.and_then(|connected| tool::named(&connected.tool));
-    named.unwrap_or(brigade_connect::trello::TRELLO)
+    named.unwrap_or(TRELLO)
 }
 
 /// How the archived cards of a board that is here stand, where it has any: how many are not here, how many of those can come, and how

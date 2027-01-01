@@ -16,7 +16,7 @@ use brigade_connect::arrive::Why;
 use brigade_connect::back::{Back, Went as Sent};
 use brigade_connect::made::let_go_of_made;
 use brigade_connect::past::{Of as Past, archived_here, archived_there, past, room_for_archived};
-use brigade_connect::source::{Source, SourceCard};
+use brigade_connect::source::{Source, SourceCard, Tool};
 #[cfg(test)]
 use brigade_connect::trello::TRELLO as THERE;
 use brigade_connect::whose::one_each;
@@ -152,7 +152,8 @@ pub struct Arrivals {
     left: Mutex<HashMap<(Of, Stage), Left>>,
     places: Semaphore,
     wake: Notify,
-    came: Notify,
+    /// Who waits until the server is through with a board, by the keys of the tools.
+    came: Mutex<HashMap<&'static str, Arc<Notify>>>,
     /// What says for which work items cards were made, by the keys of the tools at which the server has an account or had one.
     disks: Mutex<HashMap<&'static str, Arc<Disk>>>,
 }
@@ -166,7 +167,7 @@ impl Default for Arrivals {
             left: Mutex::default(),
             places: Semaphore::new(AT_ONCE),
             wake: Notify::new(),
-            came: Notify::new(),
+            came: Mutex::default(),
             disks: Mutex::default(),
         }
     }
@@ -279,9 +280,13 @@ impl Arrivals {
         self.wake.notify_one();
     }
 
-    /// Waits until the server is through with a board.
-    pub async fn came(&self) {
-        self.came.notified().await;
+    fn through_with(&self, tool: Tool) -> Arc<Notify> {
+        Arc::clone(held(&self.came).entry(tool.key).or_default())
+    }
+
+    /// Waits until the server is through with a board of that tool. One waits for each tool.
+    pub async fn came(&self, tool: Tool) {
+        self.through_with(tool).notified().await;
     }
 
     /// How the boards of a team stand that are on their way, by their ids there.
@@ -382,7 +387,7 @@ impl Arrivals {
                     // It is free before it is looked for what there is to do now: that can be this board again, or the team's next.
                     drop(busy);
                     this.wake.notify_one();
-                    this.came.notify_one();
+                    this.through_with(work.tool).notify_one();
                 });
             }
         }
