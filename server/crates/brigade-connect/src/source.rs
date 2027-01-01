@@ -40,7 +40,7 @@ pub enum GoneFiles {
     /// Somebody can put it back, as one that was removed here.
     CanComeBack,
     /// Nothing puts it back, and its bytes go at once: where the tool hides a file from us, that looks as if it were deleted. It comes anew
-    /// once it is there again (ADR 0153).
+    /// once it is there again (ADR 0155).
     ForGood,
 }
 
@@ -366,6 +366,8 @@ pub struct SourceCard {
     pub releases: Vec<String>,
     /// Whether its text has something there that did not come.
     pub has_lost: bool,
+    /// Whether a picture stands in one of its texts, which comes as its name.
+    pub has_pictures: bool,
     /// Since when it stands as it does, where the tool says it.
     pub stands_since: Option<Instant>,
     /// The tool's word for how it stands, where its list has another name, and the one with which it ended.

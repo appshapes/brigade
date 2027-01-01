@@ -21,7 +21,7 @@
     "timeZone": "Europe/Stockholm",
     "emailAddress": "MARK-address-account-mira@quay.example"
    },
-   "body": "It works on my phone now.\n\n[^Timetable \\[spring\\].pdf]",
+   "body": "It works on my phone now.\n\n[^Timetable \\[spring\\].pdf]\n\n!tunnel.png|width=40!",
    "created": "2026-12-22T09:00:00.000+0100",
    "updated": "2026-12-22T09:05:00.000+0100",
    "jsdPublic": true

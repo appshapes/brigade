@@ -358,8 +358,9 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       switches.stands = is_paused ? { ...others, paused: { by: you(board).id, since: new Date().toISOString() } } : others;
       return { paused: is_paused };
     },
-    "files-come": ({ says }, board) => {
-      ownersTrello(board);
+    "files-come": ({ says, tool }, board) => {
+      if (tool === "jira") ownersJira(board);
+      else ownersTrello(board);
       const { files } = switches.stands;
       if (!files) return refuse("conflict", "not_followed", "No board of that name comes here.");
       const now = Date.now();
@@ -374,7 +375,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
           ...(switches.stands.writes && (says === "no" ? { stays: of } : { goes: says === "both" || says === "go" ? { ...of, ...act } : of })),
         };
       }
-      return { board: THERE.id };
+      return { board: thereOf(board).id };
     },
     "write-back": ({ is_on, with_files }, board) => {
       ownersTrello(board);

@@ -1,0 +1,46 @@
+# 0155. Delete a file that is gone in Jira, and do not offer it back
+
+- **Status:** Accepted
+- **Date:** 2027-01-01
+- **Supersedes:** none
+
+## Context
+
+The files of a team's Trello board come onto the work items here (ADR 0133). One that is taken off its card there is removed here too, and anybody in the team can put it back for 30 days. The files of a space in Jira are to come in the same way (work item 840).
+
+Jira has a thing that Trello does not: a comment can be for some people only, and so can the file that hangs on it. Jira does not tell Brigade which files those are. Where Brigade's account may not read the comment, the file is missing from the list. Where it may, the file is in the list with no mark, and only the text of the comment names it.
+
+So when a file that is here is no longer in the list, either somebody deleted it, or its comment is for some people now. Jira's answer is the same for both.
+
+## Decision
+
+- **A file of Jira that is not for everybody any more, or is not there any more, is removed here and cannot be put back.** The server deletes its bytes at once. The board marks the file as gone for good, and its history says "deleted a file, or let only some read it", without the file's name, also in the lines from before.
+- **Only files that came from Jira are treated so.** A file of Trello, and one that somebody added here, can be put back for 30 days as before.
+- **One that everybody may read again comes again, as a new file.** One that somebody had removed here does not.
+- **Which file is for some only is found by its name, in whatever form it stands in such a comment.** Where two files have that name, both stay in Jira. While such a comment cannot be read, nothing is said of any file of that work item: none comes and none goes.
+- **A file comes once it is a minute old by Jira's own clock**, because Jira has the file a moment before it has the comment that names it.
+- **A file comes when a person with an active account attached it.** The app says how many stay there, by the reason, and never names one that only some may read.
+
+## Alternatives considered
+
+- **Put back for 30 days, as from Trello.** Anybody in the team could open again what somebody in Jira had just closed to them.
+- **Keep the bytes and show "somebody has to ask".** Somebody would have to know which of the two it was, and nobody here can.
+- **Bring no file of a work item that has a comment for some.** It is the simplest rule, and it would keep most files of a service team in Jira.
+- **Bring the file and take it away when the comment turns out to be for some.** It would have been open to the whole team meanwhile.
+
+## Evidence
+
+- At a real site of Jira on 2026-12-31, on a made-up space: what the list of files and the comments answer for a file on a comment for some, with an account that may read it and with one that may not ([`.context/plans/jira-sync.md`](../../.context/plans/jira-sync.md), section 12).
+- Tests against a stand-in hold both ways in which a file can be gone, that nobody can put it back, that its bytes are deleted, and that nothing goes while a comment cannot be read (`brigade-server/src/app/follower/tests/jira.rs`, `brigade-connect/src/jira/files.rs`). The Go side and the server read the mark alike (`files-gone-for-good.json`).
+
+## Consequences
+
+Whoever deletes a file in Jira by mistake cannot get it back from here. Somebody in the team can have opened it before, and has a copy then. The file's name stays in the board's files on every member's machine, where a plugin from before this change still shows it, and the operator's copies of the server keep the file for as long as they are kept.
+
+A name that stands by chance in a comment for some keeps its file in Jira, and the page counts it with the others.
+
+We look at this again if Jira begins to say of a file who may read it.
+
+## References
+
+Work item 840 of roadmap item 754, with the leader's decisions of 2027-01-01 on it; [Security, section 23](../security.md#23-the-board-in-a-browser); [A space from Jira](../team-admin/configure/features-in-trial.md#its-files).

@@ -3,8 +3,10 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { beforeEach, test } from "node:test";
-import { FILES_ON_ONE, filesAt, filesDecided, filesFirst, filesSaid, filesStay, filesWait, hangsSaid, isOver, linksSaid, othersBring } from "../src/core/files-come.ts";
+import { FILES_ON_ONE, filesAt, filesDecided, filesFirst, filesSaid, filesStay, filesWait, hangsSaid, isOver, linksSaid, othersBring, staying } from "../src/core/files-come.ts";
 import { LINKS_ON_ONE } from "../src/core/look.ts";
+import { byNobody, TRELLO, tellsOf } from "../src/core/look.ts";
+import { forSome } from "../src/core/differs.ts";
 import type { BoardFollowed, FilesCome } from "../src/shapes.ts";
 import { inEachZone } from "./when.ts";
 
@@ -84,16 +86,16 @@ test("a work item says what is on its way and why the rest is not", () => {
 
 test("the first look says what comes with the cards, and what of it stays", () => {
   const first = { files: 7, bytes: 465_000, cards: 5, room: 4_800_000_000, most: 25_000_000, comes: true };
-  assert.equal(filesFirst(first, "Trello"), "7 files from its open cards, 465 KB together. They come after the cards.");
-  assert.equal(filesFirst({ ...first, comes: false }, "Trello"), "7 files stay on Trello. You can let them come later, on the page Trello.");
-  assert.equal(filesFirst({ ...first, files: 1230, bytes: 6_100_000_000 }, "Trello"), "1,230 files from its open cards, 6.1 GB together. There is room here for 4.8 GB of them: the cards that changed last come first, and the rest waits on Trello.");
-  assert.equal(filesFirst({ ...first, files: 0, bytes: 0, cards: 0 }, "Trello"), undefined);
+  assert.equal(filesFirst(first, TRELLO), "7 files from its open cards, 465 KB together. They come after the cards.");
+  assert.equal(filesFirst({ ...first, comes: false }, TRELLO), "7 files stay on Trello. You can let them come later, on the page Trello.");
+  assert.equal(filesFirst({ ...first, files: 1230, bytes: 6_100_000_000 }, TRELLO), "1,230 files from its open cards, 6.1 GB together. There is room here for 4.8 GB of them: the cards that changed last come first, and the rest waits on Trello.");
+  assert.equal(filesFirst({ ...first, files: 0, bytes: 0, cards: 0 }, TRELLO), undefined);
   const said = (...of: Parameters<typeof hangsSaid>) => hangsSaid(...of).map(({ what, then }) => `${what} ${then}`);
   const stay = [{ why: "too_large", count: 1, size: 31_000_000 }, { why: "stranger", count: 2, size: 10 }];
-  assert.deepEqual(said({ files: { ...first, stay } }, "Trello"), ["1 file is too large. It has 31 MB, and this server takes files up to 25 MB. It stays on Trello.", "2 files by people who are not on the Trello board. They stay on Trello."]);
-  assert.deepEqual(said({ files: { ...first, stay: [{ why: "too_many", count: 3, size: 10 }] } }, "Trello"), ["3 files on a card that has more than 100. A work item takes up to 100, so they stay on Trello."]);
-  assert.deepEqual(said({ links: 1, files: { ...first, comes: false, stay } }, "Trello"), []);
-  assert.deepEqual(said({}, "Trello"), []);
+  assert.deepEqual(said({ files: { ...first, stay } }, TRELLO), ["1 file is too large. It has 31 MB, and this server takes files up to 25 MB. It stays on Trello.", "2 files by people who are not on the Trello board. They stay on Trello."]);
+  assert.deepEqual(said({ files: { ...first, stay: [{ why: "too_many", count: 3, size: 10 }] } }, TRELLO), ["3 files on a card that has more than 100. A work item takes up to 100, so they stay on Trello."]);
+  assert.deepEqual(said({ links: 1, files: { ...first, comes: false, stay } }, TRELLO), []);
+  assert.deepEqual(said({}, TRELLO), []);
   assert.deepEqual(linksSaid({ links: 6, links_here: 4 }), { what: "6 links", then: "come as links. 4 of them lead to cards of this board, and open the work items here." });
   assert.deepEqual(linksSaid({ links: 1 }), { what: "1 link", then: "comes as a link." });
   assert.equal(linksSaid({}), undefined);
@@ -121,4 +123,47 @@ test("boards that have room alone and not together wait for an owner, and each s
   // Of a third that an owner had come, the room is not free for these.
   assert.match(filesWait([board("Ferry app", { wanted: 7e6 })], NOW)[0]!.says, /There is room here for 2 MB\./);
   assert.ok(!filesWait([board("Ferry app", { wanted: 3e6 })], NOW)[0]!.isOver);
+});
+
+const JIRA = tellsOf({ tool: "jira" });
+const space = { tool: "jira" } as const;
+
+test("of a space of Jira the same is said in Jira’s words", () => {
+  const jira = (more: Partial<FilesCome>, now: Partial<BoardFollowed> = {}) => filesSaid(files(more), { ...space, ...now }, NOW).says;
+  assert.equal(jira({ is: "unsaid", here: 0, here_bytes: 0 }), "7 files on 5 open work items, 465 KB together. They come a day after an owner has seen this.");
+  assert.equal(jira({ is: "no", files: 0, cards: 0, bytes: 0, here: 0, here_bytes: 0 }), "What is attached in Jira stays there.");
+  assert.equal(jira({ is: "no", here: 0, here_bytes: 0 }), "7 files on 5 open work items stay in Jira, and so does what is attached there later.");
+  assert.match(jira({ is: "yes", files: 0, cards: 0, bytes: 0, here: 0, here_bytes: 0 }), /^No open work item has a file now\. /);
+  const line = (more: Partial<FilesCome>, others: Partial<BoardFollowed>[] = [{}]) => filesWait(others.map((one) => board(files({ here: 0, here_bytes: 0, ...more }), { ...space, ...one })), NOW)[0]!;
+  assert.match(line({ is: "unsaid" }).says, /^On 5 open work items in Jira, 465 KB together\./);
+  assert.match(line({ is: "unsaid", files: 12, room: 10 }).title, /^12 files on Ferry app are more than there is room for$/);
+  assert.match(line({ is: "unsaid" }, [{}, { id: "c" }]).title, /^14 files come from 2 spaces in Jira tomorrow$/);
+  const says = (at: Parameters<typeof filesAt>[0]) => filesAt(at, 0, 25_000_000, JIRA).map(({ says }) => says);
+  assert.deepEqual(says({ coming: 2, stay: [{ why: "no_person", count: 2 }, { why: "for_some", count: 2 }, { why: "never_given", count: 1, files: [{ name: "a.txt", size: 3 }] }] }), [
+    "2 files by programs and closed accounts stay in Jira.", "2 files that only some may read stay in Jira.", "Jira does not give it.", "2 files are on their way from Jira.",
+  ]);
+  assert.deepEqual(says({ stay: [{ why: "no_person", count: 1 }, { why: "for_some", count: 1 }, { why: "not_given", count: 1, files: [{ name: "a.txt", size: 3 }] }] }), [
+    "1 file by a program or a closed account stays in Jira.", "1 file that only some may read stays in Jira.", "Jira did not give it. It is tried again within the hour.",
+  ]);
+  // The page says once how many they are, and not at each work item.
+  assert.equal(filesStay({ stay: [{ why: "no_person", count: 1 }, { why: "for_some", count: 1 }] }, 25_000_000, JIRA), "");
+  const many = (count: number) => hangsSaid({ files: { files: 1, bytes: 1, cards: 1, room: 9, most: 25_000_000, comes: true, stay: [{ why: "too_many", count, size: 1 }, { why: "for_some", count: 1, size: 0 }] } }, JIRA).map(({ what, then }) => `${what} ${then}`);
+  assert.deepEqual(many(3), ["3 files on work items that have more than 100. There is room for 100 on each here, so they stay in Jira."]);
+  assert.deepEqual(many(1), ["1 file on a work item that has more than 100. There is room for 100 on it here, so it stays in Jira."]);
+});
+
+test("the comments and the files that stay for one reason stand in one line", () => {
+  const said = (...of: Parameters<typeof byNobody>) => Object.values(byNobody(...of)).join(" ");
+  assert.equal(said(3, 2), "3 comments and 2 files by programs and closed accounts stay in Jira. A comment or a file comes here when it is by a person with an active account.");
+  assert.equal(said(1, 1), "One comment and one file by programs and closed accounts stay in Jira. A comment or a file comes here when it is by a person with an active account.");
+  assert.equal(said(0, 2), "2 files by programs and closed accounts stay in Jira. A file comes here when it is by a person with an active account.");
+  assert.equal(said(0, 1), "One file by a program or a closed account stays in Jira. A file comes here when it is by a person with an active account.");
+  const left = [{ why: "comments_for_some", board: "", count: 3 }] as const;
+  const some = (files?: { noPerson: number; forSome: number }) => {
+    const { what, then } = forSome([...left], { for_some: 1, hidden: 3 }, files)!;
+    return `${what} ${then}`;
+  };
+  assert.equal(some({ noPerson: 0, forSome: 2 }), "3 comments, 2 files and up to 4 work items that only some may read stay in Jira. There can also be comments and files that Jira does not show to Brigade, and we cannot count those.");
+  assert.equal(some(), "3 comments and up to 4 work items that only some may read stay in Jira. There can also be comments that Jira does not show to Brigade, and we cannot count those.");
+  assert.deepEqual(staying([{ why: "no_person", count: 2 }, { why: "for_some", count: 1 }, { why: "no_person", count: 3 }, { why: "harmful", count: 9 }]), { noPerson: 5, forSome: 1 });
 });

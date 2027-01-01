@@ -1267,6 +1267,8 @@ impl Kept {
                         ReleasesAre::Versions => fields.versions.iter().map(|one| one.id.clone()).collect(),
                     },
                     has_lost: !text.is_whole,
+                    has_pictures: text.has_pictures || { said.get(issue.id.as_str()).into_iter().flatten() }
+                        .any(|note| markdown(note.body.as_deref()).has_pictures),
                     ways: Ways::Unknown,
                 }
             })
@@ -1327,6 +1329,7 @@ fn markdown(text: Option<&RawValue>) -> text::Text {
         || text::Text {
             text: String::new(),
             is_whole: true,
+            has_pictures: false,
         },
         |text| text::markdown(text.get()),
     )

@@ -33,6 +33,19 @@
         "text": "It works on my phone now."
        }
       ]
+     },
+     {
+      "type": "mediaSingle",
+      "content": [
+       {
+        "type": "media",
+        "attrs": {
+         "id": "0f",
+         "type": "file",
+         "alt": "tunnel.png"
+        }
+       }
+      ]
      }
     ]
    },

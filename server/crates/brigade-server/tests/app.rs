@@ -2779,11 +2779,12 @@ fn a_space_of_jira_is_brought_and_let_go_of() {
     let whole = rows(&mut kim, &world).0;
     assert_eq!(whole.len(), shown.len() + 3);
 
-    // Nothing goes to Jira, and no file comes from there.
+    // Nothing goes to Jira, a file neither.
     for (name, more) in [
         ("write-back", json!({"is_on": true})),
         ("new-work", json!({"is_on": true})),
-        ("files-come", json!({"is_on": true})),
+        ("files-come", json!({"says": "both"})),
+        ("files-come", json!({"says": "go"})),
     ] {
         assert_eq!(dana.ask(&world, name, with(more)).0, 404, "{name}");
     }

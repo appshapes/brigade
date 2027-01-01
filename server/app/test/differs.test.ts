@@ -106,3 +106,9 @@ test("what any tool can leave behind is said in Jira's words too", async () => {
   ]) assert.ok(said.includes(line), line);
   assert.deepEqual(said.filter((line) => /\bcards?\b|on Jira/i.test(line)), []);
 });
+
+test("a picture in a text is its name, and the file is beside it where files come", () => {
+  const says = (files?: Parameters<typeof differs>[3]) => differs({ ...none, has_pictures: true }, { boards: [space()], left: [] }, "Done", files).map(({ what, then }) => `${what} ${then}`);
+  assert.ok(says({ noPerson: 0, forSome: 0 }).includes("Pictures in a text stand there by their names, and are among the files of the work item."));
+  assert.ok(says().includes("Pictures in a text stand there by their names, and stay in Jira."));
+});

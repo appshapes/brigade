@@ -221,12 +221,32 @@ What was read is kept in the server's memory for a quarter of an hour after your
 | A comment by a program or by a closed account | It stays in Jira, and the page says how many there are |
 | Colours, panels and layouts in a text | The text comes without them |
 | What looks like a password in a text | It stays in Jira, and the page names the work item |
-| Files | They stay in Jira. A work item that has some says so, with a link |
+| Files | They come too, where your team has **Files** on ([below](#its-files)). Without it they stay in Jira, and a work item that has some says so, with a link |
+| A picture in a text | It stands there by its name, and the file is among the files of the work item |
 | Sprints, estimates, components and other fields | They stay in Jira |
 
 **A space that is very large is refused:** "This space is larger than Brigade can read in one go. Finished work counts too."
 
 When the page says that Jira does not let Brigade in, or does not answer, it goes on asking by itself. Ask whoever runs your server when it stays so ([When something is wrong](../../project-owner/server/jira.md#when-something-is-wrong)).
+
+### Its files
+
+They come where your team has **Files** on, under **In trial**, as **Jira** is. The switch **Files come too**, the day after the notice, the room and the size are as for [the files on Trello's cards](#the-files-on-its-cards), on the page **Jira**.
+
+**These stay in Jira,** and the page and the work item say how many:
+
+- a file that a program or a closed account attached;
+- a file that a comment names which only some may read. Jira does not say of a file who may read it, so Brigade goes by its name. Where two files of a work item have that name, both stay.
+
+There can also be files that Jira does not show to Brigade, and nobody here can count those. Jira does not say of a file whether it is harmful, and Brigade does not check it.
+
+A new file comes once it is a minute old.
+
+When a file that came from Jira is deleted there, or only some may read its comment now, it is removed here too. Brigade cannot always tell which of the two it was, so neither can be put back: **whoever deletes a file in Jira by mistake cannot get it back from here**, as they can with a file from Trello. The server deletes the file at once. Once everybody can read it there again, it comes again.
+
+What stays: the file's name in the board's files on every member's machine, where a plugin from before this version still shows it, a copy with whoever opened it, and the copies that the server's operator makes, for as long as they are kept.
+
+What is added here stays here.
 
 ### Once the space is here
 

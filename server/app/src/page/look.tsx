@@ -6,8 +6,8 @@ import { Navigate, useNavigate } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ask, Failed, inTurn, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
 import { differs, howMuch } from "../core/differs.ts";
-import { arriving, canBeNew, count, differences, goals, guessed, isAlone, isMatched, listsOf, numbersOf, rowsOf, sent, shownOf, whoIsWho, type Rows, type Said } from "../core/look.ts";
-import { filesFirst, hangsSaid, linksSaid } from "../core/files-come.ts";
+import { arriving, canBeNew, count, differences, goals, guessed, isAlone, isMatched, listsOf, numbersOf, rowsOf, sent, shownOf, tellsOf, whoIsWho, type Rows, type Said } from "../core/look.ts";
+import { filesFirst, hangsSaid, linksSaid, staying } from "../core/files-come.ts";
 import type { Shown } from "../core/store.ts";
 import { isBringing, isNotBringing, toolOf } from "../core/followed.ts";
 import { IN_TRIAL, trialEnded } from "../core/trials.ts";
@@ -476,18 +476,21 @@ function Beside({ failed, isAsking, isRead, isSent = false, bring, whole, ...pan
   const who = whoIsWho(beside, board.you, isYours);
   const joined = listsOf(beside, board);
   const { hangs = {} } = beside;
+  const t = tellsOf({ tool: there ? "jira" : "trello" });
   // Where they can come, the part about them says what becomes of them.
   // Of a workspace the list of its boards says which are too large.
   const left = beside.left.filter(({ why }) => !(hangs.files && why === "files") && !(whole && why === "too_many_cards"));
   const turnsOn = <>They can come once “Files” is on for your team. <a href={`/app/${team}/people#${IN_TRIAL}`} onClick={(event) => isPlain(event) && (event.preventDefault(), void navigate({ to: "/$team/people", params: { team: team! }, hash: IN_TRIAL }))}>Turn it on</a></>;
-  const first = hangs.files && filesFirst(hangs.files, tool);
+  const first = hangs.files && filesFirst(hangs.files, t);
   const links = linksSaid(hangs);
   // Where no file could come, the links stand among what is different.
-  const hung = first ? [...hangsSaid(hangs, tool), ...(links ? [links] : [])] : [];
+  const hung = first ? [...hangsSaid(hangs, t), ...(links ? [links] : [])] : [];
   const doneIn = beside.lists.find(({ id }) => id === "done")?.to;
   const done = board.lists.find(({ key }) => key === doneIn)?.name ?? "Done";
-  const different = there ? differs(there, { ...beside, left }, done) : [...numbersOf(beside, board), ...differences({ ...beside, left }, first ? undefined : links)];
   const comes = first !== undefined && hangs.files!.comes;
+  // Also where none could come: then it is said why each of them stays.
+  const isToCome = hangs.files !== undefined && hangs.files.comes;
+  const different = there ? differs(there, { ...beside, left }, done, isToCome ? staying(hangs.files!.stay ?? []) : undefined) : [...numbersOf(beside, board), ...differences({ ...beside, left }, first ? undefined : links)];
   const isBlocked = isAsking || isSent || come.length === 0 || !!whole?.rows.isTooMuch;
   const readers = now.people.filter(({ id, not_here }) => !not_here && !now.gone.includes(id)).length;
   const goes = useRef<HTMLHeadingElement>(null);
@@ -558,7 +561,7 @@ function Beside({ failed, isAsking, isRead, isSent = false, bring, whole, ...pan
         {different.length > 0 && <section><h3>What is different here</h3><ul className="unfit"><Sentences of={different} files={hangs.is_off && turnsOn} /></ul></section>}
         <section>
           <h3>Who can read it then</h3>
-          {there ? <ReadThen there={there} readers={readers} team={now.team_name} /> : <>
+          {there ? <ReadThen there={there} readers={readers} team={now.team_name} comes={comes} /> : <>
           {come.filter((one) => one.public).map(({ id, name, commenters }) => (
             <p key={id}>
               <b>{name} is public on {tool}.</b> Anybody can read it there{commenters === "anybody" && <>, and anybody with a {tool} account can comment. Comments of people who are not on that board do not come here</>}.
@@ -583,13 +586,13 @@ function Beside({ failed, isAsking, isRead, isSent = false, bring, whole, ...pan
 }
 
 /** Who can read a space of Jira once it is here, and what of it. */
-function ReadThen({ there: { administers }, readers, team }: { there: SpaceLooked; readers: number; team: string }) {
+function ReadThen({ there: { administers }, readers, team, comes }: { there: SpaceLooked; readers: number; team: string; /** Files come too. */ comes: boolean }) {
   return (
     <>
       {administers && <p><b>Brigade has the rights of an admin in this space, and on Jira’s Free plan everybody has them.</b> So we cannot tell whether you look after this one. Bring it only if it is yours to share with {team}.</p>}
-      <p>{whoReads(readers, team)} What is deleted in Jira later stays here.</p>
+      <p>{whoReads(readers, team)} What is deleted in Jira later stays here{comes ? ", but for files: one that is deleted there, or whose comment only some may read later, goes from here too and cannot be put back. The files lie on Brigade’s server alone." : "."}</p>
       <p>Your coding sessions read what is written in Jira. Whoever can write in that space writes for them too. A work item comes no matter who made it, even a program.</p>
-      <p>Brigade looks for a password by the word before it, as in “password: …”. One that it does not find comes with its text.</p>
+      <p>Brigade looks for a password by the word before it, as in “password: …”. One that it does not find comes with its text.{comes && " It does not look into files."}</p>
       <p className="quiet small">Brigade can open this space, and every other one that everybody on your Jira can open. It reads the work in a space only after a code from Brigade was in its description or its name.</p>
     </>
   );

@@ -66,7 +66,7 @@ pub struct FileFields {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gone: Option<bool>,
     /// Beside a `gone` that is true: the file is gone in the tool that it came from, or only some may read it there, so nothing here
-    /// puts it back (ADR 0153). Whoever knows nothing of it reads `gone` alone.
+    /// puts it back (ADR 0155). Whoever knows nothing of it reads `gone` alone.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub for_good: bool,
     /// The id that the tool gave it when it was put on the card there, and empty once it is there no more. The server says it, of a

@@ -262,7 +262,7 @@ export function InText({ id, name }: { id: string; name: string }) {
   const here = useContext(FilesContext);
   const sees = useSees();
   const file = here?.files.find((one) => one.id === id);
-  if (!file) return here?.gone.some((one) => one.id === id) ? <span className="quiet">{name} was removed.</span> : name;
+  if (!file) return here?.gone.some((one) => one.id === id) ? <span className="quiet">{here.gone.some((one) => one.id === id && one.for_good) ? "A file that is not here any more." : `${name} was removed.`}</span> : name;
   if (file.is_away) return <span className="quiet">{file.name} is not on this server yet.</span>;
   if (isPicture(file)) {
     const { wide, high } = file as { wide: number; high: number };
@@ -409,7 +409,7 @@ export function useWithComment(id: string | undefined): { files: Added[]; isComi
 export function PutBack({ of = [], at }: { of?: string[] | undefined; at: string }) {
   const { act } = useTeam();
   const here = useContext(FilesContext);
-  const gone = here?.gone.filter(({ id, gone_at }) => of.includes(id) && gone_at === at && Date.now() - Date.parse(at) < BACK_FOR) ?? [];
+  const gone = here?.gone.filter(({ id, gone_at, for_good }) => !for_good && of.includes(id) && gone_at === at && Date.now() - Date.parse(at) < BACK_FOR) ?? [];
   if (!here || gone.length === 0) return null;
   return <> · <button type="button" className="quiet-link how-much" onClick={(event) => (event.currentTarget.closest<HTMLElement>(".beside")?.focus({ preventScroll: true }), act({ do: "files", id: here.id, back: gone }))}>{gone.length === 1 ? "Put it back" : "Put them back"}</button></>;
 }

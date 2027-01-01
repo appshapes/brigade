@@ -171,7 +171,7 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
       await its.getByRole("button", { name: "Bring it here" }).click();
       await page.waitForURL(/\/board$/);
       const { tool, readings, answers: last } = spaceAsks.at(-1) as BringAsk;
-      assert.deepEqual([tool, readings, Object.keys(last!)], ["jira", ["reading 2"], ["people"]]);
+      assert.deepEqual([tool, readings, Object.keys(last!)], ["jira", ["reading 2"], ["people", "files"]]);
     } finally {
       await on.end();
     }

@@ -25,6 +25,9 @@ pub struct Differs {
     pub types: Vec<String>,
     pub finished: usize,
     pub lost: usize,
+    /// Whether a picture stands in a text of what comes.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub has_pictures: bool,
     pub for_some: usize,
     pub hidden: usize,
     /// What stands small under the texts, each kind once.
@@ -58,6 +61,7 @@ pub fn differs(space: &SourceBoard) -> Differs {
             .filter(|one| !one.is_out)
             .count(),
         lost: space.cards.iter().filter(|card| card.has_lost).count(),
+        has_pictures: space.cards.iter().any(|card| card.has_pictures),
         more_fields: space.more_fields,
         ..Differs::default()
     };

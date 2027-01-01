@@ -112,7 +112,9 @@ export const ofTheTool = (tool: string): Record<string, string> => ({
 });
 /** Whether the tool stands before a line of the history and no name, also where one is known. */
 export const isTheTools = ({ what, theirs }: Pick<Event, "what" | "theirs">): boolean =>
-  !!theirs && what.split("; ").some((one) => Object.hasOwn(ofTheTool(theirs.tool), one));
+  !!theirs && what.split("; ").some((one) => Object.hasOwn(ofTheTool(theirs.tool), one) || LET_ONLY_SOME.test(one));
+/** A file is gone there or is for some now: which of the two, and who did it, the tool does not say. */
+const LET_ONLY_SOME = /^deleted (a file|\d+ files), or let only some read (it|them)$/;
 
 /** What happened last to a work item, but for a match that was put right and for what the server did in the other tool, which are no news. */
 export const lastOf = (history: readonly Event[] = []): Event | undefined =>
