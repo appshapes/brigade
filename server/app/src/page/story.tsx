@@ -3,7 +3,7 @@
 import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { textOf } from "../core/decided.ts";
 import { canAsk } from "../core/decisions.ts";
-import { cameWith, isEcho, isNobodys, toolName } from "../core/elsewhere.ts";
+import { cameWith, inTool, isEcho, isNobodys, isTheTools, startInTool } from "../core/elsewhere.ts";
 import { numberSaid, wordsThere } from "../core/in-step.ts";
 import { fieldAt, fieldIn, nameOfText } from "../core/texts.ts";
 import { isOfEntry, THERE, type EntrySought } from "../core/timeline.ts";
@@ -99,7 +99,7 @@ export function Story({ on, comments, history, had, isAsked, hasNotes, sought, f
               <>
                 <div className="by"><Writer shown={shown} name={comment.by} id={comment.by_id} theirs={comment.theirs} /><span>{byOf(comment)}{isFor && forOf(comment)}</span> <span className="quiet"><When at={comment.at} />{comment.changed_at && !comment.theirs?.deleted && <>, changed <When at={comment.changed_at} /></>}</span>{note && <PutAwayButton note={note} className="plain put-away" what={comment.by_id === shown.you ? "your note" : `the note of ${called(shown, comment.by) ?? "somebody"}`} />}</div>
                 {comment.theirs?.deleted
-                  ? <p className="quiet">Deleted on {toolName(comment.theirs.tool)}{comment.changed_at && <>, <When at={comment.changed_at} /></>}.</p>
+                  ? <p className="quiet">Deleted {inTool(comment.theirs.tool)}{comment.changed_at && <>, <When at={comment.changed_at} /></>}.</p>
                   : <Marks text={textOf(comment, comments, (name, id) => whose(shown, name, id)!)} level={3} />}
               </>
             )}
@@ -127,7 +127,7 @@ function Changes({ events, byOf, on, had, sought }: { events: Event[]; byOf: (ev
         </li>
       )}
       {(folds && !wide ? events.slice(-1) : events).map((event, at) => (
-        <li key={at} className="event" {...(isHere(event) && { "data-sought": true })} tabIndex={-1}>{numberSaid(event) ? <ByBrigade did={numberSaid(event)!} /> : <>{!isNobodys(event) && <>{event.theirs && isEcho(event) ? <b className="who-says">On {toolName(event.theirs.tool)}</b> : byOf(event)}: </>}<What {...event} on={on} had={had} /></>} <span className="quiet">{isNobodys(event) && "· "}<When at={event.at} /></span><PutBack of={event.files} at={event.at} /></li>
+        <li key={at} className="event" {...(isHere(event) && { "data-sought": true })} tabIndex={-1}>{numberSaid(event) ? <ByBrigade did={numberSaid(event)!} /> : <>{!isNobodys(event) && <>{event.theirs && (isEcho(event) || isTheTools(event)) ? <b className="who-says">{startInTool(event.theirs.tool)}</b> : byOf(event)}: </>}<What {...event} on={on} had={had} /></>} <span className="quiet">{isNobodys(event) && "· "}<When at={event.at} /></span><PutBack of={event.files} at={event.at} /></li>
       ))}
     </>
   );

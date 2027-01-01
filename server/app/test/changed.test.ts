@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { askedFor, byDay, changedWords, daysAgo, isDay } from "../src/core/changed.ts";
+import { backWords, askedFor, byDay, changedWords, daysAgo, isDay } from "../src/core/changed.ts";
 import { isBare, isOver, lineWords } from "../src/core/lines.ts";
 import { dayOf, labelOf } from "../src/core/project.ts";
 import type { Changed, DecisionLine, Project } from "../src/shapes.ts";
@@ -27,6 +27,8 @@ test("everything that can change is a sentence, and what this app does not know 
   assert.equal(says({ what: "slipped", item, release: out!.id }), "77 did not go out in desktop 1.4");
   assert.equal(says({ what: "slipped", item, release: next!.id }), "77 is not to go out in desktop 1.5 any more");
   assert.equal(says({ what: "published", release: out!.id }), "desktop 1.4 came out");
+  assert.equal(says({ what: "not_out", release: next!.id }), "desktop 1.5 is not out any more");
+  assert.equal(says({ what: "ended", item: { ...item, key: "FERRY-77" } }), "FERRY-77 is done");
   assert.equal(says({ what: "broken", item, requirement }), `77 breaks ${first!.label}`);
   assert.equal(says({ what: "marked", is: "same", requirement }), `${first!.label} was said to be still so`);
   assert.equal(says({ what: "marked", is: "taken_back", requirement }), `${first!.label} had an answer taken back`);
@@ -35,7 +37,24 @@ test("everything that can change is a sentence, and what this app does not know 
   assert.equal(changedWords(with2, { what: "demanded", is: "new", requirement, at: "2026-12-20T10:00:00Z", ...by })!.says, `${first!.label} is new, in the place of ${project.requirements[1]!.label}`);
   assert.equal(says({ what: "commented", requirement }), `${first!.label} has a new comment`);
   assert.equal(says({ what: "of tomorrow" as "broken" }), undefined);
-  for (const what of ["marked", "demanded", "ended", "put_off", "slipped", "published", "broken", "in_doubt"] as const) assert.doesNotMatch(says({ what })!, /undefined|null/);
+  for (const what of ["marked", "demanded", "ended", "put_off", "slipped", "published", "not_out", "broken", "in_doubt"] as const) assert.doesNotMatch(says({ what })!, /undefined|null/);
+});
+
+test("a release that was taken back says what became of its work", () => {
+  const as = (...all: [stands: string, state: string, kind?: string, shipped?: true][]) => {
+    const had = all.map(([stands, state, kind, shipped], nth) => ({ id: `w${nth}`, number: nth, title: "", stands, state, kind, shipped }));
+    return backWords({ byId: new Map(had.map((one) => [one.id, one])), lists: [{ key: "done", name: "Finished" }], finished_list: "done" } as unknown as Parameters<typeof backWords>[0], { had_carried: had.map(({ id }) => id) } as unknown as Parameters<typeof backWords>[1]);
+  };
+  const [open, back, over] = [["lists", "open"], ["done", "open"], ["done", "done"]] as [string, string][];
+  assert.equal(as(back!, back!, back!, over!, open!), "3 work items are back in Finished, and 1 stays ended");
+  assert.equal(as(back!, over!, over!), "1 work item is back in Finished, and 2 stay ended");
+  assert.equal(as(over!), "1 work item stays ended");
+  assert.equal(as(open!), "");
+  // A roadmap item that went out with its work is none of it.
+  assert.equal(as(back!, ["done", "done", "roadmap"]), "1 work item is back in Finished");
+  // What went out in another release since is not back.
+  assert.equal(as(back!, ["done", "open", "", true]), "1 work item is back in Finished");
+  assert.equal(as(["done", "open", "", true]), "");
 });
 
 test("a day is the reader's own, on both sides of UTC and where a clock changes", () => {

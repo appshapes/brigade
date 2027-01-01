@@ -2,11 +2,11 @@
 
 import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { andOf, cameWith, cardWords, dueWords, markedThere, toolName } from "../core/elsewhere.ts";
+import { andOf, cameWith, cardWords, dueWords, hasWayThere, inTool, markedThere, numbered, rowsOf, toolName } from "../core/elsewhere.ts";
 import { becomes, goingTo, readBy, takesNew } from "../core/goes-there.ts";
 import { allStays, isAsked, isUnclear, staysSaid, type Has } from "../core/in-step.ts";
 import type { Shown } from "../core/store.ts";
-import type { BoardFollowed, Elsewhere, Event, Item, ItemWhole, StaysHere } from "../shapes.ts";
+import type { AddedLine, BoardFollowed, Elsewhere, Event, Item, ItemWhole, StaysHere } from "../shapes.ts";
 import { Pick, type At, type Option } from "./dialog.tsx";
 import { useFollowed } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
@@ -40,18 +40,18 @@ export function AlsoOnIt({ of, assignee }: { of: Elsewhere; assignee: string | u
   );
 }
 
-/** Where it comes from, and the way there, which a card that was deleted has no more. `list`: what its list is called here. */
+/** Where it comes from, and the way there, where it still leads to the card. `list`: what its list is called here. */
 export function OfCard({ id, number, of, list, history }: { id: string; number: number; of: Elsewhere; list: string | undefined; history: readonly Event[] }) {
   const followed = useFollowed();
   const isOn = useTrial("trello") !== undefined;
   const apart = (isOn ? followed : undefined)?.boards.flatMap(({ apart = [] }) => apart).find((one) => one.id === id);
   const words = cardWords(of, list, history, apart?.what.some((one) => one === "list" || one === "ended") ? apart.there : undefined);
   // Its number is said where it is another than here: whoever has read it there looks for it.
-  const its = of.board && of.number && of.number !== number ? `card ${of.number}` : "";
-  const says = <><b>{of.board || (of.number ? `Card ${of.number}` : "Its card")}</b>{(its || words) && <span className="quiet">, {[its, words].filter(Boolean).join(", ")}</span>}</>;
+  const its = of.board && !of.key && of.number && of.number !== number ? `card ${of.number}` : "";
+  const says = <><b>{of.board || of.key || (of.number ? `Card ${of.number}` : "Its card")}</b>{(its || words) && <span className="quiet">, {[its, words].filter(Boolean).join(", ")}</span>}</>;
   return (
     <Is name={toolName(of.tool)}>
-      {of.link && of.stands !== "deleted" ? <a href={of.link} target="_blank" rel="noopener noreferrer" title={`Open the card on ${toolName(of.tool)}`}>{says}<Icon is="out" /></a> : <span>{says}</span>}
+      {of.link && hasWayThere(of) ? <a href={of.link} target="_blank" rel="noopener noreferrer" title={of.key ? `Open it ${inTool(of.tool)}` : `Open the card on ${toolName(of.tool)}`}>{says}<Icon is="out" /></a> : <span>{says}</span>}
     </Is>
   );
 }
@@ -80,7 +80,7 @@ export function LinksOf({ of: { links = [] } }: { of: Elsewhere }) {
           return (
             <span key={at}>
               {item
-                ? <a href={open.address(item.id)} data-id={item.id} onClick={(event) => open.click(event, item.id)}><span className="quiet">{item.number}</span> <b>{item.title}</b></a>
+                ? <a href={open.address(item.id)} data-id={item.id} onClick={(event) => open.click(event, item.id)}><span className="quiet">{numbered(shown.byId.get(item.id) ?? item)}</span> <b>{item.title}</b></a>
                 : <a href={link} target="_blank" rel="noopener noreferrer" title={link}><b>{name || cutAt(link.replace(/^https?:\/\//, ""))}</b><Icon is="out" /></a>}
             </span>
           );
@@ -99,10 +99,10 @@ export function MarkedThere({ of, history, yes }: { of: Elsewhere; history: read
   const marked = markedThere(of, history);
   if (!marked) return null;
   const { who, at } = marked;
-  const on = toolName(of.tool);
+  const on = inTool(of.tool);
   return (
     <div className="lost" role="note">
-      <p><b>{who ? `${who} marked it complete on ${on}` : at ? `It was marked complete on ${on}` : `It is marked complete on ${on}`}</b>{at && <>, <When at={at} /></>}. Is it done here too?</p>
+      <p><b>{who ? `${who} marked it complete ${on}` : at ? `It was marked complete ${on}` : `It is marked complete ${on}`}</b>{at && <>, <When at={at} /></>}. Is it done here too?</p>
       <button type="button" onClick={yes}>Yes, it is done</button>
     </div>
   );
@@ -199,12 +199,21 @@ export const hasHere = (shown: Shown, { list, assignee, assignee_id }: Item, boa
 /** What the card says that has no place in a work item. It is no part of the description, so it stands under it, and is changed there. */
 export function Added({ of }: { of: Elsewhere }) {
   const { added } = of;
-  const due = dueWords(of);
+  const shown = useShown();
+  const open = useOpenItem();
+  const rows = rowsOf(of);
+  const due = rows.length > 0 ? undefined : dueWords(of);
   // That it is marked as complete stands at its card.
-  if (!added || !(added.title || added.ticks || due)) return null;
+  if (!added || !(added.title || added.ticks || due || rows.length > 0)) return null;
   const on = toolName(of.tool);
+  // One that is here has its title and opens here. Of another only its key is said: whoever reads this may not be let in to it there.
+  const named = ({ key, link }: AddedLine) => {
+    const item = shown.items.find((one) => one.key === key);
+    if (item) return <a href={open.address(item.id)} data-id={item.id} onClick={(event) => open.click(event, item.id)}>{key} {item.title}</a>;
+    return link ? <a href={link} target="_blank" rel="noopener noreferrer">{key}</a> : key;
+  };
   return (
-    <section className="added" aria-label={`What the card on ${on} says too`}>
+    <section className="added" aria-label={of.key ? `What ${on} says too` : `What the card on ${on} says too`}>
       {added.title && <p><span className="quiet">The whole title: </span>{added.title}</p>}
       {added.ticks?.map(({ name, items }, at) => (
         <div key={at}>
@@ -214,15 +223,25 @@ export function Added({ of }: { of: Elsewhere }) {
           </ul>
         </div>
       ))}
+      {rows.length > 0 && (
+        <dl>
+          {rows.map(({ name, all }) => (
+            <div key={name}>
+              <dt className="quiet">{name}</dt>
+              <dd>{all.map((one, nth) => <div key={nth}>{one.text}{one.text && one.key && " "}{one.key && named(one)}</div>)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       {due && <p>{due}</p>}
-      <p className="quiet small">You can change {added.ticks || [added.title, due].filter(Boolean).length > 1 ? "these" : "this"} on {on}.</p>
+      <p className="quiet small">You can change {added.ticks || [added.title, due].filter(Boolean).length + rows.length > 1 ? "these" : "this"} {inTool(of.tool)}.</p>
     </section>
   );
 }
 
 /** How many comments stayed there. Why is not said: it is another reason for each. */
 export const LeftThere = ({ of }: { of: Elsewhere }) => of.comments_left ? (
-  <p className="quiet small left-there">{of.comments_left === 1 ? "1 comment" : `${of.comments_left} comments`} stayed on {toolName(of.tool)}.</p>
+  <p className="quiet small left-there">{of.comments_left === 1 ? "1 comment" : `${of.comments_left} comments`} stayed {inTool(of.tool)}.</p>
 ) : null;
 
 /** Where on the page People those stand who came with another tool, or one of them. */

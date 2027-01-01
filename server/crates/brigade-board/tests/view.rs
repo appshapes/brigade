@@ -1071,3 +1071,84 @@ fn what_a_gateway_is_called_by_itself_is_nobodys_label() {
     let board = read(&[of(id, &person), of("00000000000000b2", &lee)]);
     assert_eq!(called(&board), ["00000000000000b2"]);
 }
+
+/// A tool that gives its work whole keys and its releases epics (work item 832): the app reads the key wherever it reads the
+/// number, and of a release what it is there, and that somebody took it back.
+#[test]
+fn a_key_stands_with_the_number_and_an_epic_says_that_it_is_one() {
+    let file = |kind: &str, id: &str, n: usize, minute: usize, more: Value| {
+        let (_, text) = change(id, n, minute, &more);
+        (format!("{kind}/{id}/{n:09}-1796115600000-0000000{n}.json"), text)
+    };
+    let (ferry, epic, work) = ("00000000000000d1", "00000000000000f1", "00000000000000a1");
+    let there = json!({"tool": "jira", "id": "10015", "is": "epic", "key": "FERRY-15"});
+    let mut changes = vec![
+        file("projects", ferry, 1, 1, json!({"project": {"name": "Ferry app"}})),
+        file(
+            "releases",
+            epic,
+            1,
+            2,
+            json!({"release": {"project": ferry, "name": "The winter", "elsewhere": there}}),
+        ),
+        change(
+            work,
+            1,
+            3,
+            &json!({"set": {
+                "number": 41, "title": "Tell the crew", "list": "doing", "project": ferry, "releases": {"add": [epic]},
+                "elsewhere": {"tool": "jira", "id": "10041", "number": 41, "key": "FERRY-41", "stands": "open",
+                    "added": {"lines": [{"name": "Linked", "text": "blocks", "key": "HARBOUR-112"}]}},
+            }}),
+        ),
+    ];
+    let board = made(&changes);
+    assert_eq!(rows(&board)[0]["key"], "FERRY-41");
+    let named = json!(board.frame().projects[0].releases[0]);
+    assert_eq!(named["epic"], true);
+    let page = board.whole_project(board.project(ferry).unwrap());
+    let release = &page["releases"][0];
+    assert_eq!(
+        json!([release["elsewhere"], release["planned"][0]["key"]]),
+        json!([there, "FERRY-41"])
+    );
+    let found = json!(board.search("harbour-112", 5).found);
+    assert_eq!(found[0]["id"], work, "what a line names is found");
+    let found = json!(board.search("ferry-41", 5).found);
+    assert_eq!(json!([found[0]["id"], found[0]["in"]]), json!([work, "title"]));
+    assert_eq!(
+        json!(board.search("ferry-4", 5).found),
+        json!([]),
+        "a part of a key finds nothing"
+    );
+
+    changes.push(file(
+        "releases",
+        epic,
+        2,
+        4,
+        json!({"release": {"published": "2026-12-01", "carried": {work: "00000003"}}}),
+    ));
+    changes.push(file(
+        "releases",
+        epic,
+        3,
+        5,
+        json!({"release": {"published": ""}}),
+    ));
+    let board = made(&changes);
+    let changed = json!(board.changed(board.project(ferry).unwrap(), Instant::NONE));
+    let said: Vec<&Value> = changed
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|one| &one["what"])
+        .collect();
+    assert_eq!(said, ["not_out", "project"]);
+    let page = board.whole_project(board.project(ferry).unwrap());
+    let release = &page["releases"][0];
+    assert_eq!(
+        json!([release["had_carried"], release["carried"]]),
+        json!([[work], null])
+    );
+}

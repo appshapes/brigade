@@ -175,7 +175,7 @@ function namesOf(shown: Shown, view: View, by: Many): string[] {
     if (by === "list") return listName(shown, key);
     if (by === "assignee") return called(shown, shown.people.find(({ id }) => id === personNow(shown, key))?.name) ?? "somebody the board does not know";
     const item = by === "roadmap" ? shown.byId.get(key) : undefined;
-    return item ? `${item.number} ${item.title}` : key;
+    return item ? `${numbered(item)} ${item.title}` : key;
   });
 }
 

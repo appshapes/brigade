@@ -28,6 +28,8 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   ([Say what somebody does](docs/team-admin/members/people.md#say-what-somebody-does)). For whoever writes an adapter or a server: the capability `board.describe`, one command and one path, which both may leave out
   ([BAP/1, 4.4.12](docs/protocol-v1.md#4412-the-people-of-a-board), [The REST backend, section 3e](docs/backend-rest-v1.md#3e-the-people-of-a-teams-board)).
 
+- **A session reads the whole key and the lines of work from a tool that has them** (work item 832, ADR 0142), such as `FERRY-41`, and which version or epic a release is there. Nothing brings such work to a board yet: this is for the Jira sync, which is still to come.
+
 #### Changed
 
 - **Sending and changing something waits out a network that is silent for up to about fifteen seconds** (work item 801, ADR 0140). While there is no connection to the Brigade server, it begins another one each 5 seconds, for up to 17 seconds, and the first that comes carries the request. Before, a command gave up after 10. It is safe for every command, because nothing was sent yet. A request that was sent and not answered is not
@@ -56,12 +58,15 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   ([A gateway that was joined with a person](docs/team-admin/members/people.md#the-gateways-in-the-list)).
   Going back to 0.77.0 loses the lines, and they have to be written again.
 - **A release's page shows its roadmap items** (work item 819), each with its work, how far that is, and how much more of it is not in the release. A work item and a roadmap item say which release they go out in, and one press, or `Shift+O`, changes it. The roadmap has the release behind the project's name ([What a release carried](docs/team-member/use/board-in-a-browser.md)).
+- **A project's page says what comes out next** (work item 832, ADR 0142). `Comes out next` stands beside the requirements, with each release that is not out yet and how much of its work is done. `Next: …` has left the line at the top, and stands there only where the page is one column. `Now` and `Next` of the roadmap are left out when they have nothing and a release is to come.
+  ([The board in a browser](docs/team-member/use/board-in-a-browser.md)).
 
 #### Fixed
 
 - **Two people who have one name on Trello are told apart** (work item 813), wherever you pick somebody: each has the username behind the name, `Kim Ortiz (kim-ortiz)`. After the first look at the board both read `Kim Ortiz (Trello)`, and where changes go to Trello
   the card went to whichever of them you had picked. "Who is who" on the page **Trello** and its question name the username too, and "And on it" at a work item shows the name that somebody has here today
   ([Work that comes from Trello](docs/team-member/use/work-items.md#work-that-comes-from-trello)).
+- **The page Projects no longer says `Nothing is in progress` while somebody works on the project** (work item 832). It looked at roadmap items alone, and passed over a work item that is under none.
 - **A card that goes to Trello beside one that still waits to be moved there gets a place of its own** (work item 793). It could get the same one, and Trello then showed the two in
   either order.
 - **A password in a block of code stays at Trello in more forms** (work item 841). What stood under "Password:" or "Token:" came with the card's text when the block named a language with a sign in it, such as `c++` or `ssh-config`, when the password stood right behind the block's marks, when an empty block came first, and when a cell of a table had a `\|` in it. Now its place says that it was left out, as

@@ -194,6 +194,11 @@ impl Board {
                     release: &release.record.id,
                     ..Happened::new("published", &said)
                 });
+            } else if release.was_out() {
+                all.push(Happened {
+                    release: &release.record.id,
+                    ..Happened::new("not_out", &release.out)
+                });
             }
         }
         for item in items {
