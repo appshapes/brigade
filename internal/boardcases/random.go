@@ -780,6 +780,7 @@ func (g *generator) elsewhere() any {
 		"list_key": pick[any](g, "doing", "todo", "No Key", "", nil),
 		"link":     pick[any](g, "https://trello.com/c/x", "http://trello.com/c/x", "https://", "https://a b", "https://"+g.text(2), "https://"+strings.Repeat("x", 503+g.r.IntN(4)), nil),
 		"stands":   pick[any](g, "open", "open", "archived", "deleted", "moved", "let go", "Open", "", nil),
+		"gone":     pick[any](g, "for some", "unreadable", "", "Unreadable", nil),
 		"number":   pick[any](g, 1, 41, -1, 1000000000, nil), "files": pick[any](g, 0, 2, -2, nil), "comments_left": pick[any](g, 0, 1, nil),
 	}
 	if g.one(0.3) {

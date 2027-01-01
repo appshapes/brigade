@@ -443,6 +443,12 @@ pub(crate) fn goes_on(state: &str) -> bool {
     [OPEN, LATER].contains(&state)
 }
 
+/// How a card stands from now on. Which way one went that was not deleted is no word on how it stands after that.
+fn stands_now(from: &mut Elsewhere, stands: &str) {
+    stands.clone_into(&mut from.stands);
+    from.gone.clear();
+}
+
 /// Whether a work item goes on until its card ends there: also one whose board was let go of and is followed again, but not one that
 /// had ended there before and was opened again here.
 fn is_awaited(item: &Item, from: &Elsewhere) -> bool {
@@ -535,6 +541,7 @@ impl From {
             }
             Self::Stands => {
                 into.stands.clone_from(&now.stands);
+                into.gone.clone_from(&now.gone);
                 into.connection.clone_from(&now.connection);
             }
         }
@@ -1677,11 +1684,11 @@ impl<'a> Look<'a> {
                         ends_there = false;
                     }
                     Some((_, name)) => {
-                        MOVED.clone_into(&mut now.stands);
+                        stands_now(&mut now, MOVED);
                         now.board = name_of(name, brigade_board::elsewhere::MAX_NAME, "");
                         now.list.clear();
                     }
-                    None => DELETED.clone_into(&mut now.stands),
+                    None => stands_now(&mut now, DELETED),
                 }
             } else if (is_awaited || goes_on(&item.state) && [MOVED, DELETED].contains(&was.stands.as_str()))
                 && there.get(id).is_some_and(|card| !is_known(self.board, card))
@@ -1691,7 +1698,7 @@ impl<'a> Look<'a> {
                 unsure.push((*id).to_owned());
                 continue;
             } else if there.get(id).is_some_and(|card| !is_open(card, &open)) {
-                ARCHIVED.clone_into(&mut now.stands);
+                stands_now(&mut now, ARCHIVED);
                 does = &[Does::Archives];
             } else {
                 if is_awaited && !said_of.contains(id) {
@@ -1699,7 +1706,8 @@ impl<'a> Look<'a> {
                 }
                 continue;
             }
-            let is_as_it_was = now.stands == was.stands && now.board_id == was.board_id;
+            let is_as_it_was =
+                (&now.stands, &now.gone, &now.board_id) == (&was.stands, &was.gone, &was.board_id);
             if is_as_it_was || was.stands == LET_GO && !is_awaited {
                 continue;
             }

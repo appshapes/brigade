@@ -110,12 +110,19 @@ func elsewhereLines(board *workitem.Board, cards workitem.Cards, it *workitem.It
 	case workitem.ElsewhereLetGo:
 		line += ", followed no more"
 	default:
-		line += ", " + e.Stands + " there"
+		switch e.Gone {
+		case workitem.GoneForSome:
+			line += ", shown only to some people there, followed no more"
+		case workitem.GoneUnreadable:
+			line += ", cannot be read there any more"
+		default:
+			line += ", " + e.Stands + " there"
+		}
 	}
 	if as := endedAs(e); as != "" {
 		line += ", as " + strconv.Quote(as) + " there"
 	}
-	if e.Link != "" {
+	if e.Link != "" && e.Gone != workitem.GoneUnreadable {
 		line += " (" + e.Link + ")"
 	}
 	out := []string{line}
@@ -249,7 +256,7 @@ func addedLines(board *workitem.Board, it *workitem.Item) []string {
 	if text == "" {
 		return nil
 	}
-	return append([]string{"", "on " + workitem.ToolName(it.Elsewhere.Tool) + " beside the description, and changed only there:"}, workItemBlock(text)...)
+	return append([]string{"", workitem.InTool(it.Elsewhere.Tool) + " beside the description, and changed only there:"}, workItemBlock(text)...)
 }
 
 // changedElsewhere says of a comment that it was changed, or deleted, where it
@@ -258,11 +265,11 @@ func changedElsewhere(one *workitem.Comment) string {
 	if one.Theirs == nil || one.ChangedAt.IsZero() {
 		return ""
 	}
-	at := workitem.ToolName(one.Theirs.Tool) + " " + one.ChangedAt.UTC().Format(workItemStamp)
+	at := workitem.InTool(one.Theirs.Tool) + " " + one.ChangedAt.UTC().Format(workItemStamp)
 	if one.Theirs.Deleted {
-		return "deleted on " + at
+		return "deleted " + at
 	}
-	return "changed on " + at
+	return "changed " + at
 }
 
 // assignedLine is whom a work item is assigned to, with a word for somebody who

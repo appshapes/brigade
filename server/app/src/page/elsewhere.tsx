@@ -2,7 +2,7 @@
 
 import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { andOf, cameWith, cardWords, dueWords, inTool, markedThere, numbered, rowsOf, toolName } from "../core/elsewhere.ts";
+import { andOf, cameWith, cardWords, dueWords, hasWayThere, inTool, markedThere, numbered, rowsOf, toolName } from "../core/elsewhere.ts";
 import { becomes, goingTo, readBy, takesNew } from "../core/goes-there.ts";
 import { allStays, isAsked, isUnclear, staysSaid, type Has } from "../core/in-step.ts";
 import type { Shown } from "../core/store.ts";
@@ -40,7 +40,7 @@ export function AlsoOnIt({ of, assignee }: { of: Elsewhere; assignee: string | u
   );
 }
 
-/** Where it comes from, and the way there, which a card that was deleted has no more. `list`: what its list is called here. */
+/** Where it comes from, and the way there, where it still leads to the card. `list`: what its list is called here. */
 export function OfCard({ id, number, of, list, history }: { id: string; number: number; of: Elsewhere; list: string | undefined; history: readonly Event[] }) {
   const followed = useFollowed();
   const isOn = useTrial("trello") !== undefined;
@@ -51,7 +51,7 @@ export function OfCard({ id, number, of, list, history }: { id: string; number: 
   const says = <><b>{of.board || of.key || (of.number ? `Card ${of.number}` : "Its card")}</b>{(its || words) && <span className="quiet">, {[its, words].filter(Boolean).join(", ")}</span>}</>;
   return (
     <Is name={toolName(of.tool)}>
-      {of.link && of.stands !== "deleted" ? <a href={of.link} target="_blank" rel="noopener noreferrer" title={of.key ? `Open it ${inTool(of.tool)}` : `Open the card on ${toolName(of.tool)}`}>{says}<Icon is="out" /></a> : <span>{says}</span>}
+      {of.link && hasWayThere(of) ? <a href={of.link} target="_blank" rel="noopener noreferrer" title={of.key ? `Open it ${inTool(of.tool)}` : `Open the card on ${toolName(of.tool)}`}>{says}<Icon is="out" /></a> : <span>{says}</span>}
     </Is>
   );
 }
@@ -99,10 +99,10 @@ export function MarkedThere({ of, history, yes }: { of: Elsewhere; history: read
   const marked = markedThere(of, history);
   if (!marked) return null;
   const { who, at } = marked;
-  const on = toolName(of.tool);
+  const on = inTool(of.tool);
   return (
     <div className="lost" role="note">
-      <p><b>{who ? `${who} marked it complete on ${on}` : at ? `It was marked complete on ${on}` : `It is marked complete on ${on}`}</b>{at && <>, <When at={at} /></>}. Is it done here too?</p>
+      <p><b>{who ? `${who} marked it complete ${on}` : at ? `It was marked complete ${on}` : `It is marked complete ${on}`}</b>{at && <>, <When at={at} /></>}. Is it done here too?</p>
       <button type="button" onClick={yes}>Yes, it is done</button>
     </div>
   );

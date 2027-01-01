@@ -5,7 +5,7 @@ import { called, isUnsure, NOT_CONFIRMED, signed } from "../core/called.ts";
 import { faceHue, hashed } from "../core/faces.ts";
 import type { Item, List, Person, Theirs, Wait } from "../shapes.ts";
 import { nameOf, releaseWords } from "../core/acts.ts";
-import { nameThere, numbered, personThere, toolName } from "../core/elsewhere.ts";
+import { inTool, nameThere, numbered, personThere, toolName } from "../core/elsewhere.ts";
 import { hueOf } from "../core/look.ts";
 import { listed, releaseName } from "../core/project.ts";
 import type { Shown } from "../core/store.ts";
@@ -113,7 +113,7 @@ export function Tag({ tag }: { tag: string }) {
 
 /** On work that stands on the lists here and whose card is marked as complete in another tool. */
 export const CompleteOn = ({ item }: { item: Pick<Item, "stands" | "complete_on"> }): ReactNode =>
-  item.stands === "lists" && item.complete_on ? <span className="talk complete-on"><Icon is="check" />Complete on {toolName(item.complete_on)}</span> : null;
+  item.stands === "lists" && item.complete_on ? <span className="talk complete-on"><Icon is="check" />Complete {inTool(item.complete_on)}</span> : null;
 
 /** The sign "!" and the word carry it, and the colour only helps. */
 export const Urgent = () => <span className="urgent"><b aria-hidden="true">!</b>Urgent</span>;

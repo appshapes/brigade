@@ -267,6 +267,8 @@ export interface Elsewhere {
   /** The list it is in there, which is not always the one it is in here. */
   list?: string;
   stands: "open" | "archived" | "deleted" | "moved" | "let go" | "done";
+  /** Of one that stands as deleted and was not: the tool shows it to some people alone now, or it cannot be read any more. */
+  gone?: "for some" | "unreadable";
   /** Those on the card, whoever it was assigned to when it came among them. */
   people?: { id?: string; name: string; person_id?: PersonId }[];
   /** How many files the card has there, and how many comments stayed there. */

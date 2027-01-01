@@ -29,6 +29,11 @@ pub const LET_GO: &str = "let go";
 /// for open.
 pub const STANDS_DONE: &str = "done";
 
+/// Which of two ways a card went that stands as [`DELETED`] without having been deleted: the tool shows it to some people alone now,
+/// or it cannot be read any more and the tool does not say why.
+pub const FOR_SOME: &str = "for some";
+pub const UNREADABLE: &str = "unreadable";
+
 /// What a release can be in another tool.
 pub const VERSION: &str = "version";
 pub const EPIC: &str = "epic";
@@ -78,6 +83,11 @@ pub struct Elsewhere {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
     pub stands: String,
+    /// [`FOR_SOME`] or [`UNREADABLE`], and empty for a card that was deleted and for every other `stands`. It stands beside `stands`
+    /// and is no word of it, because a reader that does not know a word there takes it for open: one from before work item 832
+    /// says deleted of both.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub gone: String,
     /// Those on the card, whoever it was assigned to when it came among them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub people: Vec<OnCard>,
@@ -194,12 +204,12 @@ impl ReleaseElsewhere {
 
     /// What its being `self` now changed for a release that was `was` there; none for nothing that anybody reads.
     pub(crate) fn turned(&self, was: Option<&Self>) -> Option<String> {
-        let on = tool_name(&self.tool);
+        let on = in_tool(&self.tool);
         let word = if self.is.is_empty() { "release" } else { &self.is };
         match was.filter(|was| was.tool == self.tool && was.id == self.id) {
-            None => Some(format!("joined to its {word} on {on}")),
+            None => Some(format!("joined to its {word} {on}")),
             Some(was) if (&was.key, &was.name, &was.is) != (&self.key, &self.name, &self.is) => {
-                Some(format!("changed on {on}"))
+                Some(format!("changed {on}"))
             }
             Some(_) => None,
         }
@@ -360,6 +370,13 @@ pub fn tool_name(tool: &str) -> &str {
     }
 }
 
+/// A tool's name after the word that says that something is there: people say "on Trello" and "in Jira".
+#[must_use]
+pub fn in_tool(tool: &str) -> String {
+    let word = if tool == "jira" { "in" } else { "on" };
+    format!("{word} {}", tool_name(tool))
+}
+
 /// Whether a text can be another tool's id of something.
 #[must_use]
 pub fn valid_elsewhere_id(id: &str) -> bool {
@@ -478,6 +495,7 @@ impl Elsewhere {
             list_key: members.text("list_key")?,
             tags: members.texts("tags")?.unwrap_or_default(),
             stands: members.text("stands")?,
+            gone: members.text("gone")?,
             people: members
                 .objects("people")?
                 .iter()
@@ -521,6 +539,9 @@ impl Elsewhere {
         }
         if ![ARCHIVED, DELETED, MOVED, LET_GO, STANDS_DONE].contains(&self.stands.as_str()) {
             STANDS_OPEN.clone_into(&mut self.stands);
+        }
+        if self.stands != DELETED || ![FOR_SOME, UNREADABLE].contains(&self.gone.as_str()) {
+            self.gone.clear();
         }
         for one in &mut self.people {
             id_or_none(&mut one.id, valid_elsewhere_id);
@@ -796,26 +817,34 @@ impl Item {
 
     /// Sets what the item is in another tool, and says what that changed.
     pub(crate) fn set_elsewhere(&mut self, now: &Elsewhere) -> Vec<String> {
-        let on = tool_name(&now.tool);
+        let on = in_tool(&now.tool);
         let Some(was) = self.elsewhere.replace(now.clone()) else {
-            return vec![format!("joined to its card on {on}")];
+            return vec![format!("joined to its card {on}")];
         };
         let mut what = Vec::new();
         // That the team let go of the board, or follows it again, is said of the board once, and is nothing that the card did.
         let is_the_boards = now.stands == LET_GO || was.stands == LET_GO && now.stands == STANDS_OPEN;
-        if was.stands != now.stands && !is_the_boards {
-            what.push(match now.stands.as_str() {
-                STANDS_OPEN => format!("is open again on {on}"),
-                MOVED => format!("moved to a board that is not followed on {on}"),
-                stands => format!("{stands} on {on}"),
-            });
+        if (&was.stands, &was.gone) != (&now.stands, &now.gone) && !is_the_boards {
+            // It was never closed there, and can come back as something else than open.
+            let is_back = !was.gone.is_empty() && now.stands != DELETED;
+            if is_back {
+                what.push(format!("comes from {} again", tool_name(&now.tool)));
+            }
+            match (now.stands.as_str(), now.gone.as_str()) {
+                (STANDS_OPEN, _) if is_back => {}
+                (STANDS_OPEN, _) => what.push(format!("is open again {on}")),
+                (MOVED, _) => what.push(format!("moved to a board that is not followed {on}")),
+                (_, FOR_SOME) => what.push(format!("is shown only to some people {on}")),
+                (_, UNREADABLE) => what.push(format!("cannot be read {on} any more")),
+                (stands, _) => what.push(format!("{stands} {on}")),
+            }
         }
         if was.board_id != now.board_id && !now.board.is_empty() && now.stands == STANDS_OPEN {
-            what.push(format!("moved to the board {} on {on}", now.board));
+            what.push(format!("moved to the board {} {on}", now.board));
         }
         if was.is_complete() != now.is_complete() {
             let no_longer = if now.is_complete() { "" } else { "no longer " };
-            what.push(format!("{no_longer}marked complete on {on}"));
+            what.push(format!("{no_longer}marked complete {on}"));
         }
         let others = |of: &Elsewhere| {
             let mut added = of.added.clone().unwrap_or_default();
@@ -823,7 +852,7 @@ impl Item {
             added
         };
         if others(&was) != others(now) || was.links != now.links {
-            what.push(format!("changed on {on}"));
+            what.push(format!("changed {on}"));
         }
         what
     }
@@ -853,6 +882,6 @@ impl Item {
         had.text.clone_from(&change.comment);
         had.changed_at = Some(change.at);
         let done = if theirs.deleted { "deleted" } else { "changed" };
-        Some(format!("comment {done} on {}", tool_name(&theirs.tool)))
+        Some(format!("comment {done} {}", in_tool(&theirs.tool)))
     }
 }

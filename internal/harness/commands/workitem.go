@@ -1362,7 +1362,7 @@ func listWorkItems(ask *workItemAsk, board *workitem.Board, res *workItemResult)
 			words = strings.TrimPrefix(words+"; "+left, "; ")
 		}
 		if on := completeOn(board, it); on != "" {
-			words = strings.TrimSuffix("complete on "+workitem.ToolName(on)+"; "+words, "; ")
+			words = strings.TrimSuffix("complete "+workitem.InTool(on)+"; "+words, "; ")
 		}
 		if board.Urgent(it) {
 			words = strings.TrimSuffix("urgent; "+words, "; ")

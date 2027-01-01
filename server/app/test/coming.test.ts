@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright-core";
-import { cardWords, numbered, releaseThere, rowsOf } from "../src/core/elsewhere.ts";
-import { comingOf, nextOf } from "../src/core/project.ts";
+import { cardWords, hasWayThere, numbered, releaseThere, rowsOf } from "../src/core/elsewhere.ts";
+import { comingOf, dayOf, nextOf } from "../src/core/project.ts";
 import { hasWords } from "../src/core/view.ts";
 import type { Elsewhere, Item, ItemWhole, Project, Release, Work } from "../src/shapes.ts";
 import { LANTERN, withProjects } from "../standin/made.ts";
@@ -80,6 +80,13 @@ test("what another tool says too stands in lines, and how it ended there beside 
   assert.deepEqual(rowsOf(card({ added: { due: "2027-01-05T12:00:00Z" } })), []);
   assert.equal(cardWords(card({ stands: "done", added: { lines } }), "Done", []), "as “Won’t do” there");
   assert.equal(cardWords(card({ stands: "done" }), "Done", []), "done there");
+  // One that went without having been deleted says which way, and since when where the history knows it.
+  const gone = (way: "for some" | "unreadable", what?: string) => cardWords(card({ stands: "deleted", gone: way }), "Done", what ? [{ at: "2027-01-05T12:00:00Z", by: "", what }] : []);
+  assert.equal(gone("for some", "closed; is shown only to some people in Jira"), `shown only to some people there since ${dayOf("2027-01-05T12:00:00Z", "short")}, no longer followed`);
+  assert.equal(gone("for some"), "shown only to some people there, no longer followed");
+  assert.equal(gone("unreadable", "cannot be read in Jira any more"), `not readable there since ${dayOf("2027-01-05T12:00:00Z", "short")}`);
+  assert.equal(gone("unreadable"), "cannot be read there any more");
+  assert.deepEqual([{ stands: "deleted" }, { stands: "deleted", gone: "unreadable" }, { stands: "deleted", gone: "for some" }, { stands: "done" }].map((one) => hasWayThere(one as Elsewhere)), [false, false, true, true]);
   assert.equal(releaseThere({ tool: "jira", id: "1", is: "epic", key: "FERRY-15" }, "The winter…", "Ferry app"), "The epic FERRY-15 of Ferry app");
   assert.equal(releaseThere({ tool: "jira", id: "1", is: "version" }, "1.7", "Ferry app"), "The version 1.7 of Ferry app");
 });
