@@ -83,6 +83,7 @@ function cutSaid(name: string, { is, since }: NonNullable<BoardFollowed["cut"]>,
     case "moved_away": return { title: `${name} was moved to another workspace ${whenIt(since, now)}`, says: `${AS_IT_WAS} ${then("Move the board back on Trello and bring it back here. Or let go of it, and bring it anew from where it is now: its cards are recognised.")}`, back: true };
     case "moved_back": return { title: `${name} is in its workspace again`, says: `It was moved to another one on Trello, and waits to be brought back here${isYours ? "" : " by an owner of your team"}. ${AS_IT_WAS}`, back: true };
     case "closed": return { title: `${name} was closed on Trello ${whenIt(since, now)}`, says: `${AS_IT_WAS} It goes on by itself once somebody opens it there again.` };
+    case "way_lost": return { title: `${name} is not read any more`, says: `This server went back to an older version for a while, and lost how to read this space. ${AS_IT_WAS} ${then("Let go of the space, then bring it again from this page. Its work is recognised, and nothing comes twice. In the look you say once more what is done and what is dropped in Jira.")}` };
     default: return { title: `${name} is not read any more`, says: AS_IT_WAS };
   }
 }
@@ -116,6 +117,7 @@ export function barSaid(board: BoardFollowed, at: number, isWhole = false): [wha
     case "moved_away": return [`${name} was moved to another workspace on Trello ${whenIt(cut.since, at)}.`, orLetGo];
     case "moved_back": return [`${name} is in its workspace on Trello again.`, orLetGo];
     case "closed": return [`${name} was closed on Trello ${whenIt(cut.since, at)}.`, "Nothing more comes from it until it is opened there again."];
+    case "way_lost": return [`${name} is not read from ${t.tool} any more.`, `Let go of the ${t.board} here, and bring it again.`];
     default: return [`${name} is not read from ${t.tool} any more.`, orLetGo];
   }
 }

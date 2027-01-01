@@ -10,6 +10,22 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 From 0.74.0 on a release is the plugin, the Brigade server and the board's app under one number, and its section has a part for the plugin and one for the server and its app. The
 server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGELOG.md).
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing before the update. If you went back from 0.78.0 to 0.77.0 and waited for this release, you can update now, and put the part `jira` back into the app's file. Each team whose space comes from Jira then lets go of it once and brings it again
+  ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
+
+### Server and app
+
+#### Fixed
+
+- **A space from Jira is not read once the server has lost how** (work item 895, [ADR 0157](docs/decisions/0157-do-not-read-a-space-of-jira-once-the-server-lost-how.md)). A server that went back to 0.77.0 and was updated again read it in another way than its owner chose, and the board changed by itself. Now everything stays as it is, and the page **Jira** tells the team's owner to let go of the space and bring it again
+  ([A space from Jira](docs/team-admin/configure/features-in-trial.md#a-space-from-jira)).
+
 ## [0.78.0] — 2027-01-01
 
 **Who must act**

@@ -791,6 +791,9 @@ impl Follower {
 
     /// Whether the server may read a board, by what the question for all boards said of it, which is written down where it changed.
     async fn may_be_read<T: There>(&self, with: &With<T>, work: &AtWork, pulse: Option<&Pulse>) -> bool {
+        if work.followed.has_lost_its_way(T::TOOL.key) {
+            return false;
+        }
         let had = work.followed.cut.as_ref().map(|cut| cut.is);
         let is = match pulse {
             None if had == Some(Cut::TakenOff) => had,
