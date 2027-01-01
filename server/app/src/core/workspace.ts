@@ -194,7 +194,7 @@ export function allStand(answer: FollowedAnswer, at: number, nameOf: (id: Person
 }
 /**
  * What stands behind the name of the page in the side bar, in the colour of the sign at the top of that page: red where a board has stopped,
- * amber where the tool does not answer, or where of several boards some only have changes that wait. The page of one alone shows that in red.
+ * amber where the tool does not answer, or where only the changes made here wait.
  */
 export function dotOf(answer: FollowedAnswer): { says: string; isStopped: boolean } | undefined {
   const { boards } = answer;
@@ -203,7 +203,7 @@ export function dotOf(answer: FollowedAnswer): { says: string; isStopped: boolea
   // Among several one that was closed there is no fault.
   if (boards.some((one) => isCut(one) && (isOne || one.cut!.is !== "closed"))) return { says: "stopped", isStopped: true };
   if (boards.some((one) => isBehind(one, answer))) return { says: "behind", isStopped: false };
-  return boards.some(barOf) ? { says: "changes wait", isStopped: isOne } : undefined;
+  return boards.some(barOf) ? { says: "changes wait", isStopped: false } : undefined;
 }
 
 /** What an owner can bring back. */

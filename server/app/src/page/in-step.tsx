@@ -60,8 +60,8 @@ export function ItsState({ board, answer, isYours, lets }: { board: BoardFollowe
   const stands = standsOf(board, answer, now, by, isYours);
   const back = useTakesBack(board);
   const goesOn = useAct(() => undefined);
-  const icon = { "in step": "check", asking: "waits", behind: "waits", paused: "waits", cut: "link", barred: "link" } as const;
-  const look = { "in step": "its-state", asking: "its-state is-paused", behind: "its-state is-moving", paused: "its-state is-paused", cut: "its-state is-stopped", barred: "its-state is-stopped" };
+  const icon = { "in step": "check", asking: "waits", behind: "waits", paused: "waits", cut: "link", barred: "waits" } as const;
+  const look = { "in step": "its-state", asking: "its-state is-paused", behind: "its-state is-moving", paused: "its-state is-paused", cut: "its-state is-stopped", barred: "its-state is-moving" };
   return (
     <div className={look[stands.is]}>
       <Icon is={icon[stands.is]} />

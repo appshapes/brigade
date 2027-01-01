@@ -107,8 +107,7 @@ test("the way to the page has the colour of what stands at its top", () => {
   assert.equal(dot({}, cut("closed")), undefined, "the others are in step");
   const { is_whole: _, ...one } = answer([board(0, cut("closed"))]);
   assert.deepEqual(dotOf(one), { says: "stopped", isStopped: true });
-  // The page of one board alone shows that in red, and the way there as well.
-  assert.deepEqual(dotOf({ ...one, boards: [board(0, writes)] }), { says: "changes wait", isStopped: true });
+  assert.deepEqual(dotOf({ ...one, boards: [board(0, writes)] }), { says: "changes wait", isStopped: false }, "and with one board alone");
 });
 
 test("boards that wait for an owner are one line on Home", () => {
