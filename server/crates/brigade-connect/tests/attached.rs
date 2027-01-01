@@ -325,6 +325,7 @@ fn of_a_whole_board_the_card_that_changed_last_is_first() {
         all: vec![file("d", "late.txt", 5)],
         count: 1,
         active: at(3),
+        ..Hangs::default()
     };
     let cards = BTreeMap::from([
         hangs(7, 1, &mut both),
