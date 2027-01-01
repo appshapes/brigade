@@ -1,15 +1,17 @@
 // The way in for a space from Jira, in trial (work item 754): the owner says which one it is, lets Brigade into it there and puts a code into its
-// description or behind its name, and then it shows up here by itself.
+// description or behind its name, and then it shows up here by itself. The same window brings one back that Brigade could not open for a while.
 
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { ask } from "../core/ask.ts";
+import { ask, LOADS } from "../core/ask.ts";
+import { askOf } from "../core/followed.ts";
 import { isKey, noCodeYet } from "../core/from-jira.ts";
 import { troubleSaid } from "../core/from-trello.ts";
-import type { FromJiraAnswer } from "../shapes.ts";
+import type { BoardFollowed, FromJiraAnswer } from "../shapes.ts";
 import { Dialog } from "./dialog.tsx";
 import { Given, useAsked, useNow } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
+import { useAct } from "./in-step.tsx";
 import { useShown, useTeam } from "./team.tsx";
 import { useWhere } from "./ui.tsx";
 
@@ -27,7 +29,7 @@ interface Seen {
   isNew?: boolean;
 }
 
-export function FromJira({ close }: { close: () => void }) {
+export function FromJira({ close, back }: { close: () => void; /** The one that is here and comes back. */ back?: Pick<BoardFollowed, "id" | "name" | "paused"> | undefined }) {
   const { store: { team_ref } } = useTeam();
   const { team_name } = useShown();
   const now = useNow();
@@ -50,7 +52,7 @@ export function FromJira({ close }: { close: () => void }) {
   const wants = useRef(false);
   const had = useRef<string>(undefined);
   useAsked("jira", close, `${more} ${key}`,
-    (signal) => ask("from-jira", { team_ref, ...(wants.current ? { another: true } : key !== undefined && { key }) }, signal),
+    (signal) => ask("from-jira", { team_ref, ...(back ? { space: back.id } : wants.current ? { another: true } : key !== undefined && { key }) }, signal),
     (answer) => {
       const isOther = had.current !== undefined && had.current !== answer.code;
       if (answer.code) had.current = answer.code;
@@ -72,31 +74,35 @@ export function FromJira({ close }: { close: () => void }) {
     close();
     void navigate({ to: "/$team/jira", params: { team }, search: { board } });
   };
+  const brings = useAct((failed) => failed || close());
   const since = Math.max(0, Math.round((now - at) / 1000));
   const seconds = answer?.seen_seconds === undefined ? undefined : answer.seen_seconds + since;
   const trouble = failed ? [failed, "This page goes on looking."] : answer?.trouble && troubleSaid(answer.trouble, seconds, "Jira");
-  const looks = trouble || (answer?.key && answer.for_seconds !== undefined && noCodeYet(answer.key, seconds, (answer.for_seconds + since) * 1000));
+  const of = back?.name ?? answer?.key;
+  const looks = trouble || (of && answer?.for_seconds !== undefined && noCodeYet(of, seconds, (answer.for_seconds + since) * 1000, !!back));
   const changed = isNew ? ["The code has changed.", "If the one from before is in Jira already, put this one in its place."] : undefined;
+  const label = back ? `Bring ${back.name} back` : "Bring a Jira space here";
   return (
-    <Dialog label="Bring a Jira space here" close={close}>
-      <h2>Bring a Jira space here</h2>
+    <Dialog label={label} close={close}>
+      <h2>{label}</h2>
       {!answer && !failed && <p className="quiet">Asking Jira…</p>}
       {answer && !space && (
         <>
           <p className="quiet its-site">This server works with the Jira at {answer.site}.</p>
           <ol className="to-do">
-            <li>
+            {!back && <li>
               <p><label htmlFor="jira-key"><b>Say which space it is.</b> Its key in Jira, the letters in front of each number:</label></p>
               <input id="jira-key" className="its-key" type="text" autoFocus={!matchMedia("(hover: none), (max-width: 760px)").matches /* A phone's keyboard would stand over the steps. */} autoComplete="off" autoCapitalize="characters" spellCheck={false} value={typed ?? answer.key ?? ""} onChange={({ target }) => setTyped(target.value)} onBlur={() => setTold(isNone)} />
               <p className="quiet small" role="status">{isNone && isTold && <><b>That cannot be a key.</b> In FERRY-41, the key is FERRY.</>}</p>
-            </li>
+            </li>}
             <li>
               <p><b>Let Brigade into it in Jira,</b> as you would a colleague: Space settings, then Access or People. A role that can only read is enough. If everybody on your Jira can open the space, there is nothing to do here.{account && " Its address there:"}</p>
               {account && <><Given text={account.address} /><p className="quiet small">Jira finds it as “{account.name}”. Take that one, and no offer to invite an address.</p></>}
             </li>
             <li>
-              <p><b>Put this code into its description or at the end of its name,</b> so that we know it is yours: Space settings, then Details. An admin of the space can do that, or one of the whole Jira. You can take it out again once the space shows up here.</p>
+              <p><b>Put this {back && "new "}code into its description or at the end of its name,</b> so that we know it is {back && "still "}yours: Space settings, then Details. An admin of the space can do that, or one of the whole Jira. You can take it out again once the space shows up here.</p>
               {code && <Given text={code} />}
+              {back && <p className="quiet small">A code from before does not count.</p>}
               {changed && <p className="its-change" aria-hidden><b>{changed[0]}</b> {changed[1]}</p>}
               <p className="said" role="status">{changed ? `${changed[0]} It is ${code} now. ${changed[1]}` : ""}</p>
             </li>
@@ -107,16 +113,19 @@ export function FromJira({ close }: { close: () => void }) {
       {space && (
         <ul className="its-boards">
           <li>
-            <span><b>{space.name},</b> {space.key}<br /><span className="quiet small">We saw your code in its {space.in_name ? "name" : "description"}, and you can take it out now. Nothing comes here before you bring it.</span></span>
-            <button type="button" className="first" aria-label={`See how it looks here: ${space.name}`} onClick={() => take(space.id)}>See how it looks here</button>
+            <span><b>{space.name},</b> {space.key}<br /><span className="quiet small">We saw your code in its {space.in_name ? "name" : "description"}, and you can take it out now. {back ? `${back.paused ? "The space is paused here as well. " : ""}What changed there meanwhile comes once you bring it back${back.paused ? " and press “Go on”" : ""}.` : "Nothing comes here before you bring it."}</span></span>
+            {back
+              ? <button type="button" className="first" aria-disabled={brings.isSent} onClick={() => void brings.run(() => ask("take-back", askOf(team_ref, { id: back.id, tool: "jira" }), AbortSignal.timeout(LOADS)))}>Bring it back</button>
+              : <button type="button" className="first" aria-label={`See how it looks here: ${space.name}`} onClick={() => take(space.id)}>See how it looks here</button>}
           </li>
         </ul>
       )}
-      {space && answer?.administers && <p className="looks-for"><span className="in-full"><b>Brigade has the rights of an admin in this space, and on Jira’s Free plan everybody has them.</b> On that plan the code shows only that somebody who uses this Jira put it there, and not that they look after the space. Bring it only if it is yours to share with {team_name}.</span></p>}
+      {brings.failed && <p role="alert">{brings.failed}</p>}
+      {space && answer?.administers && <p className="looks-for"><span className="in-full"><b>Brigade has the rights of an admin in this space, and on Jira’s Free plan everybody has them.</b> On that plan the code shows only that somebody who uses this Jira put it there, and not that they look after the space. Bring it {back && "back "}only if it is yours to share with {team_name}.</span></p>}
       {/* The seconds are not said to whoever hears the page, only what has come. */}
       <p className="said" role="status">{space ? `${space.name} is there.` : ""}</p>
       <footer className="its-end">
-        {space && <button type="button" className="plain" onClick={another}>It is another space</button>}
+        {space && !back && <button type="button" className="plain" onClick={another}>It is another space</button>}
         <span className="space" />
         <button type="button" onClick={close}>Close</button>
       </footer>

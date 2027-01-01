@@ -5,7 +5,7 @@ import { after, before, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { archivedAsked, archivedSaid, ofArchived } from "../src/core/archived.ts";
 import { arrived, happened, howFar, stopsBy, toolOf } from "../src/core/followed.ts";
-import { apartName, apartSaid, barSaid, cameSaid, goesSaid, numbersSaid, standsOf, stayed } from "../src/core/in-step.ts";
+import { apartName, apartSaid, barSaid, cameSaid, goesSaid, isCut, numbersSaid, standsOf, stayed } from "../src/core/in-step.ts";
 import { differences, tellsOf } from "../src/core/look.ts";
 import type { ApartFrom, BoardFollowed, LeftThere } from "../src/shapes.ts";
 import { TEAMS } from "../standin/server.ts";
@@ -31,9 +31,10 @@ test("no sentence about a space of Jira speaks of Trello, of a card or of an arc
     ...held.flatMap((why) => [Object.values(stopsBy(space({ is: "arriving", held: why })) ?? {}), standsOf(space({ held: why, read: "2027-01-01T11:00:00Z" }), { now: NOW }, at).says]),
     ...[{}, { read: NOW }, { read: NOW, back: { at: NOW, cards: 3 } }, { read: "2027-01-01T11:59:00Z", went_on: NOW }, { paused: { by: "", since: NOW } }].map((is) => standsOf(space(is), { now: NOW }, at).says),
     barSaid(space({ cut: { is: "of tomorrow", since: NOW } }), at),
+    ...["taken_off", "added_again"].flatMap((is) => [true, false].map((isYours) => [barSaid(space({ cut: { is, since: NOW } }), at), Object.values(standsOf(space({ cut: { is, since: NOW } }), { now: NOW }, at, undefined, isYours))])),
     ...finished.flatMap((archived) => [Object.values(archivedSaid(space({ archived }), true)), Object.values(archivedSaid(space({ archived }), false)), Object.values(archivedAsked(space({ archived }), "harbour")), ofArchived(space({ archived }))]),
     ...[0, 1, 12].map((n) => arrived(space(), n)), howFar(space({ of: 30 })), ...["came", "came_again", "archived", "let_go"].map((is) => happened({ is, items: 3, tool: "jira" })),
-    apartName([apart(["list"])], t), apartName([apart(["text"])], t), apartSaid(apart(["list"]), t), apartSaid(apart(["ended"], { there: "" }), t),
+    apartName([apart(["list"])], t), apartName([apart(["text"])], t), apartSaid(apart(["list"]), t), apartSaid(apart(["ended"], { there: "" }), t), apartSaid(apart(["release", "no_release"]), t),
     goesSaid(3, "Mira Lund", "Sam", undefined, false, false, t), goesSaid(3, "Mira Lund", "Sam", "Dana", false, false, t),
     ...["changed in Jira", "created in To do", "moved to Review", "commented", "ended: done"].map((what) => cameSaid({ what, theirs: { tool: "jira" } })),
     numbersSaid([10_001], true, t), numbersSaid([10_001], false, t), numbersSaid([10_001, 20_001], true, t),
@@ -44,12 +45,28 @@ test("no sentence about a space of Jira speaks of Trello, of a card or of an arc
   for (const one of said) assert.doesNotMatch(one, /Trello|\bcards?\b|archive|on Jira|undefined/i);
   assert.ok(said.includes("Ferry app has more work items than there is room for here."));
   assert.ok(said.includes("on a work item that has more than 50. A work item takes up to 50, so they stay in Jira."));
-  // Why Brigade cannot open it nobody knows, and the page lays it at no server's door.
-  // It waits for an owner, because whoever closed it may have meant it.
-  const gone = (isYours: boolean) => standsOf(space({ held: "gone", read: "2027-01-01T11:00:00Z" }), { now: NOW }, at, undefined, isYours);
-  const says = "Brigade cannot open that space in Jira any more. We see only that, and not why. Everything here stays as it is, and nothing more comes by itself. Once Brigade can open the space,";
-  assert.deepEqual([gone(true).is, gone(true).says], ["behind", `${says} you bring it again, with a new code.`]);
-  assert.equal(gone(false).says, `${says} an owner of your team brings it again, with a new code.`);
+});
+
+// Why Brigade cannot open it nobody knows, and the page lays it at nobody's door. It waits for an owner, because whoever closed it may have meant it.
+test("a space that Brigade cannot open any more, or can again, says so and what an owner can do", () => {
+  const at = Date.parse(NOW);
+  const of = (is: string, isYours: boolean) => {
+    const { title, says, back } = standsOf(space({ cut: { is, since: "2027-01-01T11:10:00Z" } }), { now: NOW }, at, undefined, isYours);
+    return [title.replace(/\d+:\d\d.[AP]M/, "2:10 AM"), says, back];
+  };
+  const asItWas = "Everything is here as it was then, and can be worked on.";
+  assert.deepEqual(of("taken_off", true), ["Brigade cannot open Ferry app any more since 2:10 AM", `We see only that, and not why. ${asItWas} If the space is still there, let Brigade into it in Jira again and bring it back here. Or let go of it.`, true]);
+  assert.deepEqual(of("taken_off", false), ["Brigade cannot open Ferry app any more since 2:10 AM", `We see only that, and not why. ${asItWas} An owner of your team can see to it.`, true]);
+  assert.deepEqual(of("added_again", true), ["Brigade can open Ferry app again", `For a while it could not. Somebody may have meant that, so nothing more comes before you bring it back, with a new code. ${asItWas}`, true]);
+  assert.equal(of("added_again", false)[1], `For a while it could not. Somebody may have meant that, so nothing more comes before an owner of your team brings it back. ${asItWas}`);
+  const bar = (is: string) => barSaid(space({ cut: { is, since: "2027-01-01T11:10:00Z" } }), at).join(" ").replace(/\d+:\d\d.[AP]M/, "2:10 AM");
+  assert.equal(bar("taken_off"), "Brigade cannot open Ferry app in Jira any more since 2:10 AM. Bring it back, or let go of the space here.");
+  assert.equal(bar("added_again"), "Brigade can open Ferry app in Jira again. Bring it back, or let go of the space here.");
+  // A space is asked for in a pause too, so the page says it then as well: it does not go on by the press that ends the pause.
+  const paused = space({ cut: { is: "added_again", since: "2027-01-01T11:10:00Z" }, paused: { by: "c1", since: "2027-01-01T11:00:00Z" } });
+  assert.deepEqual([standsOf(paused, { now: NOW }, at).title, isCut(paused)], ["Brigade can open Ferry app again", true]);
+  const gone = standsOf(space({ held: "gone", read: "2027-01-01T11:00:00Z" }), { now: NOW }, at);
+  assert.deepEqual([gone.is, gone.says], ["behind", "Brigade cannot open that space in Jira any more. We see only that, and not why."]);
 });
 
 test("what is finished there still is said without a word that it is all of it, and of one in its own words", () => {
@@ -182,6 +199,63 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
     }
   });
 
+  test("a space that Brigade could not open comes back with a new code, and what is another here is called by its key", async () => {
+    const { on, page, its } = await start();
+    try {
+      const { switches } = on.server;
+      await page.getByRole("button", { name: "Bring it here" }).click();
+      await page.locator(".told").getByText("Ferry app is here").waitFor();
+      const one = [...on.board().held.values()].map(({ whole }) => whole).find(({ elsewhere }) => elsewhere?.tool === "jira")!;
+      const since = new Date(Date.now() - 5 * 60_000).toISOString();
+      const apart = [{ id: one.id, number: one.number, title: one.title, here: "Doing", there: "Doing", state: "open" as const, what: ["release" as const] }];
+      switches.stands = { cut: { is: "taken_off", since }, apart, apart_count: 1 };
+      switches.jira = { code: "ferry-4M7X" };
+      await on.open("home");
+      const bar = page.locator(".state-bar").filter({ hasText: /^Brigade cannot open Ferry app in Jira any more since .+\. Bring it back, or let go of the space here\./ });
+      await bar.getByRole("button", { name: "See to it" }).click();
+      await its.getByRole("heading", { name: /^Brigade cannot open Ferry app any more since / }).waitFor();
+      const row = its.getByRole("region", { name: /here and not in Jira/ }).getByRole("listitem");
+      assert.match(await row.innerText(), new RegExp(`^${one.key} .+\\nIn another release here$`));
+
+      await its.getByRole("button", { name: "Bring it back…" }).click();
+      const over = page.getByRole("dialog", { name: "Bring Ferry app back" });
+      await over.getByText("ferry-4M7X", { exact: true }).waitFor();
+      await over.getByText(/^Put this new code into its description or at the end of its name, so that we know it is still yours:/).waitFor();
+      await over.getByText("A code from before does not count.", { exact: true }).waitFor();
+      await over.getByText("No code in Ferry app yet, seen 4 seconds ago.").waitFor();
+      assert.deepEqual([await over.locator("ol > li").count(), await over.getByRole("textbox").count()], [2, 0]);
+
+      // The warning stands here too, because no look comes after this.
+      switches.jira = { space: { ...FERRY, in_name: true }, administers: true };
+      await over.getByText("We saw your code in its name, and you can take it out now. What changed there meanwhile comes once you bring it back.").waitFor();
+      await over.getByText("Brigade has the rights of an admin in this space, and on Jira’s Free plan everybody has them.").waitFor();
+      await over.getByText("Bring it back only if it is yours to share with harbour.").waitFor();
+      assert.equal(await over.getByRole("button", { name: "It is another space" }).count(), 0);
+
+      // The code ended between the last look and the press.
+      const { jira } = switches;
+      switches.jira = { code: "ferry-7Q2K" };
+      await over.getByRole("button", { name: "Bring it back" }).click();
+      await over.getByRole("alert").getByText("Brigade does not see that space any more. Look for it again.").waitFor();
+      switches.jira = jira;
+      await over.getByRole("button", { name: "Bring it back" }).click();
+      await over.waitFor({ state: "detached" });
+      await its.getByRole("heading", { name: "Ferry app is in step" }).waitFor();
+
+      // One that is paused as well stays paused, because somebody may have meant that.
+      switches.stands = { cut: { is: "added_again", since }, paused: { by: on.board().people[0]!.id, since } };
+      await on.open("jira");
+      await its.getByRole("heading", { name: "Brigade can open Ferry app again" }).waitFor();
+      await its.getByRole("button", { name: "Bring it back…" }).click();
+      await over.getByText("The space is paused here as well. What changed there meanwhile comes once you bring it back and press “Go on”.").waitFor();
+      await over.getByRole("button", { name: "Bring it back" }).click();
+      await its.getByRole("heading", { name: "Ferry app is paused" }).waitFor();
+      await its.getByRole("button", { name: "Go on" }).waitFor();
+    } finally {
+      await on.end();
+    }
+  });
+
   withEachLetters(test, "what only some may read is whole on a phone", async () => {
     const { on, page, its } = await start();
     try {
@@ -193,6 +267,22 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       const some = its.getByText("9 comments and up to 4 work items that only some may read");
       await some.waitFor();
       assert.ok(await some.evaluate((one) => one.scrollWidth <= one.clientWidth));
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("a look at a space says of files that are too large that they stay, and that later ones come, though none comes now", async () => {
+    const { on, page } = await start();
+    try {
+      const { switches } = on.server;
+      switches.trials.set(`${TEAMS.ours} files`, "everybody");
+      switches.fileBytes = 25_000_000;
+      switches.hangs = { files: 0, bytes: 0, cards: 0, room: 4_800_000_000, most: 25_000_000, comes: true, stay: [{ why: "too_large", count: 1, size: 31_000_000 }] };
+      await on.open(`jira?board=${FERRY.id}`);
+      await page.getByRole("listitem").filter({ hasText: "1 file is too large. It has 31 MB, and this server takes files up to 25 MB. It stays in Jira." }).waitFor();
+      await page.getByText("one that is deleted there, or whose comment only some may read later, goes from here too and cannot be put back.").waitFor();
+      assert.equal(await page.getByRole("switch", { name: /^Files come too/ }).count(), 0);
     } finally {
       await on.end();
     }

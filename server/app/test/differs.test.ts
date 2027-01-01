@@ -56,6 +56,16 @@ test("where versions are the releases, the lines say so, and one of each reads a
   assert.equal(said({ epics: 1 })[0], "One epic has no open work and stays in Jira. This space has a project of its own here.");
 });
 
+test("finished work that ends at once is said apart from what stands for a while", () => {
+  const ends = (...dropped: boolean[]) => ({ ends: dropped.map((is_dropped, nth) => ({ id: String(nth), name: `End ${nth}`, is_dropped })) });
+  const last = (there: Parameters<typeof said>[0]) => said(there).at(-1);
+  const still = " 2 work items would have ended here by now, and stay in Jira. Once the space is here, you can bring them too.";
+  assert.equal(last({ finished: 2, ...ends(true, true) }), `What is finished ends here at once, as dropped, and is in no release.${still}`);
+  assert.equal(last({ finished: 2, ...ends(false, true) }), `What is finished stands in Done for 14 days, or until its epic is out, and then ends here. What is dropped here ends at once, and is in no release.${still}`);
+  assert.equal(last({ releases_are: "versions", ...ends(false, true) }), "What is finished stands in Done until its version is out, and for 14 days where there is no version to wait for. Then it ends here. What is dropped here ends at once, and is in no release.");
+  assert.equal(last(ends(false, false)), last({}));
+});
+
 test("only where Brigade cannot write it is said that it only reads", () => {
   const last = (only_reads: boolean) => differs({ ...none, only_reads }, { boards: [space()], left: [] }, "Done").at(-1)!.what;
   assert.equal(last(true), "Brigade may only read there.");

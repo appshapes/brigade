@@ -250,10 +250,19 @@ func TestAFileThatIsGoneForGoodIsNotPutBack(t *testing.T) {
 	if files, removed := filesOn(readBoard(t, folder), time.Now()); len(files) != 0 || removed != 0 {
 		t.Errorf("a move is told of %d files and of %d that can be put back", len(files), removed)
 	}
-	err := WorkItem(f.inv(f.sessionEnv(), "", "file", "restore", "1", file), WorkItemOptions{})
-	var refused *protocol.Error
-	if !errors.As(err, &refused) || refused.Details["reason"] != ReasonFileGone || !strings.Contains(refused.Message, "gone in Jira") {
-		t.Errorf("file restore: %v", err)
+	for _, verb := range []string{"restore", "get", "show", "remove"} {
+		err := WorkItem(f.inv(f.sessionEnv(), "", "file", verb, "1", file), WorkItemOptions{})
+		var refused *protocol.Error
+		if verb == "remove" {
+			// It is so already.
+			if err != nil {
+				t.Errorf("file remove: %v", err)
+			}
+			continue
+		}
+		if !errors.As(err, &refused) || refused.Details["reason"] != ReasonFileGone || !strings.Contains(refused.Message, "gone in Jira") {
+			t.Errorf("file %s: %v", verb, err)
+		}
 	}
 	if now := readBoard(t, folder).ByNumber(1)[0]; len(now.Files) != 0 || len(now.History) != 3 {
 		t.Errorf("something was written: %+v", now.History)

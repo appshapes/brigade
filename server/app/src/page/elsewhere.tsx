@@ -13,7 +13,7 @@ import { Icon } from "./icons.tsx";
 import { called, Face, PeopleContext } from "./looks.tsx";
 import { useOwns } from "./owners.tsx";
 import { useShown, useTeam, When } from "./team.tsx";
-import { useFollows } from "./timeline.tsx";
+import { useFollows, useTrial } from "./timeline.tsx";
 import { useOpenItem, useWhere } from "./ui.tsx";
 
 const Is = ({ name, children }: { name: string; children: ReactNode }) => (
@@ -41,11 +41,11 @@ export function AlsoOnIt({ of, assignee }: { of: Elsewhere; assignee: string | u
 }
 
 /** Where it comes from, and the way there, where it still leads to the card. `list`: what its list is called here. */
-export function OfCard({ id, number, of, list, history }: { id: string; number: number; of: Elsewhere; list: string | undefined; history: readonly Event[] }) {
+export function OfCard({ id, number, state, of, list, history }: { id: string; number: number; state: Item["state"]; of: Elsewhere; list: string | undefined; history: readonly Event[] }) {
   const followed = useFollowed();
   const isOn = useFollows();
   const apart = (isOn ? followed : undefined)?.boards.flatMap(({ apart = [] }) => apart).find((one) => one.id === id);
-  const words = cardWords(of, list, history, apart?.what.some((one) => one === "list" || one === "ended") ? apart.there : undefined);
+  const words = cardWords(of, list, history, apart?.what.some((one) => one === "list" || one === "ended") ? apart.there : undefined, state === "dropped");
   // Its number is said where it is another than here: whoever has read it there looks for it.
   const its = of.board && !of.key && of.number && of.number !== number ? `card ${of.number}` : "";
   const says = <><b>{of.board || of.key || (of.number ? `Card ${of.number}` : "Its card")}</b>{(its || words) && <span className="quiet">, {[its, words].filter(Boolean).join(", ")}</span>}</>;
@@ -165,12 +165,13 @@ const HERE = "here";
 /** Whether a work item goes on a board there too, and on which. `chosen` is a board's id, "" for none, and `item` one that is here already. */
 export function PickBoard({ label, about, list, chosen, item, over, at, close, pick }: { label: string; /** What is to be said before it can go on any. */ over?: ReactNode; about?: string; list: string; chosen: string; item?: Item; at?: At | undefined; close: () => void; pick: (board: BoardFollowed | undefined) => void }) {
   const boards = useBoards().filter(takesNew);
+  const hasFiles = useTrial("files") !== undefined;
   const [only] = boards;
   const options: Option[] = [{ key: HERE, name: "Only here", mark: <Icon is="home" /> }, ...boards.map(({ id, name }): Option => ({ key: id, name: `On ${name} too`, mark: <Icon is="board" />, isOff: !!over }))];
   return (
     <Pick
       label={label} about={about} hint="Where does it go?" at={at} close={close} digits options={options} chosen={chosen || HERE} over={over}
-      under={boards.length === 0 ? "No board on Trello takes new work now." : item ? becomes(item, boards) : boards.length === 1 ? readBy(only!, list) : "Everybody who can read a board on Trello reads what goes there."}
+      under={boards.length === 0 ? "No board on Trello takes new work now." : item ? becomes(item, boards, hasFiles) : boards.length === 1 ? readBy(only!, list) : "Everybody who can read a board on Trello reads what goes there."}
       pick={(key) => key !== (chosen || HERE) && pick(boards.find(({ id }) => id === key))}
     />
   );

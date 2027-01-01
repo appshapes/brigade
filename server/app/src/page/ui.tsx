@@ -6,7 +6,7 @@ import { ofRequirement } from "../core/named.ts";
 import type { Field } from "../core/texts.ts";
 import type { EntrySought } from "../core/timeline.ts";
 import { viewOf, written, type Many, type View } from "../core/view.ts";
-import type { AnsweredQuestion, BoardFile, Wait } from "../shapes.ts";
+import type { AnsweredQuestion, BoardFile, BoardFollowed, Wait } from "../shapes.ts";
 import type { At } from "./dialog.tsx";
 import { useLongWay } from "./once.ts";
 import { isByKey } from "./pressed.ts";
@@ -37,8 +37,8 @@ export type Over = { at?: At | undefined } & (
   | { is: "add-project" }
   /** Which board at Trello comes here. */
   | { is: "from-trello" }
-  /** Which space of Jira does. */
-  | { is: "from-jira" }
+  /** Which space of Jira does, or that this one that is here comes back. */
+  | { is: "from-jira"; back?: Pick<BoardFollowed, "id" | "name" | "paused"> }
   | { is: "rename-project"; id: string }
   | { is: "add-requirement"; project: string; heading?: string | undefined }
   /** What can be done with a requirement, or one thing of it. */

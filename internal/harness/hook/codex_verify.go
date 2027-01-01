@@ -8,7 +8,6 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
-	"time"
 
 	"github.com/coder/websocket"
 
@@ -174,7 +173,7 @@ func verifiedCodex(parent context.Context, home string, pid int, t footerThread,
 	if err != nil || !info.Exists || info.Zombie || info.Foreign || !host.KnownProcess(info.Command) {
 		return ""
 	}
-	ctx, cancel := context.WithTimeout(parent, 4*time.Second)
+	ctx, cancel := context.WithTimeout(parent, codexVerifyWithin)
 	defer cancel()
 	socket := filepath.Join(home, "app-server-control", "app-server-control.sock")
 	tr := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {

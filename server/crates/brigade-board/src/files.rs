@@ -243,17 +243,23 @@ impl Board {
     }
 }
 
-/// The files of an item that are gone for good after all of its changes. Only the tool that a file came from can say so of it.
+fn is_of_jira(theirs: Option<&Theirs>) -> bool {
+    theirs.is_some_and(|theirs| theirs.tool == "jira")
+}
+
+/// The files of an item that are gone for good after all of its changes. Only Jira can say so, and of its own files alone: one from another
+/// tool can be put back, whatever somebody wrote by hand.
 pub(crate) fn gone_for_good(changes: &[&Change]) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
-    let says_any =
-        |change: &&Change| change.theirs.is_some() && change.files.iter().any(|file| file.for_good);
+    let says_any = |change: &&Change| {
+        is_of_jira(change.theirs.as_ref()) && change.files.iter().any(|file| file.for_good)
+    };
     if !changes.iter().any(says_any) {
         return out;
     }
     let mut is_theirs = BTreeMap::new();
     for change in changes {
-        let theirs = change.theirs.is_some();
+        let theirs = is_of_jira(change.theirs.as_ref());
         for file in &change.files {
             if file.gone.is_none() && file.went.is_none() {
                 is_theirs.entry(file.id.as_str()).or_insert(theirs);
@@ -286,7 +292,7 @@ impl Item {
                 if had.for_good {
                     continue;
                 }
-                if file.for_good && change.theirs.is_some() && had.theirs.is_some() {
+                if file.for_good && is_of_jira(change.theirs.as_ref()) && is_of_jira(had.theirs.as_ref()) {
                     (had.for_good, had.was_removed) = (true, had.gone_at.is_some());
                     had.gone_at.get_or_insert(change.at);
                     now_lost += 1;

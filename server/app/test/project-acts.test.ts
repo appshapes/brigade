@@ -12,6 +12,7 @@ import type { Changes, Item, Project, Requirement } from "../src/shapes.ts";
 import { HARBOUR, LANTERN, requirement, withProjects } from "../standin/made.ts";
 import { standIn, TEAMS, type StandIn } from "../standin/server.ts";
 import { inEachZone } from "./when.ts";
+import { until } from "./until.ts";
 
 let server: StandIn;
 let store: Store;
@@ -45,13 +46,6 @@ afterEach(() => {
   store.drop();
 });
 
-async function until(true_: () => boolean, what: string): Promise<void> {
-  const end = Date.now() + 10_000;
-  while (!true_()) {
-    if (Date.now() > end) assert.fail(`never: ${what}`);
-    await new Promise((over) => setTimeout(over, 2));
-  }
-}
 const on = (nth: number) => ofRequirement(LANTERN, requirement(nth));
 const page = (): Project => store.shown!.pages.get(LANTERN)!;
 const of = (project: Project, id: string): Requirement => project.requirements.find((one) => one.id === id)!;

@@ -249,7 +249,7 @@ members!(Words {
     inward: String,
     outward: String
 });
-members!(Notes { comments: Vec<Note>, total: usize });
+members!(Notes { comments: Vec<Note>, total: Option<usize> });
 members!(Note {
     id: String,
     author: Account,
@@ -834,6 +834,19 @@ impl Issue {
         }
     }
 
+    /// What is kept of it from one look to the next: its row, and of an epic what it says itself. What is above an epic can be for some only.
+    fn kept(&self) -> Self {
+        let row = self.row();
+        if row.fields.is.level != 1 || row.fields.level.is_some() {
+            return row;
+        }
+        let fields = Fields {
+            parent: row.fields.parent,
+            ..self.fields.clone()
+        };
+        Self { fields, ..row }
+    }
+
     /// Whether a row says of it what this one does.
     fn stands_as(&self, row: &Self) -> bool {
         fn of(issue: &Issue) -> (&str, &str, &str, bool, Option<&str>, BTreeSet<&str>) {
@@ -923,9 +936,7 @@ impl Kept {
         let highest = self.issues.values().map(|row| number_of(&row.key)).max();
         // The whole one is the newer.
         for issue in said.whole.values() {
-            let is_epic = issue.fields.is.level == 1 && issue.fields.level.is_none();
-            let kept = if is_epic { issue.clone() } else { issue.row() };
-            self.issues.insert(issue.id.clone(), kept);
+            self.issues.insert(issue.id.clone(), issue.kept());
         }
         let space = &self.space;
         self.issues.retain(|_, issue| space.has(issue));
@@ -1140,6 +1151,8 @@ impl Kept {
                 });
             }
             let names = files::names(&for_some, named.get(issue.id.as_str()).map(Vec::as_slice));
+            // Where Jira says nothing of its comments, one of them can name a file.
+            let names = names.filter(|_| issue.fields.notes.total.is_some());
             let (hang, its) = files::of(issue, names.as_deref(), (account, answered.now.unwrap_or(at)));
             stays.extend(its);
             hangs.insert(&issue.id, hang);
@@ -1254,7 +1267,7 @@ impl Kept {
                     attached: hang.map_or_else(Vec::new, |hang| hang.attached.clone()),
                     files: hang.map_or(0, |hang| hang.count),
                     says_no_files: hang.is_none_or(|hang| hang.is_silent),
-                    comments: fields.notes.total,
+                    comments: fields.notes.total.unwrap_or_default(),
                     made_at: instant(&fields.created).unwrap_or_default(),
                     made_by: Some(&fields.creator).filter(is_person).map(person),
                     is_own: fields.creator.id == account,
@@ -1422,4 +1435,33 @@ fn releases(
     };
     let gone = gone.into_iter().map(|one| one.id.clone()).collect();
     (epics.into_iter().map(release).collect(), gone)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The title of what stands above an epic is not kept: nobody asked whether all may read that one.
+    #[test]
+    fn an_epic_is_kept_without_the_title_above_it() {
+        let issue = |level: i64| {
+            let text = serde_json::json!({"id": "1", "key": "QUAY-1", "fields": {
+                "summary": "Boarding",
+                "issuetype": {"id": "3", "name": "Epic", "hierarchyLevel": level},
+                "parent": {"id": "2", "key": "QUAY-2", "fields": {"summary": "MUST-NOT-STAY"}},
+            }});
+            serde_json::from_value::<Issue>(text).unwrap()
+        };
+        assert_eq!(issue(1).fields.parent.unwrap().fields.title, "MUST-NOT-STAY");
+        for (level, title) in [(1, "Boarding"), (0, "")] {
+            let Fields {
+                title: own, parent, ..
+            } = issue(level).kept().fields;
+            let above = parent.unwrap();
+            assert_eq!(
+                (own.as_str(), above.key.as_str(), above.fields.title.as_str()),
+                (title, "QUAY-2", "")
+            );
+        }
+    }
 }

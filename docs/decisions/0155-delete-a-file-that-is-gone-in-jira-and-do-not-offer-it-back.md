@@ -15,7 +15,9 @@ So when a file that is here is no longer in the list, either somebody deleted it
 ## Decision
 
 - **A file of Jira that is not for everybody any more, or is not there any more, is removed here and cannot be put back.** The server deletes its bytes at once. The board marks the file as gone for good, and its history says "deleted a file, or let only some read it", without the file's name, also in the lines from before.
-- **Only files that came from Jira are treated so.** A file of Trello, and one that somebody added here, can be put back for 30 days as before.
+- **The files of a work item go in the same way when it is deleted in Jira, gets a security level, or cannot be read there any more.** Its texts stay. One that was moved to another space keeps its files, because they are there still.
+- **Nothing goes while the team has files off or the space is paused.**
+- **Only files that came from Jira are treated so, and only a change of Jira's can say it.** A file of Trello, and one that somebody added here, can be put back for 30 days as before, whatever somebody writes by hand.
 - **One that everybody may read again comes again, as a new file.** One that somebody had removed here does not.
 - **Which file is for some only is found by its name, in whatever form it stands in such a comment.** Where two files have that name, both stay in Jira. While such a comment cannot be read, nothing is said of any file of that work item: none comes and none goes.
 - **A file comes once it is a minute old by Jira's own clock**, because Jira has the file a moment before it has the comment that names it.
@@ -36,6 +38,8 @@ So when a file that is here is no longer in the list, either somebody deleted it
 ## Consequences
 
 Whoever deletes a file in Jira by mistake cannot get it back from here. Somebody in the team can have opened it before, and has a copy then. The file's name stays in the board's files on every member's machine, where a plugin from before this change still shows it, and the operator's copies of the server keep the file for as long as they are kept.
+
+A change that somebody writes by hand can pass for one of Jira's, and take a file of Jira's from here for good. Every member can take a file off a work item already; what is new is that nobody can put it back. The original is in Jira. The server keeps the bytes while another work item names the file's id, so a change by hand can also keep a file open here that is gone in Jira.
 
 A name that stands by chance in a comment for some keeps its file in Jira, and the page counts it with the others.
 

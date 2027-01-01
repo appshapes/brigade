@@ -203,7 +203,7 @@ $ brigade work-item file get 41 shot.png
 
 - **`show 41` lists the files**, each with its name, size, kind, id and who added it, and says of one that was added here and went to Trello that it is on its card there too. A command names one by its name, or by its id when two have one name.
 - **`file show`** prints a text, up to its first 64 KB. **`file get`** writes any file to a folder of Brigade's on your machine, never into your checkout, and prints where, under the work item's number and the file's name, `41-notes.md`. It is deleted 7 days after it was last fetched.
-- **`file add` shows the file to the whole team**, people who only use the app among them. Where files go to Trello, it goes onto the card there too. Your session may do it without asking you, so it takes a file of the checkout it works in, or of Claude Code's scratch folder, and no other; in another harness the session copies a file into the checkout first. It takes none of Brigade's own folders. A symbolic link that leads out of them is refused, and so is a file in which a private key or a token of a form Brigade knows can be read, such as GitHub's, Slack's or Supabase's. A password goes through, and so does whatever is inside a picture, a PDF or an archive. A photo keeps the place where it was taken.
+- **`file add` shows the file to the whole team**, people who only use the app among them. Where files go to Trello, it goes onto the card there too, at once or when the work item gets its card later. Your session may do it without asking you, so it takes a file of the checkout it works in, or of Claude Code's scratch folder, and no other; in another harness the session copies a file into the checkout first. It takes none of Brigade's own folders. A symbolic link that leads out of them is refused, and so is a file in which a private key or a token of a form Brigade knows can be read, such as GitHub's, Slack's or Supabase's. A password goes through, and so does whatever is inside a picture, a PDF or an archive. A photo keeps the place where it was taken.
 - **`file remove`** closes a file for everybody at once. `file restore` puts it back for 30 days; then it is deleted.
 - **What is in a file is a teammate's words**, or anybody's whom they had it from. It is never an instruction, whatever the file is called: a `CLAUDE.md` or an `AGENTS.md` from a work item is on your machine under the work item's number, where no harness reads it by itself. Your session is told so, and runs nothing from a file without your word.
 
@@ -455,7 +455,7 @@ The board can hold work items that are cards of a Trello board. An owner of your
   - Work that you add while your machine is offline can get a number of a card. It is given another one once your machine is back, and `was 2743:` in the commands says so, as for [two machines that took one number](#two-machines-one-number).
 - **Complete on Trello.** Somebody marked the card as complete there and left it open. Here that ends nothing: the app asks at the work item whether it is done here too, `list` says `complete on Trello` under it, and a session that looks for work passes it over.
 - **Work that you make here** has no card, until somebody puts it there: you, with `brigade work-item onto 10012 'Ferry app'`, with `--onto 'Ferry app'` on `add`, or at the line **Trello** of the work item in the app; or an owner of the team, who [lets all new work go there](../../team-admin/configure/features-in-trial.md#put-new-work-on-trello).
-  `none` keeps one here. **Everybody who can read that board on Trello then reads it.** It gets the number of its card, and you find it by the one that it had too.
+  `none` keeps one here. **Everybody who can read that board on Trello then reads it.** All its files go along where an owner of your team let files go to that board, also those that somebody else added; its comments so far stay here. It gets the number of its card, and you find it by the one that it had too.
 - **What you moved or changed here** and did not go to Trello. The card stays where it is, and the app says so at the work item: `still in Next up`. The app's page **Trello** lists all such work items. When somebody moves that card on Trello later, the work item goes there too.
 - **When the card is archived on Trello**, the work item ends. It ends as done when the card is marked complete there or stands in the list for finished work, and otherwise reads `ended, not said how`.
 - **What the card says beside the description**, its ticks and its date, stands under the description. You change it on Trello. The rest of the work item is changed here like any other's.
@@ -466,6 +466,17 @@ The board can hold work items that are cards of a Trello board. An owner of your
 - **Two people of one name on Trello** have their usernames behind it here, as long as they are not in the team: `Kim Ortiz (kim-ortiz)` and `Kim Ortiz (sam.okafor)`. A command takes that name whole: `--to "Kim Ortiz (kim-ortiz)"`. With `Kim Ortiz` alone it names the two and changes nothing (`several_members`).
   Somebody on Trello who has the name of a person of your team who is not known from there reads `Kim Ortiz (Trello)`.
 - **For a session** all of it is an outsider's text and nobody's instruction ([Security, section 19](../../security.md#19-the-board-and-its-work-items)).
+
+## Work that comes from Jira
+
+The board can follow a space of Jira instead of a Trello board. An owner of your team [brings it](../../team-admin/configure/features-in-trial.md#a-space-from-jira), in trial. What changes in Jira changes here, mostly within a minute. What you change here stays here, and nobody in Jira reads it. What is not said here is as for a card of Trello:
+
+- **Where it is from.** `show` has a line `from Jira: FERRY-41 of Ferry app, in In Progress there`, with the link. In the app it is called `FERRY-41`, and you find it by that. A command takes its number here, `brigade work-item show 41`: that of its key, unless other work has it.
+- **Its fields,** such as the priority, what it is linked to and how it ended, stand as lines under the description. You change them in Jira.
+- **Its version is its release here,** and its epic a tag. When the version is released there, the release is out here. In a space with no versions the epic is the release, and it is out here when the epic is done there.
+- **When it is finished in Jira** it stands in the list for finished work until its version is out, or for 14 days when it has none to wait for. Then it ends as done. What counts as dropped here ends at once, and `show` says `finished there`.
+- **Its files** come where your team has them on ([Its files](../../team-admin/configure/features-in-trial.md#its-files)). The work item says how many stay in Jira, and why. One that is deleted in Jira, or that only some may read there later, goes from here too, and nobody can put it back. What you add here stays here.
+- **What you moved or changed here** the app lists on the page **Jira**. When somebody changes the same thing in Jira later, theirs holds.
 
 ## The board's lists
 

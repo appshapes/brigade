@@ -174,7 +174,7 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
           {!item.kind && <Fact name="Roadmap item" none={!roadmap} change={change("put")}>{roadmap ? `${numbered(roadmap)} ${roadmap.title}` : "None"}</Fact>}
           {!!shown.projects?.length && <OfProject item={item} />}
           {!ended && item.stands !== "done" && <Fact name="Waits on" none={!waits} change={change("waits")}>{waits ?? "Nothing"}</Fact>}
-          {whole?.elsewhere && <OfCard id={whole.id} number={whole.number} of={whole.elsewhere} list={item.kind ? undefined : listName(shown, item.list)} history={whole.history} />}
+          {whole?.elsewhere && <OfCard id={whole.id} number={whole.number} state={whole.state} of={whole.elsewhere} list={item.kind ? undefined : listName(shown, item.list)} history={whole.history} />}
           {whole?.elsewhere && <LinksOf of={whole.elsewhere} />}
           {goes && <Fact name="Trello" change={change("onto")}>{goes}</Fact>}
         </dl>

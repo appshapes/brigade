@@ -1233,7 +1233,7 @@ func (inv Invocation) addWorkItem(ask *workItemAsk, store workitem.Store, board 
 	if words := ontoWords(it); words != "" {
 		lines = append(lines, words)
 		if !it.GoesTo.OnlyHere() {
-			lines = append(lines, ontoLater(it.GoesTo))
+			lines = append(lines, ontoLater(it.GoesTo, len(it.Files))...)
 		}
 	}
 	return append(lines, workItemSharedLines(ask, board)...), nil

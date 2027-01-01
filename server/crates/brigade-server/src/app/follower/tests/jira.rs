@@ -3,14 +3,15 @@
 use brigade_board::Board;
 use brigade_board::releases::Release;
 use brigade_connect::jira::Settled;
-use brigade_connect::source::NotHere;
+use brigade_connect::source::{Attached, NotHere};
 use brigade_core::access::Act;
 use brigade_core::connections::FilesSay;
 use brigade_core::trials::{FILES, For, JIRA as TRIAL};
 
+use super::super::files::One;
 use super::files::{names, picture, store_of};
 use super::*;
-use crate::app::arrivals::is_cut;
+use crate::app::arrivals::{Arrivals, is_cut};
 use crate::engine::AppAsk;
 use crate::gateway::jira::Jira as StandIn;
 use crate::gateway::standin::{Asked, Said};
@@ -190,6 +191,25 @@ impl Space {
         let now = crate::trello::workspaces::ThereNow::default();
         let all = self.with.arrivals.stand(self.team());
         self.asks(Question::Followed(all, stands, now)).await["boards"][0].clone()
+    }
+
+    /// The server was started again: what the owner's page had is gone, and what is on its way goes on.
+    fn starts_again(&self) -> (Arc<Arrivals>, tokio::task::JoinHandle<()>) {
+        let (arrivals, with) = (Arc::new(Arrivals::default()), &self.with);
+        let (folds, engine) = (Arc::clone(&with.folds), with.engine.clone());
+        let served = Arc::new(self.served());
+        let run = Arc::clone(&arrivals).run(folds, engine, served, self.stopping.subscribe());
+        (arrivals, tokio::spawn(run))
+    }
+
+    async fn waits_until(&self, what: &str, is_so: impl Fn(&Value) -> bool) {
+        let waits = async {
+            while !is_so(&self.stands().await) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        let waited = tokio::time::timeout(Duration::from_secs(60), waits).await;
+        assert!(waited.is_ok(), "{what}: {}", self.stands().await);
     }
 
     /// Somebody does something on the board here.
@@ -642,24 +662,10 @@ async fn another_issue_is_named_by_its_key_alone() {
 async fn a_space_that_is_shut_on_its_way_waits_too() {
     let space = Space::pressed_for("shut-on-its-way", "QUAY").await;
     space.at.shuts(0, true);
-    // The server was started again: what the owner's page had is gone.
-    let arrivals = Arc::new(crate::app::arrivals::Arrivals::default());
-    let stopping = watch::Sender::new(false);
-    let runs = |arrivals: &Arc<crate::app::arrivals::Arrivals>| {
-        let with = &space.with;
-        let served = Arc::new(space.served());
-        let (folds, engine) = (Arc::clone(&with.folds), with.engine.clone());
-        tokio::spawn(Arc::clone(arrivals).run(folds, engine, served, stopping.subscribe()))
-    };
-    let run = runs(&arrivals);
-    let waits = async {
-        while space.stands().await["held"] != "gone" {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    };
-    tokio::time::timeout(Duration::from_secs(60), waits)
-        .await
-        .unwrap();
+    let (arrivals, run) = space.starts_again();
+    space
+        .waits_until("it is held", |stands| stands["held"] == "gone")
+        .await;
     assert!(space.with.trello.is_shown(space.team(), &space.id).is_err());
     space.at.shuts(0, false);
     arrivals.look();
@@ -672,16 +678,45 @@ async fn a_space_that_is_shut_on_its_way_waits_too() {
     space.owner(ConnectionAsk::LetGo).await;
     arrivals.look();
     space.is_shown().await;
-    let gone = async {
-        while space.stands().await != Value::Null {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    };
-    tokio::time::timeout(Duration::from_secs(60), gone).await.unwrap();
+    space.waits_until("it is gone", Value::is_null).await;
     space.brings(Answers::default()).await;
     assert_eq!(space.rig.works(&space.id, &space.served()).await, None);
     assert_eq!(space.numbers().await, [4, 5, 6, 7, 12, 13, 15]);
-    stopping.send_replace(true);
+    space.stopping.send_replace(true);
+    run.await.unwrap();
+}
+
+/// The same while finished work of it is on its way, with a code from before the break: none of it comes before the owner takes the space back.
+#[tokio::test]
+async fn finished_work_of_a_space_that_was_shut_waits_too() {
+    let space = Space::new("shut-past").await;
+    space.looks().await;
+    let can_come = space.stands().await["archived"]["can_come"].as_u64().unwrap();
+    assert!(can_come > 0);
+    let can_come = usize::try_from(can_come).unwrap();
+    space
+        .owner(|browser, team, tool, board| ConnectionAsk::Past(browser, team, tool, board, (0, can_come)))
+        .await;
+    space.at.shuts(0, true);
+    let (arrivals, run) = space.starts_again();
+    space
+        .waits_until("it is cut", |stands| stands["cut"]["is"] == "taken_off")
+        .await;
+    space.at.shuts(0, false);
+    space.after(1).await;
+    assert_eq!(space.stands().await["cut"]["is"], "added_again");
+    arrivals.look();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(space.stands().await["archived"]["here"], 0);
+    assert!(space.with.trello.is_shown(space.team(), &space.id).is_err());
+
+    space.is_shown().await;
+    space.is_taken_back().await;
+    arrivals.look();
+    space
+        .waits_until("all of it came", |stands| stands["archived"]["here"] == can_come)
+        .await;
+    space.stopping.send_replace(true);
     run.await.unwrap();
 }
 
@@ -1301,4 +1336,102 @@ async fn a_large_picture_has_a_smaller_one_beside_it() {
         small.len() as u64
     );
     assert!(store.give(space.team(), &without, true).is_err());
+}
+
+/// Work that only some may read there now, or that is not there any more, takes its files with it from here. Its texts stay.
+#[tokio::test]
+async fn the_files_of_work_that_is_hidden_or_deleted_go_for_good() {
+    for how in ["hidden", "deleted", "moved"] {
+        let space = Space::with_files(&format!("files-{how}")).await;
+        let (one, other) = (space.file("1").await.unwrap(), space.file("6").await.unwrap());
+        let text = space.item(4).await["description"].clone();
+        match how {
+            "hidden" => space.at.edit(0, "QUAY-4", |fields| {
+                fields["security"] = json!({"id": "1", "name": "Secret"});
+            }),
+            "deleted" => space.at.deletes(0, "QUAY-4"),
+            _ => space.at.moves_away(0, "QUAY-4", (1, "PIER-90")),
+        }
+        space.after(1).await;
+        space.after(61).await;
+        let stays = how == "moved";
+        let item = space.item(4).await;
+        assert_eq!(item["description"], text, "{how}");
+        for id in [one, other] {
+            assert_eq!(space.has(&id), stays, "{how}");
+        }
+        assert_eq!(names(&item).len(), if stays { 2 } else { 0 }, "{how}: {item}");
+        // Its text has the name still.
+        assert_eq!(item["history"].to_string().contains("tunnel.png"), stays, "{how}");
+        let cursor = space.cursor().await;
+        space.after(61).await;
+        assert_eq!(space.cursor().await, cursor, "{how}");
+    }
+}
+
+/// What was read and then lost, because a question after it was not answered, is read again: nobody waits a day for it.
+#[tokio::test]
+async fn a_first_look_that_is_lost_is_had_again() {
+    let mut space = Space::with_files("files-lost").await;
+    let first = space.file("1").await.unwrap();
+    // The server is started again.
+    space.with.trello = Arc::new(Jira::new(setting(&space.at)));
+    space.follower = Arc::default();
+    space.at.deletes(0, "QUAY-5");
+    space.at.with(|there| there.down_for = Some("1004105"));
+    space.looks().await;
+    assert!(!space.stands().await["held"].is_null());
+    space.at.with(|there| there.down_for = None);
+    space.names_for_some("tunnel.png", json!({"jsdPublic": false}));
+    space.after(3).await;
+    space.after(3).await;
+    assert!(space.file("1").await.is_none() && !space.has(&first));
+}
+
+/// While nobody can say which files hang on a work item, it says how many more there are, and none goes.
+#[tokio::test]
+async fn work_whose_files_are_not_known_now_keeps_those_that_are_here() {
+    let space = Space::with_files("files-unknown").await;
+    let before = space.item(4).await["elsewhere"]["files"].clone();
+    space.at.with(|there| there.ahead = 1);
+    space.at.edit(0, "QUAY-4", |fields| {
+        // One that Jira does not have in the older form.
+        let notes = fields["comment"]["comments"].as_array_mut().unwrap();
+        let mut note = notes[0].clone();
+        note["id"] = json!("498");
+        note["jsdPublic"] = json!(false);
+        note["unread"] = json!(true);
+        notes.push(note);
+        fields["comment"]["total"] = json!(fields["comment"]["total"].as_u64().unwrap() + 1);
+    });
+    space.after(1).await;
+    let item = space.item(4).await;
+    assert_eq!(names(&item), ["tunnel.png", "Timetable [spring].pdf"]);
+    assert_eq!(item["elsewhere"]["files"], before);
+}
+
+/// One of which a look said while its bytes came that only some may see it now, or that it is gone, is put nowhere.
+#[tokio::test]
+async fn a_file_that_is_closed_while_it_is_fetched_does_not_come() {
+    let space = Space::with_files("files-closed-on-the-way").await;
+    space.at.with(|there| {
+        there.files.insert("content 70".to_owned(), picture(2_048 - 24));
+    });
+    let all = space.with.here().await.unwrap();
+    let work = all.into_iter().find(|work| work.board == space.id).unwrap();
+    let (hung, _) = crate::tool::There::attachments(&*space.with.trello, &work, "1004104")
+        .await
+        .unwrap();
+    let one = Attached {
+        id: "70".to_owned(),
+        name: "new.png".to_owned(),
+        ..hung.all[0].clone()
+    };
+    let (store, when) = (space.with.store.as_ref().unwrap(), (one.at, 1_000_000));
+    let brought = space
+        .follower
+        .brings(&space.with, &work, store, ("1004104", &one), when);
+    assert!(matches!(brought.await, Ok(One::Other)));
+    assert_eq!(space.at.count("content/70"), 1);
+    assert!(space.file("70").await.is_none());
 }

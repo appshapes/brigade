@@ -70,6 +70,20 @@ pub struct Went {
     /// By the id of a work item that was made here, the card that is made for it there, until the work item says that it has one.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub making: BTreeMap<String, Making>,
+    /// By the card that was made for a work item here while files went there: those that it had by then go too.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub along: BTreeMap<String, Along>,
+}
+
+/// What of a work item from before its card was made goes onto it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Along {
+    /// The word of the board's owner by which files went there then. By another one only later files go.
+    pub since: Instant,
+    /// What tells the text that the card was made with, where a file of ours stands by its name alone in it. None until the card was read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<u64>,
 }
 
 /// Whom a change of ours takes off a card.
@@ -89,6 +103,8 @@ pub struct Seen {
     /// What stands in a title or a text there, or that this is what the team's board has as the tool's.
     pub there: BTreeMap<Field, Option<u64>>,
     pub forms: Vec<u64>,
+    /// What tells the text that it was made with, where its work item learned of it before anybody read it.
+    pub made_with: Option<u64>,
     /// Its labels were read with what ours did to them.
     pub is_tagged: bool,
 }
@@ -104,6 +120,8 @@ pub struct Back<'a> {
     pub goes: &'a BTreeMap<String, String>,
     /// When its owner said yes: nothing from before goes.
     pub since: Instant,
+    /// Since when its files go there, where they do.
+    pub files: Option<Instant>,
     pub went: &'a Went,
     /// Who somebody there is by the server's own word, which goes before the board's files.
     pub known: Option<&'a KnownAs>,
@@ -451,7 +469,11 @@ pub fn due<'a>(board: &'a Board, back: &Back<'_>) -> Vec<Due<'a>> {
             let there = there.and_then(|there| there.get(&field))?;
             Some(*there == marks.there(card, field, text))
         };
-        let fields = { others(item, from, since, is_there).into_iter() }
+        let mut others = others(item, from, since, is_there);
+        if !others.contains(&Field::Text) && shows_more(back, (item, from, card)) {
+            others.push(Field::Text);
+        }
+        let fields = { others.into_iter() }
             .map(|field| (field, marks.field(card, item, field)))
             .filter(|(field, mark)| went.and_then(|went| went.get(field)) != Some(mark))
             .filter(|(field, _)| *field != Field::Text || !back.is_waiting(&item.description))
@@ -476,6 +498,22 @@ pub fn due<'a>(board: &'a Board, back: &Back<'_>) -> Vec<Due<'a>> {
     }
     all.sort_by_key(|due| (due.item.number, due.card));
     all
+}
+
+/// Whether the text that a card was made with is there still, as far as is known, and would show a file by now that it only names: the files
+/// of a work item go onto its card once that is there. By a later yes of the board's owner than the one that it was made by nothing from before
+/// goes, and so it does not either.
+fn shows_more(back: &Back<'_>, (item, from, card): (&Item, &Elsewhere, &str)) -> bool {
+    if from.stands != STANDS_OPEN || !item.description_beside.is_empty() {
+        return false;
+    }
+    let there = back.went.there.get(card);
+    let there = there.and_then(|there| there.get(&Field::Text));
+    let Some((along, there)) = back.went.along.get(card).zip(there) else {
+        return false;
+    };
+    let forms = forms(&item.description, (item, back.tool, card));
+    forms.shows != forms.names && along.text == Some(*there) && back.files == Some(along.since)
 }
 
 /// What stands in a field, as a text that is another whenever it is.
@@ -513,8 +551,16 @@ impl Went {
     pub fn unsent(&self) -> Self {
         Self {
             there: self.there.clone(),
+            along: self.along.clone(),
             ..Self::default()
         }
+    }
+
+    /// Whether the files of its work item go onto this card because it was made for it, also where that is not yet said of it.
+    #[must_use]
+    pub fn goes_along(&self, card: &str) -> bool {
+        let is_made = |making: &Making| making.files.is_some() && making.card.id == card;
+        self.along.contains_key(card) || self.making.values().any(is_made)
     }
 
     /// Takes in what a look saw, and forgets the cards that are open there no more, but for the forms of their texts: one that is opened
@@ -527,6 +573,10 @@ impl Went {
                     Some(mark) => had.insert(*field, *mark),
                     None => had.remove(field),
                 };
+            }
+            // Of one that nobody had read when its work item learned of it.
+            if let Some(along) = self.along.get_mut(card).filter(|along| along.text.is_none()) {
+                along.text = seen.made_with;
             }
             if !seen.forms.is_empty() {
                 let had = self.forms.entry(card.clone()).or_default();
@@ -542,6 +592,18 @@ impl Went {
             self.there.remove(card);
             self.tags.remove(card);
             self.off.remove(card);
+            self.along.remove(card);
+        }
+        for item in &changes.bound {
+            let Some(making) = self.making.remove(item) else {
+                continue;
+            };
+            // One that left the board before anybody read it takes none.
+            let card = making.card.id;
+            if let Some((since, seen)) = making.files.zip(changes.seen.get(&card)) {
+                let text = seen.there.get(&Field::Text).copied().flatten();
+                self.along.insert(card, Along { since, text });
+            }
         }
         self.there.retain(|_, fields| !fields.is_empty());
     }
@@ -939,8 +1001,11 @@ impl One<'_> {
             Field::Text => {
                 let ours = forms(&item.description, (item, self.back.tool, self.due.card));
                 let is_held = clean_under(&item.title, &ours.names).is_held;
-                // One that went with the names alone does not go once more for its files.
-                let is_there = [&ours.shows, &ours.names].contains(&&self.card.text);
+                // One that went with the names alone does not go once more for its files, but for the one that the card was made with.
+                let is_more = { item.elsewhere.as_ref() }
+                    .is_some_and(|from| shows_more(self.back, (item, from, self.due.card)));
+                let is_named = ours.names == self.card.text && !is_more;
+                let is_there = ours.shows == self.card.text || is_named;
                 let ours = if is_there {
                     self.card.text.clone()
                 } else {

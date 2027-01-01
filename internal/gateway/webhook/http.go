@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
@@ -22,12 +23,12 @@ const (
 )
 
 const (
-	inboundTimeout = 30 * time.Second
+	inboundTimeout = 30 * limits.Times * time.Second
 	// replyRosterWait is how long a `reply_to`-only request waits for the
 	// roster, which it reads for the answer's `waiting` alone: the send
 	// that follows keeps the rest of inboundTimeout whatever the roster
 	// does.
-	replyRosterWait = 5 * time.Second
+	replyRosterWait = 5 * limits.Times * time.Second
 	// DefaultInboundPerMinute bounds accepted POSTs, all callers together.
 	DefaultInboundPerMinute = 60
 )

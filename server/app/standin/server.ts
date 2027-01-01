@@ -10,7 +10,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
-import type { Act, ActAnswer, BoardAtTrello, BoardFollowed, BoardTold, CameIn, DoorRequests, FilesCome, FollowedAnswer, FromJiraAnswer, FromTrelloAnswer, Held, Invitation, LinkAnswer, LookAnswer, LookAnswers, MeAnswer, Once, OwnerSince, OwnerTold, OwnerWaits, PeopleAnswer, Person, Refusal, Requests, ShownLists, StayThere, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
+import type { Act, ActAnswer, BoardAtTrello, BoardFollowed, BoardTold, CameIn, DoorRequests, FilesCome, FollowedAnswer, FromJiraAnswer, FromTrelloAnswer, HangsThere, Held, Invitation, LinkAnswer, LookAnswer, LookAnswers, MeAnswer, Once, OwnerSince, OwnerTold, OwnerWaits, PeopleAnswer, Person, Refusal, Requests, ShownLists, StayThere, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
 import { build, type Built } from "../build.ts";
 import { Board, checked, oneLine, Refused, refuse } from "./board.ts";
 import { berths } from "./berths.ts";
@@ -70,6 +70,8 @@ interface Switches {
   jira?: (Omit<Partial<FromJiraAnswer>, "key"> & { key?: string | undefined }) | undefined;
   /** How that space would look here, and what was asked for of it, one after the other. */
   spaceLook?: SpaceName;
+  /** What hangs on its work items, in place of what hangs there in the example. */
+  hangs?: HangsThere["files"];
   spaceAsks: (Requests["look"]["asks"] | Requests["bring"]["asks"])[];
   /** The most bytes of a file that the server takes. With none it keeps no files, and nobody hears of that feature. */
   fileBytes?: number;
@@ -215,6 +217,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     readings.set(its, dropped);
     if (dropped) for (const end of look.beside.there!.ends) end.is_dropped = dropped.includes(end.id);
     look.beside.there!.administers = !!switches.jira!.administers;
+    if (switches.hangs) look.beside.hangs = { files: switches.hangs };
     return look;
   };
 
@@ -305,14 +308,16 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       switches.had = had;
       return { mail_address: "brigade@ferry.example", is_alone: true, boards: [THERE], seen_seconds: 4, ...switches.trello, ...(another && { word: switches.trello?.word ?? "ferry-4M7X" }) };
     },
-    "from-jira": ({ key = switches.jira?.key, another }, board) => {
+    "from-jira": ({ key = switches.jira?.key, another, space: back }, board) => {
       ownersJira(board);
       switches.jira ??= {};
       if (another) switches.jira = { code: "ferry-4M7X" }, key = undefined;
+      // One that is here is asked for by its id, and the answer names no key.
+      else if (back) key = undefined;
       else if (key !== switches.jira.key) switches.jira.key = key?.toUpperCase();
       const { space, administers, code = "ferry-7Q2K", key: now, ...others } = switches.jira;
       const there = { site: "strait-ferries.example", account: { name: "Brigade", address: "brigade-4k2m9x7qpd@serviceaccount.example" } };
-      return space ? { ...there, space, ...(administers && { administers }) } : { ...there, code, ...(now && { key: now, for_seconds: 0, seen_seconds: 4 }), ...others };
+      return space ? { ...there, space, ...(administers && { administers }) } : { ...there, code, ...(back ? { for_seconds: 0, seen_seconds: 4 } : now && { key: now, for_seconds: 0, seen_seconds: 4 }), ...others };
     },
     bring: (asks, board) => {
       const { answers, shown } = asks;
@@ -415,9 +420,10 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       board.took({ people, items: goes.map((whole) => ({ ...whole, assignee: to.name, assignee_id: to.id, history: [...whole.history, event] })) });
       return { person_id: to.id };
     },
-    "take-back": (_, board) => {
-      ownersTrello(board);
+    "take-back": ({ board: id, ...asks }, board) => {
+      ownersOf(board, asks);
       const { unready } = switches;
+      if (asks.tool === "jira" && switches.jira!.space?.id !== id) refuse("conflict", "not_seen", "Brigade does not see that space any more. Look for it again.");
       if (unready) refuse("conflict", unready, UNREADY[unready]);
       const { cut: _cut, ...others } = switches.stands;
       switches.stands = others;

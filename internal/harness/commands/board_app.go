@@ -23,6 +23,7 @@ import (
 	"github.com/appshapes/brigade/internal/harness/state"
 	"github.com/appshapes/brigade/internal/harness/teamfile"
 	"github.com/appshapes/brigade/internal/harness/workitem"
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
@@ -208,7 +209,7 @@ func (inv Invocation) fileSaysBoard(t *target) (on, says bool) {
 
 // boardBeginBudget is how long that waits for the server: nothing opens
 // without it, so a slow line gets more than a change does that can go later.
-const boardBeginBudget = 10 * time.Second
+const boardBeginBudget = 10 * limits.Times * time.Second
 
 // beginBoard brings the team's board to a server that has nothing of it
 // (work item 722): what this machine has, or, where nothing is on the board

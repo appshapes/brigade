@@ -57,6 +57,7 @@ func TestReopenRegistrationCarriesTheLabelForEachOptionValue(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			fx := newFixture(t, fixtureOptions{sink: true})
+			fx.childHearsNoClose()
 			writeAccountEmail(t, fx.dirs.ClaudeConfig, email)
 			now := time.Now().UTC().Format(time.RFC3339)
 			fx.useFake(fakeadapter.Script{
@@ -110,6 +111,7 @@ func TestReopenRegistrationCarriesTheLabelEveryTime(t *testing.T) {
 	t.Parallel()
 	const email = "member@example.com"
 	fx := newFixture(t, fixtureOptions{sink: true})
+	fx.childHearsNoClose()
 	writeAccountEmail(t, fx.dirs.ClaudeConfig, email)
 	now := time.Now().UTC().Format(time.RFC3339)
 	ok := fakeadapter.Response{Result: []byte(`{"session_id":"` + reopenSessionID + `","state":"idle","lease_until":"` + now + `","server_time":"` + now + `"}`)}

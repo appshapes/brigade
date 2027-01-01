@@ -49,12 +49,13 @@
   a shared checkout. A runner has no board (2026-11-13, work item 265), so an agent there never reads a number
   from it and never invents one: on a pull request's branch the number is the one the pull request's title
   carries, written by whoever opened it. **A scheduled job names its work by its standing work item** (the
-  owner's rulings of 2026-11-24, work items 314 and 433, ADR 0032): each of the three monthly jobs has one work
-  item of the board, added once and closed on purpose so that no listing shows it as open work, and its
+  owner's rulings of 2026-11-24, work items 314 and 433, ADR 0032): each such job has one work item of
+  the board, added once and closed on purpose so that no listing shows it as open work, and its
   workflow file carries that number, so the job's pull request, and the commit its squash merge leaves on
-  `master`, read `<number>: <Imperative summary>` with no exception. They are 434 (`update-documentation`),
-  435 (`update-dependencies`) and 436 (`review-repository`); never reopen one, and never comment a run on one:
-  the record of a run is its pull request. No other number stands in for a work item.
+  `master`, read `<number>: <Imperative summary>` with no exception. They are 434 (`update-documentation`)
+  and 435 (`update-dependencies`), whose jobs run each month, and 436 (`review-repository`), whose job no longer
+  runs (ADR 0152); never reopen one, and never comment a run on one: the record of a run is its pull request.
+  No other number stands in for a work item.
 - **Plans** go in `.context/plans/`; **ephemeral scratch** in `.ignored/` (gitignored) or the session's scratchpad.
   Never a stray file in the repository root. `.context/plans/brigade-execution-log.md` is the single source of
   truth for where the work stands: a commit that finishes a piece of work adds its row in the same commit (a PR

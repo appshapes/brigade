@@ -159,10 +159,11 @@ func cleanFiles(all []FileFields) []FileFields {
 }
 
 // goneForGood is the files of an item that are gone for good after all of its
-// changes. Only the tool that a file came from can say so of it.
+// changes. Only Jira can say so, and of its own files alone: one from another
+// tool can be put back, whatever somebody wrote by hand.
 func goneForGood(changes []*Change) map[string]bool {
 	if !slices.ContainsFunc(changes, func(c *Change) bool {
-		return c.Theirs != nil && slices.ContainsFunc(c.Files, func(f FileFields) bool { return f.ForGood })
+		return isOfJira(c.Theirs) && slices.ContainsFunc(c.Files, func(f FileFields) bool { return f.ForGood })
 	}) {
 		return nil
 	}
@@ -170,15 +171,17 @@ func goneForGood(changes []*Change) map[string]bool {
 	for _, c := range changes {
 		for _, f := range c.Files {
 			if _, had := isTheirs[f.ID]; !had && f.Gone == nil && f.Went == nil {
-				isTheirs[f.ID] = c.Theirs != nil
+				isTheirs[f.ID] = isOfJira(c.Theirs)
 			}
-			if f.ForGood && c.Theirs != nil && isTheirs[f.ID] {
+			if f.ForGood && isOfJira(c.Theirs) && isTheirs[f.ID] {
 				out[f.ID] = true
 			}
 		}
 	}
 	return out
 }
+
+func isOfJira(theirs *Theirs) bool { return theirs != nil && theirs.Tool == "jira" }
 
 // keepFiles does to the item's files what the change says, and says what that
 // changed, and of which files. Those of lost are gone for good in the end, so
@@ -193,7 +196,7 @@ func (it *Item) keepFiles(c *Change, by, byID string, lost map[string]bool) (wha
 		if i >= 0 && it.files[i].ForGood {
 			continue
 		}
-		if f.ForGood && i >= 0 && c.Theirs != nil && it.files[i].Theirs != nil {
+		if f.ForGood && i >= 0 && isOfJira(c.Theirs) && isOfJira(it.files[i].Theirs) {
 			it.files[i].ForGood = true
 			if it.files[i].GoneAt.IsZero() {
 				it.files[i].GoneAt = c.At

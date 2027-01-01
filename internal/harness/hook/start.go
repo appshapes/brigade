@@ -52,7 +52,7 @@ func (r *run) sessionStart() int {
 	}
 	ctx, cancel := r.hookContext(startBudget)
 	defer cancel()
-	release, ok := r.registrationGate(ctx, f, in, codexEnd(f), 12*time.Second)
+	release, ok := r.registrationGate(ctx, f, in, codexEnd(f), codexStartGate)
 	if !ok {
 		return 0
 	}

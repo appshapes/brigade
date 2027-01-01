@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
@@ -72,7 +73,7 @@ func writeAtomic(path string, data []byte, mode os.FileMode, sync bool) error {
 		return fail("write", err)
 	}
 	if sync {
-		if err := f.Sync(); err != nil {
+		if err := limits.Flush(f); err != nil {
 			return fail("fsync", err)
 		}
 	}

@@ -40,8 +40,12 @@ go_flags           := -trimpath -buildvcs=false
 # 193 s in `go test` for 283 s of package time (run 42871717045). `go_test_p` is CI's variable, not a local
 # knob, and it is a `:=` so that only a command line changes it, never an environment variable of that name.
 #
-# The budgets themselves (the 4.1 set in adapterclient) are deliberately frozen and are NOT the thing to widen
-# for a local test artefact; if this pin ever stops being enough, that is an owner decision, not a knob here.
+# The budgets themselves (the 4.1 set in adapterclient) are deliberately frozen in what ships. What the tests build and run
+# has them twenty times as long, by the build tag below, and flushes a file with the plain fsync (the owner's decision
+# `827 07dfb464`, ADR 0149; internal/limits). `go_limits_tag` is the one place: empty, and the tests run on the shipped
+# limits, which is where they are to go back to once they have a machine of their own. CI's `fast` job has one and
+# passes `go_limits_tag=` (ADR 0153). What ships is built by
+# `build` and `cross`, which name no tag, and internal/limits and scripts/ci hold both. The pin above stays until it is measured anew.
 #
 # `go_test_timeout` is how long `go test` lets ONE package's tests run before it ends them itself, with a panic
 # that names the test still running and prints every goroutine: the one account of a hang there is. It is 15m
@@ -51,7 +55,8 @@ go_flags           := -trimpath -buildvcs=false
 # `fast` job, whose limit was 11 minutes, ran this line under 15m, printed its last package 19 s in and was
 # cancelled 10 min 36 s later with no test named. The job passes 10m now (5m until ADR 0043); `ci.yml` has the sum
 # that keeps a job's limit above its test timeout. Like `go_test_p` it is a `:=`, so only a command line changes it.
-go_test_flags       = -p $(go_test_p) -race -shuffle=on -count=1 -timeout $(go_test_timeout)
+go_limits_tag      := longlimits
+go_test_flags       = -p $(go_test_p) -tags '$(go_limits_tag)' -race -shuffle=on -count=1 -timeout $(go_test_timeout)
 go_test_p          := 2
 go_test_timeout    := 15m
 # What `test` gives the conformance suite as --limits-at-least. The protocol's own limits (a message pushed within
@@ -230,6 +235,10 @@ lint: ## golangci-lint for darwin, linux AND windows (config verify + run, forma
 	  echo "$(golangci_lint) run --build-tags $$t ./internal/adapters/fs/..."; \
 	  $(golangci_lint) run --build-tags $$t ./internal/adapters/fs/... || exit 1; \
 	done
+	@for os in darwin linux windows; do \
+	  echo "GOOS=$$os $(golangci_lint) run --build-tags longlimits ./internal/limits/..."; \
+	  GOOS=$$os $(golangci_lint) run --build-tags longlimits ./internal/limits/... || exit 1; \
+	done
 
 .PHONY: lint-fix
 lint-fix: ## golangci-lint --fix and fmt
@@ -319,7 +328,7 @@ test-integration: ## Adapter integration, the webhook gateway + conformance(supa
 # and `make supabase-stop`/`supabase-start` (the fault tests).
 .PHONY: test-integration-adapter
 test-integration-adapter: ## The Supabase adapter's live tests, the fault tests included, against the local stack (reads $(env_test)) (CI)
-	set -a; . ./$(env_test); set +a; BRIGADE_TEST_LIVE=1 BRIGADE_TEST_DOCKER=1 go test -count=1 -timeout 20m -run 'Integration|Supabase' ./internal/adapters/supabase/...
+	set -a; . ./$(env_test); set +a; BRIGADE_TEST_LIVE=1 BRIGADE_TEST_DOCKER=1 go test -count=1 -tags '$(go_limits_tag)' -timeout 20m -run 'Integration|Supabase' ./internal/adapters/supabase/...
 
 # The webhook gateway for a team on the stack (work items 389 and 408): the built `brigade` and
 # `brigade-webhook-gateway` as real processes, the gateway its own host for the bundled `supabase` adapter. It is
@@ -329,7 +338,7 @@ test-integration-adapter: ## The Supabase adapter's live tests, the fault tests 
 # `ok` does not: that the test ran and was not skipped, and what the gateway answered on the stack.
 .PHONY: test-integration-gateway
 test-integration-gateway: ## The webhook gateway for a team on the local stack, through the built binaries (reads $(env_test)) (CI)
-	set -a; . ./$(env_test); set +a; BRIGADE_TEST_LIVE=1 go test -count=1 -timeout 5m -v -run '^TestTheWebhookGatewayOnSupabaseThroughTheRealBinary$$' ./internal/harness/e2e/
+	set -a; . ./$(env_test); set +a; BRIGADE_TEST_LIVE=1 go test -count=1 -tags '$(go_limits_tag)' -timeout 5m -v -run '^TestTheWebhookGatewayOnSupabaseThroughTheRealBinary$$' ./internal/harness/e2e/
 
 # The mail and Slack gateways' inbound Edge Functions on the local stack (work item 388): mail-in and slack-in as
 # they are served, run by Deno against the stack's database, with a stand-in for the connector and for Slack's API
@@ -400,7 +409,7 @@ server-app-test-linux: ## The same tests with the letters that CI has, in a Linu
 .PHONY: server-app-e2e
 server-app-e2e: $(app_packages) ## The board's app on the built server, in browsers with no window: a link, a sign-in with a stand-in provider, a board that follows what members change, and somebody the owner removes (BROWSERS=chromium for that one alone; needs cargo, Node 24 and Playwright's browsers) (CI)
 	cd server && cargo build --locked -p brigade-server
-	cd server/app && BROWSERS='$(BROWSERS)' BRIGADE_SERVER=$(CURDIR)/server/target/debug/brigade-server node --test test/server.test.ts
+	cd server/app && BROWSERS='$(BROWSERS)' BRIGADE_SERVER=$(CURDIR)/server/target/debug/brigade-server node --test --test-timeout=120000 test/server.test.ts
 
 # The second line runs the tests marked ignored: the conformance suite through bin/brigade's rest adapter against a
 # running server, on the file log and then with --slow on the Cavalry feed (the contract's section 6), and a take-in
@@ -478,9 +487,9 @@ server-app-e2e: $(app_packages) ## The board's app on the built server, in brows
 server-test: build ## The server's tests, conformance(server) through the rest adapter (file log, then --slow on the Cavalry feed), a team created, joined and used on the server over TLS, a team moved there with its join secret, its members following it there with no command, a team moved there by one command, a team moved from one server to another, a team's board pushed, read, moved with its people and opened in a browser by a link and a stand-in provider, and the board's rules held to the Go ones by 1,500 random boards, whose seed it prints (CI)
 	cd server && cargo test --workspace --locked
 	cd server && BRIGADE_BIN_DIR=$(CURDIR)/$(bin_dir) BRIGADE_CONFORMANCE_LIMITS=$(conformance_limits) cargo test --workspace --locked --test server -- --ignored --test-threads=1
-	BRIGADE_E2E_SERVER=$(CURDIR)/server/target/debug/brigade-server go test -count=1 -timeout $(go_server_timeout) -run '^(TestATeamOnAServerThroughTheRealBinary|TestATeamMovesToAServerWithItsSecretThroughTheRealBinary|TestATeamsMembersFollowItToAServerThroughTheRealBinary|TestRunningSessionsFollowTheirTeamToAServerThroughTheRealBinary|TestAMoveAcrossAMembersCheckoutsThroughTheRealBinary|TestATeamMovesToAServerByOneCommandThroughTheRealBinary|TestAMoveStoppedAtEachStepEndsTheSameWhenRunAgainThroughTheRealBinary|TestATeamIsMovedFromInsideASessionThroughTheRealBinary|TestATakeInWhoseAnswerIsLostKeepsItsProfileThroughTheRealBinary|TestRunningSessionsFollowAMoveMadeByOneCommandThroughTheRealBinary|TestARecordThatExistsIsNotClearedByAMoveThroughTheRealBinary|TestAMoveKilledInTheMiddleOfAStepIsFinishedByTheSameCommandThroughTheRealBinary|TestAFinishedMoveRunAgainAndStoppedIsMendedByTheSameCommandThroughTheRealBinary|TestATeamMovesToAServerThatAsksForACreationTokenThroughTheRealBinary|TestAMemberWhoDidNotCreateTheTeamIsRefusedBeforeAServerIsAskedThroughTheRealBinary|TestATeamMovesFromOneServerToAnotherByOneCommandThroughTheRealBinary|TestRunningSessionsFollowAMoveFromOneServerToAnotherThroughTheRealBinary|TestATeamThatComesBackToAServerClearsTheRecordOfItsLeavingThroughTheRealBinary|TestAMemberWhoMissedAMoveDoesNotFollowTheNextThroughTheRealBinary|TestAServerStartedFromACopyOfTheDataIsNoPlaceToMoveATeamToThroughTheRealBinary|TestATeamIsEndedOnTheServerItLeftByNamingThatServerThroughTheRealBinary|TestAMemberRevokedOnTheServerATeamReturnsToFollowsWithTheTicketThroughTheRealBinary|TestTheOlderRoadBackToAServerClearsItsRecordOfTheLeavingThroughTheRealBinary|TestTwoServersThatNameEachOtherSendNoSessionAnywhereThroughTheRealBinary|TestTheSameCommandRunAgainAfterAnEarlierMoveFindsTheBackendItLeavesThroughTheRealBinary|TestTheServerATeamIsOnUnderAnotherAddressIsNoPlaceToMoveItToThroughTheRealBinary|TestAMemberPutOutOfTheServerTheTeamMovedToComesBackOrStaysOutAsTheServerSaysThroughTheRealBinary|TestTheOwnerAnsweredUnauthorizedOnceStillOwnsTheTeamThroughTheRealBinary|TestAnEarlierServerUnderAnotherAddressIsKnownForWhatItIsThroughTheRealBinary|TestARerunDoesNotGuessWhileABackendTheTeamWasOnDoesNotAnswerThroughTheRealBinary|TestAServerThatDoesNotAnswerIsNotToldAsATeamFileThatDoesNotMatchThroughTheRealBinary|TestAFirstJoinTheServerDidNotAnswerIsNotToldAsATeamFileThatDoesNotMatchThroughTheRealBinary|TestAStartThatCouldNotAskSaysThatTheFileDoesNotMatchThroughTheRealBinary|TestAMemberRevokedOnTheServerHeJoinedIsNotToldToWaitThroughTheRealBinary|TestAServerThatRefusesIsNotToldAsOneThatDidNotAnswerThroughTheRealBinary|TestARefusedRejoinIsAskedForOnceAndLeavesTheMembersOwnJoinToHimThroughTheRealBinary|TestALiftedBanBringsTheMemberBackWhenTheRefusalIsFifteenMinutesOldThroughTheRealBinary|TestARecordAloneDoesNotChooseTheBackendARerunLeavesThroughTheRealBinary|TestARerunDoesNotTakeTheCheckoutsBackendWhereAnotherRecordsTheMoveTooThroughTheRealBinary|TestWhatASessionWasToldOfTwoServersThatNameEachOtherIsKeptAndTakenBackThroughTheRealBinary|TestWhatARunningSessionWasToldOfTwoServersIsTakenBackWhenTheFileGoesBackThroughTheRealBinary|TestARunningSessionLeavesWhatAFollowLeftThatIsStillTrueThroughTheRealBinary|TestTheCommandsAMovePrintsRunAsPrintedWhereOneHostCarriesTheTeamsServersThroughTheRealBinary|TestAMemberWhoDoesNotOwnTheTeamIsToldThatItsOwnerClearsTheRecordThroughTheRealBinary|TestTheOlderFormDoesNotTellAMemberWhoCannotRecordToRunItAgainThroughTheRealBinary|TestAServerThatSaysToWaitIsNotToldAsOneThatRefusesThroughTheRealBinary|TestAPromptSaysWhatTheLastFollowLeftHoweverLongAgoThroughTheRealBinary|TestAnAdapterThatCannotDescribeItselfTakesNothingBackThroughTheRealBinary|TestARerunDoesNotLeaveOutAServerThatRefusesTheReadThroughTheRealBinary|TestTheWebhookGatewayOnAServerThroughTheRealBinary)$$' ./internal/harness/e2e/
-	BRIGADE_E2E_SERVER=$(CURDIR)/server/target/debug/brigade-server go test -count=1 -timeout $(go_server_timeout) -run '^(TestATeamThatMovesHasItsBoardOnTheServer|TestThePeopleOfABoardThroughTheRealBinary|TestWhoOpensABoardInABrowserThroughTheRealBinary|TestFilesOfTheBuiltServer|TestAMovedTeamsFilesComeWithIt|TestPeopleKeepTheirIdsWhenTheirTeamMovesThroughTheRealBinary|TestATeamWithTwoOwnersThroughTheRealBinary|TestAProjectOnTwoMachinesThroughTheRealBinary|TestWorkFromAnotherToolReachesBothMachines)$$' ./internal/harness/e2e/
-	BRIGADE_E2E_SERVER=$(CURDIR)/server/target/debug/brigade-server go test -count=1 -timeout $(go_server_timeout) -run '^TestTheBoardsRequests$$' ./internal/adapters/rest/stub/
+	BRIGADE_E2E_SERVER=$(CURDIR)/server/target/debug/brigade-server go test -count=1 -tags '$(go_limits_tag)' -timeout $(go_server_timeout) -run '^(TestATeamOnAServerThroughTheRealBinary|TestATeamMovesToAServerWithItsSecretThroughTheRealBinary|TestATeamsMembersFollowItToAServerThroughTheRealBinary|TestRunningSessionsFollowTheirTeamToAServerThroughTheRealBinary|TestAMoveAcrossAMembersCheckoutsThroughTheRealBinary|TestATeamMovesToAServerByOneCommandThroughTheRealBinary|TestAMoveStoppedAtEachStepEndsTheSameWhenRunAgainThroughTheRealBinary|TestATeamIsMovedFromInsideASessionThroughTheRealBinary|TestATakeInWhoseAnswerIsLostKeepsItsProfileThroughTheRealBinary|TestRunningSessionsFollowAMoveMadeByOneCommandThroughTheRealBinary|TestARecordThatExistsIsNotClearedByAMoveThroughTheRealBinary|TestAMoveKilledInTheMiddleOfAStepIsFinishedByTheSameCommandThroughTheRealBinary|TestAFinishedMoveRunAgainAndStoppedIsMendedByTheSameCommandThroughTheRealBinary|TestATeamMovesToAServerThatAsksForACreationTokenThroughTheRealBinary|TestAMemberWhoDidNotCreateTheTeamIsRefusedBeforeAServerIsAskedThroughTheRealBinary|TestATeamMovesFromOneServerToAnotherByOneCommandThroughTheRealBinary|TestRunningSessionsFollowAMoveFromOneServerToAnotherThroughTheRealBinary|TestATeamThatComesBackToAServerClearsTheRecordOfItsLeavingThroughTheRealBinary|TestAMemberWhoMissedAMoveDoesNotFollowTheNextThroughTheRealBinary|TestAServerStartedFromACopyOfTheDataIsNoPlaceToMoveATeamToThroughTheRealBinary|TestATeamIsEndedOnTheServerItLeftByNamingThatServerThroughTheRealBinary|TestAMemberRevokedOnTheServerATeamReturnsToFollowsWithTheTicketThroughTheRealBinary|TestTheOlderRoadBackToAServerClearsItsRecordOfTheLeavingThroughTheRealBinary|TestTwoServersThatNameEachOtherSendNoSessionAnywhereThroughTheRealBinary|TestTheSameCommandRunAgainAfterAnEarlierMoveFindsTheBackendItLeavesThroughTheRealBinary|TestTheServerATeamIsOnUnderAnotherAddressIsNoPlaceToMoveItToThroughTheRealBinary|TestAMemberPutOutOfTheServerTheTeamMovedToComesBackOrStaysOutAsTheServerSaysThroughTheRealBinary|TestTheOwnerAnsweredUnauthorizedOnceStillOwnsTheTeamThroughTheRealBinary|TestAnEarlierServerUnderAnotherAddressIsKnownForWhatItIsThroughTheRealBinary|TestARerunDoesNotGuessWhileABackendTheTeamWasOnDoesNotAnswerThroughTheRealBinary|TestAServerThatDoesNotAnswerIsNotToldAsATeamFileThatDoesNotMatchThroughTheRealBinary|TestAFirstJoinTheServerDidNotAnswerIsNotToldAsATeamFileThatDoesNotMatchThroughTheRealBinary|TestAStartThatCouldNotAskSaysThatTheFileDoesNotMatchThroughTheRealBinary|TestAMemberRevokedOnTheServerHeJoinedIsNotToldToWaitThroughTheRealBinary|TestAServerThatRefusesIsNotToldAsOneThatDidNotAnswerThroughTheRealBinary|TestARefusedRejoinIsAskedForOnceAndLeavesTheMembersOwnJoinToHimThroughTheRealBinary|TestALiftedBanBringsTheMemberBackWhenTheRefusalIsFifteenMinutesOldThroughTheRealBinary|TestARecordAloneDoesNotChooseTheBackendARerunLeavesThroughTheRealBinary|TestARerunDoesNotTakeTheCheckoutsBackendWhereAnotherRecordsTheMoveTooThroughTheRealBinary|TestWhatASessionWasToldOfTwoServersThatNameEachOtherIsKeptAndTakenBackThroughTheRealBinary|TestWhatARunningSessionWasToldOfTwoServersIsTakenBackWhenTheFileGoesBackThroughTheRealBinary|TestARunningSessionLeavesWhatAFollowLeftThatIsStillTrueThroughTheRealBinary|TestTheCommandsAMovePrintsRunAsPrintedWhereOneHostCarriesTheTeamsServersThroughTheRealBinary|TestAMemberWhoDoesNotOwnTheTeamIsToldThatItsOwnerClearsTheRecordThroughTheRealBinary|TestTheOlderFormDoesNotTellAMemberWhoCannotRecordToRunItAgainThroughTheRealBinary|TestAServerThatSaysToWaitIsNotToldAsOneThatRefusesThroughTheRealBinary|TestAPromptSaysWhatTheLastFollowLeftHoweverLongAgoThroughTheRealBinary|TestAnAdapterThatCannotDescribeItselfTakesNothingBackThroughTheRealBinary|TestARerunDoesNotLeaveOutAServerThatRefusesTheReadThroughTheRealBinary|TestTheWebhookGatewayOnAServerThroughTheRealBinary)$$' ./internal/harness/e2e/
+	BRIGADE_E2E_SERVER=$(CURDIR)/server/target/debug/brigade-server go test -count=1 -tags '$(go_limits_tag)' -timeout $(go_server_timeout) -run '^(TestATeamThatMovesHasItsBoardOnTheServer|TestThePeopleOfABoardThroughTheRealBinary|TestWhoOpensABoardInABrowserThroughTheRealBinary|TestFilesOfTheBuiltServer|TestAMovedTeamsFilesComeWithIt|TestPeopleKeepTheirIdsWhenTheirTeamMovesThroughTheRealBinary|TestATeamWithTwoOwnersThroughTheRealBinary|TestAProjectOnTwoMachinesThroughTheRealBinary|TestWorkFromAnotherToolReachesBothMachines)$$' ./internal/harness/e2e/
+	BRIGADE_E2E_SERVER=$(CURDIR)/server/target/debug/brigade-server go test -count=1 -tags '$(go_limits_tag)' -timeout $(go_server_timeout) -run '^TestTheBoardsRequests$$' ./internal/adapters/rest/stub/
 	go run ./cmd/brigade-board-cases random server/target/random-boards.ndjson
 	cd server && BRIGADE_BOARD_CASES=$(CURDIR)/server/target/random-boards.ndjson cargo test --workspace --locked --test cases -- --ignored
 
@@ -511,7 +520,7 @@ versions-apart-server: ## The last released plugin on this tree's server: its ow
 .PHONY: test-move-live
 test-move-live: build ## A team moved from the local Supabase stack to the built server, by the record and by the one command, and its members following it with no command of theirs (needs `make supabase-start supabase-env` and cargo)
 	cd server && cargo build --locked -p brigade-server
-	set -a; . ./$(env_test); set +a; BRIGADE_TEST_LIVE=1 BRIGADE_E2E_SERVER=$(CURDIR)/server/target/debug/brigade-server go test -count=1 -run '^(TestATeamsMembersFollowItFromSupabaseToAServerThroughTheRealBinary|TestATeamMovesFromSupabaseToAServerByOneCommandThroughTheRealBinary)$$' ./internal/harness/e2e/
+	set -a; . ./$(env_test); set +a; BRIGADE_TEST_LIVE=1 BRIGADE_E2E_SERVER=$(CURDIR)/server/target/debug/brigade-server go test -count=1 -tags '$(go_limits_tag)' -run '^(TestATeamsMembersFollowItFromSupabaseToAServerThroughTheRealBinary|TestATeamMovesFromSupabaseToAServerByOneCommandThroughTheRealBinary)$$' ./internal/harness/e2e/
 
 .PHONY: server-deps-check
 server-deps-check: ## Fail unless the server links only the crates, licences and sources server/deny.toml allows, with no known advisory (needs cargo-deny) (CI)
@@ -587,7 +596,7 @@ brand-check: ## Fail when a file of the logo in brand/ is not what its masters m
 .PHONY: board-cases
 board-cases: ## Answer the test boards and the test acts of internal/harness/workitem/testdata again from the Go rules and commands, and write the Unicode tables of server/crates/brigade-board (work items 582 and 588, ADRs 0055 and 0066): after any change to the board's rules, or to what `brigade work-item` and `brigade roadmap` write or refuse; then change the crate until its tests pass
 	go run ./cmd/brigade-board-cases write
-	BRIGADE_BOARD_ACTS=write go test -count=1 -run '^TestTheAppsActsAreTheCommands$$' ./internal/harness/commands/
+	BRIGADE_BOARD_ACTS=write go test -count=1 -tags '$(go_limits_tag)' -run '^TestTheAppsActsAreTheCommands$$' ./internal/harness/commands/
 
 .PHONY: docs-generate
 docs-generate: ## Regenerate docs/developer/reference/make-targets.md from this Makefile's help lines and commands.md from internal/cli's command table (docs-check fails when either is stale)

@@ -19,7 +19,7 @@ jobs:
   app:
     name: ${{ matrix.browser }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45                   # above the steps' own limits, 5 + 30, and what comes before them
+    timeout-minutes: 75                   # above the steps' own limits, 5 + 60, and what comes before them
     strategy:
       fail-fast: false                    # a red browser says nothing of the other two
       matrix:
@@ -34,6 +34,6 @@ jobs:
       - run: npm ci --ignore-scripts && npx --no-install playwright-core install --with-deps ${{ matrix.browser }}
         working-directory: server/app
         timeout-minutes: 5
-      # The limit ends a run that hangs. Node's runner ends a hung test after three minutes and names it.
+      # The limit ends a run that hangs. Node's runner ends a hung test after five minutes and names it.
       - run: make server-app-test BROWSERS=${{ matrix.browser }}
-        timeout-minutes: 30
+        timeout-minutes: 60               # Firefox took 27 minutes on 2027-01-01, and WebKit was not done in 30

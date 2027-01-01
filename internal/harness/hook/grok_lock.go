@@ -40,7 +40,7 @@ func (r *run) lockGrokHook() (func(), error) {
 	if err := adapterkit.MkdirPrivate(dir); err != nil {
 		return nil, err
 	}
-	budget := 100 * time.Millisecond
+	budget := grokLockWithin
 	if r.args.sub == SubSessionStart {
 		budget = time.Until(r.grokDeadline)
 	}

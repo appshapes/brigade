@@ -43,8 +43,7 @@ pub(super) struct Names {
 pub(super) struct Named {
     #[serde(deserialize_with = "or_none")]
     id: String,
-    #[serde(deserialize_with = "or_none")]
-    body: String,
+    body: Option<String>,
     #[serde(rename = "visibility")]
     some: Option<serde::de::IgnoredAny>,
     #[serde(rename = "jsdPublic")]
@@ -56,7 +55,7 @@ pub(super) struct Named {
 pub(super) struct Hang {
     /// Those that come.
     pub attached: Vec<Attached>,
-    /// How many are there, but for those that are too new.
+    /// How many are there, but for those that are too new: also where nothing else can be said of them.
     pub count: usize,
     /// Nothing can be said of any of them now.
     pub is_silent: bool,
@@ -64,7 +63,7 @@ pub(super) struct Hang {
 }
 
 /// The texts of an issue's comments that only some may read: empty where it has none, and none where one of them is not at hand. `known` are
-/// their ids as the issue had them, and `read` is what was read after it.
+/// their ids as the issue had them, and `read` is what was read after it. One without a text is not at hand either.
 pub(super) fn names(known: &BTreeSet<&str>, read: Option<&[Named]>) -> Option<String> {
     let read = read.unwrap_or_default();
     let is_at_hand = |id: &&str| read.iter().any(|one| one.id == **id);
@@ -74,12 +73,8 @@ pub(super) fn names(known: &BTreeSet<&str>, read: Option<&[Named]>) -> Option<St
     let for_some = read
         .iter()
         .filter(|one| one.some.is_some() || one.is_public == Some(false) || known.contains(one.id.as_str()));
-    Some(
-        for_some
-            .map(|one| plain(&one.body))
-            .collect::<Vec<_>>()
-            .join("\n"),
-    )
+    let texts: Option<Vec<String>> = for_some.map(|one| one.body.as_deref().map(plain)).collect();
+    Some(texts?.join("\n"))
 }
 
 /// A text without the signs by which that form keeps others from being read as signs, and without its spaces: a name can have some of an
@@ -111,8 +106,11 @@ pub(super) fn of(
             continue;
         }
         let Some(names) = names else {
+            let is_old =
+                |file: &&File| instant(&file.created).is_none_or(|at| now.seconds - at.seconds >= SETTLED);
             let again = Hang {
                 is_to_be_read_again: true,
+                count: files.iter().filter(is_old).count(),
                 ..silent
             };
             return (again, Vec::new());
@@ -211,6 +209,17 @@ mod tests {
                 "{name}: {body}"
             );
         }
+    }
+
+    #[test]
+    fn nothing_is_said_of_any_file_while_a_comment_for_some_has_no_text() {
+        let all = [file("1", "a.txt", "kim")];
+        let of = |body: Value| {
+            let note = json!({"id": "7", "body": body, "jsdPublic": false});
+            judged(&all, &["7"], Some(json!([note])))
+        };
+        assert_eq!(of(Value::Null), None);
+        assert_eq!(of(json!("")).unwrap().0, ["1"]);
     }
 
     #[test]

@@ -104,6 +104,19 @@ async fn what_is_missing_at_first_is_asked_for_again_and_a_count_that_changes_to
     assert_eq!((at.count("bulkfetch"), at.count("project/search")), (3, 3));
 }
 
+/// When a comment is deleted between two pages, the next page passes over one, and that one can be for some only.
+#[tokio::test]
+async fn an_issue_whose_comments_are_others_meanwhile_is_read_again() {
+    let (at, calls) = started(&["versions"]);
+    let as_it_is = of_jira(&at, &calls).await.unwrap();
+    at.with(|there| there.too_many_notes = 1);
+    let (issues, again) = (at.count("bulkfetch"), of_jira(&at, &calls).await.unwrap());
+    assert_eq!(again, as_it_is);
+    assert_eq!(at.count("bulkfetch"), 2 * issues + 1);
+    at.with(|there| there.too_many_notes = 2);
+    assert_eq!(of_jira(&at, &calls).await, Err(Trouble::Down));
+}
+
 #[tokio::test]
 async fn an_answer_that_is_too_long_is_asked_for_in_smaller_parts() {
     let (at, mut calls) = started(&["epics"]);
@@ -424,6 +437,26 @@ async fn brigade_only_reads_where_its_account_or_its_id_may_do_no_more() {
         let found = jira.theirs("ferry", &at.id(0).to_string()).unwrap();
         assert_eq!(found.only_reads, !(edits && writes));
     }
+}
+
+/// Whoever shut it can have meant that, also where nobody has brought it yet.
+#[tokio::test]
+async fn a_space_that_was_found_and_then_shut_wants_another_code() {
+    let (at, jira) = way_in();
+    let (quay, wait) = (at.id(0).to_string(), Duration::from_secs(20));
+    let first = code(&page(&jira, "ferry", "QUAY").await).to_owned();
+    at.describe(0, &first);
+    assert_eq!(page(&jira, "ferry", "QUAY").await["space"]["key"], "QUAY");
+    at.shuts(0, true);
+    assert!(jira.look("ferry", &quay, Settled::default(), wait).await.is_err());
+    at.shuts(0, false);
+    // The one from before stands there still.
+    assert!(jira.look("ferry", &quay, Settled::default(), wait).await.is_err());
+    let said = page(&jira, "ferry", "QUAY").await;
+    assert!(code(&said) != first && said["space"].is_null());
+    at.describe(0, code(&said));
+    page(&jira, "ferry", "QUAY").await;
+    assert!(jira.look("ferry", &quay, Settled::default(), wait).await.is_ok());
 }
 
 #[tokio::test]

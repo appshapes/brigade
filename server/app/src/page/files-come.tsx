@@ -6,7 +6,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { ask, LOADS } from "../core/ask.ts";
 import { askOf, clockOf, toolOf } from "../core/followed.ts";
 import { filesAt, filesDecided, filesSaid, filesWait, isOver, isUnsaid, othersBring, type FilesWait } from "../core/files-come.ts";
-import { goingOf } from "../core/files-go.ts";
+import { CAN_GO, goingOf, TAKES_ALONG } from "../core/files-go.ts";
 import { tellsOf } from "../core/look.ts";
 import type { BoardFollowed, FilesAt, FilesCome, ItemWhole } from "../shapes.ts";
 import { isPlain } from "./bar.tsx";
@@ -90,13 +90,14 @@ function FilesSwitch({ board, files, isYours, isOfMany }: { board: BoardFollowed
           <input type="checkbox" role="switch" checked={isOn} aria-disabled={isSent} onChange={() => sets(isOn ? "no" : going === "off" || going === "goes" ? "both" : "yes")} />
         </label>
       ) : <>{isOfMany ? <h4>{name}</h4> : <h3>{files.is === "no" ? "Files stay where they are" : name}</h3>}<p>{words}</p></>}
-      {board.tool === "jira" && files.is !== "no" && <p className="quiet small">If a file is deleted in Jira, or only some may read its comment later, it goes from here too and cannot be put back. Until then your team can open it, and its name stays on your team’s machines.</p>}
+      {board.tool === "jira" && files.is !== "no" && <p className="quiet small and-goes">If a file is deleted in Jira, or only some may read its comment later, it goes from here too and cannot be put back. Until then your team can open it, and its name stays on your team’s machines.</p>}
       {isYours && going === "asks" && (
         <>
-          <p className="quiet small can-go">Files that are added here from now on can go there too. Everybody who can read {board.name} on Trello can open them then.</p>
+          <p className="quiet small can-go">{CAN_GO} Everybody who can read {board.name} on Trello can open them then.</p>
           <p><button type="button" aria-disabled={isSent} onClick={() => sets("go")}>Let files go there too</button></p>
         </>
       )}
+      {isYours && going === "off" && <p className="quiet small can-go">When files go both ways again, {TAKES_ALONG[0]!.toLowerCase() + TAKES_ALONG.slice(1, -1)}, and everybody who can read {board.name} on Trello can open them.</p>}
       {canFit && <p><button type="button" aria-disabled={isSent} onClick={() => sets("yes")}>Bring what fits</button></p>}
       {canHurry && <p><button type="button" aria-disabled={isSent} onClick={() => sets("yes")}>{files.files === 1 ? "Bring it now" : "Bring them now"}</button></p>}
       {failed && <p role="alert">{failed}</p>}

@@ -15,7 +15,7 @@ use brigade_board::write::{File as Written, Refused as NotMade};
 use brigade_connect::arrive::person_name;
 use brigade_connect::attached::{By, Hangs, Stays, ToDo, came, files, items, small, to_do, went};
 use brigade_connect::follow::with_others;
-use brigade_connect::source::{Attached, GoneFiles, SourceCard, SourcePerson};
+use brigade_connect::source::{Attached, Gone, GoneFiles, How, SourceCard, SourcePerson};
 use brigade_core::Error;
 use brigade_core::connections::FilesCome;
 use brigade_core::people::instant;
@@ -166,14 +166,19 @@ pub(super) fn brings_any(work: &AtWork) -> bool {
 
 impl Files {
     /// Takes in what a look saw.
-    /// `for_others`: when the server's account wrote there for other teams, whose files are somebody else's.
-    pub fn sees(&mut self, look: &Look, for_others: &[(Moment, Option<Moment>)]) {
+    /// `for_others`: when the server's account wrote there for other teams, whose files are somebody else's. `is_for_good`: what is gone there
+    /// is gone here for good.
+    pub fn sees(&mut self, look: &Look, is_for_good: bool, for_others: &[(Moment, Option<Moment>)]) {
         let apart = with_others(&look.source, for_others);
         let Some(board) = apart.as_ref().unwrap_or(&look.source).boards.first() else {
             return;
         };
         let is_open = |card: &SourceCard| card.stands.is_open();
-        let hangs = Hangs::on(board, is_open);
+        let mut hangs = Hangs::on(board, is_open);
+        // Work that nobody can read there any more, or only some, has no file there for us. What was moved has them still.
+        let is_hidden = |gone: &&Gone| is_for_good && matches!(gone.how, How::ForSome | How::Unreadable);
+        let hidden = board.gone.iter().filter(is_hidden);
+        hangs.extend(hidden.map(|gone| (gone.card.clone(), Hangs::default())));
         if look.is_whole {
             self.cards = Some(hangs);
             self.people.clear();
@@ -227,7 +232,7 @@ impl Drop for AtFiles {
 }
 
 /// What became of one file.
-enum One {
+pub(super) enum One {
     Here,
     /// Its card or its work item is another by now: the next plan knows.
     Other,
@@ -447,7 +452,7 @@ impl Follower {
     }
 
     /// Fetches one file and puts it on its work item.
-    async fn brings<T: There>(
+    pub(super) async fn brings<T: There>(
         &self,
         with: &With<T>,
         work: &AtWork,
@@ -485,12 +490,19 @@ impl Follower {
             forgets::<T>(with, work, store, (&id, None)).await?;
             return Ok(One::Other);
         }
-        let (names, people) = self.at(with, work, |its| {
+        let (names, people, is_there) = self.at(with, work, |its| {
+            // A look since can have seen that it is gone there, or that only some may see it now.
+            let hangs = its.files.cards.as_ref().and_then(|cards| cards.get(card));
+            let is_there = hangs.is_some_and(|hangs| hangs.all.iter().any(|had| had.id == one.id));
             let people: BTreeSet<String> = its.files.people.keys().cloned().collect();
             let name = its.files.people.get(&one.by).cloned();
             let nobody = || person_name(&SourcePerson::default(), T::TOOL);
-            (name.unwrap_or_else(nobody), people)
+            (name.unwrap_or_else(nobody), people, is_there)
         });
+        if !is_there {
+            forgets::<T>(with, work, store, (&id, None)).await?;
+            return Ok(One::Other);
+        }
         let (card, one, connection) = (card.to_owned(), one.clone(), work.connection.clone());
         let written = writes(with, work, move |here, _| {
             let item = items(&here.board, (T::TOOL, &connection)).remove(card.as_str());

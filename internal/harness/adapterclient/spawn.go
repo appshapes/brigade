@@ -18,12 +18,13 @@ import (
 	"time"
 
 	"github.com/appshapes/brigade/internal/adapterkit"
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
 // watchWaitDelay is how long the child may outlive a SIGTERM before SIGKILL
 // and pipe closure (6.6).
-const watchWaitDelay = 5 * time.Second
+const watchWaitDelay = 5 * limits.Times * time.Second
 
 // An EventKind names which watch event a decoded [Event] carries.
 type EventKind int

@@ -19,6 +19,7 @@ import (
 	"github.com/appshapes/brigade/internal/harness/inbound"
 	"github.com/appshapes/brigade/internal/harness/notify"
 	"github.com/appshapes/brigade/internal/harness/pidfile"
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/procutil"
 	"github.com/appshapes/brigade/internal/protocol"
 )
@@ -46,8 +47,8 @@ const (
 	// session's map and the antigravity_wake option.
 	WakeLiveness = 2 * time.Second
 
-	wakeProbeTimeout = 10 * time.Second
-	wakeCallTimeout  = 15 * time.Second
+	wakeProbeTimeout = 10 * limits.Times * time.Second
+	wakeCallTimeout  = 15 * limits.Times * time.Second
 	wakeRetryInitial = 2 * time.Second
 	wakeRetryMax     = 30 * time.Second
 	// wakeTurnMaxAge bounds how long a turn-active marker suppresses waking

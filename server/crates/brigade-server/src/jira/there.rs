@@ -52,6 +52,9 @@ struct Its {
     has_versions: bool,
     /// When it was read whole.
     whole: Option<Instant>,
+    /// Whether somebody asked since for what was changed alone, and so has all that was read then. Else it can be lost: what goes wrong after it
+    /// has the one who asked begin anew.
+    is_taken: bool,
     /// When the rows of all its issues were read, how often that was, and how often as it was said last.
     rows: Option<Instant>,
     nth: u64,
@@ -220,7 +223,8 @@ impl Jira {
             its.has_versions = of.followed.space.as_ref().is_some_and(|space| space.versions);
             // Nobody else looks at it meanwhile, and after an error that leaves it half read it is read whole. After a break the search has
             // what was changed since, however long it was.
-            let is_known = its.whole.is_some_and(|at| at.elapsed() < WHOLE_EVERY);
+            its.is_taken |= what != What::Whole;
+            let is_known = its.is_taken && its.whole.is_some_and(|at| at.elapsed() < WHOLE_EVERY);
             its.kept.take().filter(|_| what != What::Whole || is_known)
         };
         let is_whole = had.is_none();
@@ -275,7 +279,7 @@ impl Jira {
                 (its.rows, its.nth) = (Some(Instant::now()), its.said);
             }
             if is_whole {
-                its.whole = its.rows;
+                (its.whole, its.is_taken) = (its.rows, false);
             }
         }
         let space = SourceBoard {
@@ -440,6 +444,8 @@ impl There for Jira {
         let account = self.calls.own().await?.id;
         let how = (&settled(of, None), instant(now()));
         let hung = match reading::files(&self.calls, space, issue, how).await {
+            // Which files hang there is not known now, and that there are none would have those go that are here.
+            Ok((hangs, _)) if !hangs.is_known() => return Err(Trouble::Down),
             Ok((hangs, is_open)) => Hung {
                 board: of.board.clone(),
                 is_open,

@@ -25,7 +25,7 @@ export function forSome(left: readonly LeftThere[], { for_some, hidden }: Pick<S
 }
 
 /** `done`: the name of the list here for what is finished. `files`: those that stay, where files come. */
-export function differs(there: SpaceThere & Partial<Pick<SpaceLooked, "only_reads" | "project">>, { boards, left, numbers_from: from }: Pick<LookAnswer["beside"], "boards" | "left" | "numbers_from">, done: string, files?: FilesStaying): Said[] {
+export function differs(there: SpaceThere & Partial<Pick<SpaceLooked, "only_reads" | "project" | "ends">>, { boards, left, numbers_from: from }: Pick<LookAnswer["beside"], "boards" | "left" | "numbers_from">, done: string, files?: FilesStaying): Said[] {
   const said: Said[] = [];
   const says = (what: string, then: string) => said.push({ what, then });
   const isVersions = there.releases_are === "versions";
@@ -48,7 +48,11 @@ export function differs(there: SpaceThere & Partial<Pick<SpaceLooked, "only_read
 
   const ends = isVersions ? "until its version is out, and for 14 days where there is no version to wait for. Then it ends here." : "for 14 days, or until its epic is out, and then ends here.";
   const [stays, them] = there.finished === 1 ? ["stays", "it"] : ["stay", "them"];
-  says("What is finished", `stands in ${done} ${ends}${there.finished > 0 ? ` ${capital(many(there.finished, "work item"))} would have ended here by now, and ${stays} in Jira. Once the space is here, you can bring ${them} too.` : ""}`);
+  const dropped = there.ends?.filter(({ is_dropped }) => is_dropped).length ?? 0;
+  const goes = dropped === 0 ? `stands in ${done} ${ends}`
+    : dropped === there.ends!.length ? "ends here at once, as dropped, and is in no release."
+    : `stands in ${done} ${ends} What is dropped here ends at once, and is in no release.`;
+  says("What is finished", `${goes}${there.finished > 0 ? ` ${capital(many(there.finished, "work item"))} would have ended here by now, and ${stays} in Jira. Once the space is here, you can bring ${them} too.` : ""}`);
 
   // What the general part left, a password first.
   const general = (isOne: (one: LeftThere) => boolean) => said.push(...differences({ tool: "Jira", boards: [], left: left.filter(isOne), key: there.key }));

@@ -116,7 +116,7 @@ func elsewhereLines(board *workitem.Board, cards workitem.Cards, it *workitem.It
 		case workitem.GoneUnreadable:
 			line += ", cannot be read there any more"
 		default:
-			line += ", " + e.Stands + " there"
+			line += ", " + endedThere(it) + " there"
 		}
 	}
 	// How it ended there is no news of a card that has gone since: the app leaves it out too.
@@ -163,6 +163,15 @@ func completeOn(board *workitem.Board, it *workitem.Item) string {
 		return e.Tool
 	}
 	return ""
+}
+
+// endedThere is the word for how a card ended there. What is dropped here was
+// finished there, and nobody should read that it is done.
+func endedThere(it *workitem.Item) string {
+	if it.Elsewhere.Stands == workitem.ElsewhereDone && it.State == workitem.StateDropped {
+		return "finished"
+	}
+	return it.Elsewhere.Stands
 }
 
 // endedAs is the tool's own word for how a work item ended there.

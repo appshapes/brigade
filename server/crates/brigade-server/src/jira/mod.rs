@@ -347,16 +347,19 @@ impl Jira {
     ) -> Result<Looked<Arc<Reading>>, Error> {
         let id = self.theirs(team_ref, space).ok_or_else(not_seen)?.space.id;
         let of = (team_ref.to_owned(), format!("{id} {settled:?}"));
-        let (this, team_ref) = (Arc::clone(self), team_ref.to_owned());
+        let (this, its) = (Arc::clone(self), team_ref.to_owned());
         let read = |cards: Arc<AtomicUsize>| async move {
-            let read = this.read(team_ref, id, settled, &cards).await;
+            let read = this.read(its, id, settled, &cards).await;
             if let Err(trouble) = &read {
                 this.say(*trouble);
             }
             read
         };
         match self.readings.look(of, most, read).await {
-            Err(Trouble::Gone) => Err(not_seen()),
+            Err(Trouble::Gone) => {
+                self.is_shut(team_ref, space);
+                Err(not_seen())
+            }
             // What is finished counts with a row of each.
             Err(Trouble::TooLarge) => Err(Error::conflict(
                 "This space is larger than Brigade can read in one go. Finished work counts too.",

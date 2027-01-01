@@ -1522,6 +1522,7 @@ dialog .to-what { margin-top: 14px; }
 .files > .goes p { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
 /* As wide as the words above it, which have the switch beside them. */
 .files-come > .can-go { margin-top: 8px; padding-right: 42px; }
+.files-come > .and-goes { margin-top: 14px; padding-right: 42px; }
 .files-wait > .acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 2px 9px 8px 34px; }
 .files-wait > [role="alert"] { margin: 0; padding: 0 9px 8px 34px; }
 .files-wait .change .small { white-space: normal; }

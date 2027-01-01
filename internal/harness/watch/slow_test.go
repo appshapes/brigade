@@ -106,7 +106,10 @@ func TestUnreachableBackendRetriesSlowly(t *testing.T) {
 	if code := r.stopAndWait(); code != 0 {
 		t.Fatalf("exit %d, want 0 after a stop", code)
 	}
-	if !fx.logHas("closing the session without a watch child", map[string]any{"reason": "stop"}) {
+	// The stop lands between two tries or within one, whichever it is then. TestStopDuringRestartDelayClosesTheSession
+	// and TestSlowWaitEndsWithTheSession hold the close between two.
+	stop := map[string]any{"reason": "stop"}
+	if !fx.logHas("closing the session without a watch child", stop) && !fx.logHas("closing the session", stop) {
 		t.Errorf("log: %v", fx.logLines())
 	}
 	if _, err := os.Stat(fx.pidfilePath()); !os.IsNotExist(err) {
@@ -471,6 +474,7 @@ func TestWatchStateFollowsTheConnection(t *testing.T) {
 func TestWatchStateBeforeTheFirstChildIsReady(t *testing.T) {
 	t.Parallel()
 	fx := newFixture(t, fixtureOptions{sink: true})
+	fx.childHearsNoClose()
 	late := readyLine(t)
 	late.DelayMS = 600_000
 	fx.useFake(fakeadapter.Script{Watch: &fakeadapter.WatchScript{Lines: []fakeadapter.WatchLine{late}}})

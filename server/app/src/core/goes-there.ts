@@ -2,7 +2,10 @@
 // lets what changes here go to that board; then it goes by the team's switch for new work, or by what somebody said of the one item.
 
 import type { BoardFollowed, Item, ItemWhole, ListKey } from "../shapes.ts";
+import { goingOf } from "./files-go.ts";
 import { barOf } from "./in-step.ts";
+import { count } from "./look.ts";
+import { listed } from "./project.ts";
 
 /** Whether new work can go to a board. While the board waits, so does the work. */
 export const takesNew = ({ is, writes, cut }: BoardFollowed): boolean => is === "here" && writes !== undefined && (cut === undefined || cut.is === "closed");
@@ -35,12 +38,31 @@ const toOther = (board: BoardFollowed, list: ListKey): string => {
   return other ? ` It goes to ${other} there.` : "";
 };
 
-/** What becomes of a work item that is here already once it goes on one of these boards: who reads it then, its list there, its number and its comments. */
-export function becomes({ list, number, comments }: Pick<Item, "list" | "number" | "comments">, boards: readonly BoardFollowed[]): string {
+/** What becomes of a work item that is here already once it goes on one of these boards: who reads it then, its list there, its number, its comments and its files. `hasFiles`: the team has files on. */
+export function becomes({ list, number, comments, files }: Pick<Item, "list" | "number" | "comments" | "files">, boards: readonly BoardFollowed[], hasFiles = true): string {
   const [only, ...others] = boards;
   if (!only) return "";
   const reads = others.length > 0 ? "Everybody who can read a board on Trello reads what goes there." : `On ${only.name}, everybody who can read that board reads it too.${toOther(only, list)}`;
   // The cards of a board that came beside another have numbers of their own here, and so has this one.
   const changes = number && boards.some(({ anew }) => !anew) ? ` It gets the number of its card then. ${number} goes on finding it.` : "";
-  return reads + changes + (comments ? " Its comments so far stay here." : "");
+  const its = files ? takesAlong(files, boards, hasFiles) : undefined;
+  const stay = its?.stay ? `${its.says}${comments ? ", and its comments so far" : ""}.` : (its?.says ?? "") + (comments ? " Its comments so far stay here." : "");
+  return reads + changes + stay;
+}
+/**
+ * Whether its files go onto the card too, or `stay` on every one of the boards; the sentence is open then for what stays as well. That one is too
+ * large there is known once it was tried, and is said under the files then. Right after the server started it is not known yet where files go, and none goes where the team has files off.
+ */
+function takesAlong(files: number, boards: readonly BoardFollowed[], hasFiles: boolean): { says: string; stay: boolean } {
+  const isOne = files === 1;
+  const its = isOne ? "file" : `${count(files)} files`;
+  const goes = `its ${its} ${isOne ? "goes" : "go"} onto the card too.`;
+  if (hasFiles && boards.some(({ files }) => !files)) return { says: ` I${goes.slice(1, -1)} if an owner of the team lets files go there.`, stay: false };
+  const to = boards.filter((board) => goingOf(board) === "goes");
+  if (to.length === 0) return { says: ` Its ${its} ${isOne ? "stays" : "stay"} here`, stay: true };
+  if (to.length === boards.length) return { says: ` I${goes.slice(1)}`, stay: false };
+  const others = boards.filter((board) => !to.includes(board));
+  const [rest, isOneBoard] = others.length === 1 ? [others[0]!.name, true] : ["The others", false];
+  const none = isOne ? `${isOneBoard ? "does" : "do"} not get it` : `${isOneBoard ? "gets" : "get"} none of them`;
+  return { says: ` On ${listed(to.map(({ name }) => name))} ${goes} ${rest} ${none}.`, stay: false };
 }

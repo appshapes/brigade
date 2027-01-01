@@ -24,7 +24,7 @@ use brigade_connect::back::{
 use brigade_connect::made::{New, QUIET_AT_MOST};
 use brigade_connect::numbers::settle;
 use brigade_connect::releases::ReleasesHere;
-use brigade_connect::source::{Behind, Label, Source, SourceTag};
+use brigade_connect::source::{Behind, GoneFiles, Label, Source, SourceTag};
 use brigade_connect::tells::{Ask, Requests, Write};
 use brigade_connect::{Answers, Following, Shown, arrive_among, follow};
 use brigade_core::connections::{BETWEEN_TWO, Cut, Found};
@@ -117,6 +117,8 @@ pub struct Standing {
     pub files: Option<Stand>,
     /// How those stand that were added here; none where the team has files off, and before it was read whole.
     pub given: Option<Given>,
+    /// By the card that was made for a work item while files went there, since when they did: all its files go.
+    pub along: BTreeMap<String, Moment>,
     /// Of a space of Jira that was read: how many issues only some may read, and up to how many more Jira does not show.
     pub closed: Option<(usize, usize)>,
 }
@@ -436,6 +438,12 @@ impl Follower {
             let mut stands = its.stands.clone();
             stands.on_their_way.clone_from(&on_their_way);
             stands.asked = Some(instant(now()));
+            let went = &its.kept.went;
+            let made = went.making.values();
+            stands.along = made
+                .filter_map(|making| Some((making.card.id.clone(), making.files?)))
+                .chain(went.along.iter().map(|(card, along)| (card.clone(), along.since)))
+                .collect();
             stands.waits_for = asking.and_then(|asking| asking.is_waited_for(team_ref, &of.1));
             if let Some(files) = &mut stands.files {
                 files.wanted = files::wanted_by_others(&all, of);
@@ -1312,7 +1320,8 @@ impl Follower {
                 tried: std::mem::take(&mut its.kept.tried),
                 ..kept
             };
-            its.files.sees(&look, &times_of(work));
+            its.files
+                .sees(&look, T::TOOL.gone_files == GoneFiles::ForGood, &times_of(work));
             its.gives.is_new = true;
             its.rows = Some(look.rows.clone());
             if its.hears_of(&look.source, is_ours) {
@@ -1544,8 +1553,9 @@ async fn reads<T: There, R: Send + 'static>(
     let goes = work.followed.goes.clone();
     let read = Arc::new(Mutex::new(None));
     let says = Arc::clone(&read);
+    let files = gives::gives_since(with, work).map(instant);
     let made = move |here: &Looking, _: Moment| {
-        let waits = waits.on(&here.board, (T::TOOL, &connection));
+        let waits = waits.on(&here.board, (T::TOOL, &connection), &went);
         let back = Back {
             waits: &waits,
             tool: T::TOOL,
@@ -1553,6 +1563,7 @@ async fn reads<T: There, R: Send + 'static>(
             board: &board,
             goes: &goes,
             since,
+            files,
             went: &went,
             known: Some(here.known()),
             key: &key,
@@ -1591,7 +1602,6 @@ fn take(kept: &mut Kept, changes: &brigade_connect::Changes) {
         };
     }
     kept.went.sees(changes);
-    kept.went.making.retain(|item, _| !changes.bound.contains(item));
     kept.went.notes.extend(&changes.stay);
 }
 

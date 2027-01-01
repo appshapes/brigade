@@ -82,6 +82,10 @@ test("what another tool says too stands in lines, and how it ended there beside 
   assert.deepEqual(rowsOf(card({ added: { due: "2027-01-05T12:00:00Z" } })), []);
   assert.equal(cardWords(card({ stands: "done", added: { lines } }), "Done", []), "as “Won’t do” there");
   assert.equal(cardWords(card({ stands: "done" }), "Done", []), "done there");
+  assert.equal(cardWords(card({ stands: "done", files: 2 }), "Done", []), "done there, with 2 files");
+  // What is dropped here is done nowhere.
+  assert.equal(cardWords(card({ stands: "done" }), "Done", [], undefined, true), "finished there");
+  assert.equal(cardWords(card({ stands: "done", files: 2, added: { lines } }), "Done", [], undefined, true), "as “Won’t do” there, with 2 files");
   // One that went without having been deleted says which way, and since when where the history knows it.
   const gone = (way: "for some" | "unreadable", what?: string) => cardWords(card({ stands: "deleted", gone: way }), "Done", what ? [{ at: "2027-01-05T12:00:00Z", by: "", what }] : []);
   assert.equal(gone("for some", "closed; is shown only to some people in Jira"), `shown only to some people there since ${dayOf("2027-01-05T12:00:00Z", "short")}, no longer followed`);

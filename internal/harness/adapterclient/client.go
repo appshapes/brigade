@@ -34,6 +34,7 @@ import (
 
 	"github.com/appshapes/brigade/internal/adapterkit"
 	"github.com/appshapes/brigade/internal/harness/config"
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
@@ -42,17 +43,17 @@ import (
 const (
 	// DefaultTimeout is the 20 s budget for an ordinary request/response
 	// command.
-	DefaultTimeout = 20 * time.Second
+	DefaultTimeout = 20 * limits.Times * time.Second
 	// RegisterTimeout is the 8 s budget for `session register` at
 	// SessionStart.
-	RegisterTimeout = 8 * time.Second
+	RegisterTimeout = 8 * limits.Times * time.Second
 	// CloseTimeout is the 1 s budget for `session close` at SessionEnd.
-	CloseTimeout = 1 * time.Second
+	CloseTimeout = 1 * limits.Times * time.Second
 	// WatchRequestTimeout is the 3 s budget for a request the watcher
 	// makes.
-	WatchRequestTimeout = 3 * time.Second
+	WatchRequestTimeout = 3 * limits.Times * time.Second
 	// DescribeTimeout is the 3 s cap on the cached describe probe.
-	DescribeTimeout = 3 * time.Second
+	DescribeTimeout = 3 * limits.Times * time.Second
 )
 
 // bundledAdapterArgv is what a bundled [config.Adapter] resolves to at

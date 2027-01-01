@@ -13,6 +13,7 @@ import (
 
 	"github.com/appshapes/brigade/internal/adapterkit"
 	"github.com/appshapes/brigade/internal/harness/frame"
+	"github.com/appshapes/brigade/internal/limits"
 )
 
 // What an ended watcher's sink still holds (work item 733, ADR 0106). On a
@@ -258,7 +259,7 @@ func appendToSink(path string, lines []byte) error {
 			_, err = f.Write(lines)
 		}
 		if err == nil {
-			err = f.Sync()
+			err = limits.Flush(f)
 		}
 	}
 	return errors.Join(err, f.Close())

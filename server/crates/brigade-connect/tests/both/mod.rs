@@ -110,6 +110,8 @@ pub struct Both {
     pub drawn: u16,
     /// What went there.
     pub went: Went,
+    /// Since when files go there.
+    pub files: Option<Instant>,
     /// What is being made on the other boards of the team.
     pub awaited: Awaited,
     /// When the server's account wrote there for another team.
@@ -164,6 +166,7 @@ impl Both {
             minute: 0,
             drawn: 0,
             went: Went::default(),
+            files: None,
             awaited: Awaited::default(),
             for_others: Vec::new(),
             read: None,

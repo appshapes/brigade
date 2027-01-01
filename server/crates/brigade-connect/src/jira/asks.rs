@@ -211,6 +211,8 @@ pub struct Came {
     pub id: Id,
     /// How many of its comments did not come with it.
     pub older: usize,
+    /// How many it has.
+    pub total: usize,
     pub has_files: bool,
     /// Whether one of the comments that came is for some only.
     pub has_one_for_some: bool,
@@ -278,6 +280,7 @@ pub fn of_issues(text: &str) -> Option<(Vec<Came>, usize)> {
         Some(Came {
             id: one.id.parse().ok()?,
             older: notes.total.saturating_sub(notes.comments.len()),
+            total: notes.total,
             has_files: !one.fields.files.is_empty(),
             has_one_for_some: notes.has_one_for_some(),
         })

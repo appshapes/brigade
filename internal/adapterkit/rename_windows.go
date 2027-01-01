@@ -8,12 +8,14 @@ import (
 	"time"
 
 	"golang.org/x/sys/windows"
+
+	"github.com/appshapes/brigade/internal/limits"
 )
 
 // heldFor bounds how long a rename or an open waits out another process's
 // handle on the file, and heldStep is how often it looks.
 const (
-	heldFor  = 2 * time.Second
+	heldFor  = 2 * limits.Times * time.Second
 	heldStep = 5 * time.Millisecond
 )
 

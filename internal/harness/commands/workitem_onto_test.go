@@ -67,6 +67,25 @@ func TestWorkItemOnto(t *testing.T) {
 			t.Errorf("%s = %q, want %q in it", step.args, got, step.want)
 		}
 	}
+	// Its files go along (work item 799): one that has any says how many.
+	path := filepath.Join(folder, "items", "00000000000000f5", "000000001-1767225610000-000000f5.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	file := func(id string) string {
+		return `{"id":"` + strings.Repeat(id, 16) + `","name":"` + id + `.png","size":12,"kind":"image/png","print":"sha256:` + strings.Repeat(id, 64) + `"}`
+	}
+	text := `{"v":1,"item":"00000000000000f5","seq":1,"at":"2026-01-01T00:00:10Z","set":{"number":90,"title":"With files","list":"todo"},"files":[` + file("a") + `,` + file("b") + `]}`
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const along = "\nwhere an owner of the team lets files go there, all files of this work item go onto the card too, 2 now, and everybody who can read that board can open them\n"
+	if got := f.workItem(t, WorkItemOptions{}, "", "onto", "90", "Ferry app"); !strings.Contains(got, along) {
+		t.Errorf("onto with two files = %q, want %q in it", got, along)
+	}
+	if got := f.workItem(t, WorkItemOptions{}, "", "onto", "90", "none"); strings.Contains(got, "onto the card") {
+		t.Errorf("one that stays here speaks of its files: %q", got)
+	}
 	if got := f.workItem(t, WorkItemOptions{}, "", "show", "101"); strings.Contains(got, "meant for:") {
 		t.Errorf("what has its card there is said to wait for one:\n%s", got)
 	}

@@ -19,6 +19,7 @@ use brigade_board::write::{File as Written, Refused};
 use serde::Serialize;
 
 use crate::arrive::{Arrival, write_as};
+use crate::back::Along;
 use crate::source::{
     Attached, GoneFiles, Kept, NotHere, Piece, Smaller, Source, SourceBoard, SourceCard, Tool, Writers,
 };
@@ -96,6 +97,11 @@ pub fn links(card: &SourceCard) -> (Vec<WebLink>, LinksLeft) {
 #[must_use]
 pub fn stay(card: &SourceCard, item: Option<&Item>, tool: Tool) -> usize {
     let here = item.map_or(&[][..], |item| &item.files);
+    // Of which files it is the number, nobody knows now. Those that came hang there still, as far as anybody knows.
+    if card.says_no_files {
+        let came = here.iter().filter(|file| is_theirs(file, tool)).count();
+        return card.files.saturating_sub(came);
+    }
     let is_here = |one: &&Attached| {
         here.iter()
             .any(|file| is_theirs(file, tool) && file.there == one.id)
@@ -146,6 +152,12 @@ impl From<&SourceCard> for Hangs {
 }
 
 impl Hangs {
+    /// Whether the tool said now which files there are.
+    #[must_use]
+    pub fn is_known(&self) -> bool {
+        !self.all.is_empty() || !self.told.is_empty() || self.count == 0
+    }
+
     /// The files on the cards of a board that `is_wanted` says yes to, by the cards, with what the tool says of those that stay.
     #[must_use]
     pub fn on(board: &SourceBoard, is_wanted: impl Fn(&SourceCard) -> bool) -> BTreeMap<String, Self> {
@@ -260,9 +272,8 @@ pub fn files<'a>(
         }
     }
     // A card of which only the number of its files is known says nothing of any of them.
-    let is_known = !card.all.is_empty() || !card.told.is_empty() || card.count == 0;
     // What is gone for good goes also where nobody can write that down here any more.
-    if is_known && (!is_full || is_for_good) {
+    if card.is_known() && (!is_full || is_for_good) {
         // What came while its writer's account was active stays when that is closed. What only some may see now goes.
         let is_left_alone =
             |(id, why): &(String, NotHere), file: &File| *why == NotHere::NoActivePerson && *id == file.there;
@@ -302,6 +313,8 @@ pub struct Gives<'a> {
     pub still: usize,
     /// Those that are here and hang there no more, wherever they were added.
     pub not_there: Vec<&'a File>,
+    /// That those which go do whenever they were added.
+    pub all: bool,
 }
 
 impl Gives<'_> {
@@ -320,6 +333,35 @@ pub struct Goes {
     pub files: Option<Instant>,
     /// What is changed here, and so also that a file which was put there from here is removed, whether files go or not.
     pub changes: Option<Instant>,
+    /// Since when files went to its board when this very card was made for its work item, where they did: by the same word all of them go,
+    /// those from before it too.
+    pub along: Option<Instant>,
+}
+
+impl Goes {
+    /// The same for one card.
+    #[must_use]
+    pub fn to(self, card: &str, along: &BTreeMap<String, Along>) -> Self {
+        let along = along.get(card).map(|along| along.since);
+        Self { along, ..self }
+    }
+
+    /// Whether all files of its work item go there, whenever they were added.
+    fn is_of_all(self) -> bool {
+        self.files.is_some() && self.along == self.files
+    }
+
+    /// Since when the files of its work item go there: every one is later than the beginning of all time.
+    fn files_since(self, item: &Item) -> Option<Instant> {
+        let since = self.files.and_then(|since| goes_since(item, since));
+        since.map(|since| {
+            if self.is_of_all() {
+                Instant::default()
+            } else {
+                since
+            }
+        })
+    }
 }
 
 /// Since when that is so of one work item: what was done here before it was followed goes nowhere.
@@ -372,11 +414,15 @@ pub fn on_their_way(
     board: &Board,
     of: (Tool, &str),
     open: &BTreeSet<String>,
-    since: Instant,
+    (since, along): (Instant, &BTreeMap<String, Along>),
 ) -> BTreeSet<String> {
     let items = items(board, of).into_iter();
     let items = items.filter(|(card, _)| open.contains(*card));
-    let files = items.filter_map(|(_, item)| Some((item, goes_since(item, since)?)));
+    let goes = Goes {
+        files: Some(since),
+        ..Goes::default()
+    };
+    let files = items.filter_map(|(card, item)| Some((item, goes.to(card, along).files_since(item)?)));
     let files = files.flat_map(|(item, since)| item.files.iter().filter(move |file| is_to_go(file, since)));
     files
         .filter(|file| !clean(&file.name).is_held)
@@ -384,8 +430,16 @@ pub fn on_their_way(
         .collect()
 }
 
+/// Whether a file of this work item that is here alone can go onto its card, as far as is known without it.
+#[must_use]
+pub fn has_some_to_go(item: &Item) -> bool {
+    let can_go = |file: &File| file.went.is_empty() && file.there.is_empty() && !clean(&file.name).is_held;
+    !is_at_cap(item) && item.files.iter().any(can_go)
+}
+
 /// What of a work item's files is to go to its card, which is open there: those that somebody added here `since` its board has them go.
-/// None where it does not. One that was put there from here and is removed here goes off it in any case, while changes go there.
+/// None where it does not. Of a work item that this card was made for while they went, all go. One that was put there from here and is removed
+/// here goes off it in any case, while changes go there.
 ///
 /// One that came from there is there already. One that was removed here goes off the card where we put it there, and stays where somebody
 /// there did.
@@ -410,6 +464,7 @@ pub fn gives<'a>(card: &Hangs, item: &'a Item, tool: Tool, since: Goes) -> Gives
         .filter(|one| one.is_own && !named(&one.id))
         .collect();
     let went_since = since.changes.and_then(|since| goes_since(item, since));
+    let went_since = went_since.map(|went| since.along.map_or(went, |_| Instant::default()));
     let mut is_there = |file: &'a File| {
         let is_it = |one: &&Attached| {
             // An older one of the same name and size is another file.
@@ -452,8 +507,10 @@ pub fn gives<'a>(card: &Hangs, item: &'a Item, tool: Tool, since: Goes) -> Gives
             }
         }
     }
-    let since = since.files.and_then(|since| goes_since(item, since));
-    let Some(since) = since else { return out };
+    out.all = since.is_of_all();
+    let Some(since) = since.files_since(item) else {
+        return out;
+    };
     for file in here {
         if !file.went.is_empty() {
             if !hangs(&file.went) {

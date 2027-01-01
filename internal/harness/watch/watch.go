@@ -74,6 +74,7 @@ import (
 	"github.com/appshapes/brigade/internal/harness/socketpost"
 	"github.com/appshapes/brigade/internal/harness/transcript"
 	"github.com/appshapes/brigade/internal/harness/watchstate"
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/procutil"
 	"github.com/appshapes/brigade/internal/protocol"
 )
@@ -111,18 +112,18 @@ const (
 	// liveness tick as well.
 	DefaultHeartbeatInterval = polling.DefaultHeartbeatSeconds * time.Second
 	DefaultPollInterval      = 2 * time.Second
-	DefaultReadyTimeout      = 10 * time.Second
+	DefaultReadyTimeout      = 10 * limits.Times * time.Second
 	// DefaultFatalExitGrace is how long a child may outlive an `error`
 	// event it flagged retryable: false before it is stopped (C-37: 10 s).
 	DefaultFatalExitGrace = 10 * time.Second
 	// DefaultReplaceWait is how long the guard waits for a superseded
 	// watcher to remove its pidfile after the SIGTERM.
-	DefaultReplaceWait = 2 * time.Second
+	DefaultReplaceWait = 2 * limits.Times * time.Second
 	// DefaultCloseWaitClean and DefaultCloseWaitDeath bound the session
 	// close on the exit path: 1 s after a clean stop, 3 s when the Claude
 	// process died (6.6, 3.8).
-	DefaultCloseWaitClean = 1 * time.Second
-	DefaultCloseWaitDeath = 3 * time.Second
+	DefaultCloseWaitClean = 1 * limits.Times * time.Second
+	DefaultCloseWaitDeath = 3 * limits.Times * time.Second
 	// DefaultGiveUpFailures inside DefaultGiveUpWindow ends the fast
 	// restarts (6.6). A failure a restart can fix — `unavailable`,
 	// `rate_limited` — then puts the watcher on the slow schedule, where it

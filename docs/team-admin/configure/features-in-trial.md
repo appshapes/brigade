@@ -140,12 +140,12 @@ On the page **Trello**, under **Changes made here stay here**, an owner of the t
 
 **Files go too, where your team has Files on.** The window then says so, and everybody who can read that board on Trello can open them.
 
-- **Only what is added after an owner said yes to files goes**, and nothing from before. When your team let changes go before files could, or before you had **Files** on, none goes by that. The page **Trello** says then that what is added here stays here, and **Let files go there too** has it go. When you turn **Files** on for the team, the switch names each board that files go to from then on.
+- **On a card that is there already, only what is added after an owner said yes to files goes**, and nothing from before. **A work item that gets its card later takes all its files along.** When your team let changes go before files could, or before you had **Files** on, none goes by that. The page **Trello** says then that what is added here stays here, and **Let files go there too** has it go. When you turn **Files** on for the team, the switch names each board that files go to from then on.
 - **To stop it for one board,** turn **Files go both ways** off on the page **Trello**. With several boards the switch has the board's name. Nothing new goes or comes then, and what is on each side stays there.
 - **What somebody removes here goes off the card too**, when it was put there from here, also with that switch off. Where Trello does not let go of it, the work item says that it is still on the card, and Brigade goes on trying. Put back while that switch is on, it is on the card again, and a text there that showed it does not show it any more. Once you stop sending changes or let go of the board, it stays on Trello whatever is removed here, and the window says how many files that is.
 - **One that was put there from here and that somebody takes off its card is removed here**, where you can put it back for 30 days.
 - **A file that is too large for Trello stays here,** and its work item says so: on a free workspace that is more than 10 MB. A file whose name looks like a password stays here as well.
-- A text that shows a picture goes once the picture is there, and shows it there too. A text that went before is not sent again.
+- A text that shows a picture goes once the picture is there, and shows it there too. A text that went before is not sent again, but for the description of a new card, which goes once more when its pictures are there.
 
 When your server's key may only read, or another team on it writes to that board already, the window says so. When Brigade loses its right to write there later, the page **Trello** says so and whom to ask, and the dot in the side bar turns red.
 
@@ -156,11 +156,12 @@ Once changes go to a board, work that is made here can get a card there:
 - **All new work.** An owner of the team turns on **New work goes there too** on the page **Trello**, under **Changes made here go to …** (with several boards, a list there says to which one), and reads who will read it. Whoever adds something can still keep it here. A team has this on for one board: turning it on for another takes it from the first.
 - **One work item.** Anybody says it while they add it, or later at its line **Trello**: **On Ferry app too**, or **Only here**. In a session it is `brigade work-item onto 10012 'Ferry app'`, or `none`, and `--onto` with `add`.
 
-The server makes the card within seconds. It has the title, the description, whoever has the work where they are on that board, and the labels of its tags.
+The server makes the card within seconds. It has the title, the description, whoever has the work where they are on that board, and the labels of its tags. Its files follow.
 
 - It stands in the list there that goes with the one here. Where none does, it goes to the first list there, and the work item stays where it is here.
 - **The work item gets the number of its card** where no other work has that number, and is found by the one that it had. On a second board, whose cards have other numbers here, it keeps its own.
-- Only open work goes, and no roadmap item. Comments and files from before the card do not go; later ones do. A picture from before stands in the text there by its name, and the work item says that the file is only here.
+- Only open work goes, and no roadmap item. Comments from before the card do not go; later ones do.
+- **All its files go along, where files go to that board.** The card is there first, with a picture by its name in the text. Then the files go onto it, and the text shows its pictures there too, unless somebody on Trello changed it meanwhile. The text goes once for that: a picture that Trello takes only later stays in it by its name. Whoever puts a work item there in the app reads before that how many files go, and a session says it right after. Where files do not go to that board, the work item says that they are only here. A card that was made before your server had 0.78.0 keeps what it has.
 - When it cannot go, the work item says why: **Not on Ferry app yet**. While the board is paused or closed, it waits.
 - **When Trello's answer is lost,** the server first finds out what became of that card, and the next ones wait for that. It takes a minute or two, about ten when Trello answers everything but that, or as long as Trello does not answer at all, and what waits says so. Now and then nothing tells whether there is a card, also after your server lost what it had written down. Then the work item says that, and it gets no card before somebody says so. Look on the board: a card that is there comes here as a work item of its own, and you say **Only here** at this one. If there is none, press **Make a card**. That is asked in the app alone: `brigade work-item onto` does not answer it.
 - **Whatever else keeps a work item from its card,** it says so after five minutes: **It has no card yet, and Brigade does not know why**, or that it waits, while Trello comes and goes. Look on the board, and press **Make a card** or say **Only here**, as above.
@@ -185,7 +186,7 @@ When nothing shows up for five minutes, your company may let only its own people
 
 ## A space from Jira
 
-A *space* is what Jira called a project before. You see yours as it would stand here before one press brings it. Brigade changes nothing in Jira.
+A *space* is what Jira called a project before. You see yours as it would stand here before one press brings it, and from then on your board follows it. Brigade changes nothing in Jira.
 
 1. Turn **Jira** on under **In trial**, for everybody.
 2. Press **Bring it from Jira**. It is on Home while your board is empty, and on **Lists** always.
@@ -244,6 +245,10 @@ A new file comes once it is a minute old.
 
 When a file that came from Jira is deleted there, or only some may read its comment now, it is removed here too. Brigade cannot always tell which of the two it was, so neither can be put back: **whoever deletes a file in Jira by mistake cannot get it back from here**, as they can with a file from Trello. The server deletes the file at once. Once everybody can read it there again, it comes again.
 
+The same becomes of all files of a work item that is deleted in Jira, that gets a security level, or that Brigade cannot read there any more. Its texts stay here. One that was moved to another space keeps its files.
+
+While your team has the files off, or the space is paused, nothing goes from here.
+
 What stays: the file's name in the board's files on every member's machine, where a plugin from before this version still shows it, a copy with whoever opened it, and the copies that the server's operator makes, for as long as they are kept.
 
 What is added here stays here.
@@ -257,7 +262,17 @@ The page **Jira**, under **The team**, tells everybody in the team how many work
 - **Pause** it, and **Go on** later.
 - **Let go of it…** All work items stay here, with their comments and their keys, and nothing in Jira changes. Brigade reads nothing more in that space. It can still open it, until somebody takes that away in Jira.
 
-**When Brigade cannot open the space any more,** the page says so, and not why, because Jira does not say it. Everything here stays as it is. Nothing goes on by itself, also when Brigade can open the space again, because whoever closed it may have meant it. Let go of the space here and bring it again, with a new code. What is here already is found again and does not come twice.
+**It stays in step.** What somebody adds, moves, changes or finishes in Jira is so here mostly within a minute, and so is a comment. A few things can take up to an hour, and longer in a very large space: a link between two work items, a work item that went to another space, and one that Brigade may not open any more. Once a day Brigade reads the whole space again, and a change that it did not recognise before comes then.
+
+- **A version that is released in Jira comes out here,** and its finished work leaves the lists with it. In a space with no versions an epic that is done does the same. When Jira takes that back, the release is one to come here again, and Home says so.
+- **Finished work with no version to wait for** leaves the lists 14 days after it was finished.
+- **A work item that is deleted in Jira,** or that Brigade may not open any more, ends here, unless somebody worked on it here. Jira does not say which of the two it is.
+- **What you do here stays here.** The page lists it under **Changed here and not in Jira**: work in another list, with another title or in another release than there. When somebody changes the same thing in Jira later, theirs holds. Of a title or a description both texts stand, until somebody here says which it is to be.
+- **While Jira does not answer,** the page says since when. Nobody has to do anything: what changed meanwhile comes with the first answer.
+
+**When somebody restricts a work item or a comment in Jira later,** nothing more of it comes, and a comment is taken off its work item here. The work item says that it is shown only to some people in Jira, or that it cannot be read there any more, and has the text that came until then. Finished work that has left the lists is not read again, so a comment on it stays here. **What came before cannot be taken back:** it is in the history, on the machine of every member.
+
+**When Brigade cannot open the space any more,** the page says so and since when, and not why, because Jira does not say it. Everything here stays as it is, and can be worked on. Nothing goes on by itself, also when Brigade can open the space again, because whoever closed it may have meant it. Press **Bring it back…**: the window shows how to let Brigade in, and a new code for the space. What changed there meanwhile comes then. Or let go of the space here.
 
 ## Who has it
 

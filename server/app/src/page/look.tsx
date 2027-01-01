@@ -490,7 +490,11 @@ function Beside({ failed, isAsking, isRead, isSent = false, bring, whole, ...pan
   const comes = first !== undefined && hangs.files!.comes;
   // Also where none could come: then it is said why each of them stays.
   const isToCome = hangs.files !== undefined && hangs.files.comes;
-  const different = there ? differs(there, { ...beside, left }, done, isToCome ? staying(hangs.files!.stay ?? []) : undefined) : [...numbersOf(beside, board), ...differences({ ...beside, left }, first ? undefined : links)];
+  // With none to come now nobody is asked, and one that is attached later comes.
+  const comesLater = isToCome && (first === undefined || comes);
+  // Where none is to come, those that stay stand with what is different.
+  const stay = hangs.files && !first ? hangsSaid(hangs, t) : [];
+  const different = [...(there ? differs(there, { ...beside, left }, done, isToCome ? staying(hangs.files!.stay ?? []) : undefined) : [...numbersOf(beside, board), ...differences({ ...beside, left }, first ? undefined : links)]), ...stay];
   const isBlocked = isAsking || isSent || come.length === 0 || !!whole?.rows.isTooMuch;
   const readers = now.people.filter(({ id, not_here }) => !not_here && !now.gone.includes(id)).length;
   const goes = useRef<HTMLHeadingElement>(null);
@@ -561,7 +565,7 @@ function Beside({ failed, isAsking, isRead, isSent = false, bring, whole, ...pan
         {different.length > 0 && <section><h3>What is different here</h3><ul className="unfit"><Sentences of={different} files={hangs.is_off && turnsOn} /></ul></section>}
         <section>
           <h3>Who can read it then</h3>
-          {there ? <ReadThen there={there} readers={readers} team={now.team_name} comes={comes} /> : <>
+          {there ? <ReadThen there={there} readers={readers} team={now.team_name} comes={comesLater} /> : <>
           {come.filter((one) => one.public).map(({ id, name, commenters }) => (
             <p key={id}>
               <b>{name} is public on {tool}.</b> Anybody can read it there{commenters === "anybody" && <>, and anybody with a {tool} account can comment. Comments of people who are not on that board do not come here</>}.

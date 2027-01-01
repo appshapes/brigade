@@ -1312,12 +1312,13 @@ export interface FromTrelloAnswer {
 /**
  * `from-jira`, the owner's, where it is on: the space that this team says is theirs, by a code of ours in its description or its name. It is asked again while
  * somebody waits for it. `key` is what they typed, and is left out while they typed nothing: the server then keeps the one it has. `another` asks for
- * a code for another space, once one was found.
+ * a code for another space, once one was found. `space` is the id of one that is here and cannot be opened, in place of both.
  */
 export interface FromJiraAsk {
   team_ref: string;
   key?: string;
   another?: boolean;
+  space?: string;
 }
 export interface FromJiraAnswer {
   /** Where people open the one Jira that this server works with. */
@@ -1498,13 +1499,15 @@ export interface FilesCome {
 }
 /** The files that are added to work items here, and their cards. */
 export interface FilesGo {
-  /** The owner by whose act they go there, and when: none from before does. */
+  /** The owner by whose act they go there, and when: none from before does, but for those of a work item that got its card later. */
   by?: PersonId;
   since?: Time;
   /** The largest file that the tool takes on that board, where it said that one was too large and how large one may be is known. */
   limit?: number;
   /** When the server last went through the files here: what was added since is not told of yet. */
   at?: Time;
+  /** The numbers of the work items that take all their files along, because their card was made for them, until the server has read that card. */
+  along?: number[];
   items?: (FileGoesAt & { number: number })[];
 }
 export interface FileGoesAt {
@@ -1574,7 +1577,7 @@ export interface ApartFrom {
   here: string;
   there: string;
   state: Item["state"];
-  what: ("list" | "ended" | "title" | "text" | "person" | Unknown)[];
+  what: ("list" | "ended" | "title" | "text" | "person" | "release" | "no_release" | Unknown)[];
 }
 /** Something that somebody did there, on the work item where it came. */
 export interface CameIn {
@@ -2157,8 +2160,9 @@ export interface Requests {
   pause: { asks: OfBoard & { is_paused: boolean }; answers: { paused: boolean } };
   /** Who somebody there is here, by their id there: the person, or an empty id for nobody of the team. Without one nothing changes, and the answer is how many work items go with them. */
   "who-is": { asks: { team_ref: string; tool?: "jira"; member: string; person_id?: PersonId }; answers: { goes: number } | { person_id: PersonId } };
-  /** Of a board that Brigade was taken off, or that was moved away. A conflict `not_there`, `elsewhere` or `not_shown` says what is to be done there first. */
-  "take-back": { asks: { team_ref: string; board: string }; answers: { is: "here" } };
+  /** Of a board that Brigade was taken off, or that was moved away. A conflict `not_there`, `elsewhere` or `not_shown` says what is to be done there first,
+   * and of a space `not_seen` that its code is not there, or not any more. */
+  "take-back": { asks: OfBoard; answers: { is: "here" } };
   /** Whether what changes here goes there. */
   "files-come": { asks: FilesComeAsk; answers: { board: string } };
   "write-back": { asks: { team_ref: string; board: string; is_on: boolean; /** That the owner had it in front of them that files go there too. */ with_files?: boolean }; answers: { writes: boolean } };

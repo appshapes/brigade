@@ -1,5 +1,5 @@
 {
-  "rule": "A file that is gone in the tool it came from, or that only some may read there now, is gone here for good: nothing puts it back, and no line of the history names it, also none from before. Only a change of a tool can say so, and only of a file that came from one; of any other it says that it is removed. Whoever removed it here before did so all the same (work item 840, ADR 0153).",
+  "rule": "A file that is gone in Jira, or that only some may read there now, is gone here for good: nothing puts it back, and no line of the history names it, also none from before. Only a change of Jira can say so, and only of a file that came from there; of one from another tool, or that was added here, it says that it is removed. Whoever removed it here before did so all the same (work item 840, ADR 0155).",
   "files": [
     {
       "path": "people/00000000000000a1/000000001-1796083200000-00000001.json",
@@ -56,6 +56,22 @@
     {
       "path": "items/0000000000000001/000000013-1796083980000-0000000e.json",
       "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 13, \"at\": \"2026-12-01T00:13:00Z\", \"files\": [{\"id\": \"00000000000000f7\", \"gone\": true, \"for_good\": true}, {\"id\": \"00000000000000f2\", \"gone\": true, \"for_good\": true}], \"by\": \"Somebody, on Jira\", \"theirs\": {\"tool\": \"jira\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000014-1796084040000-0000000f.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 14, \"at\": \"2026-12-01T00:14:00Z\", \"files\": [{\"id\": \"00000000000000f8\", \"name\": \"map.png\", \"size\": 800, \"print\": \"sha256:8888888888888888888888888888888888888888888888888888888888888888\", \"there\": \"c8\"}, {\"id\": \"00000000000000f9\", \"name\": \"route.txt\", \"size\": 900, \"print\": \"sha256:9999999999999999999999999999999999999999999999999999999999999999\", \"there\": \"c9\"}], \"by\": \"Mira Lund, on Trello\", \"theirs\": {\"tool\": \"trello\", \"by\": \"70f0:mira\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000015-1796084100000-00000010.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 15, \"at\": \"2026-12-01T00:15:00Z\", \"files\": [{\"id\": \"00000000000000f8\", \"gone\": true, \"for_good\": true}, {\"id\": \"00000000000000f4\", \"gone\": true, \"for_good\": true}], \"by\": \"Mira Lund, on Trello\", \"theirs\": {\"tool\": \"trello\", \"by\": \"70f0:mira\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000016-1796084160000-00000011.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 16, \"at\": \"2026-12-01T00:16:00Z\", \"files\": [{\"id\": \"00000000000000f9\", \"gone\": true, \"for_good\": true}], \"by\": \"Somebody, on Jira\", \"theirs\": {\"tool\": \"jira\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000017-1796084220000-00000012.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 17, \"at\": \"2026-12-01T00:17:00Z\", \"files\": [{\"id\": \"00000000000000f8\", \"gone\": false}, {\"id\": \"00000000000000f9\", \"gone\": false}], \"by\": \"dana@example.com\", \"by_id\": \"00000000000000a1\", \"session\": \"worker\"}"
     }
   ],
   "board": {
@@ -105,6 +121,32 @@
             "by": "Mira Lund, on Jira",
             "theirs": {
               "tool": "jira",
+              "by": "70f0:mira"
+            }
+          },
+          {
+            "id": "00000000000000f8",
+            "name": "map.png",
+            "size": 800,
+            "print": "sha256:8888888888888888888888888888888888888888888888888888888888888888",
+            "there": "c8",
+            "at": "2026-12-01T00:14:00Z",
+            "by": "Mira Lund, on Trello",
+            "theirs": {
+              "tool": "trello",
+              "by": "70f0:mira"
+            }
+          },
+          {
+            "id": "00000000000000f9",
+            "name": "route.txt",
+            "size": 900,
+            "print": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+            "there": "c9",
+            "at": "2026-12-01T00:14:00Z",
+            "by": "Mira Lund, on Trello",
+            "theirs": {
+              "tool": "trello",
               "by": "70f0:mira"
             }
           }
@@ -188,7 +230,7 @@
         "created_at": "2026-12-01T00:01:00Z",
         "created_by": "Dana Whitfield",
         "created_by_id": "00000000000000a1",
-        "updated_at": "2026-12-01T00:13:00Z",
+        "updated_at": "2026-12-01T00:17:00Z",
         "comments": [],
         "history": [
           {
@@ -324,6 +366,53 @@
             },
             "files": [
               "00000000000000f7"
+            ]
+          },
+          {
+            "at": "2026-12-01T00:14:00Z",
+            "by": "Mira Lund, on Trello",
+            "what": "added map.png; added route.txt",
+            "theirs": {
+              "tool": "trello",
+              "by": "70f0:mira"
+            },
+            "files": [
+              "00000000000000f8",
+              "00000000000000f9"
+            ]
+          },
+          {
+            "at": "2026-12-01T00:15:00Z",
+            "by": "Mira Lund, on Trello",
+            "what": "removed map.png",
+            "theirs": {
+              "tool": "trello",
+              "by": "70f0:mira"
+            },
+            "files": [
+              "00000000000000f8"
+            ]
+          },
+          {
+            "at": "2026-12-01T00:16:00Z",
+            "by": "Somebody, on Jira",
+            "what": "removed route.txt",
+            "theirs": {
+              "tool": "jira"
+            },
+            "files": [
+              "00000000000000f9"
+            ]
+          },
+          {
+            "at": "2026-12-01T00:17:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker",
+            "what": "put back map.png; put back route.txt",
+            "files": [
+              "00000000000000f8",
+              "00000000000000f9"
             ]
           }
         ],

@@ -5,10 +5,11 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ask, Failed, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
 import { askOf, clockOf, toolOf } from "../core/followed.ts";
 import { takesNew } from "../core/goes-there.ts";
-import { goingOf, largeAt, wentStays } from "../core/files-go.ts";
+import { useTrial } from "./timeline.tsx";
+import { filesGo, goingOf, largeAt, TAKES_ALONG, wentStays } from "../core/files-go.ts";
 import { allStays, apartName, apartSaid, askedSaid, barOf, cameSaid, isAsked, standsOf, stayed, unreadSaid, waitSaid } from "../core/in-step.ts";
 import { count, tellsOf } from "../core/look.ts";
-import { nameThere } from "../core/elsewhere.ts";
+import { nameThere, numbered } from "../core/elsewhere.ts";
 import { dayOf } from "../core/project.ts";
 import { trialEnded } from "../core/trials.ts";
 import type { BoardFollowed, FollowedAnswer } from "../shapes.ts";
@@ -21,7 +22,7 @@ import { Given, ListName, useFollowed, useNow, useSeen } from "./from-trello.tsx
 import { Icon } from "./icons.tsx";
 import { called, ListMark, Writer } from "./looks.tsx";
 import { useShown, useTeam, wasAnOwners, When } from "./team.tsx";
-import { useOpenItem } from "./ui.tsx";
+import { useOpenItem, useUi } from "./ui.tsx";
 
 /** Asks the server for something of the owner's, and says what became of it. */
 export function useAct(done: (failed?: Failed) => void) {
@@ -60,6 +61,7 @@ export function ItsState({ board, answer, isYours, lets }: { board: BoardFollowe
   const by = paused && (paused.by === shown.you ? "You" : called(shown, shown.people.find(({ id }) => id === paused.by)?.name));
   const stands = standsOf(board, answer, now, by, isYours);
   const back = useTakesBack(board);
+  const ui = useUi();
   const goesOn = useAct(() => undefined);
   const icon = { "in step": "check", asking: "waits", behind: "waits", paused: "waits", cut: "link", barred: "waits" } as const;
   const look = { "in step": "its-state", asking: "its-state is-paused", behind: "its-state is-moving", paused: "its-state is-paused", cut: "its-state is-stopped", barred: "its-state is-moving" };
@@ -70,7 +72,10 @@ export function ItsState({ board, answer, isYours, lets }: { board: BoardFollowe
         <h2 aria-live="polite">{stands.title}</h2>
         <p className={stands.is === "cut" || stands.is === "barred" ? undefined : "quiet small"}>{stands.says}</p>
         {(back.failed ?? goesOn.failed) && <p role="alert">{back.failed ?? goesOn.failed}</p>}
-        {isYours && stands.is === "cut" && <p className="acts">{stands.back && <button type="button" className="first" aria-disabled={back.isSent} onClick={back.brings}>Bring it back</button>}{lets}</p>}
+        {isYours && stands.is === "cut" && <p className="acts">{stands.back && (board.tool === "jira"
+          // Whoever closed the space may have meant it, so it is shown to be theirs anew.
+          ? <button type="button" className="first" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "from-jira", back: board })}>Bring it back…</button>
+          : <button type="button" className="first" aria-disabled={back.isSent} onClick={back.brings}>Bring it back</button>)}{lets}</p>}
         {isYours && stands.is === "paused" && <p><button type="button" className="first" aria-disabled={goesOn.isSent} onClick={() => void goesOn.run(() => ask("pause", { ...askOf(team_ref, board), is_paused: false }, AbortSignal.timeout(LOADS)))}>Go on</button></p>}
       </div>
       {board.link && <a className="button" href={board.link} target="_blank" rel="noopener noreferrer">Open it {tellsOf(board).at} <Icon is="out" /></a>}
@@ -130,7 +135,9 @@ export function Changes({ board, isYours, others }: { board: BoardFollowed; isYo
 }
 
 /** Whether what is made here goes there too, which its owner says apart from what changes here. */
-function NewWork({ board: { id, name, new_work }, isYours, other }: { board: BoardFollowed; isYours: boolean; /** The board that has it now, and gives it up: a work item has one card. */ other: string | undefined }) {
+function NewWork({ board, isYours, other }: { board: BoardFollowed; isYours: boolean; /** The board that has it now, and gives it up: a work item has one card. */ other: string | undefined }) {
+  const { id, name, new_work } = board;
+  const hasFiles = useTrial("files") !== undefined;
   const { store: { team_ref } } = useTeam();
   const [asks, setAsks] = useState(false);
   const row = useRef<HTMLInputElement>(null);
@@ -149,22 +156,23 @@ function NewWork({ board: { id, name, new_work }, isYours, other }: { board: Boa
     <>
       <label className="switch-row new-work"><span>New work goes there too<span className="quiet small">{says}</span></span><input ref={row} type="checkbox" role="switch" aria-haspopup={new_work ? undefined : "dialog"} aria-disabled={stops.isSent} checked={new_work !== undefined} onChange={press} /></label>
       {stops.failed && <p role="alert">{stops.failed}</p>}
-      {asks && <LetsNewGo name={name} from={from} sends={() => sends(true)} close={close} />}
+      {asks && <LetsNewGo name={name} files={filesGo(board, hasFiles)} from={from} sends={() => sends(true)} close={close} />}
     </>
   );
 }
 
-export function LetsNewGo({ name: called, from: had, sends, close }: { name: string; from: string | undefined; sends: () => Promise<unknown>; close: () => void }) {
+export function LetsNewGo({ name: called, files: goes, from: had, sends, close }: { name: string; files: ReturnType<typeof filesGo>; from: string | undefined; sends: () => Promise<unknown>; close: () => void }) {
   const { team_name } = useShown();
   // What is read here stays what it was asked.
   const [name] = useState(called);
   const [from] = useState(had);
+  const [files] = useState(goes);
   const { isSent, failed, run } = useAct((failed) => failed || close());
   const label = `Let new work go to ${name} too?`;
   return (
     <Dialog label={label} close={close}>
       <h2>{label}</h2>
-      <p>Whatever somebody in {team_name} or their coding session adds from now on gets a card there, unless they keep it here. Everybody who can read {name} reads it, and what is written on it later.{from && ` It no longer goes to ${from}.`}</p>
+      <p>Whatever somebody in {team_name} or their coding session adds from now on gets a card there, unless they keep it here. Everybody who can read {name} reads it{files === "go" && ", with its files"}, and what is written on it later.{files === "unknown" && " Its files go there too if an owner of the team lets files go there."}{from && ` It no longer goes to ${from}.`}</p>
       {failed && <p role="alert">{failed}</p>}
       <div className="acts">
         <button type="button" autoFocus onClick={close}>Not now</button>
@@ -191,7 +199,7 @@ function LetsThemGo({ board: { id, name: called, files, went }, isToGo: now, wai
         <>
           <p>What is moved, written, assigned or ended here from now on changes its card there too{withFiles && ", and a file that is added here goes onto it"}. Everybody who can read {name} on Trello reads it: also what the team’s coding sessions write, with the name of whoever they work for.</p>
           <p><b>What ends here is archived there.</b> A release that ends many work items archives as many cards.</p>
-          <p className="quiet small">What was changed here before now does not go there, and new work stays here. You can stop it at any time.</p>
+          <p className="quiet small">What was changed here before now does not go there, and new work stays here.{withFiles && ` ${TAKES_ALONG}`} You can stop it at any time.</p>
         </>
       ) : <><p>What changes here stays here from now on. What went to Trello stays there{isRead && ", and what changes there goes on coming here"}.</p>{stays && <p>{stays}</p>}{waits && <p>What waits here does not go there any more.</p>}</>}
       {failed && <p role="alert">{failed}</p>}
@@ -237,7 +245,7 @@ export const Its = ({ name, count: many, children }: { name: string; count?: num
 );
 
 /** A work item, with what is to say of it under its title. */
-function Row({ id, number, title, says, mark, end }: { id: string | undefined; number?: number | undefined; title: string; says: string; mark: ReactNode; end?: ReactNode }) {
+function Row({ id, number, title, says, mark, end }: { id: string | undefined; /** What it is called by. */ number: string | undefined; title: string; says: string; mark: ReactNode; end?: ReactNode }) {
   const open = useOpenItem();
   const words = <>{mark}<span className="change"><span className="title">{number !== undefined && <><span className="number">{number}</span> </>}{title}</span><span className="quiet small">{says}</span></span>{end && <span className="end quiet small">{end}</span>}</>;
   return <li>{id ? <a href={open.address(id)} data-id={id} onClick={(event) => open.click(event, id)}>{words}</a> : <div className="room">{words}</div>}</li>;
@@ -293,29 +301,30 @@ export function ItsWork({ boards, came: all = [], isYours, isOne }: { boards: re
   const apart = boards.flatMap(({ id: board, apart: others = [], stays: kept = [] }) => others.filter(({ number }) => !kept.some((one) => one.number === number)).map((one) => ({ one, board })));
   const apart_count = boards.reduce((sum, { apart: others = [], apart_count: many = 0 }) => sum + many - others.length, apart.length);
   const listOf = (id: string) => shown.byId.get(id)?.list;
+  const calledBy = ({ id, number }: { id: string; number: number }) => numbered(shown.byId.get(id) ?? { number });
   return (
     <>
       {waiting > 1 && <p className="quiet small">{waitSaid(waiting)}</p>}
       {unread > 0 && <div className="lost" role="note"><p>{unreadSaid(unread)}</p></div>}
       {here.length > 0 && (
         <Its name="Does not go to Trello" count={here.length}>
-          <Some of={here}>{({ item, board, says }) => <Row key={`${board} ${item.id}`} id={item.id} number={item.number} title={item.title} says={`${on(board)}${says}`} mark={<ListMark shown={shown} list={item.list} />} />}</Some>
+          <Some of={here}>{({ item, board, says }) => <Row key={`${board} ${item.id}`} id={item.id} number={numbered(item)} title={item.title} says={`${on(board)}${says}`} mark={<ListMark shown={shown} list={item.list} />} />}</Some>
         </Its>
       )}
       {apart.length > 0 && (
         <Its name={apartName(apart.map(({ one }) => one), t)} count={apart_count}>
-          <Some of={apart}>{({ one, board }) => <Row key={one.id} {...one} says={`${on(board)}${apartSaid(one, t)}`} mark={listOf(one.id) ? <ListMark shown={shown} list={listOf(one.id)!} /> : <Icon is="page" />} />}</Some>
+          <Some of={apart}>{({ one, board }) => <Row key={one.id} {...one} number={calledBy(one)} says={`${on(board)}${apartSaid(one, t)}`} mark={listOf(one.id) ? <ListMark shown={shown} list={listOf(one.id)!} /> : <Icon is="page" />} />}</Some>
           {apart_count > apart.length && <p className="quiet small">And {count(apart_count - apart.length)} more.</p>}
         </Its>
       )}
       {came.length > 0 && (
         <Its name="What came">
-          <Some of={came}>{(one) => <Row key={`${one.id} ${one.at} ${one.what}`} {...one} says={`${on(one.board)}${nameThere(one.by, one.theirs, shown.people) || "Somebody"} ${cameSaid(one)}`} mark={<Writer shown={shown} name={one.by} id={undefined} theirs={one.theirs} />} end={<When at={one.at} />} />}</Some>
+          <Some of={came}>{(one) => <Row key={`${one.id} ${one.at} ${one.what}`} {...one} number={calledBy(one)} says={`${on(one.board)}${nameThere(one.by, one.theirs, shown.people) || "Somebody"} ${cameSaid(one)}`} mark={<Writer shown={shown} name={one.by} id={undefined} theirs={one.theirs} />} end={<When at={one.at} />} />}</Some>
         </Its>
       )}
       {(stays.length > 0 || archived.length > 0) && (
         <Its name="What did not come" count={stays.length + archived.length}>
-          <Some of={stays} last={archived.map((its) => <Archived key={its.id} board={its} isYours={isYours} isOne={isOne} />)}>{({ key, board, card, title, says, isPassword }) => <Row key={key} id={card === undefined ? undefined : byNumber.get(card)?.id} number={card} title={title || byNumber.get(card!)?.title || ""} says={`${on(board)}${says}`} mark={<Icon is={isPassword ? "lock" : "page"} />} />}</Some>
+          <Some of={stays} last={archived.map((its) => <Archived key={its.id} board={its} isYours={isYours} isOne={isOne} />)}>{({ key, board, card, title, says, isPassword }) => <Row key={key} id={card === undefined ? undefined : byNumber.get(card)?.id} number={card === undefined ? undefined : numbered(byNumber.get(card) ?? { number: card })} title={title || byNumber.get(card!)?.title || ""} says={`${on(board)}${says}`} mark={<Icon is={isPassword ? "lock" : "page"} />} />}</Some>
           {boards.some(({ tool }) => tool === "jira") && <p className="quiet small">Comments{boards.some(({ files }) => files && files.is !== "no") && " and files"} that Jira does not show to Brigade do not come here either, and we cannot count them.</p>}
         </Its>
       )}

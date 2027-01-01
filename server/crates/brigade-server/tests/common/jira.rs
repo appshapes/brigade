@@ -60,6 +60,8 @@ pub struct There {
     pub missing: Option<&'static str>,
     /// The same for 503.
     pub down: Option<&'static str>,
+    /// The same for a question after this issue alone.
+    pub down_for: Option<&'static str>,
     /// By how many seconds it is later there than here.
     pub ahead: i64,
     /// The bytes of the files, by `content` or `thumbnail` and their ids.
@@ -77,6 +79,8 @@ pub struct There {
     pub writes: bool,
     /// How many of the next counts of a space are one too many.
     pub too_many: usize,
+    /// The same for the pages of an issue's comments.
+    pub too_many_notes: usize,
 }
 
 pub struct Jira {
@@ -160,6 +164,9 @@ impl Space {
         for note in &mut notes {
             let older = self.older.get(note["id"].as_str().unwrap());
             note["body"] = older.cloned().unwrap_or_else(|| json!(words_of(&note["body"])));
+            if note["unread"] == true {
+                note["body"] = Value::Null;
+            }
         }
         Some(notes)
     }
@@ -225,12 +232,13 @@ fn date(seconds: i64) -> String {
     format!("Fri, {} {month} {} {} GMT", parts[2], parts[0], &time[..8])
 }
 
+/// A moment, as Jira writes it.
 fn written(seconds: i64) -> String {
     Moment { seconds, nanos: 0 }.rfc3339().replace('Z', ".000+0000")
 }
 
 /// An issue was finished as long ago as it was on 2027-01-02, for which the made-up spaces were written: what is done leaves the lists after
-/// some days, and a test reads the clock.
+/// some days, and the server reads the clock.
 fn is_as_old(issue: &mut Value) {
     let since = &mut issue["fields"]["statuscategorychangedate"];
     if let Some(text) = since.as_str() {
@@ -377,6 +385,11 @@ impl There {
                 page(asked, &versions, "values")
             }
             ("POST", ["search", "jql"]) => self.rows(&asked.json()),
+            ("POST", ["issue", "bulkfetch"])
+                if { self.down_for }.is_some_and(|id| asked.json()["issueIdsOrKeys"] == json!([id])) =>
+            {
+                Said::json(503, &json!({}))
+            }
             ("POST", ["issue", "bulkfetch"]) => self.whole(&asked.json()),
             ("GET", ["issue", id, "comment"]) => {
                 assert_eq!(of_query(asked, "orderBy"), Some("created"));
@@ -385,7 +398,15 @@ impl There {
                     false => space.notes(id),
                 };
                 let mut all = self.spaces.iter().filter_map(notes);
-                page(asked, &all.next().unwrap(), "comments")
+                let all = all.next().unwrap();
+                if let Some(left) = self.too_many_notes.checked_sub(1) {
+                    self.too_many_notes = left;
+                    return Said::json(
+                        200,
+                        &json!({"comments": &all[1..], "total": all.len() - 1, "startAt": 0}),
+                    );
+                }
+                page(asked, &all, "comments")
             }
             ("GET", ["attachment", kind @ ("content" | "thumbnail"), id]) => {
                 assert_eq!(of_query(asked, "redirect"), Some("false"));

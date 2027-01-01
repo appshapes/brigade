@@ -11,14 +11,16 @@
   make the script believe a mark with a run of the workflow missing after it, which would mail the list every
   release since an older email again. A release
   may show one picture under a change, made by the rules of `docs/email/README.md` (`make email-picture`).
-- **The scheduled jobs** (work item 433, ADR 0032). Three jobs run on the first of each month, each as ONE
+- **The scheduled jobs** (work item 433, ADR 0032). Two jobs run on the first of each month, each as ONE
   workflow whose steps are the personas in turn: `update-documentation.yml` (its writer follows
-  `.claude/agents/documenter.md`), `update-dependencies.yml` (`developer.md`, dependency-update mode) and
-  `review-repository.yml` (`reviewer.md`, review-repository mode). After the writer come a shell gate, a
-  reviewer (`reviewer.md`, scheduled-job mode), one fix cycle (`developer.md`) and a second review; an approved
-  change leaves as a pull request, which merges by itself when the required checks are green, except the
-  repository review's, which waits for the owner. No issue is opened and no issue is a work order: an issue
-  labelled `claude` starts nothing.
+  `.claude/agents/documenter.md`) and `update-dependencies.yml` (`developer.md`, dependency-update mode). After
+  the writer come a shell gate, a reviewer (`reviewer.md`, scheduled-job mode), one fix cycle (`developer.md`)
+  and a second review; an approved change leaves as a pull request, which merges by itself when the required
+  checks are green. No issue is opened and no issue is a work order: an issue labelled `claude` starts nothing.
+  - **The repository review no longer runs** (the owner's word of 2027-01-01, work item 878, ADR 0152). Its
+    workflow, `review-repository.yml` (`reviewer.md`, review-repository mode), has no schedule and is turned off
+    in GitHub's settings. Never turn it on, start it by hand or give it a schedule but at the owner's word. Its
+    file stays, in the same form as the other two, and the pull request of a run he asks for waits for him.
   - **A scheduled job names its work by its standing work item.** The number is `STANDING_WORK_ITEM` in the
     job's workflow file (434, 435 and 436; [conventions.md](conventions.md) says what such a work item is). The
     pull request is titled `<that number>: <the job's title>`, the squash merge takes the title, and the record
@@ -28,10 +30,10 @@
     mints a token of the Claude GitHub App, which the job's permissions do not bound. Never give that job a
     write permission, `id-token` or `GH_ACTIONS_TOKEN`, and never drop the input. The job `land` holds the
     owner's token in one step and runs no agent and nothing that came out of the writer's commits.
-  - **The three are one text** from a marked line on, and the shell steps are one script,
-    `scripts/ci/scheduled-job.sh`, which the job `work` runs from the commit the run started on. Change a step
-    in all three; what is a job's own (its number, title, gate, how it merges, the writer's brief) is above the
-    line. `scripts/ci/scheduled_job_test.go` holds all of it.
+  - **The three workflow files are one text**, the review's too, from a marked line on, and the shell steps are
+    one script, `scripts/ci/scheduled-job.sh`, which the job `work` runs from the commit the run started on.
+    Change a step in all three; what is a job's own (its number, title, gate, how it merges, the writer's brief)
+    is above the line. `scripts/ci/scheduled_job_test.go` holds all of it.
   - A run that fails is a red run with the report, the gate's findings and the reviews as its artifact. The
     owner hears of it from GitHub's own mail for a failed run; nothing else tells anyone.
 - **The agents on a pull request.** A pull request from a branch of the repository is reviewed by the reviewer

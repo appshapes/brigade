@@ -18,11 +18,19 @@ export function goingOf(board: Pick<BoardFollowed, "writes" | "cut" | "files">):
   return board.files.is === "no" ? "off" : board.files.goes?.since ? "goes" : "asks";
 }
 
+/** Whether the files of new work go there too. `isOn`: the team has files; nobody knows it then for a moment after the server started. */
+export const filesGo = (board: Parameters<typeof goingOf>[0], isOn: boolean): "go" | "stay" | "unknown" => (isOn && !board.files ? "unknown" : goingOf(board) === "goes" ? "go" : "stay");
+
+/** What an owner is told wherever they let files go there: those of a work item that gets its card later are from before their word. */
+export const TAKES_ALONG = "A work item that gets a card there takes all its files along.";
+/** The same where that is not so yet, and an owner is asked. */
+export const CAN_GO = `Files that are added here from now on can go there too, and ${TAKES_ALONG[0]!.toLowerCase()}${TAKES_ALONG.slice(1)}`;
+
 /** What is added to the switch "Files" itself, before and after it is on: which boards it reaches. */
 export function trialGoes(names: readonly string[]): string | undefined {
   if (names.length === 0) return undefined;
   const from = names.length === 1 ? names[0]! : `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`;
-  return `What is added to a work item from ${from} goes onto its card on Trello too, where everybody who can read that board can open it.`;
+  return `What is added to a work item from ${from} goes onto its card on Trello too, where everybody who can read that board can open it. ${TAKES_ALONG}`;
 }
 
 type Its = Pick<BoardFile, "id" | "went" | "there" | "theirs" | "at" | "name" | "size" | "is_coming">;
@@ -44,9 +52,9 @@ const SOON = 2 * 60_000;
 /**
  * What a work item says of its files and its card, for a board that what changes here goes to: `at` is what the server says of it, and `now`
  * its clock, by which it `judged` them last. `held`: until when nothing goes there. Without `going`, a file that was removed here and hangs
- * there still is all there is to say.
+ * there still is all there is to say. `isAlong`: its card was made for it, and it takes all its files there.
  */
-export function goesAt(files: readonly Its[], at: Partial<FileGoesAt>, { going, since, limit, judged, held, now }: { going: ReturnType<typeof goingOf>; since?: string | undefined; limit?: number | undefined; judged?: string | undefined; held?: string | undefined; now: number }): GoesLine[] {
+export function goesAt(files: readonly Its[], at: Partial<FileGoesAt>, { going, since, limit, judged, held, now, isAlong }: { going: ReturnType<typeof goingOf>; since?: string | undefined; limit?: number | undefined; judged?: string | undefined; held?: string | undefined; now: number; isAlong?: boolean | undefined }): GoesLine[] {
   const lines: GoesLine[] = [];
   const { large = [], still = 0, off } = at;
   if (going) {
@@ -54,7 +62,9 @@ export function goesAt(files: readonly Its[], at: Partial<FileGoesAt>, { going, 
     // One with a date ahead was added by a clock that is: whether it goes is the server's to say.
     const isNew = (file: Its): boolean => !isOnCard(file) && (!!file.is_coming || (Date.parse(file.at) <= now && Date.parse(file.at) > Date.parse(since ?? "") && (judged ? Date.parse(file.at) > Date.parse(judged) : !!held || now - Date.parse(file.at) < SOON)));
     const isLarge = (file: Its): boolean => large.some(({ name, size }) => name === file.name && size === file.size);
-    const goes = going === "goes" ? Math.min(unsent, (at.going ?? 0) + files.filter((file) => isNew(file) && !isLarge(file)).length) : 0;
+    // Of one that takes them along all go, whenever they were added and before the server went through them.
+    const toGo = isAlong ? files.filter((file) => !isOnCard(file) && !isLarge(file)).length : (at.going ?? 0) + files.filter((file) => isNew(file) && !isLarge(file)).length;
+    const goes = going === "goes" ? Math.min(unsent, toGo) : 0;
     const tooLarge = Math.min(large.length, unsent - goes);
     const here = unsent - goes - tooLarge;
     if (goes > 0 && held) lines.push({ key: "going", before: `${filesOf(goes)} ${goes === 1 ? "goes" : "go"} to `, card: "the card on Trello", after: ` once ${held}.` });

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+
+	"github.com/appshapes/brigade/internal/limits"
 )
 
 // WritePidfile creates path with O_CREATE|O_EXCL, mode 0600, and writes
@@ -28,7 +30,7 @@ func WritePidfile(path string, content []byte) error {
 	if _, err := f.Write(content); err != nil {
 		return fail("write", err)
 	}
-	if err := f.Sync(); err != nil {
+	if err := limits.Flush(f); err != nil {
 		return fail("fsync", err)
 	}
 	if err := f.Close(); err != nil {
