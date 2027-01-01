@@ -1,0 +1,39 @@
+# The tests of the board's app in the three browsers, on GitHub's machines (work item 827, lot D). Three browsers are
+# the heaviest run that the app has, and on a developer's machine everybody else there waits for it.
+#
+# When: by hand alone, on a branch that is pushed: `gh workflow run app-browsers.yml --ref <branch>`. It is no required
+# check, and nothing waits for it: `ci.yml`'s `lint` has Chromium on every push.
+#
+# What it does not tell: WebKit here is Playwright's build for Linux. What Safari on a Mac does of its own, a Mac shows.
+#
+# The steps are those of `ci.yml`'s `lint` for the app, with one browser for each job. `--with-deps` is for WebKit, which
+# wants libraries that the runner's image does not have. It reads the repository and has no secret.
+name: app-browsers
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: ${{ matrix.browser }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45                   # above the steps' own limits, 5 + 30, and what comes before them
+    strategy:
+      fail-fast: false                    # a red browser says nothing of the other two
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/app/package-lock.json
+      - run: npm ci --ignore-scripts && npx --no-install playwright-core install --with-deps ${{ matrix.browser }}
+        working-directory: server/app
+        timeout-minutes: 5
+      # The limit ends a run that hangs. Node's runner ends a hung test after three minutes and names it.
+      - run: make server-app-test BROWSERS=${{ matrix.browser }}
+        timeout-minutes: 30

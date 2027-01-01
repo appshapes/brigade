@@ -8,6 +8,7 @@ import { LANTERN, PEOPLE, withProjects } from "../standin/made.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { BROWSERS, column, dialog, KINDS, panel, saysToo, Session, tabTo, until } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
+import { still } from "./still.ts";
 import { inZones } from "./when.ts";
 
 const PHONE: BrowserContextOptions = { viewport: { width: 390, height: 844 }, hasTouch: true };
@@ -157,26 +158,20 @@ for (const browser of BROWSERS) {
     assert.equal(await page.getByRole("button", { name: /new (things? )?waits? for you/ }).count(), 0);
   });
 
-  each("Space that is held goes on down the page from a link", async (session, page) => {
+  withEachLetters(each, "Space that is held goes on down the page from a link", async (session, page) => {
     await page.setViewportSize({ width: 1200, height: 420 });
     await session.open("home");
     const link = page.getByRole("main").locator("a[data-id]").first();
     await link.focus();
     const at = () => page.evaluate(() => [...document.querySelectorAll("*")].reduce((sum, { scrollTop }) => sum + scrollTop, 0));
-    const held = async () => {
+    const held = async (after: number) => {
       await page.keyboard.down(" ");
-      let was = -1;
-      await until(async () => {
-        const is = await at();
-        const still = is > 0 && is === was;
-        was = is;
-        await page.waitForTimeout(150);
-        return still;
-      }, "the page to stand still");
-      return was;
+      await until(async () => (await at()) > after, `the page further down than ${after}`);
+      await still(page);
+      return at();
     };
-    const once = await held();
-    const twice = await held();
+    const once = await held(0);
+    const twice = await held(once);
     await page.keyboard.up(" ");
     assert.ok(twice > once, `${twice} after ${once}`);
   });

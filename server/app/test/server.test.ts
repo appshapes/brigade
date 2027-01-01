@@ -334,7 +334,7 @@ for (const name of BROWSERS) {
         const one = page.locator('[id="00000000000000e8"]');
         const isAs = async (title: string) => {
           await one.getByRole("heading", { name: title, exact: true }).waitFor();
-          await one.locator(".ruled").getByText("Any that is written").waitFor({ timeout: 5000 });
+          await one.locator(".ruled").getByText("Any that is written").waitFor();
         };
         await isAs("A naem is taken");
         await one.focus();
