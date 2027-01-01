@@ -47,6 +47,11 @@ pub struct There {
     pub missing: Option<&'static str>,
     /// The issues that are left out of the next answer that they would be in.
     pub left_out: Vec<&'static str>,
+    /// Whether the secret is not taken any more.
+    pub is_refused: bool,
+    /// Whether the site is on the plan that costs nothing, and whether the account looks after every space.
+    pub is_free: bool,
+    pub administers: bool,
     /// How many of the next counts of a space are one too many.
     pub too_many: usize,
 }
@@ -144,6 +149,12 @@ impl There {
         let named = asked.named();
         match named.as_str() {
             "GET /_edge/tenant_info" => return Said::json(200, &json!({"cloudId": SITE})),
+            "POST /oauth/token" if self.is_refused => {
+                return Said::json(
+                    401,
+                    &json!({"error": "access_denied", "error_description": "Unauthorized"}),
+                );
+            }
             "POST /oauth/token" => {
                 assert!(asked.body().ends_with(&format!("client_secret={SECRET}")));
                 self.passes += 1;
@@ -178,6 +189,29 @@ impl There {
             return self.says.remove(0);
         }
         match (method, path.split('/').collect::<Vec<_>>().as_slice()) {
+            ("GET", ["project", "search"]) if of_query(asked, "keys").is_some() => {
+                assert_eq!(of_query(asked, "expand"), Some("description"));
+                let key = of_query(asked, "keys").unwrap();
+                let found = self.spaces.iter().find(|space| space.about["key"] == key);
+                let found = found.map(|space| {
+                    let mut about = space.about.clone();
+                    about.as_object_mut().unwrap().remove("insight");
+                    about
+                });
+                Said::json(200, &json!({"values": found.as_slice(), "isLast": true}))
+            }
+            ("GET", ["instance", "license"]) => {
+                let plan = if self.is_free { "FREE" } else { "PAID" };
+                Said::json(
+                    200,
+                    &json!({"applications": [{"id": "jira-software", "plan": plan}]}),
+                )
+            }
+            ("GET", ["mypermissions"]) => {
+                assert!(self.space(of_query(asked, "projectId").unwrap()).is_some());
+                let has = json!({"key": "ADMINISTER_PROJECTS", "havePermission": self.administers});
+                Said::json(200, &json!({"permissions": {"ADMINISTER_PROJECTS": has}}))
+            }
             ("GET", ["project", "search"]) => {
                 assert_eq!(of_query(asked, "expand"), Some("insight"));
                 let mut found = self
@@ -263,6 +297,11 @@ impl Jira {
 
     pub fn with<T>(&self, does: impl FnOnce(&mut There) -> T) -> T {
         does(&mut self.there.lock().unwrap())
+    }
+
+    /// Somebody who looks after the nth space writes its description.
+    pub fn describe(&self, nth: usize, text: &str) {
+        self.with(|there| there.spaces[nth].about["description"] = json!(text));
     }
 
     /// The id of the nth space.

@@ -263,7 +263,7 @@ impl State {
 
 /// A word for a team: of its name, so that whoever reads it at Trello knows it, and four signs by chance, in the form by which
 /// it is known on a board also when it is good no more ([`way::has_our_form`]).
-fn new_word(team_name: &str) -> Result<String, Error> {
+pub fn new_word(team_name: &str) -> Result<String, Error> {
     let mut name = String::new();
     for letter in team_name.chars() {
         if letter.is_ascii_alphanumeric() {

@@ -3,6 +3,7 @@
 use brigade_board::text::line;
 use serde::Deserialize;
 
+use super::asks::Id;
 use crate::trello::or_none;
 
 /// Where an id and its secret are given a pass.
@@ -40,6 +41,7 @@ impl Pass {
 }
 
 /// The server's account there.
+#[derive(Clone)]
 pub struct Own {
     pub id: String,
     pub name: String,
@@ -107,4 +109,119 @@ pub fn account(text: &str) -> Option<Own> {
         name,
         address,
     })
+}
+
+members!(Spaces { values: Vec<OfSpace> });
+members!(OfSpace { id: String, key: String, name: String, text = "description": String });
+members!(Plans { applications: Vec<Plan> });
+members!(Plan {
+    id: String,
+    plan: String
+});
+members!(Rights {
+    permissions: Permissions
+});
+members!(Permissions { administers = "ADMINISTER_PROJECTS": Right });
+members!(Right { has = "havePermission": bool });
+
+/// A space whose description has the code that a team was given.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Shown {
+    /// It stays when the key changes.
+    pub id: Id,
+    pub key: String,
+    pub name: String,
+}
+
+/// A space's key as Jira has it, however it was typed: capitals, digits and `_`, a letter first. None for what can be no key.
+#[must_use]
+pub fn key(typed: &str) -> Option<String> {
+    let key = typed.trim().to_ascii_uppercase();
+    let is_of = |byte: u8| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_';
+    let is_key = key.starts_with(|first: char| first.is_ascii_uppercase()) && key.bytes().all(is_of);
+    (is_key && (2..=255).contains(&key.len())).then_some(key)
+}
+
+/// The space of that key when its description has the code, and else none, whatever the reason is: nobody is to learn here which spaces there
+/// are. The outer one is none for what is no answer of Jira's.
+#[must_use]
+pub fn with_code(text: &str, key: &str, code: &str) -> Option<Option<Shown>> {
+    let of: Spaces = serde_json::from_str(text).ok()?;
+    let is_within = |one: char| one.is_ascii_alphanumeric() || one == '-';
+    let has_code =
+        |one: &OfSpace| { one.text.split(|one| !is_within(one)) }.any(|word| word.eq_ignore_ascii_case(code));
+    let Some(one) = of.values.into_iter().find(|one| one.key == key && has_code(one)) else {
+        return Some(None);
+    };
+    Some(Some(Shown {
+        id: one.id.parse().ok()?,
+        name: line(&one.name),
+        key: one.key,
+    }))
+}
+
+/// Whether the site is on the plan that costs nothing.
+#[must_use]
+pub fn is_free(text: &str) -> Option<bool> {
+    let of: Plans = serde_json::from_str(text).ok()?;
+    let jira = of
+        .applications
+        .into_iter()
+        .find(|one| one.id == "jira-software")?;
+    Some(jira.plan == "FREE")
+}
+
+#[must_use]
+pub fn administers(text: &str) -> Option<bool> {
+    let of: Rights = serde_json::from_str(text).ok()?;
+    Some(of.permissions.administers.has)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_key_is_found_however_it_was_typed_and_nothing_else_gets_into_a_question() {
+        assert_eq!(key(" ferry ").as_deref(), Some("FERRY"));
+        assert_eq!(key("Q4_TEAM").as_deref(), Some("Q4_TEAM"));
+        let long = "F".repeat(256);
+        for no in [
+            "",
+            "F",
+            "4Q",
+            "_Q",
+            "FERRY-41",
+            "FERRY&keys=QUAY",
+            "FERRY/QUAY",
+            "FÄHRE",
+            &long,
+        ] {
+            assert_eq!(key(no), None, "{no}");
+        }
+    }
+
+    #[test]
+    fn a_space_is_there_with_its_code_alone_as_a_word_of_its_own() {
+        let found = |key: &str, description: &str| {
+            let of = serde_json::json!({"values": [{
+                "id": "10041", "key": key, "name": "Ferry app", "description": description,
+            }]});
+            with_code(&of.to_string(), "FERRY", "ferry-7Q2K").unwrap()
+        };
+        let ferry = Shown {
+            id: 10041,
+            key: "FERRY".to_owned(),
+            name: "Ferry app".to_owned(),
+        };
+        for has in ["ferry-7Q2K", "Boats.\r\nFERRY-7q2k", "For us (ferry-7Q2K)."] {
+            assert_eq!(found("FERRY", has).as_ref(), Some(&ferry), "{has}");
+        }
+        for has_not in ["", "ferry-7Q2", "ferry-7Q2K9", "the-ferry-7Q2K", "ferry 7Q2K"] {
+            assert_eq!(found("FERRY", has_not), None, "{has_not}");
+        }
+        assert_eq!(found("QUAY", "ferry-7Q2K"), None);
+        assert_eq!(with_code(r#"{"values": []}"#, "FERRY", "ferry-7Q2K"), Some(None));
+        assert_eq!(with_code("<html>", "FERRY", "ferry-7Q2K"), None);
+    }
 }

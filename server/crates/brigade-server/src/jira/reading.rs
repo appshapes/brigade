@@ -75,17 +75,10 @@ struct Reads<'a> {
 }
 
 impl Reads<'_> {
-    /// Asks one thing. That Jira refuses it says nothing of the space: that is gone when the list of spaces has none, and for no other
-    /// reason.
-    async fn text(&mut self, ask: &Ask) -> Result<Option<String>, Trouble> {
-        let text = match self.calls.text(ask).await {
-            Err(Trouble::Gone) => Err(Trouble::Down),
-            other => other,
-        }?;
-        if let Some(text) = &text {
-            self.room = self.room.checked_sub(text.len()).ok_or(Trouble::TooLarge)?;
-        }
-        Ok(text)
+    /// Counts what came against what may come.
+    fn takes(&mut self, text: &str) -> Result<(), Trouble> {
+        self.room = self.room.checked_sub(text.len()).ok_or(Trouble::TooLarge)?;
+        Ok(())
     }
 
     async fn read<T>(
@@ -93,12 +86,12 @@ impl Reads<'_> {
         ask: &Ask,
         read: impl FnOnce(&str) -> Option<T>,
     ) -> Result<(String, T), Trouble> {
-        let text = self.text(ask).await?.ok_or(Trouble::TooLarge)?;
-        let of = apart(|| read(&text)).flatten().ok_or(Trouble::Unread)?;
+        let (text, of) = self.calls.read(ask, read).await?;
+        self.takes(&text)?;
         Ok((text, of))
     }
 
-    /// The space, and how many issues Jira counts in it.
+    /// The space, and how many issues Jira counts in it. It is gone when Jira has none of that id for us, and for no other reason.
     async fn counted(&mut self) -> Result<(String, usize), Trouble> {
         self.read(&asks::space(self.space), asks::of_space)
             .await?
@@ -152,13 +145,14 @@ impl Reads<'_> {
             let mut missing = Vec::new();
             while !waiting.is_empty() {
                 let some: Vec<Id> = waiting.iter().take(size).copied().collect();
-                let Some(text) = self.text(&ask(&some)).await? else {
+                let Some(text) = self.calls.text(&ask(&some)).await? else {
                     if size == 1 {
                         return Err(Trouble::TooLarge);
                     }
                     size = (size / 4).max(1);
                     continue;
                 };
+                self.takes(&text)?;
                 let of = apart(|| asks::of_issues(&text)).flatten();
                 let (came, cannot) = of.ok_or(Trouble::Unread)?;
                 if is_again && cannot > 0 {
@@ -196,7 +190,7 @@ impl Reads<'_> {
     async fn whole(&mut self, settled: &Settled, at: Moment, count: &AtomicUsize) -> Result<Whole, Trouble> {
         let mut whole = Whole {
             site: self.calls.site(),
-            account: self.calls.account().await?,
+            account: self.calls.own().await?.id,
             statuses: String::new(),
             ..Whole::default()
         };

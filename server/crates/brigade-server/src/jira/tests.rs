@@ -1,26 +1,33 @@
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 use brigade_board::time::Instant as Moment;
 use brigade_connect::jira::{Answered, Settled, Space, read};
+use serde_json::{Value, json};
 
-use super::Setting;
 use super::calls::Calls;
 use super::reading::whole;
+use super::{ASKED_EVERY, ASKED_EVERY_WHEN_REFUSED, Jira, LASTS, Setting};
 use crate::gateway::config::Secret;
 use crate::gateway::jira::{ACCOUNT, Jira as StandIn, SECRET};
 use crate::gateway::standin::Said;
 use crate::trello::Trouble;
 
-fn started(spaces: &[&str]) -> (StandIn, Calls) {
-    let at = StandIn::start(spaces);
-    let calls = Calls::new(Setting {
+fn setting(at: &StandIn) -> Setting {
+    Setting {
         site: "quay.example".to_owned(),
         client_id: "an-id".to_owned(),
         client_secret: Secret::of(SECRET),
         at: Some(at.stand_in.url.clone()),
-    });
+    }
+}
+
+fn started(spaces: &[&str]) -> (StandIn, Calls) {
+    let at = StandIn::start(spaces);
+    let calls = Calls::new(setting(&at));
     (at, calls)
 }
 
@@ -108,7 +115,7 @@ async fn a_pass_that_is_over_is_followed_by_another_and_one_refusal_stops_nothin
     of_jira(&at, &calls).await.unwrap();
     assert_eq!(at.count("oauth"), 1);
     // Jira ends it before its time.
-    at.with(|there| there.says = vec![Said::json(401, &serde_json::json!({}))]);
+    at.with(|there| there.says = vec![Said::json(401, &json!({}))]);
     of_jira(&at, &calls).await.unwrap();
     assert_eq!(at.count("oauth"), 2);
     // What the account may not ask for is refused with the same number.
@@ -137,7 +144,7 @@ async fn comments_that_are_not_there_any_more_do_not_say_that_the_space_is_gone(
 #[tokio::test]
 async fn jira_is_left_alone_for_as_long_as_it_wants() {
     let (at, calls) = started(&["one-hidden"]);
-    let busy = |seconds: &str| Said::json(429, &serde_json::json!({})).with("Retry-After", seconds);
+    let busy = |seconds: &str| Said::json(429, &json!({})).with("Retry-After", seconds);
     at.with(|there| there.says = vec![busy("0"), busy("1")]);
     let before = std::time::Instant::now();
     of_jira(&at, &calls).await.unwrap();
@@ -156,4 +163,162 @@ async fn a_space_that_the_account_cannot_open_is_not_there() {
     let read = whole(&calls, 99, &Settled::default(), read_at(), &count).await;
     assert_eq!(read.err(), Some(Trouble::Gone));
     assert_eq!((at.count("search/jql"), at.count("bulkfetch")), (0, 0));
+}
+
+/// A server with the spaces `QUAY` and `PIER`.
+fn way_in() -> (StandIn, Arc<Jira>) {
+    let at = StandIn::start(&["versions", "epics"]);
+    let jira = Arc::new(Jira::new(setting(&at)));
+    (at, jira)
+}
+
+/// Moves what is known into the past, as if time had gone by.
+fn time_passes(jira: &Jira, time: Duration) {
+    for way in jira.state().ways.values_mut() {
+        let times = [
+            Some(&mut way.ends),
+            way.asked.as_mut(),
+            way.seen.as_mut(),
+            way.named.as_mut().map(|(_, since)| since),
+        ];
+        for at in times.into_iter().flatten() {
+            *at = at.checked_sub(time).unwrap();
+        }
+    }
+}
+
+/// What the page of a team says that has this key on it, once Jira may be asked again.
+async fn page(jira: &Arc<Jira>, team: &str, key: &str) -> Value {
+    time_passes(jira, ASKED_EVERY);
+    jira.look_for(team, team, key, false).await.unwrap();
+    jira.said(team)
+}
+
+fn code(said: &Value) -> &str {
+    said["code"].as_str().unwrap()
+}
+
+#[tokio::test]
+async fn until_the_code_is_there_the_page_says_the_same_of_every_key_and_names_no_space() {
+    let (at, jira) = way_in();
+    let first = page(&jira, "ferry", "").await;
+    assert!(code(&first).starts_with("ferry-"));
+    let own = json!({"name": "Brigade", "address": "brigade@serviceaccount.example"});
+    let all = json!({"site": "quay.example", "account": own, "code": code(&first)});
+    assert_eq!(first, all);
+    assert_eq!(at.count("project"), 0);
+
+    at.describe(0, "Boats, and ferry-2A2A of another day.");
+    let mut said = Vec::new();
+    // One that is there without the code, and one that Jira shows nobody like us: it does not tell that from one that is not there.
+    for key in ["QUAY", "NOSUCH", "quay"] {
+        let mut one = page(&jira, "ferry", key).await;
+        assert_eq!(one["key"], key.to_uppercase());
+        one.as_object_mut().unwrap().remove("key");
+        said.push(one);
+    }
+    assert!(said.iter().all(|one| *one == said[0]), "{said:?}");
+    let mut as_before = said[0].clone();
+    for of_time in ["for_seconds", "seen_seconds"] {
+        assert_eq!(as_before.as_object_mut().unwrap().remove(of_time), Some(json!(0)));
+    }
+    assert_eq!(as_before, all);
+    // What can be no key is no question.
+    let asked = at.stand_in.asked().len();
+    assert_eq!(page(&jira, "ferry", "QUAY&keys=PIER").await, all);
+    assert_eq!(at.stand_in.asked().len(), asked);
+    for asked in at
+        .stand_in
+        .asked()
+        .iter()
+        .filter(|one| one.named().contains("project"))
+    {
+        assert!(asked.target().contains("keys=QUAY&") || asked.target().contains("keys=NOSUCH&"));
+    }
+}
+
+#[tokio::test]
+async fn a_space_is_there_once_its_description_has_the_code_and_nothing_in_it_is_read() {
+    let (at, jira) = way_in();
+    let word = code(&page(&jira, "ferry", "QUAI").await).to_owned();
+    // The key is put right, and the code stays.
+    assert_eq!(code(&page(&jira, "ferry", "QUAY").await), word);
+    at.describe(0, &format!("Boats.\r\n{word}"));
+    // Another team that names it has a code of its own.
+    assert_eq!(page(&jira, "harbour", "QUAY").await["space"], Value::Null);
+
+    let said = page(&jira, "ferry", "QUAY").await;
+    let space = json!({"id": "10041", "key": "QUAY", "name": "Quay app"});
+    assert_eq!((&said["space"], &said["code"]), (&space, &Value::Null));
+    assert_eq!(said["is_everybodys"], Value::Null);
+    for read in ["search/jql", "bulkfetch", "statuses", "version"] {
+        assert_eq!(at.count(read), 0, "{read}");
+    }
+    // The code may go from there, and Jira is not asked again.
+    at.describe(0, "Boats.");
+    let asked = at.stand_in.asked().len();
+    assert_eq!(page(&jira, "ferry", "QUAY").await, said);
+    assert_eq!(at.stand_in.asked().len(), asked);
+
+    // Another space takes another code, whether somebody says so or names it. The one that was used opens nothing more.
+    at.describe(1, &word);
+    let other = page(&jira, "ferry", "PIER").await;
+    assert!(code(&other) != word && other["space"].is_null());
+    let second = code(&other).to_owned();
+    at.describe(1, &second);
+    assert_eq!(page(&jira, "ferry", "PIER").await["space"]["key"], "PIER");
+    jira.look_for("ferry", "ferry", "", true).await.unwrap();
+    assert!(![word, second].iter().any(|had| had == code(&jira.said("ferry"))));
+}
+
+#[tokio::test]
+async fn on_a_free_site_the_page_says_that_the_code_can_be_anybodys() {
+    for (is_free, administers) in [(true, true), (true, false), (false, true)] {
+        let (at, jira) = way_in();
+        at.with(|there| (there.is_free, there.administers) = (is_free, administers));
+        at.describe(0, code(&page(&jira, "ferry", "QUAY").await));
+        let said = page(&jira, "ferry", "QUAY").await;
+        assert_eq!(said["space"]["key"], "QUAY");
+        assert_eq!(said["is_everybodys"] == true, is_free && administers);
+    }
+    // Where Jira does not say it, the space is not there yet: nobody presses without that sentence.
+    let (at, jira) = way_in();
+    at.describe(0, code(&page(&jira, "ferry", "QUAY").await));
+    at.with(|there| there.closed = Some("license"));
+    let said = page(&jira, "ferry", "QUAY").await;
+    assert_eq!((&said["space"], &said["trouble"]), (&Value::Null, &json!("down")));
+}
+
+#[tokio::test]
+async fn a_code_is_good_for_an_hour_and_jira_is_not_asked_more_often_for_another_key() {
+    let (at, jira) = way_in();
+    page(&jira, "ferry", "QUAY").await;
+    let asked = at.count("project/search");
+    for key in ["PIER", "QUAY", "PIER"] {
+        jira.look_for("ferry", "ferry", key, key == "QUAY").await.unwrap();
+    }
+    assert_eq!(at.count("project/search"), asked);
+
+    let (at, jira) = way_in();
+    let first = code(&page(&jira, "ferry", "QUAY").await).to_owned();
+    time_passes(&jira, LASTS);
+    at.describe(0, &first);
+    let later = page(&jira, "ferry", "QUAY").await;
+    assert!(code(&later) != first && later["space"].is_null());
+}
+
+#[tokio::test]
+async fn while_jira_does_not_take_the_secret_it_is_asked_once_a_minute() {
+    let (at, jira) = way_in();
+    at.with(|there| there.is_refused = true);
+    assert_eq!(page(&jira, "ferry", "QUAY").await["trouble"], "refused");
+    assert_eq!(page(&jira, "ferry", "QUAY").await["trouble"], "refused");
+    assert_eq!(at.count("oauth"), 1);
+    at.with(|there| there.is_refused = false);
+    time_passes(&jira, ASKED_EVERY_WHEN_REFUSED);
+    let said = page(&jira, "ferry", "QUAY").await;
+    assert_eq!(
+        (&said["trouble"], &said["seen_seconds"]),
+        (&Value::Null, &json!(0))
+    );
 }

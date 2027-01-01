@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use brigade_connect::apart::apart;
 use brigade_connect::jira::asks::Ask;
 use brigade_connect::jira::way::{self, Own, Pass, READS_PEOPLE, READS_WORK, Wrong};
 use brigade_gateway::HttpRequest;
@@ -193,9 +194,9 @@ impl Calls {
         Ok(new)
     }
 
-    /// The id of the server's own account there.
-    pub async fn account(&self) -> Result<String, Trouble> {
-        Ok(self.signed(None).await?.own.id.clone())
+    /// The server's own account there.
+    pub async fn own(&self) -> Result<Own, Trouble> {
+        Ok(self.signed(None).await?.own.clone())
     }
 
     /// Waits for as long as Jira wants, but not for longer than somebody would.
@@ -269,10 +270,19 @@ impl Calls {
                         return Err(Trouble::Busy);
                     }
                 }
-                // A search in a space that the account cannot open is a wrong question to Jira.
-                400 | 401 | 403 | 404 => return Err(Trouble::Gone),
+                // Also when it says that there is no such thing: that is of this question, and says nothing of the space.
                 _ => return Err(Trouble::Down),
             }
         }
+    }
+    /// Asks, and reads the answer apart: somebody else wrote it.
+    pub async fn read<T>(
+        &self,
+        ask: &Ask,
+        read: impl FnOnce(&str) -> Option<T>,
+    ) -> Result<(String, T), Trouble> {
+        let text = self.text(ask).await?.ok_or(Trouble::TooLarge)?;
+        let of = apart(|| read(&text)).flatten().ok_or(Trouble::Unread)?;
+        Ok((text, of))
     }
 }

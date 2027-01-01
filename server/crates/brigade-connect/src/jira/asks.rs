@@ -35,6 +35,28 @@ fn post(path: &str, body: &Value) -> Ask {
     }
 }
 
+/// The space of that key ([`super::way::key`]) with its description, where the account can open it. Jira finds none for small letters.
+#[must_use]
+pub fn named(key: &str) -> Ask {
+    get(format!(
+        "/rest/api/3/project/search?keys={key}&expand=description"
+    ))
+}
+
+/// Which plan the site is on.
+#[must_use]
+pub fn plan() -> Ask {
+    get("/rest/api/3/instance/license".to_owned())
+}
+
+/// Whether the account looks after that space.
+#[must_use]
+pub fn rights(space: Id) -> Ask {
+    get(format!(
+        "/rest/api/3/mypermissions?permissions=ADMINISTER_PROJECTS&projectId={space}"
+    ))
+}
+
 /// The space with the number of its issues, where the account can open it.
 #[must_use]
 pub fn space(id: Id) -> Ask {
