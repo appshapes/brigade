@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ask } from "../core/ask.ts";
-import { noCodeYet } from "../core/from-jira.ts";
+import { isKey, noCodeYet } from "../core/from-jira.ts";
 import { troubleSaid } from "../core/from-trello.ts";
 import type { FromJiraAnswer } from "../shapes.ts";
 import { Dialog } from "./dialog.tsx";
@@ -13,6 +13,8 @@ import { useShown, useTeam } from "./team.tsx";
 
 /** So long after the last letter the key is asked for. */
 const TYPED = 400;
+/** So long after it somebody is told that what stands there can be no key. */
+const RESTED = 2000;
 
 interface Seen {
   answer?: FromJiraAnswer;
@@ -35,6 +37,13 @@ export function FromJira({ close }: { close: () => void }) {
     const timer = setTimeout(() => setKey(typed), TYPED);
     return () => clearTimeout(timer);
   }, [typed]);
+  const isNone = !!typed?.trim() && !isKey(typed);
+  const [isTold, setTold] = useState(false);
+  useEffect(() => {
+    if (!isNone) return setTold(false);
+    const timer = setTimeout(() => setTold(true), RESTED);
+    return () => clearTimeout(timer);
+  }, [typed, isNone]);
   const [more, setMore] = useState(0);
   const wants = useRef(false);
   const had = useRef<string>(undefined);
@@ -59,7 +68,7 @@ export function FromJira({ close }: { close: () => void }) {
   const seconds = answer?.seen_seconds === undefined ? undefined : answer.seen_seconds + since;
   const trouble = failed ? [failed, "This page goes on looking."] : answer?.trouble && troubleSaid(answer.trouble, seconds, "Jira");
   const looks = trouble || (answer?.key && answer.for_seconds !== undefined && noCodeYet(answer.key, seconds, (answer.for_seconds + since) * 1000));
-  const changed = isNew ? ["The code has changed.", "If you put the one from before into the description, put this one there in its place."] : undefined;
+  const changed = isNew ? ["The code has changed.", "If the one from before is in the description, put this one in its place."] : undefined;
   return (
     <Dialog label="Bring a Jira space here" close={close}>
       <h2>Bring a Jira space here</h2>
@@ -70,7 +79,8 @@ export function FromJira({ close }: { close: () => void }) {
           <ol className="to-do">
             <li>
               <p><label htmlFor="jira-key"><b>Say which space it is.</b> Its key in Jira, the letters in front of each number:</label></p>
-              <input id="jira-key" className="its-key" type="text" autoComplete="off" autoCapitalize="characters" spellCheck={false} value={typed ?? answer.key ?? ""} onChange={({ target }) => setTyped(target.value)} />
+              <input id="jira-key" className="its-key" type="text" autoComplete="off" autoCapitalize="characters" spellCheck={false} value={typed ?? answer.key ?? ""} onChange={({ target }) => setTyped(target.value)} onBlur={() => setTold(isNone)} />
+              <p className="quiet small" role="status">{isNone && isTold && <><b>That cannot be a key.</b> In FERRY-41, the key is FERRY.</>}</p>
             </li>
             <li>
               <p><b>Let Brigade into it in Jira,</b> as you would a colleague: Space settings, then Access or People. A role that can only read is enough. If everybody on your Jira can open the space, there is nothing to do here.{account && " Its address there:"}</p>

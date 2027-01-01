@@ -4,9 +4,9 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
-import { noCodeYet } from "../src/core/from-jira.ts";
+import { isKey, noCodeYet } from "../src/core/from-jira.ts";
 import { troubleSaid } from "../src/core/from-trello.ts";
-import { TEAMS } from "../standin/server.ts";
+import { TEAMS, THERE } from "../standin/server.ts";
 import { BROWSERS, dialog, KINDS, Session, until } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
 
@@ -18,6 +18,12 @@ test("that there is no code yet is said without a reason, and after some minutes
   assert.match(then, /^We see only that, and not why\. .+ This page goes on looking\.$/);
   assert.deepEqual(troubleSaid("down", 42, "Jira"), ["Jira does not answer at the moment. It last did 42 seconds ago.", "This page goes on looking."]);
   assert.equal(troubleSaid("refused", 4, "Jira")[0], "Jira does not let Brigade in at the moment.");
+  assert.deepEqual(troubleSaid("busy", 4, "Jira"), ["Jira asks Brigade to wait a moment.", "This page goes on looking."]);
+});
+
+test("a key is told by its form, as the server does it", () => {
+  for (const typed of ["FERRY", " ferry ", "FERRY-41", "Q4_TEAM"]) assert.ok(isKey(typed), typed);
+  for (const typed of ["", "F", "Ferry app", "4Q", "_Q", "-41", "FÄHRE", "FERRY/QUAY"]) assert.ok(!isKey(typed), typed);
 });
 
 for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name}`, () => {
@@ -46,7 +52,20 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
       for (const given of ["brigade-4k2m9x7qpd@serviceaccount.example", "ferry-7Q2K"]) await dialog(page).locator("code", { hasText: given }).waitFor();
       assert.equal(await dialog(page).locator(".looks-for").count(), 0, "nothing is looked for yet");
       const key = dialog(page).getByLabel("Say which space it is.");
+      // Many type the name.
+      const none = dialog(page).getByText("That cannot be a key. In FERRY-41, the key is FERRY.");
+      await key.fill("Ferry app");
+      assert.equal(await none.count(), 0, "somebody is typing");
+      await none.waitFor();
       await key.fill("ferry");
+      await none.waitFor({ state: "detached" });
+      await dialog(page).getByText("No code in FERRY yet, seen 4 seconds ago.").waitFor();
+      await key.fill("F");
+      await key.blur();
+      assert.equal(await none.count(), 1, "whoever leaves the field is told at once");
+      await key.fill("");
+      await none.waitFor({ state: "detached" });
+      await key.fill("FERRY-41");
       await dialog(page).getByText("No code in FERRY yet, seen 4 seconds ago.").waitFor();
       // Whoever closes it and comes back finds it as it was.
       await dialog(page).getByRole("button", { name: "Close" }).click();
@@ -58,7 +77,7 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
       await dialog(page).getByText("Jira does not let Brigade in at the moment.").waitFor();
       // The server was started again: the code that stands in Jira is nobody's any more.
       switches.jira = { key: "FERRY", code: "ferry-5T8N" };
-      await dialog(page).locator(".its-change", { hasText: "If you put the one from before into the description, put this one there in its place." }).waitFor();
+      await dialog(page).locator(".its-change", { hasText: "If the one from before is in the description, put this one in its place." }).waitFor();
       await dialog(page).getByRole("status").filter({ hasText: "The code has changed. It is ferry-5T8N now." }).waitFor({ state: "attached" });
 
       switches.jira = { key: "FERRY", space: FERRY };
@@ -95,10 +114,23 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
       await page.getByRole("button", { name: "Bring it from Trello" }).waitFor();
       await bring(page);
       await dialog(page).getByRole("heading", { name: "Bring a Jira space here" }).waitFor();
+      await dialog(page).getByRole("button", { name: "Close" }).click();
+
+      // The team follows a board of Trello's now, and that is its one tool.
+      const why = page.getByText("Jira cannot come here as well. A team can follow only one tool, and yours follows Trello.");
+      assert.equal(await why.count(), 0);
+      await on.open(`trello?board=${THERE.id}`);
+      await page.locator(".look").getByRole("button", { name: "Bring it here" }).click();
+      await page.locator(".look").waitFor({ state: "detached" });
+      await on.open("lists");
+      await why.waitFor();
+      await page.getByRole("heading", { name: "Is some of the work on Trello?" }).waitFor();
+      assert.equal(await page.getByRole("button", { name: "Bring it from Jira" }).count(), 0);
       switches.owns = false;
       await page.reload();
       await page.getByRole("heading", { level: 1 }).first().waitFor({ state: "attached" });
-      assert.equal(await page.getByRole("button", { name: "Bring it from Jira" }).count(), 0);
+      assert.equal(await page.getByRole("button", { name: "Bring it from Trello" }).count(), 0);
+      assert.equal(await why.count(), 0);
     } finally {
       await on.end();
     }

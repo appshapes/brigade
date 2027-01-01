@@ -34,11 +34,16 @@ export function useFollowed(): FollowedAnswer | undefined {
   return useSyncExternalStore(onFollowed, () => followedOf(team_ref));
 }
 
-/** The question, on Home while the board is empty and on the page of the lists, for whom it is for. `of` says where the work is now: a team brings it from one tool. */
-export function AsksToBring({ of }: { of: (where: string) => ReactNode }) {
-  const ui = useUi();
+/** Whether a space of Jira can come: a team follows one tool. None where it is not for whoever looks. */
+export function useFromJira(): boolean | undefined {
   const isFollowing = (useFollowed()?.boards.length ?? 0) > 0;
-  const [trello, jira] = [useFrom("trello"), useFrom("jira") && !isFollowing];
+  return useFrom("jira") ? !isFollowing : undefined;
+}
+
+/** The question, on Home while the board is empty and on the page of the lists, for whom it is for. `of` says where the work is now, and `isWhole` is where it is said why only one of the tools is asked about. */
+export function AsksToBring({ of, isWhole }: { of: (where: string) => ReactNode; isWhole?: true }) {
+  const ui = useUi();
+  const [trello, jira] = [useFrom("trello"), useFromJira()];
   if (!trello && !jira) return null;
   return (
     <section className="asks-trello">
@@ -50,6 +55,7 @@ export function AsksToBring({ of }: { of: (where: string) => ReactNode }) {
         </span>
       </div>
       <p className="quiet small">You see how it will look before anything changes.</p>
+      {isWhole && jira === false && <p className="quiet small">Jira cannot come here as well. A team can follow only one tool, and yours follows Trello.</p>}
     </section>
   );
 }

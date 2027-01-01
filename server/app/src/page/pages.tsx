@@ -191,7 +191,7 @@ export function ListsPage(): ReactNode {
           </ul>
         </section>
       )}
-      <AsksToBring of={(where) => <h2>Is some of the work {where}?</h2>} />
+      <AsksToBring isWhole of={(where) => <h2>Is some of the work {where}?</h2>} />
       {asked && (
         // The act names the list only where this said that work is in it: what comes to it meanwhile is for the server to refuse.
         <Sure

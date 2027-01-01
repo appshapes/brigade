@@ -3,7 +3,7 @@
 A team that works in Jira can have its space on the Brigade Board. A *space* is what Jira called a project before. For that your server gets an
 account of its own at Jira, one for the whole server and for one Jira site. You set it up once. It needs the board's app with its sign-in ([Let people sign in to the board](sign-in.md)).
 
-This is in trial. Brigade changes nothing in Jira.
+This is in trial. Nothing goes back to Jira yet.
 
 It can take two people:
 

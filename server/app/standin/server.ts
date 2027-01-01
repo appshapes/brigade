@@ -788,7 +788,7 @@ export const THERE: BoardAtTrello = { id: "6b3444be92b17fd20739d7ca", name: "Fer
 export const TRIALS: Pick<Switch, "name" | "title" | "says" | "whole">[] = [
   { name: "timeline", title: "Timeline", says: "A page with the board’s work along the hours of a day. It shows only what everybody can read on the board." },
   { name: "trello", title: "Trello", says: "A board of yours on Trello comes here with its cards, comments and people. You see how it will look before anything changes. Begin on Home while the board is empty, or on the page Lists. After that, what changes there changes here too. Nothing goes back to Trello until you allow it for a board.", whole: true },
-  { name: "jira", title: "Jira", says: "A space of yours in Jira comes here with its work items, comments and people. You see how it will look before anything changes. Begin on Home while the board is empty, or on the page Lists. After that, what changes there changes here too. Brigade changes nothing in Jira.", whole: true },
+  { name: "jira", title: "Jira", says: "A space of yours in Jira comes here with its work items, comments and people. You see how it will look before anything changes. Begin on Home while the board is empty, or on the page Lists. After that, what changes there changes here too. Nothing goes back to Jira yet.", whole: true },
   { name: "files", title: "Files", says: "Pictures and other files stand on a work item. Everybody in the team can open and add them. A session whose Brigade plugin is older than 0.77.0 sees none and does not say so: have the team update first.", whole: true },
 ];
 

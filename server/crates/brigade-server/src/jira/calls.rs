@@ -232,8 +232,8 @@ impl Calls {
     }
 
     /// Asks, and asks again after the pause that Jira wants, or once more when the answer was lost on its way or the pass was not taken: a
-    /// question changes nothing. None for an answer that is longer than the server reads.
-    pub async fn text(&self, ask: &Ask) -> Result<Option<String>, Trouble> {
+    /// question changes nothing. None for an answer that is longer than the server reads, and `NotTaken` where Jira refuses this question.
+    async fn told(&self, ask: &Ask) -> Result<Option<String>, Trouble> {
         let (mut tries, mut is_lost) = (0, false);
         let mut signed = self.signed(None).await?;
         let mut is_new = false;
@@ -270,11 +270,36 @@ impl Calls {
                         return Err(Trouble::Busy);
                     }
                 }
-                // Also when it says that there is no such thing: that is of this question, and says nothing of the space.
+                400..500 => return Err(Trouble::NotTaken),
                 _ => return Err(Trouble::Down),
             }
         }
     }
+
+    /// As `told`. That one question is refused says nothing of the space, also where Jira says that there is no such thing.
+    pub async fn text(&self, ask: &Ask) -> Result<Option<String>, Trouble> {
+        let told = self.told(ask).await;
+        told.map_err(|trouble| match trouble {
+            Trouble::NotTaken => Trouble::Down,
+            other => other,
+        })
+    }
+
+    /// The answer to a question with somebody's own words in it, and none where Jira refuses it: that would tell them what is there.
+    pub async fn of_typed<T>(
+        &self,
+        ask: &Ask,
+        read: impl FnOnce(&str) -> Option<Option<T>>,
+    ) -> Result<Option<T>, Trouble> {
+        match self.told(ask).await {
+            Err(Trouble::NotTaken) => Ok(None),
+            told => {
+                let text = told?.ok_or(Trouble::TooLarge)?;
+                apart(|| read(&text)).flatten().ok_or(Trouble::Unread)
+            }
+        }
+    }
+
     /// Asks, and reads the answer apart: somebody else wrote it.
     pub async fn read<T>(
         &self,

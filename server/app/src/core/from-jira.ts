@@ -2,6 +2,9 @@
 
 import { ago, LONG } from "./from-trello.ts";
 
+/** Whether what somebody typed has the form of a key, as the server takes it (`way.rs`): that of a work item has it in front of the number. */
+export const isKey = (typed: string): boolean => /^[a-z][a-z0-9_]{1,254}(-|$)/i.test(typed.trim());
+
 /**
  * Why the space is not there yet: what is so, and what comes of it or can be done. Which of the reasons it is stays unsaid, or somebody could type keys
  * and learn which spaces a company has.

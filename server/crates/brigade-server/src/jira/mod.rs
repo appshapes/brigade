@@ -227,7 +227,7 @@ impl Jira {
         self.state().own = Some(own);
         let Some(key) = key else { return Ok(None) };
         let with_code = |text: &str| way::with_code(text, key, code);
-        let Some(space) = self.calls.read(&asks::named(key), with_code).await?.1 else {
+        let Some(space) = self.calls.of_typed(&asks::named(key), with_code).await? else {
             return Ok(None);
         };
         // A Jira that once was paid for keeps its roles on the free plan: then our account looks after no space that it was not given.

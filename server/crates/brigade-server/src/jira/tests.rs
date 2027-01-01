@@ -210,8 +210,13 @@ async fn until_the_code_is_there_the_page_says_the_same_of_every_key_and_names_n
 
     at.describe(0, "Boats, and ferry-2A2A of another day.");
     let mut said = Vec::new();
-    // One that is there without the code, and one that Jira shows nobody like us: it does not tell that from one that is not there.
-    for key in ["QUAY", "NOSUCH", "quay"] {
+    // One that is there without the code, and one that Jira shows nobody like us: it does not tell that from one that is not there. Then one
+    // that it refuses, in each of its two ways.
+    for key in ["QUAY", "NOSUCH", "quay", "PIER", "REEF"] {
+        at.with(|there| {
+            there.missing = (key == "PIER").then_some("project");
+            there.closed = (key == "REEF").then_some("project");
+        });
         let mut one = page(&jira, "ferry", key).await;
         assert_eq!(one["key"], key.to_uppercase());
         one.as_object_mut().unwrap().remove("key");
@@ -223,6 +228,8 @@ async fn until_the_code_is_there_the_page_says_the_same_of_every_key_and_names_n
         assert_eq!(as_before.as_object_mut().unwrap().remove(of_time), Some(json!(0)));
     }
     assert_eq!(as_before, all);
+    at.with(|there| there.closed = None);
+    page(&jira, "ferry", "QUAY").await;
     // Somebody closed the page, and opens it again before they typed anything.
     jira.look_for("ferry", "ferry", None, false).await.unwrap();
     assert_eq!(jira.said("ferry")["key"], "QUAY");
@@ -236,7 +243,8 @@ async fn until_the_code_is_there_the_page_says_the_same_of_every_key_and_names_n
         .iter()
         .filter(|one| one.named().contains("project"))
     {
-        assert!(asked.target().contains("keys=QUAY&") || asked.target().contains("keys=NOSUCH&"));
+        let of = |key: &str| asked.target().contains(&format!("keys={key}&"));
+        assert!(["QUAY", "NOSUCH", "PIER", "REEF"].into_iter().any(of));
     }
 }
 
