@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright-core";
 import { cardWords, hasWayThere, startInTool, numbered, releaseThere, rowsOf } from "../src/core/elsewhere.ts";
+import { toolSaid } from "../src/core/in-step.ts";
 import { comingOf, dayOf, nextOf } from "../src/core/project.ts";
 import { hasWords } from "../src/core/view.ts";
 import type { Elsewhere, Item, ItemWhole, Project, Release, Work } from "../src/shapes.ts";
@@ -88,6 +89,10 @@ test("what another tool says too stands in lines, and how it ended there beside 
   assert.equal(gone("unreadable"), "cannot be read there any more");
   assert.deepEqual([{ stands: "deleted" }, { stands: "deleted", gone: "unreadable" }, { stands: "deleted", gone: "for some" }, { stands: "done" }].map((one) => hasWayThere(one as Elsewhere)), [false, false, true, true]);
   assert.deepEqual(["trello", "jira"].map(startInTool), ["On Trello", "In Jira"]);
+  const theirs = { tool: "jira", by: "kim" };
+  assert.equal(toolSaid({ what: "closed; is shown only to some people in Jira", theirs }), "In Jira: closed; shown only to some people");
+  assert.equal(toolSaid({ what: "comes from Jira again", theirs }), "In Jira: followed again");
+  assert.deepEqual([toolSaid({ what: "deleted in Jira", theirs }), toolSaid({ what: "comes from Jira again" })], [undefined, undefined]);
   assert.equal(releaseThere({ tool: "jira", id: "1", is: "epic", key: "FERRY-15" }, "The winter…", "Ferry app"), "The epic FERRY-15 of Ferry app");
   assert.equal(releaseThere({ tool: "jira", id: "1", is: "version" }, "1.7", "Ferry app"), "The version 1.7 of Ferry app");
 });
@@ -158,6 +163,11 @@ for (const browser of BROWSERS) {
     const [first, second] = work as [ItemWhole, ItemWhole];
     for (const [nth, whole] of work.entries()) Object.assign(whole, { key: `FERRY-${41 + nth}`, project: LANTERN, in_project: LANTERN, releases: [EPIC], elsewhere: card({ id: `1004${nth}`, key: `FERRY-${41 + nth}`, number: 41 + nth, link: `https://ferry.example.com/browse/FERRY-${41 + nth}` }) });
     first.elsewhere!.added = { lines: [{ name: "Priority", text: "High" }, { name: "Linked", text: "blocks", key: "FERRY-42", link: "https://ferry.example.com/browse/FERRY-42" }, { name: "Linked", text: "relates to", key: "HARBOUR-112", link: "https://ferry.example.com/browse/HARBOUR-112" }] };
+    const theirs = { tool: "jira" };
+    second.history = [
+      { at: "2027-01-05T09:00:00Z", by: "", what: "is shown only to some people in Jira", theirs }, { at: "2027-01-05T10:00:00Z", by: "Kim Ortiz, on Jira", what: "comes from Jira again", theirs },
+      { at: "2027-01-05T11:00:00Z", by: "", what: "cannot be read in Jira any more", theirs },
+    ];
     one.releases[0]!.planned = work.map(asWork);
     await session.open(`board/${first.id}`);
     await panel(page).getByText("FERRY-41").first().waitFor();
@@ -170,6 +180,11 @@ for (const browser of BROWSERS) {
     assert.equal(await says.getByRole("link", { name: "HARBOUR-112" }).getAttribute("href"), "https://ferry.example.com/browse/HARBOUR-112");
     await says.getByRole("link", { name: `FERRY-42 ${second.title}` }).click();
     await panel(page).getByRole("heading", { name: second.title, exact: true }).waitFor();
+    // What the tool alone does stands behind its name, also where somebody is known.
+    await panel(page).getByRole("button", { name: "2 changes before this one" }).click();
+    const told = await panel(page).locator("li.event").filter({ hasText: "Jira:" }).allInnerTexts();
+    const want = ["In Jira: shown only to some people", "In Jira: followed again", "In Jira: cannot be read any more"];
+    assert.ok(told.length === 3 && want.every((words, nth) => told[nth]!.startsWith(`${words} `)), told.join(" | "));
     // The line changes the release, as the others there do. What opens it is the project's page.
     assert.equal(await fact("Release").textContent(), "ReleaseRelease: The winter timetable is out in all…");
     assert.equal(await fact("Release").getByRole("link").count(), 0);

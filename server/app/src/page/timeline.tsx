@@ -6,6 +6,7 @@ import { Navigate, useNavigate } from "@tanstack/react-router";
 import { daysAgo, startOf } from "../core/changed.ts";
 import type { Shown } from "../core/store.ts";
 import { nameThere, startInTool } from "../core/elsewhere.ts";
+import { toolSaid } from "../core/in-step.ts";
 import { dayBeside, dayFrom, hoursOf, isComment, isOfEntry, marksOf, rowsOfDay, rowsOfOne, stepIn, timelineView, type Day, type TimelineView } from "../core/timeline.ts";
 import { IN_TRIAL, onTrials, trialOf } from "../core/trials.ts";
 import type { Item, TrialName, Trials, Written } from "../shapes.ts";
@@ -356,7 +357,7 @@ function Drawing({ shown, entries, along, opens }: Shows) {
                 {marks.get(row.key)!.map((mark, nth) => {
                   const { at, entries } = mark;
                   const [first, last, count] = [entries[0]!, entries.at(-1)!, entries.length];
-                  const says = count > 1 ? `${count} entries, ${clock(first.at)} to ${clock(last.at)}` : `${timeOf(first)}, ${byOf(first)}: ${first.what}`;
+                  const says = count > 1 ? `${count} entries, ${clock(first.at)} to ${clock(last.at)}` : `${timeOf(first)}, ${toolSaid(first) ?? `${byOf(first)}: ${first.what}`}`;
                   return (
                     <button
                       key={along ? at : nth} type="button" tabIndex={mark === theStop ? 0 : -1} style={{ "--at": at } as CSSProperties}
@@ -376,7 +377,7 @@ function Drawing({ shown, entries, along, opens }: Shows) {
         <span><i className="its-sign" data-is="comment" />a comment</span><span><i className="its-sign" data-is="change" />a change</span>
         {along ? <span><i className="its-sign" data-is="several">3</i>several within {step < 60 ? `${step} minutes` : step === 60 ? "an hour" : `${step / 60} hours`}</span> : <span>in their order, not to scale</span>}
       </p>
-      <HintOf hint={hint} line={(one) => <><b>{timeOf(one)}</b> {one.what} <span className="quiet">{byOf(one)}</span></>} />
+      <HintOf hint={hint} line={(one) => <><b>{timeOf(one)}</b> {toolSaid(one) ?? <>{one.what} <span className="quiet">{byOf(one)}</span></>}</>} />
     </div>
   );
 }
@@ -427,7 +428,7 @@ function AsList({ shown, entries, along, opens }: Shows) {
                     <time dateTime={one.at}>{clock(one.at)}</time><i className="its-sign" data-is={isOf(one)} aria-hidden="true" />
                     <span className="its-words-of">
                       {along && <span className="title"><span className="number">{numbered(item)}</span> {item.title}</span>}
-                      <span className={along ? "quiet small" : undefined}>{byOf(one)}: {one.what}</span>
+                      <span className={along ? "quiet small" : undefined}>{toolSaid(one) ?? `${byOf(one)}: ${one.what}`}</span>
                     </span>
                   </a>
                 </li>

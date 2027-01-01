@@ -2,7 +2,7 @@
 // than there, and what stayed there. The server says what is so and since when; the sentences are made here.
 
 import type { ApartFrom, BoardFollowed, CameIn, Event, FilesCome, FollowedAnswer, ItemWhole, LeftThere, Person, StaysHere, Theirs } from "../shapes.ts";
-import { inTool } from "./elsewhere.ts";
+import { inTool, isTheTools, ofTheTool, startInTool } from "./elsewhere.ts";
 import { filesStay } from "./files-come.ts";
 import { ago } from "./from-trello.ts";
 import { count, differences } from "./look.ts";
@@ -239,7 +239,11 @@ export function numbersSaid(from: readonly number[], isWhole: boolean): string |
 
 /** The words of a change that somebody made there, beside a name that says where that was. */
 export const wordsThere = (what: string, { tool }: Pick<Theirs, "tool">): string =>
-  what.split("; ").map((words) => (words.endsWith(` ${inTool(tool)}`) ? words.slice(0, -` ${inTool(tool)}`.length) : words)).join("; ");
+  what.split("; ").map((words) => ofTheTool(tool)[words] ?? (words.endsWith(` ${inTool(tool)}`) ? words.slice(0, -` ${inTool(tool)}`.length) : words)).join("; ");
+
+/** The whole line of a change that the tool stands before, and no name; of any other nothing. */
+export const toolSaid = ({ what, theirs }: Pick<Event, "what" | "theirs">): string | undefined =>
+  theirs && isTheTools({ what, theirs }) ? `${startInTool(theirs.tool)}: ${wordsThere(what, theirs)}` : undefined;
 
 const ACTS: Record<string, string> = {
   created: "added it", retitled: "changed the title", "description changed": "changed the description", unassigned: "took the assignment off", "tags removed": "took the tags off",
