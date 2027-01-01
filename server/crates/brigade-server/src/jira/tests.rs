@@ -1,0 +1,148 @@
+use std::fs;
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use brigade_board::time::Instant as Moment;
+use brigade_connect::jira::{Answered, Settled, Space, read};
+
+use super::Setting;
+use super::calls::Calls;
+use super::reading::whole;
+use crate::gateway::config::Secret;
+use crate::gateway::jira::{ACCOUNT, Jira as StandIn, SECRET};
+use crate::gateway::standin::Said;
+use crate::trello::Trouble;
+
+fn started(spaces: &[&str]) -> (StandIn, Calls) {
+    let at = StandIn::start(spaces);
+    let calls = Calls::new(Setting {
+        site: "quay.example".to_owned(),
+        client_id: "an-id".to_owned(),
+        client_secret: Secret::of(SECRET),
+        at: Some(at.stand_in.url.clone()),
+    });
+    (at, calls)
+}
+
+fn read_at() -> Moment {
+    Moment::parse("2027-01-02T09:00:00Z").unwrap()
+}
+
+/// What the module makes of the files of a space, as they are.
+fn of_files(name: &str) -> Space {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../brigade-connect/testdata/spaces");
+    let text = |file: &str| fs::read_to_string(directory.join(name).join(file)).ok();
+    let pages = |kind: &str| -> Vec<String> {
+        (1..)
+            .map_while(|nth| text(&format!("{kind}-{nth}.json")))
+            .collect()
+    };
+    fn texts(of: &[String]) -> Vec<&str> {
+        of.iter().map(String::as_str).collect()
+    }
+    let (space, statuses) = (text("space.json").unwrap(), text("statuses.json").unwrap());
+    let (versions, issues, comments) = (pages("versions"), pages("issues"), pages("comments-4"));
+    let of_4: Vec<(&str, &str)> = comments.iter().map(|text| ("1004104", text.as_str())).collect();
+    let answered = Answered {
+        site: "https://quay.example",
+        space: &space,
+        statuses: &statuses,
+        versions: &texts(&versions),
+        rows: &texts(&issues),
+        issues: &texts(&issues),
+        comments: &of_4,
+    };
+    read(&answered, ACCOUNT, &Settled::default(), read_at()).unwrap()
+}
+
+async fn of_jira(at: &StandIn, calls: &Calls) -> Result<Space, Trouble> {
+    let (settled, count) = (Settled::default(), AtomicUsize::new(0));
+    let whole = whole(calls, at.id(0), &settled, read_at(), &count).await?;
+    let space = whole.space(&settled, read_at())?;
+    assert!(count.load(Ordering::Relaxed) >= space.board.cards.len());
+    Ok(space)
+}
+
+#[tokio::test]
+async fn a_space_is_read_in_as_many_answers_as_it_takes_and_nothing_else_is_asked() {
+    for name in ["versions", "epics", "one-hidden"] {
+        // Another one is there, which nobody named.
+        let (at, calls) = started(&[name, if name == "epics" { "versions" } else { "epics" }]);
+        assert_eq!(of_jira(&at, &calls).await.unwrap(), of_files(name), "{name}");
+        let other = at.id(1).to_string();
+        for asked in at.stand_in.asked() {
+            // The ids of its issues begin with its own.
+            let whole = format!("{} {}", asked.target(), asked.body());
+            assert!(!whole.contains(&other) && !whole.contains("changelog"), "{whole}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn what_is_missing_at_first_is_asked_for_again_and_a_count_that_changes_too() {
+    let (at, calls) = started(&["epics"]);
+    at.with(|there| {
+        there.left_out = vec!["PIER-6"];
+        there.too_many = 1;
+    });
+    assert_eq!(of_jira(&at, &calls).await.unwrap(), of_files("epics"));
+    assert_eq!((at.count("bulkfetch"), at.count("project/search")), (2, 3));
+}
+
+#[tokio::test]
+async fn an_answer_that_is_too_long_is_asked_for_in_smaller_parts() {
+    let (at, mut calls) = started(&["epics"]);
+    of_jira(&at, &calls).await.unwrap();
+    assert_eq!(at.count("bulkfetch"), 1);
+    calls.most = 20_000;
+    assert_eq!(of_jira(&at, &calls).await.unwrap(), of_files("epics"));
+    assert!(at.count("bulkfetch") > 2);
+    calls.most = 100;
+    assert_eq!(of_jira(&at, &calls).await, Err(Trouble::TooLarge));
+}
+
+#[tokio::test]
+async fn a_pass_that_is_over_is_followed_by_another_and_one_refusal_stops_nothing_else() {
+    let (at, calls) = started(&["one-hidden"]);
+    of_jira(&at, &calls).await.unwrap();
+    assert_eq!(at.count("oauth"), 1);
+    // Jira ends it before its time.
+    at.with(|there| there.says = vec![Said::json(401, &serde_json::json!({}))]);
+    of_jira(&at, &calls).await.unwrap();
+    assert_eq!(at.count("oauth"), 2);
+    // What the account may not ask for is refused with the same number.
+    at.with(|there| there.closed = Some("statuses"));
+    assert_eq!(of_jira(&at, &calls).await, Err(Trouble::Gone));
+    at.with(|there| there.closed = None);
+    of_jira(&at, &calls).await.unwrap();
+    assert_eq!(at.count("oauth"), 3);
+
+    let (at, calls) = started(&["one-hidden"]);
+    at.with(|there| there.lasts = 60);
+    of_jira(&at, &calls).await.unwrap();
+    assert!(at.count("oauth") > 1, "one that is at its end is not used");
+}
+
+#[tokio::test]
+async fn jira_is_left_alone_for_as_long_as_it_wants() {
+    let (at, calls) = started(&["one-hidden"]);
+    let busy = |seconds: &str| Said::json(429, &serde_json::json!({})).with("Retry-After", seconds);
+    at.with(|there| there.says = vec![busy("0"), busy("1")]);
+    let before = std::time::Instant::now();
+    of_jira(&at, &calls).await.unwrap();
+    assert!(before.elapsed().as_millis() >= 1_000);
+    at.with(|there| there.says = vec![busy("1800")]);
+    assert_eq!(of_jira(&at, &calls).await, Err(Trouble::Busy));
+    let asked = at.stand_in.asked().len();
+    assert_eq!(of_jira(&at, &calls).await, Err(Trouble::Busy));
+    assert_eq!(at.stand_in.asked().len(), asked);
+}
+
+#[tokio::test]
+async fn a_space_that_the_account_cannot_open_is_not_there() {
+    let (at, calls) = started(&["one-hidden"]);
+    let count = AtomicUsize::new(0);
+    let read = whole(&calls, 99, &Settled::default(), read_at(), &count).await;
+    assert_eq!(read.err(), Some(Trouble::Gone));
+    assert_eq!((at.count("search/jql"), at.count("bulkfetch")), (0, 0));
+}

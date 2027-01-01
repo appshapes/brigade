@@ -20,13 +20,15 @@ pub const READS_PEOPLE: &str = "read:jira-user";
 pub const WRITES_WORK: &str = "write:jira-work";
 
 members!(Site { id = "cloudId": String });
-members!(Given { pass = "access_token": String, may = "scope": String });
+members!(Given { pass = "access_token": String, may = "scope": String, lasts = "expires_in": u64 });
 members!(Refusal { error: String });
-members!(Account { name = "displayName": String, address = "emailAddress": String });
+members!(Account { id = "accountId": String, name = "displayName": String, address = "emailAddress": String });
 
 /// A pass, which is good for an hour, and the rights that it has.
 pub struct Pass {
     pub pass: String,
+    /// For how many seconds Jira takes it.
+    pub lasts: u64,
     may: String,
 }
 
@@ -39,6 +41,7 @@ impl Pass {
 
 /// The server's account there.
 pub struct Own {
+    pub id: String,
     pub name: String,
     /// What people let it into a space by.
     pub address: String,
@@ -59,6 +62,7 @@ pub fn pass(text: &str) -> Option<Pass> {
     let is_one = !of.pass.is_empty() && of.pass.bytes().all(|byte| byte.is_ascii_graphic());
     is_one.then_some(Pass {
         pass: of.pass,
+        lasts: of.lasts,
         may: of.may,
     })
 }
@@ -85,14 +89,22 @@ pub fn wrong(text: &str) -> Wrong {
 }
 
 /// Where a site says whose a pass is.
+pub const WHOSE: &str = "/rest/api/3/myself";
+
+/// What every path at a site begins with.
 #[must_use]
-pub fn whose(site: &str) -> String {
-    format!("/ex/jira/{site}/rest/api/3/myself")
+pub fn at(site: &str) -> String {
+    format!("/ex/jira/{site}")
 }
 
 #[must_use]
 pub fn account(text: &str) -> Option<Own> {
     let of: Account = serde_json::from_str(text).ok()?;
     let (name, address) = (line(&of.name), line(&of.address));
-    (!name.is_empty() && !address.is_empty()).then_some(Own { name, address })
+    let is_one = !of.id.is_empty() && !name.is_empty() && !address.is_empty();
+    is_one.then_some(Own {
+        id: of.id,
+        name,
+        address,
+    })
 }

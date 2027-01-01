@@ -1,0 +1,266 @@
+//! A stand-in for Atlassian: for the site, for what gives a pass, and for Jira itself with the made-up spaces of `brigade-connect`.
+//!
+//! It answers as a real one did (`.context/plans/jira-sync.md`, section 12), and gives no more than it was asked for: an issue has the
+//! fields that the question names, and a page is short. A question that names no space or no issue of its own gets no answer.
+//!
+//! Every secret here is an obvious fake.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use serde_json::{Value, json};
+
+use super::standin::{Asked, Said, StandIn};
+
+pub const SITE: &str = "00000000-0000-4000-8000-000000000001";
+pub const SECRET: &str = "FAKE-SECRET-MUST-NOT-LEAK";
+pub const ACCOUNT: &str = "account-brigade";
+
+/// How many things are on a page, whatever more was asked for.
+const ON_A_PAGE: usize = 4;
+
+/// One made-up space.
+pub struct Space {
+    about: Value,
+    statuses: Value,
+    versions: Vec<Value>,
+    issues: Vec<Value>,
+    /// All comments of an issue, by its id, where not all come with it: the oldest first.
+    comments: BTreeMap<String, Vec<Value>>,
+}
+
+/// What is there, and how it is in a test.
+#[derive(Default)]
+pub struct There {
+    spaces: Vec<Space>,
+    /// How many passes were given: the last one alone is taken.
+    passes: usize,
+    /// For how many seconds a pass is good.
+    pub lasts: u64,
+    /// What the next questions to Jira get in place of an answer, the first one first.
+    pub says: Vec<Said>,
+    /// What is answered with 401 whoever asks, by a part of the path.
+    pub closed: Option<&'static str>,
+    /// The issues that are left out of the next answer with whole ones.
+    pub left_out: Vec<&'static str>,
+    /// How many of the next counts of a space are one too many.
+    pub too_many: usize,
+}
+
+pub struct Jira {
+    pub stand_in: StandIn,
+    there: Arc<Mutex<There>>,
+}
+
+impl Space {
+    /// The space in that directory of `brigade-connect/testdata/spaces`.
+    fn of(name: &str) -> Self {
+        let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../brigade-connect/testdata/spaces");
+        let read = |file: &str| -> Option<Value> {
+            let text = fs::read_to_string(directory.join(name).join(file)).ok()?;
+            Some(serde_json::from_str(&text).unwrap())
+        };
+        let all = |kind: &str, of: &str| -> Vec<Value> {
+            let pages = (1..).map_while(|nth| read(&format!("{kind}-{nth}.json")));
+            pages
+                .flat_map(|page| page[of].as_array().unwrap().clone())
+                .collect()
+        };
+        let issues = all("issues", "issues");
+        let mut comments = BTreeMap::new();
+        for issue in &issues {
+            let number = issue["key"].as_str().unwrap().rsplit_once('-').unwrap().1;
+            let mut notes = all(&format!("comments-{number}"), "comments");
+            if notes.is_empty() {
+                continue;
+            }
+            let with_it = issue["fields"]["comment"]["comments"].as_array().unwrap();
+            let had: Vec<Value> = notes.iter().map(|note| note["id"].clone()).collect();
+            notes.extend(with_it.iter().filter(|note| !had.contains(&note["id"])).cloned());
+            notes.sort_by_key(|note| note["created"].as_str().unwrap().to_owned());
+            comments.insert(issue["id"].as_str().unwrap().to_owned(), notes);
+        }
+        Self {
+            about: read("space.json").unwrap(),
+            statuses: read("statuses.json").unwrap(),
+            versions: all("versions", "values"),
+            issues,
+            comments,
+        }
+    }
+
+    pub fn id(&self) -> u64 {
+        self.about["id"].as_str().unwrap().parse().unwrap()
+    }
+}
+
+/// The value of a member of the query.
+fn of_query<'a>(asked: &'a Asked, name: &str) -> Option<&'a str> {
+    let (_, query) = asked.target().split_once('?')?;
+    let mut members = query.split('&').filter_map(|member| member.split_once('='));
+    members.find(|(is, _)| *is == name).map(|(_, value)| value)
+}
+
+/// A page of a list that is asked for with `startAt`.
+fn page(asked: &Asked, all: &[Value], of: &str) -> Said {
+    let from: usize = of_query(asked, "startAt").unwrap().parse().unwrap();
+    let some: Vec<&Value> = all.iter().skip(from).take(ON_A_PAGE).collect();
+    let is_last = from + some.len() >= all.len();
+    let mut body = json!({"startAt": from, "maxResults": ON_A_PAGE, "total": all.len()});
+    body[of] = json!(some);
+    if of == "values" {
+        body["isLast"] = is_last.into();
+    }
+    Said::json(200, &body)
+}
+
+/// An issue with the fields that were asked for alone.
+fn only(issue: &Value, fields: &Value) -> Value {
+    let named: Vec<&str> = { fields.as_array().unwrap().iter() }
+        .map(|name| name.as_str().unwrap())
+        .collect();
+    let mut issue = json!({"id": issue["id"], "key": issue["key"], "fields": issue["fields"]});
+    issue["fields"].as_object_mut().unwrap().retain(|name, _| {
+        (named.contains(&"*all") || named.contains(&name.as_str()))
+            && !named.contains(&format!("-{name}").as_str())
+    });
+    issue
+}
+
+impl There {
+    fn space(&self, id: &str) -> Option<&Space> {
+        self.spaces.iter().find(|space| space.about["id"] == id)
+    }
+
+    fn pass(&self) -> String {
+        format!("FAKE-PASS-{}-MUST-NOT-LEAK", self.passes)
+    }
+
+    fn answer(&mut self, asked: &Asked) -> Said {
+        let named = asked.named();
+        match named.as_str() {
+            "GET /_edge/tenant_info" => return Said::json(200, &json!({"cloudId": SITE})),
+            "POST /oauth/token" => {
+                assert!(asked.body().ends_with(&format!("client_secret={SECRET}")));
+                self.passes += 1;
+                let rights = "read:jira-work read:jira-user";
+                return Said::json(
+                    200,
+                    &json!({"access_token": self.pass(), "expires_in": self.lasts, "scope": rights}),
+                );
+            }
+            _ => {}
+        }
+        let (method, path) = named.split_once(' ').unwrap();
+        let path = path
+            .strip_prefix(&format!("/ex/jira/{SITE}/rest/api/3/"))
+            .unwrap();
+        let is_closed = self.closed.is_some_and(|part| path.contains(part));
+        if is_closed || asked.header("authorization") != Some(&format!("Bearer {}", self.pass())) {
+            return Said::json(401, &json!({"code": 401, "message": "Unauthorized"}));
+        }
+        if path == "myself" {
+            let own = json!({"accountId": ACCOUNT, "accountType": "app", "active": true, "displayName": "Brigade",
+                "emailAddress": "brigade@serviceaccount.example"});
+            return Said::json(200, &own);
+        }
+        if !self.says.is_empty() {
+            return self.says.remove(0);
+        }
+        match (method, path.split('/').collect::<Vec<_>>().as_slice()) {
+            ("GET", ["project", "search"]) => {
+                assert_eq!(of_query(asked, "expand"), Some("insight"));
+                let mut found = self
+                    .space(of_query(asked, "id").unwrap())
+                    .map(|one| one.about.clone());
+                if self.too_many > 0 {
+                    self.too_many -= 1;
+                    let total = &mut found.as_mut().unwrap()["insight"]["totalIssueCount"];
+                    *total = (total.as_u64().unwrap() + 1).into();
+                }
+                Said::json(200, &json!({"values": found.as_slice(), "isLast": true}))
+            }
+            ("GET", ["project", id, "statuses"]) => Said::json(200, &self.space(id).unwrap().statuses),
+            ("GET", ["project", id, "version"]) => {
+                assert_eq!(of_query(asked, "expand"), Some("issuesstatus"));
+                page(asked, &self.space(id).unwrap().versions, "values")
+            }
+            ("POST", ["search", "jql"]) => self.rows(&asked.json()),
+            ("POST", ["issue", "bulkfetch"]) => self.whole(&asked.json()),
+            ("GET", ["issue", id, "comment"]) => {
+                assert_eq!(of_query(asked, "orderBy"), Some("created"));
+                let mut all = self.spaces.iter().filter_map(|space| space.comments.get(*id));
+                page(asked, all.next().unwrap(), "comments")
+            }
+            _ => panic!("this is not to be asked: {named}"),
+        }
+    }
+
+    fn rows(&self, asked: &Value) -> Said {
+        let jql = asked["jql"].as_str().unwrap();
+        let id = jql
+            .strip_prefix("project = ")
+            .and_then(|rest| rest.split(' ').next());
+        let Some(space) = self.space(id.unwrap()) else {
+            let says = json!({"errorMessages": ["The value does not exist for the field 'project'."]});
+            return Said::json(400, &says);
+        };
+        let from = asked["nextPageToken"]
+            .as_str()
+            .map_or(0, |next| next.strip_prefix("from ").unwrap().parse().unwrap());
+        let some = space.issues.iter().skip(from).take(ON_A_PAGE);
+        let some: Vec<Value> = some.map(|issue| only(issue, &asked["fields"])).collect();
+        let next = from + some.len();
+        let mut body = json!({"issues": some, "isLast": next >= space.issues.len()});
+        if next < space.issues.len() {
+            body["nextPageToken"] = format!("from {next}").into();
+        }
+        Said::json(200, &body)
+    }
+
+    fn whole(&mut self, asked: &Value) -> Said {
+        let ids = asked["issueIdsOrKeys"].as_array().unwrap();
+        assert!(!ids.is_empty() && ids.len() <= 100);
+        let left_out = std::mem::take(&mut self.left_out);
+        let all = self.spaces.iter().flat_map(|space| &space.issues);
+        let some = all
+            .filter(|issue| ids.contains(&issue["id"]) && !left_out.iter().any(|key| issue["key"] == **key));
+        let some: Vec<Value> = some.map(|issue| only(issue, &asked["fields"])).collect();
+        Said::json(
+            200,
+            &json!({"expand": "schema,names", "issues": some, "issueErrors": []}),
+        )
+    }
+}
+
+impl Jira {
+    /// A site with the made-up spaces of those names.
+    pub fn start(spaces: &[&str]) -> Self {
+        let there = There {
+            spaces: spaces.iter().map(|name| Space::of(name)).collect(),
+            lasts: 3600,
+            ..There::default()
+        };
+        let there = Arc::new(Mutex::new(there));
+        let its = Arc::clone(&there);
+        let stand_in = StandIn::start(move |asked| its.lock().unwrap().answer(asked));
+        Self { stand_in, there }
+    }
+
+    pub fn with<T>(&self, does: impl FnOnce(&mut There) -> T) -> T {
+        does(&mut self.there.lock().unwrap())
+    }
+
+    /// The id of the nth space.
+    pub fn id(&self, nth: usize) -> u64 {
+        self.with(|there| there.spaces[nth].id())
+    }
+
+    /// How often that was asked.
+    pub fn count(&self, part: &str) -> usize {
+        let asked = self.stand_in.asked();
+        asked.iter().filter(|one| one.named().contains(part)).count()
+    }
+}
