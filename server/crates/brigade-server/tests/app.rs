@@ -2965,7 +2965,8 @@ fn a_space_of_jira_is_brought_and_let_go_of() {
     let whole = rows(&mut kim, &world).0;
     assert_eq!(whole.len(), shown.len() + 3);
 
-    // Nothing goes to Jira, and no file comes from there.
+    // Nothing goes to Jira, also where its id and its account may both write, and no file comes from there.
+    jira.with(|there| there.writes = true);
     for (name, more) in [
         ("write-back", json!({"is_on": true})),
         ("new-work", json!({"is_on": true})),

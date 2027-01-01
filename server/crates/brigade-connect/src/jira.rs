@@ -20,7 +20,7 @@ use crate::releases::{OfOneKind, ReleasesHere};
 use crate::source::{
     Aside, Behind, Commenters, End, Given, Gone, How, Is, Label, Line, Means, NotHere, Other, Piece,
     ReleasesAre, Row, SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson, SourceRelease,
-    SourceTag, Stands, StaysThere, Takes, Tool, Uses, Was, Ways, Writers,
+    SourceTag, Stands, StaysThere, Takes, To, Tool, Uses, Wants, Was, Way, Ways, When, Writers,
 };
 use crate::trello::or_none;
 
@@ -85,6 +85,8 @@ pub struct Answered<'a> {
     pub issues: &'a [&'a str],
     /// The comments of an issue, by its id, that did not come with it: the newest 20 do.
     pub comments: &'a [(&'a str, &'a str)],
+    /// What [`asks::form`] says of an issue, each by itself.
+    pub forms: &'a [&'a str],
 }
 
 /// What says of an issue how it stands, and whether it may come. No more is asked for of one that stays there, so its title is not.
@@ -131,6 +133,7 @@ pub enum Part {
     Rows(usize),
     Issues(usize),
     Comments(usize),
+    Forms(usize),
 }
 
 /// Which answer does not read as one of Jira's, and where in it.
@@ -148,6 +151,9 @@ pub struct Settled {
     pub out: Option<ReleasesAre>,
     /// The ids of the statuses that end work which is not going to be done. None: as their names say.
     pub dropped: Option<BTreeSet<String>>,
+    /// The id of the one status that work goes to there when it ends here as done, and of the one when it ends as dropped. None: to none.
+    pub to_done: Option<String>,
+    pub to_dropped: Option<String>,
     /// Instead of what comes with the space, what was finished by then: all of it in part, and these whole, by their ids.
     pub past: Option<BTreeSet<String>>,
     /// The keys at the front of what is here ([`crate::copies::keys_here`]).
@@ -201,8 +207,23 @@ members!(IssuePage { issues: Vec<Issue> });
 members!(Issue {
     id: String,
     key: String,
-    fields: Fields
+    fields: Fields,
+    steps = "transitions": Option<Vec<Step>>,
 });
+// A step that is open from where an issue stands.
+members!(Step { id: String, to: Status, has_form = "hasScreen": bool, form = "fields": BTreeMap<String, Field> });
+members!(Field {
+    name: String,
+    required: bool
+});
+// The same issue by itself: its steps with their forms, and its members under Jira's own names.
+members!(Form {
+    id: String,
+    has = "fields": BTreeMap<String, Box<RawValue>>,
+    steps = "transitions": Option<Vec<Step>>,
+    takes = "editmeta": Editable,
+});
+members!(Editable { fields: BTreeMap<String, serde::de::IgnoredAny> });
 members!(Fields {
     title = "summary": String,
     text = "description": Option<Box<RawValue>>,
@@ -802,6 +823,11 @@ impl Kept {
         })
     }
 
+    /// Has these be read again, whether somebody changed them or not.
+    pub fn reads_again(&mut self, issues: &BTreeSet<String>) {
+        self.read.retain(|id, _| !issues.contains(id));
+    }
+
     /// Which issues are to be read, by the rows of all.
     #[must_use]
     pub fn wanted(&self, settled: &Settled, at: Instant) -> Wanted {
@@ -833,6 +859,7 @@ impl Issue {
         Self {
             id: self.id.clone(),
             key: self.key.clone(),
+            steps: None,
             fields: Fields {
                 status: has.status.clone(),
                 since: has.since.clone(),
@@ -929,6 +956,11 @@ impl Kept {
             let notes = page::<Notes>(text, Part::Comments(nth))?.comments;
             more.entry(issue).or_default().extend(notes);
         }
+        let mut forms = BTreeMap::new();
+        for (nth, text) in answered.forms.iter().enumerate() {
+            let form: Form = page(text, Part::Forms(nth))?;
+            forms.insert(form.id.clone(), form);
+        }
         let said = Said {
             answered,
             account,
@@ -937,6 +969,7 @@ impl Kept {
             whole,
             own,
             more,
+            forms,
         };
         let hidden = self.space.insight.total.saturating_sub(self.issues.len());
         let highest = self.issues.values().map(|row| number_of(&row.key)).max();
@@ -974,6 +1007,7 @@ struct Said<'a> {
     whole: BTreeMap<String, Issue>,
     own: BTreeMap<String, Own>,
     more: BTreeMap<&'a str, Vec<Note>>,
+    forms: BTreeMap<String, Form>,
 }
 
 impl Kept {
@@ -987,6 +1021,7 @@ impl Kept {
             whole,
             own,
             more,
+            forms,
         } = said;
         let (account, settled, at) = (*account, *settled, *at);
         let Self {
@@ -1283,7 +1318,9 @@ impl Kept {
                         ReleasesAre::Versions => fields.versions.iter().map(|one| one.id.clone()).collect(),
                     },
                     has_lost: !text.is_whole,
-                    ways: Ways::Unknown,
+                    ways: ways(issue, forms.get(&issue.id), |to| {
+                        leads_to(to, &self.types, &lists, settled)
+                    }),
                 }
             })
             .collect();
@@ -1335,6 +1372,63 @@ impl Kept {
         };
         (board, missing)
     }
+}
+
+/// Where a step to a status leads here. One that ends work counts only where it was chosen for that, and by its name, because each type can
+/// have a status of its own under one name.
+fn leads_to(to: &Status, types: &[Type], lists: &Lists, settled: &Settled) -> Option<To> {
+    if !to.is_done() {
+        return lists.goes.get(&to.id).cloned().map(To::List);
+    }
+    let is_it = |chosen: &Option<String>| {
+        let mut all = types.iter().flat_map(|one| &one.statuses);
+        all.any(|one| Some(&one.id) == chosen.as_ref() && same_without_case(&one.name, &to.name))
+    };
+    if is_it(&settled.to_done) {
+        return Some(To::Done);
+    }
+    is_it(&settled.to_dropped).then_some(To::Dropped)
+}
+
+/// Where an issue can go from where it stands. Nothing is known of that while the form of a step was not read, or when the issue went on since.
+fn ways(issue: &Issue, form: Option<&Form>, leads_to: impl Fn(&Status) -> Option<To>) -> Ways {
+    let steps = match form {
+        None => { issue.steps.as_ref() }.filter(|steps| !steps.iter().any(|step| step.has_form)),
+        Some(form) => form.steps.as_ref().filter(|_| {
+            let stands = form.has.get("status").map(|status| status.get());
+            let stands = stands.and_then(|status| serde_json::from_str::<Status>(status).ok());
+            stands.is_some_and(|status| status.id == issue.fields.status.id)
+        }),
+    };
+    let Some(steps) = steps else {
+        return Ways::Unknown;
+    };
+    let wants = |step: &Step| {
+        let Some(form) = form else { return Vec::new() };
+        // Jira takes a step without what its form needs when a program asks for it, and a person could not have taken it so.
+        let is_missing = |field: &str| {
+            let has = form.has.get(field).map(|has| has.get());
+            matches!(has, None | Some("null" | "[]" | "{}" | "\"\""))
+        };
+        { step.form.iter() }
+            .filter(|(field, of)| of.required && is_missing(field))
+            .map(|(field, of)| Wants {
+                field: of.name.clone(),
+                when: match form.takes.fields.contains_key(field) {
+                    true => When::Before,
+                    false => When::OnlyDuring,
+                },
+            })
+            .collect()
+    };
+    let way = |step: &Step| {
+        Some(Way {
+            id: step.id.clone(),
+            to: leads_to(&step.to)?,
+            wants: wants(step),
+        })
+    };
+    Ways::These(steps.iter().filter_map(way).collect())
 }
 
 fn markdown(text: Option<&RawValue>) -> text::Text {

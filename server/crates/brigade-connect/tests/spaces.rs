@@ -25,7 +25,7 @@ use brigade_connect::jira::{
 use brigade_connect::past::{Of, archived_here, archived_there, past};
 use brigade_connect::source::{
     Behind, Gone, How, Line, NotHere, Other, ReleasesAre, Row, Source, SourceBoard, SourceCard, SourcePerson,
-    SourceRelease, Ways,
+    SourceRelease, To, Wants, Way, Ways, When,
 };
 use brigade_connect::{Answers, Arrival, arrive};
 use serde_json::{Value, json};
@@ -45,6 +45,7 @@ struct Texts {
     issues: Vec<String>,
     /// Beside the id of the issue that they are of.
     comments: Vec<(String, String)>,
+    forms: Vec<String>,
     settled: Settled,
 }
 
@@ -83,6 +84,7 @@ impl Texts {
             versions: pages("versions"),
             issues: pages("issues"),
             comments: comments.collect(),
+            forms: Vec::new(),
             settled: Settled {
                 out: None,
                 dropped: Some(dropped.map(|id| id.as_str().unwrap().to_owned()).collect()),
@@ -150,6 +152,7 @@ impl Texts {
             rows: &texts(rows),
             issues: &texts(issues),
             comments: &comments,
+            forms: &texts(&self.forms),
         })
     }
 
@@ -1023,4 +1026,150 @@ fn a_status_with_another_name_is_one_list_and_no_issue_is_read_for_it() {
     let named = space.lists.iter().filter(|list| list.id == "10103");
     let named: Vec<&str> = named.map(|list| list.name.as_str()).collect();
     assert_eq!(named, ["Being read"]);
+}
+
+/// A step by its id, to a status, with what its form asks for.
+fn step(id: &str, (to, name, group): (&str, &str, &str), form: &Value) -> Value {
+    json!({
+        "id": id,
+        "name": "A step",
+        "to": {"id": to, "name": name, "statusCategory": {"key": group}},
+        "hasScreen": *form != json!({}),
+        "fields": form,
+    })
+}
+
+fn way(id: &str, to: To, wants: &[(&str, When)]) -> Way {
+    let wants = wants.iter().map(|(field, when)| Wants {
+        field: (*field).to_owned(),
+        when: *when,
+    });
+    Way {
+        id: id.to_owned(),
+        to,
+        wants: wants.collect(),
+    }
+}
+
+fn to_list(id: &str) -> To {
+    To::List(id.to_owned())
+}
+
+const UNDER_WAY: (&str, &str, &str) = ("10102", "Under way", "indeterminate");
+
+impl Texts {
+    /// The issue with that number comes with these steps, as one of many.
+    fn steps(mut self, number: i64, steps: &[Value]) -> Self {
+        self.issues = self.pages(|issue| {
+            if issue["key"] == format!("QUAY-{number}") {
+                issue["transitions"] = json!(steps);
+            }
+            true
+        });
+        self
+    }
+
+    /// It was asked for by itself as well. It is as it came with the many, but for what `changes`.
+    fn form(mut self, number: i64, steps: &[Value], changes: impl Fn(&mut Value)) -> Self {
+        let mut form = Value::Null;
+        for page in &self.issues {
+            let all: Value = serde_json::from_str(page).unwrap();
+            let mut issues = all["issues"].as_array().unwrap().iter();
+            if let Some(issue) = issues.find(|issue| issue["key"] == format!("QUAY-{number}")) {
+                form = issue.clone();
+            }
+        }
+        form["transitions"] = json!(steps);
+        form["editmeta"] = json!({"fields": {"summary": {}, "duedate": {}, "fixVersions": {}}});
+        changes(&mut form["fields"]);
+        self.forms.push(form.to_string());
+        self
+    }
+
+    fn ways(&self, number: i64) -> Ways {
+        let space = self.read().unwrap();
+        let mut cards = space.cards.iter();
+        cards.find(|card| card.number == number).unwrap().ways.clone()
+    }
+}
+
+/// Statuses of one name are one list, and an end is one only where an owner chose the status for it.
+#[test]
+fn a_step_leads_to_a_list_or_to_an_end_that_was_chosen() {
+    let none = json!({});
+    let steps = [
+        step("11", UNDER_WAY, &none),
+        step("21", ("10111", "To Do", "new"), &none),
+        step("31", ("20104", "shipped", "done"), &none),
+        step("41", ("10105", "Not going to happen", "done"), &none),
+        step("51", ("10999", "Made a moment ago", "new"), &none),
+    ];
+    let mut texts = Texts::of("versions").steps(5, &steps);
+    let lists = [way("11", to_list("10102"), &[]), way("21", to_list("10101"), &[])];
+    assert_eq!(texts.ways(5), Ways::These(lists.to_vec()));
+    texts.settled.to_done = Some("10104".to_owned());
+    texts.settled.to_dropped = Some("10105".to_owned());
+    let ends = [way("31", To::Done, &[]), way("41", To::Dropped, &[])];
+    assert_eq!(texts.ways(5), Ways::These([lists, ends].concat()));
+    assert_eq!(
+        Texts::of("versions").steps(5, &[]).ways(5),
+        Ways::These(Vec::new())
+    );
+}
+
+#[test]
+fn a_form_wants_what_it_needs_and_the_issue_does_not_have() {
+    let form = json!({
+        "duedate": {"name": "Due date", "required": false},
+        "fixVersions": {"name": "Fix versions", "required": true},
+        "resolution": {"name": "Resolution", "required": true},
+    });
+    let steps = [
+        step("31", ("10103", "In review", "indeterminate"), &form),
+        step("11", UNDER_WAY, &json!({})),
+    ];
+    let wants = |has: Value| {
+        let texts = Texts::of("versions").steps(5, &steps);
+        let Ways::These(ways) = texts
+            .form(5, &steps, |fields| fields["fixVersions"] = has.clone())
+            .ways(5)
+        else {
+            panic!("they were read")
+        };
+        assert_eq!(ways[1], way("11", to_list("10102"), &[]));
+        ways[0].clone()
+    };
+    let resolution = ("Resolution", When::OnlyDuring);
+    let both = way(
+        "31",
+        to_list("10103"),
+        &[("Fix versions", When::Before), resolution],
+    );
+    assert_eq!(wants(json!([])), both);
+    assert_eq!(wants(Value::Null), both);
+    // Somebody filled it in there.
+    let has = json!([{"id": "1", "name": "1.8"}]);
+    assert_eq!(wants(has), way("31", to_list("10103"), &[resolution]));
+}
+
+/// Else an issue would go without what its form needs, or its work item would say that there is no way.
+#[test]
+fn nothing_is_known_of_ways_that_were_not_read() {
+    let form = json!({"resolution": {"name": "Resolution", "required": true}});
+    let steps = [
+        step("11", UNDER_WAY, &json!({})),
+        step("31", ("10103", "In review", "indeterminate"), &form),
+    ];
+    let of = || Texts::of("versions");
+    assert_eq!(of().ways(5), Ways::Unknown);
+    assert_eq!(of().steps(5, &steps).ways(5), Ways::Unknown);
+    let goes_on = |fields: &mut Value| goes_to(fields, "10102", "Under way", "indeterminate");
+    assert_eq!(
+        of().steps(5, &steps).form(5, &steps, goes_on).ways(5),
+        Ways::Unknown
+    );
+    let mut texts = of().steps(5, &steps).form(5, &steps, |_| ());
+    assert!(matches!(texts.ways(5), Ways::These(ways) if ways.len() == 2));
+    texts.forms = vec!["<html>The harbour is closed</html>".to_owned()];
+    assert_eq!(texts.read().map(|_| ()).unwrap_err().part, Part::Forms(0));
 }

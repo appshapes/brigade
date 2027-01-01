@@ -150,6 +150,40 @@ async fn a_card_goes_by_a_way_that_is_open() {
     assert_eq!((&stands["stays"], &item["list"]), (&Value::Null, &json!("todo")));
 }
 
+/// A tool gives no way also where the account may move nothing. Then the board says what Brigade may do, and no card says that it has no way.
+#[tokio::test]
+async fn no_way_at_all_can_be_a_right_that_is_missing() {
+    let site = Site::<Slate>::at("ways-barred").await;
+    site.looks(true).await;
+    site.writes_back().await;
+    let card = site.there(|there, board| {
+        there.writes = false;
+        there.numbered(board, 41)
+    });
+    site.with.trello.says().ways.insert(card, Ways::These(Vec::new()));
+    let item = site.item(41).await;
+    site.acts(json!({"do": "move", "id": item["id"], "list": "todo"}))
+        .await;
+    site.looks(false).await;
+    let stands = site.stands().await;
+    assert_eq!(
+        (&stands["writes"]["bar"], &stands["stays"]),
+        (&json!("key_only_reads"), &Value::Null)
+    );
+    assert_eq!(site.written().len(), 0);
+
+    // With the right the card says it, because then it is so.
+    site.there(|there, _| there.writes = true);
+    site.after(61).await;
+    site.after(1).await;
+    let stands = site.stands().await;
+    assert_eq!(stands["writes"]["bar"], Value::Null);
+    assert_eq!(
+        stands["stays"],
+        json!([{"number": 41, "why": "no_way", "field": "list"}])
+    );
+}
+
 /// A card whose answer was lost is found by the mark that it was asked for with, whoever did what there meanwhile.
 #[tokio::test]
 async fn a_lost_card_is_found_by_its_mark() {

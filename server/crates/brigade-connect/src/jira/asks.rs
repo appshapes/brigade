@@ -49,11 +49,11 @@ pub fn named(named: &Named) -> Ask {
     get(format!("/rest/api/3/project/search?{one}&expand=description"))
 }
 
-/// Whether the account has the rights of an admin in that space, and whether it may change work in it.
+/// Whether the account has the rights of an admin in that space, and those that it takes to change work in it.
 #[must_use]
 pub fn rights(space: Id) -> Ask {
     get(format!(
-        "/rest/api/3/mypermissions?permissions=ADMINISTER_PROJECTS,EDIT_ISSUES&projectId={space}"
+        "/rest/api/3/mypermissions?permissions=ADMINISTER_PROJECTS,EDIT_ISSUES,ADD_COMMENTS,TRANSITION_ISSUES&projectId={space}"
     ))
 }
 
@@ -117,18 +117,39 @@ fn search(of: &str, next: Option<&str>) -> Ask {
 }
 
 fn of(ids: &[Id], fields: &[&str]) -> Ask {
+    post("/rest/api/3/issue/bulkfetch", &these(ids, fields))
+}
+
+fn these(ids: &[Id], fields: &[&str]) -> Value {
     let ids: Vec<String> = ids.iter().map(Id::to_string).collect();
-    post(
-        "/rest/api/3/issue/bulkfetch",
-        &json!({"issueIdsOrKeys": ids, "fields": fields}),
-    )
+    json!({"issueIdsOrKeys": ids, "fields": fields})
 }
 
 /// So many issues with all that they have, [`MOST_ISSUES`] of them at the most, each with its newest 20 comments. The rank and the sprint are
 /// under names of that Jira's own, and the page says how many other fields stay there.
 #[must_use]
 pub fn cards(ids: &[Id]) -> Ask {
-    of(ids, &["*all", "-worklog"])
+    of(ids, &WHOLE)
+}
+
+const WHOLE: [&str; 2] = ["*all", "-worklog"];
+
+/// The same with the steps that are open from where each stands. Of a step that has a form it is said that it has one, and never what the form
+/// asks for, whatever is asked.
+#[must_use]
+pub fn going(ids: &[Id]) -> Ask {
+    let mut body = these(ids, &WHOLE);
+    body["expand"] = json!(["transitions"]);
+    post("/rest/api/3/issue/bulkfetch", &body)
+}
+
+/// The steps of one issue with what the form of each asks for, what the issue has of that by now, and what can be filled in on it as it is. Jira
+/// says the last of the fields alone that are asked for.
+#[must_use]
+pub fn form(issue: Id) -> Ask {
+    get(format!(
+        "/rest/api/3/issue/{issue}?fields=*all,-comment,-worklog&expand=transitions.fields,editmeta"
+    ))
 }
 
 /// The same for epics, with what is used of one.
@@ -246,6 +267,20 @@ pub fn of_issues(text: &str) -> Option<(Vec<(Id, usize)>, usize)> {
         ))
     };
     Some((of.issues.iter().map(one).collect::<Option<_>>()?, of.errors.len()))
+}
+
+members!(Going { issues: Vec<Goes> });
+members!(Goes { id: String, steps = "transitions": Vec<Step> });
+members!(Step { has_form = "hasScreen": bool });
+
+/// The issues of which a step has a form.
+#[must_use]
+pub fn of_going(text: &str) -> Option<Vec<Id>> {
+    let of: Going = serde_json::from_str(text).ok()?;
+    let has_form = |one: &&Goes| one.steps.iter().any(|step| step.has_form);
+    { of.issues.iter().filter(has_form) }
+        .map(|one| one.id.parse().ok())
+        .collect()
 }
 
 /// How many comments are on a page.

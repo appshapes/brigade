@@ -930,6 +930,11 @@ impl Follower {
                 return Ok(None);
             };
             let ways = self.ways(with, &work, &look).await?;
+            // A tool gives no way either where the account may move nothing. That is the board's, and no card's.
+            let has_no_way = ways.stays.iter().any(|one| one.why == Stays::NoWay);
+            if has_no_way && self.is_barred(with, &work).await {
+                return Ok(None);
+            }
             let told = {
                 let mut asks = with.trello.requests(&look, &ways.goes);
                 self.tells(with, &work, &ways, &mut asks).await?
