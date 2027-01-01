@@ -36,6 +36,18 @@ Whether a project says "Comes out next" does not hang on another tool: it is the
 
 Both readers give one answer to four new boards, which are written by hand in `internal/harness/workitem/testdata/boards` (`elsewhere-lines`, `elsewhere-gone`, `releases-elsewhere`, `changed-not-out`). The end-to-end test `TestWorkFromAnotherToolReachesBothMachines` brings a work item with a key and an epic through the server of this change, and, with `scripts/ci/versions-apart.sh`, through the released one and the oldest that is promised to work.
 
+What an older reader makes of `gone` was tried on 2027-01-01. The program that writes the boards' answers, `cmd/brigade-board-cases`, was run from the source of the tags `v0.77.0` and `v0.74.0` on the files of `elsewhere-gone`. These are the rules of the released plugins and not their built binaries. Of five cards it wrote:
+
+| Card | This change | 0.77.0 | 0.74.0 |
+| --- | --- | --- | --- |
+| 41 | `is shown only to some people in Jira`, then `comes from Jira again`; stands `open` | `deleted on Jira`, then `is open again on Jira`; stands `open` | nothing of Jira |
+| 42 | `cannot be read in Jira any more`, then `deleted in Jira`; stands `deleted` | `deleted on Jira`; stands `deleted` | nothing of Jira |
+| 43 | `cannot be read in Jira any more`, then `is shown only to some people in Jira`; stands `deleted`, `gone` is `for some` | `deleted on Jira`; stands `deleted` | nothing of Jira |
+| 44 | `deleted in Jira`; stands `deleted` | `deleted on Jira`; stands `deleted` | nothing of Jira |
+| 45 | `archived in Jira`, then `is shown only to some people in Jira`; stands `deleted`, `gone` is `for some` | `archived on Jira`, then `deleted on Jira`; stands `deleted` | nothing of Jira |
+
+Both read the five work items and the three lists of that board.
+
 ## Consequences
 
 - An older plugin or app shows the number without the key, no lines, and a release without what it is there. It takes `done` there for open. That is harmless only as long as the server also ends the work item here whenever it ends there, which the Jira sync has to do in the same change.
