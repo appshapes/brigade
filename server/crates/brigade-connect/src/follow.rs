@@ -315,6 +315,13 @@ fn print(
             to.text(&label.name);
             to.text(&label.colour);
         }
+        if !card.tags.is_empty() {
+            to.number(card.tags.len() as u64);
+        }
+        for word in &card.tags {
+            to.text(&word.name);
+            to.text(&word.key);
+        }
     });
     parts[Part::Added as usize] = hashed(Part::Added, &|to| {
         for list in card.checklists.iter().filter(|list| !list.items.is_empty()) {

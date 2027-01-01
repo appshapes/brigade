@@ -30,7 +30,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use brigade_board::change::{Change as Read, MAX_SEQ, VERSION, clean_label, valid_id};
-use brigade_board::elsewhere::{MAX_TOOLS_OF_PERSON, tool_name, with_behind};
+use brigade_board::elsewhere::{MAX_TOOLS_OF_PERSON, nth_there, numbered_there, tool_name, with_behind};
 use brigade_board::people as board;
 use brigade_board::text::{carries_credential, line, without_case};
 use brigade_board::time::Instant;
@@ -388,9 +388,13 @@ impl Person {
 
     /// Takes in who somebody is in another tool, once each.
     fn is_also(&mut self, elsewhere: Vec<board::PersonElsewhere>) {
-        for one in elsewhere {
+        for mut one in elsewhere {
             let had = self.elsewhere.iter().position(|had| had.is(&one.tool, &one.id));
             if let Some(at) = had {
+                // The number that they got here, which the tool knows nothing of.
+                if one.name.is_empty() && nth_there(&one.tool, &self.elsewhere[at].name).is_some() {
+                    one.name.clone_from(&self.elsewhere[at].name);
+                }
                 self.elsewhere[at] = one;
             } else if self.elsewhere.len() < MAX_TOOLS_OF_PERSON {
                 self.elsewhere.push(one);
@@ -2363,6 +2367,34 @@ impl<'a> Work<'a> {
         names
     }
 
+    /// Those whom a tool shows by one name, and for whom it has no name to sign in with, get a number each: first whoever was known from
+    /// there before, then `new`, by their ids there and in this order.
+    fn number(&mut self, new: &[String]) {
+        /// Where in `new` somebody is, the person, and where in what is known of them from elsewhere.
+        type At = (Option<usize>, String, usize);
+        let mut alike: BTreeMap<(String, String), Vec<At>> = BTreeMap::new();
+        for (id, person) in &self.people.persons {
+            for (at, of) in person.elsewhere.iter().enumerate() {
+                if of.name.is_empty() || nth_there(&of.tool, &of.name).is_some() {
+                    let nth = new.iter().position(|id| *id == of.id);
+                    let key = (of.tool.clone(), without_case(&of.shown));
+                    alike.entry(key).or_default().push((nth, id.clone(), at));
+                }
+            }
+        }
+        for ((tool, _), mut all) in alike.into_iter().filter(|(_, all)| all.len() > 1) {
+            all.sort();
+            let name = |(_, id, at): &At| self.people.persons[id].elsewhere[*at].name.clone();
+            let had: Vec<String> = all.iter().map(name).collect();
+            let had: Vec<&str> = had.iter().map(String::as_str).collect();
+            for ((_, id, at), name) in all.iter().zip(numbered_there(&tool, &had)) {
+                if let Some(person) = self.people.persons.get_mut(id) {
+                    person.elsewhere[*at].name = name;
+                }
+            }
+        }
+    }
+
     /// Whom a file says the person is, when that is another person of the team.
     fn is_said(&self, id: &str) -> Option<&str> {
         let said = &self.people.persons[id].said;
@@ -2683,6 +2715,7 @@ pub fn known_elsewhere(
 ) -> (Vec<Event>, BTreeMap<String, String>) {
     let mut work = Work::new(team, now);
     let mut are = BTreeMap::new();
+    let mut new = Vec::new();
     for one in all {
         let Some(elsewhere) = board::PersonElsewhere::clean(vec![one.elsewhere.clone()]).pop() else {
             continue;
@@ -2705,6 +2738,9 @@ pub fn known_elsewhere(
             let mut of = person.elsewhere.iter();
             of.any(|of| of.is(&elsewhere.tool, &elsewhere.id))
         });
+        if had.is_none() {
+            new.push(elsewhere.id.as_str().to_owned());
+        }
         let mut had = had.map(|(id, _)| work.people.now(id).to_owned());
         let said = one.is.as_ref().filter(|is| work.people.persons.contains_key(*is));
         let said = said.map(|is| work.people.now(is).to_owned());
@@ -2762,6 +2798,7 @@ pub fn known_elsewhere(
         }
         are.insert(there, id);
     }
+    work.number(&new);
     (work.events("", entropy), are)
 }
 

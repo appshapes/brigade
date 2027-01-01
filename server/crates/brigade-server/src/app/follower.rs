@@ -17,14 +17,14 @@ use brigade_board::Board;
 use brigade_board::elsewhere::Elsewhere;
 use brigade_board::people::PersonElsewhere;
 use brigade_board::time::Instant as Moment;
-use brigade_connect::arrive::{Left, board_name, labels_of};
+use brigade_connect::arrive::{Left, board_name, labels_of, words_there};
 use brigade_connect::back::{
     Back, Field, Goes, Marks, Stayed, Stays, Way, Went, due, marks, way as way_back,
 };
 use brigade_connect::made::{New, QUIET_AT_MOST};
 use brigade_connect::numbers::settle;
 use brigade_connect::past::all_archived;
-use brigade_connect::source::{Label, Source};
+use brigade_connect::source::{Label, Source, SourceTag};
 use brigade_connect::tells::{Ask, Requests, Write};
 use brigade_connect::{Answers, Following, Shown, arrive_among, follow};
 use brigade_core::connections::{BETWEEN_TWO, Cut, Found};
@@ -128,8 +128,8 @@ struct Its {
     /// How the board was there when it was looked at last.
     as_it_is: String,
     whole: Option<Instant>,
-    /// The labels that its cards had when it was read whole, and those that were read since.
-    labels: Vec<Label>,
+    /// The labels that its cards had when it was read whole, and those that were read since, with the tool's own words for them.
+    labels: (Vec<Label>, Vec<SourceTag>),
     /// Who was made known on the team's board, by their ids there, and as what: the name that they are shown by, and the one that
     /// they sign in with.
     met: BTreeMap<String, (String, String)>,
@@ -1249,7 +1249,9 @@ impl Follower {
                     (its.settled, its.is_anew) = (None, true);
                 }
             }
-            its.labels = look.source.boards.first().map(labels_of).unwrap_or_default();
+            its.labels = { look.source.boards.first() }
+                .map(|board| (labels_of(board), words_there(board)))
+                .unwrap_or_default();
             let lists = look.source.boards.first().map(|board| &board.lists);
             let open = lists.into_iter().flatten().filter(|list| !list.is_archived);
             its.stands.lists = open.map(|list| (list.id.clone(), list.name.clone())).collect();

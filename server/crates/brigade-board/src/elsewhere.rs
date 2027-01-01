@@ -5,7 +5,7 @@
 //! says it came from elsewhere counts for less than one of its writer's own, never for more. The Go side's `elsewhere.go`
 //! has the same.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use serde::{Deserialize, Serialize};
@@ -259,6 +259,26 @@ pub fn with_behind(name: &str, behind: &str) -> String {
     let behind = format!(" ({behind})");
     let room = MAX_LABEL.saturating_sub(behind.chars().count());
     clean_label(&format!("{}{behind}", cut_at_a_word(name, room)))
+}
+
+/// The number that somebody has at a tool that has no names to sign in with: of "Jira 2" it is 2. None for a name to sign in with.
+#[must_use]
+pub fn nth_there(tool: &str, name: &str) -> Option<usize> {
+    let nth = name.strip_prefix(tool_name(tool))?.strip_prefix(' ')?;
+    nth.parse().ok().filter(|nth| *nth > 0)
+}
+
+/// What tells those apart whom a tool shows by one name, where it has no name that they sign in with: each has a number behind the tool's
+/// name. `had` is what each has of it, in the order in which they get one; a number that somebody has is theirs for good.
+#[must_use]
+pub fn numbered_there(tool: &str, had: &[&str]) -> Vec<String> {
+    let mut taken = BTreeSet::new();
+    let kept: Vec<Option<usize>> = { had.iter() }
+        .map(|name| nth_there(tool, name).filter(|nth| taken.insert(*nth)))
+        .collect();
+    let mut free = (1..).filter(|nth| !taken.contains(nth));
+    let all = kept.into_iter().filter_map(|nth| nth.or_else(|| free.next()));
+    all.map(|nth| format!("{} {nth}", tool_name(tool))).collect()
 }
 
 /// A tool's name for people.

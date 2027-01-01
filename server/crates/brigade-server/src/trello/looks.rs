@@ -11,7 +11,7 @@ use std::sync::atomic::AtomicUsize;
 use brigade_board::time::Instant as Moment;
 use brigade_connect::apart::apart;
 use brigade_connect::made::{Made, Told};
-use brigade_connect::source::{Attached, Gone, Label, Row, Smaller, Source, SourceBoard, Tool};
+use brigade_connect::source::{Attached, Gone, Label, Row, Smaller, Source, SourceBoard, SourceTag, Tool};
 use brigade_connect::trello::way;
 use brigade_connect::trello::writes::{self, Write};
 use brigade_connect::trello::{self, Answered, Hung, TRELLO, asks};
@@ -111,9 +111,10 @@ impl Look {
 }
 
 impl Look {
-    /// Labels that its board has besides those of the cards that were read.
-    pub fn has_labels(&mut self, labels: Vec<Label>) {
-        self.its().labels = labels;
+    /// Labels, and words of the tool's own, that its board has besides those of the cards that were read.
+    pub fn has_labels(&mut self, (labels, tags): (Vec<Label>, Vec<SourceTag>)) {
+        let its = self.its();
+        (its.labels, its.tags) = (labels, tags);
     }
 }
 
