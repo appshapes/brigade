@@ -1,7 +1,7 @@
 // How the work of another tool would look here, in trial (work item 758): the words about what does not come or not whole, about who is who,
 // and where a list goes. The page is `src/page/look.tsx`. What the server says is a reason and a number; the sentence is made here.
 
-import type { BoardAnswer, Item, LeftThere, List, ListThere, LookAnswer, LookAnswers, PersonThere } from "../shapes.ts";
+import type { BoardAnswer, BoardThere, Item, LeftThere, List, ListThere, LookAnswer, LookAnswers, PersonThere, UnreadThere } from "../shapes.ts";
 import { listed } from "./project.ts";
 import type { Shown } from "./store.ts";
 import { columns, type Column } from "./view.ts";
@@ -84,7 +84,7 @@ const WORDS: Record<LeftThere["why"], (all: LeftThere[], sum: number, tool: stri
   old_comments: (all, sum, tool) => ({ what: `${many(sum, "old comment")}.`, then: `${some(all.map(({ card }) => `Card ${card}`), "cards")} ${all.length === 1 ? "has" : "have"} very many. The newest come, and the others stay on ${tool}.` }),
   missing_comments: (all, sum, tool) => ({ what: `${many(sum, "comment")} did not come.`, then: `${tool} counts ${sum === 1 ? "it" : "them"} on ${some(all.map(({ card }) => `card ${card}`), "cards")} and does not hand ${sum === 1 ? "it" : "them"} out.` }),
   own_comments: (_, sum, tool) => ({ what: `${many(sum, "comment")} that Brigade wrote there.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
-  archived_cards: (_, sum, tool) => ({ what: `${many(sum, "archived card")}.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}. Once the board is here, you can bring ${sum === 1 ? "it" : "them"} too.` }),
+  archived_cards: (all, sum, tool) => ({ what: `${many(sum, "archived card")}.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}. Once ${new Set(all.map(({ board }) => board)).size === 1 ? "the board is" : "the boards are"} here, you can bring ${sum === 1 ? "it" : "them"} too.` }),
   lines: (_, sum, tool) => ({ what: `${many(sum, "separator")} between cards.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
   mirrors: (_, sum, tool) => ({ what: `${many(sum, "mirror")} of a card on another board.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
   links: (_, sum, tool) => ({ what: `${many(sum, "card that is only a link", "cards that are only a link")}.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
@@ -113,7 +113,8 @@ export function differences({ tool, boards, left }: Pick<Beside, "tool" | "board
 }
 
 /** What is said of the numbers, where a card keeps its own. `items` is what would come. */
-export function numbersOf({ tool, numbers_from: from, numbers_anew: isAnew }: Pick<Beside, "tool" | "numbers_from" | "numbers_anew">, { items }: Pick<BoardAnswer, "items">): Said[] {
+export function numbersOf({ tool, boards, numbers_from: from, numbers_anew: isAnew }: Pick<Beside, "tool" | "boards" | "numbers_from" | "numbers_anew">, { items }: Pick<BoardAnswer, "items">): Said[] {
+  if (isAnew && boards.filter(({ comes }) => comes).length > 1) return [{ what: "New numbers.", then: `Each board on ${tool} counts its own cards from 1. Here a card gets a number of its own, and searching for the old one finds it too.` }];
   if (isAnew) return [{ what: "Its cards get new numbers,", then: `because another board from ${tool} is here, and no number is given twice. Searching for a card’s number on ${tool} finds it too.` }];
   if (from === undefined) return [];
   const others = items.filter(({ number_there }) => number_there !== undefined).length;
@@ -220,3 +221,68 @@ export function hueOf(colour: string): number | undefined {
   const [name] = colour.split("_");
   return Object.hasOwn(HUES, name!) ? HUES[name!] : undefined;
 }
+
+/** A board of a workspace in the list of those that can come. */
+export interface Row {
+  id: string;
+  name: string;
+  /** How many of its cards would be new here; none where it was not read. */
+  cards?: number;
+  /** Whether whoever looks can say of it that it comes: it was read, and is not too large by itself. */
+  isFree: boolean;
+  isTicked: boolean;
+  /** It was not read, and can be when it is looked for again. */
+  canBeRead?: true;
+  /** Why it does not come, where that is so. */
+  says?: string;
+}
+/** What is said of the boards of a workspace, and of the room that there is for their cards. */
+export interface Rows {
+  title: string;
+  /** What is to be done, where not all fit. */
+  note?: string;
+  rows: Row[];
+  /** Whether there is a choice: with room for all of them each comes. */
+  isToChoose: boolean;
+  sum?: string;
+  /** More is ticked than there is room for. */
+  isTooMuch: boolean;
+  isUnread: boolean;
+}
+const NOT_READ = { no_room: "Not read, because the others have too many cards already.", unreadable: "It could not be read from Trello. Look again in a moment." };
+const newOf = ({ cards, known = 0 }: BoardThere): number => cards - known;
+
+/**
+ * The boards of a workspace, in the order in which they were made, by which they come as long as there is room. `seen` is every board of it that
+ * was read since the page was opened, and `unread` are those that were not.
+ */
+export function rowsOf({ boards, room }: Pick<Beside, "boards" | "room">, seen: readonly BoardThere[], unread: readonly UnreadThere[], { boards: asked }: LookAnswers): Rows {
+  const here = new Map(boards.map((board) => [board.id, board]));
+  const tooLarge = `More than ${count(room)} cards, so it cannot come.`;
+  const rows = seen.map((one): Row => {
+    const board = here.get(one.id) ?? one;
+    const isLarge = newOf(board) > room;
+    const isTicked = !isLarge && here.has(one.id) && (asked?.includes(one.id) ?? board.comes);
+    return { id: one.id, name: board.name, cards: newOf(board), isFree: !isLarge, isTicked, ...(isLarge ? { says: tooLarge } : !isTicked && { says: "Does not come" }) };
+  });
+  rows.sort((a, b) => (a.id < b.id ? -1 : 1));
+  for (const { id, name, why } of unread) rows.push({ id, name, isFree: false, isTicked: false, says: why === "too_large" ? tooLarge : NOT_READ[why], ...(why !== "too_large" && { canBeRead: true }) });
+  const sum = (of: readonly Row[]): number => of.reduce((all, { cards = 0 }) => all + cards, 0);
+  const [all, ticked] = [sum(rows), sum(rows.filter(({ isTicked }) => isTicked))];
+  const isMore = unread.some(({ why }) => why === "no_room");
+  // One that is too large by itself leaves no choice: the others come.
+  const isToChoose = isMore || sum(rows.filter(({ isFree }) => isFree)) > room;
+  const isTooMuch = ticked > room;
+  return {
+    title: isToChoose ? `${isMore || unread.length > 0 ? `More than ${count(Math.max(all, room))}` : count(all)} cards there, ${count(room)} here at most` : `${count(rows.length)} boards`,
+    ...(isToChoose && {
+      note: "Take out boards until it fits. A board comes whole or not at all.",
+      sum: isTooMuch ? `${count(ticked)} cards are ticked, and ${count(room)} can come.` : ticked === 1 ? "One card comes." : `${count(ticked)} cards come.`,
+    }),
+    rows, isToChoose, isTooMuch, isUnread: isMore,
+  };
+}
+
+/** Of several boards that come together, the lists to ask about: those whose place here was guessed, and those of which somebody said it. */
+export const guessed = ({ lists }: Beside, { lists: chosen = {} }: LookAnswers): ListThere[] =>
+  lists.filter(({ id, by, to }) => chosen[id] !== undefined || (to !== undefined && (by === "meaning" || by === "place")));

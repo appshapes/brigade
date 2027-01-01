@@ -1909,9 +1909,7 @@ impl Folds {
                 let look = looking.answer((&team_ref, &build), of, files)?;
                 // The readings by which the same boards are looked at again, or brought here.
                 let ids: Vec<&str> = together.readings.iter().map(|one| one.id.as_str()).collect();
-                let unread = together.unread.iter();
-                let unread: Vec<Value> = unread.map(|(id, name)| json!({"id": id, "name": name})).collect();
-                let unread = match &unread[..] {
+                let unread = match &together.unread[..] {
                     [] => String::new(),
                     unread => format!("\"unread\":{},", text(&unread)?),
                 };

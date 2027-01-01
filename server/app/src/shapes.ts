@@ -1618,12 +1618,18 @@ export interface LookAnswer {
     shown?: ShownLists;
     hangs?: HangsThere;
   };
-  /** One for each board that was read, in the order in which the boards were made there. */
+  /** One for each of `beside.boards`, in their order, which is that in which they were made there. */
   readings: string[];
   /** Those that were not read, because the others have too many cards already, or Trello did not hand them out. */
-  unread?: { id: string; name: string }[];
+  unread?: UnreadThere[];
   /** Said where it was asked for by its workspace. */
   workspace?: Omit<WorkspaceAtTrello, "by" | "at">;
+}
+/** `no_room`: those that were read before it have too many cards already. `too_large`: it has by itself. */
+export interface UnreadThere {
+  id: string;
+  name: string;
+  why: "no_room" | "too_large" | "unreadable";
 }
 /** What hangs on the cards that would come. */
 export interface HangsThere {

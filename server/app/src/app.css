@@ -1527,6 +1527,23 @@ dialog .to-what { margin-top: 14px; }
 .look h3 { margin-bottom: 4px; }
 .look h3:focus { outline: none; }
 /* A name with no blank in it takes no more room than there is. */
+.which-board { display: grid; min-width: 0; max-width: 100%; }
+.which-board > .row { display: flex; min-width: 0; overflow: hidden; }
+/* Its width says when the boards fit in one line again. */
+.which-board > .row[data-tight] { height: 0; visibility: hidden; }
+.which-board > button { justify-self: start; max-width: 100%; }
+.its-rows { display: grid; margin: 4px 0 0; padding: 0; }
+.its-rows :is(label, li > div) { display: flex; align-items: center; gap: 12px; min-height: 34px; padding-block: 5px; line-height: 1.4; }
+.its-rows label { cursor: pointer; }
+.its-rows input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--act); }
+.its-rows [data-apart] { padding-left: 28px; }
+.its-rows :is(label, li > div) > span:first-of-type { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.its-rows .small { display: block; }
+.its-rows + p { margin-top: 8px; }
+.look .notice { margin-block: 12px; padding: 10px 14px; border-radius: var(--round-card); box-shadow: inset 0 0 0 1px var(--line); }
+.who-is-who .of-board { display: grid; flex: 1; min-width: 0; padding-block: 4px; line-height: 1.35; }
+.card .number { min-width: 0; }
+.card .number > .cut { display: inline-block; max-width: calc(100% - 5ch); vertical-align: bottom; }
 .look-bar b, .look .body { min-width: 0; overflow-wrap: anywhere; }
 .look p + p { margin-top: 8px; }
 .look .small + .unfit { margin-top: 8px; }

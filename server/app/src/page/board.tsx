@@ -536,12 +536,12 @@ const Card = memo(function Card(of: CardOf) {
   );
 });
 
-export function About({ item, isChosen, under, who, waits, waitsOn, waitsMore }: Pick<CardOf, "item" | "isChosen" | "under" | "who" | "waits" | "waitsOn" | "waitsMore">) {
+export function About({ item, from, isChosen, under, who, waits, waitsOn, waitsMore }: { /** Its board in another tool, where work of several is in sight. */ from?: string | undefined } & Pick<CardOf, "item" | "isChosen" | "under" | "who" | "waits" | "waitsOn" | "waitsMore">) {
   // How it ended is asked where the work item is open. On a card the long word would take a second line.
   const word = item.stands === "ended" ? "Ended" : standWord(item);
   return (
     <>
-      <span className="number">{numbered(item)}{word && ` · ${word.toLowerCase()}`}{isChosen && <span className="said">, chosen</span>}{!!item.files && <span className="has-files" title="Has files"><Icon is="clip" /><span className="said">, has files</span></span>}</span>
+      <span className="number">{numbered(item)}{from && <> · <span className="cut">{from}</span></>}{word && ` · ${word.toLowerCase()}`}{isChosen && <span className="said">, chosen</span>}{!!item.files && <span className="has-files" title="Has files"><Icon is="clip" /><span className="said">, has files</span></span>}</span>
       <span className="title">{item.title}</span>
       <span className="about">
         {isUrgent(item) && <Urgent />}

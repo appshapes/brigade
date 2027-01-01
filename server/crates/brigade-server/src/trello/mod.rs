@@ -38,6 +38,7 @@ use brigade_connect::trello::{TRELLO, asks};
 use brigade_core::Error;
 use brigade_core::people::instant;
 use ring::rand::{SecureRandom, SystemRandom};
+use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::sync::watch;
 use tokio::time::Instant;
@@ -179,14 +180,33 @@ impl Reading {
     }
 }
 
+/// A board that was to be looked at with others and was not read.
+#[derive(Clone, Serialize)]
+pub struct Unread {
+    pub id: String,
+    pub name: String,
+    pub why: WhyUnread,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WhyUnread {
+    /// Those that were read before it have too many cards already.
+    NoRoom,
+    /// It has more cards by itself than can be here.
+    TooLarge,
+    /// Trello answered something that cannot be read.
+    Unreadable,
+}
+
 /// Boards that are looked at together, each as it was read.
 #[derive(Clone)]
 pub struct Together {
     pub source: Arc<Source>,
     /// In the order in which the boards were made there, which is the order in which they come.
     pub readings: Vec<Arc<Reading>>,
-    /// Those that there was no room for, or that could not be read: the id and the name of each.
-    pub unread: Vec<(String, String)>,
+    /// Those that were not read.
+    pub unread: Vec<Unread>,
     /// What is said of the workspace, where it was asked for as a whole.
     pub workspace: Option<Value>,
 }
@@ -194,7 +214,7 @@ pub struct Together {
 impl Together {
     /// None of no board at all.
     #[must_use]
-    pub fn of(mut readings: Vec<Arc<Reading>>, unread: Vec<(String, String)>) -> Option<Self> {
+    pub fn of(mut readings: Vec<Arc<Reading>>, unread: Vec<Unread>) -> Option<Self> {
         readings.sort_by(|a, b| a.board.cmp(&b.board));
         readings.dedup_by(|a, b| a.board == b.board);
         let source = match &readings[..] {
@@ -773,12 +793,16 @@ impl Trello {
         let (is_one, mut cards) = (boards.len() == 1, 0);
         let (mut read, mut unread) = (Vec::new(), Vec::new());
         for board in boards {
-            let leave = |unread: &mut Vec<_>| {
+            let leave = |unread: &mut Vec<_>, why: WhyUnread| {
                 let name = self.state().board(board, of).map(|board| board.name.clone());
-                unread.push((board.clone(), name.unwrap_or_default()));
+                unread.push(Unread {
+                    id: board.clone(),
+                    name: name.unwrap_or_default(),
+                    why,
+                });
             };
             if cards >= MOST_LOOKED_AT {
-                leave(&mut unread);
+                leave(&mut unread, WhyUnread::NoRoom);
                 continue;
             }
             let reading = match self.waiting(of, board) {
@@ -790,8 +814,12 @@ impl Trello {
                     match done {
                         None => return Ok(Looked::Still(cards + coming.cards.load(Ordering::Relaxed))),
                         Some(Ok(reading)) => reading,
-                        Some(Err(Trouble::TooLarge | Trouble::Unread)) if !is_one => {
-                            leave(&mut unread);
+                        Some(Err(trouble @ (Trouble::TooLarge | Trouble::Unread))) if !is_one => {
+                            let why = match trouble {
+                                Trouble::TooLarge => WhyUnread::TooLarge,
+                                _ => WhyUnread::Unreadable,
+                            };
+                            leave(&mut unread, why);
                             continue;
                         }
                         Some(Err(Trouble::Gone)) => return Err(not_seen()),
