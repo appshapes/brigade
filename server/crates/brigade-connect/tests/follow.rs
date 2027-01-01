@@ -416,6 +416,21 @@ fn a_comment_comes_changes_and_goes() {
     both.is_in_step();
 }
 
+/// The security page says so: a card that has ended is not followed.
+#[test]
+fn a_comment_that_is_deleted_there_once_its_card_has_ended_stays_here() {
+    let mut both = Both::new();
+    both.note(2, "n1", "Is it the lock?");
+    both.looks();
+    both.card(2).archived(true);
+    both.looks();
+    both.there.notes.clear();
+    both.card(2).comments = 0;
+    assert!(both.look().is_empty());
+    let had = &both.item(2).comments[0];
+    assert!(had.text == "Is it the lock?" && !had.theirs.as_ref().unwrap().deleted);
+}
+
 #[test]
 fn a_card_of_our_own_account_s_words_is_no_news() {
     let mut both = Both::new();

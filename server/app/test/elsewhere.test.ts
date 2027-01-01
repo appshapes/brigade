@@ -105,7 +105,7 @@ for (const browser of BROWSERS) {
   each("the links on the card stand among its facts, and one to a card that is here opens the work item", async (session, page) => {
     const links = panel(page).locator('[data-fact="Links to"]').getByRole("link");
     const other = session.some(({ stands, list, kind }) => stands === "lists" && list === "doing" && !kind);
-    assert.equal(await links.count(), 5, "and how many more there are");
+    await until(async () => (await links.count()) === 5, "five of them, and how many more there are");
     assert.deepEqual([await links.nth(0).innerText(), await links.nth(0).getAttribute("href"), await links.nth(0).getAttribute("rel")], ["The café's menu", "https://harbour.example/men%C3%BC%27s", "noopener noreferrer"]);
     assert.equal(await links.nth(2).innerText(), "harbour.example/timetable/3");
     await panel(page).getByRole("button", { name: "4 more links" }).click();

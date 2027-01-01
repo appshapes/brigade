@@ -6,7 +6,7 @@ import type { Locator, Page } from "playwright-core";
 import type { Comment, Decision, DecisionAct } from "../src/shapes.ts";
 import { LANTERN, PEOPLE, requirement, withProjects } from "../standin/made.ts";
 import { elsewhere } from "../standin/server.ts";
-import { BROWSERS, dayWords, dialog, hold, KINDS, panel, pick, saysToo, Session, tabTo, until } from "./browser.ts";
+import { BROWSERS, closes, dayWords, dialog, hold, KINDS, panel, pick, saysToo, Session, tabTo, until } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
 import { inEachZone } from "./when.ts";
 
@@ -17,8 +17,8 @@ const OPTIONS = [{ text: "At noon", why: "One rule for everybody." }, { text: "A
 const send = process.platform === "darwin" ? "Meta+Enter" : "Control+Enter";
 
 for (const browser of BROWSERS) {
-  const each = (name: string, run: (session: Session, page: Page, id: string) => Promise<void>) =>
-    test(`${browser}: ${name}`, async () => {
+  const each = (name: string, run: (session: Session, page: Page, id: string) => Promise<void>, todo?: string) =>
+    test(`${browser}: ${name}`, { ...(todo && { todo }) }, async () => {
       const opened = await KINDS[browser].launch();
       const session = await Session.start({ browser: opened });
       try {
@@ -453,12 +453,42 @@ for (const browser of BROWSERS) {
     await page.getByText("Your answer is there still.").waitFor();
     await line.waitFor();
     assert.equal(await page.getByText("Something new for you").count(), 0);
-    // Somebody else answers while the focus is on the button: it stays with the line.
+    // Somebody else answers while the focus is on the button: it stays with the line. What gave the focus on after the refusal is over by
+    // then: in a late frame it would take it, which is the known fault of the next test.
+    await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
     await open.focus();
     answers(session, id, version, "At midnight", NOOR.name);
     await waits.getByText("asks you no longer").waitFor();
     await until(() => page.evaluate(() => document.activeElement?.tagName === "A" && !!document.activeElement.closest("li")), "the focus with the line");
   });
+
+  each("the focus goes to the line of the last answer, also when the page is drawn late", async (session, page, id) => {
+    const version = asks(session, `items/${id}`);
+    await session.open("home");
+    const waits = page.getByRole("region", { name: "Waiting on you" });
+    const open = waits.getByRole("button", { name: `Answer: ${QUESTION}` });
+    await open.waitFor();
+    await page.evaluate(() => {
+      const [asks, ends] = [window.requestAnimationFrame.bind(window), window.cancelAnimationFrame.bind(window)];
+      const late = new Map<number, number>();
+      // A number of a wait is not one of a frame, and either can be ended.
+      window.requestAnimationFrame = (then) => {
+        const wait = window.setTimeout(() => late.set(wait, asks(then)), 400);
+        return wait;
+      };
+      window.cancelAnimationFrame = (wait) => (clearTimeout(wait), ends(late.get(wait) ?? 0));
+    });
+    session.server.switches.refuse = { code: "invalid_input", message: "That looks like a password or a key.", retryable: false, details: { reason: "secret_in_payload" } };
+    await open.click();
+    await dialog(page).getByText("At noon").click();
+    await page.keyboard.press(send);
+    await page.getByText("Your answer is there still.").waitFor();
+    await open.focus();
+    answers(session, id, version, "At midnight", NOOR.name);
+    await waits.getByText("asks you no longer").waitFor();
+    await until(() => page.evaluate(() => document.activeElement !== document.body), "the focus somewhere");
+    assert.equal(await page.evaluate(() => document.activeElement?.tagName === "A" && !!document.activeElement.closest("li")), true, "with the line");
+  }, "three places wait for a frame, each for itself, and an older one can take the focus first (work item 827)");
 
   each("a key goes to the first of two questions, and to one's own words where those were begun", async (session, page, id) => {
     asks(session, `items/${id}`);
@@ -494,9 +524,7 @@ for (const browser of BROWSERS) {
     await page.keyboard.press(send);
     const its = () => there(session, id).filter(({ to }) => to === version);
     await until(() => its().length === 1, "the answer at the server");
-    const context = page.context();
-    await page.close();
-    const second = await session.open(`board/${id}`, undefined, await context.newPage());
+    const second = await session.open(`board/${id}`, undefined, await closes(page));
     await until(() => ids.length === 2, "it is sent again");
     assert.equal(ids[0], ids[1], "under the id it had");
     const left = asked(second).filter({ hasText: "And in winter?" });
@@ -507,6 +535,6 @@ for (const browser of BROWSERS) {
     await second.keyboard.press("q");
     await second.keyboard.press(send);
     await until(() => there(session, id).some(({ to }) => to === other), "the other answer");
-    await context.unroute("**/app/api/act");
+    await second.context().unroute("**/app/api/act");
   });
 }
