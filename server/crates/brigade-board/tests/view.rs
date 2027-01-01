@@ -1198,7 +1198,7 @@ fn a_release_stands_for_the_work_that_it_alone_changed() {
             json!({"release": {"project": lantern, "name": "1.4"}}),
         ),
     ];
-    for nth in 1..=5 {
+    for nth in 1..=6 {
         let set = json!({"number": nth, "title": "One", "list": "done", "project": lantern, "releases": {"add": [out]}});
         files.push(change(&id(nth), 1, 2, &json!({ "set": set })));
     }
@@ -1218,6 +1218,9 @@ fn a_release_stands_for_the_work_that_it_alone_changed() {
     is_out.extend((1..=3).map(|nth| by_it(nth, 2, 10, json!({"state": "done"}))));
     is_out.push(by_it(4, 2, 10, json!({"state": "done", "title": "Another"})));
     is_out.push(by_it(5, 2, 10, json!({"releases": {"drop": [out]}})));
+    // The sixth was dropped before, and was not to go out in it any more.
+    is_out.push(by_it(6, 2, 9, json!({"state": "dropped"})));
+    is_out.push(by_it(6, 3, 10, json!({"releases": {"drop": [out]}})));
     let of = |files: &[(String, String)], which: &str| {
         json!(made(files).frame())["projects"][0]["releases"][0][which].clone()
     };
@@ -1235,7 +1238,21 @@ fn a_release_stands_for_the_work_that_it_alone_changed() {
     let there = released(&jira);
     let line = of(&there, "came_out");
     assert_eq!((&line["went"], &line["left"]), (&json!(4), &json!(1)), "{line}");
-    assert_eq!(line["with_it"], json!([id(1), id(2), id(3), id(5)]), "{line}");
+    assert_eq!(
+        line["with_it"],
+        json!([id(1), id(2), id(3), id(5), id(6)]),
+        "{line}"
+    );
+    // Another day for it, said later, is no other coming out.
+    let mut moved = there.clone();
+    moved.push(file(
+        "releases",
+        out,
+        3,
+        15,
+        json!({"by": "", "theirs": jira, "release": {"published": "2026-12-02"}}),
+    ));
+    assert_eq!(of(&moved, "came_out"), line);
     assert_eq!(of(&there, "taken_back"), Value::Null);
     // One that was out when its space came is no news, and of one that somebody here says is out Home says nothing.
     assert_eq!(
@@ -1259,7 +1276,7 @@ fn a_release_stands_for_the_work_that_it_alone_changed() {
         json!({"by": "", "theirs": jira, "release": {"published": ""}}),
     ));
     assert_eq!(of(&back, "came_out"), Value::Null);
-    assert_eq!(of(&back, "taken_back")["with_it"], json!([id(1), id(5)]));
+    assert_eq!(of(&back, "taken_back")["with_it"], json!([id(1), id(5), id(6)]));
     // The version is deleted there after that, and its work is for no release any more: the line stays, and stands for the same.
     back.push(file(
         "releases",
@@ -1268,9 +1285,48 @@ fn a_release_stands_for_the_work_that_it_alone_changed() {
         30,
         json!({"by": "", "theirs": jira, "release": {"dropped": true}}),
     ));
+    // But not for one that somebody here took out of it, or that went on to another release there.
+    let next = "00000000000000f2";
+    back.push(file(
+        "releases",
+        next,
+        1,
+        25,
+        json!({"release": {"project": lantern, "name": "1.5"}}),
+    ));
+    let takes_out = change(&id(1), 4, 30, &json!({"set": {"releases": {"drop": [out]}}}));
+    let goes_on = by_it(1, 4, 30, json!({"releases": {"drop": [out], "add": [next]}}));
+    for one in [takes_out, goes_on] {
+        let mut files = back.clone();
+        files.push(one);
+        assert_eq!(of(&files, "taken_back")["with_it"], json!([id(5), id(6)]));
+    }
     back.extend([1, 5].map(|nth| by_it(nth, 4, 30, json!({"releases": {"drop": [out]}}))));
-    assert_eq!(of(&back, "taken_back")["with_it"], json!([id(1), id(5)]));
+    assert_eq!(of(&back, "taken_back")["with_it"], json!([id(1), id(5), id(6)]));
     // What somebody writes on one of them is news again.
     back.push(change(&id(1), 5, 40, &json!({"comment": "Is it?"})));
-    assert_eq!(of(&back, "taken_back")["with_it"], json!([id(5)]));
+    assert_eq!(of(&back, "taken_back")["with_it"], json!([id(5), id(6)]));
+
+    // Home has room for the last ten, and is told of no more.
+    for nth in 10..22 {
+        let (_, text) = change(
+            &format!("00000000000000{nth}"),
+            1,
+            30 + nth,
+            &json!({"by": "", "theirs": jira, "release": {"project": lantern, "name": format!("2.{nth}"), "published": "2026-12-01"}}),
+        );
+        back.push((
+            format!("releases/00000000000000{nth}/000000001-1796115600000-000000{nth}.json"),
+            text,
+        ));
+    }
+    let frame = json!(made(&back).frame());
+    let told = { frame["projects"][0]["releases"].as_array().unwrap().iter() }
+        .filter(|one| one.get("came_out").or(one.get("taken_back")).is_some());
+    let told: Vec<&str> = told.filter_map(|one| one["name"].as_str()).collect();
+    assert_eq!(told.len(), 10, "{told:?}");
+    assert!(
+        !told.contains(&"1.4") && !told.contains(&"2.11") && told.contains(&"2.12"),
+        "{told:?}"
+    );
 }

@@ -123,6 +123,9 @@ pub struct Release {
     /// Who said that it is out when it was not: another day for it since is no other coming out.
     #[serde(skip)]
     pub(crate) came_out: Said,
+    /// Each moment in which it was said that it is out or is not, when it had been the other.
+    #[serde(skip)]
+    pub(crate) turned: BTreeSet<Instant>,
     /// When it was dropped and by whom.
     #[serde(skip)]
     pub(crate) dropped_by: Said,
@@ -238,6 +241,9 @@ impl Release {
             what.push(words.to_owned());
             if self.published.is_empty() {
                 self.came_out = said.clone();
+            }
+            if self.published.is_empty() != is.is_empty() {
+                self.turned.insert(change.at);
             }
             self.published.clone_from(is);
             self.out = said.clone();

@@ -937,14 +937,12 @@ async fn a_version_comes_out_here_as_it_does_there() {
     assert_eq!(back[0]["at"], item["updated_at"], "{back:?}");
     let had = back[0]["had_carried"].as_array().unwrap();
     assert!(had.contains(&item["id"]), "{back:?}");
-    // Also of what was not finished, left it when it came out, and is in it again.
-    let unfinished = space.item(4).await;
-    let with_it = back[0]["with_it"].as_array().unwrap();
-    assert_eq!(with_it.len(), 2, "{back:?}");
-    assert!(
-        with_it.contains(&item["id"]) && with_it.contains(&unfinished["id"]),
-        "{back:?}"
-    );
+    // Also of what was not finished, left it when it came out, and is in it again; and of the one that stays ended, which has nothing newer to say
+    // than that its version is out.
+    let with_it: BTreeSet<&str> = { back[0]["with_it"].as_array().unwrap().iter() }
+        .filter_map(Value::as_str)
+        .collect();
+    assert_eq!(with_it, BTreeSet::from(all), "{back:?}");
     let after = space.cursor().await;
     space.after(61).await;
     assert_eq!(space.cursor().await, after);
@@ -987,7 +985,9 @@ async fn a_version_comes_out_here_as_it_does_there() {
         "{back}"
     );
     // The one that was not finished did.
-    assert_eq!(back["with_it"], json!([space.item(4).await["id"]]), "{back}");
+    let with_it = back["with_it"].as_array().unwrap();
+    assert!(with_it.contains(&space.item(4).await["id"]), "{back}");
+    assert!(!with_it.contains(&item["id"]), "{back}");
 }
 
 /// The line that Home has for a release whose version came out there, or was taken back.
@@ -1055,7 +1055,7 @@ async fn work_says_why_it_ends_and_why_it_is_back() {
     );
     assert_eq!(line_of(&space, "came_out").await, Value::Null);
     let line = line_of(&space, "taken_back").await;
-    assert_eq!(line["with_it"].as_array().unwrap().len(), 2, "{line}");
+    assert_eq!(line["with_it"].as_array().unwrap().len(), 3, "{line}");
 
     // The version is deleted there after. The release is dropped, and the line says the same as before, for the same work.
     space.at.deletes_version(0, "1.8");
@@ -1069,7 +1069,40 @@ async fn work_says_why_it_ends_and_why_it_is_back() {
         .acts(json!({"do": "comment", "id": back["id"], "text": "Is this one still wanted?"}))
         .await;
     let line = line_of(&space, "taken_back").await;
-    assert_eq!(line["with_it"], json!([opened["id"]]), "{line}");
+    let with_it = line["with_it"].as_array().unwrap();
+    assert_eq!(with_it.len(), 2, "{line}");
+    assert!(!with_it.contains(&back["id"]), "{line}");
+}
+
+/// Work that was taken up and finished again there since it ended is back for that, and its version's being taken back in the same minute is not
+/// said to be why. What was dropped there before does not count as work that the version came out without.
+#[tokio::test]
+async fn no_reason_is_said_that_may_be_another() {
+    let space = Space::new("other-why").await;
+    space.looks().await;
+    let of = json!([{"id": "10080", "name": "1.8", "released": false, "archived": false}]);
+    space.at.edit(0, "QUAY-7", |fields| fields["fixVersions"] = of);
+    space.at.moves(0, "QUAY-4", "Not going to happen");
+    space.after(1).await;
+    assert_eq!(space.item(4).await["state"], "dropped");
+    let is_out = |is_out: bool| move |version: &mut Value| version["released"] = json!(is_out);
+    space.at.version(0, "1.8", is_out(true));
+    space.after(1).await;
+    assert_eq!(
+        last_said(&space.item(7).await),
+        "ended: done; its version is out in Jira"
+    );
+    let line = line_of(&space, "came_out").await;
+    assert_eq!((&line["went"], &line["left"]), (&json!(2), &json!(0)), "{line}");
+
+    tokio::time::sleep(Duration::from_millis(1_100)).await;
+    space.at.moves(0, "QUAY-7", "In review");
+    space.at.moves(0, "QUAY-7", "Shipped");
+    space.at.version(0, "1.8", is_out(false));
+    space.after(1).await;
+    let seven = space.item(7).await;
+    assert_eq!(seven["state"], "open", "{seven}");
+    assert!(!last_said(&seven).contains("its version"), "{seven}");
 }
 
 /// Work that somebody here put into another release than it has there, or into none, is said on the page until both have it in the same one.
