@@ -792,6 +792,7 @@ pub mod tests {
             made_at: at,
             made_by: None,
             is_own: false,
+            ..SourceCard::default()
         };
         let of = SourceBoard {
             id: board.to_owned(),
@@ -801,6 +802,7 @@ pub mod tests {
                 id: format!("{board}-list"),
                 name: "Ideas".to_owned(),
                 is_archived: false,
+                ..SourceList::default()
             }],
             cards: (0..cards).map(card).collect(),
             ..SourceBoard::default()
@@ -1147,6 +1149,7 @@ pub mod tests {
             id: format!("{board}-{name}"),
             name: (*name).to_owned(),
             is_archived: false,
+            ..SourceList::default()
         };
         let there = &mut source.boards[0];
         there.lists = lists.iter().map(list).collect();

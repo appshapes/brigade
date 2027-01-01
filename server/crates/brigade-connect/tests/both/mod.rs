@@ -32,6 +32,7 @@ pub fn person(id: &str, name: &str) -> SourcePerson {
         id: id.to_owned(),
         name: name.to_owned(),
         username: id.to_owned(),
+        ..SourcePerson::default()
     }
 }
 
@@ -92,6 +93,7 @@ pub fn card(nth: usize, list: &str) -> SourceCard {
         made_at: at(-1000),
         made_by: Some(person("kim", "Kim Ortiz")),
         is_own: false,
+        ..SourceCard::default()
     }
 }
 
@@ -135,6 +137,7 @@ impl Both {
                     id: (*name).to_owned(),
                     name: (*name).to_owned(),
                     is_archived: false,
+                    ..SourceList::default()
                 })
                 .collect(),
             people: vec![person("kim", "Kim Ortiz"), person("sam", "Sam Reyes")],
@@ -193,6 +196,7 @@ impl Both {
                 list: card.list,
                 order: card.order,
                 active: String::new(),
+                ..Row::default()
             };
             board.others = others.map(row).collect();
         }
