@@ -234,7 +234,7 @@ const isKilled = process.env.KILLS === "1";
 const pictures = process.env.PICTURES;
 if (pictures) await mkdir(pictures, { recursive: true });
 try {
-  const context = await newContext(browser, { ignoreHTTPSErrors: true, viewport: { width: 1280, height: 900 } });
+  const context = await newContext(browser, { ignoreHTTPSErrors: true, viewport: { width: 1280, height: 900 } }, true);
   context.setDefaultTimeout(60_000);
   const page = await context.newPage();
   const faults: string[] = [];

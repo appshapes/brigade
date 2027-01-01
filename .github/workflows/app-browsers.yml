@@ -34,6 +34,6 @@ jobs:
       - run: npm ci --ignore-scripts && npx --no-install playwright-core install --with-deps ${{ matrix.browser }}
         working-directory: server/app
         timeout-minutes: 5
-      # The limit ends a run that hangs. Node's runner ends a hung test after three minutes and names it.
+      # The limit ends a run that hangs. Node's runner ends a hung test after five minutes and names it.
       - run: make server-app-test BROWSERS=${{ matrix.browser }}
         timeout-minutes: 60               # Firefox took 27 minutes on 2027-01-01, and WebKit was not done in 30

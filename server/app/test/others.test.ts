@@ -5,7 +5,7 @@ import { describe, test } from "node:test";
 import type { Page } from "playwright-core";
 import type { Refusal } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
-import { card, chip, choose, column, dialog, edit, hold, leavesBehind, nothingStored, panel, until, withoutTime } from "./browser.ts";
+import { card, chip, choose, column, dialog, edit, hold, leavesBehind, nothingStored, panel, until } from "./browser.ts";
 import { isMac, on, ROBIN, told, send } from "./chromium.ts";
 import { withEachLetters } from "./letters.ts";
 import { ofProject, ofRequirement } from "../src/core/named.ts";
@@ -812,8 +812,6 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
 
   test("a tab that hears no other looks who is signed in as soon as something is refused, and its title says nothing of the board", async () => {
     await on.context.addInitScript(() => Object.assign(globalThis, { BroadcastChannel: class { postMessage() {} close() {} addEventListener() {} removeEventListener() {} } }));
-    // Whatever the page hears here it has asked for at once, and not at the end of a wait.
-    await withoutTime(on);
     const { id } = on.some(({ list }) => list === "todo");
     const page = await on.open(`board/${id}`);
     // Another team is looked at and left again: its board looks for nothing any more, nor does the one before it.
