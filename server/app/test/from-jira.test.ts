@@ -6,7 +6,7 @@ import { after, before, describe, test } from "node:test";
 import type { Browser, Locator, Page } from "playwright-core";
 import { isKey, noCodeYet } from "../src/core/from-jira.ts";
 import { troubleSaid } from "../src/core/from-trello.ts";
-import type { BringAsk, LookAnswers } from "../src/shapes.ts";
+import type { BringAsk, LookAnswer, LookAnswers } from "../src/shapes.ts";
 import { TEAMS, THERE } from "../standin/server.ts";
 import { BROWSERS, dialog, KINDS, Session, until } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
@@ -53,6 +53,7 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
       for (const given of ["brigade-4k2m9x7qpd@serviceaccount.example", "ferry-7Q2K"]) await dialog(page).locator("code", { hasText: given }).waitFor();
       assert.equal(await dialog(page).locator(".looks-for").count(), 0, "nothing is looked for yet");
       const key = dialog(page).getByLabel("Say which space it is.");
+      assert.ok(await key.evaluate((field) => field === document.activeElement), "the first thing to do has the cursor");
       // Many type the name.
       const none = dialog(page).getByText("That cannot be a key. In FERRY-41, the key is FERRY.");
       await key.fill("Ferry app");
@@ -166,6 +167,30 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
     }
   });
 
+  test("two people of one name are told apart by the work they have", async () => {
+    const { on, page, its } = await looked("versions");
+    try {
+      const first = its.getByRole("listitem").filter({ has: page.getByRole("button", { name: /^Who Mira Lund \(Jira 1\) is/ }) });
+      const second = its.getByRole("listitem").filter({ has: page.getByRole("button", { name: /^Who Mira Lund \(Jira 2\) is/ }) });
+      await page.route(/\/look$/, async (route) => {
+        const response = await route.fetch();
+        const said = await response.json() as { result: LookAnswer };
+        const { people, there } = said.result.beside;
+        for (const one of people) [, one.shown, one.username] = /^(.+?)(?: \((Jira \d)\))?$/.exec(one.shown)!.map((part) => part ?? "") as [string, string, string];
+        there!.has[people.find(({ username }) => username === "Jira 1")!.id] = { key: "QUAY-7", cards: 6 };
+        await route.fulfill({ response, json: said });
+      });
+      await page.reload();
+      await first.getByText("has QUAY-7 and 5 more", { exact: true }).waitFor();
+      await second.getByText("has QUAY-4", { exact: true }).waitFor();
+      assert.equal(await its.getByText(/^has /).count(), 2, "only where a name is shared");
+      // Nobody can say who a program is, or somebody without a name.
+      assert.equal(await its.getByText(/Tide bot|Somebody on Jira/).count(), 0);
+    } finally {
+      await on.end();
+    }
+  });
+
   test("on a Jira where everybody can change every space the look says so first, and where Brigade can write it does not say that it only reads", async () => {
     const { on, page, its } = await looked("epics", { is_everybodys: true });
     try {
@@ -262,6 +287,15 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
           await dialog(page).getByRole("button", { name: "Close" }).click();
         }
       }
+      // An address as long as a real one goes on in the next line after its "@", and a phone's keyboard does not stand over the steps.
+      await page.setViewportSize({ width: 390, height: 800 });
+      on.server.switches.jira = { account: { name: "Brigade", address: "brigade-4k2m9x7qpd@serviceaccount.ferry.example" } };
+      await bring(page);
+      await dialog(page).locator("code span", { hasText: "serviceaccount.ferry.example" }).waitFor();
+      const parts = await dialog(page).locator("code span").evaluateAll((all) => all.map((one) => [one.textContent, Math.round(one.getBoundingClientRect().height)] as const));
+      assert.deepEqual(parts.map(([text]) => text), ["brigade-4k2m9x7qpd@", "serviceaccount.ferry.example", "ferry-7Q2K"]);
+      assert.equal(new Set(parts.map(([, height]) => height)).size, 1, `each is on one line: ${parts.join()}`);
+      assert.ok(await dialog(page).getByLabel("Say which space it is.").evaluate((field) => field !== document.activeElement));
     } finally {
       await on.end();
     }

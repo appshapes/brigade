@@ -1683,6 +1683,8 @@ export interface SpaceLooked extends SpaceThere {
   site: string;
   /** What ends work there. */
   ends: EndThere[];
+  /** What each person who has work there has of what comes, by their id there: the first of it, and how much it is. */
+  has: Record<string, { key: string; cards: number }>;
   /** Whether everybody who uses that Jira can change every space. */
   is_everybodys: boolean;
   /** Whether Brigade may change nothing in that space. */

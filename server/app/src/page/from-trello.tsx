@@ -143,7 +143,8 @@ export function useNow(): number {
   return now;
 }
 
-export const Given = ({ text }: { text: string }) => <span className="to-copy"><code>{text}</code><Copy text={text} /></span>;
+/** An address goes on in the next line after its "@" alone, and a code not at all, as long as there is room for it. */
+export const Given = ({ text }: { text: string }) => <span className="to-copy"><code>{text.split(/(?<=@)/).map((part) => <span key={part}>{part}</span>)}</code><Copy text={text} /></span>;
 
 /**
  * The name that a list there is to have. Whoever used one that ended meanwhile is told how to go on, and so is whoever used it on another

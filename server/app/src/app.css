@@ -1441,6 +1441,7 @@ dialog .to-do .its-change { margin: 8px 0 0; overflow-wrap: anywhere; }
 input.its-key { width: 9rem; text-transform: uppercase; }
 .to-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .to-copy code { min-width: 0; padding: 5px 9px; border-radius: var(--round); background: var(--chosen); font: var(--read) var(--mono); overflow-wrap: anywhere; user-select: all; }
+.to-copy code > span { display: inline-block; max-width: 100%; }
 .looks-for { display: flex; align-items: start; gap: 8px; padding: 9px 12px; border-radius: var(--round); background: var(--sunk); color: var(--quiet); line-height: 1.5; }
 .looks-for :is(b, .in-full) { color: var(--text); }
 .looks-for .icon { flex: none; margin-top: 2px; color: var(--amber); }
@@ -1527,6 +1528,8 @@ input.its-key { width: 9rem; text-transform: uppercase; }
 .who-is-who li > .cut, .who-there { flex: 1; }
 /* What tells two of one name apart is at its end, so nothing of it is cut. */
 .who-there { min-width: 0; overflow-wrap: anywhere; }
+.who-there > .its-work { display: block; }
+.who-is-who li:has(.its-work) { padding-block: 4px; }
 .who-is-who button { max-width: 60%; }
 .who-is-who + p { margin-top: 6px; }
 .who-is-who + p:not(:empty) + p { margin-top: 10px; }

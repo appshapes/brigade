@@ -87,7 +87,7 @@ export function FromJira({ close }: { close: () => void }) {
           <ol className="to-do">
             <li>
               <p><label htmlFor="jira-key"><b>Say which space it is.</b> Its key in Jira, the letters in front of each number:</label></p>
-              <input id="jira-key" className="its-key" type="text" autoComplete="off" autoCapitalize="characters" spellCheck={false} value={typed ?? answer.key ?? ""} onChange={({ target }) => setTyped(target.value)} onBlur={() => setTold(isNone)} />
+              <input id="jira-key" className="its-key" type="text" autoFocus={!matchMedia("(hover: none), (max-width: 760px)").matches /* A phone's keyboard would stand over the steps. */} autoComplete="off" autoCapitalize="characters" spellCheck={false} value={typed ?? answer.key ?? ""} onChange={({ target }) => setTyped(target.value)} onBlur={() => setTold(isNone)} />
               <p className="quiet small" role="status">{isNone && isTold && <><b>That cannot be a key.</b> In FERRY-41, the key is FERRY.</>}</p>
             </li>
             <li>

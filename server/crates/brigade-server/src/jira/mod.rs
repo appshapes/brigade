@@ -122,12 +122,21 @@ pub struct Jira {
     refusals: Refusals,
 }
 
-/// What the look says of a space alone: what is different here of it, what ends its work, and whether everybody there can change every space and
-/// Brigade may only read.
+/// What the look says of a space alone: what is different here of it, what ends its work, what work each person has, which tells two of one
+/// name apart, and whether everybody there can change every space and Brigade may only read.
 pub fn there(space: &SourceBoard, site: &str, (is_everybodys, only_reads): (bool, bool)) -> Value {
     let ends = { space.ends.iter() }
         .map(|end| json!({"id": end.id, "name": end.name, "is_dropped": end.is_dropped}));
+    let mut has: BTreeMap<&str, (&str, usize)> = BTreeMap::new();
+    for card in &space.cards {
+        for person in &card.people {
+            has.entry(person).or_insert((&card.key, 0)).1 += 1;
+        }
+    }
+    let has = { has.iter() }
+        .map(|(person, (key, cards))| ((*person).to_owned(), json!({"key": key, "cards": cards})));
     let mut there = json!(differs(space));
+    there["has"] = Value::Object(has.collect());
     there["site"] = json!(site);
     there["ends"] = ends.collect();
     there["is_everybodys"] = json!(is_everybodys);
