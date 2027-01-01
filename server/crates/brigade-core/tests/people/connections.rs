@@ -364,6 +364,72 @@ fn of_a_whole_workspace_a_later_board_waits_for_an_owner() {
     rig.is_done("b2", Stage::Leaving, BTreeMap::new());
     sees(&mut rig, &["b1", "b2", "b3", "b4"]);
     assert_eq!(wait(&rig), [of("b2", false), of("b3", true), of("b4", false)]);
+
+    // The account was taken out of the workspace and added again. Whoever takes a board back has later ones wait again as well.
+    let again = "2026-12-31T07:00:00Z".to_owned();
+    let takes = |rig: &mut Rig| {
+        let (now, team) = (rig.now(), rig.team.clone());
+        let of = (team.as_str(), "trello", "b1");
+        let taken =
+            connections::take_again(&mut rig.state, Some(&is("dana")), of, (&again, Some(&again)), now);
+        rig.took(taken.unwrap());
+        rig.state.teams[&rig.team].connections[CONNECTION].whole.clone()
+    };
+    assert_eq!(takes(&mut rig), Some(again.clone()));
+    let entries = rig.log.len();
+    takes(&mut rig);
+    assert_eq!(rig.log.len(), entries, "it is so already");
+    rig.done();
+}
+
+/// However many boards come by one press, each of them is told of, and together they are one of the ten.
+#[test]
+fn what_came_by_one_press_is_kept_together() {
+    let (mut rig, _, _) = Rig::with_trello();
+    let ids: Vec<String> = (0..14).map(|nth| format!("b{nth:02}")).collect();
+    let mut all = rig.bringing(&ids[0], Vec::new());
+    all.boards = ids.iter().map(|id| brought(id)).collect();
+    rig.brings("dana", &all).unwrap();
+    for id in &ids {
+        assert!(rig.is_done(id, Stage::Arriving, goes("next")));
+    }
+    let told = |rig: &Rig| rig.state.teams[&rig.team].told.len();
+    assert_eq!(told(&rig), 14);
+    for nth in 0..10 {
+        let board = format!("c{nth}");
+        rig.brings("dana", &rig.bringing(&board, Vec::new())).unwrap();
+        assert!(rig.is_done(&board, Stage::Arriving, goes("next")));
+        assert_eq!(told(&rig), if nth == 9 { 10 } else { 15 + nth });
+    }
+    rig.done();
+}
+
+/// Said for a board that the account is on by itself, the yes stands on that: it ends when the account is taken off there.
+#[test]
+fn a_yes_stands_on_how_the_account_is_on_the_board_then() {
+    let (mut rig, _, _) = Rig::with_trello();
+    rig.brings("dana", &rig.bringing(BOARD, Vec::new())).unwrap();
+    rig.is_done(BOARD, Stage::Arriving, goes("next"));
+    let writes = |rig: &mut Rig, is_on: bool, stands: Option<&str>| {
+        let (now, team) = (rig.now(), rig.team.clone());
+        let of = (team.as_str(), TRELLO.name, BOARD);
+        let said = connections::write_back(
+            &mut rig.state,
+            Some(&is("dana")),
+            of,
+            ((is_on, false), stands),
+            now,
+        );
+        rig.took(said.unwrap());
+        rig.its().added.clone()
+    };
+    let before = rig.its().added.clone();
+    assert_eq!(writes(&mut rig, true, None), before);
+    assert_eq!(writes(&mut rig, false, Some("2026-12-31T08:00:00Z")), before);
+    assert_eq!(
+        writes(&mut rig, true, Some("2026-12-31T08:00:00Z")),
+        "2026-12-31T08:00:00Z"
+    );
     rig.done();
 }
 
@@ -472,7 +538,7 @@ impl Rig {
     fn takes_again(&mut self, account: &str, added: &str) -> Result<(), Error> {
         let (now, team) = (self.now(), self.team.clone());
         let of = (team.as_str(), TRELLO.name, BOARD);
-        let outcome = connections::take_again(&mut self.state, Some(&is(account)), of, added, now)?;
+        let outcome = connections::take_again(&mut self.state, Some(&is(account)), of, (added, None), now)?;
         self.took(outcome);
         Ok(())
     }
@@ -480,7 +546,13 @@ impl Rig {
     fn writes(&mut self, account: &str, is_on: bool) -> Result<(), Error> {
         let (now, team) = (self.now(), self.team.clone());
         let of = (team.as_str(), TRELLO.name, BOARD);
-        let outcome = connections::write_back(&mut self.state, Some(&is(account)), of, (is_on, true), now)?;
+        let outcome = connections::write_back(
+            &mut self.state,
+            Some(&is(account)),
+            of,
+            ((is_on, true), None),
+            now,
+        )?;
         self.took(outcome);
         Ok(())
     }

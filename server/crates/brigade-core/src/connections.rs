@@ -22,7 +22,8 @@ use crate::trials::{FILES, TRELLO};
 /// How many boards there one team follows.
 pub const MOST_BOARDS: usize = 100;
 
-/// Of how many boards the team is told what happened to them last: more are never in sight at once.
+/// Of how many boards the team is told what happened to them last: more are never in sight at once. What came by one press is told in one
+/// line, and is one of them.
 const MOST_TOLD: usize = 10;
 
 /// How far the server is with a board there.
@@ -313,7 +314,7 @@ pub struct Told {
 }
 
 /// By which press several boards came.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct With {
     pub workspace: String,
     pub since: Timestamp,
@@ -468,12 +469,11 @@ impl Team {
     pub(crate) fn follow(&mut self, says: &Follows) {
         if let Some(told) = &says.told {
             self.told.insert(says.board.clone(), told.clone());
-            while self.told.len() > MOST_TOLD {
-                let oldest = self.told.iter().min_by_key(|(_, told)| told.at);
-                let Some(oldest) = oldest.map(|(board, _)| board.clone()) else {
-                    break;
-                };
-                self.told.remove(&oldest);
+            while let Some((with, board)) = self.told_too_long_ago() {
+                self.told.retain(|id, told| match &with {
+                    Some(_) => told.with != with,
+                    None => told.with.is_some() || *id != board,
+                });
             }
         }
         match says.is.after() {
@@ -532,6 +532,23 @@ impl Team {
                 }
             }
         }
+    }
+
+    /// What was told longest ago where there is more of it than is kept: what came by one press, or one board.
+    fn told_too_long_ago(&self) -> Option<(Option<With>, String)> {
+        let mut all: BTreeMap<(Option<&With>, &str), Timestamp> = BTreeMap::new();
+        for (board, told) in &self.told {
+            let with = told.with.as_ref();
+            let at = all
+                .entry((with, if with.is_some() { "" } else { board }))
+                .or_insert(told.at);
+            *at = told.at.max(*at);
+        }
+        if all.len() <= MOST_TOLD {
+            return None;
+        }
+        let oldest = all.into_iter().min_by_key(|(_, at)| *at);
+        oldest.map(|((with, board), _)| (with.cloned(), board.to_owned()))
     }
 
     pub(crate) fn has_others(&mut self, says: &Others) {
@@ -956,7 +973,8 @@ pub(crate) fn give_to(team: &Team, boards: &BTreeSet<String>, by: &str, now: Tim
 }
 
 /// A team's owner has what is changed here go to a board there too, or no more. Of one that stands so already it changes nothing. The
-/// files that are added here go too where the owner was told so: `with_files`.
+/// files that are added here go too where the owner was told so: `with_files`. `stands` is since when the server's account is on that
+/// board by now, where the tool says: taken off after that, the yes ends.
 ///
 /// # Errors
 /// `not_member`, `not_owner` or `not_on` for whoever may not; `conflict` for a board that is not here, and where another team of
@@ -965,7 +983,7 @@ pub fn write_back(
     state: &mut State,
     browser: Option<&str>,
     (team_ref, tool, board): (&str, &str, &str),
-    (is_on, with_files): (bool, bool),
+    ((is_on, with_files), stands): ((bool, bool), Option<&str>),
     now: Timestamp,
 ) -> Result<Outcome, Error> {
     let (team, by) = owner(state, browser, team_ref, now)?;
@@ -990,6 +1008,9 @@ pub fn write_back(
         let mut then = followed.clone().writes_no_more(now);
         let said = Since { is: by, since: now };
         then.writes = is_on.then(|| said.clone());
+        if let Some(stands) = stands.filter(|stands| is_on && !stands.is_empty()) {
+            stands.clone_into(&mut then.added);
+        }
         then.gives = (with_files && team.trials.contains_key(FILES.name) && then.may_give()).then_some(said);
         events.extend(team.says(connection, board, Some(then), None));
         // The yes of a team for which nothing can go there ends here, so that there are never two once its board is read again.
@@ -1233,7 +1254,8 @@ pub fn past_came(
 }
 
 /// A team's owner takes back a board that the server's account was taken off and added to again, which was then at `added`. Whether the
-/// board is shown to this team is asked before.
+/// board is shown to this team is asked before. `whole` is since when the account is in the workspace by then, where the whole of it is
+/// the team's: a later board there waits for its owners again.
 ///
 /// # Errors
 /// `not_member`, `not_owner` or `not_on` for whoever may not; `conflict` for a board that is not followed any more.
@@ -1241,15 +1263,15 @@ pub fn take_again(
     state: &mut State,
     browser: Option<&str>,
     (team_ref, tool, board): (&str, &str, &str),
-    added: &str,
+    (added, whole): (&str, Option<&String>),
     now: Timestamp,
 ) -> Result<Outcome, Error> {
     let (team, _) = owner(state, browser, team_ref, now)?;
     let had = team.connected(tool).and_then(|(connection, had)| {
         let followed = had.boards.get(board).filter(|board| board.is == Stage::Here)?;
-        Some((connection, followed))
+        Some((connection, followed, had.whole.is_some()))
     });
-    let Some((connection, followed)) = had else {
+    let Some((connection, followed, is_whole)) = had else {
         return Err(Error::conflict(
             "This team does not follow that board any more. Bring it again.",
             "not_followed",
@@ -1268,7 +1290,9 @@ pub fn take_again(
         }
         _ => None,
     };
-    let events = event.into_iter().collect();
+    let whole = whole.filter(|_| is_whole);
+    let whole = whole.and_then(|whole| team.says_others(connection, Some(whole), BTreeMap::new()));
+    let events = event.into_iter().chain(whole).collect();
     Ok(crate::access::outcome(
         state,
         events,

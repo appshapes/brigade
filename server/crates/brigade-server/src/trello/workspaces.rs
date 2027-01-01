@@ -17,6 +17,10 @@ use super::calls::Trouble;
 use super::looks::Pulse;
 use super::{Added, Asking, Known, LOOKED_AT_ONCE, State, Trello};
 
+/// How many of the workspaces that are asked for in one go are none that a team follows, where there are more than can be asked for:
+/// whoever added the account to one waits for it on the page.
+const OF_THE_OTHERS: usize = 2;
+
 /// What a page is told of the boards there beside what the team's own record says.
 #[derive(Clone, Default)]
 pub struct ThereNow {
@@ -38,6 +42,11 @@ pub(super) struct Place {
     asked: Option<Instant>,
     /// The boards that [`Trello::later`] last answered with, and since when the account was in it then.
     said: Option<(String, Vec<Named>)>,
+}
+
+/// Of so many members those who are people: the account itself is one of them, and reads nothing for anybody there.
+const fn people(members: usize) -> usize {
+    members.saturating_sub(1)
 }
 
 fn named(board: &Seen) -> Named {
@@ -108,16 +117,32 @@ impl State {
         self.tried.retain(|id, _| is_there(id));
     }
 
-    /// The workspaces to ask for now: those that were never asked for, and then those that were longest ago.
+    /// The workspaces to ask for now: first those with a board that a team follows, and of these and of the others those that were never
+    /// asked for, and then those that were longest ago.
     fn due(&mut self) -> Vec<String> {
+        let followed = std::mem::take(&mut self.followed);
         let mut all: Vec<_> = self.workspaces.iter_mut().collect();
         all.sort_by_key(|(_, place)| place.asked);
-        let now = all.into_iter().take(LOOKED_AT_ONCE);
-        now.map(|(id, place)| {
+        let is_followed = |(_, place): &(&String, &mut Place)| {
+            let mut boards = place.boards.iter().flatten();
+            boards.any(|board| followed.contains(&board.id))
+        };
+        let (ours, others): (Vec<_>, Vec<_>) = all.into_iter().partition(is_followed);
+        let of_ours = LOOKED_AT_ONCE - others.len().min(OF_THE_OTHERS);
+        let of_ours = ours.len().min(of_ours);
+        let now = { ours.into_iter().take(of_ours) }.chain(others.into_iter().take(LOOKED_AT_ONCE - of_ours));
+        let due = now.map(|(id, place)| {
             place.asked = Some(Instant::now());
             id.clone()
-        })
-        .collect()
+        });
+        let due = due.collect();
+        self.followed = followed;
+        due
+    }
+
+    /// Which boards teams follow, as the server goes to look at them.
+    pub(super) fn follows(&mut self, boards: &BTreeSet<String>) {
+        self.followed.clone_from(boards);
     }
 
     /// The board of that id, where this team may know of it.
@@ -163,7 +188,7 @@ impl State {
     /// A workspace, as the owner's pages are told of it.
     pub(super) fn says_of(&self, place: &Place) -> Value {
         let is = &place.is;
-        let mut one = json!({"id": is.id, "name": is.name, "link": is.link, "members": is.members});
+        let mut one = json!({"id": is.id, "name": is.name, "link": is.link, "members": people(is.members)});
         if self.need_not_be_admin(is) {
             one["is_admin"] = json!(true);
         }
@@ -185,9 +210,9 @@ impl State {
             let place = self.workspaces.get(&board.workspace);
             let mut one = json!({"id": board.id, "readers": match (board.readers, place) {
                 (Readers::Anybody, _) => json!("anybody"),
-                (Readers::Workspace, Some(place)) => json!({"workspace": place.is.members}),
+                (Readers::Workspace, Some(place)) => json!({"workspace": people(place.is.members)}),
                 (Readers::Workspace, None) => json!("workspace"),
-                (Readers::Nobody, _) => json!({"board": board.members.len()}),
+                (Readers::Nobody, _) => json!({"board": people(board.members.len())}),
             }});
             if !board.can_change {
                 one["only_reads"] = json!(true);
@@ -440,6 +465,30 @@ impl Trello {
             && super::since(&self.added_to(&seen.workspace, account).await?) == added)
     }
 
+    /// Since when the account stands on a board that a team follows since `added`: since somebody added it to the board itself where they
+    /// did, so that whoever takes it off there ends what goes there by that team's yes, also where its workspace shows it the board still.
+    /// None where it lost the board between.
+    ///
+    /// # Errors
+    /// Why Trello did not say.
+    pub async fn stands(&self, board: &str, added: &str) -> Result<Option<String>, Trouble> {
+        let account = self.own().await?.id;
+        if !self.is_on_since(board, &account, added).await? {
+            return Ok(None);
+        }
+        let seen = self.sees(board, &account).await?;
+        Ok(Some(super::since(&self.came_to(&seen, &account).await?)))
+    }
+
+    /// Since when the account is in a workspace, as it was known last, where the whole of it is this team's by what somebody showed.
+    #[must_use]
+    pub fn whole_since(&self, workspace: &str, board: &str, of: Asking<'_>) -> Option<String> {
+        let state = self.state();
+        let place = state.workspace_of(state.board(board, of)?, of)?;
+        let known = state.known.get(workspace).filter(|_| place.is.id == workspace)?;
+        Some(super::since(&known.added))
+    }
+
     /// Whether the account sees a board, by the board's own word.
     ///
     /// # Errors
@@ -451,5 +500,60 @@ impl Trello {
             Err(Trouble::Gone) => Ok(false),
             Err(trouble) => Err(trouble),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The account can be in any number of workspaces: those with a board that a team follows are asked for first, and the others in turn.
+    #[test]
+    fn the_workspaces_that_teams_follow_are_asked_for_first() {
+        let workspace = |nth: usize| Workspace {
+            id: format!("w{nth:02}"),
+            name: String::new(),
+            link: String::new(),
+            admins: BTreeSet::new(),
+            members: 2,
+            is_free: false,
+        };
+        let mut state = State::default();
+        state.take(Vec::new(), (0..30).map(workspace).collect());
+        let board = |nth: usize| Seen {
+            id: format!("b{nth:02}"),
+            name: String::new(),
+            link: String::new(),
+            workspace: format!("w{nth:02}"),
+            workspace_name: String::new(),
+            is_own: false,
+            lists: Vec::new(),
+            is_closed: false,
+            is_on: false,
+            can_change: true,
+            members: BTreeSet::new(),
+            readers: Readers::Workspace,
+            as_it_is: String::new(),
+        };
+        (0..30).for_each(|nth| state.take_of(&format!("w{nth:02}"), vec![board(nth)]));
+        let times = |state: &mut State, rounds: usize| {
+            let mut all = BTreeMap::<String, usize>::new();
+            for _ in 0..rounds {
+                let due = state.due();
+                assert_eq!(due.len(), LOOKED_AT_ONCE);
+                due.into_iter().for_each(|id| *all.entry(id).or_default() += 1);
+            }
+            all
+        };
+        state.follows(&["b28".to_owned(), "b29".to_owned()].into());
+        let all = times(&mut state, 4);
+        assert_eq!((all["w28"], all["w29"], all.len()), (4, 4, 30), "{all:?}");
+        // Where more are followed than can be asked for, nobody else waits for ever.
+        state.follows(&(0..20).map(|nth| format!("b{nth:02}")).collect());
+        let all = times(&mut state, 5);
+        assert!(
+            (0..30).all(|nth| all.contains_key(&format!("w{nth:02}"))),
+            "{all:?}"
+        );
     }
 }

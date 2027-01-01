@@ -82,6 +82,7 @@ impl<T: AtTool> Site<T> {
             T::TOOL.key,
             other.clone(),
             (true, false),
+            None,
         );
         self.engine().connection(yes).await.unwrap();
         in_the_next_second().await;
@@ -101,7 +102,7 @@ impl<T: AtTool> Site<T> {
         site.looks(true).await;
         site.there(|there, _| there.writes = true);
         site.owner(|browser, team, tool, board| {
-            ConnectionAsk::WriteBack(browser, team, tool, board, (true, false))
+            ConnectionAsk::WriteBack(browser, team, tool, board, (true, false), None)
         })
         .await;
         site.new_work_goes(true).await;
@@ -347,7 +348,7 @@ async fn a_picture_in_its_description_is_there_by_its_name() {
             assert_eq!(there[0]["desc"], "As on quay.png, both sides.", "{how}");
             let goes = |is_on| {
                 move |browser, team, tool, board| {
-                    ConnectionAsk::WriteBack(browser, team, tool, board, (is_on, false))
+                    ConnectionAsk::WriteBack(browser, team, tool, board, (is_on, false), None)
                 }
             };
             if how == "while nothing goes there" {
@@ -588,7 +589,7 @@ async fn a_word_that_is_taken_back_stops_what_is_on_its_way() {
             }
             site.owner(|browser, team, tool, board| match is_switch {
                 true => ConnectionAsk::NewWork(browser, team, tool, board, false),
-                false => ConnectionAsk::WriteBack(browser, team, tool, board, (false, false)),
+                false => ConnectionAsk::WriteBack(browser, team, tool, board, (false, false), None),
             })
             .await;
             site.asked_for()
@@ -1451,7 +1452,7 @@ async fn a_board_that_nothing_goes_to_any_more_keeps_no_other_waiting() {
     site.there(|there, _| there.mood.makes_none = 1);
     site.looks(false).await;
     site.owner(|browser, team, tool, board| {
-        ConnectionAsk::WriteBack(browser, team, tool, board, (false, false))
+        ConnectionAsk::WriteBack(browser, team, tool, board, (false, false), None)
     })
     .await;
     site.acts(json!({"do": "onto", "id": item["id"], "board": {"id": other, "name": "Quays"}}))

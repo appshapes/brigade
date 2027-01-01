@@ -1309,11 +1309,13 @@ export interface FromTrelloAnswer {
 /** Of `bring`: boards as `look` showed them, by what was read for each and what was said of them. `shown` is what the look
  * said of where the lists go, word for word: they come so or not at all. `read_again` when the server has one of the readings no more, and
  * `lists_changed` when a list here that some of it was to go to is gone, or a new one has no room any more. `workspace` is the one that an
- * owner brings as a whole: its other boards are left there, and of one that is there later its owners are told. */
+ * owner brings as a whole, and `seen` with it are all of its boards that they had in front of them: those of them that do not come are left
+ * there, and of any other its owners are told. */
 export interface BringAsk {
   team_ref: string;
   readings: string[];
   workspace?: string;
+  seen?: string[];
   answers?: LookAnswers;
   shown?: ShownLists;
 }
@@ -1633,11 +1635,11 @@ export interface LookAnswer {
   /** Said where it was asked for by its workspace. */
   workspace?: Omit<WorkspaceAtTrello, "by" | "at">;
 }
-/** `no_room`: those that were read before it have too many cards already. `too_large`: it has by itself. */
+/** `no_room`: those that were read before it have too many cards already. `too_large`: it has by itself. `too_many`: as many were read before it as the team can follow. */
 export interface UnreadThere {
   id: string;
   name: string;
-  why: "no_room" | "too_large" | "unreadable";
+  why: "no_room" | "too_many" | "too_large" | "unreadable";
 }
 /** What hangs on the cards that would come. */
 export interface HangsThere {

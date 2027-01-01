@@ -33,8 +33,9 @@ impl There for Trello {
         Duration::from_secs(60 * 60)
     }
 
-    /// The questions have all boards that the account sees, so these are not told to it.
-    async fn pulses(&self, _: &BTreeSet<String>) -> Result<BTreeMap<String, Pulse>, Trouble> {
+    /// The questions have all boards that the account sees. These say only which workspaces it asks for first.
+    async fn pulses(&self, boards: &BTreeSet<String>) -> Result<BTreeMap<String, Pulse>, Trouble> {
+        self.state().follows(boards);
         self.pulses().await
     }
 

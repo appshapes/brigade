@@ -49,6 +49,8 @@ export class WholeThere {
   /** What the last press said. */
   asked: { name: string; asks: unknown }[] = [];
   letGo = 0;
+  /** The colours of the tags there, as the look showed them. */
+  private colours: FollowedAnswer["colours"];
   private items = new Map<string, Item[]>();
   private looks = new Map<string, LookAnswer>();
 
@@ -175,15 +177,16 @@ export class WholeThere {
         const { members, ...others } = WORKSPACE;
         return { ...this.look(board, ids, asks.answers ?? {}, of), ...("workspace" in asks && { workspace: { ...others, members, ...(this.isAdmin && { is_admin: true as const }) } }) };
       }),
-      ...owned("bring", ({ readings, answers = {}, workspace }, board) => {
+      ...owned("bring", ({ readings, answers = {}, workspace, seen = [] }, board) => {
         const ids = readings.map((one) => one.replace("read ", ""));
         const look = this.look(board, ids, answers, of);
         this.looks.set(ids.join(), look);
+        this.colours = look.beside.colours;
         const come = look.beside.boards.filter(({ comes }) => comes);
         const by = act(board);
         if (workspace) {
           this.isWhole = true;
-          this.others = left().filter(({ id }) => !come.some((one) => one.id === id)).map(({ id, name }) => ({ id, name, link: `https://trello.com/b/${id}`, since: by.since, left: by }));
+          this.others = left().filter(({ id }) => seen.includes(id) && !come.some((one) => one.id === id)).map(({ id, name }) => ({ id, name, link: `https://trello.com/b/${id}`, since: by.since, left: by }));
         }
         this.others = this.others.filter(({ id }) => !come.some((one) => one.id === id));
         this.followed.push(...come.map(({ id, name }) => ({ id, name, link: `https://trello.com/b/${id}`, ...by, is: "arriving" as const, cards: 0, of: this.items.get(id)?.length ?? 0, ...(come.length > 1 && { anew: true as const }) })));
@@ -203,8 +206,8 @@ export class WholeThere {
         return structuredClone({
           workspace: followed.length > 0 ? WORKSPACE.name : "", now: new Date().toISOString(), boards: followed.map((one) => this.stands(one)), let_go: this.letGo, told,
           ...(came.length > 0 && { came }),
-          ...(followed.length > 0 && { link: WORKSPACE.link }),
-          ...(this.isWhole && followed.length > 0 && { is_whole: true as const, mail_address: "brigade@ferry.example", ...(this.isAdmin && { is_admin: true as const }), ...(isOwner && others.length > 0 && { others }) }),
+          ...(followed.length > 0 && { link: WORKSPACE.link, ...(this.colours && { colours: this.colours }) }),
+          ...(this.isWhole && followed.length > 0 && { is_whole: true as const, ...(isOwner && { mail_address: "brigade@ferry.example" }), ...(this.isAdmin && { is_admin: true as const }), ...(isOwner && others.length > 0 && { others }) }),
         });
       },
       ...owned("leave-there", ({ boards }, board) => {

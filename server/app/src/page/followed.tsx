@@ -127,14 +127,15 @@ export function FollowedPage(): ReactNode {
     if (leaves !== undefined && !leaving) (isGone.current = true), setLeaves(undefined);
     if (leaves === undefined && isGone.current) (isGone.current = false), top.current?.focus();
   }, [leaves, leaving]);
-  // What only an owner can press goes with their place, and the focus that was on it would be nowhere.
-  const owned = useRef(isYours);
+  // What only an owner can press goes with their place or with the last board, and the focus that was on it would be nowhere.
+  const can = isYours && !!answer?.boards.some(({ is }) => is !== "leaving");
+  const owned = useRef(can);
   useEffect(() => {
     // Safari gives a button that is clicked no focus, and the page has it instead.
     const at = document.activeElement;
-    if (owned.current && !isYours && (at === document.body || at?.id === "main")) top.current?.focus({ preventScroll: true });
-    owned.current = isYours;
-  }, [isYours]);
+    if (owned.current && !can && (at === document.body || at?.id === "main")) top.current?.focus({ preventScroll: true });
+    owned.current = can;
+  }, [can]);
   if (!answer) return <div className="page"><h1 className="said">Trello</h1><p className="quiet" role="status">{failed ? `${failed} This page goes on asking.` : "Asking what is here from Trello…"}</p></div>;
   const { boards, workspace, let_go } = answer;
   const of = `${let_go === 1 ? "One work item here is" : `${count(let_go)} work items here are`} from`;
@@ -242,7 +243,7 @@ function LetGo({ board: { id, name, is, cards, waits_for, went }, close, gone }:
       <p>The board here and the board on Trello go their own ways from now on. {is === "arriving" ? "What is here by now stays here, and the rest does not come. Nothing on Trello changes." : `${stay}, and nothing on Trello changes.`}</p>
       {waits_for !== undefined && <p>Trello has not said yet whether <b>{[waits_for, items.find(({ kind, number }) => !kind && number === waits_for)?.title].filter(Boolean).join(" ")}</b> got a card there. Mostly it does within a few minutes. If you let go now, Brigade does not find out any more, and you have to look on {name} yourself.</p>}
       {wentStays(went) && <p>{wentStays(went)}</p>}
-      <p className="quiet small">Brigade stays a member of the board on Trello until somebody takes it off there. If you bring {name} here again, Brigade finds the cards that are here already.</p>
+      <p className="quiet small">Brigade stays on Trello where it was added, until somebody takes it off there. If you bring {name} here again, Brigade finds the cards that are here already.</p>
       {failed && <p role="alert">{failed}</p>}
       <div className="acts">
         <button type="button" autoFocus onClick={close}>Keep it</button>

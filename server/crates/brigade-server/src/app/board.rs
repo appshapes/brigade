@@ -939,16 +939,20 @@ impl Fold {
         let workspace = connected.map(|connected| connected.workspace_name.as_str());
         let told: Vec<Value> = told
             .iter()
-            .map(|(id, told)| {
+            .flat_map(|(id, told)| {
                 // That its archived cards came is the later news of a board, and is kept with it.
                 let its = connected.and_then(|connected| connected.boards.get(id));
                 let past = its.and_then(|its| its.past.as_ref());
                 let came = past.and_then(|past| past.came.filter(|at| *at > told.at).map(|at| (past, at)));
-                if let Some((past, at)) = came.filter(|(past, _)| past.items > 0) {
-                    return json!({
+                let archived = { came.filter(|(past, _)| past.items > 0) }.map(|(past, at)| {
+                    json!({
                         "id": id, "tool": told.tool, "name": told.name, "is": "archived", "by": past.by,
                         "at": at.rfc3339(), "items": past.items,
-                    });
+                    })
+                });
+                // What came by one press is told with the others of it all the same.
+                if archived.is_some() && told.with.is_none() {
+                    return archived.into_iter().chain(None);
                 }
                 let mut one = json!({
                     "id": id, "tool": told.tool, "name": told.name, "is": told.is, "by": told.by,
@@ -957,7 +961,7 @@ impl Fold {
                 if let Some(with) = &told.with {
                     one["with"] = json!({"workspace": with.workspace, "since": with.since.rfc3339()});
                 }
-                one
+                Some(one).into_iter().chain(archived)
             })
             .collect();
         let came: Vec<CameIn<'_>> = match boards.is_empty() {
@@ -1839,7 +1843,11 @@ impl Folds {
             Question::Changed(id, since) => fold.changed(&id, &since),
             Question::Search(query) => fold.found(&query),
             Question::Written(from, until) => fold.written(from, until),
-            Question::Followed(stand, follow, there) => {
+            Question::Followed(stand, follow, mut there) => {
+                // By which address the account is added there is for whoever can bring a board.
+                if !asked.owns.0 {
+                    there.mail_address.clear();
+                }
                 fold.followed((asked.connected.as_ref(), &asked.told), (&stand, &follow, &there))
             }
             Question::Texts { r#in, field, before } => fold.texts(&r#in, &field, before.as_deref()),

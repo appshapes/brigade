@@ -6,9 +6,10 @@ import { after, before, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { happened, toldInOne } from "../src/core/followed.ts";
 import type { Shown } from "../src/core/store.ts";
+import { rowsOf } from "../src/core/look.ts";
 import { boardsThere, filtersOf, seenIn, tally } from "../src/core/view.ts";
 import { allStand, boardsWait, namesOf, readersSaid } from "../src/core/workspace.ts";
-import type { BoardFollowed, BoardTold, FollowedAnswer, Item } from "../src/shapes.ts";
+import type { BoardFollowed, BoardThere, BoardTold, FollowedAnswer, Item, UnreadThere } from "../src/shapes.ts";
 import { TEAMS } from "../standin/server.ts";
 import { WholeThere } from "../standin/whole.ts";
 import { BROWSERS, dialog, KINDS, pick, Session, until } from "./browser.ts";
@@ -58,9 +59,31 @@ test("a line of a board says what is so of it, and what whoever looks can do", (
   assert.deepEqual(said.slice(3, 5), ["Ferry app | 22 cards. Changes made here go there too. | here | ", "Quays and signs | 4 cards. Changes made here stay here. | here | "]);
   assert.match(said[5]!, /^Budget \| Left on Trello by you on December 28, 2026\. Nothing of it is here\. \| left \| look$/);
   assert.match(said[6]!, /^Shop \| Dana let go of it on December 28, 2026\. Its 4 work items stay here\. \| left \| look$/);
+  // One that waits goes on by its own line where the page's first sentence is about another.
+  const waits = [board(0), board(1, { paused: { by: "kim", since: before_(20) } }), board(2, { cut: { is: "taken_off", since: before_(30) } } as Partial<BoardFollowed>)];
+  assert.match(rows(answer(waits))[1]!, /^Quays and signs \| 4 cards\. You paused it .+ \| waits \| go on$/);
+  assert.match(rows(answer(waits.slice(0, 2)))[0]!, /^Quays and signs .+ \| waits \| $/, "there the page has one button for it");
   // Whoever is no owner can press nothing.
   assert.ok(rows(answer([board(0), board(1, { cut: { is: "moved_away", since: before_(30) } } as Partial<BoardFollowed>)]), false).every((one) => one.endsWith(" | ")));
   assert.deepEqual(rows(answer([board(0), board(1), board(2)])).map((one) => one.split(" | ")[1]), ["22 cards", "4 cards", "1 card"], "no word of changes where they go nowhere");
+});
+
+test("which boards come is asked only where there is a choice, and of one that was not read it is said why", () => {
+  const there = (id: string, cards: number, comes = true) => ({ id, name: id.toUpperCase(), cards, comes }) as unknown as BoardThere;
+  const unread = (id: string, why: UnreadThere["why"]): UnreadThere => ({ id, name: id.toUpperCase(), why });
+  const rows = (boards: BoardThere[], left: UnreadThere[] = []) => rowsOf({ boards, room: 10_000 }, boards, left, {});
+  const all = rows([there("a", 22), there("b", 4)]);
+  assert.deepEqual([all.title, all.isToChoose, all.note, all.sum], ["2 boards", false, undefined, undefined]);
+  assert.equal(rows([there("a", 22)]).title, "1 board");
+  const full = rows([there("a", 7000), there("b", 3100, false)]);
+  assert.deepEqual([full.title, full.note, full.sum], ["10,100 cards there, 10,000 here at most", "Choose which come. A board comes whole or not at all.", "7,000 cards come."]);
+  assert.equal(rows([there("a", 7000), there("b", 3100)]).note, "Take out boards until it fits. A board comes whole or not at all.");
+  // One too large by itself and one that did not answer leave the others no choice.
+  const some = rows([there("a", 22)], [unread("b", "too_large"), unread("c", "unreadable")]);
+  assert.deepEqual([some.isToChoose, some.isUnread, some.rows.map(({ says, canBeRead }) => [says, canBeRead])],
+    [false, false, [[undefined, undefined], ["More than 10,000 cards, so it cannot come.", undefined], ["It could not be read from Trello.", "now"]]]);
+  const many = rows([there("a", 22)], [unread("b", "too_many")]);
+  assert.deepEqual([many.title, many.isToChoose, many.isUnread, many.rows[1]!.canBeRead], ["2 boards there, more than a team can follow", true, true, "with room"]);
 });
 
 test("boards that wait for an owner are one line on Home", () => {
@@ -71,9 +94,8 @@ test("boards that wait for an owner are one line on Home", () => {
   assert.deepEqual(boardsWait({ others: all.slice(0, 1) }), { ids: [all[0]!.id], title: "Winter timetable is a new board on Trello", says: "It waits for your yes. No card of it is here yet." });
   assert.equal(boardsWait({ others: [{ ...all[0]!, id: "6b3444be0000000000000001" }] })!.title, "Winter timetable is open to Brigade now on Trello");
   const says = (n: number) => boardsWait({ others: all.slice(0, n) })!;
-  assert.deepEqual([says(2).title, says(2).says], ["2 boards on Trello wait for your yes", "Winter timetable and Shop. No card of them is here yet."]);
-  assert.match(says(3).says, /^Winter timetable, Shop and Budget\./);
-  assert.match(says(4).says, /^Winter timetable, Shop and 2 others\./);
+  assert.deepEqual([says(2).title, says(2).says], ["2 boards on Trello wait for your yes", "No card of them is here yet."]);
+  assert.equal(says(4).title, "4 boards on Trello wait for your yes");
 });
 
 test("what came by one press is told of in one line", () => {
@@ -84,6 +106,10 @@ test("what came by one press is told of in one line", () => {
   assert.equal(lines[0]!.at, before_(3), "the last of them says when");
   // One of them that somebody let go of is told of by itself.
   assert.deepEqual(toldInOne([came("Ferry app"), came("Crew rota", { is: "let_go" }), came("Quays")]).map(({ name }) => name), ["Strait Ferries", "Crew rota"]);
+  // The archived cards of one that came with the others are told of in a line of their own.
+  const both = toldInOne([came("Ferry app", { is: "archived", items: 3 }), came("Ferry app"), came("Quays")]);
+  assert.deepEqual(both.map((one) => [one.name, happened(one)]), [["Ferry app", "brought its archived cards too · 3 work items"], ["Strait Ferries", "brought it here · 2 boards, 20 work items"]]);
+  assert.equal(new Set(both.map(({ id }) => id)).size, 2);
 });
 
 test("who reads what goes to a board is said, and boards are named by their name or their number", () => {
@@ -182,6 +208,54 @@ for (const name of BROWSERS) describe(`a workspace at Trello, in ${name}`, () =>
       await its(page).getByRole("button", { name: "Bring it here" }).click();
       await until(() => whole.on("Winter timetable")?.is === "here", "it is here");
       assert.equal(whole.followed.length, 4);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("where there is no room for all of them their owner says which come, and one that could not be read is looked at again", async () => {
+    const { on, whole } = await start();
+    try {
+      whole.there[0]!.size = 7200;
+      whole.there[1]!.size = 3100;
+      whole.there[2]!.isOut = true;
+      const page = await on.open("trello?workspace=6b3444be92b17fd207000001");
+      const bring = its(page).getByRole("button", { name: /^Bring / }).last();
+      await its(page).getByText("It could not be read from Trello.").waitFor();
+      const one = (name: RegExp) => its(page).getByRole("checkbox", { name });
+      assert.deepEqual([await one(/^Ferry app/).isChecked(), await one(/^Quays and signs/).isChecked()], [true, false]);
+      await one(/^Quays and signs/).locator("xpath=ancestor::label").click();
+      await its(page).getByText("10,300 cards are ticked, and 10,000 can come.").waitFor();
+      assert.equal(await bring.getAttribute("aria-disabled"), "true");
+      await one(/^Ferry app/).locator("xpath=ancestor::label").click();
+      await its(page).getByText("3,100 cards come.").waitFor();
+      whole.there[2]!.isOut = false;
+      await its(page).getByRole("button", { name: "Look again" }).click();
+      await one(/^Crew rota/).waitFor();
+      await pick(one(/^Crew rota/));
+      assert.equal(await one(/^Ferry app/).isChecked(), false, "what was said of the others stands");
+      await bring.click();
+      await until(() => whole.followed.length === 2, "two come");
+      // What was in front of them and did not come was left there, and waits for nobody.
+      assert.deepEqual(whole.others.map(({ name, left }) => [name, left !== undefined]), [["Ferry app", true]]);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("a board that waits while the others go on is had go on by its own line", async () => {
+    const { on, whole } = await start();
+    try {
+      await brought(on, whole);
+      const by = { by: whole.on("Ferry app").by, since: new Date().toISOString() };
+      Object.assign(whole.on("Crew rota"), { paused: by });
+      Object.assign(whole.on("Ferry app"), { cut: { is: "taken_off", since: by.since } });
+      const page = await on.open("trello");
+      await followed(page).getByRole("heading", { name: "Ferry app is not in step" }).waitFor();
+      await line(page, "Crew rota").getByRole("button", { name: "Have Crew rota go on" }).click();
+      await until(() => whole.on("Crew rota").paused === undefined, "it goes on");
+      await line(page, "Crew rota").getByText(/^4 cards/).waitFor();
+      assert.ok(whole.on("Ferry app").cut, "the other is as it was");
     } finally {
       await on.end();
     }

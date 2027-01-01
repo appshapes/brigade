@@ -48,7 +48,7 @@ Brigade can bring all the boards of one Trello workspace at once. They come here
 - **Cards get new numbers,** because each board on Trello counts from 1. Searching for the number on the card finds it too.
 - **A board that appears there later waits for you.** That is one that somebody makes, opens again or makes visible to the workspace. Home says so to every owner under **Waiting on you**, with its name and no more. On the page **Trello**, press **See how it looks here** and bring it, or **Leave it there**. You can still bring one that you left.
 - **A closed board** stays on Trello. So does **a private one**, until somebody adds Brigade to that board itself. It is then offered in the window **Bring Trello here**, and not on Home.
-- **Each board stands by itself** on the page **Trello**: how it is read, whether its files come, whether changes go there, and letting go. One that stops keeps none of the others. **Let go of Trello…** asks which ones, and what you have brought stays here.
+- **Each board stands by itself** on the page **Trello**: how it is read, whether its files come, whether changes go there, and letting go. One that stops keeps none of the others. **Pause** has all of them wait, and each can go on by itself. **Let go of Trello…** asks which ones, and what you have brought stays here.
 - **On some boards Brigade may only read.** To let changes go there, add Brigade to that board, or have an admin of it turn on "Workspace editing".
 - **One team has one workspace.** To bring another, let go of all the boards of the first.
 
@@ -134,13 +134,13 @@ On the page **Trello**, under **Changes made here stay here**, an owner of the t
 - It goes within seconds, and later when Trello does not answer: nothing is lost, and what is there already does not go again.
 - **What does not go says why,** at the work item and on the page **Trello**: no list there goes with the one here, whoever has it is not on that board, a text is too long for Trello or has what looks like a password in it, or the card has a text of which not all is here. Trello keeps what it has then. What Trello itself did not take is tried again by itself: as soon as somebody else changes that card there, when more is changed on its work item here, and once an hour. A file that it did not take waits a day.
 - When somebody changes the title or the description there in the same moment, both texts stand here until somebody here says which it is to be. That one goes to the card.
-- **Stop sending changes…** ends it at once. What went to Trello stays there. When Brigade was taken off the board and you bring it back, you are asked anew.
+- **Stop sending changes…** ends it at once. With several boards the button is **Choose the boards…**: untick the board there. What went to Trello stays there. When Brigade was taken off the board and you bring it back, you are asked anew.
 - While the board is paused or closed on Trello, while Brigade may only read there, or while Trello is off for your team, changes wait. They go when it goes on. Only when an owner of another team on your server lets that team's changes go there meanwhile, yours stay here until you are asked again.
 
 **Files go too, where your team has Files on.** The window then says so, and everybody who can read that board on Trello can open them.
 
 - **Only what is added after an owner said yes to files goes**, and nothing from before. When your team let changes go before files could, or before you had **Files** on, none goes by that. The page **Trello** says then that what is added here stays here, and **Let files go there too** has it go. When you turn **Files** on for the team, the switch names each board that files go to from then on.
-- **To stop it for one board,** turn **Files go both ways** off on the page **Trello**. Nothing new goes or comes then, and what is on each side stays there.
+- **To stop it for one board,** turn **Files go both ways** off on the page **Trello**. With several boards the switch has the board's name. Nothing new goes or comes then, and what is on each side stays there.
 - **What somebody removes here goes off the card too**, when it was put there from here, also with that switch off. Where Trello does not let go of it, the work item says that it is still on the card, and Brigade goes on trying. Put back while that switch is on, it is on the card again, and a text there that showed it does not show it any more. Once you stop sending changes or let go of the board, it stays on Trello whatever is removed here, and the window says how many files that is.
 - **One that was put there from here and that somebody takes off its card is removed here**, where you can put it back for 30 days.
 - **A file that is too large for Trello stays here,** and its work item says so: on a free workspace that is more than 10 MB. A file whose name looks like a password stays here as well.
@@ -152,7 +152,7 @@ When your server's key may only read, or another team on it writes to that board
 
 Once changes go to a board, work that is made here can get a card there:
 
-- **All new work.** An owner of the team turns on **New work goes there too** on the page **Trello**, under **Changes made here go to …**, and reads who will read it. Whoever adds something can still keep it here. A team has this on for one board: turning it on for another takes it from the first.
+- **All new work.** An owner of the team turns on **New work goes there too** on the page **Trello**, under **Changes made here go to …** (with several boards, a list there says to which one), and reads who will read it. Whoever adds something can still keep it here. A team has this on for one board: turning it on for another takes it from the first.
 - **One work item.** Anybody says it while they add it, or later at its line **Trello**: **On Ferry app too**, or **Only here**. In a session it is `brigade work-item onto 10012 'Ferry app'`, or `none`, and `--onto` with `add`.
 
 The server makes the card within seconds. It has the title, the description, whoever has the work where they are on that board, and the labels of its tags.

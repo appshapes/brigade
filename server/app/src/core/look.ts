@@ -231,8 +231,8 @@ export interface Row {
   /** Whether whoever looks can say of it that it comes: it was read, and is not too large by itself. */
   isFree: boolean;
   isTicked: boolean;
-  /** It was not read, and can be when it is looked for again. */
-  canBeRead?: true;
+  /** It was not read, and can be when it is looked for again: at once, or when others are taken out. */
+  canBeRead?: "now" | "with room";
   /** Why it does not come, where that is so. */
   says?: string;
 }
@@ -249,7 +249,7 @@ export interface Rows {
   isTooMuch: boolean;
   isUnread: boolean;
 }
-const NOT_READ = { no_room: "Not read, because the others have too many cards already.", unreadable: "It could not be read from Trello. Look again in a moment." };
+const NOT_READ = { no_room: "Not read, because the others have too many cards already.", too_many: "Not read, because a team can follow no more boards.", unreadable: "It could not be read from Trello." };
 const newOf = ({ cards, known = 0 }: BoardThere): number => cards - known;
 
 /**
@@ -266,17 +266,19 @@ export function rowsOf({ boards, room }: Pick<Beside, "boards" | "room">, seen: 
     return { id: one.id, name: board.name, cards: newOf(board), isFree: !isLarge, isTicked, ...(isLarge ? { says: tooLarge } : !isTicked && { says: "Does not come" }) };
   });
   rows.sort((a, b) => (a.id < b.id ? -1 : 1));
-  for (const { id, name, why } of unread) rows.push({ id, name, isFree: false, isTicked: false, says: why === "too_large" ? tooLarge : NOT_READ[why], ...(why !== "too_large" && { canBeRead: true }) });
+  for (const { id, name, why } of unread) rows.push({ id, name, isFree: false, isTicked: false, says: why === "too_large" ? tooLarge : NOT_READ[why], ...(why !== "too_large" && { canBeRead: why === "unreadable" ? "now" : "with room" }) });
   const sum = (of: readonly Row[]): number => of.reduce((all, { cards = 0 }) => all + cards, 0);
   const [all, ticked] = [sum(rows), sum(rows.filter(({ isTicked }) => isTicked))];
-  const isMore = unread.some(({ why }) => why === "no_room");
+  const isMore = unread.some(({ why }) => why === "no_room" || why === "too_many");
+  const isMany = !unread.some(({ why }) => why === "no_room") && unread.some(({ why }) => why === "too_many");
   // One that is too large by itself leaves no choice: the others come.
   const isToChoose = isMore || sum(rows.filter(({ isFree }) => isFree)) > room;
   const isTooMuch = ticked > room;
   return {
-    title: isToChoose ? `${isMore || unread.length > 0 ? `More than ${count(Math.max(all, room))}` : count(all)} cards there, ${count(room)} here at most` : `${count(rows.length)} boards`,
+    title: isToChoose && isMany && all <= room ? `${count(rows.length)} boards there, more than a team can follow`
+      : isToChoose ? `${isMore || unread.length > 0 ? `More than ${count(Math.max(all, room))}` : count(all)} cards there, ${count(room)} here at most` : rows.length === 1 ? "1 board" : `${count(rows.length)} boards`,
     ...(isToChoose && {
-      note: "Take out boards until it fits. A board comes whole or not at all.",
+      note: `${isTooMuch ? "Take out boards until it fits." : "Choose which come."} A board comes whole or not at all.`,
       sum: isTooMuch ? `${count(ticked)} cards are ticked, and ${count(room)} can come.` : ticked === 1 ? "One card comes." : `${count(ticked)} cards come.`,
     }),
     rows, isToChoose, isTooMuch, isUnread: isMore,

@@ -10,7 +10,7 @@ import { takesNew, usualOf } from "../core/goes-there.ts";
 import { numbersSaid } from "../core/in-step.ts";
 import { count } from "../core/look.ts";
 import { dayOf, listed } from "../core/project.ts";
-import { allStand, goesThere, namesOf, readersSaid, type AllStand, type BoardRow } from "../core/workspace.ts";
+import { allStand, goesLater, goesThere, namesOf, readersSaid, type AllStand, type BoardRow } from "../core/workspace.ts";
 import type { BoardFollowed, FollowedAnswer, PersonId } from "../shapes.ts";
 import { Choose, Dialog, Pick } from "./dialog.tsx";
 import { FilesThere } from "./files-come.tsx";
@@ -54,7 +54,7 @@ export function Several({ answer, isYours }: { answer: FollowedAnswer; isYours: 
       <AllState stand={stand} link={is_whole ? answer.link : undefined} isYours={isYours} />
       {is_whole && is_admin && isYours && <p className="quiet small is-admin"><b>Brigade is an admin of {workspace} on Trello.</b> It could open the private boards there too, and leaves them alone. An ordinary member is enough: an admin of the workspace can make it one there, under Members.</p>}
       <Its name="Boards" count={stand.rows.length}>
-        <Some of={stand.rows}>{(row) => <Line key={row.id} row={row} letGo={() => setLeaves([row.id])} />}</Some>
+        <Some of={stand.rows}>{(row) => <Line key={row.id} row={row} isAlone={!is_whole || !answer.link} letGo={() => setLeaves([row.id])} />}</Some>
       </Its>
       <ItsWork boards={here} came={answer.came} isYours={isYours} isOne={here.length === 1} />
       <WhoIsWho isYours={isYours} canChange={isYours && here.length === boards.length} />
@@ -105,7 +105,7 @@ function AllState({ stand: { title, says, is, paused }, link, isYours }: { stand
 
 const MARKS: Record<BoardRow["is"], IconName> = { here: "board", waits: "waits", stopped: "link", left: "board" };
 /** One board. Its name opens it on Trello. */
-function Line({ row: { id, name, link, says, is, at, act }, letGo }: { row: BoardRow; letGo: () => void }) {
+function Line({ row: { id, name, link, says, is, at, act }, isAlone, letGo }: { row: BoardRow; /** No workspace stands over it that can be opened there. */ isAlone: boolean; letGo: () => void }) {
   const { store: { team_ref } } = useTeam();
   const { team } = useWhere();
   const navigate = useNavigate();
@@ -114,13 +114,14 @@ function Line({ row: { id, name, link, says, is, at, act }, letGo }: { row: Boar
   const leaves = useAct((failed) => failed || requestAnimationFrame(() => line.current?.focus()));
   const back = useTakesBack({ id, name });
   const looks = <button type="button" className={act === "says" ? "first" : undefined} aria-label={`See how it looks here: ${name}`} onClick={() => void navigate({ to: "/$team/trello", params: { team: team! }, search: { board: id } })}>See how it looks here</button>;
-  const failed = leaves.failed ?? back.failed;
+  const goes = useAct(() => undefined);
+  const failed = leaves.failed ?? back.failed ?? goes.failed;
   return (
     <li>
       <div className={`room its-board is-${is}`}>
         <Icon is={MARKS[is]} />
         <span className="change">
-          <span className="title">{link ? <a ref={line} href={link} target="_blank" rel="noopener noreferrer" title={`Open ${name} on Trello`}>{name}</a> : name}</span>
+          <span className="title">{link ? <a ref={line} href={link} target="_blank" rel="noopener noreferrer" title={`Open ${name} on Trello`}>{name}{isAlone && <> <Icon is="out" /></>}</a> : name}</span>
           <span className="quiet small">{says}</span>
           {failed && <span role="alert" className="small">{failed}</span>}
         </span>
@@ -129,6 +130,7 @@ function Line({ row: { id, name, link, says, is, at, act }, letGo }: { row: Boar
             {act === "says" && <button type="button" aria-label={`Leave ${name} there`} aria-disabled={leaves.isSent} onClick={() => void leaves.run(() => ask("leave-there", { team_ref, boards: [id] }, AbortSignal.timeout(LOADS)))}>Leave it there</button>}
             {(act === "says" || act === "look") && looks}
             {act === "back" && <button type="button" aria-label={`Bring ${name} back`} aria-disabled={back.isSent} onClick={back.brings}>Bring it back…</button>}
+            {act === "go on" && <button type="button" aria-label={`Have ${name} go on`} aria-disabled={goes.isSent} onClick={() => void goes.run(() => ask("pause", { team_ref, board: id, is_paused: false }, AbortSignal.timeout(LOADS)))}>Go on</button>}
             {(act === "let go" || act === "back") && <button type="button" className={act === "back" ? "plain" : undefined} aria-haspopup="dialog" aria-label={`Let go of ${name}…`} onClick={letGo}>Let go of it…</button>}
           </span>
         ) : at && <span className="end quiet small"><When at={at} /></span>}
@@ -156,12 +158,16 @@ function Changes({ answer, isYours }: { answer: FollowedAnswer; isYours: boolean
     const key = `${nameOf(writes!.by)} allowed it on ${dayOf(writes!.since)}`;
     yes.set(key, [...(yes.get(key) ?? []), name]);
   }
+  // For those nothing goes now, and it goes by the same yes once it can.
+  const later = goes.filter(goesLater);
+  const isNow = later.length < goes.length;
+  const waits = later.length === 0 ? "" : ` What is for ${listed(later.slice(0, 3).map(({ name }) => name).concat(later.length > 3 ? `${count(later.length - 3)} more` : []))} waits until ${later.length === 1 ? "it goes" : "they go"} on.`;
   const allowed = yes.size === 1 ? `${[...yes.keys()][0]}.` : goes.length <= 3 ? [...yes].map(([who, names]) => `${who} for ${listed(names)}.`).join(" ") : "";
   return (
     <section aria-label="Changes made here">
-      <h3>{goes.length > 0 ? `Changes made here go to ${where}` : "Changes made here stay here"}</h3>
+      <h3>{goes.length > 0 ? (isNow ? `Changes made here go to ${where}` : "Changes made here wait") : "Changes made here stay here"}</h3>
       <p className="quiet">{goes.length > 0
-        ? `What is moved, written, assigned or ended here changes its card there too, and everybody who can read that board there reads it. ${allowed}`
+        ? `What is moved, written, assigned or ended here changes its card there too, and everybody who can read that board there reads it.${waits} ${allowed}`
         : `A work item that is moved or commented on here keeps its place on Trello.${isYours ? " You can let the changes go there too, for each board." : ""}`}</p>
       {isYours && <p><button ref={button} type="button" aria-haspopup="dialog" onClick={() => setAsks(true)}>{goes.length > 0 ? "Choose the boards…" : "Let them go to Trello…"}</button></p>}
       {here.some(takesNew) && <NewWork boards={here} isYours={isYours} />}
@@ -217,7 +223,7 @@ function Ticks({ rows, first }: { rows: readonly { id: string; name: string; say
     <ul className="its-rows">
       {rows.map(({ id, name, says, isTicked, isLocked, tick }, nth) => {
         const words = <span>{name}{says && <span className="quiet small">{says}</span>}</span>;
-        return <li key={id}>{isLocked ? <div><Icon is="lock" />{words}</div> : <label><input ref={nth === at ? first : undefined} type="checkbox" checked={isTicked} onChange={tick} />{words}</label>}</li>;
+        return <li key={id}>{isLocked ? <div><Icon is="lock" />{words}</div> : <label><input ref={nth === at ? first : undefined} type="checkbox" checked={isTicked} onChange={tick} /><span className={isTicked ? "box done" : "box"} />{words}</label>}</li>;
       })}
     </ul>
   );
@@ -231,9 +237,9 @@ function LetsThemGo({ answer: { boards, workspace, is_whole }, close }: { answer
   const { answer: seen, failed: unseen } = useSeen(close);
   const here = boards.filter((one) => one.is === "here" && (!one.cut || goesThere(one)));
   const went = here.filter(goesThere).map(({ id }) => id);
-  // What changed since, here or by another owner: only what was pressed here is said.
-  const [pressed, setPressed] = useState<readonly string[]>([]);
-  const isTicked = (id: string): boolean => went.includes(id) !== pressed.includes(id);
+  // What whoever looks wants of a board that they pressed: it stays so, also when it is done meanwhile, here or by another owner.
+  const [wants, setWants] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const isTicked = (id: string): boolean => wants.get(id) ?? went.includes(id);
   const [isToBegin] = useState(went.length === 0);
   const { isSent, failed, run } = useAct((failed) => failed || close());
   const first = useRef<HTMLInputElement>(null);
@@ -248,7 +254,7 @@ function LetsThemGo({ answer: { boards, workspace, is_whole }, close }: { answer
     await forEach([...begins, ...ends].map(({ id }) => id), (id) => {
       const begun = begins.find((one) => one.id === id);
       // Where another of them is refused the window stays, and this one is done.
-      return on(id, begun !== undefined, begun !== undefined && withFiles(begun)).then(() => setPressed((was) => was.filter((one) => one !== id)));
+      return on(id, begun !== undefined, begun !== undefined && withFiles(begun));
     });
   });
   const label = isToBegin ? "Let changes made here go to Trello?" : "Which boards do changes made here go to?";
@@ -263,7 +269,7 @@ function LetsThemGo({ answer: { boards, workspace, is_whole }, close }: { answer
       <p>Each board has its own readers, so each has its own yes. When somebody in {team_name} or their coding session moves, writes or finishes work of a board you tick, its card on Trello changes too. Everybody who can read that board there reads it then.</p>
       <Ticks first={first} rows={here.map((board) => {
         const says = isLocked(board) ? "Brigade may only read it" : readersSaid(read.get(board.id)?.readers, workspace);
-        return { id: board.id, name: board.name, says, isTicked: isTicked(board.id), isLocked: isLocked(board), tick: () => setPressed((was) => without(was, board.id)) };
+        return { id: board.id, name: board.name, says, isTicked: isTicked(board.id), isLocked: isLocked(board), tick: () => setWants((was) => new Map(was).set(board.id, !isTicked(board.id))) };
       })} />
       {unseen && <p className="quiet small" role="status">{unseen} This window goes on asking.</p>}
       {locked.length > 0 && seen && (
@@ -285,7 +291,7 @@ function LetsThemGo({ answer: { boards, workspace, is_whole }, close }: { answer
 }
 
 /** Lets go of some boards, or of all. `at`: those that are ticked at first. */
-function LetGoOf({ answer: { boards, is_whole, workspace }, at, close }: { answer: FollowedAnswer; at: readonly string[]; close: () => void }) {
+function LetGoOf({ answer: { boards, is_whole }, at, close }: { answer: FollowedAnswer; at: readonly string[]; close: () => void }) {
   const { store: { team_ref } } = useTeam();
   const { items } = useShown();
   const all = boards.filter(({ is }) => is !== "leaving");
@@ -309,7 +315,7 @@ function LetGoOf({ answer: { boards, is_whole, workspace }, at, close }: { answe
       {coming.length > 0 && <p>{listed(coming.map(({ name }) => name))} {coming.length === 1 ? "is" : "are"} on the way still. What is here by now stays here, and the rest does not come.</p>}
       {waiting.map(({ number, name, title }) => <p key={number}>Trello has not said yet whether <b>{[number, title].filter(Boolean).join(" ")}</b> got a card there. Mostly it does within a few minutes. If you let go now, Brigade does not find out any more, and you have to look on {name} yourself.</p>)}
       {stays && <p>{stays}</p>}
-      {ticked.length > 0 && <p className="quiet small">{isAll ? `Brigade stays in ${is_whole && workspace ? workspace : "the boards"} on Trello until somebody takes it out there.` : "The others go on."} Bring {which} again, and it finds the cards that are here already.</p>}
+      {ticked.length > 0 && <p className="quiet small">{isAll ? is_whole ? "Brigade stays in the workspace until somebody takes it out there." : "Brigade stays on Trello where it was added, until somebody takes it off there." : "The others go on."} Bring {which} again, and it finds the cards that are here already.</p>}
       {failed && <p role="alert">{failed}</p>}
       <div className="acts stay">
         <button type="button" onClick={close}>Keep them all</button>

@@ -111,7 +111,7 @@ async fn in_a_workspace_the_boards_are_there_that_everybody_in_it_can_see() {
             &only["members"],
             &only["is_admin"]
         ),
-        (Some("Strait Ferries"), Some("Kim Ortiz"), &json!(2), &Value::Null)
+        (Some("Strait Ferries"), Some("Kim Ortiz"), &json!(1), &Value::Null)
     );
     assert!(
         message(trello.look(ferry, std::slice::from_ref(&private), WAITS).await).contains("does not see")
@@ -146,6 +146,20 @@ async fn in_a_workspace_the_boards_are_there_that_everybody_in_it_can_see() {
         (Some("Dana Whitfield"), &Value::Null)
     );
 
+    // An owner who says yes now says it for the board that it is on. Taken off that, it sees the board by its workspace still, as the same
+    // board for whoever said nothing, and as another for them.
+    let by_itself = trello.stands(&open, &reading.added).await.unwrap().unwrap();
+    assert_ne!(by_itself, reading.added);
+    let on_it = async || trello.read_on(&of, BTreeSet::new(), &by_itself).await;
+    assert!(on_it().await.unwrap().is_some());
+    at.with(|there| {
+        let on = there.boards.get_mut(&open).unwrap()["memberships"].as_array_mut();
+        on.unwrap().retain(|one| one["idMember"] != ACCOUNT);
+    });
+    assert!(on().await.unwrap().is_some());
+    assert!(on_it().await.unwrap().is_none());
+    assert_eq!(trello.stands(&open, &by_itself).await, Ok(None));
+
     // Taken out of the workspace, it reads only what it is on.
     at.with(|there| {
         there.workspaces.clear();
@@ -154,8 +168,6 @@ async fn in_a_workspace_the_boards_are_there_that_everybody_in_it_can_see() {
                 entry["type"] = json!("addMemberToCard");
             }
         }
-        let on = there.boards.get_mut(&open).unwrap()["memberships"].as_array_mut();
-        on.unwrap().retain(|one| one["idMember"] != ACCOUNT);
     });
     assert_eq!(on().await.err(), Some(Trouble::Gone));
     assert_eq!(trello.is_on(&open).await, Ok(false));
@@ -289,6 +301,58 @@ pub fn goes_by(trello: &Trello, time: Duration) {
     state.known.values_mut().for_each(|known| back(&mut known.at));
     state.words.values_mut().for_each(|word| back(&mut word.ends));
     state.readings.iter_mut().for_each(|one| back(&mut one.touched));
+    state.failed.values_mut().for_each(|(_, at)| back(at));
+}
+
+/// Of boards that are looked at together one that cannot be read is named, and the page that goes on asking for the others has it asked for
+/// once.
+#[tokio::test]
+async fn one_of_several_that_cannot_be_read_is_named_and_read_once() {
+    let (at, trello) = started();
+    let ferry = asking("ferry", true);
+    let mut both = at.with(|there| {
+        ["Ferry app", "Quays"]
+            .map(|name| there.add("no-work", name, KIM))
+            .to_vec()
+    });
+    both.sort();
+    let [first, second] = [0, 1].map(|nth| format!("boards/{}/cards/visible", both[nth]));
+    at.with(|there| {
+        there.mood.fails = Some(first.clone());
+        there.mood.holds = Some(second.clone());
+    });
+    let soon = Duration::from_millis(20);
+    let asks = async || trello.look(ferry, &both, soon).await.unwrap();
+    while at.count(&second) == 0 {
+        assert!(matches!(asks().await, Looked::Still(_)));
+    }
+    let asked = at.count(&first);
+    for _ in 0..3 {
+        assert!(matches!(asks().await, Looked::Still(_)));
+    }
+    at.with(|there| there.mood.holds = None);
+    let Looked::Read(read) = trello.look(ferry, &both, WAITS).await.unwrap() else {
+        panic!("it is read")
+    };
+    assert_eq!(at.count(&first), asked);
+    assert_eq!(
+        (read.readings.len(), read.readings[0].board.as_str()),
+        (1, both[1].as_str())
+    );
+    let [left] = &read.unread[..] else {
+        panic!("one is left")
+    };
+    assert_eq!(
+        (left.id.as_str(), left.why),
+        (both[0].as_str(), WhyUnread::Unreadable)
+    );
+
+    // Whoever looks again has it read anew.
+    at.with(|there| there.mood.fails = None);
+    let Looked::Read(read) = trello.look(ferry, &both, WAITS).await.unwrap() else {
+        panic!("it is read")
+    };
+    assert_eq!((read.readings.len(), read.unread.len()), (2, 0));
 }
 
 /// The same, there too.

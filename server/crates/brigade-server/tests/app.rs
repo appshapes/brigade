@@ -2710,8 +2710,10 @@ fn a_whole_workspace_is_brought_at_once_and_a_later_board_waits_for_an_owner() {
     let look = dana.ok(&world, "look", json!({"team_ref": team, "boards": its}));
     let boards = look["beside"]["boards"].as_array().unwrap();
     assert_eq!((boards.len(), look["readings"].as_array().unwrap().len()), (3, 3));
-    let bring =
-        |look: &Value| json!({"team_ref": team, "readings": look["readings"], "workspace": workspace});
+    let bring = |look: &Value| json!({"team_ref": team, "readings": look["readings"], "workspace": workspace, "seen": its});
+    // What they had in front of them has to be said: what they did not see is not left there by them.
+    let unsaid = json!({"team_ref": team, "readings": look["readings"], "workspace": workspace});
+    assert_eq!(dana.ask(&world, "bring", unsaid).0, 400);
     dana.ok(&world, "bring", bring(&look));
     world.server.kill_in_place();
     world.server = Server::start(&world.scratch, &world.arguments);
@@ -2722,6 +2724,9 @@ fn a_whole_workspace_is_brought_at_once_and_a_later_board_waits_for_an_owner() {
     );
     let link = is["link"].as_str().unwrap();
     assert!(link.starts_with("https://trello.com/"), "{link}");
+    // By which address it is added there is for the owners.
+    assert_eq!(is["mail_address"], Value::Null);
+    assert!(followed(&mut dana, &world)["mail_address"].is_string());
     // What came is what was shown, number for number.
     let rows = |board: &Value| -> BTreeSet<_> {
         let items = board["items"].as_array().unwrap().iter();

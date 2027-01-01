@@ -112,9 +112,9 @@ export interface ToldOfOne extends BoardTold {
 export function toldInOne(all: readonly BoardTold[]): ToldOfOne[] {
   const lines = new Map<string, ToldOfOne>();
   for (const one of all) {
-    const key = one.with && one.is !== "let_go" ? `${one.with.workspace} ${one.with.since}` : one.id;
+    const key = one.is === "archived" ? `${one.id} archived` : one.with && one.is !== "let_go" ? `${one.with.workspace} ${one.with.since}` : one.id;
     const had = lines.get(key);
-    if (!had) lines.set(key, one);
+    if (!had) lines.set(key, { ...one, id: key });
     else lines.set(key, { ...had, id: key, name: one.with!.workspace, is: "came", at: had.at > one.at ? had.at : one.at, items: had.items + one.items, boards: (had.boards ?? 1) + 1 });
   }
   return [...lines.values()];

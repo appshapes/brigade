@@ -36,6 +36,7 @@ use brigade_connect::source::Source;
 use brigade_connect::trello::way::{self, Added, Own, Seen};
 use brigade_connect::trello::{TRELLO, asks};
 use brigade_core::Error;
+use brigade_core::connections::MOST_BOARDS;
 use brigade_core::people::instant;
 use ring::rand::{SecureRandom, SystemRandom};
 use serde::Serialize;
@@ -80,6 +81,10 @@ const MOST_KEPT: usize = 8;
 const MOST_OF_A_TEAM: usize = 2;
 const MOST_CARDS_KEPT: usize = 60_000;
 const MOST_CARDS_OF_A_TEAM: usize = 24_000;
+
+/// So many at most, however few cards they have.
+const MOST_KEPT_OF_ALL: usize = 10 * MOST_BOARDS;
+const MOST_KEPT_OF_A_TEAM: usize = 2 * MOST_BOARDS;
 
 /// How many cards are read of boards that are looked at together, before the next of them is read no more. Fewer than that come.
 const MOST_LOOKED_AT: usize = 12_000;
@@ -138,6 +143,8 @@ struct State {
     seen: Option<Instant>,
     asked: Option<Instant>,
     trouble: Option<Trouble>,
+    /// The boards that teams follow, which the workspaces are asked for first.
+    followed: BTreeSet<String>,
     /// By the board or the workspace.
     known: BTreeMap<String, Known>,
     /// When it was last asked who added the account to a board, with an answer or without one.
@@ -149,6 +156,8 @@ struct State {
     readings: Vec<Kept>,
     /// What is being read now, by the team and the board.
     coming: BTreeMap<(String, String), Coming>,
+    /// Why a board was not read, until whoever asked for it with others is told of all of them: it is not read again before that.
+    failed: BTreeMap<(String, String), (Trouble, Instant)>,
     /// Held by a team while a board is read for it: one at a time, so that no team has all the places.
     turns: BTreeMap<String, Arc<tokio::sync::Mutex<()>>>,
 }
@@ -193,6 +202,8 @@ pub struct Unread {
 pub enum WhyUnread {
     /// Those that were read before it have too many cards already.
     NoRoom,
+    /// As many boards were read before it as the team can follow.
+    TooMany,
     /// It has more cards by itself than can be here.
     TooLarge,
     /// Trello answered something that cannot be read.
@@ -323,6 +334,7 @@ impl State {
     fn forget(&mut self, now: Instant) {
         self.words.retain(|_, word| word.ends > now);
         self.readings.retain(|one| now < one.touched + KEPT);
+        self.failed.retain(|_, (_, at)| now < *at + FRESH);
         self.turns.retain(|_, turn| Arc::strong_count(turn) > 1);
     }
 
@@ -337,12 +349,17 @@ impl State {
         let (mut of_team, mut of_all) = ((0, 0), (0, 0));
         self.readings.retain(|one| {
             let is_theirs = one.reading.team_ref == reading.team_ref;
-            let counts = |(count, cards): &mut (usize, usize), (most, most_cards): (usize, usize)| {
+            let counts = |(count, cards): &mut (usize, usize),
+                          (few, most, most_cards): (usize, usize, usize)| {
                 (*count, *cards) = (*count + 1, *cards + one.reading.cards());
-                *count <= most || *cards <= most_cards
+                *count <= few || *count <= most && *cards <= most_cards
             };
-            (!is_theirs || counts(&mut of_team, (MOST_OF_A_TEAM, MOST_CARDS_OF_A_TEAM)))
-                && counts(&mut of_all, (MOST_KEPT, MOST_CARDS_KEPT))
+            (!is_theirs
+                || counts(
+                    &mut of_team,
+                    (MOST_OF_A_TEAM, MOST_KEPT_OF_A_TEAM, MOST_CARDS_OF_A_TEAM),
+                ))
+                && counts(&mut of_all, (MOST_KEPT, MOST_KEPT_OF_ALL, MOST_CARDS_KEPT))
         });
     }
 }
@@ -380,6 +397,14 @@ pub fn not_seen() -> Error {
         "Brigade does not see that board any more. Look for it again. If it does not show up, add Brigade to it on Trello once more.",
         "not_seen",
     )
+}
+
+/// What whoever looks at a board is told of why it did not come.
+fn told(trouble: Trouble) -> Error {
+    match trouble {
+        Trouble::Gone => not_seen(),
+        trouble => trouble.error(TRELLO),
+    }
 }
 
 impl Trello {
@@ -782,7 +807,8 @@ impl Trello {
     /// `most` it says how far it is, and reads on.
     ///
     /// # Errors
-    /// A board that this team does not see, and what Trello did not answer. Of several, those that are too large are left out instead.
+    /// A board that this team does not see, and what Trello did not answer. Of several, those that did not come are left out instead, as
+    /// long as one did.
     pub async fn look(
         self: &Arc<Self>,
         of: Asking<'_>,
@@ -794,8 +820,10 @@ impl Trello {
         // An id begins with the second in which its board was made.
         let boards: BTreeSet<&String> = boards.iter().collect();
         let (is_one, mut cards) = (boards.len() == 1, 0);
-        let (mut read, mut unread) = (Vec::new(), Vec::new());
-        for board in boards {
+        let (mut read, mut unread, mut last) = (Vec::new(), Vec::new(), None);
+        let room = MOST_BOARDS.saturating_sub(of.follows.map_or(0, |follows| follows.boards.len()));
+        self.still_waits(of, &boards);
+        for &board in &boards {
             let leave = |unread: &mut Vec<_>, why: WhyUnread| {
                 let name = self.state().board(board, of).map(|board| board.name.clone());
                 unread.push(Unread {
@@ -808,26 +836,38 @@ impl Trello {
                 leave(&mut unread, WhyUnread::NoRoom);
                 continue;
             }
-            let reading = match self.waiting(of, board) {
-                Some(reading) => reading,
-                None => {
+            if read.len() >= room.max(1) {
+                leave(&mut unread, WhyUnread::TooMany);
+                continue;
+            }
+            let done = match (self.waiting(of, board), self.failure(of, board)) {
+                (Some(reading), _) => Ok(reading),
+                (None, Some(trouble)) => Err(trouble),
+                (None, None) => {
                     let mut coming = self.coming(of, board)?;
                     let _ = tokio::time::timeout_at(ends, coming.done.wait_for(Option::is_some)).await;
                     let done = coming.done.borrow().clone();
                     match done {
                         None => return Ok(Looked::Still(cards + coming.cards.load(Ordering::Relaxed))),
-                        Some(Ok(reading)) => reading,
-                        Some(Err(trouble @ (Trouble::TooLarge | Trouble::Unread))) if !is_one => {
-                            let why = match trouble {
-                                Trouble::TooLarge => WhyUnread::TooLarge,
-                                _ => WhyUnread::Unreadable,
-                            };
-                            leave(&mut unread, why);
-                            continue;
-                        }
-                        Some(Err(Trouble::Gone)) => return Err(not_seen()),
-                        Some(Err(trouble)) => return Err(trouble.error(TRELLO)),
+                        Some(done) => done,
                     }
+                }
+            };
+            let reading = match done {
+                Ok(reading) => reading,
+                // One that does not come keeps none of the others away, and the page names it.
+                Err(trouble) if !is_one && !trouble.is_of_all() => {
+                    let why = match trouble {
+                        Trouble::TooLarge => WhyUnread::TooLarge,
+                        _ => WhyUnread::Unreadable,
+                    };
+                    leave(&mut unread, why);
+                    last = Some(trouble);
+                    continue;
+                }
+                Err(trouble) => {
+                    self.is_told(of, &boards);
+                    return Err(told(trouble));
                 }
             };
             cards += reading.cards();
@@ -842,10 +882,41 @@ impl Trello {
                 .filter(is_it)
                 .for_each(|one| one.is_given = true);
         }
+        self.is_told(of, &boards);
         let together = Together::of(read, unread);
         together
             .map(Looked::Read)
-            .ok_or_else(|| Trouble::TooLarge.error(TRELLO))
+            .ok_or_else(|| told(last.unwrap_or(Trouble::TooLarge)))
+    }
+
+    /// The page asks for these still, so what is known of the later ones by now waits for it also while an earlier one takes its time.
+    fn still_waits(&self, of: Asking<'_>, boards: &BTreeSet<&String>) {
+        let (mut state, now) = (self.state(), Instant::now());
+        state.forget(now);
+        for one in &mut state.readings {
+            let is_it = one.reading.team_ref == of.team_ref && boards.contains(&one.reading.board);
+            if is_it && !one.is_given && now < one.touched + FRESH {
+                one.touched = now;
+            }
+        }
+        for ((team_ref, board), (_, at)) in &mut state.failed {
+            if team_ref == of.team_ref && boards.contains(board) {
+                *at = now;
+            }
+        }
+    }
+
+    /// Why a board was not read since the page began to ask for it.
+    fn failure(&self, of: Asking<'_>, board: &str) -> Option<Trouble> {
+        let which = (of.team_ref.to_owned(), board.to_owned());
+        self.state().failed.get(&which).map(|(trouble, _)| *trouble)
+    }
+
+    /// The page has its answer: whoever asks again has those read anew that were not read.
+    fn is_told(&self, of: Asking<'_>, boards: &BTreeSet<&String>) {
+        let is_theirs =
+            |(team_ref, board): &(String, String)| team_ref == of.team_ref && boards.contains(board);
+        self.state().failed.retain(|which, _| !is_theirs(which));
     }
 
     /// What was read a moment ago, after the page was told that it takes longer and before it asked again: it waits for the page for as
@@ -887,9 +958,11 @@ impl Trello {
         tokio::spawn(async move {
             let read = this.read(&which, words, &cards).await;
             {
-                let mut state = this.state();
-                if let Ok(reading) = &read {
-                    state.keep(reading, Instant::now());
+                let (mut state, now) = (this.state(), Instant::now());
+                match &read {
+                    Ok(reading) => state.keep(reading, now),
+                    Err(trouble) if trouble.is_of_all() => {}
+                    Err(trouble) => _ = state.failed.insert(which.clone(), (*trouble, now)),
                 }
                 state.coming.remove(&which);
             }

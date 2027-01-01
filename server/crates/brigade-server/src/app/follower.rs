@@ -27,7 +27,7 @@ use brigade_connect::past::all_archived;
 use brigade_connect::source::{Label, Source, SourceTag};
 use brigade_connect::tells::{Ask, Requests, Write};
 use brigade_connect::{Answers, Following, Shown, arrive_among, follow};
-use brigade_core::connections::{BETWEEN_TWO, Cut, Found, Named};
+use brigade_core::connections::{BETWEEN_TWO, Cut, Found};
 use brigade_core::people::{Known, instant};
 use brigade_core::time::Timestamp;
 use tokio::sync::{Notify, SemaphorePermit, watch};
@@ -278,8 +278,6 @@ pub struct Follower {
     /// Those of them at which more was changed here meanwhile, or can have been.
     again: Mutex<HashSet<Of>>,
     called: Mutex<Called>,
-    /// The boards of each workspace that a team follows as a whole, as the engine was told of them last: by team and connection.
-    later: Mutex<HashMap<(String, String), Vec<Named>>>,
     /// Somebody waits for a look, as after a pause.
     is_waited_for: AtomicBool,
     /// What is changed here goes to a board somewhere, so what the teams write is of interest.
@@ -482,22 +480,19 @@ impl Follower {
     }
 
     /// Tells of the boards that a workspace has now where a team follows the whole of it. Nothing of them but their names is read.
-    async fn sees_later_boards<T: There>(&self, with: &With<T>, all: &[AtWork]) {
+    async fn sees_later_boards<T: There>(&self, with: &With<T>, all: &[&AtWork]) {
         let mut seen = BTreeSet::new();
         for work in all {
             let of = (work.team_ref.clone(), work.connection.clone());
             let Some(added) = work.whole.as_ref().filter(|_| seen.insert(of.clone())) else {
                 continue;
             };
-            let Ok(Some(boards)) = with.trello.later(&work.workspace, added).await else {
-                continue;
-            };
-            if held(&self.later).get(&of) == Some(&boards) {
-                continue;
-            }
-            let sees = ConnectionAsk::Sees(of.0.clone(), of.1.clone(), boards.clone());
-            if with.engine.connection(sees).await.is_ok() {
-                held(&self.later).insert(of, boards);
+            if let Ok(Some(boards)) = with.trello.later(&work.workspace, added).await {
+                // Said each minute, because what the team's own record has of them changes too. Where it is so already nothing is written.
+                let _ = with
+                    .engine
+                    .connection(ConnectionAsk::Sees(of.0, of.1, boards))
+                    .await;
             }
         }
     }
@@ -533,6 +528,13 @@ impl Follower {
             looks.extend(paused.iter().filter_map(|work| self.settles_unread(with, work)));
         }
         if all.is_empty() {
+            // A pause is of the boards that are read: what else there is in their workspace is told of all the same.
+            if is_minute && paused.iter().any(|work| work.whole.is_some()) {
+                let boards = paused.iter().map(|work| work.board.clone()).collect();
+                if with.trello.pulses(&boards).await.is_ok() {
+                    self.sees_later_boards(with, &Vec::from_iter(&paused)).await;
+                }
+            }
             return looks;
         }
         let is_new = |work: &AtWork| !held(&self.its).contains_key(&of(work));
@@ -544,7 +546,8 @@ impl Follower {
             true => match with.trello.pulses(&followed).await {
                 Ok(pulses) => {
                     if is_minute {
-                        self.sees_later_boards(with, &all).await;
+                        self.sees_later_boards(with, &Vec::from_iter(all.iter().chain(&paused)))
+                            .await;
                     }
                     Some(pulses)
                 }
@@ -2416,8 +2419,10 @@ mod tests {
         let refused = trello.taken_back(of(false), &site.board, had).await.unwrap_err();
         assert_eq!(refused.details["reason"], "not_shown");
         let added = trello.taken_back(of(true), &site.board, had).await.unwrap();
-        site.owner(|browser, team, tool, board| ConnectionAsk::TakeAgain(browser, team, tool, board, added))
-            .await;
+        site.owner(|browser, team, tool, board| {
+            ConnectionAsk::TakeAgain(browser, team, tool, board, (added, None))
+        })
+        .await;
         site.after(1).await;
         assert_eq!(
             (cut().await, site.item(41).await["list"].clone()),
@@ -2521,7 +2526,7 @@ mod tests {
         async fn writes_back(&self) {
             self.there(|there, _| there.writes = true);
             self.owner(|browser, team, tool, board| {
-                ConnectionAsk::WriteBack(browser, team, tool, board, (true, false))
+                ConnectionAsk::WriteBack(browser, team, tool, board, (true, false), None)
             })
             .await;
             in_the_next_second().await;
@@ -2787,7 +2792,7 @@ mod tests {
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
             site.owner(|browser, team, tool, board| {
-                ConnectionAsk::WriteBack(browser, team, tool, board, (false, false))
+                ConnectionAsk::WriteBack(browser, team, tool, board, (false, false), None)
             })
             .await;
             site.written().len()
@@ -2819,7 +2824,7 @@ mod tests {
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
             site.owner(|browser, team, tool, board| {
-                ConnectionAsk::WriteBack(browser, team, tool, board, (false, false))
+                ConnectionAsk::WriteBack(browser, team, tool, board, (false, false), None)
             })
             .await;
         };
@@ -3015,7 +3020,7 @@ mod tests {
         site.looks(true).await;
         site.writes_back().await;
         site.owner(|browser, team, tool, board| {
-            ConnectionAsk::WriteBack(browser, team, tool, board, (false, false))
+            ConnectionAsk::WriteBack(browser, team, tool, board, (false, false), None)
         })
         .await;
         let item = site.item(41).await;
@@ -3165,8 +3170,10 @@ mod tests {
         assert_eq!(cut().await, "moved_back");
         // The account was on it all the while, so nothing is to be shown again.
         let added = trello.taken_back(of, &site.board, had).await.unwrap();
-        site.owner(|browser, team, tool, board| ConnectionAsk::TakeAgain(browser, team, tool, board, added))
-            .await;
+        site.owner(|browser, team, tool, board| {
+            ConnectionAsk::TakeAgain(browser, team, tool, board, (added, None))
+        })
+        .await;
         site.after(1).await;
         assert_eq!(cut().await, Value::Null);
 

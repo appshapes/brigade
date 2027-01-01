@@ -9,8 +9,8 @@ import { count } from "./look.ts";
 import { dayOf } from "./project.ts";
 import { nearDay } from "./sayings.ts";
 
-/** What whoever looks can press on a board's line: see how it looks here, the same or leave it there, bring it back, or let go of it. */
-export type RowAct = "look" | "says" | "back" | "let go";
+/** What whoever looks can press on a board's line: see how it looks here, the same or leave it there, bring it back, have it go on, or let go of it. */
+export type RowAct = "look" | "says" | "back" | "go on" | "let go";
 export interface BoardRow {
   id: string;
   name: string;
@@ -31,6 +31,9 @@ export interface AllStand {
   rows: BoardRow[];
 }
 
+/** Whether what goes to a board waits now: it is paused, closed there, or Brigade may only read it. */
+export const goesLater = (board: BoardFollowed): boolean => goesThere(board) && (board.paused !== undefined || board.cut !== undefined || barOf(board) !== undefined);
+
 /** Whether what changes here goes there. A board that was cut off asks its owner anew once it is back, but for one that is only closed there. */
 export const goesThere = ({ writes, cut }: Pick<BoardFollowed, "writes" | "cut">): boolean => writes !== undefined && (cut === undefined || cut.is === "closed");
 const cardsOf = (n: number): string => `${count(n)} card${n === 1 ? "" : "s"}`;
@@ -50,7 +53,7 @@ function cutSaid({ cut }: BoardFollowed, now: number, isWhole: boolean, isYours:
     case "taken_off": return isWhole
       ? `Brigade cannot see it any more since ${whenIt(since, now)}. Its work stays here as it was then. Somebody took Brigade off, or made the board private.`
       : `Brigade was taken off it ${whenIt(since, now)}. Its work stays here as it was then.`;
-    case "added_again": return `Brigade was taken off it and added again. Its work stays here as it was then, and nothing more comes before ${by} it back.`;
+    case "added_again": return `Brigade was taken off it, and can see it again. Its work stays here as it was then, and nothing more comes before ${by} it back.`;
     case "moved_away": return `Moved to another workspace on Trello ${onDay(since, now)}. Its work stays here as it was then.${isYours ? " Move it back there, and bring it back here." : ""}`;
     case "moved_back": return `It is in its workspace again. Its work stays here as it was, and nothing more comes before ${by} it back.`;
     case "closed": return `Closed on Trello ${onDay(since, now)}. Its work stays here. Opened again there, it goes on.`;
@@ -150,6 +153,7 @@ export function allStand(answer: FollowedAnswer, at: number, nameOf: (id: Person
     return { is: "in step", title, says: `${readSaid} ${last}` };
   };
 
+  const stand = head();
   const rowOf = (board: BoardFollowed): BoardRow => {
     const { id, name, link, is, cards, of, changed, writes } = board;
     const row = (says: string, is: BoardRow["is"] = "here", act?: RowAct | false): BoardRow => ({ id, name, link, says, is, ...(act && { act }) });
@@ -165,7 +169,7 @@ export function allStand(answer: FollowedAnswer, at: number, nameOf: (id: Person
     if (barred.includes(board)) return row(`Brigade may only read it now. What is changed here waits, and goes once ${writes!.bar === "key_only_reads" ? "whoever runs this server gives it a key that writes" : "Brigade is added to that board on Trello"}.`, "waits");
     const has = cardsOf(cards);
     if (behind.includes(board) && behind.length < stays.length) return row(`${has}. Behind since ${sinceIt(readAt(board)!, at)}.`, "waits");
-    if (board.paused && paused.length < stays.length) return row(`${has}. ${nameOf(board.paused.by)} paused it ${whenIt(board.paused.since, at)}.`, "waits");
+    if (board.paused && paused.length < stays.length) return row(`${has}. ${nameOf(board.paused.by)} paused it ${whenIt(board.paused.since, at)}.`, "waits", isYours && stand.is !== "paused" && "go on");
     // Which of them it is is said once there is a difference.
     const where = !goes ? "" : goesThere(board) ? ". Changes made here go there too." : `. Changes made here stay here.${board.only_reads ? " Brigade may only read it." : ""}`;
     return { ...row(`${has}${where}`), ...(changed && { at: changed }) };
@@ -176,7 +180,7 @@ export function allStand(answer: FollowedAnswer, at: number, nameOf: (id: Person
   const rows = boards.map(rowOf);
   // What somebody has to see to comes first, and what is not here last.
   return {
-    ...head(),
+    ...stand,
     paused: paused.map(({ id }) => id),
     rows: [
       ...others.filter(({ left }) => !left).map(ofLeft),
@@ -191,12 +195,11 @@ const BACK = { taken_off: true, added_again: true, moved_away: true, moved_back:
 /** The one line on Home for the boards that wait for an owner's yes; nothing where none does. */
 export function boardsWait({ others = [] }: Pick<FollowedAnswer, "others">): { ids: string[]; title: string; says: string } | undefined {
   const all = others.filter(({ left }) => !left);
-  const [first, second] = all;
+  const [first] = all;
   if (!first) return undefined;
   const ids = all.map(({ id }) => id);
-  if (!second) return { ids, title: `${first.name} is ${isNewThere(first) ? "a new board" : "open to Brigade now"} on Trello`, says: "It waits for your yes. No card of it is here yet." };
-  const names = all.length === 2 ? `${first.name} and ${second.name}` : `${first.name}, ${second.name} and ${all.length === 3 ? all[2]!.name : `${count(all.length - 2)} others`}`;
-  return { ids, title: `${count(all.length)} boards on Trello wait for your yes`, says: `${names}. No card of them is here yet.` };
+  if (all.length === 1) return { ids, title: `${first.name} is ${isNewThere(first) ? "a new board" : "open to Brigade now"} on Trello`, says: "It waits for your yes. No card of it is here yet." };
+  return { ids, title: `${count(all.length)} boards on Trello wait for your yes`, says: "No card of them is here yet." };
 }
 
 /** The names of some boards in a button or a sentence: one by its name, and of more how many they are. */

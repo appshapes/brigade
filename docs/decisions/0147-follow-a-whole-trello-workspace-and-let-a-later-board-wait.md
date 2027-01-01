@@ -19,7 +19,7 @@ board was made on purpose for Brigade.
 - **A board that appears there later waits for an owner's press.** The owners are told its name, in one line on Home. No card of it is read before one of them looks at it. An owner brings it, or leaves it there, and
   one that was left can still be brought.
 - **A private board is read only when Brigade's account is on that board's own list of members.** The account's role in the workspace never counts. A private board that it is not on is neither read, counted nor named.
-- **Each board stands by itself once it is here:** how it is read, a pause, whether files come, whether changes go there, and letting go. Whether changes go there is asked for each board, and none is ticked before an
+- **Each board stands by itself once it is here:** how it is read, whether it is paused (one press pauses all of them, and each can go on by itself), whether files come, whether changes go there, and letting go. Whether changes go there is asked for each board, and none is ticked before an
   owner ticks it.
 - **That a tool tells of later boards is that tool's own to say.** The method `later` of the interface `There` has no default. Trello answers it. A tool that has not been given this by an owner's decision answers that
   it does not say.

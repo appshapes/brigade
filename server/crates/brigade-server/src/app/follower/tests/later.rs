@@ -90,6 +90,47 @@ async fn of_a_workspace_that_it_was_added_to_anew_nobody_is_told() {
     });
     site.after(1).await;
     assert_eq!(others(&site).await, [left("Quays and signs", false)]);
+
+    // An owner takes a board of it back, and with that the workspace.
+    let work = site.rig.engine.here().await.unwrap().remove(0);
+    let had = (work.workspace.as_str(), work.followed.added.as_str());
+    let asking = Asking {
+        team_ref: &site.rig.team_ref,
+        team_name: "ops",
+        is_alone: true,
+        follows: None,
+    };
+    let trello = Trello::trello(&site.with.trello);
+    let added = trello.taken_back(asking, &site.board, had).await.unwrap();
+    let whole = trello.whole_since(WORKSPACE, &site.board, asking);
+    assert_eq!(whole.as_ref(), Some(&added));
+    site.owner(|browser, team, tool, board| {
+        ConnectionAsk::TakeAgain(browser, team, tool, board, (added, whole))
+    })
+    .await;
+    site.after(1).await;
+    let mut now = others(&site).await;
+    now.sort_by_key(|(_, waits)| *waits);
+    assert_eq!(now, [left("Quays and signs", false), left("Crew rota", true)]);
+}
+
+/// A pause is of what is read: a later board is told of all the same. One that is let go of, and is closed there then, is offered no more.
+#[tokio::test]
+async fn while_its_boards_are_paused_a_later_one_waits_all_the_same() {
+    let site: Site = of_a_workspace("paused").await;
+    site.looks(true).await;
+    site.owner(|browser, team, tool, board| ConnectionAsk::Pause(browser, team, tool, board, true))
+        .await;
+    let made = site
+        .at
+        .with(|there| there.in_workspace("no-work", "Crew rota", true));
+    let read = site.at.count("/cards");
+    site.after(1).await;
+    assert_eq!(others(&site).await.len(), 2);
+    assert_eq!(site.at.count("/cards"), read);
+    site.at.with(|there| there.closes(&made, true, KIM));
+    site.after(1).await;
+    assert_eq!(others(&site).await, [left("Quays and signs", false)]);
 }
 
 /// Only the tool can say which boards there are, and this one does not.

@@ -107,7 +107,8 @@ function Frame({ over }: { over: Open | undefined }) {
   const { state } = useLine();
   const isAnother = useAnother();
   const { page, item, release, project } = useWhere();
-  const looks = typeof useQuery().board === "string";
+  const { board, workspace } = useQuery();
+  const looks = typeof (board ?? workspace) === "string";
   const colours = useSyncExternalStore(onFollowed, () => coloursOf(shown.team_ref));
   const isFollowing = useTrial("trello") !== undefined;
   const hasFiles = useTrial("files") !== undefined;

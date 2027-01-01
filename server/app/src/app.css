@@ -1536,9 +1536,11 @@ dialog .to-what { margin-top: 14px; }
 .trello .new-work.of-many button { max-width: 60%; }
 /* On a phone what can be pressed stays in sight while the boards are scrolled. */
 dialog .acts.stay { position: sticky; bottom: -16px; margin: 0 -16px -16px; padding: 12px 16px; background: var(--raised); box-shadow: 0 -1px 0 var(--line); }
-dialog .its-rows { margin-block: 14px; }
+dialog .its-rows { margin-block: 14px 0; }
+/* Nothing is ticked that could go: it looks as if it cannot be pressed. */
+dialog .stay .first[aria-disabled="true"], dialog .stay .first[aria-disabled="true"]:hover { background: var(--chosen); color: var(--quiet); cursor: default; }
 dialog .its-rows li > div > .icon { flex: none; width: 16px; color: var(--quiet); }
-.to-add { display: grid; gap: 8px; margin-block: 14px; padding: 12px 14px; border-radius: var(--round-card); box-shadow: inset 0 0 0 1px var(--line); }
+.to-add { display: grid; gap: 8px; margin-block: 14px 0; padding: 12px 14px; border-radius: var(--round-card); box-shadow: inset 0 0 0 1px var(--line); }
 .to-add p { margin: 0; }
 @media (max-width: 760px) {
   /* What can be pressed goes under the words, and begins where they begin. */
@@ -1548,6 +1550,7 @@ dialog .its-rows li > div > .icon { flex: none; width: 16px; color: var(--quiet)
 
 /* A board of another tool as it would look here, in trial (work item 758). Its cards are not on the board yet, and look it. */
 .look-bar { gap: 6px; }
+.look-bar > b { margin-right: 6px; }
 .board[data-look] .card { background: transparent; box-shadow: none; outline: 1px dashed var(--edge); outline-offset: -1px; }
 .app:has([data-look]) .top .first { display: none; }
 .look > .body { padding-top: 22px; }
@@ -1560,19 +1563,26 @@ dialog .its-rows li > div > .icon { flex: none; width: 16px; color: var(--quiet)
 .which-board > .row { display: flex; min-width: 0; overflow: hidden; }
 /* Its width says when the boards fit in one line again. */
 .which-board > .row[data-tight] { height: 0; visibility: hidden; }
+/* The list takes what the line has left, so that how many cards there are can stand beside it. */
+.which-board:has(> .row[data-tight]) { flex: 1 1 11rem; }
 .which-board > button { justify-self: start; max-width: 100%; }
 .its-rows { display: grid; margin: 4px 0 0; padding: 0; }
 .its-rows :is(label, li > div) { display: flex; align-items: center; gap: 12px; min-height: 34px; padding-block: 5px; line-height: 1.4; }
-.its-rows label { cursor: pointer; }
-.its-rows input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--act); }
+.its-rows label { position: relative; cursor: pointer; }
+.its-rows input { position: absolute; opacity: 0; pointer-events: none; }
+.its-rows label:has(:focus-visible) { outline: 2px solid var(--act); outline-offset: 2px; border-radius: var(--round); }
+.its-rows .box { margin: 1px; }
 .its-rows [data-apart] { padding-left: 28px; }
-.its-rows :is(label, li > div) > span:first-of-type { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.its-rows :is(label > .box + span, li > div > span:first-of-type) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .its-rows .small { display: block; }
+.its-rows li > p { margin: 0 0 8px; }
 .its-rows + p { margin-top: 8px; }
 .look .notice { margin-block: 12px; padding: 10px 14px; border-radius: var(--round-card); box-shadow: inset 0 0 0 1px var(--line); }
 .who-is-who .of-board { display: grid; flex: 1; min-width: 0; padding-block: 4px; line-height: 1.35; }
+/* The name of a card's board takes what the line has, up to whose the card is. */
+.card:has(> .number > .cut) { column-gap: 8px; }
 .card .number { min-width: 0; }
-.card .number > .cut { display: inline-block; max-width: calc(100% - 5ch); vertical-align: bottom; }
+.card .number:has(> .cut) { display: flex; white-space: pre; }
 .look-bar b, .look .body { min-width: 0; overflow-wrap: anywhere; }
 .look p + p { margin-top: 8px; }
 .look .small + .unfit { margin-top: 8px; }

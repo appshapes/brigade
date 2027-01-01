@@ -44,7 +44,7 @@ impl Site {
 
     async fn nothing_goes_there(&self) {
         self.owner(|browser, team, tool, board| {
-            ConnectionAsk::WriteBack(browser, team, tool, board, (false, false))
+            ConnectionAsk::WriteBack(browser, team, tool, board, (false, false), None)
         })
         .await;
     }
@@ -236,6 +236,7 @@ async fn a_file_that_is_gone_is_said() {
                 "trello",
                 site.board.clone(),
                 (true, false),
+                None,
             );
             in_the_next_second().await;
             site.engine().connection(yes).await.unwrap();
@@ -564,7 +565,7 @@ async fn the_folder_is_gone_after_its_board_was_let_go_of() {
     assert_eq!(site.rig.works(&site.board, &site.remembers()).await, None);
     site.brings(&site.board).await;
     site.owner(|browser, team, tool, board| {
-        ConnectionAsk::WriteBack(browser, team, tool, board, (true, false))
+        ConnectionAsk::WriteBack(browser, team, tool, board, (true, false), None)
     })
     .await;
     site.settles_down().await;
@@ -617,7 +618,7 @@ async fn it_is_meant_for_a_board_that_nothing_went_to() {
     let quays = site.has_another("Quays").await;
     let changes = |to: bool| {
         let board = quays.clone();
-        move |browser, team, tool, _| ConnectionAsk::WriteBack(browser, team, tool, board, (to, false))
+        move |browser, team, tool, _| ConnectionAsk::WriteBack(browser, team, tool, board, (to, false), None)
     };
     let (item, _) = site.lost("Paint the gate").await;
     site.owner(changes(false)).await;
@@ -687,7 +688,7 @@ async fn its_board_was_brought_again_meanwhile() {
     });
     site.brings(&site.board).await;
     site.owner(|browser, team, tool, board| {
-        ConnectionAsk::WriteBack(browser, team, tool, board, (true, false))
+        ConnectionAsk::WriteBack(browser, team, tool, board, (true, false), None)
     })
     .await;
     site.owner(|browser, team, tool, board| ConnectionAsk::NewWork(browser, team, tool, board, true))

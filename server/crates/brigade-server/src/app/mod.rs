@@ -72,7 +72,7 @@ use crate::outbound::Outbound;
 use crate::store::Store;
 use crate::tool::There;
 use crate::trello::hooks;
-use crate::trello::{Asking, Follows, Looked, Reading, Together, Trello, not_seen};
+use crate::trello::{Asking, Follows, Looked, Reading, Together, Trello, Trouble, not_seen};
 
 /// The cookie of a browser that is signed in.
 const BROWSER_COOKIE: &str = "__Host-brigade";
@@ -1201,7 +1201,12 @@ impl App {
                 // Of a whole workspace its other boards are left there.
                 let whole = asked.text("workspace")?.map(|id| {
                     let is_of_it = together.source.boards.iter().all(|board| board.workspace == id);
-                    let whole = trello.followed_whole(&id, of).filter(|_| is_of_it);
+                    let mut whole = trello.followed_whole(&id, of).filter(|_| is_of_it);
+                    // Only what the owner had in front of them is left by them. One that is there since waits for their word.
+                    let seen = many("seen")?.ok_or_else(|| Error::required("seen"))?;
+                    if let Some(whole) = &mut whole {
+                        whole.boards.retain(|board| seen.contains(&board.id));
+                    }
                     whole.ok_or_else(not_seen)
                 });
                 let readings = together.readings.clone();
@@ -1224,10 +1229,11 @@ impl App {
                         }
                         None => (many("boards")?.unwrap_or_default(), None),
                     };
-                    if boards.is_empty() || workspace.is_none() && boards.len() > MOST_BOARDS {
+                    // More of them than a team can follow are named, and not read.
+                    if boards.is_empty() || workspace.is_none() && boards.len() > 10 * MOST_BOARDS {
                         return Err(Error::refused_value(
                             "boards",
-                            "at least one board, and at most 100",
+                            "at least one board, and at most 1,000",
                         ));
                     }
                     match trello.look(of, &boards, READING_WAITS).await? {
@@ -1302,13 +1308,18 @@ impl App {
         if name == "write-back" {
             let is_on = asked.0.required_shape::<bool>("is_on", "true or false")?;
             let board = asked.must("board")?;
+            let mut stands = None;
             if is_on {
                 let way_in = self.trello_of(engine, &team_ref, headers).await?;
-                let bars = way_in.trello.bars(&board).await;
-                if let Some(bar) =
-                    bars.map_err(|trouble| Error::unavailable(&trouble.message(Trello::TOOL)))?
-                {
+                let trouble = |trouble: Trouble| Error::unavailable(&trouble.message(Trello::TOOL));
+                if let Some(bar) = way_in.trello.bars(&board).await.map_err(trouble)? {
                     return Err(bar.error(Trello::TOOL));
+                }
+                let all = engine.here().await?;
+                let had = { all.iter() }.find(|work| work.team_ref == team_ref && work.board == board);
+                if let Some(had) = had {
+                    let now = way_in.trello.stands(&board, &had.followed.added).await;
+                    stands = now.map_err(trouble)?;
                 }
             }
             // Whether the owner was told that a file which is added here goes there as well.
@@ -1316,7 +1327,8 @@ impl App {
             if with_files {
                 self.notes_ahead(engine, &team_ref, headers).await?;
             }
-            let of = ConnectionAsk::WriteBack(browser, team_ref, TRELLO.name, board, (is_on, with_files));
+            let of =
+                ConnectionAsk::WriteBack(browser, team_ref, TRELLO.name, board, (is_on, with_files), stands);
             let stands = engine.connection(of).await?;
             self.follower.look();
             return Ok(stands.to_string());
@@ -1372,7 +1384,8 @@ impl App {
             })?;
             let had = (followed.workspace.as_str(), followed.followed.added.as_str());
             let added = way_in.trello.taken_back(way_in.asking(), &board, had).await?;
-            let of = ConnectionAsk::TakeAgain(browser, team_ref, TRELLO.name, board, added);
+            let whole = way_in.trello.whole_since(had.0, &board, way_in.asking());
+            let of = ConnectionAsk::TakeAgain(browser, team_ref, TRELLO.name, board, (added, whole));
             let taken = engine.connection(of).await?;
             self.follower.look();
             return Ok(taken.to_string());
