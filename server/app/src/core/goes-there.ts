@@ -62,5 +62,7 @@ function takesAlong(files: number, boards: readonly BoardFollowed[]): { says: st
   if (to.length === 0) return { says: ` Its ${its} ${isOne ? "stays" : "stay"} here`, stay: true };
   if (to.length === boards.length) return { says: ` I${goes.slice(1)}`, stay: false };
   const others = boards.filter((board) => !to.includes(board));
-  return { says: ` On ${listed(to.map(({ name }) => name))} ${goes} On ${others.length === 1 ? others[0]!.name : "the others"} ${isOne ? "it stays" : "they stay"} here.`, stay: false };
+  const [rest, isOneBoard] = others.length === 1 ? [others[0]!.name, true] : ["The others", false];
+  const none = isOne ? `${isOneBoard ? "does" : "do"} not get it` : `${isOneBoard ? "gets" : "get"} none of them`;
+  return { says: ` On ${listed(to.map(({ name }) => name))} ${goes} ${rest} ${none}.`, stay: false };
 }

@@ -66,7 +66,7 @@
     }
   },
   {
-    "shows": "The same on a Jira where everybody can change every space.",
+    "shows": "The same where Brigade has the rights of an admin in that space.",
     "request": "from-jira",
     "asks": {
       "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
@@ -86,7 +86,7 @@
           "key": "QUAY",
           "name": "Quay app"
         },
-        "is_everybodys": true
+        "administers": true
       }
     }
   },

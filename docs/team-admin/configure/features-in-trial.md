@@ -197,7 +197,7 @@ A *space* is what Jira called a project before. You see yours as it would stand 
 
 While the code is not found, the page says the same of every key: that it found no code there. The key can be another, Brigade may not be let in yet, or the description has no code. Brigade cannot tell you which, because nobody is to learn here which spaces your company has.
 
-**On a Free site of Jira everybody can change every space.** The code shows there that somebody who uses that Jira put it in, and not that they look after the space. The page says so.
+**On a Free site of Jira everybody can change every space.** The code shows there that somebody who uses that Jira put it in, and not that they look after the space. Jira does not tell Brigade which plan you have. So the page warns you wherever Brigade itself has the rights of an admin in the space. It needs none: on a paid plan, give it a role that can only read.
 
 You see your work items in the lists they would stand in, and beside them what you can still say:
 

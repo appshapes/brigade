@@ -27,8 +27,8 @@ test("what becomes of a work item that is here already is said before it goes", 
   assert.equal(says(1, [files(false)]), " Its file stays here.");
   assert.equal(says(2, [files(true)], 1), " Its 2 files go onto the card too. Its comments so far stay here.");
   assert.equal(says(1, [files(false)], 1), " Its file stays here, and its comments so far.");
-  assert.equal(says(2, [files(false), files(true)], 1), " On Crew rota its 2 files go onto the card too. On Ferry app they stay here. Its comments so far stay here.");
-  assert.equal(says(1, [files(false), files(true), files(false)]), " On Crew rota its file goes onto the card too. On the others it stays here.");
+  assert.equal(says(2, [files(false), files(true)], 1), " On Crew rota its 2 files go onto the card too. Ferry app gets none of them. Its comments so far stay here.");
+  assert.equal(says(1, [files(false), files(true), files(false)]), " On Crew rota its file goes onto the card too. The others do not get it.");
   assert.equal(says(2, [one]), " Its 2 files go onto the card too if an owner of the team lets files go there.", "the server has not read that board since it started");
 });
 

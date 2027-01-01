@@ -1332,8 +1332,8 @@ export interface FromJiraAnswer {
   trouble?: ToolTrouble;
   /** The one that had the code. */
   space?: { id: string; key: string; name: string };
-  /** Whether everybody who uses this Jira can change every space. */
-  is_everybodys?: true;
+  /** Whether Brigade has the rights of an admin in it. Nobody is asked to give it those, and on a Free site everybody has them. */
+  administers?: true;
 }
 /** Of `bring`: boards as `look` showed them, by what was read for each and what was said of them. `shown` is what the look
  * said of where the lists go, word for word: they come so or not at all. `read_again` when the server has one of the readings no more, and
@@ -1801,8 +1801,8 @@ export interface SpaceLooked extends SpaceThere {
   ends: EndThere[];
   /** What each person who has work there has of what comes, by their id there: the first of it, and how much it is. */
   has: Record<string, { key: string; cards: number }>;
-  /** Whether everybody who uses that Jira can change every space. */
-  is_everybodys: boolean;
+  /** Whether Brigade has the rights of an admin in it. */
+  administers: boolean;
   /** Whether Brigade may change nothing in that space. */
   only_reads: boolean;
   /** What its project is called here, where that is not as the space: a project here has that name already. */

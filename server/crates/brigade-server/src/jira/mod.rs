@@ -36,8 +36,7 @@ use tokio::time::Instant;
 use self::calls::Calls;
 use crate::engine::AtWork;
 use crate::gateway::config::Secret;
-use crate::gateway::refusals::Refusals;
-use crate::note::{note, now};
+use crate::note::now;
 use crate::readings::Readings;
 use crate::trello::{Looked, Reading, Together, Trouble, new_word};
 
@@ -65,8 +64,9 @@ pub struct Setting {
 #[derive(Clone)]
 struct Found {
     space: Shown,
-    /// Whether everybody who uses this Jira can change every space: then the code says no more than that one of them put it there.
-    is_everybodys: bool,
+    /// Whether our account has the rights of an admin in it. Nobody is asked to give it those. So everybody there has them, as on a Free site, and
+    /// then the code says no more than that one of them put it there. Or somebody gave them to it: Jira does not tell it which.
+    administers: bool,
     /// Whether nothing can be changed in that space, by what the account may do there or by what the server's id may.
     only_reads: bool,
 }
@@ -120,13 +120,11 @@ pub struct Jira {
     calls: Calls,
     state: Mutex<State>,
     readings: Arc<Readings>,
-    /// Keeps the log from filling with one line.
-    refusals: Refusals,
 }
 
 /// What the look says of a space alone: what is different here of it, what ends its work, what work each person has, which tells two of one
-/// name apart, and whether everybody there can change every space and Brigade may only read.
-pub fn there(space: &SourceBoard, site: &str, (is_everybodys, only_reads): (bool, bool)) -> Value {
+/// name apart, and whether Brigade has the rights of an admin there and whether it may only read.
+pub fn there(space: &SourceBoard, site: &str, (administers, only_reads): (bool, bool)) -> Value {
     let ends = { space.ends.iter() }
         .map(|end| json!({"id": end.id, "name": end.name, "is_dropped": end.is_dropped}));
     let mut has: BTreeMap<&str, (&str, usize)> = BTreeMap::new();
@@ -141,7 +139,7 @@ pub fn there(space: &SourceBoard, site: &str, (is_everybodys, only_reads): (bool
     there["has"] = Value::Object(has.collect());
     there["site"] = json!(site);
     there["ends"] = ends.collect();
-    there["is_everybodys"] = json!(is_everybodys);
+    there["administers"] = json!(administers);
     there["only_reads"] = json!(only_reads);
     there
 }
@@ -161,7 +159,6 @@ impl Jira {
             calls: Calls::new(setting),
             state: Mutex::default(),
             readings: Arc::default(),
-            refusals: Refusals::default(),
         }
     }
 
@@ -225,20 +222,15 @@ impl Jira {
         Ok(())
     }
 
-    /// Writes in the log what its operator can do something about or has to know.
+    /// Writes in the log what its operator can do something about or has to know. What Jira refuses is written where it is refused.
     fn say(&self, trouble: Trouble) {
         let why = match trouble {
-            Trouble::Refused => {
-                "Jira does not take the server's id and secret: brigade-server --check-jira says more"
-            }
             Trouble::Unread => "Jira answered something that this server cannot read",
             Trouble::Busy => "Jira was asked more often than it allows",
             Trouble::Late | Trouble::Down => "Jira does not answer",
-            Trouble::Gone | Trouble::TooLarge | Trouble::NotTaken => return,
+            Trouble::Refused | Trouble::Gone | Trouble::TooLarge | Trouble::NotTaken => return,
         };
-        if let Some(line) = self.refusals.refused(why, now()) {
-            note(&line);
-        }
+        self.calls.log(why);
     }
 
     /// Looks for a team's code, and keeps what was seen where the team still waits for that.
@@ -274,13 +266,11 @@ impl Jira {
         let Some(space) = self.calls.of_typed(&asks::named(key), with_code).await? else {
             return Ok(None);
         };
-        // A Jira that once was paid for keeps its roles on the free plan: then our account looks after no space that it was not given.
-        let (plan, rights) = (asks::plan(), asks::rights(space.id));
-        let is_free = self.calls.read(&plan, way::is_free).await?.1;
+        let rights = asks::rights(space.id);
         let (administers, edits) = self.calls.read(&rights, way::rights).await?.1;
         Ok(Some(Found {
             space,
-            is_everybodys: is_free && administers,
+            administers,
             only_reads: !(edits && self.calls.writes().await?),
         }))
     }
@@ -425,7 +415,7 @@ impl Jira {
     /// What the look at a space says of it beside what it says of a board of any tool.
     pub fn there(&self, team_ref: &str, reading: &Reading) -> Option<Value> {
         let found = self.theirs(team_ref, &reading.board)?;
-        let rights = (found.is_everybodys, found.only_reads);
+        let rights = (found.administers, found.only_reads);
         Some(there(reading.source.boards.first()?, &self.site, rights))
     }
 
@@ -442,12 +432,12 @@ impl Jira {
             return said;
         };
         if let Some(Found {
-            space, is_everybodys, ..
+            space, administers, ..
         }) = &way.found
         {
             said["space"] = json!({"id": space.id.to_string(), "key": space.key, "name": space.name});
-            if *is_everybodys {
-                said["is_everybodys"] = json!(true);
+            if *administers {
+                said["administers"] = json!(true);
             }
             return said;
         }
