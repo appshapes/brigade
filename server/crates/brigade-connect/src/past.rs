@@ -11,6 +11,7 @@ use brigade_board::stands::{DONE, DROPPED};
 use brigade_board::time::Instant;
 use brigade_board::write::{File, Refused};
 
+use crate::copies;
 use crate::arrive::{
     Answers, Here, ListGoes, Settled, arrive_with, id_of, is_open, item_in, known_cards, name_of, open_lists,
     tags_of,
@@ -105,6 +106,8 @@ pub fn past(
     goes: &std::collections::BTreeMap<String, String>,
     since: Instant,
 ) -> Result<Vec<File>, Refused> {
+    let without = copies::without_copied(source, here.board);
+    let source = without.as_ref().unwrap_or(source);
     let [board] = &source.boards[..] else {
         return Ok(Vec::new());
     };

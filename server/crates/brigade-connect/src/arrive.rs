@@ -17,16 +17,19 @@ use brigade_board::lists::List;
 use brigade_board::people::{Person, same_member};
 use brigade_board::place::InRow;
 use brigade_board::projects::ProjectFields;
+use brigade_board::stands::{DONE, DROPPED, OPEN};
 pub(crate) use brigade_board::text::cut_at_a_word;
 use brigade_board::text::{block, line, lower, same_without_case, without_case};
 use brigade_board::time::Instant;
+use brigade_board::versions::{Over, TextVersion};
 use brigade_board::write::{Author, File, Refused};
 use ring::digest::{Context, SHA256};
 use serde::{Deserialize, Serialize};
 
 use crate::apart::apart;
 use crate::attached::{links, stay};
-use crate::follow::{board_then, goes_on};
+use crate::copies::{self, Copies, Tied};
+use crate::follow::{board_then, goes_on, tags_then};
 use crate::lists::{self, Ours, Plan};
 pub use crate::lists::{By, Goes, ListGoes, Shown};
 use crate::numbers::{self, FAR};
@@ -34,7 +37,7 @@ use crate::releases::{self, PROJECT, ProjectComes, ReleaseComes};
 use crate::right::KnownAs;
 use crate::source::{
     Commenters, Is, Label, Line, Means, NotHere, Other, Piece, Source, SourceBoard, SourceCard, SourceNote,
-    SourcePerson, SourceTag, Tool, Uses, Writers,
+    SourcePerson, SourceTag, Stands, Tool, Uses, Writers,
 };
 use crate::withheld::{Cleaned, clean, clean_under, looked_through};
 
@@ -94,6 +97,8 @@ pub struct Answers {
     pub lists: BTreeMap<String, Goes>,
     /// Who somebody is, by the id there: a person of the team, or nobody of it when it is empty.
     pub people: BTreeMap<String, String>,
+    /// The ids of the cards whose copy here has another title and is theirs all the same, as the owner says.
+    pub same: BTreeSet<String>,
     /// Whether the files on its open cards come too; none where nothing was asked of them.
     pub files: Option<bool>,
     /// Where the lists go as whoever brings the board was shown it. Nothing else is asked about them then.
@@ -188,6 +193,8 @@ pub struct NoteComes {
 pub struct CardComes {
     /// The id of the work item that it is, when it is here already.
     pub item: Option<String>,
+    /// Whether that one is a copy, which is tied to it by this.
+    pub is_copy: bool,
     pub number: i64,
     pub fields: Fields,
     pub at: Instant,
@@ -199,6 +206,16 @@ pub struct CardComes {
     pub elsewhere: Elsewhere,
     /// The texts that something was left out of, or that were cut.
     pub changed: Vec<Text>,
+}
+
+/// A copy whose card had ended there before its board came: it is tied to it, and ends here.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CopyEnds {
+    pub item: String,
+    pub title: String,
+    pub is_done: bool,
+    pub project: Option<String>,
+    pub elsewhere: Elsewhere,
 }
 
 /// Why something does not come, or not whole.
@@ -295,6 +312,11 @@ pub struct Arrival {
     pub releases: Vec<ReleaseComes>,
     /// By number.
     pub cards: Vec<CardComes>,
+    /// The copies that are tied and end.
+    pub ended: Vec<CopyEnds>,
+    /// What becomes of the copies that are here, and the ids of the cards that stay there because theirs is not clear.
+    pub copies: Copies,
+    pub stay: BTreeSet<String>,
     /// The colour that a tag has there.
     pub colours: BTreeMap<String, String>,
     pub left: Vec<Left>,
@@ -377,10 +399,26 @@ pub(crate) fn arrive_with(
     settled: Option<Settled>,
 ) -> Arrival {
     let looked = looked_through(source);
-    let source = looked.as_ref().unwrap_or(source);
+    let whole = looked.as_ref().unwrap_or(source);
+    let mut known = known_cards(whole.tool, here.board);
+    // Only when a board is brought: later a copy is tied by its owner's press alone.
+    let tied = match settled {
+        None => copies::tie(whole, here.board, &answers.same, &known),
+        Some(_) => Tied::default(),
+    };
+    let without = copies::without(whole, &tied.stay);
+    let source = without.as_ref().unwrap_or(whole);
+    let since = settled.as_ref().and_then(|settled| settled.since);
+    for id in source.boards.iter().flat_map(SourceBoard::ids) {
+        if let Some(item) = tied.items.get(id) {
+            known.insert(id, item);
+        }
+    }
     let mut arriving = Arriving {
         is_among,
-        known: known_cards(source.tool, here.board),
+        known,
+        since,
+        copied: BTreeMap::new(),
         is_past: settled.as_ref().is_some_and(|settled| settled.is_past),
         tags: Tags::default(),
         said: BTreeSet::new(),
@@ -398,10 +436,11 @@ pub(crate) fn arrive_with(
         .filter(|(_, is)| is.comes)
         .map(|(of, _)| of)
         .collect();
-    if let Some(source) = once(source, &coming) {
+    let comes_whole = |board: &&SourceBoard| coming.iter().any(|one| one.id == board.id);
+    let coming_whole: Vec<&SourceBoard> = whole.boards.iter().filter(comes_whole).collect();
+    if let Some(source) = once(whole, &coming_whole) {
         return arrive_with(&source, here, answers, is_among, settled);
     }
-    let since = settled.as_ref().and_then(|settled| settled.since);
     let plan = if let Some(settled) = settled {
         arriving.tags = settled.tags;
         settled.plan
@@ -413,6 +452,12 @@ pub(crate) fn arrive_with(
     let range = arriving.range(&coming);
     let (projects, releases) = releases::come(&coming, source.tool, here);
     let (cards, colours) = arriving.cards(&coming, &plan, &people, range);
+    let ended = arriving.copies_that_end(&coming, &tied, &plan);
+    let of_ties = { arriving.copied.iter() }.filter(|(card, _)| tied.items.contains_key(*card));
+    let copies = Copies {
+        notes: of_ties.map(|(_, count)| count).sum(),
+        ..tied.says
+    };
     let come: BTreeSet<&str> = cards.iter().filter_map(|card| card.item.as_deref()).collect();
     let let_go = here.board.items().filter(|item| {
         let from = item.elsewhere.as_ref();
@@ -433,6 +478,9 @@ pub(crate) fn arrive_with(
         projects,
         releases,
         cards,
+        ended,
+        copies,
+        stay: tied.stay,
         colours,
         left,
         room,
@@ -679,8 +727,12 @@ pub fn board_name(board: &SourceBoard, tool: Tool) -> String {
 struct Arriving<'a> {
     /// Whether the people who come are on the board already, so that nobody new is made.
     is_among: bool,
-    /// The work items that are cards of the tool already.
+    /// The work items that are cards of the tool already, or are tied to one by this.
     known: BTreeMap<&'a str, &'a Item>,
+    /// From when on what was done there is news; none of it is where this is none.
+    since: Option<Instant>,
+    /// How many comments of a card are on its work item because they were copied with it, by the card.
+    copied: BTreeMap<String, usize>,
     /// The tag of each label.
     tags: Tags,
     /// Whether they are cards that were archived there.
@@ -1109,7 +1161,9 @@ impl Arriving<'_> {
                 {
                     *alone.entry(first.name.clone()).or_default() += 1;
                 }
-                one.item = self.known.get(card.id.as_str()).map(|item| item.id.clone());
+                let item = self.known.get(card.id.as_str());
+                one.item = item.map(|item| item.id.clone());
+                one.is_copy = item.is_some_and(|item| item.elsewhere.is_none());
                 rows.entry(key).or_default().push(cards.len());
                 cards.push(one);
             }
@@ -1148,7 +1202,12 @@ impl Arriving<'_> {
             let stand: Vec<InRow<'_>> = row
                 .iter()
                 .map(|at| match &cards[*at] {
-                    CardComes { item: Some(id), .. } => InRow::Here(id),
+                    // A copy that comes to another list than it is in is new there.
+                    CardComes { item: Some(id), is_copy, .. }
+                        if !is_copy || { self.here.board.item(id) }.is_some_and(|item| item.list == key) =>
+                    {
+                        InRow::Here(id)
+                    }
                     card => InRow::New(card.number),
                 })
                 .collect();
@@ -1318,7 +1377,65 @@ impl Arriving<'_> {
                 self.leave(why, name, count);
             }
         }
+        if board.key.is_empty() {
+            return notes;
+        }
+        // What was copied with a card is on its work item already, as a comment like any other. So is one that somebody wrote there since.
+        for (card, (its, _)) in &mut notes {
+            let Some(item) = self.known.get(card) else { continue };
+            let old = its.iter().copied();
+            let old = old.filter(|note| self.since.is_none_or(|since| note.at < since));
+            let copied = copies::copied_notes(item, self.source.tool, &old.collect::<Vec<_>>());
+            its.retain(|note| !copied.contains(&note.id));
+            if !copied.is_empty() {
+                self.copied.insert((*card).to_owned(), copied.len());
+            }
+        }
         notes
+    }
+
+    /// The copies whose cards had ended there by now.
+    fn copies_that_end(&self, coming: &[&SourceBoard], tied: &Tied<'_>, plan: &Plan) -> Vec<CopyEnds> {
+        let mut all = Vec::new();
+        for board in coming {
+            let name = self.board_name(board);
+            let project = (self.here.board).project(&id_of(self.here.connection, PROJECT, &board.id));
+            let has_project = board.releases.is_some() || project.is_some();
+            for card in board.aside.iter().filter(|card| !card.stands.is_open()) {
+                let Some(item) = tied.items.get(&card.id) else {
+                    continue;
+                };
+                let list = plan.goes.iter().find(|list| list.id == card.list);
+                let mut title = cut_at_a_word(&clean(&line(&card.title)).text, MAX_TITLE);
+                if title.is_empty() {
+                    title.clone_from(&item.title);
+                }
+                all.push(CopyEnds {
+                    item: item.id.clone(),
+                    title,
+                    is_done: card.stands != Stands::Dropped,
+                    project: has_project.then(|| id_of(self.here.connection, PROJECT, &board.id)),
+                    elsewhere: Elsewhere {
+                        tool: self.source.tool.key.to_owned(),
+                        connection: self.here.connection.to_owned(),
+                        id: card.id.clone(),
+                        number: card.number,
+                        key: card.key.clone(),
+                        link: card.link.clone(),
+                        board_id: board.id.clone(),
+                        board: name.clone(),
+                        list: match card.stands_as.is_empty() {
+                            true => list.map(|list| list.name.clone()).unwrap_or_default(),
+                            false => card.stands_as.clone(),
+                        },
+                        list_key: list.and_then(|list| list.to.clone()).unwrap_or_default(),
+                        stands: ARCHIVED.to_owned(),
+                        ..Elsewhere::default()
+                    },
+                });
+            }
+        }
+        all
     }
 
     fn card(
@@ -1384,7 +1501,7 @@ impl Arriving<'_> {
             ours.count()
         } else {
             0
-        };
+        } + self.copied.get(card.id.as_str()).copied().unwrap_or_default();
         let given = notes.len() + strangers + ours;
         let missing = card.comments.saturating_sub(given);
         if missing > 0 {
@@ -1454,6 +1571,7 @@ impl Arriving<'_> {
         };
         CardComes {
             item: None,
+            is_copy: false,
             number,
             fields,
             at: self.then(card.made_at),
@@ -1505,6 +1623,7 @@ impl Arriving<'_> {
         self.leave_of(Why::Unread, board, (number, &title), 1);
         CardComes {
             item: None,
+            is_copy: false,
             number,
             fields: Fields {
                 list: list.to.clone(),
@@ -1729,6 +1848,11 @@ fn word_of(uses: Uses) -> &'static str {
     }
 }
 
+/// Whether nothing says in which project a work item is: one that is under a roadmap item is where that is.
+fn is_in_no_project(item: &Item) -> bool {
+    item.project.is_empty() && item.roadmap.is_empty()
+}
+
 impl Arrival {
     /// The change files that bring all of it onto the board: the lists, the people, the releases with their project, then each card with
     /// its comments.
@@ -1802,7 +1926,10 @@ impl Arrival {
         let mut is_lifted = self.range.is_none();
         for card in &self.cards {
             if let Some(item) = card.item.as_ref().and_then(|id| board.item(id)) {
-                files.extend(self.go_on(item, card)?);
+                files.extend(match item.elsewhere {
+                    Some(_) => self.go_on(item, card)?,
+                    None => self.ties(item, card)?,
+                });
             } else {
                 files.extend(self.comes(board, card)?);
             }
@@ -1813,7 +1940,96 @@ impl Arrival {
                 files.extend(lifts);
             }
         }
+        for copy in &self.ended {
+            if let Some(item) = board.item(&copy.item).filter(|item| item.elsewhere.is_none()) {
+                files.extend(self.ends(item, copy)?);
+            }
+        }
         Ok(files)
+    }
+
+    /// A change that ties a copy to its card: what it says takes the place of what stood here, whoever wrote that.
+    fn tied(&self, item: &Item, id: &str, set: Fields) -> Result<File, Refused> {
+        let over = |is_set: bool, version: &String, beside: &[TextVersion]| {
+            let all = [version].into_iter().chain(beside.iter().map(|one| &one.version));
+            is_set.then(|| all.filter(|version| !version.is_empty()).cloned().collect())
+        };
+        let over = Over {
+            title: over(set.title.is_some(), &item.title_version, &item.title_beside),
+            description: over(
+                set.description.is_some(),
+                &item.description_version,
+                &item.description_beside,
+            ),
+            next: Vec::new(),
+        };
+        let set = Fields {
+            over: (over != Over::default()).then_some(over),
+            ..set
+        };
+        self.write(("", ""), self.read_at, ("copy", id), |who| {
+            who.change_there(item, 0, set, self.theirs("", "", Instant::default()))
+        })
+    }
+
+    /// Has a copy be its card from now on. The title, the text, the list and the person are as they are there, and its tags are added. The
+    /// number, the comments, the team's own tags and the place under a roadmap item stay.
+    fn ties(&self, item: &Item, card: &CardComes) -> Result<Vec<File>, Refused> {
+        let of = &card.fields;
+        let text = of.description.clone().unwrap_or_default();
+        let to = of.assignee_id.clone().unwrap_or_default();
+        let is_given = to != item.assignee_id || to.is_empty() && !item.assignee.is_empty();
+        let is_moved = of.list.as_ref().is_some_and(|list| *list != item.list);
+        // What a script says of every copy is no tag of the team's. Any other one here stays, as on all that is from the tool.
+        let of_script = [card.elsewhere.tool.clone()];
+        let tags = tags_then(&item.tags, &of_script, of.tags.as_deref().unwrap_or_default());
+        let set = Fields {
+            // Said also where they are as they were, so that the board knows them for the tool's.
+            title: of.title.clone(),
+            description: (!text.is_empty() || !item.description.is_empty()).then_some(text),
+            list: of.list.clone().filter(|_| is_moved),
+            place: of.place.clone().filter(|_| is_moved),
+            assignee: is_given.then(|| of.assignee.clone().unwrap_or_default()),
+            assignee_id: is_given.then_some(to),
+            tags: (tags != item.tags).then_some(tags),
+            state: (!goes_on(&item.state)).then(|| OPEN.to_owned()),
+            project: of.project.clone().filter(|_| is_in_no_project(item)),
+            releases: of.releases.clone(),
+            elsewhere: Some(card.elsewhere.clone()),
+            ..Fields::default()
+        };
+        let mut files = match self.tied(item, &card.elsewhere.id, set) {
+            // A work item that takes no more changes keeps what it has.
+            Err(Refused::Full) => return Ok(Vec::new()),
+            file => vec![file?],
+        };
+        for note in &card.notes {
+            let file = self.write((&note.by, ""), note.at, ("note", &note.id), |who| {
+                let theirs = self.theirs(&note.id, &note.by_id, note.at);
+                who.comment_on(item, files.len(), &note.text, theirs)
+            });
+            match file {
+                Err(Refused::Full) => break,
+                file => files.push(file?),
+            }
+        }
+        Ok(files)
+    }
+
+    /// Ties a copy to a card that had ended there, and ends it. Nothing else was asked of that card, so its text stays.
+    fn ends(&self, item: &Item, copy: &CopyEnds) -> Result<Option<File>, Refused> {
+        let state = if copy.is_done { DONE } else { DROPPED };
+        let set = Fields {
+            title: Some(copy.title.clone()),
+            state: goes_on(&item.state).then(|| state.to_owned()),
+            project: copy.project.clone().filter(|_| is_in_no_project(item)),
+            elsewhere: Some(copy.elsewhere.clone()),
+            ..Fields::default()
+        };
+        match self.tied(item, &copy.elsewhere.id, set) {
+            Err(Refused::Full) => Ok(None),
+            file => file.map(Some),
+        }
     }
 
     /// The changes that have the numbers of new work begin where they are to, on the first work item from this board that takes

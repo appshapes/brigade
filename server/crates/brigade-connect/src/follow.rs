@@ -41,6 +41,7 @@ use crate::source::{
     Deed, Does, Gone, How, Is, Kept, NotHere, Piece, Source, SourceBoard, SourceCard, SourceList, SourceNote,
     SourcePerson, Stands, Writers,
 };
+use crate::copies::without_copied;
 use crate::withheld::looked_through;
 
 /// A field of a card there that can change by itself.
@@ -375,6 +376,8 @@ fn print(
 pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Result<Changes, Refused> {
     let looked = looked_through(source);
     let source = looked.as_ref().unwrap_or(source);
+    let without_copied = without_copied(source, here.board);
+    let source = without_copied.as_ref().unwrap_or(source);
     let with_others = with_others(source, following.for_others);
     let source = with_others.as_ref().unwrap_or(source);
     let [board] = &source.boards[..] else {
@@ -1874,7 +1877,7 @@ fn same_tags(one: &[String], other: &[String]) -> bool {
 
 /// The tags of a work item once those that were taken off there are off and those that were put on there are on. One that was put on
 /// or taken off here is left as it is.
-fn tags_then(here: &[String], was: &[String], now: &[String]) -> Vec<String> {
+pub(crate) fn tags_then(here: &[String], was: &[String], now: &[String]) -> Vec<String> {
     let is_off = |tag: &str| has(was, tag) && !has(now, tag);
     let mut then: Vec<String> = here.iter().filter(|tag| !is_off(tag)).cloned().collect();
     for tag in now {

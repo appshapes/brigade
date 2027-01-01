@@ -9,6 +9,7 @@
 //! - [`follow()`] says what changed at a board that is here since it was read last, as changes of the team's board.
 //! - [`attached`] says what becomes of the links and the files on a card.
 //! - [`back`] says what was changed here and is to be changed there, where the team's owner turned that on.
+//! - [`copies`] finds what somebody copied from there by a script before its board came, and says what is tied of it.
 //! - [`tells`] is what a tool's module makes its requests by, for what is to be changed there.
 //! - [`numbers`] says which numbers work has meanwhile, so that no number is two things.
 //! - [`past()`] brings the cards that were archived there before their board came, once its owner asks for them.
@@ -24,6 +25,7 @@ pub mod apart;
 pub mod arrive;
 pub mod attached;
 pub mod back;
+pub mod copies;
 pub mod follow;
 pub mod jira;
 mod lists;
