@@ -5,7 +5,7 @@ import { after, before, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { archivedAsked, archivedSaid, ofArchived } from "../src/core/archived.ts";
 import { arrived, happened, howFar, stopsBy, toolOf } from "../src/core/followed.ts";
-import { apartName, apartSaid, barSaid, cameSaid, goesSaid, numbersSaid, standsOf, stayed } from "../src/core/in-step.ts";
+import { apartName, apartSaid, barSaid, cameSaid, goesSaid, isCut, numbersSaid, standsOf, stayed } from "../src/core/in-step.ts";
 import { differences, tellsOf } from "../src/core/look.ts";
 import type { ApartFrom, BoardFollowed, LeftThere } from "../src/shapes.ts";
 import { TEAMS } from "../standin/server.ts";
@@ -62,6 +62,9 @@ test("a space that Brigade cannot open any more, or can again, says so and what 
   const bar = (is: string) => barSaid(space({ cut: { is, since: "2027-01-01T11:10:00Z" } }), at).join(" ").replace(/\d+:\d\d.[AP]M/, "2:10 AM");
   assert.equal(bar("taken_off"), "Brigade cannot open Ferry app in Jira any more since 2:10 AM. Bring it back, or let go of the space here.");
   assert.equal(bar("added_again"), "Brigade can open Ferry app in Jira again. Bring it back, or let go of the space here.");
+  // A space is asked for in a pause too, so the page says it then as well: it does not go on by the press that ends the pause.
+  const paused = space({ cut: { is: "added_again", since: "2027-01-01T11:10:00Z" }, paused: { by: "c1", since: "2027-01-01T11:00:00Z" } });
+  assert.deepEqual([standsOf(paused, { now: NOW }, at).title, isCut(paused)], ["Brigade can open Ferry app again", true]);
   const gone = standsOf(space({ held: "gone", read: "2027-01-01T11:00:00Z" }), { now: NOW }, at);
   assert.deepEqual([gone.is, gone.says], ["behind", "Brigade cannot open that space in Jira any more. We see only that, and not why."]);
 });

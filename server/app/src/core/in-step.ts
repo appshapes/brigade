@@ -33,8 +33,8 @@ export const readAt = ({ read, held, since, went_on: on }: BoardFollowed): strin
   return at !== undefined && on !== undefined && Date.parse(on) > Date.parse(at) ? on : at;
 };
 
-/** Whether nothing more comes of it until somebody did something. */
-export const isCut = ({ is, paused, cut }: BoardFollowed): boolean => is === "here" && !paused && cut !== undefined;
+/** Whether nothing more comes of it until somebody did something. A space of Jira is asked for in a pause too, so what is told then is so now. */
+export const isCut = (board: BoardFollowed): boolean => board.is === "here" && board.cut !== undefined && (!board.paused || tellsOf(board) !== TRELLO);
 
 /** Why nothing that changes here can go to a board that is read, though it is to go there. */
 export const barOf = ({ is, writes, paused, cut }: BoardFollowed): NonNullable<BoardFollowed["writes"]>["bar"] => (is === "here" && !paused && !cut ? writes?.bar : undefined);
@@ -91,7 +91,7 @@ function cutSaid(name: string, { is, since }: NonNullable<BoardFollowed["cut"]>,
 export function standsOf(board: BoardFollowed, answer: Pick<FollowedAnswer, "now">, at: number, who?: string, isYours = true): Stands {
   const { name, read, changed, paused, cut, back, went_on } = board;
   const t = tellsOf(board);
-  if (paused) return { is: "paused", title: `${name} is paused`, says: `${who ?? "Somebody"} paused it ${whenIt(paused.since, at)}. What changes ${t.at} comes here once it goes on.` };
+  if (paused && !isCut(board)) return { is: "paused", title: `${name} is paused`, says: `${who ?? "Somebody"} paused it ${whenIt(paused.since, at)}. What changes ${t.at} comes here once it goes on.` };
   if (cut) return { is: "cut", ...cutSaid(name, cut, at, isYours, t) };
   if (isBehind(board, answer)) return { is: "behind", title: `${name} has been behind since ${sinceIt(readAt(board)!, at)}`, says: whyBehind(board.held, t) };
   const bar = barOf(board);

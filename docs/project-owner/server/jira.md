@@ -74,7 +74,7 @@ All teams use the one account, and it can open spaces that nobody gave it. So an
 
 Until then the app says of every key the same, whether there is no such space, Brigade may not open it or the code is missing. So nobody can learn from it which spaces your company has.
 
-Once a space is here, the server asks Jira each minute what was changed in it. About once an hour it asks where each issue stands, less often when the spaces together are very large, and once a day it reads a space whole. What it needs for that is in its memory, and under `jira/` in the data directory: numbers that tell whether an issue changed, and no text.
+Once a space is here, the server asks Jira each minute what was changed in it. About once an hour it asks where each issue stands, less often when the spaces together are very large, and once a day it reads a space whole. For that it keeps in its memory where each issue stands, and the title and the text of each epic. Under `jira/` in the data directory it has numbers that tell whether an issue changed, and no text.
 
 **When the server could not open a space any more,** the space waits, also once the server can open it again. An owner of the team brings it back in the app with a new code: one from before does not count.
 
