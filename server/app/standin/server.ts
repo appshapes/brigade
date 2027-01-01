@@ -319,7 +319,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       if (another) switches.jira = { code: "ferry-4M7X" }, key = undefined;
       // One that is here is asked for by its id, and the answer names no key.
       else if (back) key = undefined;
-      else if (key !== switches.jira.key) switches.jira.key = key?.toUpperCase();
+      else if (key !== switches.jira.key) switches.jira.key = key?.trim().match(/^[a-z][a-z0-9_]+(?=-|$)/i)?.[0].toUpperCase();
       const { space, administers, code = "ferry-7Q2K", key: now, ...others } = switches.jira;
       const there = { site: "strait-ferries.example", account: { name: "Brigade", address: "brigade-4k2m9x7qpd@serviceaccount.example" } };
       return space ? { ...there, space, ...(administers && { administers }) } : { ...there, code, ...(back ? { for_seconds: 0, seen_seconds: 4 } : now && { key: now, for_seconds: 0, seen_seconds: 4 }), ...others };
