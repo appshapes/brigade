@@ -46,7 +46,7 @@ test("no sentence about a space of Jira speaks of Trello, of a card or of an arc
   assert.ok(said.includes("on a work item that has more than 50. A work item takes up to 50, so they stay in Jira."));
   // Why Brigade cannot open it nobody knows, and the page lays it at no server's door.
   const gone = standsOf(space({ held: "gone", read: "2027-01-01T11:00:00Z" }), { now: NOW }, at);
-  assert.deepEqual([gone.is, gone.says], ["behind", "Brigade cannot open that space in Jira any more. We see only that, and not why. Once Brigade is let into it again, it goes on by itself."]);
+  assert.deepEqual([gone.is, gone.says], ["behind", "Brigade cannot open that space in Jira any more. We see only that, and not why. What changed meanwhile comes once Brigade can open it again."]);
 });
 
 test("what is finished there still is said without a word that it is all of it, and of one in its own words", () => {

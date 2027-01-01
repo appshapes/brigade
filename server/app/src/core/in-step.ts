@@ -56,7 +56,7 @@ export interface Stands {
 export function whyBehind(held: BoardFollowed["held"], { tool, that, board, at }: Tells): string {
   const goesOn = "Brigade asks again every minute, and what changed meanwhile comes with the first answer.";
   switch (held) {
-    case "gone": return `Brigade cannot open that ${board} ${at} any more. We see only that, and not why. Once Brigade is let into it again, it goes on by itself.`;
+    case "gone": return `Brigade cannot open that ${board} ${at} any more. We see only that, and not why. What changed meanwhile comes once Brigade can open it again.`;
     case "refused": return `${tool} does not let Brigade in. Whoever runs this server can see why. What changed meanwhile comes once that is put right.`;
     case "busy": return `${tool} asks Brigade to wait. ${goesOn}`;
     case "late": case "down": return `${tool} does not answer. ${goesOn}`;
