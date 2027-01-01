@@ -1151,4 +1151,28 @@ fn a_key_stands_with_the_number_and_an_epic_says_that_it_is_one() {
         json!([release["had_carried"], release["carried"]]),
         json!([[work], null])
     );
+    // Home has it without the page: when, by whom, and what it had carried.
+    let row = json!(board.frame())["projects"][0]["releases"][0].clone();
+    assert_eq!(row["taken_back"]["had_carried"], json!([work]), "{row}");
+    assert_eq!(row["taken_back"]["at"], changed[0]["at"], "{row}");
+    // Nothing was said of the work: it did not come back with it.
+    assert_eq!(row["taken_back"].get("with_it"), None, "{row}");
+    // Work that came back with it did, also where it got another place in its list, until it is changed again.
+    let with_it = |changes: &[(String, String)]| {
+        json!(made(changes).frame())["projects"][0]["releases"][0]["taken_back"]["with_it"].clone()
+    };
+    changes.push(change(work, 2, 4, &json!({"set": {"state": "done"}})));
+    let placed = json!({"list": "doing", "at": "5000000007"});
+    changes.push(change(
+        work,
+        3,
+        5,
+        &json!({"set": {"state": "open", "place": placed}}),
+    ));
+    let board = made(&changes);
+    let last = board.item(work).unwrap().history.last().unwrap();
+    assert_eq!(last.what, "placed in Doing; reopened");
+    assert_eq!(with_it(&changes), json!([work]));
+    changes.push(change(work, 4, 6, &json!({"comment": "Not yet."})));
+    assert_eq!(with_it(&changes), Value::Null);
 }

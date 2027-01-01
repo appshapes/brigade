@@ -859,6 +859,8 @@ impl Item {
             }
             match (now.stands.as_str(), now.gone.as_str()) {
                 (STANDS_OPEN, _) if is_back => {}
+                // What had ended by what it is part of there can come back by that too, and is then finished there as before.
+                (STANDS_OPEN, _) if is_said && was.stands == STANDS_DONE => {}
                 (STANDS_OPEN, _) => what.push(format!("is open again {on}")),
                 (MOVED, _) => what.push(format!("moved to a board that is not followed {on}")),
                 (_, FOR_SOME) => what.push(format!("is shown only to some people {on}")),
