@@ -211,6 +211,6 @@ function Of({ one }: { one: Told }) {
   const { what, is } = one;
   if (what === "marked" && is !== "same" && is !== "taken_back") return <Sign is={is === "does_not_hold" ? "not_yet" : (is as Exclude<Mark["is"], "does_not_hold">)} />;
   if (what === "decided") return <Icon is={is === "withdrawn" || is === "ended" || is === "taken_back" ? "back" : "ruled"} />;
-  if (what === "commented" || what === "project") return <Icon is={what === "commented" ? "comment" : "edit"} />;
+  if (what === "commented" || what === "project" || what === "not_out") return <Icon is={what === "commented" ? "comment" : "edit"} />;
   return <Icon is={what === "published" || is === "same" ? "check" : what === "demanded" ? "add" : what === "broken" || is === "taken_back" ? "close" : what === "ended" ? "goal" : "waits"} />;
 }
