@@ -510,7 +510,11 @@ for (const name of BROWSERS) describe(`the files on a work item, in ${name}`, ()
     try {
       const comment = panel(page).getByRole("textbox", { name: "Comment" });
       const chips = panel(page).getByRole("list", { name: "Goes with the comment" });
-      const names = () => chips.locator(".name").allInnerTexts();
+      /** These go with the comment, and each has arrived: until then its chip says as well how far it is. */
+      const chipsAre = async (names: string[]) => {
+        await until(async () => (await chips.locator(".name").allInnerTexts()).every((name) => !name.includes("%")), "the files have arrived");
+        assert.deepEqual(await chips.locator(".name").allInnerTexts(), names);
+      };
       const send = panel(page).getByRole("button", { name: "Comment", exact: true });
       const refused = async (first: string, next: () => Promise<void>) => {
         const goes = await holds(page, "act");
@@ -529,7 +533,7 @@ for (const name of BROWSERS) describe(`the files on a work item, in ${name}`, ()
         await hands(comment, "paste", [text("two.txt", "2")]);
         await chips.getByText("two.txt").waitFor();
       });
-      assert.deepEqual(await names(), ["one.txt", "two.txt"]);
+      await chipsAre(["one.txt", "two.txt"]);
       assert.equal(await comment.inputValue(), "First.");
       // Whoever leaves one out goes on writing.
       await chips.getByRole("button", { name: "Leave it out: two.txt" }).click();
@@ -538,7 +542,7 @@ for (const name of BROWSERS) describe(`the files on a work item, in ${name}`, ()
       await comment.fill("");
       await page.getByRole("button", { name: "I have read this" }).click();
       await refused("", () => comment.fill("The next one."));
-      assert.deepEqual(await names(), ["one.txt"]);
+      await chipsAre(["one.txt"]);
       assert.equal(await comment.inputValue(), "The next one.");
       await page.getByText("Its file goes with the comment that you are writing now.").waitFor();
       assert.equal(await page.locator(".refused pre").count(), 0);
