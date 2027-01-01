@@ -6,13 +6,14 @@ What ends work there: [End { id: "10512", name: "Done", is_dropped: false }]
 
 BUOY-2 Paint the buoy
     tags: Story
-    priority: Medium
+    Priority: Medium
 
 == In Progress (Some(InProgress))
 
 == Done (Some(Done))
 
 What comes out: Epics
+In the project Buoy:
 - will not come out: []
 
 What stays:

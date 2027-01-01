@@ -9,13 +9,14 @@ use brigade_board::change::{
     MAX_TITLE, clean_label,
 };
 use brigade_board::elsewhere::{
-    ARCHIVED, Added, Elsewhere, LET_GO, MAX_NAME, OnCard, PersonElsewhere, STANDS_OPEN, Theirs,
-    Tick as Ticked, TickList, nth_there, numbered_there, with_behind,
+    ARCHIVED, Added, AddedLine, Elsewhere, LET_GO, MAX_LINES, MAX_NAME, OnCard, PersonElsewhere, STANDS_OPEN,
+    Theirs, Tick as Ticked, TickList, in_tool, nth_there, numbered_there, with_behind,
 };
 use brigade_board::item::Item;
 use brigade_board::lists::List;
 use brigade_board::people::{Person, same_member};
 use brigade_board::place::InRow;
+use brigade_board::projects::ProjectFields;
 pub(crate) use brigade_board::text::cut_at_a_word;
 use brigade_board::text::{block, line, lower, same_without_case, without_case};
 use brigade_board::time::Instant;
@@ -29,10 +30,11 @@ use crate::follow::{board_then, goes_on};
 use crate::lists::{self, Ours, Plan};
 pub use crate::lists::{By, Goes, ListGoes, Shown};
 use crate::numbers::{self, FAR};
+use crate::releases::{self, PROJECT, ProjectComes, ReleaseComes};
 use crate::right::KnownAs;
 use crate::source::{
-    Commenters, Is, Label, NotHere, Piece, Source, SourceBoard, SourceCard, SourceNote, SourcePerson,
-    SourceTag, Tool, Uses, Writers,
+    Commenters, Is, Label, Line, Means, NotHere, Other, Piece, Source, SourceBoard, SourceCard, SourceNote,
+    SourcePerson, SourceTag, Tool, Uses, Writers,
 };
 use crate::withheld::{Cleaned, clean, clean_under, looked_through};
 
@@ -276,6 +278,9 @@ pub struct Arrival {
     /// The lists that the board has then.
     pub lists_then: Vec<List>,
     pub people: Vec<PersonComes>,
+    /// Those that are new here, where the tool has releases.
+    pub projects: Vec<ProjectComes>,
+    pub releases: Vec<ReleaseComes>,
     /// By number.
     pub cards: Vec<CardComes>,
     /// The colour that a tag has there.
@@ -391,6 +396,7 @@ pub(crate) fn arrive_with(
     };
     let people = arriving.people(&coming);
     let range = arriving.range(&coming);
+    let (projects, releases) = releases::come(&coming, source.tool, here);
     let (cards, colours) = arriving.cards(&coming, &plan, &people, range);
     let come: BTreeSet<&str> = cards.iter().filter_map(|card| card.item.as_deref()).collect();
     let let_go = here.board.items().filter(|item| {
@@ -409,6 +415,8 @@ pub(crate) fn arrive_with(
         lists: plan.goes,
         lists_then: plan.lists,
         people,
+        projects,
+        releases,
         cards,
         colours,
         left,
@@ -1074,6 +1082,7 @@ impl Arriving<'_> {
                 });
                 one.elsewhere.board_id.clone_from(&board.id);
                 one.elsewhere.tags = one.fields.tags.clone().unwrap_or_default();
+                releases::put_in(&mut one, card, board, self.here);
                 if one.fields.assignee.is_none()
                     && let Some(first) = one.elsewhere.people.first()
                 {
@@ -1300,7 +1309,7 @@ impl Arriving<'_> {
         let whole = clean(&line(&card.title));
         let mut title = cut_at_a_word(&whole.text, MAX_TITLE);
         if title.is_empty() {
-            title = format!("Card {} on {}", card.number, tool.name);
+            title = called(card, tool);
         }
         let of = (number, title.as_str());
         let is_cut = whole.text.chars().count() > MAX_TITLE;
@@ -1387,26 +1396,24 @@ impl Arriving<'_> {
         }
 
         // Somebody who does not come along is named all the same, and is nobody here.
-        let on_card = card.people.iter().map(|id| match people.get(id.as_str()) {
-            Some(person) => OnCard {
+        let named = |id: &str| match people.get(id) {
+            Some(person) => (person.name.clone(), person.person_id.clone()),
+            None => {
+                let known = { from.people.iter().chain(&from.former) }.find(|person| person.id == id);
+                let name = person_name(known.unwrap_or(&SourcePerson::default()), tool);
+                (name, String::new())
+            }
+        };
+        let on_card = card.people.iter().map(|id| {
+            let (name, person_id) = named(id);
+            OnCard {
                 id: id.clone(),
-                name: person.name.clone(),
-                person_id: person.person_id.clone(),
-            },
-            None => OnCard {
-                id: id.clone(),
-                name: person_name(
-                    from.people
-                        .iter()
-                        .chain(&from.former)
-                        .find(|person| person.id == *id)
-                        .unwrap_or(&SourcePerson::default()),
-                    tool,
-                ),
-                person_id: String::new(),
-            },
+                name,
+                person_id,
+            }
         });
         let on_card: Vec<OnCard> = on_card.take(MOST_ON_CARD).collect();
+        let (day, lines) = lines(card, |id| named(id).0);
         let more = card.people.len() - on_card.len();
         if more > 0 {
             self.leave_of(Why::TooManyOnCard, board, of, more);
@@ -1437,11 +1444,14 @@ impl Arriving<'_> {
                 connection: self.here.connection.to_owned(),
                 id: card.id.clone(),
                 number: card.number,
-                key: String::new(),
+                key: card.key.clone(),
                 link: card.link.clone(),
                 board_id: String::new(),
                 board: board.to_owned(),
-                list: list.name.clone(),
+                list: match card.stands_as.is_empty() {
+                    true => list.name.clone(),
+                    false => card.stands_as.clone(),
+                },
                 list_key: list.to.clone().unwrap_or_default(),
                 tags: Vec::new(),
                 stands: STANDS_OPEN.to_owned(),
@@ -1453,9 +1463,10 @@ impl Arriving<'_> {
                 added: Some(Added {
                     title: if is_cut { whole.text } else { String::new() },
                     ticks,
-                    due: card.due,
-                    complete: card.says_done,
-                    lines: Vec::new(),
+                    due: card.due.or(day),
+                    // A list that is for finished work says it already.
+                    complete: card.says_done && list.means != Some(Means::Done),
+                    lines,
                 })
                 .filter(|added| *added != Added::default()),
             },
@@ -1465,7 +1476,7 @@ impl Arriving<'_> {
 
     /// A card over whose texts there was a fault: what is known of it without them.
     fn unread(&mut self, card: &SourceCard, (board, list): (&str, &ListGoes), number: i64) -> CardComes {
-        let title = format!("Card {} on {}", card.number, self.source.tool.name);
+        let title = called(card, self.source.tool);
         self.leave_of(Why::Unread, board, (number, &title), 1);
         CardComes {
             item: None,
@@ -1484,7 +1495,7 @@ impl Arriving<'_> {
                 connection: self.here.connection.to_owned(),
                 id: card.id.clone(),
                 number: card.number,
-                key: String::new(),
+                key: card.key.clone(),
                 link: card.link.clone(),
                 board_id: String::new(),
                 board: board.to_owned(),
@@ -1593,6 +1604,47 @@ pub(crate) fn signed(who: &SourcePerson, tool: Tool) -> String {
     ))
 }
 
+/// What a card is called that has no title, or none that could be read.
+fn called(card: &SourceCard, tool: Tool) -> String {
+    match card.key.is_empty() {
+        true => format!("Card {} on {}", card.number, tool.name),
+        false => format!("{} {}", card.key, in_tool(tool.key)),
+    }
+}
+
+/// The day a card is due, and the lines that stand beside its text. `named` gives somebody's name by their id there.
+fn lines(card: &SourceCard, named: impl Fn(&str) -> String) -> (Option<Instant>, Vec<AddedLine>) {
+    let mut due = None;
+    let mut lines = Vec::new();
+    let mut say = |name: &str, text: &str, other: &Other| {
+        lines.push(AddedLine {
+            name: name.to_owned(),
+            text: text.to_owned(),
+            key: other.key.clone(),
+            link: other.link.clone(),
+        });
+    };
+    let none = Other::default();
+    for line in &card.lines {
+        match line {
+            // A day has no time. At this one it is the same day from Honolulu to Auckland, where somebody reads it.
+            Line::Due(day) => due = Instant::parse(&format!("{day}T10:00:00Z")),
+            Line::Priority(name) => say("Priority", name, &none),
+            Line::PartOf(other) => say("Part of", "", other),
+            // The five other rows have room beside them.
+            Line::Linked(all) => {
+                { all.iter().take(MAX_LINES - 5) }.for_each(|(how, one)| say("Linked", how, one))
+            }
+            Line::ReportedBy(id) => say("Reported by", &named(id), &none),
+        }
+    }
+    if !card.ended_as.is_empty() {
+        // The readers know this word: it stands with how the card stands there, and in no table.
+        say("Resolution", &card.ended_as, &none);
+    }
+    (due, lines)
+}
+
 /// A card's checklists, whether something was held back in them, and whether they are cut.
 fn ticks(card: &SourceCard) -> (Vec<TickList>, bool, bool) {
     let (mut held, mut is_cut, mut room) = (false, false, MOST_TICKS);
@@ -1653,7 +1705,8 @@ fn word_of(uses: Uses) -> &'static str {
 }
 
 impl Arrival {
-    /// The change files that bring all of it onto the board: the lists, the people, then each card with its comments.
+    /// The change files that bring all of it onto the board: the lists, the people, the releases with their project, then each card with
+    /// its comments.
     /// Each card and each comment says where it is from.
     ///
     /// # Errors
@@ -1700,6 +1753,25 @@ impl Arrival {
             };
             files.push(self.write(by, self.read_at, ("person", &person.id), |who| {
                 who.add_person(&person.person_id, is)
+            })?);
+        }
+        for project in &self.projects {
+            let is = ProjectFields {
+                name: Some(project.name.clone()),
+                ..ProjectFields::default()
+            };
+            files.push(self.write(by, self.read_at, (PROJECT, &project.board), |who| {
+                who.add_project(board, is)
+            })?);
+        }
+        for (nth, release) in self.releases.iter().enumerate() {
+            // The board has those that are not out in the order in which they were made, so each is made a moment after the one before it.
+            let at = Instant {
+                nanos: u32::try_from(nth).unwrap_or(u32::MAX),
+                ..self.read_at
+            };
+            files.push(self.write(("", ""), at, (release.is, &release.id), |who| {
+                who.bring_release(board, release.set.clone(), self.theirs("", "", at))
             })?);
         }
         let mut is_lifted = self.range.is_none();

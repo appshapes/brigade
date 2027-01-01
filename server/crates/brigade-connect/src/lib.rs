@@ -12,7 +12,7 @@
 //! - [`tells`] is what a tool's module makes its requests by, for what is to be changed there.
 //! - [`numbers`] says which numbers work has meanwhile, so that no number is two things.
 //! - [`past()`] brings the cards that were archived there before their board came, once its owner asks for them.
-//! - [`releases`] gives a release of another tool a name that the board takes.
+//! - [`releases`] says what a release of another tool becomes here, with its project and under which name.
 //! - [`whose`] holds that a card has one work item, whoever writes it.
 //! - [`apart`] keeps a fault over one text at that text.
 //! - [`withheld`] finds the passwords and the keys that a text from there is not to bring along.

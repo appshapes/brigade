@@ -6,8 +6,6 @@ What ends work there: [End { id: "10104", name: "Shipped", is_dropped: false }, 
 
 QUAY-13 In very many versions
     tags: Task
-    release: 1.8
-    release: Release 2027-02-01
     release: Harbour 1
     release: Harbour 2
     release: Harbour 3
@@ -16,14 +14,15 @@ QUAY-13 In very many versions
     release: Harbour 6
     release: Harbour 7
     release: Harbour 8
-    priority: Medium
+    Priority: Medium
+    Versions: also 1.8 and 2027-02-01
 
 == To do (Some(New))
 
 QUAY-5 Say how old the pass is
     tags: Subtask, Boarding without a signal
-    priority: Medium
-    part of QUAY-4 The boarding pass opens without a signal
+    Priority: Medium
+    Part of: QUAY-4 https://quay.example/browse/QUAY-4
 
 == Under way (Some(InProgress))
 
@@ -31,11 +30,11 @@ QUAY-4 The boarding pass opens without a signal
     assignee: Mira Lund (Jira 2)
     tags: Task, Boarding without a signal, harbour, paper
     release: 1.8
-    due: 2027-01-09
-    priority: High
-    linked: is blocked by QUAY-9 (no title)
-    linked: relates to HARBOUR-112 (no title)
-    reported by: Mira Lund
+    due: "2027-01-09T10:00:00Z"
+    Priority: High
+    Linked: is blocked by QUAY-9 https://quay.example/browse/QUAY-9
+    Linked: relates to HARBOUR-112 https://quay.example/browse/HARBOUR-112
+    Reported by: Mira Lund (Jira 1)
     | We **lose** the page in the tunnel, see [the plan](https://quay.example/plan).
     |
     | - Keep the last pass
@@ -50,14 +49,14 @@ QUAY-4 The boarding pass opens without a signal
 
 QUAY-15 Work of an epic that only some may read
     tags: Task
-    priority: Medium
+    Priority: Medium
 
 == Made since (Some(InProgress))
 
 QUAY-12 Its text has a panel
     tags: Task
     release: Release 2027-02-01
-    priority: Medium
+    Priority: Medium
     | The tide table is old.
     | (something of this text stays at Jira)
 
@@ -65,46 +64,39 @@ QUAY-12 Its text has a panel
 
 QUAY-7 Finished lately
     tags: Task
-    priority: Medium
-    linked: blocks QUAY-4 The boarding pass opens without a signal
+    Priority: Medium
+    Linked: blocks QUAY-4 https://quay.example/browse/QUAY-4
 
 QUAY-6 Prams are counted twice
     tags: Bug, label-1, label-2, label-3, label-4, label-5, label-6, label-7, label-8, label-9, label-10, label-11
     release: 1.8
-    ended as: Fixed
-    priority: Medium
+    Priority: Medium
+    Resolution: Fixed
 
 What comes out: Versions
-- 1.8 [1.8] 2027-01-15
-    https://quay.example/projects/QUAY/versions/10080
-    Boarding works in the tunnel.
-- Release 2027-02-01 [2027-02-01]
-    https://quay.example/projects/QUAY/versions/10090
-
-- Harbour 1 [Harbour 1]
-    https://quay.example/projects/QUAY/versions/10201
-
-- Harbour 2 [Harbour 2]
-    https://quay.example/projects/QUAY/versions/10202
-
-- Harbour 3 [Harbour 3]
-    https://quay.example/projects/QUAY/versions/10203
-
-- Harbour 4 [Harbour 4]
-    https://quay.example/projects/QUAY/versions/10204
-
-- Harbour 5 [Harbour 5]
-    https://quay.example/projects/QUAY/versions/10205
-
-- Harbour 6 [Harbour 6]
-    https://quay.example/projects/QUAY/versions/10206
-
-- Harbour 7 [Harbour 7]
-    https://quay.example/projects/QUAY/versions/10207
-
-- Harbour 8 [Harbour 8]
-    https://quay.example/projects/QUAY/versions/10208
-
+In the project Quay app:
+- 1.8 (version )
+    | Written in Jira: 1.8, https://quay.example/projects/QUAY/versions/10080
+    |
+    | Boarding works in the tunnel.
+- Release 2027-02-01 (version )
+    | Written in Jira: 2027-02-01, https://quay.example/projects/QUAY/versions/10090
+- Harbour 1 (version )
+    | Written in Jira: Harbour 1, https://quay.example/projects/QUAY/versions/10201
+- Harbour 2 (version )
+    | Written in Jira: Harbour 2, https://quay.example/projects/QUAY/versions/10202
+- Harbour 3 (version )
+    | Written in Jira: Harbour 3, https://quay.example/projects/QUAY/versions/10203
+- Harbour 4 (version )
+    | Written in Jira: Harbour 4, https://quay.example/projects/QUAY/versions/10204
+- Harbour 5 (version )
+    | Written in Jira: Harbour 5, https://quay.example/projects/QUAY/versions/10205
+- Harbour 6 (version )
+    | Written in Jira: Harbour 6, https://quay.example/projects/QUAY/versions/10206
+- Harbour 7 (version )
+    | Written in Jira: Harbour 7, https://quay.example/projects/QUAY/versions/10207
+- Harbour 8 (version )
+    | Written in Jira: Harbour 8, https://quay.example/projects/QUAY/versions/10208
 - out: 1.7
 - will not come out: ["10060"]
 
