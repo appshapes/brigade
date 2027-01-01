@@ -92,9 +92,10 @@ export function Follows(): ReactNode {
   // Of several one line says it, and the page Trello says it of each.
   const goes = (coming ?? []).filter((one) => !stopsBy(one)?.isStopped);
   const isMany = goes.length > 1;
+  const here = answer?.boards.filter(({ is }) => is === "here").length ?? 0;
   const cuts = cut && cut.length > 1 ? cut : undefined;
   return [
-    isMany && <div key="on their way" className="state-bar is-quiet"><p><span role="status">{all && goes.length + answer!.boards.filter(({ is, since }) => is === "here" && since === goes[0]!.since).length === answer!.boards.length ? `${all} is on its way from Trello.` : `${count(goes.length)} boards are on their way from Trello.`}</span> {count(answer!.boards.filter(({ is }) => is === "here").length)} of {count(answer!.boards.length)} boards are here.</p></div>,
+    isMany && <div key="on their way" className="state-bar is-quiet"><p><span role="status">{all && goes.length + answer!.boards.filter(({ is, since }) => is === "here" && since === goes[0]!.since).length === answer!.boards.length ? `${all} is on its way from Trello.` : `${count(goes.length)} boards are on their way from Trello.`}</span> {count(here)} of {count(answer!.boards.length)} boards {here === 1 ? "is" : "are"} here.</p></div>,
     cuts && <div key="cut" className="state-bar"><p><span role="status">{count(cuts.length)} boards are not read from Trello any more.</span> The page Trello says why.</p>{see("See to it")}</div>,
     ...[...(coming ?? []).filter((one) => !isMany || !goes.includes(one)), ...(cuts ? [] : (cut ?? []))].map((one) => {
     if (one.is === "here") {
