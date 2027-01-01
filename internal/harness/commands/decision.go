@@ -221,7 +221,7 @@ func Decision(inv Invocation, opts DecisionOptions) error {
 	}
 	// The roster is read once, for the hold and for the send.
 	var sessions []protocol.SessionRecord
-	list, rosterErr := callWithin(RosterTimeout, func(ctx context.Context) (*adapterclient.ListResult, error) {
+	list, rosterErr := call(func(ctx context.Context) (*adapterclient.ListResult, error) {
 		return t.client.ListSessions(ctx, false)
 	})
 	if rosterErr == nil {
@@ -363,7 +363,7 @@ func (inv Invocation) sendAlong(t *target, route digest.Delivery, body, summary 
 	req := &protocol.SendRequest{SenderSessionID: t.selfSessionID(), RecipientSessionID: sent.SessionID, Body: body, Summary: summary}
 	req.IdempotencyKey = IdempotencyKey(req, inv.Deps.now())
 	resp, err := call(func(ctx context.Context) (*protocol.SendResponse, error) { return t.client.Send(ctx, req) })
-	if err != nil && isCode(err, protocol.CodeUnavailable) && !isReason(err, "timeout") {
+	if err != nil && isCode(err, protocol.CodeUnavailable) && !isTimeUsedUp(err) {
 		inv.Deps.sleep(RetryPause)
 		resp, err = call(func(ctx context.Context) (*protocol.SendResponse, error) { return t.client.Send(ctx, req) })
 	}

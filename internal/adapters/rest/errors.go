@@ -187,7 +187,8 @@ func asProtocolError(err error) *protocol.Error {
 // mapTransportError classifies a failed HTTP exchange, every arm of it
 // `unavailable` (the contract's section 1: refused, timed out, TLS): a
 // certificate the verifier rejects is reason "tls" with the SSL_CERT_FILE
-// hint, a dial refused by BRIGADE_TEST_OFFLINE is "offline", a deadline is
+// hint, a dial refused by BRIGADE_TEST_OFFLINE is "offline", a request
+// that never left was named before (wayTo.failure, dial.go), a deadline after that is
 // "timeout", and everything else (DNS, connection refused, a reset) is
 // "unreachable".
 func mapTransportError(err error) *protocol.Error {
@@ -212,11 +213,11 @@ func mapTransportError(err error) *protocol.Error {
 		return errTLS()
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
-		return errUnavailable("the backend did not answer in time", reasonTimeout)
+		return errUnavailable("the server was reached and did not answer in time", reasonTimeout)
 	}
 	var netErr net.Error
 	if errors.As(err, &netErr) && netErr.Timeout() {
-		return errUnavailable("the backend did not answer in time", reasonTimeout)
+		return errUnavailable("the server was reached and did not answer in time", reasonTimeout)
 	}
 	// A TLS alert or an x509 failure wrapped in text by the transport still
 	// names the package; catch it so a corporate CA problem is reported as
