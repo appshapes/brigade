@@ -59,7 +59,7 @@ const projectItem = createRoute({ getParentRoute: () => project, path: "$item", 
 const lists = createRoute({ getParentRoute: () => team, path: "lists", component: ListsPage });
 const timeline = createRoute({ getParentRoute: () => team, path: "timeline", validateSearch: timelineView, component: withItem(TimelinePage) });
 const timelineItem = createRoute({ getParentRoute: () => timeline, path: "$item", component: Beside });
-const look = createRoute({ getParentRoute: () => team, path: "trello", validateSearch: ({ board }: Record<string, unknown>): { board?: string } => (typeof board === "string" && board ? { board } : {}), component: LookPage });
+const look = createRoute({ getParentRoute: () => team, path: "trello", validateSearch: ({ board, workspace }: Record<string, unknown>): { board?: string; workspace?: string } => (typeof board === "string" && board ? { board } : typeof workspace === "string" && workspace ? { workspace } : {}), component: LookPage });
 const people = createRoute({ getParentRoute: () => team, path: "people", component: PeoplePage });
 
 const router = createRouter({

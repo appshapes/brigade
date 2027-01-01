@@ -1270,6 +1270,10 @@ export interface FromTrelloAnswer {
   /** Whether every board that the account was added to is this team's to bring. Otherwise it shows which is its own. */
   is_alone: boolean;
   boards: BoardAtTrello[];
+  /** The workspaces whose boards are this team's to bring together: `of` of such a board is one of these. */
+  workspaces?: WorkspaceAtTrello[];
+  /** Of the boards that the team follows: who can read each of them there. */
+  here?: ReadThere[];
   /** The name of a list that shows whose a board is, and whether one has it that no admin of its board made. */
   word?: string;
   is_strangers?: true;
@@ -1277,12 +1281,14 @@ export interface FromTrelloAnswer {
   seen_seconds?: number;
   trouble?: TrelloTrouble;
 }
-/** Of `bring`: a board as `look` showed it, by what was read for it and what was said of it. `shown` is what the look
- * said of where the lists go, word for word: it comes so or not at all. `read_again` when the server has the reading no more, and `lists_changed`
- * when a list here that some of it was to go to is gone, or a new one has no room any more. */
+/** Of `bring`: boards as `look` showed them, by what was read for each and what was said of them. `shown` is what the look
+ * said of where the lists go, word for word: they come so or not at all. `read_again` when the server has one of the readings no more, and
+ * `lists_changed` when a list here that some of it was to go to is gone, or a new one has no room any more. `workspace` is the one that an
+ * owner brings as a whole: its other boards are left there, and of one that is there later its owners are told. */
 export interface BringAsk {
   team_ref: string;
-  reading: string;
+  readings: string[];
+  workspace?: string;
   answers?: LookAnswers;
   shown?: ShownLists;
 }
@@ -1303,6 +1309,21 @@ export interface FollowedAnswer {
   let_go: number;
   /** What happened last to each of the boards that came here or were let go of lately, also when none is followed. */
   told?: BoardTold[];
+  /** The address of the workspace there. */
+  link?: string;
+  /** An owner brought the whole workspace, and not single boards of it. */
+  is_whole?: true;
+  /** The open boards of such a workspace that are not followed, for the team's owners alone. */
+  others?: BoardLeftThere[];
+}
+/** A board of the workspace that is not here: it waits for an owner's yes, or one of them left it there. */
+export interface BoardLeftThere {
+  id: string;
+  name: string;
+  link: string;
+  /** When the server saw it first. */
+  since: Time;
+  left?: { by: PersonId; since: Time };
 }
 export interface BoardTold {
   id: string;
@@ -1315,11 +1336,15 @@ export interface BoardTold {
   at: Time;
   /** How many work items were here from it then, and of its archived cards how many came. */
   items: number;
+  /** The workspace with which it came, and when that was brought: what came together is told of as one. */
+  with?: { workspace: string; since: Time };
 }
 export interface BoardFollowed {
   id: string;
   name: string;
   link: string;
+  /** The server's account can change nothing on it there. */
+  only_reads?: true;
   /** Who brought it, and when. */
   by: PersonId;
   since: string;
@@ -1496,18 +1521,39 @@ export interface BoardAtTrello {
   id: string;
   name: string;
   workspace?: string;
+  /** The workspace with which it can come. Without it the board comes by itself alone. */
+  of?: string;
   /** Who added the account, and when, where Trello says it. */
   by?: string;
   at?: string;
 }
+export interface WorkspaceAtTrello {
+  id: string;
+  name: string;
+  link: string;
+  /** How many people are in it. */
+  members: number;
+  /** Who added the account to it, and when, where Trello says it. */
+  by?: string;
+  at?: string;
+  /** The account is an admin of it, and need not be: somebody there can change that. */
+  is_admin?: true;
+}
+export interface ReadThere {
+  id: string;
+  /** Everybody on the web; the people in its workspace, with how many they are where that is known; or the people on the board. */
+  readers: "anybody" | "workspace" | { workspace: number } | { board: number };
+  /** The account can change nothing on it. */
+  only_reads?: true;
+}
 
 /**
- * `look`: how the work of another tool would look on this board. The owner's, where it is on, and nothing of it is written. `board` is one of
- * `from-trello`, which is read then; `reading` is what was read, which the server keeps for a quarter of an hour after the last look at it, and
- * refuses with `read_again` when it is gone. `answers` is what whoever looks has said so far, by the ids there: which boards come, where a list goes, and who somebody is, `""` for nobody of
+ * `look`: how the work of another tool would look on this board. The owner's, where it is on, and nothing of it is written. `boards` are some of
+ * `from-trello`, which are read then; `readings` are what was read, which the server keeps for a quarter of an hour after the last look at it, and
+ * refuses with `read_again` when one of them is gone. `answers` is what whoever looks has said so far, by the ids there: which boards come, where a list goes, and who somebody is, `""` for nobody of
  * the team.
  */
-export type LookAsk = { team_ref: string; answers?: LookAnswers } & ({ board: string } | { reading: string });
+export type LookAsk = { team_ref: string; answers?: LookAnswers } & ({ boards: string[] } | { readings: string[] });
 /** Trello takes its time: so many cards are read, and it is to be asked for again. */
 export interface StillReading {
   still_reading: { cards: number };
@@ -1545,7 +1591,10 @@ export interface LookAnswer {
     shown?: ShownLists;
     hangs?: HangsThere;
   };
-  reading: string;
+  /** One for each board that was read, in the order in which the boards were made there. */
+  readings: string[];
+  /** Those that were not read, because the others have too many cards already, or Trello did not hand them out. */
+  unread?: { id: string; name: string }[];
 }
 /** What hangs on the cards that would come. */
 export interface HangsThere {

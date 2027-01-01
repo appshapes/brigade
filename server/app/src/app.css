@@ -1442,6 +1442,9 @@ dialog .to-do .its-change { margin: 8px 0 0; overflow-wrap: anywhere; }
 .its-boards { display: grid; gap: 8px; }
 .its-boards li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 12px; border-radius: var(--round-card); box-shadow: inset 0 0 0 1px var(--line); line-height: 1.5; }
 .its-boards li > span { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.its-boards .one-of-them { flex-basis: 100%; display: grid; margin: 0; padding: 0; }
+.its-boards .one-of-them li { padding: 8px 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+dialog .to-what { margin-top: 14px; }
 .its-end > .plain:first-child { margin-left: -8px; }
 .its-end { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
 
@@ -1526,7 +1529,7 @@ dialog .to-do .its-change { margin: 8px 0 0; overflow-wrap: anywhere; }
 .who-is-who + p { margin-top: 6px; }
 .who-is-who + p:not(:empty) + p { margin-top: 10px; }
 .unfit { display: grid; gap: 6px; line-height: 1.5; }
-.unfit .as-link { min-height: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+:is(.unfit, .its-boards) .as-link { min-height: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
 @media (min-width: 761px) {
   .has-beside > .look { flex: 0 0 356px; }
   .board[data-look] .column { flex-basis: 208px; }
