@@ -151,6 +151,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0141. Take the work under a roadmap item into its release](0141-take-the-work-under-a-roadmap-item-into-its-release.md)
 - [0142. Keep a whole key, lines and a release's origin on the board](0142-keep-a-whole-key-lines-and-a-releases-origin-on-the-board.md)
 - [0143. Speak to every other tool through one interface, and hold it with a made-up tool](0143-speak-to-every-other-tool-through-one-interface-and-hold-it-with-a-made-up-tool.md)
+- [0144. Try a change that another tool did not take again when its card changes](0144-try-a-change-that-another-tool-did-not-take-again-when-its-card-changes.md)
 
 ## Record a decision
 
