@@ -4,7 +4,7 @@ Status: **a plan, 2026-12-29**. Work item 756, under roadmap item 754. Nothing o
 own code was read on `master` at `a95d334e`. What is said of Trello is the research of work item 755 (`docs/research/board-sync.md`, read
 from Trello's own pages on 2026-12-29 without an account). **(to try)** marks what no page says and a real account
 answers; section 12 has what was tried on 2026-12-30. What a person sees is the designer's second sheet
-([`trello-sync.png`](trello-sync.png), brought in line with what is built on 2026-12-31; the whole workspace has one of its own, which comes with 764), and where the two differ the sheet is right about the page and this plan about the server.
+([`trello-sync.png`](trello-sync.png), brought in line with what is built on 2026-12-31; the whole workspace has one of its own, [`trello-workspace.png`](trello-workspace.png)), and where the two differ the sheet is right about the page and this plan about the server.
 
 At least one way, into the board; the aim is both ways (decision `Brigade 5c39b1a7`, 2026-12-29).
 
@@ -388,7 +388,7 @@ again, and stays in the list "Moved here and not on Trello", so that nobody beli
    to which somebody added that account, and no others. The operator makes the token for reading alone, or for writing too: with the first
    no team on that server can turn the way back on, and Trello itself holds us to it. *Without such an account:* a token of the person who connected, for every board that person sees, in the server's data directory and in its
    backups.
-2. **Everything on the followed boards, with a whole workspace also on those made later, becomes the whole Brigade team's**, also what Trello shows only to some of them. It lies as
+2. **Everything on the followed boards, with a whole workspace also on a later one that an owner brought by a press (decision `764 63d67c4c`), becomes the whole Brigade team's**, also what Trello shows only to some of them. It lies as
    files on every member's machine.
 3. **It stays**, also when it is deleted at Trello. A deleted comment is no longer shown, but its text stays in the files.
 4. **People at Trello write into what sessions read**, as somebody who writes to a gateway does, and the name on it proves nothing: a
@@ -598,5 +598,5 @@ With the account "Brigade (sync)" and the made-up board "Ferry app", whose cards
 | A card's number | the next one always, never one that was deleted |
 | Limits in every answer | 100 for the token and 300 for the key in ten seconds, as written; two more that no page has: 375 for the member in ten seconds, and a time of the database, 7,200 seconds in ten minutes |
 
-**Not tried yet:** the webhook, which needs the development server (step 3); what Trello answers for a board that is not public once the account was taken off it (we take 401 with "permission requested", 403 and 404 alike for that); how a comment, a card or a list that came by mail or by a rule looks; a comment by somebody who is not on the board; what a member of the
-workspace is given, and a private board there (764); a board of 1,000 cards; Trello slow, refusing or down.
+**Not tried yet:** the webhook, which needs the development server (step 3); what Trello answers for a board that is not public once the account was taken off it (we take 401 with "permission requested", 403 and 404 alike for that); how a comment, a card or a list that came by mail or by a rule looks; a comment by somebody who is not on the board; what an ordinary member of a
+workspace is given, and a paid workspace (as an admin of a free one it was tried on 2026-12-31: QA's comment on work item 764); a board of 1,000 cards; Trello slow, refusing or down.

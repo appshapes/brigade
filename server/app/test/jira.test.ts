@@ -6,7 +6,7 @@ import type { Browser, Page } from "playwright-core";
 import { archivedAsked, archivedSaid, ofArchived } from "../src/core/archived.ts";
 import { arrived, happened, howFar, stopsBy, toolOf } from "../src/core/followed.ts";
 import { apartName, apartSaid, barSaid, cameSaid, goesSaid, numbersSaid, standsOf, stayed } from "../src/core/in-step.ts";
-import { tellsOf } from "../src/core/look.ts";
+import { differences, tellsOf } from "../src/core/look.ts";
 import type { ApartFrom, BoardFollowed, LeftThere } from "../src/shapes.ts";
 import { TEAMS } from "../standin/server.ts";
 import { BROWSERS, dialog, KINDS, Session } from "./browser.ts";
@@ -38,9 +38,12 @@ test("no sentence about a space of Jira speaks of Trello, of a card or of an arc
     ...["changed in Jira", "created in To do", "moved to Review", "commented", "ended: done"].map((what) => cameSaid({ what, theirs: { tool: "jira" } })),
     numbersSaid([10_001], true, t), numbersSaid([10_001], false, t), numbersSaid([10_001, 20_001], true, t),
     ...[...reasons.map((why) => left(why, { card: 41, title: "Show the departures", name: "Kim Ortiz" })), ...ofAll.map((why) => left(why, { name: "Kim Ortiz" }))].map((one) => stayed([one], undefined, space()).map(({ title, says }) => [title, says])),
+    ...[...reasons, "too_many_cards", "too_many_links", "long_title", "too_many_on_card", "unread"].map((why) => differences({ tool: "Jira", boards: [], left: [left(why as LeftThere["why"], { card: 41, title: "Show the departures", name: "Kim Ortiz" })], key: "FERRY-41" }).map((one) => Object.values(one))),
   ].flat(3).filter((one) => typeof one === "string");
   assert.ok(said.length > 120, `${said.length} sentences`);
   for (const one of said) assert.doesNotMatch(one, /Trello|\bcards?\b|archive|on Jira|undefined/i);
+  assert.ok(said.includes("Ferry app has more work items than there is room for here."));
+  assert.ok(said.includes("on a work item that has more than 50. A work item takes up to 50, so they stay in Jira."));
   // Why Brigade cannot open it nobody knows, and the page lays it at no server's door.
   const gone = standsOf(space({ held: "gone", read: "2027-01-01T11:00:00Z" }), { now: NOW }, at);
   assert.deepEqual([gone.is, gone.says], ["behind", "Brigade cannot open that space in Jira any more. We see only that, and not why. Once Brigade is let into it again, it goes on by itself."]);

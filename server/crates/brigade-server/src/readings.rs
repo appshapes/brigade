@@ -108,7 +108,7 @@ impl Readings {
         of: Of,
         most: Duration,
         read: impl FnOnce(Arc<AtomicUsize>) -> F,
-    ) -> Result<Looked, Trouble>
+    ) -> Result<Looked<Arc<Reading>>, Trouble>
     where
         F: Future<Output = Result<Arc<Reading>, Trouble>> + Send + 'static,
     {

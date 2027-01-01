@@ -677,14 +677,14 @@ fn a_board(server: &Server, providers: &Providers, trello: &Trello) -> WithABoar
     assert_eq!(page.status, 303, "{}", page.body);
     elsewhere.ok(&site, "sign-out", json!({}));
     // The board at Trello, which its owner brings here once the server has seen the list: it asks every ten seconds.
-    let of = json!({"team_ref": team, "board": board});
+    let of = json!({"team_ref": team, "board": board, "boards": [board]});
     let deadline = Instant::now() + Duration::from_secs(120);
     while danas.ok(&site, "from-trello", json!({"team_ref": team}))["boards"] == json!([]) {
         assert!(Instant::now() < deadline, "the board is not offered");
         std::thread::sleep(Duration::from_millis(100));
     }
-    let reading = danas.ok(&site, "look", of)["reading"].clone();
-    danas.ok(&site, "bring", json!({"team_ref": team, "reading": reading}));
+    let readings = danas.ok(&site, "look", of)["readings"].clone();
+    danas.ok(&site, "bring", json!({"team_ref": team, "readings": readings}));
     let deadline = Instant::now() + Duration::from_secs(120);
     loop {
         let followed = danas.ok(&site, "followed", json!({"team_ref": team}));

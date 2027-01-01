@@ -56,12 +56,12 @@ function useSeenByOwner(boards: readonly BoardFollowed[], words: RefObject<Eleme
   }, [team_ref, ids, words]);
 }
 
-/** Whether the files of a board come, on the page Trello. */
-export function FilesThere({ board, isYours }: { board: BoardFollowed; isYours: boolean }): ReactNode {
-  return board.files ? <FilesSwitch board={board} files={board.files} isYours={isYours} /> : null;
+/** Whether the files of a board come, on the page Trello. `isOfMany`: it is one of several, and its own name stands at its switch. */
+export function FilesThere({ board, isYours, isOfMany = false }: { board: BoardFollowed; isYours: boolean; isOfMany?: boolean }): ReactNode {
+  return board.files ? <FilesSwitch board={board} files={board.files} isYours={isYours} isOfMany={isOfMany} /> : null;
 }
 const NONE: readonly BoardFollowed[] = [];
-function FilesSwitch({ board, files, isYours }: { board: BoardFollowed; files: FilesCome; isYours: boolean }) {
+function FilesSwitch({ board, files, isYours, isOfMany }: { board: BoardFollowed; files: FilesCome; isYours: boolean; isOfMany: boolean }) {
   const { store: { team_ref } } = useTeam();
   const now = useNow() + clockOf(team_ref);
   const { isSent, failed, run } = useAct(() => undefined);
@@ -72,19 +72,21 @@ function FilesSwitch({ board, files, isYours }: { board: BoardFollowed; files: F
   // Those that are added here go there also while too many wait to come: the switch is on for them, and what waits has a press of its own.
   const isOn = files.is === "yes" || (isUnsaid(files) && (!isOver(files) || going === "goes"));
   const canFit = isYours && isOver(files) && going === "goes";
-  const name = going === "goes" || going === "off" ? "Files go both ways" : "Files come too";
+  const name = isOfMany ? board.name : going === "goes" || going === "off" ? "Files go both ways" : "Files come too";
+  // Where the switch has the board's name, the sentence says which way they go.
+  const way = !isOfMany || files.is === "no" ? "" : going === "goes" ? "Files go both ways. " : "Files come here too. ";
   const sets = (says: "yes" | "no" | "both" | "go") => void run(() => ask("files-come", { team_ref, board: board.id, says }, AbortSignal.timeout(LOADS)));
-  const words = <><span className="quiet small">{says}</span>{then && <span className="small warn"> {then}</span>}</>;
+  const words = <><span className="quiet small">{way}{says}</span>{then && <span className="small warn"> {then}</span>}</>;
   // Before they begin by themselves, or while the day of it has not begun.
   const canHurry = isYours && isUnsaid(files) && !isOver(files) && files.files > files.here && !(files.begins && Date.parse(files.begins) <= now);
   return (
-    <section aria-label={name} className="files-come">
+    <section aria-label={isOfMany ? `Files of ${name}` : name} className="files-come">
       {isYours ? (
         <label>
           <span><b>{name}</b><span ref={said} className="its-files">{words}</span></span>
           <input type="checkbox" role="switch" checked={isOn} aria-disabled={isSent} onChange={() => sets(isOn ? "no" : going === "off" || going === "goes" ? "both" : "yes")} />
         </label>
-      ) : <><h3>{files.is === "no" ? "Files stay where they are" : name}</h3><p>{words}</p></>}
+      ) : <>{isOfMany ? <h4>{name}</h4> : <h3>{files.is === "no" ? "Files stay where they are" : name}</h3>}<p>{words}</p></>}
       {isYours && going === "asks" && (
         <>
           <p className="quiet small can-go">Files that are added here from now on can go there too. Everybody who can read {board.name} on Trello can open them then.</p>

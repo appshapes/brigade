@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use brigade_board::Board;
 use brigade_board::item::Item;
 use brigade_board::time::Instant;
-use brigade_connect::arrive::Here;
+use brigade_connect::arrive::{Here, Numbered};
 use brigade_connect::back::Went;
 use brigade_connect::follow::{Awaited, Following, Prints, board_then, follow};
 use brigade_connect::jira::differs::differs;
@@ -186,7 +186,7 @@ fn arrival_on(before: &Board, space: &SourceBoard) -> (Arrival, Board) {
         known: None,
         connection: "00000000000000ee",
         read_at: read_at(),
-        keeps: true,
+        numbers: Numbered::Kept,
     };
     let arrival = arrive(&source, &here, &Answers::default());
     let board = arrival.board(before).unwrap();
@@ -403,7 +403,7 @@ fn the_same_space_once_more_writes_nothing() {
                 known: None,
                 connection: "00000000000000ee",
                 read_at: Instant::parse("2027-01-02T09:05:00Z").unwrap(),
-                keeps: true,
+                numbers: Numbered::Kept,
             };
             let following = Following {
                 goes: &goes,
@@ -542,7 +542,7 @@ fn what_was_finished_before_the_space_came_comes_later_as_ended_work() {
         known: None,
         connection: "00000000000000ee",
         read_at: read_at(),
-        keeps: true,
+        numbers: Numbered::Kept,
     };
     let files = past(&source, &before, &comes.shown().goes, read_at()).unwrap();
     let then = board_then(&here, &files);

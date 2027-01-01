@@ -140,7 +140,7 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
       await its.getByRole("button", { name: /^Who Mira Lund \(Jira 1\) is/ }).click();
       await dialog(page).getByRole("option", { name: "Dana Whitfield" }).click();
       await its.getByRole("button", { name: "Who Mira Lund (Jira 1) is: is Dana Whitfield" }).waitFor();
-      assert.deepEqual(Object.keys(spaceAsks.at(-1)!).sort(), ["answers", "reading", "team_ref", "tool"]);
+      assert.deepEqual(Object.keys(spaceAsks.at(-1)!).sort(), ["answers", "readings", "team_ref", "tool"]);
       switches.reading = 1;
       on.server.switches.slow = 300;
       await ends.last().getByRole("button").click();
@@ -148,8 +148,8 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
       await dialog(page).getByRole("option", { name: "Done here" }).click();
       await its.getByText("Reading the space in Jira again. What comes here can change.").waitFor();
       await ends.last().getByText("is done here").waitFor();
-      const { board, dropped, answers } = spaceAsks.at(-1) as { board?: string; dropped?: string[]; answers?: LookAnswers };
-      assert.deepEqual([board, dropped, Object.keys(answers!.people!)], [FERRY.id, [], ["account-mira"]]);
+      const { boards, dropped, answers } = spaceAsks.at(-1) as { boards?: string[]; dropped?: string[]; answers?: LookAnswers };
+      assert.deepEqual([boards, dropped, Object.keys(answers!.people!)], [[FERRY.id], [], ["account-mira"]]);
       assert.equal(await its.getByText("Reading the space in Jira again.").count(), 0);
       on.server.switches.slow = 0;
       await ends.first().getByRole("button").click();
@@ -160,8 +160,8 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
       // What comes is what was read, and what ends work is in it.
       await its.getByRole("button", { name: "Bring it here" }).click();
       await page.waitForURL(/\/board$/);
-      const { tool, reading, answers: last } = spaceAsks.at(-1) as BringAsk;
-      assert.deepEqual([tool, reading, Object.keys(last!)], ["jira", "reading 2", ["people"]]);
+      const { tool, readings, answers: last } = spaceAsks.at(-1) as BringAsk;
+      assert.deepEqual([tool, readings, Object.keys(last!)], ["jira", ["reading 2"], ["people"]]);
     } finally {
       await on.end();
     }

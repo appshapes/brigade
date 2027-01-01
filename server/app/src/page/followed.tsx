@@ -19,6 +19,7 @@ import { AsksToBring, useFollowed, useFrom } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
 import { Changes, ItsState, ItsWork, Pauses } from "./in-step.tsx";
 import { WhoIsWho } from "./who-is.tsx";
+import { Several } from "./workspace.tsx";
 import { called } from "./looks.tsx";
 import { useOwns } from "./owners.tsx";
 import { useShown, useTeam, wasAnOwners } from "./team.tsx";
@@ -89,8 +90,17 @@ export function Follows(): ReactNode {
   const coming = isOn && !isItsPage ? answer?.boards.filter((one) => one.is === "arriving" && (isYours || !stopsBy(one)?.isStopped)) : undefined;
   // Of one that is here the owner alone is told, when it does not go on without them.
   const cut = isOn && isYours && !isItsPage ? answer?.boards.filter(isCut) : undefined;
+  const all = answer?.is_whole && answer.workspace ? answer.workspace : undefined;
   const see = (words: string) => <button type="button" onClick={() => void navigate({ to: `/$team/${tool}`, params: { team: team! } })}>{words}</button>;
-  return [...(coming ?? []), ...(cut ?? [])].map((one) => {
+  // Of several one line says it, and the page Trello says it of each.
+  const goes = (coming ?? []).filter((one) => !stopsBy(one)?.isStopped);
+  const isMany = goes.length > 1;
+  const here = answer?.boards.filter(({ is }) => is === "here").length ?? 0;
+  const cuts = cut && cut.length > 1 ? cut : undefined;
+  return [
+    isMany && <div key="on their way" className="state-bar is-quiet"><p><span role="status">{all && goes.length + answer!.boards.filter(({ is, since }) => is === "here" && since === goes[0]!.since).length === answer!.boards.length ? `${all} is on its way from Trello.` : `${count(goes.length)} boards are on their way from Trello.`}</span> {count(here)} of {count(answer!.boards.length)} boards {here === 1 ? "is" : "are"} here.</p></div>,
+    cuts && <div key="cut" className="state-bar"><p><span role="status">{count(cuts.length)} boards are not read from Trello any more.</span> The page Trello says why.</p>{see("See to it")}</div>,
+    ...[...(coming ?? []).filter((one) => !isMany || !goes.includes(one)), ...(cuts ? [] : (cut ?? []))].map((one) => {
     if (one.is === "here") {
       const [what, then] = barSaid(one, Date.now() + clockOf(team_ref));
       return <div key={one.id} className="state-bar"><p><span role="status">{what}</span> {then}</p>{see("See to it")}</div>;
@@ -99,7 +109,8 @@ export function Follows(): ReactNode {
     // Only whoever can do something about it is told, and where.
     if (stops?.isStopped) return <div key={one.id} className="state-bar"><p><span role="status">{one.name} stopped on its way from {PAGES[tool].name}.</span> {stops.is}</p>{see("See what to do")}</div>;
     return <div key={one.id} className="state-bar is-quiet"><p><span role="status">{one.name} is on its way from {PAGES[tool].name}.</span> {howFar(one)} {stops?.is}</p></div>;
-  });
+    }),
+  ];
 }
 
 export function FollowedPage({ tool }: { tool: "trello" | "jira" }): ReactNode {
@@ -119,14 +130,15 @@ export function FollowedPage({ tool }: { tool: "trello" | "jira" }): ReactNode {
     if (leaves !== undefined && !leaving) (isGone.current = true), setLeaves(undefined);
     if (leaves === undefined && isGone.current) (isGone.current = false), top.current?.focus();
   }, [leaves, leaving]);
-  // What only an owner can press goes with their place, and the focus that was on it would be nowhere.
-  const owned = useRef(isYours);
+  // What only an owner can press goes with their place or with the last board, and the focus that was on it would be nowhere.
+  const can = isYours && !!answer?.boards.some(({ is }) => is !== "leaving");
+  const owned = useRef(can);
   useEffect(() => {
     // Safari gives a button that is clicked no focus, and the page has it instead.
     const at = document.activeElement;
-    if (owned.current && !isYours && (at === document.body || at?.id === "main")) top.current?.focus({ preventScroll: true });
-    owned.current = isYours;
-  }, [isYours]);
+    if (owned.current && !can && (at === document.body || at?.id === "main")) top.current?.focus({ preventScroll: true });
+    owned.current = can;
+  }, [can]);
   if (!answer) return <div className="page"><h1 className="said">{PAGES[tool].name}</h1><p className="quiet" role="status">{failed ? `${failed} This page goes on asking.` : `Asking what is here from ${PAGES[tool].name}…`}</p></div>;
   const { boards, workspace } = answer;
   const let_go = tool === "jira" ? (answer.let_go_jira ?? 0) : answer.let_go;
@@ -140,8 +152,8 @@ export function FollowedPage({ tool }: { tool: "trello" | "jira" }): ReactNode {
           <Empty icon="link" title={`No ${one} from ${name} comes here.`}>{let_go > 0 && <p className="quiet">{of} one that this team has let go of.</p>}{!owner && <p className="quiet">An owner of your team can bring one.</p>}</Empty>
           <AsksToBring of={(where) => <span>Is some of the work {where}?</span>} />
         </>
-      ) : boards.map((board) => <One key={board.id} board={board} isLast={board.id === boards.findLast(({ is }) => is === "here")?.id} answer={answer} workspace={workspace} letGo={isYours ? () => setLeaves(board.id) : undefined} />)}
-      {boards.length > 0 && let_go > 0 && <p className="quiet small">{of} {tool === "jira" ? "a space in Jira" : "a Trello board"} that this team has let go of.</p>}
+      ) : boards.length > 1 || answer.is_whole ? <Several answer={answer} isYours={isYours} /> : boards.map((board) => <One key={board.id} board={board} isLast={board.id === boards.findLast(({ is }) => is === "here")?.id} answer={answer} workspace={workspace} letGo={isYours ? () => setLeaves(board.id) : undefined} />)}
+      {boards.length > 0 && let_go > 0 && !answer.is_whole && <p className="quiet small">{of} {tool === "jira" ? "a space in Jira" : "a Trello board"} that this team has let go of.</p>}
       {leaving && <LetGo board={leaving} close={() => setLeaves(undefined)} gone={() => ((isGone.current = true), setLeaves(undefined))} />}
     </div>
   );
@@ -202,7 +214,7 @@ function Here({ board, answer, lets, end, isLast }: { board: BoardFollowed; /** 
   return (
     <section className="followed" aria-label={board.name}>
       <ItsState board={board} answer={answer} isYours={isYours} lets={lets} />
-      <ItsWork board={board} came={answer.came} isYours={isYours} isOne={answer.boards.filter(({ is }) => is === "here").length === 1} />
+      <ItsWork boards={[board]} came={answer.came} isYours={isYours} isOne={answer.boards.filter(({ is }) => is === "here").length === 1} />
       {isLast && <WhoIsWho tool={toolOf(answer)} has={board.space?.has} isYours={isYours} canChange={isYours && answer.boards.every(({ is }) => is === "here")} />}
       <FilesThere board={board} isYours={isYours} />
       {board.tool === "jira" ? <StaysHere at={t.at} /> : <Changes board={board} isYours={isYours} others={answer.boards.filter((one) => one !== board)} />}
@@ -242,7 +254,7 @@ function LetGo({ board, close, gone }: { board: BoardFollowed; close: () => void
       <p>The board here and the {t.board} {t.at} go their own ways from now on. {is === "arriving" ? `What is here by now stays here, and the rest does not come. Nothing ${t.at} changes.` : `${stay}, and nothing ${t.at} changes.`}</p>
       {waits_for !== undefined && <p>Trello has not said yet whether <b>{[waits_for, items.find(({ kind, number }) => !kind && number === waits_for)?.title].filter(Boolean).join(" ")}</b> got a card there. Mostly it does within a few minutes. If you let go now, Brigade does not find out any more, and you have to look on {name} yourself.</p>}
       {wentStays(went) && <p>{wentStays(went)}</p>}
-      <p className="quiet small">{tool === "jira" ? `Brigade reads nothing more in that space.${held === "gone" || cut ? "" : " It can still open it, until somebody takes that away in Jira."}` : "Brigade stays a member of the board on Trello until somebody takes it off there."} If you bring {name} here again, Brigade finds the {t.card}s that are here already.</p>
+      <p className="quiet small">{tool === "jira" ? `Brigade reads nothing more in that space.${held === "gone" || cut ? "" : " It can still open it, until somebody takes that away in Jira."}` : "Brigade stays on Trello where it was added, until somebody takes it off there."} If you bring {name} here again, Brigade finds the {t.card}s that are here already.</p>
       {failed && <p role="alert">{failed}</p>}
       <div className="acts">
         <button type="button" autoFocus onClick={close}>Keep it</button>

@@ -8,7 +8,7 @@ import { oneLine, TEXTS, without, type Act, type ActOn } from "../core/acts.ts";
 import { readBy, takesNew, usualOf } from "../core/goes-there.ts";
 import { ofProject, ofRequirement, onProject } from "../core/named.ts";
 import { releaseName, standingOf, underHeadings } from "../core/project.ts";
-import { above, canGoOut, chosenOf, hasEnded, hasWords, isAsked, isByItsList, isOff, isUrgent, isWork, marked, NOBODY, NONE, onBoard, personNow, releaseOf, tally, toCome, waitsOf, withWait, type Many } from "../core/view.ts";
+import { above, boardsThere, canGoOut, chosenOf, filtersOf, hasEnded, hasWords, isAsked, isByItsList, isOff, isUrgent, isWork, marked, NOBODY, NONE, onBoard, personNow, releaseOf, tally, toCome, waitsOf, withWait, type Many } from "../core/view.ts";
 import { BY, Display } from "./bar.tsx";
 import { BesideDialog, EarlierTexts } from "./beside.tsx";
 import { Keys, type Command } from "./commands.tsx";
@@ -114,6 +114,7 @@ function useOptions() {
       assignee: peopleOf(shown),
       tag: [...tags].sort((a, b) => b[1] - a[1]).map(([tag, count]): Option => ({ key: tag, name: tag, mark: <Dot tag={tag} />, hint: count })),
       roadmap: shown.roadmap.flatMap((id) => shown.byId.get(id) ?? []).map((item): Option => ({ key: item.id, name: `${numbered(item)} ${item.title}`, mark: <Icon is="goal" /> })),
+      board: boardsThere(shown).map((name): Option => ({ key: name, name, mark: <Icon is="link" /> })),
     };
   }, [shown]);
 }
@@ -348,12 +349,13 @@ function Filters({ at, close }: { at?: At | undefined; close: () => void }) {
     const { assignee: _, ...unchosen } = view;
     const mine: Option = { key: "mine", name: "Mine", also: "me my assigned to", mark: <Icon is="mine" />, hint: tally(shown, unchosen, "assignee").get(shown.you) ?? 0 };
     const urgent: Option = { key: "urgent", name: "Urgent", mark: <Icon is="urgent" />, hint: onBoard(shown, { ...view, urgent: true }).length };
-    const kinds = (Object.keys(BY) as Many[]).map((by): Option => ({ key: `by ${by}`, name: BY[by].name, mark: <Icon is={BY[by].icon} />, hint: <Icon is="next" /> }));
+    const all = filtersOf(shown, view);
+    const kinds = all.map((by): Option => ({ key: `by ${by}`, name: BY[by].name, mark: <Icon is={BY[by].icon} />, hint: <Icon is="next" /> }));
     if (!typed) return [mine, urgent, ...kinds, { key: "title", name: "Words in the title", mark: <Icon is="search" /> }];
     const title: Option = {
       key: "title", name: `Title has “${typed}”`, also: typed, mark: <Icon is="search" />, hint: onBoard(shown, { ...view, words: typed }).length,
     };
-    return [title, mine, urgent, ...kinds, ...(Object.keys(BY) as Many[]).flatMap((by) => values(by).map((one): Option => ({ ...one, key: `${by} ${one.key}`, group: BY[by].name })))];
+    return [title, mine, urgent, ...kinds, ...all.flatMap((by) => values(by).map((one): Option => ({ ...one, key: `${by} ${one.key}`, group: BY[by].name })))];
   }, [typed, shown, view, values]);
   return (
     <Pick
@@ -387,6 +389,7 @@ function useValues(): (by: Many, chosen?: string[]) => Option[] {
       assignee: [{ key: NOBODY, name: "Nobody", mark: <Face name={undefined} /> }],
       tag: [],
       roadmap: [{ key: NONE, name: "None" }],
+      board: [{ key: NONE, name: "Only here" }],
     };
     return (by, chosen = chosenOf(shown, now, by)) => {
       const counts = tally(shown, { ...now, [by]: chosen }, by);
@@ -403,7 +406,7 @@ function Filter({ by, at, close }: { by: Many; at?: At | undefined; close: () =>
   const [ticked, setTicked] = useState(chosen);
   const options = useMemo(() => values(by, ticked), [values, by, ticked]);
   const set = useSetView();
-  const label = { list: "Lists", assignee: "Assigned to", tag: "Tags", roadmap: "Under a roadmap item" }[by];
+  const label = { list: "Lists", assignee: "Assigned to", tag: "Tags", roadmap: "Under a roadmap item", board: "Trello boards" }[by];
   return (
     <PickSome
       label={label} hint={`${BY[by].name}…`} at={at} close={close} options={options} chosen={chosen} ticked={setTicked} digits={by === "list" || by === "assignee"}

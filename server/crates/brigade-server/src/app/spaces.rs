@@ -103,7 +103,7 @@ async fn read(with: &With, work: &AtWork) -> Result<Standing, Stopped> {
     let read_at = reading.read_at;
     let left = Arc::new(Mutex::new(Vec::new()));
     let says = Arc::clone(&left);
-    let (connection, keeps) = (work.connection.clone(), !work.followed.anew);
+    let (connection, numbers) = (work.connection.clone(), work.numbers());
     let answers = Answers {
         boards: Some([work.board.clone()].into()),
         shown: Some(Shown {
@@ -117,7 +117,7 @@ async fn read(with: &With, work: &AtWork) -> Result<Standing, Stopped> {
         .arrivals
         .write(&with.folds, &with.engine, (work, place), move |here, _| {
             let people = here.people();
-            let here = here.here(&people, &connection, read_at, keeps);
+            let here = here.here(&people, &connection, read_at, numbers);
             let arrival = arrive_among(&reading.source, &here, &answers);
             *says.lock().unwrap_or_else(PoisonError::into_inner) = arrival.left;
             Ok(Coming::default())

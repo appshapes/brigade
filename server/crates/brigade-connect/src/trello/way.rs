@@ -1,5 +1,6 @@
 //! The way in: which boards the server's account was added to, by whom, and whose board one is.
 
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 use brigade_board::change::MAX_LABEL;
@@ -23,6 +24,18 @@ members!(OfAccount {
     lists: Vec<OfList>,
     closed: bool,
     active = "dateLastActivity": String,
+    members = "memberships": Vec<Rank>,
+    prefs: Prefs,
+});
+members!(Prefs { sees = "permissionLevel": String, joins = "selfJoin": bool });
+members!(OfMember { id: String, boards: Vec<OfAccount>, workspaces = "organizations": Vec<OfWorkspace> });
+members!(OfWorkspace {
+    id: String,
+    name = "displayName": String,
+    link = "url": String,
+    maker = "idMemberCreator": String,
+    has = "premiumFeatures": Vec<String>,
+    members = "memberships": Vec<Rank>,
 });
 members!(OfList {
     id: String,
@@ -103,7 +116,21 @@ pub struct Own {
     pub username: String,
 }
 
-/// A board that the account is on.
+/// A workspace that the account is in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Workspace {
+    pub id: String,
+    pub name: String,
+    pub link: String,
+    /// The ids of those who look after it.
+    pub admins: BTreeSet<String>,
+    /// How many people are in it, the account among them.
+    pub members: usize,
+    /// Whether nothing is paid for it. Everybody in such a one looks after it, and nobody can change that.
+    pub is_free: bool,
+}
+
+/// A board that the account sees: it is on it, or in its workspace.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Seen {
     pub id: String,
@@ -117,11 +144,26 @@ pub struct Seen {
     /// Its open lists: the id and the name of each, as it stands there.
     pub lists: Vec<(String, String)>,
     pub is_closed: bool,
+    /// Whether the account is among the board's own members. What it may see besides, it sees through its workspace.
+    pub is_on: bool,
+    /// Whether it can change things there: as one of its members who may, or because everybody in the workspace may.
+    pub can_change: bool,
+    /// Who is on it, by their ids, and whether everybody in its workspace can read it too, or anybody at all.
+    pub members: BTreeSet<String>,
+    pub readers: Readers,
     /// What is another when something on it was changed: when that was, and how its lists stand, which no time says.
     pub as_it_is: String,
 }
 
-/// How the account came onto a board.
+/// Who can read a board beside its own members.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Readers {
+    Nobody,
+    Workspace,
+    Anybody,
+}
+
+/// How the account came onto a board, or into a workspace.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Added {
     By(String, Instant),
@@ -203,40 +245,91 @@ fn lists_of(of: &OfAccount) -> String {
     is
 }
 
-/// The boards that the account is on.
+/// The boards that the account is on, and the workspaces that it is in. None of either is among them that it made itself, or that
+/// Trello made for it.
 #[must_use]
-pub fn boards(text: &str, account: &str) -> Option<Vec<Seen>> {
-    let all: Vec<OfAccount> = parsed(text)?;
-    let boards = all.into_iter().filter(|of| super::asks::is_id(&of.id));
-    Some(
-        boards
-            .map(|of| Seen {
-                is_closed: of.closed,
-                as_it_is: as_it_is(&of),
-                name: name_of(&of.name, MOST_NAME, TRELLO.name),
-                workspace_name: name_of(&of.organization.name, MOST_NAME, ""),
-                link: of.link,
-                workspace: of.workspace,
-                is_own: of.maker == account,
-                lists: of
-                    .lists
-                    .into_iter()
-                    .filter(|list| !list.closed)
-                    .map(|list| (list.id, list.name))
-                    .collect(),
-                id: of.id,
-            })
+pub fn boards(text: &str, account: &str) -> Option<(Vec<Seen>, Vec<Workspace>)> {
+    let of: OfMember = parsed(text)?;
+    if !super::asks::is_id(&of.id) {
+        return None;
+    }
+    let theirs = |one: &OfWorkspace| super::asks::is_id(&one.id) && one.maker != account;
+    let workspaces = of.workspaces.into_iter().filter(theirs).map(|one| Workspace {
+        name: name_of(&one.name, MOST_NAME, TRELLO.name),
+        link: one.link,
+        members: there(&one.members).count(),
+        admins: there(&one.members)
+            .filter(|rank| rank.is == "admin")
+            .map(|rank| rank.member.clone())
             .collect(),
-    )
+        is_free: one.has.iter().any(|has| has == "isFree"),
+        id: one.id,
+    });
+    Some((seen(of.boards, account), workspaces.collect()))
 }
 
-/// How the account came onto a board: the last time counts, because it can have been taken off between.
+/// The boards of a workspace that the account is in. A private one that nobody added it to is not among them, though whoever looks
+/// after a workspace can be shown those as well: what decides is who is on the board.
+#[must_use]
+pub fn boards_of(text: &str, account: &str) -> Option<Vec<Seen>> {
+    Some(seen(parsed(text)?, account))
+}
+
+/// One board as the account sees it: none where it is private and the account is not on it, whatever Trello shows it there.
+#[must_use]
+pub fn one(text: &str, account: &str) -> Option<Option<Seen>> {
+    Some(seen(vec![parsed(text)?], account).pop())
+}
+
+fn there(ranks: &[Rank]) -> impl Iterator<Item = &Rank> {
+    ranks.iter().filter(|rank| !rank.deactivated)
+}
+
+fn seen(all: Vec<OfAccount>, account: &str) -> Vec<Seen> {
+    let boards = all.into_iter().filter(|of| super::asks::is_id(&of.id));
+    let boards = boards.map(|of| {
+        let its = there(&of.members).find(|rank| rank.member == account);
+        let readers = match of.prefs.sees.as_str() {
+            "public" => Readers::Anybody,
+            "org" | "enterprise" => Readers::Workspace,
+            _ => Readers::Nobody,
+        };
+        Seen {
+            is_closed: of.closed,
+            as_it_is: as_it_is(&of),
+            name: name_of(&of.name, MOST_NAME, TRELLO.name),
+            workspace_name: name_of(&of.organization.name, MOST_NAME, ""),
+            is_own: of.maker == account,
+            is_on: its.is_some(),
+            can_change: its.map_or(readers != Readers::Nobody && of.prefs.joins, |its| {
+                its.is != "observer"
+            }),
+            members: there(&of.members).map(|rank| rank.member.clone()).collect(),
+            readers,
+            link: of.link,
+            workspace: of.workspace,
+            lists: of
+                .lists
+                .into_iter()
+                .filter(|list| !list.closed)
+                .map(|list| (list.id, list.name))
+                .collect(),
+            id: of.id,
+        }
+    });
+    boards
+        .filter(|board| board.is_on || board.readers != Readers::Nobody)
+        .collect()
+}
+
+/// How the account came onto a board, or into a workspace: the last time counts, because it can have been taken off between.
 #[must_use]
 pub fn added(text: &str, account: &str) -> Option<Added> {
     let all: Vec<Entry> = parsed(text)?;
+    let adds = ["addMemberToBoard", "addMemberToOrganization"];
     let last = all
         .into_iter()
-        .find(|entry| entry.is == "addMemberToBoard" && entry.data.member == account);
+        .find(|entry| adds.contains(&entry.is.as_str()) && entry.data.member == account);
     Some(match last {
         None => Added::Unknown,
         Some(entry) if entry.by == account => Added::Itself,
@@ -282,17 +375,27 @@ pub fn is_word(name: &str, word: &str) -> bool {
     name.trim().eq_ignore_ascii_case(word)
 }
 
-/// The id of the member who gave a list this name: whoever did so last. None where the history does not say.
+/// Who gave a list its name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Named {
+    pub id: String,
+    pub name: String,
+    pub at: Option<Instant>,
+}
+
+/// The member who gave a list this name: whoever did so last. None where the history does not say.
 #[must_use]
-pub fn who_named(text: &str, list: &str, word: &str) -> Option<String> {
+pub fn who_named(text: &str, list: &str, word: &str) -> Option<Named> {
     let all: Vec<Entry> = parsed(text)?;
     let named = |entry: &Entry| entry.is == "createList" || entry.data.old.name.is_some();
     all.into_iter()
-        .filter(|entry| entry.data.list.id == list && named(entry))
-        .map(|entry| (entry.by, entry.data.list.name))
-        .next()
-        .filter(|(by, name)| !by.is_empty() && is_word(name, word))
-        .map(|(by, _)| by)
+        .find(|entry| entry.data.list.id == list && named(entry))
+        .filter(|entry| !entry.by.is_empty() && is_word(&entry.data.list.name, word))
+        .map(|entry| Named {
+            id: entry.by,
+            name: person_name(&entry.creator.into(), TRELLO),
+            at: Instant::parse(&entry.date),
+        })
 }
 
 /// Whether a member is one of those who look after the board.
@@ -331,7 +434,7 @@ pub fn page(text: &str) -> Option<(usize, Option<String>)> {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     use super::*;
 
@@ -341,26 +444,92 @@ mod tests {
 
     #[test]
     fn a_board_that_somebody_else_made_is_told_from_the_accounts_own() {
+        let on = json!([{"idMember": US, "memberType": "normal"}, {"idMember": KIM, "memberType": "admin"}]);
         let board = |maker: &str| {
             json!({"id": "6b3444be92b17fd20739d7ca", "name": " Ferry\napp ", "shortUrl": "https://trello.com/b/x",
                 "idOrganization": "cccccccccccccccccccccccc", "organization": {"displayName": "Strait Ferries"},
-                "idMemberCreator": maker, "lists": [{"id": LIST, "name": "Ideas"}]})
+                "idMemberCreator": maker, "lists": [{"id": LIST, "name": "Ideas"}], "memberships": on,
+                "prefs": {"permissionLevel": "private", "selfJoin": true}})
         };
-        let nowhere = json!({"id": "6b3444be92b17fd20739d7cb", "name": "", "idOrganization": null, "organization": null});
-        let text = json!([board(KIM), board(US), nowhere, {"id": "../me"}]).to_string();
-        let seen = boards(&text, US).unwrap();
+        let nowhere = json!({"id": "6b3444be92b17fd20739d7cb", "name": "", "idOrganization": null, "organization": null,
+            "memberships": [{"idMember": US, "memberType": "observer"}]});
+        let workspace = |id: &str, maker: Value, has: Value| {
+            json!({"id": id, "displayName": "Strait Ferries", "url": "https://trello.com/w/x", "idMemberCreator": maker,
+                "premiumFeatures": has, "memberships": on})
+        };
+        let text = json!({"id": US, "boards": [board(KIM), board(US), nowhere, {"id": "../me"}], "organizations": [
+            workspace("cccccccccccccccccccccccc", Value::Null, json!(["isFree"])),
+            workspace("dddddddddddddddddddddddd", json!(US), json!([])), workspace("../me", json!(KIM), json!([]))]});
+        let (seen, workspaces) = boards(&text.to_string(), US).unwrap();
         assert_eq!(seen.len(), 3, "an id that is none goes into no address");
         assert_eq!((seen[0].name.as_str(), seen[0].is_own), ("Ferry app", false));
         assert_eq!(seen[0].workspace_name, "Strait Ferries");
         assert_eq!(seen[0].lists, [(LIST.to_owned(), "Ideas".to_owned())]);
+        assert_eq!(
+            (seen[0].is_on, seen[0].can_change, seen[0].members.len()),
+            (true, true, 2)
+        );
         assert!(seen[1].is_own);
         assert_eq!(
             (seen[2].name.as_str(), seen[2].workspace_name.as_str()),
             ("Trello", "")
         );
-        for not in ["", "{}", "invalid token"] {
+        assert!(!seen[2].can_change, "an observer");
+        let [only] = &workspaces[..] else {
+            panic!("the account's own workspace is nobody's: {workspaces:?}")
+        };
+        assert_eq!(
+            (only.name.as_str(), only.members, only.is_free),
+            ("Strait Ferries", 2, true)
+        );
+        assert_eq!(only.admins, [KIM.to_owned()].into());
+        for not in ["", "{}", "[]", "invalid token"] {
             assert_eq!(boards(not, US), None);
         }
+    }
+
+    /// Whoever looks after a paid workspace can be shown its private boards. What decides is who is on the board.
+    #[test]
+    fn a_private_board_that_nobody_added_the_account_to_is_not_seen() {
+        let board = |sees: &str, joins: bool, on: &[&str]| {
+            let on: Vec<Value> = on
+                .iter()
+                .map(|who| json!({"idMember": who, "memberType": "normal"}))
+                .collect();
+            json!({"id": "6b3444be92b17fd20739d7ca", "name": "Ferry app", "memberships": on,
+                "prefs": {"permissionLevel": sees, "selfJoin": joins}})
+        };
+        let sees = |board: Value| {
+            let all = boards_of(&json!([board]).to_string(), US).unwrap();
+            let alone = one(&board.to_string(), US).unwrap();
+            assert_eq!(all.first(), alone.as_ref());
+            alone.map(|seen| (seen.is_on, seen.can_change, seen.readers))
+        };
+        assert_eq!(sees(board("private", true, &[KIM])), None);
+        assert_eq!(
+            sees(board("", true, &[KIM])),
+            None,
+            "one that does not say is taken for private"
+        );
+        assert_eq!(
+            sees(board("private", false, &[KIM, US])),
+            Some((true, true, Readers::Nobody))
+        );
+        assert_eq!(
+            sees(board("org", true, &[KIM])),
+            Some((false, true, Readers::Workspace))
+        );
+        assert_eq!(
+            sees(board("org", false, &[KIM])),
+            Some((false, false, Readers::Workspace))
+        );
+        assert_eq!(
+            sees(board("public", false, &[KIM])),
+            Some((false, false, Readers::Anybody))
+        );
+        let gone = json!({"id": "6b3444be92b17fd20739d7ca", "prefs": {"permissionLevel": "private"},
+            "memberships": [{"idMember": US, "memberType": "normal", "deactivated": true}]});
+        assert_eq!(sees(gone), None);
     }
 
     #[test]
@@ -427,7 +596,8 @@ mod tests {
         };
         let moved = json!({"type": "updateList", "idMemberCreator": "x",
             "data": {"list": {"id": LIST, "name": "ferry-7Q2K"}, "old": {"pos": 1}}});
-        let of = |all: serde_json::Value| who_named(&all.to_string(), LIST, "ferry-7Q2K");
+        let of =
+            |all: serde_json::Value| who_named(&all.to_string(), LIST, "ferry-7Q2K").map(|named| named.id);
         assert_eq!(of(json!([moved, made])).as_deref(), Some(KIM));
         assert_eq!(
             of(json!([renamed("y", "ferry-7Q2K"), made])).as_deref(),

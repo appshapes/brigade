@@ -1630,6 +1630,7 @@ pub fn act(
                 picture: Some(Setting::of(picture.as_ref())),
                 trial: None,
                 follows: None,
+                others: None,
             });
             let mut result = json!({"team_ref": team_ref});
             if let Some(picture) = picture {
@@ -1643,9 +1644,15 @@ pub fn act(
             if team.trials.get(tool.name) != Some(&For::Everybody) {
                 return Err(Error::not_on());
             }
+            let connected = team.connected(trials::TRELLO.name).map(|(_, had)| had);
+            let boards: Vec<&String> = { connected.iter() }.flat_map(|had| had.boards.keys()).collect();
+            let whole = connected.and_then(|had| {
+                let added = had.whole.as_ref()?;
+                Some(json!({"workspace": had.workspace, "added": added}))
+            });
             Ok(Outcome::read(json!({
                 "team_name": team.team_name, "is_only": state.teams.len() == 1,
-                "has_files": team.trials.contains_key(trials::FILES.name),
+                "has_files": team.trials.contains_key(trials::FILES.name), "whole": whole, "boards": boards,
             })))
         }
         Act::Trials(team_ref) => {
@@ -1671,6 +1678,7 @@ pub fn act(
                     is: Setting::of(is.as_ref()),
                 }),
                 follows: None,
+                others: None,
             });
             let mut events: Vec<Event> = changed.into_iter().collect();
             if !events.is_empty()

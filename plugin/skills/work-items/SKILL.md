@@ -4,14 +4,14 @@ description: >-
   Show the Brigade Board, the team's board of work items: `/brigade:work-items` prints `brigade work-item list`
   unchanged: the open work items by list, with who each is assigned to. One word after it narrows it: `mine`, `nobody`
   (the unassigned), `closed` (the ended ones), `later` (what is put off), `waiting` (what waits on something), `urgent`, `all`
-  (every list's), `for <member>`, `tag <tag>`, `lists` (the board's lists), `roadmap`, `page` (it as a page in a
+  (every list's), `for <member>`, `tag <tag>`, `from <board>` (a Trello board's), `lists` (the board's lists), `roadmap`, `page` (it as a page in a
   browser), and other words name a list. Use it whenever the board is being SHOWN to the user (they may say "the brigade
   board" or "the board"), so they see what the command
   printed, not a retelling; reading, adding or changing one work item is `brigade:work-item`, and
   taking one to work on it is `brigade:work-item-start`. A team whose `.brigade.json` does not turn it
   on has none. Its people and its app are `brigade:board-people`.
 user-invocable: true
-argument-hint: "[mine | nobody | closed | later | waiting | urgent | all | lists | roadmap | page | for <member> | tag <tag> | <list>]"
+argument-hint: "[mine | nobody | closed | later | waiting | urgent | all | lists | roadmap | page | for <member> | tag <tag> | from <board> | <list>]"
 allowed-tools: Bash(brigade work-item list:*), Bash(brigade work-item lists), Bash(brigade work-item page), Bash(brigade roadmap)
 ---
 
@@ -43,6 +43,7 @@ showing the board.
    | `page` | `brigade work-item page` |
    | `for <member>` | `brigade work-item list --to '<member>'` |
    | `tag <tag>` | `brigade work-item list --tag '<tag>'` |
+   | `from <board>`, "what is from Crew rota on Trello" | `brigade work-item list --onto '<board>'`: the work items whose card is on that board in another tool; `none` in its place, or "only here": those that are on none |
    | `list <list>` | `brigade work-item list --list '<list>'`, for a list named like one of the words above |
    | anything else, taken whole as `<list>` | `brigade work-item list --list '<list>'` |
 

@@ -23,6 +23,7 @@ mod reading;
 #[cfg(test)]
 pub mod slate;
 mod there;
+pub mod workspaces;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -35,8 +36,10 @@ use brigade_connect::source::Source;
 use brigade_connect::trello::way::{self, Added, Own, Seen};
 use brigade_connect::trello::{TRELLO, asks};
 use brigade_core::Error;
+use brigade_core::connections::MOST_BOARDS;
 use brigade_core::people::instant;
 use ring::rand::{SecureRandom, SystemRandom};
+use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::sync::watch;
 use tokio::time::Instant;
@@ -44,6 +47,7 @@ use tokio::time::Instant;
 use self::calls::Calls;
 pub use self::calls::{Setting, TRIES, Trouble};
 use self::looks::Pulse;
+use self::workspaces::Place;
 use crate::gateway::refusals::Refusals;
 use crate::note::{note, now};
 
@@ -72,9 +76,18 @@ const LOOKED_AT_OF_A_WORD: usize = 2;
 /// How long a reading is kept after it was last looked at.
 pub const KEPT: Duration = Duration::from_secs(15 * 60);
 
-/// How many readings are kept, and how many of one team.
+/// How many readings are kept, and how many of one team; and more of them as long as they have no more cards than this together.
 const MOST_KEPT: usize = 8;
 const MOST_OF_A_TEAM: usize = 2;
+const MOST_CARDS_KEPT: usize = 60_000;
+const MOST_CARDS_OF_A_TEAM: usize = 24_000;
+
+/// So many at most, however few cards they have.
+const MOST_KEPT_OF_ALL: usize = 10 * MOST_BOARDS;
+const MOST_KEPT_OF_A_TEAM: usize = 2 * MOST_BOARDS;
+
+/// How many cards are read of boards that are looked at together, before the next of them is read no more. Fewer than that come.
+const MOST_LOOKED_AT: usize = 12_000;
 
 /// How many boards are read at once.
 const READ_AT_ONCE: usize = 2;
@@ -89,9 +102,11 @@ struct Word {
     looked: BTreeMap<String, Instant>,
 }
 
-/// A board that was shown to be a team's.
+/// A board, or a whole workspace, that was shown to be a team's.
 struct Shown {
     team_ref: String,
+    /// Who showed it, by their id there.
+    who: String,
     /// How the account stood on that board then: taken off and added again, the board is to be shown anew.
     added: Added,
     /// The lists that had the word, and the words that they had.
@@ -117,6 +132,10 @@ struct Known {
 #[derive(Default)]
 struct State {
     own: Option<Own>,
+    /// What the account is on, and the workspaces that it is in, by their ids.
+    is_on: Vec<Seen>,
+    workspaces: BTreeMap<String, Place>,
+    /// The open boards that it sees.
     boards: Vec<Seen>,
     /// The same boards and those that are closed, by their ids.
     pulses: BTreeMap<String, Pulse>,
@@ -124,16 +143,21 @@ struct State {
     seen: Option<Instant>,
     asked: Option<Instant>,
     trouble: Option<Trouble>,
+    /// The boards that teams follow, which the workspaces are asked for first.
+    followed: BTreeSet<String>,
+    /// By the board or the workspace.
     known: BTreeMap<String, Known>,
     /// When it was last asked who added the account to a board, with an answer or without one.
     tried: BTreeMap<String, Instant>,
     /// By the team.
     words: BTreeMap<String, Word>,
-    /// By the board.
+    /// By the board or the workspace.
     shown: BTreeMap<String, Vec<Shown>>,
     readings: Vec<Kept>,
     /// What is being read now, by the team and the board.
     coming: BTreeMap<(String, String), Coming>,
+    /// Why a board was not read, until whoever asked for it with others is told of all of them: it is not read again before that.
+    failed: BTreeMap<(String, String), (Trouble, Instant)>,
     /// Held by a team while a board is read for it: one at a time, so that no team has all the places.
     turns: BTreeMap<String, Arc<tokio::sync::Mutex<()>>>,
 }
@@ -159,6 +183,89 @@ pub struct Reading {
     pub words: BTreeSet<String>,
 }
 
+impl Reading {
+    fn cards(&self) -> usize {
+        self.source.boards.iter().map(|board| board.cards.len()).sum()
+    }
+}
+
+/// A board that was to be looked at with others and was not read.
+#[derive(Clone, Serialize)]
+pub struct Unread {
+    pub id: String,
+    pub name: String,
+    pub why: WhyUnread,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WhyUnread {
+    /// Those that were read before it have too many cards already.
+    NoRoom,
+    /// As many boards were read before it as the team can follow.
+    TooMany,
+    /// It has more cards by itself than can be here.
+    TooLarge,
+    /// Trello answered something that cannot be read.
+    Unreadable,
+}
+
+/// Boards that are looked at together, each as it was read.
+#[derive(Clone)]
+pub struct Together {
+    pub source: Arc<Source>,
+    /// In the order in which the boards were made there, which is the order in which they come.
+    pub readings: Vec<Arc<Reading>>,
+    /// Those that were not read.
+    pub unread: Vec<Unread>,
+    /// Those on which the account can change nothing, by their ids there.
+    pub only_reads: Vec<String>,
+    /// What is said of the workspace, where it was asked for as a whole.
+    pub workspace: Option<Value>,
+}
+
+impl Together {
+    /// None of no board at all.
+    #[must_use]
+    pub fn of(mut readings: Vec<Arc<Reading>>, unread: Vec<Unread>) -> Option<Self> {
+        readings.sort_by(|a, b| a.board.cmp(&b.board));
+        readings.dedup_by(|a, b| a.board == b.board);
+        let source = match &readings[..] {
+            [] => return None,
+            [one] => Arc::clone(&one.source),
+            [first, ..] => Arc::new(Source {
+                tool: first.source.tool,
+                boards: { readings.iter() }
+                    .flat_map(|one| one.source.boards.iter().cloned())
+                    .collect(),
+            }),
+        };
+        Some(Self {
+            source,
+            readings,
+            unread,
+            only_reads: Vec::new(),
+            workspace: None,
+        })
+    }
+
+    /// The one board that was looked at.
+    #[cfg(test)]
+    pub fn only(&self) -> Arc<Reading> {
+        let [one] = &self.readings[..] else {
+            panic!("{} boards", self.readings.len())
+        };
+        Arc::clone(one)
+    }
+
+    /// When the last of them was read.
+    #[must_use]
+    pub fn read_at(&self) -> Moment {
+        let all = self.readings.iter().map(|one| one.read_at);
+        all.max_by_key(|at| (at.seconds, at.nanos)).unwrap_or_default()
+    }
+}
+
 /// The team that asks.
 #[derive(Clone, Copy)]
 pub struct Asking<'a> {
@@ -166,11 +273,20 @@ pub struct Asking<'a> {
     pub team_name: &'a str,
     /// Whether every board that somebody added the account to is offered to it: there is no other whose it could be.
     pub is_alone: bool,
+    /// What it follows already: that it is the team's was shown when an owner brought it.
+    pub follows: Option<Follows<'a>>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Follows<'a> {
+    pub boards: &'a BTreeSet<String>,
+    /// The workspace, where it is the whole of it, and since when the account was in it then.
+    pub whole: Option<(&'a str, &'a str)>,
 }
 
 /// What became of the wish to look at a board.
-pub enum Looked {
-    Read(Arc<Reading>),
+pub enum Looked<R = Together> {
+    Read(R),
     /// It takes longer: so many cards are read.
     Still(usize),
 }
@@ -197,31 +313,6 @@ fn since(added: &Added) -> String {
 }
 
 impl State {
-    /// The board of that id, where this team may know of it.
-    fn board(&self, id: &str, of: Asking<'_>) -> Option<&Seen> {
-        let board = self.boards.iter().find(|board| board.id == id)?;
-        self.may_see(board, of).then_some(board)
-    }
-
-    fn may_see(&self, board: &Seen, of: Asking<'_>) -> bool {
-        let is_added = matches!(
-            self.known.get(&board.id),
-            Some(Known {
-                added: Added::By(..) | Added::Unknown,
-                ..
-            })
-        );
-        let is_theirs = || self.is_shown(&board.id, of.team_ref);
-        // One that another team showed to be its own is not this one's, also when that team was taken off the server.
-        let is_nobodys = || self.shown.get(&board.id).is_none_or(Vec::is_empty);
-        !board.is_own && is_added && (is_theirs() || of.is_alone && is_nobodys())
-    }
-
-    fn is_shown(&self, board: &str, team_ref: &str) -> bool {
-        let shown = self.shown.get(board);
-        shown.is_some_and(|all| all.iter().any(|one| one.team_ref == team_ref))
-    }
-
     /// Whether the boards are to be asked for again.
     fn is_due(&self, now: Instant) -> bool {
         let every = match self.trouble {
@@ -243,6 +334,7 @@ impl State {
     fn forget(&mut self, now: Instant) {
         self.words.retain(|_, word| word.ends > now);
         self.readings.retain(|one| now < one.touched + KEPT);
+        self.failed.retain(|_, (_, at)| now < *at + FRESH);
         self.turns.retain(|_, turn| Arc::strong_count(turn) > 1);
     }
 
@@ -254,13 +346,21 @@ impl State {
             is_given: false,
         });
         self.readings.sort_by_key(|one| std::cmp::Reverse(one.touched));
-        let mut of_team = 0;
+        let (mut of_team, mut of_all) = ((0, 0), (0, 0));
         self.readings.retain(|one| {
             let is_theirs = one.reading.team_ref == reading.team_ref;
-            of_team += usize::from(is_theirs);
-            !is_theirs || of_team <= MOST_OF_A_TEAM
+            let counts = |(count, cards): &mut (usize, usize),
+                          (few, most, most_cards): (usize, usize, usize)| {
+                (*count, *cards) = (*count + 1, *cards + one.reading.cards());
+                *count <= few || *count <= most && *cards <= most_cards
+            };
+            (!is_theirs
+                || counts(
+                    &mut of_team,
+                    (MOST_OF_A_TEAM, MOST_KEPT_OF_A_TEAM, MOST_CARDS_OF_A_TEAM),
+                ))
+                && counts(&mut of_all, (MOST_KEPT, MOST_KEPT_OF_ALL, MOST_CARDS_KEPT))
         });
-        self.readings.truncate(MOST_KEPT);
     }
 }
 
@@ -297,6 +397,14 @@ pub fn not_seen() -> Error {
         "Brigade does not see that board any more. Look for it again. If it does not show up, add Brigade to it on Trello once more.",
         "not_seen",
     )
+}
+
+/// What whoever looks at a board is told of why it did not come.
+fn told(trouble: Trouble) -> Error {
+    match trouble {
+        Trouble::Gone => not_seen(),
+        trouble => trouble.error(TRELLO),
+    }
 }
 
 impl Trello {
@@ -364,6 +472,7 @@ impl Trello {
             }
         }
         self.seen_lately(of.is_alone, PAGE_WAITS).await;
+        let _ = tokio::time::timeout(PAGE_WAITS, self.knows_whole(of)).await;
         Ok(())
     }
 
@@ -372,6 +481,15 @@ impl Trello {
     #[must_use]
     pub fn said(&self, of: Asking<'_>) -> Value {
         let (state, now) = (self.state(), Instant::now());
+        let added = |id: &str, one: &mut Value| match state.known.get(id).map(|known| &known.added) {
+            Some(Added::By(who, at)) => {
+                one["by"] = json!(who);
+                one["at"] = json!(at.rfc3339());
+                Some(*at)
+            }
+            _ => None,
+        };
+        let mut places: BTreeMap<&str, &Place> = BTreeMap::new();
         let mut boards: Vec<(Option<Moment>, Value)> = state
             .boards
             .iter()
@@ -381,19 +499,37 @@ impl Trello {
                 if !board.workspace_name.is_empty() {
                     one["workspace"] = json!(board.workspace_name);
                 }
-                let mut when = None;
-                if let Some(Added::By(who, at)) = state.known.get(&board.id).map(|known| &known.added) {
-                    one["by"] = json!(who);
-                    one["at"] = json!(at.rfc3339());
-                    when = Some(*at);
+                let whole = state.workspace_of(board, of);
+                if let Some(place) = whole {
+                    one["of"] = json!(place.is.id);
+                    places.insert(&place.is.id, place);
                 }
+                let when = match (added(&board.id, &mut one), whole) {
+                    (None, Some(place)) => added(&place.is.id, &mut one),
+                    (when, _) => when,
+                };
                 (when, one)
+            })
+            .collect();
+        let workspaces: Vec<Value> = places
+            .values()
+            .map(|place| {
+                let mut one = state.says_of(place);
+                added(&place.is.id, &mut one);
+                one
             })
             .collect();
         // Whoever has just added one looks for that one.
         boards.sort_by_key(|(when, _)| std::cmp::Reverse(*when));
         let boards: Vec<Value> = boards.into_iter().map(|(_, one)| one).collect();
         let mut way = json!({"mail_address": self.mail_address, "is_alone": of.is_alone, "boards": boards});
+        if !workspaces.is_empty() {
+            way["workspaces"] = json!(workspaces);
+        }
+        let here = state.here(of);
+        if !here.is_empty() {
+            way["here"] = json!(here);
+        }
         if let Some(word) = state.words.get(of.team_ref) {
             way["word"] = json!(word.word);
             if word.is_strangers {
@@ -461,13 +597,6 @@ impl Trello {
     async fn learn_whose(&self, account: &str, is_alone: bool) -> Result<(), Trouble> {
         self.match_words(account).await?;
         self.learn_who_added(account, is_alone).await
-    }
-
-    async fn added(&self, board: &str, account: &str) -> Result<Added, Trouble> {
-        let account = account.to_owned();
-        self.calls
-            .read(&asks::adding(board), move |text| way::added(text, &account))
-            .await
     }
 
     /// Finds the lists that have a word of ours, and makes each such board that team's. One that Trello does not answer well
@@ -546,35 +675,48 @@ impl Trello {
             Err(Trouble::Gone) => return Ok(()),
             by => by?,
         };
-        let is_theirs = match by {
-            None => false,
-            Some(by) => {
-                let looks_after = move |text: &str| Some(way::looks_after(text, &by));
-                self.calls.read(&asks::members(board), looks_after).await?
-            }
+        let whose = match &by {
+            None => None,
+            // Whoever looks after the workspace shows all of it, and whoever looks after the board that one.
+            Some(by) => match self.looked_after(board, &by.id) {
+                Some(workspace) => Some(workspace),
+                None => {
+                    let who = by.id.clone();
+                    let looks_after = move |text: &str| Some(way::looks_after(text, &who));
+                    let looks_after = self.calls.read(&asks::members(board), looks_after).await?;
+                    looks_after.then(|| board.to_owned())
+                }
+            },
         };
-        let added = match is_theirs {
-            true => Some(self.added(board, account).await?),
-            false => None,
+        let (Some(whose), Some(by)) = (whose, by) else {
+            let mut state = self.state();
+            let given = state.words.get_mut(team_ref).filter(|given| given.word == word);
+            given.into_iter().for_each(|given| given.is_strangers = true);
+            return Ok(());
+        };
+        let added = match whose == board {
+            true => {
+                let seen = self.sees(board, account).await?;
+                self.came_to(&seen, account).await?
+            }
+            false => self.added_to(&whose, account).await?,
         };
         let mut state = self.state();
-        let Some(given) = state.words.get_mut(team_ref).filter(|given| given.word == word) else {
+        if state.words.get(team_ref).is_none_or(|given| given.word != word) {
             return Ok(());
-        };
-        let Some(added) = added else {
-            given.is_strangers = true;
-            return Ok(());
-        };
+        }
         state.words.remove(team_ref);
-        state.learn(board, added.clone(), Instant::now());
-        let shown = state.shown.entry(board.to_owned()).or_default();
+        state.learn(&whose, added.clone(), Instant::now());
+        let shown = state.shown.entry(whose).or_default();
         match shown.iter_mut().find(|one| one.team_ref == team_ref) {
             Some(had) => {
+                had.who = by.id;
                 had.lists.insert(list.to_owned());
                 had.words.insert(word.to_owned());
             }
             None => shown.push(Shown {
                 team_ref: team_ref.to_owned(),
+                who: by.id,
                 added,
                 lists: BTreeSet::from([list.to_owned()]),
                 words: BTreeSet::from([word.to_owned()]),
@@ -583,30 +725,35 @@ impl Trello {
         Ok(())
     }
 
-    /// Asks who added the account to the boards that somebody is shown. Of the others nothing is asked.
+    /// The workspace of a board, where this member looks after the whole of it and the account is in it.
+    fn looked_after(&self, board: &str, who: &str) -> Option<String> {
+        let state = self.state();
+        let board = state.boards.iter().find(|one| one.id == board)?;
+        let place = state.workspaces.get(&board.workspace)?;
+        place.is.admins.contains(who).then(|| board.workspace.clone())
+    }
+
+    /// Asks who added the account to the boards and the workspaces that somebody is shown. Of the others nothing is asked.
     /// One that Trello does not answer well for keeps none of the others from being there.
     async fn learn_who_added(&self, account: &str, is_alone: bool) -> Result<(), Trouble> {
         let mut trouble = None;
         let ask: Vec<String> = {
             let (state, now) = (self.state(), Instant::now());
             let is_old = |id: &str| state.known.get(id).is_none_or(|known| now >= known.at + FRESH);
-            let boards = state
-                .boards
-                .iter()
-                .filter(|board| !board.is_own && (is_alone || state.shown.contains_key(&board.id)))
-                .filter(|board| is_old(&board.id));
-            let mut boards: Vec<&Seen> = boards.collect();
+            let boards = state.boards.iter().filter(|board| !board.is_own);
+            // One that it is not on is a whole workspace's, unless somebody showed that one alone.
+            let boards = boards.filter(|board| board.is_on || state.shown.contains_key(&board.id));
+            let all = state.workspaces.keys().chain(boards.map(|board| &board.id));
+            let mut all: Vec<&String> = all
+                .filter(|id| (is_alone || state.shown.contains_key(*id)) && is_old(id))
+                .collect();
             // Those that were never asked for come first, then those that were longest ago.
-            boards.sort_by_key(|board| state.tried.get(&board.id));
-            boards
-                .into_iter()
-                .take(LOOKED_AT_ONCE)
-                .map(|board| board.id.clone())
-                .collect()
+            all.sort_by_key(|id| state.tried.get(*id));
+            all.into_iter().take(LOOKED_AT_ONCE).cloned().collect()
         };
         for board in ask {
             self.state().tried.insert(board.clone(), Instant::now());
-            match self.added(&board, account).await {
+            match self.how_it_came(&board, account).await {
                 Ok(added) => self.state().learn(&board, added, Instant::now()),
                 Err(Trouble::Gone) => {}
                 Err(of_all) if of_all.is_of_all() => return Err(of_all),
@@ -614,6 +761,23 @@ impl Trello {
             }
         }
         trouble.map_or(Ok(()), Err)
+    }
+
+    /// How the account came to a board or into a workspace that was seen.
+    async fn how_it_came(&self, id: &str, account: &str) -> Result<Added, Trouble> {
+        let seen = {
+            let state = self.state();
+            if state.workspaces.contains_key(id) {
+                None
+            } else {
+                let board = state.boards.iter().find(|board| board.id == id);
+                Some(board.cloned().ok_or(Trouble::Gone)?)
+            }
+        };
+        match seen {
+            None => self.added_to(id, account).await,
+            Some(seen) => self.came_to(&seen, account).await,
+        }
     }
 
     /// What a page is told of the trouble with one board: that Trello does not answer. An answer that cannot be read says nothing of
@@ -626,18 +790,9 @@ impl Trello {
         None
     }
 
-    /// Reads a board for the team that it is there for, or goes on with what is being read of it already. After `most` it says
-    /// how far it is, and reads on.
-    ///
-    /// # Errors
-    /// A board that this team does not see, and what Trello did not answer.
-    pub async fn look(
-        self: &Arc<Self>,
-        of: Asking<'_>,
-        board: &str,
-        most: Duration,
-    ) -> Result<Looked, Error> {
-        // What is known of the board may be from before somebody took it away.
+    /// Asks anew which boards there are for a team: what is known may be from before somebody took one away.
+    async fn knows_now(self: &Arc<Self>, of: Asking<'_>, most: Duration) {
+        let ends = Instant::now() + most;
         let is_old = self
             .state()
             .seen
@@ -645,26 +800,127 @@ impl Trello {
         if is_old {
             self.seen_lately(of.is_alone, most).await;
         }
-        if let Some(reading) = self.waiting(of, board) {
-            return Ok(Looked::Read(reading));
-        }
-        let mut coming = self.coming(of, board)?;
-        let _ = tokio::time::timeout(most, coming.done.wait_for(Option::is_some)).await;
-        let done = coming.done.borrow().clone();
-        match done {
-            None => Ok(Looked::Still(coming.cards.load(Ordering::Relaxed))),
-            Some(Ok(reading)) => {
-                let mut state = self.state();
-                let kept = state.readings.iter_mut().find(|one| one.reading.id == reading.id);
-                kept.into_iter().for_each(|one| one.is_given = true);
-                Ok(Looked::Read(reading))
+        let _ = tokio::time::timeout_at(ends, self.knows_whole(of)).await;
+    }
+
+    /// Reads boards for the team that they are there for, one after another, or goes on with what is being read of them already. After
+    /// `most` it says how far it is, and reads on.
+    ///
+    /// # Errors
+    /// A board that this team does not see, and what Trello did not answer. Of several, those that did not come are left out instead, as
+    /// long as one did.
+    pub async fn look(
+        self: &Arc<Self>,
+        of: Asking<'_>,
+        boards: &[String],
+        most: Duration,
+    ) -> Result<Looked, Error> {
+        let ends = Instant::now() + most;
+        self.knows_now(of, most).await;
+        // An id begins with the second in which its board was made.
+        let boards: BTreeSet<&String> = boards.iter().collect();
+        let (is_one, mut cards) = (boards.len() == 1, 0);
+        let (mut read, mut unread, mut last) = (Vec::new(), Vec::new(), None);
+        let room = MOST_BOARDS.saturating_sub(of.follows.map_or(0, |follows| follows.boards.len()));
+        self.still_waits(of, &boards);
+        for &board in &boards {
+            let leave = |unread: &mut Vec<_>, why: WhyUnread| {
+                let name = self.state().board(board, of).map(|board| board.name.clone());
+                unread.push(Unread {
+                    id: board.clone(),
+                    name: name.unwrap_or_default(),
+                    why,
+                });
+            };
+            if cards >= MOST_LOOKED_AT {
+                leave(&mut unread, WhyUnread::NoRoom);
+                continue;
             }
-            Some(Err(Trouble::Gone)) => Err(not_seen()),
-            Some(Err(trouble)) => Err(trouble.error(TRELLO)),
+            if read.len() >= room.max(1) {
+                leave(&mut unread, WhyUnread::TooMany);
+                continue;
+            }
+            let done = match (self.waiting(of, board), self.failure(of, board)) {
+                (Some(reading), _) => Ok(reading),
+                (None, Some(trouble)) => Err(trouble),
+                (None, None) => {
+                    let mut coming = self.coming(of, board)?;
+                    let _ = tokio::time::timeout_at(ends, coming.done.wait_for(Option::is_some)).await;
+                    let done = coming.done.borrow().clone();
+                    match done {
+                        None => return Ok(Looked::Still(cards + coming.cards.load(Ordering::Relaxed))),
+                        Some(done) => done,
+                    }
+                }
+            };
+            let reading = match done {
+                Ok(reading) => reading,
+                // One that does not come keeps none of the others away, and the page names it.
+                Err(trouble) if !is_one && !trouble.is_of_all() => {
+                    let why = match trouble {
+                        Trouble::TooLarge => WhyUnread::TooLarge,
+                        _ => WhyUnread::Unreadable,
+                    };
+                    leave(&mut unread, why);
+                    last = Some(trouble);
+                    continue;
+                }
+                Err(trouble) => {
+                    self.is_told(of, &boards);
+                    return Err(told(trouble));
+                }
+            };
+            cards += reading.cards();
+            read.push(reading);
+        }
+        {
+            let mut state = self.state();
+            let is_it = |kept: &&mut Kept| read.iter().any(|one| one.id == kept.reading.id);
+            state
+                .readings
+                .iter_mut()
+                .filter(is_it)
+                .for_each(|one| one.is_given = true);
+        }
+        self.is_told(of, &boards);
+        let together = Together::of(read, unread);
+        together
+            .map(Looked::Read)
+            .ok_or_else(|| told(last.unwrap_or(Trouble::TooLarge)))
+    }
+
+    /// The page asks for these still, so what is known of the later ones by now waits for it also while an earlier one takes its time.
+    fn still_waits(&self, of: Asking<'_>, boards: &BTreeSet<&String>) {
+        let (mut state, now) = (self.state(), Instant::now());
+        state.forget(now);
+        for one in &mut state.readings {
+            let is_it = one.reading.team_ref == of.team_ref && boards.contains(&one.reading.board);
+            if is_it && !one.is_given && now < one.touched + FRESH {
+                one.touched = now;
+            }
+        }
+        for ((team_ref, board), (_, at)) in &mut state.failed {
+            if team_ref == of.team_ref && boards.contains(board) {
+                *at = now;
+            }
         }
     }
 
-    /// What was read a moment ago, after the page was told that it takes longer and before it asked again.
+    /// Why a board was not read since the page began to ask for it.
+    fn failure(&self, of: Asking<'_>, board: &str) -> Option<Trouble> {
+        let which = (of.team_ref.to_owned(), board.to_owned());
+        self.state().failed.get(&which).map(|(trouble, _)| *trouble)
+    }
+
+    /// The page has its answer: whoever asks again has those read anew that were not read.
+    fn is_told(&self, of: Asking<'_>, boards: &BTreeSet<&String>) {
+        let is_theirs =
+            |(team_ref, board): &(String, String)| team_ref == of.team_ref && boards.contains(board);
+        self.state().failed.retain(|which, _| !is_theirs(which));
+    }
+
+    /// What was read a moment ago, after the page was told that it takes longer and before it asked again: it waits for the page for as
+    /// long as that asks.
     fn waiting(&self, of: Asking<'_>, board: &str) -> Option<Arc<Reading>> {
         let (mut state, now) = (self.state(), Instant::now());
         state.board(board, of)?;
@@ -672,7 +928,7 @@ impl Trello {
             let is_theirs = one.reading.team_ref == of.team_ref && one.reading.board == board;
             is_theirs && !one.is_given && now < one.touched + FRESH
         })?;
-        kept.is_given = true;
+        kept.touched = now;
         Some(Arc::clone(&kept.reading))
     }
 
@@ -702,9 +958,11 @@ impl Trello {
         tokio::spawn(async move {
             let read = this.read(&which, words, &cards).await;
             {
-                let mut state = this.state();
-                if let Ok(reading) = &read {
-                    state.keep(reading, Instant::now());
+                let (mut state, now) = (this.state(), Instant::now());
+                match &read {
+                    Ok(reading) => state.keep(reading, now),
+                    Err(trouble) if trouble.is_of_all() => {}
+                    Err(trouble) => _ = state.failed.insert(which.clone(), (*trouble, now)),
                 }
                 state.coming.remove(&which);
             }
@@ -748,7 +1006,8 @@ impl Trello {
         let _place = self.reading.acquire().await.map_err(|_| Trouble::Down)?;
         let account = self.own().await?.id;
         // Asked before the board: when it is added anew meanwhile, this is from before, and the next reading finds out.
-        let added = self.added_at(&of.1, &account).await?;
+        let seen = self.sees(&of.1, &account).await?;
+        let added = since(&self.came_to(&seen, &account).await?);
         self.whole(of, words, (account, added), cards).await
     }
 
@@ -773,24 +1032,6 @@ impl Trello {
         }
         let (cards, added) = (AtomicUsize::new(0), added.to_owned());
         self.whole(of, words, (account, added), &cards).await.map(Some)
-    }
-
-    /// Whether the account is on a board still since `added`, and was not taken off and added again.
-    ///
-    /// # Errors
-    /// [`Trouble::Gone`] when it is not on it, and what else became of the question.
-    async fn is_on_since(&self, board: &str, account: &str, added: &str) -> Result<bool, Trouble> {
-        let us = account.to_owned();
-        let is_on = move |text: &str| way::is_on(text, &us);
-        if !self.calls.read(&asks::members(board), is_on).await? {
-            return Err(Trouble::Gone);
-        }
-        Ok(self.added_at(board, account).await? == added)
-    }
-
-    /// When the account was added to a board, empty where Trello does not say.
-    async fn added_at(&self, board: &str, account: &str) -> Result<String, Trouble> {
-        Ok(since(&self.added(board, account).await?))
     }
 
     async fn whole(
@@ -822,7 +1063,19 @@ impl Trello {
     /// What was read for this team, as long as the server has it: each look at it keeps it for as long again. None for one that
     /// is another team's, and for a board that is not this team's any more.
     #[must_use]
-    pub fn reading(&self, of: Asking<'_>, id: &str) -> Option<Arc<Reading>> {
+    pub fn together(&self, of: Asking<'_>, ids: &[String]) -> Option<Together> {
+        let all: Option<Vec<_>> = ids.iter().map(|id| self.reading(of, id)).collect();
+        let mut all = Together::of(all?, Vec::new())?;
+        let (state, its) = (self.state(), all.source.boards.iter());
+        let only_reads =
+            its.filter(|its| { state.boards.iter() }.any(|board| board.id == its.id && !board.can_change));
+        all.only_reads = only_reads.map(|its| its.id.clone()).collect();
+        drop(state);
+        Some(all)
+    }
+
+    /// The same of one.
+    fn reading(&self, of: Asking<'_>, id: &str) -> Option<Arc<Reading>> {
         let (mut state, now) = (self.state(), Instant::now());
         state.forget(now);
         let nth = state

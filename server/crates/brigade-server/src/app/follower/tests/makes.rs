@@ -82,6 +82,7 @@ impl<T: AtTool> Site<T> {
             T::TOOL.key,
             other.clone(),
             (true, false),
+            None,
         );
         self.engine().connection(yes).await.unwrap();
         in_the_next_second().await;
@@ -101,7 +102,7 @@ impl<T: AtTool> Site<T> {
         site.looks(true).await;
         site.there(|there, _| there.writes = true);
         site.owner(|browser, team, tool, board| {
-            ConnectionAsk::WriteBack(browser, team, tool, board, (true, false))
+            ConnectionAsk::WriteBack(browser, team, tool, board, (true, false), None)
         })
         .await;
         site.new_work_goes(true).await;
@@ -157,7 +158,13 @@ impl<T: AtTool> Site<T> {
             at.seconds += seconds;
             its.or_default().asked = Some(at);
         }
-        let all = self.asks(Question::Followed(HashMap::new(), stands)).await;
+        let all = self
+            .asks(Question::Followed(
+                HashMap::new(),
+                stands,
+                crate::trello::workspaces::ThereNow::default(),
+            ))
+            .await;
         all["boards"].as_array().unwrap().clone()
     }
 
@@ -341,7 +348,7 @@ async fn a_picture_in_its_description_is_there_by_its_name() {
             assert_eq!(there[0]["desc"], "As on quay.png, both sides.", "{how}");
             let goes = |is_on| {
                 move |browser, team, tool, board| {
-                    ConnectionAsk::WriteBack(browser, team, tool, board, (is_on, false))
+                    ConnectionAsk::WriteBack(browser, team, tool, board, (is_on, false), None)
                 }
             };
             if how == "while nothing goes there" {
@@ -582,7 +589,7 @@ async fn a_word_that_is_taken_back_stops_what_is_on_its_way() {
             }
             site.owner(|browser, team, tool, board| match is_switch {
                 true => ConnectionAsk::NewWork(browser, team, tool, board, false),
-                false => ConnectionAsk::WriteBack(browser, team, tool, board, (false, false)),
+                false => ConnectionAsk::WriteBack(browser, team, tool, board, (false, false), None),
             })
             .await;
             site.asked_for()
@@ -1445,7 +1452,7 @@ async fn a_board_that_nothing_goes_to_any_more_keeps_no_other_waiting() {
     site.there(|there, _| there.mood.makes_none = 1);
     site.looks(false).await;
     site.owner(|browser, team, tool, board| {
-        ConnectionAsk::WriteBack(browser, team, tool, board, (false, false))
+        ConnectionAsk::WriteBack(browser, team, tool, board, (false, false), None)
     })
     .await;
     site.acts(json!({"do": "onto", "id": item["id"], "board": {"id": other, "name": "Quays"}}))
@@ -2129,12 +2136,18 @@ async fn a_board_that_is_brought_meanwhile_brings_no_card_of_ours_as_new() {
         team_ref: &site.rig.team_ref,
         team_name: "ops",
         is_alone: true,
+        follows: None,
     };
     site.with.trello.look_for(of, false, "").await.unwrap();
-    let look = site.with.trello.look(of, &other, Duration::from_secs(60)).await;
-    let Looked::Read(reading) = look.unwrap() else {
+    let look = site
+        .with
+        .trello
+        .look(of, std::slice::from_ref(&other), Duration::from_secs(60))
+        .await;
+    let Looked::Read(together) = look.unwrap() else {
         panic!("it is still being read")
     };
+    let reading = together.only();
     site.rig.brings_it(reading).await;
     assert_eq!(site.rig.works(&other, &site.remembers()).await, None);
     for _ in 0..4 {

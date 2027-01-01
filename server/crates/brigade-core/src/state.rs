@@ -1397,6 +1397,7 @@ impl State {
                 picture,
                 trial,
                 follows,
+                others,
             } => {
                 if let Some(team) = self.teams.get_mut(team_ref) {
                     if let Some(picture) = picture {
@@ -1410,6 +1411,9 @@ impl State {
                     }
                     if let Some(follows) = follows {
                         team.follow(follows);
+                    }
+                    if let Some(others) = others {
+                        team.has_others(others);
                     }
                 }
             }

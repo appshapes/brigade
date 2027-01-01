@@ -28,6 +28,17 @@ use crate::outbound::{Between, Takes};
 /// How many cards are read one by one: with more, the whole board takes no longer.
 const ONE_BY_ONE: usize = 30;
 
+impl Pulse {
+    pub(super) fn of(board: &way::Seen) -> Self {
+        Self {
+            name: board.name.clone(),
+            workspace: board.workspace.clone(),
+            is_closed: board.is_closed,
+            as_it_is: board.as_it_is.clone(),
+        }
+    }
+}
+
 /// The most of a history that is read for who did what: of what was done before, nobody is named.
 const MOST_DEEDS: usize = 10_000;
 
@@ -130,31 +141,6 @@ pub(super) struct Read {
     pub gone: Vec<String>,
 }
 
-impl State {
-    /// Takes in which boards there are.
-    pub(super) fn take(&mut self, boards: Vec<way::Seen>) {
-        self.pulses = boards
-            .iter()
-            .map(|board| {
-                let pulse = Pulse {
-                    name: board.name.clone(),
-                    workspace: board.workspace.clone(),
-                    is_closed: board.is_closed,
-                    as_it_is: board.as_it_is.clone(),
-                };
-                (board.id.clone(), pulse)
-            })
-            .collect();
-        self.boards = boards.into_iter().filter(|board| !board.is_closed).collect();
-        self.seen = Some(Instant::now());
-        // One that the account was taken off is nobody's when it comes back. One that is closed is on the list still.
-        let there = &self.pulses;
-        self.shown.retain(|id, _| there.contains_key(id));
-        self.known.retain(|id, _| there.contains_key(id));
-        self.tried.retain(|id, _| there.contains_key(id));
-    }
-}
-
 impl Trello {
     /// The boards that the account is on, as they are now or were a few seconds ago.
     ///
@@ -180,17 +166,6 @@ impl Trello {
         Ok(state.pulses.clone())
     }
 
-    /// Asks for the boards of the account, and takes in what there is.
-    pub(super) async fn ask_for_boards(&self) -> Result<(), Trouble> {
-        let account = self.own().await?.id;
-        let boards = self
-            .calls
-            .read(&asks::boards(), move |text| way::boards(text, &account))
-            .await?;
-        self.state().take(boards);
-        Ok(())
-    }
-
     /// What keeps the server from changing anything on a board there, as Trello says now.
     ///
     /// # Errors
@@ -200,9 +175,8 @@ impl Trello {
             return Ok(Some(Bar::Key));
         }
         let account = self.own().await?.id;
-        let only_looks = move |text: &str| way::only_looks(text, &account);
-        let only_looks = self.calls.read(&asks::members(board), only_looks).await?;
-        Ok(only_looks.then_some(Bar::Board))
+        let seen = self.sees(board, &account).await?;
+        Ok((!seen.can_change).then_some(Bar::Board))
     }
 
     /// Waits until something may go there, by the pace that Trello allows.
@@ -340,22 +314,6 @@ impl Trello {
         self.calls.fetch(asks, most, to).await
     }
 
-    /// Whether the account is on a board, by the board's own word.
-    ///
-    /// # Errors
-    /// Why Trello did not say.
-    pub async fn is_on(&self, board: &str) -> Result<bool, Trouble> {
-        let account = self.own().await?.id;
-        match self
-            .calls
-            .read(&asks::members(board), move |text| way::is_on(text, &account))
-            .await
-        {
-            Err(Trouble::Gone) => Ok(false),
-            is_on => is_on,
-        }
-    }
-
     /// Whether a team may go on with a board that it followed while the account stood on it since `added`, and since when it does now.
     /// Taken off and added again, the board is to be shown to be the team's as if it were new: it can have been added for another.
     ///
@@ -454,7 +412,8 @@ impl Trello {
             }
         }
         let account = self.own().await.map_err(trouble)?.id;
-        let now = self.added(board, &account).await.map_err(trouble)?;
+        let seen = self.sees(board, &account).await.map_err(trouble)?;
+        let now = self.came_to(&seen, &account).await.map_err(trouble)?;
         let mut state = self.state();
         // Whoever showed it while the account stood otherwise on it has to show it anew.
         state.learn(board, now.clone(), Instant::now());

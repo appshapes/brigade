@@ -1,9 +1,9 @@
-// The way in for a board from Trello, in trial (work item 754): the owner adds Brigade to the board there, and it shows up here by itself.
+// The way in from Trello, in trial (work item 754): the owner adds Brigade to a board or to the workspace there, and it shows up here by itself.
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { ask, Failed, isNotLetIn, sentence } from "../core/ask.ts";
-import { ago, noBoardYet, troubleSaid } from "../core/from-trello.ts";
+import { ago, noBoardYet, seesBoards, thereIs, troubleSaid } from "../core/from-trello.ts";
 import { followedOf, onFollowed, toolOf } from "../core/followed.ts";
 import { trialEnded } from "../core/trials.ts";
 import type { BoardAtTrello, FollowedAnswer, FromTrelloAnswer } from "../shapes.ts";
@@ -172,49 +172,76 @@ export function FromTrello({ close }: { close: () => void }) {
   const { answer, at, failed, isNew, another } = useSeen(close);
   const now = useNow();
   const [opened] = useState(now);
+  const [isOpen, setOpen] = useState<string>();
   const { team } = useWhere();
   const navigate = useNavigate();
   const followed = useFollowed();
   // One that is here is on the page Trello, with how it stands.
-  const boards = answer?.boards.filter(({ id }) => !followed?.boards.some((one) => one.id === id)) ?? [];
-  const take = ({ id }: BoardAtTrello) => {
+  const { whole, alone } = thereIs(answer ?? { boards: [] }, new Set(followed?.boards.map(({ id }) => id)));
+  const isNone = whole.length + alone.length === 0;
+  const take = (search: { board: string } | { workspace: string }) => {
     close();
-    void navigate({ to: "/$team/trello", params: { team: team! }, search: { board: id } });
+    void navigate({ to: "/$team/trello", params: { team: team! }, search });
   };
+  const added = ({ by, at }: { by?: string; at?: string }, to: string) =>
+    by ? `${by} added Brigade on Trello${at ? `, ${ago(now - Date.parse(at))}` : ""}.` : `Brigade was added to ${to} on Trello. We cannot tell by whom.`;
+  // The one thing that can come is what whoever opened this waited for.
+  const isFirst = whole.length + alone.length === 1 && !answer?.word;
+  const row = (board: BoardAtTrello, isOnly = false) => (
+    <li key={board.id}>
+      <span>
+        <b>{board.name}</b>{board.workspace && `, workspace ${board.workspace}`}<br />
+        <span className="quiet small">{added(board, "it")} No card on it has been read yet.</span>
+      </span>
+      <button type="button" className={isOnly ? "first" : undefined} aria-label={`See how it looks here: ${board.name}`} onClick={() => take({ board: board.id })}>See how it looks here</button>
+    </li>
+  );
   // With no board, and with a name that no list has yet, it is still looked for.
-  const isLooking = answer && (boards.length === 0 || answer.word !== undefined);
+  const isLooking = answer && (isNone || answer.word !== undefined);
   const seconds = answer?.seen_seconds === undefined ? undefined : answer.seen_seconds + Math.max(0, Math.round((now - at) / 1000));
   const trouble = failed ? [failed, "This page goes on looking."] : answer?.trouble && troubleSaid(answer.trouble, seconds);
-  const adds = answer && <><p><b>Add Brigade to the board on Trello,</b> as you would a colleague. Its address:</p><Given text={answer.mail_address} /></>;
+  const adds = answer && <><p><b>Add Brigade on Trello,</b> as you would a colleague. Its address:</p><Given text={answer.mail_address} />
+    {isLooking && (
+      <div className="to-what">
+        <p><b>To one board,</b> and that board comes here. On a paid Trello plan Brigade is a free guest there.</p>
+        <p><b>To the workspace,</b> and the boards come that everybody in it can see. An ordinary member is enough. On a paid plan Brigade takes a seat.</p>
+      </div>
+    )}</>;
   return (
     <Dialog label="Bring Trello here" close={close}>
       <h2>Bring Trello here</h2>
       {answer?.word ? (
         <ol className="to-do">
           <li>{adds}</li>
-          <li><p><b>Make a list there with this name, as an admin of the board,</b> so that we know it is yours. You can archive it once your board shows up here.</p><ListName word={answer.word} isNew={isNew} /></li>
+          <li><p><b>Make a list there with this name,</b> so that we know it is yours. For one board, an admin of that board makes it. For the workspace, an admin of the workspace does, on any board of it. You can archive it once your work shows up here.</p><ListName word={answer.word} isNew={isNew} /></li>
         </ol>
       ) : <div className="to-do">{adds ?? <p className="quiet">{failed ? "" : "Asking Trello…"}</p>}</div>}
       {trouble && <p className="looks-for" role="status"><Icon is="waits" /><span><b>{trouble[0]}</b> {trouble[1]}</span></p>}
       {!trouble && isLooking && (
         <p className="looks-for"><Icon is="waits" /><span>{noBoardYet(answer, seconds, now - opened).map((one, nth) => nth === 0 ? <b key={one}>{one} </b> : one)}</span></p>
       )}
-      {boards.length > 1 && <p>Brigade sees {boards.length} boards, and one can come. Take the one that this team works on.</p>}
-      {boards.length > 0 && (
+      {!isNone && (
         <ul className="its-boards">
-          {boards.map((board) => (
-            <li key={board.id}>
+          {whole.map((one) => (
+            <li key={one.id} className={isOpen === one.id ? "is-open" : undefined}>
               <span>
-                <b>{board.name}</b>{board.workspace && `, workspace ${board.workspace}`}<br />
-                <span className="quiet small">{board.by ? `${board.by} added Brigade on Trello${board.at ? `, ${ago(now - Date.parse(board.at))}` : ""}.` : "Brigade was added to it on Trello. We cannot tell by whom."} No card on it has been read yet.</span>
+                <b>{one.name}</b>, the whole workspace<br />
+                <span className="quiet small">{added(one, "it")} {seesBoards(one.boards)} Nothing comes here before you bring it.</span><br />
+                <button type="button" className="plain as-link" aria-expanded={isOpen === one.id} onClick={() => setOpen((was) => (was === one.id ? undefined : one.id))}>Bring only one of them</button>
               </span>
-              <button type="button" className={boards.length === 1 && !answer?.word ? "first" : undefined} aria-label={`See how it looks here: ${board.name}`} onClick={() => take(board)}>See how it looks here</button>
+              <button type="button" className={isFirst ? "first" : undefined} aria-label={`See how it looks here: ${one.name}`} onClick={() => take({ workspace: one.id })}>See how it looks here</button>
+              {isOpen === one.id && (
+                <ul className="one-of-them" aria-label={`The boards of ${one.name}`}>
+                  {one.boards.map(({ id, name }) => <li key={id}><span>{name}</span><button type="button" aria-label={`See how it looks here: ${name}`} onClick={() => take({ board: id })}>See how it looks here</button></li>)}
+                </ul>
+              )}
             </li>
           ))}
+          {alone.map((board) => row(board, isFirst))}
         </ul>
       )}
       {/* The seconds are not said to whoever hears the page, only what has come. */}
-      <p className="said" role="status">{boards.length > 0 ? `${boards.map(({ name }) => name).join(", ")} ${boards.length === 1 ? "is" : "are"} there.` : ""}</p>
+      <p className="said" role="status">{isNone ? "" : `${[...whole, ...alone].map(({ name }) => name).join(", ")} ${whole.length + alone.length === 1 ? "is" : "are"} there.`}</p>
       <footer className="its-end">
         {answer && !answer.is_alone && !answer.word && <button type="button" className="plain" onClick={another}>It is another board</button>}
         <span className="space" />

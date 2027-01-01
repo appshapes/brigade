@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use brigade_board::people::PersonElsewhere;
 use brigade_core::access::Act;
 use brigade_core::connections::{
-    self, BETWEEN_TWO, Bringing, Cut, FilesCome, FilesSay, Followed, Found, Happened, Since, Stage, bring,
-    done, let_go,
+    self, BETWEEN_TWO, Bringing, Brought, Cut, FilesCome, FilesSay, Followed, Found, Happened, Named, Since,
+    Stage, bring, done, let_go,
 };
 use brigade_core::people::Known;
 use brigade_core::trials::{FILES, For, JIRA, TRELLO, Trial};
@@ -40,6 +40,21 @@ fn is(account: &str) -> String {
     format!("browser of {account}")
 }
 
+fn brought(board: &str) -> Brought {
+    Brought {
+        board: board.to_owned(),
+        name: "Ferry app".to_owned(),
+        link: "https://trello.com/b/1".to_owned(),
+        goes: goes("next"),
+        made: BTreeMap::from([("next".to_owned(), "Next up".to_owned())]),
+        instead: true,
+        empty: ["attic".to_owned()].into(),
+        words: ["word".to_owned()].into(),
+        added: "2026-12-30T08:00:00Z".to_owned(),
+        space: None,
+    }
+}
+
 impl Rig {
     /// A team whose owner is signed in and has turned the feature on for everybody.
     fn with_trello() -> (Self, Member, Member) {
@@ -67,18 +82,10 @@ impl Rig {
             tool: "trello",
             workspace: "w1".to_owned(),
             workspace_name: HARBOUR.to_owned(),
-            board: board.to_owned(),
-            name: "Ferry app".to_owned(),
-            link: "https://trello.com/b/1".to_owned(),
-            goes: goes("next"),
-            made: BTreeMap::from([("next".to_owned(), "Next up".to_owned())]),
-            instead: true,
-            empty: ["attic".to_owned()].into(),
-            words: ["word".to_owned()].into(),
-            added: "2026-12-30T08:00:00Z".to_owned(),
+            boards: vec![brought(board)],
+            whole: None,
             above: 12,
             files: None,
-            space: None,
             people,
         }
     }
@@ -108,8 +115,8 @@ impl Rig {
 
     /// Lets go of the board, and brings it once more when that is done.
     fn brings_anew(&mut self, bringing: &Bringing) -> Value {
-        self.lets_go("dana", &bringing.board).unwrap();
-        self.is_done(&bringing.board, Stage::Leaving, BTreeMap::new());
+        self.lets_go("dana", &bringing.boards[0].board).unwrap();
+        self.is_done(&bringing.boards[0].board, Stage::Leaving, BTreeMap::new());
         self.brings("dana", bringing).unwrap()["people"].clone()
     }
 
@@ -300,7 +307,10 @@ fn a_team_follows_one_tool_and_each_has_its_own_switch() {
     };
     let space = Bringing {
         tool: "jira",
-        space: Some(its.clone()),
+        boards: vec![Brought {
+            space: Some(its.clone()),
+            ..brought("10041")
+        }],
         connection: "00000000000000ff".to_owned(),
         ..rig.bringing("10041", Vec::new())
     };
@@ -312,14 +322,15 @@ fn a_team_follows_one_tool_and_each_has_its_own_switch() {
         assert_eq!(reason(&refused), "another_tool");
         let end = format!("A team can follow only one tool, and yours follows {says}.");
         assert!(refused.message.ends_with(&end), "{}", refused.message);
-        rig.let_go_of("dana", (first.tool, &first.board)).unwrap();
+        let first_board = &first.boards[0].board;
+        rig.let_go_of("dana", (first.tool, first_board)).unwrap();
         let of = (
             first.team_ref.as_str(),
             first.connection.as_str(),
-            first.board.as_str(),
+            first_board.as_str(),
         );
         let team = &rig.state.teams[&rig.team];
-        let followed = team.follows(&first.connection, &first.board).unwrap();
+        let followed = team.follows(&first.connection, first_board).unwrap();
         assert_eq!(followed.space.as_ref(), (first.tool == "jira").then_some(&its));
         let (now, went) = (rig.now(), (BTreeMap::new(), 0));
         let outcome = done(&mut rig.state, of, Stage::Leaving, went, now);
@@ -330,6 +341,153 @@ fn a_team_follows_one_tool_and_each_has_its_own_switch() {
     rig.turn_of(&JIRA, false);
     let refused = rig.let_go_of("dana", ("jira", "10041")).unwrap_err();
     assert_eq!(reason(&refused), "not_on");
+    rig.done();
+}
+
+/// An owner brings a workspace by one press. What they left there is not asked of them again, and a board that is made later waits for one
+/// of them, by its name alone, until they bring it or leave it there.
+#[test]
+fn of_a_whole_workspace_a_later_board_waits_for_an_owner() {
+    let (mut rig, _, sam) = Rig::with_trello();
+    rig.lets_in(&sam, "kim");
+    let at = |id: &str| Named {
+        id: id.to_owned(),
+        name: format!("Board {id}"),
+        link: String::new(),
+    };
+    let sees = |rig: &mut Rig, ids: &[&str]| {
+        let (now, team) = (rig.now(), rig.team.clone());
+        let there: Vec<Named> = ids.iter().map(|id| at(id)).collect();
+        let entries = rig.log.len();
+        let outcome = connections::sees(&mut rig.state, (&team, CONNECTION), &there, now);
+        rig.took(outcome);
+        rig.log.len() - entries
+    };
+    let wait = |rig: &Rig| -> Vec<(String, bool)> {
+        let had = &rig.state.teams[&rig.team].connections[CONNECTION];
+        let others = had.others.iter();
+        others.map(|(id, one)| (id.clone(), one.left.is_none())).collect()
+    };
+    let of = |id: &str, waits: bool| (id.to_owned(), waits);
+
+    // One board alone is no workspace: nobody is told of another.
+    let mut first = rig.bringing("b1", Vec::new());
+    rig.brings("dana", &first).unwrap();
+    rig.is_done("b1", Stage::Arriving, goes("next"));
+    assert!(!rig.its().anew);
+    assert_eq!(sees(&mut rig, &["b1", "b2"]), 0);
+    rig.lets_go("dana", "b1").unwrap();
+    rig.is_done("b1", Stage::Leaving, BTreeMap::new());
+
+    first.boards.push(brought("b2"));
+    first.whole = Some(connections::Whole {
+        added: "2026-12-30T07:00:00Z".to_owned(),
+        boards: vec![at("b1"), at("b2"), at("b3")],
+    });
+    rig.brings("dana", &first).unwrap();
+    assert_eq!(wait(&rig), [of("b3", false)]);
+    for board in ["b1", "b2"] {
+        let had = &rig.state.teams[&rig.team].connections[CONNECTION].boards[board];
+        assert!(had.anew && had.together, "{board}");
+        rig.is_done(board, Stage::Arriving, goes("next"));
+    }
+    let told = &rig.state.teams[&rig.team].told;
+    let with = |board: &str| told[board].with.clone().unwrap();
+    assert_eq!((with("b1"), with("b1").workspace.as_str()), (with("b2"), HARBOUR));
+
+    // A new one waits, a name is followed, and nothing is written where nothing is another.
+    assert_eq!(sees(&mut rig, &["b1", "b2", "b3"]), 0);
+    assert_eq!(sees(&mut rig, &["b1", "b2", "b3", "b4", "b5"]), 1);
+    assert_eq!(sees(&mut rig, &["b1", "b2", "b3", "b4", "b5"]), 0);
+    assert_eq!(wait(&rig), [of("b3", false), of("b4", true), of("b5", true)]);
+
+    // An owner leaves one there and brings the other.
+    let leave = |rig: &mut Rig, who: &str| {
+        let (now, team) = (rig.now(), rig.team.clone());
+        let boards = ["b4".to_owned(), "b9".to_owned()].into();
+        let left = connections::leave(&mut rig.state, Some(&is(who)), (&team, "trello"), &boards, now);
+        left.map(|outcome| rig.took(outcome))
+    };
+    assert_eq!(reason(&leave(&mut rig, "kim").unwrap_err()), "not_owner");
+    leave(&mut rig, "dana").unwrap();
+    rig.brings("dana", &rig.bringing("b5", Vec::new())).unwrap();
+    assert_eq!(wait(&rig), [of("b3", false), of("b4", false)]);
+
+    // One that was closed there and is opened again is a new one. One that was let go of is not.
+    sees(&mut rig, &["b1", "b2", "b4"]);
+    sees(&mut rig, &["b1", "b2", "b3", "b4"]);
+    assert_eq!(wait(&rig), [of("b3", true), of("b4", false)]);
+    rig.lets_go("dana", "b2").unwrap();
+    rig.is_done("b2", Stage::Leaving, BTreeMap::new());
+    sees(&mut rig, &["b1", "b2", "b3", "b4"]);
+    assert_eq!(wait(&rig), [of("b2", false), of("b3", true), of("b4", false)]);
+
+    // The account was taken out of the workspace and added again. Whoever takes a board back has later ones wait again as well.
+    let again = "2026-12-31T07:00:00Z".to_owned();
+    let takes = |rig: &mut Rig| {
+        let (now, team) = (rig.now(), rig.team.clone());
+        let of = (team.as_str(), "trello", "b1");
+        let taken =
+            connections::take_again(&mut rig.state, Some(&is("dana")), of, (&again, Some(&again)), now);
+        rig.took(taken.unwrap());
+        rig.state.teams[&rig.team].connections[CONNECTION].whole.clone()
+    };
+    assert_eq!(takes(&mut rig), Some(again.clone()));
+    let entries = rig.log.len();
+    takes(&mut rig);
+    assert_eq!(rig.log.len(), entries, "it is so already");
+    rig.done();
+}
+
+/// However many boards come by one press, each of them is told of, and together they are one of the ten.
+#[test]
+fn what_came_by_one_press_is_kept_together() {
+    let (mut rig, _, _) = Rig::with_trello();
+    let ids: Vec<String> = (0..14).map(|nth| format!("b{nth:02}")).collect();
+    let mut all = rig.bringing(&ids[0], Vec::new());
+    all.boards = ids.iter().map(|id| brought(id)).collect();
+    rig.brings("dana", &all).unwrap();
+    for id in &ids {
+        assert!(rig.is_done(id, Stage::Arriving, goes("next")));
+    }
+    let told = |rig: &Rig| rig.state.teams[&rig.team].told.len();
+    assert_eq!(told(&rig), 14);
+    for nth in 0..10 {
+        rig.clock += 1;
+        let board = format!("c{nth}");
+        rig.brings("dana", &rig.bringing(&board, Vec::new())).unwrap();
+        assert!(rig.is_done(&board, Stage::Arriving, goes("next")));
+        assert_eq!(told(&rig), if nth == 9 { 10 } else { 15 + nth });
+    }
+    rig.done();
+}
+
+/// Said for a board that the account is on by itself, the yes stands on that: it ends when the account is taken off there.
+#[test]
+fn a_yes_stands_on_how_the_account_is_on_the_board_then() {
+    let (mut rig, _, _) = Rig::with_trello();
+    rig.brings("dana", &rig.bringing(BOARD, Vec::new())).unwrap();
+    rig.is_done(BOARD, Stage::Arriving, goes("next"));
+    let writes = |rig: &mut Rig, is_on: bool, stands: Option<&str>| {
+        let (now, team) = (rig.now(), rig.team.clone());
+        let of = (team.as_str(), TRELLO.name, BOARD);
+        let said = connections::write_back(
+            &mut rig.state,
+            Some(&is("dana")),
+            of,
+            ((is_on, false), stands),
+            now,
+        );
+        rig.took(said.unwrap());
+        rig.its().added.clone()
+    };
+    let before = rig.its().added.clone();
+    assert_eq!(writes(&mut rig, true, None), before);
+    assert_eq!(writes(&mut rig, false, Some("2026-12-31T08:00:00Z")), before);
+    assert_eq!(
+        writes(&mut rig, true, Some("2026-12-31T08:00:00Z")),
+        "2026-12-31T08:00:00Z"
+    );
     rig.done();
 }
 
@@ -438,7 +596,7 @@ impl Rig {
     fn takes_again(&mut self, account: &str, added: &str) -> Result<(), Error> {
         let (now, team) = (self.now(), self.team.clone());
         let of = (team.as_str(), TRELLO.name, BOARD);
-        let outcome = connections::take_again(&mut self.state, Some(&is(account)), of, added, now)?;
+        let outcome = connections::take_again(&mut self.state, Some(&is(account)), of, (added, None), now)?;
         self.took(outcome);
         Ok(())
     }
@@ -446,7 +604,13 @@ impl Rig {
     fn writes(&mut self, account: &str, is_on: bool) -> Result<(), Error> {
         let (now, team) = (self.now(), self.team.clone());
         let of = (team.as_str(), TRELLO.name, BOARD);
-        let outcome = connections::write_back(&mut self.state, Some(&is(account)), of, (is_on, true), now)?;
+        let outcome = connections::write_back(
+            &mut self.state,
+            Some(&is(account)),
+            of,
+            ((is_on, true), None),
+            now,
+        )?;
         self.took(outcome);
         Ok(())
     }

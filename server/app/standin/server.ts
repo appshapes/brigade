@@ -15,6 +15,7 @@ import { build, type Built } from "../build.ts";
 import { Board, checked, oneLine, Refused, refuse } from "./board.ts";
 import { berths } from "./berths.ts";
 import { lookOf, peopleOf, wholeOf, type Followed, type LookName, type SpaceName } from "./look.ts";
+import { WholeThere } from "./whole.ts";
 import { CAP, LARGE, OURS, dice, made, session } from "./made.ts";
 
 export const TEAMS = {
@@ -61,6 +62,8 @@ interface Switches {
   trials: Map<string, "everybody" | string[]>;
   /** Which made-up board of another tool there is to look at. With none, nobody hears of that feature, as on a server with no account there. */
   look?: LookName;
+  /** A made-up workspace there, which answers in the place of that board. */
+  whole?: WholeThere;
   /** What Trello has for a team, beside the board of `look`. */
   trello: Partial<FromTrelloAnswer>;
   /** What is told of the space at Jira that a team waits for. With none, nobody hears of that feature, as on a server with no account there. */
@@ -201,13 +204,15 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   const lookAtSpace = (asks: Requests["look"]["asks"], board: Board): Requests["look"]["answers"] => {
     ownersJira(board);
     switches.spaceAsks.push(asks);
-    if ("reading" in asks && !readings.has(asks.reading)) return refuse("conflict", "read_again", "Brigade does not have what it read of that space any more. Look at it again.");
-    if ("board" in asks && asks.board !== switches.jira!.space?.id) return refuse("conflict", "not_seen", "Brigade does not see that space any more. Look for it again.");
-    if ("board" in asks && switches.reading > 0) return { still_reading: { cards: 1000 * switches.reading-- } };
+    const [by] = "readings" in asks ? asks.readings : [];
+    if (by !== undefined && !readings.has(by)) return refuse("conflict", "read_again", "Brigade does not have what it read of that space any more. Look at it again.");
+    if ("boards" in asks && asks.boards[0] !== switches.jira!.space?.id) return refuse("conflict", "not_seen", "Brigade does not see that space any more. Look for it again.");
+    if (by === undefined && switches.reading > 0) return { still_reading: { cards: 1000 * switches.reading-- } };
     const look = lookOf(switches.spaceLook ?? "epics", board, you(board).id, switches.app ?? built.app, switches.version, asks.answers);
-    const dropped = "reading" in asks ? readings.get(asks.reading) : asks.dropped;
-    look.reading = "reading" in asks ? asks.reading : `reading ${readings.size}`;
-    readings.set(look.reading, dropped);
+    const dropped = by !== undefined ? readings.get(by) : "boards" in asks ? asks.dropped : undefined;
+    const its = by ?? `reading ${readings.size}`;
+    look.readings = [its];
+    readings.set(its, dropped);
     if (dropped) for (const end of look.beside.there!.ends) end.is_dropped = dropped.includes(end.id);
     look.beside.there!.is_everybodys = !!switches.jira!.is_everybodys;
     return look;
@@ -247,6 +252,12 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     setTimeout(comes, every, board, look).unref();
   };
 
+  /** The example's board as `THERE`: what is looked at, brought and followed has one id, as at the server. */
+  const looked = (board: Board, answers?: LookAnswers): LookAnswer => {
+    const look = lookOf(switches.look!, board, you(board).id, switches.app ?? built.app, switches.version, answers);
+    return JSON.parse(JSON.stringify(look).replaceAll(look.beside.boards[0]!.id, THERE.id)) as LookAnswer;
+  };
+
   /** Who is signed in. */
   const account = (): MeAnswer["account"] => switches.account ?? { id: "a1", provider: "google", name: "Kim Ortiz", address: "kim@example.com" };
 
@@ -282,10 +293,10 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     look: (asks, board) => {
       if (asks.tool === "jira") return lookAtSpace(asks, board);
       ownersTrello(board);
-      if ("reading" in asks && switches.forgets) return (switches.forgets = false), refuse("conflict", "read_again", "Brigade does not have what it read of that board any more. Look at it again.");
-      if ("board" in asks && asks.board !== THERE.id) return refuse("conflict", "not_seen", "Brigade does not see that board any more. Look for it again. If it does not show up, add Brigade to it on Trello once more.");
-      if ("board" in asks && switches.reading > 0) return { still_reading: { cards: 1000 * switches.reading-- } };
-      const look = lookOf(switches.look!, board, you(board).id, switches.app ?? built.app, switches.version, asks.answers);
+      if ("readings" in asks && switches.forgets) return (switches.forgets = false), refuse("conflict", "read_again", "Brigade does not have what it read of that board any more. Look at it again.");
+      if ("workspace" in asks || ("boards" in asks && !asks.boards.includes(THERE.id))) return refuse("conflict", "not_seen", "Brigade does not see that board any more. Look for it again. If it does not show up, add Brigade to it on Trello once more.");
+      if ("boards" in asks && switches.reading > 0) return { still_reading: { cards: 1000 * switches.reading-- } };
+      const look = looked(board, asks.answers);
       look.beside.hangs?.files?.stay?.push(...(switches.stay ?? []));
       return look;
     },
@@ -309,13 +320,13 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
         ownersJira(board);
         switches.spaceAsks.push(asks);
         const { id, name, key } = switches.jira!.space!;
-        if (isFollowed(board).boards.length > 0) return { board: id };
+        if (isFollowed(board).boards.length > 0) return { boards: [id] };
         const look = lookOf(switches.spaceLook ?? "epics", board, you(board).id, switches.app ?? built.app, switches.version, answers);
         const { numbers_from, there } = look.beside;
         const one: BoardFollowed = { tool: "jira", id, name, link: `https://${there!.site}/browse/${key}`, by: you(board).id, since: new Date().toISOString(), is: "arriving", cards: 0 };
         followed.set(board.ref, { ...isFollowed(board), workspace: there!.site, now: "", boards: [one], ...(numbers_from && { numbers_from: [numbers_from] }) });
         comes(board, look);
-        return { board: id };
+        return { boards: [id] };
       }
       ownersTrello(board);
       switches.shown = shown;
@@ -324,12 +335,12 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       if (switches.listsChange) return switches.listsChange(), (switches.listsChange = undefined), refuse("conflict", "lists_changed", "The lists here have changed since you looked, so nothing has come yet. Look at it again.");
       if (switches.trello.boards?.length === 0) return refuse("conflict", "another_workspace", "This team follows Strait Ferries already, and it can follow one workspace. Let go of its boards first.");
       // A second press changes nothing of one that is on its way or here.
-      if (isFollowed(board).boards.length > 0) return { board: THERE.id };
-      const look = lookOf(switches.look!, board, you(board).id, switches.app ?? built.app, switches.version, answers);
+      if (isFollowed(board).boards.length > 0) return { boards: [THERE.id] };
+      const look = looked(board, answers);
       const one = { id: THERE.id, name: THERE.name, link: "https://trello.com/b/MadeUp", by: you(board).id, since: new Date().toISOString(), is: "arriving", cards: 0 };
       followed.set(board.ref, { ...isFollowed(board), workspace: THERE.workspace!, now: "", boards: [one], let_go: 0, ...(look.beside.numbers_from && { numbers_from: [look.beside.numbers_from] }) });
       comes(board, look);
-      return { board: THERE.id };
+      return { boards: [THERE.id] };
     },
     followed: (_, board) => {
       const { brings: { held }, came, colours } = switches;
@@ -418,6 +429,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       switches.stands = { ...switches.stands, archived: { here, there, can_come, comes: { cards: 0, of: cards } } };
       return { board: thereOf(board).id };
     },
+    "leave-there": (_, board) => (ownersTrello(board), { left: true }),
     "let-go": (asks, board) => {
       ownersOf(board, asks);
       const { boards } = isFollowed(board);
@@ -733,7 +745,8 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       const failing = switches.failing.get(name);
       if (failing) throw new Refused(failing);
       if (!(name in answers)) throw new Refused({ code: "not_found", message: "There is no such request.", retryable: false });
-      const result = await answers[name as keyof Requests](body as never, board as Board, ended.signal);
+      const ofWhole = switches.whole?.answers({ you, owns: ownersTrello, app: () => switches.app ?? built.app, version: () => switches.version });
+      const result = await (ofWhole?.[name as keyof Requests] ?? answers[name as keyof Requests])(body as never, board as Board, ended.signal);
       if (name !== "sign-out") signedIn();
       answered = { ok: true, protocol_version: "1", result };
     } catch (error) {

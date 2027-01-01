@@ -68,8 +68,20 @@ pub struct Here<'a> {
     pub connection: &'a str,
     /// When the other tool was read: nothing that comes is younger.
     pub read_at: Instant,
-    /// Whether the cards of the board keep their numbers: of one board alone they do, because each board has a card 1.
-    pub keeps: bool,
+    pub numbers: Numbered,
+}
+
+/// Which numbers the cards of a board get here. Each board there has a card 1, so only those of one board can keep theirs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Numbered {
+    /// Their own.
+    #[default]
+    Kept,
+    /// The next ones here, beside a board whose cards keep theirs: far above those, so that none of them takes one that a card there
+    /// gets later.
+    Beside,
+    /// The next ones here, where no board's cards keep theirs.
+    Anew,
 }
 
 /// What whoever brings the work has said so far.
@@ -286,6 +298,8 @@ pub struct Arrival {
     /// The colour that a tag has there.
     pub colours: BTreeMap<String, String>,
     pub left: Vec<Left>,
+    /// How many cards there is room for, beside those that are here.
+    pub room: usize,
     /// How many work items are here from a board that is followed no more, but for the cards that come.
     pub let_go: usize,
     /// Whether each list goes where it was shown to go. Otherwise a list here is gone since, or there is no room for one.
@@ -375,6 +389,7 @@ pub(crate) fn arrive_with(
         answers,
         left: Vec::new(),
     };
+    let room = arriving.room();
     let boards = arriving.boards();
     let coming: Vec<&SourceBoard> = source
         .boards
@@ -420,6 +435,7 @@ pub(crate) fn arrive_with(
         cards,
         colours,
         left,
+        room,
         let_go,
         is_as_shown: plan.is_as_shown,
         is_instead: plan.instead,
@@ -726,14 +742,19 @@ impl Arriving<'_> {
         left
     }
 
-    /// Which boards come: whole or not at all, and of one workspace.
-    fn boards(&mut self) -> Vec<BoardComes> {
+    /// How many cards there is room for, beside those that are here.
+    fn room(&self) -> usize {
         let on_board = self.here.board.items().count();
         let left = match self.is_past {
             true => MAX_ITEMS,
             false => MOST_CARDS.saturating_sub(going_on(&self.known)),
         };
-        let mut room = left.min(MAX_ITEMS.saturating_sub(on_board));
+        left.min(MAX_ITEMS.saturating_sub(on_board))
+    }
+
+    /// Which boards come: whole or not at all, and of one workspace.
+    fn boards(&mut self) -> Vec<BoardComes> {
+        let mut room = self.room();
         let is_asked = |board: &&SourceBoard| {
             self.answers
                 .boards
@@ -1142,14 +1163,18 @@ impl Arriving<'_> {
 
     /// Whether the cards of what comes keep their numbers.
     fn keeps(&self, coming: &[&SourceBoard]) -> bool {
-        self.here.keeps && coming.len() == 1
+        self.here.numbers == Numbered::Kept && coming.len() == 1
     }
 
     /// The round number after which work that is made here is numbered from now on, where that is another than it is.
     fn range(&self, coming: &[&SourceBoard]) -> Option<i64> {
-        let [board] = coming else { return None };
+        let board = coming.first()?;
         // One that comes beside a board without cards begins it for both, so that none of its cards has a number that one there gets.
-        if !self.here.keeps {
+        // Where no card keeps its number, they and the work that is made here go on from one another.
+        if !self.keeps(coming) {
+            if self.here.numbers != Numbered::Beside {
+                return None;
+            }
             return numbers::begin_at(self.here.board)
                 .map_or_else(|| numbers::range(self.here.board, 1), |_| None);
         }
@@ -2035,6 +2060,28 @@ impl Arrival {
                 .collect(),
         }
     }
+
+    /// The same for one of several boards that come one after the other: where its own lists go, and one list of another board for
+    /// each list here that only the others go to, so that it is still there when they come.
+    #[must_use]
+    pub fn shown_of(&self, board: &str) -> Shown {
+        let whole = self.shown();
+        let (its, others): (Vec<&ListGoes>, Vec<&ListGoes>) =
+            self.lists.iter().partition(|list| list.board == board);
+        let mut goes: BTreeMap<String, String> = BTreeMap::new();
+        for list in its.iter().chain(&others) {
+            let Some(to) = &list.to else { continue };
+            if list.board == board || !goes.values().any(|had| had == to) {
+                goes.insert(list.id.clone(), to.clone());
+            }
+        }
+        let is_its = |id: &String| its.iter().any(|list| list.id == *id);
+        Shown {
+            goes,
+            empty: whole.empty.into_iter().filter(is_its).collect(),
+            ..whole
+        }
+    }
 }
 
 /// The id of a team's connection to one workspace of a tool. It is the same whenever that workspace is connected, so what is
@@ -2119,7 +2166,7 @@ mod tests {
             known: None,
             connection: "00000000000000ab",
             read_at: Instant::default(),
-            keeps: true,
+            numbers: Numbered::Kept,
         };
         let arrival = arrive(&source, &here, &Answers::default());
         let fields = &arrival.cards[0].fields;
@@ -2186,7 +2233,7 @@ mod tests {
                 known: None,
                 connection: "00000000000000ab",
                 read_at: Instant::default(),
-                keeps: true,
+                numbers: Numbered::Kept,
             };
             let arrival = arrive(&source, &here, &Answers::default());
             let board = arrival.board(&before).unwrap();

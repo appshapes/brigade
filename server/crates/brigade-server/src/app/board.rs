@@ -29,7 +29,7 @@ use brigade_board::view::{LIMITS, PROJECT_LIMITS, ProjectRow};
 use brigade_board::write::Refused;
 use brigade_board::write::{Author, File};
 use brigade_connect::apart::apart;
-use brigade_connect::arrive::{BoardComes, Here, Left, ListGoes, PersonComes, Why};
+use brigade_connect::arrive::{BoardComes, Here, Left, ListGoes, Numbered, PersonComes, Why};
 use brigade_connect::attached::{Hang, hang};
 use brigade_connect::back::Stayed;
 use brigade_connect::follow::{Apart, CameIn, came_in, differs};
@@ -42,7 +42,7 @@ use brigade_connect::trello::TRELLO;
 use brigade_connect::{Answers, Shown, arrive, connection_of, numbers};
 use brigade_core::access::Reader;
 use brigade_core::board::Change;
-use brigade_core::connections::{Bringing, Connection, Followed, Space, Stage, Told};
+use brigade_core::connections::{Bringing, Brought, Connection, Followed, Space, Stage, Told, Whole};
 use brigade_core::limits::{MAX_BOARD_CHANGES, MAX_CHANGE_BYTES};
 use brigade_core::people::{Carries, Known, gateway_of, instant};
 use brigade_core::state::Sentence;
@@ -62,7 +62,8 @@ use crate::note::{note, now};
 use crate::said;
 use crate::store::Store;
 use crate::tool;
-use crate::trello::Reading;
+use crate::trello::Together;
+use crate::trello::workspaces::ThereNow;
 
 /// How long a fold is kept that nobody asks for.
 const KEPT: Duration = Duration::from_secs(60 * 60);
@@ -228,6 +229,8 @@ struct LookBeside<'a> {
     people: &'a [PersonComes],
     colours: &'a BTreeMap<String, String>,
     left: &'a [Left],
+    /// How many cards there is room for, beside those that are here.
+    room: usize,
     /// The first number of work that is made here from then on, where that is far above the cards.
     #[serde(skip_serializing_if = "Option::is_none")]
     numbers_from: Option<i64>,
@@ -848,10 +851,11 @@ impl Fold {
     fn followed(
         &self,
         (connected, told): (Option<&Connection>, &BTreeMap<String, Told>),
-        (stand, follow): (&HashMap<String, Stands>, &HashMap<String, Standing>),
+        (stand, follow, there): (&HashMap<String, Stands>, &HashMap<String, Standing>, &ThereNow),
     ) -> Result<String, Error> {
         let tool = tool_of(connected);
         let (mut here, mut let_go) = (HashMap::<&str, usize>::new(), HashMap::<&str, usize>::new());
+        let mut stayed = HashMap::<&str, usize>::new();
         let mut renumbered = HashMap::<&str, usize>::new();
         let mut others = HashMap::<&str, Vec<Apart<'_>>>::new();
         let mut has_one = BTreeSet::new();
@@ -864,6 +868,7 @@ impl Fold {
             has_one.insert(item.number);
             if from.stands == LET_GO {
                 *let_go.entry(from.tool.as_str()).or_default() += 1;
+                *stayed.entry(from.board_id.as_str()).or_default() += 1;
             } else {
                 *here.entry(from.board_id.as_str()).or_default() += 1;
                 let files = item.files.iter().chain(&item.files_gone);
@@ -900,6 +905,9 @@ impl Fold {
                 });
                 if tool == JIRA {
                     one["tool"] = json!(tool.key);
+                }
+                if there.only_reads.contains(id) {
+                    one["only_reads"] = json!(true);
                 }
                 if board.anew {
                     one["anew"] = json!(true);
@@ -942,21 +950,29 @@ impl Fold {
         let workspace = connected.map(|connected| connected.workspace_name.as_str());
         let told: Vec<Value> = told
             .iter()
-            .map(|(id, told)| {
+            .flat_map(|(id, told)| {
                 // That its archived cards came is the later news of a board, and is kept with it.
                 let its = connected.and_then(|connected| connected.boards.get(id));
                 let past = its.and_then(|its| its.past.as_ref());
                 let came = past.and_then(|past| past.came.filter(|at| *at > told.at).map(|at| (past, at)));
-                if let Some((past, at)) = came.filter(|(past, _)| past.items > 0) {
-                    return json!({
+                let archived = { came.filter(|(past, _)| past.items > 0) }.map(|(past, at)| {
+                    json!({
                         "id": id, "tool": told.tool, "name": told.name, "is": "archived", "by": past.by,
                         "at": at.rfc3339(), "items": past.items,
-                    });
+                    })
+                });
+                // What came by one press is told with the others of it all the same.
+                if archived.is_some() && told.with.is_none() {
+                    return archived.into_iter().chain(None);
                 }
-                json!({
+                let mut one = json!({
                     "id": id, "tool": told.tool, "name": told.name, "is": told.is, "by": told.by,
                     "at": told.at.rfc3339(), "items": told.items,
-                })
+                });
+                if let Some(with) = &told.with {
+                    one["with"] = json!({"workspace": with.workspace, "since": with.since.rfc3339()});
+                }
+                Some(one).into_iter().chain(archived)
             })
             .collect();
         let came: Vec<CameIn<'_>> = match boards.is_empty() {
@@ -972,6 +988,36 @@ impl Fold {
         }
         if !came.is_empty() {
             all["came"] = json!(came);
+        }
+        if let Some(link) = connected.and_then(|connected| there.links.get(&connected.workspace)) {
+            all["link"] = json!(link);
+        }
+        if connected.is_some_and(|connected| connected.whole.is_some()) {
+            all["is_whole"] = json!(true);
+            if connected.is_some_and(|connected| there.admins.contains(&connected.workspace)) {
+                all["is_admin"] = json!(true);
+            }
+            if !there.mail_address.is_empty() {
+                all["mail_address"] = json!(there.mail_address);
+            }
+        }
+        let others = connected.into_iter().flat_map(|connected| &connected.others);
+        let others: Vec<Value> = others
+            .map(|(id, other)| {
+                let mut one = json!({
+                    "id": id, "name": other.name, "link": other.link, "since": other.since.rfc3339(),
+                });
+                if let Some(left) = &other.left {
+                    one["left"] = json!({"by": left.is, "since": left.since.rfc3339()});
+                }
+                if let Some(stayed) = stayed.get(id.as_str()) {
+                    one["stayed"] = json!(stayed);
+                }
+                one
+            })
+            .collect();
+        if !others.is_empty() {
+            all["others"] = json!(others);
         }
         let began = numbers::began_at(&self.board);
         if !began.is_empty() {
@@ -1233,7 +1279,7 @@ impl Looking {
         people: &'a [(&'a str, &'a str)],
         connection: &'a str,
         read_at: Moment,
-        keeps: bool,
+        numbers: Numbered,
     ) -> Here<'a> {
         Here {
             board: &self.board,
@@ -1241,34 +1287,45 @@ impl Looking {
             known: Some(&self.asked.known),
             connection,
             read_at,
-            keeps,
+            numbers,
         }
     }
 
-    /// Whether the cards of what was read there keep their numbers once they come: where nothing else is followed.
-    fn keeps(&self, source: &Source) -> bool {
+    /// Which numbers the cards of what was read there get once they come: their own where nothing else is followed or comes too.
+    fn numbers(&self, source: &Source, answers: &Answers) -> Numbered {
         let connected = self.asked.connected.as_ref();
-        let mut boards = source.boards.iter();
-        boards.all(|board| connected.is_none_or(|connected| connected.is_alone(&board.id)))
+        let asked = answers.boards.as_ref();
+        let comes = |id: &String| asked.is_none_or(|asked| asked.contains(id));
+        let mut boards = source
+            .boards
+            .iter()
+            .filter(|board| !board.is_closed && comes(&board.id));
+        let (first, more) = (boards.next(), boards.next());
+        let is_alone = first.is_none_or(|board| connected.is_none_or(|had| had.is_alone(&board.id)));
+        match connected {
+            _ if more.is_none() && is_alone => Numbered::Kept,
+            Some(had) if !had.is_all_anew() => Numbered::Beside,
+            _ => Numbered::Anew,
+        }
     }
 
-    /// What the engine is told of a board that the team's owner brings: which it is, where its lists go and who comes with it.
+    /// What the engine is told of the boards that the team's owner brings: which they are, where their lists go and who comes with them.
+    /// `whole` is the workspace, where they looked at all of it.
     fn bringing(
         &self,
         team_ref: &str,
-        (reading, answers): (&Reading, &Answers),
-        read_at: Moment,
+        (together, answers, whole): (&Together, &Answers, Option<Whole>),
     ) -> Result<Bringing, Error> {
-        let source = &reading.source;
+        let source = &together.source;
         let (people, connection) = (self.people(), connection_to(team_ref, source));
+        let numbers = self.numbers(source, answers);
         let arrival = arrive(
             source,
-            &self.here(&people, &connection, read_at, self.keeps(source)),
+            &self.here(&people, &connection, together.read_at(), numbers),
             answers,
         );
-        let mut coming = arrival.boards.iter().filter(|board| board.comes);
-        let (Some(board), None) = (coming.next(), coming.next()) else {
-            return Err(Error::refused_value("answers", "about one board that can come"));
+        let Some(first) = arrival.boards.iter().find(|board| board.comes) else {
+            return Err(Error::refused_value("answers", "about a board that can come"));
         };
         if !arrival.is_as_shown {
             return Err(Error::conflict(
@@ -1276,13 +1333,27 @@ impl Looking {
                 "lists_changed",
             ));
         }
-        let Shown {
-            goes,
-            made,
-            instead,
-            empty,
-        } = arrival.shown();
-        let there = source.boards.iter().find(|there| there.id == board.id);
+        let boards = { arrival.boards.iter() }
+            .filter(|board| board.comes)
+            .map(|board| {
+                let shown = arrival.shown_of(&board.id);
+                let reading = { together.readings.iter() }.find(|one| one.board == board.id);
+                Brought {
+                    board: board.id.clone(),
+                    name: board.name.clone(),
+                    link: board.link.clone(),
+                    goes: shown.goes,
+                    made: shown.made,
+                    instead: shown.instead,
+                    empty: shown.empty,
+                    words: reading.map(|one| one.words.clone()).unwrap_or_default(),
+                    added: reading.map(|one| one.added.clone()).unwrap_or_default(),
+                    space: { source.boards.iter() }
+                        .find(|there| there.id == board.id)
+                        .and_then(space_of),
+                }
+            });
+        let there = source.boards.iter().find(|there| there.id == first.id);
         let known = arrival.people.iter().map(|person| Known {
             elsewhere: PersonElsewhere {
                 tool: arrival.tool.key.to_owned(),
@@ -1303,19 +1374,11 @@ impl Looking {
             connection,
             tool: arrival.tool.key,
             workspace: there.map(|there| there.workspace.clone()).unwrap_or_default(),
-            workspace_name: board.workspace.clone(),
-            board: board.id.clone(),
-            name: board.name.clone(),
-            link: board.link.clone(),
-            goes,
-            made,
-            instead,
-            empty,
-            words: reading.words.clone(),
-            added: reading.added.clone(),
+            workspace_name: first.workspace.clone(),
+            boards: boards.collect(),
+            whole,
             above: numbers::above(&self.board),
             files: answers.files,
-            space: there.and_then(space_of),
             people: known.collect(),
         })
     }
@@ -1333,7 +1396,7 @@ impl Looking {
         let (people, connection) = (self.people(), connection_to(team_ref, source));
         let arrival = arrive(
             source,
-            &self.here(&people, &connection, read_at, self.keeps(source)),
+            &self.here(&people, &connection, read_at, self.numbers(source, answers)),
             answers,
         );
         let board = arrival
@@ -1383,8 +1446,9 @@ impl Looking {
             people: &arrival.people,
             colours: &arrival.colours,
             left: &arrival.left,
+            room: arrival.room,
             numbers_from: arrival.begin_at(&self.board),
-            numbers_anew: !self.keeps(source),
+            numbers_anew: self.numbers(source, answers) != Numbered::Kept,
             shown: arrival.shown(),
             hangs,
             there,
@@ -1653,7 +1717,7 @@ pub enum Question {
     Search(String),
     /// Which boards of another tool the team follows, with how far those are that the server is at work on.
     /// How those stand that are here is beside it.
-    Followed(HashMap<String, Stands>, HashMap<String, Standing>),
+    Followed(HashMap<String, Stands>, HashMap<String, Standing>, ThereNow),
     /// What was written on work items from a moment on and before another, for whom the timeline is on.
     Written(Moment, Moment),
     /// The texts that one field of `in` has had: those before the version named last, or all.
@@ -1833,8 +1897,12 @@ impl Folds {
             Question::Changed(id, since) => fold.changed(&id, &since),
             Question::Search(query) => fold.found(&query),
             Question::Written(from, until) => fold.written(from, until),
-            Question::Followed(stand, follow) => {
-                fold.followed((asked.connected.as_ref(), &asked.told), (&stand, &follow))
+            Question::Followed(stand, follow, mut there) => {
+                // By which address the account is added there is for whoever can bring a board.
+                if !asked.owns.0 {
+                    there.mail_address.clear();
+                }
+                fold.followed((asked.connected.as_ref(), &asked.told), (&stand, &follow, &there))
             }
             Question::Texts { r#in, field, before } => fold.texts(&r#in, &field, before.as_deref()),
             Question::Changes(_, heard) => {
@@ -1888,7 +1956,7 @@ impl Folds {
         engine: &Client,
         browser: Option<String>,
         team_ref: &str,
-        (reading, files): (Arc<Reading>, FilesThere),
+        (together, files): (Together, FilesThere),
         answers: Answers,
         (trial, there): (&'static Trial, Option<Value>),
     ) -> Result<String, Error> {
@@ -1911,10 +1979,27 @@ impl Folds {
         // Nothing of the server's is changed in it, so a fault that is not of one card alone is this look's and no more.
         let working = self.at_once(move || {
             apart(|| {
-                let of = (&*reading.source, &answers, reading.read_at);
+                let of = (&*together.source, &answers, together.read_at());
                 let look = looking.answer((&team_ref, &build), of, files, there)?;
-                // The reading by which the same board is looked at again, or brought here.
-                Ok(format!("{{\"reading\":{},{}", text(&reading.id)?, &look[1..]))
+                // The readings by which the same boards are looked at again, or brought here.
+                let ids: Vec<&str> = together.readings.iter().map(|one| one.id.as_str()).collect();
+                let unread = match &together.unread[..] {
+                    [] => String::new(),
+                    unread => format!("\"unread\":{},", text(&unread)?),
+                };
+                let workspace = match &together.workspace {
+                    None => String::new(),
+                    Some(workspace) => format!("\"workspace\":{},", text(workspace)?),
+                };
+                let only_reads = match together.only_reads.is_empty() {
+                    true => String::new(),
+                    false => format!("\"only_reads\":{},", text(&together.only_reads)?),
+                };
+                let ids = text(&ids)?;
+                Ok(format!(
+                    "{{\"readings\":{ids},{unread}{only_reads}{workspace}{}",
+                    &look[1..]
+                ))
             })
         });
         working.await.flatten().unwrap_or_else(|| {
@@ -2012,9 +2097,9 @@ impl Folds {
         engine: &Client,
         browser: Option<String>,
         team_ref: &str,
-        (reading, answers): (Arc<Reading>, Answers),
+        (together, answers, whole): (Together, Answers, Option<Whole>),
     ) -> Result<bool, Error> {
-        let tool = reading.source.tool;
+        let tool = together.source.tool;
         let ask = BoardAsk {
             browser: browser.clone(),
             team_ref: team_ref.to_owned(),
@@ -2030,8 +2115,7 @@ impl Folds {
         let (fold, looking) = taken.await?;
         drop(fold);
         let team = team_ref.to_owned();
-        let working =
-            self.at_once(move || apart(|| looking.bringing(&team, (&reading, &answers), reading.read_at)));
+        let working = self.at_once(move || apart(|| looking.bringing(&team, (&together, &answers, whole))));
         let bringing = working.await.flatten().unwrap_or_else(|| {
             note("a board of another tool could not be brought");
             Err(Error::internal("the server could not bring that board"))
@@ -2496,6 +2580,23 @@ mod tests {
             };
             read_trello(&[answered], "aaaaaaaaaaaaaaaaaaaaaa01").unwrap()
         };
+        // The open boards of a workspace, which are read together.
+        let workspace = {
+            use brigade_connect::trello::{Answered, read as read_trello};
+            let path = "../brigade-connect/testdata/boards/a-workspace";
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(path);
+            let read = |nth: u8, kind: &str| {
+                std::fs::read_to_string(path.join(format!("{nth}.{kind}.json"))).unwrap()
+            };
+            let all = [1, 2, 3].map(|nth| (read(nth, "board"), read(nth, "actions")));
+            let actions = all.each_ref().map(|(_, actions)| [actions.as_str()]);
+            let answered = [0, 1, 2].map(|nth: usize| Answered {
+                board: &all[nth].0,
+                actions: &actions[nth],
+                ..Answered::default()
+            });
+            read_trello(&answered, "aaaaaaaaaaaaaaaaaaaaaa01").unwrap()
+        };
         let at = Moment::parse("2027-01-02T09:00:00Z").unwrap();
         let mut nth = 0_u8;
         let mut random = |out: &mut [u8]| {
@@ -2570,7 +2671,7 @@ mod tests {
                 );
                 let mut look: Value = serde_json::from_str(&look.unwrap()).unwrap();
                 look["board"]["version"] = json!("0.19.0");
-                look["reading"] = json!("5b0c7f1e9a3d42668f10c2b47d95ae31");
+                look["readings"] = json!(["5b0c7f1e9a3d42668f10c2b47d95ae31"]);
                 look
             };
         let told = |fold: &Fold, directory: &str, said: &Value, files: FilesThere| {
@@ -2588,9 +2689,9 @@ mod tests {
         let example = |shows: &str, answers: Value, result: Value| {
             let mut asks = json!({"team_ref": team});
             if answers == json!({}) {
-                asks["board"] = result["beside"]["boards"][0]["id"].clone();
+                asks["boards"] = json!([result["beside"]["boards"][0]["id"]]);
             } else {
-                asks["reading"] = result["reading"].clone();
+                asks["readings"] = result["readings"].clone();
                 asks["answers"] = answers;
             }
             json!({"shows": shows, "request": "look", "asks": asks,
@@ -2625,6 +2726,19 @@ mod tests {
                 told(&fold, "thirty-lists", &none, FilesThere::None),
             ),
         ];
+        let mut all = told_of(&fold, &workspace, &none, FilesThere::None, None);
+        all["readings"] = json!([1, 2, 3].map(|nth| format!("5b0c7f1e9a3d42668f10c2b47d95ae4{nth}")));
+        all["unread"] =
+            json!([{"id": "6b2b4d800000000000100009", "name": "Everything since 2019", "why": "too_large"}]);
+        all["only_reads"] = json!([all["beside"]["boards"][1]["id"]]);
+        all["workspace"] = json!({"id": "cccccccccccccccccccccccc", "name": "Strait Ferries",
+            "link": "https://trello.com/w/straitferries", "members": 6});
+        let mut workspace = example(
+            "A whole workspace: its boards together, one that was not read, and one that Brigade may only read.",
+            none.clone(),
+            all,
+        );
+        workspace["asks"] = json!({"team_ref": team, "workspace": "cccccccccccccccccccccccc"});
         let asks = examples[0]["asks"].clone();
         examples.push(
             json!({"shows": "Trello takes its time: it is to be asked for again.", "request": "look", "asks": asks,
@@ -2635,6 +2749,7 @@ mod tests {
             json!({"shows": "It is not on for the team, or this server has no account at Trello.", "request": "look",
             "asks": asks, "answers": refused}),
         );
+        examples.push(workspace);
         for (shows, name, rights) in [
             (
                 "A made-up space of Jira whose versions are releases.",

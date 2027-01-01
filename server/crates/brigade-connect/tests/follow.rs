@@ -12,7 +12,7 @@ use brigade_board::item::Item;
 use brigade_board::place::Spot;
 use brigade_board::time::Instant;
 use brigade_board::write::File;
-use brigade_connect::arrive::Here;
+use brigade_connect::arrive::{Here, Numbered};
 use brigade_connect::follow::{Following, Prints, board_then, came_in, follow};
 use brigade_connect::past::{Of, archived_here, archived_there, past, room_for_archived};
 use brigade_connect::right::put_right;
@@ -311,7 +311,7 @@ fn a_card_that_was_on_another_board_meanwhile_is_where_it_is_there() {
         known: None,
         connection: CONNECTION,
         read_at: at(both.minute),
-        keeps: true,
+        numbers: Numbered::Kept,
     };
     let following = Following {
         awaited: &Awaited::default(),
@@ -1225,7 +1225,7 @@ fn two_of_one_name_read_apart_before_a_board_is_brought() {
             known: None,
             connection: CONNECTION,
             read_at: at(0),
-            keeps: true,
+            numbers: Numbered::Kept,
         };
         let arrival = brigade_connect::arrive(&source, &here, &brigade_connect::Answers::default());
         let names: Vec<&str> = arrival.people.iter().map(|one| one.name.as_str()).collect();
@@ -1706,7 +1706,7 @@ fn is_brought_again(both: &mut Both, meanwhile: impl FnOnce(&mut Both)) {
         known: None,
         connection: CONNECTION,
         read_at: at(both.minute),
-        keeps: true,
+        numbers: Numbered::Kept,
     };
     let arrival = arrive(&both.source(), &here, &Answers::default());
     let files = arrival.files(&both.here).unwrap();
@@ -1974,7 +1974,7 @@ impl Both {
             known: Some(&self.known),
             connection: CONNECTION,
             read_at: at(self.minute),
-            keeps: true,
+            numbers: Numbered::Kept,
         };
         let files = past(&source, &here, &self.goes, at(0)).unwrap();
         self.here = board_then(&self.here, &files);

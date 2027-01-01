@@ -78,7 +78,7 @@ Name other sessions of yours after the number, and the session leads them:
 ```bash
 brigade work-item list                       # the open work items, by list
 brigade work-item list --mine                # yours; --to <label> a teammate's; --nobody the unassigned
-brigade work-item list --list Doing          # one list, by its name or its key; --tag bug one tag; --closed the ended ones
+brigade work-item list --list Doing          # one list, by its name or its key; --tag bug one tag; --onto 'Ferry app' one Trello board's; --closed the ended ones
 brigade work-item list --later               # what is put off; --waiting what waits on something; --urgent what is marked as urgent
 brigade work-item list --all                 # every list, the ones the team hid from the listing too
 brigade work-item show 41                    # one work item: fields, description, comments, history
@@ -444,13 +444,14 @@ the Brigade Board as one read-only page: 12 open and 30 closed work items in 4 l
 
 ## Work that comes from Trello
 
-The board can hold work items that are cards of a Trello board. An owner of your team [brings them](../../team-admin/configure/features-in-trial.md#a-board-from-trello), in trial. What changes on Trello changes here. What you change here changes Trello only where an owner of your team [let it](../../team-admin/configure/features-in-trial.md#let-changes-go-to-trello): **then everybody who can read that board on Trello reads what you and your sessions write on its work items**, and what ends here is archived there. The app's page **Trello** says which it is. What you see:
+The board can hold work items that are cards of a Trello board. An owner of your team [brings them](../../team-admin/configure/features-in-trial.md#a-board-from-trello), in trial. What changes on Trello changes here. What you change here changes Trello only where an owner of your team [let it](../../team-admin/configure/features-in-trial.md#let-changes-go-to-trello): **then everybody who can read that board on Trello reads what you and your sessions write on its work items**, and what ends here is archived there. The app's page **Trello** says which it is. Work can come from several boards of one workspace. Then each card in the app says its board, `12 · Crew rota`, the filter **Trello board** shows the work of one, and so does `brigade work-item list --onto 'Crew rota'`, with `none` for what is only here. What you see:
 
 - **Where it is from.** `show` has a line `from Trello: card 41 of the board Ferry app, in In progress there`, with the link. In the app `Trello` stands among the work item's facts, and a press opens the
   card there. Under it stands who else is on the card, and how many files and comments stayed there.
 - **The links on the card** stand under `links to:`, and in the app at **Links to**. One that leads to a card which is here too has the number and the title of its work item, and opens it.
 - **Its number is the card's**, and work that is made here is numbered from 10001 on, far above the cards, so that no number is given twice. That is why the numbers jump on the day the board comes. When the cards come near 10001, new work is numbered from 20001 on.
   - Work from before keeps its number. A card whose number it has gets another one here, and says its own beside it: `Ferry app, card 12`. You find it by both.
+  - When several boards came, their cards have new numbers here, because each board counts from 1. You find them by both as well.
   - Work that you add while your machine is offline can get a number of a card. It is given another one once your machine is back, and `was 2743:` in the commands says so, as for [two machines that took one number](#two-machines-one-number).
 - **Complete on Trello.** Somebody marked the card as complete there and left it open. Here that ends nothing: the app asks at the work item whether it is done here too, `list` says `complete on Trello` under it, and a session that looks for work passes it over.
 - **Work that you make here** has no card, until somebody puts it there: you, with `brigade work-item onto 10012 'Ferry app'`, with `--onto 'Ferry app'` on `add`, or at the line **Trello** of the work item in the app; or an owner of the team, who [lets all new work go there](../../team-admin/configure/features-in-trial.md#put-new-work-on-trello).

@@ -39,7 +39,7 @@ use crate::gateway::config::Secret;
 use crate::gateway::refusals::Refusals;
 use crate::note::{note, now};
 use crate::readings::Readings;
-use crate::trello::{Looked, Reading, Trouble, new_word};
+use crate::trello::{Looked, Reading, Together, Trouble, new_word};
 
 /// How long a code is good for, and how long a space is a team's to look at once its code was found.
 const LASTS: Duration = Duration::from_secs(60 * 60);
@@ -305,7 +305,7 @@ impl Jira {
         space: &str,
         settled: Settled,
         most: Duration,
-    ) -> Result<Looked, Error> {
+    ) -> Result<Looked<Arc<Reading>>, Error> {
         let id = self.theirs(team_ref, space).ok_or_else(not_seen)?.space.id;
         let of = (team_ref.to_owned(), format!("{id} {settled:?}"));
         let (this, team_ref) = (Arc::clone(self), team_ref.to_owned());
@@ -412,11 +412,14 @@ impl Jira {
         read.inspect_err(|trouble| self.say(*trouble))
     }
 
-    /// What was read for this team, as long as it is kept and the space is the team's.
-    pub fn reading(&self, team_ref: &str, id: &str) -> Option<Arc<Reading>> {
-        let reading = self.readings.reading(team_ref, id)?;
-        self.theirs(team_ref, &reading.board)?;
-        Some(reading)
+    /// What was read for this team, as long as all of it is kept and the spaces are the team's.
+    pub fn together(&self, team_ref: &str, ids: &[String]) -> Option<Together> {
+        let readings = ids.iter().map(|id| {
+            let reading = self.readings.reading(team_ref, id)?;
+            self.theirs(team_ref, &reading.board)?;
+            Some(reading)
+        });
+        Together::of(readings.collect::<Option<_>>()?, Vec::new())
     }
 
     /// What the look at a space says of it beside what it says of a board of any tool.

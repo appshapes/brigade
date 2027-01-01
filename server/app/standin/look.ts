@@ -17,7 +17,7 @@ export interface Followed {
 export type LookName = "empty" | "work" | "public" | SpaceName;
 /** A space whose versions come as releases, and one whose epics do. */
 export type SpaceName = "versions" | "epics";
-const AT: Record<LookName, number> = { empty: 0, work: 1, public: 3, versions: 6, epics: 7 };
+const AT: Record<LookName, number> = { empty: 0, work: 1, public: 3, versions: 7, epics: 8 };
 const examples = JSON.parse(await readFile(join(import.meta.dirname, "../examples/look.json"), "utf8")) as { answers: { result: LookAnswer } }[];
 
 export function lookOf(name: LookName, of: Board, you: string, app: string, version: string, answers: LookAnswers = {}): LookAnswer {
@@ -75,7 +75,7 @@ export const peopleOf = ({ beside }: LookAnswer): Person[] =>
   beside.people.map(({ id, name, shown, username, person_id, here }) => ({ id: person_id, elsewhere: [{ tool: beside.there ? "jira" : "trello", id, name: username, shown }], ...(!here && { name, not_here: true as const }) }) as Person);
 
 /** A work item of the example as the board has it once it came. Its comments are old, and no news to anybody. */
-export function wholeOf({ comments, commented: _, old_comments: __, as_it_came: ______, given: ___, notes: ____, answered_by: _____, files: _______, ...item }: Item, { id: board_id, name, tool }: Followed, people: LookAnswer["beside"]["people"]): Whole {
+export function wholeOf({ comments, commented: _, old_comments: __, as_it_came: ______, given: ___, notes: ____, answered_by: _____, files: _______, ...item }: Item, { id: board_id, name, tool }: Pick<Followed, "id" | "name" | "tool">, people: LookAnswer["beside"]["people"]): Whole {
   const by = tool === "jira" ? "Mira Lund, on Jira" : "Mira Lund, on Trello";
   const one = people.find(({ username }) => username === "Jira 1");
   const theirs = { tool, old: true as const, ...(one && { by: one.id }) };

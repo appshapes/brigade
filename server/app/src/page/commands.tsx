@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 import type { Item, Spot } from "../shapes.ts";
 import type { Store } from "../core/store.ts";
 import { canAsk } from "../core/decisions.ts";
-import { besideOf, canBeUrgent, columns, goesOutIn, hasEnded, inOrder, isByItsList, isFiltered, isOff, reordered, roadmapOf, unfiltered, type View } from "../core/view.ts";
+import { besideOf, canBeUrgent, columns, filtersOf, goesOutIn, hasEnded, inOrder, isByItsList, isFiltered, isOff, reordered, roadmapOf, unfiltered, type View } from "../core/view.ts";
 import { acted, aimed, useAim } from "./aim.ts";
 import { calledNow, useStars } from "./bar.tsx";
 import { asksYou } from "./decision.tsx";
@@ -207,8 +207,8 @@ export function useCommands(): () => Command[] {
     if (page === "board") {
       on("Filter", "f", () => ui.setOver({ is: "filter" }));
       for (const [by, name] of [
-        ["list", "Filter by list"], ["assignee", "Filter by who it is assigned to"], ["tag", "Filter by tag"], ["roadmap", "Filter by roadmap item"],
-      ] as const) on(name, undefined, () => ui.setOver({ is: "filter", by }));
+        ["list", "Filter by list"], ["assignee", "Filter by who it is assigned to"], ["tag", "Filter by tag"], ["roadmap", "Filter by roadmap item"], ["board", "Filter by Trello board"],
+      ] as const) if (filtersOf(shown, view).includes(by)) on(name, undefined, () => ui.setOver({ is: "filter", by }));
       if (!view.urgent) on("Show only what is urgent", "Shift+U", () => seen({ ...view, urgent: true }));
       on("Show only mine", "Shift+I", () => seen({ ...view, assignee: [shown.you] }));
       if (isFiltered(view)) on("Take every filter off", "Shift+F", () => seen(unfiltered(view)));

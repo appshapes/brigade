@@ -338,8 +338,9 @@ async fn a_space_is_read_for_the_team_whose_code_it_had_and_for_no_other() {
     assert_eq!((&*reading.team_ref, &reading.board), ("ferry", &quay));
     let space = &reading.source.boards[0];
     assert_eq!((space.name.as_str(), space.cards.len()), ("Quay app", 7));
-    assert!(jira.reading("ferry", &reading.id).is_some());
-    assert!(jira.reading("harbour", &reading.id).is_none());
+    let ids = [reading.id.clone()];
+    assert!(jira.together("ferry", &ids).is_some());
+    assert!(jira.together("harbour", &ids).is_none());
 
     // What the page is told beside the work, as the owner says what ends it. Another word has the space read anew.
     let there = jira.there("ferry", &reading).unwrap();
@@ -365,7 +366,7 @@ async fn a_space_is_read_for_the_team_whose_code_it_had_and_for_no_other() {
     assert!(!ended(&jira.there("ferry", &other).unwrap())[1].1);
     // Somebody asked for another code: the page that is open still has the space of the one before no more.
     jira.look_for("ferry", "ferry", None, true).await.unwrap();
-    assert!(jira.reading("ferry", &reading.id).is_none());
+    assert!(jira.together("ferry", &ids).is_none());
 }
 
 #[tokio::test]

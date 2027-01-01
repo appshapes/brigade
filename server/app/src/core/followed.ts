@@ -73,10 +73,7 @@ function archivedCame(team_ref: string, board: BoardFollowed): string[] {
 
 /** Takes what the server says now, and gives what there is to tell whoever brought a board that is here since. */
 export function heardFollowed(team_ref: string, answer: FollowedAnswer): string[] {
-  const said = answer.boards.filter(({ is }) => is === "here").flatMap((board) => {
-    const its = brought.get(`${team_ref} ${board.id}`);
-    return [...(its && brought.delete(`${team_ref} ${board.id}`) ? [arrived(board, its.archived)] : []), ...archivedCame(team_ref, board)];
-  });
+  const said = [...broughtCame(team_ref, answer), ...answer.boards.filter(({ is }) => is === "here").flatMap((board) => archivedCame(team_ref, board))];
   // It says none at all while it has not read them, as after a start.
   if (answer.boards.length === 0) colours.delete(team_ref);
   else if (answer.colours && JSON.stringify(answer.colours) !== JSON.stringify(coloursOf(team_ref))) colours.set(team_ref, answer.colours);
@@ -88,18 +85,54 @@ export function heardFollowed(team_ref: string, answer: FollowedAnswer): string[
   return said;
 }
 
+/** What whoever brought boards in this tab is told: of those that came by one press one sentence, once the last of them is here. */
+function broughtCame(team_ref: string, { boards, workspace, is_whole }: FollowedAnswer): string[] {
+  const mine = boards.filter(({ id }) => brought.has(`${team_ref} ${id}`));
+  return [...new Set(mine.map(({ since }) => since))].flatMap((since) => {
+    const its = mine.filter((one) => one.since === since);
+    // One that cannot go on is no reason to say nothing of the others.
+    if (its.some((one) => one.is === "arriving" && !stopsBy(one)?.isStopped)) return [];
+    const here = its.filter(({ is }) => is === "here");
+    const archived = here.map(({ id }) => brought.get(`${team_ref} ${id}`)!.archived).reduce((sum, one) => sum + one, 0);
+    for (const { id } of here) brought.delete(`${team_ref} ${id}`);
+    if (here.length < 2) return here.map((one) => arrived(one, archived));
+    const cards = here.reduce((sum, one) => sum + one.cards, 0);
+    return [is_whole && workspace && here.length === boards.length ? arrived({ name: workspace, cards }, archived, here.length) : severalCame(here.length, cards, archived)];
+  });
+}
+const stillThere = (archived: number): string => (archived === 0 ? "" : archived === 1 ? " One archived card is on Trello still." : ` ${count(archived)} archived cards are on Trello still.`);
+const severalCame = (boards: number, cards: number, archived: number): string => `${count(boards)} boards are here, with ${many(cards, "card")}.${stillThere(archived)}`;
+
 const many = (n: number, one: string): string => (n === 1 ? `one ${one}` : `${count(n)} ${one}s`);
 
-/** A board is here. */
-export function arrived({ name, cards, tool }: Pick<BoardFollowed, "name" | "cards" | "tool">, archived: number): string {
+/** A board is here, or a workspace with so many. */
+export function arrived({ name, cards, tool }: Pick<BoardFollowed, "name" | "cards" | "tool">, archived: number, boards?: number): string {
+  if (boards !== undefined) return `${name} is here: ${count(boards)} boards with ${many(cards, "card")}.${stillThere(archived)}`;
   const { card, old, at } = tellsOf({ tool });
   // Of a space, what was finished lately has come: what is there still is not all of what it finished.
   const rest = archived === 0 ? "" : tool === "jira" ? ` ${archived === 1 ? `One ${old} is` : `${count(archived)} ${old}s are`} ${at} still.` : archived === 1 ? ` Its one ${old} is ${at} still.` : ` Its ${count(archived)} ${old}s are ${at} still.`;
   return `${name} is here, with ${many(cards, card)}.${rest}`;
 }
 
+/** What is told of in one line: a board, or all of those that came with a workspace by one press. */
+export interface ToldOfOne extends BoardTold {
+  /** How many they were. */
+  boards?: number;
+}
+export function toldInOne(all: readonly BoardTold[]): ToldOfOne[] {
+  const lines = new Map<string, ToldOfOne>();
+  for (const one of all) {
+    const key = one.is === "archived" ? `${one.id} archived` : one.with && one.is !== "let_go" ? `${one.with.workspace} ${one.with.since}` : one.id;
+    const had = lines.get(key);
+    if (!had) lines.set(key, { ...one, id: key });
+    else lines.set(key, { ...had, id: key, name: one.with!.workspace, is: "came", at: had.at > one.at ? had.at : one.at, items: had.items + one.items, boards: (had.boards ?? 1) + 1 });
+  }
+  return [...lines.values()];
+}
+
 /** What happened to a board last, behind the name of whoever pressed for it; nothing for a word that this page does not know. */
-export function happened({ is, items, tool }: Pick<BoardTold, "is" | "items"> & Partial<Pick<BoardTold, "tool">>): string | undefined {
+export function happened({ is, items, tool, boards }: Pick<ToldOfOne, "is" | "items" | "boards"> & Partial<Pick<BoardTold, "tool">>): string | undefined {
+  if (boards !== undefined) return `brought it here · ${count(boards)} boards, ${items === 1 ? "1 work item" : `${count(items)} work items`}`;
   const work = items === 1 ? "1 work item" : `${count(items)} work items`;
   const beside = (words: string) => (items > 0 ? ` · ${words}` : "");
   switch (is) {

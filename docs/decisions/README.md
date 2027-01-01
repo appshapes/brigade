@@ -154,7 +154,8 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0144. Speak to every other tool through one interface, and hold it with a made-up tool](0144-speak-to-every-other-tool-through-one-interface-and-hold-it-with-a-made-up-tool.md)
 - [0145. Try a change that another tool did not take again when its card changes](0145-try-a-change-that-another-tool-did-not-take-again-when-its-card-changes.md)
 - [0146. Wait for the drive in what ships, and not in a debug build on macOS](0146-wait-for-the-drive-in-what-ships-and-not-in-a-debug-build-on-macos.md)
-- [0147. Let Brigade into a space of Jira by a code in its description](0147-let-brigade-into-a-space-of-jira-by-a-code-in-its-description.md)
+- [0147. Follow a whole Trello workspace, and let a later board wait for an owner](0147-follow-a-whole-trello-workspace-and-let-a-later-board-wait.md)
+- [0148. Let Brigade into a space of Jira by a code in its description](0148-let-brigade-into-a-space-of-jira-by-a-code-in-its-description.md)
 
 ## Record a decision
 

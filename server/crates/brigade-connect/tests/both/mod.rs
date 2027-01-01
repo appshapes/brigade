@@ -7,7 +7,7 @@ use brigade_board::change::Fields;
 use brigade_board::item::Item;
 use brigade_board::time::Instant;
 use brigade_board::write::{Author, File, Refused};
-use brigade_connect::arrive::Here;
+use brigade_connect::arrive::{Here, Numbered};
 use brigade_connect::back::Went;
 use brigade_connect::follow::{Following, Prints, board_then, follow};
 use brigade_connect::right::KnownAs;
@@ -176,7 +176,7 @@ impl Both {
             known: None,
             connection: CONNECTION,
             read_at: at(0),
-            keeps: true,
+            numbers: Numbered::Kept,
         };
         let arrival = arrive(&source, &here, &Answers::default());
         both.goes = arrival.shown().goes;
@@ -224,7 +224,7 @@ impl Both {
             known: Some(&self.known),
             connection: CONNECTION,
             read_at: at(self.minute),
-            keeps: true,
+            numbers: Numbered::Kept,
         };
         let following = Following {
             goes: &self.goes,
