@@ -403,10 +403,14 @@ fn statuses_of_one_name_end_work_alike() {
     }
     texts.statuses = all.to_string();
     texts.settled.dropped = BTreeSet::from(["20001".to_owned()]);
+    // The epic that is finished, too: what is not going to be done does not come out.
     let space = texts
         .with(10, |fields| fields["status"] = ends("20000", "rejected"))
+        .with(4, |fields| fields["status"] = ends("20000", "rejected"))
         .read()
         .unwrap();
+    assert_eq!(space.releases_gone, ["1005104"]);
+    assert!(!space.releases.iter().any(|one| one.id == "1005104"));
     let said: Vec<_> = { space.ends.iter() }
         .map(|end| (end.name.as_str(), end.is_dropped))
         .collect();
