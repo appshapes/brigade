@@ -71,15 +71,14 @@ pub struct Answered<'a> {
     pub versions: &'a [&'a str],
     /// All its issues, in pages, each with no more of it than [`ROW`].
     pub rows: &'a [&'a str],
-    /// Those that [`whole`] names, in pages, with all that they have.
+    /// Those that [`wanted`] names, in pages.
     pub issues: &'a [&'a str],
     /// The comments of an issue, by its id, that did not come with it: the newest 20 do.
     pub comments: &'a [(&'a str, &'a str)],
 }
 
-/// What says of an issue how it stands. Most of a space is finished long ago, and no more than this is read of it.
-pub const ROW: [&str; 8] = [
-    "summary",
+/// What says of an issue how it stands, and whether it may come. No more is asked for of one that stays there, so its title is not.
+pub const ROW: [&str; 7] = [
     "status",
     "statuscategorychangedate",
     "issuetype",
@@ -88,6 +87,28 @@ pub const ROW: [&str; 8] = [
     "security",
     "parent",
 ];
+
+/// What is asked for of an epic: what a release or a tag has of it.
+pub const EPIC: [&str; 10] = [
+    "summary",
+    "description",
+    "duedate",
+    ROW[0],
+    ROW[1],
+    ROW[2],
+    ROW[3],
+    ROW[4],
+    ROW[5],
+    ROW[6],
+];
+
+/// The issues of which more is asked for than their row, by their ids.
+pub struct Wanted {
+    /// With all that they have.
+    pub cards: Vec<String>,
+    /// With [`EPIC`].
+    pub epics: Vec<String>,
+}
 
 /// One of those answers; the number is the page's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -234,11 +255,13 @@ members!(Named { name: String });
 members!(Votes { votes: usize });
 // A mail address can be with it, and has no member here.
 members!(Account { id = "accountId": String, name = "displayName": String, active: bool, is = "accountType": String });
-// Another issue, as one names it. Its title comes with it, whoever may read that one, and has no member here.
+// Another issue, as one names it. Its title comes with it, whoever may read that one: see `Issues::other`.
 members!(Linked {
     id: String,
-    key: String
+    key: String,
+    fields: Titled
 });
+members!(Titled { title = "summary": String });
 members!(Link { is = "type": Words, inward = "inwardIssue": Option<Linked>, outward = "outwardIssue": Option<Linked> });
 members!(Words {
     inward: String,
@@ -475,13 +498,15 @@ impl<'a> Issues<'a> {
         format!("{}/browse/{key}", self.site)
     }
 
-    /// Another issue, as an issue names it. Its title is read from itself and never from there: an issue that may not come is named so too.
-    fn other(&self, id: &str, key: &str) -> Other {
+    /// Another issue, as an issue names it. It has a title only where it is one of ours: one that may not come is named with its title too.
+    fn other(&self, one: &Linked) -> Other {
+        let title = self.all.get(one.id.as_str()).map(|issue| &issue.fields.title);
         Other {
-            id: id.to_owned(),
-            key: key.to_owned(),
-            title: self.all.get(id).map(|issue| issue.fields.title.clone()),
-            link: self.link(key),
+            id: one.id.clone(),
+            key: one.key.clone(),
+            // Of one that stays there no title was asked for, and this is it.
+            title: title.map(|own| if own.is_empty() { &one.fields.title } else { own }.clone()),
+            link: self.link(&one.key),
         }
     }
 
@@ -571,11 +596,11 @@ fn is_read(
     fields.level.is_none() && comes()
 }
 
-/// The ids of the issues that are to be read whole, by the rows of all: nothing but the row is asked for of any other.
+/// Which issues are to be read, by the rows of all.
 ///
 /// # Errors
 /// For an answer that is none of Jira's.
-pub fn whole(answered: &Answered<'_>, settled: &Settled, at: Instant) -> Result<Vec<String>, Unreadable> {
+pub fn wanted(answered: &Answered<'_>, settled: &Settled, at: Instant) -> Result<Wanted, Unreadable> {
     let begun = Begun::of(answered)?;
     let versions: BTreeMap<&str, &Version> = { begun.versions.iter() }
         .map(|one| (one.id.as_str(), one))
@@ -583,7 +608,12 @@ pub fn whole(answered: &Answered<'_>, settled: &Settled, at: Instant) -> Result<
     let ends = lists(&begun.types, &begun.rows, settled).ends;
     let out = begun.out(settled);
     let those = { begun.rows.iter() }.filter(|row| is_read(&row.fields, out, &versions, &ends, at));
-    Ok(those.map(|row| row.id.clone()).collect())
+    let (epics, cards): (Vec<&Issue>, Vec<&Issue>) = those.partition(|row| row.fields.is.level == 1);
+    let ids = |of: Vec<&Issue>| of.into_iter().map(|row| row.id.clone()).collect();
+    Ok(Wanted {
+        cards: ids(cards),
+        epics: ids(epics),
+    })
 }
 
 /// Reads what Jira answered of one space. `account` is the id of the account that asked. `at` is when it was asked.
@@ -634,16 +664,6 @@ pub fn read(
     let own: BTreeMap<&str, _> = { issues.iter() }
         .filter_map(|issue| Some((issue.id.as_str(), own_fields(own.get(&issue.id)?))))
         .collect();
-    let mut uses: BTreeSet<Uses> = issues.iter().flat_map(|issue| issue.fields.uses()).collect();
-    if own.values().any(|(_, has_sprint, _)| *has_sprint) {
-        uses.insert(Uses::Sprints);
-    }
-    uses.insert(Uses::WebLinks);
-    let more_fields: BTreeSet<&str> = { own.values() }
-        .flat_map(|(_, _, others)| others.iter().copied())
-        .collect();
-    let more_fields = more_fields.len();
-
     let all = Issues {
         site: answered.site,
         all: issues.iter().map(|issue| (issue.id.as_str(), issue)).collect(),
@@ -658,6 +678,16 @@ pub fn read(
     };
     let rank = |issue: &Issue| own.get(issue.id.as_str()).and_then(|(rank, ..)| rank.as_deref());
     comes.sort_by_key(|issue| (nth(issue), rank(issue), number_of(&issue.key)));
+    let mut uses: BTreeSet<Uses> = comes.iter().flat_map(|issue| issue.fields.uses()).collect();
+    let of_those = || comes.iter().filter_map(|issue| own.get(issue.id.as_str()));
+    if of_those().any(|(_, has_sprint, _)| *has_sprint) {
+        uses.insert(Uses::Sprints);
+    }
+    uses.insert(Uses::WebLinks);
+    let more_fields: BTreeSet<&str> = of_those()
+        .flat_map(|(_, _, others)| others.iter().copied())
+        .collect();
+    let more_fields = more_fields.len();
 
     let (releases, releases_gone) = releases(&space, &versions, &comes, &all, &lists.ends, out);
     let go_on = || issues.iter().filter(|issue| !issue.fields.status.is_done());
@@ -896,14 +926,14 @@ fn lines(issue: &Issue, all: &Issues<'_>, account: &str) -> Vec<Line> {
     let linked = fields.links.iter().flat_map(|link| {
         let inward = link.inward.iter().map(|other| (&link.is.inward, other));
         let both = inward.chain(link.outward.iter().map(|other| (&link.is.outward, other)));
-        both.map(|(words, other)| (words.clone(), all.other(&other.id, &other.key)))
+        both.map(|(words, other)| (words.clone(), all.other(other)))
     });
     let linked: Vec<(String, Other)> = linked.collect();
     let reporter = Some(&fields.reporter.id).filter(|id| **id != fields.creator.id && *id != account);
     let rows = [
         some(&fields.due).map(Line::Due),
         some(&fields.priority.name).map(Line::Priority),
-        parent.map(|parent| Line::PartOf(all.other(&parent.id, &parent.key))),
+        parent.map(|parent| Line::PartOf(all.other(parent))),
         (!linked.is_empty()).then_some(Line::Linked(linked)),
         reporter.and_then(some).map(Line::ReportedBy),
     ];
