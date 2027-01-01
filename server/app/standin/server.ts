@@ -219,8 +219,11 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     const [one] = isFollowed(board).boards;
     return one?.tool === "jira" ? { id: one.id, name: one.name, tool: "jira" } : { id: THERE.id, name: THERE.name, tool: "trello" };
   };
-  /** Refuses whoever is not the owner of a team that has the tool on which it follows. */
-  const ownersOf = (board: Board): void => (thereOf(board).tool === "jira" ? ownersJira : ownersTrello)(board);
+  /** Refuses whoever is not the owner of a team that has the tool on which it follows, and an act that names the other one. */
+  const ownersOf = (board: Board, { tool }: { tool?: "jira" }): void => {
+    (tool === "jira" ? ownersJira : ownersTrello)(board);
+    if (isFollowed(board).boards.length > 0 && thereOf(board).tool !== (tool ?? "trello")) refuse("not_found", "not_on", "This page is not on for you.");
+  };
   const isFollowed = (board: Board) => followed.get(board.ref) ?? { workspace: "", now: "", boards: [], let_go: 0 };
   /** What the team is told of a board there from now on, by whoever looks. */
   const tells = (board: Board, was: "arriving" | "leaving", items: number): BoardTold[] => {
@@ -338,8 +341,8 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
         boards: boards.map((one) => (one.is === "here" ? { ...one, cards: one.cards + (stands.archived?.here ?? 0), ...stands } : held && one.is === "arriving" ? { ...one, held } : one)).concat(boards.length > 0 ? (switches.others ?? []) : []),
       };
     },
-    pause: ({ is_paused }, board) => {
-      ownersOf(board);
+    pause: ({ is_paused, ...asks }, board) => {
+      ownersOf(board, asks);
       const { paused: _, ...others } = switches.stands;
       switches.stands = is_paused ? { ...others, paused: { by: you(board).id, since: new Date().toISOString() } } : others;
       return { paused: is_paused };
@@ -380,8 +383,8 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       if (is_on) for (const one of switches.others ?? []) delete one.new_work;
       return { new_work: is_on };
     },
-    "who-is": ({ member, person_id }, board) => {
-      ownersOf(board);
+    "who-is": ({ member, person_id, ...asks }, board) => {
+      ownersOf(board, asks);
       const { tool } = thereOf(board);
       const on = tool === "jira" ? "on Jira" : "on Trello";
       const of = (one: Person) => one.elsewhere?.some(({ id }) => id === member);
@@ -408,21 +411,21 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       switches.stands = others;
       return { is: "here" };
     },
-    "bring-archived": ({ cards }, board) => {
-      ownersOf(board);
+    "bring-archived": ({ cards, ...asks }, board) => {
+      ownersOf(board, asks);
       const { here, there, can_come } = switches.stands.archived ?? { here: 0, there: 0, can_come: 0 };
       if (cards !== can_come || cards === 0) refuse("conflict", "other_number", "Another number of archived cards can come by now. Nothing has come yet.");
       switches.stands = { ...switches.stands, archived: { here, there, can_come, comes: { cards: 0, of: cards } } };
       return { board: thereOf(board).id };
     },
-    "let-go": (_, board) => {
-      ownersOf(board);
+    "let-go": (asks, board) => {
+      ownersOf(board, asks);
       const { boards } = isFollowed(board);
       const { leaves = 0 } = switches.brings;
       if (leaves > 0) {
         for (const one of boards) one.is = "leaving";
         switches.brings.leaves = 0;
-        setTimeout(() => answers["let-go"]({ team_ref: board.ref, board: thereOf(board).id }, board, new AbortController().signal), leaves).unref();
+        setTimeout(() => answers["let-go"](asks, board, new AbortController().signal), leaves).unref();
         return { let_go: true };
       }
       if (boards.length === 0) return { let_go: true };

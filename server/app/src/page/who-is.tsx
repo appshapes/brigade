@@ -60,7 +60,7 @@ export function WhoIsWho({ tool, has = {}, isYours, canChange }: { tool: "trello
     setSaid((was) => ({ ...was, [of.id]: to }));
     void run(async () => {
       try {
-        await ask("who-is", { team_ref, member: of.id, person_id: to }, AbortSignal.timeout(LOADS));
+        await ask("who-is", { team_ref, ...(tool === "jira" && { tool }), member: of.id, person_id: to }, AbortSignal.timeout(LOADS));
         setDone(`${of.who} ${t.at} ${to === NOBODY ? "is not in the team" : `is ${to === shown.you ? "you" : nameOf(to)}`} now.`);
       } finally {
         // The board's own people say it from here on, or that nothing was changed.
@@ -99,13 +99,13 @@ export function WhoIsWho({ tool, has = {}, isYours, canChange }: { tool: "trello
       </ul>
       {failed ? <p role="alert">{failed}</p> : <p role="status" className="small">{done}</p>}
       {isYours && theirs.some(({ person }) => person.not_here) && <p className="quiet small"><Invites>On the page People</Invites> you invite whoever is not in the team.</p>}
-      {asks && <Sure {...asks} t={t} nameOf={nameOf} close={() => setAsks(undefined)} yes={() => (setAsks(undefined), change(asks.of, asks.to))} />}
+      {asks && <Sure {...asks} tool={tool} t={t} nameOf={nameOf} close={() => setAsks(undefined)} yes={() => (setAsks(undefined), change(asks.of, asks.to))} />}
     </Its>
   );
 }
 
 /** Asks before anything changes, with what it changes. Whoever was nobody of the team is one with the other for good, as on the page People. */
-function Sure({ of: { id, who: name, person }, to, t, nameOf, close, yes }: { t: Tells; of: OneThere; to: PersonId; nameOf: (id: PersonId) => string; close: () => void; yes: () => void }) {
+function Sure({ of: { id, who: name, person }, to, tool, t, nameOf, close, yes }: { tool: "trello" | "jira"; t: Tells; of: OneThere; to: PersonId; nameOf: (id: PersonId) => string; close: () => void; yes: () => void }) {
   const { store: { team_ref } } = useTeam();
   const shown = useShown();
   const [goes, setGoes] = useState<number>();
@@ -115,12 +115,12 @@ function Sure({ of: { id, who: name, person }, to, t, nameOf, close, yes }: { t:
   useEffect(() => {
     if (joins) return;
     const over = new AbortController();
-    ask("who-is", { team_ref, member: id }, AbortSignal.any([over.signal, AbortSignal.timeout(LOADS)])).then(
+    ask("who-is", { team_ref, ...(tool === "jira" && { tool }), member: id }, AbortSignal.any([over.signal, AbortSignal.timeout(LOADS)])).then(
       (answer) => "goes" in answer && setGoes(answer.goes),
       (error: unknown) => over.signal.aborted || setFailed(sentence(error)),
     );
     return () => over.abort();
-  }, [team_ref, id, joins]);
+  }, [team_ref, tool, id, joins]);
   const isYou = to === shown.you;
   const then = to === NOBODY ? undefined : nameOf(to);
   const label = joins ? `Is ${name} the same person as ${then}?` : `Change who ${name} ${t.at} is?`;

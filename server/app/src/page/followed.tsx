@@ -6,7 +6,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { ask, Failed, inTurn, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
 import { ofArchived } from "../core/archived.ts";
 import { wentStays } from "../core/files-go.ts";
-import { againIn, clockOf, failureOf, heardFollowed, howFar, isNews, known, LATER, nextIn, notHeard, onFollowed, stopsBy, toolOf } from "../core/followed.ts";
+import { againIn, askOf, clockOf, failureOf, heardFollowed, howFar, isNews, known, LATER, nextIn, notHeard, onFollowed, stopsBy, toolOf } from "../core/followed.ts";
 import { barSaid, isCut, numbersSaid } from "../core/in-step.ts";
 import { count, tellsOf } from "../core/look.ts";
 import { dayOf } from "../core/project.ts";
@@ -214,7 +214,7 @@ function Here({ board, answer, lets, end, isLast }: { board: BoardFollowed; /** 
 }
 
 function LetGo({ board, close, gone }: { board: BoardFollowed; close: () => void; gone: () => void }) {
-  const { id, name, is, cards, waits_for, went, held, cut, tool } = board;
+  const { name, is, cards, waits_for, went, held, cut, tool } = board;
   const t = tellsOf(board);
   const { store: { team_ref }, refused } = useTeam();
   const { items } = useShown();
@@ -224,7 +224,7 @@ function LetGo({ board, close, gone }: { board: BoardFollowed; close: () => void
     setSent(true);
     setFailed(undefined);
     try {
-      await ask("let-go", { team_ref, board: id }, AbortSignal.timeout(LOADS));
+      await ask("let-go", askOf(team_ref, board), AbortSignal.timeout(LOADS));
       looksForFollowed();
       gone();
     } catch (error) {

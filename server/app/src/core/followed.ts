@@ -2,7 +2,7 @@
 // is said while one comes.
 
 import { Failed } from "./ask.ts";
-import type { BoardFollowed, BoardTold, FollowedAnswer } from "../shapes.ts";
+import type { BoardFollowed, BoardTold, FollowedAnswer, OfBoard } from "../shapes.ts";
 import { count, tellsOf, TRELLO } from "./look.ts";
 import type { Shown } from "./store.ts";
 
@@ -42,6 +42,9 @@ export function notHeard(team_ref: string, why: string): void {
 
 /** The tool whose work is here, as a team follows one: Trello where there is none. */
 export const toolOf = (answer: Pick<FollowedAnswer, "boards"> | undefined): "trello" | "jira" => (answer?.boards[0]?.tool === "jira" ? "jira" : "trello");
+
+/** What an act on a board that is here says of which it is. */
+export const askOf = (team_ref: string, { id, tool }: Pick<BoardFollowed, "id" | "tool">): OfBoard => ({ team_ref, board: id, ...(tool === "jira" && { tool: "jira" }) });
 
 /** What whoever brought a board in this tab is told once it is all here: how many of its cards are archived there, by the team and the board. */
 const brought = new Map<string, { archived: number }>();

@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ask, Failed, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
-import { clockOf, toolOf } from "../core/followed.ts";
+import { askOf, clockOf, toolOf } from "../core/followed.ts";
 import { takesNew } from "../core/goes-there.ts";
 import { goingOf, largeAt, wentStays } from "../core/files-go.ts";
 import { allStays, apartName, apartSaid, askedSaid, barOf, cameSaid, isAsked, standsOf, stayed, unreadSaid, waitSaid } from "../core/in-step.ts";
@@ -73,7 +73,7 @@ export function ItsState({ board, answer, isYours, lets }: { board: BoardFollowe
         <p className={stands.is === "cut" || stands.is === "barred" ? undefined : "quiet small"}>{stands.says}</p>
         {(back.failed && !helps || goesOn.failed) && <p role="alert">{back.failed ?? goesOn.failed}</p>}
         {isYours && stands.is === "cut" && <p className="acts">{stands.back && <button type="button" className="first" aria-disabled={back.isSent} onClick={() => void brings()}>Bring it back</button>}{lets}</p>}
-        {isYours && stands.is === "paused" && <p><button type="button" className="first" aria-disabled={goesOn.isSent} onClick={() => void goesOn.run(() => ask("pause", { team_ref, board: id, is_paused: false }, AbortSignal.timeout(LOADS)))}>Go on</button></p>}
+        {isYours && stands.is === "paused" && <p><button type="button" className="first" aria-disabled={goesOn.isSent} onClick={() => void goesOn.run(() => ask("pause", { ...askOf(team_ref, board), is_paused: false }, AbortSignal.timeout(LOADS)))}>Go on</button></p>}
       </div>
       {board.link && <a className="button" href={board.link} target="_blank" rel="noopener noreferrer">Open it {tellsOf(board).at} <Icon is="out" /></a>}
       {helps && <BringsBack key={helps} board={id} name={name} isToShow={helps === "not_shown"} says={back.failed} isSent={back.isSent} again={() => void brings()} close={() => setHelps(undefined)} />}
@@ -82,10 +82,10 @@ export function ItsState({ board, answer, isYours, lets }: { board: BoardFollowe
 }
 
 /** Has it wait: what changes there meanwhile comes when it goes on. */
-export function Pauses({ board: { id } }: { board: BoardFollowed }) {
+export function Pauses({ board }: { board: BoardFollowed }) {
   const { store: { team_ref } } = useTeam();
   const { isSent, failed, run } = useAct(() => undefined);
-  return <><button type="button" aria-disabled={isSent} onClick={() => void run(() => ask("pause", { team_ref, board: id, is_paused: true }, AbortSignal.timeout(LOADS)))}>Pause</button>{failed && <span role="alert"> {failed}</span>}</>;
+  return <><button type="button" aria-disabled={isSent} onClick={() => void run(() => ask("pause", { ...askOf(team_ref, board), is_paused: true }, AbortSignal.timeout(LOADS)))}>Pause</button>{failed && <span role="alert"> {failed}</span>}</>;
 }
 
 /** Whether what changes here goes there too, and for an owner of the team how that begins and ends. */

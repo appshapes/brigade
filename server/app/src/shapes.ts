@@ -54,7 +54,8 @@ export type Reason =
   | "not_known_yet"
   /** A gateway of the server is nobody to join, to part, to invite or to make an owner. */
   | "is_a_gateway"
-  /** Of `bring`: the team follows another workspace, the board is being let go of, or the team follows as many as it can. */
+  /** Of `bring`: the team follows another tool or another workspace, the board is being let go of, or the team follows as many as it can. */
+  | "another_tool"
   | "another_workspace"
   | "leaving"
   | "too_many_boards"
@@ -1338,6 +1339,12 @@ export interface BringAsk {
   answers?: LookAnswers;
   shown?: ShownLists;
 }
+/** A board that is followed: of Trello, where no tool is named. */
+export interface OfBoard {
+  team_ref: string;
+  tool?: "jira";
+  board: string;
+}
 /** `followed`: the boards of another tool whose work is here, for everybody in the team. */
 export interface FollowedAnswer {
   /** The workspace there, or the site of a Jira, empty while none is connected or it has no name. */
@@ -2068,11 +2075,11 @@ export interface Requests {
   bring: { asks: BringAsk; answers: { board: string } };
   followed: { asks: { team_ref: string }; answers: FollowedAnswer };
   /** Its archived cards, as many as `can_come` says. A conflict `other_number` when that is another number by now, and nothing comes then. */
-  "bring-archived": { asks: { team_ref: string; board: string; cards: number }; answers: { board: string } };
-  "let-go": { asks: { team_ref: string; board: string }; answers: { let_go: true } };
-  pause: { asks: { team_ref: string; board: string; is_paused: boolean }; answers: { paused: boolean } };
+  "bring-archived": { asks: OfBoard & { cards: number }; answers: { board: string } };
+  "let-go": { asks: OfBoard; answers: { let_go: true } };
+  pause: { asks: OfBoard & { is_paused: boolean }; answers: { paused: boolean } };
   /** Who somebody there is here, by their id there: the person, or an empty id for nobody of the team. Without one nothing changes, and the answer is how many work items go with them. */
-  "who-is": { asks: { team_ref: string; member: string; person_id?: PersonId }; answers: { goes: number } | { person_id: PersonId } };
+  "who-is": { asks: { team_ref: string; tool?: "jira"; member: string; person_id?: PersonId }; answers: { goes: number } | { person_id: PersonId } };
   /** Of a board that Brigade was taken off, or that was moved away. A conflict `not_there`, `elsewhere` or `not_shown` says what is to be done there first. */
   "take-back": { asks: { team_ref: string; board: string }; answers: { is: "here" } };
   /** Whether what changes here goes there. */
