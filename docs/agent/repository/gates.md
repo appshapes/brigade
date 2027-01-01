@@ -6,6 +6,8 @@
   so does CI's `supabase` job).
   Run `make supabase-start supabase-env` once, then `make test-all`, before pushing anything that touches
   `supabase/` or `internal/adapters/supabase`.
+- **Stress runs.** A stress run, many runs at once to find a rare red, is never made on a machine that others work on: it
+  goes to a machine of its own (the owner's ruling of 2027-01-01, work item 827).
 - **CI's shape** (card 245, owner rulings 2026-11-10). `ci.yml`'s `fast`, `lint`, `windows`, `supabase`, `e2e` and
   `server` jobs run side by side, so a run is as long as its longest job: never make one of them wait on another.
   Every job runs on a runner of GitHub's own, never a Blacksmith one (ADR 0043, the owner's ruling of 2026-12-04:
