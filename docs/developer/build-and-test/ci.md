@@ -19,7 +19,8 @@ tool versions the `fast` job prints in its "Runner image inventory" step; shellc
 sets `timeout-minutes`.
 
 A Go test that hangs is ended by `go test`, not by the job. `make test` gives each package `go_test_timeout`,
-15m on your machine; the `fast` job passes `go_test_timeout=10m`, under its own limit of 25 minutes. The job then
+15m on your machine; the `fast` job passes `go_test_timeout=10m`, under its own limit of 25 minutes. `make
+server-test` has `go_server_timeout` for the same, 15m on your machine and 5m in the `server` job. The job then
 fails, and its log has `panic: test timed out after 10m0s`, the test still running under `running tests:`, and
 every goroutine. A job that ends as cancelled at its limit names nothing, so the limit of each job that runs
 `go test` (`fast`, `windows`, `supabase`, `server`, and `docs-history.yml`'s `history`) stays above its test timeout by the sum the comment beside

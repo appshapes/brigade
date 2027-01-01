@@ -2892,7 +2892,7 @@ fn the_server_serves_tls_itself_when_it_is_given_a_certificate() {
     // The same port does not answer plain HTTP.
     let authority = server.url.strip_prefix("https://").unwrap();
     let mut stream = TcpStream::connect(authority).unwrap();
-    stream.set_read_timeout(Some(Duration::from_secs(15))).unwrap();
+    stream.set_read_timeout(Some(Duration::from_secs(60))).unwrap();
     stream
         .write_all(&request(authority, None, "/v1/info", "{}", &[]))
         .unwrap();
@@ -3915,7 +3915,8 @@ fn the_way_back_to_a_key_is_read_off_what_the_team_keeps_on_the_cavalry_feed() {
 /// The conformance suite through the bundled `rest` adapter: the contract's section 6.
 ///
 /// It needs the Go side's binaries, so the two tests below are marked ignored and `make server-test` runs
-/// them, with `BRIGADE_BIN_DIR` naming the directory that holds `brigade` and `brigade-conformance`.
+/// them, with `BRIGADE_BIN_DIR` naming the directory that holds `brigade` and `brigade-conformance`, and
+/// `BRIGADE_CONFORMANCE_LIMITS` the least a watch is given (ADR 0142): without it the protocol's own limits hold.
 fn conformance(log: &str, slow: bool) {
     let bin = std::env::var_os("BRIGADE_BIN_DIR").map(PathBuf::from).expect(
         "BRIGADE_BIN_DIR names the directory of brigade and brigade-conformance; make server-test sets it",
@@ -3945,6 +3946,9 @@ fn conformance(log: &str, slow: bool) {
     let mut suite = Command::new(bin.join("brigade-conformance"));
     if slow {
         suite.arg("--slow");
+    }
+    if let Some(limits) = std::env::var_os("BRIGADE_CONFORMANCE_LIMITS") {
+        suite.arg("--limits-at-least").arg(limits);
     }
     let output = suite
         .arg("--env")

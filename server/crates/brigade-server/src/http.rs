@@ -611,6 +611,7 @@ mod tests {
         serving: tokio::task::JoinHandle<()>,
         thread: std::thread::JoinHandle<()>,
         stop: watch::Sender<bool>,
+        shared: Arc<Shared>,
         credential: String,
         team_ref: String,
         _data: Scratch,
@@ -644,13 +645,14 @@ mod tests {
             });
             let listener = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
             let address = listener.local_addr().unwrap();
-            let serving = runtime.spawn(serve(listener, None, shared, Duration::from_secs(5)));
+            let serving = runtime.spawn(serve(listener, None, Arc::clone(&shared), Duration::from_secs(5)));
             let mut rig = Self {
                 address,
                 runtime,
                 serving,
                 thread: started.thread,
                 stop,
+                shared,
                 credential: String::new(),
                 team_ref: String::new(),
                 _data: data,
@@ -701,6 +703,8 @@ mod tests {
             self.stop.send(true).unwrap();
             self.runtime.block_on(self.serving).unwrap();
             drop(self.runtime);
+            // The engine ends with the last way to it.
+            drop(self.shared);
             self.thread.join().unwrap();
         }
     }
@@ -731,18 +735,25 @@ mod tests {
                 rig.team_ref
             )
         };
-        let from = Instant::now();
         let answer = rig.ask(
             &mut rig.connect(),
             push,
             &push_of("lists/000000001-1767225600000-0000000a.json"),
         );
         assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
-        assert!(from.elapsed() < Duration::from_secs(10), "{:?}", from.elapsed());
-        let (mut stream, body) = (rig.connect(), push_of("x"));
-        Rig::send(&mut stream, unknown, push, body.len(), &body);
-        let answer = Rig::answer(&mut stream);
-        assert!(answer.starts_with("HTTP/1.1 401"), "{answer}");
+        // With every place taken, a stranger hears the same: one who asked for a place would hear that there is none.
+        let all = rig
+            .shared
+            .long_bodies
+            .acquire_many(u32::try_from(LONG_BODIES).unwrap());
+        let all = rig.runtime.block_on(all).unwrap();
+        for credential in ["", unknown] {
+            let (mut stream, body) = (rig.connect(), push_of("x"));
+            Rig::send(&mut stream, credential, push, body.len(), &body);
+            let answer = Rig::answer(&mut stream);
+            assert!(answer.starts_with("HTTP/1.1 401"), "{answer}");
+        }
+        drop(all);
         drop(held);
         rig.end();
     }

@@ -662,13 +662,18 @@ fn a_web_address_is_a_link_to_the_whole_of_itself() {
 
 #[test]
 fn no_text_takes_long_to_write() {
-    // Every gateway of the server waits while one message is written. Read again for each beginning and for each bracket,
-    // one of the longest took most of a minute; this one is shorter, so that the test ends also when it fails.
-    let text = format!("{}{}", "https://.".repeat(250), ")".repeat(3000));
-    let begun = std::time::Instant::now();
-    written(&format!("to: dana@example.com\n\n{text}"));
-    let took = begun.elapsed();
-    assert!(took < std::time::Duration::from_secs(5), "{took:?}");
+    // Every gateway of the server waits while one message is written. Each of these is far longer than a message can be, so that
+    // the two ways are far apart: read once, either takes a tenth of a second, and read again for each beginning or for each
+    // bracket, more than four minutes.
+    let beginnings = "https://.".repeat(100_000);
+    let brackets = format!("https://a.example/{}", ")".repeat(300_000));
+    for (text, links) in [(beginnings, 0), (brackets, 1)] {
+        let begun = std::time::Instant::now();
+        let shown = escape_with_links(&text);
+        let took = begun.elapsed();
+        assert_eq!(shown.matches("<a ").count(), links);
+        assert!(took < std::time::Duration::from_secs(40), "{took:?}");
+    }
 }
 
 #[test]

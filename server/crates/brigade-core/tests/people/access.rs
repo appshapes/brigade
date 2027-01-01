@@ -3159,14 +3159,16 @@ fn many_who_wait_with_one_name_cost_little() {
             .map(|(seq, name)| claim(&id, seq, json!({"name": name})))
     });
     rig.push(&owner, files.collect());
-    for _ in 0..100 {
+    // With 200 of them this takes seconds. The way it once was, which walked over everybody for each name of each person, took
+    // a minute with half as many, and four times that with these: the limit lies far from both, so that no busy machine
+    // turns this red.
+    let started = std::time::Instant::now();
+    for _ in 0..200 {
         rig.join("max");
     }
-    let started = std::time::Instant::now();
     rig.push(&owner, vec![item(1, 150, "dana", None, None)]);
     let took = started.elapsed();
-    // A walk over everybody for each of them took seconds here.
-    assert!(took < std::time::Duration::from_secs(1), "{took:?}");
+    assert!(took < std::time::Duration::from_secs(60), "{took:?}");
 }
 
 /// Sam's computer made Sam, and his account came by an invitation of which the owner said that it was his.
