@@ -75,7 +75,7 @@ The server has to reach three places over HTTPS: your site, `auth.atlassian.com`
 | The id may not read work items, or may not read people | That cannot be changed later. Ask whoever runs your Jira for a new id and secret of the same account, with the rights `read:jira-work` and `read:jira-user` |
 | Atlassian takes the id and the secret, but they do not open the Jira at strait-ferries.atlassian.net | Ask whoever runs your Jira to let the account use Jira there, and see that the site is the right one |
 | auth.atlassian.com does not answer | This server has to reach it on port 443 |
-| auth.atlassian.com answered something that is no answer of Jira's | Try again in a minute. If it stays so: is there a proxy between? |
+| auth.atlassian.com gave an answer that Brigade cannot read | Try again in a minute. If it stays so, something between this server and Atlassian may be answering instead, such as a proxy. Ask whoever looks after your network |
 
 ## Give it another id and secret
 

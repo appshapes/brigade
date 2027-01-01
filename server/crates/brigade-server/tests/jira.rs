@@ -116,6 +116,8 @@ fn the_operator_is_told_what_is_wrong_and_whom_to_ask() {
                    ends in .atlassian.net.";
     let rights = "That cannot be changed later. Ask whoever runs your Jira for a new id and secret of the same account, with the \
                   rights read:jira-work and read:jira-user.";
+    let unread = "auth.atlassian.com gave an answer that Brigade cannot read. Try again in a minute. If it stays so, something between \
+                  this server and Atlassian may be answering instead, such as a proxy. Ask whoever looks after your network.";
     for (at, (there, says, questions)) in [
         (but(0, 404, json!("no page")), no_jira.to_owned(), 1),
         (but(0, 200, json!({"cloudId": "../../MUST-NOT-LEAK"})), no_jira.to_owned(), 1),
@@ -140,12 +142,12 @@ fn the_operator_is_told_what_is_wrong_and_whom_to_ask() {
         ),
         (
             but(1, 503, json!({})),
-            "auth.atlassian.com answered something that is no answer of Jira's.".to_owned(),
+            unread.to_owned(),
             2,
         ),
         (
             but(1, 200, json!("hello")),
-            "auth.atlassian.com answered something that is no answer of Jira's.".to_owned(),
+            unread.to_owned(),
             2,
         ),
         (there("read:jira-user write:jira-work"), format!("The id may not read work items. {rights}"), 2),

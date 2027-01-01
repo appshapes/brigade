@@ -10,7 +10,8 @@ use crate::outbound::{Outbound, Reply};
 
 fn unread(host: &str) -> String {
     format!(
-        "{host} answered something that is no answer of Jira's. Try again in a minute. If it stays so: is there a proxy between?"
+        "{host} gave an answer that Brigade cannot read. Try again in a minute. If it stays so, something between this server and \
+         Atlassian may be answering instead, such as a proxy. Ask whoever looks after your network."
     )
 }
 
