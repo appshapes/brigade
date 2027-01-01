@@ -20,8 +20,7 @@ import { isByKey } from "./pressed.ts";
 import { turnSide, useSide } from "./sidebar.ts";
 import { useShown, useTeam } from "./team.tsx";
 import { useTheme } from "./theme.ts";
-import { stopsBy } from "../core/followed.ts";
-import { barOf, isBehind, isCut } from "../core/in-step.ts";
+import { dotOf } from "../core/workspace.ts";
 import { useFollowed } from "./from-trello.tsx";
 import { useTrial } from "./timeline.tsx";
 import { useQuery, useUi, useView, useWhere, type Page } from "./ui.tsx";
@@ -55,8 +54,8 @@ export function SideBar({ out, bar, leave }: { out: boolean; bar: RefObject<HTML
     void navigate({ href: `/app/${team}/${to}` });
   };
   const mine = page === "board" && isMineAlone(search, shown.you);
-  const stopped = followed?.boards.some((one) => stopsBy(one)?.isStopped) ? ", stopped on its way" : followed?.boards.some(isCut) ? ", stopped" : followed?.boards.some(barOf) ? ", may only be read" : undefined;
-  const trellos = stopped ? <><span className="said">{stopped}</span><i className="dot stopped" /></> : followed?.boards.some((one) => isBehind(one, followed)) && <><span className="said">, behind</span><i className="dot is-late" /></>;
+  const dot = followed && dotOf(followed);
+  const trellos = dot && <><span className="said">, {dot.says}</span><i className={dot.isStopped ? "dot stopped" : "dot is-late"} /></>;
   const link = (to: string, name: string, icon: IconName, here: boolean, keys?: string, more?: ReactNode) => (
     <li key={to}>
       <a href={`/app/${team}/${to}`} aria-current={here ? "page" : undefined} onClick={(event) => go(event, to)}>

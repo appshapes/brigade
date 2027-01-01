@@ -558,6 +558,7 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
       await its(page).getByRole("heading", { name: "Brigade may only read Ferry app now" }).waitFor();
       await its(page).getByText("What changes on Trello comes here. What is changed here waits. An admin of that board on Trello can let Brigade change it.").waitFor();
       await line(page).locator(".dot.stopped").waitFor();
+      assert.match(await line(page).innerText(), /Trello\s*, changes wait/);
       await stops.click();
       await dialog(page).getByText("What went to Trello stays there, and what changes there goes on coming here.").waitFor();
       await dialog(page).getByText("What waits here does not go there any more.").waitFor();

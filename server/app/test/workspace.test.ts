@@ -8,7 +8,7 @@ import { happened, toldInOne } from "../src/core/followed.ts";
 import type { Shown } from "../src/core/store.ts";
 import { rowsOf } from "../src/core/look.ts";
 import { boardsThere, filtersOf, seenIn, tally } from "../src/core/view.ts";
-import { allStand, boardsWait, namesOf, readersSaid } from "../src/core/workspace.ts";
+import { allStand, boardsWait, dotOf, namesOf, readersSaid } from "../src/core/workspace.ts";
 import type { BoardFollowed, BoardThere, BoardTold, FollowedAnswer, Item, UnreadThere } from "../src/shapes.ts";
 import { TEAMS } from "../standin/server.ts";
 import { WholeThere } from "../standin/whole.ts";
@@ -84,6 +84,31 @@ test("which boards come is asked only where there is a choice, and of one that w
     [false, false, [[undefined, undefined], ["More than 10,000 cards, so it cannot come.", undefined], ["It could not be read from Trello.", "now"]]]);
   const many = rows([there("a", 22)], [unread("b", "too_many")]);
   assert.deepEqual([many.title, many.isToChoose, many.isUnread, many.rows[1]!.canBeRead], ["2 boards there, more than a team can follow", true, true, "with room"]);
+});
+
+test("a later board on its way stands first until it is here, and each that is not here yet has its sign", () => {
+  const coming = { is: "arriving", cards: 0, of: 2, since: before_(1) } as const;
+  const rows = (...boards: BoardFollowed[]) => stand(answer(boards)).rows.map(({ name, is }) => `${name} ${is}`);
+  const off = { cut: { is: "taken_off", since: before_(30) } } as Partial<BoardFollowed>;
+  assert.deepEqual(rows(board(0), board(1, off), board(2, coming)), ["Crew rota waits", "Quays and signs stopped", "Ferry app here"]);
+  // Of those that come together with others the ones that stopped are seen first.
+  const all = { is: "arriving", cards: 0 } as const;
+  assert.deepEqual(rows(board(0), board(1, all), board(2, all)), ["Quays and signs waits", "Crew rota waits", "Ferry app here"]);
+});
+
+test("the way to the page has the colour of what stands at its top", () => {
+  const dot = (...boards: Partial<BoardFollowed>[]) => dotOf(answer(boards.map((one, nth) => board(nth, one))));
+  const writes = { writes: { by: "kim", since: before_(60), bar: "board_only_reads" } } as const;
+  const cut = (is: string) => ({ cut: { is, since: before_(30) } }) as Partial<BoardFollowed>;
+  assert.equal(dot({}, {}), undefined);
+  assert.deepEqual(dot({}, writes), { says: "changes wait", isStopped: false });
+  assert.deepEqual(dot(writes, cut("taken_off")), { says: "stopped", isStopped: true }, "red where both are so");
+  assert.deepEqual(dot({ read: before_(30) }, writes), { says: "behind", isStopped: false });
+  assert.equal(dot({}, cut("closed")), undefined, "the others are in step");
+  const { is_whole: _, ...one } = answer([board(0, cut("closed"))]);
+  assert.deepEqual(dotOf(one), { says: "stopped", isStopped: true });
+  // The page of one board alone shows that in red, and the way there as well.
+  assert.deepEqual(dotOf({ ...one, boards: [board(0, writes)] }), { says: "changes wait", isStopped: true });
 });
 
 test("boards that wait for an owner are one line on Home", () => {

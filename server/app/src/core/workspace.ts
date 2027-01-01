@@ -4,7 +4,7 @@
 import type { BoardFollowed, BoardLeftThere, FollowedAnswer, PersonId } from "../shapes.ts";
 import { stopsBy } from "./followed.ts";
 import { ago } from "./from-trello.ts";
-import { barOf, isBehind, readAt, sinceIt, standsOf, timeOf, TOLD_FOR, whenIt, whyBehind } from "./in-step.ts";
+import { barOf, isBehind, isCut, readAt, sinceIt, standsOf, timeOf, TOLD_FOR, whenIt, whyBehind } from "./in-step.ts";
 import { count } from "./look.ts";
 import { dayOf } from "./project.ts";
 import { nearDay } from "./sayings.ts";
@@ -90,6 +90,8 @@ export function allStand(answer: FollowedAnswer, at: number, nameOf: (id: Person
   const barred = here.filter((one) => !behind.includes(one) && barOf(one));
   const isRead = here.filter((one) => !one.paused && !one.cut && !behind.includes(one));
   const goes = stays.some(goesThere);
+  // What is brought together is one arrival. A board that comes to others which are here long is one of its own.
+  const isFirst = here.length === 0 || here.some(({ since }) => moving.some((one) => one.since === since));
 
   /** Some of the boards as the subject of a sentence, and whether they are several. */
   const subject = (some: readonly BoardFollowed[]): [who: string, isMany: boolean] => {
@@ -120,8 +122,6 @@ export function allStand(answer: FollowedAnswer, at: number, nameOf: (id: Person
     }
     if (off.length > 0) return { is: "stopped", title: are(off, "not in step"), says: `${rest(off)}${readSaid}` };
     if (moving.length > 0) {
-      // What is brought together is one arrival. A board that comes to others which are here long is one of its own.
-      const isFirst = here.length === 0 || here.some(({ since }) => moving.some((one) => one.since === since));
       const many = moving.length > 1;
       if (!isFirst) return { is: "moving", title: many ? `${count(moving.length)} boards are on their way` : `${moving[0]!.name} is on its way`, says: `${many ? "They come by themselves" : "It comes by itself"}, also when you close this page. The other board${stays.length - moving.length === 1 ? " goes" : "s go"} on as before.` };
       const far = here.length === 0 ? `None of ${count(stays.length)} boards is here yet.` : `${count(here.length)} of ${count(stays.length)} boards ${here.length === 1 ? "is" : "are"} here.`;
@@ -162,7 +162,7 @@ export function allStand(answer: FollowedAnswer, at: number, nameOf: (id: Person
     if (is === "arriving") {
       if (stops?.isStopped) return row(`${stops.is} ${stops.isForOperator || isYours ? stops.then : "An owner of your team can see to it."}`, "stopped", isYours && !stops.isForOperator && "let go");
       const far = cards === 0 ? (of === undefined ? "Not here yet" : `${cardsOf(of)}, not here yet`) : of === undefined ? `${cardsOf(cards)} ${cards === 1 ? "is" : "are"} here` : `${count(Math.min(cards, of))} of ${cardsOf(of)} ${of === 1 ? "is" : "are"} here`;
-      return row(stops ? `${far}. ${stops.is} ${stops.then}` : far);
+      return row(stops ? `${far}. ${stops.is} ${stops.then}` : far, "waits");
     }
     if (off.includes(board)) return row(cutSaid(board, at, isWhole, isYours), "stopped", isYours && (board.cut!.is in BACK ? "back" : "let go"));
     if (closed.includes(board)) return row(cutSaid(board, at, isWhole, isYours));
@@ -177,18 +177,35 @@ export function allStand(answer: FollowedAnswer, at: number, nameOf: (id: Person
   const ofLeft = (one: BoardLeftThere): BoardRow => ({
     id: one.id, name: one.name, link: one.link, says: leftSaid(one, at, nameOf), is: one.left ? "left" : "waits", ...(isYours && { act: one.left ? "look" as const : "says" as const }),
   });
-  const rows = boards.map(rowOf);
-  // What somebody has to see to comes first, and what is not here last.
+  // One that the first sentence names is not to be looked for.
+  const named = moving.length === 1 && !isFirst ? moving : [];
+  const rows = boards.filter((one) => !named.includes(one)).map(rowOf);
+  // Behind it what somebody has to see to comes first, and what is not here last.
   return {
     ...stand,
     paused: paused.map(({ id }) => id),
     rows: [
+      ...named.map(rowOf),
       ...others.filter(({ left }) => !left).map(ofLeft),
       ...rows.filter(({ is }) => is === "stopped"), ...rows.filter(({ is }) => is === "waits"), ...rows.filter(({ is }) => is === "here"),
       ...others.filter(({ left }) => left).map(ofLeft),
     ],
   };
 }
+/**
+ * What stands behind the name of the page in the side bar, in the colour of the sign at the top of that page: red where a board has stopped,
+ * amber where the tool does not answer, or where of several boards some only have changes that wait. The page of one alone shows that in red.
+ */
+export function dotOf(answer: FollowedAnswer): { says: string; isStopped: boolean } | undefined {
+  const { boards } = answer;
+  const isOne = boards.length === 1 && !answer.is_whole;
+  if (boards.some((one) => stopsBy(one)?.isStopped)) return { says: "stopped on its way", isStopped: true };
+  // Among several one that was closed there is no fault.
+  if (boards.some((one) => isCut(one) && (isOne || one.cut!.is !== "closed"))) return { says: "stopped", isStopped: true };
+  if (boards.some((one) => isBehind(one, answer))) return { says: "behind", isStopped: false };
+  return boards.some(barOf) ? { says: "changes wait", isStopped: isOne } : undefined;
+}
+
 /** What an owner can bring back. */
 const BACK = { taken_off: true, added_again: true, moved_away: true, moved_back: true };
 
