@@ -212,7 +212,9 @@ export function ListsPage(): ReactNode {
 /** A name that can be changed where it stands. */
 function Named({ name, label, most, save }: { name: string; label: string; most: number; save: (name: string) => void }) {
   const [text, setText] = useState(name);
-  useEffect(() => setText(name), [name]);
+  // Another name takes the place of what is typed, and the first one of nothing: somebody may type before an effect has run.
+  const [had, setHad] = useState(name);
+  if (had !== name) (setHad(name), setText(name));
   const end = () => {
     const next = oneLine(text);
     if (next && next !== name) save(next);

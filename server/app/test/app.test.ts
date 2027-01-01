@@ -1191,6 +1191,27 @@ describe("the shell", () => {
     assert.ok((await box.boundingBox())!.width > before + 40);
   });
 
+  test("what is typed in a field the moment it is drawn stays there: the name of a list", async () => {
+    await on.page.addInitScript(() => {
+      new MutationObserver((_, me) => {
+        const box = document.querySelector<HTMLInputElement>('input[aria-label="The name of the list Todo"]');
+        if (!box) return;
+        me.disconnect();
+        box.focus();
+        document.execCommand("selectAll");
+        document.execCommand("insertText", false, "Next up");
+      }).observe(document, { childList: true, subtree: true });
+    });
+    const page = await on.open("lists");
+    await page.keyboard.press("Enter");
+    await page.getByLabel("The name of the list Next up").waitFor();
+    assert.equal(on.board().lists.find(({ key }) => key === "todo")!.name, "Next up");
+    // Somebody else's name for it is there at once, all the same.
+    elsewhere(on.board(), { do: "rename-list", list: "todo", name: "Soon" });
+    await page.getByLabel("The name of the list Soon").waitFor();
+    assert.equal(await page.getByLabel("The name of the list Soon").inputValue(), "Soon");
+  });
+
   withEachLetters(test, "the longest name of a list leaves the title its room in a search", async () => {
     const page = await on.open("lists");
     const name = "What waits until a customer has said which of the two it is to be".slice(0, 64);
