@@ -60,6 +60,8 @@ pub struct There {
     pub missing: Option<&'static str>,
     /// The same for 503.
     pub down: Option<&'static str>,
+    /// By how many seconds it is later there than here.
+    pub ahead: i64,
     /// The bytes of the files, by `content` or `thumbnail` and their ids.
     pub files: BTreeMap<String, Vec<u8>>,
     /// An address that is given in place of a file's bytes.
@@ -145,8 +147,11 @@ impl Space {
     /// All comments of one of its issues.
     fn notes(&self, id: &str) -> Option<Vec<Value>> {
         let issue = self.issues.iter().find(|issue| issue["id"] == id)?;
-        let with_it = || { issue["fields"]["comment"]["comments"].as_array() }.cloned();
-        self.comments.get(id).cloned().or_else(with_it)
+        let with_it = issue["fields"]["comment"]["comments"].as_array()?;
+        let mut all = self.comments.get(id).cloned().unwrap_or_default();
+        let had: Vec<Value> = all.iter().map(|note| note["id"].clone()).collect();
+        all.extend(with_it.iter().filter(|note| !had.contains(&note["id"])).cloned());
+        Some(all)
     }
 
     /// The same in the older form, in which a picture or a file stands by its name.
@@ -199,13 +204,25 @@ fn page(asked: &Asked, all: &[Value], of: &str) -> Said {
 }
 
 /// Now, as Jira writes it.
-fn now_there() -> String {
+pub fn now_there() -> String {
     written(now())
 }
 
 fn now() -> i64 {
     let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
     i64::try_from(since.as_secs()).unwrap()
+}
+
+/// A time as HTTP writes it.
+fn date(seconds: i64) -> String {
+    let text = Moment { seconds, nanos: 0 }.rfc3339();
+    let (day, time) = text.split_once('T').unwrap();
+    let parts: Vec<&str> = day.split('-').collect();
+    let months = "JanFebMarAprMayJunJulAugSepOctNovDec";
+    let month = (parts[1].parse::<usize>().unwrap() - 1) * 3;
+    // Nobody reads the day of the week.
+    let month = &months[month..month + 3];
+    format!("Fri, {} {month} {} {} GMT", parts[2], parts[0], &time[..8])
 }
 
 fn written(seconds: i64) -> String {
@@ -456,7 +473,11 @@ impl Jira {
         };
         let there = Arc::new(Mutex::new(there));
         let its = Arc::clone(&there);
-        let stand_in = StandIn::start(move |asked| its.lock().unwrap().answer(asked));
+        let stand_in = StandIn::start(move |asked| {
+            let mut its = its.lock().unwrap();
+            let at = date(now() + its.ahead);
+            its.answer(asked).with("date", &at)
+        });
         Self { stand_in, there }
     }
 

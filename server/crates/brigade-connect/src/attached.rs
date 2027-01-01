@@ -393,11 +393,13 @@ pub fn on_their_way(
 pub fn gives<'a>(card: &Hangs, item: &'a Item, tool: Tool, since: Goes) -> Gives<'a> {
     let mut out = Gives::default();
     // A card of which only the number of its files is known says nothing of any of them.
-    let is_read = !card.all.is_empty() || card.count == 0;
+    let is_read = !card.all.is_empty() || !card.told.is_empty() || card.count == 0;
     if !is_read {
         return out;
     }
-    let hangs = |id: &str| card.all.iter().any(|one| one.id == id);
+    let hangs = |id: &str| {
+        { card.all.iter() }.any(|one| one.id == id) || card.told.iter().any(|(told, _)| told == id)
+    };
     // Which of ours hang there without anybody here knowing it: the answer that said so was lost. That is found out also where files go
     // there no more, or where the file was removed here meanwhile.
     let named = |id: &String| {
