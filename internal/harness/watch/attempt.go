@@ -268,6 +268,7 @@ func (w *watcher) eventLoop(s *session, r *attemptResult) {
 			// no goroutine, no knob, no new deadline, and the same
 			// "within 2 s" every other reaction already promises.
 			w.applyRelease()
+			w.looked(LookLive)
 		case <-hbTick.C:
 			s.requestHeartbeat()
 		case <-w.ctx.Done():

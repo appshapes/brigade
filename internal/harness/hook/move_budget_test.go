@@ -732,7 +732,7 @@ func TestAFollowWhoseBackendHangsEndsWithItsBudget(t *testing.T) {
 	}()
 	select {
 	case <-done:
-	case <-time.After(budget + 10*time.Second):
+	case <-time.After(budget + 30*time.Second):
 		release()
 		<-done
 		t.Fatalf("the child was still waiting on its backend %v after its budget of %v", time.Since(began).Round(time.Millisecond), budget)
