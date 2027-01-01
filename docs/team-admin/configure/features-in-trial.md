@@ -102,7 +102,7 @@ They come one after the other, once the cards are here. A work item says that fi
 | One of which Trello does not say how large it is | |
 | One that Trello does not give | The server asks again for a day. Turn **Files come too** off and on, and it asks anew |
 
-A file that somebody attaches there later follows like any other change, and **one that is removed there is removed here**, where you can put it back for 30 days. One that came from there and that you remove here stays on the card, does not come again, and the work item says that it is still there. An archived card brings no files. What came stays when the card is archived later, or when you let go of the board.
+A file that somebody attaches there later follows like any other change, and **one that is removed there is removed here**, where you can put it back for 30 days. One that came from there and that you remove here stays on the card, does not come again, and the work item says that it is still there. An archived card brings no files. What came stays when the card is archived later, or when you let go of the board. A file that is taken off an archived card stays here too.
 The switch on the page **Trello** ends all of it: what is here stays, and nothing of files comes any more, a removal neither. It reads **Files come too**, and **Files go both ways** where files [go to Trello](#let-changes-go-to-trello) too.
 
 When somebody on Trello changes a text that you wrote here with pictures in it, their text has the pictures' names. The files stay on the work item.
@@ -246,6 +246,8 @@ A new file comes once it is a minute old.
 When a file that came from Jira is deleted there, or only some may read its comment now, it is removed here too. Brigade cannot always tell which of the two it was, so neither can be put back: **whoever deletes a file in Jira by mistake cannot get it back from here**, as they can with a file from Trello. The server deletes the file at once. Once everybody can read it there again, it comes again.
 
 The same becomes of all files of a work item that is deleted in Jira, that gets a security level, or that Brigade cannot read there any more. Its texts stay here. One that was moved to another space keeps its files.
+
+**All of this is so for work that is still on your board's lists.** Work that is finished in Jira and has left the lists is not read again, so its files stay here and your team can open them, also when somebody deletes or restricts them in Jira later. If such a file has to go, remove it from its work item here too. It can be put back for 30 days.
 
 While your team has the files off, or the space is paused, nothing goes from here.
 
