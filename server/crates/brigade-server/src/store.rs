@@ -876,11 +876,12 @@ impl Store {
         Ok(Arc::clone(teams.entry(team_ref.to_owned()).or_insert(team)))
     }
 
-    /// The id that an upload's file has: the same for each of its pieces, and nobody else's.
-    fn id_of(piece: &Piece<'_>) -> String {
+    /// The id that an upload's file has: the same for each of its pieces, and nobody else's. That of a file which the server fetches has the
+    /// places' mark in it, which nobody else knows: a change about it cannot be written before it is here (ADR 0158).
+    fn id_of(&self, piece: &Piece<'_>) -> String {
         let (kind, account) = match piece.by {
             Sender::Account(account, _) | Sender::Owner(account, _) => ("brigade file", account),
-            Sender::Server => ("brigade file of another tool", ""),
+            Sender::Server => ("brigade file of another tool", self.place.mark.as_str()),
         };
         let of = format!("{kind}\n{}\n{account}\n{}", piece.team_ref, piece.upload);
         let mut id = sha256_hex(&of);
@@ -1010,7 +1011,7 @@ impl Store {
         }
         let team = self.team(piece.team_ref)?;
         let mut team = held(&team);
-        let (own, broken) = (Self::id_of(piece), |error: std::io::Error| failed(&error));
+        let (own, broken) = (self.id_of(piece), |error: std::io::Error| failed(&error));
         // Two who bring the same file that is lacking have each their own way in, so that neither spoils the other's.
         let way = name_of(&own, piece.is_small);
         let id = piece.named.map_or(own, str::to_owned);
@@ -1190,6 +1191,39 @@ impl Store {
         let sizes = sizes.map_err(|error| failed(&error))?;
         let is_here = |id: &String| sizes.contains_key(&name_of(id, false));
         Ok(ids.into_iter().filter(|id| !is_here(id)).collect())
+    }
+
+    /// Which of the files are not here, for whoever does something that cannot be undone when one is not: a place that is not the
+    /// server's own at the moment, such as a disk that is not there, has lost nothing.
+    ///
+    /// # Errors
+    /// `unavailable` when that cannot be told.
+    pub fn surely_lacks(&self, team_ref: &str, mut ids: Vec<String>) -> Result<Vec<String>, Error> {
+        let mark = self.shelf.text(MARK).map_err(|error| failed(&error))?;
+        if mark.as_ref() != Some(&self.place.mark) {
+            return Err(failed(&std::io::Error::other("its place is not there")));
+        }
+        let here = self.are_here(team_ref, &ids)?;
+        let mut here = here.into_iter().map(|(is_here, _)| is_here);
+        ids.retain(|_| here.next() == Some(false));
+        Ok(ids)
+    }
+
+    /// Which of the files that are not here the team's move may bring still: those on the list that [`Self::exempt`] keeps, also after the
+    /// move's end, and every one while the team moves and there is no list yet.
+    ///
+    /// # Errors
+    /// `unavailable` when that cannot be told.
+    pub fn to_come(
+        &self,
+        team_ref: &str,
+        mut ids: Vec<String>,
+        is_moving: bool,
+    ) -> Result<Vec<String>, Error> {
+        let team = self.team(team_ref)?;
+        let lacked = held(&team).lacked()?;
+        ids.retain(|id| lacked.as_ref().map_or(is_moving, |lacked| lacked.contains(id)));
+        Ok(ids)
     }
 
     /// Of each file whether it is here, and whether its small version is.
@@ -1743,6 +1777,58 @@ mod tests {
             given(&store, &whole(store.take(&piece(b"right"), at(0))).id),
             b"right"
         );
+    }
+
+    /// Nobody knows the id of a file of another tool before it is here, though they know the team and what the tool calls the file: another server
+    /// gives it another.
+    #[test]
+    fn a_file_that_the_server_fetches_has_an_id_that_nobody_can_tell_before() {
+        let piece = Piece {
+            team_ref: "harbour",
+            by: Sender::Server,
+            upload: "jira\n1",
+            named: None,
+            is_small: false,
+            size: 2,
+            at: 0,
+            bytes: b"hi",
+        };
+        let (one, two) = (scratch("id-one"), scratch("id-two"));
+        let id = |data: &Path| {
+            let store = Store::open(data, &setting(Most::DEFAULT)).unwrap();
+            whole(store.take(&piece, at(0))).id
+        };
+        let first = id(&one);
+        assert_eq!(id(&one), first, "the same after a start");
+        assert_ne!(id(&two), first);
+    }
+
+    /// What cannot be looked at is not away.
+    #[test]
+    fn a_file_is_surely_away_only_where_the_servers_own_place_is_there() {
+        let data = scratch("surely");
+        let store = Store::open(&data, &setting(Most::DEFAULT)).unwrap();
+        let piece = Piece {
+            team_ref: "harbour",
+            by: Sender::Server,
+            upload: "a",
+            named: None,
+            is_small: false,
+            size: 2,
+            at: 0,
+            bytes: b"hi",
+        };
+        let (team, id) = ("harbour", whole(store.take(&piece, at(0))).id);
+        let ids = || vec![id.clone(), "00000000000000aa".to_owned()];
+        assert_eq!(store.surely_lacks(team, ids()).unwrap(), ids()[1..]);
+        let (there, away) = (store.root.clone(), store.root.with_extension("away"));
+        fs::rename(&there, &away).unwrap();
+        assert!(store.surely_lacks(team, ids()).is_err());
+        fs::create_dir(&there).unwrap();
+        assert!(store.surely_lacks(team, ids()).is_err());
+        fs::remove_dir(&there).unwrap();
+        fs::rename(&away, &there).unwrap();
+        assert_eq!(store.surely_lacks(team, ids()).unwrap(), ids()[1..]);
     }
 
     #[test]

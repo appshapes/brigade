@@ -208,7 +208,11 @@ impl Shelf {
     /// When that cannot be told.
     pub fn has(&self, team: &str, name: &str) -> std::io::Result<bool> {
         match self {
-            Self::Folder(root) => Ok(root.join(team).join(name).is_file()),
+            // A folder that cannot be read has not lost its files.
+            Self::Folder(root) => {
+                let is = is_none(fs::metadata(root.join(team).join(name)))?;
+                Ok(is.is_some_and(|is| is.is_file()))
+            }
             Self::Bucket(far) => far.sizes(team, |sizes| sizes.contains_key(name)),
         }
     }

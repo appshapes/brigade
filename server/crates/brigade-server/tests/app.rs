@@ -4024,6 +4024,25 @@ fn a_file_of_a_space_comes_with_it_and_goes_with_it() {
     assert_eq!(said["accepted"], json!([removed["path"]]), "{said}");
     let refused = [&short, &long, &after].map(|one| json!({"path": one["path"], "reason": "not_yours"}));
     assert_eq!(said["refused"], json!(refused), "{said}");
+    // While the server cannot look, it says nothing of such a change, and the member pushes it again.
+    let folder = files_in(&world.scratch.join("data/files"));
+    let folder = { folder.iter() }
+        .find(|(path, _)| {
+            path.file_name()
+                .is_some_and(|name| name == text(file, "id").as_str())
+        })
+        .and_then(|(path, _)| path.parent())
+        .unwrap();
+    let may = |mode: u32| {
+        std::fs::set_permissions(folder, std::os::unix::fs::PermissionsExt::from_mode(mode)).unwrap()
+    };
+    may(0o000);
+    let unsaid = pushes(json!([short]));
+    may(0o700);
+    assert_eq!(
+        unsaid,
+        json!({"accepted": [], "known": [], "differs": [], "refused": []})
+    );
     let item = until(&mut kim, "it is taken off", &|files| files[0].is_null());
     assert_eq!(item["files_gone"][0]["for_good"], Value::Null, "{item}");
     let back = json!({"do": "files", "id": id, "back": [file["id"]]});
@@ -4265,6 +4284,83 @@ fn a_team_that_moves_brings_its_files_in_one_go() {
     // The hour begins anew with the server.
     assert_eq!(push(&named), Value::Null);
     assert_eq!(push(&new), json!("files_an_hour"));
+    world.server.stop();
+}
+
+/// While a team moves here, a member says too early that a file is gone for good that the move has yet to bring. The server cannot tell so far
+/// whether that is so, and the change waits. Once the file is here it is refused, and it is taken once the file cannot come.
+#[test]
+fn nobody_says_of_a_file_that_it_is_gone_for_good_before_it_has_come() {
+    let world = World::new("app-file-early");
+    let mut dana = world.owner_in();
+    world.with_files(&mut dana);
+    let add = act(&world, 1, json!({"do": "add", "title": "One", "files": []}));
+    let item = text(&dana.ok(&world, "act", add)["item"], "id");
+    let bytes = [7_u8; 900];
+    let print = piece_of(&world, 1, &bytes, (0, &bytes))["print"].clone();
+    let change = |seq: u32, files: Value| {
+        let content = json!({"v": 1, "item": item, "seq": seq, "at": "2026-01-01T00:00:00Z", "by": "dana", "files": files,
+            "theirs": {"tool": "jira"}});
+        json!({"path": format!("items/{item}/{seq:09}-1767225600000-0000000a.json"), "content": content.to_string()})
+    };
+    let [one, two, three] = ["a", "b", "c"].map(|digit| format!("{}{digit}", "0".repeat(15)));
+    let named =
+        [&one, &two, &three].map(|id| json!({"id": id, "name": "a.bin", "size": 900, "print": print}));
+    world.member("push", json!({"changes": [change(2, json!(named))]}));
+    let join = json!({"team_ref": world.team, "join_secret": world.secret, "human_label": "eve"});
+    let eve = text(
+        &world.server.post(None, "/v1/team/join", &join).1["result"],
+        "credential",
+    );
+    let team = json!({"team_ref": world.team});
+    world.server.ok(&world.owner, "/v1/team/open-move", &team);
+
+    let mark = |seq: u32, id: &str| change(seq, json!([{"id": id, "gone": true, "for_good": true}]));
+    let pushes = |who: &str, change: &Value| {
+        let body = json!({"team_ref": world.team, "changes": [change, {"path": "no path", "content": "{}"}]});
+        let said = world.server.ok(who, "/v1/board/push", &body);
+        // What else is in the push is answered as ever.
+        assert_eq!(
+            said["refused"][0],
+            json!({"path": "no path", "reason": "path"}),
+            "{said}"
+        );
+        match (
+            said["accepted"][0].is_string(),
+            said["refused"][1]["reason"].as_str(),
+        ) {
+            (true, None) => "taken",
+            (false, None) => "waits",
+            (false, Some("not_yours")) => "refused",
+            _ => panic!("{said}"),
+        }
+    };
+    let (of_one, of_two) = (mark(3, &one), mark(4, &two));
+    assert_eq!(pushes(&eve, &of_one), "waits");
+    // Also once the owner's machine has asked what is lacking.
+    let missing = |body: Value| world.server.ok(&world.owner, "/v1/file/missing", &body)["file_ids"].clone();
+    assert_eq!(missing(team.clone()), json!([one, two, three]));
+    assert_eq!(pushes(&eve, &of_one), "waits");
+    // The files may come after the move's end too.
+    world.server.ok(&world.owner, "/v1/team/close-move", &team);
+    assert_eq!(pushes(&eve, &of_one), "waits");
+
+    let mut piece = piece_of(&world, 2, &bytes, (0, &bytes));
+    piece["file_id"] = json!(one);
+    world.server.ok(&world.owner, "/v1/file/push", &piece);
+    assert_eq!(pushes(&eve, &of_one), "refused");
+    missing(json!({"team_ref": world.team, "cannot_come": [two]}));
+    assert_eq!(pushes(&eve, &of_two), "taken");
+    // Whoever moves the team has the board of the server before, and what that one marked is taken from them at once.
+    assert_eq!(pushes(&world.owner, &mark(5, &three)), "taken");
+
+    let whole = dana.ok(&world, "item", json!({"team_ref": world.team, "id": item}))["item"].clone();
+    assert_eq!(
+        (&whole["files"][0]["id"], &whole["files"][1]),
+        (&json!(one), &Value::Null),
+        "{whole}"
+    );
+    assert_eq!(dana.get(&world, &world.file_at(&whole["files"][0])).status, 200);
     world.server.stop();
 }
 

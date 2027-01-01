@@ -274,7 +274,8 @@ fn file_id(id: String) -> Result<String, Error> {
 
 /// The answer to a member's push, after the changes that say that a file is gone for good (ADR 0158). The server says so of a file when it
 /// deletes it. One that the server has still was marked by hand, and that change stays refused. One that is not here was marked by the server
-/// that the team came from, and its change is taken.
+/// that the team came from, and its change is taken, but for one that the move has yet to bring: nobody can tell so far, and the member
+/// pushes that change again.
 pub async fn with_marks(
     app: Option<&App>,
     engine: &Client,
@@ -282,45 +283,54 @@ pub async fn with_marks(
     body: &[u8],
     mut answer: Value,
 ) -> Result<Value, Error> {
-    let Some(refused) = answer["refused"].as_array_mut() else {
+    let is_mark = |one: &Value| one["reason"] == NOT_YOURS;
+    let refused = answer["refused"].as_array_mut();
+    let Some(refused) = refused.filter(|refused| refused.iter().any(is_mark)) else {
         return Ok(answer);
     };
-    let is_mark = |one: &Value| one["reason"] == NOT_YOURS;
-    if !refused.iter().any(is_mark) {
-        return Ok(answer);
-    }
-    let paths: BTreeSet<String> = { refused.iter().filter(|one| is_mark(one)) }
-        .filter_map(|one| Some(one["path"].as_str()?.to_owned()))
-        .collect();
-    let asked: Value =
+    let marks: Vec<Value> = refused.extract_if(.., |one| is_mark(one)).collect();
+    let paths: BTreeSet<&str> = marks.iter().filter_map(|one| one["path"].as_str()).collect();
+    let mut asked: Value =
         serde_json::from_slice(body).map_err(|_| Error::internal("a push that was read is none"))?;
-    let mut changes = asked["changes"].as_array().cloned().unwrap_or_default();
-    changes.retain(|change| change["path"].as_str().is_some_and(|path| paths.contains(path)));
-    let said = changes.iter().flat_map(|change| {
+    let changes = asked["changes"].as_array_mut().map(std::mem::take);
+    let said = |change: &Value| {
         let of = |name: &str| change[name].as_str().unwrap_or_default();
         said_gone_for_good(of("path"), of("content"))
-    });
-    let mut not_here: BTreeSet<String> = said.collect();
+    };
+    let mut changes: Vec<(Vec<String>, Value)> = { changes.unwrap_or_default().into_iter() }
+        .filter(|change| change["path"].as_str().is_some_and(|path| paths.contains(path)))
+        .map(|change| (said(&change), change))
+        .collect();
     let team_ref = asked["team_ref"].as_str().unwrap_or_default().to_owned();
+    let ask = MemberAsk {
+        credential: caller.clone(),
+        team_ref: team_ref.clone(),
+        folded: None,
+    };
+    let (is_owner, is_moving) = engine.board_for_member(ask).await?.owns;
+    let ids: BTreeSet<String> = changes.iter().flat_map(|(said, _)| said.clone()).collect();
+    let (mut not_here, mut to_come) = (ids, BTreeSet::new());
     if let Some(store) = app.and_then(|app| app.store.as_ref()) {
         let ids: Vec<String> = not_here.iter().cloned().collect();
-        let here = aside(store, team_ref.clone(), move |store, team_ref| {
-            let here = store.are_here(team_ref, &ids)?;
-            Ok(ids
-                .into_iter()
-                .zip(here)
-                .filter(|(_, (is_here, _))| *is_here)
-                .map(|(id, _)| id)
-                .collect::<Vec<_>>())
+        let looked = aside(store, team_ref.clone(), move |store, team_ref| {
+            let lacks = store.surely_lacks(team_ref, ids)?;
+            let to_come = match is_owner {
+                true => Vec::new(),
+                false => store.to_come(team_ref, lacks.clone(), is_moving)?,
+            };
+            Ok((lacks.into_iter().collect(), to_come.into_iter().collect()))
         });
-        let Ok(here) = here.await else {
-            // In none of the lists: the caller pushes it again.
-            refused.retain(|one| !is_mark(one));
+        // In none of the lists: the caller pushes it again.
+        let Ok(found) = looked.await else {
             return Ok(answer);
         };
-        not_here.retain(|id| !here.contains(id));
+        (not_here, to_come) = found;
     }
-    refused.retain(|one| !is_mark(one));
+    changes.retain(|(said, _)| !said.iter().any(|id| to_come.contains(id)));
+    if changes.is_empty() {
+        return Ok(answer);
+    }
+    let changes: Vec<Value> = changes.into_iter().map(|(_, change)| change).collect();
     let again = json!({"team_ref": team_ref, "changes": changes}).to_string();
     let more = engine.push_with(caller, again.into(), not_here).await?;
     for list in ["accepted", "known", "differs", "refused"] {
