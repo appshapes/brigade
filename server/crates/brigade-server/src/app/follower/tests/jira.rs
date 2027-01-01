@@ -12,12 +12,14 @@ use crate::gateway::standin::{Asked, Said};
 use crate::jira::Jira;
 use crate::jira::tests::{code, page, setting, time_passes as there};
 
+mod copies;
+
 /// A space is read for its arrival as the server reads it.
 struct Served(Arc<Jira>);
 
 impl Reads for Served {
-    async fn read(&self, of: &AtWork) -> Result<Arc<Reading>, Held> {
-        self.0.read_on(of).await.map_err(Held::By)
+    async fn read(&self, of: &AtWork, copied: BTreeSet<String>) -> Result<Arc<Reading>, Held> {
+        self.0.read_on(of, copied).await.map_err(Held::By)
     }
 
     async fn archive(&self, of: &AtWork, issues: Option<&[String]>) -> Result<Source, Held> {
@@ -48,6 +50,14 @@ impl Space {
 
     /// Its owner has pressed, and nothing of it is here yet.
     async fn pressed_for(name: &str) -> Self {
+        let space = Self::unseen(name).await;
+        space.is_shown().await;
+        space.brings().await;
+        space
+    }
+
+    /// Nobody has looked at it yet.
+    async fn unseen(name: &str) -> Self {
         let (rig, at) = (
             Rig::new(&format!("jira-{name}")).await,
             StandIn::start(&["versions", "epics"]),
@@ -80,8 +90,6 @@ impl Space {
             at,
         };
         space.with.arrivals.knows(&space.with.disk);
-        space.is_shown().await;
-        space.brings().await;
         space
     }
 
@@ -103,15 +111,22 @@ impl Space {
 
     /// The owner presses for it as the look has it.
     async fn brings(&self) {
-        let wait = Duration::from_secs(60);
-        let looked = self
-            .with
-            .trello
-            .look(self.team(), &self.id, Settled::default(), wait);
-        let Ok(Looked::Read(reading)) = looked.await else {
-            panic!("it is read within a moment")
+        self.rig.brings_it(self.looked_at().await).await;
+    }
+
+    /// The owner looks at it.
+    async fn looked_at(&self) -> Arc<Reading> {
+        let (folds, engine) = (&self.with.folds, &self.with.engine);
+        let settled = Settled {
+            copied: folds.copied(engine, self.team(), Jira::TOOL).await.unwrap(),
+            ..Settled::default()
         };
-        self.rig.brings_it(reading).await;
+        let wait = Duration::from_secs(60);
+        let looked = self.with.trello.look(self.team(), &self.id, settled, wait);
+        match looked.await {
+            Ok(Looked::Read(reading)) => reading,
+            _ => panic!("it is read within a moment"),
+        }
     }
 
     /// The server looks, as each minute, and is through with it.

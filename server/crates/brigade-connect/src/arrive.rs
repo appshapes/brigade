@@ -1436,7 +1436,7 @@ impl Arriving<'_> {
                             false => card.stands_as.clone(),
                         },
                         list_key: list.and_then(|list| list.to.clone()).unwrap_or_default(),
-                        stands: ARCHIVED.to_owned(),
+                        stands: self.source.tool.ended.to_owned(),
                         ..Elsewhere::default()
                     },
                 });

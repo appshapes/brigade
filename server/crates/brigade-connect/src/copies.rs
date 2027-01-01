@@ -97,15 +97,6 @@ impl Copies {
     pub fn is_any(&self) -> bool {
         *self != Self::default()
     }
-
-    /// The issues that stay there.
-    pub fn stay(&self) -> impl Iterator<Item = Issue> {
-        self.differ.iter().chain(&self.several).map(|one| Issue {
-            id: one.id.clone(),
-            key: one.key.clone(),
-            title: one.title.clone(),
-        })
-    }
 }
 
 impl<'a> Found<'a> {
@@ -130,9 +121,10 @@ impl<'a> Found<'a> {
         found
     }
 
-    /// The keys at their front.
-    pub fn keys(&self) -> impl Iterator<Item = &'a str> {
-        self.by_key.keys().copied()
+    /// Whether a work item here has that key at its front.
+    #[must_use]
+    pub fn has(&self, key: &str) -> bool {
+        self.by_key.contains_key(key)
     }
 
     /// What the copy of an issue with that key and that title is; none where there is none. The one that goes on is it before those that
@@ -154,11 +146,37 @@ impl<'a> Found<'a> {
     }
 }
 
-/// The keys of a space that stand at the front of a work item here: of an issue that stays there for one reason or another, its title is
-/// asked for where it is one of these.
+/// What a key has in front of its number, where a title begins with one: of whatever space.
+fn space_in_front(title: &str) -> Option<&str> {
+    let title = title.trim_start();
+    let (space, _) = title.strip_prefix('[').unwrap_or(title).split_once('-')?;
+    let is_one = space.starts_with(|c: char| c.is_ascii_uppercase())
+        && space
+            .bytes()
+            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_');
+    is_one.then_some(space)
+}
+
+/// The keys at the front of the work items here that can be copies, of whatever space, but for those of the cards that are here: of an issue
+/// that does not come by itself, its title is asked for where it is one of these.
 #[must_use]
-pub fn keys_here(board: &Board, space: &str) -> BTreeSet<String> {
-    Found::on(board, space).keys().map(str::to_owned).collect()
+pub fn keys_here(board: &Board, tool: Tool) -> BTreeSet<String> {
+    let can_be = |item: &&Item| item.elsewhere.is_none() && !item.is_roadmap();
+    let mut keys: BTreeSet<String> = { board.items().filter(can_be) }
+        .filter_map(|item| {
+            Some(
+                key_in_front(&item.title, space_in_front(&item.title)?)?
+                    .0
+                    .to_owned(),
+            )
+        })
+        .collect();
+    if !keys.is_empty() {
+        for item in known_cards(tool, board).values() {
+            keys.remove(item.elsewhere.as_ref().map_or("", |from| &from.key));
+        }
+    }
+    keys
 }
 
 /// The issues of which the owner says that the copy is theirs though its title is another, by their ids, each with what the copy was called
@@ -215,6 +233,36 @@ pub struct Issue {
     pub id: String,
     pub key: String,
     pub title: String,
+    pub stands: Stands,
+}
+
+impl Issue {
+    /// Whether it ended there and each of its copies did here: then there is nothing to settle.
+    fn is_over(&self, here: &[&Item]) -> bool {
+        !self.stands.is_open() && !here.iter().any(|item| goes_on(&item.state))
+    }
+}
+
+/// Which issues did not come because of a copy here, as the board says it.
+#[derive(Clone, Debug, Default)]
+pub struct Those {
+    /// The keys at the front of what is here ([`keys_here`]).
+    pub keys: BTreeSet<String>,
+    /// The ids of those that had a copy when it was looked last, and are not here since.
+    pub had: BTreeSet<String>,
+}
+
+impl Those {
+    /// `had` are those of the last look.
+    #[must_use]
+    pub fn on(board: &Board, tool: Tool, had: &[Issue]) -> Self {
+        let known = known_cards(tool, board);
+        let had = had.iter().filter(|issue| !known.contains_key(issue.id.as_str()));
+        Self {
+            keys: keys_here(board, tool),
+            had: had.map(|issue| issue.id.clone()).collect(),
+        }
+    }
 }
 
 /// How those issues stand by now that did not come because their copies were not clear.
@@ -234,7 +282,7 @@ fn is_none(count: &usize) -> bool {
     *count == 0
 }
 
-/// The same issues on the board as it stands now.
+/// The same issues on the board as it stands now. One that had ended there and has no copy any more is like all that ended there.
 #[must_use]
 pub fn waiting(board: &Board, tool: Tool, issues: &[Issue]) -> Waiting {
     let mut waiting = Waiting::default();
@@ -248,9 +296,15 @@ pub fn waiting(board: &Board, tool: Tool, issues: &[Issue]) -> Waiting {
     {
         let title = &issue.title;
         match found.of(&issue.key, title) {
-            Some(Copy::Differs(item)) => waiting.differ.push(Unclear::of(issue, false, &[item])),
-            Some(Copy::Several(items)) => waiting.several.push(Unclear::of(issue, false, &items)),
-            Some(Copy::Is(_)) | None => waiting.clear += 1,
+            Some(Copy::Differs(item)) if !issue.is_over(&[item]) => {
+                waiting.differ.push(Unclear::of(issue, false, &[item]));
+            }
+            Some(Copy::Several(items)) if !issue.is_over(&items) => {
+                waiting.several.push(Unclear::of(issue, false, &items));
+            }
+            Some(Copy::Is(_)) => waiting.clear += 1,
+            None if issue.stands.is_open() => waiting.clear += 1,
+            _ => {}
         }
     }
     waiting
@@ -417,16 +471,14 @@ fn tie_space<'a>(
             Copy::Is(item) | Copy::Differs(item) => vec![*item],
             Copy::Several(items) => items.clone(),
         };
-        // Where both ended there is nothing to settle.
-        let is_over = !stands.is_open() && !here.iter().any(|item| goes_on(&item.state));
-        let row = || {
-            let issue = Issue {
-                id: id.clone(),
-                key: key.clone(),
-                title: title.clone(),
-            };
-            Unclear::of(&issue, is_same, &here)
+        let issue = Issue {
+            id: id.clone(),
+            key: key.clone(),
+            title: title.clone(),
+            stands,
         };
+        let is_over = issue.is_over(&here);
+        let row = || Unclear::of(&issue, is_same, &here);
         match copy {
             Copy::Several(_) if !is_over => tied.says.several.push(row()),
             Copy::Differs(_) if !is_over => tied.says.differ.push(row()),

@@ -2634,6 +2634,155 @@ fn with_their_code(owner: &mut Browser, world: &World, jira: &Jira) -> String {
     }
 }
 
+/// Work that somebody copied from a space by a script before it came is tied to it by the owner's press, and the look says before which, and
+/// which not. What stays there for that an owner lets follow on the space's own page, one at a time. A tick holds for the title that they saw.
+#[test]
+fn copies_of_a_space_follow_it_as_the_look_says() {
+    let jira = Jira::start(&["versions"]);
+    let world = World::new("app-copies-jira");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    let is = jira.configured(&world.scratch.join(""));
+    let mut world = with_tool(world, "jira", is);
+    let on = json!({"team_ref": world.team, "name": "jira", "is": "everybody"});
+    dana.ok(&world, "trial", on);
+    let space = with_their_code(&mut dana, &world, &jira);
+
+    let mut ids = Vec::new();
+    for (nth, title) in (1..).zip([
+        "QUAY-4: The boarding pass opens without a signal",
+        "QUAY-5: Say how old it is",
+        "QUAY-12: Its text has a panel",
+        "[QUAY-12] Its text has a panel",
+        "QUAY-10: Finished long ago",
+        "QUAY-9: What the script saw",
+    ]) {
+        let adds = json!({"do": "add", "title": title, "list": "todo"});
+        dana.ok(&world, "act", act(&world, nth, adds));
+        let all = dana.ok(&world, "board", json!({"team_ref": world.team}));
+        let mut items = all["items"].as_array().unwrap().iter();
+        ids.push(items.find(|item| item["title"] == title).unwrap()["id"].clone());
+    }
+    let renames = |was: &str, is: &str| json!({"do": "edit", "id": ids[1], "title": {"was": was, "is": is}});
+    let of = json!({"team_ref": world.team, "tool": "jira", "board": space, "boards": [space]});
+    let look = dana.ok(&world, "look", of.clone());
+    let copies = &look["beside"]["copies"];
+    let counts = [
+        "tied", "open", "done", "dropped", "opened", "roadmap", "others", "notes",
+    ];
+    assert_eq!(
+        json!(counts.map(|count| &copies[count])),
+        json!([2, 1, 1, 0, 0, 0, 1, 0]),
+        "{copies}"
+    );
+    let keys = |of: &Value| -> Vec<String> {
+        let all = of.as_array().into_iter().flatten();
+        all.map(|one| text(one, "key")).collect()
+    };
+    assert_eq!(
+        (keys(&copies["differ"]), keys(&copies["several"])),
+        (vec!["QUAY-5".to_owned()], vec!["QUAY-12".to_owned()])
+    );
+    let differs = &copies["differ"][0];
+    assert_eq!(
+        (&differs["title"], &differs["here"][0]["title"]),
+        (&json!("Say how old the pass is"), &json!("Say how old it is"))
+    );
+    assert!(!look.to_string().contains("MARK-"));
+
+    // Ticked, and renamed by somebody before the press: then it is not what the owner had in front of them.
+    let issue = text(differs, "id");
+    let ticks = |title: &str| json!({"same": {issue.as_str(): title}});
+    let mut ticked = of.clone();
+    ticked["readings"] = look["readings"].clone();
+    ticked["answers"] = ticks("Say how old it is");
+    let look = dana.ok(&world, "look", ticked);
+    let copies = &look["beside"]["copies"];
+    assert_eq!(
+        (&copies["tied"], &copies["differ"][0]["same"]),
+        (&json!(3), &json!(true))
+    );
+    let names = renames("QUAY-5: Say how old it is", "QUAY-5: Say how new it is");
+    dana.ok(&world, "act", act(&world, 7, names));
+    let mut press = json!({"team_ref": world.team, "tool": "jira", "readings": look["readings"]});
+    press["answers"] = ticks("Say how old it is");
+    dana.ok(&world, "bring", press);
+    followed(&mut dana, &world);
+
+    let asked = json!({"team_ref": world.team});
+    let until = |browser: &mut Browser, world: &World, is: &dyn Fn(&Value) -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(120);
+        loop {
+            let one = browser.ok(world, "followed", asked.clone())["boards"][0].clone();
+            if is(&one) {
+                return one;
+            }
+            assert!(Instant::now() < deadline, "{one}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    let waits = |one: &Value| {
+        (
+            keys(&one["space"]["copies"]["differ"]),
+            keys(&one["space"]["copies"]["several"]),
+        )
+    };
+    let one = until(&mut dana, &world, &|one| one["read"].is_string());
+    assert_eq!(one["space"]["copied"], 2, "{one}");
+    assert_eq!(
+        waits(&one),
+        (vec!["QUAY-5".to_owned()], vec!["QUAY-12".to_owned()])
+    );
+    let item = |browser: &mut Browser, world: &World, nth: usize| {
+        browser.ok(world, "item", json!({"team_ref": world.team, "id": ids[nth]}))["item"].clone()
+    };
+    assert_eq!(item(&mut kim, &world, 0)["elsewhere"]["key"], "QUAY-4");
+    assert_eq!(item(&mut kim, &world, 4)["state"], "done");
+    assert_eq!(item(&mut kim, &world, 1)["title"], "QUAY-5: Say how new it is");
+
+    // On the space's page, after a start as well. Only an owner may, and again a tick for another title does nothing.
+    world.server.kill_in_place();
+    world.server = Server::start(&world.scratch, &world.arguments);
+    until(&mut dana, &world, &|one| one["read"].is_string());
+    let wanted = &example("copies")[0];
+    let follows = |title: &str| {
+        let mut asks = wanted["asks"].clone();
+        (asks["team_ref"], asks["board"], asks["same"]) =
+            (json!(world.team), json!(space), ticks(title)["same"].clone());
+        asks
+    };
+    let press = |browser: &mut Browser, world: &World, title: &str| loop {
+        let (status, said) = browser.ask(world, "follow-copies", follows(title));
+        // It is read, or at work on for the minute that is just now.
+        if said["still_reading"].is_null() && status != 503 {
+            return (status, said);
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert_eq!(press(&mut kim, &world, "Say how new it is").0, 403);
+    assert_eq!(
+        press(&mut dana, &world, "Say how old it is"),
+        (200, json!({"follow": 0}))
+    );
+    assert_eq!(
+        press(&mut dana, &world, "Say how new it is"),
+        (200, wanted["answers"]["result"].clone())
+    );
+    assert_eq!(item(&mut kim, &world, 1)["title"], "Say how old the pass is");
+    // And one of the two is ended here, so the other one is clear.
+    dana.ok(
+        &world,
+        "act",
+        act(&world, 8, json!({"do": "state", "id": ids[2], "is": "dropped"})),
+    );
+    let one = until(&mut dana, &world, &|one| one["space"]["copies"]["clear"] == 1);
+    assert_eq!(waits(&one), (vec![], vec![]));
+    assert_eq!(press(&mut dana, &world, ""), (200, json!({"follow": 1})));
+    assert_eq!(item(&mut kim, &world, 3)["elsewhere"]["key"], "QUAY-12");
+    assert_eq!(item(&mut kim, &world, 2)["elsewhere"], Value::Null);
+    let one = until(&mut dana, &world, &|one| one["space"]["copies"].is_null());
+    assert_eq!(one["space"]["copied"], 4, "{one}");
+}
+
 /// An owner brings a space of Jira with one press, and it is on the team's board as the look had it, also when the server ends in the middle.
 /// The page Jira then says by its reason what did not come, what was finished there comes by a second press, and who is who, a pause and
 /// letting go are the owner's. Nothing goes there.

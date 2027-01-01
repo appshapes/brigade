@@ -15,7 +15,7 @@ use crate::arrive::{
     Answers, Here, ListGoes, Settled, arrive_with, id_of, is_open, item_in, known_cards, name_of, open_lists,
     tags_of,
 };
-use crate::copies;
+use crate::copies::Found;
 use crate::follow::{board_then, goes_on};
 use crate::lists::Plan;
 use crate::source::{Is, Source, SourceBoard, SourceCard, Stands, Tool};
@@ -80,12 +80,13 @@ pub fn missing(cards: &[String], tool: Tool, board: &Board) -> usize {
         .count()
 }
 
-/// The archived cards of a board there that are not here, by their ids: those that changed last first.
+/// The archived cards of a board there that are not here, by their ids: those that changed last first. One that has a copy here is tied to it
+/// by its owner's press alone ([`crate::copies`]), and is none of them.
 #[must_use]
 pub fn archived_there(source: &SourceBoard, tool: Tool, board: &Board) -> Vec<String> {
-    let known = known_cards(tool, board);
+    let (known, copied) = (known_cards(tool, board), Found::on(board, &source.key));
     let mut cards: Vec<&SourceCard> = archived(source)
-        .filter(|card| !known.contains_key(card.id.as_str()))
+        .filter(|card| !known.contains_key(card.id.as_str()) && !copied.has(&card.key))
         .collect();
     cards.sort_by_cached_key(|card| std::cmp::Reverse((Instant::parse(&card.active), card.id.clone())));
     cards.into_iter().map(|card| card.id.clone()).collect()
@@ -107,8 +108,6 @@ pub fn past(
     goes: &std::collections::BTreeMap<String, String>,
     since: Instant,
 ) -> Result<Vec<File>, Refused> {
-    let without = copies::without_copied(source, here.board);
-    let source = without.as_ref().unwrap_or(source);
     let [board] = &source.boards[..] else {
         return Ok(Vec::new());
     };

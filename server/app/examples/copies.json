@@ -1,0 +1,21 @@
+[
+  {
+    "shows": "An owner lets a copy whose title is another follow its work item at Jira, as it was called when they ticked it. Those that are clear since come too.",
+    "request": "follow-copies",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "tool": "jira",
+      "board": "10041",
+      "same": {
+        "1004105": "Say how old it is"
+      }
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "follow": 1
+      }
+    }
+  }
+]

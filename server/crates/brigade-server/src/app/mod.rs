@@ -305,9 +305,9 @@ impl App {
 
 /// A board that a team follows is read with nobody at a page: that it is the team's was shown when it was brought.
 impl Reads for App {
-    async fn read(&self, of: &AtWork) -> Result<Arc<Reading>, Held> {
+    async fn read(&self, of: &AtWork, copied: BTreeSet<String>) -> Result<Arc<Reading>, Held> {
         if let Some(jira) = self.jira_for(of) {
-            return jira.read_on(of).await.map_err(Held::By);
+            return jira.read_on(of, copied).await.map_err(Held::By);
         }
         let trello = self.trello_for(of).ok_or(Held::NoAccount)?;
         let (words, added) = (of.followed.words.clone(), of.followed.added.clone());
@@ -1277,6 +1277,7 @@ impl App {
                 };
                 let settled = Settled {
                     dropped,
+                    copied: self.folds.copied(engine, &team_ref, AT_JIRA).await?,
                     ..Settled::default()
                 };
                 let spaces = asked.many("boards")?.unwrap_or_default();
@@ -1338,7 +1339,8 @@ impl App {
         if waited.is_empty() {
             return Ok(json!({"follow": 0}).to_string());
         }
-        let reading = match jira.look_on(&work, READING_WAITS).await? {
+        let copied = self.folds.copied(engine, &team_ref, AT_JIRA).await?;
+        let reading = match jira.look_on(&work, copied, READING_WAITS).await? {
             Looked::Read(reading) => reading,
             Looked::Still(cards) => return Ok(json!({"still_reading": {"cards": cards}}).to_string()),
         };

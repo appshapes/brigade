@@ -137,6 +137,14 @@ pub fn epics(ids: &[Id]) -> Ask {
     of(ids, &EPIC)
 }
 
+/// The rows of issues with their titles, and nothing else of them.
+#[must_use]
+pub fn titles(ids: &[Id]) -> Ask {
+    let mut fields = vec!["summary"];
+    fields.extend(ROW);
+    of(ids, &fields)
+}
+
 /// The rows of issues that can be in any space by now: nothing else is asked of one that is in no space of ours.
 #[must_use]
 pub fn rows_of(ids: &[Id]) -> Ask {

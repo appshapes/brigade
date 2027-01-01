@@ -21,7 +21,7 @@ use brigade_connect::arrive::{Left, board_name, labels_of, words_there};
 use brigade_connect::back::{
     Back, Field, Goes, Marks, Stayed, Stays, Way, Went, due, marks, way as way_back,
 };
-use brigade_connect::copies::Issue;
+use brigade_connect::copies::{Issue, Those};
 use brigade_connect::made::{New, QUIET_AT_MOST};
 use brigade_connect::numbers::settle;
 use brigade_connect::source::{Behind, Label, Source, SourceTag};
@@ -220,6 +220,8 @@ type More = (Vec<Left>, BTreeMap<String, String>, BTreeSet<i64>);
 struct Came {
     changes: brigade_connect::Changes,
     more: Option<More>,
+    /// Which cards have copies here.
+    copied: Those,
 }
 
 /// What the follower works with.
@@ -1243,10 +1245,15 @@ impl Follower {
         self.meets(with, work, &look.source).await?;
 
         let (mut place, mut cards, mut told, mut unsure) = (Some(place), 0, None, 0);
-        let mut left_alone = Vec::new();
+        let (mut left_alone, mut copied) = (Vec::new(), Those::default());
         for round in 1..=ROUNDS {
             let came = write(self, with, work, (&look, begun), &kept, place.take().flatten()).await?;
-            let Came { changes, more } = came;
+            let Came {
+                changes,
+                more,
+                copied: now,
+            } = came;
+            copied = now;
             cards += if is_ours { 0 } else { changes.cards };
             // The last round has every card that was asked for.
             told = more.or(told);
@@ -1276,6 +1283,8 @@ impl Follower {
             let asked = with.trello.look_for_cards(work, &mut look, &changes.unsure).await;
             asked.map_err(|trouble| Stopped::Held(Held::By(trouble)))?;
         }
+        let copies = with.trello.copied(work, &copied).await;
+        let copies = copies.map_err(|trouble| Stopped::Held(Held::By(trouble)))?;
         let name = look
             .source
             .boards
@@ -1357,9 +1366,13 @@ impl Follower {
             }
             let (left, colours, read) = told.unwrap_or_default();
             its.takes_left(look.is_whole, &read, left);
-            if let Some(archived) = look.archived.take() {
+            if let Some(mut archived) = look.archived.take() {
+                // One that has a copy is tied to it, and comes no second time.
+                let copied: BTreeSet<&str> = copies.iter().map(|issue| issue.id.as_str()).collect();
+                archived.retain(|card| !copied.contains(card.as_str()));
                 its.stands.archived = Arc::new(archived);
             }
+            its.stands.copies = Arc::new(copies);
             let behind = { look.source.boards.iter() }.flat_map(|board| &board.behind);
             let (mut for_some, mut hidden) = (0, 0);
             for behind in behind {
@@ -1619,6 +1632,7 @@ async fn write<T: There>(
     let (since, key, numbers) = (instant(work.followed.since), with.disk.key, work.numbers());
     let for_others = times_of(work);
     let tool = look.source.tool;
+    let copies = follower.at(with, work, |its| Arc::clone(&its.stands.copies));
     let made = move |here: &Looking, at: Moment| {
         // What the owner said of who somebody there is comes first: a card is judged by who was on it, and who that is here.
         // One can come from another board that is followed, so each of those is gone through.
@@ -1689,6 +1703,7 @@ async fn write<T: There>(
                 let read = read.map(|item| item.number).collect();
                 Some((arrival.left, arrival.colours, read))
             }),
+            copied: Those::on(its.board, tool, &copies),
             changes,
         });
         Ok(coming)
@@ -1730,7 +1745,7 @@ mod tests {
     struct Nothing;
 
     impl Reads for Nothing {
-        async fn read(&self, _: &AtWork) -> Result<Arc<Reading>, Held> {
+        async fn read(&self, _: &AtWork, _: BTreeSet<String>) -> Result<Arc<Reading>, Held> {
             Err(Held::Fault)
         }
 
@@ -1750,7 +1765,7 @@ mod tests {
     }
 
     impl Reads for Archive {
-        async fn read(&self, _: &AtWork) -> Result<Arc<Reading>, Held> {
+        async fn read(&self, _: &AtWork, _: BTreeSet<String>) -> Result<Arc<Reading>, Held> {
             Err(Held::Fault)
         }
 

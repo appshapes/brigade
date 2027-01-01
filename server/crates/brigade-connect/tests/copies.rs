@@ -379,7 +379,13 @@ fn what_is_not_clear_stays_at_jira_until_the_owner_says_so() {
     }
     // That one is the work item that came.
     assert_eq!(team.follows(&changed), 1);
-    let issues: Vec<Issue> = is.stay().collect();
+    let issues = { is.differ.iter().chain(&is.several) }.map(|one| Issue {
+        id: one.id.clone(),
+        key: one.key.clone(),
+        title: one.title.clone(),
+        stands: Stands::Open,
+    });
+    let issues: Vec<Issue> = issues.collect();
     let now = |team: &Team| {
         let is = waiting(&team.board, JIRA, &issues);
         (is.differ.len(), is.several.len(), is.clear)
@@ -445,6 +451,61 @@ fn a_copy_ends_or_is_opened_again_as_its_issue_stands() {
     );
     assert_eq!(team.board.item(&done).unwrap().title, "Long done");
     assert_eq!(team.follows(&space), 0);
+}
+
+/// The server ends somewhere in the middle of the press: what goes on then ties and brings the rest, and none of it a second time.
+#[test]
+fn a_press_that_was_cut_off_goes_on_where_it_was() {
+    let mut team = Team::default();
+    for title in [
+        "KEY-1: One",
+        "KEY-2: Two",
+        "KEY-3: Three",
+        "KEY-3 Three",
+        "KEY-4: Old",
+        "KEY-6: Six",
+    ] {
+        team.has(title, Fields::default());
+    }
+    let titles = [(1, "One"), (2, "Zwei"), (3, "Three"), (5, "Five")];
+    let mut space = space(titles.map(|(number, title)| issue(number, title)).into());
+    space.aside = vec![finished(4, "Old", Stands::Done)];
+    // What the owner said was held against the board when they pressed.
+    let answers = Answers {
+        same: [("i2".to_owned(), None)].into(),
+        ..Answers::default()
+    };
+    let goes_on = |board: &Board| {
+        let team = Team {
+            board: board.clone(),
+            drawn: 0,
+        };
+        arrive(&source(&space), &team.here(), &answers)
+            .files(board)
+            .unwrap()
+    };
+    let keys = |board: &Board| {
+        let from = board
+            .items()
+            .filter_map(|item| Some((item, item.elsewhere.as_ref()?)));
+        let mut keys: Vec<(String, String)> = from
+            .map(|(item, from)| (from.key.clone(), format!("{} {}", item.number, item.state)))
+            .collect();
+        keys.sort();
+        keys
+    };
+    let files = goes_on(&team.board);
+    let whole = keys(&board_then(&team.board, &files));
+    let came: Vec<&str> = whole.iter().map(|(key, _)| key.as_str()).collect();
+    assert_eq!(came, ["KEY-1", "KEY-2", "KEY-4", "KEY-5"]);
+    assert!(files.len() > 4);
+    for cut in 0..files.len() {
+        let some = board_then(&team.board, &files[..cut]);
+        let rest = goes_on(&some);
+        let then = board_then(&some, &rest);
+        assert_eq!(keys(&then), whole, "after {cut} of {}", files.len());
+        assert!(goes_on(&then).is_empty());
+    }
 }
 
 #[test]

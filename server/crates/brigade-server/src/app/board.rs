@@ -2245,6 +2245,25 @@ impl Folds {
         Ok(named.await?.1)
     }
 
+    /// The keys at the front of what is on a team's board and can be a copy of a card of `tool`.
+    ///
+    /// # Errors
+    /// As [`Self::files_named`]'s.
+    pub async fn copied(
+        &self,
+        engine: &Client,
+        team_ref: &str,
+        tool: Tool,
+    ) -> Result<BTreeSet<String>, Error> {
+        stand_of(&engine.board_for_connection(team_ref, None).await?)?;
+        let fold = self.fold(team_ref).lock_owned().await;
+        let whose = Whose::Connection(team_ref.to_owned());
+        let copied = self.with_asked(engine, fold, whose, move |fold, _, _| {
+            Ok(copies::keys_here(&fold.board, tool))
+        });
+        Ok(copied.await?.1)
+    }
+
     /// Right before an owner has the files go to a board of `tool` that are added here: notes which are here already though their dates lie
     /// ahead, because a machine's clock does. Without it they would go as if somebody had added them after that.
     ///

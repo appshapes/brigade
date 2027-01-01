@@ -12,7 +12,7 @@ use std::time::Duration;
 use brigade_board::elsewhere::LET_GO;
 use brigade_board::item::Item;
 use brigade_board::write::Refused;
-use brigade_connect::arrive::Why;
+use brigade_connect::arrive::{CardComes, Why};
 use brigade_connect::back::{Back, Went as Sent};
 use brigade_connect::copies::Same;
 use brigade_connect::made::let_go_of_made;
@@ -191,11 +191,15 @@ impl Drop for Busy<'_> {
 
 /// Reads a board there for a team that follows it.
 pub trait Reads: Send + Sync {
-    /// The board.
+    /// The board. `copied` has the keys of its cards that can have a copy here.
     ///
     /// # Errors
     /// Why it cannot be read now.
-    fn read(&self, of: &AtWork) -> impl Future<Output = Result<Arc<Reading>, Held>> + Send;
+    fn read(
+        &self,
+        of: &AtWork,
+        copied: BTreeSet<String>,
+    ) -> impl Future<Output = Result<Arc<Reading>, Held>> + Send;
 
     /// The board with every archived card of it in part, or, where `cards` names some, with those alone and whole.
     ///
@@ -663,7 +667,10 @@ impl Arrivals {
             let people = here.people();
             let here_now = here.here(&people, &connection, reading.read_at, numbers);
             let arrival = arrive_among(&source, &here_now, &answers);
-            let cards = arrival.cards.iter().map(|card| card.elsewhere.id.clone());
+            // One that came by a press before this one waits in the list until the next look.
+            let is_new = |card: &&CardComes| card.item.is_none() || card.is_copy;
+            let cards = { arrival.cards.iter() }.filter(is_new);
+            let cards = cards.map(|card| card.elsewhere.id.clone());
             held(&says).extend(cards.chain(arrival.ended.iter().map(|one| one.elsewhere.id.clone())));
             let by = here.board.people.now(&by);
             let by = by.map_or(("", ""), |person| (person.name.as_str(), person.id.as_str()));
@@ -693,7 +700,10 @@ impl Arrivals {
         let given = held(&self.given).remove(&of);
         let reading = match given {
             Some(given) => given.reading,
-            None => reads.read(work).await.map_err(Stopped::Held)?,
+            None => {
+                let copied = folds.copied(engine, &work.team_ref, work.tool).await?;
+                reads.read(work, copied).await.map_err(Stopped::Held)?
+            }
         };
         if reading.added != work.followed.added {
             return Err(Stopped::Held(Held::Again));
@@ -956,7 +966,7 @@ pub mod tests {
     struct There(HashMap<String, Arc<Reading>>);
 
     impl Reads for There {
-        async fn read(&self, of: &AtWork) -> Result<Arc<Reading>, Held> {
+        async fn read(&self, of: &AtWork, _: BTreeSet<String>) -> Result<Arc<Reading>, Held> {
             let there = self.0.get(&of.board).map(Arc::clone);
             there.ok_or(Held::By(Trouble::Gone))
         }
