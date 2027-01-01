@@ -44,7 +44,7 @@ QUAY-4 The boarding pass opens without a signal
     | Ask @Tomas Reed first.
     | (something of this text stays at Jira)
     Mira Lund (Jira 1), on Jira: It works on my phone now.
-    Kim Ortiz, on Jira: The last one, from the second page.
+    Kim Ortiz, on Jira: The last one of ten.
 
 == In review (Some(InProgress))
 
