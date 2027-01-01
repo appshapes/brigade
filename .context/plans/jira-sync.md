@@ -175,7 +175,10 @@ ends would keep it there.
 - **A release here comes out because Jira says so,** never the other way. The version's day goes over, and its other dates do not.
 - **A work item is put into a release only while that release is not out.** So a version that was out before the space came makes no release here. Neither an issue that is put into a version later, nor one that was unfinished when the
   version came out, is put into it. They leave the lists by the 14 days.
-- **How a release comes out:** first the unfinished work is taken out of it, and then it is written as out, as `brigade release publish` does it (`release.go`). One change that wants all of its work done would be refused as a whole.
+- **How a release comes out:** in three writes, as `brigade release publish` does it (`publish` in `release.go`). First, what is done and is in it is written down as carried. Then the release is taken off what is not done. Then it is
+  written as out. One change that wants all of its work done would be refused as a whole.
+- **What is in a release is read from the board** (`contents().within`), never from the space's cards alone. Since work item 819 a release also holds work that was made here, where its roadmap item names the release. Such work is out of the
+  release as soon as the roadmap item loses it, so what was carried is written first. On the server no act writes that before the release is out (`carried-release` in `act.rs` refuses it): step 6 has to add it.
 - **When it comes out a second time,** the server says anew of every work item that it ever named if it went out with it. Otherwise an old "carried" would still count for work that was taken out meanwhile (`carried_by`).
 - **A version that was never released and is archived, or is gone from Jira's list,** is a release that was dropped. "Gone" holds only while the space itself can be read. The release counts for nothing then, and the other versions of its work still do.
 - **An epic that is deleted, or cannot be read any more,** is a release that was dropped as well. This too holds only while the space itself can be read. Its work stays on the lists, in no release.
