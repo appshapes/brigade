@@ -124,7 +124,7 @@ pub struct Space {
     pub ends: Vec<End>,
     /// The highest number that an issue there has, also of those that do not come.
     pub highest: i64,
-    /// The versions that were put away unreleased.
+    /// The versions that were put away unreleased, or the epics that ended as dropped.
     pub releases_gone: Vec<String>,
     pub uses: BTreeSet<Uses>,
     /// How many fields that a company made say something of an issue. They have no place here either.
@@ -272,6 +272,12 @@ impl Status {
     fn is_done(&self) -> bool {
         self.group.key == "done"
     }
+
+    /// Whether the team's owner said of it that it ends work which is not going to be done.
+    fn is_dropped(&self, ends: &[End]) -> bool {
+        let is_it = |end: &End| end.is_dropped && same_without_case(&end.name, &self.name);
+        self.is_done() && ends.iter().any(is_it)
+    }
 }
 
 impl Version {
@@ -304,7 +310,7 @@ fn stands(
     if !fields.status.is_done() {
         return Stands::Open;
     }
-    if { ends.iter() }.any(|end| end.is_dropped && same_without_case(&end.name, &fields.status.name)) {
+    if fields.status.is_dropped(ends) {
         return Stands::Dropped;
     }
     let is_long_ago = instant(&fields.since).is_some_and(|since| since.seconds + DAYS * 86_400 <= at.seconds);
@@ -563,7 +569,7 @@ pub fn read(
     let rank = |issue: &Issue| own.get(issue.id.as_str()).and_then(|(rank, ..)| rank.as_deref());
     comes.sort_by_key(|issue| (nth(issue), rank(issue), number_of(&issue.key)));
 
-    let releases = releases(&space, &versions, &comes, &all, out);
+    let (releases, releases_gone) = releases(&space, &versions, &comes, &all, &lists.ends, out);
     let go_on = || issues.iter().filter(|issue| !issue.fields.status.is_done());
     let above: Vec<&Issue> = go_on().filter(|issue| issue.fields.is.level > 1).collect();
     let used: BTreeSet<&str> = match out {
@@ -775,10 +781,7 @@ pub fn read(
         releases,
         releases_are: Some(out),
         could_be_versions: out == ReleasesAre::Epics && has_versions,
-        releases_gone: { versions.iter() }
-            .filter(|one| one.archived && !one.released)
-            .map(|one| one.id.clone())
-            .collect(),
+        releases_gone,
         highest,
         uses,
         more_fields,
@@ -817,17 +820,19 @@ fn lines(issue: &Issue, all: &Issues<'_>, account: &str) -> Vec<Line> {
     rows.into_iter().flatten().collect()
 }
 
-/// What comes out there: each version but for those that were put away unreleased, or each epic that is out or has work that goes on.
+/// What comes out there: each version, or each epic that is out or has work that goes on. Beside it the ids of those that never will.
 fn releases(
     space: &Project,
     versions: &[Version],
     comes: &[&Issue],
     all: &Issues<'_>,
+    ends: &[End],
     out: ReleasesAre,
-) -> Vec<SourceRelease> {
+) -> (Vec<SourceRelease>, Vec<String>) {
     let day = |day: &String| Some(day.clone()).filter(|day| !day.is_empty());
     if out == ReleasesAre::Versions {
-        let versions = versions.iter().filter(|one| one.released || !one.archived);
+        let (gone, versions): (Vec<&Version>, Vec<&Version>) =
+            versions.iter().partition(|one| one.archived && !one.released);
         let release = |version: &Version| SourceRelease {
             id: version.id.clone(),
             name: version.name.clone(),
@@ -839,7 +844,8 @@ fn releases(
             day: day(&version.day),
             is_out: version.released,
         };
-        return versions.map(release).collect();
+        let gone = gone.into_iter().map(|one| one.id.clone()).collect();
+        return (versions.into_iter().map(release).collect(), gone);
     }
     let goes_on: BTreeSet<&str> = { comes.iter() }
         .filter(|issue| !issue.fields.status.is_done())
@@ -847,8 +853,11 @@ fn releases(
         .collect();
     let mut epics: Vec<&Issue> = all.all.values().copied().collect();
     epics.retain(|one| one.fields.is.level == 1);
-    epics.retain(|one| one.fields.status.is_done() || goes_on.contains(one.id.as_str()));
     epics.sort_by_key(|one| number_of(&one.key));
+    let (gone, mut epics): (Vec<&Issue>, Vec<&Issue>) = epics
+        .into_iter()
+        .partition(|one| one.fields.status.is_dropped(ends));
+    epics.retain(|one| one.fields.status.is_done() || goes_on.contains(one.id.as_str()));
     let release = |epic: &Issue| SourceRelease {
         id: epic.id.clone(),
         name: epic.fields.title.clone(),
@@ -858,5 +867,6 @@ fn releases(
         day: day(&epic.fields.due),
         is_out: epic.fields.status.is_done(),
     };
-    epics.into_iter().map(release).collect()
+    let gone = gone.into_iter().map(|one| one.id.clone()).collect();
+    (epics.into_iter().map(release).collect(), gone)
 }
