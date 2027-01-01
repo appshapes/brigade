@@ -599,9 +599,12 @@ fn follow(groups: &mut Groups<'_>, shown: &Shown, ours: &Ours<'_>, empty: &mut V
             is_as_shown &= made.is_some();
             let past = || by_key(&ours.lists.past, key).map(|list| &list.name);
             let name = made.or_else(past).unwrap_or(&list.name);
+            let group = Group::new(None, &name_of(name, MAX_LIST_NAME, "List"), false);
             groups.all.push(Group {
                 is_asked: true,
-                ..Group::new(None, &name_of(name, MAX_LIST_NAME, "List"), false)
+                // By the tool's word, as it was shown, and by the name that it was shown under where the tool has none.
+                means: list.means.and(list.is_for()).or(group.means),
+                ..group
             });
             groups.all.len() - 1
         });

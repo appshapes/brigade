@@ -11,6 +11,7 @@ use std::time::Duration;
 use brigade_board::files::FileFields;
 use brigade_board::time::Instant as Moment;
 use brigade_board::write::{File as Written, Refused as NotMade};
+use brigade_connect::arrive::person_name;
 use brigade_connect::attached::{By, Hangs, Stays, ToDo, came, files, items, small, to_do, went};
 use brigade_connect::follow::with_others;
 use brigade_connect::source::{Attached, SourceCard, SourcePerson};
@@ -482,7 +483,9 @@ impl Follower {
         }
         let (names, people) = self.at(with, work, |its| {
             let people: BTreeSet<String> = its.files.people.keys().cloned().collect();
-            (its.files.people.get(&one.by).cloned().unwrap_or_default(), people)
+            let name = its.files.people.get(&one.by).cloned();
+            let nobody = || person_name(&SourcePerson::default(), T::TOOL);
+            (name.unwrap_or_else(nobody), people)
         });
         let (card, one, connection) = (card.to_owned(), one.clone(), work.connection.clone());
         let written = writes(with, work, move |here, _| {

@@ -9,7 +9,7 @@ use std::ops::Range;
 use brigade_board::text::{carries_credential, lower};
 
 use crate::apart::apart;
-use crate::source::{Behind, Line, Other, Source, SourceBoard, SourceCard};
+use crate::source::{Behind, Line, Other, Source, SourceBoard, SourceCard, Ways};
 
 /// What stands in the place of one.
 pub const LEFT_OUT: &str = "[password left out]";
@@ -25,12 +25,13 @@ pub struct Cleaned {
 }
 
 /// A source of which the texts that no other step looks through have nothing in them that is held back: what stands beside a card's text,
-/// how the tool calls where it stands, its releases, and what ends work there. None where none of them says anything.
+/// how the tool calls where it stands, what it asks for before a card goes, its releases, and what ends work there. None where none of them says anything.
 #[must_use]
 pub fn looked_through(source: &Source) -> Option<Source> {
     let has_any = |board: &SourceBoard| {
         let says = |card: &SourceCard| {
-            !(card.lines.is_empty() && card.stands_as.is_empty() && card.ended_as.is_empty())
+            let has_ways = matches!(&card.ways, Ways::These(ways) if !ways.is_empty());
+            has_ways || !(card.lines.is_empty() && card.stands_as.is_empty() && card.ended_as.is_empty())
         };
         board.releases.is_some()
             || !board.ends.is_empty()
@@ -54,6 +55,10 @@ pub fn looked_through(source: &Source) -> Option<Source> {
         for card in &mut board.cards {
             look(&mut card.stands_as);
             look(&mut card.ended_as);
+            if let Ways::These(ways) = &mut card.ways {
+                let wants = ways.iter_mut().flat_map(|way| &mut way.wants);
+                wants.for_each(|one| look(&mut one.field));
+            }
             for line in &mut card.lines {
                 match line {
                     Line::Due(_) | Line::ReportedBy(_) => {}

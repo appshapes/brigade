@@ -51,7 +51,7 @@ async fn a_comment_stays_there_for_a_reason_of_its_own() {
     let of = |why: &str| { told.iter() }.find(|(is, _)| is == why).map(|(_, count)| *count);
     assert_eq!(
         (of("comments_no_person"), of("comments_for_some")),
-        (Some(2), Some(2)),
+        (Some(1), Some(2)),
         "{told:?}"
     );
 
@@ -171,6 +171,23 @@ async fn a_lost_card_is_found_by_its_mark() {
     assert_eq!(site.card(card.as_str().unwrap())["mark"], json!(mark));
     assert!(site.with.trello.says().looked_for.contains(&mark));
     assert_eq!((site.asked_for(), site.at.count("/members/me/actions")), (1, 0));
+}
+
+/// What goes to one card reads that one alone, so the next search asks from where the last one was complete, and not from there on.
+#[tokio::test]
+async fn a_look_at_one_card_moves_no_search_on() {
+    let site = Site::<Slate>::at("until-card").await;
+    site.looks(true).await;
+    site.writes_back().await;
+    let item = site.item(41).await;
+    site.acts(json!({"do": "move", "id": item["id"], "list": "todo"}))
+        .await;
+    site.looks(false).await;
+    let asked = site.with.trello.says().since.last().copied();
+    site.after(1).await;
+    let since = site.with.trello.says().since.clone();
+    assert!(since.len() > 2, "{since:?}");
+    assert_eq!(since.last().copied(), asked, "{since:?}");
 }
 
 /// Its search is some minutes behind and it says so: the next look asks from where that was complete. It calls for no board.
