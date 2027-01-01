@@ -211,11 +211,8 @@ members!(Issue {
     steps = "transitions": Option<Vec<Step>>,
 });
 // A step that is open from where an issue stands.
-members!(Step { id: String, to: Status, has_form = "hasScreen": bool, form = "fields": Option<BTreeMap<String, Field>> });
-members!(Field {
-    name: String,
-    required: bool
-});
+members!(Step { id: String, to: Status, has_form = "hasScreen": Option<bool>, form = "fields": Option<BTreeMap<String, Field>> });
+members!(Field { name: String, required: Option<bool> });
 // The same issue by itself: its steps with their forms, and its members under Jira's own names.
 members!(Form {
     id: String,
@@ -1390,18 +1387,23 @@ fn leads_to(to: &Status, types: &[Type], lists: &Lists, settled: &Settled) -> Op
     is_it(&settled.to_dropped).then_some(To::Dropped)
 }
 
-/// Where an issue can go from where it stands. Nothing is known of that while the form of a step was not read, or when the issue went on since.
+/// Where an issue can go from where it stands. Nothing is known of that while Jira did not say what each step asks for, or when the issue went
+/// on since, or only some may read it since.
 fn ways(issue: &Issue, form: Option<&Form>, leads_to: impl Fn(&Status) -> Option<To>) -> Ways {
     let steps = match form {
         None => issue.steps.as_ref(),
         Some(form) => form.steps.as_ref().filter(|_| {
-            let stands = form.has.get("status").map(|status| status.get());
-            let stands = stands.and_then(|status| serde_json::from_str::<Status>(status).ok());
-            stands.is_some_and(|status| status.id == issue.fields.status.id)
+            let says = |field: &str| form.has.get(field).map(|has| has.get());
+            let stands = says("status").and_then(|status| serde_json::from_str::<Status>(status).ok());
+            matches!(says("security"), None | Some("null"))
+                && stands.is_some_and(|status| status.id == issue.fields.status.id)
         }),
     };
-    let is_told = |steps: &&Vec<Step>| !steps.iter().any(|step| step.has_form && step.form.is_none());
-    let Some(steps) = steps.filter(is_told) else {
+    let is_told = |step: &Step| match &step.form {
+        Some(form) => form.values().all(|field| field.required.is_some()),
+        None => step.has_form == Some(false),
+    };
+    let Some(steps) = steps.filter(|steps| steps.iter().all(is_told)) else {
         return Ways::Unknown;
     };
     let wants = |step: &Step| {
@@ -1412,7 +1414,7 @@ fn ways(issue: &Issue, form: Option<&Form>, leads_to: impl Fn(&Status) -> Option
             matches!(has, None | Some("null" | "[]" | "{}" | "\"\""))
         };
         { step.form.iter().flatten() }
-            .filter(|(field, of)| of.required && is_missing(field))
+            .filter(|(field, of)| of.required == Some(true) && is_missing(field))
             .map(|(field, of)| Wants {
                 field: of.name.clone(),
                 when: match form.takes.fields.contains_key(field) {

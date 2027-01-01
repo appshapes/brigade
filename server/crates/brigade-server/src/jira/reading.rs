@@ -185,7 +185,8 @@ impl Reads<'_> {
         self.issues(ids, asks::going, whole, &AtomicUsize::new(0)).await?;
         let mut with_forms = Vec::new();
         for text in &whole.issues[before..] {
-            with_forms.extend(apart(|| asks::of_going(text)).flatten().ok_or(Trouble::Unread)?);
+            let of = apart(|| asks::of_going(text, self.space)).flatten();
+            with_forms.extend(of.ok_or(Trouble::Unread)?);
         }
         for issue in with_forms {
             let form = asks::form(issue);

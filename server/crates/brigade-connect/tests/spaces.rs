@@ -1167,18 +1167,27 @@ fn nothing_is_known_of_ways_that_were_not_read() {
     let of = || Texts::of("versions");
     assert_eq!(of().ways(5), Ways::Unknown);
     assert_eq!(of().steps(5, &steps).ways(5), Ways::Unknown);
-    // It says that there is a form, and not what is on it.
-    let mut untold = steps.clone();
-    untold[1].as_object_mut().unwrap().remove("fields");
-    assert_eq!(
-        of().steps(5, &steps).form(5, &untold, |_| ()).ways(5),
-        Ways::Unknown
-    );
+    // It does not say whether there is a form, what is on it, or whether that is needed.
+    let without = |nth: usize, path: &str, name: &str| {
+        let mut steps = steps.clone();
+        let of = steps[nth].pointer_mut(path).unwrap();
+        of.as_object_mut().unwrap().remove(name);
+        steps
+    };
+    let first = without(0, "", "hasScreen");
+    assert_eq!(of().steps(5, &first[..1]).ways(5), Ways::Unknown);
+    for untold in [
+        without(1, "", "fields"),
+        without(1, "/fields/resolution", "required"),
+    ] {
+        let of = of().steps(5, &steps).form(5, &untold, |_| ());
+        assert_eq!(of.ways(5), Ways::Unknown);
+    }
     let goes_on = |fields: &mut Value| goes_to(fields, "10102", "Under way", "indeterminate");
-    assert_eq!(
-        of().steps(5, &steps).form(5, &steps, goes_on).ways(5),
-        Ways::Unknown
-    );
+    let is_for_some = |fields: &mut Value| fields["security"] = json!({"id": "7", "name": "Some"});
+    let of_form = |changes: &dyn Fn(&mut Value)| of().steps(5, &steps).form(5, &steps, changes).ways(5);
+    assert_eq!(of_form(&goes_on), Ways::Unknown);
+    assert_eq!(of_form(&is_for_some), Ways::Unknown);
     let mut texts = of().steps(5, &steps).form(5, &steps, |_| ());
     assert!(matches!(texts.ways(5), Ways::These(ways) if ways.len() == 2));
     texts.forms = vec!["<html>The harbour is closed</html>".to_owned()];

@@ -576,8 +576,9 @@ when Brigade was let in. For Jira that proof is what the server kept when it fou
 `GET /issue/{id}?fields=*all,-comment,-worklog&expand=transitions.fields,editmeta`. That one answer has the forms, what the issue has by now, and what can be filled in on it as it is. `editmeta` has only those of the fields that the question names, and never the resolution [tried].
 
 - **A step wants a field** when its form marks it as needed and the issue has nothing there. What can be filled in on the issue is asked for before the step, and everything else only during it.
-- **Nothing is known of the ways** when a form could not be read, or when the issue stood somewhere else in the second answer. The change then waits for the next reading. It is never taken for a step that asks for nothing, or for an issue that has no way.
-- **A list with no step in it** can also mean that our account may move nothing. So before a work item says that there is no way, the server asks for the rights. Where one is missing, the page says that of the space, and nothing of the work item.
+- **The second question brings the whole text.** So it is not asked for an issue that the first answer shows with a security level or in another space. When the level came between the two answers, the second one is dropped.
+- **Nothing is known of the ways** when a form could not be read, when Jira did not say whether a step has one or whether a field is needed, or when the issue stood somewhere else in the second answer. The server asks again after a minute, and twice as late each time, up to an hour. It is never taken for a step that asks for nothing, or for an issue that has no way.
+- **A list with no step in it** can also mean that our account may move nothing. So before a work item says that there is no way, the server asks for the rights. Where one is missing, the page says that of the space, and nothing of the work item. Where that question fails, nothing is said, and the space is asked again like after any other question that failed.
 
 **The list does not say all that a step wants.** It has the fields of a form. It does not have what a rule of the workflow wants [tried]. That shows only in the refusal: either "Field Due date is required.", one sentence for each field, or words that somebody at that company wrote.
 
@@ -587,7 +588,7 @@ when Brigade was let in. For Jira that proof is what the server kept when it fou
 | --- | --- | --- |
 | it can go anywhere | Trello | as today |
 | these are its ways, and there can be none | Jira | takes one of them, or the change stays here |
-| its ways are not known | Jira, when they were not read | waits for the next reading |
+| its ways are not known | Jira, when they were not read | asks again after a minute, and later each time |
 
 - **All lists that stand for the one here are looked through.** Today `One::list` takes the list where the card is, or else the first. At Jira the first can have no way while the second has one.
 - **The id of the transition goes with the list** in `Set`, so that the request is the one that was judged.
