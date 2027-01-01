@@ -4,7 +4,7 @@ Status: Supported, with known gaps. It works, and [its gaps are named](../../doc
 
 Team messaging for direct `grok --no-leader` TUIs through a persistent native monitor, shipped since Brigade
 0.35.0. Four native hooks register/maintain the receiver, offer one Stop-assisted setup attempt and signal the
-receiver's watcher at end. The eighteen skills use the same Brigade commands and gateway rules as the other
+receiver's watcher at end. The nineteen skills use the same Brigade commands and gateway rules as the other
 packages; `team-messaging`, `setup` and `update` carry the other packages' text with this package's own monitor
 sections.
 
@@ -23,7 +23,7 @@ native shell's measured 2,000-column wrap. The installed package was accepted na
 maximum-size bodies, a short burst, resume and cleanup. On Linux only the monitor, the wake and a reply were measured. On macOS a session woke after 67 minutes
 of quiet. Broader burst or hint-loss envelopes are not measured.
 
-`make grok-plugin-check` is strict: native manifest/catalog, four exact exec hook strings, eighteen reachable
+`make grok-plugin-check` is strict: native manifest/catalog, four exact exec hook strings, nineteen reachable
 skills, allowlist, no symlinks and the three bin assets equal to the canonical package. VERSION/checksums here
 are identical copies of the release-produced pins of `plugin/bin`: every release rebuilds and pins the five
 packages together. The repository root's `.grok-plugin/marketplace.json` names this package at the commit of the
