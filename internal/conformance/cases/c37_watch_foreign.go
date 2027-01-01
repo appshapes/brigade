@@ -71,6 +71,7 @@ type refusal struct {
 	event conformance.Event
 	exit  int
 	ended bool
+	limit time.Duration // how long its exit was waited for
 }
 
 // watchRefusal starts a watch with args, waits for its `error` event and
@@ -90,7 +91,8 @@ func watchRefusal(t *conformance.T, what string, p *conformance.Principal, args 
 	} else if rb, isBool := rv.(bool); !isBool || rb {
 		t.Errorf("message watch (%s): error.retryable is %v, want false (4.4.9)", what, rv)
 	}
-	r.exit, r.ended = w.Wait(t.Limit(c37WatchExitDeadline))
+	r.limit = t.Limit(c37WatchExitDeadline)
+	r.exit, r.ended = w.Wait(r.limit)
 	return r
 }
 
@@ -105,7 +107,7 @@ func (r *refusal) assertCode(t *conformance.T, want protocol.Code) {
 // spec's 10 s deadline for a non-retryable error event.
 func (r *refusal) assertExit(t *conformance.T, want int) {
 	if !r.ended {
-		t.Errorf("message watch (%s): still running %s after a non-retryable error event (4.4.9)", r.what, t.Limit(c37WatchExitDeadline))
+		t.Errorf("message watch (%s): still running %s after a non-retryable error event (4.4.9)", r.what, r.limit)
 		return
 	}
 	if r.exit != want {

@@ -18,6 +18,7 @@ use brigade_connect::Prints;
 use brigade_connect::back::Went;
 use brigade_connect::source::Tool;
 use brigade_connect::trello::TRELLO;
+use brigade_log::disk;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -96,12 +97,12 @@ pub(super) fn write(path: &Path, content: &impl Serialize) -> Result<(), String>
         .open(&beside)
         .map_err(failed)?;
     file.write_all(&text)
-        .and_then(|()| file.sync_all())
+        .and_then(|()| disk::sync_all(&file))
         .map_err(failed)?;
     fs::rename(&beside, path).map_err(failed)?;
     let directory = path
         .parent()
-        .map_or(Ok(()), |directory| File::open(directory)?.sync_all());
+        .map_or(Ok(()), |directory| disk::sync_all(&File::open(directory)?));
     directory.map_err(failed)
 }
 

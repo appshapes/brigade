@@ -7,7 +7,8 @@ use crate::gateway::config::Secret;
 use crate::gateway::trello::{ACCOUNT, DANA, KEY, KIM, Mood, SECRET, TOKEN, Trello as StandIn};
 
 const ADDRESS: &str = "https://board.example.com";
-const WAITS: Duration = Duration::from_secs(20);
+/// Ends a hang and proves nothing: what is waited for so long comes at once.
+const WAITS: Duration = Duration::from_secs(60);
 
 pub fn setting(at: &StandIn) -> Setting {
     Setting {
@@ -56,6 +57,16 @@ async fn read_of(trello: &Arc<Trello>, of: Asking<'_>, board: &str) -> Arc<Readi
         Looked::Read(mut together) => together.readings.remove(0),
         Looked::Still(cards) => panic!("still reading, {cards} cards"),
     }
+}
+
+/// Waits until a question with this in its address was asked.
+async fn is_asked(at: &StandIn, question: &str) {
+    let asked = async {
+        while at.count(question) == 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(WAITS, asked).await.expect("it is asked");
 }
 
 fn message(looked: Result<Looked, Error>) -> String {
@@ -536,29 +547,31 @@ async fn many_lists_with_one_teams_word_keep_no_other_team_waiting() {
 async fn whoever_asks_while_it_is_asked_waits_for_the_same_answer() {
     let (at, trello) = started();
     let ferry = asking("ferry", true);
-    let board = at.with(|there| {
-        there.mood.slow = Duration::from_millis(100);
-        there.add("ferry-app", "Ferry app", KIM)
-    });
-    let (first, second) = tokio::join!(trello.look(ferry, std::slice::from_ref(&board), WAITS), async {
-        tokio::time::sleep(Duration::from_millis(50)).await;
-        trello.look(ferry, std::slice::from_ref(&board), WAITS).await
+    let board = at.with(|there| there.add("ferry-app", "Ferry app", KIM));
+    let question = format!("boards/{board}/cards/visible");
+    let one = std::slice::from_ref(&board);
+    let holds = |is: bool| at.with(|there| there.mood.holds = is.then(|| question.clone()));
+    holds(true);
+    let (first, second) = tokio::join!(trello.look(ferry, one, WAITS), async {
+        is_asked(&at, &question).await;
+        // The second waits before the answer goes: what is named first here runs first.
+        tokio::join!(trello.look(ferry, one, WAITS), async { holds(false) }).0
     });
     assert!(matches!(first.unwrap(), Looked::Read(_)));
     assert!(matches!(second.unwrap(), Looked::Read(_)));
-    assert_eq!(at.count(&format!("boards/{board}/cards/visible")), 1);
+    assert_eq!(at.count(&question), 1);
 
     // One that came while nobody waited is there for whoever asks next.
-    let looked = trello
-        .look(ferry, std::slice::from_ref(&board), Duration::from_millis(10))
-        .await;
+    holds(true);
+    let looked = trello.look(ferry, one, Duration::from_millis(10)).await;
     assert!(matches!(looked.unwrap(), Looked::Still(_)));
+    holds(false);
     let coming = || trello.state().coming.values().next().cloned();
     if let Some(mut coming) = coming() {
         coming.done.wait_for(Option::is_some).await.unwrap();
     }
     read_of(&trello, ferry, &board).await;
-    assert_eq!(at.count(&format!("boards/{board}/cards/visible")), 2);
+    assert_eq!(at.count(&question), 2);
 }
 
 #[tokio::test]
@@ -736,10 +749,7 @@ async fn a_trello_that_does_not_answer_well_is_said_in_words_and_holds_nobody_up
         busy: (1, 1),
         ..Mood::default()
     });
-    // The pause that Trello wants is as long as the page waits, or a little longer.
-    way(&trello, ferry).await;
-    tokio::time::sleep(Duration::from_secs(1)).await;
-    let seen = way_in(&trello, ferry, false, "").await;
+    let seen = way(&trello, ferry).await;
     assert_eq!((trouble(&seen), names(&seen)), (String::new(), vec!["Ferry app"]));
 
     mood(Mood {
@@ -757,28 +767,23 @@ async fn a_trello_that_does_not_answer_well_is_said_in_words_and_holds_nobody_up
     );
 
     // A slow one is not waited for, and a reading goes on beside whoever asked for it.
+    let question = format!("boards/{board}/cards/visible");
     mood(Mood {
-        slow: Duration::from_millis(400),
+        holds: Some(question.clone()),
         ..Mood::default()
     });
-    let questions = at.count(&format!("boards/{board}/cards/visible"));
-    let from = Instant::now();
+    let questions = at.count(&question);
     let looked = trello
         .look(ferry, std::slice::from_ref(&board), Duration::from_millis(100))
         .await
         .unwrap();
     assert!(matches!(looked, Looked::Still(0)));
-    assert!(from.elapsed() < Duration::from_secs(1));
+    mood(Mood::default());
     let reading = read_of(&trello, ferry, &board).await;
-    assert_eq!(
-        at.count(&format!("boards/{board}/cards/visible")),
-        questions + 1,
-        "it is not begun twice"
-    );
+    assert_eq!(at.count(&question), questions + 1, "it is not begun twice");
     assert_eq!(reading.source.boards[0].cards.len(), 49);
 
     // The account was taken off, and nobody has asked for the boards since.
-    mood(Mood::default());
     at.with(|there| there.boards.clear());
     assert!(message(trello.look(ferry, std::slice::from_ref(&board), WAITS).await).contains("does not see"));
     way(&trello, ferry).await;

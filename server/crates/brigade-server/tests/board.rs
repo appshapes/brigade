@@ -359,6 +359,8 @@ fn a_connection_is_kept_only_where_a_repeat_does_no_harm() {
             assert!(!head.contains("connection: close"), "{path}: {head}");
         }
     }
+    // A kept connection that is not used is closed after a minute: one that ends sooner was not kept.
+    let sooner = Duration::from_secs(50);
     // Every path of the contract but those three, whatever it is answered: the next request finds it closed.
     for path in [
         "/v1/info",
@@ -386,12 +388,12 @@ fn a_connection_is_kept_only_where_a_repeat_does_no_harm() {
         wrote.or_said(path, on(&mut stream, &ask("/v1/board/changes", &kept[1].1)));
         let (head, _) = wrote.or_said(path, on(&mut stream, &ask(path, &json!({}))));
         assert!(head.contains("connection: close"), "{path}: {head}");
-        assert!(closed(&mut stream, Duration::from_secs(10)), "{path}");
+        assert!(closed(&mut stream, sooner), "{path}");
     }
 
-    // A stop does not wait for a connection that is kept and says nothing.
+    // A stop ends, and the connection with it, though that one is kept and says nothing.
     let from = Instant::now();
     server.stop();
-    assert!(from.elapsed() < Duration::from_secs(10), "{:?}", from.elapsed());
-    assert!(closed(&mut stream, Duration::from_secs(10)));
+    assert!(from.elapsed() < sooner, "{:?}", from.elapsed());
+    assert!(closed(&mut stream, sooner));
 }

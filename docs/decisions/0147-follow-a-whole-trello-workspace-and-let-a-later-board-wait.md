@@ -1,4 +1,4 @@
-# 0146. Follow a whole Trello workspace, and let a later board wait for an owner
+# 0147. Follow a whole Trello workspace, and let a later board wait for an owner
 
 - **Status:** Accepted
 - **Date:** 2027-01-01

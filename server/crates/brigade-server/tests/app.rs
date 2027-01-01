@@ -1088,6 +1088,14 @@ impl Line {
         (head, body)
     }
 
+    /// Whether an answer has begun to come, without waiting for one.
+    fn is_answered(&self) -> bool {
+        self.stream.set_nonblocking(true).unwrap();
+        let is = self.stream.peek(&mut [0]).is_ok_and(|bytes| bytes > 0);
+        self.stream.set_nonblocking(false).unwrap();
+        is
+    }
+
     /// Whether the server has closed it.
     fn is_closed(&mut self) -> bool {
         matches!(self.stream.read(&mut [0]), Ok(0) | Err(_))
@@ -1285,7 +1293,8 @@ fn a_page_that_waits_hears_what_a_session_says() {
     let sentence = format!("{}: the link is shown.", one["number"]);
     says(&world, &sentence);
     let (_, body) = line.answer();
-    assert!(began.elapsed() < Duration::from_secs(1), "{:?}", began.elapsed());
+    // Where the sentence woke nobody, the answer would come after the thirty seconds.
+    assert!(began.elapsed() < Duration::from_secs(25), "{:?}", began.elapsed());
     let changed: Value = serde_json::from_slice(&body).unwrap();
     let changed = &changed["result"];
     let said = changed["sessions"]["say"][0].clone();
@@ -1934,27 +1943,32 @@ fn a_board_is_for_whoever_is_let_in_to_its_team() {
     }
     let board = kim.ok(&world, "board", team.clone());
 
-    // As many wait as may; the next one is told to come again, and the owner still gets a place.
+    // As many wait as may; the one over is told to come again, whichever that is, and the owner still gets a place.
     let asked = json!({"team_ref": world.team, "after": board["cursor"], "wait_seconds": 30});
-    let mut lines: Vec<Line> = (0..16).map(|_| Line::to(&world, &kim)).collect();
+    let mut lines: Vec<Line> = (0..17).map(|_| Line::to(&world, &kim)).collect();
     for line in &mut lines {
         line.sends("/app/api/changes", "", &asked);
     }
-    std::thread::sleep(Duration::from_millis(500));
-    let (status, error) = kim.ask(&world, "changes", asked.clone());
-    assert_eq!(
-        (status, error["code"].as_str()),
-        (429, Some("rate_limited")),
-        "{error}"
-    );
+    let from = Instant::now();
+    let over = loop {
+        if let Some(over) = lines.iter().position(Line::is_answered) {
+            break over;
+        }
+        assert!(from.elapsed() < Duration::from_secs(60), "{}", world.log());
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    let (head, body) = lines.remove(over).answer();
+    assert!(head.starts_with("http/1.1 429"), "{head}");
+    let error = serde_json::from_slice::<Value>(&body).unwrap()["error"].clone();
+    assert_eq!(error["code"], "rate_limited", "{error}");
     assert!(error["retry_after_ms"].as_u64().unwrap() > 0, "{error}");
     let mut short = asked.clone();
     short["wait_seconds"] = json!(1);
     dana.ok(&world, "changes", short);
 
-    // Whoever is removed is let out of every request that waits, within a second.
+    // Whoever is removed is let out of every request that waits, and not only when its thirty seconds are over.
     let kims = kim.me(&world)["teams"][0]["person_id"].clone();
-    let began = std::time::Instant::now();
+    let began = Instant::now();
     dana.ok(
         &world,
         "remove",
@@ -1966,7 +1980,7 @@ fn a_board_is_for_whoever_is_let_in_to_its_team() {
         let body = String::from_utf8(body).unwrap();
         assert!(!body.contains("items"), "{body}");
     }
-    assert!(began.elapsed() < Duration::from_secs(1), "{:?}", began.elapsed());
+    assert!(began.elapsed() < Duration::from_secs(25), "{:?}", began.elapsed());
     kim.is_let_go(&world);
 }
 
@@ -3848,30 +3862,45 @@ fn a_file_with_a_date_ahead_of_an_owners_yes_stays_here() {
             ("trial", trial("files", "everybody")),
         ),
     ];
+    let now = || std::time::SystemTime::now();
+    // What is uploaded, each with a number of its own.
+    let mut number = 0_u32;
     for (nth, (off, on)) in (1_u32..).zip(rounds) {
-        let early = uploaded(&world, &mut dana, nth * 2, format!("early {nth}").as_bytes(), 100);
-        dana.ok(&world, off.0, off.1);
-        let ahead = std::time::SystemTime::now() + Duration::from_secs(4);
-        let ahead = ahead.duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
-        let at = brigade_core::time::Timestamp(i64::try_from(ahead).unwrap()).rfc3339();
-        let mut file = early.clone();
-        file["name"] = json!(format!("early-{nth}.txt"));
-        let content = json!({"v": 1, "item": id, "seq": 50 + nth, "at": at, "by": "sam", "files": [file]});
-        let path = format!("items/{id}/{:09}-1767225600000-0000000{nth}.json", 50 + nth);
-        world.member(
-            "push",
-            json!({"changes": [{"path": path, "content": content.to_string()}]}),
-        );
-        dana.ok(&world, on.0, on.1);
+        // The owner's yes has to come before the date. Where the machine was too slow for that, the round shows nothing, and it is
+        // made again with a file whose date is twice as far ahead.
+        let mut ahead = Duration::from_secs(4);
+        let date = loop {
+            number += 1;
+            let bytes = format!("early {number}");
+            let mut file = uploaded(&world, &mut dana, number, bytes.as_bytes(), 100);
+            dana.ok(&world, off.0, off.1.clone());
+            let date = now() + ahead;
+            let nanos = date.duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+            let at = brigade_core::time::Timestamp(i64::try_from(nanos).unwrap()).rfc3339();
+            file["name"] = json!(format!("early-{number}.txt"));
+            let seq = 50 + number;
+            let content = json!({"v": 1, "item": id, "seq": seq, "at": at, "by": "sam", "files": [file]});
+            let path = format!("items/{id}/{seq:09}-1767225600000-{number:08x}.json");
+            world.member(
+                "push",
+                json!({"changes": [{"path": path, "content": content.to_string()}]}),
+            );
+            dana.ok(&world, on.0, on.1.clone());
+            if now() < date {
+                break date;
+            }
+            ahead *= 2;
+            assert!(
+                ahead <= Duration::from_secs(64),
+                "round {nth}: never was the owner's yes there before the file's date, so this shows nothing"
+            );
+        };
         // Its date is over by then.
-        std::thread::sleep(Duration::from_secs(5));
-        let late = uploaded(
-            &world,
-            &mut dana,
-            nth * 2 + 1,
-            format!("late {nth}").as_bytes(),
-            100,
-        );
+        let over = date + Duration::from_secs(1);
+        std::thread::sleep(over.duration_since(now()).unwrap_or_default());
+        number += 1;
+        let bytes = format!("late {number}");
+        let late = uploaded(&world, &mut dana, number, bytes.as_bytes(), 100);
         let name = format!("late-{nth}.txt");
         let files = json!([{"id": late["id"], "name": name}]);
         let added = json!({"do": "files", "id": id, "add": files});

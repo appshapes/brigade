@@ -14,7 +14,7 @@
 # brings it>") in internal/harness/e2e: it is skipped here, named in the output, and runs again by itself once that
 # version is out. Nothing is left out for the released plugin: what its tests expect of a server, its users have.
 #
-# Needs git, go, cargo, gh (GH_TOKEN in CI), and sha256sum or shasum. BRIGADE_APART_TIMEOUT is the tests' -timeout, 5m without it.
+# Needs git, go, cargo, gh (GH_TOKEN in CI), and sha256sum or shasum. BRIGADE_APART_TIMEOUT is the tests' -timeout, 15m without it.
 set -eu
 
 repository=appshapes/brigade
@@ -45,7 +45,7 @@ run() {
   say "$4: $(printf '%s\n' "$tests" | tr '|' '\n' | wc -l | tr -d ' ') tests"
   status=0
   (cd "$1" && BRIGADE_E2E_SERVER=$2 BRIGADE_E2E_SERVER_RELEASE=$3 \
-    go test -v -count=1 -timeout "${BRIGADE_APART_TIMEOUT:-5m}" -run "^($tests)\$" ./internal/harness/e2e/) >"$work/output" 2>&1 || status=$?
+    go test -v -count=1 -timeout "${BRIGADE_APART_TIMEOUT:-15m}" -run "^($tests)\$" ./internal/harness/e2e/) >"$work/output" 2>&1 || status=$?
   if [ "$status" -ne 0 ]; then
     cat "$work/output"
     stop "FAILED: $4"
