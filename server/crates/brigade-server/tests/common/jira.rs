@@ -43,6 +43,8 @@ pub struct There {
     pub says: Vec<Said>,
     /// What is answered with 401 whoever asks, by a part of the path.
     pub closed: Option<&'static str>,
+    /// The same for 404.
+    pub missing: Option<&'static str>,
     /// The issues that are left out of the next answer with whole ones.
     pub left_out: Vec<&'static str>,
     /// How many of the next counts of a space are one too many.
@@ -165,6 +167,12 @@ impl There {
             let own = json!({"accountId": ACCOUNT, "accountType": "app", "active": true, "displayName": "Brigade",
                 "emailAddress": "brigade@serviceaccount.example"});
             return Said::json(200, &own);
+        }
+        if self.missing.is_some_and(|part| path.contains(part)) {
+            return Said::json(
+                404,
+                &json!({"errorMessages": ["Issue does not exist or you do not have permission to see it."]}),
+            );
         }
         if !self.says.is_empty() {
             return self.says.remove(0);

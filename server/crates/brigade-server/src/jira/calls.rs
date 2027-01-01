@@ -3,7 +3,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use brigade_connect::apart::apart;
 use brigade_connect::jira::asks::Ask;
 use brigade_connect::jira::way::{self, Own, Pass, READS_PEOPLE, READS_WORK, Wrong};
 use brigade_gateway::HttpRequest;
@@ -275,16 +274,5 @@ impl Calls {
                 _ => return Err(Trouble::Down),
             }
         }
-    }
-
-    /// Asks, and reads the answer apart: somebody else wrote it.
-    pub async fn read<T>(
-        &self,
-        ask: &Ask,
-        read: impl FnOnce(&str) -> Option<T>,
-    ) -> Result<(String, T), Trouble> {
-        let text = self.text(ask).await?.ok_or(Trouble::TooLarge)?;
-        let of = apart(|| read(&text)).flatten().ok_or(Trouble::Unread)?;
-        Ok((text, of))
     }
 }

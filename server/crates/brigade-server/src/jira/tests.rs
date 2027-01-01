@@ -112,7 +112,7 @@ async fn a_pass_that_is_over_is_followed_by_another_and_one_refusal_stops_nothin
     assert_eq!(at.count("oauth"), 2);
     // What the account may not ask for is refused with the same number.
     at.with(|there| there.closed = Some("statuses"));
-    assert_eq!(of_jira(&at, &calls).await, Err(Trouble::Gone));
+    assert_eq!(of_jira(&at, &calls).await, Err(Trouble::Down));
     at.with(|there| there.closed = None);
     of_jira(&at, &calls).await.unwrap();
     assert_eq!(at.count("oauth"), 3);
@@ -121,6 +121,16 @@ async fn a_pass_that_is_over_is_followed_by_another_and_one_refusal_stops_nothin
     at.with(|there| there.lasts = 60);
     of_jira(&at, &calls).await.unwrap();
     assert!(at.count("oauth") > 1, "one that is at its end is not used");
+}
+
+/// The issue was deleted after it was read.
+#[tokio::test]
+async fn comments_that_are_not_there_any_more_do_not_say_that_the_space_is_gone() {
+    let (at, calls) = started(&["versions"]);
+    at.with(|there| there.missing = Some("comment"));
+    assert_eq!(of_jira(&at, &calls).await, Err(Trouble::Down));
+    at.with(|there| there.missing = None);
+    of_jira(&at, &calls).await.unwrap();
 }
 
 #[tokio::test]

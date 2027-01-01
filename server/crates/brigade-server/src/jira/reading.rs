@@ -75,13 +75,26 @@ struct Reads<'a> {
 }
 
 impl Reads<'_> {
+    /// Asks one thing. That Jira refuses it says nothing of the space: that is gone when the list of spaces has none, and for no other
+    /// reason.
+    async fn text(&mut self, ask: &Ask) -> Result<Option<String>, Trouble> {
+        let text = match self.calls.text(ask).await {
+            Err(Trouble::Gone) => Err(Trouble::Down),
+            other => other,
+        }?;
+        if let Some(text) = &text {
+            self.room = self.room.checked_sub(text.len()).ok_or(Trouble::TooLarge)?;
+        }
+        Ok(text)
+    }
+
     async fn read<T>(
         &mut self,
         ask: &Ask,
         read: impl FnOnce(&str) -> Option<T>,
     ) -> Result<(String, T), Trouble> {
-        let (text, of) = self.calls.read(ask, read).await?;
-        self.room = self.room.checked_sub(text.len()).ok_or(Trouble::TooLarge)?;
+        let text = self.text(ask).await?.ok_or(Trouble::TooLarge)?;
+        let of = apart(|| read(&text)).flatten().ok_or(Trouble::Unread)?;
         Ok((text, of))
     }
 
@@ -112,9 +125,12 @@ impl Reads<'_> {
             let ask = asks::rows(self.space, next.as_deref());
             let (text, (_, then)) = self.read(&ask, asks::of_rows).await?;
             pages.push(text);
-            // One that goes on from where it was would never end.
-            if then.is_none() || then == next {
+            if then.is_none() {
                 return Ok(pages);
+            }
+            // It would go on from where it was, and never end.
+            if then == next {
+                return Err(Trouble::Unread);
             }
             next = then;
         }
@@ -128,14 +144,13 @@ impl Reads<'_> {
             let mut missing = Vec::new();
             while !waiting.is_empty() {
                 let some: Vec<Id> = waiting.iter().take(size).copied().collect();
-                let Some(text) = self.calls.text(&asks::issues(&some)).await? else {
+                let Some(text) = self.text(&asks::issues(&some)).await? else {
                     if size == 1 {
                         return Err(Trouble::TooLarge);
                     }
                     size = (size / 4).max(1);
                     continue;
                 };
-                self.room = self.room.checked_sub(text.len()).ok_or(Trouble::TooLarge)?;
                 let of = apart(|| asks::of_issues(&text)).flatten();
                 let (came, cannot) = of.ok_or(Trouble::Unread)?;
                 if is_again && cannot > 0 {
@@ -181,7 +196,9 @@ impl Reads<'_> {
         whole.statuses = self.read(&asks::statuses(self.space), |_| Some(())).await?.0;
         whole.versions = self.versions().await?;
         // What Jira counts and what it shows are compared, so neither may have changed in between.
+        let room = self.room;
         for _ in 0..TRIES {
+            self.room = room;
             whole.rows = self.rows().await?;
             let after = self.counted().await?;
             let is_same = before.1 == after.1;
