@@ -3,6 +3,7 @@
 
 import type { Cause, Mark, Project, Requirement, Work } from "../shapes.ts";
 import type { Act } from "./acts.ts";
+import { numbered } from "./elsewhere.ts";
 import { ofRequirement } from "./named.ts";
 import { causeWords, confirming, isAwaiting, isAskedAsDone, isCause, labelOf, listed, out, releaseName, releasesOf, SAID, sinceWords, toConfirm } from "./project.ts";
 
@@ -133,7 +134,7 @@ export const isOfProject = ({ kind, cause }: Question): boolean => kind === "con
 export function headOf(project: Project, { first, lines }: Group): string {
   const { kind, cause, work, mark } = first;
   if (kind === "confirm") return `${project.name}’s ${listed(releasesOf(project, mark!.since).map(releaseName))} came out`;
-  if (kind === "done") return `${work!.number} “${work!.title}” was done`;
+  if (kind === "done") return `${numbered(work!)} “${work!.title}” was done`;
   if (cause!.cause === "demand") {
     const one = project.requirements.find(({ id }) => ofRequirement(project.id, id) === first.id);
     return `What ${project.name}’s ${one ? labelOf(one) : "requirement"} asks for was changed`;

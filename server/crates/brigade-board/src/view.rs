@@ -15,7 +15,7 @@ use crate::decisions::{
     ANSWER, ANSWERED, APART, Decision, DecisionRef, MADE, MAX_DECISION, MAX_DECISION_LINK,
     MAX_DECISION_LINKS, MAX_OPTION, MAX_OPTIONS, OPEN, QUESTION, STANDS, TAKEN_BACK, decisions,
 };
-use crate::elsewhere::{PersonElsewhere, STANDS_OPEN, Theirs};
+use crate::elsewhere::{EPIC, PersonElsewhere, ReleaseElsewhere, STANDS_OPEN, Theirs};
 use crate::given::Given;
 use crate::item::{Comment, Item};
 use crate::lists::List;
@@ -118,6 +118,9 @@ pub struct Row<'a> {
     /// The number of its card in another tool, where it has another here.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub number_there: Option<i64>,
+    /// What people call it by in another tool, where that is more than a number.
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub key: &'a str,
     /// The tool where its card stands open and is marked as complete.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub complete_on: Option<&'a str>,
@@ -351,6 +354,9 @@ pub struct ReleaseName<'a> {
     pub published: &'a str,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub dropped: bool,
+    /// That it is an epic of another tool: those have no order, and none of them is the next.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub epic: bool,
 }
 
 /// A release on its project's page, with the work items in it by number.
@@ -362,6 +368,9 @@ pub struct ReleaseRow<'a> {
     /// releases would carry them all.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub has_notes: bool,
+    /// What it is in another tool.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub elsewhere: Option<&'a ReleaseElsewhere>,
     /// What it came out with, and what it came out without.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub carried: Vec<Work<'a>>,
@@ -370,6 +379,9 @@ pub struct ReleaseRow<'a> {
     /// What names it while nobody has said which.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unsaid: Vec<Work<'a>>,
+    /// The ids of what it had carried, for one that is not out after all.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub had_carried: Vec<&'a str>,
     /// What it came out with and was opened again since.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub again: Vec<Work<'a>>,
@@ -403,6 +415,8 @@ pub struct Goal<'a> {
 pub struct Work<'a> {
     pub id: &'a str,
     pub number: i64,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub key: &'a str,
     pub title: &'a str,
     pub stands: &'a str,
     #[serde(skip_serializing_if = "str::is_empty")]
@@ -759,6 +773,7 @@ fn release_name(release: &Release) -> ReleaseName<'_> {
         name: &release.name,
         published: &release.published,
         dropped: release.dropped,
+        epic: release.elsewhere.as_ref().is_some_and(|there| there.is == EPIC),
     }
 }
 
@@ -825,6 +840,7 @@ impl Board {
             number_there: { item.elsewhere.as_ref() }
                 .map(|from| from.number)
                 .filter(|number| *number > 0 && *number != item.number),
+            key: item.key_there(),
             complete_on: { item.elsewhere.as_ref() }
                 .filter(|from| from.is_complete() && from.stands == STANDS_OPEN)
                 .map(|from| from.tool.as_str()),
@@ -919,6 +935,7 @@ impl Board {
         Work {
             id: &item.id,
             number: item.number,
+            key: item.key_there(),
             title: &item.title,
             stands: self.stands(item),
             assignee: &item.assignee,
@@ -1112,7 +1129,9 @@ impl Board {
         let mut row = ReleaseRow {
             name: release_name(release),
             has_notes: release.has_notes(),
+            elsewhere: release.elsewhere.as_ref(),
             carried: Vec::new(),
+            had_carried: Vec::new(),
             without: Vec::new(),
             unsaid: Vec::new(),
             again: Vec::new(),
@@ -1132,6 +1151,9 @@ impl Board {
             let of = |items: Vec<&'a Item>| items.into_iter().map(|item| self.work(item)).collect();
             let (carried, without) = self.carried(release);
             (row.carried, row.without) = (of(carried), of(without));
+        } else if release.was_out() {
+            let had = self.carried(release).0;
+            row.had_carried = had.into_iter().map(|item| item.id.as_str()).collect();
         }
         let all = contents.goes_out(release);
         row.roadmap = { contents.goals(release).into_iter() }
@@ -1519,7 +1541,11 @@ impl Board {
         }
         let mut hits: Vec<Hit<'_>> = Vec::new();
         for item in self.items() {
-            let mut texts = texts_of(&[&item.title], &item.description, &item.comments);
+            // A whole key names the work item, as a label does a requirement. A part of one would find all that came from there.
+            let key = item.key_there();
+            let mut titles = vec![item.title.as_str()];
+            titles.extend(Some(key).filter(|key| words.contains(&without_case(key).as_str())));
+            let mut texts = texts_of(&titles, &item.description, &item.comments);
             // What stands beside the description is found as that is.
             let added = item.elsewhere.as_ref().and_then(|one| one.added.as_ref());
             texts.extend(

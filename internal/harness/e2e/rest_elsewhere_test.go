@@ -27,6 +27,8 @@ const examples = "../../../server/app/examples/files.json"
 //  2. bob writes the description anew: what the card says is still there.
 //  3. Mira, who is known from the card alone, is given work and written to,
 //     and is not waited for.
+//  4. Work and a release of a tool with whole keys (work item 832) come the
+//     same way, through a server that knows nothing of either.
 func TestWorkFromAnotherToolReachesBothMachines(t *testing.T) {
 	t.Parallel()
 	b := newBoardTeam(t, startRestBackend(t), map[string]any{"board": true}, true)
@@ -97,5 +99,41 @@ func TestWorkFromAnotherToolReachesBothMachines(t *testing.T) {
 	b.workItem(b.bob, "Which quay was it?\n", "comment", "9", "--for", "Mira Lund")
 	if res := b.boardCommand(b.bob, "a yes\n", "waits", "9", "--to", "Mira Lund"); res.exit == 0 || !strings.Contains(res.stdout, "not_here_yet") {
 		t.Errorf("a wait on somebody who reads nothing here: exit %d\n%s\n%s", res.exit, res.stdout, res.stderr)
+	}
+
+	// --- 4 ---
+	const project, epic, work = "00000000000000d9", "00000000000000f9", "00000000000000b9"
+	head := func(id string) string {
+		return `{"v":1,"item":"` + id + `","seq":1,"at":"2026-12-20T09:00:00Z","by":"Mira Lund, on Jira","theirs":{"tool":"jira","by":"m1"},`
+	}
+	const name = "000000001-1797757200000-0000000a.json"
+	late := map[string]string{
+		"projects/" + project + "/" + name: head(project) + `"project":{"name":"Ferry app"}}`,
+		"releases/" + epic + "/" + name:    head(epic) + `"release":{"project":"` + project + `","name":"The winter timetable","elsewhere":{"tool":"jira","id":"10015","is":"epic","key":"FERRY-15","link":"https://ferry.example.com/browse/FERRY-15"}}}`,
+		"items/" + work + "/" + name:       head(work) + `"set":{"number":941,"title":"Tell the crew how many cars are coming","list":"todo","project":"` + project + `","releases":{"add":["` + epic + `"]},"elsewhere":{"tool":"jira","id":"10941","number":941,"key":"FERRY-941","board":"Ferry app","list":"To Do","stands":"open","added":{"lines":[{"name":"Priority","text":"High"}]}}}}`,
+	}
+	for at, text := range late {
+		path := filepath.Join(from, filepath.FromSlash(at))
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	testutil.Await(t, waitLong, pollEvery, "the work and the release of the other tool on bob's machine", func() bool {
+		for at := range late {
+			if _, err := os.Stat(filepath.Join(to, filepath.FromSlash(at))); err != nil {
+				return false
+			}
+		}
+		return true
+	}, b.boardState)
+	shown = said(b.bob, "", "show", "941").stdout
+	if !strings.Contains(shown, "from Jira: FERRY-941 of Ferry app") || !strings.Contains(shown, "Priority: High") {
+		t.Errorf("bob reads of work with a key:\n%s", shown)
+	}
+	if res := b.run(b.restEnv(b.bob), "", "release", "show", "Ferry app", "The winter timetable"); !strings.Contains(res.stdout, "from Jira: the epic FERRY-15") {
+		t.Errorf("bob reads of the epic: exit %d\n%s\n%s", res.exit, res.stdout, res.stderr)
 	}
 }

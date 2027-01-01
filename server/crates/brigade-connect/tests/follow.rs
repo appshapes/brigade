@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 
 use brigade_board::Board;
 use brigade_board::change::Fields;
+use brigade_board::elsewhere::{FOR_SOME, UNREADABLE};
 use brigade_board::item::Item;
 use brigade_board::place::Spot;
 use brigade_board::time::Instant;
@@ -580,6 +581,65 @@ fn a_card_ends_only_where_the_tool_says_that_it_is_gone() {
         "the board that it went to tells of the rest"
     );
     both.is_in_step();
+}
+
+/// Of a card that the tool shows to some people alone now, or that cannot be read any more (work item 832).
+#[test]
+fn a_card_that_can_be_read_again_is_seen_again() {
+    for gone in [FOR_SOME, UNREADABLE] {
+        let mut both = Both::new();
+        both.minute = 5;
+        both.sets(2, title("We work on it"));
+        let cards = both.there.cards.clone();
+        both.there
+            .cards
+            .retain(|card| !["card1", "card2"].contains(&card.id.as_str()));
+        both.there.gone = vec!["card1", "card2"]
+            .into_iter()
+            .map(|card| Gone {
+                card: card.to_owned(),
+                ..Gone::default()
+            })
+            .collect();
+        both.minute += 1;
+        let mut changes = both.look();
+        for file in &mut changes.files {
+            let says = format!(r#""stands":"deleted","gone":"{gone}""#);
+            let text = String::from_utf8(std::mem::take(&mut file.bytes)).unwrap();
+            file.bytes = text.replace(r#""stands":"deleted""#, &says).into_bytes();
+        }
+        both.takes(&changes);
+        let is = |both: &Both, nth: usize| {
+            let item = both.item(nth);
+            let from = item.elsewhere.as_ref().unwrap();
+            (item.state.clone(), from.stands.clone(), from.gone.clone())
+        };
+        let as_is =
+            |state: &str, stands: &str, gone: &str| (state.to_owned(), stands.to_owned(), gone.to_owned());
+        assert_eq!(is(&both, 1), as_is("ended", "deleted", gone));
+        assert_eq!(
+            is(&both, 2),
+            as_is("open", "deleted", gone),
+            "somebody here works on it"
+        );
+        // A tool that goes on naming them as gone takes nothing off of which way they went.
+        both.minute += 1;
+        both.is_in_step();
+        both.there.gone.clear();
+        both.there.cards = cards;
+        // Read from what is written: a reader drops the word beside "open" by itself.
+        let back = texts(&both.looks());
+        let of_cards: Vec<_> = back
+            .iter()
+            .filter(|text| text.contains(r#""stands":"open""#))
+            .collect();
+        assert_eq!(of_cards.len(), 2, "{back:?}");
+        assert!(!back.iter().any(|text| text.contains(r#""gone""#)), "{back:?}");
+        for nth in [1, 2] {
+            assert_eq!(is(&both, nth), as_is("open", "open", ""));
+        }
+        both.is_in_step();
+    }
 }
 
 #[test]
