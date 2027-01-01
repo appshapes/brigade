@@ -301,8 +301,9 @@ impl Account {
     }
 }
 
-/// How an issue stands, from what is so at Jira now: finished work is off the lists after 14 days, and once each of its versions was
-/// released where versions are what comes out. One of which Jira does not say since when it is finished is rather shown than lost.
+/// How an issue stands when its space is read for the first time: finished work is on the lists while a version of it is still to come out,
+/// where versions are what comes out, and else for 14 days. One that is out by then was out before the space came, and is not waited for.
+/// One of which Jira does not say since when it is finished is rather shown than lost.
 fn stands(
     fields: &Fields,
     out: ReleasesAre,

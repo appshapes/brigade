@@ -14,7 +14,7 @@ import type { Act, ActAnswer, BoardAtTrello, BoardFollowed, BoardTold, CameIn, D
 import { build, type Built } from "../build.ts";
 import { Board, checked, oneLine, Refused, refuse } from "./board.ts";
 import { berths } from "./berths.ts";
-import { lookOf, peopleOf, wholeOf, type LookName, type SpaceName } from "./look.ts";
+import { lookOf, peopleOf, wholeOf, type Followed, type LookName, type SpaceName } from "./look.ts";
 import { CAP, LARGE, OURS, dice, made, session } from "./made.ts";
 
 export const TEAMS = {
@@ -214,23 +214,31 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   };
 
   const followed = new Map<string, FollowedAnswer>();
+  /** What the team follows, or what it would: a board of Trello, or the space of Jira that somebody found. */
+  const thereOf = (board: Board): Followed => {
+    const [one] = isFollowed(board).boards;
+    return one?.tool === "jira" ? { id: one.id, name: one.name, tool: "jira" } : { id: THERE.id, name: THERE.name, tool: "trello" };
+  };
+  /** Refuses whoever is not the owner of a team that has the tool on which it follows. */
+  const ownersOf = (board: Board): void => (thereOf(board).tool === "jira" ? ownersJira : ownersTrello)(board);
   const isFollowed = (board: Board) => followed.get(board.ref) ?? { workspace: "", now: "", boards: [], let_go: 0 };
   /** What the team is told of a board there from now on, by whoever looks. */
   const tells = (board: Board, was: "arriving" | "leaving", items: number): BoardTold[] => {
     const { told: [had] = [] } = isFollowed(board);
     const is = was === "leaving" ? "let_go" : had?.is === "let_go" ? "came_again" : "came";
-    return [{ id: THERE.id, tool: "trello", name: THERE.name, is, by: you(board).id, at: new Date().toISOString(), items }];
+    return [{ ...thereOf(board), is, by: you(board).id, at: new Date().toISOString(), items }];
   };
   /** Puts a board's cards on the team's, some at a time, as the server goes on by itself. */
   const comes = (board: Board, look: LookAnswer): void => {
-    const one = isFollowed(board).boards.find(({ id }) => id === THERE.id);
+    const there = thereOf(board);
+    const one = isFollowed(board).boards.find(({ id }) => id === there.id);
     if (one?.is !== "arriving") return;
     const { every, held, stopsAt = Infinity } = switches.brings;
     const cards = held ? 0 : Math.min(switches.brings.cards, stopsAt - one.cards);
     const left = look.board.items.filter(({ id }) => !board.held.has(id));
     one.of = look.board.items.length;
     if (one.cards === 0) board.took({ lists: look.board.lists, people: peopleOf(look) });
-    if (cards > 0) board.took({ items: left.slice(0, cards).map((item) => wholeOf(item, THERE)) });
+    if (cards > 0) board.took({ items: left.slice(0, cards).map((item) => wholeOf(item, there)) });
     one.cards = look.board.items.filter(({ id }) => board.held.has(id)).length;
     if (one.cards === one.of) return (isFollowed(board).told = tells(board, "arriving", one.cards)), delete one.of, void (one.is = "here");
     setTimeout(comes, every, board, look).unref();
@@ -294,7 +302,18 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     },
     bring: (asks, board) => {
       const { answers, shown } = asks;
-      if (asks.tool === "jira") return ownersJira(board), switches.spaceAsks.push(asks), { board: switches.jira!.space!.id };
+      if (asks.tool === "jira") {
+        ownersJira(board);
+        switches.spaceAsks.push(asks);
+        const { id, name, key } = switches.jira!.space!;
+        if (isFollowed(board).boards.length > 0) return { board: id };
+        const look = lookOf(switches.spaceLook ?? "epics", board, you(board).id, switches.app ?? built.app, switches.version, answers);
+        const { numbers_from, there } = look.beside;
+        const one: BoardFollowed = { tool: "jira", id, name, link: `https://${there!.site}/browse/${key}`, by: you(board).id, since: new Date().toISOString(), is: "arriving", cards: 0 };
+        followed.set(board.ref, { ...isFollowed(board), workspace: there!.site, now: "", boards: [one], ...(numbers_from && { numbers_from: [numbers_from] }) });
+        comes(board, look);
+        return { board: id };
+      }
       ownersTrello(board);
       switches.shown = shown;
       switches.answers = answers;
@@ -320,7 +339,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       };
     },
     pause: ({ is_paused }, board) => {
-      ownersTrello(board);
+      ownersOf(board);
       const { paused: _, ...others } = switches.stands;
       switches.stands = is_paused ? { ...others, paused: { by: you(board).id, since: new Date().toISOString() } } : others;
       return { paused: is_paused };
@@ -362,7 +381,9 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       return { new_work: is_on };
     },
     "who-is": ({ member, person_id }, board) => {
-      ownersTrello(board);
+      ownersOf(board);
+      const { tool } = thereOf(board);
+      const on = tool === "jira" ? "on Jira" : "on Trello";
       const of = (one: Person) => one.elsewhere?.some(({ id }) => id === member);
       const was = board.people.find(of) ?? refuse("conflict", "not_known", "Brigade does not know that person from there any more. Open the page again.");
       const goes = [...board.held.values()].map(({ whole }) => whole).filter(({ assignee_id, elsewhere }) => elsewhere && assignee_id === was.id);
@@ -374,8 +395,8 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       // Whoever was nobody of the team is one with the other from then on.
       const people = [...(was.not_here ? [] : [{ ...was, elsewhere: was.elsewhere!.filter((one) => one !== there) }]), { ...to, elsewhere: [...(to.elsewhere ?? []), there] }];
       if (was.not_here) board.people = board.people.filter((one) => one !== was);
-      const says = `an owner of the team said that ${name} on Trello is ${to.not_here ? "not in the team" : to.name}; assigned to ${to.name}${to.not_here ? " on Trello" : ""}`;
-      const event = { at: new Date().toISOString(), what: says, theirs: { tool: "trello", old: true as const } };
+      const says = `an owner of the team said that ${name} ${on} is ${to.not_here ? "not in the team" : to.name}; assigned to ${to.name}${to.not_here ? ` ${on}` : ""}`;
+      const event = { at: new Date().toISOString(), what: says, theirs: { tool, old: true as const } };
       board.took({ people, items: goes.map((whole) => ({ ...whole, assignee: to.name, assignee_id: to.id, history: [...whole.history, event] })) });
       return { person_id: to.id };
     },
@@ -388,25 +409,25 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       return { is: "here" };
     },
     "bring-archived": ({ cards }, board) => {
-      ownersTrello(board);
+      ownersOf(board);
       const { here, there, can_come } = switches.stands.archived ?? { here: 0, there: 0, can_come: 0 };
       if (cards !== can_come || cards === 0) refuse("conflict", "other_number", "Another number of archived cards can come by now. Nothing has come yet.");
       switches.stands = { ...switches.stands, archived: { here, there, can_come, comes: { cards: 0, of: cards } } };
-      return { board: THERE.id };
+      return { board: thereOf(board).id };
     },
     "let-go": (_, board) => {
-      ownersTrello(board);
+      ownersOf(board);
       const { boards } = isFollowed(board);
       const { leaves = 0 } = switches.brings;
       if (leaves > 0) {
         for (const one of boards) one.is = "leaving";
         switches.brings.leaves = 0;
-        setTimeout(() => answers["let-go"]({ team_ref: board.ref, board: THERE.id }, board, new AbortController().signal), leaves).unref();
+        setTimeout(() => answers["let-go"]({ team_ref: board.ref, board: thereOf(board).id }, board, new AbortController().signal), leaves).unref();
         return { let_go: true };
       }
       if (boards.length === 0) return { let_go: true };
       const items = boards.reduce((sum, { cards }) => sum + cards, 0);
-      followed.set(board.ref, { workspace: "", now: "", boards: [], let_go: items, told: tells(board, "leaving", items) });
+      followed.set(board.ref, { workspace: "", now: "", boards: [], ...(thereOf(board).tool === "jira" ? { let_go: 0, let_go_jira: items } : { let_go: items }), told: tells(board, "leaving", items) });
       return { let_go: true };
     },
     requirement: ({ id }, board) => board.requirement(id),

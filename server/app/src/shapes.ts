@@ -1309,7 +1309,7 @@ export interface BringAsk {
 }
 /** `followed`: the boards of another tool whose work is here, for everybody in the team. */
 export interface FollowedAnswer {
-  /** The workspace there, empty while none is connected or it has no name. */
+  /** The workspace there, or the site of a Jira, empty while none is connected or it has no name. */
   workspace: string;
   /** The server's time, by which the times of a board are. */
   now: Time;
@@ -1320,8 +1320,9 @@ export interface FollowedAnswer {
   colours?: Record<string, string>;
   /** The first number of work that is made here, the last one: the cards keep theirs, and those before it are what it was until they came near. */
   numbers_from?: number[];
-  /** How many work items came from boards that were let go of. */
+  /** How many work items came from boards of Trello that were let go of, and how many from spaces of Jira. */
   let_go: number;
+  let_go_jira?: number;
   /** What happened last to each of the boards that came here or were let go of lately, also when none is followed. */
   told?: BoardTold[];
 }
@@ -1338,6 +1339,8 @@ export interface BoardTold {
   items: number;
 }
 export interface BoardFollowed {
+  /** The tool that it is of: Trello where there is none. */
+  tool?: "jira" | Unknown;
   id: string;
   name: string;
   link: string;
@@ -1369,8 +1372,10 @@ export interface BoardFollowed {
   back?: { at: Time; cards: number };
   /** What stayed there, but for the archived cards. */
   left?: LeftThere[];
-  /** The cards that were archived there before it came, where it has any: how many of them are here, how many are not, and how many of those can come. */
+  /** The cards that were archived there before it came, or what was finished in a space by then, where it has any: how many of them are here, how many are not, and how many of those can come. */
   archived?: ArchivedCards;
+  /** Of a space of Jira: the key of one of its issues, how many of them only some may read, and up to how many more Jira does not show. */
+  space?: Pick<SpaceThere, "key" | "for_some" | "hidden">;
   /** What is another here than there, the first hundred, and how many there are. */
   apart?: ApartFrom[];
   apart_count?: number;

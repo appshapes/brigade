@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { useNavigate } from "@tanstack/react-router";
 import { ask, Failed, isNotLetIn, sentence } from "../core/ask.ts";
 import { ago, noBoardYet, troubleSaid } from "../core/from-trello.ts";
-import { followedOf, onFollowed } from "../core/followed.ts";
+import { followedOf, onFollowed, toolOf } from "../core/followed.ts";
 import { trialEnded } from "../core/trials.ts";
 import type { BoardAtTrello, FollowedAnswer, FromTrelloAnswer } from "../shapes.ts";
 import { Copy } from "./beside.tsx";
@@ -34,17 +34,22 @@ export function useFollowed(): FollowedAnswer | undefined {
   return useSyncExternalStore(onFollowed, () => followedOf(team_ref));
 }
 
-/** Whether a space of Jira can come: a team follows one tool. None where it is not for whoever looks. */
-export function useFromJira(): boolean | undefined {
-  const isFollowing = (useFollowed()?.boards.length ?? 0) > 0;
-  return useFrom("jira") ? !isFollowing : undefined;
+/** Whether something of that tool can come: a team follows one tool, and one space of Jira. None where it is not for whoever looks. */
+export function useCanCome(tool: "trello" | "jira"): boolean | undefined {
+  const answer = useFollowed();
+  const isFree = !answer?.boards.length || (tool === "trello" && toolOf(answer) === "trello");
+  return useFrom(tool) ? isFree : undefined;
 }
 
 /** The question, on Home while the board is empty and on the page of the lists, for whom it is for. `of` says where the work is now, and `isWhole` is where it is said why only one of the tools is asked about. */
 export function AsksToBring({ of, isWhole }: { of: (where: string) => ReactNode; isWhole?: true }) {
   const ui = useUi();
-  const [trello, jira] = [useFrom("trello"), useFromJira()];
-  if (!trello && !jira) return null;
+  const isJiras = toolOf(useFollowed()) === "jira";
+  const [trello, jira] = [useCanCome("trello"), useCanCome("jira")];
+  const cannot = isWhole && (isJiras ? trello : jira) === false && (
+    <p className="quiet small">{isJiras ? "Trello" : "Jira"} cannot come here as well. A team can follow only one tool, and yours follows {isJiras ? "Jira" : "Trello"}.</p>
+  );
+  if (!trello && !jira) return cannot && <section className="asks-trello">{cannot}</section>;
   return (
     <section className="asks-trello">
       <div>
@@ -55,7 +60,7 @@ export function AsksToBring({ of, isWhole }: { of: (where: string) => ReactNode;
         </span>
       </div>
       <p className="quiet small">You see how it will look before anything changes.</p>
-      {isWhole && jira === false && <p className="quiet small">Jira cannot come here as well. A team can follow only one tool, and yours follows Trello.</p>}
+      {cannot}
     </section>
   );
 }

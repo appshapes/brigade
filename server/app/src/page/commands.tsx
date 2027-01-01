@@ -21,7 +21,7 @@ import { spotAt, whyNot } from "./placing.ts";
 import { canChoose, chosenOn, DEEDS } from "./several.tsx";
 import { notesAwayOf } from "../core/stars.ts";
 import { isOwner } from "../core/owners.ts";
-import { followedOf } from "../core/followed.ts";
+import { followedOf, toolOf } from "../core/followed.ts";
 import { trialOf } from "../core/trials.ts";
 import { sideNow, turnSide } from "./sidebar.ts";
 import { useTeam } from "./team.tsx";
@@ -248,7 +248,7 @@ export function useCommands(): () => Command[] {
     go("My work items", "g m", () => seen({ assignee: [shown.you] }));
     go("Search in every text", "g s", to("search"));
     if (trialOf(team, "timeline")) go("The timeline", undefined, to("timeline"));
-    if (trialOf(team, "trello") && isOwner(team)) all.push({ name: "Bring a board from Trello", group: "The board", run: () => ui.setOver({ is: "from-trello" }) });
+    if (trialOf(team, "trello") && isOwner(team) && toolOf(followedOf(team)) === "trello") all.push({ name: "Bring a board from Trello", group: "The board", run: () => ui.setOver({ is: "from-trello" }) });
     if (trialOf(team, "jira") && isOwner(team) && !followedOf(team)?.boards.length) all.push({ name: "Bring a space from Jira", group: "The board", run: () => ui.setOver({ is: "from-jira" }) });
     if (hasProjects) go("The projects", "g o", to("projects"));
     go("The lists", "g l", to("lists"));

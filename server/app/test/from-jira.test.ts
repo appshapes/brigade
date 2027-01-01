@@ -84,7 +84,7 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
 
       switches.jira = { key: "FERRY", space: FERRY };
       await dialog(page).getByText("Ferry app, FERRY").waitFor();
-      await dialog(page).getByText("We see your code in its description, and you can take it out now.").waitFor();
+      await dialog(page).getByText("We saw your code in its description, and you can take it out now.").waitFor();
       assert.equal(await dialog(page).locator("code").count(), 0);
       assert.equal(await dialog(page).getByText("everybody can change every space").count(), 0);
       switches.jira.is_everybodys = true;
@@ -128,7 +128,7 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
       await its.getByText("Only this space of strait-ferries.example comes here. It follows Jira after that: what changes there changes here. Nothing goes back to Jira yet.").waitFor();
       await its.getByText("You can change this later on the page Jira.").waitFor();
       const different = await textOf(its.locator("section", { has: page.getByRole("heading", { name: "What is different here" }) }).getByRole("listitem"));
-      assert.ok(different.includes("What is finished stands in Shipped until its version is out, and without a version for 14 days. Then it ends here. 3 work items would have ended here by now, and stay in Jira. Once the space is here, you can bring them too."), different.join("\n"));
+      assert.ok(different.includes("What is finished stands in Shipped until its version is out, and for 14 days where there is no version to wait for. Then it ends here. 3 work items would have ended here by now, and stay in Jira. Once the space is here, you can bring them too."), different.join("\n"));
       assert.ok(different.includes("2 labels too many. QUAY-6 has more than a work item can. They stay in Jira."), different.join("\n"));
       assert.equal(different.at(-1), "Brigade may only read there. That is enough for all of this.");
       assert.doesNotMatch((await its.innerText()).replaceAll("Somebody on Jira", ""), /Trello|\bcards?\b|on Jira/i);
@@ -220,9 +220,10 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
       await page.getByRole("button", { name: "Look for it" }).click();
       await dialog(page).getByRole("heading", { name: "Bring a Jira space here" }).waitFor();
       await dialog(page).getByRole("button", { name: "Close" }).click();
-      // With no space there is nothing to look at, and what follows Jira has no page yet.
+      // With no space to look at, the page says what is here from Jira.
       await on.open("jira");
-      await page.waitForURL(/\/board$/);
+      await page.getByText("No space from Jira comes here.").waitFor();
+      await page.getByRole("button", { name: "Bring it from Jira" }).waitFor();
       switches.jira = { key: "FERRY", space: FERRY };
       await on.open(`jira?board=${FERRY.id}`);
       await its.waitFor();
@@ -285,7 +286,7 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
         for (const is of [{ key: long.toUpperCase(), account: { name: long, address: `${long}@serviceaccount.example` }, site: `${long}.example` }, { space: { ...FERRY, name: long, key: long.toUpperCase() }, is_everybodys: true as const }]) {
           on.server.switches.jira = is;
           await bring(page);
-          await dialog(page).getByText(is.space ? "No work item in it has been read yet." : "No code in").waitFor();
+          await dialog(page).getByText(is.space ? "Nothing comes here before you bring it." : "No code in").waitFor();
           const right = await dialog(page).evaluate((all) => Math.max(...[...all.querySelectorAll("*:not(.said, .said *)")].map((one) => one.getBoundingClientRect().right)) - all.getBoundingClientRect().right);
           assert.ok(right <= 0.5, `at ${width}: ${right}`);
           await dialog(page).getByRole("button", { name: "Close" }).click();

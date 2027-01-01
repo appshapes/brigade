@@ -107,7 +107,7 @@ export function FromJira({ close }: { close: () => void }) {
       {space && (
         <ul className="its-boards">
           <li>
-            <span><b>{space.name},</b> {space.key}<br /><span className="quiet small">We see your code in its description, and you can take it out now. No work item in it has been read yet.</span></span>
+            <span><b>{space.name},</b> {space.key}<br /><span className="quiet small">We saw your code in its description, and you can take it out now. Nothing comes here before you bring it.</span></span>
             <button type="button" className="first" aria-label={`See how it looks here: ${space.name}`} onClick={() => take(space.id)}>See how it looks here</button>
           </li>
         </ul>

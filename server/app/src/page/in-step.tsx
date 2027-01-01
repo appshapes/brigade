@@ -3,11 +3,11 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ask, Failed, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
-import { clockOf } from "../core/followed.ts";
+import { clockOf, toolOf } from "../core/followed.ts";
 import { takesNew } from "../core/goes-there.ts";
 import { goingOf, largeAt, wentStays } from "../core/files-go.ts";
 import { allStays, apartName, apartSaid, askedSaid, barOf, cameSaid, isAsked, standsOf, stayed, unreadSaid, waitSaid } from "../core/in-step.ts";
-import { count } from "../core/look.ts";
+import { count, tellsOf } from "../core/look.ts";
 import { nameThere } from "../core/elsewhere.ts";
 import { dayOf } from "../core/project.ts";
 import { trialEnded } from "../core/trials.ts";
@@ -17,7 +17,7 @@ import { Archived } from "./archived.tsx";
 import { Dialog } from "./dialog.tsx";
 import { hasHere } from "./elsewhere.tsx";
 import { looksForFollowed } from "./followed.tsx";
-import { Given, ListName, useNow, useSeen } from "./from-trello.tsx";
+import { Given, ListName, useFollowed, useNow, useSeen } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
 import { called, ListMark, Writer } from "./looks.tsx";
 import { useShown, useTeam, wasAnOwners, When } from "./team.tsx";
@@ -26,6 +26,7 @@ import { useOpenItem } from "./ui.tsx";
 /** Asks the server for something of the owner's, and says what became of it. */
 export function useAct(done: (failed?: Failed) => void) {
   const { store: { team_ref }, refused } = useTeam();
+  const tool = toolOf(useFollowed());
   const [isSent, setSent] = useState(false);
   const [failed, setFailed] = useState<string>();
   const run = async (asks: () => Promise<unknown>) => {
@@ -36,7 +37,7 @@ export function useAct(done: (failed?: Failed) => void) {
       await asks();
       done();
     } catch (error) {
-      if (error instanceof Failed && error.reason === "not_on") return trialEnded(team_ref, "trello");
+      if (error instanceof Failed && error.reason === "not_on") return trialEnded(team_ref, tool);
       // The page stays, without what only an owner can press.
       if (wasAnOwners(team_ref, error)) return;
       if (isNotLetIn(error)) return refused(error);
@@ -74,7 +75,7 @@ export function ItsState({ board, answer, isYours, lets }: { board: BoardFollowe
         {isYours && stands.is === "cut" && <p className="acts">{stands.back && <button type="button" className="first" aria-disabled={back.isSent} onClick={() => void brings()}>Bring it back</button>}{lets}</p>}
         {isYours && stands.is === "paused" && <p><button type="button" className="first" aria-disabled={goesOn.isSent} onClick={() => void goesOn.run(() => ask("pause", { team_ref, board: id, is_paused: false }, AbortSignal.timeout(LOADS)))}>Go on</button></p>}
       </div>
-      {board.link && <a className="button" href={board.link} target="_blank" rel="noopener noreferrer">Open it on Trello <Icon is="out" /></a>}
+      {board.link && <a className="button" href={board.link} target="_blank" rel="noopener noreferrer">Open it {tellsOf(board).at} <Icon is="out" /></a>}
       {helps && <BringsBack key={helps} board={id} name={name} isToShow={helps === "not_shown"} says={back.failed} isSent={back.isSent} again={() => void brings()} close={() => setHelps(undefined)} />}
     </div>
   );
@@ -251,7 +252,8 @@ export function ItsWork({ board: its, came: all = [], isYours, isOne }: { board:
   const { id: board, apart: others = [], apart_count: many = 0, left = [], stays: kept = [] } = its;
   const shown = useShown();
   const came = all.filter((one) => one.board === board);
-  const stays = stayed(left, its.files);
+  const stays = stayed(left, its.files, its);
+  const t = tellsOf(its);
   // A roadmap item can have the number of a work item.
   const items = shown.items.filter(({ kind }) => !kind);
   const byNumber = new Map(items.map(({ number, id }) => [number, id]));
@@ -280,8 +282,8 @@ export function ItsWork({ board: its, came: all = [], isYours, isOne }: { board:
         </Its>
       )}
       {apart.length > 0 && (
-        <Its name={apartName(apart)} count={apart_count}>
-          <Some of={apart}>{(one) => <Row key={one.id} {...one} says={apartSaid(one)} mark={listOf(one.id) ? <ListMark shown={shown} list={listOf(one.id)!} /> : <Icon is="page" />} />}</Some>
+        <Its name={apartName(apart, t)} count={apart_count}>
+          <Some of={apart}>{(one) => <Row key={one.id} {...one} says={apartSaid(one, t)} mark={listOf(one.id) ? <ListMark shown={shown} list={listOf(one.id)!} /> : <Icon is="page" />} />}</Some>
           {apart_count > apart.length && <p className="quiet small">And {count(apart_count - apart.length)} more.</p>}
         </Its>
       )}
@@ -293,6 +295,7 @@ export function ItsWork({ board: its, came: all = [], isYours, isOne }: { board:
       {(stays.length > 0 || isArchived(its)) && (
         <Its name="What did not come" count={stays.length + Number(isArchived(its))}>
           <Some of={stays} last={isArchived(its) && <Archived board={its} isYours={isYours} isOne={isOne} />}>{({ key, card, title, says, isPassword }) => <Row key={key} id={card === undefined ? undefined : byNumber.get(card)} number={card} title={title || shown.byId.get(byNumber.get(card!) ?? "")?.title || ""} says={says} mark={<Icon is={isPassword ? "lock" : "page"} />} />}</Some>
+          {its.tool === "jira" && <p className="quiet small">Comments that Jira does not show to Brigade do not come here either, and we cannot count them.</p>}
         </Its>
       )}
     </>

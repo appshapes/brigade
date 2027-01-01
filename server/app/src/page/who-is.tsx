@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ask, LOADS, sentence } from "../core/ask.ts";
 import { allThere, goesSaid, type OneThere } from "../core/in-step.ts";
+import { tellsOf, type Tells } from "../core/look.ts";
 import type { PersonId } from "../shapes.ts";
 import { Choose, Dialog, Pick } from "./dialog.tsx";
 import { Invites } from "./elsewhere.tsx";
@@ -17,7 +18,8 @@ const NOBODY = "";
 export const placeOfThere = (member: string): string => `there-${member}`;
 
 /** `canChange`: whoever looks is an owner of the team, and no board is on its way or being let go of. */
-export function WhoIsWho({ isYours, canChange }: { isYours: boolean; canChange: boolean }) {
+export function WhoIsWho({ tool, isYours, canChange }: { tool: "trello" | "jira"; isYours: boolean; canChange: boolean }) {
+  const t = tellsOf({ tool });
   const shown = useShown();
   const [asks, setAsks] = useState<{ of: OneThere; to: PersonId }>();
   /** What they said and the board does not show yet, by whom there. */
@@ -25,7 +27,7 @@ export function WhoIsWho({ isYours, canChange }: { isYours: boolean; canChange: 
   const [done, setDone] = useState<string>();
   const { store: { team_ref } } = useTeam();
   const { failed, isSent, run } = useAct(() => undefined);
-  const all = allThere(shown.people, "trello");
+  const all = allThere(shown.people, tool);
   // A row stays where it was when its person becomes another: whoever pressed it goes on there.
   const order = useRef<string[]>([]);
   for (const { id } of all) if (!order.current.includes(id)) order.current.push(id);
@@ -54,7 +56,7 @@ export function WhoIsWho({ isYours, canChange }: { isYours: boolean; canChange: 
     void run(async () => {
       try {
         await ask("who-is", { team_ref, member: of.id, person_id: to }, AbortSignal.timeout(LOADS));
-        setDone(`${of.who} on Trello ${to === NOBODY ? "is not in the team" : `is ${to === shown.you ? "you" : nameOf(to)}`} now.`);
+        setDone(`${of.who} ${t.at} ${to === NOBODY ? "is not in the team" : `is ${to === shown.you ? "you" : nameOf(to)}`} now.`);
       } finally {
         // The board's own people say it from here on, or that nothing was changed.
         setSaid(({ [of.id]: _, ...others }) => others);
@@ -92,13 +94,13 @@ export function WhoIsWho({ isYours, canChange }: { isYours: boolean; canChange: 
       </ul>
       {failed ? <p role="alert">{failed}</p> : <p role="status" className="small">{done}</p>}
       {isYours && theirs.some(({ person }) => person.not_here) && <p className="quiet small"><Invites>On the page People</Invites> you invite whoever is not in the team.</p>}
-      {asks && <Sure {...asks} nameOf={nameOf} close={() => setAsks(undefined)} yes={() => (setAsks(undefined), change(asks.of, asks.to))} />}
+      {asks && <Sure {...asks} t={t} nameOf={nameOf} close={() => setAsks(undefined)} yes={() => (setAsks(undefined), change(asks.of, asks.to))} />}
     </Its>
   );
 }
 
 /** Asks before anything changes, with what it changes. Whoever was nobody of the team is one with the other for good, as on the page People. */
-function Sure({ of: { id, who: name, person }, to, nameOf, close, yes }: { of: OneThere; to: PersonId; nameOf: (id: PersonId) => string; close: () => void; yes: () => void }) {
+function Sure({ of: { id, who: name, person }, to, t, nameOf, close, yes }: { t: Tells; of: OneThere; to: PersonId; nameOf: (id: PersonId) => string; close: () => void; yes: () => void }) {
   const { store: { team_ref } } = useTeam();
   const shown = useShown();
   const [goes, setGoes] = useState<number>();
@@ -116,14 +118,14 @@ function Sure({ of: { id, who: name, person }, to, nameOf, close, yes }: { of: O
   }, [team_ref, id, joins]);
   const isYou = to === shown.you;
   const then = to === NOBODY ? undefined : nameOf(to);
-  const label = joins ? `Is ${name} the same person as ${then}?` : `Change who ${name} on Trello is?`;
+  const label = joins ? `Is ${name} the same person as ${then}?` : `Change who ${name} ${t.at} is?`;
   const isReady = joins || goes !== undefined;
   return (
     <Dialog label={label} close={close}>
       <h2>{label}</h2>
       {joins ? <p>Everything {name} did and is assigned to goes to {isYou ? "you" : then}. This cannot be undone.</p>
         : failed ? <p role="alert">{failed}</p>
-        : <p aria-live="polite">{goes === undefined ? "Counting the work items…" : goesSaid(goes, name, nameOf(person.id), then, person.id === shown.you, isYou)}</p>}
+        : <p aria-live="polite">{goes === undefined ? "Counting the work items…" : goesSaid(goes, name, nameOf(person.id), then, person.id === shown.you, isYou, t)}</p>}
       <div className="acts">
         <button type="button" autoFocus onClick={close}>No</button>
         <button type="button" className="first" aria-disabled={!isReady} onClick={() => isReady && yes()}>{joins ? "Yes, one person" : then === undefined ? "Yes, not in the team" : `Yes, it is ${isYou ? "me" : then}`}</button>

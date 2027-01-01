@@ -8,11 +8,19 @@ const ROWS: Record<SpaceThere["rows"][number], string> = { due: "due dates", pri
 const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
 const items = (n: number): string => `${count(n)} work item${n === 1 ? "" : "s"}`;
 
+/** What stays there because only some may read it, the comments and the work items in one line; nothing where there is none of either. */
+export function forSome(left: readonly LeftThere[], { for_some, hidden }: Pick<SpaceThere, "for_some" | "hidden">): Said & { is: number } | undefined {
+  const notes = left.reduce((n, one) => (one.why === "comments_for_some" ? n + one.count : n), 0);
+  const those = for_some + hidden;
+  if (notes + those === 0) return undefined;
+  const what = [...(notes > 0 ? [`${count(notes)} comment${notes === 1 ? "" : "s"}`] : []), ...(those > 0 ? [`${hidden > 0 ? "up to " : ""}${items(those)}`] : [])];
+  return { is: notes + those, what: `${capital(listed(what))} that only some may read`, then: `${notes + those === 1 ? "stays" : "stay"} in Jira. There can also be comments that Jira does not show to Brigade, and we cannot count those.` };
+}
+
 /** `done`: the name of the list here for what is finished. */
 export function differs(there: SpaceThere & { only_reads?: boolean }, { boards, left, numbers_from: from }: Pick<LookAnswer["beside"], "boards" | "left" | "numbers_from">, done: string): Said[] {
   const said: Said[] = [];
   const says = (what: string, then: string) => said.push({ what, then });
-  const sum = (why: LeftThere["why"]) => left.reduce((n, one) => (one.why === why ? n + one.count : n), 0);
   const isVersions = there.releases_are === "versions";
 
   if (there.key) says("The keys stay.", `${there.key} is called that here too.${from === undefined ? "" : ` Work that is made here is numbered from ${from} on.`}`);
@@ -30,7 +38,7 @@ export function differs(there: SpaceThere & { only_reads?: boolean }, { boards, 
   if (there.subtasks > 0) says(many(there.subtasks, "subtask"), there.subtasks === 1 ? "comes as a work item, and says what it is part of." : "come as work items, and each says what it is part of.");
   if (there.types.length > 0) says("The type,", `such as ${listed(there.types.slice(0, 2), true)}, is a tag here.`);
 
-  const ends = isVersions ? "until its version is out, and without a version for 14 days. Then it ends here." : "for 14 days, or until its epic is out, and then ends here.";
+  const ends = isVersions ? "until its version is out, and for 14 days where there is no version to wait for. Then it ends here." : "for 14 days, or until its epic is out, and then ends here.";
   const [stays, them] = there.finished === 1 ? ["stays", "it"] : ["stay", "them"];
   says("What is finished", `stands in ${done} ${ends}${there.finished > 0 ? ` ${capital(many(there.finished, "work item"))} would have ended here by now, and ${stays} in Jira. Once the space is here, you can bring ${them} too.` : ""}`);
 
@@ -43,11 +51,8 @@ export function differs(there: SpaceThere & { only_reads?: boolean }, { boards, 
   const isLater = (why: LeftThere["why"]) => why === "comments_for_some" || why === "comments_no_person";
   general(({ why }) => why !== "password" && !isLater(why));
 
-  const [notes, those] = [sum("comments_for_some"), there.for_some + there.hidden];
-  if (notes + those > 0) {
-    const what = [...(notes > 0 ? [`${count(notes)} comment${notes === 1 ? "" : "s"}`] : []), ...(those > 0 ? [`${there.hidden > 0 ? "up to " : ""}${items(those)}`] : [])];
-    says(`${capital(listed(what))} that only some may read`, `${notes + those === 1 ? "stays" : "stay"} in Jira. There can also be comments that Jira does not show to Brigade, and we cannot count those.`);
-  }
+  const closed = forSome(left, there);
+  if (closed) says(closed.what, closed.then);
   general(({ why }) => why === "comments_no_person");
 
   if (there.rows.length > 0) says(capital(listed(there.rows.map((row) => ROWS[row]))), "stand small under the text.");

@@ -9,7 +9,7 @@ import { differs, howMuch } from "../core/differs.ts";
 import { arriving, canBeNew, count, differences, goals, isAlone, isMatched, listsOf, numbersOf, sent, shownOf, whoIsWho, type Said } from "../core/look.ts";
 import { filesFirst, hangsSaid, linksSaid } from "../core/files-come.ts";
 import type { Shown } from "../core/store.ts";
-import { isBringing, isNotBringing } from "../core/followed.ts";
+import { isBringing, isNotBringing, toolOf } from "../core/followed.ts";
 import { IN_TRIAL, trialEnded } from "../core/trials.ts";
 import type { Column } from "../core/view.ts";
 import type { EndThere, ListThere, LookAnswer, LookAnswers, PersonThere, SpaceLooked } from "../shapes.ts";
@@ -43,10 +43,11 @@ export function LookPage({ tool }: { tool: Tool }): ReactNode {
   }, []);
   if (isOn) had.current = true;
   if (!isOn) return had.current ? <NotOn page={tool} /> : <Navigate to="/$team/board" params={{ team }} replace />;
-  // A team follows one tool, and what follows Jira has no page of its own yet.
-  if (tool === "jira" && (!on || typeof board !== "string" || (followed?.boards.length ?? 0) > 0)) return <Navigate to="/$team/board" params={{ team }} replace />;
-  // One that is here, or on its way, is looked at as it is and not as it would be.
-  if (!on || typeof board !== "string" || followed?.boards.some(({ id }) => id === board)) return board === undefined ? <FollowedPage /> : <Navigate to="/$team/trello" params={{ team }} search={{}} replace />;
+  // A team follows one tool, and what it follows has its page.
+  if (followed?.boards.length && toolOf(followed) !== tool) return <Navigate to={`/$team/${toolOf(followed)}`} params={{ team }} search={{}} replace />;
+  // One that is here, or on its way, is looked at as it is and not as it would be. Of Jira a team has one space.
+  const isHere = followed?.boards.some(({ id }) => id === board || tool === "jira");
+  if (!on || typeof board !== "string" || isHere) return board === undefined ? <FollowedPage tool={tool} /> : <Navigate to={`/$team/${tool}`} params={{ team }} search={{}} replace />;
   return <Look key={`${team} ${board}`} tool={tool} board={board} />;
 }
 
@@ -160,7 +161,7 @@ function useLook(tool: Tool, board: string) {
     const files = look.beside.hangs?.files;
     // What the switch showed is the owner's word, also where they left it as it was.
     const answers: LookAnswers = { ...shown, ...(files && files.files > 0 && { files: files.comes }) };
-    const archived = left.filter(({ why }) => why === "archived_cards").reduce((sum, { count }) => sum + count, 0);
+    const archived = look.beside.there?.finished ?? left.filter(({ why }) => why === "archived_cards").reduce((sum, { count }) => sum + count, 0);
     // Said before it is asked: the answer can be lost, and the board come all the same.
     isBringing(team_ref, board, archived);
     setAsked(({ failed: _, ...was }) => ({ ...was, isBringing: true }));
@@ -418,7 +419,7 @@ function ReadThen({ there: { is_everybodys }, readers, team }: { there: SpaceLoo
       <p>{whoReads(readers, team)} What is deleted in Jira later stays here.</p>
       <p>Your coding sessions read what is written in Jira. Whoever can write in that space writes for them too. A work item comes no matter who made it, even a program.</p>
       <p>Brigade looks for a password by the word before it, as in “password: …”. One that it does not find comes with its text.</p>
-      <p className="quiet small">Brigade can open this space, and every other one that everybody on your Jira can open. It reads only those that you bring here.</p>
+      <p className="quiet small">Brigade can open this space, and every other one that everybody on your Jira can open. It reads the work in a space only after a code from Brigade was in its description.</p>
     </>
   );
 }

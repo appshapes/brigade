@@ -1,7 +1,7 @@
 // How the work of another tool would look here, in trial (work item 758): the words about what does not come or not whole, about who is who,
 // and where a list goes. The page is `src/page/look.tsx`. What the server says is a reason and a number; the sentence is made here.
 
-import type { BoardAnswer, Item, LeftThere, List, ListThere, LookAnswer, LookAnswers, PersonThere } from "../shapes.ts";
+import type { BoardAnswer, BoardFollowed, Item, LeftThere, List, ListThere, LookAnswer, LookAnswers, PersonThere } from "../shapes.ts";
 import { listed } from "./project.ts";
 import type { Shown } from "./store.ts";
 import { columns, type Column } from "./view.ts";
@@ -33,18 +33,28 @@ export function arriving(shown: Shown, { lists }: Beside): Column[] {
 }
 
 /** How a tool is spoken of: what its work is called there, and how one of it is named, at the beginning of a sentence too. */
-interface Tells {
+export interface Tells {
   tool: string;
   at: string;
+  /** What is followed there, in a sentence that says "that one": "on that board". */
+  board: string;
+  that: string;
   card: string;
+  /** One whose work had ended there before it came. */
+  old: string;
   nth(number: number): string;
   first(number: number): string;
 }
 /** `key`: that of one of them, where they have one. */
 function tells(tool: string, key = ""): Tells {
   const named = (number: number) => `${key.replace(/\d+$/, "")}${number}`;
-  return tool === "Jira" ? { tool, at: "in Jira", card: "work item", nth: named, first: named } : { tool, at: `on ${tool}`, card: "card", nth: (number) => `card ${number}`, first: (number) => `Card ${number}` };
+  return tool === "Jira"
+    ? { tool, at: "in Jira", board: "space", that: "in that space", card: "work item", old: "finished work item", nth: named, first: named }
+    : { tool, at: `on ${tool}`, board: "board", that: "on that board", card: "card", old: "archived card", nth: (number) => `card ${number}`, first: (number) => `Card ${number}` };
 }
+export const TRELLO = tells("Trello");
+/** How the tool of a board is spoken of that is followed. */
+export const tellsOf = ({ tool, space }: { tool?: string | undefined; space?: BoardFollowed["space"] }): Tells => (tool === "jira" ? tells("Jira", space?.key) : TRELLO);
 
 /** The words for each reason, where some of it was left: `all` is what the server said of that one reason, in its order. */
 const WORDS: Record<LeftThere["why"], (all: LeftThere[], sum: number, t: Tells) => Said | undefined> = {

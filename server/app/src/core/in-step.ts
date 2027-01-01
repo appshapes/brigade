@@ -5,7 +5,8 @@ import type { ApartFrom, BoardFollowed, CameIn, Event, FilesCome, FollowedAnswer
 import { toolName } from "./elsewhere.ts";
 import { filesStay } from "./files-come.ts";
 import { ago } from "./from-trello.ts";
-import { count, differences } from "./look.ts";
+import { count, differences, tellsOf, TRELLO, type Tells } from "./look.ts";
+import { forSome } from "./differs.ts";
 import { dayOf, listed } from "./project.ts";
 import { nearDay } from "./sayings.ts";
 
@@ -52,13 +53,13 @@ export interface Stands {
 }
 
 /** Why it is behind, and what comes of it. */
-function whyBehind(held: BoardFollowed["held"]): string {
+function whyBehind(held: BoardFollowed["held"], { tool, that }: Tells): string {
   const goesOn = "Brigade asks again every minute, and what changed meanwhile comes with the first answer.";
   switch (held) {
-    case "refused": return "Trello does not let Brigade in. Whoever runs this server can see why. What changed meanwhile comes once that is put right.";
-    case "busy": return `Trello asks Brigade to wait. ${goesOn}`;
-    case "late": case "down": return `Trello does not answer. ${goesOn}`;
-    case "too_large": return "There is more on that board than Brigade can read. What is here stays as it is.";
+    case "refused": return `${tool} does not let Brigade in. Whoever runs this server can see why. What changed meanwhile comes once that is put right.`;
+    case "busy": return `${tool} asks Brigade to wait. ${goesOn}`;
+    case "late": case "down": return `${tool} does not answer. ${goesOn}`;
+    case "too_large": return `There is more ${that} than Brigade can read. What is here stays as it is.`;
     case "no_room": return "There is no room for more on the board here. What is here stays as it is.";
     case "hour": return "A great deal has come in the last hour. The rest comes by itself within the next one.";
     case undefined: return "Brigade is reading it now.";
@@ -83,28 +84,31 @@ function cutSaid(name: string, { is, since }: NonNullable<BoardFollowed["cut"]>,
 /** How a board stands that is here. `at`: the time now, by the server's clock. `who`: who paused it. `isYours`: whoever reads it is an owner of the team. */
 export function standsOf(board: BoardFollowed, answer: Pick<FollowedAnswer, "now">, at: number, who?: string, isYours = true): Stands {
   const { name, read, changed, paused, cut, back, went_on } = board;
-  if (paused) return { is: "paused", title: `${name} is paused`, says: `${who ?? "Somebody"} paused it ${whenIt(paused.since, at)}. What changes on Trello comes here once it goes on.` };
+  const t = tellsOf(board);
+  if (paused) return { is: "paused", title: `${name} is paused`, says: `${who ?? "Somebody"} paused it ${whenIt(paused.since, at)}. What changes ${t.at} comes here once it goes on.` };
   if (cut) return { is: "cut", ...cutSaid(name, cut, at, isYours) };
-  if (isBehind(board, answer)) return { is: "behind", title: `${name} has been behind since ${sinceIt(readAt(board)!, at)}`, says: whyBehind(board.held) };
+  if (isBehind(board, answer)) return { is: "behind", title: `${name} has been behind since ${sinceIt(readAt(board)!, at)}`, says: whyBehind(board.held, t) };
   const bar = barOf(board);
-  if (bar) return { is: "barred", title: `Brigade may only read ${name} now`, says: `What changes on Trello comes here. What is changed here waits. ${MAY_LET[bar]}` };
-  if (read === undefined) return { is: "asking", title: `${name} is here`, says: "Brigade is asking Trello what changed since it came." };
-  if (went_on && Date.parse(went_on) > Date.parse(read)) return { is: "asking", title: `${name} goes on`, says: "Brigade is asking Trello what changed meanwhile." };
+  if (bar) return { is: "barred", title: `Brigade may only read ${name} now`, says: `What changes ${t.at} comes here. What is changed here waits. ${MAY_LET[bar]}` };
+  if (read === undefined) return { is: "asking", title: `${name} is here`, says: `Brigade is asking ${t.tool} what changed since it came.` };
+  if (went_on && Date.parse(went_on) > Date.parse(read)) return { is: "asking", title: `${name} goes on`, says: `Brigade is asking ${t.tool} what changed meanwhile.` };
   const last = changed ? ` The last change came ${ago(at - Date.parse(changed))}.` : " Nothing has changed there since it came.";
-  const after = back && back.cards > 0 && at - Date.parse(back.at) < TOLD_FOR ? ` It was behind, and what changed on ${back.cards === 1 ? "one card" : `${count(back.cards)} cards`} came in at ${timeOf(back.at)}.` : "";
-  return { is: "in step", title: `${name} is in step`, says: `Read from Trello ${ago(at - Date.parse(read))}.${after || last}` };
+  const after = back && back.cards > 0 && at - Date.parse(back.at) < TOLD_FOR ? ` It was behind, and what changed on ${back.cards === 1 ? `one ${t.card}` : `${count(back.cards)} ${t.card}s`} came in at ${timeOf(back.at)}.` : "";
+  return { is: "in step", title: `${name} is in step`, says: `Read from ${t.tool} ${ago(at - Date.parse(read))}.${after || last}` };
 }
 
 /** The one line for an owner of the team over whatever page they are on. */
-export function barSaid({ name, cut }: BoardFollowed, at: number): [what: string, then: string] {
-  const orLetGo = "Bring it back, or let go of the board here.";
+export function barSaid(board: BoardFollowed, at: number): [what: string, then: string] {
+  const { name, cut } = board;
+  const t = tellsOf(board);
+  const orLetGo = `Bring it back, or let go of the ${t.board} here.`;
   switch (cut?.is) {
     case "taken_off": return [`Brigade was taken off ${name} on Trello ${whenIt(cut.since, at)}.`, orLetGo];
     case "added_again": return [`Brigade was taken off ${name} on Trello and added again.`, orLetGo];
     case "moved_away": return [`${name} was moved to another workspace on Trello ${whenIt(cut.since, at)}.`, orLetGo];
     case "moved_back": return [`${name} is in its workspace on Trello again.`, orLetGo];
     case "closed": return [`${name} was closed on Trello ${whenIt(cut.since, at)}.`, "Nothing more comes from it until it is opened there again."];
-    default: return [`${name} is not read from Trello any more.`, orLetGo];
+    default: return [`${name} is not read from ${t.tool} any more.`, orLetGo];
   }
 }
 
@@ -133,11 +137,11 @@ export function allThere(people: readonly Person[], tool: string): OneThere[] {
 /** Whether several of them have that name. Letter case makes no difference, as in the names of the team's people. */
 export const isShared = (name: string, all: readonly { name: string }[]): boolean => all.filter((one) => one.name.toLowerCase() === name.toLowerCase()).length > 1;
 
-/** What a changed match does, as the owner is asked: how many work items go from whom to whom, and that what people gave here stays. `undefined` is nobody of the team, and `there` their name on Trello. */
-export function goesSaid(goes: number, there: string, from: string | undefined, to: string | undefined, isFromYou: boolean, isToYou: boolean): string {
-  const [was, then] = [isFromYou ? "you" : from ?? "somebody", isToYou ? "you" : to ?? `${there} on Trello, who is not in the team`];
+/** What a changed match does, as the owner is asked: how many work items go from whom to whom, and that what people gave here stays. `undefined` is nobody of the team, and `there` their name in the other tool. */
+export function goesSaid(goes: number, there: string, from: string | undefined, to: string | undefined, isFromYou: boolean, isToYou: boolean, t = TRELLO): string {
+  const [was, then] = [isFromYou ? "you" : from ?? "somebody", isToYou ? "you" : to ?? `${there} ${t.at}, who is not in the team`];
   const first = goes === 0 ? "No work item changes now." : `${count(goes)} work ${goes === 1 ? "item goes" : "items go"} from ${was} to ${then}.`;
-  const later = to === undefined ? "" : ` What Trello gives to this person later is ${isToYou ? "yours" : `${to}’s`} too.`;
+  const later = to === undefined ? "" : ` What ${t.tool} gives to this person later is ${isToYou ? "yours" : `${to}’s`} too.`;
   return `${first}${later} What somebody here gave to ${was} stays ${isFromYou ? "yours" : `${was}’s`}. You can change this again.`;
 }
 
@@ -149,12 +153,12 @@ export const alsoThere = ({ name, elsewhere = [] }: Pick<Person, "name" | "elsew
 };
 
 /** Those that are another here than there, by what somebody did here. */
-export const apartName = (all: readonly ApartFrom[]): string =>
-  all.every(({ what }) => what.every((one) => one === "list" || one === "ended")) ? "Moved here and not on Trello" : "Changed here and not on Trello";
+export const apartName = (all: readonly ApartFrom[], t = TRELLO): string =>
+  `${all.every(({ what }) => what.every((one) => one === "list" || one === "ended")) ? "Moved" : "Changed"} here and not ${t.at}`;
 
 /** How one differs from its card. */
-export function apartSaid({ here, there, state, what }: ApartFrom): string {
-  const on = there ? `${there} on Trello` : "open on Trello";
+export function apartSaid({ here, there, state, what }: ApartFrom, t = TRELLO): string {
+  const on = `${there || "open"} ${t.at}`;
   const said = what.flatMap((one) => {
     switch (one) {
       case "list": return [`${here} here, ${on}`];
@@ -230,11 +234,11 @@ export function numberSaid({ what, by, theirs }: Pick<Event, "what" | "by" | "th
 }
 
 /** Why the numbers of work that is made here jump, for whoever wonders. `isWhole`: every card here has its own. */
-export function numbersSaid(from: readonly number[], isWhole: boolean): string | undefined {
+export function numbersSaid(from: readonly number[], isWhole: boolean, t = TRELLO): string | undefined {
   const [now, before] = [from.at(-1), from.at(-2)];
   if (now === undefined) return undefined;
-  if (before !== undefined) return `The cards on Trello have come near ${before}, so work made here is numbered from ${now} on. What has a number keeps it.`;
-  return `Work made here is numbered from ${now} on, and a card keeps its number from Trello${isWhole ? "" : " where nothing here had it"}.`;
+  if (before !== undefined) return `The ${t.card}s ${t.at} have come near ${before}, so work made here is numbered from ${now} on. What has a number keeps it.`;
+  return `Work made here is numbered from ${now} on, and ${t === TRELLO ? `a card keeps its number from Trello${isWhole ? "" : " where nothing here had it"}` : `what came from ${t.tool} keeps its key`}.`;
 }
 
 /** The words of a change that somebody made there, beside a name that says where that was. */
@@ -257,21 +261,21 @@ export function cameSaid({ what, theirs }: Pick<CameIn, "what" | "theirs">): str
 
 const more = (n: number, one: string, many = `${one}s`): string => `${count(n)} more ${n === 1 ? one : many}`;
 /** What is said of one card, where its reason is one of a card's own. */
-function ofCard({ why, count: n }: LeftThere): string | undefined {
+function ofCard({ why, count: n }: LeftThere, { tool, at }: Tells): string | undefined {
   switch (why) {
     case "password": return "A password in it was left out. Nobody here can read it.";
     case "long_title": return `Its title has ${count(n)} characters. It is cut here, and stands whole under the text.`;
-    case "long_text": return "There is no room here for all of its text. The rest is on Trello.";
-    case "long_ticks": return "It has more to tick than there is room for here. The rest is on Trello.";
+    case "long_text": return `There is no room here for all of its text. The rest is ${at}.`;
+    case "long_ticks": return `It has more to tick than there is room for here. The rest is ${at}.`;
     case "unread": return "It could not be read. It is here with its number alone.";
     case "too_many_on_card": return `${more(n, "person is", "people are")} on it than can be named here.`;
     case "too_many_labels": return `${more(n, "label is", "labels are")} on it than a work item can have.`;
-    case "missing_labels": return `Trello did not say what ${n === 1 ? "one of its labels is" : `${count(n)} of its labels are`}.`;
-    case "link_password": return `${n === 1 ? "A link stays on Trello: it has a password in its address" : `${count(n)} links stay on Trello: they have a password in their address`}.`;
-    case "odd_links": return `${n === 1 ? "A link stays on Trello: it does" : `${count(n)} links stay on Trello: they do`} not lead to a web page.`;
+    case "missing_labels": return `${tool} did not say what ${n === 1 ? "one of its labels is" : `${count(n)} of its labels are`}.`;
+    case "link_password": return `${n === 1 ? `A link stays ${at}: it has a password in its address` : `${count(n)} links stay ${at}: they have a password in their address`}.`;
+    case "odd_links": return `${n === 1 ? `A link stays ${at}: it does` : `${count(n)} links stay ${at}: they do`} not lead to a web page.`;
     case "too_many_links": return `${more(n, "link is", "links are")} on it than a work item can have.`;
-    case "old_comments": return `It has very many comments. The newest are here, and ${count(n)} older ${n === 1 ? "one is" : "ones are"} on Trello.`;
-    case "missing_comments": return `Trello counts ${more(n, "comment")} on it than it hands out.`;
+    case "old_comments": return `It has very many comments. The newest are here, and ${count(n)} older ${n === 1 ? "one is" : "ones are"} ${at}.`;
+    case "missing_comments": return `${tool} counts ${more(n, "comment")} on it than it hands out.`;
     default: return undefined;
   }
 }
@@ -284,14 +288,17 @@ export interface Stayed {
   isPassword?: boolean;
 }
 /** Where the look has one sentence in two parts, the second as a sentence of its own. */
-const WHOLE: Partial<Record<LeftThere["why"], string>> = {
-  strangers: "Only on Trello, because whoever wrote there is not on that board.",
-  unassigned: "Assigned to nobody here, because whoever has them on Trello did not come along.",
-  files: "They stay on Trello. A card that has some says so, with a link.",
-};
+const whole = ({ at, card }: Tells): Partial<Record<LeftThere["why"], string>> => ({
+  strangers: `Only ${at}, because whoever wrote there is not on that board.`,
+  unassigned: `Assigned to nobody here, because whoever has them ${at} did not come along.`,
+  files: `They stay ${at}. A ${card} that has some says so, with a link.`,
+  comments_no_person: `They stay ${at}. A comment comes here when it is by a person with an active account.`,
+});
 const sentenceOf = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
 /** What did not come, or not whole: card by card where it is a card's, and the rest in one line for each reason. What only looks different here is not among it, nor the list that showed whose the board is. */
-export function stayed(left: readonly LeftThere[], files?: FilesCome): Stayed[] {
+export function stayed(left: readonly LeftThere[], files?: FilesCome, board: Pick<BoardFollowed, "tool" | "space"> = {}): Stayed[] {
+  const t = tellsOf(board);
+  const words = whole(t);
   const cards = new Map<number, Stayed & { card: number }>();
   const others: LeftThere[] = [];
   const adds = (card: number, title: string, says: string, isPassword: boolean) => {
@@ -302,7 +309,7 @@ export function stayed(left: readonly LeftThere[], files?: FilesCome): Stayed[] 
     const { card, why, title = "" } = one;
     // Where they can come, each that does not says why at its card.
     if (why === "files" && files) continue;
-    const says = card === undefined ? undefined : ofCard(one);
+    const says = card === undefined ? undefined : ofCard(one, t);
     if (card === undefined || says === undefined) {
       if (!["due_dates", "checklists", "empty_lists", "joined_lists", "our_lists"].includes(why)) others.push(one);
       continue;
@@ -313,7 +320,9 @@ export function stayed(left: readonly LeftThere[], files?: FilesCome): Stayed[] 
     const says = filesStay(at, files!.most);
     if (says) adds(number, "", says, false);
   }
-  const reasons = [...new Set(others.map(({ why }) => why))];
-  const rest = reasons.flatMap((why) => differences({ tool: "Trello", boards: [], left: others.filter((one) => one.why === why) }).map(({ what, then }) => ({ key: what, title: what.replace(/[.,:]$/, ""), says: WHOLE[why] ?? sentenceOf(then) })));
-  return [...[...cards.values()].sort((a, b) => a.card - b.card), ...rest];
+  // What only some may read there stands in one line with the work items of which that is so.
+  const closed = board.space && forSome(left, board.space);
+  const reasons = [...new Set(others.map(({ why }) => why))].filter((why) => !(closed && why === "comments_for_some"));
+  const rest = reasons.flatMap((why) => differences({ tool: t.tool, boards: [], left: others.filter((one) => one.why === why) }).map(({ what, then }) => ({ key: what, title: what.replace(/[.,:]$/, ""), says: words[why] ?? sentenceOf(then) })));
+  return [...[...cards.values()].sort((a, b) => a.card - b.card), ...rest, ...(closed ? [{ key: closed.what, title: closed.what, says: `${t.tool} shows ${closed.is === 1 ? "it only to some people, so it does not come" : "them only to some people, so none of them comes"} here.` }] : [])];
 }

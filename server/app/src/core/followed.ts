@@ -3,7 +3,7 @@
 
 import { Failed } from "./ask.ts";
 import type { BoardFollowed, BoardTold, FollowedAnswer } from "../shapes.ts";
-import { count } from "./look.ts";
+import { count, tellsOf, TRELLO } from "./look.ts";
 import type { Shown } from "./store.ts";
 
 const its = new Map<string, FollowedAnswer>();
@@ -40,6 +40,9 @@ export function notHeard(team_ref: string, why: string): void {
   tells();
 }
 
+/** The tool whose work is here, as a team follows one: Trello where there is none. */
+export const toolOf = (answer: Pick<FollowedAnswer, "boards"> | undefined): "trello" | "jira" => (answer?.boards[0]?.tool === "jira" ? "jira" : "trello");
+
 /** What whoever brought a board in this tab is told once it is all here: how many of its cards are archived there, by the team and the board. */
 const brought = new Map<string, { archived: number }>();
 export const isBringing = (team_ref: string, board: string, archived: number): void => void brought.set(`${team_ref} ${board}`, { archived });
@@ -54,13 +57,15 @@ export const isNotBringingArchived = (team_ref: string, board: string, error: un
   if (error instanceof Failed && error.reason !== undefined) archived.delete(`${team_ref} ${board}`);
 };
 /** What whoever pressed for them is told once they are here. */
-function archivedCame(team_ref: string, { id, name, archived: its }: BoardFollowed): string[] {
+function archivedCame(team_ref: string, board: BoardFollowed): string[] {
+  const { id, name, archived: its } = board;
+  const { old, at } = tellsOf(board);
   const key = `${team_ref} ${id}`;
   if (!its?.came || !archived.has(key) || archived.get(key) === its.came.at) return [];
   archived.delete(key);
   const { items, of } = its.came;
-  if (items === 0) return [of === 1 ? `The archived card of ${name} did not come. It was deleted on Trello, or could not be read.` : `None of the archived cards of ${name} came. They were deleted on Trello, or could not be read.`];
-  return [items === 1 ? `1 archived card of ${name} is here. It is on the board under Ended.` : `${count(items)} archived cards of ${name} are here. They are on the board under Ended.`];
+  if (items === 0) return [of === 1 ? `The ${old} of ${name} did not come. It was deleted ${at}, or could not be read.` : `None of the ${old}s of ${name} came. They were deleted ${at}, or could not be read.`];
+  return [items === 1 ? `1 ${old} of ${name} is here. It is on the board under Ended.` : `${count(items)} ${old}s of ${name} are here. They are on the board under Ended.`];
 }
 
 /** Takes what the server says now, and gives what there is to tell whoever brought a board that is here since. */
@@ -83,18 +88,19 @@ export function heardFollowed(team_ref: string, answer: FollowedAnswer): string[
 const many = (n: number, one: string): string => (n === 1 ? `one ${one}` : `${count(n)} ${one}s`);
 
 /** A board is here. */
-export function arrived({ name, cards }: Pick<BoardFollowed, "name" | "cards">, archived: number): string {
-  const rest = archived === 0 ? "" : archived === 1 ? " Its one archived card is on Trello still." : ` Its ${count(archived)} archived cards are on Trello still.`;
-  return `${name} is here, with ${many(cards, "card")}.${rest}`;
+export function arrived({ name, cards, tool }: Pick<BoardFollowed, "name" | "cards" | "tool">, archived: number): string {
+  const { card, old, at } = tellsOf({ tool });
+  const rest = archived === 0 ? "" : archived === 1 ? ` Its one ${old} is ${at} still.` : ` Its ${count(archived)} ${old}s are ${at} still.`;
+  return `${name} is here, with ${many(cards, card)}.${rest}`;
 }
 
 /** What happened to a board last, behind the name of whoever pressed for it; nothing for a word that this page does not know. */
-export function happened({ is, items }: Pick<BoardTold, "is" | "items">): string | undefined {
+export function happened({ is, items, tool }: Pick<BoardTold, "is" | "items"> & Partial<Pick<BoardTold, "tool">>): string | undefined {
   const work = items === 1 ? "1 work item" : `${count(items)} work items`;
   const beside = (words: string) => (items > 0 ? ` · ${words}` : "");
   switch (is) {
     case "came": return `brought it here${beside(work)}`;
-    case "archived": return `brought its archived cards too${beside(work)}`;
+    case "archived": return `brought its ${tool === "jira" ? "finished work" : "archived cards"} too${beside(work)}`;
     case "came_again": return `brought it here again${beside(work)}`;
     case "let_go": return `let go of it${beside(`${work} ${items === 1 ? "stays" : "stay"} here`)}`;
     default: return undefined;
@@ -102,14 +108,14 @@ export function happened({ is, items }: Pick<BoardTold, "is" | "items">): string
 }
 
 /** How far one is that is on its way: nothing while the server has not begun to count. */
-export const howFar = ({ cards, of }: Pick<BoardFollowed, "cards" | "of">): string | undefined =>
-  of === undefined ? undefined : `${count(Math.min(cards, of))} of ${many(of, "card").replace(/^one/, "1")} ${of === 1 ? "is" : "are"} here.`;
+export const howFar = ({ cards, of, tool }: Pick<BoardFollowed, "cards" | "of" | "tool">): string | undefined =>
+  of === undefined ? undefined : `${count(Math.min(cards, of))} of ${many(of, tellsOf({ tool }).card).replace(/^one/, "1")} ${of === 1 ? "is" : "are"} here.`;
 
 /** How long after an answer it is asked for again: often while cards come in, and less and less while none do. */
 export const SOON = 1500;
 export const LATER = 60_000;
 const SELDOM = 15_000;
-/** Whoever looks at the page Trello sees within a few seconds what changed. */
+/** Whoever looks at the page of the tool sees within a few seconds what changed. */
 const WATCHED = 10_000;
 export function nextIn(answer: FollowedAnswer, isNews: boolean, before: number, isWatched = false): number {
   const next = ofMoving(answer, isNews, before);
@@ -141,23 +147,28 @@ interface Stops {
 
 const BY_ITSELF = "It is tried again by itself.";
 const ONCE_MORE = "let go of it here and bring it again";
-interface Moving { is: BoardFollowed["is"]; held?: BoardFollowed["held"] | undefined }
+type Moving = Pick<BoardFollowed, "is" | "tool"> & { held?: BoardFollowed["held"] | undefined };
 /** Why a board that is on its way does not go on. */
-export function stopsBy({ held, is }: Moving): Stops | undefined {
+export function stopsBy({ held, is, tool: of }: Moving): Stops | undefined {
   if (is !== "arriving" || held === undefined) return undefined;
+  const t = tellsOf({ tool: of });
+  const { tool, at, board, card, that } = t;
   const stopped = (is: string, then: string): Stops => ({ is, then, isStopped: true });
   const waits = (is: string, then = BY_ITSELF): Stops => ({ is, then, isStopped: false });
   switch (held) {
-    case "gone": return stopped("Brigade is not on that board on Trello any more.", `Add it there again, then ${ONCE_MORE}: the rest comes then.`);
-    case "added_again": return stopped("Brigade was taken off that board on Trello and added again.", `To go on, ${ONCE_MORE}.`);
-    case "lists_changed": return stopped("The lists on the board here changed before the first card came.", `To go on, ${ONCE_MORE}.`);
-    case "closed": return stopped("That board is closed on Trello.", "It goes on once somebody opens it there again. Or let go of it here.");
-    case "no_room": return stopped("The rest of its cards have no room on the board here.", "Let go of it here, and what has come stays.");
-    case "too_large": return stopped("There is more on that board than Brigade can read.", "Let go of it here, and what has come stays.");
-    case "no_account": return { ...stopped("This server has no account at Trello any more.", "Whoever runs the server can say why. It goes on once that is put right."), isForOperator: true };
-    case "refused": return waits("Trello does not let Brigade in at the moment.", `Whoever runs this server can see why. ${BY_ITSELF}`);
-    case "busy": return waits("Trello asks Brigade to wait a moment.");
-    case "late": case "down": return waits("Trello does not answer at the moment.");
+    // A space that was deleted, moved to the bin or closed to Brigade looks the same.
+    case "gone": return t === TRELLO
+      ? stopped("Brigade is not on that board on Trello any more.", `Add it there again, then ${ONCE_MORE}: the rest comes then.`)
+      : stopped(`Brigade cannot open that ${board} ${at} any more.`, `We see only that, and not why. If it is still there, let Brigade into it again, then ${ONCE_MORE}: the rest comes then.`);
+    case "added_again": return stopped(`Brigade was taken off that ${board} ${at} and added again.`, `To go on, ${ONCE_MORE}.`);
+    case "lists_changed": return stopped(`The lists on the board here changed before the first ${card} came.`, `To go on, ${ONCE_MORE}.`);
+    case "closed": return stopped(`That ${board} is closed ${at}.`, "It goes on once somebody opens it there again. Or let go of it here.");
+    case "no_room": return stopped(`The rest of its ${card}s have no room on the board here.`, "Let go of it here, and what has come stays.");
+    case "too_large": return stopped(`There is more ${that} than Brigade can read.`, "Let go of it here, and what has come stays.");
+    case "no_account": return { ...stopped(`This server has no account at ${tool} any more.`, "Whoever runs the server can say why. It goes on once that is put right."), isForOperator: true };
+    case "refused": return waits(`${tool} does not let Brigade in at the moment.`, `Whoever runs this server can see why. ${BY_ITSELF}`);
+    case "busy": return waits(`${tool} asks Brigade to wait a moment.`);
+    case "late": case "down": return waits(`${tool} does not answer at the moment.`);
     case "hour": return waits("A great deal has come in the last hour.", "The rest comes by itself within the next one.");
     default: return waits("Something went wrong on the server.");
   }

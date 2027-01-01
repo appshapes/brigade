@@ -193,7 +193,7 @@ What was read is kept in the server's memory for a quarter of an hour after your
 | In Jira | Here |
 | --- | --- |
 | A work item that is open, a subtask too | A work item that keeps its key, such as FERRY-41. Its type is a tag. Work that is made here is numbered from 10001 on |
-| One that is finished | It comes while its version or its epic is not out, and without one for 14 days. What ended before stays in Jira |
+| One that is finished | It comes while its version is not out. With no version to wait for, it comes when it was finished in the last 14 days. What ended before stays in Jira |
 | A version | A release, with its work. An epic's name is then a tag on its work |
 | An epic, in a space with no versions | A release, with its work |
 | A work item above the epics, such as an initiative | It stays in Jira |

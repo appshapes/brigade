@@ -41,7 +41,7 @@ test("where versions are the releases, the lines say so, and one of each reads a
     "One work item above the epics, of the types “Initiative” and “Theme”, stays in Jira.",
     "One subtask comes as a work item, and says what it is part of.",
     "The type, such as Task, is a tag here.",
-    "What is finished stands in Done until its version is out, and without a version for 14 days. Then it ends here. One work item would have ended here by now, and stays in Jira. Once the space is here, you can bring it too.",
+    "What is finished stands in Done until its version is out, and for 14 days where there is no version to wait for. Then it ends here. One work item would have ended here by now, and stays in Jira. Once the space is here, you can bring it too.",
     "One text with colours, panels or layouts comes as plain text. In Jira it stays as it is, and a change made here does not go there.",
     "Up to 1 work item that only some may read stays in Jira. There can also be comments that Jira does not show to Brigade, and we cannot count those.",
     "One comment by a program or a closed account stays in Jira. A comment comes here when it is by a person with an active account.",
