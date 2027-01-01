@@ -1015,6 +1015,10 @@ func (g *generator) board() error {
 			}
 			if g.one(0.3) {
 				c["files"] = g.files()
+				// Only a tool says of a file that it is gone for good, and only of one that came from it.
+				if g.one(0.6) {
+					c["theirs"] = map[string]any{"tool": "jira", "id": g.idThere()}
+				}
 			}
 			if i > 0 {
 				g.decides(c, "items/"+id, ids, decisions)
