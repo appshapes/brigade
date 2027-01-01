@@ -207,6 +207,8 @@ pub struct Together {
     pub readings: Vec<Arc<Reading>>,
     /// Those that were not read.
     pub unread: Vec<Unread>,
+    /// Those on which the account can change nothing, by their ids there.
+    pub only_reads: Vec<String>,
     /// What is said of the workspace, where it was asked for as a whole.
     pub workspace: Option<Value>,
 }
@@ -231,6 +233,7 @@ impl Together {
             source,
             readings,
             unread,
+            only_reads: Vec::new(),
             workspace: None,
         })
     }
@@ -989,7 +992,13 @@ impl Trello {
     #[must_use]
     pub fn together(&self, of: Asking<'_>, ids: &[String]) -> Option<Together> {
         let all: Option<Vec<_>> = ids.iter().map(|id| self.reading(of, id)).collect();
-        Together::of(all?, Vec::new())
+        let mut all = Together::of(all?, Vec::new())?;
+        let (state, its) = (self.state(), all.source.boards.iter());
+        let only_reads =
+            its.filter(|its| { state.boards.iter() }.any(|board| board.id == its.id && !board.can_change));
+        all.only_reads = only_reads.map(|its| its.id.clone()).collect();
+        drop(state);
+        Some(all)
     }
 
     /// The same of one.

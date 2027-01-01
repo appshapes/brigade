@@ -18,6 +18,7 @@ import { AsksForTrello, useFollowed, useFromTrello } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
 import { Changes, ItsState, ItsWork, Pauses } from "./in-step.tsx";
 import { WhoIsWho } from "./who-is.tsx";
+import { Several } from "./workspace.tsx";
 import { called } from "./looks.tsx";
 import { useOwns } from "./owners.tsx";
 import { useShown, useTeam, wasAnOwners } from "./team.tsx";
@@ -86,8 +87,16 @@ export function Follows(): ReactNode {
   const coming = isOn && !(page === "trello" && board === undefined) ? answer?.boards.filter((one) => one.is === "arriving" && (isYours || !stopsBy(one)?.isStopped)) : undefined;
   // Of one that is here the owner alone is told, when it does not go on without them.
   const cut = isOn && isYours && !(page === "trello" && board === undefined) ? answer?.boards.filter(isCut) : undefined;
+  const all = answer?.is_whole && answer.workspace ? answer.workspace : undefined;
   const see = (words: string) => <button type="button" onClick={() => void navigate({ to: "/$team/trello", params: { team: team! } })}>{words}</button>;
-  return [...(coming ?? []), ...(cut ?? [])].map((one) => {
+  // Of several one line says it, and the page Trello says it of each.
+  const goes = (coming ?? []).filter((one) => !stopsBy(one)?.isStopped);
+  const isMany = goes.length > 1;
+  const cuts = cut && cut.length > 1 ? cut : undefined;
+  return [
+    isMany && <div key="on their way" className="state-bar is-quiet"><p><span role="status">{all && goes.length + answer!.boards.filter(({ is, since }) => is === "here" && since === goes[0]!.since).length === answer!.boards.length ? `${all} is on its way from Trello.` : `${count(goes.length)} boards are on their way from Trello.`}</span> {count(answer!.boards.filter(({ is }) => is === "here").length)} of {count(answer!.boards.length)} boards are here.</p></div>,
+    cuts && <div key="cut" className="state-bar"><p><span role="status">{count(cuts.length)} boards are not read from Trello any more.</span> The page Trello says why.</p>{see("See to it")}</div>,
+    ...[...(coming ?? []).filter((one) => !isMany || !goes.includes(one)), ...(cuts ? [] : (cut ?? []))].map((one) => {
     if (one.is === "here") {
       const [what, then] = barSaid(one, Date.now() + clockOf(team_ref));
       return <div key={one.id} className="state-bar"><p><span role="status">{what}</span> {then}</p>{see("See to it")}</div>;
@@ -96,7 +105,8 @@ export function Follows(): ReactNode {
     // Only whoever can do something about it is told, and where.
     if (stops?.isStopped) return <div key={one.id} className="state-bar"><p><span role="status">{one.name} stopped on its way from Trello.</span> {stops.is}</p>{see("See what to do")}</div>;
     return <div key={one.id} className="state-bar is-quiet"><p><span role="status">{one.name} is on its way from Trello.</span> {howFar(one)} {stops?.is}</p></div>;
-  });
+    }),
+  ];
 }
 
 export function FollowedPage(): ReactNode {
@@ -135,8 +145,8 @@ export function FollowedPage(): ReactNode {
           <Empty icon="link" title="No board from Trello comes here.">{let_go > 0 && <p className="quiet">{of} one that this team has let go of.</p>}{!owner && <p className="quiet">An owner of your team can bring one.</p>}</Empty>
           <AsksForTrello><span>Is some of the work on Trello?</span></AsksForTrello>
         </>
-      ) : boards.map((board) => <One key={board.id} board={board} isLast={board.id === boards.findLast(({ is }) => is === "here")?.id} answer={answer} workspace={workspace} letGo={isYours ? () => setLeaves(board.id) : undefined} />)}
-      {boards.length > 0 && let_go > 0 && <p className="quiet small">{of} a Trello board that this team has let go of.</p>}
+      ) : boards.length > 1 || answer.is_whole ? <Several answer={answer} isYours={isYours} /> : boards.map((board) => <One key={board.id} board={board} isLast={board.id === boards.findLast(({ is }) => is === "here")?.id} answer={answer} workspace={workspace} letGo={isYours ? () => setLeaves(board.id) : undefined} />)}
+      {boards.length > 0 && let_go > 0 && !answer.is_whole && <p className="quiet small">{of} a Trello board that this team has let go of.</p>}
       {leaving && <LetGo board={leaving} close={() => setLeaves(undefined)} gone={() => ((isGone.current = true), setLeaves(undefined))} />}
     </div>
   );
@@ -194,7 +204,7 @@ function Here({ board, answer, lets, end, isLast }: { board: BoardFollowed; /** 
   return (
     <section className="followed" aria-label={board.name}>
       <ItsState board={board} answer={answer} isYours={isYours} lets={lets} />
-      <ItsWork board={board} came={answer.came} isYours={isYours} isOne={answer.boards.filter(({ is }) => is === "here").length === 1} />
+      <ItsWork boards={[board]} came={answer.came} isYours={isYours} isOne={answer.boards.filter(({ is }) => is === "here").length === 1} />
       {isLast && <WhoIsWho isYours={isYours} canChange={isYours && answer.boards.every(({ is }) => is === "here")} />}
       <FilesThere board={board} isYours={isYours} />
       <Changes board={board} isYours={isYours} others={answer.boards.filter((one) => one !== board)} />

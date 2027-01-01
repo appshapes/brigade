@@ -24,6 +24,10 @@ pub struct ThereNow {
     pub only_reads: BTreeSet<String>,
     /// The address of each workspace that it is in, by its id.
     pub links: BTreeMap<String, String>,
+    /// Those of which it is an admin, and need not be.
+    pub admins: BTreeSet<String>,
+    /// What the account is added by there.
+    pub mail_address: String,
 }
 
 /// A workspace with its boards, as they were seen last.
@@ -160,14 +164,17 @@ impl State {
     pub(super) fn says_of(&self, place: &Place) -> Value {
         let is = &place.is;
         let mut one = json!({"id": is.id, "name": is.name, "link": is.link, "members": is.members});
-        // Somebody else who looks after it can make the account an ordinary member. On a free one nobody can.
-        if self.own.as_ref().is_some_and(|own| is.admins.contains(&own.id))
-            && is.admins.len() > 1
-            && !is.is_free
-        {
+        if self.need_not_be_admin(is) {
             one["is_admin"] = json!(true);
         }
         one
+    }
+
+    /// Whether the account is an admin of a workspace, and somebody else who looks after it can make it an ordinary member. On a free
+    /// one nobody can.
+    fn need_not_be_admin(&self, is: &Workspace) -> bool {
+        let own = self.own.as_ref();
+        own.is_some_and(|own| is.admins.contains(&own.id)) && is.admins.len() > 1 && !is.is_free
     }
 
     /// Of the boards that the team follows: who can read each of them there, and whether the account only reads it.
@@ -261,6 +268,11 @@ impl Trello {
             links: links
                 .map(|(id, place)| (id.clone(), place.is.link.clone()))
                 .collect(),
+            admins: { state.workspaces.iter() }
+                .filter(|(_, place)| state.need_not_be_admin(&place.is))
+                .map(|(id, _)| id.clone())
+                .collect(),
+            mail_address: self.mail_address.clone(),
         }
     }
 

@@ -850,6 +850,7 @@ impl Fold {
     ) -> Result<String, Error> {
         let tool = tool_of(connected);
         let (mut here, mut let_go) = (HashMap::<&str, usize>::new(), 0);
+        let mut stayed = HashMap::<&str, usize>::new();
         let mut renumbered = HashMap::<&str, usize>::new();
         let mut others = HashMap::<&str, Vec<Apart<'_>>>::new();
         let mut has_one = BTreeSet::new();
@@ -862,6 +863,7 @@ impl Fold {
             has_one.insert(item.number);
             if from.stands == LET_GO {
                 let_go += 1;
+                *stayed.entry(from.board_id.as_str()).or_default() += 1;
             } else {
                 *here.entry(from.board_id.as_str()).or_default() += 1;
                 let files = item.files.iter().chain(&item.files_gone);
@@ -973,6 +975,12 @@ impl Fold {
         }
         if connected.is_some_and(|connected| connected.whole.is_some()) {
             all["is_whole"] = json!(true);
+            if connected.is_some_and(|connected| there.admins.contains(&connected.workspace)) {
+                all["is_admin"] = json!(true);
+            }
+            if !there.mail_address.is_empty() {
+                all["mail_address"] = json!(there.mail_address);
+            }
         }
         let others = connected.into_iter().flat_map(|connected| &connected.others);
         let others: Vec<Value> = others
@@ -982,6 +990,9 @@ impl Fold {
                 });
                 if let Some(left) = &other.left {
                     one["left"] = json!({"by": left.is, "since": left.since.rfc3339()});
+                }
+                if let Some(stayed) = stayed.get(id.as_str()) {
+                    one["stayed"] = json!(stayed);
                 }
                 one
             })
@@ -1917,8 +1928,15 @@ impl Folds {
                     None => String::new(),
                     Some(workspace) => format!("\"workspace\":{},", text(workspace)?),
                 };
+                let only_reads = match together.only_reads.is_empty() {
+                    true => String::new(),
+                    false => format!("\"only_reads\":{},", text(&together.only_reads)?),
+                };
                 let ids = text(&ids)?;
-                Ok(format!("{{\"readings\":{ids},{unread}{workspace}{}", &look[1..]))
+                Ok(format!(
+                    "{{\"readings\":{ids},{unread}{only_reads}{workspace}{}",
+                    &look[1..]
+                ))
             })
         });
         working.await.flatten().unwrap_or_else(|| {

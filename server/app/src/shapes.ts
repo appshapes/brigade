@@ -1338,6 +1338,10 @@ export interface FollowedAnswer {
   link?: string;
   /** An owner brought the whole workspace, and not single boards of it. */
   is_whole?: true;
+  /** The server's account is an admin of such a workspace, and need not be. */
+  is_admin?: true;
+  /** What the server's account was added to such a workspace by. */
+  mail_address?: string;
   /** The open boards of such a workspace that are not followed, for the team's owners alone. */
   others?: BoardLeftThere[];
 }
@@ -1349,6 +1353,8 @@ export interface BoardLeftThere {
   /** When the server saw it first. */
   since: Time;
   left?: { by: PersonId; since: Time };
+  /** How many work items are here from it, where it was here and somebody let go of it. */
+  stayed?: number;
 }
 export interface BoardTold {
   id: string;
@@ -1622,6 +1628,8 @@ export interface LookAnswer {
   readings: string[];
   /** Those that were not read, because the others have too many cards already, or Trello did not hand them out. */
   unread?: UnreadThere[];
+  /** Those of the boards on which the server's account can change nothing. */
+  only_reads?: string[];
   /** Said where it was asked for by its workspace. */
   workspace?: Omit<WorkspaceAtTrello, "by" | "at">;
 }
@@ -2042,10 +2050,12 @@ export interface Requests {
   trial: { asks: TrialAsk; answers: TrialsAnswer };
   look: { asks: LookAsk; answers: LookAnswer | StillReading };
   "from-trello": { asks: FromTrelloAsk; answers: FromTrelloAnswer };
-  bring: { asks: BringAsk; answers: { board: string } };
+  bring: { asks: BringAsk; answers: { boards: string[] } };
   followed: { asks: { team_ref: string }; answers: FollowedAnswer };
   /** Its archived cards, as many as `can_come` says. A conflict `other_number` when that is another number by now, and nothing comes then. */
   "bring-archived": { asks: { team_ref: string; board: string; cards: number }; answers: { board: string } };
+  /** Of boards that wait for an owner's yes: they stay there. One that does not wait stays as it is. */
+  "leave-there": { asks: { team_ref: string; boards: string[] }; answers: { left: true } };
   "let-go": { asks: { team_ref: string; board: string }; answers: { let_go: true } };
   pause: { asks: { team_ref: string; board: string; is_paused: boolean }; answers: { paused: boolean } };
   /** Who somebody there is here, by their id there: the person, or an empty id for nobody of the team. Without one nothing changes, and the answer is how many work items go with them. */

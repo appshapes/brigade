@@ -3,14 +3,15 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { inShort } from "../core/marks.ts";
-import type { BoardTold, Comment, Given, Item, ItemWhole, AnsweredQuestion, OpenQuestion, OwnerTold } from "../shapes.ts";
+import type { Comment, Given, Item, ItemWhole, AnsweredQuestion, OpenQuestion, OwnerTold } from "../shapes.ts";
 import { questions, useAsks } from "./asks.ts";
 import { useFocusBack } from "./back.ts";
 import { asksYou } from "./decision.tsx";
 import { follow, linesOf, takenIn, type AskedLine } from "../core/asked.ts";
 import { textOf } from "../core/decided.ts";
 import { lastOf, toolName } from "../core/elsewhere.ts";
-import { happened } from "../core/followed.ts";
+import { happened, toldInOne, type ToldOfOne } from "../core/followed.ts";
+import { boardsWait } from "../core/workspace.ts";
 import { givenAsTheirs, givenAsWait, isNewTo, keptBy, placeOn } from "../core/given.ts";
 import { numberSaid, toolSaid } from "../core/in-step.ts";
 import { ofProject, onProject } from "../core/named.ts";
@@ -22,7 +23,7 @@ import { Empty, isPlain, useSeen, useWhose } from "./bar.tsx";
 import { ToldOfOwners, useToldOfOwners } from "./owners.tsx";
 import { useDraft } from "./drafts.ts";
 import { FilesOnHome, useFilesWait } from "./files-come.tsx";
-import { AsksForTrello, useFollowed } from "./from-trello.tsx";
+import { AsksForTrello, useFollowed, useFromTrello } from "./from-trello.tsx";
 import { useOnce } from "./once.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { notesOn, PutAwayButton, useNotesAway, type Note } from "./notes.tsx";
@@ -81,13 +82,14 @@ export function HomePage(): ReactNode {
   const owners = useOwners();
   const own = useToldOfOwners();
   const files = useFilesWait();
+  const boards = useBoardsWait();
   const late = waiting.late + asked.late + owners.late + own.late;
   const take = () => (waiting.take(), asked.take(), owners.take(), own.take());
   const opens = useFocusBack();
   // The page reads no more texts than these: every line below what waits says who did it.
   useReads([...new Set([...waiting.reads, ...changed.flatMap((line) => ("item" in line ? [line.item.id] : []))])]);
   // A question on a project asks somebody before there is any work, and an answer comes to whoever asked. Of what else waits, that page shows nothing.
-  if (last.items.length === 0 && asked.all.length === 0 && waiting.said.length === 0) return <First shown={last}><News late={asked.late + waiting.answered + own.late} take={take} />{own.told.length > 0 && <Part name="Waiting on you" icon="waits" className="whole" count={own.told.length}><ul className="lines"><ToldOfOwners told={own.told} /></ul></Part>}</First>;
+  if (last.items.length === 0 && asked.all.length === 0 && waiting.said.length === 0 && !boards) return <First shown={last}><News late={asked.late + waiting.answered + own.late} take={take} />{own.told.length > 0 && <Part name="Waiting on you" icon="waits" className="whole" count={own.told.length}><ul className="lines"><ToldOfOwners told={own.told} /></ul></Part>}</First>;
   return (
     <div
       className="page home"
@@ -102,7 +104,7 @@ export function HomePage(): ReactNode {
       <News late={late} take={take} />
       <div className="home-parts">
         <div>
-          <AskedOfYou shown={asked.shown} all={asked.all} owners={owners} told={own.told} files={files} />
+          <AskedOfYou shown={asked.shown} all={asked.all} owners={owners} told={own.told} files={files} boards={boards} />
           <Waits {...waiting} />
           <Mine shown={shown} items={mine} />
           <Changed lines={changed} since={since} isEmpty={shown.items.length === 0} />
@@ -208,20 +210,21 @@ function useIsNew(): (on: string, given: Pick<Given, "version" | "at" | "by_id">
 const New = () => <span className="fresh-dot"><span className="said">new</span></span>;
 
 /** What cannot go on until the person has done something about it. Nothing stands here when there is none. */
-function AskedOfYou({ shown, all, owners: { asks, hasRoom, isLooking }, told, files }: { shown: Shown; all: AskedLine[]; owners: Owners; told: readonly OwnerTold[]; files: ReturnType<typeof useFilesWait> }) {
+function AskedOfYou({ shown, all, owners: { asks, hasRoom, isLooking }, told, files, boards }: { boards: ReturnType<typeof useBoardsWait>; shown: Shown; all: AskedLine[]; owners: Owners; told: readonly OwnerTold[]; files: ReturnType<typeof useFilesWait> }) {
   const isNew = useIsNew();
-  if (all.length === 0 && asks === 0 && !hasRoom && told.length === 0 && files.lines.length === 0) return null;
+  if (all.length === 0 && asks === 0 && !hasRoom && told.length === 0 && files.lines.length === 0 && !boards) return null;
   const isFresh = ({ id, words, question, is }: AskedLine): boolean => {
     if (is !== "waits") return false;
     if (question) return isNew(keptBy(id), shown.asked?.find(({ version }) => version === question));
     const item = shown.byId.get(id);
     return !!item && isNew(id, givenAsWait(item, shown.you, words));
   };
-  const waits = asks + told.length + files.waits + all.filter(({ is }) => is === "waits").length;
+  const waits = asks + told.length + files.waits + (boards ? 1 : 0) + all.filter(({ is }) => is === "waits").length;
   return (
     <Part name="Waiting on you" icon="waits" className="whole" count={isLooking || waits === 0 ? undefined : withNew(waits, all.filter(isFresh).length)}>
       <ul className="lines">
         <ToldOfOwners told={told} />
+        {boards && <BoardsWait {...boards} />}
         {files.lines.map((line) => <FilesOnHome key={line.boards.join(" ")} line={line} />)}
         {asks > 0 ? <Ask asks={asks} /> : hasRoom && <AskRoom>{isLooking ? "Looking for questions about who is who…" : waits > 0 ? "No questions about who is who." : "Nothing waits on you."}</AskRoom>}
         {all.map((line) => (line.question ? <Question key={line.key} shown={shown} line={line} version={line.question} fresh={isFresh(line)} /> : <Waited key={line.key} shown={shown} line={line} fresh={isFresh(line)} />))}
@@ -672,15 +675,33 @@ function Row({ item, children, fresh, act, note, isRead, seeks }: { item: Item; 
   );
 }
 
-const NONE: BoardTold[] = [];
+const NONE: ToldOfOne[] = [];
 /** What happened to the boards of another tool, for whom that is on. */
-function useTold(): BoardTold[] {
+function useTold(): ToldOfOne[] {
   const isOn = useTrial("trello") !== undefined;
   const { told = NONE } = useFollowed() ?? {};
-  return useMemo(() => (isOn ? told.filter((one) => happened(one)) : NONE), [isOn, told]);
+  return useMemo(() => (isOn ? toldInOne(told.filter((one) => happened(one))) : NONE), [isOn, told]);
 }
 
-type ChangedLine = { at: string } & ({ item: Item } | { board: BoardTold });
+/** The boards that wait on Trello for the yes of an owner, and who looks is one. */
+function useBoardsWait(): ReturnType<typeof boardsWait> {
+  const isYours = useFromTrello();
+  const answer = useFollowed();
+  return isYours && answer ? boardsWait(answer) : undefined;
+}
+function BoardsWait({ title, says }: { title: string; says: string }) {
+  const { team } = useWhere();
+  const navigate = useNavigate();
+  return (
+    <li className="asked">
+      <a href={`/app/${team}/trello`} onClick={(event) => isPlain(event) && (event.preventDefault(), void navigate({ to: "/$team/trello", params: { team: team! } }))}>
+        <Icon is="board" /><span className="change"><span className="title">{title}</span><span className="quiet small">{says}</span></span><Icon is="next" />
+      </a>
+    </li>
+  );
+}
+
+type ChangedLine = { at: string } & ({ item: Item } | { board: ToldOfOne });
 /** What changed last, one line for each work item, and one for a board of another tool. Those that changed since the last look are marked. */
 function Changed({ lines, since, isEmpty }: { lines: ChangedLine[]; since: string | undefined; isEmpty: boolean }) {
   // What came with a board is told of once the server has said what happened to that board.
@@ -708,7 +729,7 @@ function Changed({ lines, since, isEmpty }: { lines: ChangedLine[]; since: strin
 }
 
 /** A board of another tool, which leads to its page. */
-function BoardLine({ board, fresh }: { board: BoardTold; fresh: boolean }) {
+function BoardLine({ board, fresh }: { board: ToldOfOne; fresh: boolean }) {
   const { team } = useWhere();
   const navigate = useNavigate();
   const shown = useShown();

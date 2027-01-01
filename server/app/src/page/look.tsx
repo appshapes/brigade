@@ -392,7 +392,8 @@ interface WholePanel extends Whole {
 }
 
 /** The boards of the workspace, which of them come, and what becomes of the others. */
-function Boards({ is, rows: { title, note, rows, isToChoose, sum, isTooMuch, isUnread }, reads, ticks, tool, isBusy }: WholePanel & { tool: string; isBusy: boolean }) {
+function Boards({ is, rows: { title, note, rows, isToChoose, sum, isTooMuch, isUnread }, reads, ticks, tool, isBusy, only }: WholePanel & { tool: string; isBusy: boolean; /** Those that Brigade may only read, by their ids. */ only: readonly string[] }) {
+  const locked = rows.filter(({ id, isTicked }) => isTicked && only.includes(id));
   const ticked = rows.filter(({ isTicked }) => isTicked).map(({ id }) => id);
   const about = useId();
   return (
@@ -400,7 +401,8 @@ function Boards({ is, rows: { title, note, rows, isToChoose, sum, isTooMuch, isU
       <h3 id={about}>{title}</h3>
       {note && <p className="quiet small">{note}</p>}
       <ul className="its-rows" aria-labelledby={about}>
-        {rows.map(({ id, name, cards, isFree, isTicked, says }) => {
+        {rows.map(({ id, name, cards, isFree, isTicked, says: why }) => {
+          const says = why ?? (only.includes(id) ? "Brigade may only read it" : undefined);
           const said = <><span><span>{name}</span>{says && <span className="quiet small">{says}</span>}</span>{cards !== undefined && <span className="quiet">{cards === 1 ? "1 card" : `${count(cards)} cards`}</span>}</>;
           return <li key={id}>{isToChoose && isFree ? <label><input type="checkbox" checked={isTicked} aria-disabled={isBusy} onChange={() => isBusy || ticks(id, ticked)} />{said}</label> : <div data-apart={isToChoose || undefined}>{said}</div>}</li>;
         })}
@@ -408,6 +410,7 @@ function Boards({ is, rows: { title, note, rows, isToChoose, sum, isTooMuch, isU
       {sum && <p className={isTooMuch ? undefined : "quiet small"} role="status">{sum}</p>}
       {(isUnread || rows.some(({ canBeRead }) => canBeRead)) && <p className="small">{isUnread && "To bring one that was not read, take out others and look again. "}<button type="button" aria-disabled={isBusy} onClick={() => isBusy || reads([...ticked, ...rows.filter(({ canBeRead }) => canBeRead).map(({ id }) => id)])}>Look again</button></p>}
       {is.is_admin && <p className="notice"><b>Brigade is an admin of {is.name} on {tool}.</b> It could open the private boards there too, and leaves them alone. An ordinary member is enough: an admin of the workspace can make it one there, under Members.</p>}
+      {locked.length > 0 && <p><b>Changes made here</b> can go to {tool} too, if you allow it later. For {locked.length === 1 ? locked[0]!.name : `${count(locked.length)} of the boards`}, Brigade has to be added to {locked.length === 1 ? "that board" : "each of them"} first.</p>}
       <p><b>A board that is made there later</b> does not come by itself. It waits for your yes.</p>
       <p><b>Closed boards</b> stay on {tool}.</p>
       <p><b>A private board</b> is not in this list. It shows up once somebody adds Brigade to it on {tool}.</p>
@@ -462,7 +465,7 @@ function Beside({ failed, isAsking, isSent = false, bring, whole, ...panel }: Pa
         {whole ? <p>Its boards come here as one board. It follows {tool} after that. What changes there changes here, and Brigade changes nothing on {tool} unless you allow it later.</p> : <p>{from?.workspace ? `Only this board of the workspace ${from.workspace} comes here.` : "Only this board comes here."} It follows {tool} after that: what changes there changes here, and Brigade changes nothing on {tool}.</p>}
         {known > 0 && <p>{known === cards ? (known === 1 ? "Its one card is" : `All ${count(known)} of its cards are`) : known === 1 ? "One of its cards is" : `${count(known)} of its cards are`} here already, and {known === 1 ? "stays" : "stay"} as {known === 1 ? "it is" : "they are"}.</p>}
         {failed && <p ref={alert} role="alert">{failed.first && <><b>{failed.first}</b> </>}{failed.says}{failed.isRefusal && " Nothing was changed."}</p>}
-        {whole && <Boards {...whole} tool={tool} isBusy={isAsking || isSent} />}
+        {whole && <Boards {...whole} only={panel.look.only_reads ?? []} tool={tool} isBusy={isAsking || isSent} />}
         {joined && (
           <section>
             <h3>{joined.title}</h3>

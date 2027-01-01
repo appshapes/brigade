@@ -12,13 +12,13 @@ import { nearDay } from "./sayings.ts";
 /** So long after it was in step last a board is behind: one minute that Trello did not answer is no news to anybody. */
 export const BEHIND = 3 * 60_000;
 /** So long the page says that it was. */
-const TOLD_FOR = 60 * 60_000;
+export const TOLD_FOR = 60 * 60_000;
 
-const timeOf = (at: string): string => new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+export const timeOf = (at: string): string => new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 /** When something was, as it ends a sentence: "today, 6:12 PM", "yesterday, 6:12 PM", and the day alone when it was before that. */
 export const whenIt = (at: string, now: number): string => (nearDay(at, now) ? `${nearDay(at, now)}, ${timeOf(at)}` : `on ${dayOf(at)}`);
 /** Since when something is: today the time alone says it. */
-const sinceIt = (at: string, now: number): string => (nearDay(at, now) === "today" ? timeOf(at) : nearDay(at, now) ? `${nearDay(at, now)}, ${timeOf(at)}` : dayOf(at));
+export const sinceIt = (at: string, now: number): string => (nearDay(at, now) === "today" ? timeOf(at) : nearDay(at, now) ? `${nearDay(at, now)}, ${timeOf(at)}` : dayOf(at));
 
 /** Whether a board that is here was not read for some minutes, by the clock of the server that says when it was. */
 export const isBehind = (board: BoardFollowed, { now }: Pick<FollowedAnswer, "now">): boolean => {
@@ -27,7 +27,7 @@ export const isBehind = (board: BoardFollowed, { now }: Pick<FollowedAnswer, "no
   return is === "here" && !paused && !cut && since !== undefined && Date.parse(now) - Date.parse(since) >= BEHIND;
 };
 /** Since when it is behind if it is: the last time that it was read or went on after a pause, whichever is later. Of one that could not be read once since it came, when it came. */
-const readAt = ({ read, held, since, went_on: on }: BoardFollowed): string | undefined => {
+export const readAt = ({ read, held, since, went_on: on }: BoardFollowed): string | undefined => {
   const at = read ?? (held === undefined ? undefined : since);
   return at !== undefined && on !== undefined && Date.parse(on) > Date.parse(at) ? on : at;
 };
@@ -52,7 +52,7 @@ export interface Stands {
 }
 
 /** Why it is behind, and what comes of it. */
-function whyBehind(held: BoardFollowed["held"]): string {
+export function whyBehind(held: BoardFollowed["held"]): string {
   const goesOn = "Brigade asks again every minute, and what changed meanwhile comes with the first answer.";
   switch (held) {
     case "refused": return "Trello does not let Brigade in. Whoever runs this server can see why. What changed meanwhile comes once that is put right.";
