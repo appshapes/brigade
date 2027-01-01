@@ -119,7 +119,8 @@ func elsewhereLines(board *workitem.Board, cards workitem.Cards, it *workitem.It
 			line += ", " + e.Stands + " there"
 		}
 	}
-	if as := endedAs(e); as != "" {
+	// How it ended there is no news of a card that has gone since: the app leaves it out too.
+	if as := endedAs(e); as != "" && (e.Stands == workitem.ElsewhereOpen || e.Stands == workitem.ElsewhereDone) {
 		line += ", as " + strconv.Quote(as) + " there"
 	}
 	if e.Link != "" && e.Gone != workitem.GoneUnreadable {
