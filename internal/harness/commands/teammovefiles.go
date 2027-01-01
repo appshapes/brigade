@@ -100,7 +100,7 @@ func filesOn(board *workitem.Board, now time.Time) (files map[string]boardFile, 
 			files[f.ID] = boardFile{File: f, item: it.Number}
 		}
 		for _, f := range it.FilesGone {
-			if now.Sub(f.GoneAt) <= keptGone {
+			if !f.ForGood && now.Sub(f.GoneAt) <= keptGone {
 				gone[f.ID] = true
 			}
 		}

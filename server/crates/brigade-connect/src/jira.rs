@@ -18,8 +18,8 @@ use serde_json::value::RawValue;
 
 use crate::releases::{OfOneKind, ReleasesHere};
 use crate::source::{
-    Aside, Behind, Commenters, End, Given, Gone, How, Is, Label, Line, Means, NotHere, Other, Piece,
-    ReleasesAre, Row, SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson, SourceRelease,
+    Aside, Behind, Commenters, End, Given, Gone, GoneFiles, How, Is, Label, Line, Means, NotHere, Other,
+    Piece, ReleasesAre, Row, SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson, SourceRelease,
     SourceTag, Stands, StaysThere, Takes, Tool, Uses, Was, Ways, Writers,
 };
 use crate::trello::or_none;
@@ -38,6 +38,7 @@ macro_rules! members {
 pub mod asks;
 mod copied;
 pub mod differs;
+mod files;
 pub mod names;
 pub mod text;
 pub mod way;
@@ -61,6 +62,7 @@ pub const JIRA: Tool = Tool {
     // Its history has the whole text, in Jira's older form of one.
     was: Was::AnotherForm,
     ended: STANDS_DONE,
+    gone_files: GoneFiles::ForGood,
 };
 
 /// How long finished work stays on the lists.
@@ -85,6 +87,10 @@ pub struct Answered<'a> {
     pub issues: &'a [&'a str],
     /// The comments of an issue, by its id, that did not come with it: the newest 20 do.
     pub comments: &'a [(&'a str, &'a str)],
+    /// The comments of an issue with a file and a comment that only some may read, by its id, as [`asks::named_in`] has them.
+    pub named: &'a [(&'a str, &'a str)],
+    /// What time it is there, where Jira said it.
+    pub now: Option<Instant>,
 }
 
 /// What says of an issue how it stands, and whether it may come. No more is asked for of one that stays there, so its title is not.
@@ -131,6 +137,7 @@ pub enum Part {
     Rows(usize),
     Issues(usize),
     Comments(usize),
+    Named(usize),
 }
 
 /// Which answer does not read as one of Jira's, and where in it.
@@ -222,7 +229,7 @@ members!(Fields {
     parent: Option<Linked>,
     links = "issuelinks": Vec<Link>,
     notes = "comment": Notes,
-    files = "attachment": Vec<serde::de::IgnoredAny>,
+    files = "attachment": Option<Vec<files::File>>,
     level = "security": Option<serde::de::IgnoredAny>,
     components: Vec<Named>,
     votes: Votes,
@@ -247,7 +254,7 @@ members!(Words {
     inward: String,
     outward: String
 });
-members!(Notes { comments: Vec<Note>, total: usize });
+members!(Notes { comments: Vec<Note>, total: Option<usize> });
 members!(Note {
     id: String,
     author: Account,
@@ -305,6 +312,12 @@ impl Version {
 
     fn has_open_work(&self) -> bool {
         self.work.unmapped + self.work.to_do + self.work.doing > 0
+    }
+}
+
+impl Note {
+    fn is_for_some(&self) -> bool {
+        self.some.is_some() || self.is_public == Some(false)
     }
 }
 
@@ -944,6 +957,11 @@ impl Kept {
             let notes = page::<Notes>(text, Part::Comments(nth))?.comments;
             more.entry(issue).or_default().extend(notes);
         }
+        let mut named: BTreeMap<&str, Vec<files::Named>> = BTreeMap::new();
+        for (nth, (issue, text)) in answered.named.iter().enumerate() {
+            let notes = page::<files::Names>(text, Part::Named(nth))?.comments;
+            named.entry(issue).or_default().extend(notes);
+        }
         let said = Said {
             answered,
             account,
@@ -952,6 +970,7 @@ impl Kept {
             whole,
             own,
             more,
+            named,
         };
         let hidden = self.space.insight.total.saturating_sub(self.issues.len());
         let highest = self.issues.values().map(|row| number_of(&row.key)).max();
@@ -961,7 +980,7 @@ impl Kept {
         }
         let space = &self.space;
         self.issues.retain(|_, issue| space.has(issue));
-        let (board, missing) = self.board(&said, (highest.unwrap_or_default(), hidden));
+        let (board, missing, again) = self.board(&said, (highest.unwrap_or_default(), hidden));
         for issue in missing {
             self.issues.remove(&issue);
         }
@@ -975,6 +994,9 @@ impl Kept {
             let issues = &self.issues;
             let is_epic = |id: &String| issues.get(id).is_some_and(|issue| issue.fields.is.level == 1);
             self.read.retain(|id, _| open.contains(id) || is_epic(id));
+            for issue in &again {
+                self.read.remove(issue);
+            }
         }
         Ok(board)
     }
@@ -989,11 +1011,17 @@ struct Said<'a> {
     whole: BTreeMap<String, Issue>,
     own: BTreeMap<String, Own>,
     more: BTreeMap<&'a str, Vec<Note>>,
+    named: BTreeMap<&'a str, Vec<files::Named>>,
 }
 
 impl Kept {
-    /// The space as it comes here, and beside it the issues that were not there any more when they were to be read whole.
-    fn board(&self, said: &Said<'_>, (highest, hidden): (i64, usize)) -> (SourceBoard, Vec<String>) {
+    /// The space as it comes here, and beside it the issues that were not there any more when they were to be read whole, and those of which
+    /// not all files could be judged: the next look reads them again.
+    fn board(
+        &self,
+        said: &Said<'_>,
+        (highest, hidden): (i64, usize),
+    ) -> (SourceBoard, Vec<String>, Vec<String>) {
         let Said {
             answered,
             account,
@@ -1002,6 +1030,7 @@ impl Kept {
             whole,
             own,
             more,
+            named,
         } = said;
         let (account, settled, at) = (*account, *settled, *at);
         let Self {
@@ -1159,15 +1188,18 @@ impl Kept {
         // Whose texts come, and which.
         let mut said: BTreeMap<&str, Vec<&Note>> = BTreeMap::new();
         let mut stays = Vec::new();
+        let mut hangs: BTreeMap<&str, files::Hang> = BTreeMap::new();
         for issue in &comes {
             let mut had = BTreeSet::new();
+            let mut for_some: BTreeSet<&str> = BTreeSet::new();
             // Those that were asked for by themselves are the newer: one can be for some only since.
             let later = more.get(issue.id.as_str()).into_iter().flatten();
             for note in later.chain(&issue.fields.notes.comments) {
                 if !had.insert(&note.id) {
                     continue;
                 }
-                let why = if note.some.is_some() || note.is_public == Some(false) {
+                let why = if note.is_for_some() {
+                    for_some.insert(&note.id);
                     NotHere::ForSome
                 } else if note.author.id != account && !note.author.is_active_person() {
                     NotHere::NoActivePerson
@@ -1182,6 +1214,12 @@ impl Kept {
                     why,
                 });
             }
+            let names = files::names(&for_some, named.get(issue.id.as_str()).map(Vec::as_slice));
+            // Where Jira says nothing of its comments, one of them can name a file.
+            let names = names.filter(|_| issue.fields.notes.total.is_some());
+            let (hang, its) = files::of(issue, names.as_deref(), (account, answered.now.unwrap_or(at)));
+            stays.extend(its);
+            hangs.insert(&issue.id, hang);
         }
         let mut people: Vec<&Account> = Vec::new();
         let mut seen = BTreeSet::from(["", account]);
@@ -1190,9 +1228,15 @@ impl Kept {
         for issue in by_number {
             let fields = &issue.fields;
             let writers = { said.get(issue.id.as_str()).into_iter().flatten() }.map(|note| &note.author);
+            let files = fields.files.iter().flatten();
+            let files = files.filter(|file| {
+                let hang = hangs.get(issue.id.as_str());
+                hang.is_some_and(|hang| hang.attached.iter().any(|one| one.id == file.id))
+            });
             let of_it = [&fields.creator, &fields.reporter, &fields.assignee]
                 .into_iter()
-                .chain(writers);
+                .chain(writers)
+                .chain(files.map(|file| &file.author));
             people.extend(of_it.filter(|one| seen.insert(&one.id)));
         }
         // Jira calls somebody by their mail address who was invited and has not said a name yet. It comes nowhere.
@@ -1245,6 +1289,7 @@ impl Kept {
                 });
                 let is_another = |word: &String| !same_without_case(word, &fields.status.name);
                 let (stands, because) = judge.weighs(issue, epic);
+                let hang = hangs.get(issue.id.as_str());
                 SourceCard {
                     id: issue.id.clone(),
                     number: number_of(&issue.key),
@@ -1284,9 +1329,10 @@ impl Kept {
                     checklists: Vec::new(),
                     due: None,
                     says_done: fields.status.is_done(),
-                    attached: Vec::new(),
-                    files: fields.files.len(),
-                    comments: fields.notes.total,
+                    attached: hang.map_or_else(Vec::new, |hang| hang.attached.clone()),
+                    files: hang.map_or(0, |hang| hang.count),
+                    says_no_files: hang.is_none_or(|hang| hang.is_silent),
+                    comments: fields.notes.total.unwrap_or_default(),
                     made_at: instant(&fields.created).unwrap_or_default(),
                     made_by: Some(&fields.creator).filter(is_person).map(person),
                     is_own: fields.creator.id == account,
@@ -1299,6 +1345,8 @@ impl Kept {
                         ReleasesAre::Versions => fields.versions.iter().map(|one| one.id.clone()).collect(),
                     },
                     has_lost: !text.is_whole,
+                    has_pictures: text.has_pictures || { said.get(issue.id.as_str()).into_iter().flatten() }
+                        .any(|note| markdown(note.body.as_deref()).has_pictures),
                     ways: Ways::Unknown,
                 }
             })
@@ -1307,10 +1355,12 @@ impl Kept {
         let is_shown = |one: &&&Account| {
             let is_writer = notes.iter().any(|note| note.by.id == one.id);
             let is_on = |card: &SourceCard| {
+                let has_attached = || card.attached.iter().any(|file| file.by == one.id);
                 let is_reporter = |line: &Line| matches!(line, Line::ReportedBy(id) if *id == one.id);
                 card.people.contains(&one.id)
                     || card.made_by.as_ref().is_some_and(|by| by.id == one.id)
                     || card.lines.iter().any(is_reporter)
+                    || has_attached()
             };
             is_writer || cards.iter().any(is_on)
         };
@@ -1349,7 +1399,9 @@ impl Kept {
             name: way::name(&space.name, &space.key),
             ..SourceBoard::default()
         };
-        (board, missing)
+        let again = hangs.iter().filter(|(_, hang)| hang.is_to_be_read_again);
+        let again = again.map(|(issue, _)| (*issue).to_owned()).collect();
+        (board, missing, again)
     }
 }
 
@@ -1358,6 +1410,7 @@ fn markdown(text: Option<&RawValue>) -> text::Text {
         || text::Text {
             text: String::new(),
             is_whole: true,
+            has_pictures: false,
         },
         |text| text::markdown(text.get()),
     )

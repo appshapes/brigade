@@ -281,6 +281,96 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
     }
   });
 
+  test("a look at a space says of files that are too large that they stay, and that later ones come, though none comes now", async () => {
+    const { on, page } = await start();
+    try {
+      const { switches } = on.server;
+      switches.trials.set(`${TEAMS.ours} files`, "everybody");
+      switches.fileBytes = 25_000_000;
+      switches.hangs = { files: 0, bytes: 0, cards: 0, room: 4_800_000_000, most: 25_000_000, comes: true, stay: [{ why: "too_large", count: 1, size: 31_000_000 }] };
+      await on.open(`jira?board=${FERRY.id}`);
+      await page.getByRole("listitem").filter({ hasText: "1 file is too large. It has 31 MB, and this server takes files up to 25 MB. It stays in Jira." }).waitFor();
+      await page.getByText("one that is deleted there, or whose comment only some may read later, goes from here too and cannot be put back. On finished work that has left your lists, it stays here.").waitFor();
+      assert.equal(await page.getByRole("switch", { name: /^Files come too/ }).count(), 0);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("files come from a space as from a board: the look, the page, Home and a work item say so in Jira’s words", async () => {
+    const { on, page, its } = await start();
+    const shot = async (what: string) => {
+      if (!process.env.SHOTS) return;
+      await page.setViewportSize({ width: 1440, height: 1700 });
+      await page.screenshot({ path: `${process.env.SHOTS}/${what} ${name}.png` });
+      await page.setViewportSize({ width: 1440, height: 900 });
+    };
+    try {
+      const { switches } = on.server;
+      switches.trials.set(`${TEAMS.ours} files`, "everybody");
+      switches.fileBytes = 25_000_000;
+      const look = page.getByRole("region", { name: "Files come too" });
+      assert.ok(await look.getByRole("switch", { name: /^Files come too/ }).isChecked());
+      for (const line of [
+        "3 comments and 2 files by programs and closed accounts stay in Jira. A comment or a file comes here when it is by a person with an active account.",
+        "4 comments, 2 files and up to 5 work items that only some may read stay in Jira. There can also be comments and files that Jira does not show to Brigade, and we cannot count those.",
+        "Pictures in a text stand there by their names, and are among the files of the work item.",
+      ]) await page.getByRole("listitem").filter({ hasText: line }).waitFor();
+      await page.getByText("one that is deleted there, or whose comment only some may read later, goes from here too and cannot be put back. On finished work that has left your lists, it stays here.").waitFor();
+      await shot("look");
+      // With the switch off the files stay, and no line counts one.
+      await look.getByRole("switch").click();
+      await page.getByText("Pictures in a text stand there by their names, and stay in Jira.").waitFor();
+      await page.getByText("3 comments by programs and closed accounts stay in Jira.").waitFor();
+      await look.getByRole("switch").click();
+      await page.getByText("3 comments and 2 files by programs").waitFor();
+      await page.getByRole("button", { name: "Bring it here" }).click();
+      await page.locator(".told").getByText("Ferry app is here").waitFor();
+
+      const item = [...on.board().held.values()].map(({ whole }) => whole).find(({ elsewhere, comments }) => elsewhere?.tool === "jira" && comments.length > 0)!;
+      const FILES = { is: "unsaid", files: 7, cards: 5, bytes: 465_000, here: 0, here_bytes: 0, room: 4_800_000_000, most: 25_000_000 } as const;
+      const space = { key: "FERRY-41", for_some: 1, hidden: 3 };
+      const left = [{ why: "comments_for_some", board: "Ferry app", count: 3 }, { why: "comments_no_person", board: "Ferry app", count: 3 }] as const;
+      const items = [{ number: item.number, stay: [{ why: "no_person", count: 2 }, { why: "for_some", count: 2 }] }];
+      switches.stands = { space, left: [...left], files: { ...FILES } };
+      await on.open("home");
+      await page.locator(".files-wait").getByText("On 5 open work items in Jira, 465 KB together.").waitFor();
+      await page.locator(".files-wait").getByRole("button", { name: "Leave them in Jira" }).waitFor();
+      await shot("home");
+      await page.locator(".files-wait").getByRole("link").first().click();
+      await page.waitForURL(/\/jira$/);
+
+      switches.stands = { space, left: [...left], files: { ...FILES, is: "yes", items } };
+      await on.open("jira");
+      for (const line of [
+        "3 comments, 2 files and up to 4 work items that only some may read",
+        "3 comments and 2 files by programs and closed accounts",
+        "Comments and files that Jira does not show to Brigade do not come here either, and we cannot count them.",
+        "If a file is deleted in Jira, or only some may read its comment later, it goes from here too and cannot be put back. Until then your team can open it, and its name stays on your team’s machines. On finished work that has left your lists, such a file stays here.",
+      ]) await its.getByText(line).waitFor();
+      await shot("page");
+      assert.doesNotMatch((await its.innerText()).replaceAll("Somebody on Jira", ""), /Trello|\bcards?\b|archive|on Jira/i);
+
+      // One that is gone for good is not put back, and its name is nowhere.
+      const at = new Date().toISOString();
+      const file = { id: "0a000000000000a1", name: "timetable.pdf", size: 184_000, at, by: "Mira Lund (Jira 1)", there: "1", theirs: { tool: "jira" } };
+      on.board().files.kept.set(file.id, { facts: file, bytes: Buffer.from("%PDF-") } as never);
+      const gone = { ...file, id: "0a000000000000a2", name: "", gone_at: at, for_good: true as const };
+      const was = on.there(item.id);
+      on.board().took({ items: [{ ...was, files: [file], files_gone: [gone], history: [...was.history, { at, by: "", what: "deleted a file, or let only some read it", files: [gone.id], theirs: { tool: "jira" } }] }] } as never);
+      await on.open(`board/${item.id}`);
+      const beside = page.locator(".beside");
+      await beside.getByText("timetable.pdf").waitFor();
+      const stays = beside.getByRole("list", { name: "Files that are not here" });
+      assert.deepEqual((await stays.getByRole("listitem").allInnerTexts()).map((line) => line.trim()), ["2 files by programs and closed accounts stay in Jira.", "2 files that only some may read stay in Jira."]);
+      await beside.getByRole("listitem").filter({ hasText: /^In Jira: deleted a file, or let only some read it/ }).waitFor();
+      assert.equal(await beside.getByRole("button", { name: /^Put (it|them) back$/ }).count(), 0);
+      await shot("item");
+    } finally {
+      await on.end();
+    }
+  });
+
   test("a space that Brigade cannot open any more says so without a reason, and what its owner can do", async () => {
     const { on, page, its } = await start();
     try {

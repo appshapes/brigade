@@ -18,6 +18,8 @@ pub struct Text {
     pub text: String,
     /// Whether nothing of it was left there.
     pub is_whole: bool,
+    /// Whether a picture or a file stands in it, which comes as its name.
+    pub has_pictures: bool,
 }
 
 members!(Node {
@@ -36,10 +38,12 @@ pub fn markdown(answer: &str) -> Text {
         return Text::default();
     };
     let mut reads = Reads { is_whole: true };
+    let has_pictures = root.as_ref().is_some_and(Node::has_pictures);
     let text = root.map(|root| reads.blocks(&root.content, "\n\n"));
     Text {
         text: text.unwrap_or_default().trim_matches('\n').to_owned(),
         is_whole: reads.is_whole,
+        has_pictures,
     }
 }
 
@@ -80,6 +84,10 @@ impl Node {
                 | "inlineExtension"
                 | "placeholder"
         )
+    }
+
+    fn has_pictures(&self) -> bool {
+        matches!(self.is.as_str(), "media" | "mediaInline") || self.content.iter().any(Self::has_pictures)
     }
 
     fn is_list(&self) -> bool {

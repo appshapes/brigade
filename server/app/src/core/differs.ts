@@ -1,24 +1,31 @@
 // What is different here of a Jira space that comes (work item 833), line by line as the look before it has them. The server says numbers.
 
 import type { LeftThere, LookAnswer, SpaceLooked, SpaceThere } from "../shapes.ts";
-import { count, differences, many, quoted, type Said } from "./look.ts";
+import { byNobody, count, differences, many, quoted, type Said } from "./look.ts";
 import { listed } from "./project.ts";
 
 const ROWS: Record<SpaceThere["rows"][number], string> = { due: "due dates", priority: "priorities", linked: "links to other work items", reported_by: "reporters" };
 const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
 const items = (n: number): string => `${count(n)} work item${n === 1 ? "" : "s"}`;
 
-/** What stays there because only some may read it, the comments and the work items in one line; nothing where there is none of either. */
-export function forSome(left: readonly LeftThere[], { for_some, hidden }: Pick<SpaceThere, "for_some" | "hidden">): Said & { is: number } | undefined {
+/** How many files stay there for the two reasons that Jira has, where files come. */
+export interface FilesStaying {
+  noPerson: number;
+  forSome: number;
+}
+/** What stays there because only some may read it, the comments, the files and the work items in one line; nothing where there is none of them. `files`: none where no file comes. */
+export function forSome(left: readonly LeftThere[], { for_some, hidden }: Pick<SpaceThere, "for_some" | "hidden">, files?: FilesStaying): Said & { is: number } | undefined {
   const notes = left.reduce((n, one) => (one.why === "comments_for_some" ? n + one.count : n), 0);
   const those = for_some + hidden;
-  if (notes + those === 0) return undefined;
-  const what = [...(notes > 0 ? [`${count(notes)} comment${notes === 1 ? "" : "s"}`] : []), ...(those > 0 ? [`${hidden > 0 ? "up to " : ""}${items(those)}`] : [])];
-  return { is: notes + those, what: `${capital(listed(what))} that only some may read`, then: `${notes + those === 1 ? "stays" : "stay"} in Jira. There can also be comments that Jira does not show to Brigade, and we cannot count those.` };
+  const hung = files?.forSome ?? 0;
+  const is = notes + hung + those;
+  if (is === 0) return undefined;
+  const what = [...(notes > 0 ? [`${count(notes)} comment${notes === 1 ? "" : "s"}`] : []), ...(hung > 0 ? [`${count(hung)} file${hung === 1 ? "" : "s"}`] : []), ...(those > 0 ? [`${hidden > 0 ? "up to " : ""}${items(those)}`] : [])];
+  return { is, what: `${capital(listed(what))} that only some may read`, then: `${is === 1 ? "stays" : "stay"} in Jira. There can also be comments${files ? " and files" : ""} that Jira does not show to Brigade, and we cannot count those.` };
 }
 
-/** `done`: the name of the list here for what is finished. */
-export function differs(there: SpaceThere & Partial<Pick<SpaceLooked, "only_reads" | "project" | "ends">>, { boards, left, numbers_from: from }: Pick<LookAnswer["beside"], "boards" | "left" | "numbers_from">, done: string): Said[] {
+/** `done`: the name of the list here for what is finished. `files`: those that stay, where files come. */
+export function differs(there: SpaceThere & Partial<Pick<SpaceLooked, "only_reads" | "project" | "ends">>, { boards, left, numbers_from: from }: Pick<LookAnswer["beside"], "boards" | "left" | "numbers_from">, done: string, files?: FilesStaying): Said[] {
   const said: Said[] = [];
   const says = (what: string, then: string) => said.push({ what, then });
   const isVersions = there.releases_are === "versions";
@@ -53,12 +60,14 @@ export function differs(there: SpaceThere & Partial<Pick<SpaceLooked, "only_read
   if (there.lost > 0) {
     says(`${many(there.lost, "text")} with colours, panels or layouts`, there.lost === 1 ? "comes as plain text. In Jira it stays as it is, and a change made here does not go there." : "come as plain text. In Jira they stay as they are, and a change made here does not go there.");
   }
+  if (there.has_pictures) says("Pictures in a text", `stand there by their names, and ${files ? "are among the files of the work item" : "stay in Jira"}.`);
   const isLater = (why: LeftThere["why"]) => why === "comments_for_some" || why === "comments_no_person";
   general(({ why }) => why !== "password" && !isLater(why));
 
-  const closed = forSome(left, there);
+  const closed = forSome(left, there, files);
   if (closed) says(closed.what, closed.then);
-  general(({ why }) => why === "comments_no_person");
+  const notes = left.reduce((n, { why, count }) => (why === "comments_no_person" ? n + count : n), 0);
+  if (notes + (files?.noPerson ?? 0) > 0) said.push(byNobody(notes, files?.noPerson ?? 0));
 
   if (there.rows.length > 0) says(capital(listed(there.rows.map((row) => ROWS[row]))), "stand small under the text.");
   const uses = boards.flatMap(({ comes, uses }) => (comes ? (uses ?? []) : []));

@@ -6,7 +6,7 @@ use crate::board::Extent;
 use crate::change::{Change, Fields, MAX_CHANGES, ROADMAP};
 use crate::decisions::{Decision, DecisionRef, read_alone};
 use crate::elsewhere::{Elsewhere, Ours, Said as SaidThere, Theirs, tool_name};
-use crate::files::File;
+use crate::files::{File, gone_for_good};
 use crate::given::{Asking, Giving};
 use crate::goesto::GoesTo;
 use crate::lists::{List, by_key};
@@ -270,6 +270,7 @@ impl Item {
             ..Self::default()
         };
         let (mut titles, mut descriptions) = (Versions::default(), Versions::default());
+        let lost = gone_for_good(changes);
         for (index, change) in changes.iter().enumerate() {
             let by = people.by(change);
             let giving = Giving::of(change, &by);
@@ -336,7 +337,7 @@ impl Item {
             if index == 0 {
                 what = item.creation(lists);
             }
-            let (filed, files) = item.keep_files(change, &by);
+            let (filed, files) = item.keep_files(change, &by, &lost);
             what.extend(filed);
             if let Some(said) = item.changed_elsewhere(change) {
                 what.extend(Some(said).filter(|said| !said.is_empty()));

@@ -53,6 +53,8 @@ pub fn of_files(name: &str) -> SourceBoard {
     }
     let (space, statuses) = (text("space.json").unwrap(), text("statuses.json").unwrap());
     let (versions, issues, comments) = (pages("versions"), pages("issues"), pages("comments-4"));
+    let named = pages("named-4");
+    let named: Vec<(&str, &str)> = named.iter().map(|text| ("1004104", text.as_str())).collect();
     let of_4: Vec<(&str, &str)> = comments.iter().map(|text| ("1004104", text.as_str())).collect();
     let answered = Answered {
         site: "https://quay.example",
@@ -62,6 +64,8 @@ pub fn of_files(name: &str) -> SourceBoard {
         rows: &texts(&issues),
         issues: &texts(&issues),
         comments: &of_4,
+        named: &named,
+        now: None,
     };
     read(&answered, ACCOUNT, &Settled::default(), read_at()).unwrap()
 }
@@ -98,6 +102,19 @@ async fn what_is_missing_at_first_is_asked_for_again_and_a_count_that_changes_to
     });
     assert_eq!(of_jira(&at, &calls).await.unwrap(), of_files("epics"));
     assert_eq!((at.count("bulkfetch"), at.count("project/search")), (3, 3));
+}
+
+/// When a comment is deleted between two pages, the next page passes over one, and that one can be for some only.
+#[tokio::test]
+async fn an_issue_whose_comments_are_others_meanwhile_is_read_again() {
+    let (at, calls) = started(&["versions"]);
+    let as_it_is = of_jira(&at, &calls).await.unwrap();
+    at.with(|there| there.too_many_notes = 1);
+    let (issues, again) = (at.count("bulkfetch"), of_jira(&at, &calls).await.unwrap());
+    assert_eq!(again, as_it_is);
+    assert_eq!(at.count("bulkfetch"), 2 * issues + 1);
+    at.with(|there| there.too_many_notes = 2);
+    assert_eq!(of_jira(&at, &calls).await, Err(Trouble::Down));
 }
 
 #[tokio::test]

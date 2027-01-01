@@ -316,9 +316,12 @@ func (m *movingTeam) begin(args ...string) *runningMove {
 func (m *movingTeam) kill(run *runningMove) {
 	t := m.r.t
 	t.Helper()
-	if err := syscall.Kill(-run.cmd.Process.Pid, syscall.SIGKILL); err != nil {
+	// The command first, and then what it started: a signal to the group reaches one process after another, and a command
+	// whose adapter was killed before it can end by itself in between.
+	if err := run.cmd.Process.Signal(syscall.SIGKILL); err != nil {
 		t.Fatalf("the kill: %v", err)
 	}
+	_ = syscall.Kill(-run.cmd.Process.Pid, syscall.SIGKILL) // refused when nothing of it is left
 	err := <-run.done
 	m.said.WriteString(run.out.String())
 	var exit *exec.ExitError

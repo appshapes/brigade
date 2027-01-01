@@ -14,22 +14,34 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 **Who must act**
 
-- **Team Member:** nothing.
-- **Team Admin:** nothing.
-- **Project Owner:** nothing.
+- **Team Member:** nothing, unless your team brings its space from Jira and has **Files** on: then update the plugin before the files come. An older one still shows the name of a file that is gone in Jira.
+- **Team Admin:** if your team has **Files** on and brings its space from Jira, the space's files come too, a day after you or another owner saw the notice on Home. Press **Leave them in Jira** there if they are to stay. Have the members update their plugin before that: an older one still shows the name of a file that is gone in Jira
+  ([Its files](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md#its-files)).
+- **Project Owner:** nothing for the update. If you go back to 0.78.0 later: while it runs, a file that is deleted in Jira, or closed to some there, stays open here to the whole team, and the names of files that went before are shown again. The next update puts both right
+  ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
 
 ### Plugin
 
 #### Changed
 
 - **Work that ended or is back with a release in Jira says why** (work item 892). Where nobody touched the work item itself, a session reads the reason, as `reopened; its version is not out now in Jira`, where it read `reopened` alone.
+- **A session no longer shows a file that is gone in Jira** (work item 840, ADR 0155), neither among the work item's files nor by its name in the history, which says "deleted a file, or let only some read it". A text that names the file keeps the name. No command puts such a file back.
 
 ### Server and app
+
+#### Added
+
+- **The files of a space in Jira come too** (work item 840, [ADR 0155](docs/decisions/0155-delete-a-file-that-is-gone-in-jira-and-do-not-offer-it-back.md)), where a team has **Files** on. They stand on their work items a day after an owner saw the notice, or at once with **Bring them now**. A file that only some may read in Jira stays there, and so does one that a program or a closed account attached; the page and the work item say how many. When a file is deleted in Jira, or only some may read it now, it goes from here too and nobody can put it back: Brigade cannot tell which of the two it was. So do all files of a work item that is deleted there or that only some may read now
+  ([Its files](docs/team-admin/configure/features-in-trial.md#its-files)). The files of finished work that has left the board's lists stay.
 
 #### Changed
 
 - **The Jira sync says why work ended or is back** (work item 892). **Home** has one line for a version or an epic that came out in Jira, with how many work items went out with it and how many did not, where it had a line for each of them. The line of a release that was taken back stays when the version is deleted in Jira afterwards. Work that ended or is back by its release says so: "In Jira: its version is out; done here". On the page **Jira**, a change that only put a card in another place, and that names nobody, has no line of its own any more
   ([A space from Jira](docs/team-admin/configure/features-in-trial.md#a-space-from-jira)).
+
+#### Fixed
+
+- **What you type in a field the moment it appears stays there** (work item 827): the name of a list on the page Lists went back to the old one, and the words of a search left the box while the page's address kept them, when the first letters came before the page had quite finished.
 
 ## [0.78.0] — 2027-01-01
 

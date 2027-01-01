@@ -15,6 +15,7 @@ use std::sync::Arc;
 use std::task::{Context, Poll, ready};
 use std::time::Duration;
 
+use brigade_board::time::Instant as Moment;
 use brigade_gateway::HttpRequest;
 use http_body_util::combinators::UnsyncBoxBody;
 use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
@@ -71,6 +72,17 @@ impl Reply {
             .iter()
             .find(|(header, _)| header.eq_ignore_ascii_case(name))
             .map(|(_, value)| value.as_str())
+    }
+
+    /// The time that an answer says it is there, as HTTP writes it: `Wed, 30 Dec 2026 10:00:00 GMT`.
+    pub fn date(&self) -> Option<Moment> {
+        const MONTHS: &str = "JanFebMarAprMayJunJulAugSepOctNovDec";
+        let words: Vec<&str> = self.header("date")?.split(' ').collect();
+        let [_, day, month, year, time, "GMT"] = words[..] else {
+            return None;
+        };
+        let month = MONTHS.find(month).filter(|at| month.len() == 3 && at % 3 == 0)? / 3 + 1;
+        Moment::parse(&format!("{year}-{month:02}-{day}T{time}Z"))
     }
 }
 

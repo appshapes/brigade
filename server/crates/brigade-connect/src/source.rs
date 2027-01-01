@@ -14,6 +14,7 @@ pub struct Tool {
     pub was: Was,
     /// How a card stands that ended there ([`brigade_board::elsewhere::Elsewhere::stands`]).
     pub ended: &'static str,
+    pub gone_files: GoneFiles,
 }
 
 impl PartialEq for Tool {
@@ -31,6 +32,16 @@ pub enum Writers {
     OnTheBoard,
     /// The tool says it of each: what it hands over comes, and what stays is in [`SourceBoard::stays`].
     AsTold,
+}
+
+/// What becomes here of a file that came from there and is there no more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GoneFiles {
+    /// Somebody can put it back, as one that was removed here.
+    CanComeBack,
+    /// Nothing puts it back, and its bytes go at once: where the tool hides a file from us, that looks as if it were deleted. It comes anew
+    /// once it is there again (ADR 0155).
+    ForGood,
 }
 
 /// What [`Deed::was`] has of a card's text. A title is always the title itself, and where nothing is known there is none.
@@ -366,6 +377,8 @@ pub struct SourceCard {
     /// Its files and its links, in their order there. Of a card that was not asked for them it is only known how many there are.
     pub attached: Vec<Attached>,
     pub files: usize,
+    /// Whether nothing is known of its files now, not even how many there are.
+    pub says_no_files: bool,
     /// How many comments the tool says it has, where that is said.
     pub comments: usize,
     pub made_at: Instant,
@@ -381,6 +394,8 @@ pub struct SourceCard {
     pub releases: Vec<String>,
     /// Whether its text has something there that did not come.
     pub has_lost: bool,
+    /// Whether a picture stands in one of its texts, which comes as its name.
+    pub has_pictures: bool,
     /// Since when it stands as it does, where the tool says it.
     pub stands_since: Option<Instant>,
     /// Why one that is finished there is on the lists all the same, or is not any more: one of the words that [`Theirs::why`] can be, and
@@ -521,7 +536,8 @@ impl Default for Kept {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Smaller {
     pub id: String,
-    pub size: u64,
+    /// None where the tool does not say it before it gives it.
+    pub size: Option<u64>,
 }
 
 /// Where an open card stands.

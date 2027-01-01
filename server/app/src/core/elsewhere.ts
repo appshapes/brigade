@@ -119,8 +119,10 @@ export function isTheTools({ what, by, theirs }: Pick<Event, "what" | "by" | "th
   if (!theirs) return false;
   const all = what.split("; ");
   const isNews = !by && !theirs.old && !all.some((one) => one.startsWith("created in "));
-  return all.some((one) => Object.hasOwn(ofTheTool(theirs.tool), one) || (isNews && Object.hasOwn(FOR_A_RELEASE, one)));
+  return all.some((one) => Object.hasOwn(ofTheTool(theirs.tool), one) || (isNews && Object.hasOwn(FOR_A_RELEASE, one)) || LET_ONLY_SOME.test(one));
 }
+/** A file is gone there or is for some now: which of the two, and who did it, the tool does not say. */
+const LET_ONLY_SOME = /^deleted (a file|\d+ files), or let only some read (it|them)$/;
 
 /** What happened last to a work item, but for a match that was put right and for what the server did in the other tool, which are no news. */
 export const lastOf = (history: readonly Event[] = []): Event | undefined =>

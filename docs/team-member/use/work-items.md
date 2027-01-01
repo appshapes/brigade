@@ -475,7 +475,7 @@ The board can follow a space of Jira instead of a Trello board. An owner of your
 - **Its fields,** such as the priority, what it is linked to and how it ended, stand as lines under the description. You change them in Jira.
 - **Its version is its release here,** and its epic a tag. When the version is released there, the release is out here. In a space with no versions the epic is the release, and it is out here when the epic is done there.
 - **When it is finished in Jira** it stands in the list for finished work until its version is out, or for 14 days when it has none to wait for. Then it ends as done, and its history says why: its version is out, its epic is done, or it was finished for 14 days. When Jira takes the version back, what was finished in the last 14 days is on the lists again and says that too; older work stays ended. What counts as dropped here ends at once, and `show` says `finished there`.
-- **Its files** stay in Jira. The work item says so, with a link.
+- **Its files** come where your team has them on ([Its files](../../team-admin/configure/features-in-trial.md#its-files)). The work item says how many stay in Jira, and why. One that is deleted in Jira, or that only some may read there later, goes from here too, and nobody can put it back. On finished work that has left the lists, such a file stays here. What you add here stays here.
 - **What you moved or changed here** the app lists on the page **Jira**. When somebody changes the same thing in Jira later, theirs holds.
 
 ## The board's lists

@@ -862,8 +862,7 @@ impl App {
                 trello: Arc::clone(jira),
                 arrivals: Arc::clone(&arrivals),
                 disk: Arc::new(disk),
-                // shortcut: no file comes from Jira or goes there, until work item 840.
-                store: None,
+                store: self.store.clone(),
             };
             Some(Arc::clone(&self.follows_jira).run(with, stopping.clone()))
         });
@@ -1262,7 +1261,7 @@ impl App {
         headers: &HeaderMap,
     ) -> Result<String, Error> {
         let jira = self.jira.as_ref().ok_or_else(Error::not_on)?;
-        self.way_in(engine, &JIRA, &team_ref, headers).await?;
+        let mut of = self.way_in(engine, &JIRA, &team_ref, headers).await?;
         let answers = asked.answers()?;
         let ids = match asked.many("readings")? {
             Some(ids) => ids,
@@ -1287,7 +1286,7 @@ impl App {
                 match jira.look(&team_ref, space, settled, READING_WAITS).await? {
                     Looked::Read(reading) => {
                         // As for a board of Trello.
-                        self.way_in(engine, &JIRA, &team_ref, headers).await?;
+                        of = self.way_in(engine, &JIRA, &team_ref, headers).await?;
                         vec![reading.id.clone()]
                     }
                     Looked::Still(cards) => return Ok(json!({"still_reading": {"cards": cards}}).to_string()),
@@ -1296,10 +1295,28 @@ impl App {
         };
         let together = jira.together(&team_ref, &ids).ok_or_else(read_again)?;
         let there = { together.readings.iter() }.find_map(|reading| jira.there(&team_ref, reading));
-        let its = (together, FilesThere::None);
+        let its = (
+            together,
+            self.files_there(of["has_files"] == true, &team_ref).await?,
+        );
         self.folds
             .look(engine, browser(headers), &team_ref, its, answers, (&JIRA, there))
             .await
+    }
+
+    /// Whether files can come to a team. On a server that keeps none nothing is said of them but that they stay there.
+    async fn files_there(&self, has_files: bool, team_ref: &str) -> Result<FilesThere, Error> {
+        let Some(store) = self.store.clone() else {
+            return Ok(FilesThere::None);
+        };
+        if !has_files {
+            return Ok(FilesThere::Off);
+        }
+        let team_ref = team_ref.to_owned();
+        let room = move || Ok((store.room(&team_ref)?, store.most_of_a_file()));
+        let room = tokio::task::spawn_blocking(room).await;
+        let (room, most) = room.map_err(|_| Error::internal("the files of a team"))??;
+        Ok(FilesThere::Come { room, most })
     }
 
     /// Has those issues of a space that is here come that did not with it, because their copies here were not clear: those that are by now, and
@@ -1391,8 +1408,12 @@ impl App {
         // Trello's is the one that is not named.
         let tool = asked.tool()?;
         let is_jira = tool == AT_JIRA;
-        // Nothing goes there yet, and no file comes from there.
-        if is_jira && matches!(name, "write-back" | "new-work" | "files-come" | "leave-there") {
+        // Nothing goes there yet.
+        let is_to_go = || matches!(asked.text("says").ok().flatten().as_deref(), Some("both" | "go"));
+        if is_jira
+            && (matches!(name, "write-back" | "new-work" | "leave-there")
+                || name == "files-come" && is_to_go())
+        {
             return Err(Error::not_on());
         }
         if name == "look" && is_jira {
@@ -1482,18 +1503,7 @@ impl App {
                     }
                 }
             };
-            // On a server that keeps no files nothing is said of them but that they stay there.
-            let files = match self.store.clone() {
-                Some(store) if way_in.has_files => {
-                    let team_ref = team_ref.clone();
-                    let room = move || Ok((store.room(&team_ref)?, store.most_of_a_file()));
-                    let room = tokio::task::spawn_blocking(room).await;
-                    let (room, most) = room.map_err(|_| Error::internal("the files of a team"))??;
-                    FilesThere::Come { room, most }
-                }
-                Some(_) => FilesThere::Off,
-                None => FilesThere::None,
-            };
+            let files = self.files_there(way_in.has_files, &team_ref).await?;
             return self
                 .folds
                 .look(
