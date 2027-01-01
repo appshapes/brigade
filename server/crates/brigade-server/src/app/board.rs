@@ -2508,6 +2508,23 @@ mod tests {
             };
             read_trello(&[answered], "aaaaaaaaaaaaaaaaaaaaaa01").unwrap()
         };
+        // The open boards of a workspace, which are read together.
+        let workspace = {
+            use brigade_connect::trello::{Answered, read as read_trello};
+            let path = "../brigade-connect/testdata/boards/a-workspace";
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(path);
+            let read = |nth: u8, kind: &str| {
+                std::fs::read_to_string(path.join(format!("{nth}.{kind}.json"))).unwrap()
+            };
+            let all = [1, 2, 3].map(|nth| (read(nth, "board"), read(nth, "actions")));
+            let actions = all.each_ref().map(|(_, actions)| [actions.as_str()]);
+            let answered = [0, 1, 2].map(|nth: usize| Answered {
+                board: &all[nth].0,
+                actions: &actions[nth],
+                ..Answered::default()
+            });
+            read_trello(&answered, "aaaaaaaaaaaaaaaaaaaaaa01").unwrap()
+        };
         let at = Moment::parse("2027-01-02T09:00:00Z").unwrap();
         let mut nth = 0_u8;
         let mut random = |out: &mut [u8]| {
@@ -2571,17 +2588,20 @@ mod tests {
             room: 4_500_000_000,
             most: 25_000_000,
         };
-        let told = |fold: &Fold, directory: &str, said: &Value, files: FilesThere| {
+        let told_of = |fold: &Fold, source: &Source, said: &Value, files: FilesThere| {
             let answers: Answers = serde_json::from_value(said.clone()).unwrap();
             let look = Looking::of(fold, &asked, &stand(1)).answer(
                 (team, "app-4f1c09aa"),
-                (&of(directory, files), &answers, at),
+                (source, &answers, at),
                 files,
             );
             let mut look: Value = serde_json::from_str(&look.unwrap()).unwrap();
             look["board"]["version"] = json!("0.19.0");
             look["readings"] = json!(["5b0c7f1e9a3d42668f10c2b47d95ae31"]);
             look
+        };
+        let told = |fold: &Fold, directory: &str, said: &Value, files: FilesThere| {
+            told_of(fold, &of(directory, files), said, files)
         };
         let example = |shows: &str, answers: Value, result: Value| {
             let mut asks = json!({"team_ref": team});
@@ -2623,6 +2643,19 @@ mod tests {
                 told(&fold, "thirty-lists", &none, FilesThere::None),
             ),
         ];
+        let mut all = told_of(&fold, &workspace, &none, FilesThere::None);
+        all["readings"] = json!([1, 2, 3].map(|nth| format!("5b0c7f1e9a3d42668f10c2b47d95ae4{nth}")));
+        all["unread"] =
+            json!([{"id": "6b2b4d800000000000100009", "name": "Everything since 2019", "why": "too_large"}]);
+        all["only_reads"] = json!([all["beside"]["boards"][1]["id"]]);
+        all["workspace"] = json!({"id": "cccccccccccccccccccccccc", "name": "Strait Ferries",
+            "link": "https://trello.com/w/straitferries", "members": 6});
+        let mut workspace = example(
+            "A whole workspace: its boards together, one that was not read, and one that Brigade may only read.",
+            none.clone(),
+            all,
+        );
+        workspace["asks"] = json!({"team_ref": team, "workspace": "cccccccccccccccccccccccc"});
         let asks = examples[0]["asks"].clone();
         examples.push(
             json!({"shows": "Trello takes its time: it is to be asked for again.", "request": "look", "asks": asks,
@@ -2633,6 +2666,7 @@ mod tests {
             json!({"shows": "It is not on for the team, or this server has no account at Trello.", "request": "look",
             "asks": asks, "answers": refused}),
         );
+        examples.push(workspace);
         let mut written = serde_json::to_string(&examples).unwrap();
         // A line for each work item, person and thing that does not come, so that a change of one is read as one.
         for one in [
