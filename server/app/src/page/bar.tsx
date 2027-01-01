@@ -165,13 +165,14 @@ export const BY: Record<Many, { name: string; icon: IconName }> = {
   tag: { name: "Tag", icon: "tag" },
   list: { name: "List", icon: "lists" },
   roadmap: { name: "Roadmap item", icon: "goal" },
+  board: { name: "Trello board", icon: "link" },
 };
 const EACH = Object.keys(BY) as Many[];
 
 function namesOf(shown: Shown, view: View, by: Many): string[] {
   return (view[by] ?? []).map((key) => {
     if (key === NOBODY) return "Nobody";
-    if (key === NONE) return "None";
+    if (key === NONE) return by === "board" ? "Only here" : "None";
     if (by === "list") return listName(shown, key);
     if (by === "assignee") return called(shown, shown.people.find(({ id }) => id === personNow(shown, key))?.name) ?? "somebody the board does not know";
     const item = by === "roadmap" ? shown.byId.get(key) : undefined;

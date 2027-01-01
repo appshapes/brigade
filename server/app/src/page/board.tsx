@@ -219,7 +219,9 @@ function Lists({ shown, view, all, chosen: items }: { shown: Shown; view: View; 
     if (beside) showColumn(root.current?.querySelector(`[data-id="${CSS.escape(beside)}"]`) ?? null);
   }, [beside]);
 
-  const common = { shown, open, beside, stop, want, onFocus, start: drag.start, held, sizes, chosen, choose, isWide };
+  // The name of its board there tells a card from another only while work of two of them is in sight.
+  const isOfMany = useMemo(() => new Set(all.flatMap(({ items }) => items.flatMap(({ board_there }) => board_there || []))).size > 1, [all]);
+  const common = { shown, open, beside, stop, want, onFocus, start: drag.start, held, sizes, chosen, choose, isWide, isOfMany };
   return (
     <div
       ref={root}
@@ -277,6 +279,7 @@ interface Common {
   chosen: ReadonlySet<string>;
   choose(id: string, isRun: boolean): void;
   isWide: boolean;
+  isOfMany: boolean;
 }
 
 /** How much of a list lies under what is done to those that are chosen, so that no card with the focus is there. */
@@ -483,10 +486,10 @@ function PastList({ name }: { name: string }) {
   );
 }
 
-function cardOf({ shown, open, beside, stop, onFocus, start, chosen, choose, isWide }: Common, item: Item) {
+function cardOf({ shown, open, beside, stop, onFocus, start, chosen, choose, isWide, isOfMany }: Common, item: Item) {
   return {
     under: above(shown, item)?.title, who: called(shown, item.assignee), waits: waitWords(shown, item), ...waitShort(shown, item), address: open.address(item.id), click: open.click, onFocus, start,
-    isOpen: item.id === beside, isStop: item.id === stop, isChosen: chosen.has(item.id), choose, isWide,
+    isOpen: item.id === beside, isStop: item.id === stop, isChosen: chosen.has(item.id), choose, isWide, from: isOfMany ? item.board_there : undefined,
   };
 }
 
@@ -511,7 +514,7 @@ const pressed = ({ click, choose, isWide }: CardOf, id: string) => (event: React
 const marksNothing = (event: React.MouseEvent) => event.shiftKey && event.preventDefault();
 
 const Card = memo(function Card(of: CardOf) {
-  const { item, under, who, waits, waitsOn, waitsMore, address, onFocus, start, isOpen, isStop, isChosen, choose, isWide } = of;
+  const { item, from, under, who, waits, waitsOn, waitsMore, address, onFocus, start, isOpen, isStop, isChosen, choose, isWide } = of;
   const { store } = useTeam();
   return (
     <>
@@ -529,21 +532,22 @@ const Card = memo(function Card(of: CardOf) {
         onPointerLeave={() => rest()}
         onPointerDown={(event) => start(event, item)}
       >
-        <About item={item} isChosen={isChosen} under={under} who={who} waits={waits} waitsOn={waitsOn} waitsMore={waitsMore} />
+        <About item={item} from={from} isChosen={isChosen} under={under} who={who} waits={waits} waitsOn={waitsOn} waitsMore={waitsMore} />
       </a>
       {isWide && <Box item={item} isChosen={isChosen} choose={choose} />}
     </>
   );
 });
 
-export function About({ item, from, isChosen, under, who, waits, waitsOn, waitsMore }: { /** Its board in another tool, where work of several is in sight. */ from?: string | undefined } & Pick<CardOf, "item" | "isChosen" | "under" | "who" | "waits" | "waitsOn" | "waitsMore">) {
+export function About({ item, from, isRow, isChosen, under, who, waits, waitsOn, waitsMore }: { /** Its board in another tool, where work of several is in sight. */ from?: string | undefined; /** It is a row, whose number has room for nothing beside it. */ isRow?: boolean } & Pick<CardOf, "item" | "isChosen" | "under" | "who" | "waits" | "waitsOn" | "waitsMore">) {
   // How it ended is asked where the work item is open. On a card the long word would take a second line.
   const word = item.stands === "ended" ? "Ended" : standWord(item);
   return (
     <>
-      <span className="number">{numbered(item)}{from && <> · <span className="cut">{from}</span></>}{word && ` · ${word.toLowerCase()}`}{isChosen && <span className="said">, chosen</span>}{!!item.files && <span className="has-files" title="Has files"><Icon is="clip" /><span className="said">, has files</span></span>}</span>
+      <span className="number">{numbered(item)}{from && !isRow && <> · <span className="cut">{from}</span></>}{word && ` · ${word.toLowerCase()}`}{isChosen && <span className="said">, chosen</span>}{!!item.files && <span className="has-files" title="Has files"><Icon is="clip" /><span className="said">, has files</span></span>}</span>
       <span className="title">{item.title}</span>
       <span className="about">
+        {from && isRow && <span className="from cut" title={from}>{from}</span>}
         {isUrgent(item) && <Urgent />}
         <CompleteOn item={item} />
         {item.tags.map((tag) => <Tag key={tag} tag={tag} />)}
@@ -614,7 +618,7 @@ function OneList({ all, ...common }: Common & { all: Column[] }) {
 }
 
 const Line = memo(function Line(of: CardOf) {
-  const { item, under, who, waits, waitsOn, waitsMore, address, onFocus, start, isOpen, isStop, isChosen, choose, isWide } = of;
+  const { item, from, under, who, waits, waitsOn, waitsMore, address, onFocus, start, isOpen, isStop, isChosen, choose, isWide } = of;
   const { store } = useTeam();
   return (
     <>
@@ -634,7 +638,7 @@ const Line = memo(function Line(of: CardOf) {
         onPointerDown={(event) => start(event, item)}
       >
         <span className="in-line">
-          <About item={item} isChosen={isChosen} under={under} who={who} waits={waits} waitsOn={waitsOn} waitsMore={waitsMore} />
+          <About item={item} from={from} isRow isChosen={isChosen} under={under} who={who} waits={waits} waitsOn={waitsOn} waitsMore={waitsMore} />
           <span className="quiet changed"><When at={item.updated_at} /></span>
         </span>
       </a>

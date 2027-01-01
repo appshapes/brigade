@@ -15,6 +15,8 @@ export interface View {
   assignee?: string[];
   tag?: string[];
   roadmap?: string[];
+  /** The board in another tool that its card is on, by its name. */
+  board?: string[];
   /** Those alone that are urgent now. */
   urgent?: true;
   /** Without it, what is on the board: neither put off nor ended. */
@@ -30,7 +32,7 @@ export interface View {
 }
 
 const STATES = ["later", "ended", "all"] as const;
-const MANY = ["list", "assignee", "tag", "roadmap"] as const;
+const MANY = ["list", "assignee", "tag", "roadmap", "board"] as const;
 export type Many = (typeof MANY)[number];
 
 /** A view from the members of an address, whatever they say. */
@@ -355,9 +357,24 @@ function valuesOf(shown: Shown, item: Item, by: Many): string[] {
   if (by === "list") return [item.list];
   if (by === "tag") return [...new Set(item.tags)];
   if (by === "roadmap") return [above(shown, item)?.id ?? NONE];
+  if (by === "board") return [item.board_there || NONE];
   const people = [item.assignee_id, ...(item.assignee_may_be ?? [])].filter((id) => id !== undefined);
   return people.length > 0 ? [...new Set(people)] : item.assignee ? [] : [NOBODY];
 }
+
+const ofBoards = new WeakMap<object, string[]>();
+/** The boards in another tool that work here is from, those with the most first: also one that was let go of, whose work stays. */
+export function boardsThere(shown: Pick<Shown, "items">): string[] {
+  const had = ofBoards.get(shown.items);
+  if (had) return had;
+  const counts = new Map<string, number>();
+  for (const { kind, board_there: name } of shown.items) if (!kind && name) counts.set(name, (counts.get(name) ?? 0) + 1);
+  const names = [...counts].sort(([a, many], [b, more]) => more - many || a.localeCompare(b)).map(([name]) => name);
+  ofBoards.set(shown.items, names);
+  return names;
+}
+/** What the board can be filtered by: by the boards in another tool only where that tells one from another. */
+export const filtersOf = (shown: Pick<Shown, "items">, view: View): Many[] => MANY.filter((by) => by !== "board" || !!view.board || boardsThere(shown).length > 1);
 
 /** The values of one filter that are chosen, a person by who they are now. */
 export const chosenOf = (shown: Shown, view: View, by: Many): string[] => (view[by] ?? []).map((key) => (by === "assignee" ? personNow(shown, key) : key));
@@ -401,6 +418,7 @@ export function seenIn(shown: Shown, view: View): Item[] {
     if (view.urgent && !isUrgent(item)) return false;
     if (view.tag && !view.tag.some((tag) => item.tags.includes(tag))) return false;
     if (view.roadmap && !view.roadmap.includes(above(shown, item)?.id ?? NONE)) return false;
+    if (view.board && !view.board.includes(item.board_there || NONE)) return false;
     if (people && !people.some((id) => (id === NOBODY ? !item.assignee && !item.assignee_id : isOf(item, id)))) return false;
     return view.words === undefined || hasWords(item, view.words);
   };

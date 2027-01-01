@@ -369,6 +369,7 @@ li[data-goes] { z-index: 1; }
 /* What has a name of any length gives way, so that nothing runs under the face. */
 .line .about > .under { flex: 0 1 auto; min-width: 0; }
 .line .about > .waits-on { order: -1; }
+.line .about > .from { flex: 0 1 auto; order: -2; min-width: 0; max-width: 180px; margin-right: 4px; color: var(--quiet); }
 .line .under { max-width: 220px; }
 .line .who { grid-area: 1 / 4; }
 .line .changed { grid-area: 1 / 5; font-size: var(--small); text-align: right; }
