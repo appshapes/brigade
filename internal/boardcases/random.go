@@ -751,6 +751,9 @@ func (g *generator) files() any {
 		if g.one(0.45) {
 			f["gone"] = pick[any](g, true, true, false)
 		}
+		if g.one(0.2) {
+			f["for_good"] = pick[any](g, true, true, true, false, nil)
+		}
 		if f["gone"] == nil || g.one(0.1) {
 			f["name"] = pick[any](g, "a picture.png", g.text(4), g.text(2)+"/"+g.text(3), g.text(2)+"\\"+g.text(2), "..", " . ", g.long(200), "a; b.txt", nil)
 			f["size"] = pick[any](g, 0, 184201, -1, 1<<40, 1<<40+1, nil)
@@ -1012,6 +1015,10 @@ func (g *generator) board() error {
 			}
 			if g.one(0.3) {
 				c["files"] = g.files()
+				// Only a tool says of a file that it is gone for good, and only of one that came from it.
+				if g.one(0.6) {
+					c["theirs"] = map[string]any{"tool": "jira", "id": g.idThere()}
+				}
 			}
 			if i > 0 {
 				g.decides(c, "items/"+id, ids, decisions)

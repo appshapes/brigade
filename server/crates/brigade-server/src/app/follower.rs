@@ -25,7 +25,7 @@ use brigade_connect::copies::{Issue, Those};
 use brigade_connect::made::{New, QUIET_AT_MOST};
 use brigade_connect::numbers::settle;
 use brigade_connect::releases::ReleasesHere;
-use brigade_connect::source::{Behind, Label, Source, SourceTag};
+use brigade_connect::source::{Behind, GoneFiles, Label, Source, SourceTag};
 use brigade_connect::tells::{Ask, Requests, Write};
 use brigade_connect::{Answers, Following, Shown, arrive_among, follow};
 use brigade_core::connections::{BETWEEN_TWO, Cut, Found};
@@ -1338,7 +1338,8 @@ impl Follower {
                 tried: std::mem::take(&mut its.kept.tried),
                 ..kept
             };
-            its.files.sees(&look, &times_of(work));
+            its.files
+                .sees(&look, T::TOOL.gone_files == GoneFiles::ForGood, &times_of(work));
             its.gives.is_new = true;
             its.rows = Some(look.rows.clone());
             if its.hears_of(&look.source, is_ours) {

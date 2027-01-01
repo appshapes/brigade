@@ -67,6 +67,10 @@ type FileFields struct {
 	// it by that.
 	There string `json:"there,omitzero"`
 	Gone  *bool  `json:"gone,omitzero"`
+	// ForGood stands beside a Gone that is true: the file is gone in the tool
+	// that it came from, or only some may read it there, so nothing here puts
+	// it back (ADR 0155). Whoever knows nothing of it reads Gone alone.
+	ForGood bool `json:"for_good,omitzero"`
 	// Went is the id that the tool gave it when it was put on the card there,
 	// and empty once it is there no more. The server says it, of a file that
 	// the item has.
@@ -95,6 +99,9 @@ type File struct {
 	Theirs *Theirs `json:"theirs,omitzero"`
 	// GoneAt is when it was taken away, for one that is.
 	GoneAt time.Time `json:"gone_at,omitzero"`
+	// ForGood says of one that is gone that nothing puts it back. Its name is
+	// told no more.
+	ForGood bool `json:"for_good,omitzero"`
 }
 
 // fileName is the name a file goes by: on one line, and nothing of a path.
@@ -135,10 +142,10 @@ func cleanFiles(all []FileFields) []FileFields {
 			if f.Went != nil && *f.Went != "" && !validElsewhereID(*f.Went) {
 				f.Went = nil
 			}
-			out = append(out, FileFields{ID: f.ID, Gone: f.Gone, Went: f.Went})
+			out = append(out, FileFields{ID: f.ID, Gone: f.Gone, ForGood: f.ForGood && f.Gone != nil && *f.Gone, Went: f.Went})
 			continue
 		}
-		f.Name, f.There = fileName(f.Name), elsewhereID(f.There)
+		f.Name, f.There, f.ForGood = fileName(f.Name), elsewhereID(f.There), false
 		f.Size = min(max(f.Size, 0), MaxFileSize)
 		if !validFileKind(f.Kind) {
 			f.Kind = ""
@@ -151,13 +158,52 @@ func cleanFiles(all []FileFields) []FileFields {
 	return out
 }
 
+// goneForGood is the files of an item that are gone for good after all of its
+// changes. Only Jira can say so, and of its own files alone: one from another
+// tool can be put back, whatever somebody wrote by hand.
+func goneForGood(changes []*Change) map[string]bool {
+	if !slices.ContainsFunc(changes, func(c *Change) bool {
+		return isOfJira(c.Theirs) && slices.ContainsFunc(c.Files, func(f FileFields) bool { return f.ForGood })
+	}) {
+		return nil
+	}
+	isTheirs, out := map[string]bool{}, map[string]bool{}
+	for _, c := range changes {
+		for _, f := range c.Files {
+			if _, had := isTheirs[f.ID]; !had && f.Gone == nil && f.Went == nil {
+				isTheirs[f.ID] = isOfJira(c.Theirs)
+			}
+			if f.ForGood && isOfJira(c.Theirs) && isTheirs[f.ID] {
+				out[f.ID] = true
+			}
+		}
+	}
+	return out
+}
+
+func isOfJira(theirs *Theirs) bool { return theirs != nil && theirs.Tool == "jira" }
+
 // keepFiles does to the item's files what the change says, and says what that
-// changed, and of which files.
-func (it *Item) keepFiles(c *Change, by, byID string) (what, of []string) {
+// changed, and of which files. Those of lost are gone for good in the end, so
+// no line names them, also none from before that.
+func (it *Item) keepFiles(c *Change, by, byID string, lost map[string]bool) (what, of []string) {
+	nowLost := 0
 	for _, f := range c.Files {
 		i := slices.IndexFunc(it.files, func(had File) bool { return had.ID == f.ID })
 		if f.Went != nil && i >= 0 && c.Theirs != nil {
 			it.files[i].Went = *f.Went
+		}
+		if i >= 0 && it.files[i].ForGood {
+			continue
+		}
+		if f.ForGood && i >= 0 && isOfJira(c.Theirs) && isOfJira(it.files[i].Theirs) {
+			it.files[i].ForGood = true
+			if it.files[i].GoneAt.IsZero() {
+				it.files[i].GoneAt = c.At
+			}
+			nowLost++
+			of = append(of, f.ID)
+			continue
 		}
 		done := "added "
 		switch {
@@ -175,14 +221,23 @@ func (it *Item) keepFiles(c *Change, by, byID string) (what, of []string) {
 		// What follows after "; " in a line of the history is another thing
 		// that was done.
 		if len(what) < maxFilesNamed {
-			what = append(what, done+strings.ReplaceAll(protocol.TruncateRunes(it.files[i].Name, maxFileNameNamed), ";", ","))
+			name := "a file"
+			if !lost[f.ID] {
+				name = strings.ReplaceAll(protocol.TruncateRunes(it.files[i].Name, maxFileNameNamed), ";", ",")
+			}
+			what = append(what, done+name)
 		}
 		of = append(of, f.ID)
 	}
-	if more := len(of) - len(what); more == 1 {
+	if more := len(of) - nowLost - len(what); more == 1 {
 		what = append(what, "and 1 more file")
 	} else if more > 1 {
 		what = append(what, "and "+strconv.Itoa(more)+" more files")
+	}
+	if nowLost == 1 {
+		what = append(what, "deleted a file, or let only some read it")
+	} else if nowLost > 1 {
+		what = append(what, "deleted "+strconv.Itoa(nowLost)+" files, or let only some read them")
 	}
 	return what, of
 }
@@ -194,6 +249,9 @@ func (it *Item) tellFiles() {
 		if f.GoneAt.IsZero() {
 			it.Files = append(it.Files, f)
 		} else {
+			if f.ForGood {
+				f.Name = noFileName
+			}
 			it.FilesGone = append(it.FilesGone, f)
 		}
 	}

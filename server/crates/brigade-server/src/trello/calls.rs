@@ -171,17 +171,6 @@ fn held_for(reply: &Reply) -> Duration {
         .clamp(Duration::from_secs(1), MOST_HELD)
 }
 
-/// The time that an answer says it is there, as HTTP writes it: `Wed, 30 Dec 2026 10:00:00 GMT`.
-fn date_of(reply: &Reply) -> Option<Moment> {
-    const MONTHS: &str = "JanFebMarAprMayJunJulAugSepOctNovDec";
-    let words: Vec<&str> = reply.header("date")?.split(' ').collect();
-    let [_, day, month, year, time, "GMT"] = words[..] else {
-        return None;
-    };
-    let month = MONTHS.find(month).filter(|at| month.len() == 3 && at % 3 == 0)? / 3 + 1;
-    Moment::parse(&format!("{year}-{month:02}-{day}T{time}Z"))
-}
-
 /// What an answer is, by its status and by the few words that Trello says with one that is none.
 fn judged(reply: Reply) -> Result<String, Trouble> {
     match reply.status {
@@ -312,7 +301,7 @@ impl Calls {
             Lost::Late => (Trouble::Late, Some(none.lost)),
             Lost::Broken | Lost::TooLong => (Trouble::Down, Some(none.lost)),
         })?;
-        if let Some(at) = date_of(&reply) {
+        if let Some(at) = reply.date() {
             *self.there.lock().unwrap_or_else(PoisonError::into_inner) = Some((at, Instant::now()));
         }
         if reply.status == 429 {
@@ -456,12 +445,12 @@ mod tests {
         let at = |date: &str| {
             let headers = vec![("date".to_owned(), date.to_owned())];
             let (status, body) = (200, String::new());
-            date_of(&Reply {
+            let reply = Reply {
                 status,
                 headers,
                 body,
-            })
-            .map(|at| at.rfc3339())
+            };
+            reply.date().map(|at| at.rfc3339())
         };
         assert_eq!(
             at("Wed, 30 Dec 2026 10:00:07 GMT").as_deref(),

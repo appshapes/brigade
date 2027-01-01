@@ -2761,7 +2761,13 @@ mod tests {
                 tool: brigade_connect::jira::JIRA,
                 boards: vec![space],
             };
-            told_of(&fold, &source, &json!({}), FilesThere::None, Some(there))
+            // One of them where files come, and one on a server that keeps none.
+            let files = if name == "versions" {
+                come
+            } else {
+                FilesThere::None
+            };
+            told_of(&fold, &source, &json!({}), files, Some(there))
         };
         let example = |shows: &str, answers: Value, result: Value| {
             let mut asks = json!({"team_ref": team});

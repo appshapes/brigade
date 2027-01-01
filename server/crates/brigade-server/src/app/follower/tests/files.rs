@@ -24,22 +24,20 @@ pub(super) async fn with_files(name: &str, team: u64) -> Site {
 
 pub(super) async fn files_at<T: AtTool>(name: &str, team: u64) -> Site<T> {
     let mut site = Site::<T>::at(name).await;
+    site.with.store = Some(store_of(&site.rig, team));
+    site.turns_files(true).await;
+    site
+}
+
+/// A store for files of at most 1 MB, and of so many bytes for a team.
+pub(super) fn store_of(rig: &Rig, team: u64) -> Arc<Store> {
     let most = Most {
         file: 1_000_000,
         team,
         ..Most::DEFAULT
     };
-    let store = Store::open(
-        &site.rig.data,
-        &Setting {
-            at: crate::store::At::Data,
-            most,
-        },
-    )
-    .unwrap();
-    site.with.store = Some(Arc::new(store));
-    site.turns_files(true).await;
-    site
+    let at = crate::store::At::Data;
+    Arc::new(Store::open(&rig.data, &Setting { at, most }).unwrap())
 }
 
 at_both!(
