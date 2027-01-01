@@ -38,7 +38,7 @@ fn read_at() -> Moment {
 }
 
 /// What the module makes of the files of a space, as they are.
-fn of_files(name: &str) -> SourceBoard {
+pub fn of_files(name: &str) -> SourceBoard {
     let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../brigade-connect/testdata/spaces");
     let text = |file: &str| fs::read_to_string(directory.join(name).join(file)).ok();
     let pages = |kind: &str| -> Vec<String> {

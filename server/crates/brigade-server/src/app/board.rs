@@ -2496,18 +2496,31 @@ mod tests {
             room: 4_500_000_000,
             most: 25_000_000,
         };
+        let told_of =
+            |fold: &Fold, source: &Source, said: &Value, files: FilesThere, there: Option<Value>| {
+                let answers: Answers = serde_json::from_value(said.clone()).unwrap();
+                let look = Looking::of(fold, &asked, &stand(1)).answer(
+                    (team, "app-4f1c09aa"),
+                    (source, &answers, at),
+                    files,
+                    there,
+                );
+                let mut look: Value = serde_json::from_str(&look.unwrap()).unwrap();
+                look["board"]["version"] = json!("0.19.0");
+                look["reading"] = json!("5b0c7f1e9a3d42668f10c2b47d95ae31");
+                look
+            };
         let told = |fold: &Fold, directory: &str, said: &Value, files: FilesThere| {
-            let answers: Answers = serde_json::from_value(said.clone()).unwrap();
-            let look = Looking::of(fold, &asked, &stand(1)).answer(
-                (team, "app-4f1c09aa"),
-                (&of(directory, files), &answers, at),
-                files,
-                None,
-            );
-            let mut look: Value = serde_json::from_str(&look.unwrap()).unwrap();
-            look["board"]["version"] = json!("0.19.0");
-            look["reading"] = json!("5b0c7f1e9a3d42668f10c2b47d95ae31");
-            look
+            told_of(fold, &of(directory, files), said, files, None)
+        };
+        let space = |name: &str, rights: (bool, bool)| {
+            let space = crate::jira::tests::of_files(name);
+            let there = crate::jira::there(&space, "strait-ferries.example", rights);
+            let source = Source {
+                tool: brigade_connect::jira::JIRA,
+                boards: vec![space],
+            };
+            told_of(&fold, &source, &json!({}), FilesThere::None, Some(there))
         };
         let example = |shows: &str, answers: Value, result: Value| {
             let mut asks = json!({"team_ref": team});
@@ -2559,6 +2572,22 @@ mod tests {
             json!({"shows": "It is not on for the team, or this server has no account at Trello.", "request": "look",
             "asks": asks, "answers": refused}),
         );
+        for (shows, name, rights) in [
+            (
+                "A made-up space of Jira whose versions are releases.",
+                "versions",
+                (false, true),
+            ),
+            (
+                "One whose epics are, on a Jira where everybody can change every space.",
+                "epics",
+                (true, false),
+            ),
+        ] {
+            let mut one = example(shows, none.clone(), space(name, rights));
+            one["asks"]["tool"] = json!("jira");
+            examples.push(one);
+        }
         let mut written = serde_json::to_string(&examples).unwrap();
         // A line for each work item, person and thing that does not come, so that a change of one is read as one.
         for one in [

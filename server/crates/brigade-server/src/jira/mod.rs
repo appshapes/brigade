@@ -14,7 +14,7 @@ mod calls;
 pub mod check;
 mod reading;
 #[cfg(test)]
-mod tests;
+pub mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::AtomicUsize;
@@ -25,7 +25,7 @@ use brigade_connect::jira::asks::{self, Id};
 use brigade_connect::jira::differs::differs;
 use brigade_connect::jira::way::{self, Own, Shown};
 use brigade_connect::jira::{JIRA, Settled};
-use brigade_connect::source::Source;
+use brigade_connect::source::{Source, SourceBoard};
 use brigade_core::Error;
 use brigade_core::people::instant;
 use ring::rand::{SecureRandom, SystemRandom};
@@ -120,6 +120,19 @@ pub struct Jira {
     readings: Arc<Readings>,
     /// Keeps the log from filling with one line.
     refusals: Refusals,
+}
+
+/// What the look says of a space alone: what is different here of it, what ends its work, and whether everybody there can change every space and
+/// Brigade may only read.
+pub fn there(space: &SourceBoard, site: &str, (is_everybodys, only_reads): (bool, bool)) -> Value {
+    let ends = { space.ends.iter() }
+        .map(|end| json!({"id": end.id, "name": end.name, "is_dropped": end.is_dropped}));
+    let mut there = json!(differs(space));
+    there["site"] = json!(site);
+    there["ends"] = ends.collect();
+    there["is_everybodys"] = json!(is_everybodys);
+    there["only_reads"] = json!(only_reads);
+    there
 }
 
 /// What a team is told when a space is not there for it, whether there is one or not.
@@ -333,15 +346,8 @@ impl Jira {
     /// What the look at a space says of it beside what it says of a board of any tool.
     pub fn there(&self, team_ref: &str, reading: &Reading) -> Option<Value> {
         let found = self.theirs(team_ref, &reading.board)?;
-        let space = reading.source.boards.first()?;
-        let ends = { space.ends.iter() }
-            .map(|end| json!({"id": end.id, "name": end.name, "is_dropped": end.is_dropped}));
-        let mut there = serde_json::to_value(differs(space)).ok()?;
-        there["site"] = json!(self.site);
-        there["ends"] = ends.collect();
-        there["is_everybodys"] = json!(found.is_everybodys);
-        there["only_reads"] = json!(found.only_reads);
-        Some(there)
+        let rights = (found.is_everybodys, found.only_reads);
+        Some(there(reading.source.boards.first()?, &self.site, rights))
     }
 
     /// The way in, as the owner's page has it.

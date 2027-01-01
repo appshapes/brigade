@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use tokio::sync::{Semaphore, watch};
+use tokio::task::AbortHandle;
 use tokio::time::Instant;
 
 use crate::trello::{KEPT, Looked, Reading, Trouble};
@@ -15,7 +16,7 @@ use crate::trello::{KEPT, Looked, Reading, Trouble};
 /// How long a reading that came while nobody waited for it is given to whoever asks for that board next.
 const FRESH: Duration = Duration::from_secs(60);
 
-/// How many readings are kept, and how many of one team.
+/// How many readings are kept, and how many of one team. A team has as many at once that are still being read.
 const MOST_KEPT: usize = 8;
 const MOST_OF_A_TEAM: usize = 2;
 
@@ -40,6 +41,8 @@ struct Coming {
     /// How many cards there are of it already.
     cards: Arc<AtomicUsize>,
     done: watch::Receiver<Option<Result<Arc<Reading>, Trouble>>>,
+    since: Instant,
+    stops: AbortHandle,
 }
 
 #[derive(Default)]
@@ -136,7 +139,8 @@ impl Readings {
         Some(Arc::clone(&kept.reading))
     }
 
-    /// The reading of a board that goes on, or a new one.
+    /// The reading of a board that goes on, or a new one. One too many stops the one that the team asked for first: with each thing that an
+    /// owner says of a board it is read anew, and nobody waits for the one before.
     fn coming<F>(self: &Arc<Self>, of: Of, read: impl FnOnce(Arc<AtomicUsize>) -> F) -> Coming
     where
         F: Future<Output = Result<Arc<Reading>, Trouble>> + Send + 'static,
@@ -145,30 +149,44 @@ impl Readings {
         if let Some(coming) = state.coming.get(&of) {
             return coming.clone();
         }
+        let theirs = state.coming.iter().filter(|(one, _)| one.0 == of.0);
+        if theirs.clone().count() >= MOST_OF_A_TEAM {
+            let first = theirs
+                .min_by_key(|(_, one)| one.since)
+                .map(|(one, _)| one.clone());
+            let stopped = first.and_then(|first| state.coming.remove(&first));
+            stopped.into_iter().for_each(|one| one.stops.abort());
+        }
+        let cards: Arc<AtomicUsize> = Arc::default();
+        let turn = Arc::clone(state.turns.entry(of.0.clone()).or_default());
+        let (this, read) = (Arc::clone(self), read(Arc::clone(&cards)));
+        // In a task of its own, so that one that stops in the middle is not in the way for ever.
+        let reading = tokio::spawn(async move {
+            let _turn = turn.lock().await;
+            let _place = this.places.acquire().await.map_err(|_| Trouble::Down)?;
+            read.await
+        });
         let (says, done) = watch::channel(None);
         let coming = Coming {
-            cards: Arc::default(),
+            cards: Arc::clone(&cards),
             done,
+            since: Instant::now(),
+            stops: reading.abort_handle(),
         };
         state.coming.insert(of.clone(), coming.clone());
-        let turn = Arc::clone(state.turns.entry(of.0.clone()).or_default());
         drop(state);
-        let (this, read) = (Arc::clone(self), read(Arc::clone(&coming.cards)));
+        let this = Arc::clone(self);
         tokio::spawn(async move {
-            // In a task of its own, so that one that stops in the middle is not in the way for ever.
-            let places = Arc::clone(&this);
-            let reading = tokio::spawn(async move {
-                let _turn = turn.lock().await;
-                let _place = places.places.acquire().await.map_err(|_| Trouble::Down)?;
-                read.await
-            });
             let read = reading.await.unwrap_or(Err(Trouble::Unread));
             {
                 let mut state = this.state();
                 if let Ok(reading) = &read {
                     state.keep(&of, reading, Instant::now());
                 }
-                state.coming.remove(&of);
+                // One that was stopped can have been asked for again meanwhile.
+                state
+                    .coming
+                    .retain(|one, coming| *one != of || !Arc::ptr_eq(&coming.cards, &cards));
             }
             let id = read.as_ref().ok().map(|reading| reading.id.clone());
             let _ = says.send(Some(read));
@@ -274,6 +292,39 @@ mod tests {
         // Nobody asks again, and it goes all the same.
         tokio::time::sleep(KEPT + Duration::from_secs(1)).await;
         assert!(readings.state().kept.is_empty());
+    }
+
+    /// Whoever could have one read after the other for each thing they say would have all of Jira's answers.
+    #[tokio::test(start_paused = true)]
+    async fn a_team_has_two_at_once_and_a_third_stops_the_first() {
+        let readings = Arc::new(Readings::default());
+        let ended = Arc::new(AtomicUsize::new(0));
+        let ask = |team: &str, said: usize| {
+            let (readings, ended) = (Arc::clone(&readings), Arc::clone(&ended));
+            let (of, reading) = ((team.to_owned(), said.to_string()), read(team, "1", "a"));
+            tokio::spawn(async move {
+                let look = readings.look(of, Duration::from_secs(60), |_| async move {
+                    tokio::time::sleep(Duration::from_secs(8)).await;
+                    ended.fetch_add(1, Ordering::Relaxed);
+                    Ok(reading)
+                });
+                look.await.is_ok()
+            })
+        };
+        let harbour = ask("harbour", 0);
+        let mut all = Vec::new();
+        for said in 0..50 {
+            all.push(ask("ferry", said));
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            assert!(readings.state().coming.len() <= 1 + MOST_OF_A_TEAM);
+        }
+        let mut came = 0;
+        for one in all {
+            came += usize::from(one.await.unwrap());
+        }
+        assert!(harbour.await.unwrap(), "another team's goes on");
+        assert_eq!((came, ended.load(Ordering::Relaxed)), (2, 3));
+        assert!(readings.state().coming.is_empty());
     }
 
     #[tokio::test]
