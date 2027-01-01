@@ -102,7 +102,7 @@ func TestWorkFromAToolWithKeys(t *testing.T) {
 			t.Fatal(err)
 		}
 		at := "-17672256000" + itoa(10+n) + "-000000" + itoa(10+n) + ".json"
-		doc := `{"v":1,"item":"` + id + `","seq":` + itoa(seq) + `,"at":"2026-01-01T0` + itoa(n) + `:00:00Z","by":"Mira Lund, on Jira","theirs":{"tool":"jira","by":"m1"},` + rest + `}`
+		doc := `{"v":1,"item":"` + id + `","seq":` + itoa(seq) + `,"at":"2026-01-01T00:` + itoa(10+n) + `:00Z","by":"Mira Lund, on Jira","theirs":{"tool":"jira","by":"m1"},` + rest + `}`
 		if err := os.WriteFile(filepath.Join(dir, "00000000"+itoa(seq)+at), []byte(doc), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -126,6 +126,9 @@ func TestWorkFromAToolWithKeys(t *testing.T) {
 	hasAll(t, gone(2, `"stands":"deleted","gone":"for some"`), "FERRY-42 of Ferry app, shown only to some people there, followed no more (https://ferry.example.com/browse/FERRY-42)\n", "is shown only to some people in Jira\n")
 	hasAll(t, gone(3, `"stands":"deleted","gone":"unreadable"`), "FERRY-42 of Ferry app, cannot be read there any more\n", "cannot be read in Jira any more\n")
 	hasAll(t, gone(4, `"stands":"open"`), "FERRY-42 of Ferry app, in Done there, as \"Won't Do\" (https://ferry.example.com/browse/FERRY-42)\n", "comes from Jira again\n")
+	// What is dropped here is done nowhere, also where Jira does not say why.
+	put("items", second, 5, `"set":{"state":"dropped","elsewhere":{"tool":"jira","id":"10042","number":42,"key":"FERRY-42","board":"Ferry app","list":"Done","stands":"done"}}`)
+	hasAll(t, f.workItem(t, WorkItemOptions{}, "", "show", "42"), "from Jira: FERRY-42 of Ferry app, finished there\n")
 	put("releases", epic, 2, `"release":{"published":"2026-01-01"}`)
 	put("releases", epic, 3, `"release":{"published":""}`)
 	hasAll(t, f.say(t, Project, ProjectOptions{Since: ptrTo("2026-01-01")}, "", "show", "Ferry app"), "The winter timetable is not out after all")

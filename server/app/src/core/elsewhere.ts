@@ -57,8 +57,8 @@ export const signsInAs = ({ tool, name }: Pick<PersonElsewhere, "tool" | "name">
 export const cameWith = ({ not_here, elsewhere }: Pick<Person, "not_here" | "elsewhere">): string | undefined =>
   not_here ? (elsewhere?.[0] ? toolName(elsewhere[0].tool) : "another tool") : undefined;
 
-/** What stands behind the name of the board that a card is on: how the card stands there, where that is not as it does here. `list` is the name of its list here, and `still` that of its card's where it was moved here and not there. */
-export function cardWords(of: Elsewhere, list: string | undefined, history: readonly Event[], still?: string): string {
+/** What stands behind the name of the board that a card is on: how the card stands there, where that is not as it does here. `list` is the name of its list here, and `still` that of its card's where it was moved here and not there. `isDropped`: that it is not going to be done here, and nobody should read that it is done. */
+export function cardWords(of: Elsewhere, list: string | undefined, history: readonly Event[], still?: string, isDropped = false): string {
   const { tool, list: there, stands, gone, files = 0, added } = of;
   const on = inTool(tool);
   const as = endedAs(of);
@@ -74,7 +74,7 @@ export function cardWords(of: Elsewhere, list: string | undefined, history: read
     case "archived": return ["archived there", counted].filter(Boolean).join(", ");
     case "moved": return "moved there to a board that is not followed";
     case "let go": return "no longer followed";
-    case "done": return as ? `as “${as}” there` : "done there";
+    case "done": return [as ? `as “${as}” there` : isDropped ? "finished there" : "done there", counted].filter(Boolean).join(", ");
     default: return [as ? `as “${as}” there` : "", added?.complete ? "marked complete there" : "", still ? `still in ${still}` : there && !as && there !== list ? `in ${there} there` : "", counted].filter(Boolean).join(", ");
   }
 }

@@ -305,14 +305,16 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       switches.had = had;
       return { mail_address: "brigade@ferry.example", is_alone: true, boards: [THERE], seen_seconds: 4, ...switches.trello, ...(another && { word: switches.trello?.word ?? "ferry-4M7X" }) };
     },
-    "from-jira": ({ key = switches.jira?.key, another }, board) => {
+    "from-jira": ({ key = switches.jira?.key, another, space: back }, board) => {
       ownersJira(board);
       switches.jira ??= {};
       if (another) switches.jira = { code: "ferry-4M7X" }, key = undefined;
+      // One that is here is asked for by its id, and the answer names no key.
+      else if (back) key = undefined;
       else if (key !== switches.jira.key) switches.jira.key = key?.toUpperCase();
       const { space, administers, code = "ferry-7Q2K", key: now, ...others } = switches.jira;
       const there = { site: "strait-ferries.example", account: { name: "Brigade", address: "brigade-4k2m9x7qpd@serviceaccount.example" } };
-      return space ? { ...there, space, ...(administers && { administers }) } : { ...there, code, ...(now && { key: now, for_seconds: 0, seen_seconds: 4 }), ...others };
+      return space ? { ...there, space, ...(administers && { administers }) } : { ...there, code, ...(back ? { for_seconds: 0, seen_seconds: 4 } : now && { key: now, for_seconds: 0, seen_seconds: 4 }), ...others };
     },
     bring: (asks, board) => {
       const { answers, shown } = asks;
@@ -414,9 +416,10 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       board.took({ people, items: goes.map((whole) => ({ ...whole, assignee: to.name, assignee_id: to.id, history: [...whole.history, event] })) });
       return { person_id: to.id };
     },
-    "take-back": (_, board) => {
-      ownersTrello(board);
+    "take-back": ({ board: id, ...asks }, board) => {
+      ownersOf(board, asks);
       const { unready } = switches;
+      if (asks.tool === "jira" && switches.jira!.space?.id !== id) refuse("conflict", "not_seen", "Brigade does not see that space any more. Look for it again.");
       if (unready) refuse("conflict", unready, UNREADY[unready]);
       const { cut: _cut, ...others } = switches.stands;
       switches.stands = others;

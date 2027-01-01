@@ -53,14 +53,11 @@ export interface Stands {
 }
 
 /** Why it is behind, and what comes of it. */
-export function whyBehind(held: BoardFollowed["held"], t: Tells, isYours = true): string {
+export function whyBehind(held: BoardFollowed["held"], t: Tells): string {
   const { tool, that, board, at } = t;
   const goesOn = "Brigade asks again every minute, and what changed meanwhile comes with the first answer.";
   switch (held) {
-    case "gone": return `Brigade cannot open that ${board} ${at} any more. We see only that, and not why. ${t === TRELLO
-      ? "What changed meanwhile comes once Brigade can open it again."
-      // Whoever closed the space may have meant it, so it waits for an owner.
-      : `Everything here stays as it is, and nothing more comes by itself. Once Brigade can open the space, ${isYours ? "you bring" : "an owner of your team brings"} it again, with a new code.`}`;
+    case "gone": return `Brigade cannot open that ${board} ${at} any more. We see only that, and not why.${t === TRELLO ? " What changed meanwhile comes once Brigade can open it again." : ""}`;
     case "refused": return `${tool} does not let Brigade in. Whoever runs this server can see why. What changed meanwhile comes once that is put right.`;
     case "busy": return `${tool} asks Brigade to wait. ${goesOn}`;
     case "late": case "down": return `${tool} does not answer. ${goesOn}`;
@@ -73,9 +70,13 @@ export function whyBehind(held: BoardFollowed["held"], t: Tells, isYours = true)
 }
 
 const AS_IT_WAS = "Everything is here as it was then, and can be worked on.";
-/** What happened to a board that is not read any more, and what can be done about it. */
-function cutSaid(name: string, { is, since }: NonNullable<BoardFollowed["cut"]>, now: number, isYours: boolean): Omit<Stands, "is"> {
+/** What happened to a board that is not read any more, and what can be done about it. Jira does not say why a space cannot be opened. */
+function cutSaid(name: string, { is, since }: NonNullable<BoardFollowed["cut"]>, now: number, isYours: boolean, t: Tells): Omit<Stands, "is"> {
   const then = (yours: string): string => (isYours ? yours : "An owner of your team can see to it.");
+  if (t !== TRELLO && is === "taken_off")
+    return { title: `Brigade cannot open ${name} any more since ${sinceIt(since, now)}`, says: `We see only that, and not why. ${AS_IT_WAS} ${then(`If the ${t.board} is still there, let Brigade into it ${t.at} again and bring it back here. Or let go of it.`)}`, back: true };
+  if (t !== TRELLO && is === "added_again")
+    return { title: `Brigade can open ${name} again`, says: `For a while it could not. Somebody may have meant that, so nothing more comes before ${isYours ? "you bring it back, with a new code" : "an owner of your team brings it back"}. ${AS_IT_WAS}`, back: true };
   switch (is) {
     case "taken_off": return { title: `Brigade was taken off ${name} ${whenIt(since, now)}`, says: `${AS_IT_WAS} ${then("Add Brigade to the board on Trello again and bring it back, or let go of it here.")}`, back: true };
     case "added_again": return { title: `Brigade was taken off ${name} and added again`, says: `Whoever took it off may have meant it, so nothing more is read before ${isYours ? "you bring" : "an owner of your team brings"} it back. ${AS_IT_WAS}`, back: true };
@@ -91,8 +92,8 @@ export function standsOf(board: BoardFollowed, answer: Pick<FollowedAnswer, "now
   const { name, read, changed, paused, cut, back, went_on } = board;
   const t = tellsOf(board);
   if (paused) return { is: "paused", title: `${name} is paused`, says: `${who ?? "Somebody"} paused it ${whenIt(paused.since, at)}. What changes ${t.at} comes here once it goes on.` };
-  if (cut) return { is: "cut", ...cutSaid(name, cut, at, isYours) };
-  if (isBehind(board, answer)) return { is: "behind", title: `${name} has been behind since ${sinceIt(readAt(board)!, at)}`, says: whyBehind(board.held, t, isYours) };
+  if (cut) return { is: "cut", ...cutSaid(name, cut, at, isYours, t) };
+  if (isBehind(board, answer)) return { is: "behind", title: `${name} has been behind since ${sinceIt(readAt(board)!, at)}`, says: whyBehind(board.held, t) };
   const bar = barOf(board);
   if (bar) return { is: "barred", title: `Brigade may only read ${name} now`, says: `What changes ${t.at} comes here. What is changed here waits. ${MAY_LET[bar]}` };
   if (read === undefined) return { is: "asking", title: `${name} is here`, says: `Brigade is asking ${t.tool} what changed since it came.` };
@@ -107,6 +108,8 @@ export function barSaid(board: BoardFollowed, at: number, isWhole = false): [wha
   const { name, cut } = board;
   const t = tellsOf(board);
   const orLetGo = `Bring it back, or let go of the ${t.board} here.`;
+  if (t !== TRELLO && cut?.is === "taken_off") return [`Brigade cannot open ${name} ${t.at} any more since ${sinceIt(cut.since, at)}.`, orLetGo];
+  if (t !== TRELLO && cut?.is === "added_again") return [`Brigade can open ${name} ${t.at} again.`, orLetGo];
   switch (cut?.is) {
     case "taken_off": return [isWhole ? `Brigade cannot see ${name} on Trello any more since ${sinceIt(cut.since, at)}.` : `Brigade was taken off ${name} on Trello ${whenIt(cut.since, at)}.`, orLetGo];
     case "added_again": return [isWhole ? `Brigade can see ${name} on Trello again.` : `Brigade was taken off ${name} on Trello and added again.`, orLetGo];
@@ -176,6 +179,8 @@ export function apartSaid({ here, there, state, what }: ApartFrom, t = TRELLO): 
       case "title": return ["another title here"];
       case "text": return ["another description here"];
       case "person": return ["assigned to somebody else here"];
+      case "release": return ["in another release here"];
+      case "no_release": return ["in no release here"];
       default: return [];
     }
   });
