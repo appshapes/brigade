@@ -72,7 +72,9 @@ the local Supabase stack in `make test-move-live`. A team's move from one server
 over TLS in `make server-test`: the move by its owner with a member's next session following at its start, the
 sessions that are running following at their next prompts, a team that comes back to a server it left, a member
 who missed a move, and, with the built server only, a destination that is a copy of the old server's data. `make conformance adapter=<executable> [args="-- fixed args"]` runs it against any adapter, with `--shared-env <VAR>` when every principal must share a directory and
-`--setup <cmd>` when principals are provisioned out of band ([Write an adapter](../change/adapters.md)). Its own
+`--setup <cmd>` when principals are provisioned out of band ([Write an adapter](../change/adapters.md)). `make test`
+gives a watch a minute for what the protocol wants within seconds (`--limits-at-least`), so that a busy machine turns
+nothing red; CI holds the adapters to the protocol's own limits (ADR 0142). Its own
 positive control is four deliberately broken builds of the reference adapter, each of which must fail exactly its
 own cases.
 

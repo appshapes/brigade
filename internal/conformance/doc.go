@@ -131,4 +131,9 @@
 // that as a BAP/1.x question and the suite does not invent a member. The
 // exit deadlines are the spec's own: 5 s after stdin EOF, a close command
 // or SIGTERM (C-38, C-41), 10 s for the C-37 error exit.
+//
+// Those numbers judge an adapter, and need a machine that has the time to
+// run it. --limits-at-least makes each of them longer for a run that asks
+// what an adapter does and not how fast, on a machine busy with other work
+// (T.Limit, ADR 0142); its report says that it had it.
 package conformance

@@ -46,7 +46,8 @@ func runC40(t *conformance.T) {
 
 	w := t.Watch(b, watched)
 	w.Expect(protocol.EventReady, t.PushDeadline())
-	if missing := collectMessageIDs(w, want, 10*time.Second); len(missing) > 0 {
-		t.Errorf("message watch: %d of %d pending messages were not emitted within 10 s (4.5.2)", len(missing), inbox)
+	limit := t.Limit(10 * time.Second)
+	if missing := collectMessageIDs(w, want, limit); len(missing) > 0 {
+		t.Errorf("message watch: %d of %d pending messages were not emitted within %s (4.5.2)", len(missing), inbox, limit)
 	}
 }
