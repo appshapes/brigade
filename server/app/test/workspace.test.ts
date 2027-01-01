@@ -56,8 +56,8 @@ test("a line of a board says what is so of it, and what whoever looks can do", (
   assert.match(said[1]!, /^Harbour office \| Open to Brigade since .+\. It waits for your yes/);
   assert.match(said[2]!, /^Crew rota \| Brigade cannot see it any more since .+ Somebody took Brigade off, or made the board private\. \| stopped \| back$/);
   assert.deepEqual(said.slice(3, 5), ["Ferry app | 22 cards. Changes made here go there too. | here | ", "Quays and signs | 4 cards. Changes made here stay here. | here | "]);
-  assert.match(said[5]!, /^Budget \| Left on Trello by you .*December 28\. Nothing of it is here\. \| left \| look$/);
-  assert.match(said[6]!, /^Shop \| Dana let go of it .*December 28\. Its 4 work items stay here\. \| left \| look$/);
+  assert.match(said[5]!, /^Budget \| Left on Trello by you on December 28, 2026\. Nothing of it is here\. \| left \| look$/);
+  assert.match(said[6]!, /^Shop \| Dana let go of it on December 28, 2026\. Its 4 work items stay here\. \| left \| look$/);
   // Whoever is no owner can press nothing.
   assert.ok(rows(answer([board(0), board(1, { cut: { is: "moved_away", since: before_(30) } } as Partial<BoardFollowed>)]), false).every((one) => one.endsWith(" | ")));
   assert.deepEqual(rows(answer([board(0), board(1), board(2)])).map((one) => one.split(" | ")[1]), ["22 cards", "4 cards", "1 card"], "no word of changes where they go nowhere");
@@ -232,12 +232,12 @@ for (const name of BROWSERS) describe(`a workspace at Trello, in ${name}`, () =>
       whole.there[1]!.name = "Quays and signs of the whole northern harbour";
       whole.there[3]!.only_reads = true;
       await brought(on, whole);
-      whole.makes("Winter timetable");
+      whole.makes("Ticket office");
       const page = await on.another({ viewport: { width: 375, height: 700 } });
       const wide = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       await on.open("trello", TEAMS.ours, page);
       await followed(page).getByRole("button", { name: /^Show all/ }).click();
-      await line(page, "Winter timetable").waitFor();
+      await line(page, "Ticket office").waitFor();
       assert.ok((await wide()) <= 0, "the page is as wide as the phone");
       for (const opens of ["Let them go to Trello…", "Let go of Trello…"]) {
         await followed(page).getByRole("button", { name: opens }).click();
