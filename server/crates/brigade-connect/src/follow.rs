@@ -36,9 +36,10 @@ use crate::copies::without_copied;
 use crate::lists::Plan;
 use crate::made::{self, Making};
 use crate::numbers;
+use crate::releases;
 use crate::source::{
-    Deed, Does, Gone, How, Is, Kept, NotHere, Piece, Source, SourceBoard, SourceCard, SourceList, SourceNote,
-    SourcePerson, Stands, Writers,
+    Deed, Does, Gone, How, Is, Kept, Means, NotHere, Piece, Source, SourceBoard, SourceCard, SourceList,
+    SourceNote, SourcePerson, Stands, Writers,
 };
 use crate::withheld::looked_through;
 
@@ -1102,6 +1103,12 @@ impl<'a> Look<'a> {
             out.files.extend(files);
             out.prints.insert(card, None);
         }
+        // What a release goes out with is known once it is of all its work.
+        if out.unsure.is_empty() {
+            let then = board_then(self.here.board, &out.files);
+            out.files
+                .extend(releases::turn(self.board, &arrival, self.here, then)?);
+        }
         if arrival.range.is_some() {
             let then = board_then(self.here.board, &out.files);
             out.files.extend(arrival.lifts(&then)?);
@@ -1444,10 +1451,8 @@ impl<'a> Look<'a> {
         let is_later = |at: Instant| item.ours.state.is_none_or(|ours| ours < at);
         let had_ended_there = is_ended && item.state == said.state && said.state_at.is_some_and(is_later);
         // It was finished there and goes on there since, after somebody here had ended it.
-        let finished = self.here.board.finished_list().map(|list| list.key.as_str());
-        let was_finished = was.stands == self.source.tool.ended
-            || was.is_complete()
-            || finished == Some(was.list_key.as_str());
+        let was_finished =
+            was.stands == self.source.tool.ended || was.is_complete() || self.is_for_finished(&was.list_key);
         let is_taken_up =
             is_ended && was_finished && !raw.says_done && raw.stands_since.is_some_and(is_later);
         if was.stands != STANDS_OPEN || was.connection != from.connection || had_ended_there || is_taken_up {
@@ -1726,6 +1731,19 @@ impl<'a> Look<'a> {
         Ok(files)
     }
 
+    /// Whether work that is finished there goes into that list here. Where the tool does not say which list it finishes in, it is the board's.
+    fn is_for_finished(&self, key: &str) -> bool {
+        let there = { self.board.lists.iter() }.find(|list| list.means == Some(Means::Done));
+        match there {
+            Some(list) => self.following.goes.get(&list.id).is_some_and(|to| to == key),
+            None => self
+                .here
+                .board
+                .finished_list()
+                .is_some_and(|list| list.key == key),
+        }
+    }
+
     /// The cards that were open there and are no more, each with its changes, and those that not enough was said of. `then` is the board
     /// with what was said of them last.
     fn ended(
@@ -1829,7 +1847,7 @@ impl<'a> Look<'a> {
             // Somebody here said since how it stands, or it was archived for what they said.
             let is_ours = by.is_some_and(|by| by.is_own);
             // Somebody here took it out of the finished work since it was finished there, and has more to do on it.
-            let goes_on_here = !is_finished(Some(&item.list)) && {
+            let goes_on_here = !is_finished(Some(&item.list)) && !self.is_for_finished(&item.list) && {
                 card.and_then(|card| card.stands_since).zip(item.ours.list)
             }
             .is_some_and(|(since, ours)| ours > since);
@@ -1976,6 +1994,9 @@ pub enum Differs {
     Title,
     Text,
     Person,
+    /// It is in a release there, and in another here.
+    Release,
+    NoRelease,
 }
 
 /// A work item that is another here than on its card.
@@ -2000,6 +2021,10 @@ pub fn differs(item: &Item) -> Option<Apart<'_>> {
         .filter(|from| from.stands == STANDS_OPEN)?;
     let said = &item.said;
     let is_open = goes_on(&item.state);
+    // Work that the tool has in no release can be in any here.
+    let of = |ids: &[String]| ids.iter().cloned().collect::<BTreeSet<_>>();
+    let is_turned = !said.releases.is_empty() && of(&said.releases) != of(&item.releases);
+    let is_in_none = item.releases.is_empty();
     let what = [
         (
             is_open && !said.list.is_empty() && said.list != item.list,
@@ -2009,6 +2034,8 @@ pub fn differs(item: &Item) -> Option<Apart<'_>> {
         (!said.title.is(&item.title), Differs::Title),
         (!said.description.is(&item.description), Differs::Text),
         (said.assignee_id != item.assignee_id, Differs::Person),
+        (is_turned && !is_in_none, Differs::Release),
+        (is_turned && is_in_none, Differs::NoRelease),
     ];
     let what: Vec<Differs> = what
         .into_iter()

@@ -30,7 +30,7 @@ pub fn setting(at: &StandIn) -> Setting {
 }
 
 fn started(spaces: &[&str]) -> (StandIn, Calls) {
-    let at = StandIn::start(spaces);
+    let at = StandIn::as_written(spaces);
     let calls = Calls::new(setting(&at));
     (at, calls)
 }

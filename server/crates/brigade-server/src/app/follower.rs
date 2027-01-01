@@ -24,6 +24,7 @@ use brigade_connect::back::{
 use brigade_connect::copies::{Issue, Those};
 use brigade_connect::made::{New, QUIET_AT_MOST};
 use brigade_connect::numbers::settle;
+use brigade_connect::releases::ReleasesHere;
 use brigade_connect::source::{Behind, Label, Source, SourceTag};
 use brigade_connect::tells::{Ask, Requests, Write};
 use brigade_connect::{Answers, Following, Shown, arrive_among, follow};
@@ -1206,6 +1207,10 @@ impl Follower {
         what: What,
         (as_it_is, is_ours): (Option<String>, bool),
     ) -> Result<Option<Look>, Stopped> {
+        let work = &AtWork {
+            releases: releases_here(with, work).await?,
+            ..work.clone()
+        };
         let place = with.arrivals.place().await;
         let begun = instant(now());
         let mut kept = self.at(with, work, |its| its.kept.clone());
@@ -1218,6 +1223,7 @@ impl Follower {
             What::Cards(cards, _) => cards.clone(),
             _ => BTreeSet::new(),
         };
+        let is_for_all = what == What::Whole;
         let asked = with.trello.look_again(work, since, what).await;
         let cut = match &asked {
             // Taken off and added again it can be another team's by now, so nothing of it is read.
@@ -1334,8 +1340,11 @@ impl Follower {
                 // What was not taken is tried again at once.
                 self.wake.notify_one();
             }
-            if look.is_whole {
+            // A tool that knows the rest already can answer with what was changed alone.
+            if look.is_whole || is_for_all {
                 its.whole = Some(Instant::now());
+            }
+            if look.is_whole {
                 // Somebody can have made there what something waited for.
                 if !its.tried.is_empty() {
                     its.tried.clear();
@@ -1470,6 +1479,24 @@ impl Its {
         self.stands.left.extend(more);
         self.stands.left.sort();
     }
+}
+
+/// What came of a space's releases on the team's board by now. Nothing is written by this.
+async fn releases_here<T: There>(with: &With<T>, work: &AtWork) -> Result<ReleasesHere, Stopped> {
+    // A board of a tool that has no releases is not asked about.
+    if work.followed.space.is_none() {
+        return Ok(ReleasesHere::default());
+    }
+    let here = Arc::new(Mutex::default());
+    let (says, connection) = (Arc::clone(&here), work.connection.clone());
+    let made = move |here: &Looking, _| {
+        *held(&says) = ReleasesHere::of(&here.board, &connection);
+        Ok(Coming::default())
+    };
+    let looked = with.arrivals.write(&with.folds, &with.engine, (work, None), made);
+    looked.await?;
+    let here = std::mem::take(&mut *held(&here));
+    Ok(here)
 }
 
 /// Tells the engine what was found out about a board.

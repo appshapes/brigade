@@ -22,7 +22,7 @@ const COPIED: [(i64, &str); 10] = [
 impl Space {
     /// The copies are here, and its owner looks at it.
     async fn copied(name: &str) -> (Self, Arc<Reading>) {
-        let mut space = Self::unseen(name).await;
+        let mut space = Self::unseen(name, "QUAY").await;
         for (number, title) in COPIED {
             let fields = Fields {
                 title: Some(title.to_owned()),
@@ -201,6 +201,44 @@ async fn the_list_of_those_that_wait_is_as_jira_has_them() {
     space.after(61).await;
     assert_eq!(space.waiting().await, (vec![], vec![], json!(1)));
     assert!(!space.by_keys().await.contains_key("QUAY-12"));
+}
+
+/// A copy is in the release that its issue is in, and goes out with it. One that the team has in a project of its own stays there.
+#[tokio::test]
+async fn a_copy_is_in_the_release_of_its_issue() {
+    let (space, reading) = Space::copied("released").await;
+    space.acts(json!({"do": "add-project", "name": "Lantern"})).await;
+    let lantern = space.asks(Question::Board).await["projects"][0]["id"].clone();
+    let lantern = lantern.as_str().unwrap();
+    let id = space.item(101).await["id"].clone();
+    space
+        .acts(json!({"do": "in-project", "id": id, "project": lantern}))
+        .await;
+    space.brings_with(reading, &[]).await;
+    assert_eq!(space.rig.works(&space.id, &space.served()).await, None);
+    let holds = async |is_out: bool, within: &[i64]| {
+        let (release, its) = space.release("10080").await;
+        assert_eq!((release.is_out(), &its[..]), (is_out, within));
+        let board = space.board().await;
+        let item = board.items().find(|item| item.number == 101).unwrap();
+        assert_eq!(item.project, lantern);
+        assert!(release.project != lantern);
+    };
+    holds(false, &[6, 101]).await;
+    space.looks().await;
+    // The one that was dropped there is in it there too.
+    holds(false, &[6, 101, 106]).await;
+    let after = space.cursor().await;
+    space.after(61).await;
+    assert_eq!(space.cursor().await, after);
+    space.at.moves(0, "QUAY-4", "Done");
+    space.at.version(0, "1.8", |version| {
+        version["released"] = json!(true);
+        version["releaseDate"] = json!("2026-12-31");
+    });
+    space.after(1).await;
+    holds(true, &[6, 101]).await;
+    assert_eq!(space.item(101).await["state"], "done");
 }
 
 /// One that was finished there long ago is like any other finished one as soon as no title here has its key: the owner can bring it.

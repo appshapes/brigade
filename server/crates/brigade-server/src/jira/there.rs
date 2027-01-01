@@ -251,7 +251,9 @@ impl Jira {
                 // They count as read whatever becomes of the rest.
                 let were_read = || {
                     let mut all = self.spaces();
-                    all.its.entry(key.clone()).or_default().rows = Some(Instant::now());
+                    let its = all.its.entry(key.clone()).or_default();
+                    // When that goes wrong, the next minute sees that it is to look again.
+                    (its.rows, its.nth) = (Some(Instant::now()), its.nth + 1);
                 };
                 let how = (since.as_secs() / 60 + 1, are_all, were_read);
                 let read = reading::again(&self.calls, id, &mut kept, how, (&settled, at)).await;

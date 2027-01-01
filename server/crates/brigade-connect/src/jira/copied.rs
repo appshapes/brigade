@@ -1,11 +1,11 @@
 //! The issues that somebody copied here by a script before their space came ([`crate::copies`]), as far as they are not here. Of each its
 //! title is asked for, and nothing else. None that only some may read is among them.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use brigade_board::time::Instant;
 
-use super::{Issue, IssuePage, Kept, Part, Settled, Unreadable, Version, lists, page, stands};
+use super::{Issue, IssuePage, Kept, Part, Settled, Unreadable, page};
 use crate::copies::{Issue as Waits, Those};
 use crate::source::Stands;
 
@@ -18,37 +18,24 @@ impl Issue {
 
 impl Kept {
     /// Those with one of the keys that the owner's board has, each with how it stands.
-    pub(super) fn copied(&self, settled: &Settled, at: Instant) -> impl Iterator<Item = (&Issue, Stands)> {
+    pub(super) fn copied(&self, settled: &Settled, at: Instant) -> Vec<(&Issue, Stands)> {
         let is_it = |row: &&Issue| settled.copied.contains(&row.key) && row.can_be_copied();
         self.standing(self.issues.values().filter(is_it).collect(), settled, at)
     }
 
     fn standing<'a>(
-        &self,
+        &'a self,
         those: Vec<&'a Issue>,
         settled: &Settled,
         at: Instant,
-    ) -> impl Iterator<Item = (&'a Issue, Stands)> {
-        let out = self.out(settled);
-        let ends = match those.is_empty() {
-            true => Vec::new(),
-            false => {
-                lists(
-                    &self.types,
-                    &self.issues.values().collect::<Vec<_>>(),
-                    settled,
-                    out,
-                )
-                .ends
-            }
-        };
-        let versions: BTreeMap<&str, &Version> = { self.versions.iter() }
-            .map(|one| (one.id.as_str(), one))
-            .collect();
-        let those = those
-            .into_iter()
-            .map(|row| (row, stands(&row.fields, out, &versions, &ends, at)));
-        those.collect::<Vec<_>>().into_iter()
+    ) -> Vec<(&'a Issue, Stands)> {
+        if those.is_empty() {
+            return Vec::new();
+        }
+        self.judged(settled, at, |judge, all, _| {
+            let those = those.into_iter();
+            those.map(|row| (row, judge.stands(row, all.epic(row)))).collect()
+        })
     }
 
     fn meant<'a>(&'a self, those: &Those) -> impl Iterator<Item = &'a Issue> {
@@ -88,6 +75,7 @@ impl Kept {
         let has = |row: &Issue, stands: Stands| stands.is_open() || those.keys.contains(&row.key);
         let waits = self
             .standing(rows, settled, at)
+            .into_iter()
             .filter(|(row, stands)| has(row, *stands));
         let waits = waits.map(|(row, stands)| Waits {
             id: row.id.clone(),
