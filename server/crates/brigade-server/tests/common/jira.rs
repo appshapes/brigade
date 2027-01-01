@@ -9,6 +9,9 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use brigade_board::time::Instant as Moment;
 
 use serde_json::{Value, json};
 
@@ -123,6 +126,28 @@ fn page(asked: &Asked, all: &[Value], of: &str) -> Said {
         body["isLast"] = is_last.into();
     }
     Said::json(200, &body)
+}
+
+fn now() -> i64 {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    i64::try_from(since.as_secs()).unwrap()
+}
+
+/// A moment, as Jira writes it.
+fn written(seconds: i64) -> String {
+    Moment { seconds, nanos: 0 }.rfc3339().replace('Z', ".000+0000")
+}
+
+/// An issue was finished as long ago as it was on 2027-01-02, for which the made-up spaces were written: what is done leaves the lists after
+/// some days, and the server reads the clock.
+fn is_as_old(issue: &mut Value) {
+    let since = &mut issue["fields"]["statuscategorychangedate"];
+    if let Some(text) = since.as_str() {
+        let (time, zone) = text.split_at(text.len() - 2);
+        let was = Moment::parse(&format!("{time}:{zone}")).unwrap();
+        let then = Moment::parse("2027-01-02T09:00:00Z").unwrap();
+        *since = json!(written(was.seconds + now() - then.seconds));
+    }
 }
 
 /// An issue with the fields that were asked for alone.
@@ -285,6 +310,16 @@ impl There {
 impl Jira {
     /// A site with the made-up spaces of those names.
     pub fn start(spaces: &[&str]) -> Self {
+        let at = Self::as_written(spaces);
+        at.with(|there| {
+            let issues = there.spaces.iter_mut().flat_map(|space| &mut space.issues);
+            issues.for_each(is_as_old);
+        });
+        at
+    }
+
+    /// The same with the dates that the files have, for a reader who says when it is.
+    pub fn as_written(spaces: &[&str]) -> Self {
         let there = There {
             spaces: spaces.iter().map(|name| Space::of(name)).collect(),
             lasts: 3600,
