@@ -45,7 +45,15 @@ func TestNoBuildOfWhatShipsNamesTheLimitsTag(t *testing.T) {
 			if err != nil || !entry.Type().IsRegular() || strings.HasSuffix(path, "_test.go") {
 				return err
 			}
-			if strings.Contains(read(t, path), "longlimits") {
+			text := read(t, path)
+			if strings.HasSuffix(filepath.ToSlash(path), "/.github/workflows/go-under-load.yml") {
+				// It runs the tests with the tag and without it, and hands out nothing but what they printed.
+				if strings.Contains(text, "go build") || strings.Count(text, "          path: ") != 1 || !strings.Contains(text, "          path: round-*.txt\n") {
+					t.Errorf("%s builds or hands out something else than the tests' output", path)
+				}
+				return nil
+			}
+			if strings.Contains(text, "longlimits") {
 				t.Errorf("%s names the build tag of the tests' limits", path)
 			}
 			return nil
