@@ -44,6 +44,8 @@ pub struct Mood {
     pub fails: Option<String>,
     /// The cards that it lets nobody change, by their ids.
     pub locked: Vec<String>,
+    /// Those that nobody gets into another list, and that take the rest.
+    pub stuck: Vec<String>,
     /// So many cards that it is asked for are made, and the answers are lost on their way.
     pub makes_and_loses: usize,
     /// So many are not made, and it says that it cannot answer.
@@ -183,6 +185,9 @@ impl There {
         let card = self.card(board, &id);
         for field in ["desc", "pos", "idMembers", "idLabels"] {
             card[field] = body[field].clone();
+        }
+        if let Some(mark) = body.get("mark") {
+            card["mark"] = mark.clone();
         }
         card.clone()
     }
@@ -673,6 +678,12 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
         ["members", "me"] => {
             ok(json!({"id": account, "username": "brigadesync", "fullName": "Brigade (sync)"}))
         }
+        // Trello has nothing of the kind: this is the made-up tool's, which takes a mark with a card.
+        ["marked", mark] => {
+            let mut all = { there.boards.values() }.flat_map(|board| board["cards"].as_array().unwrap());
+            let card = all.find(|card| card["mark"] == mark);
+            ok(card.map_or(Value::Null, |card| picked(card, "id,idShort,shortUrl")))
+        }
         ["members", "me", "actions"] => {
             assert_eq!(query["filter"], "createCard");
             let open = { there.boards.iter() }
@@ -771,6 +782,9 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
                 return Said::text(401, "unauthorized card permission requested");
             };
             let body: BTreeMap<String, Value> = serde_json::from_str(asked.body()).unwrap();
+            if body.contains_key("idList") && there.mood.stuck.iter().any(|stuck| stuck == id) {
+                return Said::text(401, "unauthorized card permission requested");
+            }
             let is_there = |kind: &str, of: &Value| {
                 let all = there.boards[&board][kind].as_array().unwrap();
                 all.iter().any(|one| one["id"] == *of)

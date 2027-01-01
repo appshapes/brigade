@@ -1,7 +1,7 @@
 //! Which list here each list there goes to.
 //!
-//! A guess goes by the name first, then by what the name says, and by the place only where nothing else is left. Each is
-//! shown to whoever brings the board, who can say otherwise.
+//! A guess goes by the name first, then by what the list is for, which its name says where the tool does not, and by the place only where
+//! nothing else is left. Each is shown to whoever brings the board, who can say otherwise.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -12,6 +12,7 @@ use brigade_board::text::{lower, same_without_case};
 use serde::{Deserialize, Serialize};
 
 use crate::arrive::{cut_at_a_word, name_of};
+use crate::source;
 
 /// Where somebody said that a list goes.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -60,6 +61,9 @@ pub struct ListGoes {
     pub name: String,
     /// How many of its cards come.
     pub cards: usize,
+    /// What the tool says that it is for. Its name is looked at where it says nothing.
+    #[serde(skip)]
+    pub means: Option<source::Means>,
     /// The key of the list here, or none for an empty one that does not come.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub to: Option<String>,
@@ -224,6 +228,21 @@ fn means(name: &str) -> Option<Means> {
     }
 }
 
+impl ListGoes {
+    /// What it is for: by the tool's word, and by its name where that says nothing, or that somebody looks the work over that is in progress.
+    fn is_for(&self) -> Option<Means> {
+        let by_name = means(&self.name);
+        match self.means {
+            None => by_name,
+            Some(source::Means::New) => Some(Means::Todo),
+            Some(source::Means::InProgress) => {
+                by_name.filter(|is| *is == Means::Review).or(Some(Means::Doing))
+            }
+            Some(source::Means::Done) => Some(Means::Done),
+        }
+    }
+}
+
 /// A list here as it is to be, and the lists there that go to it.
 struct Group {
     /// The key of one that the board has.
@@ -320,6 +339,7 @@ impl Groups<'_> {
     fn put_new(&mut self, list: usize) {
         self.all.push(Group {
             of: vec![list],
+            means: self.there[list].is_for(),
             ..Group::new(None, &self.there[list].name, false)
         });
         self.by[list] = None;
@@ -366,7 +386,7 @@ impl Groups<'_> {
             others.retain(|at| !self.all[*at].is_hidden);
         }
         let meaning = |is: Means| others.iter().copied().find(|at| self.all[*at].means == Some(is));
-        if let Some(same) = means(&self.there[list].name).and_then(meaning) {
+        if let Some(same) = self.there[list].is_for().and_then(meaning) {
             return Some((same, By::Meaning));
         }
         let on_board: Vec<usize> = (0..self.there.len())
@@ -579,9 +599,12 @@ fn follow(groups: &mut Groups<'_>, shown: &Shown, ours: &Ours<'_>, empty: &mut V
             is_as_shown &= made.is_some();
             let past = || by_key(&ours.lists.past, key).map(|list| &list.name);
             let name = made.or_else(past).unwrap_or(&list.name);
+            let group = Group::new(None, &name_of(name, MAX_LIST_NAME, "List"), false);
             groups.all.push(Group {
                 is_asked: true,
-                ..Group::new(None, &name_of(name, MAX_LIST_NAME, "List"), false)
+                // By the tool's word, as it was shown, and by the name that it was shown under where the tool has none.
+                means: list.means.and(list.is_for()).or(group.means),
+                ..group
             });
             groups.all.len() - 1
         });
@@ -692,7 +715,7 @@ fn guess_each(groups: &mut Groups<'_>, stays: impl Fn(usize) -> bool) {
                 && !group.is_hidden
                 && !group.of.iter().any(|had| there[*had].board == list.board)
         };
-        let same = means(&list.name).and_then(|is| {
+        let same = list.is_for().and_then(|is| {
             groups
                 .all
                 .iter()
@@ -741,7 +764,11 @@ fn make_room(groups: &mut Groups<'_>, empty: &mut Vec<String>) {
         }
         match into {
             Some(into) => groups.join(group, into, By::Name),
-            None => groups.all[group].call(&name),
+            None => {
+                let is_for = groups.all[group].means;
+                groups.all[group].call(&name);
+                groups.all[group].means = is_for;
+            }
         }
     }
     while groups.over() > 0 {
@@ -884,6 +911,7 @@ mod tests {
             id: format!("{board}{at}"),
             name: (*name).to_owned(),
             cards: *cards,
+            means: None,
             to: None,
             new: false,
             by: None,

@@ -19,7 +19,9 @@ use brigade_board::write::{File as Written, Refused};
 use serde::Serialize;
 
 use crate::arrive::{Arrival, write_as};
-use crate::source::{Attached, Kept, Smaller, Source, SourceCard, Tool};
+use crate::source::{
+    Attached, Kept, NotHere, Piece, Smaller, Source, SourceBoard, SourceCard, Tool, Writers,
+};
 use crate::withheld::clean;
 
 /// How far the tool's clock can be from the server's, in seconds.
@@ -123,6 +125,8 @@ pub struct Hangs {
     pub count: usize,
     /// When something of the card changed last.
     pub active: Instant,
+    /// Those that stay because the tool says so, by their ids. None of them is among `all`.
+    pub told: Vec<(String, NotHere)>,
 }
 
 impl From<&SourceCard> for Hangs {
@@ -135,7 +139,23 @@ impl From<&SourceCard> for Hangs {
                 .collect(),
             count: card.files,
             active: Instant::parse(&card.active).unwrap_or_default(),
+            told: Vec::new(),
         }
+    }
+}
+
+impl Hangs {
+    /// The files on the cards of a board that `is_wanted` says yes to, by the cards, with what the tool says of those that stay.
+    #[must_use]
+    pub fn on(board: &SourceBoard, is_wanted: impl Fn(&SourceCard) -> bool) -> BTreeMap<String, Self> {
+        let cards = board.cards.iter().filter(|card| is_wanted(card));
+        let mut all: BTreeMap<String, Self> = cards.map(|card| (card.id.clone(), Self::from(card))).collect();
+        for one in board.stays.iter().filter(|one| one.is == Piece::File) {
+            if let Some(hangs) = all.get_mut(&one.card) {
+                hangs.told.push((one.id.clone(), one.why));
+            }
+        }
+        all
     }
 }
 
@@ -155,6 +175,10 @@ pub enum Stays {
     NoSize,
     /// The work item was changed as often as one can be.
     NoChanges,
+    /// The tool says that no person with an active account attached it.
+    NoPerson,
+    /// The tool shows it to some people alone.
+    ForSome,
 }
 
 /// What there is to do for the files of one card.
@@ -163,12 +187,14 @@ pub struct Files<'a> {
     /// Those that are to come, the oldest first.
     pub come: Vec<&'a Attached>,
     pub stay: Vec<(&'a Attached, Stays)>,
+    /// Why each of those stays of which the tool says so itself. Nothing else is said of them.
+    pub told: Vec<Stays>,
     /// The ids here of those that were taken off there.
     pub gone: Vec<String>,
 }
 
-/// Which files of a card are to come, stay and go. Those that are on the board there are `people`; `most` is the largest file that
-/// the server takes.
+/// Which files of a card are to come, stay and go. Those that are on the board there are `people`, where the tool does not say itself whose
+/// files stay; `most` is the largest file that the server takes.
 ///
 /// One that is on the work item, or was and was taken off here, does not come again. One that somebody put back here after it was
 /// taken off there stays here.
@@ -205,7 +231,7 @@ pub fn files<'a>(
         {
             continue;
         }
-        let stays = if !people.contains(one.by.as_str()) {
+        let stays = if tool.writers == Writers::OnTheBoard && !people.contains(one.by.as_str()) {
             Some(Stays::Stranger)
         } else if is_harmful {
             Some(Stays::Harmful)
@@ -224,9 +250,27 @@ pub fn files<'a>(
             }
         }
     }
+    let has_come = |id: &str| {
+        here.iter()
+            .chain(was_here)
+            .any(|file| is_theirs(file, tool) && file.there == id)
+    };
+    for (id, why) in &card.told {
+        match why {
+            NotHere::NoActivePerson if has_come(id) => {}
+            NotHere::NoActivePerson => out.told.push(Stays::NoPerson),
+            NotHere::ForSome => out.told.push(Stays::ForSome),
+        }
+    }
     // A card of which only the number of its files is known says nothing of any of them.
-    if !is_full && (!card.all.is_empty() || card.count == 0) {
-        let is_there = |file: &File| card.all.iter().any(|one| one.id == file.there);
+    if !is_full && (!card.all.is_empty() || !card.told.is_empty() || card.count == 0) {
+        // What came while its writer's account was active stays when that is closed. What only some may see now goes.
+        let is_left_alone =
+            |(id, why): &(String, NotHere), file: &File| *why == NotHere::NoActivePerson && *id == file.there;
+        let is_there = |file: &File| {
+            { card.all.iter() }.any(|one| one.id == file.there)
+                || card.told.iter().any(|one| is_left_alone(one, file))
+        };
         let gone = here
             .iter()
             .filter(|file| is_theirs(file, tool) && !is_there(file));
@@ -433,6 +477,8 @@ pub struct ToDo {
     /// Those that are to come: of the card that changed last first, and of one card the oldest.
     pub come: Vec<(String, i64, Attached)>,
     pub stay: Vec<(i64, Attached, Stays)>,
+    /// Why each of those stays of which the tool says so itself.
+    pub told: Vec<(i64, Stays)>,
     /// Those that were taken off there, by their ids here.
     pub gone: Vec<(String, String)>,
     /// How many are here, and their bytes.
@@ -510,6 +556,7 @@ pub fn to_do(
         out.come.extend(come);
         let stay = its.stay.into_iter().map(|(one, why)| (number, one.clone(), why));
         out.stay.extend(stay);
+        out.told.extend(its.told.into_iter().map(|why| (number, why)));
         out.gone.extend(its.gone.into_iter().map(|id| (card.clone(), id)));
     }
     out
@@ -545,8 +592,7 @@ pub fn hang(source: &Source, arrival: &Arrival, board: &Board, most: u64) -> Han
     let mut cards = BTreeMap::new();
     let mut people = BTreeSet::new();
     for board in &source.boards {
-        let its = { board.cards.iter() }.filter(|card| comes.contains(card.id.as_str()));
-        cards.extend(its.map(|card| (card.id.clone(), Hangs::from(card))));
+        cards.extend(Hangs::on(board, |card| comes.contains(card.id.as_str())));
         let its = board.people.iter().chain(&board.former);
         people.extend(its.map(|person| person.id.as_str()));
     }
@@ -556,6 +602,9 @@ pub fn hang(source: &Source, arrival: &Arrival, board: &Board, most: u64) -> Han
     for (_, one, why) in &to_do.stay {
         let its = stay.entry(*why).or_default();
         *its = (its.0 + 1, its.1.max(one.size()));
+    }
+    for (_, why) in &to_do.told {
+        stay.entry(*why).or_default().0 += 1;
     }
     Hang {
         files: to_do.come.len(),

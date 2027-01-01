@@ -47,7 +47,7 @@ export function SearchPage(): ReactNode {
   });
   const { found, more, moreRequirements, state } = useSearch(words);
   const onKeyDown = useRows(hitsAt, box, state === "asks");
-  const byNumber = /^#?\d+$/.test(words.trim()) ? shown.items.filter((item) => hasWords(item, words)) : [];
+  const byNumber = /^(#?\d+|[a-z]\w*-\d+)$/i.test(words.trim()) ? shown.items.filter((item) => hasWords(item, words)) : [];
   const hits: Hit[] = [
     ...byNumber.map((item) => ({ item, excerpt: undefined })),
     ...found.flatMap((hit): Hit[] => {

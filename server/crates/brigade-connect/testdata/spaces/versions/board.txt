@@ -35,7 +35,7 @@ QUAY-4 The boarding pass opens without a signal
     priority: High
     linked: is blocked by QUAY-9 (no title)
     linked: relates to HARBOUR-112 (no title)
-    reported by: Mira Lund (Jira 1)
+    reported by: Mira Lund
     | We **lose** the page in the tunnel, see [the plan](https://quay.example/plan).
     |
     | - Keep the last pass
@@ -43,7 +43,7 @@ QUAY-4 The boarding pass opens without a signal
     |
     | Ask @Tomas Reed first.
     | (something of this text stays at Jira)
-    Mira Lund (Jira 1), on Jira: It works on my phone now.
+    Mira Lund, on Jira: It works on my phone now.
     Kim Ortiz, on Jira: The last one of ten.
 
 == In review (Some(InProgress))
@@ -109,8 +109,6 @@ What comes out: Versions
 - will not come out: ["10060"]
 
 What stays:
-- comments, ForSome: 4
-- comments, NoActivePerson: 3
 - ForSome(3)
 - Hidden(2)
 - Finished(3)
@@ -122,5 +120,6 @@ It uses [Sprints, Estimates, Components, WebLinks], and 2 fields of its own
 - TooManyLabels 2  ["label-12", "label-13"]
 - ChangedLabel 1 Boarding without a signal ["Boarding, without a signal"]
 - Files 1  []
-- MissingComments 7  []
 - OwnComments 1  []
+- CommentsNoPerson 3  []
+- CommentsForSome 4  []

@@ -20,6 +20,7 @@ mod shelf;
 mod snapshot;
 mod store;
 mod tls;
+mod tool;
 mod trello;
 
 use std::fs::{self, DirBuilder, File, OpenOptions};

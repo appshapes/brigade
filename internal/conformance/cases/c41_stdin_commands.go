@@ -80,10 +80,10 @@ func runC41(t *conformance.T) {
 
 	// The stdin ack persisted (4.5.3): `message receive` no longer returns
 	// m, and a restarted watch does not re-emit it. The quiet window here is
-	// shorter than C-36's mandated PushDeadline: the receive check is the
+	// shorter than C-36's mandated 5 s: the receive check is the
 	// deterministic half, and the whole fs run has a wall-time ceiling.
 	w.CloseStdin()
-	w.Wait(5 * time.Second)
+	w.Wait(t.Limit(watchExitDeadline))
 	if hasMessage(t.Receive(a, watched, 0), m) {
 		t.Errorf("message receive after the stdin ack: the acked message is still returned (4.5.3)")
 	}
@@ -92,8 +92,9 @@ func runC41(t *conformance.T) {
 	w2.ExpectNone(2 * time.Second)
 
 	w2.Command(protocol.WatchCommand{Type: protocol.CommandClose})
-	if exit, exited := w2.Wait(5 * time.Second); !exited {
-		t.Errorf("message watch: still running 5 s after a close command (4.4.9)")
+	limit := t.Limit(watchExitDeadline)
+	if exit, exited := w2.Wait(limit); !exited {
+		t.Errorf("message watch: still running %s after a close command (4.4.9)", limit)
 	} else if exit != 0 {
 		t.Errorf("message watch: exit %d after a close command, want 0 (4.4.9)", exit)
 	}
@@ -109,11 +110,7 @@ func runC41(t *conformance.T) {
 func expectAnswer(t *conformance.T, w *conformance.WatchProc, kind string, deadline time.Duration) conformance.Event {
 	until := time.Now().Add(deadline)
 	for {
-		remaining := time.Until(until)
-		if remaining <= 0 {
-			t.Fatalf("message watch: no `%s` event within %s (4.4.9)", kind, deadline)
-		}
-		ev, ok := w.Next(remaining)
+		ev, ok := w.Next(time.Until(until))
 		if !ok {
 			t.Fatalf("message watch: no `%s` event within %s (4.4.9)", kind, deadline)
 		}

@@ -2,6 +2,7 @@
 
 import type { Assignee, Item } from "../shapes.ts";
 import { assigneeOf, type Act, type Seen } from "./acts.ts";
+import { numbered } from "./elsewhere.ts";
 import { canBeUrgent, hasEnded, isUrgent, type Column } from "./view.ts";
 
 /** One thing that is done to every one of them. */
@@ -69,7 +70,7 @@ export function doneTo(deed: Deed, seen: Seen): string {
       return deed.to ? toWhom(seen, deed.to) : "assigned to nobody";
     case "put": {
       const goal = deed.roadmap === null ? undefined : seen.byId.get(deed.roadmap);
-      return deed.roadmap === null ? "taken off their roadmap items" : `put under ${goal ? `${goal.number || "new"} "${goal.title}"` : "a roadmap item"}`;
+      return deed.roadmap === null ? "taken off their roadmap items" : `put under ${goal ? `${numbered(goal)} "${goal.title}"` : "a roadmap item"}`;
     }
     case "urgent":
       return deed.is ? "marked as urgent" : "no longer urgent";

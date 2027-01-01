@@ -285,10 +285,6 @@ fn drawn(space: &SourceBoard) -> String {
     }
     say(format!("- will not come out: {:?}", space.releases_gone));
     say("\nWhat stays:".to_owned());
-    for why in [NotHere::ForSome, NotHere::NoActivePerson] {
-        let count = space.stays.iter().filter(|one| one.why == why).count();
-        say(format!("- comments, {why:?}: {count}"));
-    }
     for behind in &space.behind {
         say(format!("- {behind:?}"));
     }

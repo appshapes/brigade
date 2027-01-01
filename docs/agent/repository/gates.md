@@ -26,6 +26,8 @@
   last package in it, plus the `-timeout`, plus the minute `go test` waits before it kills a test binary, with
   room for a cold build cache. `ci.yml`'s header has the rule and a comment beside each such limit has the sum:
   change a timeout, a limit or what runs before the tests, and do the sum again.
+  `fast` passes `conformance_limits=0s` as well (work item 827, ADR 0142): a time limit in a run of ours only ends a
+  hang, and a number that the protocol promises is held in CI, where the conformance suite runs beside nothing.
 - **The server** (work item 89, `.context/plans/brigade-server.md`). `server/` is a Rust workspace that shares no
   code with the Go side and is outside the acceptance gate: never make `make test`, `make push` or a Go package
   depend on it. Its gate is `make server-check server-test server-deps-check`; run it before pushing anything

@@ -16,8 +16,6 @@ What comes out: Epics
 - will not come out: []
 
 What stays:
-- comments, ForSome: 0
-- comments, NoActivePerson: 0
 - Hidden(1)
 - texts that lost something: 0
 It uses [WebLinks], and 0 fields of its own

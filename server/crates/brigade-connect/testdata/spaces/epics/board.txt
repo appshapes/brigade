@@ -53,8 +53,6 @@ What comes out: Epics
 - will not come out: []
 
 What stays:
-- comments, ForSome: 0
-- comments, NoActivePerson: 0
 - Finished(1)
 - Epics(2)
 - texts that lost something: 0

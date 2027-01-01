@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use brigade_board::text::same_without_case;
+use brigade_board::text::{line, same_without_case};
 use brigade_board::time::Instant;
 use serde::Deserialize;
 use serde_json::Value;
@@ -36,6 +36,8 @@ macro_rules! members {
 pub mod differs;
 pub mod names;
 pub mod text;
+
+use names::has_address;
 
 pub const JIRA: Tool = Tool {
     key: "jira",
@@ -708,15 +710,13 @@ pub fn read(
             .chain(writers);
         people.extend(of_it.filter(|one| seen.insert(&one.id)));
     }
-    let named: Vec<(&str, &str)> = { people.iter() }
-        .map(|one| (one.id.as_str(), one.name.as_str()))
-        .collect();
-    let names = names::of_people(&named);
+    // Jira calls somebody by their mail address who was invited and has not said a name yet. It comes nowhere.
+    let named = |one: &Account| Some(line(&one.name)).filter(|name| !has_address(name));
     let person = |one: &Account| SourcePerson {
         link: format!("{}/jira/people/{}", answered.site, one.id),
         id: one.id.clone(),
-        name: names.get(&one.id).cloned().unwrap_or_default(),
-        // Jira has none, and what stands here is shown.
+        name: named(one).unwrap_or_default(),
+        // Jira has none.
         username: String::new(),
     };
 
@@ -754,12 +754,10 @@ pub fn read(
                 .into_iter()
                 .chain(of_epic.map(|epic| tag(&epic.fields.title, &epic.key)))
                 .collect();
-            let labels = tags.iter().map(|tag| &tag.name).chain(&fields.labels);
-            let labels = labels.map(|name| Label {
+            let labels = { fields.labels.iter() }.map(|name| Label {
                 name: name.clone(),
                 colour: String::new(),
             });
-            let labels = labels.collect();
             let is_another = |word: &String| !same_without_case(word, &fields.status.name);
             SourceCard {
                 id: issue.id.clone(),
@@ -790,7 +788,7 @@ pub fn read(
                     .map(|one| one.id.clone())
                     .into_iter()
                     .collect(),
-                labels,
+                labels: labels.collect(),
                 unknown_labels: 0,
                 checklists: Vec::new(),
                 due: None,
@@ -825,7 +823,7 @@ pub fn read(
     };
     // Nobody can say which of the team a program is, or somebody without a name: they stand where the accounts that are closed do.
     let comes_along =
-        |one: &&Account| one.is_active_person() && names.get(&one.id).is_some_and(|name| !name.is_empty());
+        |one: &&Account| one.is_active_person() && named(one).is_some_and(|name| !name.is_empty());
     let (people, former): (Vec<&Account>, Vec<&Account>) =
         { people.iter() }.filter(is_shown).copied().partition(comes_along);
     Ok(SourceBoard {

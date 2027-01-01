@@ -23,13 +23,25 @@ impl Rig {
     }
 
     fn knows_who(&mut self, all: &[((&str, &str), Option<&str>)]) -> Vec<String> {
+        self.knows_from("trello", all)
+    }
+
+    /// The same of any tool. Only Trello tells what somebody signs in with.
+    fn knows_from(&mut self, tool: &str, all: &[((&str, &str), Option<&str>)]) -> Vec<String> {
+        let signs_in = |id: &str| {
+            if tool == "trello" {
+                format!("at-{id}")
+            } else {
+                String::new()
+            }
+        };
         let known: Vec<Known> = all
             .iter()
             .map(|((id, name), is)| Known {
                 elsewhere: PersonElsewhere {
-                    tool: "trello".to_owned(),
+                    tool: tool.to_owned(),
                     id: (*id).to_owned(),
-                    name: format!("at-{id}"),
+                    name: signs_in(id),
                     shown: String::new(),
                 },
                 name: (*name).to_owned(),
@@ -292,6 +304,40 @@ fn two_of_one_name_there_are_told_apart_by_what_they_sign_in_with() {
     let another = rig.knows(&[("m4", "Sam")]).remove(0);
     assert_eq!(shown(&rig, &sam), named("sam", false));
     assert_eq!(shown(&rig, &another), named("Sam (at-m4)", true));
+    rig.done();
+}
+
+/// Where a tool does not tell what somebody signs in with, each of one name gets a number, and keeps it.
+#[test]
+fn two_of_one_name_get_a_number_each_where_a_tool_has_nothing_else() {
+    let (mut rig, _, _) = with_a_board();
+    let kim = rig.knows_from("jira", &[(("j5", "Kim Ortiz"), None)]).remove(0);
+    assert_eq!(shown(&rig, &kim), named("Kim Ortiz", true));
+    // Whoever was there first is the first, whatever the order in which the tool names them.
+    let both = [(("j1", "KIM ORTIZ"), None), (("j5", "Kim Ortiz"), None)];
+    let other = rig.knows_from("jira", &both).remove(0);
+    let two = |rig: &Rig| [shown(rig, &kim), shown(rig, &other)];
+    let numbered = [
+        named("Kim Ortiz (Jira 1)", true),
+        named("KIM ORTIZ (Jira 2)", true),
+    ];
+    assert_eq!(two(&rig), numbered);
+    let files = rig.files().len();
+    rig.knows_from("jira", &both);
+    assert_eq!(
+        rig.files().len(),
+        files,
+        "nothing changed, and nothing is written"
+    );
+
+    // A third one takes the next, and the first has theirs still, also after the second has another name.
+    let third = rig.knows_from("jira", &[(("j0", "Kim Ortiz"), None)]).remove(0);
+    assert_eq!(shown(&rig, &third), named("Kim Ortiz (Jira 3)", true));
+    assert_eq!(two(&rig), numbered);
+    rig.knows_from("jira", &[(("j1", "Mira Lund"), None)]);
+    assert_eq!(shown(&rig, &other), named("Mira Lund", true));
+    assert_eq!(shown(&rig, &third), named("Kim Ortiz (Jira 3)", true));
+    assert_eq!(shown(&rig, &kim), named("Kim Ortiz (Jira 1)", true));
     rig.done();
 }
 

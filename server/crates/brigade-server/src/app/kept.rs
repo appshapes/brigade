@@ -16,15 +16,19 @@ use std::sync::{Mutex, PoisonError};
 use brigade_board::time::Instant as Moment;
 use brigade_connect::Prints;
 use brigade_connect::back::Went;
+use brigade_connect::source::Tool;
+use brigade_connect::trello::TRELLO;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use super::asked::Asking;
 use super::follower::Tried;
 use crate::note::note;
+use crate::tool::There;
+use crate::trello::Trello;
 
 /// The directory in the data directory.
-const DIRECTORY: &str = "trello";
+const DIRECTORY: &str = TRELLO.key;
 
 /// The file that says when each board was last in step.
 const READ: &str = "read.json";
@@ -54,6 +58,7 @@ pub struct Disk {
     pub key: [u8; 32],
     /// What is asked for there, of all boards.
     pub asking: Asking,
+    pub tool: Tool,
     /// As the file has it.
     read: Mutex<BTreeMap<String, Moment>>,
 }
@@ -124,12 +129,17 @@ fn named(connection: &str, board: &str) -> String {
 }
 
 impl Disk {
-    /// The files in a server's data directory.
+    /// Trello's files in a server's data directory.
     ///
     /// # Errors
     /// A sentence, when the directory cannot be made.
     pub fn open(data: &Path, key: [u8; 32]) -> Result<Self, String> {
-        let directory = data.join(DIRECTORY);
+        Self::of::<Trello>(data, key)
+    }
+
+    /// The same of any tool: each has a directory of its own, by its key.
+    pub fn of<T: There>(data: &Path, key: [u8; 32]) -> Result<Self, String> {
+        let directory = data.join(T::TOOL.key);
         DirBuilder::new()
             .recursive(true)
             .mode(0o700)
@@ -138,7 +148,8 @@ impl Disk {
         let had = read(&directory.join(READ)).unwrap_or_default();
         Ok(Self {
             read: Mutex::new(had),
-            asking: Asking::open(&directory),
+            asking: Asking::of::<T>(&directory),
+            tool: T::TOOL,
             directory,
             key,
         })

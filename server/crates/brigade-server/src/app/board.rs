@@ -59,6 +59,7 @@ use crate::engine::{self, AtWork, BoardAsk, Carried, Client, ConnectionAsk, Memb
 use crate::note::{note, now};
 use crate::said;
 use crate::store::Store;
+use crate::tool;
 use crate::trello::Reading;
 
 /// How long a fold is kept that nobody asks for.
@@ -844,6 +845,7 @@ impl Fold {
         (connected, told): (Option<&Connection>, &BTreeMap<String, Told>),
         (stand, follow): (&HashMap<String, Stands>, &HashMap<String, Standing>),
     ) -> Result<String, Error> {
+        let tool = tool_of(connected);
         let (mut here, mut let_go) = (HashMap::<&str, usize>::new(), 0);
         let mut renumbered = HashMap::<&str, usize>::new();
         let mut others = HashMap::<&str, Vec<Apart<'_>>>::new();
@@ -919,7 +921,7 @@ impl Fold {
                     if let Some(went) = went.get(id.as_str()) {
                         one["went"] = json!(went);
                     }
-                    if let Some(archived) = its_past(&self.board, (id, board), &its.archived, stands) {
+                    if let Some(archived) = its_past(&self.board, tool, (id, board), &its.archived, stands) {
                         one["archived"] = archived;
                     }
                 }
@@ -948,7 +950,7 @@ impl Fold {
             .collect();
         let came: Vec<CameIn<'_>> = match boards.is_empty() {
             true => Vec::new(),
-            false => came_in(&self.board, TRELLO.name, MOST_CAME),
+            false => came_in(&self.board, tool.key, MOST_CAME),
         };
         let mut all = json!({
             "now": now().rfc3339(), "workspace": workspace.unwrap_or_default(), "boards": boards, "let_go": let_go, "told": told,
@@ -1078,23 +1080,27 @@ fn is_here(one: &mut Value, board: &Followed, its: &Standing, others: &[Apart<'_
     }
 }
 
+/// The tool that a team is connected to.
+fn tool_of(connected: Option<&Connection>) -> Tool {
+    let named = connected.and_then(|connected| tool::named(&connected.tool));
+    named.unwrap_or(brigade_connect::trello::TRELLO)
+}
+
 /// How the archived cards of a board that is here stand, where it has any: how many are not here, how many of those can come, and how
 /// many came. Of those that are on their way, how many are here of how many. `there` are all that are archived there.
 fn its_past(
     board: &Board,
+    tool: Tool,
     (id, followed): (&str, &Followed),
     there: &[String],
     stands: Stands,
 ) -> Option<Value> {
     let its = Past {
-        tool: brigade_connect::trello::TRELLO,
+        tool,
         board: id,
         since: instant(followed.since),
     };
-    let (is_here, missing) = (
-        archived_here(board, its),
-        missing(there, brigade_connect::trello::TRELLO, board),
-    );
+    let (is_here, missing) = (archived_here(board, its), missing(there, tool, board));
     let room = room_for_archived(board, is_here);
     let mut says = json!({"here": is_here, "there": missing, "can_come": missing.min(room)});
     if missing > room {
@@ -1920,7 +1926,8 @@ impl Folds {
             let mut its = boards.filter(|(one, _)| **one == id);
             let its = its.next().and_then(|its| {
                 let comes = its.1.past_that_comes().is_some();
-                let past = its_past(&fold.board, (its.0, its.1), &there, Stands::default())?;
+                let tool = tool_of(asked.connected.as_ref());
+                let past = its_past(&fold.board, tool, (its.0, its.1), &there, Stands::default())?;
                 let number = |name: &str| {
                     past[name]
                         .as_u64()

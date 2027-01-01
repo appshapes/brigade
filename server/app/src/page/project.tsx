@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import type { DecisionLine, Item, Project, Requirement } from "../shapes.ts";
 import { oneLine } from "../core/acts.ts";
 import { bareId, ofProject, ofRequirement, onProject } from "../core/named.ts";
-import { confirming, isToAnswer, listed, released, releaseName, saidWith, standingOf, toConfirmTogether, underHeadings, type Standing } from "../core/project.ts";
+import { comingOf, confirming, isToAnswer, listed, nextOf, released, releaseName, saidWith, standingOf, toConfirmTogether, underHeadings, type Standing } from "../core/project.ts";
 import { countsOf, inWords, isAsked, roadmapOf, waitsOf } from "../core/view.ts";
 import { useRefusedHere } from "./again.tsx";
 import { useFocusBack } from "./back.ts";
@@ -24,7 +24,7 @@ import { Story, Write } from "./story.tsx";
 import { PROJECT_NAME } from "./stores.ts";
 import { useShown, useTeam } from "./team.tsx";
 import { IsKept, Text, type At } from "./text.tsx";
-import { ReleaseLinks } from "./release.tsx";
+import { ReleaseLinks, useToRelease } from "./release.tsx";
 import { show, useOpenItem, useUi, useWhere } from "./ui.tsx";
 
 /** A project whole, read now and whenever it changes. `null` when the board has none by that id. */
@@ -162,7 +162,8 @@ function Whole({ project }: { project: Project }) {
   const pick = (is: Only, sign: ReactNode, words: string) => (
     <button key={is} type="button" aria-pressed={only === is} className={is === "answer" ? "plain to-answer" : "plain"} onClick={() => setOnly(only === is ? undefined : is)}>{sign}{words}</button>
   );
-  const { last, next } = released(project);
+  const { last } = released(project);
+  const next = nextOf(project.releases);
   // Both give way to what it must do. Where nothing is there yet that they could give way to, the first is what there is to read.
   const what = useFold(id, "description", !!project.text?.beside?.length, requirements.length === 0);
   const not = useFold(id, "out_of_scope", !!project.out_of_scope?.beside?.length);
@@ -203,7 +204,7 @@ function Whole({ project }: { project: Project }) {
         <header className="of-project" data-texts tabIndex={-1}>
           <h1 className="said">{project.name}</h1>
           {project.dropped && <p className="quiet">This project is dropped. <button type="button" onClick={() => act({ do: "drop-project", id, dropped: false })}>Take it up again</button></p>}
-          <p className="quiet">{last.length > 0 && <>Released: <ReleaseLinks all={last} />. </>}{next.length > 0 && <>Next: <ReleaseLinks all={next} />. </>}<HowMuchChanged project={project} /></p>
+          <p className="quiet">{last.length > 0 && <>Released: <ReleaseLinks all={last} />. </>}{(typeof next === "number" || next.length > 0) && <span className="where-narrow">Next: {typeof next === "number" ? <a href={`#${COMING}`} className="quiet-link how-much" onClick={() => document.getElementById(COMING)?.focus()}>{next} releases</a> : <ReleaseLinks all={next} />}. </span>}<HowMuchChanged project={project} /></p>
           <UnsentName id={id} now={project.name} />
           <div className="two-folds">
             {fold(what, "What it is for")}
@@ -264,7 +265,8 @@ function Whole({ project }: { project: Project }) {
       </div>
       <aside aria-label="Its work">
         <div className="on-wide"><Waits project={project} /></div>
-        <Goals project={project.id} />
+        <ComesNext project={project} />
+        <Goals project={project.id} isNoneSaid={!project.releases.some(({ published, dropped }) => !published && !dropped)} />
         <WhatChanged project={project} />
       </aside>
     </div>
@@ -306,14 +308,51 @@ export function Part({ name, id, icon, count, end, children }: { name: string; i
 
 const PARTS = [["settle", "To settle", undefined], ["now", "Now", "Nothing is in progress."], ["next", "Next", "Nothing is planned."], ["later", "Later", undefined]] as const;
 
+const COMING = "comes-next";
+
+/** What of the project is not out yet, each with how far its work is. */
+function ComesNext({ project }: { project: Project }) {
+  const shown = useShown();
+  const to = useToRelease();
+  const [isWhole, setWhole] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
+  const { all, first, rest } = comingOf(shown, project);
+  if (all.length === 0) return null;
+  const some = isWhole ? [...first, ...all.filter((one) => !first.includes(one))] : first;
+  const showAll = () => {
+    flushSync(() => setWhole(true));
+    // The button is gone, and the focus goes on to the first that it showed.
+    list.current?.querySelectorAll<HTMLElement>("a")[first.length]?.focus();
+  };
+  return (
+    <Part name="Comes out next" id={COMING} count={all.length}>
+      <ul className="lines goals" ref={list}>
+        {some.map(({ release, work, counts }) => {
+          const words = work === 0 ? "No work is in it yet" : inWords(counts);
+          const name = releaseName(release);
+          return (
+            <li key={release.id}>
+              <a {...to(release.id)}>
+                <span className="title one-line" title={release.elsewhere?.name ?? name}>{name}</span>
+                <span className="far"><progress max={Math.max(1, work - counts.dropped)} value={counts.done} aria-label={words} /><span className="quiet small" aria-hidden="true">{words}</span></span>
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+      {some.length < all.length && <button type="button" className="plain more" onClick={showAll}>{rest}<Icon is="open" /></button>}
+    </Part>
+  );
+}
+
 /** The project's part of the roadmap. */
-function Goals({ project }: { project: string }) {
+function Goals({ project, isNoneSaid }: { project: string; /** Whether a part that has nothing says so: where it is said what comes out next, there is something. */ isNoneSaid: boolean }) {
   const shown = useShown();
   const open = useOpenItem();
   const { under, parts } = roadmapOf(shown);
   return PARTS.map(([part, name, none]) => {
     const items = parts[part].filter(({ in_project }) => in_project === project);
-    if (items.length === 0 && !none) return null;
+    if (items.length === 0 && !(none && isNoneSaid)) return null;
     return (
       <Part key={part} name={name} count={items.length || undefined}>
         {items.length === 0 ? <p className="nothing quiet">{none}</p> : (

@@ -7,8 +7,9 @@ use std::time::Duration;
 use brigade_board::time::Instant as Moment;
 use brigade_connect::apart::apart;
 use brigade_connect::source::Smaller;
+use brigade_connect::source::Tool;
+use brigade_connect::tells::Write;
 use brigade_connect::trello::asks;
-use brigade_connect::trello::writes::Write;
 use brigade_core::Error;
 use brigade_gateway::HttpRequest;
 use tokio::sync::Mutex;
@@ -83,13 +84,13 @@ impl Trouble {
     }
 
     /// The sentence for whoever asked for something that it kept from being done.
-    pub fn message(self) -> &'static str {
+    pub fn message(self, Tool { name, .. }: Tool) -> String {
         match self {
             Self::Refused => {
-                "Trello does not let Brigade in at the moment. Whoever runs this server can see why."
+                format!("{name} does not let Brigade in at the moment. Whoever runs this server can see why.")
             }
-            Self::Busy => "Trello asks Brigade to wait a moment. Try it again in a minute.",
-            _ => "Trello does not answer at the moment. Try it again in a minute.",
+            Self::Busy => format!("{name} asks Brigade to wait a moment. Try it again in a minute."),
+            _ => format!("{name} does not answer at the moment. Try it again in a minute."),
         }
     }
 
@@ -107,12 +108,14 @@ impl Trouble {
     }
 
     /// What a person is told who wanted to see their board.
-    pub fn error(self) -> Error {
+    pub fn error(self, Tool { key, name, .. }: Tool) -> Error {
         let said = match self {
             Self::Refused => {
                 return Error::conflict(
-                    "Trello does not let Brigade in at the moment. Whoever runs this server can see why.",
-                    "trello_refused",
+                    &format!(
+                        "{name} does not let Brigade in at the moment. Whoever runs this server can see why."
+                    ),
+                    &format!("{key}_refused"),
                 );
             }
             Self::TooLarge => {
@@ -121,14 +124,16 @@ impl Trouble {
                     "too_large",
                 );
             }
-            Self::Busy => "Trello asks Brigade to wait a moment. Try again in a minute.",
-            Self::Late => "Trello takes too long to answer. Try again in a moment.",
+            Self::Busy => format!("{name} asks Brigade to wait a moment. Try again in a minute."),
+            Self::Late => format!("{name} takes too long to answer. Try again in a moment."),
             Self::Down | Self::Gone | Self::NotTaken => {
-                "Trello does not answer at the moment. Try again in a moment."
+                format!("{name} does not answer at the moment. Try again in a moment.")
             }
-            Self::Unread => "Trello answered something that Brigade cannot read. Try again in a moment.",
+            Self::Unread => {
+                format!("{name} answered something that Brigade cannot read. Try again in a moment.")
+            }
         };
-        Error::unavailable(said)
+        Error::unavailable(&said)
     }
 }
 

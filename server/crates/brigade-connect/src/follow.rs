@@ -15,7 +15,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use brigade_board::Board;
 use brigade_board::board::TextOf;
 use brigade_board::change::{Fields, MAX_ITEMS, MAX_LISTS, MAX_TAGS};
-use brigade_board::elsewhere::{ARCHIVED, Added, DELETED, Elsewhere, LET_GO, MOVED, STANDS_OPEN};
+use brigade_board::elsewhere::{
+    ARCHIVED, Added, DELETED, Elsewhere, FOR_SOME, LET_GO, MOVED, STANDS_OPEN, UNREADABLE,
+};
 use brigade_board::item::Item;
 use brigade_board::lists::List;
 use brigade_board::place::Place;
@@ -36,8 +38,10 @@ use crate::lists::Plan;
 use crate::made::{self, Making};
 use crate::numbers;
 use crate::source::{
-    Deed, Does, Is, Kept, Source, SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson, Stands,
+    Deed, Does, Gone, How, Is, Kept, NotHere, Piece, Source, SourceBoard, SourceCard, SourceList, SourceNote,
+    SourcePerson, Stands, Writers,
 };
+use crate::withheld::looked_through;
 
 /// A field of a card there that can change by itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -201,8 +205,10 @@ pub fn with_others(source: &Source, times: &[(Instant, Option<Instant>)]) -> Opt
         note.is_own = false;
         account = Some(note.by.clone());
     }
-    // What somebody writes who is not on the board stays there.
-    board.people.extend(account);
+    // What somebody writes who is not on the board stays there, unless the tool says itself whose does.
+    board
+        .people
+        .extend(account.filter(|_| source.tool.writers == Writers::OnTheBoard));
     Some(source)
 }
 
@@ -271,7 +277,7 @@ impl Hashing {
 fn print(
     key: &hmac::Key,
     card: &SourceCard,
-    notes: &[&SourceNote],
+    (notes, told): (&[&SourceNote], &[(&str, NotHere)]),
     members: &BTreeSet<&str>,
     beside: u64,
 ) -> Print {
@@ -296,6 +302,10 @@ fn print(
     parts[Part::Order as usize] = hashed(Part::Order, &|to| {
         to.text(&card.list);
         to.number(card.order);
+        // None at a tool that has no text for it: a print from before is as it was.
+        if !card.rank.is_empty() {
+            to.text(&card.rank);
+        }
     });
     parts[Part::People as usize] = hashed(Part::People, &|to| {
         for id in &card.people {
@@ -307,6 +317,13 @@ fn print(
         for label in &card.labels {
             to.text(&label.name);
             to.text(&label.colour);
+        }
+        if !card.tags.is_empty() {
+            to.number(card.tags.len() as u64);
+        }
+        for word in &card.tags {
+            to.text(&word.name);
+            to.text(&word.key);
         }
     });
     parts[Part::Added as usize] = hashed(Part::Added, &|to| {
@@ -336,6 +353,14 @@ fn print(
             to.text(&note.text);
             to.number(is_member(&note.by.id));
         }
+        // None at a tool that does not say it itself: a print from before is as it was.
+        for (id, why) in told {
+            to.text(id);
+            to.number(match why {
+                NotHere::NoActivePerson => 0,
+                NotHere::ForSome => 1,
+            });
+        }
     });
     Print { parts, beside }
 }
@@ -348,6 +373,8 @@ fn print(
 /// # Errors
 /// When the board refuses a change for another reason than that a work item takes no more, which leaves none of them written.
 pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Result<Changes, Refused> {
+    let looked = looked_through(source);
+    let source = looked.as_ref().unwrap_or(source);
     let with_others = with_others(source, following.for_others);
     let source = with_others.as_ref().unwrap_or(source);
     let [board] = &source.boards[..] else {
@@ -363,6 +390,10 @@ pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Re
         } else {
             notes.entry(&note.card).or_default().push(note);
         }
+    }
+    let mut told: BTreeMap<&str, Vec<(&str, NotHere)>> = BTreeMap::new();
+    for one in board.stays.iter().filter(|one| one.is == Piece::Note) {
+        told.entry(&one.card).or_default().push((&one.id, one.why));
     }
     let known = known_cards(source.tool, here.board);
     let marks = Marker::new(following.key);
@@ -390,6 +421,7 @@ pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Re
         known,
         notes,
         own,
+        told,
         marks,
         judged: BTreeMap::new(),
         nowhere: BTreeSet::new(),
@@ -405,7 +437,8 @@ pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Re
         let its = look.notes_of(&card.id);
         let item = look.known.get(card.id.as_str());
         let beside = item.map_or(0, |item| item.said.so_far);
-        let now = print(&key, card, its, &members, beside);
+        let told = look.told.get(card.id.as_str()).map_or(&[][..], Vec::as_slice);
+        let now = print(&key, card, (its, told), &members, beside);
         let is_followed = item.is_some_and(|item| {
             let from = item.elsewhere.as_ref();
             from.is_some_and(|from| {
@@ -443,6 +476,23 @@ pub(crate) fn goes_on(state: &str) -> bool {
     [OPEN, LATER].contains(&state)
 }
 
+/// How a card stands from now on. Which way one went that was not deleted is no word on how it stands after that.
+fn stands_now(from: &mut Elsewhere, stands: &str) {
+    stands.clone_into(&mut from.stands);
+    from.gone.clear();
+}
+
+/// How a card stands that is on no board that is followed, and which way it went where it was not deleted.
+fn went_how(gone: &Gone) -> (&'static str, &'static str) {
+    match gone.how {
+        _ if gone.to.is_some() => (MOVED, ""),
+        How::AsSaid => (DELETED, ""),
+        How::Moved => (MOVED, ""),
+        How::ForSome => (DELETED, FOR_SOME),
+        How::Unreadable => (DELETED, UNREADABLE),
+    }
+}
+
 /// Whether a work item goes on until its card ends there: also one whose board was let go of and is followed again, but not one that
 /// had ended there before and was opened again here.
 fn is_awaited(item: &Item, from: &Elsewhere) -> bool {
@@ -468,6 +518,8 @@ struct Look<'a> {
     notes: BTreeMap<&'a str, Vec<&'a SourceNote>>,
     /// The ids of our own.
     own: BTreeMap<&'a str, BTreeSet<&'a str>>,
+    /// The comments of which the tool says that they stay there, by their cards.
+    told: BTreeMap<&'a str, Vec<(&'a str, NotHere)>>,
     marks: Marker,
     /// Those of the cards that were made there for a work item here which does not know it yet, by their ids.
     made: BTreeMap<String, (&'a str, &'a Making)>,
@@ -535,6 +587,7 @@ impl From {
             }
             Self::Stands => {
                 into.stands.clone_from(&now.stands);
+                into.gone.clone_from(&now.gone);
                 into.connection.clone_from(&now.connection);
             }
         }
@@ -862,6 +915,7 @@ impl<'a> Look<'a> {
                 id: list.id.clone(),
                 name: name_of(&list.name, brigade_board::change::MAX_LIST_NAME, "List"),
                 cards: 0,
+                means: list.means,
                 // A card of a list that goes nowhere stays where it is, and comes with the rest of it.
                 to: { lists.goes.get(&list.id) }
                     .filter(|_| self.is_somewhere(&list.id, lists))
@@ -1116,8 +1170,13 @@ impl<'a> Look<'a> {
                     let name = name_of(name, brigade_board::elsewhere::MAX_NAME, "");
                     made::gone(made, whose, (board, &name), STANDS_OPEN)
                 }
-                None if gone.to.is_some() => made::gone(made, whose, (&self.board.id, &name), MOVED),
-                None => made::gone(made, whose, (&self.board.id, &name), DELETED),
+                None => {
+                    let (stands, way) = went_how(gone);
+                    Elsewhere {
+                        gone: way.to_owned(),
+                        ..made::gone(made, whose, (&self.board.id, &name), stands)
+                    }
+                }
             };
             let here = (self.here.board, self.here.known);
             let said = made::learns(here, (item, making), &self.marks, from);
@@ -1249,7 +1308,8 @@ impl<'a> Look<'a> {
         let lists = self.board.lists.iter().map(|list| list.id.as_str());
         let nth: BTreeMap<&str, usize> = lists.zip(0..).collect();
         let read = self.board.cards.iter();
-        let read: BTreeMap<&str, u64> = read.map(|card| (card.id.as_str(), card.order)).collect();
+        let read = read.map(|card| (card.id.as_str(), (card.order, card.rank.as_str())));
+        let read: BTreeMap<&str, (u64, &str)> = read.collect();
         let others = self.board.others.iter();
         let others = others.filter(|row| !read.contains_key(row.id.as_str()));
         let mut all: Vec<_> = work
@@ -1257,7 +1317,7 @@ impl<'a> Look<'a> {
             .chain(others.map(|row| {
                 (
                     nth.get(row.list.as_str()),
-                    row.order,
+                    (row.order, row.rank.as_str()),
                     row.id.as_str(),
                     row.list.as_str(),
                 )
@@ -1615,14 +1675,19 @@ impl<'a> Look<'a> {
         }
         // One is gone only where the tool gave all that it says there are, and those that this server wrote are among them.
         let own = self.own.get(raw.id.as_str());
-        let is_whole = there.len() + own.map_or(0, BTreeSet::len) >= raw.comments;
+        let told = self.told.get(raw.id.as_str()).map_or(&[][..], Vec::as_slice);
+        let is_whole = there.len() + own.map_or(0, BTreeSet::len) + told.len() >= raw.comments;
+        // What came while its writer's account was active stays when that is closed. What only some may read now goes, whatever else was
+        // read.
+        let is_told = |id: &str, is: NotHere| told.contains(&(id, is));
         let gone = item.comments.iter().filter_map(|had| had.theirs.as_ref());
         let gone = gone.filter(|theirs| {
             let is_there = there.iter().any(|note| note.id == theirs.id)
-                || own.is_some_and(|own| own.contains(theirs.id.as_str()));
+                || own.is_some_and(|own| own.contains(theirs.id.as_str()))
+                || is_told(&theirs.id, NotHere::NoActivePerson);
             theirs.tool == self.source.tool.key && !theirs.id.is_empty() && !theirs.deleted && !is_there
         });
-        for had in gone.filter(|_| is_whole) {
+        for had in gone.filter(|had| is_whole || is_told(&had.id, NotHere::ForSome)) {
             let id = format!("{}:{}", had.id, extent(item) + more + files.len());
             files.push(
                 arrival.write(("", ""), self.here.read_at, ("note then", &id), |who| {
@@ -1677,11 +1742,20 @@ impl<'a> Look<'a> {
                         ends_there = false;
                     }
                     Some((_, name)) => {
-                        MOVED.clone_into(&mut now.stands);
+                        stands_now(&mut now, MOVED);
                         now.board = name_of(name, brigade_board::elsewhere::MAX_NAME, "");
                         now.list.clear();
                     }
-                    None => DELETED.clone_into(&mut now.stands),
+                    None => {
+                        let (stands, way) = went_how(gone);
+                        stands_now(&mut now, stands);
+                        way.clone_into(&mut now.gone);
+                        if stands == MOVED {
+                            now.list.clear();
+                        }
+                        // Who sees it there can work on it still: that it is not shown to us ends nothing here.
+                        ends_there = gone.how != How::ForSome;
+                    }
                 }
             } else if (is_awaited || goes_on(&item.state) && [MOVED, DELETED].contains(&was.stands.as_str()))
                 && there.get(id).is_some_and(|card| !is_known(self.board, card))
@@ -1691,7 +1765,7 @@ impl<'a> Look<'a> {
                 unsure.push((*id).to_owned());
                 continue;
             } else if there.get(id).is_some_and(|card| !is_open(card, &open)) {
-                ARCHIVED.clone_into(&mut now.stands);
+                stands_now(&mut now, ARCHIVED);
                 does = &[Does::Archives];
             } else {
                 if is_awaited && !said_of.contains(id) {
@@ -1699,7 +1773,8 @@ impl<'a> Look<'a> {
                 }
                 continue;
             }
-            let is_as_it_was = now.stands == was.stands && now.board_id == was.board_id;
+            let is_as_it_was =
+                (&now.stands, &now.gone, &now.board_id) == (&was.stands, &was.gone, &was.board_id);
             if is_as_it_was || was.stands == LET_GO && !is_awaited {
                 continue;
             }
