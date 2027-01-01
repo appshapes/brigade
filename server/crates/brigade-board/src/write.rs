@@ -679,11 +679,34 @@ impl Author<'_> {
     /// # Errors
     /// When the board has as many as it takes, or the change is too large.
     pub fn add_release(&mut self, board: &Board, set: ReleaseFields) -> Result<File, Refused> {
+        self.release_is_new(board, set, None)
+    }
+
+    /// The same of a release of another tool, by whoever made it there.
+    ///
+    /// # Errors
+    /// As for [`Self::add_release`].
+    pub fn bring_release(
+        &mut self,
+        board: &Board,
+        set: ReleaseFields,
+        theirs: Theirs,
+    ) -> Result<File, Refused> {
+        self.release_is_new(board, set, Some(theirs))
+    }
+
+    fn release_is_new(
+        &mut self,
+        board: &Board,
+        set: ReleaseFields,
+        theirs: Option<Theirs>,
+    ) -> Result<File, Refused> {
         if board.releases().len() >= MAX_RELEASES {
             return Err(Refused::Full);
         }
         let change = Change {
             release: Some(Box::new(set)),
+            theirs,
             ..Change::default()
         };
         self.first("releases", change)
@@ -697,7 +720,29 @@ impl Author<'_> {
     pub fn change_release(
         &mut self,
         release: &Release,
+        set: ReleaseFields,
+    ) -> (Vec<File>, Result<(), Refused>) {
+        self.release_is_now(release, set, None)
+    }
+
+    /// The same by somebody in another tool. That it is not out after all is an empty day in `published`: nobody says that here.
+    ///
+    /// # Errors
+    /// As for [`Self::change_release`].
+    pub fn say_of_release(
+        &mut self,
+        release: &Release,
+        set: ReleaseFields,
+        theirs: Theirs,
+    ) -> (Vec<File>, Result<(), Refused>) {
+        self.release_is_now(release, set, Some(theirs))
+    }
+
+    fn release_is_now(
+        &mut self,
+        release: &Release,
         mut set: ReleaseFields,
+        theirs: Option<Theirs>,
     ) -> (Vec<File>, Result<(), Refused>) {
         if let Some(over) = release
             .notes
@@ -725,6 +770,7 @@ impl Author<'_> {
             };
             let change = Change {
                 release: Some(Box::new(one)),
+                theirs: theirs.clone(),
                 ..Change::default()
             };
             match self.next("releases", &at, change) {

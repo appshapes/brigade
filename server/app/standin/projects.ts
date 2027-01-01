@@ -114,6 +114,9 @@ export class Projects {
     return !!one && (one.text !== "" || !!one.beside);
   }
 
+  /** The releases that somebody took back in another tool, with when and who. */
+  readonly back = new Map<string, Pick<Changed, "at" | "by" | "theirs">>();
+
   notesOf(release: string): ProjectText {
     if (![...this.all.values()].some(({ project }) => project.releases.some(({ id }) => id === release))) refuse("not_found", "no_such_release", "The board has no such release.");
     return structuredClone(this.written.get(release) ?? { text: "" });
@@ -185,6 +188,8 @@ export class Projects {
       for (const one of by.what.split("; ")) if (one in TOLD) all.push({ what: "project", is: TOLD[one as keyof typeof TOLD], ...saidOf(by) });
     }
     for (const { id, published, dropped } of project.releases) {
+      const back = this.back.get(id);
+      if (!published && !dropped && back) all.push({ what: "not_out", release: id, ...back });
       if (published && !dropped) all.push({ what: "published", release: id, ...saidOf({ ...project.history[0]!, at: published.length === 10 ? `${published}T23:59:59Z` : published }) });
     }
     for (const item of items) {
@@ -525,4 +530,4 @@ export class Projects {
 }
 
 const changed = (field: string): never => refuse("conflict", "text_changed", "Somebody changed the text while you wrote.", field);
-const workOf = ({ id, number, title, stands, assignee, waits_on }: Whole): Work => ({ id, number, title, stands, ...(assignee && { assignee }), ...(waits_on && { waits_on }) });
+const workOf = ({ id, number, key, title, stands, assignee, waits_on }: Whole): Work => ({ id, number, ...(key && { key }), title, stands, ...(assignee && { assignee }), ...(waits_on && { waits_on }) });

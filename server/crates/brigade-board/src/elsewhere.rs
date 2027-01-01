@@ -25,6 +25,18 @@ pub const ARCHIVED: &str = "archived";
 pub const DELETED: &str = "deleted";
 pub const MOVED: &str = "moved";
 pub const LET_GO: &str = "let go";
+/// It is finished there and has left the lists here, and can still be written to there. A reader from before work item 832 takes it
+/// for open.
+pub const STANDS_DONE: &str = "done";
+
+/// Which of two ways a card went that stands as [`DELETED`] without having been deleted: the tool shows it to some people alone now,
+/// or it cannot be read any more and the tool does not say why.
+pub const FOR_SOME: &str = "for some";
+pub const UNREADABLE: &str = "unreadable";
+
+/// What a release can be in another tool.
+pub const VERSION: &str = "version";
+pub const EPIC: &str = "epic";
 
 pub const MAX_ID: usize = 64;
 pub const MAX_LINK: usize = 512;
@@ -37,6 +49,8 @@ pub const MAX_TICK: usize = 1000;
 pub const MAX_TOOLS_OF_PERSON: usize = 8;
 pub const MAX_LINKS_ON_CARD: usize = 50;
 pub const MAX_WEB_LINK: usize = 2048;
+pub const MAX_LINES: usize = 50;
+pub const MAX_LINE: usize = 1000;
 
 /// Where a work item comes from: a card, or whatever the tool calls it, and what is told of it there.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,6 +64,9 @@ pub struct Elsewhere {
     pub id: String,
     #[serde(skip_serializing_if = "is_zero")]
     pub number: i64,
+    /// The whole of what people call it by there, such as FERRY-41, where that is more than a number.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub key: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub link: String,
     /// Its board there, and the list it is in there, which is not always the one it is in here.
@@ -66,6 +83,11 @@ pub struct Elsewhere {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
     pub stands: String,
+    /// [`FOR_SOME`] or [`UNREADABLE`], and empty for a card that was deleted and for every other `stands`. It stands beside `stands`
+    /// and is no word of it, because a reader that does not know a word there takes it for open: one from before work item 832
+    /// says deleted of both.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub gone: String,
     /// Those on the card, whoever it was assigned to when it came among them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub people: Vec<OnCard>,
@@ -115,6 +137,83 @@ pub struct Added {
     pub due: Option<Instant>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub complete: bool,
+    /// What the tool has a field of its own for and the board has none, such as a priority.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<AddedLine>,
+}
+
+/// The name of such a field and what stands in it: a text, or another work item there by its key and its link, with the words
+/// before it in `text`. Two lines of one name are two of one kind.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AddedLine {
+    pub name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub text: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub key: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub link: String,
+}
+
+/// What a release is in another tool.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ReleaseElsewhere {
+    pub tool: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub connection: String,
+    pub id: String,
+    /// The tool's word for it: [`VERSION`] or [`EPIC`].
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub is: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub key: String,
+    /// Its whole name there, where the one here is another.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub link: String,
+}
+
+impl ReleaseElsewhere {
+    pub(crate) fn read(members: &Members<'_>) -> Result<Self, Malformed> {
+        Ok(Self {
+            tool: members.text("tool")?,
+            connection: members.text("connection")?,
+            id: members.text("id")?,
+            is: members.text("is")?,
+            key: members.text("key")?,
+            name: members.text("name")?,
+            link: members.text("link")?,
+        })
+    }
+
+    /// What can be used of it: nothing without a tool or without an id.
+    pub(crate) fn clean(mut self) -> Option<Self> {
+        if !valid_key(&self.tool) || !valid_elsewhere_id(&self.id) {
+            return None;
+        }
+        id_or_none(&mut self.connection, valid_id);
+        id_or_none(&mut self.key, valid_elsewhere_id);
+        id_or_none(&mut self.link, valid_link);
+        id_or_none(&mut self.is, |is| [VERSION, EPIC].contains(&is));
+        self.name = cut(line(&self.name), MAX_LINE);
+        Some(self)
+    }
+
+    /// What its being `self` now changed for a release that was `was` there; none for nothing that anybody reads.
+    pub(crate) fn turned(&self, was: Option<&Self>) -> Option<String> {
+        let on = in_tool(&self.tool);
+        let word = if self.is.is_empty() { "release" } else { &self.is };
+        match was.filter(|was| was.tool == self.tool && was.id == self.id) {
+            None => Some(format!("joined to its {word} {on}")),
+            Some(was) if (&was.key, &was.name, &was.is) != (&self.key, &self.name, &self.is) => {
+                Some(format!("changed {on}"))
+            }
+            Some(_) => None,
+        }
+    }
 }
 
 /// A list of things to tick off.
@@ -292,6 +391,13 @@ pub fn tool_name(tool: &str) -> &str {
     }
 }
 
+/// A tool's name after the word that says that something is there: people say "on Trello" and "in Jira".
+#[must_use]
+pub fn in_tool(tool: &str) -> String {
+    let word = if tool == "jira" { "in" } else { "on" };
+    format!("{word} {}", tool_name(tool))
+}
+
 /// Whether a text can be another tool's id of something.
 #[must_use]
 pub fn valid_elsewhere_id(id: &str) -> bool {
@@ -361,6 +467,14 @@ impl Board {
     }
 }
 
+impl Item {
+    /// What people call it by in another tool, where that is more than a number.
+    #[must_use]
+    pub fn key_there(&self) -> &str {
+        self.elsewhere.as_ref().map_or("", |from| &from.key)
+    }
+}
+
 impl Elsewhere {
     /// Whether somebody marked it as complete there.
     #[must_use]
@@ -394,6 +508,7 @@ impl Elsewhere {
             connection: members.text("connection")?,
             id: members.text("id")?,
             number: members.integer("number")?.unwrap_or_default(),
+            key: members.text("key")?,
             link: members.text("link")?,
             board_id: members.text("board_id")?,
             board: members.text("board")?,
@@ -401,6 +516,7 @@ impl Elsewhere {
             list_key: members.text("list_key")?,
             tags: members.texts("tags")?.unwrap_or_default(),
             stands: members.text("stands")?,
+            gone: members.text("gone")?,
             people: members
                 .objects("people")?
                 .iter()
@@ -432,6 +548,7 @@ impl Elsewhere {
         }
         id_or_none(&mut self.connection, valid_id);
         id_or_none(&mut self.board_id, valid_elsewhere_id);
+        id_or_none(&mut self.key, valid_elsewhere_id);
         id_or_none(&mut self.link, valid_link);
         id_or_none(&mut self.list_key, valid_key);
         for name in [&mut self.board, &mut self.list] {
@@ -441,8 +558,11 @@ impl Elsewhere {
         for number in [&mut self.number, &mut self.files, &mut self.comments_left] {
             *number = (*number).clamp(0, MAX_NUMBER);
         }
-        if ![ARCHIVED, DELETED, MOVED, LET_GO].contains(&self.stands.as_str()) {
+        if ![ARCHIVED, DELETED, MOVED, LET_GO, STANDS_DONE].contains(&self.stands.as_str()) {
             STANDS_OPEN.clone_into(&mut self.stands);
+        }
+        if self.stands != DELETED || ![FOR_SOME, UNREADABLE].contains(&self.gone.as_str()) {
+            self.gone.clear();
         }
         for one in &mut self.people {
             id_or_none(&mut one.id, valid_elsewhere_id);
@@ -484,6 +604,18 @@ impl Added {
                 .collect::<Result<_, _>>()?,
             due: members.time("due")?,
             complete: members.get("complete")?.unwrap_or_default(),
+            lines: members
+                .objects("lines")?
+                .iter()
+                .map(|one| {
+                    Ok(AddedLine {
+                        name: one.text("name")?,
+                        text: one.text("text")?,
+                        key: one.text("key")?,
+                        link: one.text("link")?,
+                    })
+                })
+                .collect::<Result<_, _>>()?,
         })
     }
 
@@ -493,8 +625,13 @@ impl Added {
             let items = list.items.iter().map(|tick| tick.text.as_str());
             std::iter::once(list.name.as_str()).chain(items)
         });
+        let lines = self
+            .lines
+            .iter()
+            .flat_map(|one| [one.text.as_str(), one.key.as_str()]);
         std::iter::once(self.title.as_str())
             .chain(ticks)
+            .chain(lines)
             .filter(|text| !text.is_empty())
     }
 
@@ -510,6 +647,17 @@ impl Added {
         }
         self.ticks.retain(|list| !list.items.is_empty());
         self.ticks.truncate(MAX_TICK_LISTS);
+        for one in &mut self.lines {
+            (one.name, one.text) = (cut(line(&one.name), MAX_NAME), cut(line(&one.text), MAX_LINE));
+            id_or_none(&mut one.key, valid_elsewhere_id);
+            if one.key.is_empty() {
+                one.link.clear();
+            }
+            id_or_none(&mut one.link, valid_link);
+        }
+        self.lines
+            .retain(|one| !one.name.is_empty() && !(one.text.is_empty() && one.key.is_empty()));
+        self.lines.truncate(MAX_LINES);
         (self != Self::default()).then_some(self)
     }
 }
@@ -690,26 +838,34 @@ impl Item {
 
     /// Sets what the item is in another tool, and says what that changed.
     pub(crate) fn set_elsewhere(&mut self, now: &Elsewhere) -> Vec<String> {
-        let on = tool_name(&now.tool);
+        let on = in_tool(&now.tool);
         let Some(was) = self.elsewhere.replace(now.clone()) else {
-            return vec![format!("joined to its card on {on}")];
+            return vec![format!("joined to its card {on}")];
         };
         let mut what = Vec::new();
         // That the team let go of the board, or follows it again, is said of the board once, and is nothing that the card did.
         let is_the_boards = now.stands == LET_GO || was.stands == LET_GO && now.stands == STANDS_OPEN;
-        if was.stands != now.stands && !is_the_boards {
-            what.push(match now.stands.as_str() {
-                STANDS_OPEN => format!("is open again on {on}"),
-                MOVED => format!("moved to a board that is not followed on {on}"),
-                stands => format!("{stands} on {on}"),
-            });
+        if (&was.stands, &was.gone) != (&now.stands, &now.gone) && !is_the_boards {
+            // It was never closed there, and can come back as something else than open.
+            let is_back = !was.gone.is_empty() && now.stands != DELETED;
+            if is_back {
+                what.push(format!("comes from {} again", tool_name(&now.tool)));
+            }
+            match (now.stands.as_str(), now.gone.as_str()) {
+                (STANDS_OPEN, _) if is_back => {}
+                (STANDS_OPEN, _) => what.push(format!("is open again {on}")),
+                (MOVED, _) => what.push(format!("moved to a board that is not followed {on}")),
+                (_, FOR_SOME) => what.push(format!("is shown only to some people {on}")),
+                (_, UNREADABLE) => what.push(format!("cannot be read {on} any more")),
+                (stands, _) => what.push(format!("{stands} {on}")),
+            }
         }
         if was.board_id != now.board_id && !now.board.is_empty() && now.stands == STANDS_OPEN {
-            what.push(format!("moved to the board {} on {on}", now.board));
+            what.push(format!("moved to the board {} {on}", now.board));
         }
         if was.is_complete() != now.is_complete() {
             let no_longer = if now.is_complete() { "" } else { "no longer " };
-            what.push(format!("{no_longer}marked complete on {on}"));
+            what.push(format!("{no_longer}marked complete {on}"));
         }
         let others = |of: &Elsewhere| {
             let mut added = of.added.clone().unwrap_or_default();
@@ -717,7 +873,7 @@ impl Item {
             added
         };
         if others(&was) != others(now) || was.links != now.links {
-            what.push(format!("changed on {on}"));
+            what.push(format!("changed {on}"));
         }
         what
     }
@@ -747,6 +903,6 @@ impl Item {
         had.text.clone_from(&change.comment);
         had.changed_at = Some(change.at);
         let done = if theirs.deleted { "deleted" } else { "changed" };
-        Some(format!("comment {done} on {}", tool_name(&theirs.tool)))
+        Some(format!("comment {done} {}", in_tool(&theirs.tool)))
     }
 }

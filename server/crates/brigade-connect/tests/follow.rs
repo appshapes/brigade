@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 
 use brigade_board::Board;
 use brigade_board::change::Fields;
+use brigade_board::elsewhere::{FOR_SOME, UNREADABLE};
 use brigade_board::item::Item;
 use brigade_board::place::Spot;
 use brigade_board::time::Instant;
@@ -15,7 +16,9 @@ use brigade_connect::arrive::Here;
 use brigade_connect::follow::{Following, Prints, board_then, came_in, follow};
 use brigade_connect::past::{Of, archived_here, archived_there, past, room_for_archived};
 use brigade_connect::right::put_right;
-use brigade_connect::source::{Checklist, Does, Gone, Source, SourceBoard, SourceCard, SourceList, Tick};
+use brigade_connect::source::{
+    Checklist, Does, Gone, How, Source, SourceBoard, SourceCard, SourceList, Tick,
+};
 use brigade_connect::trello::{TRELLO, stands};
 use brigade_connect::{Answers, Awaited, Changes, arrive, let_go};
 
@@ -579,6 +582,96 @@ fn a_card_ends_only_where_the_tool_says_that_it_is_gone() {
         ("open", "open", "Followed"),
         "the board that it went to tells of the rest"
     );
+    both.is_in_step();
+}
+
+/// Of a card that the tool shows to some people alone now, or that cannot be read any more (work item 832).
+#[test]
+fn a_card_that_can_be_read_again_is_seen_again() {
+    for (how, gone, state) in [
+        (How::ForSome, FOR_SOME, "open"),
+        (How::Unreadable, UNREADABLE, "ended"),
+    ] {
+        let mut both = Both::new();
+        both.minute = 5;
+        both.sets(2, title("We work on it"));
+        let cards = both.there.cards.clone();
+        both.there
+            .cards
+            .retain(|card| !["card1", "card2"].contains(&card.id.as_str()));
+        both.there.gone = vec!["card1", "card2"]
+            .into_iter()
+            .map(|card| Gone {
+                card: card.to_owned(),
+                to: None,
+                how,
+            })
+            .collect();
+        both.minute += 1;
+        both.looks();
+        let is = |both: &Both, nth: usize| {
+            let item = both.item(nth);
+            let from = item.elsewhere.as_ref().unwrap();
+            (item.state.clone(), from.stands.clone(), from.gone.clone())
+        };
+        let as_is =
+            |state: &str, stands: &str, gone: &str| (state.to_owned(), stands.to_owned(), gone.to_owned());
+        // Who sees it there can work on it still, and nothing says so of one that cannot be read.
+        assert_eq!(is(&both, 1), as_is(state, "deleted", gone));
+        assert_eq!(
+            is(&both, 2),
+            as_is("open", "deleted", gone),
+            "somebody here works on it"
+        );
+        // A tool that goes on naming them as gone takes nothing off of which way they went.
+        both.minute += 1;
+        both.is_in_step();
+        both.there.gone.clear();
+        both.there.cards = cards;
+        // Read from what is written: a reader drops the word beside "open" by itself.
+        let back = texts(&both.looks());
+        let of_cards: Vec<_> = back
+            .iter()
+            .filter(|text| text.contains(r#""stands":"open""#))
+            .collect();
+        assert_eq!(of_cards.len(), 2, "{back:?}");
+        assert!(!back.iter().any(|text| text.contains(r#""gone""#)), "{back:?}");
+        for nth in [1, 2] {
+            assert_eq!(is(&both, nth), as_is("open", "open", ""));
+        }
+        both.is_in_step();
+    }
+}
+
+/// The way in which it went can be another one later: what was shown to some alone is deleted after all, and then its work item ends. A
+/// card that was moved to a board that the tool does not name is no deleted one.
+#[test]
+fn a_card_that_went_one_way_can_go_another() {
+    let mut both = Both::new();
+    let cards = both.there.cards.len();
+    both.there
+        .cards
+        .retain(|card| card.id != "card1" && card.id != "card3");
+    assert_eq!(both.there.cards.len() + 2, cards);
+    let went = |nth: usize, how: How| Gone {
+        card: format!("card{nth}"),
+        to: None,
+        how,
+    };
+    let is = |both: &Both, nth: usize| {
+        let item = both.item(nth);
+        let from = item.elsewhere.as_ref().unwrap();
+        [&item.state, &from.stands, &from.gone].map(String::clone)
+    };
+    both.there.gone = vec![went(1, How::ForSome), went(3, How::Moved)];
+    both.looks();
+    assert_eq!(is(&both, 1), ["open", "deleted", "for some"]);
+    assert_eq!(is(&both, 3), ["ended", "moved", ""]);
+    both.is_in_step();
+    both.there.gone = vec![went(1, How::AsSaid)];
+    both.minute += 1;
+    both.looks();
+    assert_eq!(is(&both, 1), ["ended", "deleted", ""]);
     both.is_in_step();
 }
 

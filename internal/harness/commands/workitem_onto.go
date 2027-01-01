@@ -96,8 +96,8 @@ func workItemOntoAsked(ask *workItemAsk, board *workitem.Board, it *workitem.Ite
 		return nil, "", "", nil, refuse(ReasonIsRoadmapItem, " is a roadmap item, and only a work item goes on a board in another tool")
 	}
 	if e := it.Elsewhere; e != nil {
-		on := workitem.ToolName(e.Tool)
-		return nil, "", "", nil, refuse(ReasonHasACard, " has its card on "+on+" already: what becomes of that is said on "+on)
+		on := workitem.InTool(e.Tool)
+		return nil, "", "", nil, refuse(ReasonHasACard, " has its card "+on+" already: what becomes of that is said "+on)
 	}
 	to, err := workItemOnto(board, ask.onto)
 	if err != nil {

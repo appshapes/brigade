@@ -15,7 +15,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use brigade_board::Board;
 use brigade_board::board::TextOf;
 use brigade_board::change::{Fields, MAX_ITEMS, MAX_LISTS, MAX_TAGS};
-use brigade_board::elsewhere::{ARCHIVED, Added, DELETED, Elsewhere, LET_GO, MOVED, STANDS_OPEN};
+use brigade_board::elsewhere::{
+    ARCHIVED, Added, DELETED, Elsewhere, FOR_SOME, LET_GO, MOVED, STANDS_OPEN, UNREADABLE,
+};
 use brigade_board::item::Item;
 use brigade_board::lists::List;
 use brigade_board::place::Place;
@@ -36,7 +38,7 @@ use crate::lists::Plan;
 use crate::made::{self, Making};
 use crate::numbers;
 use crate::source::{
-    Deed, Does, Is, Kept, NotHere, Piece, Source, SourceBoard, SourceCard, SourceList, SourceNote,
+    Deed, Does, Gone, How, Is, Kept, NotHere, Piece, Source, SourceBoard, SourceCard, SourceList, SourceNote,
     SourcePerson, Stands, Writers,
 };
 use crate::withheld::looked_through;
@@ -474,6 +476,23 @@ pub(crate) fn goes_on(state: &str) -> bool {
     [OPEN, LATER].contains(&state)
 }
 
+/// How a card stands from now on. Which way one went that was not deleted is no word on how it stands after that.
+fn stands_now(from: &mut Elsewhere, stands: &str) {
+    stands.clone_into(&mut from.stands);
+    from.gone.clear();
+}
+
+/// How a card stands that is on no board that is followed, and which way it went where it was not deleted.
+fn went_how(gone: &Gone) -> (&'static str, &'static str) {
+    match gone.how {
+        _ if gone.to.is_some() => (MOVED, ""),
+        How::AsSaid => (DELETED, ""),
+        How::Moved => (MOVED, ""),
+        How::ForSome => (DELETED, FOR_SOME),
+        How::Unreadable => (DELETED, UNREADABLE),
+    }
+}
+
 /// Whether a work item goes on until its card ends there: also one whose board was let go of and is followed again, but not one that
 /// had ended there before and was opened again here.
 fn is_awaited(item: &Item, from: &Elsewhere) -> bool {
@@ -568,6 +587,7 @@ impl From {
             }
             Self::Stands => {
                 into.stands.clone_from(&now.stands);
+                into.gone.clone_from(&now.gone);
                 into.connection.clone_from(&now.connection);
             }
         }
@@ -1150,8 +1170,13 @@ impl<'a> Look<'a> {
                     let name = name_of(name, brigade_board::elsewhere::MAX_NAME, "");
                     made::gone(made, whose, (board, &name), STANDS_OPEN)
                 }
-                None if gone.to.is_some() => made::gone(made, whose, (&self.board.id, &name), MOVED),
-                None => made::gone(made, whose, (&self.board.id, &name), DELETED),
+                None => {
+                    let (stands, way) = went_how(gone);
+                    Elsewhere {
+                        gone: way.to_owned(),
+                        ..made::gone(made, whose, (&self.board.id, &name), stands)
+                    }
+                }
             };
             let here = (self.here.board, self.here.known);
             let said = made::learns(here, (item, making), &self.marks, from);
@@ -1717,11 +1742,20 @@ impl<'a> Look<'a> {
                         ends_there = false;
                     }
                     Some((_, name)) => {
-                        MOVED.clone_into(&mut now.stands);
+                        stands_now(&mut now, MOVED);
                         now.board = name_of(name, brigade_board::elsewhere::MAX_NAME, "");
                         now.list.clear();
                     }
-                    None => DELETED.clone_into(&mut now.stands),
+                    None => {
+                        let (stands, way) = went_how(gone);
+                        stands_now(&mut now, stands);
+                        way.clone_into(&mut now.gone);
+                        if stands == MOVED {
+                            now.list.clear();
+                        }
+                        // Who sees it there can work on it still: that it is not shown to us ends nothing here.
+                        ends_there = gone.how != How::ForSome;
+                    }
                 }
             } else if (is_awaited || goes_on(&item.state) && [MOVED, DELETED].contains(&was.stands.as_str()))
                 && there.get(id).is_some_and(|card| !is_known(self.board, card))
@@ -1731,7 +1765,7 @@ impl<'a> Look<'a> {
                 unsure.push((*id).to_owned());
                 continue;
             } else if there.get(id).is_some_and(|card| !is_open(card, &open)) {
-                ARCHIVED.clone_into(&mut now.stands);
+                stands_now(&mut now, ARCHIVED);
                 does = &[Does::Archives];
             } else {
                 if is_awaited && !said_of.contains(id) {
@@ -1739,7 +1773,8 @@ impl<'a> Look<'a> {
                 }
                 continue;
             }
-            let is_as_it_was = now.stands == was.stands && now.board_id == was.board_id;
+            let is_as_it_was =
+                (&now.stands, &now.gone, &now.board_id) == (&was.stands, &was.gone, &was.board_id);
             if is_as_it_was || was.stands == LET_GO && !is_awaited {
                 continue;
             }

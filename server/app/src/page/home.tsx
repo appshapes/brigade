@@ -12,7 +12,7 @@ import { textOf } from "../core/decided.ts";
 import { lastOf, toolName } from "../core/elsewhere.ts";
 import { happened } from "../core/followed.ts";
 import { givenAsTheirs, givenAsWait, isNewTo, keptBy, placeOn } from "../core/given.ts";
-import { numberSaid } from "../core/in-step.ts";
+import { numberSaid, toolSaid } from "../core/in-step.ts";
 import { ofProject, onProject } from "../core/named.ts";
 import { dayOf, labelOf, requirementOf } from "../core/project.ts";
 import { hadAsks, hasOthers, isBy, isSeen, looked, lookedAt, newSince, opened, see, stateOf, waitsIn } from "../core/own.ts";
@@ -742,7 +742,7 @@ function Change({ item, fresh }: { item: Item; fresh: boolean }) {
       <Writer shown={shown} name={last?.by} id={last?.by_id} theirs={last && numberSaid(last) ? undefined : last?.theirs} />
       <span className="change">
         <Title item={item}><span className="number">{numbered(item)}</span> {item.title}</Title>
-        <span className="quiet small cut">{last ? (numberSaid(last) ? <ByBrigade did={numberSaid(last)!} /> : <><Who shown={shown} name={last.by} id={last.by_id} theirs={last.theirs} /> {what}</>) : whole === undefined ? " " : ""}</span>
+        <span className="quiet small cut">{last ? (numberSaid(last) ? <ByBrigade did={numberSaid(last)!} /> : toolSaid(last) ?? <><Who shown={shown} name={last.by} id={last.by_id} theirs={last.theirs} /> {what}</>) : whole === undefined ? " " : ""}</span>
       </span>
       {fresh && <New />}
       <span className="quiet small end"><When at={item.updated_at} /></span>

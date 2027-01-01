@@ -4,6 +4,7 @@ import { Fragment, useEffect, useRef, useSyncExternalStore, type ReactNode } fro
 import type { Project, Release, ReleaseGoal, ReleaseName, Work } from "../shapes.ts";
 import { countsOf, inWords } from "../core/view.ts";
 import { unwrapped } from "../core/marks.ts";
+import { inTool, releaseThere } from "../core/elsewhere.ts";
 import { beforeIt, dayOf, listed, releaseName } from "../core/project.ts";
 import { Icon } from "./icons.tsx";
 import { called, ItemMark, numbered } from "./looks.tsx";
@@ -72,13 +73,16 @@ function Whole({ project, one, name }: { project: Project; one: Release; name: s
   const alone = work.filter(({ id }) => !goals.some((goal) => goal.work?.includes(id)));
   const none = !one.published ? "No work is in it yet." : one.without?.length && !one.unsaid?.length ? "It carried none of the work that was to go out with it." : "Nobody wrote down which work it carried.";
   const says = one.published ? "What it carried" : "What is to go out with it";
-  const before = beforeIt(project, one);
+  // Epics have no order, and so none was the one before.
+  const before = one.epic ? [] : beforeIt(project, one);
+  const there = one.elsewhere;
   return (
     <>
       <div className="its-name">
-        <h1>{name}</h1>
-        <p className="quiet">{one.published ? `Came out on ${dayOf(one.published)}` : "Not out yet"}</p>
+        <h1>{one.epic ? releaseName(one) : name}</h1>
+        <p className="quiet">{one.published ? `Came out on ${dayOf(one.published)}` : "Not out yet"}{there && <>. {releaseThere(there, one.name, project.name)}{there.link && <>, <a className="quiet-link how-much" href={there.link} target="_blank" rel="noopener noreferrer">open it {inTool(there.tool)}</a></>}</>}</p>
       </div>
+      {there?.name && <p className="whole-name"><b>{there.name}</b></p>}
       {one.has_notes && <Notes key={one.id} id={one.id} />}
       <section className="part" aria-label={says}>
         <header><h2>{says} {work.length > 0 && <span className="quiet">{work.length}</span>}</h2></header>
@@ -128,12 +132,13 @@ function Lines({ work }: { work: Work[] }) {
   const open = useOpenItem();
   return (
     <ul>
-      {work.map(({ id, number, title }) => {
+      {work.map((one) => {
+        const { id, title } = one;
         const item = shown.byId.get(id);
         return (
           <li key={id}>
             <a href={open.address(id)} data-id={id} onClick={(event) => open.click(event, id)}>
-              {item && <ItemMark shown={shown} item={item} />}<span className="number">{item ? numbered(item) : number}</span><span className="title">{item?.title ?? title}</span>
+              {item && <ItemMark shown={shown} item={item} />}<span className="number">{numbered(item ?? one)}</span><span className="title">{item?.title ?? title}</span>
             </a>
           </li>
         );
