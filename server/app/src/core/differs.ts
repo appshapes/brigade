@@ -9,7 +9,7 @@ const capital = (words: string): string => words.charAt(0).toUpperCase() + words
 const items = (n: number): string => `${count(n)} work item${n === 1 ? "" : "s"}`;
 
 /** `done`: the name of the list here for what is finished. */
-export function differs(there: SpaceThere, { boards, left, numbers_from: from }: Pick<LookAnswer["beside"], "boards" | "left" | "numbers_from">, done: string): Said[] {
+export function differs(there: SpaceThere & { only_reads?: boolean }, { boards, left, numbers_from: from }: Pick<LookAnswer["beside"], "boards" | "left" | "numbers_from">, done: string): Said[] {
   const said: Said[] = [];
   const says = (what: string, then: string) => said.push({ what, then });
   const sum = (why: LeftThere["why"]) => left.reduce((n, one) => (one.why === why ? n + one.count : n), 0);
@@ -35,7 +35,7 @@ export function differs(there: SpaceThere, { boards, left, numbers_from: from }:
   says("What is finished", `stands in ${done} ${ends}${there.finished > 0 ? ` ${capital(many(there.finished, "work item"))} would have ended here by now, and ${stays} in Jira. Once the space is here, you can bring ${them} too.` : ""}`);
 
   // What the general part left, a password first.
-  const general = (isOne: (one: LeftThere) => boolean) => said.push(...differences({ tool: "Jira", boards: [], left: left.filter(isOne) }));
+  const general = (isOne: (one: LeftThere) => boolean) => said.push(...differences({ tool: "Jira", boards: [], left: left.filter(isOne), key: there.key }));
   general(({ why }) => why === "password");
   if (there.lost > 0) {
     says(`${many(there.lost, "text")} with colours, panels or layouts`, there.lost === 1 ? "comes as plain text. In Jira it stays as it is, and a change made here does not go there." : "come as plain text. In Jira they stay as they are, and a change made here does not go there.");
@@ -54,5 +54,14 @@ export function differs(there: SpaceThere, { boards, left, numbers_from: from }:
   const uses = boards.flatMap(({ comes, uses }) => (comes ? (uses ?? []) : []));
   if (there.more_fields > 0) uses.push(`${count(there.more_fields)} more field${there.more_fields === 1 ? "" : "s"}`);
   if (uses.length > 0) says("With no place here:", `${listed(uses)}. All of that stays in Jira.`);
+  if (there.only_reads) says("Brigade may only read there.", "That is enough for all of this. Before changes can go to Jira too, an admin of the space gives it another role.");
   return said;
+}
+
+/** How much of a space would come, over the board: `cards` work items, of which `known` are here since it was brought before. */
+export function howMuch({ releases, releases_are }: Pick<SpaceThere, "releases" | "releases_are">, cards: number, known: number): string {
+  const one = releases_are === "versions" ? "version" : "epic";
+  const all = `${cards === 1 ? "One work item" : items(cards)}${releases > 0 ? ` and ${releases === 1 ? `one ${one}` : `${count(releases)} ${one}s`}` : ""}.`;
+  if (known > 0) return `${all} ${known >= cards ? (cards === 1 ? "The work item is" : "All the work items are") : known === 1 ? "One work item is" : `${count(known)} of the work items are`} here already.`;
+  return `${all} ${cards === 1 && releases === 0 ? "It is not" : "None of them is"} here yet.`;
 }

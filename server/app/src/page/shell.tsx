@@ -152,7 +152,7 @@ function Frame({ over }: { over: Open | undefined }) {
           <State />
           <Asked />
           <Follows />
-          <div className={(item ?? release) !== undefined || (page === "trello" && looks) ? "stage has-beside" : "stage"}><Outlet /></div>
+          <div className={(item ?? release) !== undefined || ((page === "trello" || page === "jira") && looks) ? "stage has-beside" : "stage"}><Outlet /></div>
         </main>
         <Told />
         <Seeing />

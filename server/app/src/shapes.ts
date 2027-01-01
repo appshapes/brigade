@@ -1302,6 +1302,7 @@ export interface FromJiraAnswer {
  * when a list here that some of it was to go to is gone, or a new one has no room any more. */
 export interface BringAsk {
   team_ref: string;
+  tool?: "jira";
   reading: string;
   answers?: LookAnswers;
   shown?: ShownLists;
@@ -1527,7 +1528,8 @@ export interface BoardAtTrello {
  * refuses with `read_again` when it is gone. `answers` is what whoever looks has said so far, by the ids there: which boards come, where a list goes, and who somebody is, `""` for nobody of
  * the team.
  */
-export type LookAsk = { team_ref: string; answers?: LookAnswers } & ({ board: string } | { reading: string });
+/** `tool` is missing for a board on Trello. `dropped`, for a space of Jira: the ids of the statuses that end work which is not going to be done; without it, as their names say. */
+export type LookAsk = { team_ref: string; answers?: LookAnswers; tool?: "jira" } & ({ board: string; dropped?: string[] } | { reading: string });
 /** Trello takes its time: so many cards are read, and it is to be asked for again. */
 export interface StillReading {
   still_reading: { cards: number };
@@ -1564,6 +1566,7 @@ export interface LookAnswer {
     numbers_anew?: true;
     shown?: ShownLists;
     hangs?: HangsThere;
+    there?: SpaceLooked;
   };
   reading: string;
 }
@@ -1673,6 +1676,23 @@ export interface SpaceThere {
   rows: ("due" | "priority" | "linked" | "reported_by")[];
   /** Fields that a company made for itself. */
   more_fields: number;
+}
+/** What the look says of a Jira space alone. */
+export interface SpaceLooked extends SpaceThere {
+  /** Where people open that Jira. */
+  site: string;
+  /** What ends work there. */
+  ends: EndThere[];
+  /** Whether everybody who uses that Jira can change every space. */
+  is_everybodys: boolean;
+  /** Whether Brigade may change nothing in that space. */
+  only_reads: boolean;
+}
+export interface EndThere {
+  id: string;
+  name: string;
+  /** Whether the work is not going to be done then. */
+  is_dropped: boolean;
 }
 
 /** The features in trial, by the names that the server has them under: one that leaves its trial leaves this line too. */

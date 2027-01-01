@@ -14,7 +14,7 @@ import type { Act, ActAnswer, BoardAtTrello, BoardFollowed, BoardTold, CameIn, D
 import { build, type Built } from "../build.ts";
 import { Board, checked, oneLine, Refused, refuse } from "./board.ts";
 import { berths } from "./berths.ts";
-import { lookOf, peopleOf, wholeOf, type LookName } from "./look.ts";
+import { lookOf, peopleOf, wholeOf, type LookName, type SpaceName } from "./look.ts";
 import { CAP, LARGE, OURS, dice, made, session } from "./made.ts";
 
 export const TEAMS = {
@@ -65,6 +65,9 @@ interface Switches {
   trello: Partial<FromTrelloAnswer>;
   /** What is told of the space at Jira that a team waits for. With none, nobody hears of that feature, as on a server with no account there. */
   jira?: (Omit<Partial<FromJiraAnswer>, "key"> & { key?: string | undefined }) | undefined;
+  /** How that space would look here, and what was asked for of it, one after the other. */
+  spaceLook?: SpaceName;
+  spaceAsks: (Requests["look"]["asks"] | Requests["bring"]["asks"])[];
   /** The most bytes of a file that the server takes. With none it keeps no files, and nobody hears of that feature. */
   fileBytes?: number;
   /** How often a look is answered with how far the reading is. */
@@ -148,7 +151,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   );
   const invitations = new Map<string, Invitation[]>();
   const removed = new Set<string>();
-  const switches: Switches = { failing: new Map(), lose: false, down: false, slow: 0, late: 0, signedOut: false, letGo: new Set(), pictures: new Map(), trials: new Map(), owners: new Map(), ownersPast: new Set(), ownersTold: new Map(), trello: {}, reading: 0, brings: { cards: 8, every: 100 }, stands: {}, came: [], version: "0.74.0", sessions: options.sessions ?? 0,
+  const switches: Switches = { failing: new Map(), lose: false, down: false, slow: 0, late: 0, signedOut: false, letGo: new Set(), pictures: new Map(), trials: new Map(), owners: new Map(), ownersPast: new Set(), ownersTold: new Map(), trello: {}, spaceAsks: [], reading: 0, brings: { cards: 8, every: 100 }, stands: {}, came: [], version: "0.74.0", sessions: options.sessions ?? 0,
     door: { providers: [{ name: "google", title: "Google" }, { name: "microsoft", title: "Microsoft", work_only: true }], links: new Map() },
   };
   const asked = new Map<string, number>();
@@ -187,6 +190,27 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   const ownersTrello = (board: Board): void => {
     if (!isOwners(board, you(board).id)) throw new Refused({ code: "unauthorized", message: "Only an owner of the team can do that.", retryable: false, details: { reason: "not_owner" } });
     if (!switches.look || !onFor(board).trials?.trello) refuse("not_found", "not_on", "This page is not on for you.");
+  };
+
+  const ownersJira = (board: Board): void => {
+    if (!isOwners(board, you(board).id)) throw new Refused({ code: "unauthorized", message: "Only an owner of the team can do that.", retryable: false, details: { reason: "not_owner" } });
+    if (!switches.jira || !onFor(board).trials?.jira) refuse("not_found", "not_on", "This page is not on for you.");
+  };
+  /** Each reading goes with what was said of what ends work, as the server has it: a look by a reading never says it again. */
+  const readings = new Map<string, string[] | undefined>();
+  const lookAtSpace = (asks: Requests["look"]["asks"], board: Board): Requests["look"]["answers"] => {
+    ownersJira(board);
+    switches.spaceAsks.push(asks);
+    if ("reading" in asks && !readings.has(asks.reading)) return refuse("conflict", "read_again", "Brigade does not have what it read of that space any more. Look at it again.");
+    if ("board" in asks && asks.board !== switches.jira!.space?.id) return refuse("conflict", "not_seen", "Brigade does not see that space any more. Look for it again.");
+    if ("board" in asks && switches.reading > 0) return { still_reading: { cards: 1000 * switches.reading-- } };
+    const look = lookOf(switches.spaceLook ?? "epics", board, you(board).id, switches.app ?? built.app, switches.version, asks.answers);
+    const dropped = "reading" in asks ? readings.get(asks.reading) : asks.dropped;
+    look.reading = "reading" in asks ? asks.reading : `reading ${readings.size}`;
+    readings.set(look.reading, dropped);
+    if (dropped) for (const end of look.beside.there!.ends) end.is_dropped = dropped.includes(end.id);
+    look.beside.there!.is_everybodys = !!switches.jira!.is_everybodys;
+    return look;
   };
 
   const followed = new Map<string, FollowedAnswer>();
@@ -245,6 +269,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     "project-since": ({ id, since }, board) => board.projectSince(id, since),
     written: ({ from, until }, board) => (onFor(board).trials?.timeline ? board.written(from, until) : refuse("not_found", "not_on", "This page is not on for you.")),
     look: (asks, board) => {
+      if (asks.tool === "jira") return lookAtSpace(asks, board);
       ownersTrello(board);
       if ("reading" in asks && switches.forgets) return (switches.forgets = false), refuse("conflict", "read_again", "Brigade does not have what it read of that board any more. Look at it again.");
       if ("board" in asks && asks.board !== THERE.id) return refuse("conflict", "not_seen", "Brigade does not see that board any more. Look for it again. If it does not show up, add Brigade to it on Trello once more.");
@@ -259,15 +284,17 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       return { mail_address: "brigade@ferry.example", is_alone: true, boards: [THERE], seen_seconds: 4, ...switches.trello, ...(another && { word: switches.trello?.word ?? "ferry-4M7X" }) };
     },
     "from-jira": ({ key = switches.jira?.key, another }, board) => {
-      if (!isOwners(board, you(board).id)) throw new Refused({ code: "unauthorized", message: "Only an owner of the team can do that.", retryable: false, details: { reason: "not_owner" } });
-      if (!switches.jira || !onFor(board).trials?.jira) return refuse("not_found", "not_on", "This page is not on for you.");
+      ownersJira(board);
+      switches.jira ??= {};
       if (another) switches.jira = { code: "ferry-4M7X" }, key = undefined;
       else if (key !== switches.jira.key) switches.jira.key = key?.toUpperCase();
       const { space, is_everybodys, code = "ferry-7Q2K", key: now, ...others } = switches.jira;
       const there = { site: "strait-ferries.example", account: { name: "Brigade", address: "brigade-4k2m9x7qpd@serviceaccount.example" } };
       return space ? { ...there, space, ...(is_everybodys && { is_everybodys }) } : { ...there, code, ...(now && { key: now, for_seconds: 0, seen_seconds: 4 }), ...others };
     },
-    bring: ({ answers, shown }, board) => {
+    bring: (asks, board) => {
+      const { answers, shown } = asks;
+      if (asks.tool === "jira") return ownersJira(board), switches.spaceAsks.push(asks), { board: switches.jira!.space!.id };
       ownersTrello(board);
       switches.shown = shown;
       switches.answers = answers;

@@ -100,7 +100,7 @@ export function useUi(): Ui {
   return useContext(UiContext)!;
 }
 
-export type Page = "home" | "board" | "roadmap" | "search" | "lists" | "people" | "projects" | "timeline" | "trello";
+export type Page = "home" | "board" | "roadmap" | "search" | "lists" | "people" | "projects" | "timeline" | "trello" | "jira";
 
 /** What stands for a release in the address, where a work item has its id. */
 const RELEASE = "release-";

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { differs } from "../src/core/differs.ts";
+import { differs, howMuch } from "../src/core/differs.ts";
 import type { BoardThere, LeftThere, SpaceThere } from "../src/shapes.ts";
 
 const none: SpaceThere = { key: "", releases_are: "epics", releases: 0, epics: 0, above: 0, above_types: [], subtasks: 0, types: [], finished: 0, lost: 0, for_some: 0, hidden: 0, rows: [], more_fields: 0 };
@@ -50,6 +50,21 @@ test("where versions are the releases, the lines say so, and one of each reads a
   ]);
   assert.deepEqual(said({}), ["This space has a project of its own here.", "What is finished stands in Done for 14 days, or until its epic is out, and then ends here."]);
   assert.equal(said({ epics: 1 })[0], "One epic has no open work and stays in Jira. This space has a project of its own here.");
+});
+
+test("only where Brigade cannot write it is said that it only reads", () => {
+  const last = (only_reads: boolean) => differs({ ...none, only_reads }, { boards: [space()], left: [] }, "Done").at(-1)!.what;
+  assert.equal(last(true), "Brigade may only read there.");
+  assert.equal(last(false), "What is finished");
+});
+
+test("how much of a space would come is said with what its releases are there", () => {
+  assert.equal(howMuch({ releases: 5, releases_are: "epics" }, 22, 0), "22 work items and 5 epics. None of them is here yet.");
+  assert.equal(howMuch({ releases: 1, releases_are: "versions" }, 1, 0), "One work item and one version. None of them is here yet.");
+  assert.equal(howMuch({ releases: 0, releases_are: "epics" }, 1, 0), "One work item. It is not here yet.");
+  assert.equal(howMuch({ releases: 0, releases_are: "epics" }, 1, 1), "One work item. The work item is here already.");
+  assert.equal(howMuch({ releases: 2, releases_are: "epics" }, 22, 3), "22 work items and 2 epics. 3 of the work items are here already.");
+  assert.equal(howMuch({ releases: 2, releases_are: "epics" }, 22, 22), "22 work items and 2 epics. All the work items are here already.");
 });
 
 // What the server counts in the made-up spaces of its own tests.

@@ -21,7 +21,7 @@ const AGAIN = 3000;
 const UNSEEN = 10 * 60_000;
 
 /** Whether whoever looks can bring something from there: it is for an owner of the team, where it is on. */
-function useFrom(tool: "trello" | "jira"): boolean {
+export function useFrom(tool: "trello" | "jira"): boolean {
   const isYours = useOwns();
   const isOn = useTrial(tool) !== undefined;
   return isOn && isYours;

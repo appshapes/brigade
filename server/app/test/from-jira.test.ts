@@ -3,9 +3,10 @@
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import type { Browser, Page } from "playwright-core";
+import type { Browser, Locator, Page } from "playwright-core";
 import { isKey, noCodeYet } from "../src/core/from-jira.ts";
 import { troubleSaid } from "../src/core/from-trello.ts";
+import type { BringAsk, LookAnswers } from "../src/shapes.ts";
 import { TEAMS, THERE } from "../standin/server.ts";
 import { BROWSERS, dialog, KINDS, Session, until } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
@@ -95,6 +96,113 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
       switches.trials.delete(`${TEAMS.ours} jira`);
       await dialog(page).waitFor({ state: "detached" });
       await page.getByText("Is the work in Jira already?").waitFor({ state: "detached" });
+    } finally {
+      await on.end();
+    }
+  });
+
+  /** The look at a space that has the code. */
+  async function looked(space: "versions" | "epics", is: { is_everybodys?: true } = {}) {
+    const on = await owned();
+    Object.assign(on.server.switches, { jira: { key: "FERRY", space: FERRY, ...is }, spaceLook: space });
+    const page = await on.open(`jira?board=${FERRY.id}`);
+    return { on, page, its: page.locator(".look"), asks: on.server.switches.spaceAsks };
+  }
+  const textOf = async (of: Locator) => (await of.allInnerTexts()).map((text) => text.replace(/\s+/g, " ").trim());
+
+  test("whoever found their space sees how it would look here, and says who is who and what ends its work", async () => {
+    const on = await owned();
+    try {
+      const { switches } = on.server;
+      Object.assign(switches, { jira: { key: "FERRY", space: FERRY }, spaceLook: "versions", reading: 1 });
+      on.board().people.find(({ name }) => name.startsWith("dana"))!.name = "Dana Whitfield";
+      const page = await on.open("lists");
+      await bring(page);
+      await dialog(page).getByRole("button", { name: "See how it looks here: Ferry app" }).click();
+      await page.waitForURL(/\/jira\?board=10041$/);
+      assert.equal(await page.title(), "Jira · harbour");
+      const its = page.locator(".look");
+      await its.getByRole("heading", { name: "Bring Quay app here?" }).waitFor();
+      await page.getByText("7 work items and 10 versions. None of them is here yet.").waitFor();
+      await its.getByText("Only this space of strait-ferries.example comes here. It follows Jira after that: what changes there changes here. Nothing goes back to Jira yet.").waitFor();
+      await its.getByText("You can change this later on the page Jira.").waitFor();
+      const different = await textOf(its.locator("section", { has: page.getByRole("heading", { name: "What is different here" }) }).getByRole("listitem"));
+      assert.ok(different.includes("What is finished stands in Shipped until its version is out, and without a version for 14 days. Then it ends here. 3 work items would have ended here by now, and stay in Jira. Once the space is here, you can bring them too."), different.join("\n"));
+      assert.ok(different.includes("2 labels too many. QUAY-6 has more than a work item can. They stay in Jira."), different.join("\n"));
+      assert.equal(different.at(-1), "Brigade may only read there. That is enough for all of this. Before changes can go to Jira too, an admin of the space gives it another role.");
+      assert.doesNotMatch((await its.innerText()).replaceAll("Somebody on Jira", ""), /Trello|\bcards?\b|on Jira/i);
+
+      // Another word on what ends work brings other work, so the space is read anew, and what was said before stays said.
+      const { spaceAsks } = switches;
+      const ends = its.locator("section", { has: page.getByRole("heading", { name: "What ends in Jira" }) }).getByRole("listitem");
+      assert.deepEqual(await textOf(ends), ["Shipped What Shipped is here: is done here", "Not going to happen What Not going to happen is here: is dropped here"]);
+      await its.getByRole("button", { name: /^Who Mira Lund \(Jira 1\) is/ }).click();
+      await dialog(page).getByRole("option", { name: "Dana Whitfield" }).click();
+      await its.getByRole("button", { name: "Who Mira Lund (Jira 1) is: is Dana Whitfield" }).waitFor();
+      assert.deepEqual(Object.keys(spaceAsks.at(-1)!).sort(), ["answers", "reading", "team_ref", "tool"]);
+      switches.reading = 1;
+      on.server.switches.slow = 300;
+      await ends.last().getByRole("button").click();
+      await dialog(page).getByRole("option", { name: "Done here" }).click();
+      await its.getByText("Reading the space in Jira…").waitFor();
+      await ends.last().getByText("is done here").waitFor();
+      const { board, dropped, answers } = spaceAsks.at(-1) as { board?: string; dropped?: string[]; answers?: LookAnswers };
+      assert.deepEqual([board, dropped, Object.keys(answers!.people!)], [FERRY.id, [], ["account-mira"]]);
+      assert.equal(await its.getByText("Reading the space in Jira…").count(), 0);
+      on.server.switches.slow = 0;
+      await ends.first().getByRole("button").click();
+      await dialog(page).getByRole("option", { name: "Dropped here" }).click();
+      await ends.first().getByText("is dropped here").waitFor();
+      assert.deepEqual((spaceAsks.at(-1) as { dropped?: string[] }).dropped, ["10104"]);
+
+      // What comes is what was read, and what ends work is in it.
+      await its.getByRole("button", { name: "Bring it here" }).click();
+      await page.waitForURL(/\/board$/);
+      const { tool, reading, answers: last } = spaceAsks.at(-1) as BringAsk;
+      assert.deepEqual([tool, reading, Object.keys(last!)], ["jira", "reading 2", ["people"]]);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("on a Jira where everybody can change every space the look says so first, and where Brigade can write it does not say that it only reads", async () => {
+    const { on, page, its } = await looked("epics", { is_everybodys: true });
+    try {
+      await page.getByText("7 work items and 2 epics. None of them is here yet.").waitFor();
+      const readers = await textOf(its.locator("section", { has: page.getByRole("heading", { name: "Who can read it then" }) }).getByRole("paragraph"));
+      assert.match(readers[0]!, /^On this Jira, everybody can change every space\. So we cannot tell .+ Bring it only if it is yours to share with harbour\.$/);
+      assert.match(readers[1]!, /^All \d+ people in harbour and their coding sessions, and a copy lies on their computers\. What is deleted in Jira later stays here\.$/);
+      assert.equal(await its.getByText("Brigade may only read there.").count(), 0);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("a space that is not theirs any more is looked for again, and nobody has the page whose team it is not on for", async () => {
+    const { on, page, its } = await looked("epics");
+    try {
+      await its.waitFor();
+      const { switches } = on.server;
+      switches.jira = { key: "FERRY" };
+      await page.reload();
+      await page.getByText("The space did not come.").waitFor();
+      await page.getByText("Brigade does not see that space any more. Look for it again.").waitFor();
+      await page.getByRole("button", { name: "Look for it" }).click();
+      await dialog(page).getByRole("heading", { name: "Bring a Jira space here" }).waitFor();
+      await dialog(page).getByRole("button", { name: "Close" }).click();
+      // With no space there is nothing to look at, and what follows Jira has no page yet.
+      await on.open("jira");
+      await page.waitForURL(/\/board$/);
+      switches.jira = { key: "FERRY", space: FERRY };
+      await on.open(`jira?board=${FERRY.id}`);
+      await its.waitFor();
+      switches.trials.delete(`${TEAMS.ours} jira`);
+      await its.getByRole("button", { name: /^What Done is here/ }).click();
+      await dialog(page).getByRole("option", { name: "Dropped here" }).click();
+      await page.getByText("This page is no longer on for you.").waitFor();
+      await page.getByText("While it is off, nothing comes from Jira.").waitFor();
+      await page.reload();
+      await page.waitForURL(/\/board$/);
     } finally {
       await on.end();
     }

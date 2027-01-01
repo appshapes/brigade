@@ -6,9 +6,11 @@ import { join } from "node:path";
 import type { BoardAtTrello, Item, LookAnswer, LookAnswers, Person } from "../src/shapes.ts";
 import type { Board, Whole } from "./board.ts";
 
-/** Which of the examples: an empty team's, that of a team with work, and a public board with thirty lists. */
-export type LookName = "empty" | "work" | "public";
-const AT: Record<LookName, number> = { empty: 0, work: 1, public: 3 };
+/** Which of the examples: an empty team's, that of a team with work, a public board with thirty lists, and two spaces of Jira. */
+export type LookName = "empty" | "work" | "public" | SpaceName;
+/** A space whose versions come as releases, and one whose epics do. */
+export type SpaceName = "versions" | "epics";
+const AT: Record<LookName, number> = { empty: 0, work: 1, public: 3, versions: 6, epics: 7 };
 const examples = JSON.parse(await readFile(join(import.meta.dirname, "../examples/look.json"), "utf8")) as { answers: { result: LookAnswer } }[];
 
 export function lookOf(name: LookName, of: Board, you: string, app: string, version: string, answers: LookAnswers = {}): LookAnswer {

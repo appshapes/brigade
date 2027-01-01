@@ -2,6 +2,7 @@
 // description, and then it shows up here by itself.
 
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { ask } from "../core/ask.ts";
 import { isKey, noCodeYet } from "../core/from-jira.ts";
 import { troubleSaid } from "../core/from-trello.ts";
@@ -10,6 +11,7 @@ import { Dialog } from "./dialog.tsx";
 import { Given, useAsked, useNow } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
 import { useShown, useTeam } from "./team.tsx";
+import { useWhere } from "./ui.tsx";
 
 /** So long after the last letter the key is asked for. */
 const TYPED = 400;
@@ -64,6 +66,12 @@ export function FromJira({ close }: { close: () => void }) {
     setMore((was) => was + 1);
   };
   const { account, code, space } = answer ?? {};
+  const { team } = useWhere();
+  const navigate = useNavigate();
+  const take = (board: string) => {
+    close();
+    void navigate({ to: "/$team/jira", params: { team }, search: { board } });
+  };
   const since = Math.max(0, Math.round((now - at) / 1000));
   const seconds = answer?.seen_seconds === undefined ? undefined : answer.seen_seconds + since;
   const trouble = failed ? [failed, "This page goes on looking."] : answer?.trouble && troubleSaid(answer.trouble, seconds, "Jira");
@@ -98,7 +106,10 @@ export function FromJira({ close }: { close: () => void }) {
       {!space && looks && <p className="looks-for" role={trouble ? "status" : undefined}><Icon is="waits" /><span><b>{looks[0]}</b> {looks[1]}</span></p>}
       {space && (
         <ul className="its-boards">
-          <li><span><b>{space.name},</b> {space.key}<br /><span className="quiet small">We see your code in its description, and you can take it out now. No work item in it has been read yet.</span></span></li>
+          <li>
+            <span><b>{space.name},</b> {space.key}<br /><span className="quiet small">We see your code in its description, and you can take it out now. No work item in it has been read yet.</span></span>
+            <button type="button" className="first" aria-label={`See how it looks here: ${space.name}`} onClick={() => take(space.id)}>See how it looks here</button>
+          </li>
         </ul>
       )}
       {space && answer?.is_everybodys && <p className="looks-for"><span className="in-full"><b>On this Jira, everybody can change every space.</b> So the code shows that somebody who uses this Jira put it there, and not that they look after the space. Bring it only if it is yours to share with {team_name}.</span></p>}

@@ -48,17 +48,17 @@ export function TimelinePage(): ReactNode {
 }
 
 /** In place of a page in trial that was turned off for whoever has it open. */
-export function NotOn({ page }: { page: "timeline" | "trello" }) {
+export function NotOn({ page }: { page: "timeline" | "trello" | "jira" }) {
   const { team } = useWhere();
   const navigate = useNavigate();
   const isYours = useOwns();
-  // Trello is on for everybody or for nobody, and the timeline for whom the owner chose.
-  const isWhole = page === "trello";
+  // Trello and Jira are on for everybody or for nobody, and the timeline for whom the owner chose.
+  const isWhole = page !== "timeline";
   return (
     <div className="page">
       <h1 className="said">{PAGES[page].name}</h1>
       <Empty icon={PAGES[page].icon} title="This page is no longer on for you.">
-        <p className="quiet">It is in trial, and {!isYours ? "an owner of your team says who has it" : isWhole ? "you can turn it on again" : "you say who has it"}. Nothing is gone from the board.{isYours && isWhole && " While it is off, nothing comes from Trello."}</p>
+        <p className="quiet">It is in trial, and {!isYours ? "an owner of your team says who has it" : isWhole ? "you can turn it on again" : "you say who has it"}. Nothing is gone from the board.{isYours && isWhole && ` While it is off, nothing comes from ${PAGES[page].name}.`}</p>
         {isYours && <button type="button" className="first" onClick={() => void navigate({ to: "/$team/people", params: { team }, hash: IN_TRIAL })}>{isWhole ? "To its switch" : "See who has it"}</button>}
         <button type="button" onClick={() => void navigate({ to: "/$team/home", params: { team } })}>To Home</button>
       </Empty>
