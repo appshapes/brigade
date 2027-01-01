@@ -14,6 +14,7 @@ import { TEAMS } from "../standin/server.ts";
 import { WholeThere } from "../standin/whole.ts";
 import { BROWSERS, dialog, KINDS, pick, Session, until } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
+import { inEachZone } from "./when.ts";
 
 const NOW = Date.parse("2027-01-01T12:00:00Z");
 const before_ = (minutes: number): string => new Date(NOW - minutes * 60_000).toISOString();
@@ -43,7 +44,7 @@ test("how several boards stand is one sentence, by what somebody has to see to f
   assert.equal(title({}, {}, { writes: { by: "kim", since: before_(60), bar: "board_only_reads" } }), "Changes to Crew rota wait");
 });
 
-test("a line of a board says what is so of it, and what whoever looks can do", () => {
+inEachZone(test, "a line of a board says what is so of it, and what whoever looks can do", () => {
   const rows = (its: FollowedAnswer, isYours = true) => stand(its, isYours).rows.map(({ name, says, is, act }) => [name, says, is, act ?? ""].join(" | "));
   const made = (minutes: number, nth: number) => `${Math.floor((NOW - minutes * 60_000) / 1000).toString(16)}00000000000000${nth.toString().padStart(2, "0")}`;
   const others = [
