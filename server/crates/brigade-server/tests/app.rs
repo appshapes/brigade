@@ -4351,16 +4351,77 @@ fn nobody_says_of_a_file_that_it_is_gone_for_good_before_it_has_come() {
     assert_eq!(pushes(&eve, &of_one), "refused");
     missing(json!({"team_ref": world.team, "cannot_come": [two]}));
     assert_eq!(pushes(&eve, &of_two), "taken");
+    // While the team moves, one that is named only now is not on the list, and can come all the same.
+    let late = "0".repeat(16);
+    world.server.ok(&world.owner, "/v1/team/open-move", &team);
+    world.member(
+        "push",
+        json!({"changes": [change(6, json!([{"id": late, "name": "b.bin", "size": 900, "print": print}]))]}),
+    );
+    assert_eq!(pushes(&eve, &mark(7, &late)), "waits");
     // Whoever moves the team has the board of the server before, and what that one marked is taken from them at once.
     assert_eq!(pushes(&world.owner, &mark(5, &three)), "taken");
 
     let whole = dana.ok(&world, "item", json!({"team_ref": world.team, "id": item}))["item"].clone();
-    assert_eq!(
-        (&whole["files"][0]["id"], &whole["files"][1]),
-        (&json!(one), &Value::Null),
-        "{whole}"
-    );
+    let files = whole["files"].as_array().unwrap().iter();
+    let files: Vec<String> = files.map(|file| text(file, "id")).collect();
+    assert_eq!(files, [one, late], "{whole}");
     assert_eq!(dana.get(&world, &world.file_at(&whole["files"][0])).status, 200);
+    world.server.stop();
+}
+
+/// A change that says that a file is gone for good holds up nothing else, whether the team has files on or not. One of a file that is on the
+/// disk waits while the operator has files turned off.
+#[test]
+fn a_file_is_not_gone_for_good_because_files_are_off() {
+    let mut world = World::new("app-file-off");
+    let mut dana = world.owner_in();
+    let add = act(&world, 1, json!({"do": "add", "title": "One"}));
+    let item = text(&dana.ok(&world, "act", add)["item"], "id");
+    let change = |seq: u32, files: Value| {
+        let content = json!({"v": 1, "item": item, "seq": seq, "at": "2026-01-01T00:00:00Z", "by": "dana", "files": files,
+            "theirs": {"tool": "jira"}});
+        json!({"path": format!("items/{item}/{seq:09}-1767225600000-0000000a.json"), "content": content.to_string()})
+    };
+    let mark = |seq: u32, id: &str| change(seq, json!([{"id": id, "gone": true, "for_good": true}]));
+    let (here, other) = ("00000000000000aa", "00000000000000bb");
+    let (plain, of_other) = (change(2, json!([])), mark(3, other));
+    let said = world.member("push", json!({"changes": [plain, of_other]}));
+    assert_eq!(
+        said["accepted"],
+        json!([plain["path"], of_other["path"]]),
+        "{said}"
+    );
+
+    world.with_files(&mut dana);
+    let bytes = [7_u8; 900];
+    let mut piece = piece_of(&world, 1, &bytes, (0, &bytes));
+    let named = json!([{"id": here, "name": "a.bin", "size": 900, "print": piece["print"]}]);
+    world.member("push", json!({"changes": [change(4, named)]}));
+    piece["file_id"] = json!(here);
+    world.server.ok(&world.owner, "/v1/file/push", &piece);
+    let refused = json!([{"path": mark(5, here)["path"], "reason": "not_yours"}]);
+    let pushes = |world: &World| {
+        let said = world.member("push", json!({"changes": [mark(5, here)]}));
+        assert_eq!(said["accepted"], json!([]), "{said}");
+        said["refused"].clone()
+    };
+    assert_eq!(pushes(&world), refused);
+    // A team that turns them off has them on the disk still.
+    let off = json!({"team_ref": world.team, "name": "files", "is": "off"});
+    dana.ok(&world, "trial", off);
+    assert_eq!(pushes(&world), refused);
+    world.server.stop();
+    let without = [
+        world.arguments.clone(),
+        vec!["--files".to_owned(), "off".to_owned()],
+    ]
+    .concat();
+    world.server = Server::start(&world.scratch, &without);
+    assert_eq!(pushes(&world), json!([]));
+    world.server.stop();
+    world.server = Server::start(&world.scratch, &world.arguments);
+    assert_eq!(pushes(&world), refused);
     world.server.stop();
 }
 

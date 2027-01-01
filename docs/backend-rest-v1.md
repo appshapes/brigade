@@ -327,9 +327,10 @@ as two pushes would answer it.
   own. The first content a path had here stays, and the caller takes it for its own.
 - `refused`: each `{"path", "reason"}`, with `path` for a path of another form, `not_json`, `too_long` or `not_yours`. The last is for a
   change that marks a file as gone for good (`"for_good": true`) while the server has that file's bytes: only the server says that of a file it has.
-  Of a file that it does not have, the change is taken, because the server that the team moved from said it. While the file may still come (§3g), a
-  change by anybody but an owner is in none of the lists, and so is one of which the server cannot tell whether it has the file. A reader takes a
-  reason that it does not know as refused all the same; a later server may have more of them.
+  Of a file that it does not have, the change is taken, because the server that the team moved from said it. While the
+  team's move is open, and for a file on the list of §3g afterwards too, a change by anybody but an owner is in none of the lists, and so is one
+  that the server cannot tell of at the moment. Such a change is not counted, and the rest of the push is answered as ever. A reader takes a reason that it
+  does not know as refused all the same; a later server may have more of them.
 - `differs` holds as much as fits in 1 MiB and always at least one when any differs. A path that did not fit is in none of
   the lists: the caller pushes it again.
 

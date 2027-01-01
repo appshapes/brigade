@@ -290,6 +290,14 @@ struct Team {
 /// Whose files came when, and how many bytes they were announced with.
 type Added = HashMap<String, Vec<(Timestamp, u64)>>;
 
+/// What the server knows of the files that somebody says are gone for good.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Marked {
+    pub not_here: BTreeSet<String>,
+    /// Those of them of which it cannot tell so far.
+    pub waits: BTreeSet<String>,
+}
+
 pub struct Store {
     /// What comes and what is counted; with a folder, the whole files too.
     root: PathBuf,
@@ -689,6 +697,14 @@ impl Store {
     /// Where the files are, for the server's log.
     pub fn says(&self) -> String {
         format!("the files on the work items are in {}", self.shelf.says())
+    }
+
+    /// Whether a server keeps files, or did before its operator turned that off.
+    pub fn had_any(data: &Path) -> bool {
+        let Some(place) = read::<Place>(&data.join(PLACE)) else {
+            return data.join(PLACE).exists() || !teams_in(&At::Data.root(data)).is_empty();
+        };
+        place.is_used || place.at().is_ok_and(|at| !teams_in(&at.root(data)).is_empty())
     }
 
     /// The files of a server that is not running, wherever it kept them; none for one that never kept any.
@@ -1193,37 +1209,49 @@ impl Store {
         Ok(ids.into_iter().filter(|id| !is_here(id)).collect())
     }
 
-    /// Which of the files are not here, for whoever does something that cannot be undone when one is not: a place that is not the
-    /// server's own at the moment, such as a disk that is not there, has lost nothing.
+    /// Which of the files that a pushed change says are gone for good are not here, and for which of these nobody can tell so far (ADR 0158).
+    /// A place that is not the server's own at the moment, such as a disk that is not there, has lost nothing. While the team moves here
+    /// any file may come, and afterwards those on the list that [`Self::exempt`] keeps. An owner does not wait for these: they move the team.
     ///
     /// # Errors
-    /// `unavailable` when that cannot be told.
-    pub fn surely_lacks(&self, team_ref: &str, mut ids: Vec<String>) -> Result<Vec<String>, Error> {
-        let mark = self.shelf.text(MARK).map_err(|error| failed(&error))?;
-        if mark.as_ref() != Some(&self.place.mark) {
-            return Err(failed(&std::io::Error::other("its place is not there")));
-        }
-        let here = self.are_here(team_ref, &ids)?;
-        let mut here = here.into_iter().map(|(is_here, _)| is_here);
-        ids.retain(|_| here.next() == Some(false));
-        Ok(ids)
-    }
-
-    /// Which of the files that are not here the team's move may bring still: those on the list that [`Self::exempt`] keeps, also after the
-    /// move's end, and every one while the team moves and there is no list yet.
-    ///
-    /// # Errors
-    /// `unavailable` when that cannot be told.
-    pub fn to_come(
+    /// `unavailable` when it cannot be told of any.
+    pub fn marked(
         &self,
         team_ref: &str,
-        mut ids: Vec<String>,
-        is_moving: bool,
-    ) -> Result<Vec<String>, Error> {
+        ids: BTreeSet<String>,
+        (is_owner, is_moving): (bool, bool),
+    ) -> Result<Marked, Error> {
+        // That a bucket is the right one was seen at the start, or is seen here.
+        let is_seen = matches!(*self.shelf, Shelf::Bucket(_)) && self.is_told.load(Ordering::SeqCst);
+        if !is_seen
+            && self.shelf.text(MARK).map_err(|error| failed(&error))?.as_ref() != Some(&self.place.mark)
+        {
+            return Err(failed(&std::io::Error::other("its place is not there")));
+        }
         let team = self.team(team_ref)?;
-        let lacked = held(&team).lacked()?;
-        ids.retain(|id| lacked.as_ref().map_or(is_moving, |lacked| lacked.contains(id)));
-        Ok(ids)
+        // Held for both: a file that comes meanwhile leaves the list.
+        let team = held(&team);
+        let mut not_here = BTreeSet::new();
+        for id in ids {
+            if !team.has(&id, false)? {
+                not_here.insert(id);
+            }
+        }
+        let mut waits = BTreeSet::new();
+        if !is_owner && !not_here.is_empty() {
+            let list = team.shelf.text(&format!("{}/{LACKED}", team.name));
+            let list = list.map_err(|error| failed(&error))?;
+            // Of a list that cannot be read nobody knows what is on it.
+            let list = list.map(|list| serde_json::from_str::<BTreeSet<String>>(&list).ok());
+            let may_come = |id: &String| match &list {
+                _ if is_moving => true,
+                Some(Some(list)) => list.contains(id),
+                Some(None) => true,
+                None => false,
+            };
+            waits = not_here.iter().filter(|id| may_come(id)).cloned().collect();
+        }
+        Ok(Marked { not_here, waits })
     }
 
     /// Of each file whether it is here, and whether its small version is.
@@ -1819,16 +1847,20 @@ mod tests {
             bytes: b"hi",
         };
         let (team, id) = ("harbour", whole(store.take(&piece, at(0))).id);
-        let ids = || vec![id.clone(), "00000000000000aa".to_owned()];
-        assert_eq!(store.surely_lacks(team, ids()).unwrap(), ids()[1..]);
+        let ids = || [id.clone(), "00000000000000aa".to_owned()];
+        let lacks = |store: &Store| {
+            let said = store.marked(team, ids().into(), (true, false));
+            said.map(|said| said.not_here)
+        };
+        assert_eq!(lacks(&store).unwrap(), BTreeSet::from([ids()[1].clone()]));
         let (there, away) = (store.root.clone(), store.root.with_extension("away"));
         fs::rename(&there, &away).unwrap();
-        assert!(store.surely_lacks(team, ids()).is_err());
+        assert!(lacks(&store).is_err());
         fs::create_dir(&there).unwrap();
-        assert!(store.surely_lacks(team, ids()).is_err());
+        assert!(lacks(&store).is_err());
         fs::remove_dir(&there).unwrap();
         fs::rename(&away, &there).unwrap();
-        assert_eq!(store.surely_lacks(team, ids()).unwrap(), ids()[1..]);
+        assert_eq!(lacks(&store).unwrap(), BTreeSet::from([ids()[1].clone()]));
     }
 
     #[test]

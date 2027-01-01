@@ -37,7 +37,7 @@ use super::board::Question;
 use super::{App, Asked, asked_for, browser, file, head, is_uuid, words};
 use crate::engine::{BoardAsk, Client, MemberAsk};
 use crate::note::{note, now};
-use crate::store::{Came, MAX_PIECE, Opened, Piece, Sender, Store};
+use crate::store::{Came, MAX_PIECE, Marked, Opened, Piece, Sender, Store};
 
 /// What an answer of the server's has in it: a text or a page, or a file that is read as it goes out.
 pub type Answered = Either<Full<Bytes>, Going>;
@@ -272,73 +272,90 @@ fn file_id(id: String) -> Result<String, Error> {
     }
 }
 
+/// For how long the server looks for the files that a push says are gone for good. A plugin waits twice as long for its answer.
+const LOOKED_FOR: Duration = Duration::from_secs(10);
+
 /// The answer to a member's push, after the changes that say that a file is gone for good (ADR 0158). The server says so of a file when it
 /// deletes it. One that the server has still was marked by hand, and that change stays refused. One that is not here was marked by the server
-/// that the team came from, and its change is taken, but for one that the move has yet to bring: nobody can tell so far, and the member
-/// pushes that change again.
+/// that the team came from, and its change is taken. Where nobody can tell so far, the change is in none of the lists, and the member pushes
+/// it again. The rest of the push is on the board by then, so nothing that goes wrong here is the push's answer.
+///
+/// `had_files` is whether the server keeps files, or did.
 pub async fn with_marks(
-    app: Option<&App>,
+    (app, had_files): (Option<&App>, bool),
     engine: &Client,
     caller: Option<String>,
     body: &[u8],
     mut answer: Value,
-) -> Result<Value, Error> {
+) -> Value {
     let is_mark = |one: &Value| one["reason"] == NOT_YOURS;
     let refused = answer["refused"].as_array_mut();
     let Some(refused) = refused.filter(|refused| refused.iter().any(is_mark)) else {
-        return Ok(answer);
+        return answer;
     };
     let marks: Vec<Value> = refused.extract_if(.., |one| is_mark(one)).collect();
-    let paths: BTreeSet<&str> = marks.iter().filter_map(|one| one["path"].as_str()).collect();
-    let mut asked: Value =
-        serde_json::from_slice(body).map_err(|_| Error::internal("a push that was read is none"))?;
-    let changes = asked["changes"].as_array_mut().map(std::mem::take);
+    let taken = answer["accepted"].as_array().into_iter().flatten();
+    let taken: BTreeSet<&str> = taken.filter_map(Value::as_str).collect();
+    let paths = marks.iter().filter_map(|one| one["path"].as_str());
+    let paths: BTreeSet<&str> = paths.filter(|path| !taken.contains(path)).collect();
+    let store = app.and_then(|app| app.store.as_ref());
+    if let Some(more) = of_marks((store, had_files), engine, caller, body, &paths).await {
+        for list in ["accepted", "known", "differs", "refused"] {
+            if let (Some(all), Some(more)) = (answer[list].as_array_mut(), more[list].as_array()) {
+                all.extend(more.iter().cloned());
+            }
+        }
+    }
+    answer
+}
+
+/// What becomes of the changes under these paths; none when that cannot be told of any.
+async fn of_marks(
+    (store, had_files): (Option<&Arc<Store>>, bool),
+    engine: &Client,
+    caller: Option<String>,
+    body: &[u8],
+    paths: &BTreeSet<&str>,
+) -> Option<Value> {
+    let mut asked: Value = serde_json::from_slice(body).ok()?;
     let said = |change: &Value| {
         let of = |name: &str| change[name].as_str().unwrap_or_default();
         said_gone_for_good(of("path"), of("content"))
     };
-    let mut changes: Vec<(Vec<String>, Value)> = { changes.unwrap_or_default().into_iter() }
+    let changes = std::mem::take(asked["changes"].as_array_mut()?);
+    let mut changes: Vec<(Vec<String>, Value)> = { changes.into_iter() }
         .filter(|change| change["path"].as_str().is_some_and(|path| paths.contains(path)))
         .map(|change| (said(&change), change))
         .collect();
-    let team_ref = asked["team_ref"].as_str().unwrap_or_default().to_owned();
+    let team_ref = asked["team_ref"].as_str()?.to_owned();
     let ask = MemberAsk {
         credential: caller.clone(),
         team_ref: team_ref.clone(),
         folded: None,
     };
-    let (is_owner, is_moving) = engine.board_for_member(ask).await?.owns;
+    let owns = engine.owns(ask).await.ok()?;
     let ids: BTreeSet<String> = changes.iter().flat_map(|(said, _)| said.clone()).collect();
-    let (mut not_here, mut to_come) = (ids, BTreeSet::new());
-    if let Some(store) = app.and_then(|app| app.store.as_ref()) {
-        let ids: Vec<String> = not_here.iter().cloned().collect();
-        let looked = aside(store, team_ref.clone(), move |store, team_ref| {
-            let lacks = store.surely_lacks(team_ref, ids)?;
-            let to_come = match is_owner {
-                true => Vec::new(),
-                false => store.to_come(team_ref, lacks.clone(), is_moving)?,
-            };
-            Ok((lacks.into_iter().collect(), to_come.into_iter().collect()))
-        });
-        // In none of the lists: the caller pushes it again.
-        let Ok(found) = looked.await else {
-            return Ok(answer);
-        };
-        (not_here, to_come) = found;
-    }
-    changes.retain(|(said, _)| !said.iter().any(|id| to_come.contains(id)));
+    let is = match store {
+        Some(store) => {
+            let look = aside(store, team_ref.clone(), move |store, team_ref| {
+                store.marked(team_ref, ids, owns)
+            });
+            tokio::time::timeout(LOOKED_FOR, look).await.ok()?.ok()?
+        }
+        // Its files are where they were, and nobody looks.
+        None if had_files => return None,
+        None => Marked {
+            not_here: ids,
+            waits: BTreeSet::new(),
+        },
+    };
+    changes.retain(|(said, _)| !said.iter().any(|id| is.waits.contains(id)));
     if changes.is_empty() {
-        return Ok(answer);
+        return None;
     }
     let changes: Vec<Value> = changes.into_iter().map(|(_, change)| change).collect();
     let again = json!({"team_ref": team_ref, "changes": changes}).to_string();
-    let more = engine.push_with(caller, again.into(), not_here).await?;
-    for list in ["accepted", "known", "differs", "refused"] {
-        if let (Some(all), Some(more)) = (answer[list].as_array_mut(), more[list].as_array()) {
-            all.extend(more.iter().cloned());
-        }
-    }
-    Ok(answer)
+    engine.push_with(caller, again.into(), is.not_here).await.ok()
 }
 
 impl App {

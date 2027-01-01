@@ -277,6 +277,8 @@ enum Done {
     Carried(Option<(String, u64)>),
     AtWork(Vec<AtWork>),
     Teams(BTreeSet<String>),
+    /// As [`board::owns`]'s.
+    Owns((bool, bool)),
 }
 
 /// Which boards of other tools the server asks the engine for.
@@ -325,6 +327,8 @@ enum Work {
     ForConnection(String, Option<(String, u64)>),
     /// To read a team's board for a member's request about its files.
     ForMember(MemberAsk),
+    /// Whether a member is an owner of a team, and whether that is moving here, also where it has files off.
+    Owns(MemberAsk),
     /// To put changes on it that come from there.
     Carry(Carried),
     /// To say which boards of other tools the teams follow.
@@ -552,6 +556,17 @@ impl Client {
         match self.done(Work::ForMember(ask)).await? {
             Done::Board(board) => Ok(*board),
             _ => Err(Error::internal("the server could not read the team's board")),
+        }
+    }
+
+    /// Whether whoever asks is an owner of a team, and whether the team is moving here.
+    ///
+    /// # Errors
+    /// `unauthenticated` and `unauthorized` for whoever is no member of it; `unavailable` when the server is stopping.
+    pub async fn owns(&self, ask: MemberAsk) -> Result<(bool, bool), Error> {
+        match self.done(Work::Owns(ask)).await? {
+            Done::Owns(owns) => Ok(owns),
+            _ => Err(Error::internal("the server answered another question")),
         }
     }
 
@@ -1655,6 +1670,12 @@ impl Engine {
                     Work::ForConnection(team_ref, folded) => {
                         let board = self.board_for_connection(team_ref, folded.as_ref());
                         answers.push(board.map(|board| Done::Board(Box::new(board))));
+                        continue;
+                    }
+                    Work::Owns(ask) => {
+                        let account = board::member(&self.state, ask.credential.as_deref(), &ask.team_ref);
+                        let owns = |account: String| board::owns(&self.state, &account, &ask.team_ref, now);
+                        answers.push(account.map(|account| Done::Owns(owns(account))));
                         continue;
                     }
                     Work::ForMember(ask) => {

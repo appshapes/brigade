@@ -104,6 +104,8 @@ pub struct Shared {
     pub gateways: Option<Arc<Gateways>>,
     /// The board's app, when the operator set up who signs in to it.
     pub app: Option<Arc<App>>,
+    /// Whether the server keeps files, or did before its operator turned that off.
+    pub had_files: bool,
 }
 
 /// The result of `/v1/info`. `capabilities` names what the server carries beyond the contract's required
@@ -314,7 +316,8 @@ async fn answer(shared: &Shared, request: Request<Incoming>) -> Result<Value, Er
     changes.borrow_and_update();
     let mut result = ask().await?;
     if path == board::PUSH_PATH {
-        return with_marks(shared.app.as_deref(), &shared.engine, caller, &body, result).await;
+        let files = (shared.app.as_deref(), shared.had_files);
+        return Ok(with_marks(files, &shared.engine, caller, &body, result).await);
     }
     if !(path == RECEIVE_PATH || path == board::CHANGES_PATH) || !empty(&result) {
         return Ok(result);
@@ -645,6 +648,7 @@ mod tests {
                 long_bodies: Semaphore::new(LONG_BODIES),
                 gateways: None,
                 app: None,
+                had_files: false,
             });
             let listener = runtime.block_on(TcpListener::bind("127.0.0.1:0")).unwrap();
             let address = listener.local_addr().unwrap();
