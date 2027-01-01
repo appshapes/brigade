@@ -194,7 +194,7 @@ What was read is kept in the server's memory for a quarter of an hour after your
 
 | In Jira | Here |
 | --- | --- |
-| A work item that is open, a subtask too | A work item that keeps its key, such as FERRY-41. Its type is a tag. Work that is made here is numbered from 10001 on |
+| A work item that is open, a subtask too | A work item that keeps its key, such as FERRY-41. Its type is a tag. Work that is made here is numbered from 10001 on, or from a higher round number where the keys there come near it |
 | One that is finished | It comes while its version is not out. With no version to wait for, it comes when it was finished in the last 14 days. What ended before stays in Jira until you [bring it too](#once-the-space-is-here) |
 | A version | A release, with its work. An epic's name is then a tag on its work. The release's text says from which version it is, and for which day that is planned in Jira |
 | An epic, in a space with no versions | A release, with its work, in the same way |
@@ -215,11 +215,11 @@ When the page says that Jira does not let Brigade in, or does not answer, it goe
 The page **Jira**, under **The team**, tells everybody in the team how many work items are from the space, **what did not come**, by its reason and with how many, and **who is who**. An owner of the team can do more there:
 
 - **Put right who somebody is.** Choose the right person beside the name, or **Not in the team**. You see first how many work items go along.
-- **Bring the finished work too,** with **Bring them too…**. You see first how many come. Each comes with its text and its comments, as work that has ended, and the lists of open work stay as they are. Everybody finds it by search and on the board under **Ended**. It cannot be undone.
+- **Bring the finished work too,** with **Bring them too…**. You see first how many come. Each comes with its text and its comments, as work that has ended, and the lists of open work stay as they are. What stays in Jira of one of these, the work item itself says, and the page does not count it. Everybody finds it by search and on the board under **Ended**. It cannot be undone.
 - **Pause** it, and **Go on** later.
 - **Let go of it…** All work items stay here, with their comments and their keys, and nothing in Jira changes. Brigade reads nothing more in that space. It can still open it, until somebody takes that away in Jira.
 
-**When Brigade cannot open the space any more,** the page says so, and not why, because Jira does not say it. Let Brigade into the space again, let go of it here, and bring it once more. What is here already is found again and does not come twice.
+**When Brigade cannot open the space any more,** the page says so, and not why, because Jira does not say it. Once Brigade is let into the space again, it goes on by itself. Where the space was still on its way, let go of it here and bring it once more: what is here already is found again and does not come twice.
 
 ## Who has it
 

@@ -28,6 +28,8 @@ const MOST_HELD: Duration = Duration::from_secs(60);
 
 /// How long before its end a pass is not used any more.
 const SPARE: Duration = Duration::from_secs(60);
+/// The longest time that an answer can name, in seconds: a clock takes no number that is large enough.
+const MOST_SAID: u64 = 24 * 60 * 60;
 
 /// Why there is no pass that opens the site.
 #[derive(Debug, PartialEq, Eq)]
@@ -137,7 +139,7 @@ pub async fn sign_in(outbound: &Outbound, setting: &Setting) -> Result<Signed, N
         .ok_or_else(|| NoWay::Unread(way::AT.to_owned()))?;
     Ok(Signed {
         site,
-        until: asked_at + Duration::from_secs(pass.lasts).saturating_sub(SPARE),
+        until: asked_at + Duration::from_secs(pass.lasts.min(MOST_SAID)).saturating_sub(SPARE),
         pass,
         own,
     })
@@ -153,11 +155,18 @@ impl NoWay {
     }
 }
 
+#[derive(Default)]
+struct Signing {
+    one: Option<Arc<Signed>>,
+    /// When there was none to be had last, and why.
+    failed: Option<(Instant, Trouble)>,
+}
+
 /// What asks Jira.
 pub struct Calls {
     outbound: Outbound,
     setting: Setting,
-    signed: Mutex<Option<Arc<Signed>>>,
+    signed: Mutex<Signing>,
     /// Until when nothing is asked, because Jira said that it was too much.
     held: std::sync::Mutex<Option<Instant>>,
     /// The most of one answer that is read, in bytes.
@@ -187,15 +196,22 @@ impl Calls {
 
     /// What opens the site now. `but` was not taken: then another one, unless somebody got one meanwhile.
     async fn signed(&self, but: Option<&Arc<Signed>>) -> Result<Arc<Signed>, Trouble> {
+        let since = Instant::now();
         let mut signed = self.signed.lock().await;
         let is_good =
             |one: &&Arc<Signed>| Instant::now() < one.until && !but.is_some_and(|but| Arc::ptr_eq(but, one));
-        if let Some(one) = signed.as_ref().filter(is_good) {
+        if let Some(one) = signed.one.as_ref().filter(is_good) {
             return Ok(Arc::clone(one));
         }
+        // Whoever waited while there was none to be had has that answer too: one try after the other would keep the last of them for minutes.
+        if let Some((_, trouble)) = signed.failed.filter(|(at, _)| *at > since) {
+            return Err(trouble);
+        }
         let new = sign_in(&self.outbound, &self.setting).await;
-        let new = Arc::new(new.map_err(|none| none.trouble())?);
-        *signed = Some(Arc::clone(&new));
+        let new = new.map_err(|none| none.trouble());
+        signed.failed = new.as_ref().err().map(|trouble| (Instant::now(), *trouble));
+        let new = Arc::new(new?);
+        signed.one = Some(Arc::clone(&new));
         Ok(new)
     }
 
@@ -270,7 +286,8 @@ impl Calls {
                     let said = reply
                         .header("retry-after")
                         .and_then(|text| text.trim().parse().ok());
-                    let until = Instant::now() + said.map_or(HELD, Duration::from_secs);
+                    let said = said.map_or(HELD, |said: u64| Duration::from_secs(said.min(MOST_SAID)));
+                    let until = Instant::now() + said;
                     *self
                         .held
                         .lock()

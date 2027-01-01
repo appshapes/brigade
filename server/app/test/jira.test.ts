@@ -41,6 +41,9 @@ test("no sentence about a space of Jira speaks of Trello, of a card or of an arc
   ].flat(3).filter((one) => typeof one === "string");
   assert.ok(said.length > 120, `${said.length} sentences`);
   for (const one of said) assert.doesNotMatch(one, /Trello|\bcards?\b|archive|on Jira|undefined/i);
+  // Why Brigade cannot open it nobody knows, and the page lays it at no server's door.
+  const gone = standsOf(space({ held: "gone", read: "2027-01-01T11:00:00Z" }), { now: NOW }, at);
+  assert.deepEqual([gone.is, gone.says], ["behind", "Brigade cannot open that space in Jira any more. We see only that, and not why. Once Brigade is let into it again, it goes on by itself."]);
 });
 
 test("what is finished there still is said without a word that it is all of it, and of one in its own words", () => {

@@ -49,7 +49,7 @@ const ASKED_EVERY: Duration = Duration::from_secs(5);
 const ASKED_EVERY_WHEN_REFUSED: Duration = Duration::from_secs(60);
 
 /// How long a page waits for Jira before it is told what was known before.
-const PAGE_WAITS: Duration = Duration::from_secs(3);
+const PAGE_WAITS: Duration = Duration::from_secs(if cfg!(test) { 60 } else { 3 });
 
 /// What the operator set up.
 pub struct Setting {

@@ -454,7 +454,7 @@ mod tests {
         }
         let jira = |site: &str, id: &str, file: &str| json!({"site": site, "client_id": id, "client_secret_file": format!("DIR/{file}")});
         for (of_jira, why) in [
-            (jira(" https://Quay.Atlassian.net/jira?a", "a", "secret"), ""),
+            (jira(" https://Quay.Example/jira?a", "a", "secret"), ""),
             (
                 jira("https://user@MUST-NOT-LEAK.example", "a", "secret"),
                 "jira.site is",

@@ -156,6 +156,25 @@ async fn jira_is_left_alone_for_as_long_as_it_wants() {
     let asked = at.stand_in.asked().len();
     assert_eq!(of_jira(&at, &calls).await, Err(Trouble::Busy));
     assert_eq!(at.stand_in.asked().len(), asked);
+
+    // A number that no clock can take is a long time, and no more.
+    let (at, calls) = started(&["one-hidden"]);
+    let longest = u64::MAX;
+    at.with(|there| (there.lasts, there.says) = (longest, vec![busy(&longest.to_string())]));
+    assert_eq!(of_jira(&at, &calls).await, Err(Trouble::Busy));
+}
+
+#[tokio::test]
+async fn whoever_waits_while_the_server_is_not_let_in_has_the_same_answer() {
+    let (at, calls) = started(&["one-hidden"]);
+    at.with(|there| there.is_refused = true);
+    let all = tokio::join!(calls.own(), calls.own(), calls.own());
+    let all = [all.0, all.1, all.2].map(|own| own.err());
+    assert_eq!(all, [Some(Trouble::Refused); 3]);
+    assert_eq!(at.count("oauth"), 1);
+    at.with(|there| there.is_refused = false);
+    assert!(calls.own().await.is_ok());
+    assert_eq!(at.count("oauth"), 2);
 }
 
 #[tokio::test]
