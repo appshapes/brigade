@@ -101,7 +101,7 @@ async fn read(with: &With, work: &AtWork) -> Result<Standing, Stopped> {
     let past = with.jira.archive(work, None).await.map_err(held)?;
     let differs = { reading.source.boards.first() }.map(differs).unwrap_or_default();
     let read_at = reading.read_at;
-    let left = Arc::new(Mutex::new(Vec::new()));
+    let left = Arc::new(Mutex::new((Vec::new(), Vec::new())));
     let says = Arc::clone(&left);
     let (connection, numbers) = (work.connection.clone(), work.numbers());
     let answers = Answers {
@@ -119,14 +119,17 @@ async fn read(with: &With, work: &AtWork) -> Result<Standing, Stopped> {
             let people = here.people();
             let here = here.here(&people, &connection, read_at, numbers);
             let arrival = arrive_among(&reading.source, &here, &answers);
-            *says.lock().unwrap_or_else(PoisonError::into_inner) = arrival.left;
+            *says.lock().unwrap_or_else(PoisonError::into_inner) =
+                (arrival.copies.stay().collect(), arrival.left);
             Ok(Coming::default())
         });
     looked.await?;
+    let (copies, left) = std::mem::take(&mut *left.lock().unwrap_or_else(PoisonError::into_inner));
     let finished = { past.boards.into_iter() }.flat_map(|space| space.cards);
     Ok(Standing {
         read: Some(read_at),
-        left: std::mem::take(&mut *left.lock().unwrap_or_else(PoisonError::into_inner)),
+        left,
+        copies: Arc::new(copies),
         archived: Arc::new(finished.map(|issue| issue.id).collect()),
         // No label has a colour there.
         colours: Some(std::collections::BTreeMap::new()),

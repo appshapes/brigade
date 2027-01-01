@@ -183,6 +183,9 @@ pub struct Space {
     /// The ids of the statuses that end work which is not going to be done.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub dropped: BTreeSet<String>,
+    /// The ids of the issues whose copies here have another title and are theirs, as the owner said when it was brought.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub same: BTreeSet<String>,
 }
 
 /// How many of those a board has at most.

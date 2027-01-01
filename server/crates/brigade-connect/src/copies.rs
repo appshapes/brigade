@@ -8,7 +8,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use brigade_board::Board;
+use brigade_board::board::TextOf;
 use brigade_board::change::MAX_TITLE;
+use brigade_board::elsewhere::{Elsewhere, LET_GO};
 use brigade_board::item::{Comment, Item};
 use brigade_board::text::{cut_at_a_word, line, same_without_case};
 use serde::Serialize;
@@ -56,10 +58,19 @@ fn words(text: &str) -> Vec<String> {
 /// Whether a copy's title, without its key, is the one that the issue has. Spaces and capital letters count for nothing. One that had no
 /// room here was cut, and is the issue's as far as it goes.
 fn is_title(copy: &Item, rest: &str, there: &str) -> bool {
-    let plain = |text: &str| line(text).split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    let plain = |text: &str| {
+        line(text)
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
+    };
     let (rest, there) = (plain(rest), plain(there));
     let is_cut = copy.title.chars().count() + 20 >= MAX_TITLE;
-    let begins = || rest.strip_suffix('…').is_some_and(|rest| there.starts_with(rest.trim_end()));
+    let begins = || {
+        rest.strip_suffix('…')
+            .is_some_and(|rest| there.starts_with(rest.trim_end()))
+    };
     rest == there || is_cut && begins()
 }
 
@@ -80,6 +91,23 @@ pub struct Found<'a> {
     roadmap: BTreeSet<&'a str>,
 }
 
+impl Copies {
+    /// Whether there is anything to say of them.
+    #[must_use]
+    pub fn is_any(&self) -> bool {
+        *self != Self::default()
+    }
+
+    /// The issues that stay there.
+    pub fn stay(&self) -> impl Iterator<Item = Issue> {
+        self.differ.iter().chain(&self.several).map(|one| Issue {
+            id: one.id.clone(),
+            key: one.key.clone(),
+            title: one.title.clone(),
+        })
+    }
+}
+
 impl<'a> Found<'a> {
     /// Those on a board. Whatever is from another tool already is no copy.
     #[must_use]
@@ -89,7 +117,8 @@ impl<'a> Found<'a> {
             roadmap: BTreeSet::new(),
         };
         for item in board.by_number() {
-            let Some((key, rest)) = key_in_front(&item.title, space).filter(|_| item.elsewhere.is_none()) else {
+            let Some((key, rest)) = key_in_front(&item.title, space).filter(|_| item.elsewhere.is_none())
+            else {
                 continue;
             };
             if item.is_roadmap() {
@@ -112,7 +141,11 @@ impl<'a> Found<'a> {
     pub fn of(&self, key: &str, title: &str) -> Option<Copy<'a>> {
         let all = self.by_key.get(key)?;
         let go_on: Vec<&(&Item, &str)> = all.iter().filter(|(item, _)| goes_on(&item.state)).collect();
-        let those = if go_on.is_empty() { all.iter().collect() } else { go_on };
+        let those = if go_on.is_empty() {
+            all.iter().collect()
+        } else {
+            go_on
+        };
         Some(match &those[..] {
             [(item, rest)] if is_title(item, rest, title) => Copy::Is(item),
             [(item, _)] => Copy::Differs(item),
@@ -146,6 +179,97 @@ pub struct Unclear {
     /// Whether the owner says that the copy is it all the same.
     pub same: bool,
     pub here: Vec<CopyHere>,
+}
+
+impl Unclear {
+    fn of(issue: &Issue, same: bool, here: &[&Item]) -> Self {
+        let here = here.iter().map(|item| CopyHere {
+            id: item.id.clone(),
+            number: item.number,
+            title: item.title.clone(),
+        });
+        Self {
+            id: issue.id.clone(),
+            key: issue.key.clone(),
+            title: title_here(&issue.title),
+            same,
+            here: here.collect(),
+        }
+    }
+}
+
+/// An issue, as the list of those that stay there has it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Issue {
+    pub id: String,
+    pub key: String,
+    pub title: String,
+}
+
+/// How those issues stand by now that did not come because their copies were not clear.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Waiting {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub differ: Vec<Unclear>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub several: Vec<Unclear>,
+    /// How many are clear since, and come or are tied once their space is looked at again.
+    #[serde(skip_serializing_if = "is_none")]
+    pub clear: usize,
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde passes it so")]
+fn is_none(count: &usize) -> bool {
+    *count == 0
+}
+
+/// The same issues on the board as it stands now.
+#[must_use]
+pub fn waiting(board: &Board, tool: Tool, issues: &[Issue]) -> Waiting {
+    let mut waiting = Waiting::default();
+    let Some((space, _)) = issues.first().and_then(|issue| issue.key.rsplit_once('-')) else {
+        return waiting;
+    };
+    let (found, known) = (Found::on(board, space), known_cards(tool, board));
+    for issue in issues
+        .iter()
+        .filter(|issue| !known.contains_key(issue.id.as_str()))
+    {
+        let title = &issue.title;
+        match found.of(&issue.key, title) {
+            Some(Copy::Differs(item)) => waiting.differ.push(Unclear::of(issue, false, &[item])),
+            Some(Copy::Several(items)) => waiting.several.push(Unclear::of(issue, false, &items)),
+            Some(Copy::Is(_)) | None => waiting.clear += 1,
+        }
+    }
+    waiting
+}
+
+/// The ids of the cards that are not here, with those beside them.
+#[must_use]
+pub fn not_here(source: &Source, board: &Board) -> BTreeSet<String> {
+    let known = known_cards(source.tool, board);
+    let all = source.boards.iter().flat_map(SourceBoard::ids);
+    all.filter(|id| !known.contains_key(id))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// How many work items from that space were copies before: each had the key of its issue at the front of its first title.
+#[must_use]
+pub fn were(board: &Board, space: &str) -> usize {
+    let has = |item: &Item, from: &Elsewhere| {
+        let (space, _) = from.key.rsplit_once('-')?;
+        let first = board.texts(TextOf::Title(&item.id))?.into_iter().next()?;
+        let (key, _) = key_in_front(&first.text.text, space)?;
+        Some(key == from.key)
+    };
+    let was = |item: &&Item| {
+        let from = item.elsewhere.as_ref();
+        let from = from.filter(|from| from.board_id == space && from.stands != LET_GO);
+        from.is_some_and(|from| item.created_theirs.is_none() && has(item, from) == Some(true))
+    };
+    board.items().filter(was).count()
 }
 
 /// What becomes of the copies of one space.
@@ -198,7 +322,11 @@ pub fn tie<'a>(
     let mut all = Tied::default();
     for space in source.boards.iter().filter(|space| !space.key.is_empty()) {
         let mut one = tie_space(space, board, same, |id| known.contains_key(id));
-        one.says.tagged = { one.items.values() }.any(|item| item.tags.iter().any(|tag| same_without_case(tag, source.tool.key)));
+        one.says.tagged = { one.items.values() }.any(|item| {
+            item.tags
+                .iter()
+                .any(|tag| same_without_case(tag, source.tool.key))
+        });
         all.items.extend(one.items);
         all.stay.extend(one.stay);
         let (had, more) = (&mut all.says, one.says);
@@ -246,7 +374,9 @@ pub(crate) fn without_copied(source: &Source, board: &Board) -> Option<Source> {
             continue;
         }
         let known = known_cards(source.tool, board);
-        let copied = |card: &&SourceCard| found.by_key.contains_key(card.key.as_str()) && !known.contains_key(card.id.as_str());
+        let copied = |card: &&SourceCard| {
+            found.by_key.contains_key(card.key.as_str()) && !known.contains_key(card.id.as_str())
+        };
         stay.extend(space.cards.iter().filter(copied).map(|card| card.id.clone()));
     }
     without(source, &stay)
@@ -262,7 +392,10 @@ fn tie_space<'a>(
 ) -> Tied<'a> {
     let found = Found::on(board, &space.key);
     let mut tied = Tied::default();
-    let whole = space.cards.iter().map(|card| (&card.id, &card.key, &card.title, Stands::Open));
+    let whole = space
+        .cards
+        .iter()
+        .map(|card| (&card.id, &card.key, &card.title, Stands::Open));
     let aside = space.aside.iter();
     let aside = aside.map(|one: &Aside| (&one.id, &one.key, &one.title, one.stands));
     let mut issues: Vec<_> = whole.chain(aside).collect();
@@ -274,7 +407,9 @@ fn tie_space<'a>(
         if is_known(id) || !is_first {
             continue;
         }
-        let Some(copy) = found.of(key, title) else { continue };
+        let Some(copy) = found.of(key, title) else {
+            continue;
+        };
         let is_same = same.contains(id);
         let here = match &copy {
             Copy::Is(item) | Copy::Differs(item) => vec![*item],
@@ -282,18 +417,13 @@ fn tie_space<'a>(
         };
         // Where both ended there is nothing to settle.
         let is_over = !stands.is_open() && !here.iter().any(|item| goes_on(&item.state));
-        let row = || Unclear {
-            id: id.clone(),
-            key: key.clone(),
-            title: title_here(title),
-            same: is_same,
-            here: { here.iter() }
-                .map(|item| CopyHere {
-                    id: item.id.clone(),
-                    number: item.number,
-                    title: item.title.clone(),
-                })
-                .collect(),
+        let row = || {
+            let issue = Issue {
+                id: id.clone(),
+                key: key.clone(),
+                title: title.clone(),
+            };
+            Unclear::of(&issue, is_same, &here)
         };
         match copy {
             Copy::Several(_) if !is_over => tied.says.several.push(row()),
@@ -322,7 +452,9 @@ fn tie_space<'a>(
         tied.items.insert(id.clone(), item);
     }
     tied.says.first = first.map(|item| item.title.clone()).unwrap_or_default();
-    tied.says.roadmap = { found.roadmap.iter() }.filter(|key| space.epics.contains(**key)).count();
+    tied.says.roadmap = { found.roadmap.iter() }
+        .filter(|key| space.epics.contains(**key))
+        .count();
     let others = found.by_key.iter().filter(|(key, _)| !keys.contains(**key));
     tied.says.others = others.map(|(_, all)| all.len()).sum();
     tied
@@ -339,9 +471,9 @@ fn is_copy(here: &str, there: &str) -> bool {
         return true;
     }
     let is_all = |rest: &str| words(rest) == its;
-    here.char_indices().take_while(|(at, _)| *at <= MOST_IN_FRONT).any(|(at, c)| {
-        matches!(c, ':' | '\n') && is_all(&here[at + 1..])
-    })
+    here.char_indices()
+        .take_while(|(at, _)| *at <= MOST_IN_FRONT)
+        .any(|(at, c)| matches!(c, ':' | '\n') && is_all(&here[at + 1..]))
 }
 
 /// The comments of an issue that its work item has already because they were copied with it, by their ids there. Each comment here is the

@@ -34,6 +34,7 @@ use crate::arrive::{
     board_name, going_on, id_of, is_open, known_cards, name_of, note_text, open_lists, signed, tags_of,
 };
 use crate::back::{Field, Marker, Seen, Went, set_at, shows_ours};
+use crate::copies::without_copied;
 use crate::lists::Plan;
 use crate::made::{self, Making};
 use crate::numbers;
@@ -41,7 +42,6 @@ use crate::source::{
     Deed, Does, Gone, How, Is, Kept, NotHere, Piece, Source, SourceBoard, SourceCard, SourceList, SourceNote,
     SourcePerson, Stands, Writers,
 };
-use crate::copies::without_copied;
 use crate::withheld::looked_through;
 
 /// A field of a card there that can change by itself.

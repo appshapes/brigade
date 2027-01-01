@@ -10,10 +10,12 @@ use brigade_board::item::Item;
 use brigade_board::time::Instant;
 use brigade_board::write::Author;
 use brigade_connect::arrive::{Here, Numbered};
-use brigade_connect::copies::{Copies, key_in_front};
+use brigade_connect::copies::{Copies, Issue, key_in_front, not_here, waiting, were};
 use brigade_connect::follow::board_then;
 use brigade_connect::jira::JIRA;
-use brigade_connect::source::{Aside, Is, Source, SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson, SourceTag, Stands};
+use brigade_connect::source::{
+    Aside, Is, Source, SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson, SourceTag, Stands,
+};
 use brigade_connect::{Answers, Arrival, Awaited, Following, Prints, arrive, follow};
 
 const CONNECTION: &str = "00000000000000ee";
@@ -87,7 +89,9 @@ fn space(cards: Vec<SourceCard>) -> SourceBoard {
         id: "space".to_owned(),
         name: "Ferry app".to_owned(),
         key: "KEY".to_owned(),
-        lists: [("s1", "To do"), ("s2", "Doing"), ("s3", "Done")].map(list).into(),
+        lists: [("s1", "To do"), ("s2", "Doing"), ("s3", "Done")]
+            .map(list)
+            .into(),
         highest: cards.iter().map(|card| card.number).max().unwrap_or_default(),
         cards,
         ..SourceBoard::default()
@@ -277,9 +281,19 @@ fn a_copy_is_tied_to_its_issue_and_takes_what_jira_says() {
     assert_eq!(item.roadmap, epic);
     assert_eq!(item.comments.len(), 1);
     let from = item.elsewhere.as_ref().unwrap();
-    assert_eq!((from.id.as_str(), from.key.as_str(), from.stands.as_str()), ("i41", "KEY-41", "open"));
+    assert_eq!(
+        (from.id.as_str(), from.key.as_str(), from.stands.as_str()),
+        ("i41", "KEY-41", "open")
+    );
     // The words from before are in its history.
-    let texts = |of| team.board.texts(of).unwrap().into_iter().map(|one| one.text.text.clone()).collect::<Vec<_>>();
+    let texts = |of| {
+        team.board
+            .texts(of)
+            .unwrap()
+            .into_iter()
+            .map(|one| one.text.text.clone())
+            .collect::<Vec<_>>()
+    };
     assert_eq!(texts(TextOf::Title(&copy))[0], "KEY-41: Ferry Times are wrong");
     assert_eq!(texts(TextOf::Description(&copy))[0], text);
     // The roadmap item is as it was, and the first look after the press finds nothing to write.
@@ -306,22 +320,46 @@ fn a_title_that_had_no_room_is_the_issue_s_as_far_as_it_goes() {
 fn what_is_not_clear_stays_at_jira_until_the_owner_says_so() {
     let mut team = Team::default();
     let other = team.has("KEY-41: Winter times", Fields::default());
-    let (one, two) = (team.has("KEY-42: Twice", Fields::default()), team.has("KEY-42: twice", Fields::default()));
+    let (one, two) = (
+        team.has("KEY-42: Twice", Fields::default()),
+        team.has("KEY-42: twice", Fields::default()),
+    );
     team.has("KEY-99: Gone there", Fields::default());
     team.has("Beside it (KEY-43)", Fields::default());
-    let space = space(vec![issue(41, "Ferry times"), issue(42, "Twice"), issue(43, "Beside it")]);
+    let space = space(vec![
+        issue(41, "Ferry times"),
+        issue(42, "Twice"),
+        issue(43, "Beside it"),
+    ]);
 
     let arrival = team.brings(&space, &[]);
     let is = says(&arrival);
-    assert_eq!((is.tied, is.others, is.differ.len(), is.several.len()), (0, 1, 1, 1));
-    assert_eq!((is.differ[0].title.as_str(), is.differ[0].same), ("Ferry times", false));
+    assert_eq!(
+        (is.tied, is.others, is.differ.len(), is.several.len()),
+        (0, 1, 1, 1)
+    );
+    assert_eq!(
+        (is.differ[0].title.as_str(), is.differ[0].same),
+        ("Ferry times", false)
+    );
     assert_eq!(is.differ[0].here[0].id, other);
     let those: Vec<&str> = is.several[0].here.iter().map(|one| one.id.as_str()).collect();
     assert_eq!(those, [one.as_str(), two.as_str()]);
-    let here: Vec<&str> = team.board.items().filter_map(|item| Some(item.elsewhere.as_ref()?.key.as_str())).collect();
+    let here: Vec<&str> = team
+        .board
+        .items()
+        .filter_map(|item| Some(item.elsewhere.as_ref()?.key.as_str()))
+        .collect();
     assert_eq!(here, ["KEY-43"]);
     // Nor does the follower bring them.
     assert_eq!(team.follows(&space), 0);
+    let issues: Vec<Issue> = is.stay().collect();
+    let now = |team: &Team| {
+        let is = waiting(&team.board, JIRA, &issues);
+        (is.differ.len(), is.several.len(), is.clear)
+    };
+    assert_eq!(now(&team), (1, 1, 0));
+    assert_eq!(were(&team.board, "space"), 0);
 
     // The owner says that the one is it, and ends one of the two.
     team.sets(
@@ -332,7 +370,15 @@ fn what_is_not_clear_stays_at_jira_until_the_owner_says_so() {
         },
         "",
     );
+    // What is clear by now is tied at the next look.
+    assert_eq!(now(&team), (1, 0, 1));
+    assert_eq!(
+        not_here(&source(&space), &team.board),
+        BTreeSet::from(["i41", "i42"].map(str::to_owned))
+    );
     let arrival = team.brings(&space, &["i41"]);
+    assert_eq!(now(&team), (0, 0, 0));
+    assert_eq!(were(&team.board, "space"), 2);
     assert_eq!(says(&arrival).tied, 2);
     assert_eq!(team.board.item(&other).unwrap().title, "Ferry times");
     assert_eq!(team.board.item(&one).unwrap().title, "Twice");
@@ -364,7 +410,10 @@ fn a_copy_ends_or_is_opened_again_as_its_issue_stands() {
     // One that has ended at both, under another title, is nobody's question.
     assert!(is.differ.is_empty());
     let state = |id: &str| team.board.item(id).unwrap().state.as_str();
-    assert_eq!((state(&done), state(&dropped), state(&opened)), ("done", "dropped", "open"));
+    assert_eq!(
+        (state(&done), state(&dropped), state(&opened)),
+        ("done", "dropped", "open")
+    );
     assert_eq!(team.board.item(&done).unwrap().title, "Long done");
     assert_eq!(team.follows(&space), 0);
 }
@@ -373,7 +422,11 @@ fn a_copy_ends_or_is_opened_again_as_its_issue_stands() {
 fn a_comment_that_was_copied_does_not_come_again() {
     let mut team = Team::default();
     let copy = team.has("KEY-41: Ferry times", Fields::default());
-    team.sets(&copy, Fields::default(), "Sam Lee (2026-12-01):\n\nThe **winter** times are wrong.");
+    team.sets(
+        &copy,
+        Fields::default(),
+        "Sam Lee (2026-12-01):\n\nThe **winter** times are wrong.",
+    );
     team.sets(&copy, Fields::default(), "I think: yes.");
     let mut space = space(vec![issue(41, "Ferry times")]);
     space.cards[0].comments = 3;

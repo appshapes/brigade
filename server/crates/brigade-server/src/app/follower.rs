@@ -21,6 +21,7 @@ use brigade_connect::arrive::{Left, board_name, labels_of, words_there};
 use brigade_connect::back::{
     Back, Field, Goes, Marks, Stayed, Stays, Way, Went, due, marks, way as way_back,
 };
+use brigade_connect::copies::Issue;
 use brigade_connect::made::{New, QUIET_AT_MOST};
 use brigade_connect::numbers::settle;
 use brigade_connect::past::all_archived;
@@ -121,6 +122,8 @@ pub struct Standing {
     pub along: BTreeMap<String, Moment>,
     /// Of a space of Jira that was read: how many issues only some may read, and up to how many more Jira does not show.
     pub closed: Option<(usize, usize)>,
+    /// The issues of such a space that stay there because their copies here are not clear.
+    pub copies: Arc<Vec<Issue>>,
 }
 
 /// What is known of one board since the server was started.

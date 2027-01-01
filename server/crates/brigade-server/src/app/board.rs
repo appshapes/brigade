@@ -32,6 +32,7 @@ use brigade_connect::apart::apart;
 use brigade_connect::arrive::{BoardComes, Here, Left, ListGoes, Numbered, PersonComes, Why};
 use brigade_connect::attached::{Hang, hang, has_some_to_go};
 use brigade_connect::back::Stayed;
+use brigade_connect::copies::{self, Copies, Waiting};
 use brigade_connect::follow::{Apart, CameIn, came_in, differs};
 use brigade_connect::jira::JIRA;
 use brigade_connect::made::{QUIET_AT_MOST, Silent, silent};
@@ -243,6 +244,9 @@ struct LookBeside<'a> {
     /// What its tool alone has to say of it.
     #[serde(skip_serializing_if = "Option::is_none")]
     there: Option<Value>,
+    /// What becomes of the copies of its cards that are here already, where there are any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    copies: Option<&'a Copies>,
 }
 
 /// The projects whose pages have something of a change in one of the board's directories.
@@ -952,6 +956,14 @@ impl Fold {
                     }
                     if tool == JIRA {
                         one["space"] = space_here(&self.board, id, its.closed.unwrap_or_default());
+                        let copied = copies::were(&self.board, id);
+                        if copied > 0 {
+                            one["space"]["copied"] = json!(copied);
+                        }
+                        let waiting = copies::waiting(&self.board, tool, &its.copies);
+                        if waiting != Waiting::default() {
+                            one["space"]["copies"] = json!(waiting);
+                        }
                     }
                     let waits_for = its.waits_for.as_ref().and_then(|id| self.board.item(id));
                     if let Some(item) = waits_for {
@@ -1377,7 +1389,7 @@ impl Looking {
                     added: reading.map(|one| one.added.clone()).unwrap_or_default(),
                     space: { source.boards.iter() }
                         .find(|there| there.id == board.id)
-                        .and_then(space_of),
+                        .and_then(|there| space_of(there, &arrival.copies)),
                 }
             });
         let there = source.boards.iter().find(|there| there.id == first.id);
@@ -1479,6 +1491,7 @@ impl Looking {
             shown: arrival.shown(),
             hangs,
             there,
+            copies: Some(&arrival.copies).filter(|copies| copies.is_any()),
         })?;
         Ok(format!("{{\"board\":{whole},\"beside\":{beside}}}"))
     }
@@ -2483,11 +2496,15 @@ fn connection_to(team_ref: &str, source: &Source) -> String {
 }
 
 /// How a space of Jira was read, so that it is read so again; none of a board of another tool.
-fn space_of(there: &SourceBoard) -> Option<Space> {
+fn space_of(there: &SourceBoard, copies: &Copies) -> Option<Space> {
     let dropped = there.ends.iter().filter(|end| end.is_dropped);
     Some(Space {
         versions: there.releases_are? == ReleasesAre::Versions,
         dropped: dropped.map(|end| end.id.clone()).collect(),
+        same: { copies.differ.iter() }
+            .filter(|one| one.same)
+            .map(|one| one.id.clone())
+            .collect(),
     })
 }
 

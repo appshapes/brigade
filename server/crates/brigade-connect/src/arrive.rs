@@ -1203,9 +1203,11 @@ impl Arriving<'_> {
                 .iter()
                 .map(|at| match &cards[*at] {
                     // A copy that comes to another list than it is in is new there.
-                    CardComes { item: Some(id), is_copy, .. }
-                        if !is_copy || { self.here.board.item(id) }.is_some_and(|item| item.list == key) =>
-                    {
+                    CardComes {
+                        item: Some(id),
+                        is_copy,
+                        ..
+                    } if !is_copy || { self.here.board.item(id) }.is_some_and(|item| item.list == key) => {
                         InRow::Here(id)
                     }
                     card => InRow::New(card.number),
@@ -1382,7 +1384,9 @@ impl Arriving<'_> {
         }
         // What was copied with a card is on its work item already, as a comment like any other. So is one that somebody wrote there since.
         for (card, (its, _)) in &mut notes {
-            let Some(item) = self.known.get(card) else { continue };
+            let Some(item) = self.known.get(card) else {
+                continue;
+            };
             let old = its.iter().copied();
             let old = old.filter(|note| self.since.is_none_or(|since| note.at < since));
             let copied = copies::copied_notes(item, self.source.tool, &old.collect::<Vec<_>>());

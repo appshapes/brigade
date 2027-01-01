@@ -11,11 +11,11 @@ use brigade_board::stands::{DONE, DROPPED};
 use brigade_board::time::Instant;
 use brigade_board::write::{File, Refused};
 
-use crate::copies;
 use crate::arrive::{
     Answers, Here, ListGoes, Settled, arrive_with, id_of, is_open, item_in, known_cards, name_of, open_lists,
     tags_of,
 };
+use crate::copies;
 use crate::follow::{board_then, goes_on};
 use crate::lists::Plan;
 use crate::source::{Is, Source, SourceBoard, SourceCard, Stands, Tool};
