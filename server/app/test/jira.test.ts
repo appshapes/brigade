@@ -281,7 +281,7 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       switches.hangs = { files: 0, bytes: 0, cards: 0, room: 4_800_000_000, most: 25_000_000, comes: true, stay: [{ why: "too_large", count: 1, size: 31_000_000 }] };
       await on.open(`jira?board=${FERRY.id}`);
       await page.getByRole("listitem").filter({ hasText: "1 file is too large. It has 31 MB, and this server takes files up to 25 MB. It stays in Jira." }).waitFor();
-      await page.getByText("one that is deleted there, or whose comment only some may read later, goes from here too and cannot be put back.").waitFor();
+      await page.getByText("one that is deleted there, or whose comment only some may read later, goes from here too and cannot be put back. On finished work that has left your lists, it stays here.").waitFor();
       assert.equal(await page.getByRole("switch", { name: /^Files come too/ }).count(), 0);
     } finally {
       await on.end();
@@ -307,7 +307,7 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
         "4 comments, 2 files and up to 5 work items that only some may read stay in Jira. There can also be comments and files that Jira does not show to Brigade, and we cannot count those.",
         "Pictures in a text stand there by their names, and are among the files of the work item.",
       ]) await page.getByRole("listitem").filter({ hasText: line }).waitFor();
-      await page.getByText("one that is deleted there, or whose comment only some may read later, goes from here too and cannot be put back.").waitFor();
+      await page.getByText("one that is deleted there, or whose comment only some may read later, goes from here too and cannot be put back. On finished work that has left your lists, it stays here.").waitFor();
       await shot("look");
       // With the switch off the files stay, and no line counts one.
       await look.getByRole("switch").click();
@@ -337,7 +337,7 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
         "3 comments, 2 files and up to 4 work items that only some may read",
         "3 comments and 2 files by programs and closed accounts",
         "Comments and files that Jira does not show to Brigade do not come here either, and we cannot count them.",
-        "If a file is deleted in Jira, or only some may read its comment later, it goes from here too and cannot be put back. Until then your team can open it, and its name stays on your team’s machines.",
+        "If a file is deleted in Jira, or only some may read its comment later, it goes from here too and cannot be put back. Until then your team can open it, and its name stays on your team’s machines. On finished work that has left your lists, such a file stays here.",
       ]) await its.getByText(line).waitFor();
       await shot("page");
       assert.doesNotMatch((await its.innerText()).replaceAll("Somebody on Jira", ""), /Trello|\bcards?\b|archive|on Jira/i);

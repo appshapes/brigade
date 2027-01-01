@@ -247,7 +247,7 @@ When a file that came from Jira is deleted there, or only some may read its comm
 
 The same becomes of all files of a work item that is deleted in Jira, that gets a security level, or that Brigade cannot read there any more. Its texts stay here. One that was moved to another space keeps its files.
 
-**All of this is so for work that is still on your board's lists.** Work that is finished in Jira and has left the lists is not read again, so its files stay here and your team can open them, also when somebody deletes or restricts them in Jira later. If such a file has to go, remove it from its work item here too. It can be put back for 30 days.
+**All of this is so for work that is still on your board's lists.** Work that is finished in Jira and has left the lists is not read again, so its files stay here and your team can open them, also when somebody deletes or restricts them in Jira later. If such a file has to go, remove it from its work item here too. For 30 days anybody in your team can put it back.
 
 While your team has the files off, or the space is paused, nothing goes from here.
 

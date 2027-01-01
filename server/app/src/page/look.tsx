@@ -594,7 +594,7 @@ function ReadThen({ there: { administers }, readers, team, comes }: { there: Spa
   return (
     <>
       {administers && <p><b>Brigade has the rights of an admin in this space, and on Jira’s Free plan everybody has them.</b> So we cannot tell whether you look after this one. Bring it only if it is yours to share with {team}.</p>}
-      <p>{whoReads(readers, team)} What is deleted in Jira later stays here{comes ? ", but for files: one that is deleted there, or whose comment only some may read later, goes from here too and cannot be put back. The files lie on Brigade’s server alone." : "."}</p>
+      <p>{whoReads(readers, team)} What is deleted in Jira later stays here{comes ? ", but for files: one that is deleted there, or whose comment only some may read later, goes from here too and cannot be put back. On finished work that has left your lists, it stays here. The files lie on Brigade’s server alone." : "."}</p>
       <p>Your coding sessions read what is written in Jira. Whoever can write in that space writes for them too. A work item comes no matter who made it, even a program.</p>
       <p>Brigade looks for a password by the word before it, as in “password: …”. One that it does not find comes with its text.{comes && " It does not look into files."}</p>
       <p className="quiet small">Brigade can open this space, and every other one that everybody on your Jira can open. It reads the work in a space only after a code from Brigade was in its description or its name.</p>

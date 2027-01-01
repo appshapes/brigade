@@ -90,7 +90,7 @@ function FilesSwitch({ board, files, isYours, isOfMany }: { board: BoardFollowed
           <input type="checkbox" role="switch" checked={isOn} aria-disabled={isSent} onChange={() => sets(isOn ? "no" : going === "off" || going === "goes" ? "both" : "yes")} />
         </label>
       ) : <>{isOfMany ? <h4>{name}</h4> : <h3>{files.is === "no" ? "Files stay where they are" : name}</h3>}<p>{words}</p></>}
-      {board.tool === "jira" && files.is !== "no" && <p className="quiet small and-goes">If a file is deleted in Jira, or only some may read its comment later, it goes from here too and cannot be put back. Until then your team can open it, and its name stays on your team’s machines.</p>}
+      {board.tool === "jira" && files.is !== "no" && <p className="quiet small and-goes">If a file is deleted in Jira, or only some may read its comment later, it goes from here too and cannot be put back. Until then your team can open it, and its name stays on your team’s machines. On finished work that has left your lists, such a file stays here.</p>}
       {isYours && going === "asks" && (
         <>
           <p className="quiet small can-go">{CAN_GO} Everybody who can read {board.name} on Trello can open them then.</p>
