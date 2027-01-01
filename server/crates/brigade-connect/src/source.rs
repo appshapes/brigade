@@ -128,6 +128,8 @@ pub enum Uses {
 pub struct SourceBoard {
     pub id: String,
     pub name: String,
+    /// What stands in front of the number in the key of each of its cards; empty where the tool has no such keys.
+    pub key: String,
     pub link: String,
     /// The id of its workspace, and its name where the tool says it. Both are empty for a board that is in none.
     pub workspace: String,
@@ -178,6 +180,32 @@ pub struct SourceBoard {
     pub ends: Vec<End>,
     /// The highest number that a card there has, also of those that are not handed over; 0 where the cards say it.
     pub highest: i64,
+    /// The keys of its epics, whatever becomes of them.
+    pub epics: BTreeSet<String>,
+    /// Those of its cards that do not come, of which more is asked all the same because of a copy of them here ([`crate::copies`]).
+    pub aside: Vec<Aside>,
+}
+
+impl SourceBoard {
+    /// The ids of its cards and of those beside them.
+    pub(crate) fn ids(&self) -> impl Iterator<Item = &str> {
+        let aside = self.aside.iter().map(|card| card.id.as_str());
+        self.cards.iter().map(|card| card.id.as_str()).chain(aside)
+    }
+}
+
+/// A card of which nothing comes but what ties a copy of it that is here.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Aside {
+    pub id: String,
+    pub number: i64,
+    pub key: String,
+    pub link: String,
+    pub title: String,
+    /// The id of its list, and what its own status is called.
+    pub list: String,
+    pub stands_as: String,
+    pub stands: Stands,
 }
 
 /// A comment or a file that stays there. It has no text, no name and no writer, so that none of them can come this way.

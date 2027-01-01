@@ -9,12 +9,14 @@ import { useTrial } from "./timeline.tsx";
 import { filesGo, goingOf, largeAt, TAKES_ALONG, wentStays } from "../core/files-go.ts";
 import { allStays, apartName, apartSaid, askedSaid, barOf, cameSaid, isAsked, standsOf, stayed, unreadSaid, waitSaid } from "../core/in-step.ts";
 import { count, tellsOf } from "../core/look.ts";
+import { copiesRow } from "../core/copies.ts";
 import { nameThere, numbered } from "../core/elsewhere.ts";
 import { dayOf } from "../core/project.ts";
 import { trialEnded } from "../core/trials.ts";
 import type { BoardFollowed, FollowedAnswer } from "../shapes.ts";
 import { isArchived } from "../core/archived.ts";
 import { Archived } from "./archived.tsx";
+import { CopiesRow, Waiting } from "./copies.tsx";
 import { Dialog } from "./dialog.tsx";
 import { hasHere } from "./elsewhere.tsx";
 import { looksForFollowed } from "./followed.tsx";
@@ -277,6 +279,9 @@ export function ItsWork({ boards, came: all = [], isYours, isOne }: { boards: re
   const byNumber = new Map(items.map((item) => [item.number, item]));
   const stays = boards.flatMap((its) => stayed(its.left ?? [], its.files, its).map((one) => ({ ...one, key: `${its.id} ${one.key}`, board: its.id })));
   const archived = boards.filter(isArchived);
+  const copied = boards.filter(({ space }) => copiesRow(space?.copies));
+  const [seen, setSeen] = useState<string>();
+  const isSeen = boards.find(({ id }) => id === seen);
   // One that does not go there says why, and stands there alone.
   const none = boards.flatMap((its) => {
     const { stays: kept = [], files } = its;
@@ -304,6 +309,7 @@ export function ItsWork({ boards, came: all = [], isYours, isOne }: { boards: re
   const calledBy = ({ id, number }: { id: string; number: number }) => numbered(shown.byId.get(id) ?? { number });
   return (
     <>
+      {isSeen && <Waiting board={isSeen} isYours={isYours} close={() => (setSeen(undefined), copied.length === 0 && document.querySelector<HTMLElement>(".page h1")?.focus({ preventScroll: true }))} />}
       {waiting > 1 && <p className="quiet small">{waitSaid(waiting)}</p>}
       {unread > 0 && <div className="lost" role="note"><p>{unreadSaid(unread)}</p></div>}
       {here.length > 0 && (
@@ -322,9 +328,9 @@ export function ItsWork({ boards, came: all = [], isYours, isOne }: { boards: re
           <Some of={came}>{(one) => <Row key={`${one.id} ${one.at} ${one.what}`} {...one} number={calledBy(one)} says={`${on(one.board)}${nameThere(one.by, one.theirs, shown.people) || "Somebody"} ${cameSaid(one)}`} mark={<Writer shown={shown} name={one.by} id={undefined} theirs={one.theirs} />} end={<When at={one.at} />} />}</Some>
         </Its>
       )}
-      {(stays.length > 0 || archived.length > 0) && (
-        <Its name="What did not come" count={stays.length + archived.length}>
-          <Some of={stays} last={archived.map((its) => <Archived key={its.id} board={its} isYours={isYours} isOne={isOne} />)}>{({ key, board, card, title, says, isPassword }) => <Row key={key} id={card === undefined ? undefined : byNumber.get(card)?.id} number={card === undefined ? undefined : numbered(byNumber.get(card) ?? { number: card })} title={title || byNumber.get(card!)?.title || ""} says={`${on(board)}${says}`} mark={<Icon is={isPassword ? "lock" : "page"} />} />}</Some>
+      {(stays.length > 0 || archived.length > 0 || copied.length > 0) && (
+        <Its name="What did not come" count={stays.length + archived.length + copied.length}>
+          <Some of={stays} last={[...copied.map((its) => <CopiesRow key={`copies ${its.id}`} board={its} see={() => setSeen(its.id)} />), ...archived.map((its) => <Archived key={its.id} board={its} isYours={isYours} isOne={isOne} />)]}>{({ key, board, card, title, says, isPassword }) => <Row key={key} id={card === undefined ? undefined : byNumber.get(card)?.id} number={card === undefined ? undefined : numbered(byNumber.get(card) ?? { number: card })} title={title || byNumber.get(card!)?.title || ""} says={`${on(board)}${says}`} mark={<Icon is={isPassword ? "lock" : "page"} />} />}</Some>
           {boards.some(({ tool }) => tool === "jira") && <p className="quiet small">Comments{boards.some(({ files }) => files && files.is !== "no") && " and files"} that Jira does not show to Brigade do not come here either, and we cannot count them.</p>}
         </Its>
       )}

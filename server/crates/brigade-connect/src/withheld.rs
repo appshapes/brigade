@@ -36,6 +36,7 @@ pub fn looked_through(source: &Source) -> Option<Source> {
         board.releases.is_some()
             || !board.ends.is_empty()
             || !board.behind.is_empty()
+            || !board.aside.is_empty()
             || board.cards.iter().any(says)
     };
     if !source.boards.iter().any(has_any) {
@@ -52,6 +53,7 @@ pub fn looked_through(source: &Source) -> Option<Source> {
     let other = |other: &mut Other| other.title.iter_mut().for_each(look);
     let mut source = source.clone();
     for board in &mut source.boards {
+        board.aside.iter_mut().for_each(|card| look(&mut card.stands_as));
         for card in &mut board.cards {
             look(&mut card.stands_as);
             look(&mut card.ended_as);

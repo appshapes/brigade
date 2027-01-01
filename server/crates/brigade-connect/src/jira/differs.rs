@@ -11,7 +11,7 @@ use crate::withheld::clean;
 /// One number for each line of the page, and the tool's own words where a line has some.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Differs {
-    /// The key of the first of its issues.
+    /// The key of the first of its issues that comes, or of any where none does.
     pub key: String,
     /// `epics` or `versions`.
     pub releases_are: &'static str,
@@ -44,13 +44,14 @@ pub enum Row {
     ReportedBy,
 }
 
-/// Counts them on a space that was read whole.
+/// Counts them on a space that was read whole. `stay` has the ids of those issues that do not come, because their copies here are not clear.
 #[must_use]
-pub fn differs(space: &SourceBoard) -> Differs {
+pub fn differs(space: &SourceBoard, stay: &BTreeSet<String>) -> Differs {
+    let comes = || space.cards.iter().filter(|card| !stay.contains(&card.id));
     let mut is = Differs {
-        key: space
-            .cards
-            .first()
+        key: comes()
+            .chain(&space.cards)
+            .next()
             .map(|card| card.key.clone())
             .unwrap_or_default(),
         releases_are: match space.releases_are {
@@ -60,8 +61,8 @@ pub fn differs(space: &SourceBoard) -> Differs {
         releases: { space.releases.iter().flatten() }
             .filter(|one| !one.is_out)
             .count(),
-        lost: space.cards.iter().filter(|card| card.has_lost).count(),
-        has_pictures: space.cards.iter().any(|card| card.has_pictures),
+        lost: comes().filter(|card| card.has_lost).count(),
+        has_pictures: comes().any(|card| card.has_pictures),
         more_fields: space.more_fields,
         ..Differs::default()
     };
@@ -78,7 +79,7 @@ pub fn differs(space: &SourceBoard) -> Differs {
         }
     }
     let mut types: BTreeMap<String, usize> = BTreeMap::new();
-    for card in &space.cards {
+    for card in comes() {
         // A tag with a key is an epic's name.
         for tag in card.tags.iter().filter(|tag| tag.key.is_empty()) {
             *types.entry(clean(&tag.name).text).or_default() += 1;

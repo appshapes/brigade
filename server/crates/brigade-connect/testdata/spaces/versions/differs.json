@@ -26,6 +26,7 @@
       "board": "Quay app",
       "card": 6,
       "count": 2,
+      "key": "QUAY-6",
       "of": [
         "label-12",
         "label-13"

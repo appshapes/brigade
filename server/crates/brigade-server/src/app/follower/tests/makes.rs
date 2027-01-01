@@ -10,7 +10,7 @@ use super::*;
 struct Remembered<T = Trello>(Arc<Disk>, Arc<T>);
 
 impl<T: AtTool> Reads for Remembered<T> {
-    async fn read(&self, _: &AtWork) -> Result<Arc<Reading>, Held> {
+    async fn read(&self, _: &AtWork, _: BTreeSet<String>) -> Result<Arc<Reading>, Held> {
         Err(Held::Fault)
     }
 
@@ -31,8 +31,8 @@ impl<T: AtTool> Reads for Remembered<T> {
 struct Archived(Archive, Remembered);
 
 impl Reads for Archived {
-    async fn read(&self, of: &AtWork) -> Result<Arc<Reading>, Held> {
-        self.0.read(of).await
+    async fn read(&self, of: &AtWork, _: BTreeSet<String>) -> Result<Arc<Reading>, Held> {
+        self.0.read(of, BTreeSet::new()).await
     }
 
     async fn archive(&self, of: &AtWork, cards: Option<&[String]>) -> Result<Source, Held> {

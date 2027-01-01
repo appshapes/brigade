@@ -50,8 +50,8 @@ export function differs(there: SpaceThere & Partial<Pick<SpaceLooked, "only_read
   const [stays, them] = there.finished === 1 ? ["stays", "it"] : ["stay", "them"];
   const dropped = there.ends?.filter(({ is_dropped }) => is_dropped).length ?? 0;
   const goes = dropped === 0 ? `stands in ${done} ${ends}`
-    : dropped === there.ends!.length ? "ends here at once, as dropped, and is in no release."
-    : `stands in ${done} ${ends} What is dropped here ends at once, and is in no release.`;
+    : dropped === there.ends!.length ? "ends here at once, as dropped."
+    : `stands in ${done} ${ends} What is dropped here ends at once.`;
   says("What is finished", `${goes}${there.finished > 0 ? ` ${capital(many(there.finished, "work item"))} would have ended here by now, and ${stays} in Jira. Once the space is here, you can bring ${them} too.` : ""}`);
 
   // What the general part left, a password first.

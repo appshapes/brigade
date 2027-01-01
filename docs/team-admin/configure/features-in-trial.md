@@ -204,6 +204,7 @@ You see your work items in the lists they would stand in, and beside them what y
 - **Who is who.** Choose who of the team somebody in Jira is. Of two people with one name, the page says which work they have. Programs, and people whose name Jira does not show, are not in the list. What they made comes, and what they have is nobody's here.
 - **What ends in Jira.** For each status that ends work there, say whether it is done or dropped here.
 - **What is different here,** line by line: what comes in another form, and what stays in Jira, with how many.
+- **Copies that are here already,** where a script copied work items from that space onto your board before. This part shows only then, and the next section is about it.
 
 What was read is kept in the server's memory for a quarter of an hour after your last look, and nowhere else. Nobody else in the team sees any of it yet.
 
@@ -226,6 +227,25 @@ What was read is kept in the server's memory for a quarter of an hour after your
 | A picture in a text | It stands there by its name, and the file is among the files of the work item |
 | Sprints, estimates, components and other fields | They stay in Jira |
 
+#### Copies that are here already
+
+A script that copies a space puts the key at the front of each title, as in "KEY-41: Ferry times are wrong". By that key Brigade finds the copy of a work item in Jira, and the two are one from the press on: none comes twice.
+
+| On such a copy | After the press |
+| --- | --- |
+| Title, text, list and person | As in Jira. The title and the text from before stand in its history |
+| Number, comments, and its place under a roadmap item | They stay. It is called by its key, and its number goes on finding it. A comment from Jira that is on it already does not come again |
+| Tags | They stay, and Jira's are added. Only the tag `jira` goes |
+| One that was finished in Jira long ago | It ends here, as done or dropped |
+| One that has ended here and goes on in Jira | It is open again |
+
+Two kinds are not clear. Their work items stay in Jira, because as new ones they would be here twice:
+
+- **The copy has another title than in Jira.** Tick it if it is the same work.
+- **There is more than one copy.** End those that you do not need, or take the key off the front of their titles, and press **Look again**.
+
+You can settle both later as well: the page **Jira** has them under **What did not come**, behind **See which…**. A copy without the key at the front of its title is not found, and its work item comes as a new one. Roadmap items that a script made from epics stay as they are, and your team can end them.
+
 **A space that is very large is refused:** "This space is larger than Brigade can read in one go. Finished work counts too."
 
 When the page says that Jira does not let Brigade in, or does not answer, it goes on asking by itself. Ask whoever runs your server when it stays so ([When something is wrong](../../project-owner/server/jira.md#when-something-is-wrong)).
@@ -241,7 +261,7 @@ They come where your team has **Files** on, under **In trial**, as **Jira** is. 
 
 There can also be files that Jira does not show to Brigade, and nobody here can count those. Jira does not say of a file whether it is harmful, and Brigade does not check it.
 
-A new file comes once it is a minute old.
+A new file comes some minutes after it was attached.
 
 When a file that came from Jira is deleted there, or only some may read its comment now, it is removed here too. Brigade cannot always tell which of the two it was, so neither can be put back: **whoever deletes a file in Jira by mistake cannot get it back from here**, as they can with a file from Trello. The server deletes the file at once. Once everybody can read it there again, it comes again.
 

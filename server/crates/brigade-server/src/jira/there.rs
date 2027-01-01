@@ -1,6 +1,6 @@
 //! Jira as the follower asks it. It has no history and calls nobody, and what goes there is work items 837 and 838: until then it takes nothing.
 //!
-//! **What is known of a space** is in memory: the row of each of its issues, without a title. So a minute in which something was changed asks for
+//! **What is known of a space** is in memory: the row of each of its issues, without a title but for the few that wait because of a copy here. So a minute in which something was changed asks for
 //! that alone. What no search shows is found by the rows of all: an issue that was deleted or moved away, and a link.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -10,7 +10,9 @@ use std::sync::{Arc, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use brigade_board::time::Instant as Moment;
+use brigade_connect::apart::apart;
 use brigade_connect::back::Goes;
+use brigade_connect::copies::{Issue, Those};
 use brigade_connect::jira::asks::{self, Id, MOST_ISSUES, MOST_SPACES};
 use brigade_connect::jira::{JIRA, Kept};
 use brigade_connect::made::NewCard;
@@ -366,6 +368,35 @@ impl There for Jira {
             .retain(|one| !its.people.iter().any(|had| had.id == one.id));
         its.people.append(&mut ended.people);
         Ok(())
+    }
+
+    async fn copied(&self, of: &AtWork, those: &Those) -> Result<Vec<Issue>, Trouble> {
+        let id: Id = of.board.parse().map_err(|_| Trouble::Gone)?;
+        let key = (of.team_ref.clone(), id);
+        // Somebody else can look at it just now: then this look is not through, and the next minute has it again.
+        let in_it = |does: &mut dyn FnMut(&mut Kept)| {
+            let mut all = self.spaces();
+            let kept = all.its.get_mut(&key).and_then(|its| its.kept.as_mut());
+            kept.map(does).ok_or(Trouble::Down)
+        };
+        let mut uncalled = Vec::new();
+        in_it(&mut |kept| uncalled = kept.uncalled(those))?;
+        let texts = match uncalled.is_empty() {
+            true => Vec::new(),
+            false => {
+                let asked = reading::titles(&self.calls, id, &uncalled).await;
+                asked.inspect_err(|trouble| self.say(*trouble))?
+            }
+        };
+        let mut waits = None;
+        in_it(&mut |kept| {
+            let read = apart(|| {
+                texts.iter().try_for_each(|text| kept.calls(text)).ok()?;
+                Some(kept.with_copies(those, &settled(of, None), instant(now())))
+            });
+            waits = read.flatten();
+        })?;
+        waits.ok_or(Trouble::Unread)
     }
 
     async fn is_on(&self, board: &str) -> Result<bool, Trouble> {

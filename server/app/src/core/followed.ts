@@ -3,6 +3,7 @@
 
 import { Failed } from "./ask.ts";
 import type { BoardFollowed, BoardTold, FollowedAnswer, OfBoard } from "../shapes.ts";
+import { wereCopies } from "./copies.ts";
 import { count, tellsOf, TRELLO } from "./look.ts";
 import type { Shown } from "./store.ts";
 
@@ -106,12 +107,12 @@ const severalCame = (boards: number, cards: number, archived: number): string =>
 const many = (n: number, one: string): string => (n === 1 ? `one ${one}` : `${count(n)} ${one}s`);
 
 /** A board is here, or a workspace with so many. */
-export function arrived({ name, cards, tool }: Pick<BoardFollowed, "name" | "cards" | "tool">, archived: number, boards?: number): string {
+export function arrived({ name, cards, tool, space }: Pick<BoardFollowed, "name" | "cards" | "tool" | "space">, archived: number, boards?: number): string {
   if (boards !== undefined) return `${name} is here: ${count(boards)} boards with ${many(cards, "card")}.${stillThere(archived)}`;
   const { card, old, at } = tellsOf({ tool });
   // Of a space, what was finished lately has come: what is there still is not all of what it finished.
   const rest = archived === 0 ? "" : tool === "jira" ? ` ${archived === 1 ? `One ${old} is` : `${count(archived)} ${old}s are`} ${at} still.` : archived === 1 ? ` Its one ${old} is ${at} still.` : ` Its ${count(archived)} ${old}s are ${at} still.`;
-  return `${name} is here, with ${many(cards, card)}.${rest}`;
+  return `${name} is here, with ${many(cards, card)}.${wereCopies({ space }, true)}${rest}`;
 }
 
 /** What is told of in one line: a board, or all of those that came with a workspace by one press. */

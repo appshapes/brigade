@@ -18,12 +18,14 @@ use crate::gateway::standin::{Asked, Said};
 use crate::jira::Jira;
 use crate::jira::tests::{code, page, setting, time_passes as there};
 
+mod copies;
+
 /// A space is read for its arrival as the server reads it.
 struct Served(Arc<Jira>);
 
 impl Reads for Served {
-    async fn read(&self, of: &AtWork) -> Result<Arc<Reading>, Held> {
-        self.0.read_on(of).await.map_err(Held::By)
+    async fn read(&self, of: &AtWork, copied: BTreeSet<String>) -> Result<Arc<Reading>, Held> {
+        self.0.read_on(of, copied).await.map_err(Held::By)
     }
 
     async fn archive(&self, of: &AtWork, issues: Option<&[String]>) -> Result<Source, Held> {
@@ -67,6 +69,13 @@ impl Space {
 
     /// The server has found it by its code.
     async fn shown(name: &str, key: &'static str) -> Self {
+        let space = Self::unseen(name, key).await;
+        space.is_shown().await;
+        space
+    }
+
+    /// Nobody has looked at it yet.
+    async fn unseen(name: &str, key: &'static str) -> Self {
         let spaces = match key {
             "QUAY" => ["versions", "epics"],
             _ => ["epics", "versions"],
@@ -101,7 +110,6 @@ impl Space {
             at,
         };
         space.with.arrivals.knows(&space.with.disk);
-        space.is_shown().await;
         space
     }
 
@@ -123,15 +131,23 @@ impl Space {
 
     /// The owner presses for it as the look has it, but for what they answer.
     async fn brings(&self, answers: Answers) {
-        let wait = Duration::from_secs(60);
-        let looked = self
-            .with
-            .trello
-            .look(self.team(), &self.id, Settled::default(), wait);
-        let Ok(Looked::Read(reading)) = looked.await else {
-            panic!("it is read within a moment")
-        };
+        let reading = self.looked_at().await;
         self.rig.brings_of(reading, answers, None).await.unwrap();
+    }
+
+    /// The owner looks at it.
+    async fn looked_at(&self) -> Arc<Reading> {
+        let (folds, engine) = (&self.with.folds, &self.with.engine);
+        let settled = Settled {
+            copied: folds.copied(engine, self.team(), Jira::TOOL).await.unwrap(),
+            ..Settled::default()
+        };
+        let wait = Duration::from_secs(60);
+        let looked = self.with.trello.look(self.team(), &self.id, settled, wait);
+        match looked.await {
+            Ok(Looked::Read(reading)) => reading,
+            _ => panic!("it is read within a moment"),
+        }
     }
 
     /// The server looks, as each minute, and is through with it.
@@ -1045,6 +1061,12 @@ impl Space {
     /// A space that is here on a server that keeps files, for a team that has them on and whose owner had them come.
     async fn with_files(name: &str) -> Self {
         let mut space = Self::new(name).await;
+        space.has_files_come().await;
+        space
+    }
+
+    async fn has_files_come(&mut self) {
+        let space = self;
         space.with.store = Some(store_of(&space.rig, 10_000_000));
         let act = Act::Trial(
             space.rig.team_ref.clone(),
@@ -1068,7 +1090,6 @@ impl Space {
             })
             .await;
         space.after(61).await;
-        space
     }
 
     fn has(&self, id: &str) -> bool {

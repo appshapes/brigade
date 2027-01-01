@@ -304,6 +304,7 @@ fn a_team_follows_one_tool_and_each_has_its_own_switch() {
     let its = connections::Space {
         versions: true,
         dropped: ["10105".to_owned()].into(),
+        same: ["10041".to_owned()].into(),
     };
     let space = Bringing {
         tool: "jira",

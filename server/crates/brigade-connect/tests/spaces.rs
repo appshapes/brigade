@@ -324,7 +324,7 @@ fn drawn(space: &SourceBoard) -> String {
 /// What the app gets to say what is different here. Its own test reads it (`server/app/test/differs.test.ts`).
 fn different(space: &SourceBoard) -> String {
     let (arrival, _) = arrival(space);
-    let said = serde_json::json!({ "there": differs(space), "boards": arrival.boards, "left": arrival.left });
+    let said = serde_json::json!({ "there": differs(space, &BTreeSet::new()), "boards": arrival.boards, "left": arrival.left });
     format!("{}\n", serde_json::to_string_pretty(&said).unwrap())
 }
 

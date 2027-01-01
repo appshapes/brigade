@@ -204,7 +204,7 @@ async fn whose_card_it_is_outlasts_what_is_remembered_of_its_board() {
 struct WithoutTrello(Arc<Disk>);
 
 impl Reads for WithoutTrello {
-    async fn read(&self, _: &AtWork) -> Result<Arc<Reading>, Held> {
+    async fn read(&self, _: &AtWork, _: BTreeSet<String>) -> Result<Arc<Reading>, Held> {
         Err(Held::NoAccount)
     }
 

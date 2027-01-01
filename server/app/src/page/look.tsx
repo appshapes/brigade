@@ -6,6 +6,7 @@ import { Navigate, useNavigate } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ask, Failed, inTurn, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
 import { differs, howMuch } from "../core/differs.ts";
+import { CopiesLooked } from "./copies.tsx";
 import { arriving, canBeNew, count, differences, goals, guessed, isAlone, isMatched, listsOf, numbersOf, rowsOf, sent, shownOf, tellsOf, whoIsWho, type Rows, type Said } from "../core/look.ts";
 import { filesFirst, hangsSaid, linksSaid, staying } from "../core/files-come.ts";
 import type { Shown } from "../core/store.ts";
@@ -229,7 +230,7 @@ function useLook(tool: Tool, of: LookedAt) {
     // What is left is said by the board's name, so of two that have one name the first is told of all of it.
     const archivedOf = (name: string) => left.reduce((sum, one) => sum + (one.why === "archived_cards" && one.board === name ? one.count : 0), 0);
     const names = these.map(({ name }) => name);
-    for (const [nth, { id, name }] of these.entries()) isBringing(team_ref, id, look.beside.there?.finished ?? (names.indexOf(name) === nth ? archivedOf(name) : 0));
+    for (const [nth, { id, name }] of these.entries()) isBringing(team_ref, id, (look.beside.there && (look.beside.there.finished ?? 0)) ?? (names.indexOf(name) === nth ? archivedOf(name) : 0));
     setAsked(({ failed: _, ...was }) => ({ ...was, isBringing: true }));
     try {
       await ask("bring", { team_ref, ...(tool === "jira" && { tool }), readings: look.readings.filter((_, nth) => look.beside.boards[nth]?.comes), ...(isWhole && { workspace: at, seen: [...(whole.current?.seen ?? []), ...(whole.current?.unread ?? [])].map(({ id }) => id) }), ...(look.beside.shown && { shown: look.beside.shown }), ...(Object.keys(answers).length > 0 && { answers }) }, AbortSignal.timeout(LOADS));
@@ -252,7 +253,9 @@ function useLook(tool: Tool, of: LookedAt) {
       send(wanted.current, because);
     }
   };
-  return { ...asked, say, bring, reads, ticks, again: () => send(wanted.current) };
+  /** The same with what was read thrown away: what stands here or there can have changed since. */
+  const anew = () => ((readings.current = undefined), send(wanted.current));
+  return { ...asked, say, bring, reads, ticks, anew, again: () => send(wanted.current) };
 }
 
 /** How each tool is spoken of before anything of it came. */
@@ -263,7 +266,7 @@ const WORDS = {
 };
 
 function Look({ tool, of }: { tool: Tool; of: LookedAt }) {
-  const { look, answers, failed, isGone, cards, whole, isAsking, isBringing: isSent, say, again, bring, reads, ticks } = useLook(tool, of);
+  const { look, answers, failed, isGone, cards, whole, isAsking, isBringing: isSent, say, again, anew, bring, reads, ticks } = useLook(tool, of);
   const ui = useUi();
   const shown = useMemo(() => look && shownOf(look.board), [look]);
   const words = WORDS["workspace" in of ? "workspace" : tool];
@@ -289,7 +292,7 @@ function Look({ tool, of }: { tool: Tool; of: LookedAt }) {
   return (
     <PeopleContext value={shown.people}>
       <AsBoard look={look} shown={shown} name={whole?.is.name ?? nameOf(look)} />
-      <Beside look={look} shown={shown} answers={answers} say={say} failed={failed} isAsking={isAsking} isRead={cards === undefined} isSent={isSent} bring={() => bring(look)} whole={of_all} />
+      <Beside look={look} shown={shown} answers={answers} say={say} failed={failed} isAsking={isAsking} isRead={cards === undefined} isSent={isSent} bring={() => bring(look)} again={anew} whole={of_all} />
     </PeopleContext>
   );
 }
@@ -457,7 +460,7 @@ function Boards({ is, rows: { title, note, rows, isToChoose, sum, isTooMuch, isU
   );
 }
 
-function Beside({ failed, isAsking, isRead, isSent = false, bring, whole, ...panel }: Panel & { failed: Why | undefined; isAsking: boolean; /** Nothing is being read over there. */ isRead: boolean; isSent: boolean | undefined; bring: () => Promise<void>; whole: WholePanel | undefined }) {
+function Beside({ failed, isAsking, isRead, isSent = false, bring, again, whole, ...panel }: Panel & { /** Has it read over there anew. */ again: () => void; failed: Why | undefined; isAsking: boolean; /** Nothing is being read over there. */ isRead: boolean; isSent: boolean | undefined; bring: () => Promise<void>; whole: WholePanel | undefined }) {
   const { look: { beside, board }, answers } = panel;
   const { team } = useWhere();
   const now = useShown();
@@ -469,7 +472,8 @@ function Beside({ failed, isAsking, isRead, isSent = false, bring, whole, ...pan
   const [from] = come;
   const name = whole?.is.name ?? from?.name ?? tool;
   const sum = (of: "known" | "cards") => come.reduce((all, one) => all + (one[of] ?? 0), 0);
-  const [known, cards] = [sum("known"), sum("cards")];
+  // A copy does not stay as it is: what becomes of those is said by itself.
+  const [known, cards] = [sum("known") - (beside.copies?.open ?? 0), sum("cards")];
   // Of several boards those are asked about whose place was guessed: lists of one name are one here, which needs no word.
   const goTo = isChoosing ? beside.lists : whole ? guessed(beside, answers) : isMatched(beside, answers) ? beside.lists : [];
   const isYours = useOwns();
@@ -516,6 +520,7 @@ function Beside({ failed, isAsking, isRead, isSent = false, bring, whole, ...pan
         {known > 0 && <p>{known === cards ? (known === 1 ? `Its one ${card} is` : `All ${count(known)} of its ${card}s are`) : known === 1 ? `One of its ${card}s is` : `${count(known)} of its ${card}s are`} here already, and {known === 1 ? "stays" : "stay"} as {known === 1 ? "it is" : "they are"}.</p>}
         {failed && <p ref={alert} role="alert">{failed.first && <><b>{failed.first}</b> </>}{failed.says}{failed.isRefusal && " Nothing was changed."}</p>}
         {whole && <Boards {...whole} only={panel.look.only_reads ?? []} tool={tool} isBusy={isAsking || isSent} />}
+        {there && beside.copies && <CopiesLooked copies={beside.copies} there={there} isBusy={isAsking || !!isSent} say={panel.say} again={again} />}
         {joined && (
           <section>
             <h3>{joined.title}</h3>

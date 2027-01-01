@@ -10,7 +10,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
-import type { Act, ActAnswer, BoardAtTrello, BoardFollowed, BoardTold, CameIn, DoorRequests, FilesCome, FollowedAnswer, FromJiraAnswer, FromTrelloAnswer, HangsThere, Held, Invitation, LinkAnswer, LookAnswer, LookAnswers, MeAnswer, Once, OwnerSince, OwnerTold, OwnerWaits, PeopleAnswer, Person, Refusal, Requests, ShownLists, StayThere, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
+import type { Act, ActAnswer, BoardAtTrello, BoardFollowed, BoardTold, CameIn, CopiesHere, DoorRequests, FilesCome, FollowedAnswer, FromJiraAnswer, FromTrelloAnswer, HangsThere, Held, Invitation, LinkAnswer, LookAnswer, LookAnswers, MeAnswer, Once, OwnerSince, OwnerTold, OwnerWaits, PeopleAnswer, Person, Refusal, Requests, ShownLists, StayThere, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
 import { build, type Built } from "../build.ts";
 import { Board, checked, oneLine, Refused, refuse } from "./board.ts";
 import { berths } from "./berths.ts";
@@ -72,6 +72,9 @@ interface Switches {
   spaceLook?: SpaceName;
   /** What hangs on its work items, in place of what hangs there in the example. */
   hangs?: HangsThere["files"];
+  /** What becomes of the work items here that somebody copied from that space before; and what was ticked each time they were looked at again. */
+  copies?: CopiesHere;
+  copiesAsked: string[][];
   spaceAsks: (Requests["look"]["asks"] | Requests["bring"]["asks"])[];
   /** The most bytes of a file that the server takes. With none it keeps no files, and nobody hears of that feature. */
   fileBytes?: number;
@@ -156,7 +159,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
   );
   const invitations = new Map<string, Invitation[]>();
   const removed = new Set<string>();
-  const switches: Switches = { failing: new Map(), lose: false, down: false, slow: 0, late: 0, signedOut: false, letGo: new Set(), pictures: new Map(), trials: new Map(), owners: new Map(), ownersPast: new Set(), ownersTold: new Map(), trello: {}, spaceAsks: [], reading: 0, brings: { cards: 8, every: 100 }, stands: {}, came: [], version: "0.74.0", sessions: options.sessions ?? 0,
+  const switches: Switches = { failing: new Map(), lose: false, down: false, slow: 0, late: 0, signedOut: false, letGo: new Set(), pictures: new Map(), trials: new Map(), owners: new Map(), ownersPast: new Set(), ownersTold: new Map(), trello: {}, spaceAsks: [], copiesAsked: [], reading: 0, brings: { cards: 8, every: 100 }, stands: {}, came: [], version: "0.74.0", sessions: options.sessions ?? 0,
     door: { providers: [{ name: "google", title: "Google" }, { name: "microsoft", title: "Microsoft", work_only: true }], links: new Map() },
   };
   const asked = new Map<string, number>();
@@ -218,6 +221,11 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     if (dropped) for (const end of look.beside.there!.ends) end.is_dropped = dropped.includes(end.id);
     look.beside.there!.administers = !!switches.jira!.administers;
     if (switches.hangs) look.beside.hangs = { files: switches.hangs };
+    if (switches.copies) {
+      const { differ, ...copies } = switches.copies;
+      for (const one of look.beside.boards) if (one.comes) one.known = (one.known ?? 0) + copies.open;
+      look.beside.copies = { ...copies, differ: differ.map((one) => ({ ...one, same: asks.answers?.same?.[one.id] === one.here[0]!.title })) };
+    }
     return look;
   };
 
@@ -435,6 +443,17 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       if (cards !== can_come || cards === 0) refuse("conflict", "other_number", "Another number of archived cards can come by now. Nothing has come yet.");
       switches.stands = { ...switches.stands, archived: { here, there, can_come, comes: { cards: 0, of: cards } } };
       return { board: thereOf(board).id };
+    },
+    "follow-copies": ({ same, ...asks }, board) => {
+      ownersOf(board, asks);
+      if (switches.reading > 0) return { still_reading: { cards: 1000 * switches.reading-- } };
+      switches.copiesAsked.push(Object.keys(same));
+      const { space } = switches.stands;
+      const { differ = [], several = [], clear = 0 } = space?.copies ?? {};
+      const rest = differ.filter(({ id }) => !(id in same));
+      const { copies: _, ...its } = space!;
+      switches.stands = { ...switches.stands, space: { ...its, ...(rest.length + several.length > 0 && { copies: { differ: rest, several } }) } };
+      return { follow: clear + differ.length - rest.length };
     },
     "leave-there": (_, board) => (ownersTrello(board), { left: true }),
     "let-go": (asks, board) => {
