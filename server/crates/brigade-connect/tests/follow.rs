@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 
 use brigade_board::Board;
 use brigade_board::change::Fields;
+use brigade_board::elsewhere::{FOR_SOME, UNREADABLE};
 use brigade_board::item::Item;
 use brigade_board::place::Spot;
 use brigade_board::time::Instant;
@@ -15,7 +16,9 @@ use brigade_connect::arrive::{Here, Numbered};
 use brigade_connect::follow::{Following, Prints, board_then, came_in, follow};
 use brigade_connect::past::{Of, archived_here, archived_there, past, room_for_archived};
 use brigade_connect::right::put_right;
-use brigade_connect::source::{Checklist, Does, Gone, Source, SourceBoard, SourceCard, SourceList, Tick};
+use brigade_connect::source::{
+    Checklist, Does, Gone, How, Source, SourceBoard, SourceCard, SourceList, Tick,
+};
 use brigade_connect::trello::{TRELLO, stands};
 use brigade_connect::{Answers, Awaited, Changes, arrive, let_go};
 
@@ -279,6 +282,7 @@ fn a_card_that_was_on_another_board_meanwhile_is_where_it_is_there() {
     both.there.gone.push(Gone {
         card: card.id.clone(),
         to: Some(("other".to_owned(), "Other".to_owned())),
+        ..Gone::default()
     });
     both.looks();
     let had = std::mem::replace(&mut card.list, "other-doing".to_owned());
@@ -286,6 +290,7 @@ fn a_card_that_was_on_another_board_meanwhile_is_where_it_is_there() {
         id: "other-doing".to_owned(),
         name: "Doing".to_owned(),
         is_archived: false,
+        ..SourceList::default()
     };
     let other = SourceBoard {
         id: "other".to_owned(),
@@ -531,6 +536,7 @@ fn a_card_that_is_marked_complete_ends_as_done_from_any_list() {
     both.there.gone.push(Gone {
         card: "card9".to_owned(),
         to: None,
+        ..Gone::default()
     });
     both.looks();
     assert_eq!([9, 10].map(|nth| state(&both, nth)), ["ended", "dropped"]);
@@ -550,6 +556,7 @@ fn a_card_ends_only_where_the_tool_says_that_it_is_gone() {
     let to = |nth: usize, to: Option<(&str, &str)>| Gone {
         card: format!("card{nth}"),
         to: to.map(|(id, name)| (id.to_owned(), name.to_owned())),
+        ..Gone::default()
     };
     both.there.gone = vec![
         to(1, None),
@@ -578,6 +585,96 @@ fn a_card_ends_only_where_the_tool_says_that_it_is_gone() {
     both.is_in_step();
 }
 
+/// Of a card that the tool shows to some people alone now, or that cannot be read any more (work item 832).
+#[test]
+fn a_card_that_can_be_read_again_is_seen_again() {
+    for (how, gone, state) in [
+        (How::ForSome, FOR_SOME, "open"),
+        (How::Unreadable, UNREADABLE, "ended"),
+    ] {
+        let mut both = Both::new();
+        both.minute = 5;
+        both.sets(2, title("We work on it"));
+        let cards = both.there.cards.clone();
+        both.there
+            .cards
+            .retain(|card| !["card1", "card2"].contains(&card.id.as_str()));
+        both.there.gone = vec!["card1", "card2"]
+            .into_iter()
+            .map(|card| Gone {
+                card: card.to_owned(),
+                to: None,
+                how,
+            })
+            .collect();
+        both.minute += 1;
+        both.looks();
+        let is = |both: &Both, nth: usize| {
+            let item = both.item(nth);
+            let from = item.elsewhere.as_ref().unwrap();
+            (item.state.clone(), from.stands.clone(), from.gone.clone())
+        };
+        let as_is =
+            |state: &str, stands: &str, gone: &str| (state.to_owned(), stands.to_owned(), gone.to_owned());
+        // Who sees it there can work on it still, and nothing says so of one that cannot be read.
+        assert_eq!(is(&both, 1), as_is(state, "deleted", gone));
+        assert_eq!(
+            is(&both, 2),
+            as_is("open", "deleted", gone),
+            "somebody here works on it"
+        );
+        // A tool that goes on naming them as gone takes nothing off of which way they went.
+        both.minute += 1;
+        both.is_in_step();
+        both.there.gone.clear();
+        both.there.cards = cards;
+        // Read from what is written: a reader drops the word beside "open" by itself.
+        let back = texts(&both.looks());
+        let of_cards: Vec<_> = back
+            .iter()
+            .filter(|text| text.contains(r#""stands":"open""#))
+            .collect();
+        assert_eq!(of_cards.len(), 2, "{back:?}");
+        assert!(!back.iter().any(|text| text.contains(r#""gone""#)), "{back:?}");
+        for nth in [1, 2] {
+            assert_eq!(is(&both, nth), as_is("open", "open", ""));
+        }
+        both.is_in_step();
+    }
+}
+
+/// The way in which it went can be another one later: what was shown to some alone is deleted after all, and then its work item ends. A
+/// card that was moved to a board that the tool does not name is no deleted one.
+#[test]
+fn a_card_that_went_one_way_can_go_another() {
+    let mut both = Both::new();
+    let cards = both.there.cards.len();
+    both.there
+        .cards
+        .retain(|card| card.id != "card1" && card.id != "card3");
+    assert_eq!(both.there.cards.len() + 2, cards);
+    let went = |nth: usize, how: How| Gone {
+        card: format!("card{nth}"),
+        to: None,
+        how,
+    };
+    let is = |both: &Both, nth: usize| {
+        let item = both.item(nth);
+        let from = item.elsewhere.as_ref().unwrap();
+        [&item.state, &from.stands, &from.gone].map(String::clone)
+    };
+    both.there.gone = vec![went(1, How::ForSome), went(3, How::Moved)];
+    both.looks();
+    assert_eq!(is(&both, 1), ["open", "deleted", "for some"]);
+    assert_eq!(is(&both, 3), ["ended", "moved", ""]);
+    both.is_in_step();
+    both.there.gone = vec![went(1, How::AsSaid)];
+    both.minute += 1;
+    both.looks();
+    assert_eq!(is(&both, 1), ["ended", "deleted", ""]);
+    both.is_in_step();
+}
+
 #[test]
 fn a_new_card_comes_to_its_place_and_is_news() {
     let mut both = Both::new();
@@ -603,6 +700,7 @@ fn a_new_list_comes_with_its_first_card_and_one_that_was_taken_off_here_stays_of
             id: "blocked".to_owned(),
             name: "Blocked".to_owned(),
             is_archived: false,
+            ..SourceList::default()
         },
     );
     assert!(both.look().files.is_empty(), "there is nothing in it");
@@ -702,6 +800,7 @@ fn a_card_that_nothing_is_said_of_is_asked_for() {
     both.there.gone.push(Gone {
         card: taken.id,
         to: None,
+        ..Gone::default()
     });
     let looked = both.looks();
     assert!(looked.unsure.is_empty());
@@ -719,6 +818,7 @@ fn a_card_that_came_back_and_ended_there_is_read_whole_before_it_ends() {
     both.there.gone.push(Gone {
         card: taken.id.clone(),
         to: Some(("other".to_owned(), "Workshop".to_owned())),
+        ..Gone::default()
     });
     both.looks();
     assert_eq!(both.item(6).elsewhere.as_ref().unwrap().stands, "moved");
@@ -975,6 +1075,7 @@ fn to_another_followed_board_and_archived_there() {
     both.there.gone.push(Gone {
         card: card.id.clone(),
         to: Some(("other".to_owned(), "Other".to_owned())),
+        ..Gone::default()
     });
     both.looks();
     "other-doing".clone_into(&mut card.list);
@@ -983,6 +1084,7 @@ fn to_another_followed_board_and_archived_there() {
         id: "other-doing".to_owned(),
         name: "Doing".to_owned(),
         is_archived: false,
+        ..SourceList::default()
     };
     let other = SourceBoard {
         id: "other".to_owned(),
@@ -1062,7 +1164,11 @@ fn a_card_that_went_to_a_followed_board_is_asked_for_once() {
     let card = both.there.cards.remove(0).id;
     assert_eq!(both.looks().unsure, [card.as_str()]);
     let to = Some(("other".to_owned(), "Other".to_owned()));
-    both.there.gone.push(Gone { card, to });
+    both.there.gone.push(Gone {
+        card,
+        to,
+        ..Gone::default()
+    });
     assert_eq!(both.looks().unsure, [""; 0]);
     both.there.gone.clear();
     assert_eq!(
@@ -1253,6 +1359,7 @@ fn a_list_that_was_taken_off_here_does_not_come_back_without_a_print() {
             id: "blocked".to_owned(),
             name: "Blocked".to_owned(),
             is_archived: false,
+            ..SourceList::default()
         },
     );
     both.moves(6, "blocked", 0);
@@ -1355,6 +1462,7 @@ fn a_list_that_was_taken_off_here_and_renamed_there_does_not_come_back_without_a
                 id: "blocked".to_owned(),
                 name: "Blocked".to_owned(),
                 is_archived: false,
+                ..SourceList::default()
             },
         );
         both.moves(6, "blocked", 0);
@@ -1409,6 +1517,7 @@ fn new_cards_of_an_empty_list_come_in_their_order() {
             id: "new".to_owned(),
             name: "Later".to_owned(),
             is_archived: false,
+            ..SourceList::default()
         });
         for (from, to) in [(0, 2), (2, 7), (7, 8)] {
             for nth in from..to {
@@ -1658,6 +1767,7 @@ fn a_card_in_a_list_that_is_not_known_yet_waits_for_the_next_look() {
         id: "Parked".to_owned(),
         name: "Parked".to_owned(),
         is_archived: false,
+        ..SourceList::default()
     });
     both.looks();
     let item = both.item(6);
@@ -1680,6 +1790,7 @@ fn the_last_words_on_a_card_in_a_list_that_nobody_saw_open_come() {
             id: "Parked".to_owned(),
             name: "Parked".to_owned(),
             is_archived: true,
+            ..SourceList::default()
         });
         both.moves(6, "Parked", 0);
         both.note(6, "n1", "Not this year.");
@@ -1834,6 +1945,7 @@ impl Both {
             id: "Sprint 12".to_owned(),
             name: "Sprint 12".to_owned(),
             is_archived: true,
+            ..SourceList::default()
         });
         for (nth, list, minute) in archived {
             both.there.cards.push(SourceCard {

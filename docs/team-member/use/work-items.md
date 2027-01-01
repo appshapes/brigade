@@ -353,6 +353,8 @@ under no roadmap item: 7 on the lists (brigade work-item list shows the board)
   reading and with nothing written on them, and come back when it is reopened. What is in progress stays on the lists:
   the list whose key is `doing` and each shown one between it and the list for finished work, or, with no such key, each
   shown one between the first and that. So one work item can be taken up alone, by a move to such a list.
+- **A roadmap item's release is its work's too.** `brigade work-item release 12 Lantern 1.4` has roadmap item 12 go out in it with the
+  work under it, but for what names a release of its own ([Keep its releases](projects.md#keep-its-releases)).
 - **Nobody ends a goal by accident.** When nothing under a roadmap item is left on the lists, it comes first, under `to settle`, and the listing asks
   whether it has ended; `close <number> done`, `close <number> dropped` or `later <number>` answers.
 - **The order is the last one named.** `order` writes the whole order as one change. Two machines that reorder

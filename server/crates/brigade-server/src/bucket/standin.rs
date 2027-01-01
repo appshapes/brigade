@@ -1,8 +1,6 @@
 //! A stand-in for S3 and for the machine that has a role, for tests: a bucket that keeps versions.
 
 use std::collections::BTreeMap;
-use std::io::{Read as _, Write as _};
-use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -10,6 +8,7 @@ use std::time::Duration;
 use brigade_core::hash::sha256_hex_of;
 
 use super::{Address, Bucket, Places, runtime};
+use crate::gateway::standin::{Both, listens};
 use crate::outbound::Outbound;
 
 /// A version of a name: its number, which is 0 for one from before the bucket kept versions, and its bytes, or none for a mark that says it is deleted.
@@ -76,7 +75,7 @@ fn plain(text: &str) -> String {
     String::from_utf8(out).unwrap()
 }
 
-fn read(stream: &mut TcpStream) -> Option<Asked> {
+fn read(stream: &mut dyn Both) -> Option<Asked> {
     let (mut head, mut byte) = (Vec::new(), [0]);
     while !head.ends_with(b"\r\n\r\n") {
         if stream.read(&mut byte).ok()? == 0 {
@@ -276,33 +275,25 @@ impl Has {
 
 impl StandIn {
     pub fn start() -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let at = format!("http://{}", listener.local_addr().unwrap());
         let has = Arc::new(Mutex::new(Has::default()));
         let of_all = Arc::clone(&has);
-        std::thread::spawn(move || {
-            for stream in listener.incoming() {
-                let Ok(mut stream) = stream else { return };
-                let has = Arc::clone(&of_all);
-                std::thread::spawn(move || {
-                    let Some(asked) = read(&mut stream) else { return };
-                    let (status, headers, body) = has.lock().unwrap().answer(&asked);
-                    let is_broken =
-                        asked.method == "GET" && body.len() > 1000 && has.lock().unwrap().breaks_off();
-                    let headers: String = headers
-                        .iter()
-                        .map(|(name, value)| format!("{name}: {value}\r\n"))
-                        .collect();
-                    let long = body.len();
-                    let _ = write!(
-                        stream,
-                        "HTTP/1.1 {status} So\r\ncontent-length: {long}\r\n{headers}\r\n"
-                    );
-                    if asked.method != "HEAD" {
-                        let sent = if is_broken { body.len() / 2 } else { body.len() };
-                        let _ = stream.write_all(&body[..sent]);
-                    }
-                });
+        let at = listens(move |stream| {
+            let has = &of_all;
+            let Some(asked) = read(stream) else { return };
+            let (status, headers, body) = has.lock().unwrap().answer(&asked);
+            let is_broken = asked.method == "GET" && body.len() > 1000 && has.lock().unwrap().breaks_off();
+            let headers: String = headers
+                .iter()
+                .map(|(name, value)| format!("{name}: {value}\r\n"))
+                .collect();
+            let long = body.len();
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status} So\r\ncontent-length: {long}\r\n{headers}\r\n"
+            );
+            if asked.method != "HEAD" {
+                let sent = if is_broken { body.len() / 2 } else { body.len() };
+                let _ = stream.write_all(&body[..sent]);
             }
         });
         Self { has, at }

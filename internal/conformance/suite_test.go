@@ -70,6 +70,12 @@ func lackedByFS(c conformance.Case) string {
 	return ""
 }
 
+// hangLimit is the --limits-at-least of these tests. They ask whether the
+// suite and the fs adapter do what they should, beside whatever else the
+// machine does, so a limit in them only ends a hang; the protocol's own
+// limits are held in CI, where the suite runs alone (ADR 0142).
+const hangLimit = time.Minute
+
 // runSuite runs the suite in-process against adapter with the given
 // selection and returns the exit code and the parsed report. The test
 // process's own environment is handed to Run only so that PATH and TMPDIR
@@ -112,7 +118,7 @@ func TestConformanceFS(t *testing.T) {
 			if c.IsSlow() && testing.Short() {
 				t.Skip("slow case under -short")
 			}
-			code, rep, stderr := runSuite(t, adapter, conformance.Options{Only: []string{c.ID}, Slow: !testing.Short()})
+			code, rep, stderr := runSuite(t, adapter, conformance.Options{Only: []string{c.ID}, Slow: !testing.Short(), LimitsAtLeast: hangLimit})
 			if code != conformance.ExitPass || len(rep.Results) != 1 || rep.Results[0].Status != want || rep.Results[0].Reason != reason {
 				t.Fatalf("%s: exit %d, results %+v, want %s %q\n%s", c.ID, code, rep.Results, want, reason, stderr)
 			}
@@ -169,7 +175,7 @@ func TestConformanceFSWholeRun(t *testing.T) {
 	}
 	t.Logf("case order: --shuffle %d (replay with -conformance-seed=%d)", seed, seed)
 	start := time.Now()
-	code, rep, stderr := runSuite(t, adapter, conformance.Options{Shuffle: seed})
+	code, rep, stderr := runSuite(t, adapter, conformance.Options{Shuffle: seed, LimitsAtLeast: hangLimit})
 	wall := time.Since(start)
 	t.Logf("whole fs run: %d pass, %d fail, %d skip in %s", rep.Summary.Pass, rep.Summary.Fail, rep.Summary.Skip, wall)
 	if code != conformance.ExitPass || rep.Summary.Fail != wholeRunFail {

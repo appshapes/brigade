@@ -20,6 +20,9 @@ pub mod check;
 pub mod hooks;
 pub mod looks;
 mod reading;
+#[cfg(test)]
+pub mod slate;
+mod there;
 pub mod workspaces;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -30,8 +33,8 @@ use std::time::Duration;
 use brigade_board::time::Instant as Moment;
 use brigade_connect::apart::apart;
 use brigade_connect::source::Source;
-use brigade_connect::trello::asks;
 use brigade_connect::trello::way::{self, Added, Own, Seen};
+use brigade_connect::trello::{TRELLO, asks};
 use brigade_core::Error;
 use brigade_core::people::instant;
 use ring::rand::{SecureRandom, SystemRandom};
@@ -792,7 +795,7 @@ impl Trello {
                             continue;
                         }
                         Some(Err(Trouble::Gone)) => return Err(not_seen()),
-                        Some(Err(trouble)) => return Err(trouble.error()),
+                        Some(Err(trouble)) => return Err(trouble.error(TRELLO)),
                     }
                 }
             };
@@ -811,7 +814,7 @@ impl Trello {
         let together = Together::of(read, unread);
         together
             .map(Looked::Read)
-            .ok_or_else(|| Trouble::TooLarge.error())
+            .ok_or_else(|| Trouble::TooLarge.error(TRELLO))
     }
 
     /// What was read a moment ago, after the page was told that it takes longer and before it asked again: it waits for the page for as
@@ -832,7 +835,7 @@ impl Trello {
         let mut state = self.state();
         if state.board(board, of).is_none() {
             return Err(match state.trouble {
-                Some(trouble) if state.seen.is_none() => trouble.error(),
+                Some(trouble) if state.seen.is_none() => trouble.error(TRELLO),
                 _ => not_seen(),
             });
         }

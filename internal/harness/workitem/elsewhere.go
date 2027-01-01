@@ -31,6 +31,14 @@ const (
 	ElsewhereDone     = "done"
 )
 
+// Which of two ways a card went that stands as ElsewhereDeleted without having
+// been deleted: the tool shows it to some people alone now, or it cannot be
+// read any more and the tool does not say why.
+const (
+	GoneForSome    = "for some"
+	GoneUnreadable = "unreadable"
+)
+
 // What a change can carry of another tool, at most.
 const (
 	MaxElsewhereID     = 64
@@ -73,6 +81,11 @@ type Elsewhere struct {
 	// work item has here.
 	Tags   []string `json:"tags,omitzero"`
 	Stands string   `json:"stands"`
+	// Gone is GoneForSome or GoneUnreadable, and empty for a card that was
+	// deleted and for every other Stands. It stands beside Stands and is no
+	// word of it, because a reader that does not know a word there takes it for
+	// open: one from before work item 832 says deleted of both.
+	Gone string `json:"gone,omitzero"`
 	// People are those on the card, whoever it was assigned to when it came
 	// among them.
 	People []ElsewherePerson `json:"people,omitzero"`
@@ -176,9 +189,9 @@ func (r *Release) fromElsewhere(e *ReleaseElsewhere) []string {
 	r.Elsewhere = e
 	switch {
 	case was == nil || was.Tool != e.Tool || was.ID != e.ID:
-		return []string{"joined to its " + e.Word() + " on " + ToolName(e.Tool)}
+		return []string{"joined to its " + e.Word() + " " + InTool(e.Tool)}
 	case was.Key != e.Key || was.Name != e.Name || was.Is != e.Is:
-		return []string{"changed on " + ToolName(e.Tool)}
+		return []string{"changed " + InTool(e.Tool)}
 	}
 	return nil
 }
@@ -225,6 +238,15 @@ func ToolName(tool string) string {
 		return "Jira"
 	}
 	return tool
+}
+
+// InTool is a tool's name after the word that says that something is there:
+// people say "on Trello" and "in Jira".
+func InTool(tool string) string {
+	if tool == "jira" {
+		return "in " + ToolName(tool)
+	}
+	return "on " + ToolName(tool)
 }
 
 // validElsewhereID reports whether id can be another tool's id of something.
@@ -331,6 +353,9 @@ func (e *Elsewhere) clean() *Elsewhere {
 	e.Number, e.Files, e.CommentsLeft = elsewhereCount(e.Number), elsewhereCount(e.Files), elsewhereCount(e.CommentsLeft)
 	if !slices.Contains([]string{ElsewhereArchived, ElsewhereDeleted, ElsewhereMoved, ElsewhereLetGo, ElsewhereDone}, e.Stands) {
 		e.Stands = ElsewhereOpen
+	}
+	if e.Stands != ElsewhereDeleted || e.Gone != GoneForSome && e.Gone != GoneUnreadable {
+		e.Gone = ""
 	}
 	var people []ElsewherePerson
 	for _, p := range e.People {
@@ -447,7 +472,7 @@ func (it *Item) fromElsewhere(e *Elsewhere) []string {
 	if e == nil {
 		return nil
 	}
-	was, on := it.Elsewhere, " on "+ToolName(e.Tool)
+	was, on := it.Elsewhere, " "+InTool(e.Tool)
 	it.Elsewhere = e
 	if was == nil {
 		return []string{"joined to its card" + on}
@@ -456,12 +481,22 @@ func (it *Item) fromElsewhere(e *Elsewhere) []string {
 	// That the team let go of the board, or follows it again, is said of
 	// the board once, and is nothing that the card did.
 	isTheBoards := e.Stands == ElsewhereLetGo || was.Stands == ElsewhereLetGo && e.Stands == ElsewhereOpen
-	if was.Stands != e.Stands && !isTheBoards {
-		switch e.Stands {
-		case ElsewhereOpen:
+	if (was.Stands != e.Stands || was.Gone != e.Gone) && !isTheBoards {
+		// It was never closed there, and can come back as something else than open.
+		isBack := was.Gone != "" && e.Stands != ElsewhereDeleted
+		if isBack {
+			what = append(what, "comes from "+ToolName(e.Tool)+" again")
+		}
+		switch {
+		case e.Stands == ElsewhereOpen && isBack:
+		case e.Stands == ElsewhereOpen:
 			what = append(what, "is open again"+on)
-		case ElsewhereMoved:
+		case e.Stands == ElsewhereMoved:
 			what = append(what, "moved to a board that is not followed"+on)
+		case e.Gone == GoneForSome:
+			what = append(what, "is shown only to some people"+on)
+		case e.Gone == GoneUnreadable:
+			what = append(what, "cannot be read"+on+" any more")
 		default:
 			what = append(what, e.Stands+on)
 		}
@@ -548,9 +583,9 @@ func (it *Item) theirs(c *Change) (what string, done bool) {
 	now.Deleted = t.Deleted
 	had.Theirs, had.Text, had.ChangedAt = &now, c.Comment, c.At
 	if t.Deleted {
-		return "comment deleted on " + ToolName(t.Tool), true
+		return "comment deleted " + InTool(t.Tool), true
 	}
-	return "comment changed on " + ToolName(t.Tool), true
+	return "comment changed " + InTool(t.Tool), true
 }
 
 // clean is Change.sanitize for what a person is in other tools.

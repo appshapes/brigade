@@ -3,21 +3,21 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type MouseEvent, type ReactNode, type SetStateAction } from "react";
 import type { Item, ItemWhole } from "../shapes.ts";
 import { commentAtMove, type AtMove } from "../core/ending.ts";
-import { dayOf, labelOf } from "../core/project.ts";
-import { above, canBeUrgent, countsOf, hasEnded, inWords, isByItsList, isLost, isWork, partOf, releaseOf, urgentFirst, waitsOf } from "../core/view.ts";
+import { dayOf, labelOf, listed, releaseName } from "../core/project.ts";
+import { above, canBeUrgent, countsOf, goesOutIn, hasEnded, inWords, isByItsList, isLost, isWork, partOf, urgentFirst, waitsOf } from "../core/view.ts";
 import { TwoTexts } from "./beside.tsx";
 import { useCommands } from "./commands.tsx";
 import { AsksYou } from "./decision.tsx";
 import { atOf } from "./dialog.tsx";
 import { useFilesLeft } from "./files-come.tsx";
 import { useFilesGo } from "./files-go.tsx";
-import { Added, AlsoOnIt, Is, LeftThere, LinksOf, MarkedThere, NotHere, OfCard, StaysOf, useBoards, whetherItGoes } from "./elsewhere.tsx";
+import { Added, AlsoOnIt, LeftThere, LinksOf, MarkedThere, NotHere, OfCard, StaysOf, useBoards, whetherItGoes } from "./elsewhere.tsx";
 import { AddFile, DropHere, Files, FilesOf, useTakesFiles } from "./files.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Face, ItemMark, ListMark, listName, numbered, standing, standWord, Tag, Title, Urgent, waitName, waitWords, whereWord } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
 import { useProject } from "./project.tsx";
-import { OneRelease, ReleaseLinks } from "./release.tsx";
+import { OneRelease } from "./release.tsx";
 import { Sayings } from "./sayings.tsx";
 import { Story, Write, type Sought } from "./story.tsx";
 import { useShown, useTeam, useWhole } from "./team.tsx";
@@ -119,7 +119,6 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
   const roadmap = above(shown, item);
   const ended = hasEnded(item) || (isByItsList(item) && item.stands === "done");
   const waits = waitWords(shown, item);
-  const goesOutIn = (item.releases ?? []).flatMap((id) => releaseOf(shown, id) ?? []).filter(({ published, dropped }) => !published && !dropped);
   const boards = useBoards();
   const goes = whole && whetherItGoes(item, whole, boards);
   const change = (is: ChangeOf) => (event: MouseEvent) => ui.setOver({ is, id: item.id, at: atOf(event) });
@@ -174,7 +173,6 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
           <Fact name="Tags" none={item.tags.length === 0} change={change("tag")}>{item.tags.length > 0 ? item.tags.map((tag) => <Tag key={tag} tag={tag} />) : "None"}</Fact>
           {!item.kind && <Fact name="Roadmap item" none={!roadmap} change={change("put")}>{roadmap ? `${numbered(roadmap)} ${roadmap.title}` : "None"}</Fact>}
           {!!shown.projects?.length && <OfProject item={item} />}
-          {!ended && goesOutIn.length > 0 && <Is name={goesOutIn.length > 1 ? "Releases" : "Release"}><ReleaseLinks all={goesOutIn} /></Is>}
           {!ended && item.stands !== "done" && <Fact name="Waits on" none={!waits} change={change("waits")}>{waits ?? "Nothing"}</Fact>}
           {whole?.elsewhere && <OfCard id={whole.id} number={whole.number} of={whole.elsewhere} list={item.kind ? undefined : listName(shown, item.list)} history={whole.history} />}
           {whole?.elsewhere && <LinksOf of={whole.elsewhere} />}
@@ -214,7 +212,7 @@ function OfProject({ item }: { item: Item }) {
   const ui = useUi();
   const project = useProject(item.in_project);
   const name = shown.projects!.find(({ id }) => id === item.in_project)?.name;
-  const over = (is: "project" | "serves" | "breaks") => (event: MouseEvent) => ui.setOver({ is, id: item.id, at: atOf(event) });
+  const over = (is: "project" | "release" | "serves" | "breaks") => (event: MouseEvent) => ui.setOver({ is, id: item.id, at: atOf(event) });
   const labels = (ids: string[]) => {
     if (!project) return ids.length === 1 ? "1 requirement" : `${ids.length} requirements`;
     const all = ids.map((id) => project.requirements.find((one) => one.id === id));
@@ -223,9 +221,26 @@ function OfProject({ item }: { item: Item }) {
   return (
     <>
       <Fact name="Project" none={!name} change={over("project")}>{name ? `${name}${item.project ? "" : ", as its roadmap item"}` : "None"}</Fact>
+      <ItsRelease item={item} change={over("release")} />
       {item.in_project && (item.kind || !!item.serves?.length) && <Fact name="Serves" none={!item.serves?.length} change={over("serves")}>{item.serves?.length ? labels(item.serves) : "No requirement"}</Fact>}
       {!!item.breaks?.length && <Fact name="Breaks" change={over("breaks")}>{labels(item.breaks)}</Fact>}
     </>
+  );
+}
+
+/** What it goes out in, or went out in: its own releases, or those of its roadmap item. */
+function ItsRelease({ item, change }: { item: Item; change: (event: MouseEvent) => void }) {
+  const goes = goesOutIn(useShown(), item);
+  if (!goes) return null;
+  const { releases, by, isAsked } = goes;
+  const [one] = releases.length === 1 ? releases : [];
+  const how = by === "own" && releases.length > 1 && releases.every(({ id }) => item.in_releases?.[id] === "without") ? "which came out without it" : one?.published && {
+    planned: undefined, carried: `out since ${dayOf(one.published)}`, unsaid: "not said whether it was in it", without: "which came out without it", earlier: "until it was opened again",
+  }[isAsked ? "unsaid" : by === "carried" ? "carried" : item.in_releases?.[one.id] || "planned"];
+  return (
+    <Fact name="Release" none={releases.length === 0} change={change}>
+      <span>{releases.length === 0 ? "None" : listed(releases.map(releaseName))}{by === "roadmap" && !isAsked && ", as its roadmap item"}{how && <span className="quiet">, {how}</span>}</span>
+    </Fact>
   );
 }
 

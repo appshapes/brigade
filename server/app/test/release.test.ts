@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright-core";
-import type { Project, Release, Work } from "../src/shapes.ts";
+import type { Item, Project, Release, Work } from "../src/shapes.ts";
 import { HARBOUR, LANTERN, requirement, withProjects } from "../standin/made.ts";
 import { BROWSERS, dialog, KINDS, panel, Session, until } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
@@ -88,6 +88,133 @@ for (const browser of BROWSERS) {
     // It says its hour, which is still the evening before in the west.
     await panel(page).getByText(`Came out on ${december(process.env.TZ === ZONES[1] ? 28 : 29)}`).waitFor();
     assert.equal(await panel(page).getByRole("region", { name: "What it carried" }).locator("a").count(), 1);
+  });
+
+  withEachLetters(each, "a release has its work by the roadmap item it is under, and what is under none last", async (session, page) => {
+    const { one, work } = withReleases(session);
+    const board = session.board();
+    const [goal, empty, later] = board.order.map((id) => board.held.get(id)!.whole as unknown as Item) as [Item, Item, Item];
+    // Nothing is under the second, and none of what is under the third goes out.
+    for (const { whole } of board.held.values()) if (whole.roadmap === empty.id) delete whole.roadmap;
+    board.held.get(work[4]!.id)!.whole.roadmap = later.id;
+    for (const { id } of work.slice(0, 2)) board.held.get(id)!.whole.roadmap = goal.id;
+    Object.assign(board.held.get(work[0]!.id)!.whole, { state: "done", stands: "done" });
+    const of = ({ id, number, title }: Item, more: object) => ({ id, number, title, ...more });
+    one.releases[3] = { id: NEXT, name: "1.5", planned: [...[goal, empty, later].map((one) => ({ ...of(one, {}), stands: one.stands })), ...work.slice(0, 3)], roadmap: [of(goal, { work: work.slice(0, 2).map(({ id }) => id), more: 1 }), of(empty, {}), of(later, { more: 1 })] } as Release;
+    one.releases[1] = { ...one.releases[1]!, roadmap: [of(goal, { work: work.slice(0, 2).map(({ id }) => id), more: 2, unsaid: 3 }), of(later, { unsaid: 1 })] } as Release;
+    await session.open(`${AT}/release-${NEXT}`);
+    await says(page, "Lantern 1.5");
+    const all = panel(page).getByRole("region", { name: "What is to go out with it" });
+    // Work items are counted, and no roadmap items.
+    assert.equal(await all.getByRole("heading").innerText(), "What is to go out with it 3");
+    const its = all.getByRole("group", { name: goal.title });
+    assert.match(await its.locator(".goal-of").innerText(), /\n1 done, 1 on the lists\. 1 more under it is not in this release$/);
+    assert.deepEqual(await its.locator("li a").evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.id)), work.slice(0, 2).map(({ id }) => id));
+    assert.deepEqual(await its.locator("progress").evaluate((one: HTMLProgressElement) => [one.value, one.max]), [1, 2]);
+    const bare = all.getByRole("group", { name: empty.title });
+    assert.match(await bare.innerText(), /\nNothing under it$/);
+    assert.equal(await bare.locator("progress, li").count(), 0);
+    assert.match(await all.getByRole("group", { name: later.title }).innerText(), /\nNone of its work is in this release$/);
+    assert.deepEqual(await all.getByRole("group", { name: "Under no roadmap item" }).locator("a").evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.id)), [work[2]!.id]);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    // Out, it has no bar; and the name of the roadmap item opens it.
+    await session.open(`${AT}/release-${SECOND}`);
+    const carried = panel(page).getByRole("region", { name: "What it carried" }).getByRole("group", { name: goal.title });
+    assert.match(await carried.locator(".goal-of").innerText(), /\n2 done\. 2 more under it are not in this release\. Nobody has said of 3 more whether they were$/);
+    assert.equal(await carried.locator("progress").count(), 0);
+    // What is not known is said as that.
+    assert.match(await panel(page).getByRole("group", { name: later.title }).innerText(), /\nNobody has said whether its finished work was in this release$/);
+    await carried.locator(".goal-of").click();
+    await panel(page).getByRole("heading", { name: goal.title, exact: true }).waitFor();
+  });
+
+  inEachZone(each, "a work item says which release it goes out in, by itself or with its roadmap item, and one press changes it", async (session, page) => {
+    const { one, work } = withReleases(session);
+    const board = session.board();
+    one.releases.push({ id: "00000000000000f6", name: "1.6" });
+    const goal = board.held.get(board.order[0]!)!.whole;
+    const item = board.held.get(work[1]!.id)!.whole;
+    Object.assign(goal, { releases: [NEXT], in_project: LANTERN, project: LANTERN });
+    Object.assign(item, { roadmap: goal.id, in_project: LANTERN, project: LANTERN });
+    // An act is on the page before the board has it: what it named is read there, and nothing is set before it is.
+    const names = (...ids: string[]) => until(() => Promise.resolve(JSON.stringify(item.releases ?? []) === JSON.stringify(ids)), `the board to have ${ids.join(" and ") || "none"}`);
+    // The page keeps the rows it has, so what is set here is written by somebody, as on a board.
+    let nth = 0;
+    const told = () => board.act(`told-${(nth += 1)}`, { do: "comment", id: item.id, text: "Said." } as never, { person: board.people[1]!, session: "worker" });
+    await session.open(`board/${item.id}`);
+    const fact = panel(page).locator('[data-fact="Release"]');
+    await fact.waitFor();
+    assert.equal(await fact.textContent(), "ReleaseRelease: 1.5, as its roadmap item");
+    // By its key alone, as every fact of it.
+    await page.keyboard.press("Shift+O");
+    const options = dialog(page).getByRole("option");
+    assert.deepEqual(await options.evaluateAll((all) => all.map((one) => one.querySelector(".name")?.textContent ?? one.textContent)), ["1.5", "1.6", "None of its own"]);
+    await dialog(page).getByText("as its roadmap item").waitFor();
+    await page.keyboard.press("2");
+    await until(async () => (await fact.textContent()) === "ReleaseRelease: 1.6", "its own release");
+    await names("00000000000000f6");
+    // Undone, it goes out with its roadmap item again.
+    await page.keyboard.press("ControlOrMeta+z");
+    await until(async () => (await fact.textContent()) === "ReleaseRelease: 1.5, as its roadmap item", "what it was");
+    await names();
+    // Of several that it names, one takes the place of all, and undoing it brings back all.
+    item.releases = [NEXT, "00000000000000f6"];
+    told();
+    await until(async () => (await fact.textContent()) === "ReleaseRelease: 1.5 and 1.6", "both");
+    await fact.getByRole("button").click();
+    await options.filter({ hasText: "None of its own" }).click();
+    await until(async () => (await fact.textContent()) === "ReleaseRelease: 1.5, as its roadmap item", "none of its own");
+    await names();
+    await page.keyboard.press("ControlOrMeta+z");
+    await until(async () => (await fact.textContent()) === "ReleaseRelease: 1.5 and 1.6", "both again");
+    await names(NEXT, "00000000000000f6");
+    // Out with it, and one that nobody has said it was in.
+    item.releases = [SECOND];
+    for (const [how, words] of [["carried", `1.4, out since ${december(20)}`], ["unsaid", "1.4, not said whether it was in it"]] as const) {
+      item.in_releases = { [SECOND]: how };
+      told();
+      await until(async () => (await fact.textContent()) === `ReleaseRelease: ${words}`, words);
+    }
+    // One that came out without it keeps it on the lists while it is named, so another one takes its place as well.
+    item.releases = [SECOND];
+    item.in_releases = { [SECOND]: "without" };
+    told();
+    await until(async () => (await fact.textContent()) === "ReleaseRelease: 1.4, which came out without it", "without it");
+    await fact.getByRole("button").click();
+    assert.equal(await options.locator(".said", { hasText: "now" }).count(), 0);
+    await options.filter({ hasText: "None of its own" }).click();
+    await until(async () => (await fact.textContent()) === "ReleaseRelease: 1.5, as its roadmap item", "it follows its roadmap item");
+    await names();
+    // Beside one that is to come, which is ticked, it goes with whatever is pressed.
+    item.releases = [SECOND, "00000000000000f6"];
+    told();
+    await until(async () => (await fact.textContent()) === "ReleaseRelease: 1.6", "the one to come alone");
+    await fact.getByRole("button").click();
+    assert.equal(await options.filter({ has: page.locator(".said", { hasText: "now" }) }).locator(".name").textContent(), "1.6");
+    await options.filter({ hasText: "1.6" }).click();
+    await names("00000000000000f6");
+    item.releases = [];
+    told();
+    await until(async () => (await fact.textContent()) === "ReleaseRelease: 1.5, as its roadmap item", "none of its own again");
+    // The roadmap has what is still to come behind the project's name, and nothing that is out.
+    goal.releases = [SECOND, NEXT];
+    await session.open("roadmap");
+    await page.locator(`[data-id="${goal.id}"]`).getByText("Lantern 1.5", { exact: true }).waitFor();
+  });
+
+  withEachLetters(each, "what a work item says of its release is one text, with no gap before its comma", async (session, page) => {
+    const { work } = withReleases(session);
+    const item = session.board().held.get(work[1]!.id)!.whole;
+    Object.assign(item, { in_project: LANTERN, project: LANTERN, releases: [SECOND], in_releases: { [SECOND]: "carried" } });
+    await session.open(`board/${item.id}`);
+    const quiet = panel(page).locator('[data-fact="Release"] span.quiet');
+    await quiet.waitFor();
+    const gap = await quiet.evaluate((one) => {
+      const name = document.createRange();
+      name.selectNodeContents(one.previousSibling!);
+      return one.getBoundingClientRect().left - name.getBoundingClientRect().right;
+    });
+    assert.ok(Math.abs(gap) < 1, `${gap}`);
   });
 
   inEachZone(each, "a release opens from a doubt with several causes and from what changed, and the focus comes back", async (session, page) => {

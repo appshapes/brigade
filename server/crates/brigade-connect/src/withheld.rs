@@ -8,6 +8,9 @@ use std::ops::Range;
 
 use brigade_board::text::{carries_credential, lower};
 
+use crate::apart::apart;
+use crate::source::{Behind, Line, Other, Source, SourceBoard, SourceCard, Ways};
+
 /// What stands in the place of one.
 pub const LEFT_OUT: &str = "[password left out]";
 /// What stands in the place of a text that none could be taken out of.
@@ -19,6 +22,69 @@ pub struct Cleaned {
     pub text: String,
     /// Whether something was left out.
     pub is_held: bool,
+}
+
+/// A source of which the texts that no other step looks through have nothing in them that is held back: what stands beside a card's text,
+/// how the tool calls where it stands, what it asks for before a card goes, its releases, and what ends work there. None where none of them says anything.
+#[must_use]
+pub fn looked_through(source: &Source) -> Option<Source> {
+    let has_any = |board: &SourceBoard| {
+        let says = |card: &SourceCard| {
+            let has_ways = matches!(&card.ways, Ways::These(ways) if !ways.is_empty());
+            has_ways || !(card.lines.is_empty() && card.stands_as.is_empty() && card.ended_as.is_empty())
+        };
+        board.releases.is_some()
+            || !board.ends.is_empty()
+            || !board.behind.is_empty()
+            || board.cards.iter().any(says)
+    };
+    if !source.boards.iter().any(has_any) {
+        return None;
+    }
+    // One over which there is a fault says nothing, and stops nothing else.
+    let look = |text: &mut String| {
+        let held = || Cleaned {
+            text: WHOLE_LEFT_OUT.to_owned(),
+            is_held: true,
+        };
+        *text = apart(|| clean(text)).unwrap_or_else(held).text;
+    };
+    let other = |other: &mut Other| other.title.iter_mut().for_each(look);
+    let mut source = source.clone();
+    for board in &mut source.boards {
+        for card in &mut board.cards {
+            look(&mut card.stands_as);
+            look(&mut card.ended_as);
+            if let Ways::These(ways) = &mut card.ways {
+                let wants = ways.iter_mut().flat_map(|way| &mut way.wants);
+                wants.for_each(|one| look(&mut one.field));
+            }
+            for line in &mut card.lines {
+                match line {
+                    Line::Due(_) | Line::ReportedBy(_) => {}
+                    Line::Priority(text) => look(text),
+                    Line::PartOf(one) => other(one),
+                    Line::Linked(all) => {
+                        for (how, one) in all {
+                            look(how);
+                            other(one);
+                        }
+                    }
+                }
+            }
+        }
+        for release in board.releases.iter_mut().flatten() {
+            look(&mut release.name);
+            look(&mut release.text);
+        }
+        board.ends.iter_mut().for_each(|end| look(&mut end.name));
+        for behind in &mut board.behind {
+            if let Behind::AboveEpics { types, .. } = behind {
+                types.iter_mut().for_each(look);
+            }
+        }
+    }
+    Some(source)
 }
 
 /// What goes around a word and is none of it.

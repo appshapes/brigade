@@ -61,6 +61,14 @@ type Report struct {
 	// in id order. `results` is in execution order, so this is what makes a
 	// shuffled run reproducible.
 	Shuffle int64 `json:"shuffle,omitzero"`
+	// LimitsAtLeast is the --limits-at-least of the run, omitted when the
+	// protocol's own limits held: a report that carries it does not say
+	// that the adapter is fast enough.
+	LimitsAtLeast string `json:"limits_at_least,omitzero"`
+	// LimitRanOutIn is the case in which the first of those longer limits
+	// ran out, omitted when none did: the cases after it had the protocol's
+	// own, so a red one behind it may be the machine's and not the adapter's.
+	LimitRanOutIn string `json:"limit_ran_out_in,omitzero"`
 }
 
 // add appends one result and counts it.
@@ -157,6 +165,17 @@ func (r *Report) WriteHuman(w io.Writer) {
 	if r.Shuffle != 0 {
 		b.WriteString(", shuffled with seed ")
 		b.WriteString(strconv.FormatInt(r.Shuffle, 10))
+	}
+	if r.LimitsAtLeast != "" {
+		b.WriteString(", a watch's limits at least ")
+		b.WriteString(r.LimitsAtLeast)
+		if r.LimitRanOutIn == "" {
+			b.WriteString(" and not the protocol's own")
+		} else {
+			b.WriteString(" until the first one ran out, in ")
+			b.WriteString(r.LimitRanOutIn)
+			b.WriteString(", and the protocol's own after it")
+		}
 	}
 	b.WriteString(".\n")
 	for _, res := range r.Results {

@@ -17,7 +17,7 @@ use super::{Added, Asking, Known, LOOKED_AT_ONCE, State, Trello};
 
 /// What a page is told of the boards there beside what the team's own record says.
 #[derive(Clone, Default)]
-pub struct There {
+pub struct ThereNow {
     /// Those on which the account can change nothing.
     pub only_reads: BTreeSet<String>,
     /// The address of each workspace that it is in, by its id.
@@ -30,6 +30,8 @@ pub(super) struct Place {
     /// None before it answered.
     boards: Option<Vec<Seen>>,
     asked: Option<Instant>,
+    /// The boards that [`Trello::later`] last answered with, and since when the account was in it then.
+    said: Option<(String, Vec<Named>)>,
 }
 
 fn named(board: &Seen) -> Named {
@@ -45,11 +47,17 @@ impl State {
     pub(super) fn take(&mut self, boards: Vec<Seen>, workspaces: Vec<Workspace>) {
         let mut had = std::mem::take(&mut self.workspaces);
         for is in workspaces {
-            let (boards, asked) = had
+            let (boards, asked, said) = had
                 .remove(&is.id)
-                .map(|had| (had.boards, had.asked))
+                .map(|had| (had.boards, had.asked, had.said))
                 .unwrap_or_default();
-            self.workspaces.insert(is.id.clone(), Place { is, boards, asked });
+            let place = Place {
+                is,
+                boards,
+                asked,
+                said,
+            };
+            self.workspaces.insert(place.is.id.clone(), place);
         }
         self.is_on = boards;
         self.seen = Some(Instant::now());
@@ -209,11 +217,11 @@ impl Trello {
     }
 
     #[must_use]
-    pub fn there(&self) -> There {
+    pub fn there_now(&self) -> ThereNow {
         let state = self.state();
         let only_reads = state.boards.iter().filter(|board| !board.can_change);
         let links = state.workspaces.iter();
-        There {
+        ThereNow {
             only_reads: only_reads.map(|board| board.id.clone()).collect(),
             links: links
                 .map(|(id, place)| (id.clone(), place.is.link.clone()))
@@ -222,29 +230,42 @@ impl Trello {
     }
 
     /// The open boards that everybody in a workspace can see, as it said last: none where it has not said, or where the account is
-    /// in it no more.
-    #[must_use]
-    pub fn open_in(&self, workspace: &str) -> Option<Vec<Named>> {
-        let state = self.state();
-        state.workspaces.get(workspace)?.boards.as_ref()?;
-        let its = { state.boards.iter() }.filter(|board| {
-            board.workspace == workspace && !board.is_own && board.readers != Readers::Nobody
-        });
-        Some(its.map(named).collect())
-    }
-
-    /// Whether Trello says that the account is in a workspace still since `added`, and was not taken out of it between.
-    pub async fn is_in_since(&self, workspace: &str, added: &str) -> bool {
+    /// not in it since `added`. How the account came into it is asked only when the boards are others than at the last time.
+    ///
+    /// # Errors
+    /// Why Trello did not say.
+    pub async fn later(&self, workspace: &str, added: &str) -> Result<Option<Vec<Named>>, Trouble> {
+        let boards = {
+            let state = self.state();
+            let place = state.workspaces.get(workspace);
+            let Some(place) = place.filter(|place| place.boards.is_some()) else {
+                return Ok(None);
+            };
+            let its = { state.boards.iter() }.filter(|board| {
+                board.workspace == workspace && !board.is_own && board.readers != Readers::Nobody
+            });
+            let boards: Vec<Named> = its.map(named).collect();
+            let is_said = |(since, all): &(String, Vec<Named>)| since == added && *all == boards;
+            if place.said.as_ref().is_some_and(is_said) {
+                return Ok(Some(boards));
+            }
+            boards
+        };
         let asked = async {
             let account = self.own().await?.id;
             self.added_to(workspace, &account).await
         };
         match asked.await {
-            Ok(way) => super::since(&way) == added,
-            Err(Trouble::Gone) => false,
+            Ok(way) if super::since(&way) == added => {
+                if let Some(place) = self.state().workspaces.get_mut(workspace) {
+                    place.said = Some((added.to_owned(), boards.clone()));
+                }
+                Ok(Some(boards))
+            }
+            Ok(_) | Err(Trouble::Gone) => Ok(None),
             Err(trouble) => {
                 self.say(trouble);
-                false
+                Err(trouble)
             }
         }
     }

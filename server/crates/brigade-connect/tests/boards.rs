@@ -529,6 +529,7 @@ fn a_hostile_board_is_read_in_no_time() {
             id: format!("list{nth}"),
             name: format!("Quay {nth} of {}", nth * 7),
             is_archived: false,
+            ..brigade_connect::source::SourceList::default()
         }));
     let there = There::default();
     let before = there.board();

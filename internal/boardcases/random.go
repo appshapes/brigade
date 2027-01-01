@@ -780,6 +780,7 @@ func (g *generator) elsewhere() any {
 		"list_key": pick[any](g, "doing", "todo", "No Key", "", nil),
 		"link":     pick[any](g, "https://trello.com/c/x", "http://trello.com/c/x", "https://", "https://a b", "https://"+g.text(2), "https://"+strings.Repeat("x", 503+g.r.IntN(4)), nil),
 		"stands":   pick[any](g, "open", "open", "archived", "deleted", "moved", "let go", "Open", "", nil),
+		"gone":     pick[any](g, "for some", "unreadable", "", "Unreadable", nil),
 		"number":   pick[any](g, 1, 41, -1, 1000000000, nil), "files": pick[any](g, 0, 2, -2, nil), "comments_left": pick[any](g, 0, 1, nil),
 	}
 	if g.one(0.3) {
@@ -905,6 +906,51 @@ func (g *generator) change(dir string, seq int, c map[string]any) error {
 	return nil
 }
 
+// goesOut puts most of the items under one of them, and that in a release: what
+// is written at random is there too seldom for work that goes out with its
+// roadmap item.
+func (g *generator) goesOut(ids []string) error {
+	goal, seq := ids[0], 20
+	put := func(dir, id, member string, set map[string]any) error {
+		seq++
+		return g.change(dir+"/"+id, seq, map[string]any{"item": id, member: set})
+	}
+	named := func() map[string]any {
+		return map[string]any{"add": []any{pick(g, g.releases...), pick(g, g.releases...)}, "drop": []any{pick(g, g.releases...)}}
+	}
+	for _, id := range g.releases {
+		if err := put(workitem.ReleasesDir, id, "release", map[string]any{"name": "1." + strconv.Itoa(seq), "project": pick(g, g.projects[0], g.projects[0], pick(g, g.projects...)), "published": pick(g, "", "", "2026-06-01")}); err != nil {
+			return err
+		}
+	}
+	for _, id := range ids {
+		set := map[string]any{"title": "Work " + id, "state": pick(g, "open", "open", "open", "done", "later", "dropped", "ended"), "list": pick(g, "todo", "doing", "done"), "project": pick(g, "", "", g.projects[0], pick(g, g.projects...))}
+		switch {
+		case id == goal:
+			set["kind"], set["state"], set["releases"] = "roadmap", pick(g, "open", "open", "open", "done", "later"), named()
+		case g.one(0.8):
+			set["kind"], set["roadmap"] = "", goal
+			if g.one(0.7) {
+				set["releases"] = map[string]any{"drop": g.releases}
+			}
+		}
+		if err := put(workitem.ItemsDir, id, "set", set); err != nil {
+			return err
+		}
+	}
+	// One of them comes out, with some of it.
+	carried := map[string]any{}
+	for _, id := range ids {
+		if versions := g.changesOf(id); len(versions) > 0 && g.one(0.4) {
+			carried[id] = versions[len(versions)-1]
+		}
+	}
+	if err := put(workitem.ReleasesDir, pick(g, g.releases...), "release", map[string]any{"published": pick(g, "2026-06-01", "2027-01-01", ""), "carried": carried}); err != nil {
+		return err
+	}
+	return put(workitem.ItemsDir, pick(g, ids...), "set", map[string]any{"list": pick(g, "todo", "done"), "state": pick(g, "open", "done")})
+}
+
 func (g *generator) board() error {
 	ids := []string{}
 	for range g.r.IntN(12) + 1 {
@@ -986,6 +1032,11 @@ func (g *generator) board() error {
 		}
 		if err := g.records(workitem.ReleasesDir, "release", g.releases, ids, decisions, func(first bool) any { return g.release(ids, first) }); err != nil {
 			return err
+		}
+		if g.one(0.5) {
+			if err := g.goesOut(ids); err != nil {
+				return err
+			}
 		}
 	}
 	for i := range g.r.IntN(12) {

@@ -11,10 +11,10 @@ use std::time::Duration;
 use brigade_board::files::FileFields;
 use brigade_board::time::Instant as Moment;
 use brigade_board::write::{File as Written, Refused as NotMade};
+use brigade_connect::arrive::person_name;
 use brigade_connect::attached::{By, Hangs, Stays, ToDo, came, files, items, small, to_do, went};
 use brigade_connect::follow::with_others;
-use brigade_connect::source::{Attached, SourcePerson};
-use brigade_connect::trello::{TRELLO, asks};
+use brigade_connect::source::{Attached, SourceCard, SourcePerson};
 use brigade_core::Error;
 use brigade_core::connections::FilesCome;
 use brigade_core::people::instant;
@@ -31,6 +31,7 @@ use crate::engine::AtWork;
 use crate::note::now;
 use crate::outbound::Takes;
 use crate::store::{Came, MAX_PIECE, MAX_SMALL, Piece, Sender, Store};
+use crate::tool::There;
 use crate::trello::Trouble;
 use crate::trello::looks::Look;
 
@@ -112,6 +113,9 @@ pub enum Why {
     NotGiven,
     /// It did not for a day, and is asked no more.
     NeverGiven,
+    /// The tool says that it stays: no person with an active account attached it, or it shows it to some people alone.
+    NoPerson,
+    ForSome,
 }
 
 /// What a file has no room in.
@@ -167,11 +171,10 @@ impl Files {
         let Some(board) = apart.as_ref().unwrap_or(&look.source).boards.first() else {
             return;
         };
-        let open = |card: &&brigade_connect::source::SourceCard| card.stands.is_open();
-        let hangs = board.cards.iter().filter(open);
-        let hangs = hangs.map(|card| (card.id.clone(), Hangs::from(card)));
+        let is_open = |card: &SourceCard| card.stands.is_open();
+        let hangs = Hangs::on(board, is_open);
         if look.is_whole {
-            self.cards = Some(hangs.collect());
+            self.cards = Some(hangs);
             self.people.clear();
             self.full.clear();
         } else if let Some(cards) = &mut self.cards {
@@ -241,7 +244,7 @@ enum None_ {
 
 impl Follower {
     /// Whether there are files of a board to be seen to.
-    pub(super) fn has_files_due(&self, with: &With, work: &AtWork) -> bool {
+    pub(super) fn has_files_due<T: There>(&self, with: &With<T>, work: &AtWork) -> bool {
         let is_for_files = with.store.is_some() && work.has_files;
         self.at(with, work, |its| {
             if !is_for_files {
@@ -252,7 +255,11 @@ impl Follower {
     }
 
     /// Sees to the files of a board until there is nothing more to be done now. Only one does at a time.
-    pub(super) async fn sees_to_files(self: &Arc<Self>, with: &With, work: &AtWork) -> Result<(), Stopped> {
+    pub(super) async fn sees_to_files<T: There>(
+        self: &Arc<Self>,
+        with: &With<T>,
+        work: &AtWork,
+    ) -> Result<(), Stopped> {
         let Some(store) = with.store.as_ref().filter(|_| work.has_files) else {
             return Ok(());
         };
@@ -362,9 +369,9 @@ impl Follower {
 
     /// What there is to do for the files of a board, of what the last look saw and the team's board as it stands, and how it stands
     /// with them.
-    pub(super) async fn plans(
+    pub(super) async fn plans<T: There>(
         &self,
-        with: &With,
+        with: &With<T>,
         work: &AtWork,
         store: &Arc<Store>,
     ) -> Result<Plan, Stopped> {
@@ -388,10 +395,16 @@ impl Follower {
         let connection = work.connection.clone();
         let planned = with_board(with, work, move |here| {
             let people: BTreeSet<&str> = people.keys().map(String::as_str).collect();
-            to_do(&cards, &here.board, (TRELLO, &connection), (&people, most), false)
+            to_do(
+                &cards,
+                &here.board,
+                (T::TOOL, &connection),
+                (&people, most),
+                false,
+            )
         });
         let to_do = planned.await?;
-        let all = with.engine.here().await?;
+        let all = with.here().await?;
         let mut others = all.iter().filter(|other| {
             other.team_ref == work.team_ref && other.board != work.board && brings_any(other)
         });
@@ -432,9 +445,9 @@ impl Follower {
     }
 
     /// Fetches one file and puts it on its work item.
-    async fn brings(
+    async fn brings<T: There>(
         &self,
-        with: &With,
+        with: &With<T>,
         work: &AtWork,
         store: &Arc<Store>,
         (card, one): (&str, &Attached),
@@ -470,18 +483,20 @@ impl Follower {
         }
         let (names, people) = self.at(with, work, |its| {
             let people: BTreeSet<String> = its.files.people.keys().cloned().collect();
-            (its.files.people.get(&one.by).cloned().unwrap_or_default(), people)
+            let name = its.files.people.get(&one.by).cloned();
+            let nobody = || person_name(&SourcePerson::default(), T::TOOL);
+            (name.unwrap_or_else(nobody), people)
         });
         let (card, one, connection) = (card.to_owned(), one.clone(), work.connection.clone());
         let written = writes(with, work, move |here, _| {
-            let item = items(&here.board, (TRELLO, &connection)).remove(card.as_str());
+            let item = items(&here.board, (T::TOOL, &connection)).remove(card.as_str());
             let hangs = Hangs {
                 all: vec![one.clone()],
                 count: 1,
-                active: Moment::default(),
+                ..Hangs::default()
             };
             let people = people.iter().map(String::as_str).collect();
-            let is_to_come = !files(&hangs, item, TRELLO, &people, most).come.is_empty();
+            let is_to_come = !files(&hangs, item, T::TOOL, &people, most).come.is_empty();
             let Some(item) = item.filter(|_| is_to_come) else {
                 return Ok(None);
             };
@@ -492,15 +507,15 @@ impl Follower {
                 is_old: one.at < since,
             };
             let is: FileFields = is.clone();
-            or_full(came(item, (TRELLO, &connection, &one.id), &one.name, is, by))
+            or_full(came(item, (T::TOOL, &connection, &one.id), &one.name, is, by))
         });
         Ok(if written.await? { One::Here } else { One::Other })
     }
 
     /// Takes a file off its work item, because somebody took it off its card.
-    async fn takes_off(
+    async fn takes_off<T: There>(
         &self,
-        with: &With,
+        with: &With<T>,
         work: &AtWork,
         (card, id): (&str, &str),
         since: Moment,
@@ -508,7 +523,7 @@ impl Follower {
         let off = self.at(with, work, |its| its.files.off.clone());
         let (card, id, connection) = (card.to_owned(), id.to_owned(), work.connection.clone());
         writes(with, work, move |here, at| {
-            let item = items(&here.board, (TRELLO, &connection)).remove(card.as_str());
+            let item = items(&here.board, (T::TOOL, &connection)).remove(card.as_str());
             let file = item.and_then(|item| Some((item, item.files.iter().find(|file| file.id == id)?)));
             let Some((item, file)) = file else {
                 return Ok(None);
@@ -523,7 +538,7 @@ impl Follower {
                 at: when,
                 is_old: when < since,
             };
-            or_full(went(item, (TRELLO, &connection), file, by))
+            or_full(went(item, (T::TOOL, &connection), file, by))
         })
         .await?;
         Ok(())
@@ -652,8 +667,18 @@ impl Stand {
                 Stays::TooMany => Why::TooMany,
                 Stays::NoSize => Why::NoSize,
                 Stays::NoChanges => Why::NoChanges,
+                Stays::NoPerson => Why::NoPerson,
+                Stays::ForSome => Why::ForSome,
             };
             item.stays(one, why);
+        }
+        for (number, why) in &to_do.told {
+            let item = items.entry(*number).or_default();
+            item.stays_unnamed(if *why == Stays::ForSome {
+                Why::ForSome
+            } else {
+                Why::NoPerson
+            });
         }
         let (mut never, mut never_bytes, mut no_room) = (0, 0, None);
         for (_, number, one) in to_do.come.iter().filter(|_| is_begun) {
@@ -702,6 +727,18 @@ impl Stand {
 }
 
 impl AtItem {
+    /// One of which the tool says that it stays. It is named nowhere.
+    fn stays_unnamed(&mut self, why: Why) {
+        match self.stay.iter_mut().find(|stay| stay.why == why) {
+            Some(stay) => stay.count += 1,
+            None => self.stay.push(Stay {
+                why,
+                count: 1,
+                files: Vec::new(),
+            }),
+        }
+    }
+
     fn stays(&mut self, one: &Attached, why: Why) {
         let named = Named {
             name: one.shown(),
@@ -726,13 +763,13 @@ impl AtItem {
 }
 
 /// The board as it stands now, where its files are seen to.
-async fn stands(with: &With, work: &AtWork) -> Result<Option<AtWork>, Stopped> {
+async fn stands<T: There>(with: &With<T>, work: &AtWork) -> Result<Option<AtWork>, Stopped> {
     Ok(is_read(with, work).await?.filter(|now| now.has_files))
 }
 
 /// The same where it is read, whether the team has files on or not.
-pub(super) async fn is_read(with: &With, work: &AtWork) -> Result<Option<AtWork>, Stopped> {
-    let all = with.engine.here().await?;
+pub(super) async fn is_read<T: There>(with: &With<T>, work: &AtWork) -> Result<Option<AtWork>, Stopped> {
+    let all = with.here().await?;
     let mut all = all.into_iter();
     let now = all.find(|one| one.connection == work.connection && one.board == work.board);
     Ok(now.filter(|now| {
@@ -742,8 +779,8 @@ pub(super) async fn is_read(with: &With, work: &AtWork) -> Result<Option<AtWork>
 }
 
 /// Has the bytes of a file here, or of its smaller version of that id and size, and says under which id they are.
-async fn fetches(
-    with: &With,
+async fn fetches<T: There>(
+    with: &With<T>,
     work: &AtWork,
     store: &Arc<Store>,
     (card, one): (&str, &Attached),
@@ -752,7 +789,7 @@ async fn fetches(
     let mut into = Into {
         store,
         team_ref: &work.team_ref,
-        upload: format!("{}\n{}", TRELLO.key, one.id),
+        upload: format!("{}\n{}", T::TOOL.key, one.id),
         is_small: small.is_some(),
         size: small.map_or(one.size(), |(_, size)| size),
         at: 0,
@@ -762,7 +799,7 @@ async fn fetches(
     // Whether there is room for it, or it is here already, is known before a byte of it is asked for.
     into.sends(0).await.map_err(None_::Refused)?;
     if into.id.is_none() {
-        let asks = asks::file(card, &one.id, small.map(|(id, _)| id)).ok_or(None_::Not(Trouble::Unread))?;
+        let asks = T::file(card, &one.id, small.map(|(id, _)| id)).ok_or(None_::Not(Trouble::Unread))?;
         let most = into.size;
         let fetched = with.trello.fetch(&asks, most, &mut into);
         fetched.await.map_err(None_::Not)?.map_err(None_::Refused)?;
@@ -828,8 +865,8 @@ impl Into<'_> {
 }
 
 /// Writes one change on the team's board as it stands, where `made` makes one. Whether it did.
-pub(super) async fn writes(
-    with: &With,
+pub(super) async fn writes<T: There>(
+    with: &With<T>,
     work: &AtWork,
     made: impl Fn(&Looking, Moment) -> Result<Option<Written>, NotMade> + Send + Sync + 'static,
 ) -> Result<bool, Stopped> {
@@ -850,11 +887,11 @@ pub(super) async fn writes(
 }
 
 /// Reads the team's board as it stands.
-pub(super) async fn with_board<T: Send + 'static>(
-    with: &With,
+pub(super) async fn with_board<T: There, R: Send + 'static>(
+    with: &With<T>,
     work: &AtWork,
-    does: impl Fn(&Looking) -> T + Send + Sync + 'static,
-) -> Result<T, Stopped> {
+    does: impl Fn(&Looking) -> R + Send + Sync + 'static,
+) -> Result<R, Stopped> {
     let read = Arc::new(std::sync::Mutex::new(None));
     let says = Arc::clone(&read);
     let made = move |here: &Looking, _: Moment| {

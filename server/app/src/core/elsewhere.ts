@@ -8,6 +8,8 @@ export const toolName = (tool: string): string => NAMES[tool] ?? tool;
 
 /** Where something is, as people say it of that tool. */
 export const inTool = (tool: string): string => `${tool === "jira" ? "in" : "on"} ${toolName(tool)}`;
+/** The same at the start of a line: "On Trello", "In Jira". */
+export const startInTool = (tool: string): string => inTool(tool).replace(/^[io]/, (first) => first.toUpperCase());
 
 /** What something is called by: its key from another tool, or its number, or that there is none yet. */
 export const numbered = ({ number, key }: Pick<Item, "number" | "key">): string => key ?? (number > 0 ? String(number) : "new");
@@ -45,13 +47,16 @@ export const cameWith = ({ not_here, elsewhere }: Pick<Person, "not_here" | "els
 
 /** What stands behind the name of the board that a card is on: how the card stands there, where that is not as it does here. `list` is the name of its list here, and `still` that of its card's where it was moved here and not there. */
 export function cardWords(of: Elsewhere, list: string | undefined, history: readonly Event[], still?: string): string {
-  const { tool, list: there, stands, files = 0, added } = of;
-  const on = toolName(tool);
+  const { tool, list: there, stands, gone, files = 0, added } = of;
+  const on = inTool(tool);
   const as = endedAs(of);
+  const since = (said: string) => history.findLast(({ what }) => what.split("; ").includes(said))?.at;
   const counted = files > 0 ? `with ${files === 1 ? "1 file" : `${files} files`}` : "";
   switch (stands) {
     case "deleted": {
-      const at = history.findLast(({ what }) => what.split("; ").includes(`deleted on ${on}`))?.at;
+      const at = since(gone === "for some" ? `is shown only to some people ${on}` : gone ? `cannot be read ${on} any more` : `deleted ${on}`);
+      if (gone === "for some") return `shown only to some people there${at ? ` since ${dayOf(at, "short")}` : ""}, no longer followed`;
+      if (gone) return at ? `not readable there since ${dayOf(at, "short")}` : "cannot be read there any more";
       return `deleted there${at ? ` on ${dayOf(at, "short")}` : ""}`;
     }
     case "archived": return ["archived there", counted].filter(Boolean).join(", ");
@@ -62,10 +67,13 @@ export function cardWords(of: Elsewhere, list: string | undefined, history: read
   }
 }
 
+/** Whether the way to its card leads anywhere: one that was deleted, or that nobody can read any more, has none. One that some people alone are shown opens for them. */
+export const hasWayThere = ({ stands, gone }: Pick<Elsewhere, "stands" | "gone">): boolean => stands !== "deleted" || gone === "for some";
+
 /** Who marked a card as complete that stands open, and when. Of one that came with the mark nobody knows either. */
 export function markedThere({ tool, stands, added }: Elsewhere, history: readonly Event[]): { who?: string; at?: string } | undefined {
   if (stands !== "open" || !added?.complete) return undefined;
-  const one = history.findLast(({ what }) => what.split("; ").includes(`marked complete on ${toolName(tool)}`));
+  const one = history.findLast(({ what }) => what.split("; ").includes(`marked complete ${inTool(tool)}`));
   if (!one) return {};
   const who = one.theirs && nameThere(one.by, one.theirs);
   return { ...(who && { who }), at: one.at };
@@ -73,7 +81,7 @@ export function markedThere({ tool, stands, added }: Elsewhere, history: readonl
 
 /** What a card says of its day, and whether it was ticked as complete, which ends nothing here before the card is archived. */
 export function dueWords({ tool, added }: Elsewhere): string | undefined {
-  return added?.due && `Due on ${toolName(tool)}: ${dayOf(added.due)}${added.complete ? ". Marked complete there." : ""}`;
+  return added?.due && `Due ${inTool(tool)}: ${dayOf(added.due)}${added.complete ? ". Marked complete there." : ""}`;
 }
 
 /** Whether a line of the history says itself who did it: the owner put right who somebody there is. No name stands before it, because nothing in the file proves whose word it was. */
@@ -83,6 +91,16 @@ const SAID = "an owner of the team said that ";
 
 /** Whether a line says only that the other tool has now what was changed here: the server did it there, and whoever changed it here is in the line before. */
 export const isEcho = ({ what, by, theirs }: Pick<Event, "what" | "by" | "theirs">): boolean => !!theirs?.old && !by && !theirs.by && !what.startsWith("renumbered from ");
+
+/** What becomes of a card in the other tool and is nobody's act here: some people alone see it, nobody can read it any more, or it is followed again. Each with its words behind the tool's name. */
+export const ofTheTool = (tool: string): Record<string, string> => ({
+  [`is shown only to some people ${inTool(tool)}`]: "shown only to some people",
+  [`cannot be read ${inTool(tool)} any more`]: "cannot be read any more",
+  [`comes from ${toolName(tool)} again`]: "followed again",
+});
+/** Whether the tool stands before a line of the history and no name, also where one is known. */
+export const isTheTools = ({ what, theirs }: Pick<Event, "what" | "theirs">): boolean =>
+  !!theirs && what.split("; ").some((one) => Object.hasOwn(ofTheTool(theirs.tool), one));
 
 /** What happened last to a work item, but for a match that was put right and for what the server did in the other tool, which are no news. */
 export const lastOf = (history: readonly Event[] = []): Event | undefined =>

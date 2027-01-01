@@ -11,10 +11,10 @@ use std::sync::atomic::AtomicUsize;
 use brigade_board::time::Instant as Moment;
 use brigade_connect::apart::apart;
 use brigade_connect::made::{Made, Told};
-use brigade_connect::source::{Attached, Gone, Label, Row, Smaller, Source, SourceBoard};
+use brigade_connect::source::{Attached, Gone, Label, Row, Smaller, Source, SourceBoard, SourceTag, Tool};
 use brigade_connect::trello::way;
 use brigade_connect::trello::writes::{self, Write};
-use brigade_connect::trello::{self, Answered, Hung, asks};
+use brigade_connect::trello::{self, Answered, Hung, TRELLO, asks};
 use brigade_core::Error;
 use ring::rand::{SecureRandom, SystemRandom};
 use tokio::time::Instant;
@@ -63,14 +63,18 @@ impl Bar {
     }
 
     /// What the owner is told who would let changes go there.
-    pub fn error(self) -> Error {
+    pub fn error(self, Tool { name, .. }: Tool) -> Error {
         match self {
             Self::Key => Error::conflict(
-                "This server's key may only read at Trello. Whoever runs this server can give it one that writes.",
+                &format!(
+                    "This server's key may only read at {name}. Whoever runs this server can give it one that writes."
+                ),
                 "key_only_reads",
             ),
             Self::Board => Error::conflict(
-                "Brigade may only look at this board on Trello. An admin of the board there can let it change things.",
+                &format!(
+                    "Brigade may only look at this board on {name}. An admin of the board there can let it change things."
+                ),
                 "board_only_reads",
             ),
         }
@@ -107,8 +111,12 @@ pub struct Look {
     pub is_whole: bool,
     /// The board's name and its lists, as [`way::lists_in`] has them of a pulse.
     pub lists: String,
-    /// The board with its lists and labels, as Trello answered it.
-    board: String,
+    /// The board as the tool answered it, for what the tool itself still asks of it: at Trello with its lists and labels.
+    pub board: String,
+    /// Up to when the tool had everything that it was asked for, where that is before the look began: the next one asks from there on. A tool
+    /// that reads nothing but the cards that it was asked for has to say here from when on it was asked, or what changed of the others since
+    /// then is never seen.
+    pub until: Option<Moment>,
 }
 
 impl Look {
@@ -118,15 +126,10 @@ impl Look {
 }
 
 impl Look {
-    /// Labels that its board has besides those of the cards that were read.
-    pub fn has_labels(&mut self, labels: Vec<Label>) {
-        self.its().labels = labels;
-    }
-
-    /// All labels of its board, with their ids.
-    #[must_use]
-    pub fn labels(&self) -> Vec<(String, Label)> {
-        apart(|| trello::writes::labels(&self.board)).unwrap_or_default()
+    /// Labels, and words of the tool's own, that its board has besides those of the cards that were read.
+    pub fn has_labels(&mut self, (labels, tags): (Vec<Label>, Vec<SourceTag>)) {
+        let its = self.its();
+        (its.labels, its.tags) = (labels, tags);
     }
 }
 
@@ -322,7 +325,7 @@ impl Trello {
         board: &str,
         (workspace, added): (&str, &str),
     ) -> Result<String, Error> {
-        let trouble = |trouble: Trouble| Error::unavailable(trouble.message());
+        let trouble = |trouble: Trouble| Error::unavailable(&trouble.message(TRELLO));
         let is_new = |seen: Instant| Instant::now() < seen + ASKED_EVERY;
         if self.state().seen.is_some_and(is_new)
             && let Ok(added) = self.is_theirs_again(of, board, (workspace, added)).await
@@ -378,7 +381,7 @@ impl Trello {
         board: &str,
         (workspace, added): (&str, &str),
     ) -> Result<String, Error> {
-        let trouble = |trouble: Trouble| Error::unavailable(trouble.message());
+        let trouble = |trouble: Trouble| Error::unavailable(&trouble.message(TRELLO));
         let pulse = self.state().pulses.get(board).cloned();
         let Some(pulse) = pulse else {
             return Err(Error::conflict(
@@ -483,7 +486,7 @@ impl Trello {
             if !its.gone.iter().any(|gone| gone.card == *card) {
                 its.gone.push(Gone {
                     card: card.clone(),
-                    to: None,
+                    ..Gone::default()
                 });
             }
         }
@@ -499,6 +502,7 @@ impl Trello {
             is_whole: false,
             lists: lists_of(&of_board).await?,
             board: of_board,
+            until: None,
         })
     }
 
@@ -540,8 +544,11 @@ impl Trello {
             .retain(|card| !(asked.contains(&card.id) && (card.is_in_part || is_ended(&card.id))));
         its.cards.extend(ended);
         its.gone.append(&mut more.gone);
-        its.gone
-            .extend(read.gone.into_iter().map(|card| Gone { card, to: None }));
+        let gone = |card| Gone {
+            card,
+            ..Gone::default()
+        };
+        its.gone.extend(read.gone.into_iter().map(gone));
         Ok(())
     }
 
@@ -567,6 +574,7 @@ impl Trello {
             is_whole: true,
             lists: lists_of(&of_board).await?,
             board: of_board,
+            until: None,
         })
     }
 
@@ -647,7 +655,9 @@ fn take_rows(board: &mut SourceBoard, rows: &mut Rows) {
             id: card.id.clone(),
             list: card.list.clone(),
             order: card.order,
+            rank: card.rank.clone(),
             active: card.active.clone(),
+            stands_since: card.stands_since,
         };
         rows.insert(card.id.clone(), row);
     }

@@ -217,9 +217,10 @@ export function nextOf(releases: readonly ReleaseName[]): ReleaseName[] | number
   return all.length > 1 && all.some(({ epic }) => epic) ? all.length : released({ releases }).next;
 }
 
-/** A release that is not out, with how its work stands. */
+/** A release that is not out, with how much work is in it and how that stands. Its roadmap items are none of that work, here as on its own page. */
 export interface Coming {
   release: Release;
+  work: number;
   counts: Counts;
   isInProgress: boolean;
 }
@@ -233,8 +234,9 @@ const COMING = { all: 6, first: 5 };
  */
 export function comingOf(shown: Pick<Shown, "byId" | "lists" | "finished_list">, { releases }: Pick<Project, "releases">): { all: Coming[]; first: Coming[]; rest: string } {
   const all = releases.filter(({ published, dropped }) => !published && !dropped).map((release): Coming => {
-    const work = (release.planned ?? []).map((one) => shown.byId.get(one.id) ?? { stands: one.stands in NO_COUNTS ? (one.stands as Stands) : "lists" as const, list: "" });
-    return { release, counts: countsOf(work), isInProgress: work.some((one) => isInProgress(shown, one)) };
+    const goals = new Set(release.roadmap?.map(({ id }) => id));
+    const work = (release.planned ?? []).filter(({ id }) => !goals.has(id)).map((one) => shown.byId.get(one.id) ?? { stands: one.stands in NO_COUNTS ? (one.stands as Stands) : "lists" as const, list: "" });
+    return { release, work: work.length, counts: countsOf(work), isInProgress: work.some((one) => isInProgress(shown, one)) };
   });
   if (all.length <= COMING.all) return { all, first: all, rest: "" };
   const isReady = ({ counts }: Coming) => counts.done > 0 && counts.lists === 0;

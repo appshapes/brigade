@@ -2,14 +2,18 @@
 
 use brigade_core::connections::FilesSay;
 
-use super::files::{names, picture, with_files};
+use super::files::{files_at, names, picture, with_files};
 use super::*;
 use crate::gateway::trello::ACCOUNT;
 use crate::store::{Came, Piece, Sender};
 
 /// A board that files go to by its owner's yes.
 async fn that_gives(name: &str) -> Site {
-    let site = with_files(name, 10_000_000).await;
+    gives_at(name).await
+}
+
+async fn gives_at<T: AtTool>(name: &str) -> Site<T> {
+    let site = files_at::<T>(name, 10_000_000).await;
     site.there(|there, board| {
         there.writes = true;
         // The example says of a card how many files it has, and not which.
@@ -27,7 +31,16 @@ async fn that_gives(name: &str) -> Site {
     site
 }
 
-impl Site {
+at_both!(
+    a_file_goes_onto_its_card_once,
+    an_answer_that_is_lost_sends_nothing_twice,
+    what_is_removed_here_goes_off_the_card,
+    one_of_ours_that_is_taken_off_there_goes_here_too,
+    a_text_waits_for_the_file_that_it_shows,
+    what_was_not_taken_goes_once_somebody_changes_its_card,
+);
+
+impl<T: AtTool> Site<T> {
     /// Dana does something with a file that they sent before. The answer is its id here.
     async fn files_act(&self, act: Value) {
         let act = serde_json::from_value(act).unwrap();
@@ -154,9 +167,8 @@ fn file<'a>(item: &'a Value, id: &str) -> &'a Value {
 }
 
 /// A file that is added here hangs on its card, once and under its name, is nobody's news and does not come back as another one.
-#[tokio::test]
-async fn a_file_goes_onto_its_card_once() {
-    let mut site = that_gives("gives").await;
+async fn a_file_goes_onto_its_card_once<T: AtTool>() {
+    let mut site = gives_at::<T>("gives").await;
     let bytes = picture(300_000);
     let name = "a [1] \"quay\" & käse.png";
     let id = site.adds_a_file(41, name, &bytes).await;
@@ -186,9 +198,8 @@ async fn a_file_goes_onto_its_card_once() {
 }
 
 /// Trello has the file, and the answer that says so is lost: its card is read before it goes again, and it does not.
-#[tokio::test]
-async fn an_answer_that_is_lost_sends_nothing_twice() {
-    let mut site = that_gives("gives-lost").await;
+async fn an_answer_that_is_lost_sends_nothing_twice<T: AtTool>() {
+    let mut site = gives_at::<T>("gives-lost").await;
     site.there(|there, _| there.mood.says_nothing = 1);
     let id = site.adds_a_file(41, "tides.txt", b"high at noon").await;
     site.all_is_there().await;
@@ -498,7 +509,7 @@ async fn what_was_taken_off_there_while_files_were_off_stays_here() {
     assert_eq!((site.hang(41).len(), site.sent()), (0, 1));
 }
 
-async fn file_of(site: &Site, number: i64, id: &str) -> Value {
+async fn file_of<T: AtTool>(site: &Site<T>, number: i64, id: &str) -> Value {
     file(&site.item(number).await, id).clone()
 }
 
@@ -600,9 +611,8 @@ async fn what_is_removed_here_goes_off_whatever_the_switch_says() {
 }
 
 /// What Brigade put there goes off the card when it is removed here, comes there again when it is put back, and is not a second one here.
-#[tokio::test]
-async fn what_is_removed_here_goes_off_the_card() {
-    let site = that_gives("gives-off").await;
+async fn what_is_removed_here_goes_off_the_card<T: AtTool>() {
+    let site = gives_at::<T>("gives-off").await;
     let theirs = site.attaches(41, KIM, "plan.txt", b"theirs");
     site.says(FilesSay::Both).await;
     site.after(1).await;
@@ -641,9 +651,8 @@ async fn what_is_removed_here_goes_off_the_card() {
 }
 
 /// Somebody there takes one of ours off its card: it is removed here in their name, where it can be put back, and goes there again then.
-#[tokio::test]
-async fn one_of_ours_that_is_taken_off_there_goes_here_too() {
-    let site = that_gives("gives-theirs").await;
+async fn one_of_ours_that_is_taken_off_there_goes_here_too<T: AtTool>() {
+    let site = gives_at::<T>("gives-theirs").await;
     let id = site.adds_a_file(41, "quay.txt", b"ours").await;
     site.all_is_there().await;
     site.takes_off(41, KIM, &site.hang(41)[0].1);
@@ -722,9 +731,8 @@ async fn one_that_cannot_be_read_just_now_goes_later() {
 
 /// A text that shows a file waits for it, and then goes with the address that it has there. What comes back of it is no change of
 /// anybody's.
-#[tokio::test]
-async fn a_text_waits_for_the_file_that_it_shows() {
-    let site = that_gives("gives-text").await;
+async fn a_text_waits_for_the_file_that_it_shows<T: AtTool>() {
+    let site = gives_at::<T>("gives-text").await;
     let (quay, pier) = (
         site.sends("quay.png", &picture(50)),
         site.sends("pier.png", &picture(60)),
@@ -1006,4 +1014,57 @@ async fn a_new_card_gets_the_files_that_are_added_once_it_is_there() {
     let now = site.titled("Paint the gate").await;
     assert_eq!(now["description"], json!(text), "{now}");
     assert_eq!(now["files"].as_array().unwrap().len(), 2, "{now}");
+}
+
+/// A card does not get into its list there. That is tried again with the look that finds the card changed by somebody else, and never for
+/// what Brigade itself did to the card meanwhile.
+async fn what_was_not_taken_goes_once_somebody_changes_its_card<T: AtTool>() {
+    let site = gives_at::<T>("gives-stuck").await;
+    let (card, list) =
+        site.there(|there, board| (there.numbered(board, 41), there.list_named(board, "Next up")));
+    site.there(|there, _| there.mood.stuck.push(card.clone()));
+    let moves = || {
+        let written = site.written().into_iter();
+        written.filter(|(_, body)| body.get("idList").is_some()).count()
+    };
+    let item = site.item(41).await["id"].clone();
+    site.acts(json!({"do": "move", "id": item, "list": "todo"})).await;
+    site.acts(json!({"do": "comment", "id": item, "text": "The first."}))
+        .await;
+    site.looks(false).await;
+    assert_eq!((moves(), site.own_notes(&card).len()), (1, 1));
+    let refused = json!([{"number": 41, "why": "refused"}]);
+    assert_eq!(site.stands().await["stays"], refused);
+    // Its call for our comment has the card read.
+    site.follower.heard(&site.board, Some(&card));
+    site.looks(false).await;
+    site.after(1).await;
+    assert_eq!(moves(), 1, "our comment is no change of somebody else's");
+
+    site.adds_a_file(41, "tides.txt", b"high at noon").await;
+    site.all_is_there().await;
+    for _ in 0..2 {
+        site.after(1).await;
+    }
+    assert_eq!(site.hang_names(41), ["tides.txt"]);
+    assert_eq!(moves(), 1, "nor is our file");
+
+    // One that the card does not take changes nothing there, and hides no change of somebody else's.
+    site.there(|there, _| there.mood.takes_up_to = Some(400));
+    site.adds_a_file(41, "film.mov", &[7; 500]).await;
+    site.all_is_there().await;
+    let changes = |day: &str| site.there(|there, board| there.set(board, &card, KIM, "due", json!(day)));
+    changes("2027-01-04T12:00:00.000Z");
+    site.after(1).await;
+    site.looks(false).await;
+    assert_eq!(moves(), 2);
+    site.after(1).await;
+    assert_eq!((moves(), site.stands().await["stays"].clone()), (2, refused));
+
+    site.there(|there, _| there.mood.stuck.clear());
+    changes("2027-01-05T12:00:00.000Z");
+    site.after(1).await;
+    site.looks(false).await;
+    assert_eq!(site.card(&card)["idList"], json!(list));
+    assert_eq!(site.stands().await["stays"], Value::Null);
 }

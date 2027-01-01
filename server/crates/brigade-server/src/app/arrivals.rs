@@ -17,6 +17,7 @@ use brigade_connect::back::{Back, Went as Sent};
 use brigade_connect::made::let_go_of_made;
 use brigade_connect::past::{Of as Past, archived_here, archived_there, past, room_for_archived};
 use brigade_connect::source::{Source, SourceCard};
+#[cfg(test)]
 use brigade_connect::trello::TRELLO as THERE;
 use brigade_connect::whose::one_each;
 use brigade_connect::{Answers, Arrival, Awaited, Shown, arrive_among, let_go};
@@ -152,8 +153,8 @@ pub struct Arrivals {
     places: Semaphore,
     wake: Notify,
     came: Notify,
-    /// What says for which work items cards were made, where the server has an account there.
-    disk: Mutex<Option<Arc<Disk>>>,
+    /// What says for which work items cards were made, by the keys of the tools at which the server has an account or had one.
+    disks: Mutex<HashMap<&'static str, Arc<Disk>>>,
 }
 
 impl Default for Arrivals {
@@ -166,7 +167,7 @@ impl Default for Arrivals {
             places: Semaphore::new(AT_ONCE),
             wake: Notify::new(),
             came: Notify::new(),
-            disk: Mutex::default(),
+            disks: Mutex::default(),
         }
     }
 }
@@ -431,15 +432,15 @@ impl Arrivals {
             Stage::Here => return Ok(()),
             Stage::Leaving => {
                 held(&self.given).remove(&(work.team_ref.clone(), work.board.clone()));
-                let (connection, board) = (work.connection.clone(), work.board.clone());
+                let (tool, connection, board) = (work.tool, work.connection.clone(), work.board.clone());
                 let mut asked = reads.asked(work).await.map_err(Stopped::Held)?;
                 let settles = asked.settles.take();
                 let (name, goes_there) = (work.followed.name.clone(), work.followed.goes.clone());
                 let goes = self.write(folds, engine, (work, place), move |here, at| {
-                    let mut files = let_go(&here.board, (THERE, &connection, &board), at)?;
+                    let mut files = let_go(&here.board, (tool, &connection, &board), at)?;
                     let back = Back {
                         waits: &BTreeSet::new(),
-                        tool: THERE,
+                        tool,
                         connection: &connection,
                         board: &board,
                         goes: &goes_there,
@@ -451,7 +452,7 @@ impl Arrivals {
                     files.extend(let_go_of_made(&here.board, &back, &name)?);
                     let is_its = |item: &&Item| {
                         let from = item.elsewhere.as_ref();
-                        from.is_some_and(|from| from.tool == THERE.key && from.board_id == board)
+                        from.is_some_and(|from| from.tool == tool.key && from.board_id == board)
                     };
                     Ok(Coming {
                         files,
@@ -504,11 +505,11 @@ impl Arrivals {
         let items = loop {
             let next = Arc::new(Mutex::new((Vec::new(), 0)));
             let (says, all, had) = (Arc::clone(&next), Arc::clone(&all), tried.clone());
-            let (board, wanted) = (work.board.clone(), asked.had + asked.of);
+            let (tool, board, wanted) = (work.tool, work.board.clone(), asked.had + asked.of);
             // Nothing is written by this: it asks the board as it stands.
             let looked = self.write(folds, engine, (work, None), move |here, _| {
                 let its = Past {
-                    tool: THERE,
+                    tool,
                     board: &board,
                     since,
                 };
@@ -517,7 +518,7 @@ impl Arrivals {
                     .saturating_sub(is_here)
                     .min(room_for_archived(&here.board, is_here));
                 let there = all.boards.first();
-                let there = there.map(|there| archived_there(there, THERE, &here.board));
+                let there = there.map(|there| archived_there(there, tool, &here.board));
                 let mut next: Vec<String> = there.unwrap_or_default();
                 next.retain(|card| !had.contains(card));
                 next.truncate(left.min(at_once));
@@ -600,8 +601,12 @@ impl Arrivals {
         let source = without(&reading.source, &reads.awaited(engine, work).await?);
         let stopped = Arc::new(Mutex::new(None));
         let says = Arc::clone(&stopped);
-        let (connection, board, followed) =
-            (work.connection.clone(), work.board.clone(), work.followed.clone());
+        let (tool, connection, board, followed) = (
+            work.tool,
+            work.connection.clone(),
+            work.board.clone(),
+            work.followed.clone(),
+        );
         // Where each list goes: as its owner was shown it, and then as the pass before this one had it.
         let went = Arc::new(Mutex::new(Shown {
             goes: followed.goes.clone(),
@@ -633,7 +638,7 @@ impl Arrivals {
             let is_followed = |item: &&Item| {
                 let from = item.elsewhere.as_ref();
                 from.is_some_and(|from| {
-                    from.tool == THERE.key && from.board_id == board && from.stands != LET_GO
+                    from.tool == tool.key && from.board_id == board && from.stands != LET_GO
                 })
             };
             let new = arrival.cards.iter().filter(|card| card.item.is_none()).count();
@@ -677,7 +682,7 @@ impl Arrivals {
 
     /// Has it be known for which work items cards were made.
     pub fn knows(&self, disk: &Arc<Disk>) {
-        *held(&self.disk) = Some(Arc::clone(disk));
+        held(&self.disks).insert(disk.tool.key, Arc::clone(disk));
     }
 
     /// Writes what `made` makes of the team's board as it stands, a step at a time, and makes it anew each time that the
@@ -691,7 +696,8 @@ impl Arrivals {
         made: impl Fn(&Looking, brigade_board::time::Instant) -> Result<Coming, Refused> + Send + Sync + 'static,
     ) -> Result<Went, Stopped> {
         let of = (work.team_ref.clone(), work.board.clone());
-        let disk = held(&self.disk).clone();
+        let tool = work.tool;
+        let disk = held(&self.disks).get(tool.key).cloned();
         let (is_two, have) = (Arc::new(AtomicBool::new(false)), Arc::new(Mutex::default()));
         let made = {
             let (is_two, have, disk, team) =
@@ -701,7 +707,7 @@ impl Arrivals {
                 let (cards, waiting) = { disk.as_ref() }
                     .map(|disk| disk.asking.waits(&team))
                     .unwrap_or_default();
-                let Ok(has_one) = one_each(&here.board, THERE, &coming.files, &cards, &waiting) else {
+                let Ok(has_one) = one_each(&here.board, tool, &coming.files, &cards, &waiting) else {
                     is_two.store(true, Ordering::Release);
                     return Ok(Coming::default());
                 };
@@ -767,6 +773,7 @@ pub mod tests {
     use brigade_connect::arrive::{Goes, Numbered};
     use brigade_connect::source::{Is, Source, SourceBoard, SourceCard, SourceList, Stands};
     use brigade_core::access::{Act, Identity, SignIn};
+    use brigade_core::connections::Whole;
     use brigade_core::hash::sha256_hex;
     use brigade_core::trials::{For, TRELLO};
     use brigade_scratch::Scratch;
@@ -807,6 +814,7 @@ pub mod tests {
             made_at: at,
             made_by: None,
             is_own: false,
+            ..SourceCard::default()
         };
         let of = SourceBoard {
             id: board.to_owned(),
@@ -816,6 +824,7 @@ pub mod tests {
                 id: format!("{board}-list"),
                 name: "Ideas".to_owned(),
                 is_archived: false,
+                ..SourceList::default()
             }],
             cards: (0..cards).map(card).collect(),
             ..SourceBoard::default()
@@ -1021,9 +1030,19 @@ pub mod tests {
         }
 
         async fn brings_read(&self, reading: Arc<Reading>, answers: Answers) -> Result<(), Error> {
+            self.brings_of(reading, answers, None).await
+        }
+
+        /// `whole`: the workspace that they press for, and not for the board alone.
+        pub async fn brings_of(
+            &self,
+            reading: Arc<Reading>,
+            answers: Answers,
+            whole: Option<Whole>,
+        ) -> Result<(), Error> {
             let readings = [Arc::clone(&reading)];
             let together = Together::of(vec![reading], Vec::new()).unwrap();
-            let brought = (together, answers, None);
+            let brought = (together, answers, whole);
             let brings = self
                 .folds
                 .bring(&self.engine, Some(DANA.to_owned()), &self.team_ref, brought);
@@ -1055,7 +1074,7 @@ pub mod tests {
             let question = super::super::board::Question::Followed(
                 HashMap::new(),
                 HashMap::new(),
-                crate::trello::workspaces::There::default(),
+                crate::trello::workspaces::ThereNow::default(),
             );
             let answer = self
                 .folds
@@ -1167,6 +1186,7 @@ pub mod tests {
             id: format!("{board}-{name}"),
             name: (*name).to_owned(),
             is_archived: false,
+            ..SourceList::default()
         };
         let there = &mut source.boards[0];
         there.lists = lists.iter().map(list).collect();

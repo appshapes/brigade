@@ -111,6 +111,8 @@ Flags:
     	machine-readable report on stdout (human table on stderr)
   -keep-temp
     	keep the run directory for inspection
+  -limits-at-least string
+    	give a watch at least this long for what it has to do in time; for a busy machine, never to judge an adapter (0s: the protocol's own limits) (default "0s")
   -only string
     	run only these case ids (comma-separated)
   -rebind string
@@ -514,6 +516,13 @@ watch's stdin commands, the paged catch-up and the two hop chains, in that order
 2.4 s, 2.0 s, 1.4 s and 1.3 s of a 20.5 s run). A network adapter is slower — every command is a round trip — so
 budget minutes rather than seconds, and note that the per-command timeout (`--timeout`, 20 s by default) applies to
 each spawn, not to the run.
+
+A watch has limits of its own, the protocol's: a message within 5 s, an exit within 5 s. On a machine that is busy
+with other work a correct adapter can miss them. `--limits-at-least 1m` gives it a minute instead, to ask what your
+adapter does and not how fast. The report says so in its first line, and in `limits_at_least` with `--json`: such a
+run does not show that an adapter conforms. The first wait that runs out ends it: the cases after that one have the
+protocol's limits again, so read the first failure first. The report names that case, in `limit_ran_out_in` with
+`--json`. Run it without the flag before you claim that.
 
 `--slow` matters more than its cost suggests: the slow cases are the ones that prove your `state` is computed from
 `lease_until` at read time rather than written once. Run it before you claim conformance.
@@ -1481,7 +1490,7 @@ after the verb it is an unknown flag and therefore `usage`.
 **Timeouts the harness applies.** 20 s to a request/response command in general; 3 s to `describe`; 8 s to
 `session register` at `SessionStart`; 1 s to `session close` at `SessionEnd`; 3 s to commands issued by the
 watcher; 4 s to a `message receive` on the prompt-poll path; 5 s to the `session list` that `brigade send` makes
-before it sends. `message watch` runs until stdin EOF, a `close`
+before it sends to a full session id. `message watch` runs until stdin EOF, a `close`
 command, SIGTERM or a fatal error — and must exit **0 within 5 s** of any of the first three. Do not install a
 handler that swallows SIGTERM, and do not let a drain loop delay the exit past five seconds. The full table, with
 the constant behind each number and where it is applied, is under *What the harness does when it runs you*.
@@ -2204,7 +2213,7 @@ adapter's choice, not a protocol rule; C-35's 5 s is met by the signals.
 | `session close` | 1 s (`CloseTimeout`) | the `SessionEnd` hook, whose whole budget is about 1.5 s |
 | `session heartbeat`, `message ack`, and the watcher's own `session close` | 3 s (`WatchRequestTimeout`) | the detached watcher, and the `SessionStart` heartbeat that follows a `/clear` |
 | `message receive` on the `poll_on_prompt` path | 4 s, inside a 4.5 s `UserPromptSubmit` budget | the prompt hook |
-| `session list --include-offline` before a send | 5 s (`RosterTimeout`, in `internal/harness/commands`) | `brigade send`, once per send, before `message send`: it resolves a short session id and names the recipient. A failure here does not stop the send |
+| `session list --include-offline` before a send | 5 s (`RosterTimeout`, in `internal/harness/commands`) | `brigade send` to a full session id, once per send, before `message send`: it names the recipient, and a failure here does not stop the send. For a short id and `--member` it has the 20 s, because it says who the recipient is; `--member` ends with its failure, and a short id does when the time was used up |
 | everything else, `message send` included | 20 s (`DefaultTimeout`) | the model-facing commands |
 | `message watch` | none | runs until stdin EOF, a `close` command, SIGTERM or a fatal error — and must exit **0 within 5 s** of any of the first three |
 
@@ -2245,6 +2254,12 @@ harness instead:
 
 This is why exit statuses **126, 127 and ≥ 128 are never yours to emit**: they are how a spawn failure looks, and
 the harness will read them as one.
+
+**When your backend cannot be reached.** `brigade send` runs your command once more after a pause when it failed with
+`unavailable`. It does not with the reasons `timeout`, `no_connection` and `no_handshake`, because the time that a command has is
+used up then. The last two say that the request never left the machine, because no connection came about or its TLS
+handshake had no answer: use them only for that, and `timeout` for a request that was sent and not answered. The adapter for a
+Brigade server begins another connection each 5 seconds without one, in its dialler, so that a request is still handed over once.
 
 **The terminal `team` verbs pass your terminal straight through.** `brigade team create|join|leave` and the
 adapter's `profile init|status|reset|revoke-credentials` verbs (which the harness drives internally under a team

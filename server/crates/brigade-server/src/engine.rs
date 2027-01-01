@@ -25,6 +25,7 @@ use std::thread::JoinHandle;
 
 use brigade_connect::arrive::Numbered;
 use brigade_connect::right::KnownAs;
+use brigade_connect::source::Tool;
 use brigade_core::access::{self, Act, Reader, SignIn};
 use brigade_core::board::{BoardRequest, Change};
 use brigade_core::connections::{self, Bringing, Connection, FilesSay, Followed, Found, Named, Stage, Told};
@@ -32,7 +33,7 @@ use brigade_core::hash::hex;
 use brigade_core::people::{self, Carries, Gateways, Known, Seen};
 use brigade_core::record::LONGEST_ENCODED_BYTES;
 use brigade_core::state::{Sentence, Team};
-use brigade_core::trials::{FILES, TRELLO, Trial};
+use brigade_core::trials::{FILES, Trial};
 use brigade_core::{
     Entropy, Entry, Error, JoinFailures, Outcome, Request, State, Timestamp, answer, board, close_move,
     import_team, open_move, remove_team, set_owner, take_back,
@@ -48,6 +49,7 @@ use crate::note::{self, note};
 use crate::options::LogKind;
 use crate::said;
 use crate::snapshot;
+use crate::tool;
 
 /// How many jobs wait for the engine at most before a request is made to wait for room.
 const QUEUE: usize = 1024;
@@ -198,6 +200,7 @@ pub struct Carried {
 #[derive(Clone, Debug)]
 pub struct AtWork {
     pub team_ref: String,
+    pub tool: Tool,
     pub connection: String,
     pub board: String,
     /// The workspace that the team is tied to there.
@@ -671,10 +674,10 @@ impl Client {
     }
 }
 
-/// A team's connection to the other tool that there is.
+/// A team's connection to another tool: the first of those that the server knows.
 fn connected(team: &Team) -> Option<Connection> {
-    team.connected(TRELLO.name)
-        .map(|(_, connection)| connection.clone())
+    let mut all = tool::all().filter_map(|tool| team.connected(tool.key));
+    all.next().map(|(_, connection)| connection.clone())
 }
 
 /// A stand-in for an engine whose board goes on under every change that is made of it: it takes none. Its thread ends
@@ -1212,7 +1215,8 @@ impl Engine {
         let team = self.state.teams.get(team_ref);
         // Nothing of the tool's is written on one that is here from the moment that it is paused or cut, though it was read before.
         let is_followed = |team: &Team| {
-            team.trials.contains_key(TRELLO.name)
+            let connection_to = team.connections.get(connection);
+            connection_to.is_some_and(|to| tool::is_on(team, &to.tool))
                 && team.follows(connection, board).is_some_and(|had| {
                     let goes_on = had.paused.is_none() && had.cut.is_none();
                     had.is == *is && (*is != Stage::Here || goes_on || *is_ours)
@@ -1407,12 +1411,15 @@ impl Engine {
         said.collect()
     }
 
-    /// Those boards of other tools.
+    /// Those boards of other tools. One of a tool that this server does not know is none of them.
     fn at_work(&self, which: Which) -> Vec<AtWork> {
         let mut all = Vec::new();
         for team in self.state.teams.values() {
-            let is_on = team.trials.contains_key(TRELLO.name);
             for (id, connection) in &team.connections {
+                let Some(tool) = tool::named(&connection.tool) else {
+                    continue;
+                };
+                let is_on = tool::is_on(team, tool.key);
                 for (board, followed) in &connection.boards {
                     let is_wanted = match which {
                         Which::Unfinished => {
@@ -1424,6 +1431,7 @@ impl Engine {
                     if is_wanted {
                         all.push(AtWork {
                             team_ref: team.team_ref.clone(),
+                            tool,
                             connection: id.clone(),
                             board: board.clone(),
                             workspace: connection.workspace.clone(),

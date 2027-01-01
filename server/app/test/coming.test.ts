@@ -3,12 +3,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright-core";
-import { cardWords, numbered, releaseThere, rowsOf } from "../src/core/elsewhere.ts";
-import { comingOf, nextOf } from "../src/core/project.ts";
+import { cardWords, hasWayThere, startInTool, numbered, releaseThere, rowsOf } from "../src/core/elsewhere.ts";
+import { toolSaid } from "../src/core/in-step.ts";
+import { comingOf, dayOf, nextOf } from "../src/core/project.ts";
 import { hasWords } from "../src/core/view.ts";
 import type { Elsewhere, Item, ItemWhole, Project, Release, Work } from "../src/shapes.ts";
 import { LANTERN, withProjects } from "../standin/made.ts";
 import { BROWSERS, KINDS, panel, Session, until } from "./browser.ts";
+import { withEachLetters } from "./letters.ts";
 
 const AT = `projects/${LANTERN}`;
 const idOf = (nth: number): string => nth.toString(16).padStart(16, "0");
@@ -46,6 +48,16 @@ test("what comes out next is all of it up to six, and of more what only waits to
   assert.deepEqual(comingOf(shown, { releases }).all.map(({ release }) => release.name), ["E3"]);
 });
 
+test("a roadmap item that is in a release is none of the work that is counted there", () => {
+  const { shown, releases } = planned(["wdt", "t"]);
+  const goal = releases[0]!.planned![2]!;
+  releases[0]!.roadmap = [{ id: goal.id, number: 1, title: "" }];
+  releases[1]!.roadmap = [{ id: releases[1]!.planned![0]!.id, number: 1, title: "" }];
+  const [one, none] = comingOf(shown, { releases }).all;
+  assert.deepEqual([one!.work, one!.counts.done, one!.counts.lists], [2, 1, 1]);
+  assert.equal(none!.work, 0);
+});
+
 test("of several epics none is the next, and a version is", () => {
   const epic = (name: string) => ({ id: name, name, epic: true as const });
   assert.equal(nextOf([epic("A"), epic("B")]), 2);
@@ -70,6 +82,20 @@ test("what another tool says too stands in lines, and how it ended there beside 
   assert.deepEqual(rowsOf(card({ added: { due: "2027-01-05T12:00:00Z" } })), []);
   assert.equal(cardWords(card({ stands: "done", added: { lines } }), "Done", []), "as “Won’t do” there");
   assert.equal(cardWords(card({ stands: "done" }), "Done", []), "done there");
+  // One that went without having been deleted says which way, and since when where the history knows it.
+  const gone = (way: "for some" | "unreadable", what?: string) => cardWords(card({ stands: "deleted", gone: way }), "Done", what ? [{ at: "2027-01-05T12:00:00Z", by: "", what }] : []);
+  assert.equal(gone("for some", "closed; is shown only to some people in Jira"), `shown only to some people there since ${dayOf("2027-01-05T12:00:00Z", "short")}, no longer followed`);
+  assert.equal(gone("for some"), "shown only to some people there, no longer followed");
+  assert.equal(gone("unreadable", "cannot be read in Jira any more"), `not readable there since ${dayOf("2027-01-05T12:00:00Z", "short")}`);
+  assert.equal(gone("unreadable"), "cannot be read there any more");
+  assert.deepEqual([{ stands: "deleted" }, { stands: "deleted", gone: "unreadable" }, { stands: "deleted", gone: "for some" }, { stands: "done" }].map((one) => hasWayThere(one as Elsewhere)), [false, false, true, true]);
+  assert.deepEqual(["trello", "jira"].map(startInTool), ["On Trello", "In Jira"]);
+  const theirs = { tool: "jira", by: "kim" };
+  assert.equal(toolSaid({ what: "closed; is shown only to some people in Jira", theirs }), "In Jira: shown only to some people; closed here");
+  assert.equal(toolSaid({ what: "ended: done; cannot be read in Jira any more", theirs }), "In Jira: cannot be read any more; done here");
+  assert.equal(toolSaid({ what: "reopened; comes from Jira again", theirs }), "In Jira: followed again; reopened here");
+  assert.equal(toolSaid({ what: "comes from Jira again", theirs }), "In Jira: followed again");
+  assert.deepEqual([toolSaid({ what: "deleted in Jira", theirs }), toolSaid({ what: "comes from Jira again" })], [undefined, undefined]);
   assert.equal(releaseThere({ tool: "jira", id: "1", is: "epic", key: "FERRY-15" }, "The winter…", "Ferry app"), "The epic FERRY-15 of Ferry app");
   assert.equal(releaseThere({ tool: "jira", id: "1", is: "version" }, "1.7", "Ferry app"), "The version 1.7 of Ferry app");
 });
@@ -140,6 +166,11 @@ for (const browser of BROWSERS) {
     const [first, second] = work as [ItemWhole, ItemWhole];
     for (const [nth, whole] of work.entries()) Object.assign(whole, { key: `FERRY-${41 + nth}`, project: LANTERN, in_project: LANTERN, releases: [EPIC], elsewhere: card({ id: `1004${nth}`, key: `FERRY-${41 + nth}`, number: 41 + nth, link: `https://ferry.example.com/browse/FERRY-${41 + nth}` }) });
     first.elsewhere!.added = { lines: [{ name: "Priority", text: "High" }, { name: "Linked", text: "blocks", key: "FERRY-42", link: "https://ferry.example.com/browse/FERRY-42" }, { name: "Linked", text: "relates to", key: "HARBOUR-112", link: "https://ferry.example.com/browse/HARBOUR-112" }] };
+    const theirs = { tool: "jira" };
+    second.history = [
+      { at: "2027-01-05T09:00:00Z", by: "", what: "is shown only to some people in Jira", theirs }, { at: "2027-01-05T10:00:00Z", by: "Kim Ortiz, on Jira", what: "comes from Jira again", theirs },
+      { at: "2027-01-05T11:00:00Z", by: "", what: "cannot be read in Jira any more", theirs },
+    ];
     one.releases[0]!.planned = work.map(asWork);
     await session.open(`board/${first.id}`);
     await panel(page).getByText("FERRY-41").first().waitFor();
@@ -152,9 +183,34 @@ for (const browser of BROWSERS) {
     assert.equal(await says.getByRole("link", { name: "HARBOUR-112" }).getAttribute("href"), "https://ferry.example.com/browse/HARBOUR-112");
     await says.getByRole("link", { name: `FERRY-42 ${second.title}` }).click();
     await panel(page).getByRole("heading", { name: second.title, exact: true }).waitFor();
-    await fact("Release").getByRole("link").click();
+    // What the tool alone does stands behind its name, also where somebody is known.
+    await panel(page).getByRole("button", { name: "2 changes before this one" }).click();
+    const told = await panel(page).locator("li.event").filter({ hasText: "Jira:" }).allInnerTexts();
+    const want = ["In Jira: shown only to some people", "In Jira: followed again", "In Jira: cannot be read any more"];
+    assert.ok(told.length === 3 && want.every((words, nth) => told[nth]!.startsWith(`${words} `)), told.join(" | "));
+    // The line changes the release, as the others there do. What opens it is the project's page.
+    assert.equal(await fact("Release").textContent(), "ReleaseRelease: The winter timetable is out in all…");
+    assert.equal(await fact("Release").getByRole("link").count(), 0);
+    await session.open(AT);
+    await coming(page).getByRole("link").first().click();
     await panel(page).getByText("Not out yet. The epic FERRY-15 of Lantern, open it in Jira").waitFor();
     await panel(page).getByText(long, { exact: true }).waitFor();
     assert.deepEqual(await panel(page).locator(".lines .number").allInnerTexts(), ["FERRY-41", "FERRY-42"]);
+  });
+
+  withEachLetters(each, "each line of another tool has its name beside the first of what it says, on a phone as well, where the facts above it are chips", async (session, page) => {
+    const { work: [whole] } = withComing(session, []);
+    Object.assign(whole!, { key: "FERRY-41", elsewhere: card({ added: { lines: [{ name: "Priority", text: "High" }, { name: "Linked", text: "blocks", key: "FERRY-42" }, { name: "Linked", text: "relates to", key: "HARBOUR-112" }] } }) });
+    await session.open(`board/${whole!.id}`);
+    const rows = panel(page).getByRole("region", { name: "What Jira says too" }).locator("dl > div");
+    for (const width of [1280, 760, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await rows.first().waitFor();
+      const all = await rows.evaluateAll((all) => all.map((row) => {
+        const [name, text] = [row.querySelector("dt")!.getBoundingClientRect(), row.querySelector("dd")!.getBoundingClientRect()];
+        return { width: name.width, height: name.height, isBefore: name.right <= text.left, below: Math.abs(name.top - text.top) };
+      }));
+      assert.ok(all.length === 2 && all.every(({ width, height, isBefore, below }) => width > 30 && height > 10 && isBefore && below < 8), `${width}: ${JSON.stringify(all)}`);
+    }
   });
 }

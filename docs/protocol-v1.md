@@ -1604,7 +1604,7 @@ hour. An adapter that advertises `board.files` answers `config` for a backend wi
 | 6 | `not_found` | `false` | unknown, foreign or not-owned session or message id (uniform text) |
 | 7 | `conflict` | `false` | idempotency key reused with a different payload; session closed; resume of a live session (`details.reason = "session_live"`); profile already bound to a team (`details.reason = "profile_bound"`); `team take-in` of a team the backend holds under another join secret (`details.reason = "other_join_secret"`); `profile init` on a configured profile without `--force` |
 | 8 | `rate_limited` | `true` | `retry_after_ms` present; `details.reason` is one of `send_per_minute`, `send_per_hour`, `principal_per_minute`, `principal_per_hour`, `sender_quota_for_recipient`, `recipient_inbox_full`, `join_attempts`, `register_session`, `team_create`, `realtime` |
-| 9 | `unavailable` | `true` | backend unreachable, 5xx, timeout, paused project (`details.reason = "project_paused"` when detectable) |
+| 9 | `unavailable` | `true` | backend unreachable, 5xx, timeout, paused project (`details.reason = "project_paused"` when detectable). An adapter MAY say that a request never left the machine in the time it had: `details.reason = "no_connection"` when no connection came about, `"no_handshake"` when one did and its TLS handshake had no answer |
 | 10 | `protocol_mismatch` | `false` | harness and adapter protocol majors differ |
 | 11 | `config` | `false` | profile missing, invalid or world-readable; backend not configured; credential present but no team bound |
 | 12 | `loop_detected` | `false` | `hop_count` cap reached |

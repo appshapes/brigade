@@ -118,6 +118,14 @@ func TestWorkFromAToolWithKeys(t *testing.T) {
 	)
 	hasAll(t, f.workItem(t, WorkItemOptions{}, "", "show", "42"), "from Jira: FERRY-42 of Ferry app", "done there", `as "Won't Do" there`)
 	hasAll(t, f.say(t, Release, ProjectOptions{}, "", "show", "Ferry app", "The winter timetable"), `from Jira: the epic FERRY-15 "The winter timetable, in all four languages" (https://ferry.example.com/browse/FERRY-15)`+"\n")
+	gone := func(seq int, rest string) string {
+		t.Helper()
+		put("items", second, seq, `"set":{"elsewhere":{"tool":"jira","id":"10042","number":42,"key":"FERRY-42","link":"https://ferry.example.com/browse/FERRY-42","board":"Ferry app","list":"Done",`+rest+`,"added":{"lines":[{"name":"Resolution","text":"Won't Do"}]}}}`)
+		return f.workItem(t, WorkItemOptions{}, "", "show", "42")
+	}
+	hasAll(t, gone(2, `"stands":"deleted","gone":"for some"`), "FERRY-42 of Ferry app, shown only to some people there, followed no more (https://ferry.example.com/browse/FERRY-42)\n", "is shown only to some people in Jira\n")
+	hasAll(t, gone(3, `"stands":"deleted","gone":"unreadable"`), "FERRY-42 of Ferry app, cannot be read there any more\n", "cannot be read in Jira any more\n")
+	hasAll(t, gone(4, `"stands":"open"`), "FERRY-42 of Ferry app, in Done there, as \"Won't Do\" there (https://ferry.example.com/browse/FERRY-42)\n", "comes from Jira again\n")
 	put("releases", epic, 2, `"release":{"published":"2026-01-01"}`)
 	put("releases", epic, 3, `"release":{"published":""}`)
 	hasAll(t, f.say(t, Project, ProjectOptions{Since: ptrTo("2026-01-01")}, "", "show", "Ferry app"), "The winter timetable is not out after all")

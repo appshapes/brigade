@@ -1010,7 +1010,7 @@ async fn trello_comes_and_goes() {
             .asks(Question::Followed(
                 HashMap::new(),
                 stands,
-                crate::trello::workspaces::There::default(),
+                crate::trello::workspaces::ThereNow::default(),
             ))
             .await;
         let mut stays = all["boards"][0]["stays"].as_array().into_iter().flatten();
@@ -1062,6 +1062,7 @@ async fn one_whose_card_is_on_its_way_waits() {
         item: item["id"].as_str().unwrap().to_owned(),
         by: crate::gateway::trello::ACCOUNT.to_owned(),
         there: instant(now()),
+        mark: None,
         is_let_go: false,
         making: Making::default(),
     };
