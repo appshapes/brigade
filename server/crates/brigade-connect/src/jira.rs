@@ -70,11 +70,25 @@ pub struct Answered<'a> {
     pub statuses: &'a str,
     /// Its versions with how much work each has, in pages.
     pub versions: &'a [&'a str],
-    /// All its issues, in pages.
+    /// All its issues, in pages, each with no more of it than [`ROW`].
+    pub rows: &'a [&'a str],
+    /// Those that [`whole`] names, in pages, with all that they have.
     pub issues: &'a [&'a str],
     /// The comments of an issue, by its id, that did not come with it: the newest 20 do.
     pub comments: &'a [(&'a str, &'a str)],
 }
+
+/// What says of an issue how it stands. Most of a space is finished long ago, and no more than this is read of it.
+pub const ROW: [&str; 8] = [
+    "summary",
+    "status",
+    "statuscategorychangedate",
+    "issuetype",
+    "project",
+    "fixVersions",
+    "security",
+    "parent",
+];
 
 /// One of those answers; the number is the page's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,6 +96,7 @@ pub enum Part {
     Space,
     Statuses,
     Versions(usize),
+    Rows(usize),
     Issues(usize),
     Comments(usize),
 }
@@ -484,6 +499,94 @@ impl<'a> Issues<'a> {
     }
 }
 
+fn page<'a, T: Deserialize<'a>>(text: &'a str, part: Part) -> Result<T, Unreadable> {
+    serde_json::from_str(text).map_err(|error| Unreadable {
+        part,
+        line: error.line(),
+        column: error.column(),
+    })
+}
+
+/// What is read of a space before the whole of any issue.
+struct Begun {
+    space: Project,
+    types: Vec<Type>,
+    versions: Vec<Version>,
+    /// Each issue once, as its row has it.
+    rows: Vec<Issue>,
+}
+
+impl Begun {
+    fn of(answered: &Answered<'_>) -> Result<Self, Unreadable> {
+        let space: Project = page(answered.space, Part::Space)?;
+        let types = page(answered.statuses, Part::Statuses)?;
+        let mut versions = Vec::new();
+        for (nth, text) in answered.versions.iter().enumerate() {
+            versions.extend(page::<Versions>(text, Part::Versions(nth))?.values);
+        }
+        let mut rows = Vec::new();
+        for (nth, text) in answered.rows.iter().enumerate() {
+            rows.extend(page::<IssuePage>(text, Part::Rows(nth))?.issues);
+        }
+        let mut seen = BTreeSet::new();
+        rows.retain(|issue: &Issue| space.has(issue) && seen.insert(issue.id.clone()));
+        Ok(Self {
+            space,
+            types,
+            versions,
+            rows,
+        })
+    }
+
+    fn has_versions(&self) -> bool {
+        { self.versions.iter() }.any(|one| one.is_ahead() && one.has_open_work())
+    }
+
+    fn out(&self, settled: &Settled) -> ReleasesAre {
+        settled.out.unwrap_or(match self.has_versions() {
+            true => ReleasesAre::Versions,
+            false => ReleasesAre::Epics,
+        })
+    }
+}
+
+impl Project {
+    /// Whether an issue is in it. One that was moved away since it was searched for is in a space that nobody may have opened for this team.
+    fn has(&self, issue: &Issue) -> bool {
+        !self.id.is_empty() && issue.fields.project.id == self.id
+    }
+}
+
+/// Whether more of an issue is read than its row: of one that comes, and of an epic, which can be a release.
+fn is_read(
+    fields: &Fields,
+    out: ReleasesAre,
+    versions: &BTreeMap<&str, &Version>,
+    ends: &[End],
+    at: Instant,
+) -> bool {
+    let comes = || match fields.is.level {
+        1 => true,
+        level => level < 1 && stands(fields, out, versions, ends, at).is_open(),
+    };
+    fields.level.is_none() && comes()
+}
+
+/// The ids of the issues that are to be read whole, by the rows of all: nothing but the row is asked for of any other.
+///
+/// # Errors
+/// For an answer that is none of Jira's.
+pub fn whole(answered: &Answered<'_>, settled: &Settled, at: Instant) -> Result<Vec<String>, Unreadable> {
+    let begun = Begun::of(answered)?;
+    let versions: BTreeMap<&str, &Version> = { begun.versions.iter() }
+        .map(|one| (one.id.as_str(), one))
+        .collect();
+    let ends = lists(&begun.types, &begun.rows, settled).ends;
+    let out = begun.out(settled);
+    let those = { begun.rows.iter() }.filter(|row| is_read(&row.fields, out, &versions, &ends, at));
+    Ok(those.map(|row| row.id.clone()).collect())
+}
+
 /// Reads what Jira answered of one space. `account` is the id of the account that asked. `at` is when it was asked.
 ///
 /// # Errors
@@ -494,22 +597,18 @@ pub fn read(
     settled: &Settled,
     at: Instant,
 ) -> Result<Space, Unreadable> {
-    fn page<'a, T: Deserialize<'a>>(text: &'a str, part: Part) -> Result<T, Unreadable> {
-        serde_json::from_str(text).map_err(|error| Unreadable {
-            part,
-            line: error.line(),
-            column: error.column(),
-        })
-    }
-    let space: Project = page(answered.space, Part::Space)?;
-    let types: Vec<Type> = page(answered.statuses, Part::Statuses)?;
-    let mut versions = Vec::new();
-    for (nth, text) in answered.versions.iter().enumerate() {
-        versions.extend(page::<Versions>(text, Part::Versions(nth))?.values);
-    }
-    let (mut issues, mut own) = (Vec::new(), BTreeMap::new());
+    let begun = Begun::of(answered)?;
+    let (out, has_versions) = (begun.out(settled), begun.has_versions());
+    let Begun {
+        space,
+        types,
+        versions,
+        rows,
+    } = begun;
+    let (mut whole, mut own) = (BTreeMap::new(), BTreeMap::new());
     for (nth, text) in answered.issues.iter().enumerate() {
-        issues.extend(page::<IssuePage>(text, Part::Issues(nth))?.issues);
+        let issues = page::<IssuePage>(text, Part::Issues(nth))?.issues;
+        whole.extend(issues.into_iter().map(|one| (one.id.clone(), one)));
         let of = page::<OwnPage>(text, Part::Issues(nth))?.issues;
         own.extend(of.into_iter().map(|one| (one.id.clone(), one)));
     }
@@ -518,21 +617,20 @@ pub fn read(
         let notes = page::<Notes>(text, Part::Comments(nth))?.comments;
         more.entry(issue).or_default().extend(notes);
     }
-    // One that was moved to another space since it was searched for is of a space that nobody may have opened for this team.
-    let mut seen = BTreeSet::new();
-    issues.retain(|issue: &Issue| {
-        !space.id.is_empty() && issue.fields.project.id == space.id && seen.insert(issue.id.clone())
-    });
-    let highest = issues
-        .iter()
-        .map(|issue| number_of(&issue.key))
-        .max()
-        .unwrap_or_default();
-    let hidden = space.insight.total.saturating_sub(issues.len());
-    let all_there = issues.len();
-    issues.retain(|issue| issue.fields.level.is_none());
-    let for_some = all_there - issues.len();
+    let highest = rows.iter().map(|row| number_of(&row.key)).max();
+    let highest = highest.unwrap_or_default();
+    let hidden = space.insight.total.saturating_sub(rows.len());
+    // The whole one is the newer.
+    let issues = rows.into_iter().map(|row| whole.remove(&row.id).unwrap_or(row));
+    let (mut issues, for_some): (Vec<Issue>, Vec<Issue>) =
+        { issues.filter(|issue| space.has(issue)) }.partition(|issue| issue.fields.level.is_none());
+    let for_some = for_some.len();
     issues.sort_by_key(|issue| number_of(&issue.key));
+    let by_id: BTreeMap<&str, &Version> = versions.iter().map(|one| (one.id.as_str(), one)).collect();
+    let lists = lists(&types, &issues, settled);
+    // One that is not there any more when it was to be read whole.
+    issues
+        .retain(|issue| own.contains_key(&issue.id) || !is_read(&issue.fields, out, &by_id, &lists.ends, at));
 
     let own: BTreeMap<&str, _> = { issues.iter() }
         .filter_map(|issue| Some((issue.id.as_str(), own_fields(own.get(&issue.id)?))))
@@ -547,13 +645,6 @@ pub fn read(
         .collect();
     let more_fields = more_fields.len();
 
-    let has_versions = versions.iter().any(|one| one.is_ahead() && one.has_open_work());
-    let out = settled.out.unwrap_or(match has_versions {
-        true => ReleasesAre::Versions,
-        false => ReleasesAre::Epics,
-    });
-    let by_id: BTreeMap<&str, &Version> = versions.iter().map(|one| (one.id.as_str(), one)).collect();
-    let lists = lists(&types, &issues, settled);
     let all = Issues {
         site: answered.site,
         all: issues.iter().map(|issue| (issue.id.as_str(), issue)).collect(),

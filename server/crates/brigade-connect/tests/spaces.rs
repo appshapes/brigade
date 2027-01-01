@@ -6,6 +6,7 @@
 //!
 //! Each thing that has to stay at Jira has a word in it that begins with `MARK`.
 
+use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::fmt::Write;
 use std::fs;
@@ -15,7 +16,7 @@ use brigade_board::Board;
 use brigade_board::time::Instant;
 use brigade_connect::arrive::Here;
 use brigade_connect::jira::shape::{Behind, Line, NotHere, Other, ReleasesAre, SourceRelease};
-use brigade_connect::jira::{Answered, JIRA, Part, Settled, Space, Unreadable, read};
+use brigade_connect::jira::{Answered, JIRA, Part, ROW, Settled, Space, Unreadable, read, whole};
 use brigade_connect::releases::names;
 use brigade_connect::source::Source;
 use brigade_connect::{Answers, Arrival, arrive};
@@ -75,9 +76,41 @@ impl Texts {
         }
     }
 
+    /// The pages of issues, each issue as `of` leaves it. What is no page of them stays as it is.
+    fn pages(&self, of: impl Fn(&mut Value) -> bool) -> Vec<String> {
+        let page = |text: &String| {
+            let Ok(mut all) = serde_json::from_str::<Value>(text) else {
+                return text.clone();
+            };
+            if let Some(issues) = all["issues"].as_array_mut() {
+                issues.retain_mut(&of);
+            }
+            all.to_string()
+        };
+        self.issues.iter().map(page).collect()
+    }
+
+    /// Reads as the server does: the rows of all, and then whole what they ask for.
     fn read(&self) -> Result<Space, Unreadable> {
-        let versions: Vec<&str> = self.versions.iter().map(String::as_str).collect();
-        let issues: Vec<&str> = self.issues.iter().map(String::as_str).collect();
+        let rows = self.pages(|issue| {
+            let fields = issue["fields"].as_object_mut().unwrap();
+            fields.retain(|name, _| ROW.contains(&name.as_str()));
+            true
+        });
+        self.read_with(&rows, |ids| {
+            self.pages(|issue| ids.iter().any(|id| issue["id"] == **id))
+        })
+    }
+
+    fn read_with(
+        &self,
+        rows: &[String],
+        issues: impl Fn(&[String]) -> Vec<String>,
+    ) -> Result<Space, Unreadable> {
+        fn texts(of: &[String]) -> Vec<&str> {
+            of.iter().map(String::as_str).collect()
+        }
+        let (versions, rows) = (texts(&self.versions), texts(rows));
         let comments: Vec<(&str, &str)> = { self.comments.iter() }
             .map(|(id, text)| (id.as_str(), text.as_str()))
             .collect();
@@ -86,8 +119,14 @@ impl Texts {
             space: &self.space,
             statuses: &self.statuses,
             versions: &versions,
-            issues: &issues,
+            rows: &rows,
+            issues: &[],
             comments: &comments,
+        };
+        let issues = issues(&whole(&answered, &self.settled, read_at())?);
+        let answered = Answered {
+            issues: &texts(&issues),
+            ..answered
         };
         read(&answered, ACCOUNT, &self.settled, read_at())
     }
@@ -387,7 +426,10 @@ fn an_answer_that_is_none_of_jiras_is_named_without_its_words() {
     assert_eq!(part(&|texts| texts.space = not()), Part::Space);
     assert_eq!(part(&|texts| texts.statuses = not()), Part::Statuses);
     assert_eq!(part(&|texts| texts.versions[0] = not()), Part::Versions(0));
-    assert_eq!(part(&|texts| texts.issues[1] = not()), Part::Issues(1));
+    assert_eq!(part(&|texts| texts.issues[1] = not()), Part::Rows(1));
+    let texts = Texts::of("versions");
+    let unread = texts.read_with(&texts.issues, |_| vec![texts.issues[0].clone(), not()]);
+    assert_eq!(unread.unwrap_err().part, Part::Issues(1));
     assert_eq!(part(&|texts| texts.comments[0].1 = not()), Part::Comments(0));
 }
 
@@ -431,4 +473,49 @@ fn a_comment_that_stays_has_its_reason_and_counts_as_there() {
         let there = space.stays.iter().filter(|one| one.card == card.id).count();
         assert_eq!(here + there, card.comments, "{}", card.number);
     }
+}
+
+/// Of what only some may read, and of what was finished long ago, no text leaves Jira.
+#[test]
+fn only_what_comes_is_read_whole() {
+    let texts = Texts::of("versions");
+    let asked = RefCell::new(Vec::new());
+    let space = texts.read_with(&texts.issues, |ids| {
+        asked.borrow_mut().extend(ids.to_vec());
+        texts.issues.clone()
+    });
+    let space = space.unwrap();
+    let mut asked = asked.into_inner();
+    asked.retain(|id| !space.beside.contains_key(id));
+    // The epics alone are read beside the cards: one can be a release.
+    let of = |id: &String| {
+        let is_it = |issue: &&Value| issue["id"] == **id;
+        let pages = texts
+            .issues
+            .iter()
+            .map(|page| serde_json::from_str::<Value>(page).unwrap());
+        let all: Vec<Value> = pages
+            .flat_map(|page| page["issues"].as_array().unwrap().clone())
+            .collect();
+        all.iter().find(is_it).unwrap()["fields"]["issuetype"]["hierarchyLevel"].clone()
+    };
+    assert!(
+        !asked.is_empty() && asked.iter().all(|id| of(id) == 1),
+        "{asked:?}"
+    );
+}
+
+#[test]
+fn one_that_is_gone_when_it_is_to_be_read_does_not_come_without_its_text() {
+    let texts = Texts::of("epics");
+    let before = texts.read().unwrap();
+    let space = texts
+        .read_with(&texts.issues, |_| {
+            texts.pages(|issue| !["PIER-6", "PIER-1"].contains(&issue["key"].as_str().unwrap()))
+        })
+        .unwrap();
+    assert_eq!(space.board.cards.len(), before.board.cards.len() - 1);
+    assert_eq!(space.releases.len(), before.releases.len() - 1);
+    // Jira counted it, and its row was there: nobody is told that something is hidden.
+    assert!(!space.behind.iter().any(|one| matches!(one, Behind::Hidden(_))));
 }
