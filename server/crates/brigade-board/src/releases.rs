@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::board::Board;
 use crate::change::{Change, valid_id};
+use crate::elsewhere::ReleaseElsewhere;
 use crate::item::Item;
 use crate::json::{Malformed, Members};
 use crate::lists::{List, by_key};
@@ -78,6 +79,10 @@ pub struct ReleaseFields {
     /// 745 does not know it and shows none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notes: Option<String>,
+    /// All of what it is in another tool. The team's Brigade server alone writes it, and a reader from before work item 832 shows
+    /// none of it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub elsewhere: Option<ReleaseElsewhere>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub over: Option<ReleaseOver>,
 }
@@ -106,6 +111,9 @@ pub struct Release {
     /// Nothing at all for a release that never had any.
     #[serde(skip_serializing_if = "Text::is_unwritten")]
     pub notes: Text,
+    /// What it is in another tool.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub elsewhere: Option<ReleaseElsewhere>,
     /// The moment it came out.
     #[serde(skip)]
     at: Instant,
@@ -144,6 +152,10 @@ impl ReleaseFields {
             without: members.texts("without")?.unwrap_or_default(),
             dropped: members.get("dropped")?,
             notes: members.get("notes")?,
+            elsewhere: members
+                .get::<Members<'_>>("elsewhere")?
+                .map(|one| ReleaseElsewhere::read(&one))
+                .transpose()?,
             over: over
                 .map(|over| -> Result<ReleaseOver, Malformed> {
                     Ok(ReleaseOver {
@@ -174,6 +186,7 @@ impl ReleaseFields {
             valid_id(id) && !carried.contains_key(id) && seen.len() < MAX_SAID && seen.insert(id.clone())
         });
         self.notes = whole(self.notes.take(), MAX_NOTES);
+        self.elsewhere = self.elsewhere.take().and_then(ReleaseElsewhere::clean);
         if let Some(over) = &mut self.over {
             clean_versions(over.notes.as_mut());
         }
@@ -237,6 +250,10 @@ impl Release {
             what.push(if is { "dropped" } else { "taken back" }.to_owned());
             (self.dropped, self.dropped_by) = (is, said);
         }
+        if let Some(now) = &set.elsewhere {
+            what.extend(now.turned(self.elsewhere.as_ref()));
+            self.elsewhere = Some(now.clone());
+        }
         what
     }
 
@@ -273,6 +290,11 @@ impl Release {
     #[must_use]
     pub fn is_out(&self) -> bool {
         !self.published.is_empty()
+    }
+
+    /// Whether somebody said of it that it is not out after all.
+    pub(crate) fn was_out(&self) -> bool {
+        !self.is_out() && self.out.at != Instant::default()
     }
 
     /// When it came out, once it has.

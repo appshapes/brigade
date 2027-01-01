@@ -2,6 +2,7 @@
 
 import type { Cause, Changed, Comment, Finished, Mark, PersonId, Project, ProjectSinceAnswer } from "../shapes.ts";
 import { textOf } from "./decided.ts";
+import { numbered } from "./elsewhere.ts";
 import { outcomeOf } from "./lines.ts";
 import { causeWords, labelOf, listed, releaseName } from "./project.ts";
 
@@ -77,7 +78,7 @@ export function changedWords(project: Project, change: Told): { says: string; ti
   const label = one ? labelOf({ label: one.label, title: { text: "a requirement" } }) : "a requirement";
   const out = project.releases.find(({ id }) => id === release);
   const name = out ? releaseName(out) : "a release";
-  const number = item ? String(item.number) : "a work item";
+  const number = item ? numbered(item) : "a work item";
   const title = item?.title ?? one?.title.text ?? "";
   const leaves = change.leaves ? `, and is not to go out in ${listed(change.leaves)}` : "";
   switch (what) {
@@ -91,6 +92,7 @@ export function changedWords(project: Project, change: Told): { says: string; ti
     case "put_off": return { says: `${number} was put off${leaves}`, title };
     case "slipped": return { says: out?.published ? `${number} did not go out in ${name}` : `${number} is not to go out in ${name} any more`, title };
     case "published": return { says: `${name} came out`, title: "" };
+    case "not_out": return { says: `${name} is not out any more`, title: "" };
     case "broken": return { says: `${number} breaks ${label}`, title };
     case "commented": return { says: change.count ? `${label} has ${change.count} new comments` : `${label} has a new comment`, title };
     case "decided": return { says: decidedWords(change, requirement ? label : item ? number : "the project"), title: change.line?.question ?? title };
@@ -149,8 +151,8 @@ const BECOMES = Object.keys(BECAME) as Batch["is"][];
 /** What a line of work says, and what of it is said under that beside who it was. */
 export function batchWords({ is, under, all }: Batch): { says: string; title: string } {
   const [one, many] = BECAME[is];
-  if (all.length === 1) return { says: `${all[0]!.item.number} ${one}`, title: all[0]!.item.title };
-  return { says: `${all.length} work items ${many}`, title: under ? `${under.number} ${under.title}` : "Under no roadmap item" };
+  if (all.length === 1) return { says: `${numbered(all[0]!.item)} ${one}`, title: all[0]!.item.title };
+  return { says: `${all.length} work items ${many}`, title: under ? `${numbered(under)} ${under.title}` : "Under no roadmap item" };
 }
 
 function batchesOf(finished: readonly Finished[]): Batch[] {

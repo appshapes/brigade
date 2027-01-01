@@ -1024,6 +1024,8 @@ func (c *boardCall) happened(p *workitem.Project, h workitem.Happened) string {
 		return item + " did not go out in " + release
 	case workitem.HappenedPublished:
 		return release + " came out"
+	case workitem.HappenedNotOut:
+		return release + " is not out after all"
 	case workitem.HappenedInDoubt:
 		return demand + " is in doubt: " + c.causeWords(workitem.Cause{Cause: h.Is, Item: h.Item, Release: h.Release})
 	default:

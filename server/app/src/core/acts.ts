@@ -1,6 +1,7 @@
 // What an act does to what is on the screen before the server has answered, what puts it back, and how it is said.
 
 import type { Act as Sent, Assignee, BoardFile, Comment, Decision, DecisionAct, Frame, Item, ItemWhole, List, NewText, Project, State, Wait } from "../shapes.ts";
+import { numbered } from "./elsewhere.ts";
 import type { Added } from "./files.ts";
 import { bareId, onProject } from "./named.ts";
 import { listed, releaseName, requirementOf } from "./project.ts";
@@ -538,7 +539,7 @@ export function undo(act: Act, before: Seen, now: Seen, id: string | undefined, 
       if (!was || (is?.roadmap ?? null) !== act.roadmap) return since;
       const above = was.roadmap ? now.byId.get(was.roadmap) : undefined;
       if (above && hasEnded(above)) {
-        return { not: `It was under ${above.number} "${above.title}", which is closed. Reopen that roadmap item first.` };
+        return { not: `It was under ${numbered(above)} "${above.title}", which is closed. Reopen that roadmap item first.` };
       }
       return { acts: [{ do: "put", id: act.id, roadmap: above ? above.id : null }] };
     }
@@ -582,7 +583,7 @@ export function undo(act: Act, before: Seen, now: Seen, id: string | undefined, 
 function withGoal(was: Item | undefined, id: string, seen: Seen): string {
   const item = seen.byId.get(id);
   const goal = item?.stands === "later" && !seen.lists.some(({ key, hidden }) => hidden && key === item.list) ? above(seen, item) : undefined;
-  return goal ? `, ${was?.stands === "later" ? "but stays" : "and is now"} put off with ${goal.number} "${goal.title}"` : "";
+  return goal ? `, ${was?.stands === "later" ? "but stays" : "and is now"} put off with ${numbered(goal)} "${goal.title}"` : "";
 }
 
 /** What a member is called whom something waits on: by the name of now. */
@@ -621,7 +622,7 @@ function rankOf({ id, list, place, state, shipped }: Item, { byId }: Seen): stri
 export function said(act: Act, seen: Seen, then: Seen & { items: Item[] }, { among = [], moved, project }: { among?: Item[] | undefined; moved?: string | undefined; project?: string | undefined } = {}): string {
   const item = "id" in act ? seen.byId.get(act.id) : undefined;
   const on = "id" in act ? onProject(act.id) : undefined;
-  const name = on ? nameOn(then, act) : item?.number ? String(item.number) : "The new work item";
+  const name = on ? nameOn(then, act) : item?.number ? numbered(item) : "The new work item";
   const list = (key: string) => [...seen.lists, ...then.lists, ...seen.past_lists].find((list) => list.key === key)?.name ?? key;
   switch (act.do) {
     case "add":
@@ -677,7 +678,7 @@ export function said(act: Act, seen: Seen, then: Seen & { items: Item[] }, { amo
     }
     case "put": {
       const above = act.roadmap ? seen.byId.get(act.roadmap) : undefined;
-      return above ? `${name} put under ${above.number} "${above.title}"` : `${name} is under no roadmap item now`;
+      return above ? `${name} put under ${numbered(above)} "${above.title}"` : `${name} is under no roadmap item now`;
     }
     case "order": {
       for (const [part, items] of Object.entries(roadmapOf(then).parts)) {

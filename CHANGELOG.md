@@ -27,6 +27,8 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   ([Say what somebody does](docs/team-admin/members/people.md#say-what-somebody-does)). For whoever writes an adapter or a server: the capability `board.describe`, one command and one path, which both may leave out
   ([BAP/1, 4.4.12](docs/protocol-v1.md#4412-the-people-of-a-board), [The REST backend, section 3e](docs/backend-rest-v1.md#3e-the-people-of-a-teams-board)).
 
+- **A session reads the whole key and the lines of work from a tool that has them** (work item 832, ADR 0140), such as `FERRY-41`, and which version or epic a release is there. Nothing brings such work to a board yet: this is for the Jira sync, which is still to come.
+
 #### Fixed
 
 - **A name that two people on Trello have is given to neither of them by accident** (work item 813). `--to "Kim Ortiz"` names the two as the board shows them and changes nothing, on `add`, `assign`, `list` and `waits`, and so do `comment --for` and `brigade decision --to`
@@ -41,6 +43,9 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   A gateway can no longer be joined with a person, parted, made an owner, given the team or invited: the server refuses it with `is_a_gateway`. What a gateway was before the update stays in the list as `mail gateway`, `slack gateway` or `Microsoft Teams gateway`, with its old work, until an owner says under `People` that it was the gateway. One that an owner had joined with a person by mistake is set apart at the update, and `People` and `brigade board people` tell an owner who stands alone again: look whether the name of that person is right then
   ([A gateway that was joined with a person](docs/team-admin/members/people.md#the-gateways-in-the-list)).
   Going back to 0.77.0 loses the lines, and they have to be written again.
+
+- **A project's page says what comes out next** (work item 832, ADR 0140). `Comes out next` stands beside the requirements, with each release that is not out yet and how much of its work is done. `Next: …` has left the line at the top, and stands there only where the page is one column. `Now` and `Next` of the roadmap are left out when they have nothing and a release is to come. An open work item says at **Release** which one it is to go out in
+  ([The board in a browser](docs/team-member/use/board-in-a-browser.md)).
 
 #### Fixed
 

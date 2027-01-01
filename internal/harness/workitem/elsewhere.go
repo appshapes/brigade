@@ -19,13 +19,16 @@ import (
 // elsewhere counts for less than one of its writer's own, never for more.
 
 // How the card of a work item stands in the tool it is from. StandsLetGo is
-// one the board follows no more.
+// one the board follows no more. StandsDone is one that is finished there and
+// has left the lists here, and that can still be written to there: a reader from
+// before work item 832 takes it for open.
 const (
 	ElsewhereOpen     = "open"
 	ElsewhereArchived = "archived"
 	ElsewhereDeleted  = "deleted"
 	ElsewhereMoved    = "moved"
 	ElsewhereLetGo    = "let go"
+	ElsewhereDone     = "done"
 )
 
 // What a change can carry of another tool, at most.
@@ -41,6 +44,8 @@ const (
 	MaxPersonElsewhere = 8
 	MaxElsewhereLinks  = 50
 	MaxWebLink         = 2048
+	MaxElsewhereLines  = 50
+	MaxLineChars       = 1000
 )
 
 // An Elsewhere says where a work item comes from: a card, or whatever the
@@ -50,9 +55,11 @@ type Elsewhere struct {
 	// connection to it.
 	Tool       string `json:"tool"`
 	Connection string `json:"connection,omitzero"`
-	// ID, Number and Link are the card's there.
+	// ID, Number and Link are the card's there, and Key is the whole of what
+	// people call it by, such as FERRY-41, where that is more than a number.
 	ID     string `json:"id"`
 	Number int    `json:"number,omitzero"`
+	Key    string `json:"key,omitzero"`
 	Link   string `json:"link,omitzero"`
 	// BoardID and Board are its board there and List the list it is in
 	// there, which is not always the one it is in here.
@@ -100,6 +107,80 @@ type ElsewhereAdded struct {
 	Ticks    []TickList `json:"ticks,omitzero"`
 	Due      time.Time  `json:"due,omitzero"`
 	Complete bool       `json:"complete,omitzero"`
+	// Lines are what the tool has a field of its own for and the board has
+	// none, such as a priority.
+	Lines []AddedLine `json:"lines,omitempty"`
+}
+
+// An AddedLine is the name of such a field and what stands in it: a text, or
+// another work item there by its Key and its Link, with the words before it in
+// Text. Two lines of one name are two of one kind.
+type AddedLine struct {
+	Name string `json:"name"`
+	Text string `json:"text,omitzero"`
+	Key  string `json:"key,omitzero"`
+	Link string `json:"link,omitzero"`
+}
+
+// LineEndedAs is the line with the tool's own word for how it ended, which
+// stands with how it stands there and not with the others.
+const LineEndedAs = "Resolution"
+
+// What a release can be in another tool.
+const (
+	ElsewhereVersion = "version"
+	ElsewhereEpic    = "epic"
+)
+
+// A ReleaseElsewhere says what a release is in another tool.
+type ReleaseElsewhere struct {
+	Tool       string `json:"tool"`
+	Connection string `json:"connection,omitzero"`
+	ID         string `json:"id"`
+	// Is is the tool's word for it: ElsewhereVersion or ElsewhereEpic.
+	Is  string `json:"is,omitzero"`
+	Key string `json:"key,omitzero"`
+	// Name is its whole name there, where the one here is another.
+	Name string `json:"name,omitzero"`
+	Link string `json:"link,omitzero"`
+}
+
+// Word is what people call it there.
+func (e *ReleaseElsewhere) Word() string {
+	if e.Is == "" {
+		return "release"
+	}
+	return e.Is
+}
+
+// clean is what can be used of e: nil without a tool or without an id.
+func (e *ReleaseElsewhere) clean() *ReleaseElsewhere {
+	if e == nil || !ValidListKey(e.Tool) || !validElsewhereID(e.ID) {
+		return nil
+	}
+	e.Connection, e.Key, e.Link = personID(e.Connection), elsewhereID(e.Key), elsewhereLink(e.Link)
+	e.Name = protocol.TruncateRunes(Line(e.Name), MaxLineChars)
+	if e.Is != ElsewhereVersion && e.Is != ElsewhereEpic {
+		e.Is = ""
+	}
+	return e
+}
+
+// fromElsewhere sets what the release is in another tool, and says what that
+// changed.
+func (r *Release) fromElsewhere(e *ReleaseElsewhere) []string {
+	if e == nil {
+		return nil
+	}
+	was := r.Elsewhere
+	r.Elsewhere = e
+	switch {
+	case was == nil || was.Tool != e.Tool || was.ID != e.ID:
+		return []string{"joined to its " + e.Word() + " on " + ToolName(e.Tool)}
+	case was.Key != e.Key || was.Name != e.Name || was.Is != e.Is:
+		return []string{"changed on " + ToolName(e.Tool)}
+	}
+	return nil
 }
 
 // A TickList is a list of things to tick off, and a Tick one of them.
@@ -215,6 +296,16 @@ func (b *Board) Cards() Cards {
 	return all
 }
 
+// Keyed is the work item that another tool calls by that key: nil for none.
+func (b *Board) Keyed(key string) *Item {
+	for _, it := range b.Items {
+		if key != "" && it.Elsewhere != nil && strings.EqualFold(it.Elsewhere.Key, key) {
+			return it
+		}
+	}
+	return nil
+}
+
 // LinkedTo is the work item whose card the link leads to: nil for any other
 // page.
 func (c Cards) LinkedTo(link string) *Item { return c[leadsTo(link)] }
@@ -229,6 +320,7 @@ func (e *Elsewhere) clean() *Elsewhere {
 		return nil
 	}
 	e.Connection, e.BoardID, e.Link = personID(e.Connection), elsewhereID(e.BoardID), elsewhereLink(e.Link)
+	e.Key = elsewhereID(e.Key)
 	e.Board, e.List = elsewhereName(e.Board), elsewhereName(e.List)
 	if !ValidListKey(e.ListKey) {
 		e.ListKey = ""
@@ -237,7 +329,7 @@ func (e *Elsewhere) clean() *Elsewhere {
 		e.Tags = nil
 	}
 	e.Number, e.Files, e.CommentsLeft = elsewhereCount(e.Number), elsewhereCount(e.Files), elsewhereCount(e.CommentsLeft)
-	if !slices.Contains([]string{ElsewhereArchived, ElsewhereDeleted, ElsewhereMoved, ElsewhereLetGo}, e.Stands) {
+	if !slices.Contains([]string{ElsewhereArchived, ElsewhereDeleted, ElsewhereMoved, ElsewhereLetGo, ElsewhereDone}, e.Stands) {
 		e.Stands = ElsewhereOpen
 	}
 	var people []ElsewherePerson
@@ -278,7 +370,19 @@ func (a *ElsewhereAdded) clean() *ElsewhereAdded {
 		}
 	}
 	a.Ticks = lists
-	if a.Title == "" && len(a.Ticks) == 0 && a.Due.IsZero() && !a.Complete {
+	var rows []AddedLine
+	for _, one := range a.Lines {
+		one.Name, one.Text = elsewhereName(one.Name), protocol.TruncateRunes(Line(one.Text), MaxLineChars)
+		if one.Key = elsewhereID(one.Key); one.Key == "" {
+			one.Link = ""
+		}
+		one.Link = elsewhereLink(one.Link)
+		if one.Name != "" && one.Text+one.Key != "" && len(rows) < MaxElsewhereLines {
+			rows = append(rows, one)
+		}
+	}
+	a.Lines = rows
+	if a.Title == "" && len(a.Ticks) == 0 && len(a.Lines) == 0 && a.Due.IsZero() && !a.Complete {
 		return nil
 	}
 	return a
@@ -299,7 +403,7 @@ func (a *ElsewhereAdded) same(o *ElsewhereAdded) bool {
 	if o == nil {
 		o = &ElsewhereAdded{}
 	}
-	return a.Title == o.Title && a.Due.Equal(o.Due) &&
+	return a.Title == o.Title && a.Due.Equal(o.Due) && slices.Equal(a.Lines, o.Lines) &&
 		slices.EqualFunc(a.Ticks, o.Ticks, func(x, y TickList) bool { return x.Name == y.Name && slices.Equal(x.Items, y.Items) })
 }
 

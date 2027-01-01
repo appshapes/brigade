@@ -1546,7 +1546,7 @@ func showWorkItem(it *workitem.Item, board *workitem.Board) []string {
 		out = append(out, "", "description:")
 		out = append(out, workItemBlock(it.Description)...)
 	}
-	out = append(out, addedLines(it)...)
+	out = append(out, addedLines(board, it)...)
 	if beside := workItemBesideLines(board, it); len(beside) > 0 {
 		out = append(append(out, ""), beside...)
 	}

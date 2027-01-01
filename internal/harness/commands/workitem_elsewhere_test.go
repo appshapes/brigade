@@ -86,6 +86,43 @@ func TestWorkItemFromElsewhere(t *testing.T) {
 	hasAll(t, f.workItem(t, WorkItemOptions{}, "", "show", "41"), "  also on it there: Mira Lund, Sam Okafor\n")
 }
 
+// TestWorkFromAToolWithKeys (work item 832): a work item has the whole key that
+// people call it by there and that tool's fields as lines, and a release says
+// which version or which epic it is, and that it was taken back there.
+func TestWorkFromAToolWithKeys(t *testing.T) {
+	t.Parallel()
+	f, folder := withNotes(t)
+	project, epic, second := "00000000000000d1", "00000000000000f2", "00000000000000f3"
+	n := 0
+	put := func(place, id string, seq int, rest string) {
+		t.Helper()
+		n++
+		dir := filepath.Join(folder, place, id)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		at := "-17672256000" + itoa(10+n) + "-000000" + itoa(10+n) + ".json"
+		doc := `{"v":1,"item":"` + id + `","seq":` + itoa(seq) + `,"at":"2026-01-01T0` + itoa(n) + `:00:00Z","by":"Mira Lund, on Jira","theirs":{"tool":"jira","by":"m1"},` + rest + `}`
+		if err := os.WriteFile(filepath.Join(dir, "00000000"+itoa(seq)+at), []byte(doc), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("projects", project, 1, `"project":{"name":"Ferry app"}`)
+	put("releases", epic, 1, `"release":{"project":"`+project+`","name":"The winter timetable","elsewhere":{"tool":"jira","id":"10015","is":"epic","key":"FERRY-15","name":"The winter timetable, in all four languages","link":"https://ferry.example.com/browse/FERRY-15"}}`)
+	put("items", miraItem, 1, `"set":{"number":41,"title":"The pass does not open","list":"doing","project":"`+project+`","releases":["`+epic+`"],"elsewhere":{"tool":"jira","id":"10041","number":41,"key":"FERRY-41","link":"https://ferry.example.com/browse/FERRY-41","board":"Ferry app","list":"In Progress","stands":"open","added":{"lines":[{"name":"Priority","text":"High"},{"name":"Linked","text":"blocks","key":"FERRY-42"},{"name":"Linked","text":"relates to","key":"HARBOUR-112","link":"https://ferry.example.com/browse/HARBOUR-112"}]}}}`)
+	put("items", second, 1, `"set":{"number":42,"title":"The timetable aloud","list":"todo","elsewhere":{"tool":"jira","id":"10042","number":42,"key":"FERRY-42","board":"Ferry app","list":"Done","stands":"done","added":{"lines":[{"name":"Resolution","text":"Won't Do"}]}}}`)
+	hasAll(
+		t, f.workItem(t, WorkItemOptions{}, "", "show", "41"),
+		"from Jira: FERRY-41 of Ferry app, in In Progress there (https://ferry.example.com/browse/FERRY-41)\n",
+		"Priority: High\n    Linked: blocks FERRY-42 \"The timetable aloud\" (42 here)\n    Linked: relates to HARBOUR-112 (https://ferry.example.com/browse/HARBOUR-112)\n",
+	)
+	hasAll(t, f.workItem(t, WorkItemOptions{}, "", "show", "42"), "from Jira: FERRY-42 of Ferry app", "done there", `as "Won't Do" there`)
+	hasAll(t, f.say(t, Release, ProjectOptions{}, "", "show", "Ferry app", "The winter timetable"), `from Jira: the epic FERRY-15 "The winter timetable, in all four languages" (https://ferry.example.com/browse/FERRY-15)`+"\n")
+	put("releases", epic, 2, `"release":{"published":"2026-01-01"}`)
+	put("releases", epic, 3, `"release":{"published":""}`)
+	hasAll(t, f.say(t, Project, ProjectOptions{}, "", "since", "2026-01-01", "Ferry app"), "The winter timetable is not out after all")
+}
+
 // TestWorkItemNumberedThere (work item 779): a card whose number work here has is
 // said where that number is named, and a number that the server gave names nobody.
 func TestWorkItemNumberedThere(t *testing.T) {

@@ -1,10 +1,12 @@
 // What a project's page says of its requirements and its releases, worked out of the rows and of nothing else.
 
-import type { Cause, Item, Mark, NewText, Person, Project, ProjectText, Release, Reads, ReleaseName, Requirement, Since, Work } from "../shapes.ts";
+import type { Cause, Item, Mark, NewText, Person, Project, ProjectText, Release, Reads, ReleaseName, Requirement, Since, Stands, Work } from "../shapes.ts";
 import { placeOf, type Act, type ActOn } from "./acts.ts";
 import { decidedOn } from "./decisions.ts";
+import { numbered } from "./elsewhere.ts";
 import { bareId, onProject } from "./named.ts";
 import type { Shown } from "./store.ts";
+import { countsOf, isInProgress, NO_COUNTS, type Counts } from "./view.ts";
 
 /** What a project is called on its own page: that has a new name before the server has answered, and one that is dropped is in no list. */
 export const nameOfProject = (shown: Pick<Shown, "projects" | "pages">, id: string): string | undefined =>
@@ -140,7 +142,7 @@ export const confirming = (id: string, { is, does, does_not, since }: Mark): Act
 
 /** What put a mark in doubt, as the end of "In doubt since …, after …". */
 export function causeWords(project: Project, { cause, item, release }: Cause): string {
-  const what = item ? `${item.number} “${item.title}”` : "a work item";
+  const what = item ? `${numbered(item)} “${item.title}”` : "a work item";
   const found = project.releases.find(({ id }) => id === release);
   const name = found ? releaseName(found) : "a release";
   switch (cause) {
@@ -207,6 +209,39 @@ export function released(project: { releases: readonly ReleaseName[] }): { last:
   const whole = last.get("");
   const ended = whole && ![...next.keys()].some((line) => line) && [...last.values()].every((one) => out(one) <= out(whole));
   return { last: ended ? [whole] : [...last.values()], next: [...next.values()] };
+}
+
+/** What comes next, as a line of the page has it: how many are to come, where they have no order that says which is the next. */
+export function nextOf(releases: readonly ReleaseName[]): ReleaseName[] | number {
+  const all = releases.filter(({ published, dropped }) => !published && !dropped);
+  return all.length > 1 && all.some(({ epic }) => epic) ? all.length : released({ releases }).next;
+}
+
+/** A release that is not out, with how its work stands. */
+export interface Coming {
+  release: Release;
+  counts: Counts;
+  isInProgress: boolean;
+}
+
+/** How many releases to come stand there before somebody asks for the others, and how many where there are more than those. */
+const COMING = { all: 6, first: 5 };
+
+/**
+ * What of a project is to come out: all of it, and what of that is shown first. Of many that is what only waits to come out, and then what
+ * somebody works on. `rest` is what the line for the others says.
+ */
+export function comingOf(shown: Pick<Shown, "byId" | "lists" | "finished_list">, { releases }: Pick<Project, "releases">): { all: Coming[]; first: Coming[]; rest: string } {
+  const all = releases.filter(({ published, dropped }) => !published && !dropped).map((release): Coming => {
+    const work = (release.planned ?? []).map((one) => shown.byId.get(one.id) ?? { stands: one.stands in NO_COUNTS ? (one.stands as Stands) : "lists" as const, list: "" });
+    return { release, counts: countsOf(work), isInProgress: work.some((one) => isInProgress(shown, one)) };
+  });
+  if (all.length <= COMING.all) return { all, first: all, rest: "" };
+  const isReady = ({ counts }: Coming) => counts.done > 0 && counts.lists === 0;
+  const chosen = [...all.filter(isReady), ...all.filter((one) => one.isInProgress && !isReady(one))];
+  const first = (chosen.length > 0 ? chosen : all).slice(0, COMING.first);
+  const isIdle = chosen.length > 0 && all.every((one) => first.includes(one) || !one.isInProgress);
+  return { all, first, rest: isIdle ? `${all.length - first.length} more, with no work in progress` : `Show all ${all.length}` };
 }
 
 /**

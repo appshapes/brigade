@@ -4,20 +4,20 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import type { Item, ItemWhole } from "../shapes.ts";
 import { commentAtMove, type AtMove } from "../core/ending.ts";
 import { dayOf, labelOf } from "../core/project.ts";
-import { above, canBeUrgent, countsOf, hasEnded, inWords, isByItsList, isLost, isWork, partOf, urgentFirst, waitsOf } from "../core/view.ts";
+import { above, canBeUrgent, countsOf, hasEnded, inWords, isByItsList, isLost, isWork, partOf, releaseOf, urgentFirst, waitsOf } from "../core/view.ts";
 import { TwoTexts } from "./beside.tsx";
 import { useCommands } from "./commands.tsx";
 import { AsksYou } from "./decision.tsx";
 import { atOf } from "./dialog.tsx";
 import { useFilesLeft } from "./files-come.tsx";
 import { useFilesGo } from "./files-go.tsx";
-import { Added, AlsoOnIt, LeftThere, LinksOf, MarkedThere, NotHere, OfCard, StaysOf, useBoards, whetherItGoes } from "./elsewhere.tsx";
+import { Added, AlsoOnIt, Is, LeftThere, LinksOf, MarkedThere, NotHere, OfCard, StaysOf, useBoards, whetherItGoes } from "./elsewhere.tsx";
 import { AddFile, DropHere, Files, FilesOf, useTakesFiles } from "./files.tsx";
 import { Icon } from "./icons.tsx";
 import { called, Face, ItemMark, ListMark, listName, numbered, standing, standWord, Tag, Title, Urgent, waitName, waitWords, whereWord } from "./looks.tsx";
 import { Marks } from "./marks.tsx";
 import { useProject } from "./project.tsx";
-import { OneRelease } from "./release.tsx";
+import { OneRelease, ReleaseLinks } from "./release.tsx";
 import { Sayings } from "./sayings.tsx";
 import { Story, Write, type Sought } from "./story.tsx";
 import { useShown, useTeam, useWhole } from "./team.tsx";
@@ -119,6 +119,7 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
   const roadmap = above(shown, item);
   const ended = hasEnded(item) || (isByItsList(item) && item.stands === "done");
   const waits = waitWords(shown, item);
+  const goesOutIn = (item.releases ?? []).flatMap((id) => releaseOf(shown, id) ?? []).filter(({ published, dropped }) => !published && !dropped);
   const boards = useBoards();
   const goes = whole && whetherItGoes(item, whole, boards);
   const change = (is: ChangeOf) => (event: MouseEvent) => ui.setOver({ is, id: item.id, at: atOf(event) });
@@ -171,8 +172,9 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
           {whole?.elsewhere && <AlsoOnIt of={whole.elsewhere} assignee={item.assignee_id} />}
           {canBeUrgent(item) && <Fact name="Urgency" none={!item.urgent} isOn={!!item.urgent} change={() => act({ do: "urgent", id: item.id, is: !item.urgent })}>{item.urgent ? <Urgent /> : "Not urgent"}</Fact>}
           <Fact name="Tags" none={item.tags.length === 0} change={change("tag")}>{item.tags.length > 0 ? item.tags.map((tag) => <Tag key={tag} tag={tag} />) : "None"}</Fact>
-          {!item.kind && <Fact name="Roadmap item" none={!roadmap} change={change("put")}>{roadmap ? `${roadmap.number} ${roadmap.title}` : "None"}</Fact>}
+          {!item.kind && <Fact name="Roadmap item" none={!roadmap} change={change("put")}>{roadmap ? `${numbered(roadmap)} ${roadmap.title}` : "None"}</Fact>}
           {!!shown.projects?.length && <OfProject item={item} />}
+          {!ended && goesOutIn.length > 0 && <Is name={goesOutIn.length > 1 ? "Releases" : "Release"}><ReleaseLinks all={goesOutIn} /></Is>}
           {!ended && item.stands !== "done" && <Fact name="Waits on" none={!waits} change={change("waits")}>{waits ?? "Nothing"}</Fact>}
           {whole?.elsewhere && <OfCard id={whole.id} number={whole.number} of={whole.elsewhere} list={item.kind ? undefined : listName(shown, item.list)} history={whole.history} />}
           {whole?.elsewhere && <LinksOf of={whole.elsewhere} />}

@@ -369,6 +369,9 @@ func (c *boardCall) releaseState(r *workitem.Release) string {
 func (c *boardCall) releaseLines(shown *releaseShown) []string {
 	r := shown.Release
 	out := []string{"release " + strconv.Quote(c.citeRelease(r)) + ": " + c.releaseState(r) + " (" + r.ID + ")"}
+	if r.Elsewhere != nil {
+		out = append(out, releaseElsewhereLine(r.Elsewhere))
+	}
 	if r.Notes.Text != "" {
 		out = append(append(append(out, ""), workItemBlock(r.Notes.Text)...), "version of the notes: "+r.Notes.Version)
 	}

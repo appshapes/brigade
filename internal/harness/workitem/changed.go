@@ -17,6 +17,7 @@ const (
 	HappenedPutOff    = "put_off"
 	HappenedSlipped   = "slipped"
 	HappenedPublished = "published"
+	HappenedNotOut    = "not_out"
 	HappenedBroken    = "broken"
 	HappenedInDoubt   = "in_doubt"
 	HappenedDecided   = "decided"
@@ -128,6 +129,8 @@ func (b *Board) Changed(project string, from time.Time) []Happened {
 			said := r.out
 			said.At = r.at
 			add(Happened{What: HappenedPublished, Release: r.ID, Said: said})
+		} else if !r.out.At.IsZero() {
+			add(Happened{What: HappenedNotOut, Release: r.ID, Said: r.out})
 		}
 	}
 	for _, it := range b.Items {

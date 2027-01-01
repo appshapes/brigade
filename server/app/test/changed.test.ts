@@ -27,6 +27,8 @@ test("everything that can change is a sentence, and what this app does not know 
   assert.equal(says({ what: "slipped", item, release: out!.id }), "77 did not go out in desktop 1.4");
   assert.equal(says({ what: "slipped", item, release: next!.id }), "77 is not to go out in desktop 1.5 any more");
   assert.equal(says({ what: "published", release: out!.id }), "desktop 1.4 came out");
+  assert.equal(says({ what: "not_out", release: next!.id }), "desktop 1.5 is not out any more");
+  assert.equal(says({ what: "ended", item: { ...item, key: "FERRY-77" } }), "FERRY-77 is done");
   assert.equal(says({ what: "broken", item, requirement }), `77 breaks ${first!.label}`);
   assert.equal(says({ what: "marked", is: "same", requirement }), `${first!.label} was said to be still so`);
   assert.equal(says({ what: "marked", is: "taken_back", requirement }), `${first!.label} had an answer taken back`);
@@ -35,7 +37,7 @@ test("everything that can change is a sentence, and what this app does not know 
   assert.equal(changedWords(with2, { what: "demanded", is: "new", requirement, at: "2026-12-20T10:00:00Z", ...by })!.says, `${first!.label} is new, in the place of ${project.requirements[1]!.label}`);
   assert.equal(says({ what: "commented", requirement }), `${first!.label} has a new comment`);
   assert.equal(says({ what: "of tomorrow" as "broken" }), undefined);
-  for (const what of ["marked", "demanded", "ended", "put_off", "slipped", "published", "broken", "in_doubt"] as const) assert.doesNotMatch(says({ what })!, /undefined|null/);
+  for (const what of ["marked", "demanded", "ended", "put_off", "slipped", "published", "not_out", "broken", "in_doubt"] as const) assert.doesNotMatch(says({ what })!, /undefined|null/);
 });
 
 test("a day is the reader's own, on both sides of UTC and where a clock changes", () => {

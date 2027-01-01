@@ -237,18 +237,36 @@ export interface Theirs {
   /** It was there before the team followed the board there: no news to anybody. */
   old?: true;
 }
+/** What the tool has a field of its own for: a text, or another work item there by its key and its link, with the words before it in `text`. */
+export interface AddedLine {
+  name: string;
+  text?: string;
+  key?: string;
+  link?: string;
+}
+/** What a release is in another tool. `name`: its whole name there, where the one here is another. */
+export interface ReleaseElsewhere {
+  tool: string;
+  connection?: string;
+  id: string;
+  is?: "version" | "epic";
+  key?: string;
+  name?: string;
+  link?: string;
+}
 /** Where a work item comes from: a card there, and what is told of it. The team's server alone writes it. */
 export interface Elsewhere {
   tool: string;
   connection?: string;
   id: string;
   number?: number;
+  key?: string;
   link?: string;
   board_id?: string;
   board?: string;
   /** The list it is in there, which is not always the one it is in here. */
   list?: string;
-  stands: "open" | "archived" | "deleted" | "moved" | "let go";
+  stands: "open" | "archived" | "deleted" | "moved" | "let go" | "done";
   /** Those on the card, whoever it was assigned to when it came among them. */
   people?: { id?: string; name: string; person_id?: PersonId }[];
   /** How many files the card has there, and how many comments stayed there. */
@@ -257,7 +275,7 @@ export interface Elsewhere {
   /** The links on the card. `to` is the work item of a card that is here too. */
   links?: { name?: string; link: string; to?: Pick<Item, "id" | "number" | "title"> }[];
   /** What the card says that has no place in a work item, a title among it that is longer than one here can be. */
-  added?: { title?: string; ticks?: { name?: string; items: { text: string; done?: true }[] }[]; due?: Time; complete?: true };
+  added?: { title?: string; ticks?: { name?: string; items: { text: string; done?: true }[] }[]; due?: Time; complete?: true; lines?: AddedLine[] };
 }
 
 /**
@@ -371,6 +389,8 @@ export interface Item {
   former_numbers?: number[];
   /** The number of its card in another tool, where it has another here. */
   number_there?: number;
+  /** What people call it by in another tool, where that is more than a number. It stands wherever its number would. */
+  key?: string;
   /** The tool where its card stands open and is marked as complete, which ends nothing here. */
   complete_on?: string;
   title: string;
@@ -601,6 +621,7 @@ export interface ProjectText {
 export interface Work {
   id: ItemId;
   number: number;
+  key?: string;
   title: string;
   stands: Stands | ListKey;
   assignee?: string;
@@ -689,6 +710,8 @@ export interface ReleaseName {
   /** A day or a time. One without is not out. */
   published?: string;
   dropped?: boolean;
+  /** That it is an epic of another tool: those have no order, and none of them is the next. */
+  epic?: true;
 }
 
 export interface Release extends ReleaseName {
@@ -700,6 +723,7 @@ export interface Release extends ReleaseName {
   planned?: Work[];
   /** What they say is asked for with `release`. */
   has_notes?: true;
+  elsewhere?: ReleaseElsewhere;
 }
 
 export interface Project extends Texts {
@@ -776,7 +800,7 @@ export interface Finished {
 }
 /** One thing that changed, and what it is about: a requirement, a work item or a release, or two of them. */
 export interface Changed {
-  what: "marked" | "demanded" | "ended" | "put_off" | "slipped" | "published" | "broken" | "in_doubt" | "decided" | "commented" | "project" | Unknown;
+  what: "marked" | "demanded" | "ended" | "put_off" | "slipped" | "published" | "not_out" | "broken" | "in_doubt" | "decided" | "commented" | "project" | Unknown;
   requirement?: RequirementId;
   /** The kind of what was `decided`, whose version is in `decision`. What a mark says, that it is still so, or that an answer was `taken_back`; `new` where the requirement was made then; what put one in doubt that is so still. Of the `project` itself: `new`, `renamed`, `text`, `out_of_scope`, `dropped` or `taken_back`. */
   is?: Mark["is"] | "same" | "taken_back" | "new" | "renamed" | "text" | "out_of_scope" | Cause["cause"] | Decision["kind"];

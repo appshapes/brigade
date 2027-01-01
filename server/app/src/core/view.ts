@@ -181,8 +181,10 @@ export const partOf = (shown: Parameters<typeof roadmapOf>[0], id: string): Part
 /** How many items stand in each way. */
 export type Counts = Record<Stands, number>;
 
+export const NO_COUNTS: Readonly<Counts> = { done: 0, dropped: 0, later: 0, ended: 0, lists: 0 };
+
 export function countsOf(items: Iterable<Pick<Item, "stands">>): Counts {
-  const counts: Counts = { done: 0, dropped: 0, later: 0, ended: 0, lists: 0 };
+  const counts: Counts = { ...NO_COUNTS };
   for (const { stands } of items) counts[stands] += 1;
   return counts;
 }
@@ -271,6 +273,7 @@ export function isLost(shown: Pick<Shown, "byId" | "projects">, wait: Wait): boo
 export function hasWords(item: Item, words: string): boolean {
   const asked = words.toLowerCase().split(/\s+/).filter(Boolean);
   const number = asked.length === 1 ? Number(asked[0]!.replace(/^#/, "")) : Number.NaN;
+  if (asked.length === 1 && item.key?.toLowerCase() === asked[0]) return true;
   if (item.number === number || item.number_there === number || item.former_numbers?.includes(number)) return true;
   const title = item.title.toLowerCase();
   return asked.every((word) => title.includes(word));

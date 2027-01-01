@@ -29,7 +29,7 @@ const (
 	// maxReleasesRead is maxLinksRead for the releases an item names.
 	maxReleasesRead = 80
 
-	releaseFits = 12*(2*MaxReleaseChars+MaxNotesChars) + 2*36*MaxSaid + 16<<10
+	releaseFits = 12*(2*MaxReleaseChars+MaxNotesChars+MaxLineChars) + 2*36*MaxSaid + 16<<10
 
 	_ = uint(MaxChangeBytes - releaseFits)
 )
@@ -65,6 +65,10 @@ type ReleaseFields struct {
 	// and what changed. A reader from before work item 745 does not know it and
 	// shows none.
 	Notes *string `json:"notes,omitzero"`
+	// Elsewhere is all of what the release is in another tool. The team's
+	// Brigade server alone writes it, and a reader from before work item 832
+	// shows none of it.
+	Elsewhere *ReleaseElsewhere `json:"elsewhere,omitzero"`
 	// Over is which versions of the notes the change was written over.
 	Over *ReleaseOver `json:"over,omitzero"`
 }
@@ -84,6 +88,8 @@ type Release struct {
 	Dropped   bool   `json:"dropped,omitzero"`
 	// Notes is nothing at all for a release that never had any.
 	Notes Text `json:"notes,omitzero"`
+	// Elsewhere is what it is in another tool.
+	Elsewhere *ReleaseElsewhere `json:"elsewhere,omitzero"`
 
 	// at is the moment it came out, out who said so, dropped when it was
 	// dropped, and says what was said of each item.
@@ -178,6 +184,7 @@ func (r *ReleaseFields) sanitize() {
 	}
 	r.Without = without
 	r.Notes = cutBlock(r.Notes, MaxNotesChars)
+	r.Elsewhere = r.Elsewhere.clean()
 	if r.Over != nil {
 		cleanVersions(r.Over.Notes)
 	}
@@ -236,7 +243,7 @@ func (b *Board) foldRelease(id string, changes []*Change) *Release {
 			}
 			r.Dropped, r.dropped = *set.Dropped, said
 		}
-		return what
+		return append(what, r.fromElsewhere(set.Elsewhere)...)
 	})
 	if r.Project == "" || r.Name == "" {
 		return nil

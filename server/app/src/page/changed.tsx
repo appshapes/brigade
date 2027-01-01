@@ -12,7 +12,7 @@ import { ofProject } from "../core/named.ts";
 import { dayOf, listed, releaseName } from "../core/project.ts";
 import { atOf, Pick, type At, type Option } from "./dialog.tsx";
 import { Icon } from "./icons.tsx";
-import { called, OverMark, signed, whose } from "./looks.tsx";
+import { called, numbered, OverMark, signed, whose } from "./looks.tsx";
 import { Part } from "./project.tsx";
 import { useToRelease } from "./release.tsx";
 import { Sign } from "./requirement.tsx";
@@ -147,7 +147,7 @@ function Row({ project, one }: { project: Project; one: Told }) {
   const { item, requirement } = one;
   // What was decided on the project, and what became of its texts, is at the foot of its page too.
   if (one.what === "project" || (one.what === "decided" && !item && !requirement)) return <a href="#comments" onClick={() => document.getElementById("comments")?.focus()}>{words}</a>;
-  if (one.what === "published" && project.releases.some(({ id }) => id === one.release)) return <a {...toRelease(one.release!)}>{words}</a>;
+  if ((one.what === "published" || one.what === "not_out") && project.releases.some(({ id }) => id === one.release)) return <a {...toRelease(one.release!)}>{words}</a>;
   // One in doubt asks for its answer where it stands.
   if (item && one.what !== "in_doubt") return <a href={open.address(item.id)} data-id={item.id} onClick={(event) => open.click(event, item.id)}>{words}</a>;
   return requirement ? <a href={`#${requirement}`}>{words}</a> : <div className="room">{words}</div>;
@@ -195,7 +195,7 @@ function OfWork({ batch }: { batch: Batch }) {
       <button type="button" className="batch" data-holds={all.map(({ item }) => item.id).join(" ")} aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>{words}<Icon is="next" /></button>
       {isOpen && (
         <ul>
-          {all.map(({ item, ...by }) => <li key={item.id}>{link(item.id, <><span className="number">{item.number}</span><span className="title">{item.title}</span>{isOfSeveral && <span className="end quiet small">{nameOf(shown, by)}</span>}</>)}</li>)}
+          {all.map(({ item, ...by }) => <li key={item.id}>{link(item.id, <><span className="number">{numbered(item)}</span><span className="title">{item.title}</span>{isOfSeveral && <span className="end quiet small">{nameOf(shown, by)}</span>}</>)}</li>)}
         </ul>
       )}
     </li>

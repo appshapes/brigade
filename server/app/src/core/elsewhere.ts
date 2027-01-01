@@ -1,10 +1,33 @@
 // What the board has of another tool, such as Trello: whose word something is that was written there, and what a card says.
 
-import type { Elsewhere, Event, Person, PersonId, Theirs } from "../shapes.ts";
+import type { AddedLine, Elsewhere, Event, Item, Person, PersonId, ReleaseElsewhere, Theirs } from "../shapes.ts";
 import { dayOf } from "./project.ts";
 
 const NAMES: Record<string, string> = { trello: "Trello", jira: "Jira" };
 export const toolName = (tool: string): string => NAMES[tool] ?? tool;
+
+/** Where something is, as people say it of that tool. */
+export const inTool = (tool: string): string => `${tool === "jira" ? "in" : "on"} ${toolName(tool)}`;
+
+/** What something is called by: its key from another tool, or its number, or that there is none yet. */
+export const numbered = ({ number, key }: Pick<Item, "number" | "key">): string => key ?? (number > 0 ? String(number) : "new");
+
+/** What a release is there, as the line under its name says it. `of`: the project it is a release of. */
+export const releaseThere = ({ is, key }: ReleaseElsewhere, name: string, of: string): string => `The ${is ?? "release"} ${key ?? name} of ${of}`;
+
+/** The tool's own word for how something ended, which stands with how it stands there. */
+const ENDED_AS = "Resolution";
+const endedAs = ({ added }: Elsewhere): string | undefined => added?.lines?.find(({ name }) => name === ENDED_AS)?.text;
+
+/** The lines under the text, those of one name together, with the day it is due before them. Nothing where there is no table: then the day stands by itself. */
+export function rowsOf({ added }: Elsewhere): { name: string; all: AddedLine[] }[] {
+  const lines = added?.lines?.filter(({ name }) => name !== ENDED_AS) ?? [];
+  if (lines.length === 0) return [];
+  const rows = new Map<string, AddedLine[]>();
+  if (added?.due) rows.set("Due", [{ name: "Due", text: dayOf(added.due) }]);
+  for (const one of lines) rows.set(one.name, [...(rows.get(one.name) ?? []), one]);
+  return [...rows].map(([name, all]) => ({ name, all }));
+}
 
 /** Whoever wrote something there, by the name they have there. The file says beside it where that was, and here a word of its own does. */
 export function nameThere(name: string | undefined, { tool }: Theirs): string | undefined {
@@ -21,8 +44,10 @@ export const cameWith = ({ not_here, elsewhere }: Pick<Person, "not_here" | "els
   not_here ? (elsewhere?.[0] ? toolName(elsewhere[0].tool) : "another tool") : undefined;
 
 /** What stands behind the name of the board that a card is on: how the card stands there, where that is not as it does here. `list` is the name of its list here, and `still` that of its card's where it was moved here and not there. */
-export function cardWords({ tool, list: there, stands, files = 0, added }: Elsewhere, list: string | undefined, history: readonly Event[], still?: string): string {
+export function cardWords(of: Elsewhere, list: string | undefined, history: readonly Event[], still?: string): string {
+  const { tool, list: there, stands, files = 0, added } = of;
   const on = toolName(tool);
+  const as = endedAs(of);
   const counted = files > 0 ? `with ${files === 1 ? "1 file" : `${files} files`}` : "";
   switch (stands) {
     case "deleted": {
@@ -32,7 +57,8 @@ export function cardWords({ tool, list: there, stands, files = 0, added }: Elsew
     case "archived": return ["archived there", counted].filter(Boolean).join(", ");
     case "moved": return "moved there to a board that is not followed";
     case "let go": return "no longer followed";
-    default: return [added?.complete ? "marked complete there" : "", still ? `still in ${still}` : there && there !== list ? `in ${there} there` : "", counted].filter(Boolean).join(", ");
+    case "done": return as ? `as “${as}” there` : "done there";
+    default: return [as ? `as “${as}” there` : "", added?.complete ? "marked complete there" : "", still ? `still in ${still}` : there && !as && there !== list ? `in ${there} there` : "", counted].filter(Boolean).join(", ");
   }
 }
 

@@ -80,12 +80,15 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
   project's own roadmap items. `Add a project` in the command menu (Cmd+K or Ctrl+K) begins one, also the team's first.
 - **What changed**, below them: what was said of its requirements, what was decided on them and on the project, by whom, the comments
   on both, which of the project's texts were changed, which requirements came into doubt and why, which are new, which releases
-  came out, what work did not go out in one or breaks a requirement, and which roadmap items ended or were put off, in the last
+  came out or were taken back, what work did not go out in one or breaks a requirement, and which roadmap items ended or were put off, in the last
   seven days. After these, each day has the work that was finished, put off or dropped, one line for each roadmap item: "21 work items
   are done", with who finished them. Press it for each work item, with its own person where several finished them. A work item counts from when it was moved to the
   list for finished work, by whoever moved it; closing it later changes neither, and one that is taken up again is not told. Press `The last 7 days` for another day, such as the one a release came out on. The day is in the address, so you
   can send it. A line at the top of the page says how many changes there are, and goes to them.
-- **What a release carried**: press its name on the project's page, at the top (`Released: 0.73.0. Next: 0.74.0.`), under `What changed`, or
+- **What comes out next**, beside the requirements: each release that is not out yet, with how much of its work is done. Press one to see that work. Of more than six you see
+  those whose work is all done and those somebody works on, five at most, and a press on the line below shows the others. Where the page is one column, as on a phone, this stands
+  further down, and the line at the top says what is next.
+- **What a release carried**: press its name on the project's page, at the top (`Released: 0.73.0.`), under `Comes out next` or `What changed`, or
   where the page asks whether something is so since it came out. It opens beside the page and says the day it came out, what its
   [notes](projects.md#keep-its-releases) say, each work item it carried, or is to go out with it, and which release came before. It has an address of its own, which you can send.
 - **What waits for an answer** is asked under its requirement: whether it is still so after work on it was dropped or its words were

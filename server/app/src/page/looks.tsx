@@ -5,7 +5,7 @@ import { called, isUnsure, NOT_CONFIRMED, signed } from "../core/called.ts";
 import { faceHue, hashed } from "../core/faces.ts";
 import type { Item, List, Person, Theirs, Wait } from "../shapes.ts";
 import { nameOf, releaseWords } from "../core/acts.ts";
-import { nameThere, personThere, toolName } from "../core/elsewhere.ts";
+import { nameThere, numbered, personThere, toolName } from "../core/elsewhere.ts";
 import { hueOf } from "../core/look.ts";
 import { listed, releaseName } from "../core/project.ts";
 import type { Shown } from "../core/store.ts";
@@ -136,8 +136,7 @@ export function ItemMark({ shown, item }: { shown: Pick<Shown, "lists" | "finish
   return standWord(item) ? <OverMark stands={item.stands} /> : <ListMark shown={shown} list={item.list} />;
 }
 
-/** A number, or that there is none yet. */
-export const numbered = ({ number }: Pick<Item, "number">): string => (number > 0 ? String(number) : "new");
+export { numbered };
 
 /** What is said of an item that is no work now: that it is put off, or how it ended. */
 export function standWord({ state, stands }: Pick<Item, "state" | "stands">): string | undefined {
