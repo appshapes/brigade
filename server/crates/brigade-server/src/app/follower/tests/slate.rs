@@ -103,7 +103,8 @@ async fn a_file_stays_there_for_a_reason_of_its_own() {
     assert_eq!(here, ["secret.txt", "tides.txt"]);
 }
 
-/// A card goes by a way that is open to it there, and by no other. Where there is none it stays and says so, and goes by itself once there is.
+/// A card goes by a way that is open to it there, and by no other. Where there is none it stays and says so, and goes by itself once there
+/// is.
 #[tokio::test]
 async fn a_card_goes_by_a_way_that_is_open() {
     let site = Site::<Slate>::at("ways").await;

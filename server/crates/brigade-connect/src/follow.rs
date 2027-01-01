@@ -1652,7 +1652,8 @@ impl<'a> Look<'a> {
         let own = self.own.get(raw.id.as_str());
         let told = self.told.get(raw.id.as_str()).map_or(&[][..], Vec::as_slice);
         let is_whole = there.len() + own.map_or(0, BTreeSet::len) + told.len() >= raw.comments;
-        // What came while its writer's account was active stays when that is closed. What only some may read now goes, whatever else was read.
+        // What came while its writer's account was active stays when that is closed. What only some may read now goes, whatever else was
+        // read.
         let is_told = |id: &str, is: NotHere| told.contains(&(id, is));
         let gone = item.comments.iter().filter_map(|had| had.theirs.as_ref());
         let gone = gone.filter(|theirs| {

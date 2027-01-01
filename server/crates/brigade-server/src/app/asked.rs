@@ -2,8 +2,9 @@
 //!
 //! Trello takes no name of ours for a request, so after an answer that was lost only its own account's acts say which card came of it. That is
 //! told by one thing: it is the only card that the account made and that no answer was had for. So one card is asked for at a time, over all
-//! teams and boards, and none before the one before it is settled. A tool that takes a mark with a card is asked for that mark instead. What is asked for is written down before it is asked, with all that its
-//! work item has to know of its card, and so is each card that an answer came for.
+//! teams and boards, and none before the one before it is settled. A tool that takes a mark with a card is asked for that mark instead. What
+//! is asked for is written down before it is asked, with all that its work item has to know of its card, and so is each card that an answer
+//! came for.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

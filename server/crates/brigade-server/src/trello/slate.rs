@@ -1,5 +1,5 @@
-//! A made-up tool for the tests, beside Trello: it is nobody's. It stands on the same boards as the stand-in for Trello and answers otherwise, as
-//! Jira does: it says itself whose comments and files stay, orders its cards by a text, opens only some ways to a card, takes a change apart
+//! A made-up tool for the tests, beside Trello: it is nobody's. It stands on the same boards as the stand-in for Trello and answers
+//! otherwise, as Jira does: it says itself whose comments and files stay, orders its cards by a text, opens only some ways to a card, takes a change apart
 //! into requests that wait for one another, never calls, and finds a card whose answer was lost by a mark.
 
 use std::collections::{BTreeMap, BTreeSet};
