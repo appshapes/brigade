@@ -698,8 +698,8 @@ async function foundIn(page: Page): Promise<string[]> {
   const axe = await readFile(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
   const found: string[] = [];
   for (const colorScheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme });
-    // What is halfway in has half its contrast.
+    // What is halfway in has half its contrast, and WebKit begins with it after the wait below has looked: nothing fades here.
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     await until(() => page.evaluate(() => document.getAnimations().every(({ playState, effect }) => playState !== "running" || effect!.getComputedTiming().endTime === Infinity)), "nothing moves");
     await page.evaluate(`window.axe || (() => { ${axe} })()`);
     const violations = (await page.evaluate("axe.run().then(({ violations }) => violations)")) as { id: string; nodes: { html: string }[] }[];
