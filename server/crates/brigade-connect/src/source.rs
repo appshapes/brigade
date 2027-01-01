@@ -129,7 +129,7 @@ pub struct SourceBoard {
     pub ours: Vec<String>,
     /// Its members, but for the account that reads it.
     pub people: Vec<SourcePerson>,
-    /// Those of them whose account there is closed: a card can still have one.
+    /// Those who do not come along though a card can have one: whose account there is closed, programs, and who has no name there.
     pub former: Vec<SourcePerson>,
     /// In their order there, list by list.
     pub cards: Vec<SourceCard>,

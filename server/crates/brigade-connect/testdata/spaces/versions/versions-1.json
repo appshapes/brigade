@@ -1,0 +1,168 @@
+{
+ "startAt": 0,
+ "maxResults": 50,
+ "total": 12,
+ "isLast": true,
+ "values": [
+  {
+   "id": "10070",
+   "name": "1.7",
+   "archived": false,
+   "released": true,
+   "projectId": 10041,
+   "issuesStatusForFixVersion": {
+    "unmapped": 0,
+    "toDo": 0,
+    "inProgress": 0,
+    "done": 1
+   },
+   "releaseDate": "2026-12-05",
+   "description": "Out already"
+  },
+  {
+   "id": "10080",
+   "name": "1.8",
+   "archived": false,
+   "released": false,
+   "projectId": 10041,
+   "issuesStatusForFixVersion": {
+    "unmapped": 0,
+    "toDo": 1,
+    "inProgress": 1,
+    "done": 1
+   },
+   "releaseDate": "2027-01-15",
+   "description": "Boarding works in the tunnel."
+  },
+  {
+   "id": "10090",
+   "name": "2027-02-01",
+   "archived": false,
+   "released": false,
+   "projectId": 10041,
+   "issuesStatusForFixVersion": {
+    "unmapped": 0,
+    "toDo": 1,
+    "inProgress": 0,
+    "done": 0
+   }
+  },
+  {
+   "id": "10060",
+   "name": "MARK-dropped-version",
+   "archived": true,
+   "released": false,
+   "projectId": 10041,
+   "issuesStatusForFixVersion": {
+    "unmapped": 0,
+    "toDo": 1,
+    "inProgress": 0,
+    "done": 0
+   }
+  },
+  {
+   "id": "10201",
+   "name": "Harbour 1",
+   "archived": false,
+   "released": false,
+   "projectId": 10041,
+   "issuesStatusForFixVersion": {
+    "unmapped": 0,
+    "toDo": 0,
+    "inProgress": 0,
+    "done": 0
+   }
+  },
+  {
+   "id": "10202",
+   "name": "Harbour 2",
+   "archived": false,
+   "released": false,
+   "projectId": 10041,
+   "issuesStatusForFixVersion": {
+    "unmapped": 0,
+    "toDo": 0,
+    "inProgress": 0,
+    "done": 0
+   }
+  },
+  {
+   "id": "10203",
+   "name": "Harbour 3",
+   "archived": false,
+   "released": false,
+   "projectId": 10041,
+   "issuesStatusForFixVersion": {
+    "unmapped": 0,
+    "toDo": 0,
+    "inProgress": 0,
+    "done": 0
+   }
+  },
+  {
+   "id": "10204",
+   "name": "Harbour 4",
+   "archived": false,
+   "released": false,
+   "projectId": 10041,
+   "issuesStatusForFixVersion": {
+    "unmapped": 0,
+    "toDo": 0,
+    "inProgress": 0,
+    "done": 0
+   }
+  },
+  {
+   "id": "10205",
+   "name": "Harbour 5",
+   "archived": false,
+   "released": false,
+   "projectId": 10041,
+   "issuesStatusForFixVersion": {
+    "unmapped": 0,
+    "toDo": 0,
+    "inProgress": 0,
+    "done": 0
+   }
+  },
+  {
+   "id": "10206",
+   "name": "Harbour 6",
+   "archived": false,
+   "released": false,
+   "projectId": 10041,
+   "issuesStatusForFixVersion": {
+    "unmapped": 0,
+    "toDo": 0,
+    "inProgress": 0,
+    "done": 0
+   }
+  },
+  {
+   "id": "10207",
+   "name": "Harbour 7",
+   "archived": false,
+   "released": false,
+   "projectId": 10041,
+   "issuesStatusForFixVersion": {
+    "unmapped": 0,
+    "toDo": 0,
+    "inProgress": 0,
+    "done": 0
+   }
+  },
+  {
+   "id": "10208",
+   "name": "Harbour 8",
+   "archived": false,
+   "released": false,
+   "projectId": 10041,
+   "issuesStatusForFixVersion": {
+    "unmapped": 0,
+    "toDo": 0,
+    "inProgress": 0,
+    "done": 0
+   }
+  }
+ ]
+}

@@ -1,0 +1,118 @@
+{
+ "startAt": 0,
+ "maxResults": 100,
+ "total": 10,
+ "comments": [
+  {
+   "id": "401",
+   "author": {
+    "accountId": "account-mira",
+    "displayName": "Mira Lund",
+    "active": true,
+    "accountType": "atlassian",
+    "timeZone": "Europe/Stockholm",
+    "emailAddress": "MARK-address-account-mira@quay.example"
+   },
+   "updateAuthor": {
+    "accountId": "account-mira",
+    "displayName": "Mira Lund",
+    "active": true,
+    "accountType": "atlassian",
+    "timeZone": "Europe/Stockholm",
+    "emailAddress": "MARK-address-account-mira@quay.example"
+   },
+   "body": {
+    "type": "doc",
+    "version": 1,
+    "content": [
+     {
+      "type": "paragraph",
+      "content": [
+       {
+        "type": "text",
+        "text": "It works on my phone now."
+       }
+      ]
+     }
+    ]
+   },
+   "created": "2026-12-22T09:00:00.000+0100",
+   "updated": "2026-12-22T09:05:00.000+0100",
+   "jsdPublic": true
+  },
+  {
+   "id": "402",
+   "author": {
+    "accountId": "account-tomas",
+    "displayName": "Tomas Reed",
+    "active": false,
+    "accountType": "atlassian",
+    "timeZone": "Europe/Stockholm",
+    "emailAddress": "MARK-address-account-tomas@quay.example"
+   },
+   "updateAuthor": {
+    "accountId": "account-tomas",
+    "displayName": "Tomas Reed",
+    "active": false,
+    "accountType": "atlassian",
+    "timeZone": "Europe/Stockholm",
+    "emailAddress": "MARK-address-account-tomas@quay.example"
+   },
+   "body": {
+    "type": "doc",
+    "version": 1,
+    "content": [
+     {
+      "type": "paragraph",
+      "content": [
+       {
+        "type": "text",
+        "text": "MARK-closed-account"
+       }
+      ]
+     }
+    ]
+   },
+   "created": "2026-12-22T10:00:00.000+0100",
+   "updated": "2026-12-22T10:00:00.000+0100",
+   "jsdPublic": true
+  },
+  {
+   "id": "403",
+   "author": {
+    "accountId": "account-program",
+    "displayName": "Tide bot",
+    "active": true,
+    "accountType": "app",
+    "timeZone": "Europe/Stockholm",
+    "emailAddress": "MARK-address-account-program@quay.example"
+   },
+   "updateAuthor": {
+    "accountId": "account-program",
+    "displayName": "Tide bot",
+    "active": true,
+    "accountType": "app",
+    "timeZone": "Europe/Stockholm",
+    "emailAddress": "MARK-address-account-program@quay.example"
+   },
+   "body": {
+    "type": "doc",
+    "version": 1,
+    "content": [
+     {
+      "type": "paragraph",
+      "content": [
+       {
+        "type": "text",
+        "text": "MARK-program"
+       }
+      ]
+     }
+    ]
+   },
+   "created": "2026-12-22T11:00:00.000+0100",
+   "updated": "2026-12-22T11:00:00.000+0100",
+   "jsdPublic": true
+  }
+ ]
+}

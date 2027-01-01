@@ -1,0 +1,134 @@
+[
+ {
+  "id": "10000",
+  "name": "Epic",
+  "subtask": false,
+  "statuses": [
+   {
+    "id": "10199",
+    "name": "Epics alone have this",
+    "description": "",
+    "statusCategory": {
+     "id": 2,
+     "key": "new",
+     "name": "To Do"
+    },
+    "untranslatedName": "x"
+   },
+   {
+    "id": "10102",
+    "name": "Under way",
+    "description": "",
+    "statusCategory": {
+     "id": 4,
+     "key": "indeterminate",
+     "name": "In Progress"
+    }
+   }
+  ]
+ },
+ {
+  "id": "10001",
+  "name": "Task",
+  "subtask": false,
+  "statuses": [
+   {
+    "id": "10100",
+    "name": "Someday",
+    "description": "",
+    "statusCategory": {
+     "id": 2,
+     "key": "new",
+     "name": "To Do"
+    }
+   },
+   {
+    "id": "10101",
+    "name": "To do",
+    "description": "",
+    "statusCategory": {
+     "id": 2,
+     "key": "new",
+     "name": "To Do"
+    }
+   },
+   {
+    "id": "10102",
+    "name": "Under way",
+    "description": "",
+    "statusCategory": {
+     "id": 4,
+     "key": "indeterminate",
+     "name": "In Progress"
+    }
+   },
+   {
+    "id": "10103",
+    "name": "In review",
+    "description": "",
+    "statusCategory": {
+     "id": 4,
+     "key": "indeterminate",
+     "name": "In Progress"
+    }
+   },
+   {
+    "id": "10104",
+    "name": "Shipped",
+    "description": "",
+    "statusCategory": {
+     "id": 3,
+     "key": "done",
+     "name": "Done"
+    }
+   },
+   {
+    "id": "10105",
+    "name": "Not going to happen",
+    "description": "",
+    "statusCategory": {
+     "id": 3,
+     "key": "done",
+     "name": "Done"
+    }
+   }
+  ]
+ },
+ {
+  "id": "10003",
+  "name": "Subtask",
+  "subtask": true,
+  "statuses": [
+   {
+    "id": "10111",
+    "name": "To Do",
+    "description": "",
+    "statusCategory": {
+     "id": 2,
+     "key": "new",
+     "name": "To Do"
+    }
+   },
+   {
+    "id": "10102",
+    "name": "Under way",
+    "description": "",
+    "statusCategory": {
+     "id": 4,
+     "key": "indeterminate",
+     "name": "In Progress"
+    }
+   },
+   {
+    "id": "10104",
+    "name": "Shipped",
+    "description": "",
+    "statusCategory": {
+     "id": 3,
+     "key": "done",
+     "name": "Done"
+    }
+   }
+  ]
+ }
+]

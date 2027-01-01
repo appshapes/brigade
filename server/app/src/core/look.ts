@@ -15,11 +15,11 @@ export interface Said {
 
 export const count = (n: number): string => n.toLocaleString("en-US");
 /** "One password", "3 passwords". */
-const many = (n: number, one: string, more = `${one}s`): string => (n === 1 ? `One ${one}` : `${count(n)} ${more}`);
+export const many = (n: number, one: string, more = `${one}s`): string => (n === 1 ? `One ${one}` : `${count(n)} ${more}`);
 /** Up to three by name, and how many others. */
 const some = (names: readonly string[], others: string): string =>
   names.length <= 3 ? listed(names) : `${names.slice(0, 2).join(", ")} and ${count(names.length - 2)} other ${others}`;
-const quoted = (name = ""): string => `“${name}”`;
+export const quoted = (name = ""): string => `“${name}”`;
 
 /** What a tool's work looks like on the board, as far as the board's own code needs it to draw it. */
 export function shownOf(board: BoardAnswer): Shown {
@@ -32,77 +32,101 @@ export function arriving(shown: Shown, { lists }: Beside): Column[] {
   return columns(shown, { hidden: true }).filter(({ list }) => to.has(list.key));
 }
 
+/** How a tool is spoken of: what its work is called there, and how one of it is named, at the beginning of a sentence too. */
+interface Tells {
+  tool: string;
+  at: string;
+  /** What is followed there, in a sentence that says "that one": "on that board". */
+  board: string;
+  that: string;
+  card: string;
+  /** One whose work had ended there before it came. */
+  old: string;
+  nth(number: number): string;
+  first(number: number): string;
+}
+/** `key`: that of one of them, where they have one. */
+function tells(tool: string, key = ""): Tells {
+  const named = (number: number) => `${key.replace(/\d+$/, "")}${number}`;
+  return tool === "Jira"
+    ? { tool, at: "in Jira", board: "space", that: "in that space", card: "work item", old: "finished work item", nth: named, first: named }
+    : { tool, at: `on ${tool}`, board: "board", that: "on that board", card: "card", old: "archived card", nth: (number) => `card ${number}`, first: (number) => `Card ${number}` };
+}
+
 /** The words for each reason, where some of it was left: `all` is what the server said of that one reason, in its order. */
-const WORDS: Record<LeftThere["why"], (all: LeftThere[], sum: number, tool: string) => Said | undefined> = {
-  closed_board: (all, _, tool) => ({ what: `${some(all.map(({ board }) => board), "boards")} ${all.length === 1 ? "is" : "are"} closed on ${tool}.`, then: all.length === 1 ? "It does not come." : "They do not come." }),
+const WORDS: Record<LeftThere["why"], (all: LeftThere[], sum: number, t: Tells) => Said | undefined> = {
+  closed_board: (all, _, t) => ({ what: `${some(all.map(({ board }) => board), "boards")} ${all.length === 1 ? "is" : "are"} closed ${t.at}.`, then: all.length === 1 ? "It does not come." : "They do not come." }),
   other_workspace: (all) => ({ what: `${some(all.map(({ board }) => board), "boards")} ${all.length === 1 ? "is" : "are"} in another workspace.`, then: all.length === 1 ? "It does not come." : "They do not come." }),
   too_many_cards: (all) => ({ what: `${some(all.map(({ board }) => board), "boards")} ${all.length === 1 ? "has" : "have"} more cards than there is room for here.`, then: all.length === 1 ? "It does not come." : "They do not come." }),
   // These two have a part of their own.
   empty_lists: () => undefined,
   joined_lists: () => undefined,
   cut_list: (all) => ({ what: `${many(all.length, "list")} ${all.length === 1 ? "has" : "have"} another name here.`, then: `${all.length === 1 ? "It is" : "They are"} ${some(all.map(({ name }) => quoted(name)), "lists")}.` }),
-  our_lists: (all, sum, tool) => ({
+  our_lists: (all, sum, t) => ({
     what: `${many(sum, "list")} with a name from Brigade.`,
-    then: `${some(all.flatMap(({ of = [] }) => of.map(quoted)), "lists")} ${sum === 1 ? "only shows whose the board is. It stays" : "only show whose the board is. They stay"} on ${tool}, and can be archived there.`,
+    then: `${some(all.flatMap(({ of = [] }) => of.map(quoted)), "lists")} ${sum === 1 ? "only shows whose the board is. It stays" : "only show whose the board is. They stay"} ${t.at}, and can be archived there.`,
   }),
   too_many_people: (_, sum) => ({ what: `${many(sum, "person", "people")} ${sum === 1 ? "does" : "do"} not come along.`, then: "There is no room for so many here." }),
-  unassigned: (all, sum) => ({ what: `${many(sum, "card")} of ${some(all.map(({ name }) => name!), "people")}`, then: `${sum === 1 ? "is" : "are"} nobody’s here, because ${all.length === 1 ? "that person does" : "those people do"} not come along.` }),
-  too_many_on_card: (all, sum, tool) => ({ what: `${many(sum, "person", "people")} of ${some(all.map(({ card }) => `card ${card}`), "cards")}`, then: `${sum === 1 ? "is" : "are"} not named here, because there is no room for so many on one. ${sum === 1 ? "That name stays" : "Those names stay"} on ${tool}.` }),
-  unread: (all, _, tool) => {
+  unassigned: (all, sum, t) => ({ what: `${many(sum, t.card)} of ${some(all.map(({ name }) => name!), "people")}`, then: `${sum === 1 ? "is" : "are"} nobody’s here, because ${all.length === 1 ? "that person does" : "those people do"} not come along.` }),
+  too_many_on_card: (all, sum, t) => ({ what: `${many(sum, "person", "people")} of ${some(all.map(({ card }) => t.nth(card!)), `${t.card}s`)}`, then: `${sum === 1 ? "is" : "are"} not named here, because there is no room for so many on one. ${sum === 1 ? "That name stays" : "Those names stay"} ${t.at}.` }),
+  unread: (all, _, t) => {
     const [is, them, their] = all.length === 1 ? ["comes", "its number alone", "Its text stays"] : ["come", "their numbers alone", "Their texts stay"];
-    return { what: `${many(all.length, "card")} could not be read.`, then: `${some(all.map(({ card }) => `Card ${card}`), "cards")} ${is} with ${them}. ${their} on ${tool}.` };
+    return { what: `${many(all.length, t.card)} could not be read.`, then: `${some(all.map(({ card }) => t.first(card!)), `${t.card}s`)} ${is} with ${them}. ${their} ${t.at}.` };
   },
-  long_title: (all) => {
+  long_title: (all, _, t) => {
     const longest = all.toSorted((a, b) => b.count - a.count)[0]!;
     return all.length === 1
-      ? { what: "One long title.", then: `Card ${longest.card} has one of ${count(longest.count)} characters. It is cut here, and stands whole under the text.` }
-      : { what: `${count(all.length)} long titles.`, then: `The longest is that of card ${longest.card}, with ${count(longest.count)} characters. They are cut here, and stand whole under the text.` };
+      ? { what: "One long title.", then: `${t.first(longest.card!)} has one of ${count(longest.count)} characters. It is cut here, and stands whole under the text.` }
+      : { what: `${count(all.length)} long titles.`, then: `The longest is that of ${t.nth(longest.card!)}, with ${count(longest.count)} characters. They are cut here, and stand whole under the text.` };
   },
   // The server knows on which card, and not how many there are.
-  password: (all, _, tool) => ({
-    what: `${many(all.length, "card")} with a password.`,
-    then: `${some(all.map(({ title }) => quoted(title)), "cards")} ${all.length === 1 ? "comes" : "come"}, and what looks like a password in ${all.length === 1 ? "it" : "them"} stays on ${tool}.`,
+  password: (all, _, t) => ({
+    what: `${many(all.length, t.card)} with a password.`,
+    then: `${some(all.map(({ title }) => quoted(title)), `${t.card}s`)} ${all.length === 1 ? "comes" : "come"}, and what looks like a password in ${all.length === 1 ? "it" : "them"} stays ${t.at}.`,
   }),
-  long_text: (all, _, tool) => ({ what: `${many(all.length, "long text")}.`, then: `${some(all.map(({ card }) => `Card ${card}`), "cards")} ${all.length === 1 ? "has" : "have"} more in ${all.length === 1 ? "its" : "their"} text than there is room for here. The rest stays on ${tool}.` }),
-  long_ticks: (all, _, tool) => ({ what: `${many(all.length, "long checklist")}.`, then: `${some(all.map(({ card }) => `Card ${card}`), "cards")} ${all.length === 1 ? "has" : "have"} more to tick than there is room for here. The rest stays on ${tool}.` }),
-  too_many_labels: (all, sum, tool) => ({ what: `${many(sum, "label")} too many.`, then: `${some(all.map(({ card }) => `Card ${card}`), "cards")} ${all.length === 1 ? "has" : "have"} more than a work item can. ${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
+  long_text: (all, _, t) => ({ what: `${many(all.length, "long text")}.`, then: `${some(all.map(({ card }) => t.first(card!)), `${t.card}s`)} ${all.length === 1 ? "has" : "have"} more in ${all.length === 1 ? "its" : "their"} text than there is room for here. The rest stays ${t.at}.` }),
+  long_ticks: (all, _, t) => ({ what: `${many(all.length, "long checklist")}.`, then: `${some(all.map(({ card }) => t.first(card!)), `${t.card}s`)} ${all.length === 1 ? "has" : "have"} more to tick than there is room for here. The rest stays ${t.at}.` }),
+  too_many_labels: (all, sum, t) => ({ what: `${many(sum, "label")} too many.`, then: `${some(all.map(({ card }) => t.first(card!)), `${t.card}s`)} ${all.length === 1 ? "has" : "have"} more than a work item can. ${sum === 1 ? "It stays" : "They stay"} ${t.at}.` }),
   changed_label: (all) => ({ what: `${many(all.length, "label")} ${all.length === 1 ? "has" : "have"} another name here.`, then: `${all.length === 1 ? "It is" : "They are"} ${some(all.map(({ name }) => quoted(name)), "labels")}.` }),
-  missing_labels: (all, sum, tool) => ({ what: `${many(sum, "label")} did not come.`, then: `${tool} did not say what ${sum === 1 ? "it is" : "they are"}. ${sum === 1 ? "It is" : "They are"} on ${some(all.map(({ card }) => `card ${card}`), "cards")}.` }),
-  files: (_, __, tool) => ({ what: "Files", then: `stay on ${tool}. A card that has some says so, with a link.` }),
-  link_password: (all, sum, tool) => ({ what: many(sum, "link"), then: `${onCards(all, sum)}${sum === 1 ? "has a password in its" : "have a password in their"} address. ${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
-  odd_links: (all, sum, tool) => ({ what: many(sum, "link"), then: `${onCards(all, sum)}${sum === 1 ? "does" : "do"} not lead to a web page. ${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
-  too_many_links: (_, sum, tool) => ({ what: many(sum, "link"), then: `on a card that has more than ${LINKS_ON_ONE}. A work item takes up to ${LINKS_ON_ONE}, so ${sum === 1 ? "it stays" : "they stay"} on ${tool}.` }),
+  missing_labels: (all, sum, t) => ({ what: `${many(sum, "label")} did not come.`, then: `${t.tool} did not say what ${sum === 1 ? "it is" : "they are"}. ${sum === 1 ? "It is" : "They are"} on ${some(all.map(({ card }) => t.nth(card!)), `${t.card}s`)}.` }),
+  files: (_, __, t) => ({ what: "Files", then: `stay ${t.at}. A ${t.card} that has some says so, with a link.` }),
+  link_password: (all, sum, t) => ({ what: many(sum, "link"), then: `${onCards(all, sum, t)}${sum === 1 ? "has a password in its" : "have a password in their"} address. ${sum === 1 ? "It stays" : "They stay"} ${t.at}.` }),
+  odd_links: (all, sum, t) => ({ what: many(sum, "link"), then: `${onCards(all, sum, t)}${sum === 1 ? "does" : "do"} not lead to a web page. ${sum === 1 ? "It stays" : "They stay"} ${t.at}.` }),
+  too_many_links: (_, sum, t) => ({ what: many(sum, "link"), then: `on a card that has more than ${LINKS_ON_ONE}. A work item takes up to ${LINKS_ON_ONE}, so ${sum === 1 ? "it stays" : "they stay"} ${t.at}.` }),
   due_dates: () => ({ what: "Due dates", then: "become a line under the text." }),
   checklists: () => ({ what: "Checklists", then: "stand under the text, with what is ticked." }),
-  empty_checklists: (_, sum, tool) => ({ what: `${many(sum, "checklist")} with nothing in ${sum === 1 ? "it" : "them"}.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
-  strangers: (all, sum, tool) => {
+  empty_checklists: (_, sum, t) => ({ what: `${many(sum, "checklist")} with nothing in ${sum === 1 ? "it" : "them"}.`, then: `${sum === 1 ? "It stays" : "They stay"} ${t.at}.` }),
+  strangers: (all, sum, t) => {
     const names = [...new Set(all.map(({ name }) => name!))];
     return names.length === 1
-      ? { what: `${many(sum, "comment")} by ${names[0]},`, then: `who is not on the ${tool} board. ${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }
-      : { what: `${count(sum)} comments by ${some(names, "people")},`, then: `who are not on the ${tool} board. They stay on ${tool}.` };
+      ? { what: `${many(sum, "comment")} by ${names[0]},`, then: `who is not on the ${t.tool} board. ${sum === 1 ? "It stays" : "They stay"} ${t.at}.` }
+      : { what: `${count(sum)} comments by ${some(names, "people")},`, then: `who are not on the ${t.tool} board. They stay ${t.at}.` };
   },
-  old_comments: (all, sum, tool) => ({ what: `${many(sum, "old comment")}.`, then: `${some(all.map(({ card }) => `Card ${card}`), "cards")} ${all.length === 1 ? "has" : "have"} very many. The newest come, and the others stay on ${tool}.` }),
-  missing_comments: (all, sum, tool) => ({ what: `${many(sum, "comment")} did not come.`, then: `${tool} counts ${sum === 1 ? "it" : "them"} on ${some(all.map(({ card }) => `card ${card}`), "cards")} and does not hand ${sum === 1 ? "it" : "them"} out.` }),
-  own_comments: (_, sum, tool) => ({ what: `${many(sum, "comment")} that Brigade wrote there.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
-  archived_cards: (all, sum, tool) => ({ what: `${many(sum, "archived card")}.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}. Once ${new Set(all.map(({ board }) => board)).size === 1 ? "the board is" : "the boards are"} here, you can bring ${sum === 1 ? "it" : "them"} too.` }),
-  lines: (_, sum, tool) => ({ what: `${many(sum, "separator")} between cards.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
-  mirrors: (_, sum, tool) => ({ what: `${many(sum, "mirror")} of a card on another board.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
-  links: (_, sum, tool) => ({ what: `${many(sum, "card that is only a link", "cards that are only a link")}.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
-  templates: (_, sum, tool) => ({ what: `${many(sum, "template")} for new cards.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
+  old_comments: (all, sum, t) => ({ what: `${many(sum, "old comment")}.`, then: `${some(all.map(({ card }) => t.first(card!)), `${t.card}s`)} ${all.length === 1 ? "has" : "have"} very many. The newest come, and the others stay ${t.at}.` }),
+  missing_comments: (all, sum, t) => ({ what: `${many(sum, "comment")} did not come.`, then: `${t.tool} counts ${sum === 1 ? "it" : "them"} on ${some(all.map(({ card }) => t.nth(card!)), `${t.card}s`)} and does not hand ${sum === 1 ? "it" : "them"} out.` }),
+  comments_no_person: (_, sum) => ({ what: sum === 1 ? "One comment by a program or a closed account" : `${count(sum)} comments by programs and closed accounts`, then: `${sum === 1 ? "stays" : "stay"} in Jira. A comment comes here when it is by a person with an active account.` }),
+  comments_for_some: (_, sum) => ({ what: `${many(sum, "comment")} that only some may read`, then: `${sum === 1 ? "stays" : "stay"} in Jira.` }),
+  own_comments: (_, sum, t) => ({ what: `${many(sum, "comment")} that Brigade wrote there.`, then: `${sum === 1 ? "It stays" : "They stay"} ${t.at}.` }),
+  archived_cards: (all, sum, t) => ({ what: `${many(sum, "archived card")}.`, then: `${sum === 1 ? "It stays" : "They stay"} ${t.at}. Once ${new Set(all.map(({ board }) => board)).size === 1 ? "the board is" : "the boards are"} here, you can bring ${sum === 1 ? "it" : "them"} too.` }),
+  lines: (_, sum, t) => ({ what: `${many(sum, "separator")} between cards.`, then: `${sum === 1 ? "It stays" : "They stay"} ${t.at}.` }),
+  mirrors: (_, sum, t) => ({ what: `${many(sum, "mirror")} of a card on another board.`, then: `${sum === 1 ? "It stays" : "They stay"} ${t.at}.` }),
+  links: (_, sum, t) => ({ what: `${many(sum, "card that is only a link", "cards that are only a link")}.`, then: `${sum === 1 ? "It stays" : "They stay"} ${t.at}.` }),
+  templates: (_, sum, t) => ({ what: `${many(sum, "template")} for new cards.`, then: `${sum === 1 ? "It stays" : "They stay"} ${t.at}.` }),
 };
 /** Which card it is, where that is one. */
-function onCards(all: readonly LeftThere[], sum: number): string {
-  return sum === 1 && all[0]?.card !== undefined ? `on card ${all[0].card} ` : "";
+function onCards(all: readonly LeftThere[], sum: number, t: Tells): string {
+  return sum === 1 && all[0]?.card !== undefined ? `on ${t.nth(all[0].card)} ` : "";
 }
 /** The most links that a work item has (`MAX_LINKS_ON_CARD` in `brigade-board`). */
 export const LINKS_ON_ONE = 50;
 const ORDER = Object.keys(WORDS) as LeftThere["why"][];
 
 /** Everything that does not come, or not whole. */
-export function differences({ tool, boards, left }: Pick<Beside, "tool" | "boards" | "left">, links?: Said): Said[] {
+export function differences({ tool, boards, left, key }: Pick<Beside, "tool" | "boards" | "left"> & { key?: string }, links?: Said): Said[] {
+  const t = tells(tool, key);
   const of = (why: LeftThere["why"]): Said[] => {
     const all = left.filter((one) => one.why === why);
-    const said = all.length === 0 ? undefined : WORDS[why](all, all.reduce((sum, { count }) => sum + count, 0), tool);
+    const said = all.length === 0 ? undefined : WORDS[why](all, all.reduce((sum, { count }) => sum + count, 0), t);
     return said ? [said].flat() : [];
   };
   // What becomes of the links stands behind the checklists, also where there are none of those.

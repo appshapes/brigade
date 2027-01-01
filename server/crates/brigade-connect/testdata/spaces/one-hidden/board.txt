@@ -1,0 +1,22 @@
+Buoy (https://quay.example/browse/BUOY)
+The highest key is 2.
+What ends work there: [End { id: "10512", name: "Done", is_dropped: false }]
+
+== To Do (Some(New))
+
+BUOY-2 Paint the buoy
+    tags: Story
+    Priority: Medium
+
+== In Progress (Some(InProgress))
+
+== Done (Some(Done))
+
+What comes out: Epics
+In the project Buoy:
+- will not come out: []
+
+What stays:
+- Hidden(1)
+- texts that lost something: 0
+It uses [WebLinks], and 0 fields of its own

@@ -1,0 +1,13 @@
+{
+ "id": "10061",
+ "key": "BUOY",
+ "name": "Buoy",
+ "projectTypeKey": "software",
+ "simplified": true,
+ "style": "next-gen",
+ "isPrivate": false,
+ "insight": {
+  "totalIssueCount": 2,
+  "lastIssueUpdateTime": "2026-12-28T15:12:09.120+0000"
+ }
+}

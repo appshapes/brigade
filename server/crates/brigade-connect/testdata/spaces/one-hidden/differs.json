@@ -1,0 +1,36 @@
+{
+  "boards": [
+    {
+      "cards": 1,
+      "comes": true,
+      "commenters": "workspace",
+      "id": "10061",
+      "link": "https://quay.example/browse/BUOY",
+      "name": "Buoy",
+      "uses": [
+        "web links"
+      ]
+    }
+  ],
+  "left": [],
+  "there": {
+    "above": 0,
+    "above_types": [],
+    "epics": 0,
+    "finished": 0,
+    "for_some": 0,
+    "hidden": 1,
+    "key": "BUOY-2",
+    "lost": 0,
+    "more_fields": 0,
+    "releases": 0,
+    "releases_are": "epics",
+    "rows": [
+      "priority"
+    ],
+    "subtasks": 0,
+    "types": [
+      "Story"
+    ]
+  }
+}
