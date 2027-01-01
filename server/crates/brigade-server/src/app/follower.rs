@@ -1656,6 +1656,8 @@ mod tests {
     trait AtTool: Followed {
         /// How many requests it takes to have a card go to another list.
         const MOVES: usize;
+        /// What it is asked when the answer for a card was lost.
+        const ASKS_FOR_IT: &'static str;
 
         fn start(at: &StandIn) -> Arc<Self>;
 
@@ -1691,6 +1693,7 @@ mod tests {
 
     impl AtTool for Trello {
         const MOVES: usize = 1;
+        const ASKS_FOR_IT: &'static str = "members/me/actions";
 
         fn start(at: &StandIn) -> Arc<Self> {
             Arc::new(Self::new(setting(at)))
@@ -1708,6 +1711,7 @@ mod tests {
     impl AtTool for Slate {
         /// Into the list, and to its place in that.
         const MOVES: usize = 2;
+        const ASKS_FOR_IT: &'static str = "/marked/";
 
         fn start(at: &StandIn) -> Arc<Self> {
             Arc::new(Self::new(Trello::start(at)))
@@ -2494,7 +2498,8 @@ mod tests {
             (&json!(false), &json!(false))
         );
         let (written, stands) = (site.written().len(), site.cursor().await);
-        assert_eq!(written, T::MOVES + 4);
+        // Opened again it goes to its place as well.
+        assert_eq!(written, 2 * T::MOVES + 3);
         site.after(1).await;
         site.after(61).await;
         assert_eq!((site.written().len(), site.cursor().await), (written, stands));
@@ -2528,8 +2533,8 @@ mod tests {
         assert_eq!((site.own_notes(&one).len(), site.own_notes(&two).len()), (3, 0));
         // The server ends, and what it had written down is lost with it.
         site.starts_again();
-        std::fs::remove_dir_all(site.rig.data.join("trello")).unwrap();
-        site.with.disk = Arc::new(Disk::open(&site.rig.data, [7; 32]).unwrap());
+        std::fs::remove_dir_all(site.rig.data.join(T::TOOL.key)).unwrap();
+        site.with.disk = Arc::new(Disk::of::<T>(&site.rig.data, [7; 32]).unwrap());
         site.there(|there, _| there.mood.fails = None);
         site.after(1).await;
         site.after(1).await;
@@ -2758,7 +2763,7 @@ mod tests {
         );
         let list = site.there(|there, board| there.list_named(board, "Next up"));
         assert_eq!(site.card(&card)["idList"], json!(list));
-        assert_eq!(site.written().len(), 3);
+        assert_eq!(site.written().len(), T::MOVES + 2);
     }
 
     /// Right after another team wrote to the board nothing goes for this one yet: the tool's clock may be behind.

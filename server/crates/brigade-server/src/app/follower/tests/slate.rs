@@ -137,7 +137,7 @@ async fn a_card_goes_by_a_way_that_is_open() {
     assert_eq!(site.own_notes(&card).len(), 1, "the rest goes");
     assert_eq!(
         site.stands().await["stays"],
-        json!([{"number": 41, "why": "no_way"}])
+        json!([{"number": 41, "why": "no_way", "field": "list"}])
     );
 
     opens(vec![way("21", "another list"), way("31", &list)]);
@@ -155,7 +155,7 @@ async fn a_card_goes_by_a_way_that_is_open() {
 async fn a_lost_card_is_found_by_its_mark() {
     let mut site = Site::<Slate>::has_new_work("mark").await;
     site.there(|there, _| there.mood.makes_and_loses = 1);
-    site.adds("Paint the gate", json!({})).await;
+    let item = site.adds("Paint the gate", json!({})).await;
     site.looks(false).await;
     // One of the same title, in the same list, by the same account.
     let other = site.there(|there, board| {
@@ -164,7 +164,7 @@ async fn a_lost_card_is_found_by_its_mark() {
     });
     site.starts_again();
     site.after(1).await;
-    let then = site.titled("Paint the gate").await;
+    let then = site.now_of(&item).await;
     let mark = site.with.trello.says().marks[0].clone();
     let card = &then["elsewhere"]["id"];
     assert_ne!(*card, json!(other));

@@ -1029,7 +1029,7 @@ async fn while_one_is_not_settled_the_others_wait<T: AtTool>() {
     let first = site.adds("Paint the gate", json!({})).await;
     site.there(|there, _| {
         there.mood.makes_and_loses = 1;
-        there.mood.fails = Some("members/me/actions".to_owned());
+        there.mood.fails = Some(T::ASKS_FOR_IT.to_owned());
     });
     site.looks(false).await;
     site.owner(|browser, team, tool, board| ConnectionAsk::Pause(browser, team, tool, board, true))
@@ -1420,7 +1420,7 @@ impl<T: AtTool> Site<T> {
         all.find(|one| one["name"] == name).unwrap()["id"].clone()
     }
 
-    async fn now_of(&self, item: &Value) -> Value {
+    pub(super) async fn now_of(&self, item: &Value) -> Value {
         let id = item["id"].as_str().unwrap().to_owned();
         self.asks(Question::Item(id)).await["item"].clone()
     }
