@@ -300,6 +300,32 @@ for (const name of BROWSERS) describe(`a workspace at Trello, in ${name}`, () =>
     }
   });
 
+  withEachLetters(test, "the name of its board takes a card's line up to the person, and leaves room for the box once that is there", async () => {
+    const { on, whole } = await start();
+    try {
+      whole.there[1]!.name = "Quays and signs of the whole northern harbour";
+      const page = await on.open("trello?workspace=6b3444be92b17fd207000001");
+      const card = page.locator("li", { has: page.locator(".card", { hasText: "Paint the bike lane" }) }).first();
+      /** How far the name ends before the person, and before the box. */
+      const room = () => card.evaluate((li) => {
+        const [name, who, pick] = [".cut", ".who", ".pick"].map((one) => li.querySelector(one)?.getBoundingClientRect());
+        return { who: Math.round(who!.left - name!.right), box: pick ? Math.round(pick.left - name!.right) : undefined };
+      });
+      await card.waitFor();
+      assert.deepEqual(await room(), { who: 8, box: undefined }, "nothing can be chosen in the look");
+      await brought(on, whole);
+      await on.open("board");
+      await card.waitFor();
+      await page.mouse.move(0, 0);
+      assert.equal((await room()).who, 8);
+      await card.hover();
+      const { box } = await room();
+      assert.ok(box !== undefined && box >= 0, `the box is ${box} behind the name`);
+    } finally {
+      await on.end();
+    }
+  });
+
   withEachLetters(test, "on a phone nothing runs over the edge, and what can be pressed in a window stays in sight", async () => {
     const { on, whole } = await start(12);
     try {

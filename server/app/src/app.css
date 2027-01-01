@@ -1583,6 +1583,11 @@ dialog .its-rows li > div > .icon { flex: none; width: 16px; color: var(--quiet)
 .card:has(> .number > .cut) { column-gap: 8px; }
 .card .number { min-width: 0; }
 .card .number:has(> .cut) { display: flex; white-space: pre; }
+/* The place of the box to choose it by is the name's as long as there is no box. */
+.board[data-look] .card .who { margin-left: 0; }
+@media (min-width: 761px) and (hover: hover) {
+  .lists:not([data-choosing]) li:not(:hover, :has(:focus-visible)) > .card:has(> .number > .cut) > .who { margin-left: 0; }
+}
 .look-bar b, .look .body { min-width: 0; overflow-wrap: anywhere; }
 .look p + p { margin-top: 8px; }
 .look .small + .unfit { margin-top: 8px; }
