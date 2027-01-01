@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Serialize;
 
 use crate::source::{Behind, Line, ReleasesAre, SourceBoard};
+use crate::withheld::clean;
 
 /// One number for each line of the page, and the tool's own words where a line has some.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
@@ -67,15 +68,16 @@ pub fn differs(space: &SourceBoard) -> Differs {
             Behind::Finished(count) => is.finished = *count,
             Behind::Epics(count) => is.epics = *count,
             Behind::AboveEpics { count, types } => {
-                (is.above, is.above_types) = (*count, types.clone());
+                let types = types.iter().map(|name| clean(name).text);
+                (is.above, is.above_types) = (*count, types.collect());
             }
         }
     }
-    let mut types: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut types: BTreeMap<String, usize> = BTreeMap::new();
     for card in &space.cards {
         // A tag with a key is an epic's name.
         for tag in card.tags.iter().filter(|tag| tag.key.is_empty()) {
-            *types.entry(&tag.name).or_default() += 1;
+            *types.entry(clean(&tag.name).text).or_default() += 1;
         }
         for line in &card.lines {
             is.rows.insert(match line {
@@ -90,8 +92,8 @@ pub fn differs(space: &SourceBoard) -> Differs {
             });
         }
     }
-    let mut types: Vec<(&str, usize)> = types.into_iter().collect();
+    let mut types: Vec<(String, usize)> = types.into_iter().collect();
     types.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
-    is.types = types.into_iter().map(|(name, _)| name.to_owned()).collect();
+    is.types = types.into_iter().map(|(name, _)| name).collect();
     is
 }

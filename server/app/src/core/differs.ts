@@ -30,12 +30,12 @@ export function differs(there: SpaceThere, { boards, left, numbers_from: from }:
   if (there.subtasks > 0) says(many(there.subtasks, "subtask"), there.subtasks === 1 ? "comes as a work item, and says what it is part of." : "come as work items, and each says what it is part of.");
   if (there.types.length > 0) says("The type,", `such as ${listed(there.types.slice(0, 2), true)}, is a tag here.`);
 
-  const ends = isVersions ? "until its version is out, and without a version for 14 days. Then it ends here." : "for 14 days, or until its epic is out, and then ends here.";
+  const ends = isVersions ? "until its version is out, and for 14 days where there is no version to wait for. Then it ends here." : "for 14 days, or until its epic is out, and then ends here.";
   const [stays, them] = there.finished === 1 ? ["stays", "it"] : ["stay", "them"];
   says("What is finished", `stands in ${done} ${ends}${there.finished > 0 ? ` ${capital(many(there.finished, "work item"))} would have ended here by now, and ${stays} in Jira. Once the space is here, you can bring ${them} too.` : ""}`);
 
   // What the general part left, a password first.
-  const general = (isOne: (one: LeftThere) => boolean) => said.push(...differences({ tool: "Jira", boards: [], left: left.filter(isOne) }));
+  const general = (isOne: (one: LeftThere) => boolean) => said.push(...differences({ tool: "Jira", boards: [], left: left.filter(isOne), key: there.key }));
   general(({ why }) => why === "password");
   if (there.lost > 0) {
     says(`${many(there.lost, "text")} with colours, panels or layouts`, there.lost === 1 ? "comes as plain text. In Jira it stays as it is, and a change made here does not go there." : "come as plain text. In Jira they stay as they are, and a change made here does not go there.");
