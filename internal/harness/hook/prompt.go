@@ -62,7 +62,7 @@ func (r *run) prompt() int {
 	// Serialize only the missing-map retry with early registration. A
 	// prompt with a map must still repair an interrupted team move.
 	if f.host.Dialect() == config.DialectThread && errors.Is(err, fs.ErrNotExist) {
-		release, ok := r.registrationGate(ctx, f, in, codexEnd(f), 3*time.Second)
+		release, ok := r.registrationGate(ctx, f, in, codexEnd(f), codexPromptGate)
 		if !ok {
 			return 0
 		}

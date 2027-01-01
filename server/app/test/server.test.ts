@@ -27,6 +27,8 @@ for (const name of BROWSERS) {
 
     const person = async (): Promise<{ context: BrowserContext; page: Page }> => {
       const context = await newContext(browser, { ignoreHTTPSErrors: true });
+      // This server ends a wait for changes after 25 seconds, and the tab asks anew. So a change that it told nobody of is not seen here:
+      // the server's own tests hold that, and this one that the two fit together.
       context.setDefaultTimeout(HANG);
       context.setDefaultNavigationTimeout(LOADS);
       const page = await context.newPage();

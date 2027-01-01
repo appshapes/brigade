@@ -11,6 +11,7 @@ import { Store, type Notice } from "../src/core/store.ts";
 import type { Changes, Comment, DecisionAct, Wait } from "../src/shapes.ts";
 import { LANTERN, PEOPLE, requirement, withProjects } from "../standin/made.ts";
 import { elsewhere, standIn, TEAMS, type StandIn } from "../standin/server.ts";
+import { until } from "./until.ts";
 
 let server: StandIn;
 let store: Store;
@@ -47,13 +48,6 @@ afterEach(() => {
   store.drop();
 });
 
-async function until(true_: () => boolean, what: string): Promise<void> {
-  const end = Date.now() + 10_000;
-  while (!true_()) {
-    if (Date.now() > end) assert.fail(`never: ${what}`);
-    await new Promise((over) => setTimeout(over, 2));
-  }
-}
 const current = async (): Promise<void> => store.take((await ask("changes", { team_ref: TEAMS.ours, after: store.cursor, wait_seconds: 0 })) as Changes);
 const answered = () => until(() => store.shown!.unsent === 0, "every act answered");
 /** What sam asks on something, in a session, and its version once this tab has it. */

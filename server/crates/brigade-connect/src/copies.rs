@@ -1,4 +1,4 @@
-//! The work items here that somebody copied from a space by a script, before the space itself came (work item 836, ADR 0153).
+//! The work items here that somebody copied from a space by a script, before the space itself came (work item 836, ADR 0154).
 //!
 //! Such a copy has the key of its issue at the front of its title, and nothing else that says where it is from. When the owner brings the
 //! space, a copy is tied to its issue: it is the issue's work item from then on, and no second one is made. Only what is clear is tied. An

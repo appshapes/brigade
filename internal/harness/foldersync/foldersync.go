@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
@@ -33,7 +34,7 @@ const ProtocolVersion = "sync/1"
 // CallTimeout is the budget of one verb (§4.3): the ordinary 20 s
 // request/response budget of 4.1. An `attach` that starts an engine is
 // the slowest verb and fits well inside it.
-const CallTimeout = 20 * time.Second
+const CallTimeout = 20 * limits.Times * time.Second
 
 // BundledAdapter is the one sync adapter the plugin binary carries: argv
 // [<plugin binary>, "sync-adapter", "syncthing", <verb>]. Every other

@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"time"
 
 	"github.com/appshapes/brigade/internal/adapterkit"
 	"github.com/appshapes/brigade/internal/adapterkit/log"
@@ -53,7 +52,7 @@ func (r *run) sessionEnd() int {
 			}
 		}
 	}
-	release, ok := codexGate(f, time.Second)
+	release, ok := codexGate(f, codexEndGate)
 	if !ok {
 		return 0
 	}

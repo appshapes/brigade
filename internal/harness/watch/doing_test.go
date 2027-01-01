@@ -130,6 +130,7 @@ func nudgeStamp(t *testing.T, fx *fixture) string {
 func TestReopenCarriesTheDoingLineCleaned(t *testing.T) {
 	t.Parallel()
 	fx := newFixture(t, fixtureOptions{sink: true})
+	fx.childHearsNoClose()
 	fx.forbidBody("DOING-MARKER-x9")
 	now := time.Now().UTC().Format(time.RFC3339)
 	hostile := hostileDescription
@@ -267,6 +268,7 @@ func TestReopenWithoutTheLineStillReopens(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			fx := newFixture(t, fixtureOptions{sink: tc.sink})
+			fx.childHearsNoClose()
 			fx.extraEnv = tc.extraEnv
 			now := time.Now().UTC().Format(time.RFC3339)
 			dump := filepath.Join(t.TempDir(), "dump.ndjson")
@@ -335,6 +337,7 @@ func TestReopenSkipsTheReadBackWhereItCannotPublish(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			fx := newFixture(t, fixtureOptions{sink: true})
+			fx.childHearsNoClose()
 			now := time.Now().UTC().Format(time.RFC3339)
 			dump := filepath.Join(t.TempDir(), "dump.ndjson")
 			line := "migrating the ledger"
@@ -390,6 +393,7 @@ func TestReopenSkipsTheReadBackWhereItCannotPublish(t *testing.T) {
 func TestReopenHonoursAnOptOutTheMapDelivered(t *testing.T) {
 	t.Parallel()
 	fx := newFixture(t, fixtureOptions{sink: true})
+	fx.childHearsNoClose()
 	now := time.Now().UTC().Format(time.RFC3339)
 	dump := filepath.Join(t.TempDir(), "dump.ndjson")
 	ok := fakeadapter.Response{Result: []byte(`{"session_id":"` + reopenSessionID + `","state":"idle","lease_until":"` + now + `","server_time":"` + now + `"}`)}

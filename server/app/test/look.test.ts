@@ -9,7 +9,7 @@ import type { Project, Requirement } from "../src/shapes.ts";
 import { LANTERN, requirement, withProjects } from "../standin/made.ts";
 import type { LookName } from "../standin/look.ts";
 import { elsewhere, TEAMS, THERE } from "../standin/server.ts";
-import { BROWSERS, card, column, dialog, edit, hold, KINDS, panel, Session, until, waiting } from "./browser.ts";
+import { BROWSERS, card, column, dialog, edit, hold, KINDS, panel, Session, stopsTheClock, until, waiting } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
 import { hasEnded } from "../src/core/view.ts";
 
@@ -524,7 +524,7 @@ test("webkit draws the board when its style neither comes nor fails", { skip: !B
   const own = await KINDS.webkit.launch();
   try {
     on = await Session.start({ browser: own });
-    await on.page.clock.install();
+    await stopsTheClock(on.page);
     await on.page.route("**/*.css", () => {});
     const app = on.page.waitForResponse((answer) => answer.url().endsWith(".js"));
     await on.page.goto(`${on.server.address}/app/${TEAMS.ours}/board`, { waitUntil: "commit" });

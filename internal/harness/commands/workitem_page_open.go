@@ -10,6 +10,7 @@ import (
 
 	"github.com/appshapes/brigade/internal/adapterkit"
 	"github.com/appshapes/brigade/internal/harness/notify"
+	"github.com/appshapes/brigade/internal/limits"
 )
 
 // `brigade work-item page` opens the page it wrote in the member's
@@ -132,8 +133,8 @@ const darwinBrowserScript = `function run(argv) {
 const (
 	// darwinBrowserWithin bounds the question, which takes about 0.1 s, and
 	// darwinBrowserEnds what is left for a program that does not end then.
-	darwinBrowserWithin = 2500 * time.Millisecond
-	darwinBrowserEnds   = 500 * time.Millisecond
+	darwinBrowserWithin = 2500 * limits.Times * time.Millisecond
+	darwinBrowserEnds   = 500 * limits.Times * time.Millisecond
 	// darwinBrowserMax is the most bytes its answer has.
 	darwinBrowserMax = 4096
 )

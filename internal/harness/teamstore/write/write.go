@@ -20,12 +20,13 @@ import (
 
 	"github.com/appshapes/brigade/internal/adapterkit"
 	"github.com/appshapes/brigade/internal/harness/teamstore"
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
 // lockTimeout bounds the wait for projects.json's flock; the writers are
 // short-lived human-driven commands, so seconds are plenty.
-const lockTimeout = 5 * time.Second
+const lockTimeout = 5 * limits.Times * time.Second
 
 // tempPrefix marks a credential directory still being created. It must
 // pass CheckProfileName (no leading dot — the temp dir doubles as the

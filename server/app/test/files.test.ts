@@ -8,7 +8,7 @@ import { after, before, describe, test } from "node:test";
 import type { Browser, Locator, Page } from "playwright-core";
 import type { Act } from "../src/shapes.ts";
 import { TEAMS } from "../standin/server.ts";
-import { BROWSERS, dialog, edit, KINDS, nothingStored, panel, Session, until } from "./browser.ts";
+import { BROWSERS, dialog, edit, KINDS, nothingStored, panel, Session, stopsTheClock, until } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
 
 interface Chosen {
@@ -238,7 +238,7 @@ for (const name of BROWSERS) describe(`the files on a work item, in ${name}`, ()
       const [shown, row, note, here] = chosen.map(({ name, buffer }) => ({ ...board.files.put(buffer), name }));
       const act = (what: Act) => board.act(crypto.randomUUID(), what, { session: "worker" });
       // Before the page knows of a file that is away: it looks again by a timer, which is to be one of this clock.
-      await page.clock.install();
+      await stopsTheClock(page);
       act({ do: "files", id, add: [shown!, row!, note!, here!] });
       for (const one of [shown!, row!, note!]) board.files.kept.delete(one.id);
       const asked: string[] = [];
@@ -444,7 +444,8 @@ for (const name of BROWSERS) describe(`the files on a work item, in ${name}`, ()
     try {
       const photo = { name: "IMG_1.heic", mimeType: "image/heic", buffer: await readFile(new URL("photo.heic", import.meta.url)) };
       await adds(page).setInputFiles([photo]);
-      if (name === "webkit") {
+      // Safari draws one, and so does Playwright's WebKit on a Mac. The one for Linux has nothing that reads a HEIC.
+      if (name === "webkit" && process.platform === "darwin") {
         await page.getByText(`IMG_1.jpg was added to ${number}`).waitFor();
         assert.deepEqual(on.there(id).files!.map(({ kind, wide, high }) => [kind, wide, high]), [["image/jpeg", 128, 96]]);
         assert.equal(await page.getByText("where it was taken").count(), 0);

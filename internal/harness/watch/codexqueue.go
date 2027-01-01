@@ -10,6 +10,7 @@ import (
 	"github.com/appshapes/brigade/internal/adapterkit"
 	"github.com/appshapes/brigade/internal/harness/inbound"
 	"github.com/appshapes/brigade/internal/harness/notify"
+	"github.com/appshapes/brigade/internal/limits"
 )
 
 // Delivery into a Codex CLI session (card 107, `brigade watch --host
@@ -34,7 +35,7 @@ import (
 const (
 	// codexQueueTimeout bounds one `codex queue` run; the measured command
 	// took 45–340 ms.
-	codexQueueTimeout = 15 * time.Second
+	codexQueueTimeout = 15 * limits.Times * time.Second
 	// codexProgram is the executable the watcher finds on its own PATH.
 	codexProgram = "codex"
 	// envCodexHome is passed through to the child when the hook's

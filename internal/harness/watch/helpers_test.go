@@ -36,6 +36,7 @@ import (
 	"github.com/appshapes/brigade/internal/harness/notice"
 	"github.com/appshapes/brigade/internal/harness/sessionmap"
 	"github.com/appshapes/brigade/internal/harness/watch"
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/protocol"
 	"github.com/appshapes/brigade/internal/testutil"
 	"github.com/appshapes/brigade/internal/testutil/fakeadapter"
@@ -84,7 +85,7 @@ func TestMain(m *testing.M) {
 func mustBuild(dir, name, pkg string) string {
 	out := filepath.Join(dir, name)
 	//nolint:gosec // G204: the package path is a constant; no shell is involved
-	cmd := exec.CommandContext(context.Background(), "go", "build", "-trimpath", "-o", out, pkg)
+	cmd := exec.CommandContext(context.Background(), "go", "build", "-trimpath", "-tags", limits.Tag, "-o", out, pkg)
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 	if b, err := cmd.CombinedOutput(); err != nil {
 		panic(fmt.Sprintf("building %s: %v\n%s", pkg, err, b))
@@ -387,9 +388,10 @@ type fixture struct {
 	// and CloseWaitDeath) for a fixture whose child honours `close` at
 	// once — the fs adapter persists it and ends its stream, the helper
 	// adapter returns on it — so only a hung child ever reaches the budget
-	// and it is a hang catcher. Zero keeps the production 1 s / 3 s for
-	// the fake adapter's fixtures: a fake mid-replay reads no stdin until
-	// its script ends, so there the budget is what ends the attempt.
+	// and it is a hang catcher. Zero keeps RealDeps' 1 s / 3 s, times
+	// limits.Times, for the fake adapter's fixtures. A fake mid-replay
+	// reads no stdin until its script ends, so there the budget is what
+	// ends the attempt: childHearsNoClose.
 	// Measured 2026-09-11 under a whole-tree-shaped fsync storm on macOS:
 	// the fs child took up to 6.2 s to persist a close (one store write,
 	// two F_FULLFSYNC) against the 1 s production budget, and the abandoned
@@ -460,6 +462,14 @@ func (fx *fixture) useFake(script fakeadapter.Script) {
 	fx.t.Helper()
 	fx.adapterArgv = []string{fakeAdapterBin, "--script", writeFakeScript(fx.t, script)}
 	fx.sessionID = "s1"
+}
+
+// childHearsNoClose gives the watcher's wait for its child at the exit the length it ships with, and not the longer one of the tests' build
+// (internal/limits). It is for a test whose made-up adapter is in the middle of its script at the end and reads no `close`: the wait always
+// runs out there, and no outcome of the test hangs on its length, so a longer one only makes the test longer. A test that counts the
+// one-shot `session close` keeps the long wait, because the same limit ends that call.
+func (fx *fixture) childHearsNoClose() {
+	fx.closeWait = watch.DefaultCloseWaitClean / limits.Times
 }
 
 // useHelper points the fixture at the helper adapter in the given mode.

@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/appshapes/brigade/internal/limits"
 )
 
 // promptDocument is the document Claude Code hands a prompt hook on stdin.
@@ -104,7 +106,7 @@ func TestABareCallWithNoMarkIsNoHooks(t *testing.T) {
 // waits for its document must have answered well before a host ends it.
 func TestTheBareCallsWaitStaysUnderAHooksTimeout(t *testing.T) {
 	t.Parallel()
-	if bareCallWait <= 0 || bareCallWait >= 5*time.Second {
-		t.Fatalf("bareCallWait = %s, want above 0 and under the hooks' 5 s", bareCallWait)
+	if bareCallWait <= 0 || bareCallWait >= 5*limits.Times*time.Second {
+		t.Fatalf("bareCallWait = %s, want above 0 and under %d times the hooks' 5 s", bareCallWait, limits.Times)
 	}
 }

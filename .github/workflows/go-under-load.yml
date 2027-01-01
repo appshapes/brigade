@@ -1,0 +1,57 @@
+# The Go tests on a machine that is busy (work item 827, lot A; ADR 0149). It shows two things side by side: how many of them go red there
+# with the limits that ship, and that none does with the longer ones that `make test` gives them.
+#
+# When: by hand alone, `gh workflow run go-under-load.yml --ref <branch>`. It is no required check, and nothing waits for it. A stress run is
+# never made on a machine that others work on (docs/agent/repository/gates.md), so it is here.
+#
+# The load: sixteen packages at once on four cores, each under the race detector, where `ci.yml` has four and a developer's machine two; and
+# beside them four loops that do nothing but take a core each. It reads the repository and has no secret.
+name: go-under-load
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  rounds:
+    name: ${{ matrix.limits }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75                   # a hung test ends its round within 5 + 15 + 1 minutes: three of those, and about 8 for the build
+    strategy:
+      fail-fast: false                    # the two are compared, so each runs to its end
+      matrix:
+        include:
+          - {limits: longer, tag: longlimits}
+          - {limits: shipped, tag: ""}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools.sum
+      - run: make build
+      # Built before the load, so that the rounds are the tests' own time.
+      - run: go test -race -tags '${{ matrix.tag }}' -run '^$' ./cmd/... ./internal/...
+      # A red test with the longer limits fails the job. With the shipped ones it is what the run is there to count, so it is said and no more.
+      # Each red is named with the seed of its order: one may be red for its order, and not for the load.
+      - name: three rounds
+        env: {TAG: "${{ matrix.tag }}", LIMITS: "${{ matrix.limits }}"}
+        run: |
+          for _ in 1 2 3 4; do (while :; do :; done) & done
+          red=0
+          for round in 1 2 3; do
+            go test -p 16 -race -shuffle=on -count=1 -timeout 15m -tags "$TAG" ./cmd/... ./internal/... >"round-$round.txt" 2>&1 || red=$((red + 1))
+            { echo "### $LIMITS limits, round $round, load $(cut -d' ' -f1 /proc/loadavg)"
+              echo '```'; grep -E '^(-test.shuffle|--- FAIL|FAIL|panic:)' "round-$round.txt" || echo "green"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          kill $(jobs -p)
+          [ "$red" -eq 0 ] || [ "$LIMITS" = shipped ]
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: rounds-${{ matrix.limits }}
+          path: round-*.txt
+          retention-days: 14

@@ -167,6 +167,7 @@ fn now() -> i64 {
     i64::try_from(since.as_secs()).unwrap()
 }
 
+/// A moment, as Jira writes it.
 fn written(seconds: i64) -> String {
     Moment { seconds, nanos: 0 }.rfc3339().replace('Z', ".000+0000")
 }

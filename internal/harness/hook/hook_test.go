@@ -19,6 +19,7 @@ import (
 	"github.com/appshapes/brigade/internal/adapterkit"
 	"github.com/appshapes/brigade/internal/cli"
 	"github.com/appshapes/brigade/internal/harness/config"
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/protocol"
 	"github.com/appshapes/brigade/internal/testutil"
 	"github.com/appshapes/brigade/internal/testutil/fakeadapter"
@@ -36,10 +37,10 @@ import (
 func TestRealDepsAreTheDocumentedBudgets(t *testing.T) {
 	t.Parallel()
 	for name, d := range map[string]Deps{"RealDeps": RealDeps(), "a zero Deps with its defaults": Deps{}.withDefaults()} {
-		if d.PromptBudget != 4500*time.Millisecond || d.StopBudget != 4500*time.Millisecond || d.GrokStartBudget != 12*time.Second ||
-			d.EndBudget != 1400*time.Millisecond || d.FollowBudget != 55*time.Second || d.PidfileWait != 2*time.Second {
-			t.Errorf("%s: prompt %v, Stop %v, Grok start %v, end %v, follow %v, pidfile wait %v; want 4.5s, 4.5s, 12s, 1.4s, 55s and 2s",
-				name, d.PromptBudget, d.StopBudget, d.GrokStartBudget, d.EndBudget, d.FollowBudget, d.PidfileWait)
+		if d.PromptBudget != 4500*limits.Times*time.Millisecond || d.StopBudget != 4500*limits.Times*time.Millisecond || d.GrokStartBudget != 12*limits.Times*time.Second ||
+			d.EndBudget != 1400*limits.Times*time.Millisecond || d.FollowBudget != 55*time.Second || d.PidfileWait != 2*limits.Times*time.Second {
+			t.Errorf("%s: prompt %v, Stop %v, Grok start %v, end %v, follow %v, pidfile wait %v; want 4.5s, 4.5s, 12s, 1.4s, 55s and 2s, all but the follow %d times as long",
+				name, d.PromptBudget, d.StopBudget, d.GrokStartBudget, d.EndBudget, d.FollowBudget, d.PidfileWait, limits.Times)
 		}
 		if d.CallBudget != 0 {
 			t.Errorf("%s: a call budget of %v; want each call's own", name, d.CallBudget)

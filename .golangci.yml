@@ -65,6 +65,10 @@ linters:
         # policy bypassable while the runtime redactor could not see in.
         - pattern: ^slog\.AnyValue$
           msg: same as slog.Any -- ReplaceAttr cannot redact inside the wrapped value; log scalars or use adapterkit/log helpers
+        # Work item 827, ADR 0149: a full flush holds up everybody on a Mac, so the program that the tests build makes a plain one.
+        - pattern: ^(os\.)?File\.Sync$
+          pkg: ^os$
+          msg: flush through limits.Flush, which is the full flush in what ships and a plain one in what the tests build
         # Work item 380, ADR 0019: what differs between the harnesses is a column of the host table, and the
         # tree asks config.Host for it. Matched at the end of the name, so that the qualified config.HostGrok,
         # the bare HostGrok inside the package and the frame's own HostGrok are all one rule. The files it does
@@ -113,6 +117,9 @@ linters:
       - path: ^internal/app/main\.go$|^internal/adapters/fs/main\.go$|^internal/conformance/cli\.go$|^cmd/
         linters: [forbidigo]
         text: "os.Exit"
+      - path: ^internal/limits/|_test\.go$
+        linters: [forbidigo]
+        text: "limits.Flush"
       # An entry point MUST name the process's real streams -- something has to hand os.Stdout to a Run(w io.Writer)
       # seam, and plan 7.3's forbid list has no path where that is legal: the only os.Stdout exemption is for the
       # three protocol-output writers, and the os.Exit rule above does not cover os.Stdout even in the very

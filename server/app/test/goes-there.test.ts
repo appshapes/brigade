@@ -6,7 +6,7 @@ import type { Browser, Page } from "playwright-core";
 import { becomes, goingTo, otherList, readBy, takesNew, usualOf } from "../src/core/goes-there.ts";
 import type { BoardFollowed } from "../src/shapes.ts";
 import { TEAMS, THERE } from "../standin/server.ts";
-import { BROWSERS, dialog, KINDS, panel, Session, until } from "./browser.ts";
+import { BROWSERS, dialog, KINDS, looksAgain, panel, Session, stopsTheClock, until } from "./browser.ts";
 
 const since = (hour: number) => `2026-12-30T${String(hour).padStart(2, "0")}:00:00Z`;
 const by = "c1";
@@ -105,12 +105,14 @@ for (const name of BROWSERS) describe(`work that goes on a board of Trello too, 
   test("its owner has new work go there after reading who reads it, and stops it with one press", async () => {
     const { on, page } = await start();
     try {
+      await stopsTheClock(page);
       await on.open("trello");
       const part = its(page).getByRole("region", { name: "Changes made here" });
       const goes = part.getByRole("switch", { name: /^New work goes there too/ });
       await part.getByRole("heading", { name: "Changes made here stay here" }).waitFor();
       assert.equal(await goes.count(), 0, "nothing goes there before the owner's yes");
       on.server.switches.stands = { writes };
+      await looksAgain(page);
       await goes.waitFor();
       assert.equal(await goes.isChecked(), false);
       await goes.click();
@@ -123,6 +125,8 @@ for (const name of BROWSERS) describe(`work that goes on a board of Trello too, 
       await asks.waitFor({ state: "detached" });
       assert.equal(on.server.asked.get("new-work") ?? 0, 0, "nothing was asked for");
       assert.equal(await goes.isChecked(), false);
+      // The focus comes back with the next picture, which a clock that stands does not draw.
+      await page.clock.runFor(100);
       await until(() => goes.evaluate((of) => of === document.activeElement), "whoever changed their mind is where they were");
       await page.keyboard.press("Space");
       await asks.getByRole("button", { name: "Let it go there" }).click();
@@ -160,10 +164,12 @@ for (const name of BROWSERS) describe(`work that goes on a board of Trello too, 
     const { on, page } = await start(false);
     try {
       on.server.switches.stands = { writes, new_work: { by: "somebody", since: long } };
+      await stopsTheClock(page);
       await on.open("trello");
       await its(page).getByText("New work goes there too. Whoever adds something can still keep it here.").waitFor();
       assert.equal(await its(page).getByRole("switch").count(), 0);
       on.server.switches.stands = { writes };
+      await looksAgain(page);
       await its(page).getByText("New work stays here. Whoever adds something can still put it there.").waitFor();
     } finally {
       await on.end();
@@ -269,11 +275,13 @@ for (const name of BROWSERS) describe(`work that goes on a board of Trello too, 
       const unclear = { number: item.number, why: "unclear", on: THERE.name, asked_at: "2026-12-30T09:59:00Z", goes_to_at: goes.goes_to_at };
       switches.stands = { writes, stays: [unclear, { number: other.number, why: "waits" }] };
       const part = its(page).getByRole("region", { name: "Does not go to Trello" });
+      await stopsTheClock(page);
       await on.open("trello");
       const lost = "Trello’s answer was lost, so it is not known whether this has a card";
       await part.getByText(`${lost}. Open it to look, and to make one.`).waitFor();
       await part.getByText("Trello has not answered yet. Its card comes after that, mostly within a few minutes.").waitFor();
       switches.stands = { writes, stays: [unclear, { number: other.number, why: "waits" }, { number: third.number, why: "waits" }] };
+      await looksAgain(page);
       await its(page).getByText("2 work items wait for their cards. Trello has not answered yet. They come after that, mostly within a few minutes.").waitFor();
       assert.equal(await part.getByRole("link").count(), 1, "those that wait have one line for all");
       await part.getByRole("link").click();
@@ -303,6 +311,7 @@ for (const name of BROWSERS) describe(`work that goes on a board of Trello too, 
       assert.equal(((await sent).postDataJSON() as { act: { unclear?: string } }).act.unclear, unclear.asked_at, "it says which question that answers");
       await fact(page).getByText("On its way to Ferry app").waitFor();
       assert.equal(await note.count(), 0, "at once, before the server says more");
+      await page.clock.runFor(100);
       await until(() => fact(page).evaluate((of) => of.contains(document.activeElement)), "whoever pressed is at what it says now");
       await until(() => item.goes_to_at !== goes.goes_to_at, "the board has it");
       assert.equal(await note.count(), 0);

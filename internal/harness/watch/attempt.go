@@ -13,13 +13,14 @@ import (
 	"github.com/appshapes/brigade/internal/harness/inbound"
 	"github.com/appshapes/brigade/internal/harness/polling"
 	"github.com/appshapes/brigade/internal/harness/watchstate"
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
 // writerStopWait bounds how long an attempt waits for its command writer
 // after the child has been reaped (the writer's blocked pipe write fails
 // once Wait closed the pipe; this is only a hang catcher).
-const writerStopWait = 10 * time.Second
+const writerStopWait = 10 * limits.Times * time.Second
 
 // heartbeatAnswerWait is how long a stdin heartbeat may stay unanswered
 // before the writer sends the next one anyway, so an adapter that never

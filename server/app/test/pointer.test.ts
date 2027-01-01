@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, describe, test, type TestContext } from "node:test";
 import type { Browser, BrowserContext, Page } from "playwright-core";
-import { BROWSERS, KINDS, newContext } from "./browser.ts";
+import { BROWSERS, KINDS, newContext, stopsTheClock } from "./browser.ts";
 import { canStray as canStrayIn, ownMouse, patience } from "./pointer.ts";
 
 // These move the pointer themselves.
@@ -287,8 +287,7 @@ for (const name of BROWSERS) describe(`the mouse that is held, in ${name}`, () =
   });
   test("a step that is lost while the page's clock stands is made again, and nothing hangs", { timeout: 20_000 }, async (t) => {
     t.mock.method(console, "log", () => {});
-    await page.clock.install();
-    await page.clock.pauseAt(new Date(Date.now() + 1000));
+    await stopsTheClock(page);
     once("move", async () => {});
     const over = await Promise.race([page.mouse.move(400, 230).then(() => "arrived"), new Promise((then) => setTimeout(then, 8000, "hangs"))]);
     assert.equal(over, "arrived");

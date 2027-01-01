@@ -48,6 +48,7 @@ import (
 	"github.com/appshapes/brigade/internal/harness/teamfile"
 	"github.com/appshapes/brigade/internal/harness/teamstore"
 	"github.com/appshapes/brigade/internal/harness/teamstore/write"
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
@@ -55,7 +56,7 @@ import (
 // following a move at the same moment. The one that waited finds the pin
 // written, or the membership another checkout's follow made, and joins
 // nothing.
-const lockTimeout = 10 * time.Second
+const lockTimeout = 10 * limits.Times * time.Second
 
 // lockName is the lock file's name under the config directory.
 const lockName = "team-move.lock"

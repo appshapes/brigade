@@ -12,7 +12,7 @@ if (unknown.length > 0) {
 }
 const failed = BROWSERS.filter((name) => {
   console.log(`\n${name}`);
-  const { status } = spawnSync(process.execPath, ["--test", "--import=./test/when.ts", "--test-concurrency=3", "--test-timeout=180000", "--test-force-exit", ...flags, ...(files.length > 0 ? files : ["test/**/*.test.ts"])], {
+  const { status } = spawnSync(process.execPath, ["--test", "--import=./test/when.ts", "--test-concurrency=3", "--test-timeout=300000", "--test-force-exit", ...flags, ...(files.length > 0 ? files : ["test/**/*.test.ts"])], {
     stdio: "inherit",
     // Node takes its language from here alone, and only as it starts.
     env: { ...process.env, LC_ALL: "en_US.UTF-8", BROWSERS: name },

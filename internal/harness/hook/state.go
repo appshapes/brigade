@@ -25,6 +25,7 @@ import (
 	"github.com/appshapes/brigade/internal/harness/sessionmap"
 	"github.com/appshapes/brigade/internal/harness/state"
 	"github.com/appshapes/brigade/internal/harness/teamstore"
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
@@ -34,9 +35,9 @@ import (
 // hook around it a budget to match (Deps.EndBudget for the end, whose git
 // call would otherwise leave the close nothing).
 const (
-	stateGitBudgetStart  = 1500 * time.Millisecond
-	stateGitBudgetPrompt = time.Second
-	stateGitBudgetEnd    = 300 * time.Millisecond
+	stateGitBudgetStart  = 1500 * limits.Times * time.Millisecond
+	stateGitBudgetPrompt = limits.Times * time.Second
+	stateGitBudgetEnd    = 300 * limits.Times * time.Millisecond
 )
 
 // stateStore is the entry store of a session whose map names a state

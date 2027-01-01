@@ -38,6 +38,7 @@ func dumpCount(t *testing.T, path, group, verb string) int {
 func TestReadyTimeoutRestartsWithBackoff(t *testing.T) {
 	t.Parallel()
 	fx := newFixture(t, fixtureOptions{sink: true})
+	fx.childHearsNoClose()
 	dump := filepath.Join(t.TempDir(), "dump.ndjson")
 	late := readyLine(t)
 	late.DelayMS = 60_000 // never within the injected ReadyTimeout

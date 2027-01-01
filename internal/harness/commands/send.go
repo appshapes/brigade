@@ -18,6 +18,7 @@ import (
 	"github.com/appshapes/brigade/internal/harness/config"
 	"github.com/appshapes/brigade/internal/harness/digest"
 	"github.com/appshapes/brigade/internal/harness/frame"
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
@@ -95,7 +96,7 @@ type sendMember struct {
 // be sent without it (--member, a short id, a question for a person) it has
 // the whole time: five seconds are less than some networks are silent for
 // (work item 801).
-const RosterTimeout = 5 * time.Second
+const RosterTimeout = 5 * limits.Times * time.Second
 
 // The fixed texts of the recipient lines (card 34), asserted word for
 // word. Each Waiting text says why the message waits on the server; none

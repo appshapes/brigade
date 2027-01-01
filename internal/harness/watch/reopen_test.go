@@ -80,6 +80,7 @@ func (rr *registerRecorder) registrations() []protocol.SessionRegistration {
 func TestReopensASessionClosedUnderItOnTheRPCPath(t *testing.T) {
 	t.Parallel()
 	fx := newFixture(t, fixtureOptions{sink: true})
+	fx.childHearsNoClose()
 	now := time.Now().UTC().Format(time.RFC3339)
 	dump := filepath.Join(t.TempDir(), "dump.ndjson")
 	fx.useFake(fakeadapter.Script{
@@ -175,6 +176,7 @@ func TestReopensASessionClosedUnderItOnTheStdinPath(t *testing.T) {
 func TestStopsWhenTheSessionCannotBeReopened(t *testing.T) {
 	t.Parallel()
 	fx := newFixture(t, fixtureOptions{sink: true})
+	fx.childHearsNoClose()
 	fx.useFake(fakeadapter.Script{
 		Describe: fakeadapter.DescribeJSON("1", "message.receive", "session.inbound", "session.resume"),
 		Responses: map[string][]fakeadapter.Response{

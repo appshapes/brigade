@@ -16,6 +16,7 @@ import (
 
 	"github.com/appshapes/brigade/internal/adapterkit"
 	adapterlog "github.com/appshapes/brigade/internal/adapterkit/log"
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
@@ -210,7 +211,7 @@ func (c *command) fileRead(in *protocol.FileRead) (any, error) {
 	if printOf(sum) != is.Print {
 		return nil, errUnexpectedResponse("the backend's file is not the one it says it is")
 	}
-	if err := errors.Join(file.Sync(), file.Close()); err != nil {
+	if err := errors.Join(limits.Flush(file), file.Close()); err != nil {
 		return nil, unwritten
 	}
 	if err := adapterkit.RenameInto(file.Name(), in.Path); err != nil {

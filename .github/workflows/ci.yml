@@ -95,7 +95,8 @@ jobs:
     # and 25 is twice the whole job with a save, which leaves room for a cold cache. On Blacksmith's runner it
     # was 15, from 0.3 + 4.4 + 5 + 1 = 10.7 (the drill of 2026-11-22, run 45021004506, a test that sleeps an hour
     # in `scripts/ci`, failed the job 6 min 21 s in, with the test named). Raise the timeout, or let the step
-    # grow, and this goes up with it.
+    # grow, and this goes up with it. The job's last step runs one more Go test, under 5m (work item 827): it began
+    # no later than 9.3 minutes in on that run, so a hang there ends by 9.3 + 5 + 1 = 15.3, before the save.
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
@@ -156,7 +157,9 @@ jobs:
       # `conformance_limits=0s` (work item 827, ADR 0142): the two conformance lines of `make test` hold the `fs` and
       # `rest` adapters to the protocol's own limits here, where nothing else runs beside them, and give a watch a
       # minute on a developer's machine.
-      - run: make build test go_test_p=4 go_test_timeout=10m conformance_limits=0s
+      # `go_limits_tag=` (work item 827, ADR 0153): the tests run on the limits that ship, because nothing else runs on this
+      # machine. In 422 runs on master up to 2027-01-01 no test was red at one of them.
+      - run: make build test go_test_p=4 go_test_timeout=10m conformance_limits=0s go_limits_tag=
         env: {BRIGADE_PACKAGE_CHECKS_FOLLOW: "1", BRIGADE_DOCS_HISTORY_ELSEWHERE: "1"}
       - run: go tool cover -func=cover.out | tail -1 >> "$GITHUB_STEP_SUMMARY"
       - run: make vuln deps-check schema-check
@@ -186,13 +189,14 @@ jobs:
         with: {deno-version: v2.6.2}
       - run: make functions-check deno=deno
 
-  # golangci-lint for darwin, linux and windows, then once per mutant tag, and the plain gofmt check: seven
-  # golangci-lint runs that share nothing with the tests, so they are a job beside `fast` rather than a minute
+  # golangci-lint for darwin, linux and windows, then once per mutant tag and three times for the tests' limits, and the plain
+  # gofmt check: ten golangci-lint runs that share nothing with the tests, so they are a job beside `fast` rather than a minute
   # inside it (card 245; 60 s to 84 s as a step of `fast` on runs 42871717045, 42864136414 and 42854679565).
   lint:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25                   # above the sum of the steps' own limits, below. The job took 4.3 to 8.6
-                                          # minutes on the 41 green runs of 2026-12-25 to 2026-12-27
+    timeout-minutes: 45                   # above the sum of the steps' own limits, below. The job took 12.1 to 19.5
+                                          # minutes on the ten green runs of 2027-01-01 before 14:30 UTC, and 4.3 to
+                                          # 8.6 on the 41 of 2026-12-25 to 2026-12-27
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -207,14 +211,15 @@ jobs:
       # The board's app (server/app, work item 587): this is the job with room for it, and a job of its own would
       # change the ruleset. So a red `lint` is also a type error in the app, `server/app/built` that is not what its
       # sources make on this machine, or a test of the app that failed. It is no `go test`, so nothing of the
-      # header's rule about hung ones is in the sum: this job takes 1.8 to 3.2 minutes before them, and the steps below
-      # end by themselves after 2 + 2 + 15, so by 3.2 + 19 = 22.2 minutes, and the job's 25 stay above that. The tests'
-      # limit is there for a run that hangs, and never for one that is slow. Node's runner ends a test that hangs after 3
-      # minutes and names it (server/app/test/run.ts). Three files run at once: 145 to 318 s on the 41 green runs of
-      # 2026-12-25 to 2026-12-27, the slowest being run 52119369360, on a runner where `make lint` was slow as well
-      # (157 s; 92 to 110 on a good one). Twice the slowest is 10.6 minutes, and with a hung test's 3 that is 13.6 of
-      # the 15 (work item 637; the sum before it stood on 105 to 151 s). The tests grow: a green run of the step over
-      # 6 minutes asks for this sum again.
+      # header's rule about hung ones is in the sum: this job takes up to 4.6 minutes before them, and the steps below
+      # end by themselves after 2 + 2 + 35, so by 4.6 + 39 = 43.6 minutes, and the job's 45 stay above that. The tests'
+      # limit is there for a run that hangs, and never for one that is slow. Node's runner ends a test that hangs after 5
+      # minutes and names it (server/app/test/run.ts): twice the longest test, which took 122 s in WebKit on this
+      # machine, and the 60 s that a test waits for what never comes. Three files run at once: 603 to 880 s on the ten
+      # green runs of 2027-01-01 before 14:30 UTC, the slowest being the one on 99358e95, 20 s short of the 15 minutes
+      # that the step had then; 145 to 318 s on the 41 of 2026-12-25 to 2026-12-27. Twice the slowest is 29.3 minutes,
+      # and with a hung test's 5 that is 34.3 of the 35 (work item 827; work item 637 did the sum before). The tests
+      # grow: a green run of the step over 15 minutes asks for this sum again.
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -228,7 +233,7 @@ jobs:
         working-directory: server/app
         timeout-minutes: 2                # six jobs of the house's hung in this step for hours in August 2026
       - run: make server-app-test BROWSERS=chromium
-        timeout-minutes: 15
+        timeout-minutes: 35
 
   # Native Windows (card 133, .context/plans/native-windows.md): the binary builds, vets and tests on a GitHub-hosted
   # Windows runner, as every job in this file is a GitHub-hosted one (ADR 0043: a public repository's minutes are free).
@@ -402,7 +407,7 @@ jobs:
   # the owner ruled it on 2026-11-12): a pull request that breaks the server or its contract does not merge.
   server:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25                   # 15 until work item 741 added three steps, 20 until 762. Above what a hung Go test
+    timeout-minutes: 40                   # 15 until work item 741 added three steps, 20 until 762, 25 until 827. Above what a hung Go test
                                           # costs (work item 400; the rule is in this file's header):
                                           # `make server-test` runs its `go test` under `-timeout 5m`, about
                                           # two and a half minutes into a step that began 21 s to 35 s into
@@ -426,12 +431,15 @@ jobs:
                                           # with work item 762 ended `make server-test` 13.9 minutes into the
                                           # job (run 52985773036), where the slowest of the ten green ones
                                           # before it had 12.3: 50 s are the orders of events that a new card
-                                          # can meet, with four threads on 18 cores, and building them. So the
-                                          # first step begins by 13.9, the second by 15.5 and the third by
-                                          # 16.3, whose build of an older tree is 0.5 more: a hang there ends
-                                          # by 16.3 + 0.5 + 2.5 + 1 = 20.3, and the other four and a half are
-                                          # the room for cold build caches of cargo and Go. The app's tests
-                                          # after them take one more. cargo's own tests have no timeout:
+                                          # can meet, with four threads on 18 cores, and building them. On the
+                                          # twelve green runs of 2027-01-01 before 14:51 UTC the first step
+                                          # began by 15.5 minutes, the second by 17.2 and the third by 18.0, whose
+                                          # build of an older tree is 0.5 more: a hang there ends by 18.0 + 0.5 +
+                                          # 2.5 + 1 = 22.0. The app's two steps after them began by 19.3 and end
+                                          # by themselves after 2 + 4, so by 25.3 (work item 827). The limit is
+                                          # twice the p90 of those twelve runs, which took 16.0 to 20.3 minutes:
+                                          # the rest is room for a slow runner that hangs nowhere, and for cold
+                                          # build caches of cargo and Go. cargo's own tests have no timeout:
                                           # cargo names a test that runs over a minute, and brigade-log's
                                           # wait at most 90 s for their process.
     steps:
@@ -472,9 +480,11 @@ jobs:
       - name: The last released plugin on this commit's server
         run: make versions-apart-server
         env: {GH_TOKEN: "${{ github.token }}", BRIGADE_APART_TIMEOUT: 150s}
-      # The board's app on the built server. Last, and no `go test`: a hang ends by the steps'
-      # own 2 + 2. They would have begun by 12.5 minutes on the slowest run, after the three steps before them; the first
-      # took 7 s and the second 38 s.
+      # The board's app on the built server. Last, and no `go test`: a hang ends by the steps' own 2 + 4. They began by
+      # 19.3 minutes on the slowest of the twelve green runs of 2027-01-01 before 14:51 UTC; the first took 5 to 8 s and
+      # the second 42 to 56. Node ends a test that hangs after 2 minutes and names it (the Makefile's
+      # `--test-timeout`), and a wait of a test for what never comes is 60 s: twice the slowest and a hung test's 2
+      # are 3.9 of the 4, and a run in which two tests wait in vain ends by 2.9.
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -484,7 +494,7 @@ jobs:
         working-directory: server/app
         timeout-minutes: 2
       - run: make server-app-e2e BROWSERS=chromium
-        timeout-minutes: 2
+        timeout-minutes: 4
 
   deploy-staging:                         # Phase 5; only when a hosted staging project exists
     if: github.ref == 'refs/heads/master' && vars.BRIGADE_STAGING == 'true'
