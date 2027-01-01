@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use brigade_connect::apart::apart;
-use brigade_connect::jira::asks::Ask;
+use brigade_connect::jira::asks::{Ask, Id};
 use brigade_connect::jira::way::{self, Own, Pass, READS_PEOPLE, READS_WORK, WRITES_WORK, Wrong};
 use brigade_gateway::HttpRequest;
 use tokio::sync::Mutex;
@@ -12,6 +12,8 @@ use tokio::time::Instant;
 
 use super::Setting;
 use crate::app::provider::form;
+use crate::gateway::refusals::Refusals;
+use crate::note::{note, now};
 use crate::outbound::{Lost, Outbound, Reply};
 use crate::trello::Trouble;
 
@@ -145,6 +147,15 @@ pub async fn sign_in(outbound: &Outbound, setting: &Setting) -> Result<Signed, N
     })
 }
 
+/// The line of the log for a question that Jira did not take: which one, with no key and no id in it, and what it answered.
+pub fn refusal(ask: &Ask, status: u16) -> String {
+    let path = ask.path.split('?').next().unwrap_or_default();
+    let parts = path.trim_start_matches("/rest/api/3/").split('/');
+    let parts = parts.map(|part| if part.parse::<Id>().is_ok() { "…" } else { part });
+    let question = parts.collect::<Vec<_>>().join("/");
+    format!("Jira answers {status} when this server asks for {question}")
+}
+
 impl NoWay {
     fn trouble(&self) -> Trouble {
         match self {
@@ -171,6 +182,8 @@ pub struct Calls {
     held: std::sync::Mutex<Option<Instant>>,
     /// The most of one answer that is read, in bytes.
     pub most: usize,
+    /// Keeps the log from filling with one line.
+    refusals: Refusals,
 }
 
 impl Calls {
@@ -181,6 +194,14 @@ impl Calls {
             signed: Mutex::default(),
             held: std::sync::Mutex::default(),
             most: MOST_BYTES,
+            refusals: Refusals::default(),
+        }
+    }
+
+    /// Writes a line in the log, and the same one once a minute at the most.
+    pub fn log(&self, line: &str) {
+        if let Some(line) = self.refusals.refused(line, now()) {
+            note(&line);
         }
     }
 
@@ -209,6 +230,9 @@ impl Calls {
         }
         let new = sign_in(&self.outbound, &self.setting).await;
         let new = new.map_err(|none| none.trouble());
+        if matches!(new, Err(Trouble::Refused)) {
+            self.log("Jira does not take the server's id and secret: brigade-server --check-jira says more");
+        }
         signed.failed = new.as_ref().err().map(|trouble| (Instant::now(), *trouble));
         let new = Arc::new(new?);
         signed.one = Some(Arc::clone(&new));
@@ -297,17 +321,21 @@ impl Calls {
                         return Err(Trouble::Busy);
                     }
                 }
-                400..500 => return Err(Trouble::NotTaken),
+                status @ 400..500 => {
+                    self.log(&refusal(ask, status));
+                    return Err(Trouble::NotTaken);
+                }
                 _ => return Err(Trouble::Down),
             }
         }
     }
 
-    /// As `told`. That one question is refused says nothing of the space, also where Jira says that there is no such thing.
+    /// As `told`. Jira answered and refuses this one question: that is for the operator, and no silence of Jira's. It says nothing of the space,
+    /// also where Jira has no such thing: what was asked for can have gone a moment ago.
     pub async fn text(&self, ask: &Ask) -> Result<Option<String>, Trouble> {
         let told = self.told(ask).await;
         told.map_err(|trouble| match trouble {
-            Trouble::NotTaken => Trouble::Down,
+            Trouble::NotTaken => Trouble::Refused,
             other => other,
         })
     }

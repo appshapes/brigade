@@ -583,14 +583,14 @@ function Beside({ failed, isAsking, isRead, isSent = false, bring, whole, ...pan
 }
 
 /** Who can read a space of Jira once it is here, and what of it. */
-function ReadThen({ there: { is_everybodys }, readers, team }: { there: SpaceLooked; readers: number; team: string }) {
+function ReadThen({ there: { administers }, readers, team }: { there: SpaceLooked; readers: number; team: string }) {
   return (
     <>
-      {is_everybodys && <p><b>On this Jira, everybody can change every space.</b> So we cannot tell whether you look after this one. Bring it only if it is yours to share with {team}.</p>}
+      {administers && <p><b>Brigade has the rights of an admin in this space, and on Jira’s Free plan everybody has them.</b> So we cannot tell whether you look after this one. Bring it only if it is yours to share with {team}.</p>}
       <p>{whoReads(readers, team)} What is deleted in Jira later stays here.</p>
       <p>Your coding sessions read what is written in Jira. Whoever can write in that space writes for them too. A work item comes no matter who made it, even a program.</p>
       <p>Brigade looks for a password by the word before it, as in “password: …”. One that it does not find comes with its text.</p>
-      <p className="quiet small">Brigade can open this space, and every other one that everybody on your Jira can open. It reads the work in a space only after a code from Brigade was in its description.</p>
+      <p className="quiet small">Brigade can open this space, and every other one that everybody on your Jira can open. It reads the work in a space only after a code from Brigade was in its description or its name.</p>
     </>
   );
 }

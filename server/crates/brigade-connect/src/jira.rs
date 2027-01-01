@@ -901,7 +901,7 @@ pub fn read(
         ends: lists.ends,
         highest,
         id: space.id,
-        name: space.name,
+        name: way::name(&space.name, &space.key),
         ..SourceBoard::default()
     })
 }

@@ -191,12 +191,12 @@ A *space* is what Jira called a project before. You see yours as it would stand 
 2. Press **Bring it from Jira**. It is on Home while your board is empty, and on **Lists** always.
 3. Type the space's key, the letters in front of each number: in FERRY-41, it is FERRY.
 4. Let Brigade into the space in Jira, by the address that you are shown, as you would a colleague: **Space settings**, then **Access** or **People**. A role that can only read is enough. If everybody on your Jira can open the space, there is nothing to do.
-5. Put the code that you are shown into the space's description: **Space settings**, then **Details**. It shows that the space is yours. An admin of the space can do that, or one of the whole Jira. The code is good for an hour, and the page gives you another when it ends.
+5. Put the code that you are shown into the space's description or at the end of its name: **Space settings**, then **Details**. It shows that the space is yours. An admin of the space can do that, or one of the whole Jira. The code is good for an hour, and the page gives you another when it ends.
 6. The space shows up by itself a few seconds later. You can take the code out again. Press **See how it looks here**.
 
-While the code is not found, the page says the same of every key: that it found no code there. The key can be another, Brigade may not be let in yet, or the description has no code. Brigade cannot tell you which, because nobody is to learn here which spaces your company has.
+While the code is not found, the page says the same of every key: that it found no code there. The key can be another, Brigade may not be let in yet, or the code is in neither place. Brigade cannot tell you which, because nobody is to learn here which spaces your company has.
 
-**On a Free site of Jira everybody can change every space.** The code shows there that somebody who uses that Jira put it in, and not that they look after the space. The page says so.
+**On a Free site of Jira everybody can change every space.** The code shows there that somebody who uses that Jira put it in, and not that they look after the space. Jira does not tell Brigade which plan you have. So the page warns you wherever Brigade itself has the rights of an admin in the space. It needs none: on a paid plan, give it a role that can only read.
 
 You see your work items in the lists they would stand in, and beside them what you can still say:
 

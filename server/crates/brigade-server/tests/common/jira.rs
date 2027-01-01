@@ -49,8 +49,7 @@ pub struct There {
     pub left_out: Vec<&'static str>,
     /// Whether the secret is not taken any more.
     pub is_refused: bool,
-    /// Whether the site is on the plan that costs nothing, and whether the account looks after every space.
-    pub is_free: bool,
+    /// Whether the account has the rights of an admin in every space.
     pub administers: bool,
     /// Whether the account may change work in every space, and whether the id may write at all.
     pub edits: bool,
@@ -176,7 +175,8 @@ impl There {
         let path = path
             .strip_prefix(&format!("/ex/jira/{SITE}/rest/api/3/"))
             .unwrap();
-        let is_closed = self.closed.is_some_and(|part| path.contains(part));
+        // The plan of the site takes a right that an id of ours does not have, and a real Jira refused it with this.
+        let is_closed = path == "instance/license" || self.closed.is_some_and(|part| path.contains(part));
         if is_closed || asked.header("authorization") != Some(&format!("Bearer {}", self.pass())) {
             return Said::json(401, &json!({"code": 401, "message": "Unauthorized"}));
         }
@@ -205,13 +205,6 @@ impl There {
                     about
                 });
                 Said::json(200, &json!({"values": found.as_slice(), "isLast": true}))
-            }
-            ("GET", ["instance", "license"]) => {
-                let plan = if self.is_free { "FREE" } else { "PAID" };
-                Said::json(
-                    200,
-                    &json!({"applications": [{"id": "jira-software", "plan": plan}]}),
-                )
             }
             ("GET", ["mypermissions"]) => {
                 assert!(self.space(of_query(asked, "projectId").unwrap()).is_some());
@@ -317,6 +310,11 @@ impl Jira {
     /// Somebody who looks after the nth space writes its description.
     pub fn describe(&self, nth: usize, text: &str) {
         self.with(|there| there.spaces[nth].about["description"] = json!(text));
+    }
+
+    /// Somebody who looks after the nth space gives it another name.
+    pub fn rename(&self, nth: usize, name: &str) {
+        self.with(|there| there.spaces[nth].about["name"] = json!(name));
     }
 
     /// Somebody gives a status of the nth space another name.

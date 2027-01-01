@@ -6,6 +6,11 @@
     "token_file": "/etc/brigade-server/secrets/trello-token",
     "api_secret_file": "/etc/brigade-server/secrets/trello-api-secret"
   },
+  "jira": {
+    "site": "THE SITE'S NAME",
+    "client_id": "THE CLIENT'S ID",
+    "client_secret_file": "/etc/brigade-server/secrets/jira-client-secret"
+  },
   "providers": [
     {
       "name": "google",

@@ -1,8 +1,9 @@
 # 0148. Let Brigade into a space of Jira by a code in its description
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0150
 - **Date:** 2027-01-01
 - **Supersedes:** none
+- **Corrected:** 2027-01-01: the Evidence said that a member cannot change a space's description. That was not tried, and the admin who changed it was one of the whole Jira. It says now what was tried and what was not.
 
 ## Context
 
@@ -30,8 +31,8 @@ So neither the page nor the server can tell a space that was given to Brigade fr
 
 ## Evidence
 
-2026-12-31 and 2027-01-01, at a made-up site of Jira with made-up spaces, reading alone (`.context/plans/jira-sync.md`, section 12): an admin of a space can change its description and a member cannot, the change can be read at once, an account that may only read has the same rights in an open space and in one where it has a role,
-and Jira finds a space by its key written in capitals alone. The refusals, several teams and the same answer for all three cases are held by tests against a stand-in. This server's own code was not run against a real Jira.
+2026-12-31 and 2027-01-01, at a made-up site of Jira with made-up spaces, reading alone (`.context/plans/jira-sync.md`, section 12): an admin of the whole Jira can change the description of a space, the change can be read at once, an account that may only read has the same rights in an open space and in one where it has a role,
+and Jira finds a space by its key written in capitals alone. That somebody without an admin's rights cannot change it is what Atlassian says, and was not tried. The refusals, several teams and the same answer for all three cases are held by tests against a stand-in. This server's own code was not run against a real Jira.
 
 ## Consequences
 

@@ -14,6 +14,6 @@ export function noCodeYet(key: string, seen_seconds: number | undefined, waited:
   if (waited < LONG) return [`No code in ${key} yet${seen}.`, "The space shows up here by itself, mostly within a minute. The code is good for one hour."];
   return [
     `No code in ${key} for ${Math.floor(waited / 60_000)} minutes now${seen}.`,
-    "We see only that, and not why. Is the key right, is Brigade in the space, and is the description saved? If nobody can change the description, ask whoever runs your Jira: that can happen after a paid plan went back to Free. This page goes on looking.",
+    "We see only that, and not why. Is the key right, is Brigade in the space, and is the change saved in Jira? If nobody can change the name or the description, ask whoever runs your Jira: that can happen after a paid plan went back to Free. This page goes on looking.",
   ];
 }

@@ -1,5 +1,5 @@
 // The way in for a space from Jira, in trial (work item 754): the owner says which one it is, lets Brigade into it there and puts a code into its
-// description, and then it shows up here by itself.
+// description or behind its name, and then it shows up here by itself.
 
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
@@ -76,7 +76,7 @@ export function FromJira({ close }: { close: () => void }) {
   const seconds = answer?.seen_seconds === undefined ? undefined : answer.seen_seconds + since;
   const trouble = failed ? [failed, "This page goes on looking."] : answer?.trouble && troubleSaid(answer.trouble, seconds, "Jira");
   const looks = trouble || (answer?.key && answer.for_seconds !== undefined && noCodeYet(answer.key, seconds, (answer.for_seconds + since) * 1000));
-  const changed = isNew ? ["The code has changed.", "If the one from before is in the description, put this one in its place."] : undefined;
+  const changed = isNew ? ["The code has changed.", "If the one from before is in Jira already, put this one in its place."] : undefined;
   return (
     <Dialog label="Bring a Jira space here" close={close}>
       <h2>Bring a Jira space here</h2>
@@ -95,7 +95,7 @@ export function FromJira({ close }: { close: () => void }) {
               {account && <><Given text={account.address} /><p className="quiet small">Jira finds it as “{account.name}”. Take that one, and no offer to invite an address.</p></>}
             </li>
             <li>
-              <p><b>Put this code into its description,</b> so that we know it is yours: Space settings, then Details. An admin of the space can do that, or one of the whole Jira. You can take it out again once the space shows up here.</p>
+              <p><b>Put this code into its description or at the end of its name,</b> so that we know it is yours: Space settings, then Details. An admin of the space can do that, or one of the whole Jira. You can take it out again once the space shows up here.</p>
               {code && <Given text={code} />}
               {changed && <p className="its-change" aria-hidden><b>{changed[0]}</b> {changed[1]}</p>}
               <p className="said" role="status">{changed ? `${changed[0]} It is ${code} now. ${changed[1]}` : ""}</p>
@@ -107,12 +107,12 @@ export function FromJira({ close }: { close: () => void }) {
       {space && (
         <ul className="its-boards">
           <li>
-            <span><b>{space.name},</b> {space.key}<br /><span className="quiet small">We saw your code in its description, and you can take it out now. Nothing comes here before you bring it.</span></span>
+            <span><b>{space.name},</b> {space.key}<br /><span className="quiet small">We saw your code in its {space.in_name ? "name" : "description"}, and you can take it out now. Nothing comes here before you bring it.</span></span>
             <button type="button" className="first" aria-label={`See how it looks here: ${space.name}`} onClick={() => take(space.id)}>See how it looks here</button>
           </li>
         </ul>
       )}
-      {space && answer?.is_everybodys && <p className="looks-for"><span className="in-full"><b>On this Jira, everybody can change every space.</b> So the code shows that somebody who uses this Jira put it there, and not that they look after the space. Bring it only if it is yours to share with {team_name}.</span></p>}
+      {space && answer?.administers && <p className="looks-for"><span className="in-full"><b>Brigade has the rights of an admin in this space, and on Jira’s Free plan everybody has them.</b> On that plan the code shows only that somebody who uses this Jira put it there, and not that they look after the space. Bring it only if it is yours to share with {team_name}.</span></p>}
       {/* The seconds are not said to whoever hears the page, only what has come. */}
       <p className="said" role="status">{space ? `${space.name} is there.` : ""}</p>
       <footer className="its-end">

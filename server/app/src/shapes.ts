@@ -1308,7 +1308,7 @@ export interface FromTrelloAnswer {
   trouble?: ToolTrouble;
 }
 /**
- * `from-jira`, the owner's, where it is on: the space that this team says is theirs, by a code of ours in its description. It is asked again while
+ * `from-jira`, the owner's, where it is on: the space that this team says is theirs, by a code of ours in its description or its name. It is asked again while
  * somebody waits for it. `key` is what they typed, and is left out while they typed nothing: the server then keeps the one it has. `another` asks for
  * a code for another space, once one was found.
  */
@@ -1322,7 +1322,7 @@ export interface FromJiraAnswer {
   site: string;
   /** Whom they let into the space there. It is missing until Jira answered for the first time since the server started. */
   account?: { name: string; address: string };
-  /** What goes into the description, until a space has it. */
+  /** What goes into the description or the name, until a space has it. */
   code?: string;
   /** The space that is looked at, as Jira writes its key, and for how long it has been. It is missing for what can be no key. */
   key?: string;
@@ -1330,10 +1330,10 @@ export interface FromJiraAnswer {
   /** How long ago Jira answered. That it has no such space for us is not said. */
   seen_seconds?: number;
   trouble?: ToolTrouble;
-  /** The one that had the code. */
-  space?: { id: string; key: string; name: string };
-  /** Whether everybody who uses this Jira can change every space. */
-  is_everybodys?: true;
+  /** The one that had the code. `name` is without it, and `in_name` says that it was there and not in the description. */
+  space?: { id: string; key: string; name: string; in_name?: true };
+  /** Whether Brigade has the rights of an admin in it. Nobody is asked to give it those, and on a Free site everybody has them. */
+  administers?: true;
 }
 /** Of `bring`: boards as `look` showed them, by what was read for each and what was said of them. `shown` is what the look
  * said of where the lists go, word for word: they come so or not at all. `read_again` when the server has one of the readings no more, and
@@ -1799,8 +1799,8 @@ export interface SpaceLooked extends SpaceThere {
   ends: EndThere[];
   /** What each person who has work there has of what comes, by their id there: the first of it, and how much it is. */
   has: Record<string, { key: string; cards: number }>;
-  /** Whether everybody who uses that Jira can change every space. */
-  is_everybodys: boolean;
+  /** Whether Brigade has the rights of an admin in it. */
+  administers: boolean;
   /** Whether Brigade may change nothing in that space. */
   only_reads: boolean;
   /** What its project is called here, where that is not as the space: a project here has that name already. */
