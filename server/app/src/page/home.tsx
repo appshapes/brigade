@@ -75,9 +75,9 @@ export function HomePage(): ReactNode {
   const mine = useMemo(() => shown.items.filter((item) => isOf(item, shown.you) && !item.kind && isWork(item)), [shown]);
   // What came with a board of another tool is that board's one line, and has one of its own from its first change on.
   const changed = useMemo(() => {
-    // And so is what came back with a release, in the moment in which that was taken back.
-    const withIt = new Set(back.flatMap(({ at, had_carried = [] }) => had_carried.map((id) => `${id} ${at}`)));
-    const items = shown.items.filter((item) => !item.as_it_came && !withIt.has(`${item.id} ${item.updated_at}`)).sort(lastChanged).slice(0, CHANGED);
+    // And so is what came back with a release that was taken back.
+    const withIt = new Set(back.flatMap(({ with_it = [] }) => with_it));
+    const items = shown.items.filter((item) => !item.as_it_came && !withIt.has(item.id)).sort(lastChanged).slice(0, CHANGED);
     const lines = [...back, ...items.map((item) => ({ at: item.updated_at, item })), ...told.map((board) => ({ at: board.at, board }))];
     return lines.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)).slice(0, CHANGED);
   }, [shown, told, back]);

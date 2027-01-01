@@ -909,6 +909,7 @@ async fn a_version_comes_out_here_as_it_does_there() {
     assert_eq!(back[0]["at"], item["updated_at"], "{back:?}");
     let had = back[0]["had_carried"].as_array().unwrap();
     assert!(had.contains(&item["id"]), "{back:?}");
+    assert_eq!(back[0]["with_it"], json!([item["id"]]), "{back:?}");
     let after = space.cursor().await;
     space.after(61).await;
     assert_eq!(space.cursor().await, after);
@@ -934,6 +935,23 @@ async fn a_version_comes_out_here_as_it_does_there() {
     let after = space.cursor().await;
     space.after(61).await;
     assert_eq!(space.cursor().await, after);
+
+    // Work that is moved in the minute in which its version is taken back did not only come back with it.
+    space.at.version(0, "Spring", is_out(false));
+    space.at.moves(0, "QUAY-7", "In review");
+    space.after(1).await;
+    let item = space.item(7).await;
+    let said = item["history"].as_array().unwrap().last().unwrap();
+    assert!(said["what"].as_str().unwrap().contains("moved to"), "{said}");
+    let board = space.asks(Question::Board).await;
+    let mut releases = board["projects"][0]["releases"].as_array().unwrap().iter();
+    let back = releases.find_map(|one| one.get("taken_back")).unwrap();
+    assert_eq!(back["at"], item["updated_at"], "{back}");
+    assert!(
+        back["had_carried"].as_array().unwrap().contains(&item["id"]),
+        "{back}"
+    );
+    assert_eq!(back.get("with_it"), None, "{back}");
 }
 
 /// Work that somebody here put into another release than it has there, or into none, is said on the page until both have it in the same one.

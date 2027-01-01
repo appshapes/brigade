@@ -1155,4 +1155,6 @@ fn a_key_stands_with_the_number_and_an_epic_says_that_it_is_one() {
     let row = json!(board.frame())["projects"][0]["releases"][0].clone();
     assert_eq!(row["taken_back"]["had_carried"], json!([work]), "{row}");
     assert_eq!(row["taken_back"]["at"], changed[0]["at"], "{row}");
+    // Nothing was said of the work: it did not come back with it.
+    assert_eq!(row["taken_back"].get("with_it"), None, "{row}");
 }

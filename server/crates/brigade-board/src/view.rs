@@ -29,7 +29,7 @@ use crate::projects::{
     MAX_REQUIREMENT_TEXT, Project, Requirement, Text,
 };
 use crate::releases::{Contents, EARLIER, MAX_RELEASE, NOT_SAID, PLANNED, Release};
-use crate::stands::{DONE, DROPPED, MAX_WAIT, MAX_WAITS, ON_THE_LISTS, Wait};
+use crate::stands::{DONE, DROPPED, MAX_WAIT, MAX_WAITS, ON_THE_LISTS, Wait, state_words};
 use crate::text::without_case;
 use crate::time::Instant;
 use crate::versions::{Standing, Writer};
@@ -372,6 +372,9 @@ pub struct TakenBack<'a> {
     pub said: &'a Said,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub had_carried: Vec<&'a str>,
+    /// Those of them that came back with it, by the same word, and of which nothing else was said then or since.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub with_it: Vec<&'a str>,
 }
 
 /// A release on its project's page, with the work items in it by number.
@@ -1146,6 +1149,22 @@ impl Board {
         had.into_iter().map(|item| item.id.as_str()).collect()
     }
 
+    fn taken_back<'a>(&'a self, release: &'a Release) -> TakenBack<'a> {
+        let (is_open, at) = (state_words(DONE, OPEN), release.out.at);
+        let came = |item: &&Item| {
+            item.history
+                .last()
+                .is_some_and(|last| last.at == at && last.what == is_open)
+        };
+        TakenBack {
+            said: &release.out,
+            had_carried: self.had_carried(release),
+            with_it: { self.carried(release).0.into_iter().filter(came) }
+                .map(|item| item.id.as_str())
+                .collect(),
+        }
+    }
+
     /// The row of a release with what is in it.
     fn row_of<'a>(&'a self, release: &'a Release, contents: &Contents<'a>) -> ReleaseRow<'a> {
         let mut row = ReleaseRow {
@@ -1326,10 +1345,7 @@ impl Board {
             if let Some(row) = at.get(release.project.as_str()).and_then(|at| rows.get_mut(*at)) {
                 let is_back = release.was_out() && !release.dropped;
                 row.releases.push(ReleaseName {
-                    taken_back: is_back.then(|| TakenBack {
-                        said: &release.out,
-                        had_carried: self.had_carried(release),
-                    }),
+                    taken_back: is_back.then(|| self.taken_back(release)),
                     ..release_name(release)
                 });
             }
