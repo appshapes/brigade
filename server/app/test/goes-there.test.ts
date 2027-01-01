@@ -18,6 +18,18 @@ test("what becomes of a work item that is here already is said before it goes", 
   const reads = "On Ferry app, everybody who can read that board reads it too.";
   assert.equal(becomes({ list: "todo", number: 214, comments: 0 }, [one]), `${reads} It gets the number of its card then. 214 goes on finding it.`);
   assert.equal(becomes({ list: "someday", number: 214, comments: 2 }, [{ ...one, anew: true }]), `${reads} It goes to Ideas there. Its comments so far stay here.`);
+  // Its files go along where an owner lets files go there, and are said to stay where none does.
+  const files = (goes: boolean): BoardFollowed => ({ ...one, name: goes ? "Crew rota" : "Ferry app", files: { files: 0, here: 0, is: "yes", ...(goes && { goes: { since: since(3), by } }) } as unknown as NonNullable<BoardFollowed["files"]> });
+  const says = (count: number, boards: BoardFollowed[], comments = 0) => becomes({ list: "todo", number: 214, comments, files: count }, boards).split("finding it.")[1];
+  assert.equal(says(2, [files(true)]), " Its 2 files go onto the card too.");
+  assert.equal(says(1, [files(true)]), " Its file goes onto the card too.");
+  assert.equal(says(2, [files(false)]), " Its 2 files stay here.");
+  assert.equal(says(1, [files(false)]), " Its file stays here.");
+  assert.equal(says(2, [files(true)], 1), " Its 2 files go onto the card too. Its comments so far stay here.");
+  assert.equal(says(1, [files(false)], 1), " Its file stays here, and its comments so far.");
+  assert.equal(says(2, [files(false), files(true)], 1), " On Crew rota its 2 files go onto the card too. On Ferry app they stay here. Its comments so far stay here.");
+  assert.equal(says(1, [files(false), files(true), files(false)]), " On Crew rota its file goes onto the card too. On the others it stays here.");
+  assert.equal(says(2, [one]), " Its 2 files go onto the card too if an owner of the team lets files go there.", "the server has not read that board since it started");
 });
 
 test("new work goes only to a board that changes go to", () => {

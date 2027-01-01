@@ -15,6 +15,7 @@ use brigade_board::time::Instant as Moment;
 use brigade_connect::attached::{
     By, Gives as ToGive, Goes, Hangs, gives, hung, items, on_their_way, removed_here, to_go_off, went,
 };
+use brigade_connect::back::Went;
 use brigade_connect::follow::is_for_others;
 use brigade_connect::source::{Attached, Kept, SourcePerson, Tool};
 use brigade_core::Code;
@@ -167,14 +168,14 @@ impl Gives {
 
     /// Leaves alone for a moment what was to go before this began, because it can be on its way there still, and what was added by a clock
     /// that is ahead of this one until this one is there: what hangs on a card is known by when it was put there. For one that is far ahead
-    /// no text waits. None goes of those that were here `before` an owner had files go, whatever their dates say. Whether there is a new one
-    /// for which none waits is the answer.
-    pub(super) fn lets_arrive(&mut self, all: &[(String, Moment)], before: &BTreeSet<String>) -> bool {
+    /// no text waits. None goes of those that were here `before` an owner had files go, whatever their dates say, but for
+    /// those that go along with a new card. Whether there is a new one for which none waits is the answer.
+    pub(super) fn lets_arrive(&mut self, all: &[SinceWhen], before: &BTreeSet<String>) -> bool {
         let mut is_new = false;
         let here = instant(now()).seconds;
-        for (id, at) in all {
+        for (id, at, is_of_all) in all {
             let ahead = Duration::from_secs(u64::try_from(at.seconds - here).unwrap_or_default());
-            let is_before = before.contains(id);
+            let is_before = !is_of_all && before.contains(id);
             if ahead > AHEAD_AT_MOST || is_before {
                 let wait = if is_before {
                     REFUSED_FOR
@@ -194,7 +195,7 @@ impl Gives {
         };
         let until = at + LEFT_FIRST;
         if until > Instant::now() {
-            for (id, _) in all.iter().filter(|(_, at)| *at <= began) {
+            for (id, ..) in all.iter().filter(|(_, at, _)| *at <= began) {
                 self.failing.entry(id.clone()).or_insert((0, until));
             }
         }
@@ -234,11 +235,11 @@ pub(super) struct Waits {
 
 impl Waits {
     /// The ids here of the files that are on their way.
-    pub fn on(&self, board: &Board, of: (Tool, &str)) -> BTreeSet<String> {
+    pub fn on(&self, board: &Board, of: (Tool, &str), went: &Went) -> BTreeSet<String> {
         let Some(since) = self.since else {
             return BTreeSet::new();
         };
-        let mut all = on_their_way(board, of, &self.open, since);
+        let mut all = on_their_way(board, of, &self.open, (since, &went.along));
         all.retain(|id| !self.not.contains(id));
         if let Some(most) = self.too_large {
             let files = board.items().flat_map(|item| &item.files);
@@ -251,7 +252,7 @@ impl Waits {
 }
 
 /// Since when what is added to a board here goes there: not at all where the team has files off, or the server keeps none.
-fn gives_since<T: There>(with: &With<T>, work: &AtWork) -> Option<Timestamp> {
+pub(super) fn gives_since<T: There>(with: &With<T>, work: &AtWork) -> Option<Timestamp> {
     let may = with.store.is_some() && work.is_on && work.has_files && work.followed.may_give();
     work.followed
         .gives
@@ -275,6 +276,7 @@ fn goes<T: There>(with: &With<T>, work: &AtWork) -> Goes {
     Goes {
         files: gives_since(with, work).map(instant),
         changes: changes_since(work).map(instant),
+        along: None,
     }
 }
 
@@ -306,6 +308,9 @@ struct Due {
     /// The files that the last look did not find there any more, by their ids here.
     off: BTreeSet<String>,
 }
+
+/// The id here of a file that is to go, since when it is here, and whether it goes whenever that was: its card was made for its work item.
+pub(super) type SinceWhen = (String, Moment, bool);
 
 /// What became of a card or of one file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -446,16 +451,13 @@ impl Follower {
         let since = goes(with, work);
         let stood = (work.stands_at, [gives_since(with, work), changes_since(work)]);
         let is_for_files = with.store.is_some() && work.has_files;
-        let cards = self.at(with, work, |its| {
+        let (cards, along) = self.at(with, work, |its| {
             its.gives.is_new = false;
             its.gives.began.get_or_insert((instant(now()), Instant::now()));
             its.gives.stood = Some(stood);
             its.gives.forgets();
-            its.files
-                .cards
-                .clone()
-                .filter(|_| is_for_files)
-                .unwrap_or_default()
+            let cards = its.files.cards.clone().filter(|_| is_for_files);
+            (cards.unwrap_or_default(), its.kept.went.along.clone())
         });
         let (connection, of, at) = (work.connection.clone(), work.board.clone(), now());
         let judged = with_board(with, work, move |here| {
@@ -474,15 +476,15 @@ impl Follower {
                     // Of one of which only the number of its files is known, they are asked for where something may have to be done.
                     Some(hangs) if hangs.all.is_empty() && hangs.count > 0 => {
                         let open = BTreeSet::from([card.to_owned()]);
-                        let goes = since
-                            .files
-                            .map(|since| on_their_way(&here.board, (T::TOOL, &connection), &open, since));
+                        let goes = since.files.map(|since| {
+                            on_their_way(&here.board, (T::TOOL, &connection), &open, (since, &along))
+                        });
                         Judged {
                             unread: goes.is_some_and(|goes| !goes.is_empty()),
                             ..Judged::default()
                         }
                     }
-                    Some(hangs) => Judged::of(&gives(hangs, item, T::TOOL, since)),
+                    Some(hangs) => Judged::of(&gives(hangs, item, T::TOOL, since.to(card, &along))),
                     // What hangs on an archived one is not looked at with the board. Where something is to be taken off, it is read then.
                     None => {
                         let (_, still) = removed_here(item, since.changes);
@@ -590,7 +592,7 @@ impl Follower {
             all,
             ..Hangs::default()
         };
-        let mut since = goes(with, work);
+        let mut since = self.at(with, work, |its| goes(with, work).to(card, &its.kept.went.along));
         since.files = since.files.filter(|_| due.is_open && there.is_open);
         let (of, connection, its) = (card.clone(), work.connection.clone(), hangs.clone());
         let judged = with_board(with, work, move |here| {
@@ -945,8 +947,7 @@ struct Judged {
     go: Vec<(String, String, u64)>,
     /// The ids of what else is to be done.
     others: Vec<String>,
-    /// Of each that is to go, since when it is here.
-    since: Vec<(String, Moment)>,
+    since: Vec<SinceWhen>,
     off: BTreeSet<String>,
     /// Its card was not looked at.
     unseen: bool,
@@ -993,9 +994,9 @@ impl Judged {
 }
 
 /// Since when each is here that is to go.
-fn since_when(its: &ToGive<'_>) -> Vec<(String, Moment)> {
+fn since_when(its: &ToGive<'_>) -> Vec<SinceWhen> {
     let go = its.go.iter();
-    go.map(|file| (file.id.clone(), file.at)).collect()
+    go.map(|file| (file.id.clone(), file.at, its.all)).collect()
 }
 
 /// The same with all that it takes to do it: the ids here of the files, and what each has beside that.
@@ -1003,8 +1004,7 @@ fn since_when(its: &ToGive<'_>) -> Vec<(String, Moment)> {
 struct Does {
     /// The name, the size and the kind.
     go: Vec<(String, String, u64, String)>,
-    /// Since when each of these is here.
-    since: Vec<(String, Moment)>,
+    since: Vec<SinceWhen>,
     /// The ids there.
     are_there: Vec<(String, String)>,
     off_here: Vec<(String, String)>,

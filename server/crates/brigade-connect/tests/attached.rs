@@ -13,6 +13,7 @@ use brigade_connect::attached::{
     By, Goes, Hangs, Stays, address, came, files, gives, hung, links, on_their_way, removed_here, small,
     to_do, went,
 };
+use brigade_connect::back::Along;
 use brigade_connect::follow::board_then;
 use brigade_connect::source::{Attached, Does, Kept, Smaller};
 use brigade_connect::trello::TRELLO;
@@ -484,11 +485,21 @@ fn does(both: &mut Both, nth: usize, since: Option<i64>) -> Vec<String> {
     does_by(both, nth, [since, Some(0)])
 }
 
-fn does_by(both: &mut Both, nth: usize, [files, changes]: [Option<i64>; 2]) -> Vec<String> {
+fn does_by(both: &mut Both, nth: usize, since: [Option<i64>; 2]) -> Vec<String> {
+    does_along(both, nth, since, None)
+}
+
+fn does_along(
+    both: &mut Both,
+    nth: usize,
+    [files, changes]: [Option<i64>; 2],
+    along: Option<i64>,
+) -> Vec<String> {
     let (item, card) = (both.item(nth).clone(), both.card(nth).clone());
     let since = Goes {
         files: files.map(at),
         changes: changes.map(at),
+        along: along.map(at),
     };
     let gives = gives(&Hangs::from(&card), &item, TRELLO, since);
     let named = |what: &'static str, all: &[&BoardFile]| -> Vec<String> {
@@ -635,6 +646,37 @@ fn one_that_came_from_there_is_left_there_when_it_is_removed_here() {
     assert_eq!(does(&mut both, 7, Some(0)), [""; 0]);
 }
 
+/// The files that a work item had before go onto the card that was made for it, by the word of the board's owner by which files went there then
+/// and by no other, and are found there after a lost answer also when that word is taken back.
+#[test]
+fn those_from_before_go_onto_a_card_that_was_made_for_them() {
+    let mut both = Both::new();
+    adds(&mut both, 7, &[(A, "tides.txt", 12)]);
+    let said = both.minute + 1;
+    assert_eq!(does_by(&mut both, 7, [Some(said), Some(said)]), [""; 0]);
+    let since = [Some(said), Some(said)];
+    assert_eq!(does_along(&mut both, 7, since, Some(said)), ["go tides.txt"]);
+    assert_eq!(does_along(&mut both, 7, since, Some(said - 1)), [""; 0]);
+    assert_eq!(does_along(&mut both, 7, [None, Some(said)], Some(said)), [""; 0]);
+
+    let open = BTreeSet::from(["card7".to_owned()]);
+    let along = |since| {
+        let along = Along {
+            since: at(since),
+            text: None,
+        };
+        BTreeMap::from([("card7".to_owned(), along)])
+    };
+    let on = |since| on_their_way(&both.here, (TRELLO, CONNECTION), &open, (at(said), &along(since)));
+    assert_eq!((on(said).len(), on(said - 1).len()), (1, 0));
+
+    attach(&mut both, 7, vec![own("t1", "tides.txt", 12, 2)]);
+    for files in [Some(said), None] {
+        let does = does_along(&mut both, 7, [files, Some(said)], Some(said));
+        assert_eq!(does, ["there tides.txt t1"]);
+    }
+}
+
 #[test]
 fn a_name_with_the_form_of_a_password_stays_here() {
     let mut both = Both::new();
@@ -649,7 +691,12 @@ fn a_file_is_on_its_way_until_the_board_says_that_it_went() {
     adds(&mut both, 7, &[(A, "tides.txt", 12)]);
     let on = |both: &Both, open: &str, since| {
         let open = BTreeSet::from([open.to_owned()]);
-        on_their_way(&both.here, (TRELLO, CONNECTION), &open, at(since))
+        on_their_way(
+            &both.here,
+            (TRELLO, CONNECTION),
+            &open,
+            (at(since), &BTreeMap::new()),
+        )
     };
     assert_eq!(on(&both, "card7", 0), BTreeSet::from([A.to_owned()]));
     // Not of a card that is archived, nor of one from before.

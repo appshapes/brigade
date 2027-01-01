@@ -757,6 +757,10 @@ impl<'a> Look<'a> {
         }
         // Without a print, what was said already is no news.
         if had.is_none() && (said.is(text) && there.is_none() || is_form) {
+            // Its work item learned of the card without a look, and its files go there: what stands there is what the card was made with.
+            if field == Field::Text && there.is_none() && went.goes_along(card) {
+                seen.there.insert(field, Some(mark));
+            }
             return None;
         }
         if is_own || !is_theirs && field == Field::Text && self.had_its_picture(item, card, text) {
@@ -2170,6 +2174,7 @@ mod tests {
             board: "ferry",
             goes: &goes,
             since: Instant::default(),
+            files: None,
             went: &went,
             known: None,
             key: b"a key",

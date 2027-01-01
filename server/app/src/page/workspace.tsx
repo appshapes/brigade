@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from "rea
 import { useNavigate } from "@tanstack/react-router";
 import { ask, LOADS } from "../core/ask.ts";
 import { clockOf } from "../core/followed.ts";
-import { wentStays } from "../core/files-go.ts";
+import { filesGo, TAKES_ALONG, wentStays } from "../core/files-go.ts";
 import { takesNew, usualOf } from "../core/goes-there.ts";
 import { numbersSaid } from "../core/in-step.ts";
 import { count } from "../core/look.ts";
@@ -16,6 +16,7 @@ import { Choose, Dialog, Pick } from "./dialog.tsx";
 import { FilesThere } from "./files-come.tsx";
 import { Given, useNow, useSeen } from "./from-trello.tsx";
 import { Icon, type IconName } from "./icons.tsx";
+import { useTrial } from "./timeline.tsx";
 import { Its, ItsWork, LetsNewGo, Some, useAct, useTakesBack } from "./in-step.tsx";
 import { called } from "./looks.tsx";
 import { useShown, useTeam, When } from "./team.tsx";
@@ -180,6 +181,7 @@ const STAYS = "";
 /** To which board what is made here goes, where it goes to any: a work item has one card. */
 function NewWork({ boards, isYours }: { boards: readonly BoardFollowed[]; isYours: boolean }) {
   const { store: { team_ref } } = useTeam();
+  const hasFiles = useTrial("files") !== undefined;
   const [asks, setAsks] = useState<BoardFollowed>();
   const row = useRef<HTMLDivElement>(null);
   const stops = useAct(() => undefined);
@@ -211,7 +213,7 @@ function NewWork({ boards, isYours }: { boards: readonly BoardFollowed[]; isYour
         </Choose>
       </div>
       {stops.failed && <p role="alert">{stops.failed}</p>}
-      {asks && <LetsNewGo key={asks.id} name={asks.name} from={usual?.name} sends={() => sends(asks.id, true)} close={() => (setAsks(undefined), requestAnimationFrame(() => row.current?.querySelector("button")?.focus()))} />}
+      {asks && <LetsNewGo key={asks.id} name={asks.name} files={filesGo(asks, hasFiles)} from={usual?.name} sends={() => sends(asks.id, true)} close={() => (setAsks(undefined), requestAnimationFrame(() => row.current?.querySelector("button")?.focus()))} />}
     </>
   );
 }
@@ -280,7 +282,7 @@ function LetsThemGo({ answer: { boards, workspace, is_whole }, close }: { answer
         </div>
       )}
       {!isNone && ends.length > 0 && <p className="quiet small">What went to Trello stays there. What waits here to go to {ends.length === 1 ? ends[0]!.name : "one of them"} does not go any more.{stay > 0 && ` ${wentStays(stay)}`}</p>}
-      {!isNone && (ends.length === 0 || begins.length > 0) && <p className="quiet small">On Trello it stands under the name Brigade. What ends here is archived there.{begins.some(withFiles) && " A file that is added here goes onto its card too."} What was written here until now stays here.</p>}
+      {!isNone && (ends.length === 0 || begins.length > 0) && <p className="quiet small">On Trello it stands under the name Brigade. What ends here is archived there.{begins.some(withFiles) && ` A file that is added here goes onto its card too. ${TAKES_ALONG}`} What was written here until now stays here.</p>}
       {failed && <p role="alert">{failed}</p>}
       <div className="acts stay">
         <button type="button" autoFocus={isNone} onClick={close}>{isNone ? "Close" : isToBegin ? "Not now" : "Leave it as it is"}</button>

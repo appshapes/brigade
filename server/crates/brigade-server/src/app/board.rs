@@ -861,6 +861,12 @@ impl Fold {
         let mut has_one = BTreeSet::new();
         // The files that were put on cards from here, as far as they are there still.
         let mut went = HashMap::<&str, usize>::new();
+        // The work items whose card was made for them, and that have files that are not on it: those go along.
+        let mut along = HashMap::<&str, Vec<i64>>::new();
+        let goes_since = |board: &str| {
+            let gives = connected.and_then(|connected| connected.boards.get(board)?.gives.as_ref());
+            gives.map(|gives| instant(gives.since))
+        };
         for item in self.board.items() {
             let Some(from) = item.elsewhere.as_ref() else {
                 continue;
@@ -882,6 +888,15 @@ impl Fold {
                 match files.filter(is_there).count() {
                     0 => {}
                     some => *went.entry(from.board_id.as_str()).or_default() += some,
+                }
+                let since = { follow.get(from.board_id.as_str()) }.and_then(|its| its.along.get(&from.id));
+                let is_here =
+                    |file: &brigade_board::files::File| file.went.is_empty() && file.there.is_empty();
+                if since.is_some()
+                    && goes_since(&from.board_id) == since.copied()
+                    && item.files.iter().any(is_here)
+                {
+                    along.entry(from.board_id.as_str()).or_default().push(item.number);
                 }
                 if from.number != item.number {
                     *renumbered.entry(from.board_id.as_str()).or_default() += 1;
@@ -930,6 +945,10 @@ impl Fold {
                         .retain(|one| !(one.why.is_of_none() && has_one.contains(&one.number)));
                     its.stays.extend(self.is_silent((id, board), &its));
                     is_here(&mut one, board, &its, &others);
+                    let goes = one.pointer_mut("/files/goes");
+                    if let Some((goes, along)) = goes.zip(along.get(id.as_str())) {
+                        goes["along"] = json!(along);
+                    }
                     if tool == JIRA {
                         one["space"] = space_here(&self.board, id, its.closed.unwrap_or_default());
                     }
@@ -1110,7 +1129,14 @@ fn is_here(one: &mut Value, board: &Followed, its: &Standing, others: &[Apart<'_
         if board.may_give() {
             // An owner's yes from before files could go names none, and none goes by it.
             let since = board.gives.as_ref();
-            one["files"]["goes"] = its.given.as_ref().map_or(json!({}), |given| given.told(since));
+            // That they go is known before the first of them was looked at after a start.
+            let unseen = || {
+                since.map_or(
+                    json!({}),
+                    |since| json!({"by": since.is, "since": since.since.rfc3339()}),
+                )
+            };
+            one["files"]["goes"] = { its.given.as_ref() }.map_or_else(unseen, |given| given.told(since));
         } else if let Some(given) = its.given.as_ref().filter(|given| !given.items.is_empty()) {
             one["files"]["stays"] = given.told(None);
         }

@@ -1,6 +1,6 @@
 # 0137. Put a file that is added here onto its Trello card, by a yes that names the board
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0151
 - **Date:** 2026-12-31
 - **Supersedes:** none
 

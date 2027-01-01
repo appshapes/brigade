@@ -33,13 +33,15 @@ export function useCard(whole: ItemWhole | null | undefined): { removal: (file: 
 /** What a work item says of its files and its card. `isAsked`: something other than that all is well, which is said also where no file stands. */
 export function useFilesGo(whole: ItemWhole | null | undefined): { says: ReactNode; isAsked: boolean } {
   const { store: { team_ref } } = useTeam();
+  const isOn = (useFollowed()?.boards.length ?? 0) > 0;
   const board = useItsBoard(whole);
   const { goes, stays } = board?.files ?? {};
   const its = goes ?? stays;
   const at = atOf(board, whole?.number);
   const held = board?.cut?.is === "closed" ? `${board.name} is open again` : board?.paused ? `${board.name} goes on` : undefined;
-  const lines = board?.files && whole ? goesAt(whole.files ?? [], at, { going: goingOf(board), since: goes?.since, limit: its?.limit, judged: its?.at, held, now: Date.now() + clockOf(team_ref) }) : [];
-  useHears(whole && its ? `${whole.id} ${(whole.files ?? []).map(({ id, went = "" }) => `${id}${went}`).join(" ")}` : undefined, lines.some(({ key }) => key === "going"));
+  const lines = board?.files && whole ? goesAt(whole.files ?? [], at, { going: goingOf(board), since: goes?.since, limit: its?.limit, judged: its?.at, held, now: Date.now() + clockOf(team_ref), isAlong: goes?.along?.includes(whole.number) }) : [];
+  // One that gets its card is asked for too: its files go then.
+  useHears(whole && (its || (isOn && !whole.elsewhere)) ? `${whole.id} ${whole.elsewhere?.id ?? ""} ${(whole.files ?? []).map(({ id, went = "" }) => `${id}${went}`).join(" ")}` : undefined, lines.some(({ key }) => key === "going"));
   if (lines.length === 0 || !whole) return NOTHING;
   const link = whole.elsewhere?.link;
   return {
