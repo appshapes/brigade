@@ -1162,13 +1162,16 @@ fn a_key_stands_with_the_number_and_an_epic_says_that_it_is_one() {
         json!(made(changes).frame())["projects"][0]["releases"][0]["taken_back"]["with_it"].clone()
     };
     changes.push(change(work, 2, 4, &json!({"set": {"state": "done"}})));
-    let placed = json!({"list": "doing", "at": "V"});
+    let placed = json!({"list": "doing", "at": "5000000007"});
     changes.push(change(
         work,
         3,
         5,
         &json!({"set": {"state": "open", "place": placed}}),
     ));
+    let board = made(&changes);
+    let last = board.item(work).unwrap().history.last().unwrap();
+    assert_eq!(last.what, "placed in Doing; reopened");
     assert_eq!(with_it(&changes), json!([work]));
     changes.push(change(work, 4, 6, &json!({"comment": "Not yet."})));
     assert_eq!(with_it(&changes), Value::Null);
