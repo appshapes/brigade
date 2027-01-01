@@ -1,7 +1,8 @@
 Pier desk (https://quay.example/browse/PIER)
 The highest key is 13.
+What ends work there: [End { id: "10512", name: "Done", is_dropped: false }]
 
-== To Do
+== To Do (Some(New))
 
 PIER-13 On no list of anybody
     tags: Story
@@ -22,7 +23,7 @@ PIER-7 Show the day on which it is paid
     priority: Medium
     part of PIER-6 Pay back a cancelled crossing
 
-== In Progress
+== In Progress (Some(InProgress))
 
 PIER-6 Pay back a cancelled crossing
     assignee: Kim Ortiz
@@ -30,7 +31,7 @@ PIER-6 Pay back a cancelled crossing
     release: Nobody has to call the harbour for their money…
     priority: Medium
 
-== Done
+== Done (Some(Done))
 
 PIER-10 Finished last week
     tags: Story
@@ -48,17 +49,13 @@ What comes out: Epics
 - PIER-2 Nobody has to call the harbour for… [Nobody has to call the harbour for their money, in Gothenburg]
     https://quay.example/browse/PIER-2
 
+- out: Finished with work left
+- will not come out: []
 
 What stays:
-Stays {
-    for_some: 0,
-    hidden: 0,
-    epics: 2,
-    above: 0,
-    above_are: {},
-    notes_for_some: 0,
-    notes_of_others: 0,
-    not_whole: 0,
-}
-It uses {}, and 0 fields of its own
-- ArchivedCards 1  []
+- comments, ForSome: 0
+- comments, NoActivePerson: 0
+- Finished(1)
+- Epics(2)
+- texts that lost something: 0
+It uses {WebLinks}, and 0 fields of its own

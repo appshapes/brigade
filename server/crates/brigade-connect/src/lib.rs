@@ -1,7 +1,7 @@
 //! What the work of another tool becomes on the Brigade Board (`.context/plans/trello-sync.md`).
 //!
-//! - [`trello`] reads what Trello answers. It is the one module that has a word of Trello's shapes in it: another tool
-//!   is another module beside it.
+//! - [`trello`] reads what Trello answers, and [`jira`] what Jira does. Each is the one module that has a word of its
+//!   tool's shapes in it: another tool is another module beside them.
 //! - [`source`] is what such a module gives: boards with lists, people, cards and comments, whatever tool they are of.
 //! - [`arrive()`] says what becomes of a source on a team's board: which list goes where, who is who, each work item with
 //!   its comments, and by name everything that does not come, or not whole. [`Arrival::board`] makes the board of it
@@ -11,6 +11,7 @@
 //! - [`back`] says what was changed here and is to be changed there, where the team's owner turned that on.
 //! - [`numbers`] says which numbers work has meanwhile, so that no number is two things.
 //! - [`past()`] brings the cards that were archived there before their board came, once its owner asks for them.
+//! - [`releases`] gives a release of another tool a name that the board takes.
 //! - [`whose`] holds that a card has one work item, whoever writes it.
 //! - [`apart`] keeps a fault over one text at that text.
 //! - [`withheld`] finds the passwords and the keys that a text from there is not to bring along.
@@ -28,6 +29,7 @@ mod lists;
 pub mod made;
 pub mod numbers;
 pub mod past;
+pub mod releases;
 pub mod right;
 pub mod source;
 pub mod trello;

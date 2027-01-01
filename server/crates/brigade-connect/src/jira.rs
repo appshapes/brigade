@@ -9,6 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use brigade_board::text::same_without_case;
 use brigade_board::time::Instant;
 use serde::Deserialize;
 use serde_json::Value;
@@ -31,7 +32,12 @@ macro_rules! members {
 }
 
 pub mod names;
+pub mod shape;
 pub mod text;
+
+use shape::{
+    Behind, End, Hung, Line, Means, NotHere, Other, ReleasesAre, SourceRelease, SourceTag, StaysThere,
+};
 
 pub const JIRA: Tool = Tool {
     key: "jira",
@@ -49,8 +55,6 @@ pub const JIRA: Tool = Tool {
 
 /// How long finished work stays on the lists.
 const DAYS: i64 = 14;
-/// A work item names at most so many releases.
-const MOST_RELEASES: usize = 8;
 /// The one list for finished work.
 const FINISHED: &str = "done";
 
@@ -89,18 +93,11 @@ pub struct Unreadable {
     pub column: usize,
 }
 
-/// What the releases of a space are.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Out {
-    Versions,
-    Epics,
-}
-
 /// What the team's owner settled for the space.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Settled {
     /// None: as the space has it now.
-    pub out: Option<Out>,
+    pub out: Option<ReleasesAre>,
     /// The ids of the statuses that end work which is not going to be done.
     pub dropped: BTreeSet<String>,
 }
@@ -109,87 +106,49 @@ pub struct Settled {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Space {
     pub board: SourceBoard,
-    /// What stands with each card beside its text, by its id.
+    /// The rest of each card, by its id.
     pub beside: BTreeMap<String, Beside>,
-    pub releases: Vec<Release>,
-    pub out: Option<Out>,
+    /// What each list means, by its id.
+    pub means: BTreeMap<String, Means>,
+    /// The comments of the cards that stay there.
+    pub stays: Vec<StaysThere>,
+    /// What else stays, counted.
+    pub behind: Vec<Behind>,
+    /// Each one that was read, also those that are out. An epic is one only where it is out or has work that goes on.
+    pub releases: Vec<SourceRelease>,
+    pub releases_are: Option<ReleasesAre>,
+    /// Whether it has a version with work that goes on, though epics are the releases.
+    pub could_be_versions: bool,
+    /// The statuses that end work: those of one name are one.
+    pub ends: Vec<End>,
     /// The highest number that an issue there has, also of those that do not come.
     pub highest: i64,
-    pub stays: Stays,
+    /// The versions that were put away unreleased.
+    pub releases_gone: Vec<String>,
     pub uses: BTreeSet<Uses>,
-    /// How many fields that a company made say something of an issue that comes. They have no place here either.
-    pub own_fields: usize,
+    /// How many fields that a company made say something of an issue. They have no place here either.
+    pub more_fields: usize,
 }
 
-/// What Jira says of an issue beside its text. It is changed at Jira alone.
+/// What a card has beside what every tool's card has.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Beside {
     /// The whole key, such as `QUAY-41`.
     pub key: String,
-    /// The status it has there, where the list here is one for several.
-    pub status: String,
+    pub rank: String,
+    /// The type, and the epic where versions are the releases.
+    pub tags: Vec<SourceTag>,
+    /// The status it has there, where the list here has another name.
+    pub stands_as: String,
     /// How it ended, where that is another word than the status.
-    pub resolution: String,
-    /// A day, such as `2027-01-09`.
-    pub due: String,
-    pub priority: String,
-    /// What it is a part of.
-    pub part_of: Option<Other>,
-    /// Jira's own words for each link, such as "is blocked by".
-    pub linked: Vec<(String, Other)>,
-    /// Whoever reported it, where somebody else made it.
-    pub reported_by: String,
-    /// The names of its versions past the most that a work item can name.
-    pub more_versions: Vec<String>,
-    /// Whether all of its text came, so that ours can go back.
-    pub is_text_whole: bool,
-}
-
-/// Another issue. It has a title only where it may come itself.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Other {
-    pub id: String,
-    pub key: String,
-    pub title: Option<String>,
-    pub link: String,
-}
-
-/// An epic or a version that is not out.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Release {
-    pub is: Out,
-    pub id: String,
-    /// The name that it has here, and the whole one.
-    pub name: String,
-    pub whole: String,
-    /// An epic's key.
-    pub key: String,
-    pub text: String,
-    /// None for a version where the space has no page for it.
-    pub link: Option<String>,
-    /// The day on which it is to come out, where Jira has one.
-    pub day: String,
-    /// The ids of the cards that go out in it.
-    pub cards: Vec<String>,
-}
-
-/// How much stays there, by its reason. What is finished is among the cards, and says so.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Stays {
-    /// Issues that only some may read, of those that this account can.
-    pub for_some: usize,
-    /// How many issues Jira does not show to this account, at most.
-    pub hidden: usize,
-    /// Of what goes on: epics that are no release and no tag, and issues of a level above them.
-    pub epics: usize,
-    pub above: usize,
-    /// The types of those above, by their names there.
-    pub above_are: BTreeSet<String>,
-    /// Of the issues that come: comments that only some may read, then those that no active account of a person wrote.
-    pub notes_for_some: usize,
-    pub notes_of_others: usize,
-    /// Texts of issues that lost something on the way here.
-    pub not_whole: usize,
+    pub ended_as: String,
+    pub lines: Vec<Line>,
+    /// The ids of its versions or of its epic, whether or not that is a release here.
+    pub releases: Vec<String>,
+    /// Whether something of its text did not come, so that ours cannot go back.
+    pub has_lost: bool,
+    /// Since when its status is in the group that it is in.
+    pub stands_since: Option<Instant>,
 }
 
 /// What a space uses that has no place here. Everybody who makes an issue watches it, so watchers are none of it.
@@ -202,6 +161,8 @@ pub enum Uses {
     /// The versions that an issue was found in.
     FoundIn,
     Votes,
+    /// Named of every space: nobody asks whether there are any.
+    WebLinks,
 }
 
 members!(Project { id: String, key: String, name: String, style: String, private = "isPrivate": bool, insight: Insight });
@@ -334,15 +295,15 @@ impl Account {
 /// released where versions are what comes out. One of which Jira does not say since when it is finished is rather shown than lost.
 fn stands(
     fields: &Fields,
-    out: Out,
+    out: ReleasesAre,
     versions: &BTreeMap<&str, &Version>,
-    settled: &Settled,
+    ends: &[End],
     at: Instant,
 ) -> Stands {
     if !fields.status.is_done() {
         return Stands::Open;
     }
-    if settled.dropped.contains(&fields.status.id) {
+    if { ends.iter() }.any(|end| end.is_dropped && same_without_case(&end.name, &fields.status.name)) {
         return Stands::Dropped;
     }
     let is_long_ago = instant(&fields.since).is_some_and(|since| since.seconds + DAYS * 86_400 <= at.seconds);
@@ -352,14 +313,24 @@ fn stands(
             .get(version.id.as_str())
             .is_some_and(|now| now.is_ahead())
     };
-    match is_long_ago && !(out == Out::Versions && fields.versions.iter().any(is_ahead)) {
+    match is_long_ago && !(out == ReleasesAre::Versions && fields.versions.iter().any(is_ahead)) {
         true => Stands::Done,
         false => Stands::Open,
     }
 }
 
-/// The lists: a status is one, those of one name are one, and all that end work are the last one. Beside them, where each status goes.
-fn lists(types: &[Type], issues: &[Issue], settled: &Settled) -> (Vec<SourceList>, BTreeMap<String, String>) {
+/// The lists of a space.
+struct Lists {
+    all: Vec<SourceList>,
+    /// By the list's id.
+    means: BTreeMap<String, Means>,
+    /// The id of the list that each status goes to.
+    goes: BTreeMap<String, String>,
+    ends: Vec<End>,
+}
+
+/// A status is a list, those of one name are one, and all that end work are the last one.
+fn lists(types: &[Type], issues: &[Issue], settled: &Settled) -> Lists {
     let above: BTreeSet<&str> = { issues.iter() }
         .filter(|issue| issue.fields.is.level > 0)
         .map(|issue| issue.fields.is.id.as_str())
@@ -370,40 +341,55 @@ fn lists(types: &[Type], issues: &[Issue], settled: &Settled) -> (Vec<SourceList
     // One that somebody made since the statuses were read.
     let used = issues.iter().filter(|issue| issue.fields.is.level <= 0);
     let all: Vec<&Status> = told.chain(used.map(|issue| &issue.fields.status)).collect();
-    let (mut lists, mut goes) = (Vec::<SourceList>::new(), BTreeMap::new());
-    for group in ["new", "indeterminate"] {
-        let is_other = |status: &Status| {
-            group == "new" && !["new", "indeterminate", "done"].contains(&status.group.key.as_str())
+    let mut lists = Lists {
+        all: Vec::new(),
+        means: BTreeMap::new(),
+        goes: BTreeMap::new(),
+        ends: Vec::new(),
+    };
+    for means in [Means::New, Means::InProgress] {
+        let is_such = |status: &Status| match status.group.key.as_str() {
+            "indeterminate" => means == Means::InProgress,
+            "done" => false,
+            _ => means == Means::New,
         };
-        for status in all
-            .iter()
-            .filter(|status| status.group.key == group || is_other(status))
-        {
-            let had = lists
-                .iter()
-                .find(|list| brigade_board::text::same_without_case(&list.name, &status.name));
+        for status in all.iter().filter(|status| is_such(status)) {
+            let had = { lists.all.iter() }.find(|list| same_without_case(&list.name, &status.name));
             let list = had.map_or(&status.id, |list| &list.id).clone();
             if had.is_none() {
-                lists.push(SourceList {
-                    id: list.clone(),
-                    name: status.name.clone(),
-                    is_archived: false,
-                });
+                lists.add(&list, &status.name, means);
             }
-            goes.entry(status.id.clone()).or_insert(list);
+            lists.goes.entry(status.id.clone()).or_insert(list);
         }
     }
-    let done: Vec<&Status> = all.into_iter().filter(|status| status.is_done()).collect();
-    let named = done.iter().find(|status| !settled.dropped.contains(&status.id));
-    if let Some(named) = named.or(done.first()) {
-        lists.push(SourceList {
-            id: FINISHED.to_owned(),
-            name: named.name.clone(),
+    for status in all.iter().filter(|status| status.is_done()) {
+        lists.goes.insert(status.id.clone(), FINISHED.to_owned());
+        let is_dropped = settled.dropped.contains(&status.id);
+        match { lists.ends.iter_mut() }.find(|end| same_without_case(&end.name, &status.name)) {
+            Some(end) => end.is_dropped |= is_dropped,
+            None => lists.ends.push(End {
+                id: status.id.clone(),
+                name: status.name.clone(),
+                is_dropped,
+            }),
+        }
+    }
+    let named = { lists.ends.iter() }.find(|end| !end.is_dropped);
+    if let Some(name) = named.or(lists.ends.first()).map(|end| end.name.clone()) {
+        lists.add(FINISHED, &name, Means::Done);
+    }
+    lists
+}
+
+impl Lists {
+    fn add(&mut self, id: &str, name: &str, means: Means) {
+        self.means.insert(id.to_owned(), means);
+        self.all.push(SourceList {
+            id: id.to_owned(),
+            name: name.to_owned(),
             is_archived: false,
         });
-        goes.extend(done.iter().map(|status| (status.id.clone(), FINISHED.to_owned())));
     }
-    (lists, goes)
 }
 
 /// The rank of an issue, which is in one of the fields that a Jira numbers by itself. Beside it, whether it has a sprint, and the others of
@@ -535,13 +521,10 @@ pub fn read(
         .map(|issue| number_of(&issue.key))
         .max()
         .unwrap_or_default();
-    let mut stays = Stays {
-        hidden: space.insight.total.saturating_sub(issues.len()),
-        ..Stays::default()
-    };
+    let hidden = space.insight.total.saturating_sub(issues.len());
     let all_there = issues.len();
     issues.retain(|issue| issue.fields.level.is_none());
-    stays.for_some = all_there - issues.len();
+    let for_some = all_there - issues.len();
     issues.sort_by_key(|issue| number_of(&issue.key));
 
     let own: BTreeMap<&str, _> = { issues.iter() }
@@ -551,55 +534,64 @@ pub fn read(
     if own.values().any(|(_, has_sprint, _)| *has_sprint) {
         uses.insert(Uses::Sprints);
     }
-    let own_fields: BTreeSet<&str> = { own.values() }
+    uses.insert(Uses::WebLinks);
+    let more_fields: BTreeSet<&str> = { own.values() }
         .flat_map(|(_, _, others)| others.iter().copied())
         .collect();
-    let own_fields = own_fields.len();
+    let more_fields = more_fields.len();
 
-    let has_versions = || versions.iter().any(|one| one.is_ahead() && one.has_open_work());
-    let out = settled
-        .out
-        .unwrap_or_else(|| if has_versions() { Out::Versions } else { Out::Epics });
+    let has_versions = versions.iter().any(|one| one.is_ahead() && one.has_open_work());
+    let out = settled.out.unwrap_or(match has_versions {
+        true => ReleasesAre::Versions,
+        false => ReleasesAre::Epics,
+    });
     let by_id: BTreeMap<&str, &Version> = versions.iter().map(|one| (one.id.as_str(), one)).collect();
-    let (lists, goes) = lists(&types, &issues, settled);
+    let lists = lists(&types, &issues, settled);
     let all = Issues {
         site: answered.site,
         all: issues.iter().map(|issue| (issue.id.as_str(), issue)).collect(),
     };
 
-    let mut cards: Vec<(&Issue, Stands)> = { issues.iter() }
-        .filter(|issue| issue.fields.is.level < 1)
-        .map(|issue| (issue, stands(&issue.fields, out, &by_id, settled, at)))
-        .collect();
+    let cards = issues.iter().filter(|issue| issue.fields.is.level < 1);
+    let (mut comes, finished): (Vec<&Issue>, Vec<&Issue>) =
+        cards.partition(|issue| stands(&issue.fields, out, &by_id, &lists.ends, at).is_open());
     let nth = |issue: &Issue| {
-        let list = goes.get(&issue.fields.status.id);
-        lists.iter().position(|one| Some(&one.id) == list)
+        let list = lists.goes.get(&issue.fields.status.id);
+        lists.all.iter().position(|one| Some(&one.id) == list)
     };
     let rank = |issue: &Issue| own.get(issue.id.as_str()).and_then(|(rank, ..)| rank.as_deref());
-    cards.sort_by_key(|(issue, _)| (nth(issue), rank(issue), number_of(&issue.key)));
-    let comes: Vec<&Issue> = { cards.iter() }
-        .filter(|(_, stands)| stands.is_open())
-        .map(|(issue, _)| *issue)
-        .collect();
+    comes.sort_by_key(|issue| (nth(issue), rank(issue), number_of(&issue.key)));
 
     let releases = releases(&space, &versions, &comes, &all, out);
     let go_on = || issues.iter().filter(|issue| !issue.fields.status.is_done());
-    let above = || go_on().filter(|issue| issue.fields.is.level > 1);
-    stays.above = above().count();
-    stays.above_are = above().map(|issue| issue.fields.is.name.clone()).collect();
+    let above: Vec<&Issue> = go_on().filter(|issue| issue.fields.is.level > 1).collect();
     let used: BTreeSet<&str> = match out {
-        Out::Epics => releases.iter().map(|one| one.id.as_str()).collect(),
-        Out::Versions => comes
-            .iter()
+        ReleasesAre::Epics => releases.iter().map(|one| one.id.as_str()).collect(),
+        ReleasesAre::Versions => { comes.iter() }
             .filter_map(|issue| Some(all.epic(issue)?.id.as_str()))
             .collect(),
     };
     let epics = go_on().filter(|issue| issue.fields.is.level == 1);
-    stays.epics = epics.filter(|issue| !used.contains(issue.id.as_str())).count();
+    let epics = epics.filter(|issue| !used.contains(issue.id.as_str())).count();
+    let types: BTreeSet<&str> = above.iter().map(|issue| issue.fields.is.name.as_str()).collect();
+    let behind = [
+        (for_some, Behind::ForSome(for_some)),
+        (hidden, Behind::Hidden(hidden)),
+        (finished.len(), Behind::Finished(finished.len())),
+        (epics, Behind::Epics(epics)),
+        (
+            above.len(),
+            Behind::AboveEpics {
+                count: above.len(),
+                types: types.into_iter().map(str::to_owned).collect(),
+            },
+        ),
+    ];
+    let behind = behind.into_iter().filter(|(count, _)| *count > 0);
 
     // Whose texts come, and which.
     let mut said: BTreeMap<&str, Vec<&Note>> = BTreeMap::new();
-    let mut left: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut stays = Vec::new();
     for issue in &comes {
         let mut had = BTreeSet::new();
         let later = more.get(issue.id.as_str()).into_iter().flatten();
@@ -607,15 +599,20 @@ pub fn read(
             if !had.insert(&note.id) {
                 continue;
             }
-            if note.some.is_some() || note.is_public == Some(false) {
-                stays.notes_for_some += 1;
+            let why = if note.some.is_some() || note.is_public == Some(false) {
+                NotHere::ForSome
             } else if note.author.id != account && !note.author.is_active_person() {
-                stays.notes_of_others += 1;
+                NotHere::NoActivePerson
             } else {
                 said.entry(&issue.id).or_default().push(note);
                 continue;
-            }
-            *left.entry(&issue.id).or_default() += 1;
+            };
+            stays.push(StaysThere {
+                id: note.id.clone(),
+                card: issue.id.clone(),
+                is: Hung::Note,
+                why,
+            });
         }
     }
     let mut people: Vec<&Account> = Vec::new();
@@ -660,27 +657,52 @@ pub fn read(
 
     let mut beside = BTreeMap::new();
     let mut order = 0;
-    let cards: Vec<SourceCard> = { cards.iter() }
-        .map(|(issue, stands)| {
+    let is_person = |one: &&Account| !one.id.is_empty() && one.id != account;
+    let cards: Vec<SourceCard> = { comes.iter() }
+        .map(|issue| {
             let fields = &issue.fields;
             let text = markdown(fields.text.as_deref());
-            stays.not_whole += usize::from(stands.is_open() && !text.is_whole);
-            let list = goes.get(&fields.status.id).cloned().unwrap_or_default();
-            let mut around = around(issue, &all, &by_id, out);
-            around.is_text_whole = text.is_whole;
-            if list == FINISHED && lists.last().is_some_and(|list| list.name != fields.status.name) {
-                around.status.clone_from(&fields.status.name);
-            }
-            if !fields.reporter.id.is_empty() && fields.reporter.id != fields.creator.id {
-                around.reported_by = person(&fields.reporter).name;
-            }
-            beside.insert(issue.id.clone(), around);
-            order += 1;
-            let epic = all.epic(issue).filter(|_| out == Out::Versions);
-            let tags = [&fields.is.name]
+            let list = lists.goes.get(&fields.status.id).cloned().unwrap_or_default();
+            let its = { lists.all.iter() }.find(|one| one.id == list);
+            let epic = all.epic(issue);
+            let tag = |name: &str, key: &str| SourceTag {
+                name: name.to_owned(),
+                key: key.to_owned(),
+            };
+            let of_epic = epic.filter(|_| out == ReleasesAre::Versions);
+            let tags: Vec<SourceTag> = Some(tag(&fields.is.name, ""))
                 .into_iter()
-                .chain(epic.map(|epic| &epic.fields.title));
-            let is_person = |one: &&Account| !one.id.is_empty() && one.id != account;
+                .chain(of_epic.map(|epic| tag(&epic.fields.title, &epic.key)))
+                .collect();
+            let labels = tags.iter().map(|tag| &tag.name).chain(&fields.labels);
+            let labels = labels.map(|name| Label {
+                name: name.clone(),
+                colour: String::new(),
+            });
+            let labels = labels.collect();
+            let is_another = |word: &String| !same_without_case(word, &fields.status.name);
+            let of_it = Beside {
+                key: issue.key.clone(),
+                rank: rank(issue).unwrap_or_default().to_owned(),
+                tags,
+                stands_as: { its.map(|list| &list.name).filter(|name| is_another(name)) }
+                    .map(|_| fields.status.name.clone())
+                    .unwrap_or_default(),
+                // Jira can leave the word on an issue that was opened again.
+                ended_as: Some(&fields.resolution.name)
+                    .filter(|word| fields.status.is_done() && is_another(word))
+                    .cloned()
+                    .unwrap_or_default(),
+                lines: lines(issue, &all, account),
+                releases: match out {
+                    ReleasesAre::Epics => epic.iter().map(|epic| epic.id.clone()).collect(),
+                    ReleasesAre::Versions => fields.versions.iter().map(|one| one.id.clone()).collect(),
+                },
+                has_lost: !text.is_whole,
+                stands_since: instant(&fields.since),
+            };
+            beside.insert(issue.id.clone(), of_it);
+            order += 1;
             SourceCard {
                 id: issue.id.clone(),
                 number: number_of(&issue.key),
@@ -690,7 +712,7 @@ pub fn read(
                 text: text.text,
                 list,
                 order,
-                stands: *stands,
+                stands: Stands::Open,
                 is_in_part: false,
                 active: fields.updated.clone(),
                 people: Some(&fields.assignee)
@@ -698,20 +720,14 @@ pub fn read(
                     .map(|one| one.id.clone())
                     .into_iter()
                     .collect(),
-                labels: { tags.chain(&fields.labels) }
-                    .map(|name| Label {
-                        name: name.clone(),
-                        colour: String::new(),
-                    })
-                    .collect(),
+                labels,
                 unknown_labels: 0,
                 checklists: Vec::new(),
                 due: None,
                 says_done: fields.status.is_done(),
                 attached: Vec::new(),
                 files: fields.files.len(),
-                comments: { fields.notes.total }
-                    .saturating_sub(left.get(issue.id.as_str()).copied().unwrap_or(0)),
+                comments: fields.notes.total,
                 made_at: instant(&fields.created).unwrap_or_default(),
                 made_by: Some(&fields.creator).filter(is_person).map(person),
                 is_own: fields.creator.id == account,
@@ -722,8 +738,10 @@ pub fn read(
     let is_shown = |one: &&&Account| {
         let is_writer = notes.iter().any(|note| note.by.id == one.id);
         let is_on = |card: &SourceCard| {
-            card.stands.is_open()
-                && (card.people.contains(&one.id) || card.made_by.as_ref().is_some_and(|by| by.id == one.id))
+            card.people.contains(&one.id) || card.made_by.as_ref().is_some_and(|by| by.id == one.id) || {
+                beside[&card.id].lines.iter()
+            }
+            .any(|line| matches!(line, Line::ReportedBy(id) if *id == one.id))
         };
         is_writer || cards.iter().any(is_on)
     };
@@ -739,7 +757,7 @@ pub fn read(
                 true => Commenters::Members,
                 false => Commenters::Workspace,
             },
-            lists,
+            lists: lists.all,
             people: people.into_iter().map(person).collect(),
             former: former.into_iter().map(person).collect(),
             cards,
@@ -748,13 +766,21 @@ pub fn read(
             name: space.name,
             ..SourceBoard::default()
         },
+        means: lists.means,
+        ends: lists.ends,
         beside,
-        releases,
-        out: Some(out),
-        highest,
         stays,
+        behind: behind.map(|(_, one)| one).collect(),
+        releases,
+        releases_are: Some(out),
+        could_be_versions: out == ReleasesAre::Epics && has_versions,
+        releases_gone: { versions.iter() }
+            .filter(|one| one.archived && !one.released)
+            .map(|one| one.id.clone())
+            .collect(),
+        highest,
         uses,
-        own_fields,
+        more_fields,
     })
 }
 
@@ -768,108 +794,68 @@ fn markdown(text: Option<&RawValue>) -> text::Text {
     )
 }
 
-/// What Jira says of an issue beside its text, but for what needs the names of people and of lists.
-fn around(issue: &Issue, all: &Issues<'_>, versions: &BTreeMap<&str, &Version>, out: Out) -> Beside {
+/// What stands small under the text of an issue: each row only where it says something.
+fn lines(issue: &Issue, all: &Issues<'_>, account: &str) -> Vec<Line> {
     let fields = &issue.fields;
-    let is_same = |a: &str, b: &str| brigade_board::text::same_without_case(a, b);
+    let some = |text: &String| Some(text.clone()).filter(|text| !text.is_empty());
     let parent = fields.parent.as_ref().filter(|_| fields.is.level < 0);
-    let link = |link: &Link| {
+    let linked = fields.links.iter().flat_map(|link| {
         let inward = link.inward.iter().map(|other| (&link.is.inward, other));
         let both = inward.chain(link.outward.iter().map(|other| (&link.is.outward, other)));
         both.map(|(words, other)| (words.clone(), all.other(&other.id, &other.key)))
-            .collect::<Vec<_>>()
-    };
-    let ahead = fields
-        .versions
-        .iter()
-        .filter_map(|one| versions.get(one.id.as_str()));
-    let ahead = ahead.filter(|one| out == Out::Versions && one.is_ahead());
-    Beside {
-        key: issue.key.clone(),
-        resolution: match fields.status.is_done() && !is_same(&fields.resolution.name, &fields.status.name) {
-            true => fields.resolution.name.clone(),
-            false => String::new(),
-        },
-        due: fields.due.clone(),
-        priority: fields.priority.name.clone(),
-        part_of: parent.map(|parent| all.other(&parent.id, &parent.key)),
-        linked: fields.links.iter().flat_map(link).collect(),
-        more_versions: ahead.skip(MOST_RELEASES).map(|one| one.name.clone()).collect(),
-        ..Beside::default()
-    }
+    });
+    let linked: Vec<(String, Other)> = linked.collect();
+    let reporter = Some(&fields.reporter.id).filter(|id| **id != fields.creator.id && *id != account);
+    let rows = [
+        some(&fields.due).map(Line::Due),
+        some(&fields.priority.name).map(Line::Priority),
+        parent.map(|parent| Line::PartOf(all.other(&parent.id, &parent.key))),
+        (!linked.is_empty()).then_some(Line::Linked(linked)),
+        reporter.and_then(some).map(Line::ReportedBy),
+    ];
+    rows.into_iter().flatten().collect()
 }
 
-/// What is still to come out, and the cards of each.
+/// What comes out there: each version but for those that were put away unreleased, or each epic that is out or has work that goes on.
 fn releases(
     space: &Project,
     versions: &[Version],
     comes: &[&Issue],
     all: &Issues<'_>,
-    out: Out,
-) -> Vec<Release> {
-    let mut releases: Vec<Release> = Vec::new();
-    let mut add = |mut release: Release, front: &str| {
-        let taken: Vec<String> = releases.iter().map(|one| one.name.clone()).collect();
-        release.name = names::of_release(&release.whole, front, &taken);
-        releases.push(release);
-    };
-    match out {
-        Out::Versions => {
-            let ahead: BTreeSet<&str> = { versions.iter() }
-                .filter(|one| one.is_ahead())
-                .map(|one| one.id.as_str())
-                .collect();
-            for version in versions.iter().filter(|one| one.is_ahead()) {
-                let is_in = |issue: &&&Issue| {
-                    let its = issue
-                        .fields
-                        .versions
-                        .iter()
-                        .filter(|one| ahead.contains(one.id.as_str()));
-                    its.take(MOST_RELEASES).any(|one| one.id == version.id)
-                };
-                let release = Release {
-                    is: out,
-                    id: version.id.clone(),
-                    name: String::new(),
-                    whole: version.name.clone(),
-                    key: String::new(),
-                    text: version.description.clone(),
-                    // A space that a team manages itself begins without that page.
-                    link: (space.style == "classic")
-                        .then(|| format!("{}/projects/{}/versions/{}", all.site, space.key, version.id)),
-                    day: version.day.clone(),
-                    cards: comes.iter().filter(is_in).map(|issue| issue.id.clone()).collect(),
-                };
-                add(release, &version.id);
-            }
-        }
-        Out::Epics => {
-            let mut epics: Vec<&Issue> = all.all.values().copied().collect();
-            epics.retain(|one| one.fields.is.level == 1 && !one.fields.status.is_done());
-            epics.sort_by_key(|one| number_of(&one.key));
-            for epic in epics {
-                let its = comes
-                    .iter()
-                    .filter(|issue| all.epic(issue).is_some_and(|one| one.id == epic.id));
-                let its: Vec<&&Issue> = its.collect();
-                if its.iter().all(|issue| issue.fields.status.is_done()) {
-                    continue;
-                }
-                let release = Release {
-                    is: out,
-                    id: epic.id.clone(),
-                    name: String::new(),
-                    whole: epic.fields.title.clone(),
-                    key: epic.key.clone(),
-                    text: markdown(epic.fields.text.as_deref()).text,
-                    link: Some(all.link(&epic.key)),
-                    day: epic.fields.due.clone(),
-                    cards: its.iter().map(|issue| issue.id.clone()).collect(),
-                };
-                add(release, &epic.key);
-            }
-        }
+    out: ReleasesAre,
+) -> Vec<SourceRelease> {
+    let day = |day: &String| Some(day.clone()).filter(|day| !day.is_empty());
+    if out == ReleasesAre::Versions {
+        let versions = versions.iter().filter(|one| one.released || !one.archived);
+        let release = |version: &Version| SourceRelease {
+            id: version.id.clone(),
+            name: version.name.clone(),
+            key: String::new(),
+            text: version.description.clone(),
+            // A space that a team manages itself begins without that page.
+            link: (space.style == "classic")
+                .then(|| format!("{}/projects/{}/versions/{}", all.site, space.key, version.id)),
+            day: day(&version.day),
+            is_out: version.released,
+        };
+        return versions.map(release).collect();
     }
-    releases
+    let goes_on: BTreeSet<&str> = { comes.iter() }
+        .filter(|issue| !issue.fields.status.is_done())
+        .filter_map(|issue| Some(all.epic(issue)?.id.as_str()))
+        .collect();
+    let mut epics: Vec<&Issue> = all.all.values().copied().collect();
+    epics.retain(|one| one.fields.is.level == 1);
+    epics.retain(|one| one.fields.status.is_done() || goes_on.contains(one.id.as_str()));
+    epics.sort_by_key(|one| number_of(&one.key));
+    let release = |epic: &Issue| SourceRelease {
+        id: epic.id.clone(),
+        name: epic.fields.title.clone(),
+        key: epic.key.clone(),
+        text: markdown(epic.fields.text.as_deref()).text,
+        link: Some(all.link(&epic.key)),
+        day: day(&epic.fields.due),
+        is_out: epic.fields.status.is_done(),
+    };
+    epics.into_iter().map(release).collect()
 }

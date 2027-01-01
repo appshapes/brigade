@@ -14,7 +14,9 @@ use std::path::{Path, PathBuf};
 use brigade_board::Board;
 use brigade_board::time::Instant;
 use brigade_connect::arrive::Here;
-use brigade_connect::jira::{Answered, JIRA, Out, Part, Settled, Space, Unreadable, read};
+use brigade_connect::jira::shape::{Behind, Line, NotHere, Other, ReleasesAre, SourceRelease};
+use brigade_connect::jira::{Answered, JIRA, Part, Settled, Space, Unreadable, read};
+use brigade_connect::releases::names;
 use brigade_connect::source::Source;
 use brigade_connect::{Answers, Arrival, arrive};
 use serde_json::{Value, json};
@@ -131,8 +133,16 @@ fn drawn(space: &Space) -> String {
     let mut say = |text: String| writeln!(out, "{}", text.trim_end()).unwrap();
     say(format!("{} ({})", space.board.name, space.board.link));
     say(format!("The highest key is {}.", space.highest));
+    say(format!("What ends work there: {:?}", space.ends));
+    let ahead: Vec<SourceRelease> = { space.releases.iter() }
+        .filter(|one| !one.is_out)
+        .cloned()
+        .collect();
+    let names = names(&ahead);
     for list in &board.lists.current {
-        say(format!("\n== {}", list.name));
+        let there = { space.board.lists.iter() }.find(|there| there.name == list.name);
+        let means = there.and_then(|there| space.means.get(&there.id));
+        say(format!("\n== {} ({means:?})", list.name));
         let mut items: Vec<_> = board.items().filter(|item| item.list == list.key).collect();
         items.sort_by_key(|item| item.standing());
         for item in items {
@@ -154,37 +164,34 @@ fn drawn(space: &Space) -> String {
                     say(format!("    {name}: {text}"));
                 }
             }
-            let goes_out = space.releases.iter().filter(|one| one.cards.contains(&from.id));
-            for release in goes_out {
-                say(format!("    release: {}", release.name));
+            for (_, name) in { ahead.iter().zip(&names) }.filter(|(one, _)| beside.releases.contains(&one.id))
+            {
+                say(format!("    release: {name}"));
             }
-            for (name, text) in [
-                ("status", &beside.status),
-                ("resolution", &beside.resolution),
-                ("due", &beside.due),
-                ("priority", &beside.priority),
-                ("reported by", &beside.reported_by),
-            ] {
+            for (name, text) in [("status", &beside.stands_as), ("ended as", &beside.ended_as)] {
                 if !text.is_empty() {
                     say(format!("    {name}: {text}"));
                 }
             }
-            let part_of = beside.part_of.iter().map(|other| ("part of", other));
-            let linked = beside.linked.iter().map(|(words, other)| (words.as_str(), other));
-            for (words, other) in part_of.chain(linked) {
-                let title = other.title.as_deref().unwrap_or("(no title)");
-                say(format!("    {words} {} {title}", other.key));
-            }
-            if !beside.more_versions.is_empty() {
-                say(format!(
-                    "    in these versions too: {}",
-                    beside.more_versions.join(", ")
-                ));
+            let other = |one: &Other| format!("{} {}", one.key, one.title.as_deref().unwrap_or("(no title)"));
+            for line in &beside.lines {
+                match line {
+                    Line::Due(day) => say(format!("    due: {day}")),
+                    Line::Priority(name) => say(format!("    priority: {name}")),
+                    Line::PartOf(one) => say(format!("    part of {}", other(one))),
+                    Line::Linked(all) => { all.iter() }
+                        .for_each(|(word, one)| say(format!("    linked: {word} {}", other(one)))),
+                    Line::ReportedBy(id) => {
+                        let mut all = space.board.people.iter().chain(&space.board.former);
+                        let name = &all.find(|one| one.id == *id).unwrap().name;
+                        say(format!("    reported by: {name}"));
+                    }
+                }
             }
             for line in whole["description"].as_str().unwrap_or_default().lines() {
                 say(format!("    | {line}"));
             }
-            if !beside.is_text_whole {
+            if beside.has_lost {
                 say("    | (something of this text stays at Jira)".to_owned());
             }
             for note in whole["comments"].as_array().into_iter().flatten() {
@@ -192,20 +199,46 @@ fn drawn(space: &Space) -> String {
             }
         }
     }
-    say(format!("\nWhat comes out: {:?}", space.out.unwrap()));
-    for release in &space.releases {
-        say(format!("- {} [{}] {}", release.name, release.whole, release.day));
+    say(format!(
+        "\nWhat comes out: {:?}{}",
+        space.releases_are.unwrap(),
+        if space.could_be_versions {
+            ", and it could be versions"
+        } else {
+            ""
+        }
+    ));
+    for (release, name) in ahead.iter().zip(&names) {
+        say(format!(
+            "- {name} [{}] {}",
+            release.name,
+            release.day.as_deref().unwrap_or("")
+        ));
         say(format!(
             "    {}",
             release.link.as_deref().unwrap_or("(no page at Jira)")
         ));
         say(format!("    {}", release.text));
     }
+    for release in space.releases.iter().filter(|one| one.is_out) {
+        say(format!("- out: {}", release.name));
+    }
+    say(format!("- will not come out: {:?}", space.releases_gone));
     say("\nWhat stays:".to_owned());
-    say(format!("{:#?}", space.stays));
+    for why in [NotHere::ForSome, NotHere::NoActivePerson] {
+        let count = space.stays.iter().filter(|one| one.why == why).count();
+        say(format!("- comments, {why:?}: {count}"));
+    }
+    for behind in &space.behind {
+        say(format!("- {behind:?}"));
+    }
+    say(format!(
+        "- texts that lost something: {}",
+        space.beside.values().filter(|one| one.has_lost).count()
+    ));
     say(format!(
         "It uses {:?}, and {} fields of its own",
-        space.uses, space.own_fields
+        space.uses, space.more_fields
     ));
     for left in &arrival.left {
         say(format!(
@@ -255,29 +288,28 @@ fn what_has_to_stay_at_jira_is_nowhere_here() {
 #[test]
 fn hidden_issues_are_spoken_of_only_where_there_are_some() {
     // It has finished issues, epics and a part of an issue: Jira counts them all, and none of them is hidden.
-    assert_eq!(Texts::of("epics").read().unwrap().stays.hidden, 0);
-    assert_eq!(Texts::of("one-hidden").read().unwrap().stays.hidden, 1);
+    let hidden = |name: &str| {
+        let behind = Texts::of(name).read().unwrap().behind;
+        { behind.into_iter() }.find(|one| matches!(one, Behind::Hidden(_)))
+    };
+    assert_eq!(hidden("epics"), None);
+    assert_eq!(hidden("one-hidden"), Some(Behind::Hidden(1)));
 }
 
 #[test]
 fn finished_work_is_off_the_lists_after_two_weeks_and_once_it_is_out() {
-    let is_shown = |number: i64, since: &str, out: Option<Out>| {
+    let is_shown = |number: i64, since: &str, out: Option<ReleasesAre>| {
         let mut texts =
             Texts::of("versions").with(number, |fields| fields["statuscategorychangedate"] = json!(since));
         texts.settled.out = out;
         let space = texts.read().unwrap();
         let key = format!("QUAY-{number}");
-        let card = space
-            .board
-            .cards
-            .iter()
-            .find(|card| space.beside[&card.id].key == key);
-        card.unwrap().stands.is_open()
+        space.beside.values().any(|card| card.key == key)
     };
     // It was read on 2027-01-02 at 9:00 UTC. The first has a version that is ahead, the second none, the third one that is out.
     for (number, since, out, shown) in [
         (6, "2026-11-01T10:00:00.000+0100", None, true),
-        (6, "2026-11-01T10:00:00.000+0100", Some(Out::Epics), false),
+        (6, "2026-11-01T10:00:00.000+0100", Some(ReleasesAre::Epics), false),
         (7, "2026-12-19T10:00:01.000+0100", None, true),
         (7, "2026-12-19T10:00:00.000+0100", None, false),
         (8, "2026-12-19T10:00:01.000+0100", None, true),
@@ -293,7 +325,9 @@ fn finished_work_is_off_the_lists_after_two_weeks_and_once_it_is_out() {
 #[test]
 fn versions_come_out_only_where_one_that_is_ahead_has_open_work() {
     let mut texts = Texts::of("versions");
-    assert_eq!(texts.read().unwrap().out, Some(Out::Versions));
+    let space = texts.read().unwrap();
+    assert_eq!(space.releases_are, Some(ReleasesAre::Versions));
+    assert!(!space.could_be_versions);
     let mut all: Value = serde_json::from_str(&texts.versions[0]).unwrap();
     for version in all["values"].as_array_mut().unwrap() {
         // Work is left in the one that is out and in the one that was put away: neither counts.
@@ -304,15 +338,19 @@ fn versions_come_out_only_where_one_that_is_ahead_has_open_work() {
     }
     texts.versions = vec![all.to_string()];
     let space = texts.read().unwrap();
-    assert_eq!(space.out, Some(Out::Epics));
-    let names: Vec<&str> = space
-        .releases
-        .iter()
-        .map(|release| release.name.as_str())
-        .collect();
-    assert_eq!(names, ["Boarding without a signal"]);
-    texts.settled.out = Some(Out::Versions);
-    assert_eq!(texts.read().unwrap().releases.len(), 10);
+    assert_eq!(space.releases_are, Some(ReleasesAre::Epics));
+    assert!(!space.could_be_versions);
+    let ahead = |space: &Space| -> Vec<String> {
+        let ahead = space.releases.iter().filter(|one| !one.is_out);
+        ahead.map(|one| one.name.clone()).collect()
+    };
+    assert_eq!(ahead(&space), ["Boarding, without a signal"]);
+    texts.settled.out = Some(ReleasesAre::Versions);
+    assert_eq!(ahead(&texts.read().unwrap()).len(), 10);
+    // Where its owner said epics, the page can offer the other.
+    let mut texts = Texts::of("versions");
+    texts.settled.out = Some(ReleasesAre::Epics);
+    assert!(texts.read().unwrap().could_be_versions);
 }
 
 #[test]
@@ -335,7 +373,7 @@ fn what_cannot_be_read_in_one_issue_stops_no_other() {
     texts.issues[0] = texts.issues[0].replace("\"DEEP\"", &deep);
     let (space, before) = (texts.read().unwrap(), Texts::of("epics").read().unwrap());
     assert_eq!(space.board.cards.len(), before.board.cards.len());
-    assert_eq!(space.stays.not_whole, 1);
+    assert_eq!(space.beside.values().filter(|one| one.has_lost).count(), 1);
 }
 
 #[test]
@@ -351,4 +389,42 @@ fn an_answer_that_is_none_of_jiras_is_named_without_its_words() {
     assert_eq!(part(&|texts| texts.versions[0] = not()), Part::Versions(0));
     assert_eq!(part(&|texts| texts.issues[1] = not()), Part::Issues(1));
     assert_eq!(part(&|texts| texts.comments[0].1 = not()), Part::Comments(0));
+}
+
+#[test]
+fn statuses_of_one_name_end_work_alike() {
+    let mut texts = Texts::of("epics");
+    let mut all: Value = serde_json::from_str(&texts.statuses).unwrap();
+    let ends = |id: &str, name: &str| json!({"id": id, "name": name, "statusCategory": {"key": "done"}});
+    // A team that manages its space itself can have a status for each type.
+    for (nth, of_type) in all.as_array_mut().unwrap().iter_mut().take(2).enumerate() {
+        let statuses = of_type["statuses"].as_array_mut().unwrap();
+        statuses.push(ends(&format!("2000{nth}"), "Rejected"));
+    }
+    texts.statuses = all.to_string();
+    texts.settled.dropped = BTreeSet::from(["20001".to_owned()]);
+    let space = texts
+        .with(10, |fields| fields["status"] = ends("20000", "rejected"))
+        .read()
+        .unwrap();
+    let said: Vec<_> = { space.ends.iter() }
+        .map(|end| (end.name.as_str(), end.is_dropped))
+        .collect();
+    assert_eq!(said, [("Done", false), ("Rejected", true)]);
+    assert!(!space.beside.values().any(|card| card.key == "PIER-10"));
+}
+
+#[test]
+fn a_comment_that_stays_has_its_reason_and_counts_as_there() {
+    let space = Texts::of("versions").read().unwrap();
+    for card in &space.board.cards {
+        let here = space
+            .board
+            .notes
+            .iter()
+            .filter(|note| note.card == card.id)
+            .count();
+        let there = space.stays.iter().filter(|one| one.card == card.id).count();
+        assert_eq!(here + there, card.comments, "{}", card.number);
+    }
 }
