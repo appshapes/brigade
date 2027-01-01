@@ -11,10 +11,6 @@ mod bucket;
 mod engine;
 mod gateway;
 mod http;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "no page asks Jira yet: only the operator's check does")
-)]
 mod jira;
 mod jwt;
 mod note;

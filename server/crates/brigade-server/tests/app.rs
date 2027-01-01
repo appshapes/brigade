@@ -19,6 +19,9 @@ mod common;
 #[allow(dead_code, reason = "shared with the test of what a release left")]
 #[path = "common/door.rs"]
 mod door;
+#[allow(dead_code, reason = "shared with the tests of one whole reading")]
+#[path = "common/jira.rs"]
+mod jira;
 #[allow(dead_code, reason = "shared with the gateways' tests")]
 #[path = "common/standin.rs"]
 mod standin;
@@ -27,6 +30,7 @@ mod trello;
 
 use common::{Scratch, Server, Wrote, log_arguments, text};
 use door::{ADDRESS, Browser, Page, Providers, SECRET, Site, a_png, members, secret_of};
+use jira::Jira;
 use trello::{KIM, Trello};
 
 const PERSONAL: &str = "9188040d-6c67-4c5b-b112-36a304b66dad";
@@ -2259,17 +2263,98 @@ fn what_was_written_on_a_day_is_read_by_whom_the_timeline_is_on_for() {
 }
 
 /// Turns Trello on for a server's stand-in of it, from its next start on, with what else is to stand in the file beside it.
-fn with_trello(mut world: World, trello: &Trello, more: &Value) -> World {
+fn with_trello(world: World, trello: &Trello, more: &Value) -> World {
+    let mut is = trello.configured(&world.scratch.join(""));
+    is.as_object_mut()
+        .unwrap()
+        .extend(more.as_object().unwrap().clone());
+    with_tool(world, "trello", is)
+}
+
+/// Turns a tool on, from the server's next start on.
+fn with_tool(mut world: World, tool: &str, is: Value) -> World {
     let path = world.scratch.join("app.json");
     let mut config: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    config["trello"] = trello.configured(&world.scratch.join(""));
-    for (name, is) in more.as_object().into_iter().flatten() {
-        config["trello"][name] = is.clone();
-    }
+    config[tool] = is;
     std::fs::write(&path, config.to_string()).unwrap();
     world.server.stop();
     world.server = Server::start(&world.scratch, &world.arguments);
     world
+}
+
+/// The owner of a team that has it on finds the space of Jira that has their code in its description. Nobody else does, and before that the
+/// page has no name of a space.
+#[test]
+fn an_owner_finds_the_space_of_jira_that_has_their_code() {
+    let jira = Jira::start(&["versions"]);
+    let world = World::new("app-jira");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    let asked = json!({"team_ref": world.team});
+    let named = json!({"team_ref": world.team, "key": "quay"});
+    let on = |is: &str| json!({"team_ref": world.team, "name": "jira", "is": is});
+    // A server with no account there offers none, also where it was on before.
+    dana.ok(&world, "trial", on("everybody"));
+    assert_eq!(dana.me(&world)["teams"][0].get("trials"), None);
+    assert_eq!(dana.ask(&world, "from-jira", named.clone()).0, 404);
+    dana.ok(&world, "trial", on("off"));
+
+    let is = jira.configured(&world.scratch.join(""));
+    let world = with_tool(world, "jira", is);
+    let on = |is: &str| json!({"team_ref": world.team, "name": "jira", "is": is});
+    let mut trials = example("trials")[4]["answers"]["result"]["trials"].clone();
+    trials
+        .as_array_mut()
+        .unwrap()
+        .retain(|one| one["name"] != "trello");
+    assert_eq!(dana.ok(&world, "trials", asked)["trials"], trials);
+    assert_eq!(dana.ask(&world, "from-jira", named.clone()).0, 404);
+    dana.ok(&world, "trial", on("everybody"));
+    assert_eq!(kim.ask(&world, "from-jira", named.clone()).0, 403);
+    assert_eq!(Browser::default().ask(&world, "from-jira", named.clone()).0, 401);
+    assert_eq!(jira.count(""), 0);
+
+    let examples = example("from-jira");
+    let is_as = |nth: usize, mut said: Value| {
+        let mut wanted = examples[nth]["answers"]["result"].clone();
+        for name in ["code", "for_seconds", "seen_seconds"] {
+            let had = [&mut said, &mut wanted].map(|one| one.as_object_mut().unwrap().remove(name));
+            assert_eq!(had[0].is_some(), had[1].is_some(), "{name}");
+        }
+        assert_eq!(said, wanted);
+    };
+    let first = dana.ok(&world, "from-jira", named.clone());
+    is_as(1, first.clone());
+    jira.describe(0, &format!("Boats. {}", first["code"].as_str().unwrap()));
+    let since = Instant::now();
+    let found = loop {
+        let said = dana.ok(&world, "from-jira", named.clone());
+        if said.get("space").is_some() {
+            break said;
+        }
+        assert!(since.elapsed() < Duration::from_secs(30), "{said}");
+        std::thread::sleep(Duration::from_millis(250));
+    };
+    is_as(2, found);
+    for read in ["search/jql", "bulkfetch"] {
+        assert_eq!(jira.count(read), 0, "{read}");
+    }
+    let another = json!({"team_ref": world.team, "another": true});
+    is_as(4, dana.ok(&world, "from-jira", another));
+
+    // Jira stops taking the secret: the owner is told in words, and the operator in the log, which has no secret in it.
+    jira.with(|there| (there.closed, there.is_refused) = (Some("project"), true));
+    let since = Instant::now();
+    while dana.ok(&world, "from-jira", named.clone())["trouble"] != "refused" {
+        assert!(since.elapsed() < Duration::from_secs(30));
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    let wrote = std::fs::read_to_string(&world.server.stderr).unwrap();
+    assert!(
+        wrote.contains("Jira does not take") && !wrote.contains("LEAK"),
+        "{wrote}"
+    );
+    dana.ok(&world, "trial", on("off"));
+    assert_eq!(dana.ask(&world, "from-jira", named).0, 404);
 }
 
 /// The owner of a team that has it on finds the board at Trello that Brigade was added to, and sees it as it would be here.

@@ -45,6 +45,14 @@ pub const TRELLO: Trial = Trial {
     is_whole: true,
 };
 
+/// A team's space from Jira (work item 754). It is offered only where the server has an account at Jira.
+pub const JIRA: Trial = Trial {
+    name: "jira",
+    title: "Jira",
+    says: "A space of yours in Jira comes here with its work items, comments and people. You see how it will look before anything changes. Begin on Home while the board is empty, or on the page Lists. After that, what changes there changes here too. Brigade changes nothing in Jira.",
+    is_whole: true,
+};
+
 /// Files on work items (roadmap item 780). It is offered only where the server keeps files.
 pub const FILES: Trial = Trial {
     name: "files",
@@ -54,7 +62,7 @@ pub const FILES: Trial = Trial {
 };
 
 /// Every feature in trial, in the order in which the owner is shown them.
-pub const TRIALS: [&Trial; 3] = [&TIMELINE, &TRELLO, &FILES];
+pub const TRIALS: [&Trial; 4] = [&TIMELINE, &TRELLO, &JIRA, &FILES];
 
 /// For whom one is on.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

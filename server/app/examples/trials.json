@@ -133,5 +133,48 @@
         ]
       }
     }
+  },
+  {
+    "shows": "A server that has an account at Trello and one at Jira.",
+    "request": "trials",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+        "trials": [
+          {
+            "name": "timeline",
+            "title": "Timeline",
+            "says": "A page with the board’s work along the hours of a day. It shows only what everybody can read on the board.",
+            "is": "off"
+          },
+          {
+            "name": "trello",
+            "title": "Trello",
+            "says": "A board of yours on Trello comes here with its cards, comments and people. You see how it will look before anything changes. Begin on Home while the board is empty, or on the page Lists. After that, what changes there changes here too. Nothing goes back to Trello until you allow it for a board.",
+            "is": "off",
+            "whole": true
+          },
+          {
+            "name": "jira",
+            "title": "Jira",
+            "says": "A space of yours in Jira comes here with its work items, comments and people. You see how it will look before anything changes. Begin on Home while the board is empty, or on the page Lists. After that, what changes there changes here too. Brigade changes nothing in Jira.",
+            "is": "off",
+            "whole": true
+          },
+          {
+            "name": "files",
+            "title": "Files",
+            "says": "Pictures and other files stand on a work item. Everybody in the team can open and add them. A session whose Brigade plugin is older than 0.77.0 sees none and does not say so: have the team update first.",
+            "is": "off",
+            "whole": true
+          }
+        ]
+      }
+    }
   }
 ]

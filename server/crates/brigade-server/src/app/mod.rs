@@ -38,7 +38,7 @@ use brigade_core::json::Document;
 use brigade_core::owners;
 use brigade_core::people::{Confirmation, Naming, Parted};
 use brigade_core::picture::Picture;
-use brigade_core::trials::{FILES, For, TRELLO, leave_out};
+use brigade_core::trials::{FILES, For, JIRA, TRELLO, Trial, leave_out};
 use brigade_core::{Code, Error, Timestamp, envelope_error};
 use brigade_log::{KEY_BYTES, Sealer};
 use flate2::Compression;
@@ -67,6 +67,7 @@ use self::right::Rights;
 use crate::engine::{self, AppAsk, AtWork, Client, ConnectionAsk};
 use crate::gateway::refusals::Refusals;
 use crate::http::{body_of, response};
+use crate::jira::Jira;
 use crate::note::{note, now};
 use crate::outbound::Outbound;
 use crate::store::Store;
@@ -147,6 +148,7 @@ fn may_be_repeated(name: &str) -> bool {
             | "trials"
             | "trial"
             | "from-trello"
+            | "from-jira"
     ) || of_a_board(name)
 }
 
@@ -260,6 +262,8 @@ pub struct App {
     rights: Arc<Rights>,
     /// The server's account at Trello, where its operator set one up.
     trello: Option<Arc<Trello>>,
+    /// And the one at Jira.
+    jira: Option<Arc<Jira>>,
     /// The files on the work items, where the server keeps any.
     store: Option<Arc<Store>>,
 }
@@ -648,6 +652,7 @@ impl App {
             rights: Arc::default(),
             files,
             trello: config.trello.map(|setting| Arc::new(Trello::new(setting))),
+            jira: config.jira.map(|setting| Arc::new(Jira::new(setting))),
             store,
         })
     }
@@ -979,6 +984,7 @@ impl App {
                 | "trials"
                 | "trial"
                 | "from-trello"
+                | "from-jira"
                 | "put-away"
                 | "note-away"
                 | "owner"
@@ -1032,6 +1038,9 @@ impl App {
                     if self.trello.is_none() {
                         leave_out(&mut result, &TRELLO);
                     }
+                    if self.jira.is_none() {
+                        leave_out(&mut result, &JIRA);
+                    }
                     match &self.store {
                         Some(store) if name == "me" => result["file_bytes"] = store.most.file.into(),
                         Some(_) => {}
@@ -1084,6 +1093,21 @@ impl App {
         }
     }
 
+    /// What the engine knows of a team that has a tool on, for its owner alone.
+    async fn way_in(
+        &self,
+        engine: &Client,
+        tool: &'static Trial,
+        team_ref: &str,
+        headers: &HeaderMap,
+    ) -> Result<Value, Error> {
+        let asks = AppAsk::Act {
+            browser: browser(headers),
+            act: Act::WayIn(tool, team_ref.to_owned()),
+        };
+        engine.app(asks).await
+    }
+
     /// Trello, for the owner of a team that has it on: with the team's name, and whether every board that
     /// somebody added the server's account to is offered to it.
     async fn trello_of(
@@ -1093,12 +1117,7 @@ impl App {
         headers: &HeaderMap,
     ) -> Result<WayIn<'_>, Error> {
         let trello = self.trello.as_ref().ok_or_else(Error::not_on)?;
-        let of = engine
-            .app(AppAsk::Act {
-                browser: browser(headers),
-                act: Act::Trello(team_ref.to_owned()),
-            })
-            .await?;
+        let of = self.way_in(engine, &TRELLO, team_ref, headers).await?;
         let team_name = of["team_name"].as_str().unwrap_or_default().to_owned();
         Ok(WayIn {
             trello,
@@ -1439,6 +1458,17 @@ impl App {
                 // It can have taken a while: whether they may see it is asked once more.
                 let way_in = self.trello_of(engine, &team_ref, headers).await?;
                 return Ok(way_in.trello.said(way_in.asking()));
+            }
+            "from-jira" => {
+                let team_ref = asked.must("team_ref")?;
+                let jira = self.jira.as_ref().ok_or_else(Error::not_on)?;
+                let of = self.way_in(engine, &JIRA, &team_ref, headers).await?;
+                let (key, is_another) = (asked.text("key")?.unwrap_or_default(), asked.says("another")?);
+                let team_name = of["team_name"].as_str().unwrap_or_default();
+                jira.look_for(&team_ref, team_name, &key, is_another).await?;
+                // As above.
+                self.way_in(engine, &JIRA, &team_ref, headers).await?;
+                return Ok(jira.said(&team_ref));
             }
             "trials" => Act::Trials(asked.must("team_ref")?),
             "trial" => {

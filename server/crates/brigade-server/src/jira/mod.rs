@@ -12,6 +12,7 @@
 
 mod calls;
 pub mod check;
+#[cfg_attr(not(test), expect(dead_code, reason = "no page reads a space yet"))]
 mod reading;
 #[cfg(test)]
 mod tests;
@@ -28,6 +29,8 @@ use tokio::time::Instant;
 
 use self::calls::Calls;
 use crate::gateway::config::Secret;
+use crate::gateway::refusals::Refusals;
+use crate::note::{note, now};
 use crate::trello::{Trouble, new_word};
 
 /// How long a code is good for, and how long a space is a team's to look at once its code was found.
@@ -106,6 +109,8 @@ pub struct Jira {
     site: String,
     calls: Calls,
     state: Mutex<State>,
+    /// Keeps the log from filling with one line.
+    refusals: Refusals,
 }
 
 impl Jira {
@@ -114,6 +119,7 @@ impl Jira {
             site: setting.site.clone(),
             calls: Calls::new(setting),
             state: Mutex::default(),
+            refusals: Refusals::default(),
         }
     }
 
@@ -174,9 +180,28 @@ impl Jira {
         Ok(())
     }
 
+    /// Writes in the log what its operator can do something about or has to know.
+    fn say(&self, trouble: Trouble) {
+        let why = match trouble {
+            Trouble::Refused => {
+                "Jira does not take the server's id and secret: brigade-server --check-jira says more"
+            }
+            Trouble::Unread => "Jira answered something that this server cannot read",
+            Trouble::Busy => "Jira was asked more often than it allows",
+            Trouble::Late | Trouble::Down => "Jira does not answer",
+            Trouble::Gone | Trouble::TooLarge | Trouble::NotTaken => return,
+        };
+        if let Some(line) = self.refusals.refused(why, now()) {
+            note(&line);
+        }
+    }
+
     /// Looks for a team's code, and keeps what was seen where the team still waits for that.
     async fn look(&self, team_ref: &str, code: &str, key: Option<String>) {
         let found = self.found(code, key.as_deref()).await;
+        if let Err(trouble) = &found {
+            self.say(*trouble);
+        }
         let mut state = self.state();
         let is_it =
             |way: &&mut Way| way.code == code && way.named.as_ref().map(|(had, _)| had) == key.as_ref();

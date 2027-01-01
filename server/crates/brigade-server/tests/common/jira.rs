@@ -299,6 +299,13 @@ impl Jira {
         does(&mut self.there.lock().unwrap())
     }
 
+    /// Writes the secret into `directory`, and gives what the app's configuration says of it.
+    pub fn configured(&self, directory: &Path) -> Value {
+        let file = directory.join("jira-client-secret");
+        fs::write(&file, SECRET).unwrap();
+        json!({"site": "strait-ferries.example", "client_id": "an-id", "client_secret_file": file, "stand_in": self.stand_in.url})
+    }
+
     /// Somebody who looks after the nth space writes its description.
     pub fn describe(&self, nth: usize, text: &str) {
         self.with(|there| there.spaces[nth].about["description"] = json!(text));
