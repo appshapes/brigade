@@ -56,6 +56,15 @@ type Options struct {
 	Shuffle int64
 	// Timeout bounds every request/response command (--timeout).
 	Timeout time.Duration
+	// LimitsAtLeast is the least time the suite gives an adapter for whatever
+	// it has to do on a watch in time (--limits-at-least): T.Limit is the
+	// longer of it and the protocol's own number. Zero, the default, leaves
+	// every number the protocol's. It is for a machine that is busy with
+	// other work, where the limit only ends a hang (ADR 0142), and never for
+	// judging an adapter, so the report of a run that had it says so. The
+	// first wait that runs out spends it: the rest of the run has the
+	// protocol's numbers.
+	LimitsAtLeast time.Duration
 	// KeepTemp keeps the run directory and prints its path (--keep-temp).
 	KeepTemp bool
 	// JSON writes the machine-readable report on stdout (--json).
@@ -79,7 +88,7 @@ func (r *repeatable) Set(v string) error {
 // newFlagSet registers the 9.2 flag set — exactly the names the P1-1 stub
 // registered, because the Makefile's test recipes and CI were written
 // against them — onto o.
-func newFlagSet(o *Options, env *repeatable, tags, only, skip, timeout *string) *flag.FlagSet {
+func newFlagSet(o *Options, env *repeatable, tags, only, skip, timeout, limits *string) *flag.FlagSet {
 	fs := flag.NewFlagSet("brigade-conformance", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.Usage = func() {}
@@ -94,6 +103,7 @@ func newFlagSet(o *Options, env *repeatable, tags, only, skip, timeout *string) 
 	fs.BoolVar(&o.Slow, "slow", false, "include cases tagged slow")
 	fs.Int64Var(&o.Shuffle, "shuffle", 0, "run the selected cases in the permutation this seed names (0: id order)")
 	fs.StringVar(timeout, "timeout", DefaultTimeout.String(), "per-command timeout")
+	fs.StringVar(limits, "limits-at-least", "0s", "give a watch at least this long for what it has to do in time; for a busy machine, never to judge an adapter (0s: the protocol's own limits)")
 	fs.BoolVar(&o.KeepTemp, "keep-temp", false, "keep the run directory for inspection")
 	fs.BoolVar(&o.JSON, "json", false, "machine-readable report on stdout (human table on stderr)")
 	fs.BoolVar(&o.Verbose, "v", false, "show every command, environment, stdin, stdout and stderr")
@@ -106,11 +116,11 @@ func newFlagSet(o *Options, env *repeatable, tags, only, skip, timeout *string) 
 // checked by Run, which has the case list.
 func ParseArgs(args []string) (Options, error) {
 	var (
-		o                        Options
-		env                      repeatable
-		tags, only, skip, tmoStr string
+		o                                Options
+		env                              repeatable
+		tags, only, skip, tmoStr, limStr string
 	)
-	fs := newFlagSet(&o, &env, &tags, &only, &skip, &tmoStr)
+	fs := newFlagSet(&o, &env, &tags, &only, &skip, &tmoStr, &limStr)
 	if err := fs.Parse(args); err != nil {
 		return Options{}, err
 	}
@@ -124,6 +134,9 @@ func ParseArgs(args []string) (Options, error) {
 		return Options{}, errors.New("--timeout must be a positive duration such as 20s")
 	}
 	o.Timeout = tmo
+	if o.LimitsAtLeast, err = time.ParseDuration(limStr); err != nil || o.LimitsAtLeast < 0 {
+		return Options{}, errors.New("--limits-at-least must be a duration such as 1m, or 0s for the protocol's own limits")
+	}
 	if o.Adapter == "" {
 		return Options{}, errors.New("--adapter <cmd> is required")
 	}
@@ -154,8 +167,8 @@ func splitList(s string) []string {
 func Usage(w io.Writer) {
 	var o Options
 	var env repeatable
-	var tags, only, skip, tmo string
-	fs := newFlagSet(&o, &env, &tags, &only, &skip, &tmo)
+	var tags, only, skip, tmo, limits string
+	fs := newFlagSet(&o, &env, &tags, &only, &skip, &tmo, &limits)
 	_, _ = io.WriteString(w, "Usage: brigade-conformance [flags] --adapter <cmd> [-- <fixed args>...]\n\nFlags:\n")
 	fs.SetOutput(w)
 	fs.PrintDefaults()

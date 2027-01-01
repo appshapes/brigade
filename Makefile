@@ -54,6 +54,11 @@ go_flags           := -trimpath -buildvcs=false
 go_test_flags       = -p $(go_test_p) -race -shuffle=on -count=1 -timeout $(go_test_timeout)
 go_test_p          := 2
 go_test_timeout    := 15m
+# What `test` gives the conformance suite as --limits-at-least. The protocol's own limits (a message pushed within
+# 5 s, a watch gone within 5 s) judge an adapter, and on a machine that is busy with other work they judge the
+# machine: so a limit here only ends a hang. CI's `fast` job passes 0s and holds the adapters to the protocol's
+# numbers, on a runner of its own (ADR 0142). A `:=`, like `go_test_p`: only a command line changes it.
+conformance_limits := 1m
 go_toolchain       := go$(shell sed -n 's/^go //p' go.mod)
 # Reproducible-build environment for `build` and `cross`. -trimpath, -buildvcs=false and a pinned
 # GOTOOLCHAIN are NOT sufficient on their own: GOAMD64, GOARM64 and GOFLAGS are read from whatever the
@@ -238,8 +243,8 @@ lint-fix: ## golangci-lint --fix and fmt
 .PHONY: test
 test: build ## Unit + testscript + harness + conformance(fs) + conformance(rest) with -race; no Docker and no local stack (what `make commit` runs) (CI)
 	go test $(go_test_flags) -covermode=atomic -coverprofile=cover.out ./...
-	$(bin_dir)/brigade-conformance --shared-env BRIGADE_FS_ROOT $(cover_env) --adapter $(bin_dir)/brigade-adapter-fs
-	$(bin_dir)/brigade-rest-stub -- $(bin_dir)/brigade-conformance --env BRIGADE_REST_URL={url} --skip C-58,C-59,C-60,C-62 $(cover_env) --adapter $(bin_dir)/brigade -- adapter rest
+	$(bin_dir)/brigade-conformance --limits-at-least $(conformance_limits) --shared-env BRIGADE_FS_ROOT $(cover_env) --adapter $(bin_dir)/brigade-adapter-fs
+	$(bin_dir)/brigade-rest-stub -- $(bin_dir)/brigade-conformance --limits-at-least $(conformance_limits) --env BRIGADE_REST_URL={url} --skip C-58,C-59,C-60,C-62 $(cover_env) --adapter $(bin_dir)/brigade -- adapter rest
 
 .PHONY: vuln
 vuln: build ## govulncheck on the source tree and on the built binary (pinned in tools.mod) (CI)

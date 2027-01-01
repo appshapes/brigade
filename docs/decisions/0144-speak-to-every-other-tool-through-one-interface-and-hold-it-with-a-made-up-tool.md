@@ -1,4 +1,4 @@
-# 0143. Speak to every other tool through one interface, and hold it with a made-up tool
+# 0144. Speak to every other tool through one interface, and hold it with a made-up tool
 
 - **Status:** Accepted
 - **Date:** 2027-01-01

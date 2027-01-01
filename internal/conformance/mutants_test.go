@@ -50,10 +50,13 @@ func buildMutant(tb testing.TB, tag string) string {
 }
 
 // failingIDs runs every non-slow case against adapter and returns the ids
-// that failed, sorted.
+// that failed, sorted. No mutant fails by a limit that runs out: the two
+// watch cases among their sets, C-36 and C-41 of mutant_noack, fail on a
+// message that comes in a silence, whose length hangLimit leaves alone. A
+// mutant that did would cost hangLimit once.
 func failingIDs(tb testing.TB, adapter string) []string {
 	tb.Helper()
-	_, rep, _ := runSuite(tb, adapter, conformance.Options{})
+	_, rep, _ := runSuite(tb, adapter, conformance.Options{LimitsAtLeast: hangLimit})
 	var ids []string
 	for _, res := range rep.Results {
 		if res.Status == conformance.StatusFail {

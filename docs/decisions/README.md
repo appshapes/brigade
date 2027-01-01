@@ -149,9 +149,10 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0139. Say of a gateway that it is one, and of a person what they do](0139-say-of-a-gateway-that-it-is-one-and-of-a-person-what-they-do.md)
 - [0140. Try another connection when none came, and never a request that was sent](0140-try-another-connection-when-none-came.md)
 - [0141. Take the work under a roadmap item into its release](0141-take-the-work-under-a-roadmap-item-into-its-release.md)
-- [0142. Keep a whole key, lines and a release's origin on the board](0142-keep-a-whole-key-lines-and-a-releases-origin-on-the-board.md)
-- [0143. Speak to every other tool through one interface, and hold it with a made-up tool](0143-speak-to-every-other-tool-through-one-interface-and-hold-it-with-a-made-up-tool.md)
-- [0144. Try a change that another tool did not take again when its card changes](0144-try-a-change-that-another-tool-did-not-take-again-when-its-card-changes.md)
+- [0142. Let a time limit in our own runs only end a hang](0142-let-a-time-limit-in-our-own-runs-only-end-a-hang.md)
+- [0143. Keep a whole key, lines and a release's origin on the board](0143-keep-a-whole-key-lines-and-a-releases-origin-on-the-board.md)
+- [0144. Speak to every other tool through one interface, and hold it with a made-up tool](0144-speak-to-every-other-tool-through-one-interface-and-hold-it-with-a-made-up-tool.md)
+- [0145. Try a change that another tool did not take again when its card changes](0145-try-a-change-that-another-tool-did-not-take-again-when-its-card-changes.md)
 
 ## Record a decision
 

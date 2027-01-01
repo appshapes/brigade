@@ -111,6 +111,8 @@ Flags:
     	machine-readable report on stdout (human table on stderr)
   -keep-temp
     	keep the run directory for inspection
+  -limits-at-least string
+    	give a watch at least this long for what it has to do in time; for a busy machine, never to judge an adapter (0s: the protocol's own limits) (default "0s")
   -only string
     	run only these case ids (comma-separated)
   -rebind string
@@ -514,6 +516,13 @@ watch's stdin commands, the paged catch-up and the two hop chains, in that order
 2.4 s, 2.0 s, 1.4 s and 1.3 s of a 20.5 s run). A network adapter is slower — every command is a round trip — so
 budget minutes rather than seconds, and note that the per-command timeout (`--timeout`, 20 s by default) applies to
 each spawn, not to the run.
+
+A watch has limits of its own, the protocol's: a message within 5 s, an exit within 5 s. On a machine that is busy
+with other work a correct adapter can miss them. `--limits-at-least 1m` gives it a minute instead, to ask what your
+adapter does and not how fast. The report says so in its first line, and in `limits_at_least` with `--json`: such a
+run does not show that an adapter conforms. The first wait that runs out ends it: the cases after that one have the
+protocol's limits again, so read the first failure first. The report names that case, in `limit_ran_out_in` with
+`--json`. Run it without the flag before you claim that.
 
 `--slow` matters more than its cost suggests: the slow cases are the ones that prove your `state` is computed from
 `lease_until` at read time rather than written once. Run it before you claim conformance.

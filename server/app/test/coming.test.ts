@@ -10,6 +10,7 @@ import { hasWords } from "../src/core/view.ts";
 import type { Elsewhere, Item, ItemWhole, Project, Release, Work } from "../src/shapes.ts";
 import { LANTERN, withProjects } from "../standin/made.ts";
 import { BROWSERS, KINDS, panel, Session, until } from "./browser.ts";
+import { withEachLetters } from "./letters.ts";
 
 const AT = `projects/${LANTERN}`;
 const idOf = (nth: number): string => nth.toString(16).padStart(16, "0");
@@ -195,5 +196,21 @@ for (const browser of BROWSERS) {
     await panel(page).getByText("Not out yet. The epic FERRY-15 of Lantern, open it in Jira").waitFor();
     await panel(page).getByText(long, { exact: true }).waitFor();
     assert.deepEqual(await panel(page).locator(".lines .number").allInnerTexts(), ["FERRY-41", "FERRY-42"]);
+  });
+
+  withEachLetters(each, "each line of another tool has its name beside the first of what it says, on a phone as well, where the facts above it are chips", async (session, page) => {
+    const { work: [whole] } = withComing(session, []);
+    Object.assign(whole!, { key: "FERRY-41", elsewhere: card({ added: { lines: [{ name: "Priority", text: "High" }, { name: "Linked", text: "blocks", key: "FERRY-42" }, { name: "Linked", text: "relates to", key: "HARBOUR-112" }] } }) });
+    await session.open(`board/${whole!.id}`);
+    const rows = panel(page).getByRole("region", { name: "What Jira says too" }).locator("dl > div");
+    for (const width of [1280, 760, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await rows.first().waitFor();
+      const all = await rows.evaluateAll((all) => all.map((row) => {
+        const [name, text] = [row.querySelector("dt")!.getBoundingClientRect(), row.querySelector("dd")!.getBoundingClientRect()];
+        return { width: name.width, height: name.height, isBefore: name.right <= text.left, below: Math.abs(name.top - text.top) };
+      }));
+      assert.ok(all.length === 2 && all.every(({ width, height, isBefore, below }) => width > 30 && height > 10 && isBefore && below < 8), `${width}: ${JSON.stringify(all)}`);
+    }
   });
 }

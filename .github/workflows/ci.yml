@@ -153,7 +153,10 @@ jobs:
       # half refuses what it must, runs in docs-history.yml (each week, by hand, and on a push that changes the
       # check) and not here, where it was four minutes after every other package (work item 556, ADR 0044;
       # scripts/ci/docs_history_test.go). Like the variable above, this job alone sets it.
-      - run: make build test go_test_p=4 go_test_timeout=10m
+      # `conformance_limits=0s` (work item 827, ADR 0142): the two conformance lines of `make test` hold the `fs` and
+      # `rest` adapters to the protocol's own limits here, where nothing else runs beside them, and give a watch a
+      # minute on a developer's machine.
+      - run: make build test go_test_p=4 go_test_timeout=10m conformance_limits=0s
         env: {BRIGADE_PACKAGE_CHECKS_FOLLOW: "1", BRIGADE_DOCS_HISTORY_ELSEWHERE: "1"}
       - run: go tool cover -func=cover.out | tail -1 >> "$GITHUB_STEP_SUMMARY"
       - run: make vuln deps-check schema-check
