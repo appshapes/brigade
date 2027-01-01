@@ -1216,8 +1216,15 @@ impl App {
             let together = match readings {
                 Some(ids) => had(&ids)?,
                 None => {
-                    let boards = many("boards")?.unwrap_or_default();
-                    if boards.is_empty() || boards.len() > MOST_BOARDS {
+                    let (boards, workspace) = match asked.text("workspace")? {
+                        Some(id) => {
+                            let whole = trello.to_bring(&id, of, READING_WAITS).await;
+                            let (boards, workspace) = whole.ok_or_else(not_seen)?;
+                            (boards, Some(workspace))
+                        }
+                        None => (many("boards")?.unwrap_or_default(), None),
+                    };
+                    if boards.is_empty() || workspace.is_none() && boards.len() > MOST_BOARDS {
                         return Err(Error::refused_value(
                             "boards",
                             "at least one board, and at most 100",
@@ -1231,6 +1238,7 @@ impl App {
                             let seen = trello.together(now.asking(), &ids).ok_or_else(not_seen)?;
                             Together {
                                 unread: read.unread,
+                                workspace,
                                 ..seen
                             }
                         }

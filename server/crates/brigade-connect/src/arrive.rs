@@ -293,6 +293,8 @@ pub struct Arrival {
     /// The colour that a tag has there.
     pub colours: BTreeMap<String, String>,
     pub left: Vec<Left>,
+    /// How many cards there is room for, beside those that are here.
+    pub room: usize,
     /// How many work items are here from a board that is followed no more, but for the cards that come.
     pub let_go: usize,
     /// Whether each list goes where it was shown to go. Otherwise a list here is gone since, or there is no room for one.
@@ -382,6 +384,7 @@ pub(crate) fn arrive_with(
         answers,
         left: Vec::new(),
     };
+    let room = arriving.room();
     let boards = arriving.boards();
     let coming: Vec<&SourceBoard> = source
         .boards
@@ -424,6 +427,7 @@ pub(crate) fn arrive_with(
         cards,
         colours,
         left,
+        room,
         let_go,
         is_as_shown: plan.is_as_shown,
         is_instead: plan.instead,
@@ -730,14 +734,19 @@ impl Arriving<'_> {
         left
     }
 
-    /// Which boards come: whole or not at all, and of one workspace.
-    fn boards(&mut self) -> Vec<BoardComes> {
+    /// How many cards there is room for, beside those that are here.
+    fn room(&self) -> usize {
         let on_board = self.here.board.items().count();
         let left = match self.is_past {
             true => MAX_ITEMS,
             false => MOST_CARDS.saturating_sub(going_on(&self.known)),
         };
-        let mut room = left.min(MAX_ITEMS.saturating_sub(on_board));
+        left.min(MAX_ITEMS.saturating_sub(on_board))
+    }
+
+    /// Which boards come: whole or not at all, and of one workspace.
+    fn boards(&mut self) -> Vec<BoardComes> {
+        let mut room = self.room();
         let is_asked = |board: &&SourceBoard| {
             self.answers
                 .boards

@@ -227,6 +227,8 @@ struct LookBeside<'a> {
     people: &'a [PersonComes],
     colours: &'a BTreeMap<String, String>,
     left: &'a [Left],
+    /// How many cards there is room for, beside those that are here.
+    room: usize,
     /// The first number of work that is made here from then on, where that is far above the cards.
     #[serde(skip_serializing_if = "Option::is_none")]
     numbers_from: Option<i64>,
@@ -1376,6 +1378,7 @@ impl Looking {
             people: &arrival.people,
             colours: &arrival.colours,
             left: &arrival.left,
+            room: arrival.room,
             numbers_from: arrival.begin_at(&self.board),
             numbers_anew: self.numbers(source, answers) != Numbered::Kept,
             shown: arrival.shown(),
@@ -1912,7 +1915,12 @@ impl Folds {
                     [] => String::new(),
                     unread => format!("\"unread\":{},", text(&unread)?),
                 };
-                Ok(format!("{{\"readings\":{},{unread}{}", text(&ids)?, &look[1..]))
+                let workspace = match &together.workspace {
+                    None => String::new(),
+                    Some(workspace) => format!("\"workspace\":{},", text(workspace)?),
+                };
+                let ids = text(&ids)?;
+                Ok(format!("{{\"readings\":{ids},{unread}{workspace}{}", &look[1..]))
             })
         });
         working.await.flatten().unwrap_or_else(|| {

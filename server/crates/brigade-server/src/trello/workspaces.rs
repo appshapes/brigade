@@ -4,6 +4,8 @@
 //! last, so no board seems to be gone for that.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+use std::time::Duration;
 
 use brigade_connect::trello::asks;
 use brigade_connect::trello::way::{self, Readers, Seen, Workspace};
@@ -154,6 +156,20 @@ impl State {
         Some(all.into_iter().map(named).collect())
     }
 
+    /// A workspace, as the owner's pages are told of it.
+    pub(super) fn says_of(&self, place: &Place) -> Value {
+        let is = &place.is;
+        let mut one = json!({"id": is.id, "name": is.name, "link": is.link, "members": is.members});
+        // Somebody else who looks after it can make the account an ordinary member. On a free one nobody can.
+        if self.own.as_ref().is_some_and(|own| is.admins.contains(&own.id))
+            && is.admins.len() > 1
+            && !is.is_free
+        {
+            one["is_admin"] = json!(true);
+        }
+        one
+    }
+
     /// Of the boards that the team follows: who can read each of them there, and whether the account only reads it.
     pub(super) fn here(&self, of: Asking<'_>) -> Vec<Value> {
         let all = of.follows.map(|follows| follows.boards);
@@ -214,6 +230,25 @@ impl Trello {
             boards: state.boards_for(workspace, of)?,
             added: super::since(&state.known.get(workspace)?.added),
         })
+    }
+
+    /// The boards of a workspace that an owner can still bring, by their ids, and what is said of it: none where it is not the team's,
+    /// or where each of them is here.
+    pub async fn to_bring(
+        self: &Arc<Self>,
+        workspace: &str,
+        of: Asking<'_>,
+        most: Duration,
+    ) -> Option<(Vec<String>, Value)> {
+        self.knows_now(of, most).await;
+        let state = self.state();
+        let here = of.follows.map(|follows| follows.boards);
+        let all = state.boards_for(workspace, of)?.into_iter().map(|board| board.id);
+        let all: Vec<String> = all
+            .filter(|id| here.is_none_or(|here| !here.contains(id)))
+            .collect();
+        let place = state.workspaces.get(workspace)?;
+        (!all.is_empty()).then(|| (all, state.says_of(place)))
     }
 
     #[must_use]

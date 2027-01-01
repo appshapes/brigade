@@ -187,6 +187,8 @@ pub struct Together {
     pub readings: Vec<Arc<Reading>>,
     /// Those that there was no room for, or that could not be read: the id and the name of each.
     pub unread: Vec<(String, String)>,
+    /// What is said of the workspace, where it was asked for as a whole.
+    pub workspace: Option<Value>,
 }
 
 impl Together {
@@ -209,6 +211,7 @@ impl Together {
             source,
             readings,
             unread,
+            workspace: None,
         })
     }
 
@@ -463,16 +466,8 @@ impl Trello {
         let workspaces: Vec<Value> = places
             .values()
             .map(|place| {
-                let is = &place.is;
-                let mut one = json!({"id": is.id, "name": is.name, "link": is.link, "members": is.members});
-                added(&is.id, &mut one);
-                // Somebody else who looks after it can make the account an ordinary member. On a free one nobody can.
-                if state.own.as_ref().is_some_and(|own| is.admins.contains(&own.id))
-                    && is.admins.len() > 1
-                    && !is.is_free
-                {
-                    one["is_admin"] = json!(true);
-                }
+                let mut one = state.says_of(place);
+                added(&place.is.id, &mut one);
                 one
             })
             .collect();
@@ -747,6 +742,19 @@ impl Trello {
         None
     }
 
+    /// Asks anew which boards there are for a team: what is known may be from before somebody took one away.
+    async fn knows_now(self: &Arc<Self>, of: Asking<'_>, most: Duration) {
+        let ends = Instant::now() + most;
+        let is_old = self
+            .state()
+            .seen
+            .is_none_or(|seen| Instant::now() >= seen + FRESH);
+        if is_old {
+            self.seen_lately(of.is_alone, most).await;
+        }
+        let _ = tokio::time::timeout_at(ends, self.knows_whole(of)).await;
+    }
+
     /// Reads boards for the team that they are there for, one after another, or goes on with what is being read of them already. After
     /// `most` it says how far it is, and reads on.
     ///
@@ -759,15 +767,7 @@ impl Trello {
         most: Duration,
     ) -> Result<Looked, Error> {
         let ends = Instant::now() + most;
-        // What is known of the boards may be from before somebody took one away.
-        let is_old = self
-            .state()
-            .seen
-            .is_none_or(|seen| Instant::now() >= seen + FRESH);
-        if is_old {
-            self.seen_lately(of.is_alone, most).await;
-        }
-        let _ = tokio::time::timeout_at(ends, self.knows_whole(of)).await;
+        self.knows_now(of, most).await;
         // An id begins with the second in which its board was made.
         let boards: BTreeSet<&String> = boards.iter().collect();
         let (is_one, mut cards) = (boards.len() == 1, 0);

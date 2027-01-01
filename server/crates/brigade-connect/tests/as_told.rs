@@ -12,7 +12,7 @@ use brigade_board::change::Fields;
 use brigade_board::files::FileFields;
 use brigade_board::stands::{DONE, DROPPED, OPEN};
 use brigade_board::write::File;
-use brigade_connect::arrive::{Arrival, Here, Why};
+use brigade_connect::arrive::{Arrival, Here, Numbered, Why};
 use brigade_connect::attached::{By, Hangs, Stays, came, files, hang, to_do};
 use brigade_connect::back::{Back, Field, Stays as Stay, way};
 use brigade_connect::follow::board_then;
@@ -80,7 +80,7 @@ fn comes(board: SourceBoard, here: &Board) -> Arrival {
         known: None,
         connection: CONNECTION,
         read_at: at(0),
-        keeps: true,
+        numbers: Numbered::Kept,
     };
     arrive(&source, &here, &Answers::default())
 }
@@ -332,7 +332,7 @@ fn the_list_for_finished_work_is_the_same_when_the_board_comes_as_it_was_shown()
         known: None,
         connection: CONNECTION,
         read_at: at(0),
-        keeps: true,
+        numbers: Numbered::Kept,
     };
     let answers = Answers {
         shown: Some(shown.shown()),

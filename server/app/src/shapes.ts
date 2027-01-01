@@ -391,6 +391,8 @@ export interface Item {
   former_numbers?: number[];
   /** The number of its card in another tool, where it has another here. */
   number_there?: number;
+  /** What the board in another tool is called that its card is on, or was on when that board was let go of. */
+  board_there?: string;
   /** What people call it by in another tool, where that is more than a number. It stands wherever its number would. */
   key?: string;
   /** The tool where its card stands open and is marked as complete, which ends nothing here. */
@@ -1572,11 +1574,11 @@ export interface ReadThere {
 
 /**
  * `look`: how the work of another tool would look on this board. The owner's, where it is on, and nothing of it is written. `boards` are some of
- * `from-trello`, which are read then; `readings` are what was read, which the server keeps for a quarter of an hour after the last look at it, and
+ * `from-trello`, which are read then; `workspace` is one of its workspaces, with every board of it that is not here; `readings` are what was read, which the server keeps for a quarter of an hour after the last look at it, and
  * refuses with `read_again` when one of them is gone. `answers` is what whoever looks has said so far, by the ids there: which boards come, where a list goes, and who somebody is, `""` for nobody of
  * the team.
  */
-export type LookAsk = { team_ref: string; answers?: LookAnswers } & ({ boards: string[] } | { readings: string[] });
+export type LookAsk = { team_ref: string; answers?: LookAnswers } & ({ boards: string[] } | { workspace: string } | { readings: string[] });
 /** Trello takes its time: so many cards are read, and it is to be asked for again. */
 export interface StillReading {
   still_reading: { cards: number };
@@ -1607,6 +1609,8 @@ export interface LookAnswer {
     /** The colour that a tag has there. */
     colours: Record<string, string>;
     left: LeftThere[];
+    /** How many cards there is room for, beside those that are here. */
+    room: number;
     /** The first number of work that is made here from then on, far above the cards, which keep theirs. */
     numbers_from?: number;
     /** The cards get new numbers as well, because the team follows another board already. */
@@ -1618,6 +1622,8 @@ export interface LookAnswer {
   readings: string[];
   /** Those that were not read, because the others have too many cards already, or Trello did not hand them out. */
   unread?: { id: string; name: string }[];
+  /** Said where it was asked for by its workspace. */
+  workspace?: Omit<WorkspaceAtTrello, "by" | "at">;
 }
 /** What hangs on the cards that would come. */
 export interface HangsThere {
