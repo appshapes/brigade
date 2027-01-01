@@ -30,8 +30,11 @@ Our code was read on `master` at `6ece4a04`. Each statement on Jira has a mark:
 - `754 b71ba4a0`: the Jira sync is consistent with the one for Trello, and the designer's session makes every page that a person sees.
 - `754 8af2931e`: names of people from Jira are stored as those from Trello are.
 - `754 21b592e5` and `82c7a748`: an epic is no roadmap item. It is a release here, or a tag where the space uses versions (section 2.5).
+- `754 6c4002dd`: the comments that come in are those that active accounts of people wrote (section 2.4).
+- `754 3d62c13f`: a code in the space's description is the way in everywhere. On a Free site the page says plainly what it proves there (section 4.2).
+- `754 adf49b96`: the server's id and secret reach more spaces than Brigade uses, and the code is our bound (section 7).
 - `754 91008a45` and `d2cba73f`: a made-up Jira site for the tries, in an organization of its own, at no cost.
-- From Trello and the same here: `6617d266` (simple by default; no due dates; the server does not act as a person), `aff6b8bd` (whose text comes in), `0c24e31b` (the way back is a yes of its own).
+- From Trello and the same here: `6617d266` (simple by default; no due dates; the server does not act as a person), `0c24e31b` (the way back is a yes of its own). In place of `aff6b8bd` (whose text comes in) Jira has `6c4002dd`.
 
 ## 1. The shape
 
@@ -74,12 +77,12 @@ The same three parts, the same kind of connection, the same switch for a feature
 | Sprint, components, versions that an issue was found in, estimates, logged time, votes, watchers, fields that a company made | no place. The look names those that the space uses |
 | Description | Markdown, made from Jira's own form of text (section 2.3) |
 | A comment | the same, but for one that only some may read: it stays at Jira. Jira marks it with the field `visibility`, in each way to read comments [tried]. It is counted when Brigade can read it. One that Brigade cannot read is not in Jira's own number of comments either [tried] |
-| **An issue with a security level** | does not come. Those that Brigade can open are counted. One that it cannot open answers as if it did not exist [tried]. The page says "up to" how many of those there are (section 4.3). **When an issue that is here gets a level later,** its work item stays with what was here, and nothing more comes. If Brigade can still open the issue, the work item says that Jira shows it only to some people now. If not, it reads like an issue that is not there any more |
+| **An issue with a security level** | does not come. In a space that a team manages itself, this is the lock on the issue: Jira gives such an issue a level as well [tried]. To set a level moves the issue's time [tried]. Those that Brigade can open are counted. One that it cannot open answers as if it did not exist [tried]. The page says "up to" how many of those there are (section 4.3). **When an issue that is here gets a level later,** its work item stays with what was here, and nothing more comes. If Brigade can still open the issue, the work item says that Jira shows it only to some people now. If not, it reads like an issue that is not there any more |
 | An issue that was finished before the space came | comes with the first press when it would still be on the lists by the rule of section 2.5: finished in the last 14 days, or in a version that is still to be released. The rest is counted, and comes with a second press, as archived cards do |
 | An issue that is finished while connected | stands in the one list for finished work, and leaves the lists by section 2.5 |
 | An archived issue | ends here, as an archived card does. It can no longer be edited there [read] |
 | An issue that is not there any more | Jira does not say if it was deleted or hidden from Brigade [tried], so the work item says "cannot be read there any more". Otherwise as a deleted card. With an issue its sub-tasks are deleted [read] |
-| Files | later, by the rules that were built for Trello |
+| Files | later, by the rules that were built for Trello, but for whose files come (section 2.4) |
 
 **The priority always has its line,** also when it is the one that Jira gives by itself. An account that may only read has no lasting way to learn which one that is: Jira tells it for company-managed spaces alone, and has announced the end of that
 [read]. The other ways need the right to make issues or to administer Jira [read].
@@ -112,7 +115,8 @@ An older plugin shows the number without the key. Tests have to hold this: the b
 Jira's text is a tree and not Markdown [read]. Coming here, each part becomes its Markdown. Panels, sections that open, status marks, dates, mentions, colours, underlines and pictures have none [read]. Their words
 come, and nothing else of them.
 
-- **A text that lost something on the way here never goes back.** The work item says so, and the page has a sentence for it.
+- **A text that lost something on the way here never goes back.** Whole is only what is known to be whole. A part that nobody thought of counts as lost.
+  The work item says so, and the page has a sentence for it.
 - **A mention** comes as the name that Jira shows. It reaches nobody here.
 - **Length:** Jira takes 32,767 characters for a description and for a comment [read, from its tracker]. Our description holds 65,536, and our comment 16,384. So a long comment is cut here and says so, as at Trello. What counts is the length as
   Markdown, which can be more.
@@ -120,7 +124,7 @@ come, and nothing else of them.
 
 ### 2.4 The people, and whose text comes in
 
-The people are as at Trello, with four differences.
+The people are as at Trello, with these differences.
 
 - **No mail address of a person is ever kept.** Jira can send one with what it says of a person [read]. The part that reads Jira's answers drops it, so it reaches no file, no log and no page. An address that somebody wrote into a text stays in
   the text, as at Trello.
@@ -128,8 +132,21 @@ The people are as at Trello, with four differences.
 - **Two people of one name.** Jira gives no user name that tells them apart. So each gets a number and keeps it, such as "Mira Lund (Jira 1)", and "Who is who" names some of their work. One alone beside somebody of the team with that name
   reads "Mira Lund (Jira)". Before the owner makes two people one, the page links to that person's page at Jira. That link can be made from the id that we keep [tried].
 - **Jira's list of a space's people cannot be read** with the right to read alone [read]. So the rule for Trello, "a comment comes in when its writer is a member of the board", cannot be kept word for word.
-  What Jira says of each writer is the kind of account and whether it is active [read]. Recommendation (section 9, question 2): a comment comes in when its writer is a **person's account that is active**. A customer's, a program's and a
-  closed account's comments stay there and are counted, and so do comments without an account. Our own account is of the kind "app", as other programs are [tried]. The comments of **our own account** are read all the same: by them the server knows which of ours went out, and sends none twice.
+  What Jira says of each writer is the kind of account and whether it is active [read]. So a comment comes in when its writer is a **person's account that is active** (`754 6c4002dd`). A customer's, a program's and a
+  closed account's comments stay there, and so do comments without an account. The page says to everybody in the team how many. Our own account is of the kind "app", as other programs are [tried]. The comments of **our own account** are read all the same: by them the server knows which of ours went out, and sends none twice.
+  - *When the account is closed later,* what came while it was active stays, as at Trello for somebody who leaves the board.
+  - *A comment that only some may read* is counted only among the comments for some only (section 4.3), whoever wrote it.
+- **An issue comes whoever made it,** a program too. The rule on writers is for comments and files. The look says so in one sentence.
+- **Files follow the rule for comments:** a file comes when a person's active account attached it, and no comment for some only names it. The others stay at Jira and are counted. Jira says of each file who attached it, with the kind of account and whether it is active [tried].
+  - *A file inside a comment that Brigade cannot read* is not in the list of files, and Jira refuses it with 403 [tried]. So it is not counted either.
+  - *A file inside a comment that Brigade can read, and that only some may,* is in the list like any other. Jira's page shows a lock on it, and the interface has no mark [tried]. So the server looks for its name in the comments. Version 2 of the interface has it in the text: a file as `[^name.txt]`, and a picture as `!name.png|width=40!` [tried]. The server looks for the name alone, in whatever form it stands.
+  - *Before it takes a file,* the server reads the list of files and then **all** comments of that issue, not the 20 newest alone: `GET /rest/api/2/issue/{id}/comment`.
+  - *When such a comment names a file, and two files of the issue have that name,* nobody can tell which one it means. Then both stay.
+  - *When such a comment is deleted, or the file is taken out of its text,* Jira deletes the file as well [tried]. So it does not come later either.
+- **A comment that Jira shows only to some people later** is here as if somebody had deleted it there: it is no longer shown. Where Brigade can read it, it is counted with what stays. A file that it names is taken off here.
+  - *So it ends alike in both cases.* Where Brigade cannot read such a comment, it leaves Jira's list, and that is a deletion to us. Where Brigade can read it, `visibility` says it.
+  - *As at Trello, the text of a deleted comment stays in the board's files* (section 7).
+  - *An issue that gets a security level later stays* (section 2.1), because the work item holds what our own side did.
 
 **This is weaker than at Trello:** where a space is open to the whole company, everybody in it can write what our sessions read. The look says who can write there, as far as Jira tells. All of it is an outsider's text to a session, as
 at Trello.
@@ -238,8 +255,8 @@ both give it the same rights, and it may not read who has which role [tried]. A 
 - **What the server keeps when it finds the code:** the site, the space by its id (which stays when the key changes), the team, and the hour. The code need not stay at Jira.
 - **From then on every question names the spaces that gave a code.** The question for spaces takes up to 50 ids [read], and a search takes the space. Each issue in an answer is held against that list before anything of it is used, also when
   it was asked for by its id. The server looks for a new space by the one key that the owner gave.
-- **On a Free site everybody is an admin of every space** [read]. There the code proves only that somebody uses this Jira. Recommendation: that is enough there, because each of them can open and copy the whole space already. The page says
-  so (section 9, question 1).
+- **On a Free site everybody is an admin of every space** [read]. There the code proves only that somebody uses this Jira. That is enough there (`754 3d62c13f`), because each of them can open and copy the whole space already. The page says
+  so.
 - **A Free site that once was on a paid plan** keeps its old permissions, locked [read]. There it can be that nobody can change the description. The page has a sentence for that.
 - **A space that was out of sight and is seen again** waits for the owner and a new code. Jira does not say since when the account can open it. If access is taken and given back between two looks, nobody notices.
 - **A version with a name of ours** could be the code's place too. It needs a feature that not every space has turned on, and people who are no admins can have the right to make one [read]. It stays out, because try 2 speaks for the description.
@@ -253,7 +270,8 @@ The look is the same. Beside what stands there for Trello it says:
 - how many finished issues stay behind, because they would have left the lists by now (section 2.5);
 - how many issues have a security level, and how many comments are for some only. Both numbers are of what Brigade can open;
 - how many issues Jira does not show to Brigade, as "up to so many" (below). For comments there is no such number, so the look says only that there can be more;
-- how many comments stay behind because of who wrote them, and who can write in the space (section 2.4);
+- how many comments and files stay behind because of whose they are, and who can write in the space (section 2.4);
+- that an issue comes whoever made it, a program too;
 - how many texts cannot go back;
 - which types and fields the space uses.
 
@@ -344,13 +362,13 @@ an end of such a work item stays here. It also stays when Jira's move wants a re
 ## 7. What the server keeps, and who can read it: what is different
 
 1. **An id and a secret that reach more than at Trello.** The account can open every space that is open to its whole company, and on a Free site it administers all of them. That Brigade reads only spaces with a code is **our** promise,
-   and Jira does not hold us to it. An operator who wants Jira to hold it gives the id the right to read alone.
-2. **Whoever can open the Brigade Board reads the whole space**, but for issues with a security level and comments for some. That something stays at Jira is shown to everybody in the team, also to those who cannot read it there. The page has the number of what Brigade can read, and "up to so many" for the issues that it cannot. Of comments that it cannot read it says only that there can be some. Otherwise the list would look whole and would not be.
+   and Jira does not hold us to it (`754 adf49b96`). `docs/security.md` says that the id reaches more than Brigade uses. The operator's page says how Jira itself can hold it tighter, such as with an id that may only read.
+2. **Whoever can open the Brigade Board reads the whole space**, but for issues with a security level and comments for some. That something stays at Jira is shown to everybody in the team, also to those who cannot read it there. The page has the number of what Brigade can read, and "up to so many" for the issues that it cannot. Of comments that it cannot read it says only that there can be some. Otherwise the list would look whole and would not be. A comment that was open and is for some only later is not shown any more. Its text stays in the files, as that of a deleted one at Trello.
 3. **Names of people are stored** as at Trello (`754 8af2931e`), and no mail address is.
 4. **Who can write what sessions read** can be a whole company (section 2.4).
 5. **With the way back**, each change here can send mail to people at Jira.
 
-The sentences in `docs/security.md` come with the step that brings each behaviour. Points 1 and 4 are new risks, so the owner is asked before they are built.
+The sentences in `docs/security.md` come with the step that brings each behaviour. Points 1 and 4 are new risks. The owner was asked about both on 2026-12-31 (`754 adf49b96` and `6c4002dd`).
 
 ## 8. The pages and the demo
 
@@ -360,11 +378,10 @@ The pages are drawn on the designer's sheet, in its newest version. Their words 
 
 | | Question | Recommendation | Whose |
 | --- | --- | --- | --- |
-| 1 | How does somebody show that a space is theirs, also on a Free site? | the code in the description, and on a Free site the same with a sentence that says what it proves there | the owner |
-| 2 | Whose comments come in, when Jira gives no list of members? | those of active accounts of people; not of customers, programs and closed accounts. It is weaker than at Trello (section 2.4) | the owner |
-| 3 | The server's id and secret reach every space that is open to the whole company. On a Free site they administer all of them (section 7). Is that taken on? | yes, with the code for each space as our own bound, and with a sentence for operators on how Jira can hold it as well | the owner, before the way in is built |
-| 4 | Many moves to "done" at Jira may want a resolution. Does the yes ask for one then? | not in the first version. Such a move is held back, and the work item says why (section 6) | the advisor and the designer |
-| 5 | Finished work does not go to Jira, as a choice at the yes | a candidate for later, for Trello too | the advisor and the designer |
+| 1 | Many moves to "done" at Jira may want a resolution. Does the yes ask for one then? | not in the first version. Such a move is held back, and the work item says why (section 6) | the advisor and the designer |
+| 2 | Finished work does not go to Jira, as a choice at the yes | a candidate for later, for Trello too | the advisor and the designer |
+
+The owner's three questions were answered on 2026-12-31, each as this plan recommended: `754 3d62c13f`, `6c4002dd` and `adf49b96`.
 
 Settled by the advisor on 2026-12-31:
 
@@ -374,14 +391,15 @@ Settled by the advisor on 2026-12-31:
 - software and business spaces come first;
 - a team has one tool;
 - the name of a release keeps its limit of 48 characters;
-- the statuses of the group "done" are one list here, and the look asks which of them are dropped work.
+- the statuses of the group "done" are one list here, and the look asks which of them are dropped work;
+- an issue comes whoever made it, and files follow the rule for comments.
 
 ## 10. What the one interface has to give a second tool
 
 This section is for the lane that builds points 3 and 5 of section 11.1 of [the Trello plan](trello-sync.md). It says what the shared code needs
 from a tool, what Jira can answer, and where the two differ. How the interface is written in Rust is the lane's choice.
 
-It was read in the code of `6ece4a04`. The lane then held it against work item 793, which is built and not on `master` yet (2026-12-31). What 793 brings is named here by its new shapes:
+It was read in the code of `6ece4a04`. The lane then held it against work item 793, which is on `master` since 2026-12-31 (`933ee413`). What 793 brought is named here by its new shapes:
 
 - `Stands` (open, done, dropped, away) says how a card stands. `says_done` beside it says that the tool calls the work done.
 - `InList` is a place: first, or behind a card.
@@ -497,7 +515,7 @@ one, unclear). The way to the answers moves behind the interface.
 - **A new issue begins in its workflow's first status**, not in any list. The request that makes it can carry a transition [read]. Jira makes the issue also when it refuses that transition, and says so inside an answer that reads as a success [tried].
   So the answer is read to its end. After such a refusal the issue is remembered as made, and stands in the first status.
 
-**4. Files** follow 780 and 788. The four methods, `asks::takes_off` and the largest size go into the interface as they are. Jira's calls for them are read when that step is planned.
+**4. Files** follow 780 and 788. The four methods, `asks::takes_off` and the largest size go into the interface as they are. Whether a file comes is said by the tool, as for a comment (below). Jira's calls for them are read when that step is planned.
 
 **5. Be called.** The shared code works without a call already. Jira answers "nothing calls": a service account could not register a webhook, as developers report [read].
 
@@ -520,8 +538,8 @@ when Brigade was let in. For Jira that proof is what the server kept when it fou
   string that version 2 of the interface gives for a description [tried]. So Jira's module answers "in another form". The tool says one of four things: this is the text, this is the text in another form, this is a part of it, or it is not known.
   - *That* something was written over is seen from the order of the changes: somebody else changed this field after our last reading and before our write. The texts are not compared for it.
   - The text is then kept as Jira gives it, and marked with what it is. Where it is not known, the work item says that a text was written over and links to Jira's history.
-- **The history is asked for by field, and never for comments.** When somebody deletes an open comment, Jira keeps its whole text in the history, for everybody who can open the issue. Of a comment that only some could read it says only that one was
-  removed [tried]. So a text that somebody took back must not come here by that way.
+- **The history is asked for by field, and never for comments or files.** When somebody deletes an open comment, Jira keeps its whole text in the history, for everybody who can open the issue. Of a comment that only some could read it says only that one was
+  removed [tried]. So a text that somebody took back must not come here by that way. The history also names a file that our account may not open [tried].
 - **If a text came here whole**, said for each text. `Takes` says it for a whole tool, and `come_whole` in `arrive.rs` works it out for each card from passwords and lengths alone. At Jira a panel is enough to lose
   something. So `SourceCard` gets a word from the tool: *this text has something that did not come here*. The way back then says `NotWhole`, which is there already.
 
@@ -575,8 +593,9 @@ when Brigade was let in. For Jira that proof is what the server kept when it fou
 | `is_id`, in the request builders | 24 hex digits | each tool's own check |
 | `Source` | a board, its lists, cards, people and notes | a tool's releases as well: id, name, text, link, out or not, the day, and which cards are in it (section 2.5). Trello gives none |
 | `Trouble` and its sentences | say "Trello" | the kinds stay, and the sentence takes the tool's name |
+| Whose comments and files come in | `notes()` in `arrive.rs` and `files()` in `attached.rs` look if the writer is in the list of the board's people | the tool says of each comment and file that it comes, or why it stays. Jira's people are also those who made an issue or have it. So a program that made an issue would pass today, with all that it wrote. Two reasons are new. *Not a person's active account* leaves alone what is here already. *For some only* takes it away, as a deletion does (`notes_then` in `follow.rs`, `gone` in `attached.rs`). There a comment that stays counts as read, or the number of comments would never be whole |
 
-**What fits as it is:** `lists`, `people`, `notes`, and the stop at `may_go` before every write. A status of Jira is a list. Its history can be read for up
+**What fits as it is:** `lists`, `people`, and the stop at `may_go` before every write. A status of Jira is a list. Its history can be read for up
 to 1,000 issues a call, by field [read], which serves `deeds`.
 
 ### 10.5 How the lane knows that it is right
@@ -611,14 +630,14 @@ Each is a work item that ends with something to look at. All of it is behind the
 | 1 | **The tries** (section 12) | a table of what a real Jira answered, in place of the marks **[to try]**. What is left needs an id that may write | the made-up site |
 | 2 | **One interface to a tool** (section 10), in the general part's lane | the Trello demo as before; the second, made-up tool passes beside it. One thing changes for teams at Trello, and is not behind the switch: what a card did not take is tried again as soon as somebody changes that card (10.2, group 2) | 793 |
 | 3 | **The board can hold it** (section 2.2), Go and Rust in one commit | a work item made by hand shows its whole key and its lines, in the app and in a session; a release says which epic or version it is, a work item names its release, and the project's page has "Comes out next"; an older plugin shows the work item and the release without that | |
-| 4 | **What becomes what**: Jira's module in `brigade-connect`, held to made-up spaces in files | two made-up spaces from files, one with versions and one with epics alone, drawn as our board with its releases and what stays behind. No comment that only some may read is in the files, and no text of a deleted one. A made-up space with finished issues, an epic and a sub-task, and with nothing hidden, says nothing of hidden issues. One with a hidden issue says "up to 1" | 2, 3, question 2 |
-| 5 | **The way in**: the operator's files, `--check-jira`, the code, the look, one press | a space of the made-up site on the development server | 1, 4, questions 1 and 3 |
-| 6 | **In step** | an issue moved at Jira moves here; the network goes and comes back; a deleted issue is seen; an epic that is done at Jira is out here, finished work leaves after 14 days, and a release that is taken back stands on Home as one line | 5 |
+| 4 | **What becomes what**: Jira's module in `brigade-connect`, held to made-up spaces in files | two made-up spaces from files, one with versions and one with epics alone, drawn as our board with its releases and what stays behind. No comment that only some may read is in the files, and no text of a deleted one. A made-up space with finished issues, an epic and a sub-task, and with nothing hidden, says nothing of hidden issues. One with a hidden issue says "up to 1" | 2, 3 |
+| 5 | **The way in**: the operator's files, `--check-jira`, the code, the look, one press | a space of the made-up site on the development server | 1, 4 |
+| 6 | **In step** | an issue moved at Jira moves here; the network goes and comes back; a deleted issue is seen; a comment that is for some only later is not shown any more; an epic that is done at Jira is out here, finished work leaves after 14 days, and a release that is taken back stands on Home as one line | 5 |
 | 7 | **Copies that are here already**: a team that copied its space by script has the key at the start of each title and no `elsewhere`. The look finds them by that key and shows how many, and the owner's press ties them, by the issue's id from then on. Where two work items have one key, or a title was changed, the look names them and ties none. Such scripts made roadmap items of epics. Those stay, the look says how many there are, and the team ends them | such a board, brought without one issue twice | 5 |
 | 8 | **The way back, first half**: comments, moves, ended, opened again | a move that Jira allows, and one that it does not, with its reason | 6 |
 | 9 | **The way back, second half**: title, description, labels, assignee, place, new issues | both texts side by side, settled on both sides | 8 |
 | 10 | **Several spaces** | two spaces with equal numbers on one board | 6 |
-| 11 | **Files** | as for Trello | 6 |
+| 11 | **Files** | as for Trello. An issue has an open file and one inside a comment for some only, which Brigade can read: the first is here, and the second is counted | 6 |
 
 One way is finished with step 6. From step 5 on each step has a stand-in for Jira on the machine's own address, and is tried at the made-up site as well.
 
@@ -640,7 +659,7 @@ The tries run at a made-up Jira with made-up content alone. It is on a trial of 
 
 The numbers 0.1 and "less than a second" are those of a site with some 50 issues. A large one can be slower [read].
 
-**Tried on the same day with the server's own account,** whose id may only read. It made 51 calls and wrote nothing. The spaces are these:
+**Tried on the same day with the server's own account,** whose id may only read. It made 56 calls and wrote nothing. The spaces are these:
 
 | Space | Who can open it | Our account |
 | --- | --- | --- |
@@ -657,6 +676,7 @@ The numbers 0.1 and "less than a second" are those of a site with some 50 issues
 | 8d | **A comment that only some may read, and our account is one of them** | it comes, and has `visibility` with the kind and the name of the role. That is so in the issue, in the list of comments and in the bulk reading. One for a role that our account does not have does not come, and Jira's number of comments leaves it out | 2.1 |
 | 8e | **Hidden issues** | `CREW` has 7 in the total and 6 in a search, and one issue there is hidden from our account. After a move to another space the total stayed too high until the next change. A change of the hidden issue moved the time of the space, to the millisecond | 4.3, 5 |
 | 8b | **Refusals, first half** | a comment that the space allows and the id does not: 401, "Unauthorized; scope does not match". Nothing was written | 6, 10.2 |
+| 11 | **A file inside a comment for some only** | `CREW-10` has three files: an open one, one in a comment for a role that our account has, and one in a comment for admins. The list has the first two, with no mark on the second. The third answers 403, and only the history names it. The text of the second comment names its file in version 2 of the interface. With a person's account: a picture is named there too, and Jira deletes the file when its comment is deleted or the file is taken out of the text | 2.4, 10.2 |
 
 **Still to be tried:**
 
