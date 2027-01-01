@@ -270,7 +270,7 @@ The page **Jira**, under **The team**, tells everybody in the team how many work
 
 **When Brigade cannot open the space any more,** the page says so and since when, and not why, because Jira does not say it. Everything here stays as it is, and can be worked on. Nothing goes on by itself, also when Brigade can open the space again, because whoever closed it may have meant it. Press **Bring it back…**: the window shows how to let Brigade in, and a new code for the space. What changed there meanwhile comes then. Or let go of the space here.
 
-**When the page says that the space is not read any more,** whoever runs your server went back to an older version for a while, and the server lost how the space is read. Everything here stays as it is, and can be worked on. Press **Let go of it…**, and then bring the space again as at first, with a new code. Its work is recognised, and nothing comes twice. Look once more at what is done in Jira and what is dropped.
+**When the page says that the space is not read any more,** whoever runs your server went back to an older version for a while, and the server lost how the space is read. Everything here stays as it is, and can be worked on. Press **Let go of it…**, and then bring the space again as at first, with a new code. Its work is recognised, and nothing comes twice. In the look you say once more where each list goes, and what is done and what is dropped in Jira.
 
 ## Who has it
 

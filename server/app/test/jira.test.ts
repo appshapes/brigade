@@ -73,7 +73,7 @@ test("a space that Brigade cannot open any more, or can again, says so and what 
   assert.equal(bar("added_again"), "Brigade can open Ferry app in Jira again. Bring it back, or let go of the space here.");
   // The server lost how it is read. No code brings that back, so there is no button for it.
   const lost = "This server went back to an older version for a while, and lost how to read this space.";
-  assert.deepEqual(of("way_lost", true), ["Ferry app is not read any more", `${lost} ${asItWas} Let go of the space, then bring it again from this page. Its work is recognised, and nothing comes twice. In the look you say once more what is done and what is dropped in Jira.`, undefined]);
+  assert.deepEqual(of("way_lost", true), ["Ferry app is not read any more", `${lost} ${asItWas} Let go of the space, then bring it again from this page. Its work is recognised, and nothing comes twice. In the look you say once more where each list goes, and what is done and what is dropped in Jira.`, undefined]);
   assert.deepEqual(of("way_lost", false), ["Ferry app is not read any more", `${lost} ${asItWas} An owner of your team can see to it.`, undefined]);
   assert.equal(bar("way_lost"), "Ferry app is not read from Jira any more. Let go of the space here, and bring it again.");
   // A space is asked for in a pause too, so the page says it then as well: it does not go on by the press that ends the pause.

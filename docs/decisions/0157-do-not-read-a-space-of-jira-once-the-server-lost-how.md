@@ -13,7 +13,7 @@ An operator can go back to the release before. 0.77.0 does not know a space of J
 ## Decision
 
 - **A space of which the server does not know any more how it is read, is not read.** Everything on the board stays as it is, also in a pause and through every start. That it is missing can be told exactly, because whoever brings a space always says it, also when all of it is the usual.
-- **The owner lets go of the space and brings it again.** They make the choices once more in the look they know. Its work is recognised, so nothing comes twice. A new code alone does not bring it back.
+- **The owner lets go of the space and brings it again.** They make the choices once more in the look they know, also where each list goes. Its work is recognised, so nothing comes twice, and who is who is still known. A new code alone does not bring it back.
 - **The server does not guess.** It works the state out when it reads the space, and writes no new word into what it keeps, so that the releases before still start on the directory.
 
 ## Alternatives considered
