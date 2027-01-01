@@ -8,7 +8,6 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use brigade_connect::trello::TRELLO as THERE;
 use tokio::sync::{Notify, watch};
 use tokio::task::JoinSet;
 use tokio::time::Instant;
@@ -145,10 +144,10 @@ async fn goes_through(
     work: &AtWork,
 ) -> Result<(), Stopped> {
     let place = arrivals.place().await;
-    let (connection, board) = (work.connection.clone(), work.board.clone());
+    let (tool, connection, board) = (work.tool, work.connection.clone(), work.board.clone());
     let written = arrivals.write(folds, engine, (work, place), move |here, at| {
         Ok(Coming {
-            files: here.put_right((THERE, &connection, &board), at)?,
+            files: here.put_right((tool, &connection, &board), at)?,
             items: 0,
             goes: BTreeMap::new(),
             is: Far::default(),

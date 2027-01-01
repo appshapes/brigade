@@ -177,7 +177,6 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
         const response = await route.fetch();
         const said = await response.json() as { result: LookAnswer };
         const { people, there } = said.result.beside;
-        for (const one of people) [, one.shown, one.username] = /^(.+?)(?: \((Jira \d)\))?$/.exec(one.shown)!.map((part) => part ?? "") as [string, string, string];
         if (!hasNone) there!.has[people.find(({ username }) => username === "Jira 1")!.id] = { key: "QUAY-7", cards: 6 };
         await route.fulfill({ response, json: said });
       });

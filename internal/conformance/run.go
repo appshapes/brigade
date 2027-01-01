@@ -11,6 +11,7 @@ import (
 	"runtime/debug"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/appshapes/brigade/internal/protocol"
@@ -30,6 +31,14 @@ type runner struct {
 	// run guaranteed to precede every case, so C-01 can assert 4.2's "touch
 	// nothing" from it whatever order the cases run in.
 	describeTouched []string
+	// limitRanOut is the id of the case in which a wait on a watch first ran
+	// out, and nil until one does. From then on
+	// T.Limit gives the protocol's own numbers, so that an adapter whose
+	// watch hangs costs a run the time of --limits-at-least once and not
+	// once for each case: ten cases of a minute each would outlive the
+	// fixture's lease, and `go test`'s own timeout in CI, and the run would
+	// then name neither the cases nor the cause.
+	limitRanOut atomic.Pointer[string]
 }
 
 // Run executes the suite: it resolves the adapter, creates the run
@@ -98,6 +107,9 @@ func Run(ctx context.Context, opts Options, cases []Case, environ []string, stdo
 	}
 	start := time.Now()
 	report := &Report{Adapter: AdapterInfo{Command: strings.Join(r.launcher.argv(nil), " ")}, Shuffle: opts.Shuffle}
+	if opts.LimitsAtLeast > 0 {
+		report.LimitsAtLeast = opts.LimitsAtLeast.String()
+	}
 
 	described, err := r.runDescribe(ctx)
 	if err != nil {
@@ -127,6 +139,10 @@ func Run(ctx context.Context, opts Options, cases []Case, environ []string, stdo
 			code = ExitLauncher
 			break
 		}
+	}
+
+	if ranOut := r.limitRanOut.Load(); ranOut != nil && opts.LimitsAtLeast > 0 {
+		report.LimitRanOutIn = *ranOut
 	}
 
 	// The fixture's sessions are registered once and never heartbeated, so

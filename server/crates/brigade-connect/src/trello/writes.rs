@@ -9,16 +9,7 @@ use super::asks::is_id;
 use crate::back::{Field, Goes, Set};
 use crate::made::{Made, NewCard};
 use crate::source::Label;
-
-/// One request that changes something there.
-#[derive(Clone, PartialEq, Eq)]
-pub struct Write {
-    pub method: &'static str,
-    /// The path, with no word of anybody's in it.
-    pub path: String,
-    /// JSON, or empty for what has none.
-    pub body: String,
-}
+pub use crate::tells::Write;
 
 /// The change of a card. All that is the card's own is one request, so that nobody sees half of it there. Each who comes onto it or goes off
 /// it, and each label, is one of its own: a whole list of them would take off what somebody puts on it at this moment. Each has the fields
@@ -34,6 +25,8 @@ pub fn card(goes: &Goes, number: Option<f64>) -> Vec<(BTreeSet<Field>, Write)> {
         everybody,
         labels,
         stands,
+        // Its cards can go anywhere.
+        way: _,
     } = &goes.set;
     let mut body = Map::new();
     let mut set = |name: &str, value: Option<Value>| {

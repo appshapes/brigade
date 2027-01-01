@@ -35,7 +35,7 @@ test("no sentence about a space of Jira speaks of Trello, of a card or of an arc
     ...[0, 1, 12].map((n) => arrived(space(), n)), howFar(space({ of: 30 })), ...["came", "came_again", "archived", "let_go"].map((is) => happened({ is, items: 3, tool: "jira" })),
     apartName([apart(["list"])], t), apartName([apart(["text"])], t), apartSaid(apart(["list"]), t), apartSaid(apart(["ended"], { there: "" }), t),
     goesSaid(3, "Mira Lund", "Sam", undefined, false, false, t), goesSaid(3, "Mira Lund", "Sam", "Dana", false, false, t),
-    ...["changed on Jira", "created in To do", "moved to Review", "commented", "ended: done"].map((what) => cameSaid({ what, theirs: { tool: "jira" } })),
+    ...["changed in Jira", "created in To do", "moved to Review", "commented", "ended: done"].map((what) => cameSaid({ what, theirs: { tool: "jira" } })),
     numbersSaid([10_001], true, t), numbersSaid([10_001], false, t), numbersSaid([10_001, 20_001], true, t),
     ...[...reasons.map((why) => left(why, { card: 41, title: "Show the departures", name: "Kim Ortiz" })), ...ofAll.map((why) => left(why, { name: "Kim Ortiz" }))].map((one) => stayed([one], undefined, space()).map(({ title, says }) => [title, says])),
   ].flat(3).filter((one) => typeof one === "string");

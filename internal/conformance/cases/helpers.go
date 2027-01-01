@@ -145,8 +145,9 @@ func watchEndsUnauthorized(t *conformance.T, w *conformance.WatchProc, after str
 	} else if rb, isBool := rv.(bool); !isBool || rb {
 		t.Errorf("watch after %s: error.retryable %v, want false (4.6)", after, rv)
 	}
-	if exit, ok := w.Wait(2 * time.Second); !ok {
-		t.Errorf("watch after %s: still running 2 s after the error event; want exit 5 (4.4.9)", after)
+	limit := t.Limit(2 * time.Second)
+	if exit, ok := w.Wait(limit); !ok {
+		t.Errorf("watch after %s: still running %s after the error event; want exit 5 (4.4.9)", after, limit)
 	} else if exit != protocol.CodeUnauthorized.Exit() {
 		t.Errorf("watch after %s: exit %d, want %d (4.4.9)", after, exit, protocol.CodeUnauthorized.Exit())
 	}

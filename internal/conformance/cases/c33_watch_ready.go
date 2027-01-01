@@ -60,9 +60,10 @@ func runC33(t *conformance.T) {
 
 	w.ExpectNone(time.Second)
 	w.CloseStdin()
-	exit, exited := w.Wait(5 * time.Second)
+	limit := t.Limit(watchExitDeadline)
+	exit, exited := w.Wait(limit)
 	if !exited {
-		t.Errorf("message watch: still running 5 s after stdin EOF (4.4.9)")
+		t.Errorf("message watch: still running %s after stdin EOF (4.4.9)", limit)
 	} else if exit != 0 {
 		t.Errorf("message watch: exit %d after stdin EOF, want 0 (4.4.9)", exit)
 	}

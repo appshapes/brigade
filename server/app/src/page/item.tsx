@@ -171,7 +171,7 @@ function Whole({ item, draft }: { item: Item; draft: string }) {
           {whole?.elsewhere && <AlsoOnIt of={whole.elsewhere} assignee={item.assignee_id} />}
           {canBeUrgent(item) && <Fact name="Urgency" none={!item.urgent} isOn={!!item.urgent} change={() => act({ do: "urgent", id: item.id, is: !item.urgent })}>{item.urgent ? <Urgent /> : "Not urgent"}</Fact>}
           <Fact name="Tags" none={item.tags.length === 0} change={change("tag")}>{item.tags.length > 0 ? item.tags.map((tag) => <Tag key={tag} tag={tag} />) : "None"}</Fact>
-          {!item.kind && <Fact name="Roadmap item" none={!roadmap} change={change("put")}>{roadmap ? `${roadmap.number} ${roadmap.title}` : "None"}</Fact>}
+          {!item.kind && <Fact name="Roadmap item" none={!roadmap} change={change("put")}>{roadmap ? `${numbered(roadmap)} ${roadmap.title}` : "None"}</Fact>}
           {!!shown.projects?.length && <OfProject item={item} />}
           {!ended && item.stands !== "done" && <Fact name="Waits on" none={!waits} change={change("waits")}>{waits ?? "Nothing"}</Fact>}
           {whole?.elsewhere && <OfCard id={whole.id} number={whole.number} of={whole.elsewhere} list={item.kind ? undefined : listName(shown, item.list)} history={whole.history} />}

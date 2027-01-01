@@ -73,7 +73,7 @@ The same three parts, the same kind of connection, the same switch for a feature
 | A level above the epic | does not come, and the look names it |
 | Assignee | the same: both have one |
 | Priority, reporter where it is another than the creator, links to other issues, the issue that a sub-task belongs to | one small table under the description, with the due date, in Jira's words. A line is there only when it says something. They are changed at Jira alone. A link "is blocked by" is no wait here, because nobody here said it. **The title of another issue comes only when that issue may come itself.** Otherwise its key stands alone: it can have a security level, or be in a space that gave no code |
-| Due date | a line of that table |
+| Due date | a line of that table. Jira has a day and the board a moment, so it is kept as 10:00 UTC of that day: read from Honolulu to Auckland it is the same day |
 | Sprint, components, versions that an issue was found in, estimates, logged time, votes, watchers, fields that a company made | no place. The look names those that the space uses, but for watchers: whoever makes an issue watches it, so each space has them |
 | Description | Markdown, made from Jira's own form of text (section 2.3) |
 | A comment | the same, but for one that only some may read: it stays at Jira. Jira marks it with the field `visibility`, in each way to read comments [tried]. It is counted when Brigade can read it. One that Brigade cannot read is not in Jira's own number of comments either [tried] |
@@ -153,7 +153,7 @@ at Trello.
 
 ### 2.5 What comes out: epics, versions and finished work
 
-A release here belongs to a project. So **a space brings a project of its own**, with the name of the space. Of the space's description nothing comes, because the code stands there (section 4.2). The roadmap is
+A release here belongs to a project. So **a space brings a project of its own**, with the name of the space, and "(Jira)" behind it where the team has a project of that name. Of the space's description nothing comes, because the code stands there (section 4.2). The roadmap is
 empty on the first day.
 
 **What a release is, is settled once for each space, on the look,** and is kept with the space. Never both hold for one work item: finished work leaves the lists only when every release that it names is out, and an epic that never
@@ -171,7 +171,7 @@ ends would keep it there.
 
 - **How Jira tells which of the two holds:** its list of versions gives for each the number of issues in each status group [read].
 - **When a space gets its first version later,** nothing changes by itself. The space's page offers it. Nor does anything change when a team that uses versions has none with open work for a while.
-- **An issue with more than eight versions** is in the first eight here, because a work item names at most eight releases. The rest stand in a line beside the text.
+- **An issue with more than eight versions** is in the first eight here, because a work item names at most eight releases. The rest stand in the last row beside the text: "Versions: also 1.16 and 1.17".
 - **A release here comes out because Jira says so,** never the other way. The version's day goes over, and its other dates do not.
 - **A work item is put into a release only while that release is not out.** So a version that was out before the space came makes no release here. Neither an issue that is put into a version later, nor one that was unfinished when the
   version came out, is put into it. They leave the lists by the 14 days.

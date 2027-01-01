@@ -108,6 +108,35 @@ func TestHumanTable(t *testing.T) {
 	}
 }
 
+// A report of a run with longer limits says so in both its forms, and up to
+// which case they held; any other report says nothing of them.
+func TestReportSaysThatTheLimitsWereLonger(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ limits, ranOutIn, first, doc string }{
+		"the protocol's": {"", "", "3 cases selected.", ""},
+		"longer":         {"1m0s", "", "3 cases selected, a watch's limits at least 1m0s and not the protocol's own.", `"limits_at_least": "1m0s"`},
+		"until one ran out": {
+			"1m0s", "C-30", "3 cases selected, a watch's limits at least 1m0s until the first one ran out, in C-30, and the protocol's own after it.",
+			`"limit_ran_out_in": "C-30"`,
+		},
+	} {
+		r := sampleReport()
+		r.LimitsAtLeast, r.LimitRanOutIn = tc.limits, tc.ranOutIn
+		var human, doc strings.Builder
+		r.WriteHuman(&human)
+		if err := r.WriteJSON(&doc); err != nil {
+			t.Fatal(err)
+		}
+		if first, _, _ := strings.Cut(human.String(), "\n"); !strings.HasSuffix(first, "protocol 1, "+tc.first) {
+			t.Errorf("%s: the first line is %q", name, first)
+		}
+		if !strings.Contains(doc.String(), tc.doc) ||
+			strings.Contains(doc.String(), "limits_at_least") != (tc.limits != "") || strings.Contains(doc.String(), "limit_ran_out_in") != (tc.ranOutIn != "") {
+			t.Errorf("%s: the JSON report is\n%s", name, doc.String())
+		}
+	}
+}
+
 func TestReportExitCode(t *testing.T) {
 	t.Parallel()
 	if sampleReport().exitCode() != ExitFail {

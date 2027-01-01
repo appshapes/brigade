@@ -540,7 +540,7 @@ func fileLines(board *workitem.Board, it *workitem.Item) []string {
 		line := "  " + strconv.Quote(workItemText(f.Name)) + fileFacts(f) + ", id " + f.ID + ", " + f.At.UTC().Format(workItemStamp) + workItemBy(board, f.By, f.ByID, f.Session, f.Theirs)
 		if f.Went != "" && it.Elsewhere != nil {
 			// Whoever can read that board can open it there.
-			line += ", on its card on " + workitem.ToolName(it.Elsewhere.Tool) + " too"
+			line += ", on its card " + workitem.InTool(it.Elsewhere.Tool) + " too"
 		}
 		out = append(out, line)
 	}

@@ -6,22 +6,22 @@ What ends work there: [End { id: "10512", name: "Done", is_dropped: false }]
 
 PIER-13 On no list of anybody
     tags: Story
-    priority: Medium
+    Priority: Medium
 
 PIER-11 Left over
     tags: Story
-    priority: Medium
+    Priority: Medium
 
 PIER-9 Pay back in Gothenburg
     tags: Story
     release: PIER-2 Nobody has to call the harbour for…
-    priority: Medium
+    Priority: Medium
 
 PIER-7 Show the day on which it is paid
     tags: Subtask
     release: Nobody has to call the harbour for their money…
-    priority: Medium
-    part of PIER-6 Pay back a cancelled crossing
+    Priority: Medium
+    Part of: PIER-6 https://quay.example/browse/PIER-6
 
 == In Progress (Some(InProgress))
 
@@ -29,32 +29,31 @@ PIER-6 Pay back a cancelled crossing
     assignee: Kim Ortiz
     tags: Story
     release: Nobody has to call the harbour for their money…
-    priority: Medium
+    Priority: Medium
 
 == Done (Some(Done))
 
 PIER-10 Finished last week
     tags: Story
-    priority: Medium
+    Priority: Medium
 
 PIER-8 Pay back in kronor
     tags: Story
     release: Nobody has to call the harbour for their money…
-    priority: Medium
+    Priority: Medium
 
 What comes out: Epics
-- Nobody has to call the harbour for their money… [Nobody has to call the harbour for their money any more] 2027-02-01
-    https://quay.example/browse/PIER-1
-    Every cancelled crossing costs a morning on the phone.
-- PIER-2 Nobody has to call the harbour for… [Nobody has to call the harbour for their money, in Gothenburg]
-    https://quay.example/browse/PIER-2
-
+In the project Pier desk:
+- Nobody has to call the harbour for their money… (epic PIER-1)
+    | Written in Jira: Nobody has to call the harbour for their money any more, https://quay.example/browse/PIER-1
+    |
+    | Every cancelled crossing costs a morning on the phone.
+- PIER-2 Nobody has to call the harbour for… (epic PIER-2)
+    | Written in Jira: Nobody has to call the harbour for their money, in Gothenburg, https://quay.example/browse/PIER-2
 - out: Finished with work left
 - will not come out: []
 
 What stays:
-- comments, ForSome: 0
-- comments, NoActivePerson: 0
 - Finished(1)
 - Epics(2)
 - texts that lost something: 0

@@ -49,11 +49,7 @@ func collectMessageIDs(w *conformance.WatchProc, want map[string]bool, deadline 
 	}
 	until := time.Now().Add(deadline)
 	for len(missing) > 0 {
-		remaining := time.Until(until)
-		if remaining <= 0 {
-			break
-		}
-		ev, ok := w.Next(remaining)
+		ev, ok := w.Next(time.Until(until))
 		if !ok {
 			break
 		}
@@ -74,11 +70,7 @@ func collectMessageIDs(w *conformance.WatchProc, want map[string]bool, deadline 
 func expectMessageID(t *conformance.T, w *conformance.WatchProc, id string, deadline time.Duration) conformance.Event {
 	until := time.Now().Add(deadline)
 	for {
-		remaining := time.Until(until)
-		if remaining <= 0 {
-			t.Fatalf("message watch: no `message` event for %s within %s (4.5.2)", id, deadline)
-		}
-		ev, ok := w.Next(remaining)
+		ev, ok := w.Next(time.Until(until))
 		if !ok {
 			t.Fatalf("message watch: no `message` event for %s within %s (4.5.2)", id, deadline)
 		}

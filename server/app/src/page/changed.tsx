@@ -5,14 +5,15 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { flushSync } from "react-dom";
 import { inShort } from "../core/marks.ts";
 import type { Mark, Project } from "../shapes.ts";
-import { askedFor, atFirst, batchWords, byDay, changedWords, daysAgo, isDay, linesOf, workTold, type Batch, type By, type Told } from "../core/changed.ts";
+import { askedFor, atFirst, backWords, batchWords, byDay, changedWords, daysAgo, isDay, linesOf, workTold, type Batch, type By, type Told } from "../core/changed.ts";
+import { inTool } from "../core/elsewhere.ts";
 import { lineWords } from "../core/lines.ts";
 import type { Shown } from "../core/store.ts";
 import { ofProject } from "../core/named.ts";
 import { dayOf, listed, releaseName } from "../core/project.ts";
 import { atOf, Pick, type At, type Option } from "./dialog.tsx";
 import { Icon } from "./icons.tsx";
-import { called, OverMark, signed, whose } from "./looks.tsx";
+import { called, numbered, OverMark, signed, whose } from "./looks.tsx";
 import { Part } from "./project.tsx";
 import { useToRelease } from "./release.tsx";
 import { Sign } from "./requirement.tsx";
@@ -127,9 +128,12 @@ function Row({ project, one }: { project: Project; one: Told }) {
   const shown = useShown();
   const open = useOpenItem();
   const toRelease = useToRelease();
-  const { says, title } = changedWords(project, one)!;
+  const { says, title: about } = changedWords(project, one)!;
+  const back = !("says" in one) && one.what === "not_out" ? project.releases.find(({ id }) => id === one.release) : undefined;
+  const title = back ? backWords(shown, back) : about;
   const all = ("says" in one ? undefined : one.all_by) ?? [one];
-  const who = everybody(shown, all);
+  // Of a version Jira does not say who took it back.
+  const who = back && !one.by && !("says" in one) && one.theirs ? `Taken back ${inTool(one.theirs.tool)}` : everybody(shown, all);
   // Whose word a decision is, which is not always whoever wrote it down.
   const line = "says" in one ? undefined : one.line;
   const word = line && !["withdrawn", "ended", "taken_back"].includes(line.kind) && lineWords(line, (name, id) => whose(shown, name, id) ?? "somebody");
@@ -147,7 +151,7 @@ function Row({ project, one }: { project: Project; one: Told }) {
   const { item, requirement } = one;
   // What was decided on the project, and what became of its texts, is at the foot of its page too.
   if (one.what === "project" || (one.what === "decided" && !item && !requirement)) return <a href="#comments" onClick={() => document.getElementById("comments")?.focus()}>{words}</a>;
-  if (one.what === "published" && project.releases.some(({ id }) => id === one.release)) return <a {...toRelease(one.release!)}>{words}</a>;
+  if ((one.what === "published" || one.what === "not_out") && project.releases.some(({ id }) => id === one.release)) return <a {...toRelease(one.release!)}>{words}</a>;
   // One in doubt asks for its answer where it stands.
   if (item && one.what !== "in_doubt") return <a href={open.address(item.id)} data-id={item.id} onClick={(event) => open.click(event, item.id)}>{words}</a>;
   return requirement ? <a href={`#${requirement}`}>{words}</a> : <div className="room">{words}</div>;
@@ -195,7 +199,7 @@ function OfWork({ batch }: { batch: Batch }) {
       <button type="button" className="batch" data-holds={all.map(({ item }) => item.id).join(" ")} aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>{words}<Icon is="next" /></button>
       {isOpen && (
         <ul>
-          {all.map(({ item, ...by }) => <li key={item.id}>{link(item.id, <><span className="number">{item.number}</span><span className="title">{item.title}</span>{isOfSeveral && <span className="end quiet small">{nameOf(shown, by)}</span>}</>)}</li>)}
+          {all.map(({ item, ...by }) => <li key={item.id}>{link(item.id, <><span className="number">{numbered(item)}</span><span className="title">{item.title}</span>{isOfSeveral && <span className="end quiet small">{nameOf(shown, by)}</span>}</>)}</li>)}
         </ul>
       )}
     </li>
@@ -207,6 +211,6 @@ function Of({ one }: { one: Told }) {
   const { what, is } = one;
   if (what === "marked" && is !== "same" && is !== "taken_back") return <Sign is={is === "does_not_hold" ? "not_yet" : (is as Exclude<Mark["is"], "does_not_hold">)} />;
   if (what === "decided") return <Icon is={is === "withdrawn" || is === "ended" || is === "taken_back" ? "back" : "ruled"} />;
-  if (what === "commented" || what === "project") return <Icon is={what === "commented" ? "comment" : "edit"} />;
+  if (what === "commented" || what === "project" || what === "not_out") return <Icon is={what === "commented" ? "comment" : "edit"} />;
   return <Icon is={what === "published" || is === "same" ? "check" : what === "demanded" ? "add" : what === "broken" || is === "taken_back" ? "close" : what === "ended" ? "goal" : "waits"} />;
 }

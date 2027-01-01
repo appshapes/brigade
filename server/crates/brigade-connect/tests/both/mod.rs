@@ -12,7 +12,8 @@ use brigade_connect::back::Went;
 use brigade_connect::follow::{Following, Prints, board_then, follow};
 use brigade_connect::right::KnownAs;
 use brigade_connect::source::{
-    Deed, Does, Is, Label, Row, Source, SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson, Stands,
+    Deed, Does, Is, Label, Row, Source, SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson,
+    Stands, Tool,
 };
 use brigade_connect::trello::{TRELLO, stands};
 use brigade_connect::{Answers, Awaited, Changes, arrive};
@@ -99,6 +100,7 @@ pub fn card(nth: usize, list: &str) -> SourceCard {
 
 /// A board there and the team's board, which are in step until one of them is changed.
 pub struct Both {
+    pub tool: Tool,
     pub there: SourceBoard,
     pub here: Board,
     pub prints: Prints,
@@ -127,6 +129,11 @@ impl Both {
 
     /// `writes`: what the files say that the board came with.
     pub fn brought(writes: impl Fn(String) -> String) -> Self {
+        Self::of(TRELLO, |_| (), writes)
+    }
+
+    /// The same of another tool, whose board is `made` first.
+    pub fn of(tool: Tool, made: impl Fn(&mut SourceBoard), writes: impl Fn(String) -> String) -> Self {
         let mut there = SourceBoard {
             id: "ferry".to_owned(),
             name: "Ferry app".to_owned(),
@@ -146,7 +153,9 @@ impl Both {
         for (nth, list) in LISTS.iter().enumerate() {
             there.cards.extend((1..=5).map(|of| card(nth * 5 + of, list)));
         }
+        made(&mut there);
         let mut both = Self {
+            tool,
             there,
             here: Board::default(),
             prints: Prints::new(),
@@ -195,13 +204,14 @@ impl Both {
                 id: card.id,
                 list: card.list,
                 order: card.order,
+                rank: card.rank,
                 active: String::new(),
                 ..Row::default()
             };
             board.others = others.map(row).collect();
         }
         Source {
-            tool: TRELLO,
+            tool: self.tool,
             boards: vec![board],
         }
     }

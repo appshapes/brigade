@@ -208,15 +208,30 @@ func (w *WatchProc) finish() {
 
 // Next returns the next event, or false when deadline passes or the
 // process's stdout has ended. Every parsed line is delivered, unknown
-// kinds included (Kind says which).
+// kinds included (Kind says which). A deadline that passes here is a limit
+// that ran out (T.Limit), and one that has passed already is one too,
+// whatever still waits to be read; a silence is ExpectNone's.
 func (w *WatchProc) Next(deadline time.Duration) (Event, bool) {
+	var ev Event
+	ok, passed := false, deadline <= 0
+	if !passed {
+		ev, ok, passed = w.next(deadline)
+	}
+	if passed {
+		w.t.limitRanOut()
+	}
+	return ev, ok
+}
+
+// next is Next, and says whether it was the deadline that ended it.
+func (w *WatchProc) next(deadline time.Duration) (ev Event, ok, passed bool) {
 	timer := time.NewTimer(deadline)
 	defer timer.Stop()
 	select {
-	case ev, ok := <-w.events:
-		return ev, ok
+	case ev, ok = <-w.events:
+		return ev, ok, false
 	case <-timer.C:
-		return Event{}, false
+		return Event{}, false, true
 	}
 }
 
@@ -226,11 +241,7 @@ func (w *WatchProc) Next(deadline time.Duration) (Event, bool) {
 func (w *WatchProc) Expect(kind string, deadline time.Duration) Event {
 	until := time.Now().Add(deadline)
 	for {
-		remaining := time.Until(until)
-		if remaining <= 0 {
-			w.t.Fatalf("watch: no `%s` event within %s", kind, deadline)
-		}
-		ev, ok := w.Next(remaining)
+		ev, ok := w.Next(time.Until(until))
 		if !ok {
 			if w.hasExited() {
 				w.t.Fatalf("watch: exited (status %d) before a `%s` event", w.exitStatus(), kind)
@@ -253,7 +264,7 @@ func (w *WatchProc) ExpectNone(quiet time.Duration) {
 		if remaining <= 0 {
 			return
 		}
-		ev, ok := w.Next(remaining)
+		ev, ok, _ := w.next(remaining)
 		if !ok {
 			return
 		}
@@ -331,6 +342,7 @@ func (w *WatchProc) Wait(deadline time.Duration) (exit int, ok bool) {
 		w.checkExit()
 		return w.exitStatus(), true
 	case <-timer.C:
+		w.t.limitRanOut()
 		w.t.Logf("watch: still running after %s; killing", deadline)
 		w.Kill()
 		<-w.done

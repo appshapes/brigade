@@ -137,6 +137,8 @@ pub struct SourceBoard {
     pub others: Vec<Row>,
     /// Labels that its cards have, when only some were read: two that would come to one tag are told apart by all there are.
     pub labels: Vec<Label>,
+    /// The same of the cards' `tags`, by which two of one name are told apart.
+    pub tags: Vec<SourceTag>,
     /// Those that are on the board no more, where the tool says so. One that is merely missing is none of them.
     pub gone: Vec<Gone>,
     /// The oldest first.
@@ -356,7 +358,7 @@ pub struct SourceCard {
 }
 
 /// A word of a card that is a tag here.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct SourceTag {
     /// Whole, as it stands there.
     pub name: String,

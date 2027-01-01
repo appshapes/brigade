@@ -2,7 +2,7 @@
 // than there, and what stayed there. The server says what is so and since when; the sentences are made here.
 
 import type { ApartFrom, BoardFollowed, CameIn, Event, FilesCome, FollowedAnswer, ItemWhole, LeftThere, Person, StaysHere, Theirs } from "../shapes.ts";
-import { toolName } from "./elsewhere.ts";
+import { inTool, isTheTools, ofTheTool, startInTool } from "./elsewhere.ts";
 import { filesStay } from "./files-come.ts";
 import { ago } from "./from-trello.ts";
 import { count, differences, tellsOf, TRELLO, type Tells } from "./look.ts";
@@ -230,7 +230,7 @@ export function staysSaid({ why, field, on }: Pick<StaysHere, "why" | "field" | 
 export function numberSaid({ what, by, theirs }: Pick<Event, "what" | "by" | "theirs">): string | undefined {
   const [, was, is] = /^renumbered from (\d+) to (\d+)$/.exec(what) ?? [];
   if (by || !is || (theirs && !theirs.old)) return undefined;
-  return theirs ? `renumbered from ${was} to its card’s number on ${toolName(theirs.tool)}, ${is}` : `renumbered from ${was}, a number for cards on Trello, to ${is}`;
+  return theirs ? `renumbered from ${was} to its card’s number ${inTool(theirs.tool)}, ${is}` : `renumbered from ${was}, a number for cards on Trello, to ${is}`;
 }
 
 /** Why the numbers of work that is made here jump, for whoever wonders. `isWhole`: every card here has its own. */
@@ -241,9 +241,18 @@ export function numbersSaid(from: readonly number[], isWhole: boolean, t = TRELL
   return `Work made here is numbered from ${now} on, and ${t === TRELLO ? `a card keeps its number from Trello${isWhole ? "" : " where nothing here had it"}` : `what came from ${t.tool} keeps its key`}.`;
 }
 
-/** The words of a change that somebody made there, beside a name that says where that was. */
-export const wordsThere = (what: string, { tool }: Pick<Theirs, "tool">): string =>
-  what.split("; ").map((words) => (words.endsWith(` on ${toolName(tool)}`) ? words.slice(0, -` on ${toolName(tool)}`.length) : words)).join("; ");
+/** The words of a change that somebody made there, beside a name that says where that was. What the tool alone did comes first, and how the work item ended or was opened for it was here. */
+export function wordsThere(what: string, { tool }: Pick<Theirs, "tool">): string {
+  const all = what.split("; ").map((words) => (words.endsWith(` ${inTool(tool)}`) ? words.slice(0, -` ${inTool(tool)}`.length) : words));
+  if (!isTheTools({ what, theirs: { tool } })) return all.join("; ");
+  const told = what.split("; ").map((words, nth) => ofTheTool(tool)[words] ?? (ENDS.test(words) ? `${words.replace("ended: ", "")} here` : all[nth]!));
+  return [...told.filter((_, nth) => !ENDS.test(all[nth]!)), ...told.filter((_, nth) => ENDS.test(all[nth]!))].join("; ");
+}
+const ENDS = /^(closed|reopened|ended: .*)$/;
+
+/** The whole line of a change that the tool stands before, and no name; of any other nothing. */
+export const toolSaid = ({ what, theirs }: Pick<Event, "what" | "theirs">): string | undefined =>
+  theirs && isTheTools({ what, theirs }) ? `${startInTool(theirs.tool)}: ${wordsThere(what, theirs)}` : undefined;
 
 const ACTS: Record<string, string> = {
   created: "added it", retitled: "changed the title", "description changed": "changed the description", unassigned: "took the assignment off", "tags removed": "took the tags off",

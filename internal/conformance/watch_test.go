@@ -58,6 +58,64 @@ func awaitExit(ct *T, w *WatchProc) int {
 	return exit
 }
 
+// A limit is the protocol's own number, or the time of --limits-at-least
+// when that is longer: the option never makes one shorter.
+func TestLimitIsTheLongerOfTheTwo(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ atLeast, limit, push time.Duration }{
+		{0, 10 * time.Second, 5 * time.Second},
+		{7 * time.Second, 10 * time.Second, 7 * time.Second},
+		{time.Minute, time.Minute, time.Minute},
+	} {
+		ct := &T{run: newTestRunner(t, Options{LimitsAtLeast: tc.atLeast}, testEnviron)}
+		if limit, push := ct.Limit(10*time.Second), ct.PushDeadline(); limit != tc.limit || push != tc.push {
+			t.Errorf("at least %s: a limit of 10 s is %s and the push's is %s, want %s and %s", tc.atLeast, limit, push, tc.limit, tc.push)
+		}
+	}
+}
+
+// The longer limit is waited out once in a run, by an event that does not
+// come or an exit that does not: after it every limit is the protocol's. A
+// silence that was waited out spends nothing.
+func TestALimitThatRanOutSpendsTheLongerOnes(t *testing.T) {
+	t.Parallel()
+	const contract, atLeast = time.Millisecond, 200 * time.Millisecond
+	for name, tc := range map[string]struct {
+		lines []string
+		wait  func(*WatchProc, time.Duration)
+		want  time.Duration
+	}{
+		"no event": {nil, func(w *WatchProc, limit time.Duration) { w.Next(limit) }, contract},
+		"no exit":  {nil, func(w *WatchProc, limit time.Duration) { w.Wait(limit) }, contract},
+		"events, and no time left": {[]string{readyLine, messageLine}, func(w *WatchProc, _ time.Duration) {
+			w.Expect(protocol.EventReady, fakeDeadline)
+			w.Next(0)
+		}, contract},
+		"a silence": {nil, func(w *WatchProc, limit time.Duration) { w.ExpectNone(limit) }, atLeast},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := newTestRunner(t, viaShell(fakeWatch(t, tc.lines, 0), Options{LimitsAtLeast: atLeast}), testEnviron)
+			res := runFake(t, r, func(ct *T) {
+				w := ct.Watch(ct.Scratch("x"), "s1")
+				if got := ct.Limit(contract); got != atLeast {
+					ct.Errorf("before: a limit of %s is %s, want %s", contract, got, atLeast)
+				}
+				tc.wait(w, ct.Limit(contract))
+				if got := ct.Limit(contract); got != tc.want {
+					ct.Errorf("after: a limit of %s is %s, want %s", contract, got, tc.want)
+				}
+				if ranOut := r.limitRanOut.Load(); (ranOut != nil) != (tc.want == contract) || ranOut != nil && *ranOut != "T-01" {
+					ct.Errorf("after: the case whose limit ran out is %v", ranOut)
+				}
+			})
+			if res.Status != StatusPass {
+				t.Errorf("%s: %s", res.Status, res.Reason)
+			}
+		})
+	}
+}
+
 func TestWatchEventsAreTypedAndUnknownKindsIgnored(t *testing.T) {
 	t.Parallel()
 	res := watchCase(t, fakeWatch(t, []string{readyLine, unknownLine, statusLine, messageLine}, 0), func(ct *T, w *WatchProc) {

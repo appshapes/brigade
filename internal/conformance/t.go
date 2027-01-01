@@ -678,7 +678,28 @@ func (t *T) WatchArgs(p *Principal, args ...string) *WatchProc {
 // PushDeadline is how long a case waits for a `message` event after a
 // send: 5 s with message.watch.push, and 5 s for a polling adapter too
 // (see the package comment: BAP/1 publishes no poll interval to read).
-func (t *T) PushDeadline() time.Duration { return 5 * time.Second }
+// --limits-at-least can make it longer, as it can every Limit.
+func (t *T) PushDeadline() time.Duration { return t.Limit(5 * time.Second) }
+
+// Limit is how long a case waits for what an adapter has to do within
+// contract, the protocol's own number: contract itself, or the time of
+// --limits-at-least when that is longer. Only a wait that ends as soon as
+// the adapter has done it goes through here. A window in which nothing may
+// come is waited out on every run and keeps its own number. Once one wait
+// of the run has run out, the longer time is spent (runner.limitRanOut), so
+// each wait asks for its own.
+func (t *T) Limit(contract time.Duration) time.Duration {
+	if t.run.limitRanOut.Load() != nil {
+		return contract
+	}
+	return max(contract, t.run.opts.LimitsAtLeast)
+}
+
+// limitRanOut notes that a wait of this case ran out; the run's first counts.
+func (t *T) limitRanOut() {
+	id := t.c.ID
+	t.run.limitRanOut.CompareAndSwap(nil, &id)
+}
 
 // ---- bookkeeping ----
 

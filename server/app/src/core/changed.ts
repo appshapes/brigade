@@ -1,9 +1,12 @@
 // What changed for a project since a day, as its page tells it.
 
-import type { Cause, Changed, Comment, Finished, Mark, PersonId, Project, ProjectSinceAnswer } from "../shapes.ts";
+import type { Cause, Changed, Comment, Finished, Mark, PersonId, Project, ProjectSinceAnswer, Release } from "../shapes.ts";
 import { textOf } from "./decided.ts";
+import { numbered } from "./elsewhere.ts";
 import { outcomeOf } from "./lines.ts";
 import { causeWords, labelOf, listed, releaseName } from "./project.ts";
+import type { Shown } from "./store.ts";
+import { hasEnded } from "./view.ts";
 
 const two = (number: number): string => String(number).padStart(2, "0");
 const asDay = (date: Date): string => `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
@@ -77,7 +80,7 @@ export function changedWords(project: Project, change: Told): { says: string; ti
   const label = one ? labelOf({ label: one.label, title: { text: "a requirement" } }) : "a requirement";
   const out = project.releases.find(({ id }) => id === release);
   const name = out ? releaseName(out) : "a release";
-  const number = item ? String(item.number) : "a work item";
+  const number = item ? numbered(item) : "a work item";
   const title = item?.title ?? one?.title.text ?? "";
   const leaves = change.leaves ? `, and is not to go out in ${listed(change.leaves)}` : "";
   switch (what) {
@@ -91,12 +94,24 @@ export function changedWords(project: Project, change: Told): { says: string; ti
     case "put_off": return { says: `${number} was put off${leaves}`, title };
     case "slipped": return { says: out?.published ? `${number} did not go out in ${name}` : `${number} is not to go out in ${name} any more`, title };
     case "published": return { says: `${name} came out`, title: "" };
+    case "not_out": return { says: `${name} is not out any more`, title: "" };
     case "broken": return { says: `${number} breaks ${label}`, title };
     case "commented": return { says: change.count ? `${label} has ${change.count} new comments` : `${label} has a new comment`, title };
     case "decided": return { says: decidedWords(change, requirement ? label : item ? number : "the project"), title: change.line?.question ?? title };
     case "project": return PROJECT[is ?? ""] ? { says: PROJECT[is!]!, title: "" } : undefined;
     default: return undefined;
   }
+}
+
+/** What became of the work of a release that was taken back: what nobody had closed waits for it in the list for finished work again, unless it went out in another one since. */
+export function backWords({ byId, lists, finished_list }: Pick<Shown, "byId" | "lists" | "finished_list">, { had_carried = [] }: Pick<Release, "had_carried">): string {
+  const all = had_carried.flatMap((id) => byId.get(id) ?? []).filter((one) => !one.kind && one.stands === "done" && (!one.shipped || hasEnded(one)));
+  const ended = all.filter(hasEnded).length;
+  const back = all.length - ended;
+  const list = lists.find(({ key }) => key === finished_list)?.name ?? "Done";
+  const is = back === 0 ? "" : back === 1 ? `1 work item is back in ${list}` : `${back} work items are back in ${list}`;
+  if (ended === 0) return is;
+  return is ? `${is}, and ${ended} ${ended === 1 ? "stays" : "stay"} ended` : ended === 1 ? "1 work item stays ended" : `${ended} work items stay ended`;
 }
 
 /** Work that was put off or dropped leaves the release it was to go out in, and of one day that is one thing and not two. */
@@ -149,8 +164,8 @@ const BECOMES = Object.keys(BECAME) as Batch["is"][];
 /** What a line of work says, and what of it is said under that beside who it was. */
 export function batchWords({ is, under, all }: Batch): { says: string; title: string } {
   const [one, many] = BECAME[is];
-  if (all.length === 1) return { says: `${all[0]!.item.number} ${one}`, title: all[0]!.item.title };
-  return { says: `${all.length} work items ${many}`, title: under ? `${under.number} ${under.title}` : "Under no roadmap item" };
+  if (all.length === 1) return { says: `${numbered(all[0]!.item)} ${one}`, title: all[0]!.item.title };
+  return { says: `${all.length} work items ${many}`, title: under ? `${numbered(under)} ${under.title}` : "Under no roadmap item" };
 }
 
 function batchesOf(finished: readonly Finished[]): Batch[] {

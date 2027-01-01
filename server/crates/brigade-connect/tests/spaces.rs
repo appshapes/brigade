@@ -7,7 +7,7 @@
 //! Each thing that has to stay at Jira has a word in it that begins with `MARK`.
 
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -15,9 +15,10 @@ use std::path::{Path, PathBuf};
 use brigade_board::Board;
 use brigade_board::time::Instant;
 use brigade_connect::arrive::Here;
+use brigade_connect::back::Went;
+use brigade_connect::follow::{Awaited, Following, Prints, follow};
 use brigade_connect::jira::differs::differs;
 use brigade_connect::jira::{Answered, EPIC, JIRA, Part, ROW, Settled, Unreadable, Wanted, read, wanted};
-use brigade_connect::releases::names;
 use brigade_connect::source::{
     Behind, Line, NotHere, Other, ReleasesAre, Source, SourceBoard, SourceCard, SourcePerson, SourceRelease,
     Ways,
@@ -168,13 +169,16 @@ fn card<'a>(space: &'a SourceBoard, id: &str) -> Option<&'a SourceCard> {
 }
 
 fn arrival(space: &SourceBoard) -> (Arrival, Board) {
+    arrival_on(&Board::default(), space)
+}
+
+fn arrival_on(before: &Board, space: &SourceBoard) -> (Arrival, Board) {
     let source = Source {
         tool: JIRA,
         boards: vec![space.clone()],
     };
-    let before = Board::default();
     let here = Here {
-        board: &before,
+        board: before,
         people: &[],
         known: None,
         connection: "00000000000000ee",
@@ -182,7 +186,7 @@ fn arrival(space: &SourceBoard) -> (Arrival, Board) {
         keeps: true,
     };
     let arrival = arrive(&source, &here, &Answers::default());
-    let board = arrival.board(&before).unwrap();
+    let board = arrival.board(before).unwrap();
     (arrival, board)
 }
 
@@ -194,11 +198,6 @@ fn drawn(space: &SourceBoard) -> String {
     say(format!("{} ({})", space.name, space.link));
     say(format!("The highest key is {}.", space.highest));
     say(format!("What ends work there: {:?}", space.ends));
-    let ahead: Vec<SourceRelease> = { releases(space).iter() }
-        .filter(|one| !one.is_out)
-        .cloned()
-        .collect();
-    let names = names(&ahead);
     for list in &board.lists.current {
         let there = { space.lists.iter() }.find(|there| there.name == list.name);
         let means = there.and_then(|there| there.means);
@@ -208,8 +207,7 @@ fn drawn(space: &SourceBoard) -> String {
         for item in items {
             let from = item.elsewhere.as_ref().unwrap();
             let whole = board.whole(item);
-            let beside = card(space, &from.id).unwrap();
-            say(format!("\n{} {}", beside.key, item.title));
+            say(format!("\n{} {}", from.key, item.title));
             let words = |value: &Value| match value {
                 Value::Array(all) => all
                     .iter()
@@ -224,34 +222,28 @@ fn drawn(space: &SourceBoard) -> String {
                     say(format!("    {name}: {text}"));
                 }
             }
-            for (_, name) in { ahead.iter().zip(&names) }.filter(|(one, _)| beside.releases.contains(&one.id))
-            {
-                say(format!("    release: {name}"));
+            for release in item.releases.iter().map(|id| board.release(id).unwrap()) {
+                assert_eq!(release.project, item.project);
+                say(format!("    release: {}", release.name));
             }
-            for (name, text) in [("status", &beside.stands_as), ("ended as", &beside.ended_as)] {
-                if !text.is_empty() {
-                    say(format!("    {name}: {text}"));
+            if from.list != list.name {
+                say(format!("    in {} there", from.list));
+            }
+            if let Some(added) = &from.added {
+                assert!(!added.complete);
+                if let Some(due) = added.due {
+                    say(format!("    due: {}", serde_json::to_string(&due).unwrap()));
                 }
-            }
-            let other = |one: &Other| format!("{} {}", one.key, one.title.as_deref().unwrap_or("(no title)"));
-            for line in &beside.lines {
-                match line {
-                    Line::Due(day) => say(format!("    due: {day}")),
-                    Line::Priority(name) => say(format!("    priority: {name}")),
-                    Line::PartOf(one) => say(format!("    part of {}", other(one))),
-                    Line::Linked(all) => { all.iter() }
-                        .for_each(|(word, one)| say(format!("    linked: {word} {}", other(one)))),
-                    Line::ReportedBy(id) => {
-                        let mut all = space.people.iter().chain(&space.former);
-                        let name = &all.find(|one| one.id == *id).unwrap().name;
-                        say(format!("    reported by: {name}"));
-                    }
+                for line in &added.lines {
+                    let all = [line.text.as_str(), line.key.as_str(), line.link.as_str()];
+                    let all: Vec<&str> = all.into_iter().filter(|text| !text.is_empty()).collect();
+                    say(format!("    {}: {}", line.name, all.join(" ")));
                 }
             }
             for line in whole["description"].as_str().unwrap_or_default().lines() {
                 say(format!("    | {line}"));
             }
-            if beside.has_lost {
+            if card(space, &from.id).unwrap().has_lost {
                 say("    | (something of this text stays at Jira)".to_owned());
             }
             for note in whole["comments"].as_array().into_iter().flatten() {
@@ -268,27 +260,21 @@ fn drawn(space: &SourceBoard) -> String {
             ""
         }
     ));
-    for (release, name) in ahead.iter().zip(&names) {
-        say(format!(
-            "- {name} [{}] {}",
-            release.name,
-            release.day.as_deref().unwrap_or("")
-        ));
-        say(format!(
-            "    {}",
-            release.link.as_deref().unwrap_or("(no page at Jira)")
-        ));
-        say(format!("    {}", release.text));
+    for project in board.projects() {
+        say(format!("In the project {}:", project.name));
+        for release in { board.releases().into_iter() }.filter(|one| one.project == project.record.id) {
+            let from = release.elsewhere.as_ref().unwrap();
+            say(format!("- {} ({} {})", release.name, from.is, from.key));
+            for line in release.notes.text.lines() {
+                say(format!("    | {line}"));
+            }
+        }
     }
     for release in releases(space).iter().filter(|one| one.is_out) {
         say(format!("- out: {}", release.name));
     }
     say(format!("- will not come out: {:?}", space.releases_gone));
     say("\nWhat stays:".to_owned());
-    for why in [NotHere::ForSome, NotHere::NoActivePerson] {
-        let count = space.stays.iter().filter(|one| one.why == why).count();
-        say(format!("- comments, {why:?}: {count}"));
-    }
     for behind in &space.behind {
         say(format!("- {behind:?}"));
     }
@@ -332,6 +318,113 @@ fn each_space_is_drawn_as_the_text_beside_it() {
         }
     }
     assert!(wrong.is_empty(), "{wrong}");
+}
+
+#[test]
+fn what_has_no_room_or_no_free_name_here_is_said_all_the_same() {
+    let mut space = Texts::of("versions").read().unwrap();
+    let mut more = releases(&space)[1].clone();
+    (more.id, more.name, more.link) = ("10299".to_owned(), "Harbour 9".to_owned(), None);
+    space.releases.as_mut().unwrap().push(more);
+    let card = space.cards.iter_mut().find(|card| card.key == "QUAY-13").unwrap();
+    card.releases.push("10299".to_owned());
+    let other = Other {
+        id: "1004104".to_owned(),
+        key: "QUAY-4".to_owned(),
+        link: "https://quay.example/browse/QUAY-4".to_owned(),
+        title: None,
+    };
+    let linked = vec![("relates to".to_owned(), other); 60];
+    card.lines = vec![Line::Linked(linked), Line::ReportedBy("account-kim".to_owned())];
+    card.ended_as = "Won't do".to_owned();
+    let all = card.releases.clone();
+
+    // A space of the same name is here already, with its project and its releases.
+    let mut first = space.clone();
+    first.id = "10042".to_owned();
+    first.cards.clear();
+    first.releases.as_mut().unwrap().clear();
+    let (_, before) = arrival(&first);
+
+    for (named, says) in [
+        (8, None),
+        (9, Some(("Version", "also 1.8"))),
+        (10, Some(("Versions", "also 1.8 and 2027-02-01"))),
+        (11, Some(("Versions", "also 1.8, 2027-02-01 and Harbour 9"))),
+    ] {
+        let card = space.cards.iter_mut().find(|card| card.key == "QUAY-13").unwrap();
+        card.releases = all[..named].to_vec();
+        let (_, board) = arrival_on(&before, &space);
+        let item = board
+            .items()
+            .find(|item| item.title == "In very many versions")
+            .unwrap();
+        assert_eq!(board.project(&item.project).unwrap().name, "Quay app (Jira)");
+        assert_eq!(item.releases.len(), 8);
+        let lines = &item.elsewhere.as_ref().unwrap().added.as_ref().unwrap().lines;
+        let of = |name: &str| lines.iter().filter(|line| line.name == name).count();
+        assert_eq!((of("Linked"), of("Reported by"), of("Resolution")), (45, 1, 1));
+        let last = lines.last().map(|line| (line.name.as_str(), line.text.as_str()));
+        assert_eq!(last.filter(|(name, _)| name.starts_with("Version")), says);
+        let releases = board.releases();
+        let without_link = releases.iter().find(|one| one.name == "Harbour 9").unwrap();
+        assert_eq!(
+            without_link.notes.text,
+            "Written in Jira: Harbour 9\n\nBoarding works in the tunnel."
+        );
+    }
+}
+
+/// Once a space is here, the same space says nothing new: neither on the first look, nor on one that has the prints of the look before.
+#[test]
+fn the_same_space_once_more_writes_nothing() {
+    for name in ["versions", "epics", "one-hidden"] {
+        let mut space = Texts::of(name).read().unwrap();
+        // A comment of the server's own account counts as one that stays there on the arrival alone, with every tool.
+        space.notes.retain(|note| !note.is_own);
+        let (came, board) = arrival(&space);
+        let goes = came
+            .lists
+            .iter()
+            .filter_map(|list| Some((list.id.clone(), list.to.clone()?)));
+        let goes: BTreeMap<String, String> = goes.collect();
+        let source = Source {
+            tool: JIRA,
+            boards: vec![space],
+        };
+        let mut prints = Prints::new();
+        for look in 1..=2 {
+            let here = Here {
+                board: &board,
+                people: &[],
+                known: None,
+                connection: "00000000000000ee",
+                read_at: Instant::parse("2027-01-02T09:05:00Z").unwrap(),
+                keeps: true,
+            };
+            let following = Following {
+                goes: &goes,
+                since: read_at(),
+                prints: &prints,
+                key: b"a key",
+                followed: &BTreeSet::new(),
+                went: &Went::default(),
+                awaited: &Awaited::default(),
+                for_others: &[],
+            };
+            let changes = follow(&source, &here, &following).unwrap();
+            let files: Vec<_> = { changes.files.iter() }
+                .map(|file| format!("{} {}", file.path, String::from_utf8_lossy(&file.bytes)))
+                .collect();
+            assert!(files.is_empty(), "{name}, look {look}: {files:#?}");
+            let of_them = changes
+                .prints
+                .into_iter()
+                .filter_map(|(card, print)| Some((card, print?)));
+            prints.extend(of_them);
+            assert!(!prints.is_empty());
+        }
+    }
 }
 
 /// Nothing that only some may read, no mail address, nothing that somebody deleted and nothing of another space is in any part of what comes.

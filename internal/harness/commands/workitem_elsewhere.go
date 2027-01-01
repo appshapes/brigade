@@ -83,11 +83,19 @@ func elsewhereLines(board *workitem.Board, cards workitem.Cards, it *workitem.It
 	}
 	tool := workitem.ToolName(e.Tool)
 	line := "from " + tool + ": card"
-	if e.Number > 0 {
+	switch {
+	case e.Key != "":
+		line = "from " + tool + ": " + e.Key
+		if e.Board != "" {
+			line += " of " + workItemText(e.Board)
+		}
+	case e.Number > 0:
 		line += " " + itoa(e.Number)
-	}
-	if e.Board != "" {
-		line += " of the board " + workItemText(e.Board)
+		fallthrough
+	default:
+		if e.Board != "" {
+			line += " of the board " + workItemText(e.Board)
+		}
 	}
 	switch e.Stands {
 	case workitem.ElsewhereOpen:
@@ -102,9 +110,20 @@ func elsewhereLines(board *workitem.Board, cards workitem.Cards, it *workitem.It
 	case workitem.ElsewhereLetGo:
 		line += ", followed no more"
 	default:
-		line += ", " + e.Stands + " there"
+		switch e.Gone {
+		case workitem.GoneForSome:
+			line += ", shown only to some people there, followed no more"
+		case workitem.GoneUnreadable:
+			line += ", cannot be read there any more"
+		default:
+			line += ", " + e.Stands + " there"
+		}
 	}
-	if e.Link != "" {
+	// How it ended there is no news of a card that has gone since: the app leaves it out too.
+	if as := endedAs(e); as != "" && (e.Stands == workitem.ElsewhereOpen || e.Stands == workitem.ElsewhereDone) {
+		line += ", as " + strconv.Quote(as) + " there"
+	}
+	if e.Link != "" && e.Gone != workitem.GoneUnreadable {
 		line += " (" + e.Link + ")"
 	}
 	out := []string{line}
@@ -146,13 +165,56 @@ func completeOn(board *workitem.Board, it *workitem.Item) string {
 	return ""
 }
 
+// endedAs is the tool's own word for how a work item ended there.
+func endedAs(e *workitem.Elsewhere) string {
+	if e.Added != nil {
+		for _, one := range e.Added.Lines {
+			if one.Name == workitem.LineEndedAs {
+				return workItemText(one.Text)
+			}
+		}
+	}
+	return ""
+}
+
+// lineText is what stands in a line of another tool: a work item that is here
+// too is named by its title here.
+func lineText(board *workitem.Board, one workitem.AddedLine) string {
+	said := one.Text
+	if one.Key != "" {
+		of := one.Key
+		if it := board.Keyed(one.Key); it != nil {
+			of += " " + strconv.Quote(it.Title) + " (" + itoa(it.Number) + " here)"
+		} else if one.Link != "" {
+			of += " (" + one.Link + ")"
+		}
+		said = strings.TrimSpace(said + " " + of)
+	}
+	return said
+}
+
+// releaseElsewhereLine is what a release is in another tool, for `release show`.
+func releaseElsewhereLine(e *workitem.ReleaseElsewhere) string {
+	line := "from " + workitem.ToolName(e.Tool) + ": the " + e.Word()
+	if e.Key != "" {
+		line += " " + e.Key
+	}
+	if e.Name != "" {
+		line += " " + strconv.Quote(workItemText(e.Name))
+	}
+	if e.Link != "" {
+		line += " (" + e.Link + ")"
+	}
+	return line
+}
+
 // addedText is what the tool says of the card that is no part of the
 // description, as one text.
-func addedText(e *workitem.Elsewhere) string {
+func addedText(board *workitem.Board, e *workitem.Elsewhere) string {
 	if e == nil || e.Added == nil {
 		return ""
 	}
-	a, tool := e.Added, workitem.ToolName(e.Tool)
+	a := e.Added
 	var parts []string
 	if a.Title != "" {
 		parts = append(parts, "The whole title: "+a.Title)
@@ -173,20 +235,29 @@ func addedText(e *workitem.Elsewhere) string {
 	}
 	switch {
 	case !a.Due.IsZero() && a.Complete:
-		parts = append(parts, "Due on "+tool+": "+a.Due.UTC().Format(elsewhereDay)+". Marked complete there.")
+		parts = append(parts, "Due "+workitem.InTool(e.Tool)+": "+a.Due.UTC().Format(elsewhereDay)+". Marked complete there.")
 	case !a.Due.IsZero():
-		parts = append(parts, "Due on "+tool+": "+a.Due.UTC().Format(elsewhereDay)+".")
+		parts = append(parts, "Due "+workitem.InTool(e.Tool)+": "+a.Due.UTC().Format(elsewhereDay)+".")
+	}
+	var rows []string
+	for _, one := range a.Lines {
+		if one.Name != workitem.LineEndedAs {
+			rows = append(rows, one.Name+": "+lineText(board, one))
+		}
+	}
+	if len(rows) > 0 {
+		parts = append(parts, strings.Join(rows, "\n"))
 	}
 	return strings.Join(parts, "\n\n")
 }
 
 // addedLines is addedText under a heading of its own.
-func addedLines(it *workitem.Item) []string {
-	text := addedText(it.Elsewhere)
+func addedLines(board *workitem.Board, it *workitem.Item) []string {
+	text := addedText(board, it.Elsewhere)
 	if text == "" {
 		return nil
 	}
-	return append([]string{"", "on " + workitem.ToolName(it.Elsewhere.Tool) + " beside the description, and changed only there:"}, workItemBlock(text)...)
+	return append([]string{"", workitem.InTool(it.Elsewhere.Tool) + " beside the description, and changed only there:"}, workItemBlock(text)...)
 }
 
 // changedElsewhere says of a comment that it was changed, or deleted, where it
@@ -195,11 +266,11 @@ func changedElsewhere(one *workitem.Comment) string {
 	if one.Theirs == nil || one.ChangedAt.IsZero() {
 		return ""
 	}
-	at := workitem.ToolName(one.Theirs.Tool) + " " + one.ChangedAt.UTC().Format(workItemStamp)
+	at := workitem.InTool(one.Theirs.Tool) + " " + one.ChangedAt.UTC().Format(workItemStamp)
 	if one.Theirs.Deleted {
-		return "deleted on " + at
+		return "deleted " + at
 	}
-	return "changed on " + at
+	return "changed " + at
 }
 
 // assignedLine is whom a work item is assigned to, with a word for somebody who
@@ -218,5 +289,5 @@ func elsewhereText(board *workitem.Board, cards workitem.Cards, it *workitem.Ite
 	for i, l := range lines {
 		lines[i] = strings.TrimSpace(l)
 	}
-	return strings.TrimSpace(strings.Join(lines, "\n") + "\n\n" + addedText(it.Elsewhere))
+	return strings.TrimSpace(strings.Join(lines, "\n") + "\n\n" + addedText(board, it.Elsewhere))
 }

@@ -493,6 +493,9 @@ li:has(> .pick:checked) > .line:not([aria-current]):hover { background: var(--ch
 .added h2 { margin-bottom: 6px; font-size: var(--read); }
 .added ul { display: grid; gap: 4px; padding: 0; list-style: none; }
 .added li { display: flex; align-items: baseline; }
+.added dl { display: grid; gap: 5px; font-size: var(--small); line-height: 1.45; }
+/* Of several under each other the name stands beside the first. */
+.added dl > div { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); align-items: baseline; gap: 16px; }
 .added li > .box { position: relative; top: 2px; }
 /* It goes nowhere but down its own page, so it is a button, which here looks as a link does and breaks as words do. */
 :is(.when-done, .story .event) button.quiet-link { display: inline; min-height: 0; margin: 0; padding: 0; background: none; box-shadow: none; font-weight: inherit; white-space: normal; text-align: inherit; }
@@ -500,6 +503,8 @@ li:has(> .pick:checked) > .line:not([aria-current]):hover { background: var(--ch
 .description { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 12px; font-size: var(--read); line-height: 1.55; }
 .description .marks { width: 100%; }
 .release .its-name > p { margin-top: 4px; }
+.release .whole-name { font-size: var(--read); line-height: 1.6; }
+.release .whole-name + .notes { margin-top: 0; }
 .release .notes { font-size: var(--read); line-height: 1.6; }
 .release .notes :is(h2, h3) { font-size: var(--read); }
 .release .notes h3 { color: var(--quiet); }
@@ -767,6 +772,7 @@ mark { border-radius: var(--round-in); background: var(--found); color: inherit;
 .goals a { flex-wrap: wrap; gap: 4px 9px; padding-block: 8px; }
 .goals .title { flex: 1 0 100%; }
 .goals .far { flex: 1; }
+.goals .title.one-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lines .waits { display: inline-block; flex: 0 1 auto; max-width: 45%; }
 .waits .icon { width: 13px; height: 13px; margin-right: 4px; vertical-align: -2px; }
 
@@ -999,7 +1005,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .sign:is(.unsaid, .awaits) .ring { stroke-dasharray: 2.4 2.5; }
 .front { align-self: start; }
 .front .label { display: block; margin-left: 22px; }
-.on-narrow { display: none; }
+.on-narrow, .where-narrow { display: none; }
 .page.project .on-wide { margin-bottom: 22px; }
 .add-need { margin: 14px 0 0 -8px; color: var(--quiet); }
 .project aside { align-self: start; }
@@ -1139,6 +1145,10 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .beside dd button { min-height: 34px; margin: 0; padding-inline: 10px; border-radius: var(--pill); background: var(--raised); box-shadow: var(--rests); }
   .beside dl > .none dt, .beside dl > :is([data-fact="Waits on"], [data-fact="Trello"], :has(.as-it-is)) dt { position: static; width: auto; height: auto; clip-path: none; flex: none; align-self: center; margin-right: 6px; }
   .beside dl > div:has(.links) dt { align-self: baseline; }
+  /* What another tool says too is no chip: without its name nobody knows what it is. */
+  .beside .added dl { display: grid; gap: 5px; }
+  .beside .added dl > div { display: grid; }
+  .beside .added dt { position: static; width: auto; height: auto; clip-path: none; }
   .beside > header { padding-left: 16px; }
   .column { flex-basis: min(300px, 84vw); }
   .as-columns { scroll-snap-type: x proximity; scroll-padding-left: 10px; }
@@ -1223,10 +1233,12 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 @media (max-width: 1100px) {
   .page.project { grid-template-columns: minmax(0, 44rem); }
   .on-narrow { display: block; margin-bottom: 20px; }
+  .where-narrow { display: inline; }
   .page.project .on-wide { display: none; }
 }
 .has-beside > .page.project { grid-template-columns: minmax(0, 44rem); }
 .has-beside .on-narrow { display: block; }
+.has-beside .where-narrow { display: inline; }
 .has-beside .page.project .on-wide { display: none; }
 @media (max-width: 760px) {
   .page.project { padding-top: 18px; gap: 30px; }

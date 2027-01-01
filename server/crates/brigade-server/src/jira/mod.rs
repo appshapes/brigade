@@ -321,7 +321,7 @@ impl Jira {
                 "This space is larger than Brigade can read in one go. Finished work counts too.",
                 "too_large",
             )),
-            looked => looked.map_err(Trouble::error),
+            looked => looked.map_err(|trouble| trouble.error(JIRA)),
         }
     }
 

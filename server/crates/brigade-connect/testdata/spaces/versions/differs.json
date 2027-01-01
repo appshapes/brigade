@@ -49,15 +49,18 @@
     },
     {
       "board": "Quay app",
-      "card": 4,
-      "count": 7,
-      "title": "The boarding pass opens without a signal",
-      "why": "missing_comments"
+      "count": 1,
+      "why": "own_comments"
     },
     {
       "board": "Quay app",
-      "count": 1,
-      "why": "own_comments"
+      "count": 3,
+      "why": "comments_no_person"
+    },
+    {
+      "board": "Quay app",
+      "count": 4,
+      "why": "comments_for_some"
     }
   ],
   "there": {

@@ -113,6 +113,18 @@ describe("what is shown", () => {
     assert.match(await page.title(), new RegExp(`^${item.number} `));
   });
 
+  test("search finds a work item by its whole key from another tool, before what only names it", async () => {
+    const item = on.some(() => true);
+    const other = on.some(({ id }) => id !== item.id);
+    on.board().held.get(item.id)!.whole.key = "FERRY-941";
+    elsewhere(on.board(), { do: "comment", id: other.id, text: "As FERRY-941 has it." });
+    const page = await on.open("search?words=ferry-941");
+    await page.locator(`.hits [data-id="${other.id}"]`).waitFor();
+    const hits = page.locator(".hits [data-id]");
+    assert.equal(await hits.first().getAttribute("data-id"), item.id);
+    assert.equal(await hits.first().locator(".number").textContent(), "FERRY-941");
+  });
+
   test("search finds what is in a text only the server has", async () => {
     const item = on.some(() => true);
     elsewhere(on.board(), { do: "comment", id: item.id, text: "The word is quillwort." });
