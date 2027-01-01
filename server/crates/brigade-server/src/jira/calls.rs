@@ -282,8 +282,7 @@ impl Calls {
     }
 
     /// Asks, and asks again after the pause that Jira wants, or once more when the answer was lost on its way or the pass was not taken: a
-    /// question changes nothing. None for an answer that is longer than the server reads, `Gone` where Jira has no such thing, and `NotTaken`
-    /// where it refuses this question.
+    /// question changes nothing. None for an answer that is longer than the server reads, and `NotTaken` where Jira refuses this question.
     async fn told(&self, ask: &Ask) -> Result<Option<String>, Trouble> {
         let (mut tries, mut is_lost) = (0, false);
         let mut signed = self.signed(None).await?;
@@ -324,23 +323,19 @@ impl Calls {
                 }
                 status @ 400..500 => {
                     self.log(&refusal(ask, status));
-                    return Err(match status {
-                        404 => Trouble::Gone,
-                        _ => Trouble::NotTaken,
-                    });
+                    return Err(Trouble::NotTaken);
                 }
                 _ => return Err(Trouble::Down),
             }
         }
     }
 
-    /// As `told`. Jira let the server in and refuses this one question: that is for its operator, and no silence of Jira's. That there is no such
-    /// thing says nothing of the space: what was asked for can have gone a moment ago.
+    /// As `told`. Jira answered and refuses this one question: that is for the operator, and no silence of Jira's. It says nothing of the space,
+    /// also where Jira has no such thing: what was asked for can have gone a moment ago.
     pub async fn text(&self, ask: &Ask) -> Result<Option<String>, Trouble> {
         let told = self.told(ask).await;
         told.map_err(|trouble| match trouble {
             Trouble::NotTaken => Trouble::Refused,
-            Trouble::Gone => Trouble::Down,
             other => other,
         })
     }
@@ -352,7 +347,7 @@ impl Calls {
         read: impl FnOnce(&str) -> Option<Option<T>>,
     ) -> Result<Option<T>, Trouble> {
         match self.told(ask).await {
-            Err(Trouble::NotTaken | Trouble::Gone) => Ok(None),
+            Err(Trouble::NotTaken) => Ok(None),
             told => {
                 let text = told?.ok_or(Trouble::TooLarge)?;
                 apart(|| read(&text)).flatten().ok_or(Trouble::Unread)
