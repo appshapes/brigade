@@ -364,7 +364,7 @@ pub struct SourceTag {
     pub key: String,
 }
 
-/// One thing that stands beside a card's text. What it is called here is ours to say, and none of the tool's words.
+/// One thing that stands beside a card's text. Its heading is ours to say: here it has only its kind, and the values are the tool's.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Line {
     /// A day, as 2027-01-31. It has no time.
@@ -587,7 +587,7 @@ pub struct Deed {
     /// Whether the account that reads the board did it, for the work item here.
     pub is_own: bool,
     pub at: Instant,
-    /// The title or the text that stood there before, where that is what it changed.
+    /// The title or the text that stood there before, where that is what it changed. Of a text, [`Tool::was`] says what this is of it.
     pub was: Option<String>,
     /// The id of what was attached to the card until this took it off.
     pub off: Option<String>,
