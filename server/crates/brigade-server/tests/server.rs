@@ -709,10 +709,10 @@ impl Armed {
         std::fs::read_to_string(self.scratch.join("address")).is_ok_and(|url| url.ends_with('\n'))
     }
 
-    /// Sends the signal and answers how the server ended, within thirty seconds.
+    /// Sends the signal and answers how the server ended. The limit ends a hang alone: a stop writes a snapshot.
     fn stop(&mut self) -> std::process::ExitStatus {
         self.shell.stdin.take().unwrap().write_all(b"\n").unwrap();
-        let deadline = Instant::now() + Duration::from_secs(30);
+        let deadline = Instant::now() + Duration::from_secs(120);
         loop {
             if let Some(ended) = self.server.child.try_wait().unwrap() {
                 let sent = self.shell.wait().unwrap();
@@ -721,7 +721,7 @@ impl Armed {
             }
             assert!(
                 Instant::now() < deadline,
-                "the server did not end within thirty seconds of its stop:\n{}",
+                "the server did not end within two minutes of its stop:\n{}",
                 self.said()
             );
             std::thread::sleep(Duration::from_millis(2));
@@ -743,7 +743,7 @@ impl Armed {
 fn a_stop_at_the_first_sight_of_the_address_is_heard() {
     for round in 0..24 {
         let mut armed = Armed::start(&format!("stop-at-first-sight-{round}"));
-        let deadline = Instant::now() + Duration::from_secs(30);
+        let deadline = Instant::now() + Duration::from_secs(120);
         while !armed.says_where_it_listens() {
             assert!(
                 armed.server.child.try_wait().unwrap().is_none() && Instant::now() < deadline,
@@ -2905,8 +2905,8 @@ fn the_server_serves_tls_itself_when_it_is_given_a_certificate() {
 /// it says so, and a start is known by the first, so the line is waited for: read at once, it is sometimes
 /// not there yet on a loaded machine.
 fn said_fingerprint(scratch: &Scratch) -> String {
-    // A hang catcher, and no bound on how fast the server starts: thirty seconds, as the others (work item 451).
-    let deadline = Instant::now() + Duration::from_secs(30);
+    // A hang catcher, and no bound on how fast the server starts: two minutes, as the others (work items 451 and 827).
+    let deadline = Instant::now() + Duration::from_secs(120);
     loop {
         let said = std::fs::read_to_string(scratch.join("stderr")).unwrap();
         if let Some(at) = said.rfind("(certificate sha256:")

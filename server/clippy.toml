@@ -1,4 +1,6 @@
 # A test's folder is brigade-scratch's, which removes it when the test ends, also when that fails (work item 800).
 disallowed-methods = [
     { path = "std::env::temp_dir", reason = "a test takes its folder from brigade_scratch::Scratch, which removes it" },
+    { path = "std::fs::File::sync_all", reason = "every sync goes through brigade_log::disk, which has a debug build on macOS wait for no drive" },
+    { path = "std::fs::File::sync_data", reason = "every sync goes through brigade_log::disk, which has a debug build on macOS wait for no drive" },
 ]

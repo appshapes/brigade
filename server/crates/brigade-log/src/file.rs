@@ -10,7 +10,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
-use crate::{Each, Log, LogError, Position};
+use crate::{Each, Log, LogError, Position, disk};
 
 /// What the file begins with: a name, the format's version and a newline.
 const HEADER: &[u8; 8] = b"BRGLOG\x01\n";
@@ -51,7 +51,7 @@ impl FileLog {
         if length == 0 {
             file.write_all(HEADER)
                 .map_err(|error| LogError::io(doing, &error))?;
-            file.sync_all().map_err(|error| LogError::io(doing, &error))?;
+            disk::sync_all(&file).map_err(|error| LogError::io(doing, &error))?;
             return Ok(Self { file, end: 0 });
         }
         let mut header = [0_u8; HEADER.len()];
@@ -78,7 +78,7 @@ impl FileLog {
             log.file
                 .set_len(HEADER.len() as u64 + end)
                 .map_err(|error| LogError::io(doing, &error))?;
-            log.file.sync_all().map_err(|error| LogError::io(doing, &error))?;
+            disk::sync_all(&log.file).map_err(|error| LogError::io(doing, &error))?;
         }
         log.end = end;
         Ok(log)
@@ -148,9 +148,7 @@ impl Log for FileLog {
         self.file
             .write_all(&frames)
             .map_err(|error| LogError::io(doing, &error))?;
-        self.file
-            .sync_data()
-            .map_err(|error| LogError::io(doing, &error))?;
+        disk::sync_data(&self.file).map_err(|error| LogError::io(doing, &error))?;
         self.end += frames.len() as u64;
         Ok(self.end)
     }

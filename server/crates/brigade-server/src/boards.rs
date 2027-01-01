@@ -24,6 +24,7 @@ use brigade_core::board::{CURSOR_HASH_DIGITS, Change, Mark, Pieces, cursor, read
 use brigade_core::hash::sha256_hex;
 use brigade_core::record::Event;
 use brigade_core::{Entry, Error, State, Timestamp, limits};
+use brigade_log::disk;
 use serde_json::{Value, json};
 
 use crate::note::note;
@@ -77,7 +78,7 @@ fn failed(path: &Path, what: &str, error: &dyn std::fmt::Display) -> String {
 
 /// Has the disk hold a board's file.
 fn to_disk(file: &File, path: &Path) -> std::io::Result<()> {
-    file.sync_all()?;
+    disk::sync_all(file)?;
     #[cfg(test)]
     tests::ON_DISK.with_borrow_mut(|on_disk| {
         on_disk.insert(path.to_owned(), file.metadata().map_or(0, |file| file.len()));
@@ -358,7 +359,7 @@ impl Boards {
         if any {
             // A new file is there after a power cut once its directory is.
             File::open(&self.dir)
-                .and_then(|dir| dir.sync_all())
+                .and_then(|dir| disk::sync_all(&dir))
                 .map_err(|error| failed(&self.dir, "synced", &error))?;
         }
         Ok(())
