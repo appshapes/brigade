@@ -1384,7 +1384,8 @@ impl App {
             })?;
             let had = (followed.workspace.as_str(), followed.followed.added.as_str());
             let added = way_in.trello.taken_back(way_in.asking(), &board, had).await?;
-            let whole = way_in.trello.whole_since(had.0, &board, way_in.asking());
+            let whole = way_in.trello.whole_since(had.0, &board, way_in.asking()).await;
+            let whole = whole.map_err(|trouble| Error::unavailable(&trouble.message(Trello::TOOL)))?;
             let of = ConnectionAsk::TakeAgain(browser, team_ref, TRELLO.name, board, (added, whole));
             let taken = engine.connection(of).await?;
             self.follower.look();

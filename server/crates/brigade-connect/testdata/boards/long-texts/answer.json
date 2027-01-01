@@ -28,6 +28,7 @@
       ],
       "row": {
         "as_it_came": true,
+        "board_there": "Texts",
         "comments": 0,
         "created_at": "2026-12-23T04:28:40Z",
         "id": "a259c68562ceb2bf",
@@ -89,6 +90,7 @@
       "changed": [],
       "row": {
         "as_it_came": true,
+        "board_there": "Texts",
         "comments": 0,
         "created_at": "2026-12-23T04:29:40Z",
         "id": "4ffc735860ea1dcf",
@@ -147,6 +149,7 @@
       "changed": [],
       "row": {
         "as_it_came": true,
+        "board_there": "Texts",
         "comments": 0,
         "created_at": "2026-12-23T04:30:40Z",
         "id": "e61ae13ecbb877df",
@@ -209,6 +212,7 @@
       ],
       "row": {
         "as_it_came": true,
+        "board_there": "Texts",
         "comments": 0,
         "created_at": "2026-12-23T04:31:40Z",
         "id": "99be994fc12f8019",

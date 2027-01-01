@@ -40,7 +40,9 @@ its private boards is from Atlassian's pages and was not tried, nor was an ordin
 ## Consequences
 
 A team with several boards sets them up once. The price is a press for each later board, and a line on Home until somebody presses. The server has to look at the workspace's list of boards again and again, and keeps
-the names of those that wait or were left in its data. What is read at once is bounded: 12,000 cards in one look, and a team and the whole server each have a bound for what is kept in memory.
+the names of those that wait or were left in its data. What is read at once is bounded: 12,000 cards in one look. What was read and not brought yet is kept in
+memory for 15 minutes after the last look at it, as before, and no longer. Of that a team now has two readings, or more of them (200 at most) as
+long as they have no more than 24,000 cards together; the whole server has eight, or up to 1,000 with no more than 60,000 cards.
 
 A second tool gets later boards only after an owner decided it for that tool. We would look at this again if teams say that the press is in their way.
 

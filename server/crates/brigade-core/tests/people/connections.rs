@@ -396,6 +396,7 @@ fn what_came_by_one_press_is_kept_together() {
     let told = |rig: &Rig| rig.state.teams[&rig.team].told.len();
     assert_eq!(told(&rig), 14);
     for nth in 0..10 {
+        rig.clock += 1;
         let board = format!("c{nth}");
         rig.brings("dana", &rig.bringing(&board, Vec::new())).unwrap();
         assert!(rig.is_done(&board, Stage::Arriving, goes("next")));

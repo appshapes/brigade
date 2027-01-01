@@ -95,12 +95,9 @@ async fn in_a_workspace_the_boards_are_there_that_everybody_in_it_can_see() {
     let [first, second] = &boards[..] else {
         panic!("{boards:?}")
     };
-    let of_all = (first["of"].as_str(), first["by"].as_str(), &first["only_reads"]);
-    assert_eq!(of_all, (Some(WORKSPACE), Some("Kim Ortiz"), &Value::Null));
-    assert_eq!(
-        (second["id"].as_str(), &second["only_reads"]),
-        (Some(shut.as_str()), &json!(true))
-    );
+    let of_all = (first["of"].as_str(), first["by"].as_str());
+    assert_eq!(of_all, (Some(WORKSPACE), Some("Kim Ortiz")));
+    assert_eq!(second["id"], shut.as_str());
     let [only] = &seen["workspaces"].as_array().unwrap()[..] else {
         panic!("{seen}")
     };
@@ -763,26 +760,60 @@ async fn a_reading_is_kept_for_a_quarter_of_an_hour_after_the_last_look_at_it() 
     goes_by(&trello, KEPT);
     assert!(trello.reading(ferry, &first.id).is_none());
 
-    // A team has two, and the server eight.
-    way(&trello, ferry).await;
-    let mut had = Vec::new();
-    for _ in 0..3 {
-        had.push(read_of(&trello, ferry, &board).await.id.clone());
-    }
-    let is_there: Vec<bool> = had.iter().map(|id| trello.reading(ferry, id).is_some()).collect();
-    assert_eq!(is_there, [false, true, true]);
-    for team in ["a", "b", "c", "d", "e", "f", "g", "h"] {
-        read_of(&trello, asking(team, true), &board).await;
-    }
-    assert_eq!(trello.state().readings.len(), MOST_KEPT);
-    assert!(trello.reading(ferry, &had[2]).is_none());
-
     // Nobody asks again, and it goes all the same.
+    way(&trello, ferry).await;
+    read_of(&trello, ferry, &board).await;
     tokio::time::pause();
     tokio::time::sleep(most).await;
-    assert_eq!(trello.state().readings.len(), MOST_KEPT);
+    assert_eq!(trello.state().readings.len(), 1);
     tokio::time::sleep(Duration::from_secs(2)).await;
     assert_eq!(trello.state().readings.len(), 0);
+}
+
+/// Of large boards a team keeps the last two, and the server eight. Small ones are read many at a time, and stay as long as they have no more
+/// cards together than that.
+#[tokio::test]
+async fn how_many_readings_are_kept_goes_by_their_cards() {
+    let (at, trello) = started();
+    let ferry = asking("ferry", true);
+    let board = at.with(|there| there.add("ferry-app", "Ferry app", KIM));
+    way(&trello, ferry).await;
+    let one = read_of(&trello, ferry, &board).await;
+    let of = |team: &str, nth: usize, cards: usize| {
+        let mut source = (*one.source).clone();
+        let its = &mut source.boards[0].cards;
+        *its = its.iter().cycle().take(cards).cloned().collect();
+        Arc::new(Reading {
+            id: format!("{team} {nth}"),
+            team_ref: team.to_owned(),
+            board: board.clone(),
+            source: Arc::new(source),
+            read_at: one.read_at,
+            added: one.added.clone(),
+            words: BTreeSet::new(),
+        })
+    };
+    let begins = Instant::now();
+    let keeps = |all: &[(&str, usize)]| {
+        let mut state = State::default();
+        for (nth, (team, cards)) in all.iter().enumerate() {
+            let now = begins + Duration::from_millis(u64::try_from(nth).unwrap());
+            state.keep(&of(team, nth, *cards), now);
+        }
+        let mut left: Vec<String> = state.readings.iter().map(|one| one.reading.id.clone()).collect();
+        left.sort_unstable();
+        left
+    };
+    assert_eq!(keeps(&[("a", 9000); 3]), ["a 1", "a 2"]);
+    assert_eq!(keeps(&[("a", 9000), ("b", 9000), ("a", 9000)]).len(), 3);
+    assert_eq!(keeps(&[("a", 9000), ("a", 100), ("a", 100), ("a", 100)]).len(), 4);
+    let teams = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"].map(|team| (team, 9000));
+    let left = keeps(&teams);
+    assert_eq!((left.len(), left[0].as_str()), (MOST_KEPT, "c 2"));
+    assert_eq!(
+        keeps(&[("a", 1); MOST_KEPT_OF_A_TEAM + 1]).len(),
+        MOST_KEPT_OF_A_TEAM
+    );
 }
 
 #[tokio::test]

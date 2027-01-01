@@ -2380,7 +2380,8 @@ fn an_owner_sees_their_board_at_trello_as_it_would_be_here_and_nothing_is_writte
             .unwrap()
             .extend(asks.as_object().unwrap().clone());
         let status = dana.ask(&world, "look", asked).0;
-        assert_eq!(status, if asks == json!({}) { 400 } else { 409 }, "{asks}");
+        let is_none = asks == json!({}) || asks["boards"] == json!([]);
+        assert_eq!(status, if is_none { 400 } else { 409 }, "{asks}");
     }
     assert_eq!(dana.ok(&world, "board", asked.clone()), before);
 
@@ -2683,12 +2684,15 @@ fn a_whole_workspace_is_brought_at_once_and_a_later_board_waits_for_an_owner() {
     let pay = trello.with(|there| {
         there.add_to_workspace(KIM, &[KIM]);
         for name in ["Quays and signs", "Crew rota"] {
-            there.in_workspace("no-work", name, true);
+            let board = there.in_workspace("no-work", name, true);
+            there.has_its_own_ids(&board);
         }
         there.in_workspace("ferry-app", "Ferry app", true);
         let shut = there.in_workspace("no-work", "Old boats", true);
         there.closes(&shut, true, KIM);
-        there.in_workspace("no-work", "Pay", false)
+        let pay = there.in_workspace("no-work", "Pay", false);
+        there.boards.get_mut(&pay).unwrap()["prefs"]["permissionLevel"] = json!("private");
+        pay
     });
     let mut world = with_trello(world, &trello, &json!({}));
     let team = json!(world.team);
@@ -2717,7 +2721,16 @@ fn a_whole_workspace_is_brought_at_once_and_a_later_board_waits_for_an_owner() {
     dana.ok(&world, "bring", bring(&look));
     world.server.kill_in_place();
     world.server = Server::start(&world.scratch, &world.arguments);
-    let is = followed(&mut kim, &world);
+    // Where the workspace is, the server knows once it has asked Trello after its start.
+    let deadline = Instant::now() + Duration::from_secs(120);
+    let is = loop {
+        let is = followed(&mut kim, &world);
+        if is["link"].is_string() {
+            break is;
+        }
+        assert!(Instant::now() < deadline, "{is}");
+        std::thread::sleep(Duration::from_millis(20));
+    };
     assert_eq!(
         (is["boards"].as_array().unwrap().len(), &is["is_whole"]),
         (3, &json!(true))
@@ -2737,7 +2750,8 @@ fn a_whole_workspace_is_brought_at_once_and_a_later_board_waits_for_an_owner() {
     let here = rows(&kim.ok(&world, "board", asked.clone()));
     assert_eq!(here, rows(&look["board"]));
     let numbers: BTreeSet<_> = here.iter().map(|(number, _)| number).collect();
-    assert_eq!(numbers.len(), here.len());
+    // The 22 cards of one board, and two of each of the others.
+    assert_eq!((numbers.len(), here.len()), (26, 26));
     // They came by one press, and can be told as one.
     let told = is["told"].as_array().unwrap();
     assert_eq!(told.len(), 3);
@@ -2749,7 +2763,11 @@ fn a_whole_workspace_is_brought_at_once_and_a_later_board_waits_for_an_owner() {
     // One more is made there. It is asked about when the server starts, and each minute.
     let [later, second] = trello.with(|there| {
         there.on_any(&[], |there| {
-            ["Winter timetable", "Shop"].map(|name| there.in_workspace("no-work", name, true))
+            ["Winter timetable", "Shop"].map(|name| {
+                let board = there.in_workspace("no-work", name, true);
+                there.has_its_own_ids(&board);
+                board
+            })
         })
     });
     let others = |browser: &mut Browser, world: &World| {
@@ -2805,7 +2823,8 @@ fn a_whole_workspace_is_brought_at_once_and_a_later_board_waits_for_an_owner() {
         (1, &json!(true))
     );
     let all = rows(&kim.ok(&world, "board", asked.clone()));
-    assert!(all.is_superset(&here) && all.len() > here.len());
+    assert!(all.is_superset(&here));
+    assert_eq!(all.len(), here.len() + 2);
     // What was left can be brought all the same.
     let look = dana.ok(&world, "look", json!({"team_ref": team, "boards": [second]}));
     dana.ok(

@@ -61,7 +61,7 @@ async fn a_later_board_of_the_workspace_waits_for_an_owner() {
     let mut now = others(&site).await;
     now.sort_by_key(|(_, waits)| *waits);
     assert_eq!(now, told);
-    assert!(!site.followed().await.to_string().contains("Pay"));
+    assert!(!site.followed().await.to_string().contains("\"Pay\""));
     assert_eq!(
         site.at.count(&format!("boards/{made}")),
         0,
@@ -102,7 +102,7 @@ async fn of_a_workspace_that_it_was_added_to_anew_nobody_is_told() {
     };
     let trello = Trello::trello(&site.with.trello);
     let added = trello.taken_back(asking, &site.board, had).await.unwrap();
-    let whole = trello.whole_since(WORKSPACE, &site.board, asking);
+    let whole = trello.whole_since(WORKSPACE, &site.board, asking).await.unwrap();
     assert_eq!(whole.as_ref(), Some(&added));
     site.owner(|browser, team, tool, board| {
         ConnectionAsk::TakeAgain(browser, team, tool, board, (added, whole))

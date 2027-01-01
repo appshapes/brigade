@@ -480,13 +480,29 @@ impl Trello {
         Ok(Some(super::since(&self.came_to(&seen, &account).await?)))
     }
 
-    /// Since when the account is in a workspace, as it was known last, where the whole of it is this team's by what somebody showed.
-    #[must_use]
-    pub fn whole_since(&self, workspace: &str, board: &str, of: Asking<'_>) -> Option<String> {
-        let state = self.state();
-        let place = state.workspace_of(state.board(board, of)?, of)?;
-        let known = state.known.get(workspace).filter(|_| place.is.id == workspace)?;
-        Some(super::since(&known.added))
+    /// Since when the account is in a workspace, where the whole of it is this team's by what somebody showed. It is asked for: what was
+    /// known can be from before the account was taken out and added again.
+    ///
+    /// # Errors
+    /// Why Trello did not say.
+    pub async fn whole_since(
+        &self,
+        workspace: &str,
+        board: &str,
+        of: Asking<'_>,
+    ) -> Result<Option<String>, Trouble> {
+        let account = self.own().await?.id;
+        if !self.is_in(workspace, &account).await? {
+            return Ok(None);
+        }
+        let added = self.added_to(workspace, &account).await?;
+        let since = super::since(&added);
+        let mut state = self.state();
+        state.learn(workspace, added, Instant::now());
+        let place = state
+            .board(board, of)
+            .and_then(|board| state.workspace_of(board, of));
+        Ok(place.filter(|place| place.is.id == workspace).map(|_| since))
     }
 
     /// Whether the account sees a board, by the board's own word.
