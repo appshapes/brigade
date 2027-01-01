@@ -22,6 +22,9 @@ export const atOf = ({ currentTarget }: { currentTarget: Element }): At => {
   return { left, top, right, bottom };
 };
 
+/** The same for a button that has the focus again after what it opened: Safari gives it none when it is clicked. */
+export const pressed = (event: { currentTarget: HTMLElement }): At => (event.currentTarget.focus(), atOf(event));
+
 /** Safari gives a radio button or a checkbox that is clicked no focus, and the keys after it would go nowhere. */
 export const focused = (change: (isOn: boolean) => void) => ({ target }: ChangeEvent<HTMLInputElement>): void => {
   target.focus();
@@ -147,13 +150,13 @@ function Refusals({ but }: { but: Frame["tells"] }) {
 }
 
 /** Asks once more before what cannot be taken back, or touches everyone. */
-export function Sure({ label, yes, close, run, children }: { label: string; yes: string; close: () => void; run: () => void; children: ReactNode }) {
+export function Sure({ label, yes, no = "No", close, run, children }: { label: string; yes: string; no?: string; close: () => void; run: () => void; children: ReactNode }) {
   return (
     <Dialog label={label} close={close}>
       <h2>{label}</h2>
       <p>{children}</p>
       <div className="acts">
-        <button type="button" autoFocus onClick={close}>No</button>
+        <button type="button" autoFocus onClick={close}>{no}</button>
         <button type="button" className="first" onClick={() => (close(), run())}>{yes}</button>
       </div>
     </Dialog>

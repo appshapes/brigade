@@ -52,6 +52,8 @@ export type Reason =
   /** Of `owner`: a team keeps one, and nobody becomes one before it is known who they are. */
   | "last_owner"
   | "not_known_yet"
+  /** A gateway of the server is nobody to join, to part, to invite or to make an owner. */
+  | "is_a_gateway"
   /** Of `bring`: the team follows another workspace, the board is being let go of, or the team follows as many as it can. */
   | "another_workspace"
   | "leaving"
@@ -201,6 +203,18 @@ export interface Person {
   elsewhere?: PersonElsewhere[];
   /** They are known from there alone, and cannot read the board yet: work can be theirs and a comment for them, and nothing is asked of them. */
   not_here?: true;
+  /** What they do, as they or an owner of the team wrote it: 80 characters at most. */
+  says?: string;
+  gateway?: Gateway;
+}
+/** For one that is no person: a gateway of the server's own, which carries messages between people elsewhere and the team's sessions. It is among those who are `gone`. */
+export interface Gateway {
+  kind: "email" | "slack" | "msteams";
+  /** What it is called, and what is said of it, where nobody said otherwise. */
+  name: string;
+  says: string;
+  /** The server has it no more. */
+  ended?: true;
 }
 /** Somebody as another tool knows them: their id there, and the name they sign in with. */
 export interface PersonElsewhere {
@@ -1673,10 +1687,18 @@ export interface NamePersonAsk {
   person_id: PersonId;
   name?: string;
 }
+/**
+ * `describe-person`: the line that People has of somebody, empty to take it away, by the same people. With a `name`, both at once.
+ * A request of its own, because a server from before it takes a `name-person` without a name for "take the name away".
+ */
+export interface DescribePersonAsk extends NamePersonAsk {
+  says: string;
+}
 export interface NamePersonAnswer {
   team_ref: string;
   person_id: PersonId;
   name: string;
+  says: string;
   changed: boolean;
 }
 
@@ -1720,6 +1742,11 @@ export interface TeamPerson {
   labels?: string[];
   installations?: { principal_ref: string; human_label?: string; active: boolean; confirmed: boolean }[];
   removed?: true;
+  /**
+   * The owner's, of a gateway. `apart`: whom the server set apart from it, because an owner had said by mistake that they are one; it is told
+   * for a month. `named`: only the name that an owner gave them keeps them out of `before`, and it may have been meant for the gateway. `before`: who may be what the gateway was before, which an owner alone can say. Nobody is behind them.
+   */
+  gateway?: Gateway & { apart?: { people: (By & { named?: true })[]; at: Time }; before?: (By & { person_id: string })[] };
 }
 /** Since when somebody is an owner. `made`: they made the team. `by`: by whose word, when it was somebody of the team's. */
 export interface OwnerSince {
@@ -1927,6 +1954,7 @@ export interface Requests {
   owner: { asks: OwnerAsk; answers: OwnerAnswer };
   "owners-seen": { asks: OwnersSeenAsk; answers: OwnersSeenAnswer };
   "name-person": { asks: NamePersonAsk; answers: NamePersonAnswer };
+  "describe-person": { asks: DescribePersonAsk; answers: NamePersonAnswer };
   "join-persons": { asks: JoinPersonsAsk; answers: JoinPersonsAnswer };
   "part-installation": { asks: PartInstallationAsk; answers: PartInstallationAnswer };
   "confirm-list": { asks: ConfirmListAsk; answers: ConfirmListAnswer };

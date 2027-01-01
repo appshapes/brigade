@@ -75,6 +75,7 @@ const (
 	pathBoardPart        = "/v1/board/part"
 	pathBoardOwner       = "/v1/board/owner"
 	pathBoardName        = "/v1/board/name"
+	pathBoardDescribe    = "/v1/board/describe"
 	pathBoardOpen        = "/v1/board/open"
 	pathBoardInvite      = "/v1/board/invite"
 	pathBoardWithdraw    = "/v1/board/withdraw"

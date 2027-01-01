@@ -85,7 +85,7 @@ for (const name of BROWSERS) describe(`the owners of a team, in ${name}`, () => 
     // Everybody reads it in the list, and an owner's row there has one button.
     const row = team(page).filter({ hasText: "Noor Haddad" });
     await row.getByText("owns the team").waitFor();
-    assert.deepEqual(await row.getByRole("button").allInnerTexts().then((all) => all.map((one) => one.split("…")[0]!.trim())), ["Name"]);
+    assert.deepEqual(await row.getByRole("button").allInnerTexts().then((all) => all.map((one) => one.split("…")[0]!.trim())), ["Edit"]);
 
     await owners(page).getByRole("button", { name: "No longer an owner… You" }).click();
     await dialog(page).getByText("You stay in the team, and all of your work stays as it is. You cannot take this back yourself: only Noor Haddad can make you an owner again.").waitFor();

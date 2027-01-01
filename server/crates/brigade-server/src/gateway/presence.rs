@@ -103,7 +103,7 @@ pub async fn join(
 ) -> Result<(Membership, bool), Failure> {
     let held = held(store, kind, join_secret).await?;
     let credential = held.as_ref().map(|held| held.credential.as_str());
-    let joined = member::join(engine, credential, join_secret, label(kind)).await?;
+    let joined = member::join(engine, credential, join_secret, kind).await?;
     let (credential, session_id, same_member) = match held {
         // The member it was. The server answers no credential to one it knows, so the one the gateway
         // holds stands, and so does its session: a revocation closed it, and keeping it resumes it.

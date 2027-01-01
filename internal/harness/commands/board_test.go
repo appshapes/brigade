@@ -457,6 +457,97 @@ func TestBoardPartAPerson(t *testing.T) {
 	}
 }
 
+// TestBoardDescribe: what is said of a person comes from stdin, by any member
+// of themselves without a list and by an owner of anybody; and what is no
+// such line asks the server nothing.
+func TestBoardDescribe(t *testing.T) {
+	t.Parallel()
+	describe := func(f *fixture, stdin string, args ...string) (string, error) {
+		f.out.Reset()
+		err := Board(f.inv(f.terminalEnv(), stdin, "describe", args[0]), BoardOptions{Team: fixtureTeamRef, Clear: len(args) == 2})
+		return f.out.String(), err
+	}
+	said := func(says string, changed bool) answer {
+		return okAnswer(`{"team_ref":"t","person_id":"` + aliceID + `","says":"` + says + `","changed":` + strconv.FormatBool(changed) + `}`)
+	}
+	for _, c := range []struct {
+		who, stdin string
+		sent       map[string]any
+		says       string
+		changed    bool
+		want       string
+	}{
+		{"me", " Design,\nand the app \n", map[string]any{"says": "Design, and the app"}, "Design, and the app", true, "the board says of a11ce000: Design, and the app\n"},
+		{"alice@old", "Design", map[string]any{"person_id": aliceID, "says": "Design"}, "Design", false, "the board says of a11ce000: Design (as before)\n"},
+	} {
+		f := boardFixture(t)
+		f.rec.on("board describe", said(c.says, c.changed))
+		if got, err := describe(f, c.stdin, c.who); err != nil || got != c.want {
+			t.Errorf("%s %q: %v\n%s\nwant\n%s", c.who, c.stdin, err, got, c.want)
+		}
+		sent := f.rec.specsOf("board describe")
+		if len(sent) != 1 {
+			t.Fatalf("%s: %d were sent", c.who, len(sent))
+		}
+		wantDoc(t, sent[0].Stdin, c.sent)
+		if n := len(f.rec.specsOf("board people")); (n != 0) != (c.sent["person_id"] != nil) {
+			t.Errorf("%s: the list was asked for %d times", c.who, n)
+		}
+	}
+	f := boardFixture(t)
+	for stdin, words := range map[string]string{
+		strings.Repeat("x", 81):               "at most 80 characters, and this has 81",
+		strings.Repeat("x", doingReadLimit+1): "at most 80 characters",
+		"\u200b":                              "nothing in it",
+		"a\xff":                               "not valid UTF-8",
+		"the token is ghp_" + strings.Repeat("a", 36): "looks like it carries a credential",
+	} {
+		_, err := describe(f, stdin, "me")
+		wantBoardError(t, err, protocol.CodeInvalidInput, words)
+	}
+	for _, stdin := range []string{"", " \n"} {
+		_, err := describe(f, stdin, "me")
+		wantBoardError(t, err, protocol.CodeUsage, "--clear` takes it away")
+	}
+	cleared := boardFixture(t)
+	cleared.rec.on("board describe", said("", true))
+	if got, err := describe(cleared, "not read", "ME", "--clear"); err != nil || got != "the board says nothing of a11ce000\n" {
+		t.Errorf("--clear: %v %q", err, got)
+	}
+	wantDoc(t, cleared.rec.specsOf("board describe")[0].Stdin, map[string]any{"says": ""})
+	_, err := describe(f, "Kim", "nobody")
+	wantBoardError(t, err, protocol.CodeInvalidInput, "no one person")
+	f.rec.on("board people", failAnswer(protocol.CodeUnauthorized, "not an active member of this team"))
+	_, err = describe(f, "Writes", "bob")
+	wantBoardError(t, err, protocol.CodeUnauthorized, "only an owner of the team describes somebody else; your own is `brigade board describe me`")
+	if n := len(f.rec.specsOf("board describe")); n != 0 {
+		t.Errorf("%d were sent of those that are refused here", n)
+	}
+	// The list says it of each, and of a gateway what it is, until somebody says another thing or it is no more.
+	const line = "A gateway, not a person: carries email between people and sessions"
+	for more, want := range map[string]string{
+		`"says":"The <b>shop</b>",`:                                                                                                              "alice (a11ce000): The ",
+		`"gateway":{"kind":"email","name":"Email","says":"` + line + `"},`:                                                                       "alice (a11ce000): (gateway) " + line + "\n",
+		`"says":"Ours","gateway":{"kind":"email","name":"Email","says":"` + line + `"},`:                                                         "alice (a11ce000): (gateway) Ours\n",
+		`"gateway":{"kind":"email","name":"Email","says":"` + line + `","ended":true},`:                                                          "alice (a11ce000): (a gateway that the server has no more)\n",
+		`"gateway":{"kind":"email","before":[{"person_id":"` + bobID + `","name":"bob"}]},`:                                                      "bob (b0b00000) may be the gateway alice; if so: brigade board join b0b00000 a11ce000; if it is somebody's computer: brigade board name b0b00000 '<their name>'\n",
+		`"gateway":{"kind":"email","apart":{"people":[{"person_id":"` + bobID + `","name":"bob"}],"at":"2026-12-31T12:00:00Z"}},`:                ", the board had bob (b0b00000) and the gateway alice as one person; each is on its own again\n",
+		`"gateway":{"kind":"email","apart":{"people":[{"person_id":"` + bobID + `","name":"bob","named":true}],"at":"2026-12-31T12:00:00Z"}},`:   "\nif bob (b0b00000) is your name for the gateway: brigade board name b0b00000 '', then brigade board join b0b00000 a11ce000, then brigade board name a11ce000 '<that name>'\n",
+		`"gateway":{"kind":"email","apart":{"people":[{"person_id":"` + bobID + `","name":"Alice","named":true}],"at":"2026-12-31T12:00:00Z"}},`: "\nif bob (b0b00000) is your name for the gateway: brigade board name b0b00000 '', then brigade board join b0b00000 a11ce000\n",
+	} {
+		f := boardFixture(t)
+		f.rec.on("board people", okAnswer(`{`+strings.Replace(people, `"name":"alice",`, `"name":"alice",`+more, 1)+`,"waiting":[]}`))
+		got, err := f.board(BoardOptions{}, "people")
+		if err != nil || !strings.Contains(got, want) || want == "" && strings.Contains(got, "A gateway") {
+			t.Errorf("%s: %v\n%s", more, err, got)
+		}
+		// A question about a gateway waits for the owner like the others.
+		if nothing := !strings.Contains(more, `"before"`); nothing != strings.Contains(got, "nothing waits for your word") {
+			t.Errorf("%s: it says of what waits what is not so\n%s", more, got)
+		}
+	}
+}
+
 // TestBoardName: any member names themselves without a list, which only the
 // owner is given; the owner names anybody; and a name says who gave it.
 func TestBoardName(t *testing.T) {

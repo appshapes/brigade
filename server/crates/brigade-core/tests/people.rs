@@ -5,7 +5,7 @@ use brigade_board::Board;
 use brigade_board::item::Item;
 use brigade_core::board::{self, Change, Pieces};
 use brigade_core::hash::{hex, sha256_hex};
-use brigade_core::people::id_of_label;
+use brigade_core::people::{Carries, id_of_label};
 use brigade_core::{
     Code, Entropy, Entry, Error, JoinFailures, Request, State, Timestamp, answer, import_team,
 };
@@ -19,6 +19,8 @@ mod any_order;
 mod connections;
 #[path = "people/elsewhere.rs"]
 mod elsewhere;
+#[path = "people/gateways.rs"]
+mod gateways;
 #[path = "people/owners.rs"]
 mod owners;
 
@@ -99,11 +101,23 @@ impl Rig {
     }
 
     fn call(&mut self, credential: Option<&str>, path: &str, body: &Value) -> Result<Value, Error> {
+        self.calls(None, credential, path, body)
+    }
+
+    /// The same of a request over HTTP, or of the join of a gateway, which is made inside the server and may own nothing.
+    fn calls(
+        &mut self,
+        carries: Option<Carries>,
+        credential: Option<&str>,
+        path: &str,
+        body: &Value,
+    ) -> Result<Value, Error> {
         let (caller, body) = (credential.map(sha256_hex), body.to_string());
         let request = Request {
             caller: caller.as_deref(),
             may_create: true,
-            may_own: true,
+            may_own: carries.is_none(),
+            carries,
             app: Some("https://brigade.example.com"),
             keeps_files: false,
             path,
@@ -1151,6 +1165,8 @@ fn a_name_that_was_given_moves_with_the_team_and_has_nobody_wait() {
         old.owner(&owner, "/v1/board/name", json!({"person_id": id, "name": name}))
             .unwrap();
     }
+    let says = json!({"person_id": dana_id, "says": "Design"});
+    old.owner(&owner, "/v1/board/describe", says).unwrap();
     let mut rig = Rig::moving();
     (rig.team, rig.secret) = (old.team.clone(), old.secret.clone());
     (rig.state, rig.log, rig.clock) = (State::default(), Vec::new(), 1000);
@@ -1165,6 +1181,7 @@ fn a_name_that_was_given_moves_with_the_team_and_has_nobody_wait() {
         "the owner waits for nobody"
     );
     let theirs = listed(&mut rig, &owner, &dana_id);
+    assert_eq!(theirs["says"], json!("Design"));
     assert_eq!(
         (&theirs["name"], &theirs["named"]["by_id"]),
         (&json!("Dana"), &json!(owner_id))

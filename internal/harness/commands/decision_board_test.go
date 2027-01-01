@@ -157,7 +157,7 @@ func TestAQuestionIsAnsweredWithWhatWasSaid(t *testing.T) {
 	out = f.decision(t, DecisionOptions{}, "The house's own is used.\n", "withdraw", "1", q)
 	holds(t, out, "    why: The house's own is used.", "1 waits on nothing now")
 	out = f.decision(t, DecisionOptions{}, "", "show", "1", first)
-	if n := strings.Count(out, "2026-"); n < 6 {
+	if n := strings.Count(out, " UTC by "); n < 6 {
 		t.Errorf("show does not print all that was said to the question:\n%s", out)
 	}
 	holds(t, f.decision(t, DecisionOptions{Open: true}, "", "list"), "no question is open on the board")

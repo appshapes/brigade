@@ -6,6 +6,7 @@
 //! carries a credential, a join secret, a token or a message's text (work item 313).
 
 use brigade_core::access::Maker;
+use brigade_core::people::set_apart;
 use brigade_core::record::Event;
 use brigade_core::{Entry, State};
 
@@ -39,6 +40,23 @@ pub fn of_a_busy_board(team_name: &str, team_ref: &str, tries: usize) -> String 
         plain(team_name),
         plain(team_ref)
     )
+}
+
+/// The lines for the server's own word about its gateways: whom it set apart from one, because an owner had joined the two by mistake on
+/// a server from before 0.78.0. The persons are named by their ids, and an owner reads who that is on the page People.
+#[must_use]
+pub fn of_gateways(state: &State, entry: &Entry) -> Vec<String> {
+    let lines = entry.records.iter().filter_map(|record| {
+        let (team_ref, carries, persons) = set_apart(&record.event, record.at)?;
+        let persons: Vec<String> = persons.iter().map(|id| plain(id)).collect();
+        Some(format!(
+            "the gateway {} of {} and person {} had been joined on the board; each stands alone again",
+            carries.name(),
+            team(state, team_ref),
+            persons.join(", ")
+        ))
+    });
+    lines.collect()
 }
 
 /// The owner of a team as a line names it: the member whose request the line is about, because only a

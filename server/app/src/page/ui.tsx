@@ -55,8 +55,8 @@ export type Over = { at?: At | undefined } & (
   /** One of a work item's files, large. */
   | { is: "file"; id: string; file: string }
   | { is: "account" }
-  /** What the board shows somebody as. */
-  | { is: "name"; person: string }
+  /** What the board shows somebody as. `not`: the gateway that an owner says they are not, by giving them a name. */
+  | { is: "name"; person: string; not?: string }
 );
 
 export interface Writing {

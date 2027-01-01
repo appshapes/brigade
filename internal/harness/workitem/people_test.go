@@ -86,3 +86,37 @@ func TestAssignedToFollowsThePerson(t *testing.T) {
 		}
 	}
 }
+
+// TestWhatAGatewayIsCalledIsNobodysLabel: a session with that label is somebody
+// else, whether the name is the gateway's own or one that it was given.
+func TestWhatAGatewayIsCalledIsNobodysLabel(t *testing.T) {
+	folder := t.TempDir()
+	const gateway = `"gateway":{"kind":"slack","name":"Slack"}}`
+	person(t, folder, aliceID, `{"name":"Slack",`+gateway)
+	person(t, folder, mergedID, `{"name":"Harbour chat","named":{"by_id":"`+otherID+`"},"gateway":{"kind":"msteams","name":"Microsoft Teams"}}`)
+	b := read(t, folder)
+	if got := b.Called("slack"); len(got) != 1 || got[0] != aliceID {
+		t.Errorf("Slack is %v, want the gateway", got)
+	}
+	if got := b.GoBy("slack"); len(got) != 0 {
+		t.Errorf("%v go by Slack, want nobody", got)
+	}
+	if got := b.LabelFor("Slack"); got != "Slack" {
+		t.Errorf("the label for Slack is %q", got)
+	}
+	if got := b.Called("harbour chat"); len(got) != 1 || got[0] != mergedID {
+		t.Errorf("Harbour chat is %v, want the other gateway", got)
+	}
+	if got := b.GoBy("harbour chat"); len(got) != 0 {
+		t.Errorf("%v go by Harbour chat, want nobody", got)
+	}
+	// Somebody who has that name is who it means, and nobody has to say which of two.
+	person(t, folder, otherID, `{"name":"Slack","named":{"label":"lee"},"labels":[{"label":"lee"}]}`)
+	b = read(t, folder)
+	if got := b.Called("Slack"); len(got) != 1 || got[0] != otherID {
+		t.Errorf("Slack is %v, want the person", got)
+	}
+	if got := b.LabelFor("Slack"); got != "lee" {
+		t.Errorf("the label for Slack is %q, want the person's", got)
+	}
+}

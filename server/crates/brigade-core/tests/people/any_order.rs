@@ -21,17 +21,17 @@ const TEAMS: u64 = 300;
 const ACTS: usize = 60;
 const MOST_MEMBERS: usize = 8;
 
-struct Any(u64);
+pub(super) struct Any(pub(super) u64);
 
 impl Any {
-    fn below(&mut self, end: usize) -> usize {
+    pub(super) fn below(&mut self, end: usize) -> usize {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
         usize::try_from(self.0 >> 33).unwrap() % end
     }
 
-    fn of<T: Clone>(&mut self, all: &[T]) -> T {
+    pub(super) fn of<T: Clone>(&mut self, all: &[T]) -> T {
         all[self.below(all.len())].clone()
     }
 

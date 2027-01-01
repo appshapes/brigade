@@ -12,7 +12,7 @@ import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
 import type { Act, ActAnswer, BoardAtTrello, BoardFollowed, BoardTold, CameIn, DoorRequests, FilesCome, FollowedAnswer, FromTrelloAnswer, Held, Invitation, LinkAnswer, LookAnswer, LookAnswers, MeAnswer, Once, OwnerSince, OwnerTold, OwnerWaits, PeopleAnswer, Person, Refusal, Requests, ShownLists, StayThere, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
 import { build, type Built } from "../build.ts";
-import { Board, Refused, refuse } from "./board.ts";
+import { Board, checked, oneLine, Refused, refuse } from "./board.ts";
 import { berths } from "./berths.ts";
 import { lookOf, peopleOf, wholeOf, type LookName } from "./look.ts";
 import { CAP, LARGE, OURS, dice, made, session } from "./made.ts";
@@ -476,17 +476,8 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       switches.ownersTold.set(team_ref, owners_told);
       return { team_ref, owners_told };
     },
-    "name-person": ({ person_id, name = "" }, board) => {
-      const one = person(board, person_id);
-      if (one !== you(board)) owners(board);
-      const same = (other: string | undefined): boolean => other?.toLowerCase() === name.toLowerCase();
-      if (name && board.people.some((other) => other !== one && (same(other.name) || same(other.named?.label)))) {
-        refuse("conflict", "name_taken", "Somebody else in the team has that name, or had it.", "name");
-      }
-      const changed = (one.named ? one.name : "") !== name;
-      if (changed) board.call(one, name, you(board).id);
-      return { team_ref: board.ref, person_id, name: one.name, changed };
-    },
+    "name-person": (asks, board) => describes({ name: "", ...asks }, board),
+    "describe-person": (asks, board) => describes(asks, board),
     "join-persons": ({ person_id, into }, board) => {
       owners(board);
       return join(board, person_id, into);
@@ -526,6 +517,10 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
 
   const join = (board: Board, person_id: string, into: string): { team_ref: string; person_id: string } => {
     const [one, other] = [person(board, person_id), person(board, into)];
+    const were = board.before.get(into)?.filter((was) => was.person_id !== person_id);
+    if (other.gateway && were?.length === board.before.get(into)?.length) refuse("conflict", "is_a_gateway", "That is a gateway, and nobody can be joined with it.");
+    if (were?.length) board.before.set(into, were);
+    else board.before.delete(into);
     board.people = board.people.filter((who) => who !== one);
     other.former_ids = [...(other.former_ids ?? []), one.id, ...(one.former_ids ?? [])];
     one.name = other.name;
@@ -548,6 +543,25 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       throw new Refused({ code: "unauthorized", message: "Only an owner of the team can do that.", retryable: false, details: { reason: "not_owner" } });
     }
   };
+  /** What the window of a name asks: of a name that is none, or a line that is none, nothing changes. */
+  const describes = ({ person_id, name, says }: { person_id: string; name?: string; says?: string }, board: Board) => {
+    const one = person(board, person_id);
+    if (one !== you(board)) owners(board);
+    const same = (other: string | undefined): boolean => other?.toLowerCase() === name?.toLowerCase();
+    if (name && board.people.some((other) => other !== one && (same(other.name) || same(other.named?.label)))) {
+      refuse("conflict", "name_taken", "Somebody else in the team has that name, or had it.", "name");
+    }
+    if (says) checked(says, 80, "says", oneLine);
+    const isNamed = name !== undefined && (one.named ? one.name : "") !== name;
+    if (isNamed) board.call(one, name, you(board).id);
+    const isSaid = says !== undefined && (one.says ?? "") !== says;
+    if (isSaid) {
+      if (says) one.says = says;
+      else delete one.says;
+      board.rename(one, one.name);
+    }
+    return { team_ref: board.ref, person_id, name: one.name, says: one.says ?? one.gateway?.says ?? "", changed: isNamed || isSaid };
+  };
   const waiting = (board: Board): NonNullable<PeopleAnswer["waiting"]> =>
     [
       { line: "b7710c4e", person_id: "fedcba9876543210", human_label: "sam@example.com", before: "2026-02-03T08:00:00Z", apart: false },
@@ -557,6 +571,19 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       { line: "90ab12ce", person_id: "00000000000000f7", human_label: "pat", into: "00000000000000f8", apart: true },
     ].filter(({ line, person_id, into }) => !settled.has(`${board.ref} ${line}`) && [person_id, into].every((id) => !id || board.people.some((one) => one.id === id)));
   const labelOf = (one: Person): string => one.named?.label ?? one.name;
+  // Whoever was given a name is somebody, and no gateway's past while they have it.
+  const beforeOf = (board: Board, id: string) => {
+    const before = board.before.get(id)?.filter(({ person_id }) => !board.people.find((one) => one.id === person_id)?.named);
+    return before?.length ? { before } : {};
+  };
+  const apartOf = (board: Board, id: string) => {
+    const apart = board.apart.get(id);
+    const people = apart?.people.flatMap(({ person_id, named }) => {
+      const one = board.people.find((person) => person.id === person_id);
+      return one ? [{ person_id: one.id, name: one.name, ...(named && one.named && { named }) }] : [];
+    });
+    return people?.length ? { apart: { people, at: apart!.at } } : {};
+  };
   const people = (board: Board): PeopleAnswer => {
     const mine = isOwners(board, you(board).id);
     const all = board.people.map((one) => ({
@@ -569,10 +596,11 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
         installations: labelOf(one).includes("@")
           ? [{ principal_ref: `5b0f7c52-6f0e-4d43-8f1c-${one.id.slice(4)}`, human_label: labelOf(one), active: true, confirmed: true }]
           : [],
-        ...(labelOf(one).includes("@") || removed.has(`${board.ref} ${one.id}`)
+        ...(labelOf(one).includes("@") || one.gateway || removed.has(`${board.ref} ${one.id}`)
           ? {}
           : { accounts: [{ provider: "google" as const, name: one.name, address: "somebody@example.com", since: "2026-03-01T08:00:00Z", ...(one.waits && { invited_by: { person_id: you(board).id, name: you(board).name } }) }] }),
         ...(removed.has(`${board.ref} ${one.id}`) ? { removed: true as const } : {}),
+        ...(one.gateway && { gateway: { ...one.gateway, ...apartOf(board, one.id), ...beforeOf(board, one.id) } }),
       }),
     }));
     const open = invitations.get(board.ref) ?? [];
