@@ -262,7 +262,7 @@ func (inv Invocation) runProject(ask *projectAsk) error {
 	}
 	c.res.Verb = ask.verb
 	if err := c.follows(ask.opts.Decided); err != nil {
-		return err
+		return server.missing(err)
 	}
 	var lines []string
 	c.before = c.board.Questions()
@@ -276,7 +276,7 @@ func (inv Invocation) runProject(ask *projectAsk) error {
 	}
 	server.send()
 	if err != nil {
-		return err
+		return server.missing(err)
 	}
 	if c.res.Changed {
 		if ask.command == "release" && ask.verb != releaseConfirm {

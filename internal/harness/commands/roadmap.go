@@ -163,7 +163,7 @@ func Roadmap(inv Invocation, opts RoadmapOptions) error {
 	}
 	server.send()
 	if err != nil {
-		return err
+		return server.missing(err)
 	}
 	if res.Changed {
 		asked, said, err := inv.asksAfter(store, before)

@@ -31,6 +31,11 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 - **A name that two people on Trello have is given to neither of them by accident** (work item 813). `--to "Kim Ortiz"` names the two as the board shows them and changes nothing, on `add`, `assign`, `list` and `waits`, and so do `comment --for` and `brigade decision --to`
   ([Work that comes from Trello](docs/team-member/use/work-items.md#work-that-comes-from-trello)).
+- **A command says when the board on its machine may be behind, and not only that something is missing** (work item 818). On a machine whose copy of the board is still arriving, or that cannot
+  reach the team's Brigade server, "no such" work item, file, list, person, project, requirement, mark, release or decision may not be so. The refusal now says that too, when the last
+  change came, and to run the command again. `brigade decision --to` and `--close`, which go on without the board, say that what was asked or closed stands and is not to be run again. With `--json`, the refusal of a
+  release that was dropped, a file that was removed and a board name that two boards have carries `found`, how many the board has
+  ([Refusals](docs/team-member/use/work-items.md#refusals)).
 
 ### Server and app
 
@@ -49,6 +54,9 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   ([Work that comes from Trello](docs/team-member/use/work-items.md#work-that-comes-from-trello)).
 - **A card that goes to Trello beside one that still waits to be moved there gets a place of its own** (work item 793). It could get the same one, and Trello then showed the two in
   either order.
+- **A password in a block of code stays at Trello in more forms** (work item 841). What stood under "Password:" or "Token:" came with the card's text when the block named a language with a sign in it, such as `c++` or `ssh-config`, when the password stood right behind the block's marks, when an empty block came first, and when a cell of a table had a `\|` in it. Now its place says that it was left out, as
+  for every other one. Not every form is found. These still come with their text, for example: a password of several plain words in a block whose marks are `~~~` with a language behind them, and one in a list that goes on behind a line which is not of it. The second was left out where "Password:" stood under another such word, and is not any more.
+  What came before the update stays here as it is until it is read anew: a card's text when its title or text changes on Trello, its comments when one of them is added or changed. The board keeps the earlier texts.
 
 ## [0.77.0] — 2026-12-31
 
