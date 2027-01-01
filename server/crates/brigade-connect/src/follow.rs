@@ -2002,6 +2002,7 @@ mod tests {
             id: name.to_owned(),
             name: name.to_owned(),
             is_archived: false,
+            ..SourceList::default()
         };
         let card = |list: &str, text: &str| SourceCard {
             id: "card1".to_owned(),
@@ -2027,6 +2028,7 @@ mod tests {
             made_at: Instant::default(),
             made_by: None,
             is_own: false,
+            ..SourceCard::default()
         };
         let source = |card: SourceCard| Source {
             tool: TRELLO,

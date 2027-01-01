@@ -114,6 +114,7 @@ mod tests {
             list: "doing".to_owned(),
             order: number.to_bits(),
             active: String::new(),
+            ..Row::default()
         };
         SourceBoard {
             others: vec![row("c", 40.0), row("a", 10.0), row("b", 20.0)],

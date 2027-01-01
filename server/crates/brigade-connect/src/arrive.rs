@@ -1515,6 +1515,12 @@ fn word_of(uses: Uses) -> &'static str {
         Uses::TickDates => "the dates of single ticks",
         Uses::TickPeople => "the people of single ticks",
         Uses::About => "what the board says about itself",
+        Uses::Sprints => "sprints",
+        Uses::Estimates => "estimates",
+        Uses::LoggedTime => "logged time",
+        Uses::Components => "components",
+        Uses::FoundIn => "the versions in which a fault was found",
+        Uses::WebLinks => "web links",
     }
 }
 
@@ -1869,6 +1875,7 @@ mod tests {
             made_at: Instant::default(),
             made_by: None,
             is_own: false,
+            ..SourceCard::default()
         }
     }
 
@@ -1883,11 +1890,13 @@ mod tests {
                 id: list.0,
                 name: list.1,
                 is_archived: false,
+                ..SourceList::default()
             }],
             people: vec![SourcePerson {
                 id: person.0,
                 name: person.1,
                 username: "kim".to_owned(),
+                ..SourcePerson::default()
             }],
             cards: vec![SourceCard {
                 people: vec!["kim".to_owned()],
@@ -1928,6 +1937,7 @@ mod tests {
             id: "kim".to_owned(),
             name: "Kim Ortiz".to_owned(),
             username: String::new(),
+            ..SourcePerson::default()
         };
         for at in 0..4 {
             let mut board = SourceBoard {
@@ -1937,6 +1947,7 @@ mod tests {
                     id: "list".to_owned(),
                     name: "Ideas".to_owned(),
                     is_archived: false,
+                    ..SourceList::default()
                 }],
                 people: vec![kim.clone()],
                 cards: (1..=3).map(card).collect(),

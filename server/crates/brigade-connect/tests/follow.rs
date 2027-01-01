@@ -280,6 +280,7 @@ fn a_card_that_was_on_another_board_meanwhile_is_where_it_is_there() {
     both.there.gone.push(Gone {
         card: card.id.clone(),
         to: Some(("other".to_owned(), "Other".to_owned())),
+        ..Gone::default()
     });
     both.looks();
     let had = std::mem::replace(&mut card.list, "other-doing".to_owned());
@@ -287,6 +288,7 @@ fn a_card_that_was_on_another_board_meanwhile_is_where_it_is_there() {
         id: "other-doing".to_owned(),
         name: "Doing".to_owned(),
         is_archived: false,
+        ..SourceList::default()
     };
     let other = SourceBoard {
         id: "other".to_owned(),
@@ -532,6 +534,7 @@ fn a_card_that_is_marked_complete_ends_as_done_from_any_list() {
     both.there.gone.push(Gone {
         card: "card9".to_owned(),
         to: None,
+        ..Gone::default()
     });
     both.looks();
     assert_eq!([9, 10].map(|nth| state(&both, nth)), ["ended", "dropped"]);
@@ -551,6 +554,7 @@ fn a_card_ends_only_where_the_tool_says_that_it_is_gone() {
     let to = |nth: usize, to: Option<(&str, &str)>| Gone {
         card: format!("card{nth}"),
         to: to.map(|(id, name)| (id.to_owned(), name.to_owned())),
+        ..Gone::default()
     };
     both.there.gone = vec![
         to(1, None),
@@ -594,7 +598,7 @@ fn a_card_that_can_be_read_again_is_seen_again() {
             .into_iter()
             .map(|card| Gone {
                 card: card.to_owned(),
-                to: None,
+                ..Gone::default()
             })
             .collect();
         both.minute += 1;
@@ -663,6 +667,7 @@ fn a_new_list_comes_with_its_first_card_and_one_that_was_taken_off_here_stays_of
             id: "blocked".to_owned(),
             name: "Blocked".to_owned(),
             is_archived: false,
+            ..SourceList::default()
         },
     );
     assert!(both.look().files.is_empty(), "there is nothing in it");
@@ -762,6 +767,7 @@ fn a_card_that_nothing_is_said_of_is_asked_for() {
     both.there.gone.push(Gone {
         card: taken.id,
         to: None,
+        ..Gone::default()
     });
     let looked = both.looks();
     assert!(looked.unsure.is_empty());
@@ -779,6 +785,7 @@ fn a_card_that_came_back_and_ended_there_is_read_whole_before_it_ends() {
     both.there.gone.push(Gone {
         card: taken.id.clone(),
         to: Some(("other".to_owned(), "Workshop".to_owned())),
+        ..Gone::default()
     });
     both.looks();
     assert_eq!(both.item(6).elsewhere.as_ref().unwrap().stands, "moved");
@@ -1035,6 +1042,7 @@ fn to_another_followed_board_and_archived_there() {
     both.there.gone.push(Gone {
         card: card.id.clone(),
         to: Some(("other".to_owned(), "Other".to_owned())),
+        ..Gone::default()
     });
     both.looks();
     "other-doing".clone_into(&mut card.list);
@@ -1043,6 +1051,7 @@ fn to_another_followed_board_and_archived_there() {
         id: "other-doing".to_owned(),
         name: "Doing".to_owned(),
         is_archived: false,
+        ..SourceList::default()
     };
     let other = SourceBoard {
         id: "other".to_owned(),
@@ -1122,7 +1131,11 @@ fn a_card_that_went_to_a_followed_board_is_asked_for_once() {
     let card = both.there.cards.remove(0).id;
     assert_eq!(both.looks().unsure, [card.as_str()]);
     let to = Some(("other".to_owned(), "Other".to_owned()));
-    both.there.gone.push(Gone { card, to });
+    both.there.gone.push(Gone {
+        card,
+        to,
+        ..Gone::default()
+    });
     assert_eq!(both.looks().unsure, [""; 0]);
     both.there.gone.clear();
     assert_eq!(
@@ -1313,6 +1326,7 @@ fn a_list_that_was_taken_off_here_does_not_come_back_without_a_print() {
             id: "blocked".to_owned(),
             name: "Blocked".to_owned(),
             is_archived: false,
+            ..SourceList::default()
         },
     );
     both.moves(6, "blocked", 0);
@@ -1415,6 +1429,7 @@ fn a_list_that_was_taken_off_here_and_renamed_there_does_not_come_back_without_a
                 id: "blocked".to_owned(),
                 name: "Blocked".to_owned(),
                 is_archived: false,
+                ..SourceList::default()
             },
         );
         both.moves(6, "blocked", 0);
@@ -1469,6 +1484,7 @@ fn new_cards_of_an_empty_list_come_in_their_order() {
             id: "new".to_owned(),
             name: "Later".to_owned(),
             is_archived: false,
+            ..SourceList::default()
         });
         for (from, to) in [(0, 2), (2, 7), (7, 8)] {
             for nth in from..to {
@@ -1718,6 +1734,7 @@ fn a_card_in_a_list_that_is_not_known_yet_waits_for_the_next_look() {
         id: "Parked".to_owned(),
         name: "Parked".to_owned(),
         is_archived: false,
+        ..SourceList::default()
     });
     both.looks();
     let item = both.item(6);
@@ -1740,6 +1757,7 @@ fn the_last_words_on_a_card_in_a_list_that_nobody_saw_open_come() {
             id: "Parked".to_owned(),
             name: "Parked".to_owned(),
             is_archived: true,
+            ..SourceList::default()
         });
         both.moves(6, "Parked", 0);
         both.note(6, "n1", "Not this year.");
@@ -1894,6 +1912,7 @@ impl Both {
             id: "Sprint 12".to_owned(),
             name: "Sprint 12".to_owned(),
             is_archived: true,
+            ..SourceList::default()
         });
         for (nth, list, minute) in archived {
             both.there.cards.push(SourceCard {
