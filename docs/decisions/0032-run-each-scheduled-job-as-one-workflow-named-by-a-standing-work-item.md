@@ -1,6 +1,6 @@
 # 0032. Run each scheduled job as one workflow, named by a standing work item
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0152
 - **Date:** 2026-11-24
 - **Supersedes:** none
 

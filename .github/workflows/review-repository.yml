@@ -1,12 +1,17 @@
-# Monthly repository review. The reviewer agent, in its writing mode, reads what changed since its last pass
+# The repository review, which no longer runs (the owner's word of 2027-01-01, work item 878, ADR 0152). It ran on
+# the first of each month until then. It has no schedule now, and it is turned off in GitHub's settings besides.
+# The file stays whole so that the owner can have it run again: nobody turns it on, starts it by hand or gives it
+# a schedule but at his word.
+#
+# The reviewer agent, in its writing mode, reads what changed since its last pass
 # and commits MINIMAL fixes. Its pull request is never merged by the run, however green it goes: it waits for
 # the owner (his decision, workflows 5: a standing policy about whole-tree reviews, not a burn-in measure, so
 # it does not expire and nothing here is waiting to be flipped later). The run still reviews the change and
 # still fixes its own findings; only the merge is a person's.
 #
 # The agent proposes fixes, never features, and never opens work: its own instructions (reviewer.md,
-# review-repository mode) are what stop it inventing work in a finished tree. A month with nothing to fix is a
-# correct month and costs one agent session.
+# review-repository mode) are what stop it inventing work in a finished tree. A run with nothing to fix is a
+# correct run and costs one agent session.
 #
 # What is this job's own is the block down to the line that says so: its name, when it runs, the number of its
 # standing work item, its title, its gate, how it merges and the writer's brief. Everything after that line is
@@ -14,10 +19,8 @@
 name: review repository
 
 on:
-  schedule:
-    - cron: '43 4 1 * *'    # the first of each month, 04:43 UTC. Off the hour on GitHub's own advice (keepalive.yml's
-                            # header: scheduled runs are delayed at the top of the hour), and clear of the
-                            # other two, update-documentation at 09:17 and update-dependencies at 11:29.
+  # By hand alone, and only at the owner's word (this file's header). scripts/ci/scheduled_job_test.go holds that
+  # no schedule comes back by itself.
   workflow_dispatch:
 
 env:

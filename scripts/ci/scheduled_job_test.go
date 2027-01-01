@@ -39,15 +39,16 @@ const (
 	scheduledHead = "0123456789abcdef0123456789abcdef01234567"
 )
 
-// scheduledWorkflows are the three jobs, by file name without `.yml`: the name each gives SCHEDULED_JOB.
+// scheduledWorkflows are the three workflows of this form, by file name without `.yml`: the name each gives
+// SCHEDULED_JOB.
 var scheduledWorkflows = []string{"update-documentation", "update-dependencies", "review-repository"}
 
-// scheduledCrons is when each runs: the first of the month, off the hour, and no two at one time
-// (TestTheScheduledWorkflows holds that the three differ).
+// scheduledCrons is when a job runs: the first of the month, off the hour, and no two at one time
+// (TestTheScheduledWorkflows holds that they differ). The repository review is not in it: it no longer runs, and
+// its file has no schedule (the owner's word of 2027-01-01, work item 878, ADR 0152).
 var scheduledCrons = map[string]string{
 	"update-documentation": "17 9 1 * *",
 	"update-dependencies":  "29 11 1 * *",
-	"review-repository":    "43 4 1 * *",
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -922,13 +923,20 @@ func checkScheduledWorkflows(r reporter, root string) {
 		case job == "review-repository" && merge[1] != "by-hand":
 			r.Errorf("%s arms the merge of a whole-tree review: that pull request waits for the owner (his standing decision 5)", rel)
 		}
-		// A schedule starts it, and a person can: the three were disabled while they were rebuilt, and a
-		// file that lost its `schedule:` would look enabled and never run.
-		if !strings.Contains(head, "\non:\n  schedule:\n    - cron: '"+scheduledCrons[job]+"'") || !strings.Contains(uncommented(head), "\n  workflow_dispatch:\n") {
-			r.Errorf("%s is not started by its schedule (cron '%s') and by hand (`workflow_dispatch`)", rel, scheduledCrons[job])
+		// A person can start each.
+		if !strings.Contains(uncommented(head), "\n  workflow_dispatch:\n") {
+			r.Errorf("%s cannot be started by hand (`workflow_dispatch`)", rel)
 		}
-		if crons := strings.Count(uncommented(head), "- cron:"); crons != 1 {
-			r.Errorf("%s has %d `cron` lines, want 1: a second one could be another job's minute", rel, crons)
+		if cron, runs := scheduledCrons[job]; runs {
+			// A schedule starts it: a file that lost its `schedule:` would look enabled and never run.
+			if !strings.Contains(head, "\non:\n  schedule:\n    - cron: '"+cron+"'") {
+				r.Errorf("%s is not started by its schedule (cron '%s')", rel, cron)
+			}
+			if crons := strings.Count(uncommented(head), "- cron:"); crons != 1 {
+				r.Errorf("%s has %d `cron` lines, want 1: a second one could be another job's minute", rel, crons)
+			}
+		} else if code := uncommented(head); strings.Contains(code, "schedule:") || strings.Contains(code, "cron:") {
+			r.Errorf("%s has a schedule: this job no longer runs, and only the owner's word gives it one again (ADR 0152)", rel)
 		}
 		for _, name := range []string{"SCHEDULED_TITLE: ", "SCHEDULED_GATE: ", "SCHEDULED_BRIEF: |\n"} {
 			if !strings.Contains(head, "\n  "+name) {
@@ -1042,7 +1050,7 @@ func TestTheScheduledWorkflows(t *testing.T) {
 	if script, ok := readText(t, root, scheduledScriptRel); ok && !strings.Contains(script, `branch="scheduled/$SCHEDULED_JOB-$(date -u +%Y%m%d)"`) {
 		t.Errorf("%s no longer names a job's branch `scheduled/<job>-<date>`: review-pull-request.yml skips that prefix, and `sweep` removes those names", scheduledScriptRel)
 	}
-	// No two jobs at one time: three agent runs at the same minute contend for the runner and the plan.
+	// No two jobs at one time: agent runs at the same minute contend for the runner and the plan.
 	times := map[string]string{}
 	for job, cron := range scheduledCrons {
 		if other, taken := times[cron]; taken {
@@ -1118,8 +1126,18 @@ var scheduledWorkflowMutations = []struct {
 	},
 	{
 		"a_job_has_a_second_time",
-		replaceInFile(workflowsDirRel+"/review-repository.yml", "  workflow_dispatch:\n", "    - cron: '17 9 1 * *'\n  workflow_dispatch:\n"),
+		replaceInFile(workflowsDirRel+"/update-dependencies.yml", "  workflow_dispatch:\n", "    - cron: '17 9 1 * *'\n  workflow_dispatch:\n"),
 		"a second `cron` line can be another job's minute, and the first still matches",
+	},
+	{
+		"the_repository_review_has_a_schedule_again",
+		replaceInFile(workflowsDirRel+"/review-repository.yml", "  workflow_dispatch:\n", "  schedule:\n    - cron: '43 4 1 * *'\n  workflow_dispatch:\n"),
+		"the owner stopped it, and a schedule in the file is how it would come back unasked",
+	},
+	{
+		"the_repository_review_cannot_be_started_by_hand",
+		replaceInFile(workflowsDirRel+"/review-repository.yml", "  workflow_dispatch:\n", "  # workflow_dispatch:\n"),
+		"the owner kept the start by hand, so that he can have it run again",
 	},
 	{
 		"a_writer_may_multiedit_a_workflow",

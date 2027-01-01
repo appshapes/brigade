@@ -158,6 +158,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0148. Let Brigade into a space of Jira by a code in its description](0148-let-brigade-into-a-space-of-jira-by-a-code-in-its-description.md)
 - [0150. Take the code of a space of Jira from its name too](0150-take-the-code-of-a-space-of-jira-from-its-name-too.md)
 - [0151. Take all files of a work item along when it gets its card on Trello](0151-take-all-files-of-a-work-item-along-when-it-gets-its-card-on-trello.md)
+- [0152. Stop the monthly repository review, and keep its workflow](0152-stop-the-monthly-repository-review-and-keep-its-workflow.md)
 
 ## Record a decision
 

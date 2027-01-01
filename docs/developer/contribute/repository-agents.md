@@ -1,12 +1,12 @@
 # Use the repository's agents
 
-The repository's workflows run agents in two places: on a pull request that a person opens, and in three jobs
+The repository's workflows run agents in two places: on a pull request that a person opens, and in two jobs
 that a schedule starts. An issue starts nothing: the loop that took an issue labelled `claude` as a work order
 was removed on 2026-11-24 ([ADR 0032](../../decisions/0032-run-each-scheduled-job-as-one-workflow-named-by-a-standing-work-item.md)).
 
 | Agent (`.claude/agents/`) | Role |
 | --- | --- |
-| `reviewer.md` | reviews a pull request against the repository's invariants; reviews a scheduled job's change inside its run; writes the monthly repository review |
+| `reviewer.md` | reviews a pull request against the repository's invariants; reviews a scheduled job's change inside its run; writes the repository review, which no longer runs |
 | `developer.md` | applies the reviewer's blockers on a pull request's branch; fixes what a scheduled job's review found; writes the monthly dependency update |
 | `documenter.md` | writes the monthly structural refresh of the persona pages: paths, make targets, versions, command names; never `docs/security.md`, `docs/protocol-v1.md` or the rule files |
 | `release-notes-email.md` | writes and reviews the release-notes email |
@@ -36,14 +36,17 @@ was removed on 2026-11-24 ([ADR 0032](../../decisions/0032-run-each-scheduled-jo
 | --- | --- | --- | --- | --- |
 | `update-documentation.yml` | the 1st, 09:17 UTC | `documenter.md` | merges when green | 434 |
 | `update-dependencies.yml` | the 1st, 11:29 UTC | `developer.md`, dependency-update mode | merges when green | 435 |
-| `review-repository.yml` | the 1st, 04:43 UTC | `reviewer.md`, review-repository mode | waits for the owner | 436 |
+| `review-repository.yml` | no longer | `reviewer.md`, review-repository mode | waits for the owner | 436 |
 
+- **The repository review no longer runs** since 2027-01-01
+  ([ADR 0152](../../decisions/0152-stop-the-monthly-repository-review-and-keep-its-workflow.md)). Its workflow has no
+  schedule and is turned off in GitHub's settings. Only the owner's word turns it on again or starts it.
 - **One run is the whole job.** The writer commits in the runner's checkout; a shell gate reads what the
   checkout holds and runs `pr-guard.sh` and the job's `make` targets; the reviewer reads the commits against
   the writer's brief; the writer gets one fix cycle; a second review is bounded to the first one's findings and
   to what the fix changed. An approved change is pushed as `scheduled/<job>-<date>` and opened as a pull
   request by a job that runs no agent. A month with nothing to change ends green with no pull request.
-- **Start one by hand** with `gh workflow run <file>`. A run does nothing while the job's last pull request is
+- **Start one by hand** with `gh workflow run <file>`, never the repository review's. A run does nothing while the job's last pull request is
   still open: merge or close it first.
 - **The number.** A scheduled job's pull request is titled `<its standing work item>: <the job's title>`. The
   three work items are closed on the board on purpose: they are the number the job's commits carry, never a
