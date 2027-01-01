@@ -55,7 +55,7 @@ const ASKED_EVERY: Duration = Duration::from_secs(11);
 const ASKED_EVERY_WHEN_REFUSED: Duration = Duration::from_secs(60);
 
 /// How long a page waits for Trello before it is told what was known before.
-const PAGE_WAITS: Duration = Duration::from_secs(3);
+const PAGE_WAITS: Duration = Duration::from_secs(if cfg!(test) { 60 } else { 3 });
 
 /// How long a word is good for.
 const WORD_LASTS: Duration = Duration::from_secs(60 * 60);

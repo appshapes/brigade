@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use brigade_core::hash::sha256_hex_of;
+use brigade_log::disk;
 use rustls::ServerConfig;
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
@@ -117,7 +118,7 @@ pub fn own_certificate(data: &Path) -> Result<(PathBuf, PathBuf, bool), String> 
             .open(&beside)
             .and_then(|mut file| {
                 file.write_all(text.as_bytes())?;
-                file.sync_all()
+                disk::sync_all(&file)
             })
             .and_then(|()| fs::rename(&beside, path));
         written.map_err(|error| format!("{} could not be written: {error}", path.display()))?;

@@ -29,6 +29,7 @@ use brigade_board::change::valid_id;
 use brigade_board::files::{FileFields, valid_print};
 use brigade_core::hash::{sha256_hex, sha256_hex_of};
 use brigade_core::{Error, Timestamp, picture};
+use brigade_log::disk;
 use nix::sys::statvfs::statvfs;
 use ring::digest::{Context, SHA256};
 use ring::rand::{SecureRandom, SystemRandom};
@@ -1071,7 +1072,7 @@ impl Store {
         if had < piece.size {
             return Ok(Came::Far(had));
         }
-        file.sync_all().map_err(broken)?;
+        disk::sync_all(&file).map_err(broken)?;
         let is = File::open(&coming)
             .and_then(|file| facts(&file))
             .map_err(broken)?;
@@ -1431,7 +1432,7 @@ fn copy(from: &File, to: &Path) -> std::io::Result<String> {
         .open(to)?;
     let mut read = from;
     std::io::copy(&mut read, &mut copy)?;
-    copy.sync_all()?;
+    disk::sync_all(&copy)?;
     let (print, is) = (facts(&copy)?.print, facts(from)?.print);
     if print == is {
         Ok(print)

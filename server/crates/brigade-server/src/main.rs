@@ -34,6 +34,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use brigade_connect::apart::is_apart;
+use brigade_log::disk;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::watch;
@@ -193,6 +194,12 @@ fn lock(options: &Options) -> Result<File, String> {
 /// Starts the engine on the data directory: its log opened, its newest snapshot read and the records after
 /// it applied.
 fn open(options: &Options, app: Option<String>, keeps_files: bool) -> Result<engine::Started, String> {
+    if !disk::WAITS_FOR_THE_DRIVE {
+        note(
+            "this is a debug build, which on macOS does not wait until the drive has what is written: it is for tests, and \
+             not for real data",
+        );
+    }
     if options.log == LogKind::File {
         note(
             "the log is one file, which is for tests: a server that holds a team's messages runs on the Cavalry feed",
@@ -400,11 +407,11 @@ impl SecretPlace {
     /// Writes the secret, and gives the file the name that was asked for once it is whole and on the disk.
     fn keep(mut self, join_secret: &str) -> std::io::Result<()> {
         self.file.write_all(format!("{join_secret}\n").as_bytes())?;
-        self.file.sync_all()?;
+        disk::sync_all(&self.file)?;
         fs::rename(&self.unfinished, &self.named)?;
         // The rename is durable once the directory is.
         match self.named.parent() {
-            Some(directory) => File::open(directory)?.sync_all(),
+            Some(directory) => disk::sync_all(&File::open(directory)?),
             None => Ok(()),
         }
     }
