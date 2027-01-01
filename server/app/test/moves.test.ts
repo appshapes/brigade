@@ -6,6 +6,7 @@ import type { Browser, Page } from "playwright-core";
 import { elsewhere, TEAMS } from "../standin/server.ts";
 import { atRest, BROWSERS, card, column, drag, hold, KINDS, panel, Session, until } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
+import { still } from "./still.ts";
 import { hasEnded } from "../src/core/view.ts";
 
 interface Box {
@@ -235,7 +236,7 @@ for (const kind of BROWSERS) {
       await cards.first().waitFor();
       await column(page, "todo").locator(".cards").evaluate((cards) => (cards.scrollTop = 20_000));
       await until(async () => Number(await cards.nth(3).locator("xpath=..").getAttribute("data-index")) > 50, "far down");
-      await page.waitForTimeout(100);
+      await still(page);
       const seen = await column(page, "todo").evaluate((list) => {
         const { top, bottom } = list.querySelector(".cards")!.getBoundingClientRect();
         return [...list.querySelectorAll<HTMLElement>("[data-id]")].filter((card) => card.getBoundingClientRect().top > top + 60 && card.getBoundingClientRect().bottom < bottom - 60).map((card) => card.dataset.id!);

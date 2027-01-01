@@ -312,6 +312,11 @@ impl Jira {
         self.with(|there| there.spaces[nth].about["description"] = json!(text));
     }
 
+    /// Somebody who looks after the nth space gives it another name.
+    pub fn rename(&self, nth: usize, name: &str) {
+        self.with(|there| there.spaces[nth].about["name"] = json!(name));
+    }
+
     /// Somebody gives a status of the nth space another name.
     pub fn rename_status(&self, nth: usize, id: &str, name: &str) {
         self.with(|there| {

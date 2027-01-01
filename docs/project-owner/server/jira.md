@@ -69,18 +69,18 @@ The server has to reach three places over HTTPS: your site, `auth.atlassian.com`
 All teams use the one account, and it can open spaces that nobody gave it. So an owner shows that a space is theirs, also on a server with one team:
 
 1. The owner types the space's key in the app, such as `FERRY`, and is given a code, such as `ferry-7Q2K`. It is good for an hour, or until the server is started again. A page that is open gives another then, and says so.
-2. An admin of the space puts the code into the space's description in Jira.
-3. The server asks Jira for the description of that one space every few seconds while the page is open. Once the code is there, the space is that team's to bring, and the code can be taken out again.
+2. An admin of the space puts the code into the space's description in Jira, or at the end of its name. A space that a team manages itself has no description on its page. The app shows the name without the code.
+3. The server asks Jira for the name and the description of that one space every few seconds while the page is open. Once the code is there, the space is that team's to bring, and the code can be taken out again.
 
 Until then the app says of every key the same, whether there is no such space, Brigade may not open it or the code is missing. So nobody can learn from it which spaces your company has.
 
-**On a Free site everybody who uses the Jira can change every description.** There the code shows that one of them put it there, and not that they look after the space. Jira does not tell the server which plan the site is on, so the app warns the owner wherever the account itself has the rights of an admin in the space.
+**On a Free site everybody who uses the Jira can change every space.** There the code shows that one of them put it there, and not that they look after the space. Jira does not tell the server which plan the site is on, so the app warns the owner wherever the account itself has the rights of an admin in the space.
 
 ## When something is wrong
 
 | The app says | What it is |
 | --- | --- |
-| No code in FERRY | The key is another, Brigade may not open the space, or the description has no code. Brigade sees only that it finds none. An admin of the space looks there |
+| No code in FERRY | The key is another, Brigade may not open the space, or the code is in neither place. Brigade sees only that it finds none. An admin of the space looks there |
 | Jira does not let Brigade in | The id or the secret is not right, or was revoked, and `--check-jira` says more. Or Jira refuses one question, and the server's log says which one and what Jira answered. The server asks again once a minute |
 | Jira does not answer | It is down or slow, or your server does not reach it. The page goes on asking |
 | Jira asks Brigade to wait | It was asked more often than it allows. The server waits as long as Jira says, and a day at most |

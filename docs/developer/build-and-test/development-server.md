@@ -67,7 +67,7 @@ runs there is in `server/development/`, and a change to one of these files is pu
 | `brigade-start-empty` | `brigade-start-empty yes` starts the last build taken, also one that the server went back from, on a new, empty directory. The old one is kept once, as `/srv/brigade/data.before`. [Tell first](../../agent/repository/releasing.md#the-rules-of-each-stage): real people have a place there |
 | `brigade-server.service`, `brigade-server-start` | the server, which refuses a directory that holds no server's data. It reaches the machine's address, where it gets the role's pass for the bucket, so it can do whatever the role may: that bucket, and Session Manager for this one machine. A machine with a real team's data should have a [role for the bucket alone](../../project-owner/server/run-the-server.md#files-in-an-s3-bucket) |
 | `/etc/brigade-server/files`, on the machine alone | one line, where the files of the work items are, as [`--files`](../../project-owner/server/run-the-server.md#files-on-work-items) takes it. With a bucket there, `brigade-start-empty` leaves the old teams' files in it |
-| `app.json` | the sign-in, without the ids; the secrets are files that the server's user alone reads. And the account at Trello, below |
+| `app.json` | the sign-in, without the ids; the secrets are files that the server's user alone reads. And the accounts at Trello and at Jira, below |
 | `Caddyfile`, `site/` | the proxy with the certificate, and the pages `/about` and `/privacy` |
 
 ## Its account at Trello
@@ -78,6 +78,15 @@ Many teams are on this server, so a team is offered `Ferry app` once it stands t
 admin of the board.
 
 `brigade-server --check-trello --app-config /etc/brigade-server/app.json`, as the server's user, says whether Trello takes the two, and for how many boards it calls ([the operator's page](../../project-owner/server/trello.md)).
+
+## Its account at Jira
+
+`jira` in `app.json` names a made-up Jira site, and the id of this server's account there; the secret is in a file beside the others. The account is there for the tries of the Jira sync alone (roadmap item 754, work item 834).
+It may only read, and it is on no site of a real team. Every team on this server can find **Jira** under **In trial**, and a space comes to a team once its code stands in the space, where [the operator's page](../../project-owner/server/jira.md) says.
+
+`brigade-server --check-jira --app-config /etc/brigade-server/app.json`, as the server's user, says whether Jira takes the id and the secret.
+
+## A new line in `app.json`
 
 A build that does not know a line of `app.json` does not start, and the machine goes back to the one before. So a new line goes in after the build that knows it, and one that a build knows no more goes out before it.
 

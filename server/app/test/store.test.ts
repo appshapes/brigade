@@ -601,16 +601,18 @@ test("a work item that changes while it is first read is read again, and shows t
   const through = globalThis.fetch;
   let let_: () => void = () => {};
   const held = new Promise<void>((over) => (let_ = over));
+  let made: () => void = () => {};
+  const isMade = new Promise<void>((over) => (made = over));
   let asked = 0;
   // The first answer is made before the comment, and comes after it.
   globalThis.fetch = async (path, options) => {
     const isFirst = String(path).endsWith("/item") && asked++ === 0;
     const response = await through(path, options);
-    if (isFirst) await held;
+    if (isFirst) await (made(), held);
     return response;
   };
   const close = store.opened(id);
-  await new Promise((over) => setTimeout(over, 50));
+  await isMade;
   store.act({ do: "comment", id, text: "Meanwhile" });
   await answered();
   let_();

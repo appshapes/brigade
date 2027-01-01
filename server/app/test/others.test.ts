@@ -1387,9 +1387,11 @@ describe("over time", () => {
     on.server.switches.failing.set("board", { code: "rate_limited", message: "Too many requests.", retryable: true });
     on.board().forget();
     await page.getByText("The server does not answer.").waitFor();
-    const before = on.server.asked.get("changes")!;
+    const [before, began] = [on.server.asked.get("changes")!, performance.now()];
     await page.waitForTimeout(1500);
-    assert.ok(on.server.asked.get("changes")! - before < 5, `${on.server.asked.get("changes")! - before} requests in a second and a half`);
+    // Four in a second and a half, and as many more as the wait was longer on a busy machine: the page goes on asking meanwhile.
+    const [asked, took] = [on.server.asked.get("changes")! - before, performance.now() - began];
+    assert.ok(asked <= Math.round(took / 375), `${asked} requests in ${Math.round(took)} ms`);
     on.server.switches.failing.delete("board");
     await page.locator(".state-bar").waitFor({ state: "detached" });
   });
