@@ -10,6 +10,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptrace"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -27,14 +29,18 @@ import (
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
-// The HTTP budget: 20 s per request, 10 s to connect. The harness gives a
-// command 20 s in total, so a request that takes longer is lost either
-// way; the per-request deadline turns a hung server into
-// `unavailable`/timeout with an envelope instead of a killed child. A
-// long poll of the watch carries its own, longer deadline (watch.go).
+// The HTTP budget: 19 s per request, 17 of them at the most until there is
+// a connection. The harness gives a command 20 s in total and ends it then,
+// so a request ends a second before that: the per-request deadline turns a
+// hung server into `unavailable`/timeout with an envelope instead of a
+// killed child. A long poll of the watch carries its own, longer deadline
+// (watch.go).
 const (
-	requestTimeout = 20 * time.Second
-	connectTimeout = 10 * time.Second
+	requestTimeout = 19 * time.Second
+	connectTimeout = 17 * time.Second
+	// connectAgain is how long a connection may take before another one is
+	// begun beside it (dial.go).
+	connectAgain = 5 * time.Second
 	// maxRequestBytes is the contract's cap on a request body (section 1).
 	maxRequestBytes = 1 << 20
 	// maxPushBytes is its cap on the body of a board push (section 3d): one
@@ -119,15 +125,16 @@ type client struct {
 // `describe`.
 //
 // The client has no timeout of its own: every request carries a context
-// with a deadline, because a long poll must outlive the 20 s every other
+// with a deadline, because a long poll must outlive the 19 s every other
 // request gets. It follows no redirect: a 3xx is an answer that is not an
 // envelope, and a server that moved says so to its operator, not by
 // sending the credential to another origin.
 func newClient(baseURL, pin string, environ []string, log *slog.Logger) (*client, error) {
-	transport, err := newTransport(environ, pin)
+	transport, _, err := newTransport(environ, pin)
 	if err != nil {
 		return nil, err
 	}
+	leaveProxyTLS(transport, baseURL)
 	return &client{
 		http: &http.Client{
 			Transport:     transport,
@@ -141,7 +148,7 @@ func newClient(baseURL, pin string, environ []string, log *slog.Logger) (*client
 
 // newTransport is the one place the network is configured: the proxy from
 // the environment (how a sandboxed `brigade send` reaches the server),
-// SSL_CERT_FILE and SSL_CERT_DIR honoured when set, a 10 s connect budget,
+// SSL_CERT_FILE and SSL_CERT_DIR honoured when set, the connect budget,
 // and the BRIGADE_TEST_OFFLINE dialer that fails every connection loudly.
 //
 // With a pin, the server is trusted by its own certificate and by nothing
@@ -151,30 +158,7 @@ func newClient(baseURL, pin string, environ []string, log *slog.Logger) (*client
 // checked on every connection, a resumed one included, and through a proxy
 // it is still the server's certificate that is compared: the proxy only
 // carries the bytes.
-func newTransport(environ []string, pin string) (*http.Transport, error) {
-	dialer := &net.Dialer{Timeout: connectTimeout, KeepAlive: 30 * time.Second}
-	offline := adapterkit.Getenv(environ, offlineVar) != ""
-	transport := &http.Transport{
-		// The process environment IS the environment the harness built from
-		// scratch (PATH, HOME, the proxy variables and little else), so the
-		// standard resolver reads exactly the variables 4.1 allows. It also
-		// honours NO_PROXY and never proxies loopback.
-		Proxy: http.ProxyFromEnvironment,
-		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			if offline {
-				return nil, errOffline
-			}
-			return dialer.DialContext(ctx, network, addr)
-		},
-		ForceAttemptHTTP2:     true,
-		TLSHandshakeTimeout:   connectTimeout,
-		ExpectContinueTimeout: time.Second,
-		// A server may close a connection that has been idle for a minute, and
-		// brigade-server does. Given up before that, none is closed under a
-		// request that is on its way.
-		IdleConnTimeout: 50 * time.Second,
-		MaxIdleConns:    4,
-	}
+func newTransport(environ []string, pin string) (*http.Transport, *dialer, error) {
 	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12}
 	if pin != "" {
 		// The usual verification is replaced, not removed: VerifyConnection
@@ -188,16 +172,56 @@ func newTransport(environ []string, pin string) (*http.Transport, error) {
 			}
 			return nil
 		}
-		transport.TLSClientConfig = tlsConfig
-		return transport, nil
-	}
-	if pool, ok, err := rootPool(environ); err != nil {
-		return nil, err
+	} else if pool, ok, err := rootPool(environ); err != nil {
+		return nil, nil, err
 	} else if ok {
 		tlsConfig.RootCAs = pool
 	}
-	transport.TLSClientConfig = tlsConfig
-	return transport, nil
+	network := &net.Dialer{KeepAlive: 30 * time.Second}
+	offline := adapterkit.Getenv(environ, offlineVar) != ""
+	dials := &dialer{
+		again: connectAgain,
+		whole: connectTimeout,
+		connect: func(ctx context.Context, kind, addr string) (net.Conn, error) {
+			if offline {
+				return nil, errOffline
+			}
+			return network.DialContext(ctx, kind, addr)
+		},
+		tls: tlsConfig,
+	}
+	return &http.Transport{
+		// The process environment IS the environment the harness built from
+		// scratch (PATH, HOME, the proxy variables and little else), so the
+		// standard resolver reads exactly the variables 4.1 allows. It also
+		// honours NO_PROXY and never proxies loopback.
+		Proxy:          http.ProxyFromEnvironment,
+		DialContext:    dials.dial,
+		DialTLSContext: dials.dialTLS,
+		// Behind a proxy the handshake is the transport's own.
+		TLSClientConfig:       tlsConfig.Clone(),
+		TLSHandshakeTimeout:   connectTimeout,
+		ForceAttemptHTTP2:     true,
+		ExpectContinueTimeout: time.Second,
+		// A server may close a connection that has been idle for a minute, and
+		// brigade-server does. Given up before that, none is closed under a
+		// request that is on its way.
+		IdleConnTimeout: 50 * time.Second,
+		MaxIdleConns:    4,
+	}, dials, nil
+}
+
+// leaveProxyTLS leaves the handshakes to http.Transport where a proxy stands
+// before the server: it would have dialTLS connect to a proxy of https too,
+// and such a one must not be offered HTTP/2, because a CONNECT is HTTP/1.1.
+func leaveProxyTLS(transport *http.Transport, baseURL string) {
+	server, err := url.Parse(baseURL)
+	if err != nil {
+		return
+	}
+	if proxy, err := transport.Proxy(&http.Request{URL: server}); err != nil || proxy != nil {
+		transport.DialTLSContext = nil
+	}
 }
 
 // rootPool builds the CA pool when SSL_CERT_FILE or SSL_CERT_DIR is set:
@@ -263,6 +287,8 @@ func (cl *client) post(ctx context.Context, path, bearer string, headers map[str
 		cl.log.Debug("dial refused", slog.String("reason", reasonOffline), slog.String("path", path))
 		return nil, mapTransportError(errOffline)
 	}
+	way := &wayTo{began: time.Now()}
+	ctx = httptrace.WithClientTrace(ctx, way.trace())
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cl.baseURL+path, bytes.NewReader(body))
 	if err != nil {
 		return nil, errInternal("the request could not be built")
@@ -279,7 +305,8 @@ func (cl *client) post(ctx context.Context, path, bearer string, headers map[str
 	started := time.Now()
 	resp, err := cl.http.Do(req)
 	if err != nil {
-		cl.log.Debug("request failed", slog.String("path", path), adapterlog.Err(err))
+		err = way.failure(err)
+		cl.log.Debug("request failed", slog.String("path", path), slog.Duration("took", time.Since(started)), adapterlog.Err(err))
 		return nil, mapTransportError(err)
 	}
 	defer func() { _ = resp.Body.Close() }()

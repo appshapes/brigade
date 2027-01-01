@@ -17,6 +17,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 - **Team Member:** nothing.
 - **Team Admin:** if your team has a mail, Slack or Microsoft Teams gateway of its Brigade server, open **People** once after the server's update to 0.78.0. It asks "Is “mail gateway” the gateway Email?", for each gateway. Press **Yes**, and the gateway's old work reads as the gateway's; press **No, name them…** if that was somebody's computer, and give them their name. Until then both stand in the list, and nothing else changes. If you had given the gateway a name yourself, you are not asked: the old one keeps that name, beside `Email`. Take the name away from it with **Edit…**, press **Yes**, and give the name to the gateway
   ([The gateways in the list](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md#the-gateways-in-the-list)).
+  Your releases may get more work, with nothing to do for it: where a roadmap item of yours names a release, the work under it is in that release from the update on, though nobody wrote it on the work: its finished work leaves the lists when the release is published. To keep a work item out of it, give it a release of its own ([Keep its releases](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/projects.md#keep-its-releases)).
 - **Project Owner:** nothing before the update. Going back to 0.77.0 afterwards loses the lines that say what somebody does, and they have to be written again.
 
 ### Plugin
@@ -27,6 +28,14 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   ([Say what somebody does](docs/team-admin/members/people.md#say-what-somebody-does)). For whoever writes an adapter or a server: the capability `board.describe`, one command and one path, which both may leave out
   ([BAP/1, 4.4.12](docs/protocol-v1.md#4412-the-people-of-a-board), [The REST backend, section 3e](docs/backend-rest-v1.md#3e-the-people-of-a-teams-board)).
 
+#### Changed
+
+- **Sending and changing something waits out a network that is silent for up to about fifteen seconds** (work item 801, ADR 0140). While there is no connection to the Brigade server, it begins another one each 5 seconds, for up to 17 seconds, and the first that comes carries the request. Before, a command gave up after 10. It is safe for every command, because nothing was sent yet. A request that was sent and not answered is not
+  repeated, as before. The failure says which it was: `could not reach the server`, or `the server was reached and did not answer in time`.
+  `brigade send` to a short id or a `--member`, and `brigade decision --to`, wait as long for the roster they need, where they gave up after 5 seconds
+  ([Ride out a network drop](docs/team-member/use/network-drops.md)). For whoever writes an adapter: two optional reasons, `no_connection` and `no_handshake` ([BAP/1, 4.6](docs/protocol-v1.md#46-exit-codes-and-error-codes)).
+- **A release has the work under its roadmap items** (work item 819, ADR 0141). Put a roadmap item into a release once, and the work under it goes out with it, also what is added later; a work item that names a release of its own goes out in that one. `brigade release show` prints a release's work by roadmap item, and how much more is under each. `brigade release publish` asks about a roadmap item that has not ended: close it, or say with `--unfinished` where it goes on; its finished work goes out either way ([Keep its releases](docs/team-member/use/projects.md#keep-its-releases)).
+
 ### Server and app
 
 #### Added
@@ -36,11 +45,15 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   A gateway can no longer be joined with a person, parted, made an owner, given the team or invited: the server refuses it with `is_a_gateway`. What a gateway was before the update stays in the list as `mail gateway`, `slack gateway` or `Microsoft Teams gateway`, with its old work, until an owner says under `People` that it was the gateway. One that an owner had joined with a person by mistake is set apart at the update, and `People` and `brigade board people` tell an owner who stands alone again: look whether the name of that person is right then
   ([A gateway that was joined with a person](docs/team-admin/members/people.md#the-gateways-in-the-list)).
   Going back to 0.77.0 loses the lines, and they have to be written again.
+- **A release's page shows its roadmap items** (work item 819), each with its work, how far that is, and how much more of it is not in the release. A work item and a roadmap item say which release they go out in, and one press, or `Shift+O`, changes it. The roadmap has the release behind the project's name ([What a release carried](docs/team-member/use/board-in-a-browser.md)).
 
 #### Fixed
 
 - **A card that goes to Trello beside one that still waits to be moved there gets a place of its own** (work item 793). It could get the same one, and Trello then showed the two in
   either order.
+- **A password in a block of code stays at Trello in more forms** (work item 841). What stood under "Password:" or "Token:" came with the card's text when the block named a language with a sign in it, such as `c++` or `ssh-config`, when the password stood right behind the block's marks, when an empty block came first, and when a cell of a table had a `\|` in it. Now its place says that it was left out, as
+  for every other one. Not every form is found. These still come with their text, for example: a password of several plain words in a block whose marks are `~~~` with a language behind them, and one in a list that goes on behind a line which is not of it. The second was left out where "Password:" stood under another such word, and is not any more.
+  What came before the update stays here as it is until it is read anew: a card's text when its title or text changes on Trello, its comments when one of them is added or changed. The board keeps the earlier texts.
 
 ## [0.77.0] — 2026-12-31
 

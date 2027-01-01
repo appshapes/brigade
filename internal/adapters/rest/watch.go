@@ -85,7 +85,7 @@ func defaultTiming() timing {
 	return timing{
 		wait:         25 * time.Second,
 		drain:        30 * time.Second,
-		slack:        15 * time.Second,
+		slack:        connectTimeout + 5*time.Second,
 		pace:         time.Second,
 		beside:       time.Second,
 		backoff:      []time.Duration{time.Second, 2 * time.Second, 5 * time.Second, 10 * time.Second, 30 * time.Second},

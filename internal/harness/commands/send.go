@@ -91,7 +91,10 @@ type sendMember struct {
 // RosterTimeout is the budget of the roster read `send` makes before the
 // send itself (card 34): a quarter of 4.1's 20 s, because the read is an
 // aid — it resolves a short id and names the recipient — and the model's
-// Bash call must not wait on it as long as on the message.
+// Bash call must not wait on it as long as on the message. Where nothing can
+// be sent without it (--member, a short id, a question for a person) it has
+// the whole time: five seconds are less than some networks are silent for
+// (work item 801).
 const RosterTimeout = 5 * time.Second
 
 // The fixed texts of the recipient lines (card 34), asserted word for
@@ -240,7 +243,12 @@ func Send(inv Invocation, opts SendOptions) error {
 	// given. "Short" is "shorter than this session's own id": an adapter's
 	// ids are one shape, and nothing else here knows what that shape is.
 	unresolved := false
-	list, rosterErr := callWithin(RosterTimeout, func(ctx context.Context) (*adapterclient.ListResult, error) {
+	short := member == "" && utf8.RuneCountInString(recipient) < utf8.RuneCountInString(self)
+	within := RosterTimeout
+	if member != "" || short {
+		within = adapterclient.DefaultTimeout
+	}
+	list, rosterErr := callWithin(within, func(ctx context.Context) (*adapterclient.ListResult, error) {
 		return t.client.ListSessions(ctx, true)
 	})
 	switch {
@@ -253,9 +261,12 @@ func Send(inv Invocation, opts SendOptions) error {
 			return merr
 		}
 		pick, to, recipient = &p, &p.session, p.session.SessionID
+	case short && isTimeUsedUp(rosterErr):
+		// The time is used up, and the short id would be refused anyway.
+		return rosterErr
 	case rosterErr != nil:
 		inv.logger().Debug("send: no roster; the recipient goes as given", log.Err(rosterErr))
-		unresolved = utf8.RuneCountInString(recipient) < utf8.RuneCountInString(self)
+		unresolved = short
 	default:
 		found, ok, rerr := resolveRecipient(recipient, list.Sessions)
 		if rerr != nil {
@@ -283,11 +294,11 @@ func Send(inv Invocation, opts SendOptions) error {
 	req.IdempotencyKey = IdempotencyKey(req, inv.Deps.now())
 
 	resp, err := call(func(ctx context.Context) (*protocol.SendResponse, error) { return t.client.Send(ctx, req) })
-	// One retry on `unavailable` (6.4), except when the first attempt was
-	// the harness's own 20 s deadline: a hung adapter that spent the whole
-	// budget will not answer a second one, and the model's Bash call would
-	// block for ~41 s instead of 20 (verifier finding, P3-3).
-	if err != nil && isCode(err, protocol.CodeUnavailable) && !isReason(err, "timeout") {
+	// One retry on `unavailable` (6.4), except when the first attempt spent
+	// the whole 20 s: a hung adapter will not answer a second one, and the
+	// model's Bash call would block for ~41 s instead of 20 (verifier
+	// finding, P3-3).
+	if err != nil && isCode(err, protocol.CodeUnavailable) && !isTimeUsedUp(err) {
 		inv.Deps.sleep(RetryPause)
 		resp, err = call(func(ctx context.Context) (*protocol.SendResponse, error) { return t.client.Send(ctx, req) })
 	}
