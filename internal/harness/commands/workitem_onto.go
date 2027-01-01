@@ -111,10 +111,14 @@ func workItemThere(board *workitem.Board, name string) (func(*workitem.Item) boo
 	return nil, &protocol.Error{Code: protocol.CodeNotFound, Message: message, Details: map[string]string{"field": "onto", "reason": ReasonNoSuchBoard}}
 }
 
-// ontoLater says when the card is there: a session cannot see what the
-// owners allowed.
-func ontoLater(to *workitem.GoesTo) string {
-	return "the team's server makes its card on " + workItemText(to.Board) + " now; if no owner of the team lets changes go there yet, it makes none: say this again once one does"
+// ontoLater says when the card is there, and that the work item's files go
+// along: a session cannot see what the owners allowed.
+func ontoLater(to *workitem.GoesTo, files int) []string {
+	lines := []string{"the team's server makes its card on " + workItemText(to.Board) + " now; if no owner of the team lets changes go there yet, it makes none: say this again once one does"}
+	if files > 0 {
+		lines = append(lines, "where an owner of the team lets files go there, all files of this work item go onto the card too, "+itoa(files)+" now, and everybody who can read that board can open them")
+	}
+	return lines
 }
 
 // workItemOntoAsked is what `onto` writes: nothing when that was said
@@ -142,7 +146,7 @@ func workItemOntoAsked(ask *workItemAsk, board *workitem.Board, it *workitem.Ite
 	if to.OnlyHere() {
 		return set, "stays here alone: " + name, "unchanged: " + name + " stays here alone already", nil, nil
 	}
-	return set, "goes on " + workItemText(to.Board) + " too: " + name, "", []string{ontoLater(to)}, nil
+	return set, "goes on " + workItemText(to.Board) + " too: " + name, "", ontoLater(to, len(it.Files)), nil
 }
 
 // ontoWords is show's line of it, "" for one of which nobody said anything

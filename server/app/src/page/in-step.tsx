@@ -5,7 +5,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ask, Failed, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
 import { askOf, clockOf, toolOf } from "../core/followed.ts";
 import { takesNew } from "../core/goes-there.ts";
-import { goingOf, largeAt, wentStays } from "../core/files-go.ts";
+import { useTrial } from "./timeline.tsx";
+import { filesGo, goingOf, largeAt, TAKES_ALONG, wentStays } from "../core/files-go.ts";
 import { allStays, apartName, apartSaid, askedSaid, barOf, cameSaid, isAsked, standsOf, stayed, unreadSaid, waitSaid } from "../core/in-step.ts";
 import { count, tellsOf } from "../core/look.ts";
 import { nameThere, numbered } from "../core/elsewhere.ts";
@@ -134,7 +135,9 @@ export function Changes({ board, isYours, others }: { board: BoardFollowed; isYo
 }
 
 /** Whether what is made here goes there too, which its owner says apart from what changes here. */
-function NewWork({ board: { id, name, new_work }, isYours, other }: { board: BoardFollowed; isYours: boolean; /** The board that has it now, and gives it up: a work item has one card. */ other: string | undefined }) {
+function NewWork({ board, isYours, other }: { board: BoardFollowed; isYours: boolean; /** The board that has it now, and gives it up: a work item has one card. */ other: string | undefined }) {
+  const { id, name, new_work } = board;
+  const hasFiles = useTrial("files") !== undefined;
   const { store: { team_ref } } = useTeam();
   const [asks, setAsks] = useState(false);
   const row = useRef<HTMLInputElement>(null);
@@ -153,22 +156,23 @@ function NewWork({ board: { id, name, new_work }, isYours, other }: { board: Boa
     <>
       <label className="switch-row new-work"><span>New work goes there too<span className="quiet small">{says}</span></span><input ref={row} type="checkbox" role="switch" aria-haspopup={new_work ? undefined : "dialog"} aria-disabled={stops.isSent} checked={new_work !== undefined} onChange={press} /></label>
       {stops.failed && <p role="alert">{stops.failed}</p>}
-      {asks && <LetsNewGo name={name} from={from} sends={() => sends(true)} close={close} />}
+      {asks && <LetsNewGo name={name} files={filesGo(board, hasFiles)} from={from} sends={() => sends(true)} close={close} />}
     </>
   );
 }
 
-export function LetsNewGo({ name: called, from: had, sends, close }: { name: string; from: string | undefined; sends: () => Promise<unknown>; close: () => void }) {
+export function LetsNewGo({ name: called, files: goes, from: had, sends, close }: { name: string; files: ReturnType<typeof filesGo>; from: string | undefined; sends: () => Promise<unknown>; close: () => void }) {
   const { team_name } = useShown();
   // What is read here stays what it was asked.
   const [name] = useState(called);
   const [from] = useState(had);
+  const [files] = useState(goes);
   const { isSent, failed, run } = useAct((failed) => failed || close());
   const label = `Let new work go to ${name} too?`;
   return (
     <Dialog label={label} close={close}>
       <h2>{label}</h2>
-      <p>Whatever somebody in {team_name} or their coding session adds from now on gets a card there, unless they keep it here. Everybody who can read {name} reads it, and what is written on it later.{from && ` It no longer goes to ${from}.`}</p>
+      <p>Whatever somebody in {team_name} or their coding session adds from now on gets a card there, unless they keep it here. Everybody who can read {name} reads it{files === "go" && ", with its files"}, and what is written on it later.{files === "unknown" && " Its files go there too if an owner of the team lets files go there."}{from && ` It no longer goes to ${from}.`}</p>
       {failed && <p role="alert">{failed}</p>}
       <div className="acts">
         <button type="button" autoFocus onClick={close}>Not now</button>
@@ -195,7 +199,7 @@ function LetsThemGo({ board: { id, name: called, files, went }, isToGo: now, wai
         <>
           <p>What is moved, written, assigned or ended here from now on changes its card there too{withFiles && ", and a file that is added here goes onto it"}. Everybody who can read {name} on Trello reads it: also what the team’s coding sessions write, with the name of whoever they work for.</p>
           <p><b>What ends here is archived there.</b> A release that ends many work items archives as many cards.</p>
-          <p className="quiet small">What was changed here before now does not go there, and new work stays here. You can stop it at any time.</p>
+          <p className="quiet small">What was changed here before now does not go there, and new work stays here.{withFiles && ` ${TAKES_ALONG}`} You can stop it at any time.</p>
         </>
       ) : <><p>What changes here stays here from now on. What went to Trello stays there{isRead && ", and what changes there goes on coming here"}.</p>{stays && <p>{stays}</p>}{waits && <p>What waits here does not go there any more.</p>}</>}
       {failed && <p role="alert">{failed}</p>}

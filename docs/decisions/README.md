@@ -156,7 +156,11 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0146. Wait for the drive in what ships, and not in a debug build on macOS](0146-wait-for-the-drive-in-what-ships-and-not-in-a-debug-build-on-macos.md)
 - [0147. Follow a whole Trello workspace, and let a later board wait for an owner](0147-follow-a-whole-trello-workspace-and-let-a-later-board-wait.md)
 - [0148. Let Brigade into a space of Jira by a code in its description](0148-let-brigade-into-a-space-of-jira-by-a-code-in-its-description.md)
+- [0149. Give the program that the tests build longer limits and a plain flush](0149-give-the-program-that-the-tests-build-longer-limits-and-a-plain-flush.md)
 - [0150. Take the code of a space of Jira from its name too](0150-take-the-code-of-a-space-of-jira-from-its-name-too.md)
+- [0151. Take all files of a work item along when it gets its card on Trello](0151-take-all-files-of-a-work-item-along-when-it-gets-its-card-on-trello.md)
+- [0152. Stop the monthly repository review, and keep its workflow](0152-stop-the-monthly-repository-review-and-keep-its-workflow.md)
+- [0153. Run the Go tests of CI on the limits that ship](0153-run-the-go-tests-of-ci-on-the-limits-that-ship.md)
 
 ## Record a decision
 

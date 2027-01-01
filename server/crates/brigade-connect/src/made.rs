@@ -22,8 +22,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::arrive::{tags_each, write_as};
 use crate::back::{
-    Back, Field, InList, Marker, Row, Stayed, Stays, Went, is_person, lists_for, person_there, place_in,
-    set_at, with_files,
+    Along, Back, Field, InList, Marker, Row, Stayed, Stays, Went, is_person, lists_for, person_there,
+    place_in, set_at, with_files,
 };
 pub use crate::follow::CLOCKS;
 use crate::right::KnownAs;
@@ -72,6 +72,9 @@ pub struct Making {
     /// What tells its title and its text as they were asked for: a file of ours is there by its name, and that is nobody's change.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub forms: Vec<u64>,
+    /// Since when files went to its board, where they did when it was asked for: all that the work item has go onto it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub files: Option<Instant>,
 }
 
 /// Every field that a work item can have changed since.
@@ -386,6 +389,9 @@ pub fn known_by_now(board: &Board, back: &Back<'_>) -> Learned {
             out.known.insert(id.clone());
             out.stay.extend(making.stay(item, &marks, &from.id));
             out.forms.insert(from.id.clone(), making.forms.clone());
+            if from.id == making.card.id && from.board_id == back.board && from.stands == STANDS_OPEN {
+                out.goes_along(making);
+            }
         } else if is_anothers(board, making) {
             out.anothers.insert(id.clone(), making.card.id.clone());
         }
@@ -471,6 +477,7 @@ pub fn new_card(
             marks.there("", Field::Title, &card.title),
             marks.there("", Field::Text, &card.text),
         ],
+        files: back.files,
         ..Making::of(item, &marks)
     };
     Some(Ok((card, making)))
@@ -487,15 +494,34 @@ pub struct Learned {
     pub stay: BTreeSet<u64>,
     /// By the card, what tells its title and its text as they were asked for.
     pub forms: BTreeMap<String, Vec<u64>>,
+    /// By the card, that the files of its work item go onto it.
+    pub along: BTreeMap<String, Along>,
 }
 
 impl Learned {
+    /// Nobody read the card with this: what stands in it is learned with the next look.
+    fn goes_along(&mut self, making: &Making) {
+        if let Some(since) = making.files {
+            self.along
+                .insert(making.card.id.clone(), Along { since, text: None });
+        }
+    }
+
     /// Remembers it: what goes there and what comes from there is told by it from here on.
     pub fn is_kept(self, went: &mut Went) {
         went.making.retain(|id, _| !self.known.contains(id));
         went.notes.extend(self.stay);
         for (card, forms) in self.forms {
             went.forms.entry(card).or_default().splice(0..0, forms);
+        }
+        for (card, along) in self.along {
+            // A look can have been faster.
+            let text = went.there.get(&card).and_then(|there| there.get(&Field::Text));
+            let along = Along {
+                text: text.copied(),
+                ..along
+            };
+            went.along.entry(card).or_insert(along);
         }
     }
 }
@@ -540,6 +566,7 @@ pub fn on_unread(
             file => files.push(file?),
         }
         out.forms.insert(made.id.clone(), making.forms.clone());
+        out.goes_along(making);
     }
     Ok((files, out))
 }

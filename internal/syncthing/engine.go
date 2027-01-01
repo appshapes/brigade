@@ -26,19 +26,20 @@ import (
 
 	"github.com/appshapes/brigade/internal/adapterkit"
 	adapterlog "github.com/appshapes/brigade/internal/adapterkit/log"
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/procutil"
 )
 
 const (
 	// StartWait is how long an attach waits for a freshly started daemon
 	// to answer on its API.
-	StartWait = 15 * time.Second
+	StartWait = 15 * limits.Times * time.Second
 	// StopWait is how long a detach waits for the daemon to be gone after
 	// asking it to shut down, before signalling it.
-	StopWait = 5 * time.Second
+	StopWait = 5 * limits.Times * time.Second
 	// RESTTimeout bounds one REST call.
-	RESTTimeout = 5 * time.Second
-	lockWait    = 16 * time.Second
+	RESTTimeout = 5 * limits.Times * time.Second
+	lockWait    = 16 * limits.Times * time.Second
 	pollEvery   = 100 * time.Millisecond
 )
 

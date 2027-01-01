@@ -5,7 +5,7 @@ import { describe, test } from "node:test";
 import type { Page, Request } from "playwright-core";
 import type { Act } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
-import { card, chip, column, dialog, drag, panel, Session, until, waiting } from "./browser.ts";
+import { card, chip, column, dialog, drag, panel, Session, stopsTheClock, until, waiting } from "./browser.ts";
 import { on, send } from "./chromium.ts";
 import { withEachLetters } from "./letters.ts";
 import { hasEnded } from "../src/core/view.ts";
@@ -247,8 +247,7 @@ describe("the shell", () => {
     for (const { id } of mine) elsewhere(on.board(), { do: "comment", id, text: "Which one?" });
     const { page } = on;
     // The page's clock stands still, and the texts come when this says so.
-    await page.clock.install();
-    await page.clock.pauseAt(new Date(Date.now() + 1000));
+    await stopsTheClock(page);
     let answer = () => {};
     let held = new Promise<void>((over) => (answer = over));
     let asked = 0;
@@ -366,8 +365,7 @@ describe("the shell", () => {
       assignee: you.name, assignee_id: you.id, updated_at: at(nth), comments: [{ at: at(nth), text: `Said ${nth}`, by: "sam", by_id: "5a" }],
     }));
     quiet("Said ");
-    await page.clock.install();
-    await page.clock.pauseAt(new Date(Date.now() + 1000));
+    await stopsTheClock(page);
     const answers: (() => void)[] = [];
     // The first eight come at once, or one by one, from the oldest on.
     let isSlow = false;
@@ -407,8 +405,7 @@ describe("the shell", () => {
     let answer = () => {};
     let held = new Promise<void>((over) => (answer = over));
     let has = true;
-    await page.clock.install();
-    await page.clock.pauseAt(new Date(Date.now() + 1000));
+    await stopsTheClock(page);
     await page.route("**/people", async (route) => {
       await held;
       const waiting = has ? [{ line: "b7710c4e", human_label: "sam@example.com", apart: false }] : [];
@@ -505,8 +502,7 @@ describe("the shell", () => {
     }
     const first = mine[0]!.id;
     const { page } = on;
-    await page.clock.install();
-    await page.clock.pauseAt(new Date(Date.now() + 1000));
+    await stopsTheClock(page);
     let read = 0;
     await page.route("**/item", async (route) => {
       if (JSON.parse(route.request().postData()!).id === first) return;
@@ -533,8 +529,7 @@ describe("the shell", () => {
       assignee: you.name, assignee_id: you.id, updated_at: at(nth), comments: [{ at: at(nth), text: `Said ${nth}`, by: "sam", by_id: "5a" }],
     }));
     quiet("Said ");
-    await page.clock.install();
-    await page.clock.pauseAt(new Date(Date.now() + 1000));
+    await stopsTheClock(page);
     const asked = new Set<number>();
     const numberIn = (request: Request) => Number(on.there(JSON.parse(request.postData()!).id).comments[0]?.text.slice(5) ?? 0);
     await page.route("**/item", async (route) => {
@@ -1264,7 +1259,7 @@ test("a letter is kept when an answer comes between two listeners of its key pre
 });
 
 test("the owner of a team that moved in is led to the list, confirms it at once but for what is not clear, and says all are here", async () => {
-  await on.page.clock.install();
+  await stopsTheClock(on.page);
   const page = await on.open("board", TEAMS.large);
   await page.getByText("2 questions about who is who wait for you").waitFor();
   // A computer joins, and nothing on the board is another for it.

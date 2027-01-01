@@ -10,7 +10,7 @@ import { allStays, allThere, alsoThere, apartName, apartSaid, askedSaid, barSaid
 import { hueOf } from "../src/core/look.ts";
 import type { ApartFrom, BoardFollowed, FollowedAnswer, LeftThere } from "../src/shapes.ts";
 import { TEAMS, THERE } from "../standin/server.ts";
-import { BROWSERS, dialog, KINDS, panel, Session, until } from "./browser.ts";
+import { BROWSERS, dialog, KINDS, looksAgain, panel, Session, stopsTheClock, until } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
 import { inEachZone } from "./when.ts";
 
@@ -544,9 +544,8 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
     try {
       const writes = { by: "somebody", since: ago(60) };
       const { switches } = on.server;
-      // As somebody does who comes back to the page, so that each step waits for no look of its own.
-      const now = (is: typeof switches.stands) => ((switches.stands = is), page.evaluate(() => void document.dispatchEvent(new Event("visibilitychange"))));
       switches.stands = { writes };
+      await stopsTheClock(page);
       await on.open("trello");
       const part = its(page).getByRole("region", { name: "Changes made here" });
       const stops = part.getByRole("button", { name: "Stop sending changes…" });
@@ -556,11 +555,14 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
         assert.equal(await part.getByRole("button").count(), buttons, heading);
       };
       await stands("Changes made here go to Ferry app", "everybody who can read that board there reads it", 1);
-      await now({ writes, paused: { by: "somebody", since: ago(5) } });
+      switches.stands = { writes, paused: { by: "somebody", since: ago(5) } };
+      await looksAgain(page);
       await stands("Changes made here wait", "While Ferry app is paused nothing goes there.", 1);
-      await now({ writes: { ...writes, bar: "key_only_reads" } });
+      switches.stands = { writes: { ...writes, bar: "key_only_reads" } };
+      await looksAgain(page);
       await stands("Changes made here wait", "They go to Ferry app once Brigade may write there again.", 1);
-      await now({ writes: { ...writes, bar: "board_only_reads" } });
+      switches.stands = { writes: { ...writes, bar: "board_only_reads" } };
+      await looksAgain(page);
       await stands("Changes made here wait", "They go to Ferry app once Brigade may write there again.", 1);
       // Whom to ask stands once, at the top, and the way there has its sign.
       await its(page).getByRole("heading", { name: "Brigade may only read Ferry app now" }).waitFor();
@@ -573,20 +575,24 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
       await dialog(page).getByText("What went to Trello stays there, and what changes there goes on coming here.").waitFor();
       await dialog(page).getByText("What waits here does not go there any more.").waitFor();
       await page.keyboard.press("Escape");
-      await now({ writes, cut: { is: "closed", since: ago(5) } });
+      switches.stands = { writes, cut: { is: "closed", since: ago(5) } };
+      await looksAgain(page);
       await stands("Changes made here wait", "goes once it is open again.", 1);
       // The board is cut off while its owner reads the question: the button is gone, and the page is still where they were.
       await stops.click();
       await dialog(page).getByText("What waits here does not go there any more.").waitFor();
       await dialog(page).getByText("What went to Trello stays there.", { exact: false }).waitFor();
       assert.equal(await dialog(page).getByText("goes on coming here").count(), 0, "nothing comes from a board that is closed");
-      await now({ writes, cut: { is: "taken_off", since: ago(1) } });
+      switches.stands = { writes, cut: { is: "taken_off", since: ago(1) } };
+      await looksAgain(page);
       await part.getByRole("heading", { name: "Changes made here stay here", exact: true }).waitFor();
       await dialog(page).getByRole("heading", { name: "Stop sending changes to Ferry app?" }).waitFor();
       assert.equal(await dialog(page).getByText("What waits here does not go there any more.").count(), 0, "nothing waits");
       await page.keyboard.press("Escape");
       await dialog(page).waitFor({ state: "detached" });
       await stands("Changes made here stay here", "Once the board is back, an owner of the team can let changes go there again.", 0);
+      // The focus goes there with the next picture, which a clock that stands does not draw.
+      await page.clock.runFor(100);
       await until(() => page.evaluate(() => document.activeElement?.textContent === "Changes made here stay here"), "the heading where the button was");
     } finally {
       await on.end();
@@ -797,11 +803,13 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
       const { switches } = on.server;
       const item = [...on.board().held.values()].map(({ whole }) => whole).find((one) => !one.kind && one.state === "open")!;
       switches.stands = { waits_for: item.number };
+      await stopsTheClock(page);
       await on.open("trello");
       await its(page).getByRole("button", { name: "Let go of it…" }).click();
       const said = dialog(page).getByText(`Trello has not said yet whether ${item.number} ${item.title} got a card there. Mostly it does within a few minutes. If you let go now, Brigade does not find out any more, and you have to look on Ferry app yourself.`);
       await said.waitFor();
       switches.stands = {};
+      await looksAgain(page);
       await said.waitFor({ state: "detached" });
       await dialog(page).getByRole("button", { name: "Let go of it", exact: true }).waitFor();
     } finally {

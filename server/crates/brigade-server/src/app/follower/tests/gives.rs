@@ -4,6 +4,7 @@ use brigade_core::connections::FilesSay;
 
 use super::files::{files_at, names, picture, with_files};
 use super::*;
+use crate::app::follower::gives::AtItem;
 use crate::gateway::trello::ACCOUNT;
 use crate::store::{Came, Piece, Sender};
 
@@ -37,6 +38,8 @@ at_both!(
     what_is_removed_here_goes_off_the_card,
     one_of_ours_that_is_taken_off_there_goes_here_too,
     a_text_waits_for_the_file_that_it_shows,
+    a_new_card_takes_the_files_along,
+    one_that_is_known_while_its_board_waits_takes_them_along,
     what_was_not_taken_goes_once_somebody_changes_its_card,
 );
 
@@ -493,7 +496,7 @@ fn one_with_a_date_far_ahead_waits_for_it() {
         seconds: here.seconds + 2 * 60 * 60,
         ..here
     };
-    let all = [("far".to_owned(), at), ("early".to_owned(), at)];
+    let all = [("far".to_owned(), at, false), ("early".to_owned(), at, false)];
     let before = std::collections::BTreeSet::from(["early".to_owned()]);
     assert!(gives.lets_arrive(&all, &before));
     let about = |minutes: u64| Duration::from_secs(minutes * 60);
@@ -1004,40 +1007,441 @@ async fn what_is_said_while_a_file_is_fetched_holds_for_it() {
     }
 }
 
-/// A work item that is made here with a picture in its text gets a card there. As a comment does, a file from before the card stays here, and
-/// a later one goes.
-#[tokio::test]
-async fn a_new_card_gets_the_files_that_are_added_once_it_is_there() {
-    let site = that_gives("gives-new-card").await;
-    site.new_work_goes(true).await;
-    let item = site.adds("Paint the gate", json!({})).await;
-    let number = item["number"].as_i64().unwrap();
-    let id = site.adds_a_file(number, "quay.png", &picture(300_000)).await;
-    let text = format!("As on ![quay.png](file:{id}), both sides.");
-    site.acts(json!({"do": "edit", "id": item["id"], "description": {"was": "", "is": text}}))
-        .await;
-    site.all_is_there().await;
-    let card = || {
-        let cards = site.cards_titled("Paint the gate");
+impl<T: AtTool> Site<T> {
+    /// A work item with a picture in its text and one other file, which has no card yet.
+    async fn has_a_gate(&self, sizes: [usize; 2]) -> [String; 2] {
+        let item = self.adds("Paint the gate", json!({})).await;
+        let number = item["number"].as_i64().unwrap();
+        let quay = self.adds_a_file(number, "quay.png", &picture(sizes[0])).await;
+        let tides = self.adds_a_file(number, "tides.txt", &vec![7; sizes[1]]).await;
+        let text = format!("As on ![quay.png](file:{quay}), both sides.");
+        self.acts(json!({"do": "edit", "id": item["id"], "description": {"was": "", "is": text}}))
+            .await;
+        [quay, tides]
+    }
+
+    /// Its card there.
+    fn gate(&self) -> Value {
+        let cards = self.cards_titled("Paint the gate");
         let [card] = &cards[..] else { panic!("{cards:?}") };
         card.clone()
-    };
-    assert_eq!(card()["desc"], "As on quay.png, both sides.");
-    assert_eq!(site.sent(), 0);
+    }
+
+    /// The text of its card, and the names of its files.
+    fn gate_has(&self) -> (String, Vec<String>) {
+        let card = self.gate();
+        let names = card["attachments"].as_array().into_iter().flatten();
+        let names = names.map(|one| one["name"].as_str().unwrap().to_owned());
+        (card["desc"].as_str().unwrap().to_owned(), names.collect())
+    }
+
+    /// How often a text was written onto a card that was there.
+    fn texts_sent(&self) -> usize {
+        let written = self.written().into_iter();
+        written
+            .filter(|(_, body)| body.get("desc").is_some() && body.get("name").is_none())
+            .count()
+    }
+
+    async fn gate_says(&self) -> Option<AtItem> {
+        let number = self.titled("Paint the gate").await["number"].as_i64().unwrap();
+        self.given().items.get(&number).cloned()
+    }
+}
+
+/// A work item that gets its card takes its files along: the one that its text shows, which is a picture there too then, and any other. Each
+/// goes once, and the text a second time and no more. What was said before stays here, and what is added later goes as on any card.
+async fn a_new_card_takes_the_files_along<T: AtTool>() {
+    let mut site = gives_at::<T>("gives-new-card").await;
+    site.new_work_goes(true).await;
+    let [quay, _] = site.has_a_gate([300_000, 40]).await;
+    let item = site.titled("Paint the gate").await;
+    site.acts(json!({"do": "comment", "id": item["id"], "text": "Not for them."}))
+        .await;
+    site.all_is_there().await;
+    let (text, names) = site.gate_has();
+    assert_eq!(names, ["quay.png", "tides.txt"]);
+    assert!(text.starts_with("As on ![quay.png](https://"), "{text}");
+    assert!(text.ends_with("), both sides."), "{text}");
+    assert_eq!((site.sent(), site.texts_sent()), (2, 1));
+    assert_eq!(site.own_notes(site.gate()["id"].as_str().unwrap()).len(), 0);
+    let now = site.titled("Paint the gate").await;
+    let said = json!(format!("As on ![quay.png](file:{quay}), both sides."));
+    assert_eq!(now["description"], said, "{now}");
+    assert!(now.get("description_beside").is_none(), "{now}");
+    assert_eq!(site.gate_says().await, None);
 
     in_the_next_second().await;
-    let now = site.titled("Paint the gate").await;
     let number = now["number"].as_i64().unwrap();
     site.adds_a_file(number, "gate.png", &picture(200_000)).await;
     site.all_is_there().await;
-    let hang = card()["attachments"].clone();
-    let names: Vec<_> = { hang.as_array().unwrap().iter() }
-        .map(|one| &one["name"])
-        .collect();
-    assert_eq!((names, site.sent()), (vec![&json!("gate.png")], 1));
-    let now = site.titled("Paint the gate").await;
-    assert_eq!(now["description"], json!(text), "{now}");
-    assert_eq!(now["files"].as_array().unwrap().len(), 2, "{now}");
+    site.starts_again();
+    site.after(1).await;
+    site.after(61).await;
+    assert_eq!(
+        site.gate_has(),
+        (
+            text,
+            ["quay.png", "tides.txt", "gate.png"].map(str::to_owned).to_vec()
+        )
+    );
+    assert_eq!((site.sent(), site.texts_sent(), site.asked_for()), (3, 1, 1));
+}
+
+/// On a board that files do not go to none goes along, and the text names it. An owner who has them go later does not mean those.
+#[tokio::test]
+async fn where_files_do_not_go_a_new_card_has_none() {
+    let site = that_gives("gives-new-none").await;
+    site.says(FilesSay::Come(false)).await;
+    site.new_work_goes(true).await;
+    site.has_a_gate([50, 40]).await;
+    site.all_is_there().await;
+    let named = ("As on quay.png, both sides.".to_owned(), vec![]);
+    assert_eq!((site.gate_has(), site.sent()), (named.clone(), 0));
+    in_the_next_second().await;
+    site.says(FilesSay::Both).await;
+    site.all_is_there().await;
+    site.after(61).await;
+    assert_eq!((site.gate_has(), site.sent(), site.texts_sent()), (named, 0, 0));
+}
+
+/// An owner takes the yes back while the files wait, and gives it again: that one is not of these.
+#[tokio::test]
+async fn an_owner_stops_what_goes_along() {
+    let site = that_gives("gives-new-stops").await;
+    site.new_work_goes(true).await;
+    site.has_a_gate([50, 40]).await;
+    site.there(|there, _| there.mood.fails = Some("?fields=idBoard,closed".to_owned()));
+    site.all_is_there().await;
+    assert_eq!(site.gate_says().await.unwrap().going, 2);
+    site.says(FilesSay::Come(false)).await;
+    in_the_next_second().await;
+    site.says(FilesSay::Both).await;
+    site.there(|there, _| there.mood.fails = None);
+    site.after(61).await;
+    site.all_is_there().await;
+    assert_eq!(
+        (site.gate_has().1.len(), site.sent(), site.texts_sent()),
+        (0, 0, 0)
+    );
+}
+
+/// What somebody here writes while the files are on their way goes there with them, and the text that goes a second time is nobody's news here.
+#[tokio::test]
+async fn a_text_that_is_changed_here_meanwhile_goes_as_it_is_then() {
+    for is_changed in [false, true] {
+        let site = that_gives(&format!("gives-new-ours-{is_changed}")).await;
+        site.new_work_goes(true).await;
+        let [quay, _] = site.has_a_gate([50, 40]).await;
+        site.there(|there, _| there.mood.fails = Some("?fields=idBoard,closed".to_owned()));
+        site.all_is_there().await;
+        let item = site.titled("Paint the gate").await;
+        if is_changed {
+            in_the_next_second().await;
+            let (was, is) = (
+                &item["description"],
+                format!("In red, as on ![quay.png](file:{quay})."),
+            );
+            site.acts(json!({"do": "edit", "id": item["id"], "description": {"was": was, "is": is}}))
+                .await;
+            site.all_is_there().await;
+            assert_eq!(site.texts_sent(), 0, "it waits for its picture");
+        }
+        let said = site.titled("Paint the gate").await;
+        site.there(|there, _| there.mood.fails = None);
+        site.after(61).await;
+        site.all_is_there().await;
+        let (text, names) = site.gate_has();
+        let begins = if is_changed {
+            "In red, as on !["
+        } else {
+            "As on !["
+        };
+        assert!(text.starts_with(begins), "{text}");
+        assert_eq!((names.len(), site.texts_sent()), (2, 1));
+        let now = site.titled("Paint the gate").await;
+        assert_eq!(now["description"], said["description"]);
+        assert_eq!(now["history"], said["history"]);
+    }
+}
+
+/// A file that was removed before the card was made does not go along, and goes once somebody puts it back.
+#[tokio::test]
+async fn one_that_was_removed_before_goes_once_it_is_put_back() {
+    let site = that_gives("gives-new-removed").await;
+    site.new_work_goes(true).await;
+    let [_, tides] = site.has_a_gate([50, 40]).await;
+    let number = site.titled("Paint the gate").await["number"].as_i64().unwrap();
+    site.removes(number, &tides).await;
+    site.all_is_there().await;
+    assert_eq!(site.gate_has().1, ["quay.png"]);
+    let number = site.titled("Paint the gate").await["number"].as_i64().unwrap();
+    site.puts_back(number, &tides).await;
+    site.all_is_there().await;
+    assert_eq!(
+        (site.gate_has().1, site.sent()),
+        (["quay.png", "tides.txt"].map(str::to_owned).to_vec(), 2)
+    );
+}
+
+/// Somebody there writes another text before the picture is on the card: theirs stays, and comes here.
+#[tokio::test]
+async fn a_text_that_somebody_there_changed_is_not_written_over_for_its_picture() {
+    let site = that_gives("gives-new-theirs").await;
+    site.new_work_goes(true).await;
+    site.has_a_gate([50, 40]).await;
+    site.there(|there, _| there.mood.fails = Some("?fields=idBoard,closed".to_owned()));
+    site.all_is_there().await;
+    assert_eq!(site.gate_has().0, "As on quay.png, both sides.");
+    in_the_next_second().await;
+    let card = site.gate()["id"].as_str().unwrap().to_owned();
+    site.there(|there, board| {
+        there.set(board, &card, KIM, "desc", json!("In red."));
+        there.mood.fails = None;
+    });
+    site.after(61).await;
+    site.all_is_there().await;
+    assert_eq!(
+        site.gate_has(),
+        (
+            "In red.".to_owned(),
+            ["quay.png", "tides.txt"].map(str::to_owned).to_vec()
+        )
+    );
+    assert_eq!(site.texts_sent(), 0);
+    assert_eq!(site.titled("Paint the gate").await["description"], "In red.");
+}
+
+/// One that is too large for Trello stays here and is said so; the other goes, and the text stays as it is there.
+#[tokio::test]
+async fn one_that_is_too_large_does_not_go_along() {
+    let site = that_gives("gives-new-large").await;
+    site.there(|there, _| there.mood.takes_up_to = Some(400));
+    site.new_work_goes(true).await;
+    site.has_a_gate([500, 40]).await;
+    site.all_is_there().await;
+    site.after(61).await;
+    assert_eq!(
+        site.gate_has(),
+        (
+            "As on quay.png, both sides.".to_owned(),
+            vec!["tides.txt".to_owned()]
+        )
+    );
+    let says = site.gate_says().await.unwrap();
+    assert_eq!(
+        (says.going, says.large.len(), says.large[0].name.as_str()),
+        (0, 1, "quay.png")
+    );
+    assert_eq!((site.sent(), site.texts_sent()), (2, 0));
+}
+
+/// The server ends at each point between the card and its files: each goes all the same, and once.
+#[tokio::test]
+async fn a_stop_at_any_point_sends_what_goes_along_once() {
+    for point in ["asked", "its look fails", "a file is lost", "the text is next"] {
+        let mut site = that_gives(&format!("gives-new-stop-{}", point.len())).await;
+        site.new_work_goes(true).await;
+        site.has_a_gate([50, 40]).await;
+        site.there(|there, _| match point {
+            "asked" => there.mood.makes_and_loses = 1,
+            "its look fails" => there.mood.fails = Some("actions_limit".to_owned()),
+            "a file is lost" => there.mood.says_nothing = 1,
+            _ => there.mood.fails = Some("PUT ".to_owned()),
+        });
+        site.looks(false).await;
+        if point == "the text is next" {
+            site.all_is_there().await;
+            let (text, names) = site.gate_has();
+            assert_eq!((text.as_str(), names.len()), ("As on quay.png, both sides.", 2));
+        }
+        if point == "a file is lost" {
+            site.there(|there, _| assert_eq!(there.mood.says_nothing, 0));
+        }
+        // One that was refused was asked for as well.
+        let before = site.texts_sent();
+        site.starts_again();
+        site.there(|there, _| there.mood.fails = None);
+        for _ in 0..6 {
+            site.after(1).await;
+            site.made_before(120);
+        }
+        site.all_is_there().await;
+        site.after(61).await;
+        let (text, mut names) = site.gate_has();
+        names.sort();
+        assert_eq!(names, ["quay.png", "tides.txt"], "{point}");
+        assert!(text.starts_with("As on ![quay.png](https://"), "{point}: {text}");
+        assert_eq!((site.sent(), site.texts_sent() - before), (2, 1), "{point}");
+    }
+}
+
+/// Nobody read the card when its work item learned of it, because its owner had the board wait meanwhile. Its files go once it goes on, and
+/// the text shows its picture then. That they go is said before.
+async fn one_that_is_known_while_its_board_waits_takes_them_along<T: AtTool>() {
+    let site = gives_at::<T>("gives-new-pause").await;
+    site.new_work_goes(true).await;
+    site.has_a_gate([50, 40]).await;
+    site.there(|there, _| {
+        there.mood.makes_and_loses = 1;
+        there.mood.fails = Some(T::ASKS_FOR_IT.to_owned());
+    });
+    site.looks(false).await;
+    let pauses =
+        |is: bool| move |browser, team, tool, board| ConnectionAsk::Pause(browser, team, tool, board, is);
+    site.owner(pauses(true)).await;
+    site.there(|there, _| there.mood.fails = None);
+    for _ in 0..3 {
+        site.after(1).await;
+        site.made_before(120);
+    }
+    let item = site.titled("Paint the gate").await;
+    let card = item["elsewhere"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        (card.as_str(), site.sent()),
+        (site.gate()["id"].as_str().unwrap(), 0)
+    );
+    let along = |site: &Site<T>| {
+        site.follower.stand(&site.rig.team_ref, None)[&site.board]
+            .along
+            .clone()
+    };
+    assert!(along(&site).contains_key(&card));
+    site.owner(pauses(false)).await;
+    for _ in 0..3 {
+        site.after(1).await;
+        site.all_is_there().await;
+    }
+    let (text, names) = site.gate_has();
+    assert_eq!(names, ["quay.png", "tides.txt"]);
+    assert!(text.starts_with("As on ![quay.png](https://"), "{text}");
+    site.after(61).await;
+    assert_eq!((site.sent(), site.texts_sent(), site.asked_for()), (2, 1, 1));
+}
+
+/// A description that was changed here while nothing went there stays here after a new yes, also when it shows a file that is on its card.
+#[tokio::test]
+async fn a_later_yes_sends_no_text_from_before_it() {
+    let site = that_gives("gives-new-later-yes").await;
+    site.new_work_goes(true).await;
+    let item = site.adds("Paint the gate", json!({})).await;
+    let number = item["number"].as_i64().unwrap();
+    let quay = site.adds_a_file(number, "quay.png", &picture(50)).await;
+    site.all_is_there().await;
+    let writes = async |was: &str, is: &str| {
+        let text = json!({"was": was, "is": is});
+        site.acts(json!({"do": "edit", "id": item["id"], "description": text}))
+            .await;
+    };
+    let shows = format!("As on ![quay.png](file:{quay}).");
+    writes("", &shows).await;
+    site.all_is_there().await;
+    site.after(61).await;
+    let has = site.gate_has();
+    assert!(has.0.starts_with("As on ![quay.png](https://"), "{has:?}");
+    assert_eq!(site.texts_sent(), 1);
+    let lets = |is: bool| {
+        move |browser, team, tool, board| ConnectionAsk::WriteBack(browser, team, tool, board, (is, is), None)
+    };
+    site.owner(lets(false)).await;
+    in_the_next_second().await;
+    writes(&shows, &format!("{shows} Not for them.")).await;
+    in_the_next_second().await;
+    site.owner(lets(true)).await;
+    for _ in 0..2 {
+        site.all_is_there().await;
+        site.after(61).await;
+    }
+    assert_eq!((site.gate_has(), site.texts_sent()), (has, 1));
+}
+
+/// One with a password in its name goes nowhere, and nobody is told that it is on its way once its card was read.
+#[tokio::test]
+async fn one_that_never_goes_is_not_said_to_go_along() {
+    let site = that_gives("gives-new-held").await;
+    site.new_work_goes(true).await;
+    let item = site.adds("Paint the gate", json!({})).await;
+    let number = item["number"].as_i64().unwrap();
+    for name in ["tides.txt", "password=Gull4tide2harbour.txt"] {
+        site.adds_a_file(number, name, b"high at noon").await;
+    }
+    site.all_is_there().await;
+    site.after(61).await;
+    assert_eq!(site.gate_has().1, ["tides.txt"]);
+    let goes = site.stands().await["files"]["goes"].clone();
+    assert!(goes["since"].is_string() && goes.get("along").is_none(), "{goes}");
+}
+
+/// The server stopped after the board heard of the card, and before what is kept beside it did: by what was asked for it is found again that
+/// the files go along.
+#[tokio::test]
+async fn a_stop_before_it_is_kept_loses_none_of_them() {
+    let mut site = that_gives("gives-new-unkept").await;
+    site.new_work_goes(true).await;
+    site.has_a_gate([50, 40]).await;
+    site.there(|there, _| there.mood.fails = Some("?fields=idBoard,closed".to_owned()));
+    site.looks(false).await;
+    let item = site.titled("Paint the gate").await;
+    let card = item["elsewhere"]["id"].as_str().unwrap().to_owned();
+    for its in held(&site.follower.its).values_mut() {
+        let Some(along) = its.kept.went.along.remove(&card) else {
+            continue;
+        };
+        its.kept.went.there.remove(&card);
+        its.kept.prints.remove(&card);
+        let made = brigade_connect::made::Made {
+            id: card.clone(),
+            ..Default::default()
+        };
+        let making = brigade_connect::made::Making {
+            at: instant(now()),
+            card: made,
+            files: Some(along.since),
+            ..Default::default()
+        };
+        let id = item["id"].as_str().unwrap().to_owned();
+        its.kept.went.making.insert(id, making);
+        let connection = item["elsewhere"]["connection"].as_str().unwrap();
+        site.with.disk.keep(connection, &site.board, &its.kept).unwrap();
+    }
+    site.starts_again();
+    site.there(|there, _| there.mood.fails = None);
+    for _ in 0..2 {
+        site.after(61).await;
+        site.all_is_there().await;
+    }
+    let (text, mut names) = site.gate_has();
+    names.sort();
+    assert_eq!(names, ["quay.png", "tides.txt"]);
+    assert!(text.starts_with("As on ![quay.png](https://"), "{text}");
+    assert_eq!((site.sent(), site.texts_sent()), (2, 1));
+}
+
+/// A file that was here before the owner had files go, by a clock that is ahead, goes along as well: its work item gets its card after that.
+#[tokio::test]
+async fn one_from_before_the_yes_goes_along_whatever_its_date() {
+    let site = that_gives("gives-new-ahead").await;
+    site.says(FilesSay::Come(false)).await;
+    let item = site.adds("Paint the gate", json!({})).await;
+    let id = site.sends("tides.txt", b"high at noon");
+    site.adds_ahead(item["number"].as_i64().unwrap(), &id, "tides.txt", A_LITTLE)
+        .await;
+    let of = (site.rig.team_ref.as_str(), "trello");
+    let notes = site
+        .rig
+        .folds
+        .notes_ahead(site.engine(), Some(DANA.to_owned()), of);
+    notes.await.unwrap();
+    site.says(FilesSay::Both).await;
+    in_the_next_second().await;
+    let board = json!({"id": site.board, "name": "Ferry app"});
+    site.acts(json!({"do": "onto", "id": item["id"], "board": board}))
+        .await;
+    site.all_is_there().await;
+    assert_eq!((site.gate_has().1.len(), site.sent()), (0, 0));
+    site.is_past_it();
+    site.all_is_there().await;
+    assert_eq!(site.gate_has().1, ["tides.txt"]);
 }
 
 /// A card does not get into its list there. That is tried again with the look that finds the card changed by somebody else, and never for

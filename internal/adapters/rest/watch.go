@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
@@ -81,6 +82,12 @@ type timing struct {
 	shutdown time.Duration
 }
 
+// watchCloseWithin bounds the close a watch makes as it ends, and watchProfileWithin its wait for the profile's lock.
+const (
+	watchCloseWithin   = 4 * limits.Times * time.Second
+	watchProfileWithin = 2 * limits.Times * time.Second
+)
+
 func defaultTiming() timing {
 	return timing{
 		wait:         25 * time.Second,
@@ -90,9 +97,9 @@ func defaultTiming() timing {
 		beside:       time.Second,
 		backoff:      []time.Duration{time.Second, 2 * time.Second, 5 * time.Second, 10 * time.Second, 30 * time.Second},
 		outage:       30 * time.Minute,
-		closeTimeout: 4 * time.Second,
+		closeTimeout: watchCloseWithin,
 		shutdown:     2 * time.Second,
-		profileLock:  2 * time.Second,
+		profileLock:  watchProfileWithin,
 	}
 }
 

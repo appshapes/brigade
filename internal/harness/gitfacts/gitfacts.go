@@ -27,6 +27,7 @@ import (
 
 	"github.com/appshapes/brigade/internal/adapterkit"
 	"github.com/appshapes/brigade/internal/harness/teamfile"
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
@@ -46,6 +47,8 @@ const (
 	maxRefBytes = 4096
 	// waitDelay is how long a cancelled git may outlive its SIGTERM.
 	waitDelay = 2 * time.Second
+	// callWithin is how long one call of git has where the caller names no time.
+	callWithin = 5 * limits.Times * time.Second
 )
 
 // A Commit is one commit `git log` listed: the full hash, the subject
@@ -379,7 +382,7 @@ func (r Runner) run(ctx context.Context, args ...string) (string, error) {
 	}
 	timeout := r.Timeout
 	if timeout <= 0 {
-		timeout = 5 * time.Second
+		timeout = callWithin
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()

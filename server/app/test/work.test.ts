@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LANTERN, requirement, withProjects } from "../standin/made.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
-import { BROWSERS, card, dialog, KINDS, panel, saysToo, Session, until, withoutTime } from "./browser.ts";
+import { BROWSERS, card, dialog, KINDS, panel, saysToo, Session, until } from "./browser.ts";
 
 /** What React gave an element when it last drew it is another object each time, whether the page changed for it or not. */
 const watches = () => {
@@ -42,7 +42,6 @@ for (const browser of BROWSERS) {
       const on = await Session.start({ browser: opened });
       const { page } = on;
       await page.addInitScript(`(${watches})()`);
-      await withoutTime(on, team);
       try {
         await run(on, async (asks, act, isDone) => {
           await answered(on);

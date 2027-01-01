@@ -6,6 +6,12 @@
   so does CI's `supabase` job).
   Run `make supabase-start supabase-env` once, then `make test-all`, before pushing anything that touches
   `supabase/` or `internal/adapters/supabase`.
+- **What the tests build has limits twenty times as long, and flushes a file with the plain sync and not the full one**
+  (work item 827, ADR 0149, the owner's decision `827 07dfb464`): the build tag `longlimits`, which the Makefile's test lines
+  set and no build of what ships does. A limit that ends a call is a constant written with `limits.Times`, its shipped number
+  stands in `internal/limits/testdata/shipped.txt`, and the two change together; a file is flushed through `limits.Flush`. CI's
+  `fast` runs them on the shipped limits, because nothing else runs on its machine (ADR 0153). The runs on a developer's machine go back to
+  them once the tests have a machine of their own: that is `go_limits_tag` emptied in the Makefile.
 - **Stress runs.** A stress run, many runs at once to find a rare red, is never made on a machine that others work on: it
   goes to a machine of its own (the owner's ruling of 2027-01-01, work item 827).
 - **CI's shape** (card 245, owner rulings 2026-11-10). `ci.yml`'s `fast`, `lint`, `windows`, `supabase`, `e2e` and

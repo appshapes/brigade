@@ -15,6 +15,7 @@ import (
 	"github.com/appshapes/brigade/internal/harness/sessionmap"
 	"github.com/appshapes/brigade/internal/harness/state"
 	"github.com/appshapes/brigade/internal/harness/teamstore"
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
@@ -109,7 +110,7 @@ const (
 	ReportMinEvery = time.Minute
 	ReportMaxEvery = 30 * 24 * time.Hour
 	// reportCheckIgnoreBudget is the one `git check-ignore`'s budget.
-	reportCheckIgnoreBudget = 3 * time.Second
+	reportCheckIgnoreBudget = 3 * limits.Times * time.Second
 )
 
 // Report implements `brigade report subscribe|unsubscribe|show|send

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
@@ -17,7 +18,7 @@ import (
 // makes the waiter fail with `unavailable` (exit 9) instead of hanging a
 // hook or a send forever. E0-6 proved the bound live (a 13 s holder
 // produced exactly this failure), so it is load-bearing, not decoration.
-const DefaultLockTimeout = 10 * time.Second
+const DefaultLockTimeout = 10 * limits.Times * time.Second
 
 // lockRetryInterval is how often a contended LockFile retries LOCK_NB.
 // E0-6 measured the plan's original 100 ms poll rounding EVERY contended

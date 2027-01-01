@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/appshapes/brigade/internal/adapterkit"
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
@@ -51,7 +52,7 @@ const (
 	wakeLockName   = "wake.lock"
 	turnActiveName = "turn-active"
 	// drainLockWait is how long a drain waits for another hook's.
-	drainLockWait = 2 * time.Second
+	drainLockWait = 2 * limits.Times * time.Second
 	// DrainMaxBytes caps what one drain hands over, in bytes of the sink
 	// read: what is left waits for the next model call. One record is
 	// handed over whole even when it alone is larger.

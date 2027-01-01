@@ -18,6 +18,7 @@ import (
 
 	aklog "github.com/appshapes/brigade/internal/adapterkit/log"
 	"github.com/appshapes/brigade/internal/harness/frame"
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/protocol"
 	"github.com/appshapes/brigade/internal/testutil/fakesock"
 )
@@ -351,8 +352,8 @@ func TestOptionsDefaults(t *testing.T) {
 	if cfg.dialTimeout != DefaultDialTimeout || cfg.writeTimeout != DefaultWriteTimeout {
 		t.Errorf("timeouts %v %v", cfg.dialTimeout, cfg.writeTimeout)
 	}
-	if DefaultDialTimeout != 5*time.Second || DefaultWriteTimeout != 5*time.Second {
-		t.Errorf("6.7 says 5 s for each; got %v %v", DefaultDialTimeout, DefaultWriteTimeout)
+	if DefaultDialTimeout != 5*limits.Times*time.Second || DefaultWriteTimeout != 5*limits.Times*time.Second {
+		t.Errorf("6.7 says 5 s for each, here %d times as long; got %v %v", limits.Times, DefaultDialTimeout, DefaultWriteTimeout)
 	}
 	if cfg.uid != os.Getuid() || cfg.stat == nil || cfg.logger != nil {
 		t.Error("defaults: uid, stat or logger wrong")

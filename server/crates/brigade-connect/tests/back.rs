@@ -54,6 +54,7 @@ impl Ways {
             board: "ferry",
             goes: &self.both.goes,
             since: at(self.since),
+            files: None,
             went,
             known: Some(&self.both.known),
             key: KEY,

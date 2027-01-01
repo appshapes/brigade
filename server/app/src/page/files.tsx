@@ -3,7 +3,7 @@
 // A file is where the work item is: its texts name those that stand in them, and every other picture and file stands under the
 // description. Whoever has the trial off sees none of it.
 
-import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type TouchEvent } from "react";
+import { type ClipboardEvent, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type TouchEvent, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { useRouter } from "@tanstack/react-router";
 import { sentence } from "../core/ask.ts";
@@ -194,7 +194,7 @@ export function useTakesFiles(id: string | undefined): { isOver: boolean; takes:
 /** A file that is let go of beside a work item opens nowhere: the browser would go to it and leave the page. */
 export function useNoFileOpens(): void {
   const isOn = useTrial("files") !== undefined;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isOn) return;
     const holds = (event: globalThis.DragEvent) => {
       if (event.defaultPrevented || !hasFiles(event.dataTransfer) || (event.target instanceof Element && event.target.closest("input[type=file]"))) return;

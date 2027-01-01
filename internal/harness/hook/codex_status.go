@@ -248,7 +248,7 @@ func attachCodex(ctx context.Context, t footerThread, env []string, deps Deps) {
 		return
 	}
 	r.starting = true
-	bounded, cancel := context.WithTimeout(ctx, 10*time.Second)
+	bounded, cancel := context.WithTimeout(ctx, codexConnectWithin)
 	defer cancel()
 	r.connect(bounded, f, in, r.deps.PidfileWait)
 }

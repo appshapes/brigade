@@ -164,7 +164,7 @@ const returns = new WeakMap<Page, () => Promise<void>>();
 const MOVES = ["check", "click", "dblclick", "dragTo", "hover", "setChecked", "tap", "uncheck"] as const;
 /**
  * How long a step may take on what can be pressed already: a busy machine needs its time for one. That it comes to the page and can be
- * pressed is waited for as long as for anything else (`HANG`), because the app falls back on another try after 20 seconds.
+ * pressed is waited for as long as for anything else (`HANG`).
  */
 const TAKES = 60_000;
 let isTold = false;

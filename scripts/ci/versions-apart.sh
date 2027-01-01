@@ -32,6 +32,11 @@ tests_of() {
     sed -n "s/^.*BRIGADE_E2E_SERVER=.*-run '^(\(Test[A-Za-z0-9|]*\))\$\$' \.\/internal\/harness\/e2e\/\$/\1/p" | paste -s -d '|' -
 }
 
+# The build tag that a Makefile gives its tests (internal/limits, ADR 0149): empty in a release from before it.
+limits_of() {
+  sed -n 's/^go_limits_tag *:= *//p' "$1/Makefile"
+}
+
 # The newest published release that $1 accepts, a jq filter over one release, as "<tag>".
 newest() {
   gh api "repos/$repository/releases?per_page=100" --jq "
@@ -45,7 +50,7 @@ run() {
   say "$4: $(printf '%s\n' "$tests" | tr '|' '\n' | wc -l | tr -d ' ') tests"
   status=0
   (cd "$1" && BRIGADE_E2E_SERVER=$2 BRIGADE_E2E_SERVER_RELEASE=$3 \
-    go test -v -count=1 -timeout "${BRIGADE_APART_TIMEOUT:-15m}" -run "^($tests)\$" ./internal/harness/e2e/) >"$work/output" 2>&1 || status=$?
+    go test -v -count=1 -tags "$(limits_of "$1")" -timeout "${BRIGADE_APART_TIMEOUT:-15m}" -run "^($tests)\$" ./internal/harness/e2e/) >"$work/output" 2>&1 || status=$?
   if [ "$status" -ne 0 ]; then
     cat "$work/output"
     stop "FAILED: $4"

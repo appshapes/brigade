@@ -1,6 +1,6 @@
 // Which work item a key acts on, and the way from row to row on the pages that have rows.
 
-import { useEffect, useRef, type KeyboardEvent, type RefObject } from "react";
+import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { useShown, useTeam } from "./team.tsx";
 import { useWhere } from "./ui.tsx";
 
@@ -60,7 +60,7 @@ export function useAim(beside: string | undefined): void {
   useEffect(() => {
     if (held && isLost() && (store.now(held.id) !== held.id || store.isSending(held.id))) held = undefined;
   }, [shown]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const at = (x: number, y: number) => {
       if (isLost()) held = undefined;
       pointer = { x, y, id: under(x, y), had: false, leads: !document.activeElement?.matches(":focus-visible"), page: pageAt() };
@@ -179,7 +179,7 @@ export function useRows(root: RefObject<HTMLElement | null>, before?: RefObject<
   const the = (id: string | undefined) => (id === undefined ? undefined : rows().find((row) => store.now(nameOf(row)) === store.now(id)));
 
   // With the focus nowhere, an arrow goes to the row that had it last, else to the first.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
       const at = document.activeElement;
       if ((at !== document.body && at?.id !== "main") || document.querySelector("dialog[open]") || event.defaultPrevented || !PLAIN(event)) return;

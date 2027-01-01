@@ -64,6 +64,7 @@ import (
 	"github.com/appshapes/brigade/internal/harness/teammove"
 	"github.com/appshapes/brigade/internal/harness/teamstore"
 	"github.com/appshapes/brigade/internal/harness/watch"
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/procutil"
 	"github.com/appshapes/brigade/internal/protocol"
 )
@@ -88,25 +89,39 @@ const (
 	startBudget = 55 * time.Second
 	// promptBudget keeps the prompt hook under its 5 s timeout with room
 	// for the process to exit.
-	promptBudget = 4500 * time.Millisecond
+	promptBudget = 4500 * limits.Times * time.Millisecond
 	// grokStartBudget keeps a Grok Build SessionStart hook, lock wait
 	// included, under the 15 s Grok gives it. It is Deps.GrokStartBudget's
 	// production value.
-	grokStartBudget = 12 * time.Second
+	grokStartBudget = 12 * limits.Times * time.Second
 	// endBudget keeps the session-end hook under the 1.5 s shared budget.
 	// It is Deps.EndBudget's production value.
-	endBudget = 1400 * time.Millisecond
+	endBudget = 1400 * limits.Times * time.Millisecond
+	// grokEndBudget keeps a Grok Build SessionEnd hook short: the host waits
+	// for it while it closes.
+	grokEndBudget = 500 * limits.Times * time.Millisecond
+	// grokLockWithin is how long a hook of Grok Build other than its start waits for another hook of the same process or conversation.
+	grokLockWithin = 100 * limits.Times * time.Millisecond
+	// codexStartGate, codexPromptGate and codexEndGate are how long a hook of
+	// Codex waits for another hook of the same conversation to end.
+	codexStartGate  = 12 * limits.Times * time.Second
+	codexPromptGate = 3 * limits.Times * time.Second
+	codexEndGate    = limits.Times * time.Second
+	// codexVerifyWithin bounds the question to Codex's own local socket.
+	codexVerifyWithin = 4 * limits.Times * time.Second
+	// codexConnectWithin bounds a registration from Codex's status line.
+	codexConnectWithin = 10 * limits.Times * time.Second
 	// receiveTimeout is the `message receive --limit 20` cap of 6.3.
-	receiveTimeout = 4 * time.Second
+	receiveTimeout = 4 * limits.Times * time.Second
 	// watcherStopWait is how long the hook waits, after SIGTERM, for a
 	// watcher's pidfile to be retired before it respawns (6.3, D9).
-	watcherStopWait = 2 * time.Second
+	watcherStopWait = 2 * limits.Times * time.Second
 	// DefaultPidfileWait is how long the hook waits for a freshly spawned
 	// watcher to write its pidfile (6.6) before it logs and moves on; the
 	// next prompt respawns a watcher that never appeared.
-	DefaultPidfileWait = 2 * time.Second
+	DefaultPidfileWait = 2 * limits.Times * time.Second
 	// promptPidfileWait caps that wait inside the prompt hook's budget.
-	promptPidfileWait = 500 * time.Millisecond
+	promptPidfileWait = 500 * limits.Times * time.Millisecond
 	// registerRetryInterval bounds how often a prompt hook retries a
 	// registration the SessionStart hook could not complete.
 	registerRetryInterval = time.Minute
@@ -124,7 +139,7 @@ const (
 	// spends resolving a doing mode a pre-feature map lacks (plan 5.2),
 	// well under adapterclient.DescribeTimeout so the reminder and the
 	// poll keep their share of promptBudget.
-	doingDescribeTimeout = time.Second
+	doingDescribeTimeout = limits.Times * time.Second
 	// OutputCap is the 10,000-character hook-output cap of 6.3: frames
 	// are printed until it would be exceeded, and only printed frames are
 	// acknowledged.

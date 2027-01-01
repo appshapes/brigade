@@ -1497,13 +1497,15 @@ export interface FilesCome {
 }
 /** The files that are added to work items here, and their cards. */
 export interface FilesGo {
-  /** The owner by whose act they go there, and when: none from before does. */
+  /** The owner by whose act they go there, and when: none from before does, but for those of a work item that got its card later. */
   by?: PersonId;
   since?: Time;
   /** The largest file that the tool takes on that board, where it said that one was too large and how large one may be is known. */
   limit?: number;
   /** When the server last went through the files here: what was added since is not told of yet. */
   at?: Time;
+  /** The numbers of the work items that take all their files along, because their card was made for them, until the server has read that card. */
+  along?: number[];
   items?: (FileGoesAt & { number: number })[];
 }
 export interface FileGoesAt {

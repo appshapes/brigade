@@ -676,6 +676,7 @@ impl Follower {
                 board: &of.board,
                 goes: &of.followed.goes,
                 since: instant(of.followed.since),
+                files: None,
                 went: &went,
                 known: Some(here.known()),
                 key: &key,
@@ -688,6 +689,7 @@ impl Follower {
             of.stay.append(&mut unread.stay);
             of.anothers.append(&mut unread.anothers);
             of.forms.append(&mut unread.forms);
+            of.along.append(&mut unread.along);
             Ok(Coming {
                 files,
                 goes: BTreeMap::new(),

@@ -17,6 +17,8 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 - **Team Member:** nothing.
 - **Team Admin:** if your team has a mail, Slack or Microsoft Teams gateway of its Brigade server, open **People** once after the server's update to 0.78.0. It asks "Is “mail gateway” the gateway Email?", for each gateway. Press **Yes**, and the gateway's old work reads as the gateway's; press **No, name them…** if that was somebody's computer, and give them their name. Until then both stand in the list, and nothing else changes. If you had given the gateway a name yourself, you are not asked: the old one keeps that name, beside `Email`. Take the name away from it with **Edit…**, press **Yes**, and give the name to the gateway
   ([The gateways in the list](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md#the-gateways-in-the-list)).
+  If your team lets files go to a board on Trello: from the update on, a work item that gets its card there takes all its files along, and everybody who can read that board can open them. Before, its files from before stayed here. Where new work goes there by itself, nobody is asked for each one. To keep a file here, remove it before the work item goes there, or keep the work item here
+  ([Put new work on Trello](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md#put-new-work-on-trello)).
   Your releases may get more work, with nothing to do for it: where a roadmap item of yours names a release, the work under it is in that release from the update on, though nobody wrote it on the work: its finished work leaves the lists when the release is published. To keep a work item out of it, give it a release of its own ([Keep its releases](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/projects.md#keep-its-releases)).
 - **Project Owner:** nothing before the update. Going back to 0.77.0 afterwards loses the lines that say what somebody does, and they have to be written again.
 
@@ -33,6 +35,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 #### Changed
 
+- **`brigade work-item onto` says what becomes of the files** (work item 799): how many go onto the card at Trello too, where an owner lets files go to that board.
 - **Sending and changing something waits out a network that is silent for up to about fifteen seconds** (work item 801, ADR 0140). While there is no connection to the Brigade server, it begins another one each 5 seconds, for up to 17 seconds, and the first that comes carries the request. Before, a command gave up after 10. It is safe for every command, because nothing was sent yet. A request that was sent and not answered is not
   repeated, as before. The failure says which it was: `could not reach the server`, or `the server was reached and did not answer in time`.
   `brigade send` to a short id or a `--member`, and `brigade decision --to`, wait as long for the roster they need, where they gave up after 5 seconds
@@ -69,6 +72,8 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 #### Changed
 
+- **A work item that gets its card on Trello takes its files along** (work item 799, [ADR 0151](docs/decisions/0151-take-all-files-of-a-work-item-along-when-it-gets-its-card-on-trello.md)), where an owner lets files go to that board: the pictures that its text shows, which the text shows there too then, and all others. Before, a picture stood there by its name alone, and the files stayed here. Whoever puts a work item on a board in the app reads before that how many files go along. Comments from before stay here, and a card that is there already keeps what it has
+  ([Put new work on Trello](docs/team-admin/configure/features-in-trial.md#put-new-work-on-trello)).
 - **What Trello did not take is tried again as soon as somebody else changes that card there** (work item 831). Before, it waited for the hourly reading of the board, or until more was changed here. So whoever mends a card on Trello sees it go within a minute, or at once where Trello calls the server. The hour stays as well, for what is mended without a change of the card. A file that Trello did not take still waits a day
   ([Let changes go to Trello](docs/team-admin/configure/features-in-trial.md#let-changes-go-to-trello)).
 
@@ -83,6 +88,8 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 - **A password in a block of code stays at Trello in more forms** (work item 841). What stood under "Password:" or "Token:" came with the card's text when the block named a language with a sign in it, such as `c++` or `ssh-config`, when the password stood right behind the block's marks, when an empty block came first, and when a cell of a table had a `\|` in it. Now its place says that it was left out, as
   for every other one. Not every form is found. These still come with their text, for example: a password of several plain words in a block whose marks are `~~~` with a language behind them, and one in a list that goes on behind a line which is not of it. The second was left out where "Password:" stood under another such word, and is not any more.
   What came before the update stays here as it is until it is read anew: a card's text when its title or text changes on Trello, its comments when one of them is added or changed. The board keeps the earlier texts.
+- **A key that is pressed as soon as a page is there is heard** (work item 827). A page of the board could be drawn a moment before it listened: a letter such as `B` or `C`, or an arrow, did nothing then, and had to be pressed again. The same held for
+  where the pointer was, and a file that was dropped beside a work item in that moment could open in place of the board.
 
 ## [0.77.0] — 2026-12-31
 

@@ -19,7 +19,7 @@ const there = { there: "6b34", theirs: { tool: "trello" } };
 
 test("the switch of files names every board that they go to", () => {
   assert.equal(trialGoes([]), undefined);
-  assert.equal(trialGoes(["Ferry app"]), "What is added to a work item from Ferry app goes onto its card on Trello too, where everybody who can read that board can open it.");
+  assert.equal(trialGoes(["Ferry app"]), "What is added to a work item from Ferry app goes onto its card on Trello too, where everybody who can read that board can open it. A work item that gets a card there takes all its files along.");
   assert.match(trialGoes(["Ferry app", "Harbour site", "Crew rota"])!, /^What is added to a work item from Ferry app, Harbour site or Crew rota goes onto its card/);
 });
 
@@ -55,6 +55,14 @@ test("the page Trello says both ways in one sentence", () => {
 
 test("a work item says of its files which are on the card, on their way, or only here", () => {
   const says = (all: BoardFile[], its: Partial<FileGoesAt> = {}, more: Partial<Parameters<typeof goesAt>[2]> = {}) => goesAt(all, its, { going: "goes", since: act.since, now: NOW, ...more }).map(({ before, card = "", after = "" }) => before + card + after);
+  // Its card was made for it: all go, also those from long before, until each hangs there or is known as too large.
+  const aged = { id: "0a", name: "old.png", size: 9, at: "2026-01-01T00:00:00Z" } as BoardFile;
+  assert.deepEqual(says([aged]), ["1 file is only here."]);
+  assert.deepEqual(says([aged], {}, { isAlong: true }), ["1 file is on its way to the card on Trello."]);
+  assert.deepEqual(says([aged], { going: 1 }, { isAlong: true, judged: act.since }), ["1 file is on its way to the card on Trello."]);
+  assert.deepEqual(says([aged], { large: [{ name: "old.png", size: 9 }] }, { isAlong: true }), ["old.png is only here: it is too large for Trello."]);
+  assert.deepEqual(says([aged], {}, { isAlong: true, held: "Ferry app goes on" }), ["1 file goes to the card on Trello once Ferry app goes on."]);
+  assert.deepEqual(says([aged], {}, { isAlong: true, going: "off" }), ["1 file is only here."]);
   const [ours, theirs, old, fresh] = [file({ went: "6b35" }), file(there), file({ at: at(-900) }), file({ at: at(-0.5) })];
   assert.deepEqual([ours, theirs, old].map((one) => isOnCard(one)), [true, true, false]);
   assert.deepEqual(says([ours]), ["The file is on its card on Trello too."]);
@@ -132,12 +140,25 @@ for (const name of BROWSERS) describe(`files that go to Trello, in ${name}`, () 
       await part(page).getByRole("switch", { name: /^Files come too/ }).waitFor();
       await its(page).getByRole("button", { name: "Let them go to Trello…" }).click();
       await dialog(page).getByText("What is moved, written, assigned or ended here from now on changes its card there too, and a file that is added here goes onto it. Everybody who can read Ferry app on Trello reads it", { exact: false }).waitFor();
+      await dialog(page).getByText("and new work stays here. A work item that gets a card there takes all its files along. You can stop it at any time.", { exact: false }).waitFor();
       await dialog(page).getByRole("button", { name: "Let them go there" }).click();
       await part(page).getByRole("switch", { name: /^Files go both ways/ }).waitFor();
       assert.ok(switches.stands.files?.goes?.since, "the server was told that files go too");
+      // Whoever puts a work item there reads that its files go along, and an owner who has all new work go there does too.
+      await its(page).getByRole("switch", { name: /^New work goes there too/ }).click();
+      await dialog(page).getByText("Everybody who can read Ferry app reads it, with its files, and what is written on it later.", { exact: false }).waitFor();
+      await dialog(page).getByRole("button", { name: "Not now" }).click();
+      const { whole } = [...on.board().held.values()].find(({ whole }) => !whole.kind && !whole.elsewhere && whole.state === "open")!;
+      const { print } = on.board().files.put(Buffer.from("a note"));
+      on.board().took({ items: [{ ...whole, files: ["a", "b"].map((id) => file({ id: id.repeat(16), name: `${id}.csv`, print })) }] });
+      await on.open(`board/${whole.id}`);
+      await panel(page).locator('[data-fact="Trello"]').getByRole("button").click();
+      await page.getByRole("dialog", { name: `Where ${whole.number} goes` }).getByText("Its 2 files go onto the card too.", { exact: false }).waitFor();
+      await on.open("trello");
       await its(page).getByText("changes its card there too, and a file that is added here goes onto it. Everybody who can read that board there reads it. You allowed it on", { exact: false }).waitFor();
       await part(page).getByRole("switch").click();
       await part(page).getByText("7 files are here and stay. Nothing new goes either way.").waitFor();
+      await part(page).getByText("When files go both ways again, a work item that gets a card there takes all its files along, and everybody who can read Ferry app on Trello can open them.").waitFor();
       await its(page).getByText("changes its card there too, and everybody who can read that board there reads it.", { exact: false }).waitFor();
       await part(page).getByRole("switch").click();
       await part(page).getByText("What is attached there comes here, and what is added here goes there.", { exact: false }).waitFor();
@@ -161,7 +182,7 @@ for (const name of BROWSERS) describe(`files that go to Trello, in ${name}`, () 
     try {
       await on.open("trello");
       await part(page).getByText("What is attached there later comes too. What is added here stays here.", { exact: false }).waitFor();
-      await part(page).getByText("Files that are added here from now on can go there too. Everybody who can read Ferry app on Trello can open them then.").waitFor();
+      await part(page).getByText("Files that are added here from now on can go there too, and a work item that gets a card there takes all its files along. Everybody who can read Ferry app on Trello can open them then.").waitFor();
       await part(page).getByRole("button", { name: "Let files go there too" }).click();
       await part(page).getByRole("switch", { name: /^Files go both ways/ }).waitFor();
       assert.equal(await part(page).getByRole("button").count(), 0);
@@ -187,7 +208,7 @@ for (const name of BROWSERS) describe(`files that go to Trello, in ${name}`, () 
     try {
       await on.open("people");
       const row = page.locator('[data-trial="files"]');
-      await row.getByText("What is added to a work item from Ferry app goes onto its card on Trello too, where everybody who can read that board can open it.").waitFor();
+      await row.getByText("What is added to a work item from Ferry app goes onto its card on Trello too, where everybody who can read that board can open it. A work item that gets a card there takes all its files along.").waitFor();
       const sent = page.waitForRequest((one) => one.url().endsWith("/trial"));
       await row.getByRole("button", { name: "Everybody" }).click();
       assert.deepEqual((await sent).postDataJSON().goes_to, [THERE.id]);

@@ -1,6 +1,6 @@
 # 0138. Put work made here on Trello by a second yes, or one by one
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0151
 - **Date:** 2026-12-31
 - **Supersedes:** none
 

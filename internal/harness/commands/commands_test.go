@@ -21,6 +21,7 @@ import (
 	"github.com/appshapes/brigade/internal/adapterkit"
 	"github.com/appshapes/brigade/internal/harness/config"
 	"github.com/appshapes/brigade/internal/harness/sessionmap"
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/protocol"
 	"github.com/appshapes/brigade/internal/testutil"
 	"github.com/appshapes/brigade/internal/testutil/fakeadapter"
@@ -54,7 +55,7 @@ func mustBuild(dir, name, pkg string) string {
 	}
 	out := filepath.Join(dir, name)
 	//nolint:gosec // G204: the package path is a constant; no shell is involved
-	cmd := exec.CommandContext(context.Background(), "go", "build", "-trimpath", "-o", out, pkg)
+	cmd := exec.CommandContext(context.Background(), "go", "build", "-trimpath", "-tags", limits.Tag, "-o", out, pkg)
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 	if b, err := cmd.CombinedOutput(); err != nil {
 		panic(fmt.Sprintf("building %s: %v\n%s", pkg, err, b))
