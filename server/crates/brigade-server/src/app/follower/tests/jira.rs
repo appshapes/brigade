@@ -68,14 +68,6 @@ impl Space {
             _ => ["epics", "versions"],
         };
         let (rig, at) = (Rig::new(&format!("jira-{name}")).await, StandIn::start(&spaces));
-        let act = Act::Trial(
-            rig.team_ref.clone(),
-            TRIAL.name.to_owned(),
-            Some(For::Everybody),
-            BTreeSet::new(),
-        );
-        let browser = Some(DANA.to_owned());
-        rig.engine.app(AppAsk::Act { browser, act }).await.unwrap();
         let space = Self {
             with: With {
                 folds: Arc::clone(&rig.folds),
@@ -97,8 +89,17 @@ impl Space {
             at,
         };
         space.with.arrivals.knows(&space.with.disk);
+        space.turns(Some(For::Everybody)).await;
         space.is_shown().await;
         space
+    }
+
+    /// The team's owner turns Jira on for them, or off.
+    async fn turns(&self, on: Option<For>) {
+        let act = Act::Trial(self.team().to_owned(), TRIAL.name.to_owned(), on, BTreeSet::new());
+        let browser = Some(DANA.to_owned());
+        let turned = self.rig.engine.app(AppAsk::Act { browser, act });
+        turned.await.unwrap();
     }
 
     fn served(&self) -> Served {
@@ -629,6 +630,15 @@ async fn a_space_that_was_found_and_shut_between_two_looks_wants_another_code() 
         space.after(1).await;
         assert!(looks().await.is_ok(), "{status}");
     }
+    // While the team has Jira off, nothing is asked for it.
+    space.turns(None).await;
+    let asked = space.at.count("");
+    space.after(1).await;
+    assert_eq!(space.at.count(""), asked);
+    space.turns(Some(For::Everybody)).await;
+    space.after(1).await;
+    assert!(space.at.count("") > asked);
+    assert!(looks().await.is_ok());
 
     space.at.shuts(0, true);
     space.after(1).await;

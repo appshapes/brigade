@@ -324,10 +324,10 @@ impl Jira {
         }
     }
 
-    /// Each space that a team showed to be its own within the hour.
-    fn shown(&self) -> Vec<(String, Id)> {
+    /// Each space that one of these teams showed to be its own within the hour.
+    fn shown(&self, teams: &BTreeSet<String>) -> Vec<(String, Id)> {
         let (state, now) = (self.state(), Instant::now());
-        let ways = state.ways.iter().filter(|(_, way)| way.ends > now);
+        let ways = { state.ways.iter() }.filter(|(team, way)| way.ends > now && teams.contains(*team));
         ways.filter_map(|(team_ref, way)| Some((team_ref.clone(), way.found.as_ref()?.space.id)))
             .collect()
     }

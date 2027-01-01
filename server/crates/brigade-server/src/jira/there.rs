@@ -383,8 +383,8 @@ impl There for Jira {
         Self::is_shut(self, team_ref, space);
     }
 
-    async fn sees_shown(&self) {
-        let shown = self.shown();
+    async fn sees_shown(&self, teams: &BTreeSet<String>) {
+        let shown = self.shown(teams);
         let open = self
             .open_ones(&shown.iter().map(|(_, space)| *space).collect())
             .await;

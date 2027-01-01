@@ -123,8 +123,9 @@ pub trait There: Send + Sync + 'static {
     /// A board of a team cannot be read any more, from now on.
     fn is_shut(&self, _team_ref: &str, _board: &str) {}
 
-    /// Forgets what a team showed to be its own where that cannot be read any more. Asked each minute, because no look is at what nobody brought.
-    fn sees_shown(&self) -> impl Future<Output = ()> + Send {
+    /// Forgets what one of these teams showed to be its own where that cannot be read any more. Asked each minute, because no look is at what nobody
+    /// brought.
+    fn sees_shown(&self, _teams: &BTreeSet<String>) -> impl Future<Output = ()> + Send {
         async {}
     }
 
