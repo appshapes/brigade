@@ -47,8 +47,9 @@ pub trait There: Send + Sync + 'static {
         boards: &BTreeSet<String>,
     ) -> impl Future<Output = Result<BTreeMap<String, Pulse>, Trouble>> + Send;
 
-    /// Looks at a board that is here. `since` is from when on what was done there is asked for, `words` are the lists that had a word of ours,
-    /// and `added` is when the account was let in. None, with nothing of the board read, when it was let in anew.
+    /// Looks at a board that is here. Of `of` the first is from when on what was done there is asked for, the lists that had a word of ours are next,
+    /// and the last is when the account was let in. None, with nothing of the board read, when it was let in anew. What it saw has that board,
+    /// also where only some cards were read.
     fn look_again(
         &self,
         board: &str,
@@ -82,13 +83,18 @@ pub trait There: Send + Sync + 'static {
     /// Waits for the turn of one write. Whoever has it asks right then whether it may still go.
     fn turn(&self) -> impl Future<Output = ()> + Send;
 
-    /// The requests for a board as it was looked at. `goes` are all that go to it before it is looked at again.
+    /// The requests for a board as it was looked at. `goes` are all changes of cards that go to it before it is looked at again. New cards
+    /// are not among them: they are asked for one by one.
     fn requests<'a>(&'a self, look: &'a Look, goes: &[Goes]) -> Self::Requests<'a>;
 
     /// Sends one of them, once, for whoever has waited for its turn.
     fn writes(&self, write: &Write) -> impl Future<Output = Result<(), Trouble>> + Send;
 
     /// Makes a card, once. None where the answer says nothing that can be read of it.
+    ///
+    /// # Errors
+    /// `Busy`, `NotTaken`, `Gone` and `Refused` only where it is sure that no card was made: it is asked for again, or given up. Whatever
+    /// can have made one all the same, such as an answer that did not come in time, is another one, and the card is looked for then.
     fn makes(&self, write: &Write) -> impl Future<Output = Result<Option<Made>, Trouble>> + Send;
 
     /// The account's own id.
@@ -101,11 +107,13 @@ pub trait There: Send + Sync + 'static {
         since: Moment,
     ) -> impl Future<Output = Result<Vec<Told>, Trouble>> + Send;
 
-    /// What can hide a card that was made on a board since a moment. Its history is looked through from `looked` on.
+    /// What can hide a card that was made on a board. `from` are the time from which its history is looked through, and the one since which
+    /// the card can have been made, in this order.
     fn left(&self, board: &str, from: (Moment, Moment))
     -> impl Future<Output = Result<Left, Trouble>> + Send;
 
-    /// When a card was made, where its id says so.
+    /// When a card was made, by its id alone. Cards are told apart by it after an answer was lost, so a tool whose
+    /// ids do not say it needs another way to find its card, and cannot only answer none here.
     fn made_at(card: &str) -> Option<Moment>;
 
     /// The time at the tool, by its last answer.

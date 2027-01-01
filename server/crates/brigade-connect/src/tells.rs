@@ -28,19 +28,22 @@ pub struct Ask {
 
 /// The requests of a tool for one board as it was read, for several cards that go one after the other.
 pub trait Requests: Send {
-    /// The change of a card, in the order in which its requests go. None for what changes nothing, or cannot be asked for.
+    /// The change of a card, in the order in which its requests go. None for what changes nothing there: a field of `goes` that no request
+    /// is of counts as gone, and is never tried again. So what a tool cannot take has to be left out of `goes` before, and said of it
+    /// ([`crate::back::Way::stays`]).
     fn card(&mut self, goes: &Goes) -> Vec<Ask>;
 
-    /// A comment on a card. None where no such comment can be written.
+    /// A comment on a card. None where no such comment can be written: nobody is told of it.
     fn comment(&self, card: &str, text: &str) -> Option<Write>;
 
-    /// A new card. `mark` is what it can be found by there when the answer is lost, where the tool takes one. None where none can be made
-    /// of it.
+    /// A new card. `mark` is what it can be found by there when the answer is lost, for a tool that takes one: none is given yet, and
+    /// nothing looks for one. None where no card can be made of it.
     fn makes(&mut self, card: &NewCard, mark: Option<&str>) -> Option<Write>;
 
     /// The card that was asked for last was made for the work item `item`: what is to stand behind that one stands behind `card`.
     fn became(&mut self, item: &str, card: &str);
 
-    /// A card did not go to where it was to stand, so that nothing can stand behind it there.
+    /// A request that had a card's place in it was not taken, or not asked for because one that it needs was not, or its answer was lost.
+    /// Where the card stands is not known then, so nothing is to be put behind it. It is not called for a place that had no request.
     fn did_not_move(&mut self, card: &str);
 }
