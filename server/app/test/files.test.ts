@@ -389,7 +389,7 @@ for (const name of BROWSERS) describe(`the files on a work item, in ${name}`, ()
       await page.keyboard.press("Escape");
       await box.waitFor({ state: "detached" });
       await until(async () => (await panel(page).locator(".description .in-text img").count()) === 4, "all are seen");
-      assert.equal(on.there(id).files!.length, 4);
+      await until(() => on.there(id).files?.length === 4, "all are on the board");
       for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 844 });
         const tooWide = () => page.evaluate(() => {
