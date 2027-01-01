@@ -24,9 +24,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::apart::apart;
 use crate::arrive::{come_whole, known_cards, tags_each};
+use crate::follow::goes_on;
 use crate::made::Making;
 use crate::right::KnownAs;
-use crate::source::{Label, SourceBoard, SourceCard, Stands, Tool};
+use crate::source::{Label, SourceBoard, SourceCard, Stands, To, Tool, Ways, When};
 use crate::withheld::{clean, clean_under};
 
 /// A field of a work item that goes there.
@@ -160,6 +161,12 @@ pub enum Stays {
     NotMade,
     /// A fault of ours while its card was read.
     Fault,
+    /// The card cannot go there from where it is.
+    NoWay,
+    /// It can once something is filled in on it there, and then goes by itself.
+    AsksFirst,
+    /// Something is to be filled in while it goes, which only somebody there can do.
+    AsksDuring,
 }
 
 impl Stays {
@@ -189,6 +196,9 @@ pub struct Stayed {
     /// When it was said last where it goes, as that was then.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub goes_to_at: Option<String>,
+    /// What is to be filled in there, by the tool's names.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub asks: Vec<String>,
 }
 
 impl Stayed {
@@ -201,6 +211,7 @@ impl Stayed {
             on: None,
             asked_at: None,
             goes_to_at: None,
+            asks: Vec::new(),
         }
     }
 }
@@ -229,6 +240,8 @@ pub struct Set {
     pub text: Option<String>,
     /// The id of the list that it goes to.
     pub list: Option<String>,
+    /// The way by which it goes there, or to how it stands then, by the tool's id for it: one for both. None where it can go anywhere.
+    pub way: Option<String>,
     /// Where it stands in that list, or in the one that it is in.
     pub place: Option<InList>,
     pub people: Turns,
@@ -821,6 +834,13 @@ pub(crate) fn is_person(board: &Board, back: &Back<'_>, id: &str, person: &str) 
     people.is_there(&theirs) == Some(person) || of.is_some_and(|one| one.elsewhere.iter().any(is_known))
 }
 
+/// How a card goes at a tool that has ways.
+#[derive(Default)]
+struct Step {
+    way: Option<String>,
+    list: Option<String>,
+}
+
 struct One<'a> {
     marks: &'a Marker,
     row: &'a Row<'a>,
@@ -842,7 +862,11 @@ impl One<'_> {
         for (field, mark) in &self.due.fields {
             match self.set(*field, (&mut set, &mut tags)) {
                 Ok(()) => drop(fields.insert(*field, *mark)),
-                Err(why) => all.stays.push(Stayed::new(item.number, why, Some(*field))),
+                Err(Some(why)) => all.stays.push(Stayed {
+                    asks: self.asks(why),
+                    ..Stayed::new(item.number, why, Some(*field))
+                }),
+                Err(None) => {}
             }
         }
         // Those of ours that the card has: what went right before the server was stopped is not remembered.
@@ -895,7 +919,8 @@ impl One<'_> {
         all
     }
 
-    fn set(&self, field: Field, (set, tags): (&mut Set, &mut BTreeSet<u64>)) -> Result<(), Stays> {
+    /// What a field changes of the card, or why it does not go. None where that is not known before the next reading.
+    fn set(&self, field: Field, (set, tags): (&mut Set, &mut BTreeSet<u64>)) -> Result<(), Option<Stays>> {
         let item = self.due.item;
         let takes = self.back.tool.takes;
         let text = |text: &str, there: &str, most: usize, is_whole: bool, is_held: bool| match () {
@@ -924,6 +949,12 @@ impl One<'_> {
                 let is_whole = description && takes.is_text_ours_to_write;
                 set.text = text(&ours, &self.card.text, takes.text, is_whole, is_held)?;
             }
+            Field::List if self.card.ways != Ways::Anywhere => {
+                let step = self.step()?;
+                let list = step.list.as_ref().unwrap_or(&self.card.list);
+                set.place = Some(self.place(list));
+                (set.way, set.list) = (step.way, step.list);
+            }
             Field::List => {
                 let list = self.list().ok_or(Stays::NoList)?;
                 if list != self.card.list {
@@ -935,14 +966,89 @@ impl One<'_> {
             Field::Person => (set.people, set.everybody) = self.people()?,
             Field::Tags => (set.labels, *tags) = self.labels(),
             Field::State => {
-                set.stands = Some(match item.state.as_str() {
+                let stands = match item.state.as_str() {
                     OPEN => Stands::Open,
                     DONE => Stands::Done,
                     _ => Stands::Dropped,
-                });
+                };
+                if self.card.ways == Ways::Anywhere {
+                    set.stands = Some(stands);
+                } else {
+                    let step = self.step()?;
+                    set.stands = step.way.is_some().then_some(stands);
+                    (set.way, set.list) = (step.way, step.list);
+                }
             }
         }
         Ok(())
+    }
+
+    /// The one step that brings the card to where its work item is, at a tool that has ways: into a list, or to an end, which is the list
+    /// for finished work here as well. It asks for nothing that somebody would have to fill in.
+    fn step(&self) -> Result<Step, Option<Stays>> {
+        let Some(to) = self.leads_to().ok_or(Stays::NoList)? else {
+            return Ok(Step::default());
+        };
+        let Ways::These(ways) = &self.card.ways else {
+            return Err(None);
+        };
+        let mut all = to
+            .iter()
+            .flat_map(|to| ways.iter().filter(move |way| way.to == *to));
+        if let Some(way) = all.clone().find(|way| way.wants.is_empty()) {
+            return Ok(Step {
+                way: Some(way.id.clone()),
+                list: match &way.to {
+                    To::List(list) => Some(list.clone()),
+                    To::Done | To::Dropped => None,
+                },
+            });
+        }
+        let first = all.next().ok_or(Stays::NoWay)?;
+        let is_during = first.wants.iter().any(|one| one.when == When::OnlyDuring);
+        Err(Some(if is_during {
+            Stays::AsksDuring
+        } else {
+            Stays::AsksFirst
+        }))
+    }
+
+    /// Where a way would have to lead to, the best first; within that none where the card is there already, and none at all where no list
+    /// there stands for the one here.
+    fn leads_to(&self) -> Option<Option<Vec<To>>> {
+        let (item, card) = (self.due.item, self.card);
+        let is_open = goes_on(&item.state);
+        let finished = self.board.finished_list().map(|list| list.key.as_str());
+        if item.state == DONE || is_open && finished == Some(item.list.as_str()) {
+            let is_done = card.stands == Stands::Done || card.says_done && card.stands.is_open();
+            return Some((!is_done).then(|| vec![To::Done]));
+        }
+        if !is_open {
+            return Some((card.stands != Stands::Dropped).then(|| vec![To::Dropped]));
+        }
+        let lists: Vec<&str> = lists_for(self.there, self.back, &item.list).collect();
+        if lists.is_empty() {
+            return None;
+        }
+        let is_there = card.stands.is_open() && lists.contains(&card.list.as_str());
+        Some((!is_there).then(|| lists.into_iter().map(|list| To::List(list.to_owned())).collect()))
+    }
+
+    /// What is to be filled in there before the card can go, or while it does.
+    fn asks(&self, why: Stays) -> Vec<String> {
+        let (Ways::These(ways), Some(Some(to))) = (&self.card.ways, self.leads_to()) else {
+            return Vec::new();
+        };
+        let when = match why {
+            Stays::AsksFirst => When::Before,
+            Stays::AsksDuring => When::OnlyDuring,
+            _ => return Vec::new(),
+        };
+        let first = to.iter().find_map(|to| ways.iter().find(|way| way.to == *to));
+        let asks = first.into_iter().flat_map(|way| &way.wants);
+        asks.filter(|one| one.when == when)
+            .map(|one| one.field.clone())
+            .collect()
     }
 
     /// The list there that stands for the one here: the one that it is in, when that does, else the first.

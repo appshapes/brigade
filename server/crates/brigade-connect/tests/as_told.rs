@@ -8,16 +8,21 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use both::{Both, CONNECTION, at, card, label};
 use brigade_board::Board;
+use brigade_board::change::Fields;
 use brigade_board::files::FileFields;
+use brigade_board::stands::{DONE, DROPPED, OPEN};
 use brigade_board::write::File;
 use brigade_connect::arrive::{Arrival, Here, Why};
 use brigade_connect::attached::{By, Hangs, Stays, came, files, hang, to_do};
+use brigade_connect::back::{Back, Field, Stays as Stay, way};
 use brigade_connect::follow::board_then;
 use brigade_connect::source::{
-    Attached, Kept, Means, NotHere, Piece, Source, SourceBoard, SourceList, SourceNote, SourcePerson,
-    SourceTag, StaysThere, Tool, Was, Writers,
+    Attached, Behind, End, Kept, Line, Means, NotHere, Other, Piece, Source, SourceBoard, SourceList,
+    SourceNote, SourcePerson, SourceRelease, SourceTag, Stands, StaysThere, To, Tool, Wants, Was, Way, Ways,
+    When, Writers,
 };
 use brigade_connect::trello::TRELLO;
+use brigade_connect::withheld::looked_through;
 use brigade_connect::{Answers, arrive};
 
 const SLATE: Tool = Tool {
@@ -427,4 +432,242 @@ fn a_card_that_is_not_handed_over_counts_for_the_numbers() {
     };
     assert!(range(0) < 20_000, "{}", range(0));
     assert!(range(54_321) > 54_321, "{}", range(54_321));
+}
+
+fn leads(id: &str, to: To, wants: &[(&str, When)]) -> Way {
+    let wants = wants.iter().map(|(field, when)| Wants {
+        field: (*field).to_owned(),
+        when: *when,
+    });
+    Way {
+        id: id.to_owned(),
+        to,
+        wants: wants.collect(),
+    }
+}
+
+/// What goes to the card of the 11th work item, which is in "Doing" there, when it can go these ways: the way, the list and how it stands
+/// then; and what stays, with what is to be filled in.
+type Goes = (Option<String>, Option<String>, Option<Stands>);
+
+type Stayed = (Stay, Field, Vec<String>);
+
+fn goes(both: &Both) -> (Vec<Goes>, Vec<Stayed>) {
+    let back = Back {
+        tool: SLATE,
+        connection: CONNECTION,
+        board: "ferry",
+        goes: &both.goes,
+        since: at(0),
+        went: &both.went,
+        known: Some(&both.known),
+        key: b"a key",
+        waits: &BTreeSet::new(),
+    };
+    let all = way(&both.here, &back, &both.there, &[]);
+    let goes = all.goes.into_iter().map(|goes| goes.set);
+    (
+        goes.map(|set| (set.way, set.list, set.stands)).collect(),
+        { all.stays.into_iter() }
+            .map(|one| (one.why, one.field.unwrap(), one.asks))
+            .collect(),
+    )
+}
+
+/// A card goes only by a way that it has from where it is, the first that asks for nothing. Where it has none, or each asks for something, it
+/// stays and says so; and where its ways were not read, nothing is said of it.
+#[test]
+fn a_card_goes_by_a_way_that_it_has() {
+    let list = |name: &str| To::List(name.to_owned());
+    let (before, during) = (("Due date", When::Before), ("Resolution", When::OnlyDuring));
+    let mut both = slate(|_| ());
+    let key = both.goes["Next up"].clone();
+    both.sets(
+        11,
+        Fields {
+            list: Some(key),
+            ..Fields::default()
+        },
+    );
+    let mut with = |ways: Ways| {
+        both.card(11).ways = ways;
+        goes(&both)
+    };
+    let stays = |why: Stay, asks: &[&str]| {
+        let asks = asks.iter().map(|one| (*one).to_owned()).collect();
+        (vec![], vec![(why, Field::List, asks)])
+    };
+    let by = |way: Option<&str>| {
+        (
+            vec![(way.map(str::to_owned), Some("Next up".to_owned()), None)],
+            vec![],
+        )
+    };
+    assert_eq!(with(Ways::Anywhere), by(None));
+    assert_eq!(
+        with(Ways::These(vec![
+            leads("21", list("Done"), &[]),
+            leads("31", list("Next up"), &[before]),
+            leads("41", list("Next up"), &[]),
+        ])),
+        by(Some("41"))
+    );
+    assert_eq!(with(Ways::These(Vec::new())), stays(Stay::NoWay, &[]));
+    assert_eq!(
+        with(Ways::These(vec![leads("21", list("Done"), &[])])),
+        stays(Stay::NoWay, &[])
+    );
+    assert_eq!(
+        with(Ways::These(vec![leads("31", list("Next up"), &[before])])),
+        stays(Stay::AsksFirst, &["Due date"])
+    );
+    assert_eq!(
+        with(Ways::These(vec![leads("31", list("Next up"), &[before, during])])),
+        stays(Stay::AsksDuring, &["Resolution"])
+    );
+    assert_eq!(with(Ways::Unknown), (vec![], vec![]));
+}
+
+/// Where several lists there are one here, the first that the card has a way to is taken.
+#[test]
+fn a_card_goes_to_whichever_of_the_lists_it_has_a_way_to() {
+    let mut both = slate(|_| ());
+    let key = both.goes["Next up"].clone();
+    both.there.lists.insert(2, list("Later on", None));
+    both.goes.insert("Later on".to_owned(), key.clone());
+    both.sets(
+        11,
+        Fields {
+            list: Some(key),
+            ..Fields::default()
+        },
+    );
+    both.card(11).ways = Ways::These(vec![leads("51", To::List("Later on".to_owned()), &[])]);
+    let to = (Some("51".to_owned()), Some("Later on".to_owned()), None);
+    assert_eq!(goes(&both), (vec![to], vec![]));
+}
+
+/// The end of work goes to the one status that was named for it, whether the work item was ended or only moved to the last list, and both
+/// are one step; a card whose work is done there already goes nowhere.
+#[test]
+fn an_end_is_one_step_to_what_was_named_for_it() {
+    let ways = || {
+        Ways::These(vec![
+            leads("21", To::List("Done".to_owned()), &[]),
+            leads("61", To::Done, &[]),
+            leads("71", To::Dropped, &[]),
+        ])
+    };
+    let went = |set: &dyn Fn(&Both) -> Fields, done: Option<bool>| {
+        let mut both = slate(|_| ());
+        both.card(11).ways = ways();
+        if let Some(is_dropped) = done {
+            both.card(11).says_done = true;
+            if is_dropped {
+                both.card(11).stands = Stands::Dropped;
+            }
+        }
+        let set = set(&both);
+        both.sets(11, set);
+        goes(&both)
+    };
+    let list = |both: &Both| Some(both.goes["Done"].clone());
+    let moved = |both: &Both| Fields {
+        list: list(both),
+        ..Fields::default()
+    };
+    let state = |state: &str| Some(state.to_owned());
+    let ended = |_: &Both| Fields {
+        state: state(DONE),
+        ..Fields::default()
+    };
+    let both_of_them = |both: &Both| Fields {
+        list: list(both),
+        state: state(DONE),
+        ..Fields::default()
+    };
+    let dropped = |_: &Both| Fields {
+        state: state(DROPPED),
+        ..Fields::default()
+    };
+    let way = |way: &str, stands: Option<Stands>| (vec![(Some(way.to_owned()), None, stands)], vec![]);
+    assert_eq!(went(&moved, None), way("61", None));
+    assert_eq!(went(&ended, None), way("61", Some(Stands::Done)));
+    assert_eq!(went(&both_of_them, None), way("61", Some(Stands::Done)));
+    assert_eq!(went(&dropped, None), way("71", Some(Stands::Dropped)));
+    assert_eq!(went(&ended, Some(false)), (vec![(None, None, None)], vec![]));
+    assert_eq!(went(&dropped, Some(false)), way("71", Some(Stands::Dropped)));
+
+    // One that is opened again goes back to the list that it is in here.
+    let mut both = slate(|_| ());
+    both.sets(11, ended(&both));
+    both.card(11).stands = Stands::Done;
+    both.looks();
+    both.sets(
+        11,
+        Fields {
+            state: state(OPEN),
+            ..Fields::default()
+        },
+    );
+    both.card(11).ways = Ways::These(vec![leads("81", To::List("Doing".to_owned()), &[])]);
+    let back = (
+        Some("81".to_owned()),
+        Some("Doing".to_owned()),
+        Some(Stands::Open),
+    );
+    assert_eq!(goes(&both), (vec![back], vec![]));
+}
+
+/// Whatever a tool hands over is looked through for what signs somebody in, also what no list, card or comment has.
+#[test]
+fn nothing_that_is_handed_over_has_a_password_in_it() {
+    const HAS: &str = "The password: Quay-7-gate!";
+    const HELD: &str = "The password: [password left out]";
+    let has = || HAS.to_owned();
+    let other = || Other {
+        id: "9".to_owned(),
+        title: Some(has()),
+        ..Other::default()
+    };
+    let mut one = card(1, "Doing");
+    (one.stands_as, one.ended_as) = (has(), has());
+    one.lines = vec![
+        Line::Due("2027-01-31".to_owned()),
+        Line::Priority(has()),
+        Line::PartOf(other()),
+        Line::Linked(vec![(has(), other())]),
+    ];
+    let release = SourceRelease {
+        name: has(),
+        text: has(),
+        ..SourceRelease::default()
+    };
+    let end = End {
+        name: has(),
+        ..End::default()
+    };
+    let above = Behind::AboveEpics {
+        count: 1,
+        types: vec![has()],
+    };
+    let source = Source {
+        tool: SLATE,
+        boards: vec![SourceBoard {
+            cards: vec![one],
+            releases: Some(vec![release]),
+            ends: vec![end],
+            behind: vec![above],
+            ..SourceBoard::default()
+        }],
+    };
+    assert_eq!(format!("{source:?}").matches(HAS).count(), 10);
+    let looked = looked_through(&source).unwrap();
+    let says = format!("{looked:?}");
+    assert!(!says.contains("Quay-7"), "{says}");
+    assert_eq!(says.matches(HELD).count(), 10);
+    // Once more changes nothing.
+    assert!(looked_through(&looked).unwrap() == looked);
+    // Trello says none of this, and nothing of a board of its is copied.
+    assert!(looked_through(&Both::new().source()).is_none());
 }

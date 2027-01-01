@@ -39,6 +39,7 @@ use crate::source::{
     Deed, Does, Is, Kept, NotHere, Piece, Source, SourceBoard, SourceCard, SourceList, SourceNote,
     SourcePerson, Stands, Writers,
 };
+use crate::withheld::looked_through;
 
 /// A field of a card there that can change by itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -370,6 +371,8 @@ fn print(
 /// # Errors
 /// When the board refuses a change for another reason than that a work item takes no more, which leaves none of them written.
 pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Result<Changes, Refused> {
+    let looked = looked_through(source);
+    let source = looked.as_ref().unwrap_or(source);
     let with_others = with_others(source, following.for_others);
     let source = with_others.as_ref().unwrap_or(source);
     let [board] = &source.boards[..] else {

@@ -34,7 +34,7 @@ use crate::source::{
     Commenters, Is, Label, NotHere, Piece, Source, SourceBoard, SourceCard, SourceNote, SourcePerson,
     SourceTag, Tool, Uses, Writers,
 };
-use crate::withheld::{Cleaned, clean, clean_under};
+use crate::withheld::{Cleaned, clean, clean_under, looked_through};
 
 /// How many cards of another tool a board takes, so that a team is never full by them.
 pub const MOST_CARDS: usize = 10_000;
@@ -357,6 +357,8 @@ pub(crate) fn arrive_with(
     is_among: bool,
     settled: Option<Settled>,
 ) -> Arrival {
+    let looked = looked_through(source);
+    let source = looked.as_ref().unwrap_or(source);
     let mut arriving = Arriving {
         is_among,
         known: known_cards(source.tool, here.board),
