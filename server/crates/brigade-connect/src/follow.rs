@@ -760,6 +760,7 @@ impl<'a> Look<'a> {
             // Its work item learned of the card without a look, and its files go there: what stands there is what the card was made with.
             if field == Field::Text && there.is_none() && went.goes_along(card) {
                 seen.there.insert(field, Some(mark));
+                seen.made_with = Some(mark);
             }
             return None;
         }

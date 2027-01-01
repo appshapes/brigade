@@ -103,6 +103,8 @@ pub struct Seen {
     /// What stands in a title or a text there, or that this is what the team's board has as the tool's.
     pub there: BTreeMap<Field, Option<u64>>,
     pub forms: Vec<u64>,
+    /// What tells the text that it was made with, where its work item learned of it before anybody read it.
+    pub made_with: Option<u64>,
     /// Its labels were read with what ours did to them.
     pub is_tagged: bool,
 }
@@ -499,7 +501,8 @@ pub fn due<'a>(board: &'a Board, back: &Back<'_>) -> Vec<Due<'a>> {
 }
 
 /// Whether the text that a card was made with is there still, as far as is known, and would show a file by now that it only names: the files
-/// of a work item go onto its card once that is there.
+/// of a work item go onto its card once that is there. By a later yes of the board's owner than the one that it was made by nothing from before
+/// goes, and so it does not either.
 fn shows_more(back: &Back<'_>, (item, from, card): (&Item, &Elsewhere, &str)) -> bool {
     if from.stands != STANDS_OPEN || !item.description_beside.is_empty() {
         return false;
@@ -510,7 +513,7 @@ fn shows_more(back: &Back<'_>, (item, from, card): (&Item, &Elsewhere, &str)) ->
         return false;
     };
     let forms = forms(&item.description, (item, back.tool, card));
-    forms.shows != forms.names && along.text == Some(*there)
+    forms.shows != forms.names && along.text == Some(*there) && back.files == Some(along.since)
 }
 
 /// What stands in a field, as a text that is another whenever it is.
@@ -573,7 +576,7 @@ impl Went {
             }
             // Of one that nobody had read when its work item learned of it.
             if let Some(along) = self.along.get_mut(card).filter(|along| along.text.is_none()) {
-                along.text = seen.there.get(&Field::Text).copied().flatten();
+                along.text = seen.made_with;
             }
             if !seen.forms.is_empty() {
                 let had = self.forms.entry(card.clone()).or_default();

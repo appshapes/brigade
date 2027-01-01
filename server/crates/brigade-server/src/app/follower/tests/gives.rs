@@ -1246,10 +1246,17 @@ async fn a_stop_at_any_point_sends_what_goes_along_once() {
         site.there(|there, _| match point {
             "asked" => there.mood.makes_and_loses = 1,
             "its look fails" => there.mood.fails = Some("actions_limit".to_owned()),
-            "a file is lost" => there.mood.loses = 1,
-            _ => there.mood.fails = Some("?fields=idBoard,closed".to_owned()),
+            "a file is lost" => there.mood.says_nothing = 1,
+            _ => there.mood.fails = Some("PUT ".to_owned()),
         });
         site.looks(false).await;
+        if point == "the text is next" {
+            site.all_is_there().await;
+            let (text, names) = site.gate_has();
+            assert_eq!((text.as_str(), names.len()), ("As on quay.png, both sides.", 2));
+        }
+        // One that was refused was asked for as well.
+        let before = site.texts_sent();
         site.starts_again();
         site.there(|there, _| there.mood.fails = None);
         for _ in 0..6 {
@@ -1262,7 +1269,7 @@ async fn a_stop_at_any_point_sends_what_goes_along_once() {
         names.sort();
         assert_eq!(names, ["quay.png", "tides.txt"], "{point}");
         assert!(text.starts_with("As on ![quay.png](https://"), "{point}: {text}");
-        assert!(site.texts_sent() <= 1, "{point}");
+        assert_eq!((site.sent(), site.texts_sent() - before), (2, 1), "{point}");
     }
 }
 
@@ -1307,6 +1314,59 @@ async fn one_that_is_known_while_its_board_waits_takes_them_along<T: AtTool>() {
     assert!(text.starts_with("As on ![quay.png](https://"), "{text}");
     site.after(61).await;
     assert_eq!((site.sent(), site.texts_sent(), site.asked_for()), (2, 1, 1));
+}
+
+/// A description that was changed here while nothing went there stays here after a new yes, also when it shows a file that is on its card.
+#[tokio::test]
+async fn a_later_yes_sends_no_text_from_before_it() {
+    let site = that_gives("gives-new-later-yes").await;
+    site.new_work_goes(true).await;
+    let item = site.adds("Paint the gate", json!({})).await;
+    let number = item["number"].as_i64().unwrap();
+    let quay = site.adds_a_file(number, "quay.png", &picture(50)).await;
+    site.all_is_there().await;
+    let writes = async |was: &str, is: &str| {
+        let text = json!({"was": was, "is": is});
+        site.acts(json!({"do": "edit", "id": item["id"], "description": text}))
+            .await;
+    };
+    let shows = format!("As on ![quay.png](file:{quay}).");
+    writes("", &shows).await;
+    site.all_is_there().await;
+    site.after(61).await;
+    let has = site.gate_has();
+    assert!(has.0.starts_with("As on ![quay.png](https://"), "{has:?}");
+    assert_eq!(site.texts_sent(), 1);
+    let lets = |is: bool| {
+        move |browser, team, tool, board| ConnectionAsk::WriteBack(browser, team, tool, board, (is, is), None)
+    };
+    site.owner(lets(false)).await;
+    in_the_next_second().await;
+    writes(&shows, &format!("{shows} Not for them.")).await;
+    in_the_next_second().await;
+    site.owner(lets(true)).await;
+    for _ in 0..2 {
+        site.all_is_there().await;
+        site.after(61).await;
+    }
+    assert_eq!((site.gate_has(), site.texts_sent()), (has, 1));
+}
+
+/// One with a password in its name goes nowhere, and nobody is told that it is on its way once its card was read.
+#[tokio::test]
+async fn one_that_never_goes_is_not_said_to_go_along() {
+    let site = that_gives("gives-new-held").await;
+    site.new_work_goes(true).await;
+    let item = site.adds("Paint the gate", json!({})).await;
+    let number = item["number"].as_i64().unwrap();
+    for name in ["tides.txt", "password=Gull4tide2harbour.txt"] {
+        site.adds_a_file(number, name, b"high at noon").await;
+    }
+    site.all_is_there().await;
+    site.after(61).await;
+    assert_eq!(site.gate_has().1, ["tides.txt"]);
+    let goes = site.stands().await["files"]["goes"].clone();
+    assert!(goes["since"].is_string() && goes.get("along").is_none(), "{goes}");
 }
 
 /// The server stopped after the board heard of the card, and before what is kept beside it did: by what was asked for it is found again that

@@ -30,7 +30,7 @@ use brigade_board::write::Refused;
 use brigade_board::write::{Author, File};
 use brigade_connect::apart::apart;
 use brigade_connect::arrive::{BoardComes, Here, Left, ListGoes, Numbered, PersonComes, Why};
-use brigade_connect::attached::{Hang, hang};
+use brigade_connect::attached::{Hang, hang, has_some_to_go};
 use brigade_connect::back::Stayed;
 use brigade_connect::follow::{Apart, CameIn, came_in, differs};
 use brigade_connect::jira::JIRA;
@@ -890,11 +890,12 @@ impl Fold {
                     some => *went.entry(from.board_id.as_str()).or_default() += some,
                 }
                 let since = { follow.get(from.board_id.as_str()) }.and_then(|its| its.along.get(&from.id));
-                let is_here =
-                    |file: &brigade_board::files::File| file.went.is_empty() && file.there.is_empty();
+                // Once its card was read, the server says of each file by itself whether it goes.
+                let is_judged = given.is_some_and(|given| given.along.contains(&item.number));
                 if since.is_some()
                     && goes_since(&from.board_id) == since.copied()
-                    && item.files.iter().any(is_here)
+                    && !is_judged
+                    && has_some_to_go(item)
                 {
                     along.entry(from.board_id.as_str()).or_default().push(item.number);
                 }

@@ -25,6 +25,7 @@ test("what becomes of a work item that is here already is said before it goes", 
   assert.equal(says(1, [files(true)]), " Its file goes onto the card too.");
   assert.equal(says(2, [files(false)]), " Its 2 files stay here.");
   assert.equal(says(1, [files(false)]), " Its file stays here.");
+  assert.equal(becomes({ list: "todo", number: 214, comments: 0, files: 2 }, [one], false).endsWith(" Its 2 files stay here."), true, "the team has files off");
   assert.equal(says(2, [files(true)], 1), " Its 2 files go onto the card too. Its comments so far stay here.");
   assert.equal(says(1, [files(false)], 1), " Its file stays here, and its comments so far.");
   assert.equal(says(2, [files(false), files(true)], 1), " On Crew rota its 2 files go onto the card too. Ferry app gets none of them. Its comments so far stay here.");

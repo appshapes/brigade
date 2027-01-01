@@ -52,6 +52,8 @@ pub struct Given {
     pub limit: Option<u64>,
     /// By the numbers of the work items.
     pub items: BTreeMap<i64, AtItem>,
+    /// The numbers of those that take all their files along and whose cards were read: what goes of them is said with the others.
+    pub along: BTreeSet<i64>,
     /// When the board was read that it is said of.
     pub at: Timestamp,
 }
@@ -516,6 +518,9 @@ impl Follower {
             };
             let (mut due, mut going_off) = (Vec::new(), BTreeSet::new());
             for (card, number, its) in judged {
+                if its.is_along {
+                    given.along.insert(number);
+                }
                 let takes_off = its.going_off.iter().any(|id| !gives.is_left_alone(id));
                 // Whoever removed it means that nobody shall see it, so it is said where it does not go off.
                 let is_stuck = |id: &&String| {
@@ -954,6 +959,8 @@ struct Judged {
     /// Its card is open, and what hangs there was not said.
     unread: bool,
     still: usize,
+    /// Its card was read, and was made for it: all its files go along.
+    is_along: bool,
     /// The ids here of those that hang there no more.
     not_there: Vec<String>,
     /// The ids there of those that are to be taken off.
@@ -987,6 +994,7 @@ impl Judged {
             since: since_when(its),
             off: ids(&its.off_here).into_iter().collect(),
             still: its.still,
+            is_along: its.all,
             not_there: ids(&its.not_there),
             ..Self::default()
         }

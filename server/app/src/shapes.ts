@@ -1503,7 +1503,7 @@ export interface FilesGo {
   limit?: number;
   /** When the server last went through the files here: what was added since is not told of yet. */
   at?: Time;
-  /** The numbers of the work items that take all their files along, because their card was made for them, and that have some that are not there. */
+  /** The numbers of the work items that take all their files along, because their card was made for them, until the server has read that card. */
   along?: number[];
   items?: (FileGoesAt & { number: number })[];
 }

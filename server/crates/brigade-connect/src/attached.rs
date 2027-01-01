@@ -419,6 +419,13 @@ pub fn on_their_way(
         .collect()
 }
 
+/// Whether a file of this work item that is here alone can go onto its card, as far as is known without it.
+#[must_use]
+pub fn has_some_to_go(item: &Item) -> bool {
+    let can_go = |file: &File| file.went.is_empty() && file.there.is_empty() && !clean(&file.name).is_held;
+    !is_at_cap(item) && item.files.iter().any(can_go)
+}
+
 /// What of a work item's files is to go to its card, which is open there: those that somebody added here `since` its board has them go.
 /// None where it does not. Of a work item that this card was made for while they went, all go. One that was put there from here and is removed
 /// here goes off it in any case, while changes go there.
