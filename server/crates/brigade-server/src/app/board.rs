@@ -39,7 +39,7 @@ use brigade_connect::jira::differs::differs as differs_of;
 use brigade_connect::made::{QUIET_AT_MOST, Silent, silent};
 use brigade_connect::past::{MOST_ARCHIVED, Of as Past, archived_here, missing, room_for_archived};
 use brigade_connect::right::{KnownAs, goes_with, put_right};
-use brigade_connect::source::{ReleasesAre, Source, SourceBoard, Tool};
+use brigade_connect::source::{End, ReleasesAre, Source, SourceBoard, Tool};
 use brigade_connect::trello::TRELLO;
 use brigade_connect::{Answers, Shown, arrive, connection_of, numbers};
 use brigade_core::access::Reader;
@@ -60,6 +60,7 @@ use super::filed::say_files;
 use super::follower::Standing;
 use crate::boards::Stand;
 use crate::engine::{self, AtWork, BoardAsk, Carried, Client, ConnectionAsk, MemberAsk, Put};
+use crate::jira::SpacesNow;
 use crate::note::{note, now};
 use crate::said;
 use crate::store::Store;
@@ -856,7 +857,12 @@ impl Fold {
     fn followed(
         &self,
         (connected, told): (Option<&Connection>, &BTreeMap<String, Told>),
-        (stand, follow, there): (&HashMap<String, Stands>, &HashMap<String, Standing>, &ThereNow),
+        (stand, follow, there, spaces): (
+            &HashMap<String, Stands>,
+            &HashMap<String, Standing>,
+            &ThereNow,
+            &SpacesNow,
+        ),
     ) -> Result<String, Error> {
         let tool = tool_of(connected);
         let (mut here, mut let_go) = (HashMap::<&str, usize>::new(), HashMap::<&str, usize>::new());
@@ -927,7 +933,17 @@ impl Fold {
                 if tool == JIRA {
                     one["tool"] = json!(tool.key);
                 }
-                if there.only_reads.contains(id) {
+                let writes_back = tool != JIRA || spaces.writes_back;
+                // While the operator lets nothing go there, what an owner said of it says nothing.
+                let board = &Followed {
+                    writes: board.writes.clone().filter(|_| writes_back),
+                    ..board.clone()
+                };
+                let only_reads = match tool == JIRA {
+                    true => spaces.writes_back && spaces.only_reads,
+                    false => there.only_reads.contains(id),
+                };
+                if only_reads {
                     one["only_reads"] = json!(true);
                 }
                 if board.anew {
@@ -959,6 +975,9 @@ impl Fold {
                     }
                     if tool == JIRA {
                         one["space"] = space_here(&self.board, id, its.closed.unwrap_or_default());
+                        if writes_back {
+                            one["space"]["ends"] = its.ends.iter().map(end_there).collect();
+                        }
                         let copied = copies::were(&self.board, id);
                         if copied > 0 {
                             one["space"]["copied"] = json!(copied);
@@ -1133,6 +1152,10 @@ fn is_here(one: &mut Value, board: &Followed, its: &Standing, others: &[Apart<'_
             }
             one["writes"]["to"] = json!({"first": first, "lists": lists});
         }
+        if let Some(space) = &board.space {
+            one["writes"]["done_to"] = json!(space.done_to);
+            one["writes"]["dropped_to"] = json!(space.dropped_to);
+        }
     }
     if let Some(new_work) = &board.new_work {
         one["new_work"] = json!({"by": new_work.is, "since": new_work.since.rfc3339()});
@@ -1181,6 +1204,15 @@ fn is_here(one: &mut Value, board: &Followed, its: &Standing, others: &[Apart<'_
         one["apart"] = json!(others.iter().take(MOST_APART).collect::<Vec<_>>());
         one["apart_count"] = json!(others.len());
     }
+}
+
+/// What ends work in a space, for its owner to choose from: by which no work item of some type can end is said with those types' names.
+fn end_there(end: &End) -> Value {
+    let mut one = json!({"id": end.id, "name": end.name, "is_dropped": end.is_dropped});
+    if let Some(lacks) = end.lacks.as_ref().filter(|lacks| !lacks.is_empty()) {
+        one["lacks"] = json!(lacks);
+    }
+    one
 }
 
 /// What the page says of a space beside what it says of a board of any tool: the key of one of its issues, how many of them are closed
@@ -1767,7 +1799,12 @@ pub enum Question {
     Search(String),
     /// Which boards of another tool the team follows, with how far those are that the server is at work on.
     /// How those stand that are here is beside it.
-    Followed(HashMap<String, Stands>, HashMap<String, Standing>, ThereNow),
+    Followed(
+        HashMap<String, Stands>,
+        HashMap<String, Standing>,
+        ThereNow,
+        SpacesNow,
+    ),
     /// What was written on work items from a moment on and before another, for whom the timeline is on.
     Written(Moment, Moment),
     /// The texts that one field of `in` has had: those before the version named last, or all.
@@ -1947,12 +1984,15 @@ impl Folds {
             Question::Changed(id, since) => fold.changed(&id, &since),
             Question::Search(query) => fold.found(&query),
             Question::Written(from, until) => fold.written(from, until),
-            Question::Followed(stand, follow, mut there) => {
+            Question::Followed(stand, follow, mut there, spaces) => {
                 // By which address the account is added there is for whoever can bring a board.
                 if !asked.owns.0 {
                     there.mail_address.clear();
                 }
-                fold.followed((asked.connected.as_ref(), &asked.told), (&stand, &follow, &there))
+                fold.followed(
+                    (asked.connected.as_ref(), &asked.told),
+                    (&stand, &follow, &there, &spaces),
+                )
             }
             Question::Texts { r#in, field, before } => fold.texts(&r#in, &field, before.as_deref()),
             Question::Changes(_, heard) => {

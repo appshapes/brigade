@@ -1192,6 +1192,7 @@ pub mod tests {
                 HashMap::new(),
                 HashMap::new(),
                 crate::trello::workspaces::ThereNow::default(),
+                crate::jira::SpacesNow::default(),
             );
             let answer = self
                 .folds

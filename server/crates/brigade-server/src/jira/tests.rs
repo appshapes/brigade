@@ -26,6 +26,7 @@ use crate::trello::{Looked, Trouble};
 
 pub fn setting(at: &StandIn) -> Setting {
     Setting {
+        writes_back: true,
         site: "quay.example".to_owned(),
         client_id: "an-id".to_owned(),
         client_secret: Secret::of(SECRET),
@@ -261,6 +262,9 @@ fn way_in() -> (StandIn, Arc<Jira>) {
 pub fn time_passes(jira: &Jira, time: Duration) {
     jira.spaces().goes_by(time);
     jira.calls.goes_by(time);
+    for (at, _) in jira.state().bars.values_mut() {
+        *at = at.checked_sub(time).unwrap();
+    }
     for way in jira.state().ways.values_mut() {
         let times = [
             Some(&mut way.ends),
@@ -486,6 +490,27 @@ async fn brigade_only_reads_where_its_account_or_its_id_may_do_no_more() {
         at.with(|there| there.closed = Some("mypermissions"));
         assert_eq!(jira.bars(&quay).await, Err(Trouble::Refused));
     }
+}
+
+/// The window asks again and again, Jira is asked every few seconds at the most, and a role that somebody gave meanwhile is seen then.
+#[tokio::test]
+async fn the_window_sees_by_itself_that_brigade_may_write_by_now() {
+    let (at, jira) = way_in();
+    at.with(|there| (there.lacks, there.writes) = (Some("EDIT_ISSUES"), true));
+    let quay = at.id(0).to_string();
+    let asked = || at.count("mypermissions");
+    let said = jira.may_write(&quay).await.unwrap();
+    assert_eq!(
+        (&said["bar"], &said["account"]["name"]),
+        (&json!("board_only_reads"), &json!("Brigade"))
+    );
+    assert!(said["account"]["address"].as_str().unwrap().contains('@'));
+    at.with(|there| there.lacks = None);
+    let again = jira.may_write(&quay).await.unwrap();
+    assert_eq!((&again["bar"], asked()), (&said["bar"], 1));
+    time_passes(&jira, ASKED_EVERY);
+    let then = jira.may_write(&quay).await.unwrap();
+    assert_eq!((then.get("bar"), asked()), (None, 2));
 }
 
 /// Whoever shut it can have meant that, also where nobody has brought it yet.

@@ -276,6 +276,8 @@ pub struct End {
     pub name: String,
     /// Whether the work is not going to be done then.
     pub is_dropped: bool,
+    /// The kinds of card that cannot come to it, by their names there; none where no card can, because only a release ends so.
+    pub lacks: Option<Vec<String>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

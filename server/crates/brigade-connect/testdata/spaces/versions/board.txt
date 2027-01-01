@@ -1,6 +1,6 @@
 Quay app (https://quay.example/browse/QUAY)
 The highest key is 412.
-What ends work there: [End { id: "10104", name: "Shipped", is_dropped: false }, End { id: "10105", name: "Not going to happen", is_dropped: true }]
+What ends work there: [End { id: "10104", name: "Shipped", is_dropped: false, lacks: Some([]) }, End { id: "10105", name: "Not going to happen", is_dropped: true, lacks: Some(["Subtask"]) }]
 
 == Someday (Some(New))
 

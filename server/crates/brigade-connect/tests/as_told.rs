@@ -821,6 +821,7 @@ fn nothing_that_is_handed_over_has_a_password_in_it() {
     };
     let end = End {
         name: has(),
+        lacks: Some(vec![has()]),
         ..End::default()
     };
     let above = Behind::AboveEpics {
@@ -837,11 +838,11 @@ fn nothing_that_is_handed_over_has_a_password_in_it() {
             ..SourceBoard::default()
         }],
     };
-    assert_eq!(format!("{source:?}").matches(HAS).count(), 11);
+    assert_eq!(format!("{source:?}").matches(HAS).count(), 12);
     let looked = looked_through(&source).unwrap();
     let says = format!("{looked:?}");
     assert!(!says.contains("Quay-7"), "{says}");
-    assert_eq!(says.matches(HELD).count(), 11);
+    assert_eq!(says.matches(HELD).count(), 12);
     // Once more changes nothing.
     assert!(looked_through(&looked).unwrap() == looked);
     // Trello says none of this, and nothing of a board of its is copied.

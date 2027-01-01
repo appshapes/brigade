@@ -79,7 +79,10 @@ pub fn looked_through(source: &Source) -> Option<Source> {
             look(&mut release.name);
             look(&mut release.text);
         }
-        board.ends.iter_mut().for_each(|end| look(&mut end.name));
+        for end in &mut board.ends {
+            look(&mut end.name);
+            end.lacks.iter_mut().flatten().for_each(look);
+        }
         for behind in &mut board.behind {
             if let Behind::AboveEpics { types, .. } = behind {
                 types.iter_mut().for_each(look);

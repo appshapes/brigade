@@ -12,8 +12,8 @@ use crate::app::arrivals::{Arrivals, is_cut};
 use crate::engine::AppAsk;
 use crate::gateway::jira::Jira as StandIn;
 use crate::gateway::standin::{Asked, Said};
-use crate::jira::Jira;
 use crate::jira::tests::{code, page, setting, time_passes as there};
+use crate::jira::{Jira, Setting};
 use crate::trello::looks::Rows;
 
 mod copies;
@@ -206,7 +206,8 @@ impl Space {
         let stands = self.follower.stand(self.team(), None);
         let now = crate::trello::workspaces::ThereNow::default();
         let all = self.with.arrivals.stand(self.team());
-        self.asks(Question::Followed(all, stands, now)).await["boards"][0].clone()
+        let of_page = Question::Followed(all, stands, now, self.with.trello.there_now());
+        self.asks(of_page).await["boards"][0].clone()
     }
 
     /// The server was started again: what the owner's page had is gone, and what is on its way goes on.

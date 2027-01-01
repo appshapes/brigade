@@ -1,6 +1,7 @@
 //! The sign-in at Atlassian, and one question to Jira with its answer.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use brigade_connect::apart::apart;
@@ -197,6 +198,8 @@ pub struct Calls {
     pub most: usize,
     /// Keeps the log from filling with one line.
     refusals: Refusals,
+    /// Whether the last pass may only read.
+    only_reads: AtomicBool,
 }
 
 impl Calls {
@@ -209,6 +212,7 @@ impl Calls {
             tells: std::sync::Mutex::default(),
             most: MOST_BYTES,
             refusals: Refusals::default(),
+            only_reads: AtomicBool::default(),
         }
     }
 
@@ -249,6 +253,8 @@ impl Calls {
         }
         signed.failed = new.as_ref().err().map(|trouble| (Instant::now(), *trouble));
         let new = Arc::new(new?);
+        self.only_reads
+            .store(!new.pass.may(WRITES_WORK), Ordering::Release);
         signed.one = Some(Arc::clone(&new));
         Ok(new)
     }
@@ -263,6 +269,11 @@ impl Calls {
     pub fn goes_by(&self, time: Duration) {
         let mut signed = self.signed.try_lock().unwrap();
         signed.one.take_if(|one| one.until < Instant::now() + time);
+    }
+
+    /// Whether the server's id may only read, as far as Jira said yet.
+    pub fn only_reads(&self) -> bool {
+        self.only_reads.load(Ordering::Acquire)
     }
 
     /// Whether the server's id may write there at all, whatever its account may do in a space.

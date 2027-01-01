@@ -1,6 +1,6 @@
 Buoy (https://quay.example/browse/BUOY)
 The highest key is 2.
-What ends work there: [End { id: "10512", name: "Done", is_dropped: false }]
+What ends work there: [End { id: "10512", name: "Done", is_dropped: false, lacks: Some([]) }]
 
 == To Do (Some(New))
 

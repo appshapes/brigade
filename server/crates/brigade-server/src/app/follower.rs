@@ -22,11 +22,13 @@ use brigade_connect::back::{
     Back, Field, Goes, Marks, Stayed, Stays, Way, Went, due, marks, way as way_back,
 };
 use brigade_connect::copies::{Issue, Those};
+use brigade_connect::jira::JIRA;
 use brigade_connect::made::{New, QUIET_AT_MOST};
 use brigade_connect::numbers::settle;
 use brigade_connect::releases::ReleasesHere;
-use brigade_connect::source::{Behind, Label, Source, SourceTag};
+use brigade_connect::source::{Behind, End, Label, Source, SourceBoard, SourceTag};
 use brigade_connect::tells::{Ask, Requests, Write};
+use brigade_connect::withheld::looked_through;
 use brigade_connect::{Answers, Following, Shown, arrive_among, follow};
 use brigade_core::connections::{BETWEEN_TWO, Cut, Found};
 use brigade_core::people::{Known, instant};
@@ -122,6 +124,8 @@ pub struct Standing {
     pub along: BTreeMap<String, Moment>,
     /// Of a space of Jira that was read: how many issues only some may read, and up to how many more Jira does not show.
     pub closed: Option<(usize, usize)>,
+    /// What ends work there, where each has a name of its own, as the board was read last.
+    pub ends: Vec<End>,
     /// The issues of such a space that stay there because their copies here are not clear.
     pub copies: Arc<Vec<Issue>>,
 }
@@ -253,10 +257,13 @@ impl<T> Clone for With<T> {
 }
 
 impl<T: There> With<T> {
-    /// The boards of this tool that are here, of every team.
+    /// The boards of this tool that are here, of every team. Where the operator does not let anything go there, no owner's yes counts.
     async fn here(&self) -> Result<Vec<AtWork>, brigade_core::Error> {
         let mut all = self.engine.here().await?;
         all.retain(|work| work.tool == T::TOOL);
+        if !self.trello.writes_back() {
+            all.iter_mut().for_each(|work| work.followed.writes = None);
+        }
         Ok(all)
     }
 
@@ -1396,6 +1403,7 @@ impl Follower {
             let lists = look.source.boards.first().map(|board| &board.lists);
             let open = lists.into_iter().flatten().filter(|list| !list.is_archived);
             its.stands.lists = open.map(|list| (list.id.clone(), list.name.clone())).collect();
+            its.stands.ends = look.source.boards.first().map(ends_of).unwrap_or_default();
             if is_all {
                 // Its lists can have been changed since that was asked, or by what a call told of, and no time says so: then the
                 // next minute looks again.
@@ -1569,6 +1577,20 @@ fn is_its_turn(work: &AtWork) -> bool {
     until
         .max()
         .is_none_or(|until| until.plus_seconds(BETWEEN_TWO) <= now)
+}
+
+/// What ends the work of a board's cards, in names that the page can show.
+fn ends_of(board: &SourceBoard) -> Vec<End> {
+    let source = Source {
+        boards: vec![SourceBoard {
+            ends: board.ends.clone(),
+            ..SourceBoard::default()
+        }],
+        tool: JIRA,
+    };
+    let source = looked_through(&source).unwrap_or(source);
+    let ends = source.boards.into_iter().flat_map(|board| board.ends);
+    ends.filter(|end| end.lacks.is_some()).collect()
 }
 
 /// The board as it stands now, where what is changed here may still go to it by the same yes.
@@ -2112,6 +2134,7 @@ mod tests {
                 HashMap::new(),
                 stands,
                 crate::trello::workspaces::ThereNow::default(),
+                crate::jira::SpacesNow::default(),
             ))
             .await
         }

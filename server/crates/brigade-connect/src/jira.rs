@@ -460,13 +460,24 @@ fn lists(types: &[Type], issues: &[&Issue], settled: &Settled, out: ReleasesAre)
                 id: status.id.clone(),
                 name: status.name.clone(),
                 is_dropped,
+                lacks: None,
             }),
         }
     }
-    let of_cards = |end: &&End| {
-        { all.iter() }.any(|status| status.is_done() && same_without_case(&status.name, &end.name))
-    };
-    let mut named = lists.ends.iter().filter(of_cards);
+    let ends_as = |status: &Status, name: &str| status.is_done() && same_without_case(&status.name, name);
+    let of_cards: Vec<&Type> = types
+        .iter()
+        .filter(|one| !above.contains(one.id.as_str()))
+        .collect();
+    for end in &mut lists.ends {
+        let has = |one: &&&Type| one.statuses.iter().any(|status| ends_as(status, &end.name));
+        let lacks = of_cards
+            .iter()
+            .filter(|one| !has(one))
+            .map(|one| one.name.clone());
+        end.lacks = { all.iter().any(|status| ends_as(status, &end.name)) }.then(|| lacks.collect());
+    }
+    let mut named = lists.ends.iter().filter(|end| end.lacks.is_some());
     let first = named.clone().next();
     if let Some(name) = { named.find(|end| !end.is_dropped) }
         .or(first)

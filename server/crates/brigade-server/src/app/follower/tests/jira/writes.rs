@@ -135,6 +135,47 @@ async fn nothing_goes_without_a_yes() {
     assert_eq!(space.told(), ["1004104 comment"]);
 }
 
+/// While the server's operator lets nothing go to Jira, nothing goes, whatever an owner said before, and the page has nothing of it. Once they let it again the
+/// owner's yes is the one from before.
+#[tokio::test]
+async fn nothing_goes_while_the_operator_does_not_let_it() {
+    let mut space = Space::writes("switched-off").await;
+    let stands = space.stands().await;
+    let ends = json!([
+        {"id": "10104", "name": "Shipped", "is_dropped": false},
+        {"id": "10105", "name": "Not going to happen", "is_dropped": true, "lacks": ["Subtask"]}
+    ]);
+    assert_eq!(stands["space"]["ends"], ends);
+    let writes = &stands["writes"];
+    assert_eq!(
+        (&writes["done_to"], &writes["dropped_to"]),
+        (&json!("10104"), &json!("10105"))
+    );
+    let is_on = |writes_back: bool| {
+        let setting = Setting {
+            writes_back,
+            ..setting(&space.at)
+        };
+        Arc::new(Jira::new(setting))
+    };
+    let (off, on) = (is_on(false), is_on(true));
+    space.with.trello = off;
+    space
+        .does(4, json!({"do": "comment", "text": "While it is off."}))
+        .await;
+    space.after(61).await;
+    assert_eq!(space.told().len(), 0);
+    let off = space.stands().await;
+    assert!(
+        off.get("writes").is_none() && off["space"].get("ends").is_none(),
+        "{off}"
+    );
+    space.with.trello = on;
+    space.after(1).await;
+    assert_eq!(space.told(), ["1004104 comment"]);
+    assert_eq!(space.stands().await["writes"], stands["writes"]);
+}
+
 /// A step that Jira refuses stays here, with the step and Jira's own words. It is tried again once somebody changes the issue there, and when
 /// all of the space is asked for.
 #[tokio::test]

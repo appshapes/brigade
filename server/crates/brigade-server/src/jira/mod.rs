@@ -54,6 +54,8 @@ const PAGE_WAITS: Duration = Duration::from_secs(if cfg!(test) { 60 } else { 3 }
 
 /// What the operator set up.
 pub struct Setting {
+    /// Whether an owner can let what is changed here go there.
+    pub writes_back: bool,
     /// Where people open it, such as `strait-ferries.atlassian.net`.
     pub site: String,
     pub client_id: String,
@@ -114,11 +116,14 @@ struct State {
     own: Option<Own>,
     /// By the team.
     ways: BTreeMap<String, Way>,
+    /// What kept the server from changing anything in a space when that was asked for its owner last.
+    bars: BTreeMap<Id, (Instant, Option<Bar>)>,
 }
 
 /// Jira, on a server whose operator set it up.
 pub struct Jira {
     site: String,
+    writes_back: bool,
     calls: Calls,
     state: Mutex<State>,
     readings: Arc<Readings>,
@@ -165,6 +170,15 @@ pub fn there(space: &SourceBoard, site: &str, (administers, only_reads): (bool, 
     there
 }
 
+/// What a page is told of the spaces here beside what the team's own record says.
+#[derive(Clone, Default)]
+pub struct SpacesNow {
+    /// Whether an owner can let what is changed here go there.
+    pub writes_back: bool,
+    /// Whether the server's id may only read, as far as Jira said.
+    pub only_reads: bool,
+}
+
 /// What a team is told when a space is not there for it, whether there is one or not.
 pub fn not_seen() -> Error {
     Error::conflict(
@@ -177,6 +191,7 @@ impl Jira {
     pub fn new(setting: Setting) -> Self {
         Self {
             site: setting.site.clone(),
+            writes_back: setting.writes_back,
             calls: Calls::new(setting),
             state: Mutex::default(),
             readings: Arc::default(),
@@ -311,6 +326,42 @@ impl Jira {
             true => (!changes).then_some(Bar::Board),
         };
         Ok((administers, bar))
+    }
+
+    /// What a page is told of the spaces here beside what the team's own record says.
+    pub fn there_now(&self) -> SpacesNow {
+        SpacesNow {
+            writes_back: self.writes_back,
+            only_reads: self.calls.only_reads(),
+        }
+    }
+
+    /// Whether an owner can let what is changed here go to a space by now, for the page that asks again and again: what keeps it from that, how
+    /// many seconds ago Jira said so, and what the account is added by there. The space is one of that team's.
+    ///
+    /// # Errors
+    /// Why Jira did not say.
+    pub async fn may_write(&self, space: &str) -> Result<Value, Trouble> {
+        let id: Id = space.parse().map_err(|_| Trouble::Gone)?;
+        let had = self.state().bars.get(&id).copied();
+        let (at, bar) = match had.filter(|(at, _)| at.elapsed() < ASKED_EVERY) {
+            Some(had) => had,
+            None => {
+                let (_, bar) = self.rights(id).await?;
+                let (mut state, now) = (self.state(), Instant::now());
+                state.bars.retain(|_, (at, _)| at.elapsed() < ASKED_EVERY);
+                state.bars.insert(id, (now, bar));
+                (now, bar)
+            }
+        };
+        let own = self.calls.own().await?;
+        let mut said = json!({
+            "account": {"name": own.name, "address": own.address}, "seen_seconds": at.elapsed().as_secs(),
+        });
+        if let Some(bar) = bar {
+            said["bar"] = json!(bar.name());
+        }
+        Ok(said)
     }
 
     /// What somebody typed as the key of a space.
