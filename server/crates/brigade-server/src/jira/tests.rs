@@ -86,17 +86,18 @@ async fn what_is_missing_at_first_is_asked_for_again_and_a_count_that_changes_to
         there.too_many = 1;
     });
     assert_eq!(of_jira(&at, &calls).await.unwrap(), of_files("epics"));
-    assert_eq!((at.count("bulkfetch"), at.count("project/search")), (2, 3));
+    assert_eq!((at.count("bulkfetch"), at.count("project/search")), (3, 3));
 }
 
 #[tokio::test]
 async fn an_answer_that_is_too_long_is_asked_for_in_smaller_parts() {
     let (at, mut calls) = started(&["epics"]);
     of_jira(&at, &calls).await.unwrap();
-    assert_eq!(at.count("bulkfetch"), 1);
-    calls.most = 20_000;
+    // The epics, and the cards.
+    assert_eq!(at.count("bulkfetch"), 2);
+    calls.most = 8_000;
     assert_eq!(of_jira(&at, &calls).await.unwrap(), of_files("epics"));
-    assert!(at.count("bulkfetch") > 2);
+    assert!(at.count("bulkfetch") > 4, "{}", at.count("bulkfetch"));
     calls.most = 100;
     assert_eq!(of_jira(&at, &calls).await, Err(Trouble::TooLarge));
 }

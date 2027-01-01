@@ -8,7 +8,7 @@ use serde::de::IgnoredAny;
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
 
-use super::ROW;
+use super::{EPIC, ROW};
 use crate::trello::or_none;
 
 /// The id of a space or of an issue: a number, so that nothing else gets into a question.
@@ -69,12 +69,25 @@ pub fn rows(space: Id, next: Option<&str>) -> Ask {
     post("/rest/api/3/search/jql", &body)
 }
 
-/// So many issues whole, [`MOST_ISSUES`] of them at the most, each with its newest 20 comments.
-#[must_use]
-pub fn issues(ids: &[Id]) -> Ask {
+fn of(ids: &[Id], fields: &[&str]) -> Ask {
     let ids: Vec<String> = ids.iter().map(Id::to_string).collect();
-    let body = json!({"issueIdsOrKeys": ids, "fields": ["*all", "-worklog"]});
-    post("/rest/api/3/issue/bulkfetch", &body)
+    post(
+        "/rest/api/3/issue/bulkfetch",
+        &json!({"issueIdsOrKeys": ids, "fields": fields}),
+    )
+}
+
+/// So many issues with all that they have, [`MOST_ISSUES`] of them at the most, each with its newest 20 comments. The rank and the sprint are
+/// under names of that Jira's own, and the page says how many other fields stay there.
+#[must_use]
+pub fn cards(ids: &[Id]) -> Ask {
+    of(ids, &["*all", "-worklog"])
+}
+
+/// The same for epics, with what is used of one.
+#[must_use]
+pub fn epics(ids: &[Id]) -> Ask {
+    of(ids, &EPIC)
 }
 
 /// The comments of an issue from the nth on, the oldest first.

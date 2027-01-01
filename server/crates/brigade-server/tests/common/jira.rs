@@ -45,7 +45,7 @@ pub struct There {
     pub closed: Option<&'static str>,
     /// The same for 404.
     pub missing: Option<&'static str>,
-    /// The issues that are left out of the next answer with whole ones.
+    /// The issues that are left out of the next answer that they would be in.
     pub left_out: Vec<&'static str>,
     /// How many of the next counts of a space are one too many.
     pub too_many: usize,
@@ -231,11 +231,15 @@ impl There {
     fn whole(&mut self, asked: &Value) -> Said {
         let ids = asked["issueIdsOrKeys"].as_array().unwrap();
         assert!(!ids.is_empty() && ids.len() <= 100);
-        let left_out = std::mem::take(&mut self.left_out);
         let all = self.spaces.iter().flat_map(|space| &space.issues);
-        let some = all
-            .filter(|issue| ids.contains(&issue["id"]) && !left_out.iter().any(|key| issue["key"] == **key));
-        let some: Vec<Value> = some.map(|issue| only(issue, &asked["fields"])).collect();
+        let (left_out, some): (Vec<&Value>, Vec<&Value>) = all
+            .filter(|issue| ids.contains(&issue["id"]))
+            .partition(|issue| self.left_out.iter().any(|key| issue["key"] == **key));
+        let some: Vec<Value> = { some.iter() }
+            .map(|issue| only(issue, &asked["fields"]))
+            .collect();
+        self.left_out
+            .retain(|key| !left_out.iter().any(|issue| issue["key"] == **key));
         Said::json(
             200,
             &json!({"expand": "schema,names", "issues": some, "issueErrors": []}),

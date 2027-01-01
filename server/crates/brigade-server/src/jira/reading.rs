@@ -137,14 +137,22 @@ impl Reads<'_> {
     }
 
     /// Those issues whole, with the comments that do not come with them. One that is not there any more is left out.
-    async fn issues(&mut self, ids: Vec<Id>, whole: &mut Whole, count: &AtomicUsize) -> Result<(), Trouble> {
-        let (mut waiting, mut size) = (ids, MOST_ISSUES);
+    async fn issues(
+        &mut self,
+        ids: &[String],
+        ask: fn(&[Id]) -> Ask,
+        whole: &mut Whole,
+        count: &AtomicUsize,
+    ) -> Result<(), Trouble> {
+        let ids: Result<Vec<Id>, _> = ids.iter().map(|id| id.parse()).collect();
+        let mut waiting = ids.map_err(|_| Trouble::Unread)?;
+        let mut size = MOST_ISSUES;
         // What was not in the first answer is asked for once more: Jira can have it a moment later.
         for is_again in [false, true] {
             let mut missing = Vec::new();
             while !waiting.is_empty() {
                 let some: Vec<Id> = waiting.iter().take(size).copied().collect();
-                let Some(text) = self.text(&asks::issues(&some)).await? else {
+                let Some(text) = self.text(&ask(&some)).await? else {
                     if size == 1 {
                         return Err(Trouble::TooLarge);
                     }
@@ -208,13 +216,12 @@ impl Reads<'_> {
             }
         }
         whole.space = before.0;
-        let ids = whole.read(|answered| jira::whole(answered, settled, at).ok())?;
-        if ids.len() > MOST_CARDS {
+        let wanted = whole.read(|answered| jira::wanted(answered, settled, at).ok())?;
+        if wanted.cards.len() > MOST_CARDS {
             return Err(Trouble::TooLarge);
         }
-        let ids: Result<Vec<Id>, _> = ids.iter().map(|id| id.parse()).collect();
-        let ids = ids.map_err(|_| Trouble::Unread)?;
-        self.issues(ids, &mut whole, count).await?;
+        self.issues(&wanted.epics, asks::epics, &mut whole, count).await?;
+        self.issues(&wanted.cards, asks::cards, &mut whole, count).await?;
         Ok(whole)
     }
 }
