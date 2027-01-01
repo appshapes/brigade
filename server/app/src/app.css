@@ -1442,17 +1442,22 @@ dialog .inside:has(> .in-parts) { padding: 0; overflow: hidden; }
 /* The way in for a board from Trello, in trial (work item 765). */
 .asks-trello { display: grid; gap: 8px; }
 .asks-trello > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.asks-trello > div > span:last-child { display: flex; flex-wrap: wrap; gap: 8px; }
 .asks-trello :is(h2, p) { margin: 0; }
 .page.first-time .asks-trello { margin-top: 30px; padding-top: 22px; border-top: 1px solid var(--line); }
 .first-time .asks-trello button { min-height: 40px; padding-inline: 14px; font-size: var(--read); }
+:is(ol.to-do, .looks-for) > *, .its-site { min-width: 0; overflow-wrap: anywhere; }
 ol.to-do { display: grid; gap: 14px; margin: 0; padding-left: 20px; list-style: decimal; }
 dialog .to-do p { margin-bottom: 6px; }
 dialog .to-do .its-change { margin: 8px 0 0; overflow-wrap: anywhere; }
 dialog .to-do .or-else { margin: 8px 0 0; }
+/* Nine letters and more: most keys have fewer. */
+input.its-key { width: 9rem; text-transform: uppercase; }
 .to-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .to-copy code { min-width: 0; padding: 5px 9px; border-radius: var(--round); background: var(--chosen); font: var(--read) var(--mono); overflow-wrap: anywhere; user-select: all; }
+.to-copy code > span { display: inline-block; max-width: 100%; }
 .looks-for { display: flex; align-items: start; gap: 8px; padding: 9px 12px; border-radius: var(--round); background: var(--sunk); color: var(--quiet); line-height: 1.5; }
-.looks-for b { color: var(--text); }
+.looks-for :is(b, .in-full) { color: var(--text); }
 .looks-for .icon { flex: none; margin-top: 2px; color: var(--amber); }
 .its-boards { display: grid; gap: 8px; }
 .its-boards li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 12px; border-radius: var(--round-card); box-shadow: inset 0 0 0 1px var(--line); line-height: 1.5; }
@@ -1482,6 +1487,9 @@ dialog .to-what { margin-top: 14px; }
 .trello .lines .number { color: var(--quiet); font-weight: var(--plain); }
 .trello .who-is-who { max-width: 28rem; }
 .trello .more { margin-top: 4px; }
+.trello .lines + p.small { margin-top: 8px; }
+/* What is no work item has a sentence there, and not a title. */
+.trello .lines .room .title { white-space: normal; }
 /* Its words begin where the sentence over it does. */
 .trello .new-work { max-width: 28rem; margin-top: 10px; padding-inline: 0; }
 .trello .new-work:hover { background: none; }
@@ -1600,6 +1608,8 @@ dialog .its-rows li > div > .icon { flex: none; width: 16px; color: var(--quiet)
 .who-is-who li > .cut, .who-there { flex: 1; }
 /* What tells two of one name apart is at its end, so nothing of it is cut. */
 .who-there { min-width: 0; overflow-wrap: anywhere; }
+.who-there > .its-work { display: block; }
+.who-is-who li:has(.its-work) { padding-block: 4px; }
 .who-is-who button { max-width: 60%; }
 .who-is-who + p { margin-top: 6px; }
 .who-is-who + p:not(:empty) + p { margin-top: 10px; }

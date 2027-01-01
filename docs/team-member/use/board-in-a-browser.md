@@ -175,6 +175,7 @@ there is dragged by all of it, and on a phone by its handle.
   it up again, and so does moving it to a list ([Say how it ended, or put it off](work-items.md#say-how-it-ended-or-put-it-off)).
 - **`Shift+O` says which release it goes out in**, in a project that has releases. Work under a roadmap item goes out in that one's release, and says so: `1.5, as its roadmap item`. Pick
   another for a work item that goes out by itself, or `None of its own` to let it follow again ([Keep its releases](projects.md#keep-its-releases)).
+  One that goes out in two or more releases has a tick at each of them: a press sets it or takes it away, and `Done` ends it.
 - **`w` says what it waits on**: a work item, by its number or its words, or a person, with a few words that say what for. It is
   then on that person's Home, marked as new, as is a work item that you assign to them. Nothing of it is sent to Slack, Microsoft Teams or mail.
 - **Answer a question that asks you** where it stands above the description of its work item, or from Home with `Answer`. Choose one of its

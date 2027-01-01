@@ -363,7 +363,7 @@ impl App {
             team_ref: team_ref.clone(),
             after: None,
             folded: None,
-            trial: Some(&FILES),
+            trials: vec![&FILES],
         };
         let board = engine.board(ask).await?;
         if board.stand.is_none() {

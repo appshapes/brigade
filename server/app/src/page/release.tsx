@@ -4,7 +4,7 @@ import { Fragment, useEffect, useRef, useSyncExternalStore, type ReactNode } fro
 import type { Project, Release, ReleaseGoal, ReleaseName, Work } from "../shapes.ts";
 import { countsOf, inWords } from "../core/view.ts";
 import { unwrapped } from "../core/marks.ts";
-import { inTool, releaseThere } from "../core/elsewhere.ts";
+import { inTool, releaseThere, textOf } from "../core/elsewhere.ts";
 import { beforeIt, dayOf, listed, releaseName } from "../core/project.ts";
 import { Icon } from "./icons.tsx";
 import { called, ItemMark, numbered } from "./looks.tsx";
@@ -83,7 +83,7 @@ function Whole({ project, one, name }: { project: Project; one: Release; name: s
         <p className="quiet">{one.published ? `Came out on ${dayOf(one.published)}` : "Not out yet"}{there && <>. {releaseThere(there, one.name, project.name)}{there.link && <>, <a className="quiet-link how-much" href={there.link} target="_blank" rel="noopener noreferrer">open it {inTool(there.tool)}</a></>}</>}</p>
       </div>
       {there?.name && <p className="whole-name"><b>{there.name}</b></p>}
-      {one.has_notes && <Notes key={one.id} id={one.id} />}
+      {one.has_notes && <Notes key={one.id} of={one} />}
       <section className="part" aria-label={says}>
         <header><h2>{says} {work.length > 0 && <span className="quiet">{work.length}</span>}</h2></header>
         {all.length === 0 && <p className="nothing quiet">{none}</p>}
@@ -148,7 +148,7 @@ function Lines({ work }: { work: Work[] }) {
 }
 
 /** What the project's page says only that it has. Notes are written with the command, and so is settled there which of two stand. */
-function Notes({ id }: { id: string }) {
+function Notes({ of: { id, name, elsewhere } }: { of: Release }) {
   const { store } = useTeam();
   const shown = useShown();
   useEffect(() => store.openedNotes(id), [store, id]);
@@ -156,10 +156,12 @@ function Notes({ id }: { id: string }) {
   if (!notes) return <p className="quiet" role="status">Reading its notes…</p>;
   const others = [...new Set(notes.beside?.map(({ by, by_id }) => (isYou(shown, by_id) ? "You" : (called(shown, by) ?? "Somebody"))))];
   const who = [...others.filter((one) => one === "You"), ...others.filter((one) => one !== "You")];
+  const text = elsewhere ? textOf(elsewhere, name, notes.text) : notes.text;
+  if (who.length === 0 && !text) return null;
   return (
     <section className="notes" aria-label="Its notes">
       {who.length > 0 && <p className="quiet">{listed(who)} wrote other notes at the same time. {notes.beside!.length === 1 ? "Both" : "All"} are kept until somebody says which ones stand.</p>}
-      {notes.text && <Marks text={unwrapped(notes.text)} level={2} />}
+      {text && <Marks text={unwrapped(text)} level={2} />}
     </section>
   );
 }

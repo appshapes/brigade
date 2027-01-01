@@ -16,11 +16,12 @@ pub mod filed;
 mod files;
 mod follower;
 mod kept;
-mod provider;
+pub mod provider;
 mod right;
+mod spaces;
 mod words;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
@@ -28,7 +29,9 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use brigade_board::time::Instant as Moment;
-use brigade_connect::source::Source;
+use brigade_connect::jira::{JIRA as AT_JIRA, Settled};
+use brigade_connect::source::{Source, Tool};
+use brigade_connect::trello::TRELLO as AT_TRELLO;
 use brigade_connect::{Answers, Awaited};
 use brigade_core::access::{Act, BROWSER_SECONDS, Invitation, Pictures, SignIn};
 use brigade_core::connections::{FilesSay, MOST_BOARDS};
@@ -38,7 +41,7 @@ use brigade_core::json::Document;
 use brigade_core::owners;
 use brigade_core::people::{Confirmation, Naming, Parted};
 use brigade_core::picture::Picture;
-use brigade_core::trials::{FILES, For, TRELLO, leave_out};
+use brigade_core::trials::{FILES, For, JIRA, TRELLO, Trial, leave_out};
 use brigade_core::{Code, Error, Timestamp, envelope_error};
 use brigade_log::{KEY_BYTES, Sealer};
 use flate2::Compression;
@@ -60,17 +63,19 @@ use self::board::{FilesThere, Folds, Question};
 use self::config::Config;
 use self::filed::Answered;
 use self::files::Files;
-use self::follower::{Follower, With};
+use self::follower::{Follower, Standing, With};
 use self::kept::Disk;
 use self::provider::{Provider, Refused};
 use self::right::Rights;
+use self::spaces::Spaces;
 use crate::engine::{self, AppAsk, AtWork, Client, ConnectionAsk};
 use crate::gateway::refusals::Refusals;
 use crate::http::{body_of, response};
+use crate::jira::Jira;
 use crate::note::{note, now};
 use crate::outbound::Outbound;
 use crate::store::Store;
-use crate::tool::There;
+use crate::tool::{self, There};
 use crate::trello::hooks;
 use crate::trello::{Asking, Follows, Looked, Reading, Together, Trello, Trouble, not_seen};
 
@@ -148,6 +153,7 @@ fn may_be_repeated(name: &str) -> bool {
             | "trials"
             | "trial"
             | "from-trello"
+            | "from-jira"
     ) || of_a_board(name)
 }
 
@@ -256,12 +262,16 @@ pub struct App {
     arrivals: Arc<Arrivals>,
     /// What keeps those that are here in step.
     follower: Arc<Follower>,
+    /// The same of spaces of Jira, as far as the server keeps any in step.
+    spaces: Arc<Spaces>,
     /// What is remembered of them over a stop.
     disk: OnceLock<Arc<Disk>>,
     /// What puts cards right after the owner said that somebody there is somebody else.
     rights: Arc<Rights>,
     /// The server's account at Trello, where its operator set one up.
     trello: Option<Arc<Trello>>,
+    /// And the one at Jira.
+    jira: Option<Arc<Jira>>,
     /// The files on the work items, where the server keeps any.
     store: Option<Arc<Store>>,
 }
@@ -271,11 +281,27 @@ impl App {
     fn trello_for(&self, of: &AtWork) -> Option<&Arc<Trello>> {
         self.trello.as_ref().filter(|_| of.tool == Trello::TOOL)
     }
+
+    /// How the boards of a team stand that are here, by their ids there.
+    fn stand(&self, team_ref: &str) -> HashMap<String, Standing> {
+        let asking = self.disk.get().map(|disk| &disk.asking);
+        let mut all = self.follower.stand(team_ref, asking);
+        all.extend(self.spaces.stand(team_ref));
+        all
+    }
+
+    /// The server's account at Jira, where a space is from there.
+    fn jira_for(&self, of: &AtWork) -> Option<&Arc<Jira>> {
+        self.jira.as_ref().filter(|_| of.tool == AT_JIRA)
+    }
 }
 
 /// A board that a team follows is read with nobody at a page: that it is the team's was shown when it was brought.
 impl Reads for App {
     async fn read(&self, of: &AtWork) -> Result<Arc<Reading>, Held> {
+        if let Some(jira) = self.jira_for(of) {
+            return jira.read_on(of).await.map_err(Held::By);
+        }
         let trello = self.trello_for(of).ok_or(Held::NoAccount)?;
         let (words, added) = (of.followed.words.clone(), of.followed.added.clone());
         let of = (of.team_ref.clone(), of.board.clone());
@@ -284,6 +310,9 @@ impl Reads for App {
     }
 
     async fn archive(&self, of: &AtWork, cards: Option<&[String]>) -> Result<Source, Held> {
+        if let Some(jira) = self.jira_for(of) {
+            return jira.archive(of, cards).await.map_err(Held::By);
+        }
         let trello = self.trello_for(of).ok_or(Held::NoAccount)?;
         let (board, added) = (of.board.as_str(), of.followed.added.as_str());
         let read = match cards {
@@ -605,10 +634,45 @@ impl Asked {
         Ok(self.0.named_boolean(name)?.unwrap_or(false))
     }
 
+    /// The tool that it is about. Trello is not named, because it was the only one.
+    fn tool(&self) -> Result<Tool, Error> {
+        match self.text("tool")? {
+            None => Ok(AT_TRELLO),
+            Some(key) => {
+                tool::named(&key).ok_or_else(|| Error::refused_value("tool", "one that boards come from"))
+            }
+        }
+    }
+
+    /// Ids, where there are any.
+    fn many(&self, name: &str) -> Result<Option<Vec<String>>, Error> {
+        let has = self.0.present(name);
+        has.then(|| self.0.required_shape(name, "a list of ids"))
+            .transpose()
+    }
+
+    /// What was said of the lists and the people of a look.
+    fn answers(&self) -> Result<Answers, Error> {
+        match self.0.present("answers") {
+            true => self
+                .0
+                .required_shape("answers", "what was said of the lists and the people"),
+            false => Ok(Answers::default()),
+        }
+    }
+
     /// What the server keeps of the link whose secret the request has.
     fn link(&self) -> Result<Option<String>, Error> {
         Ok(self.text("link")?.map(|secret| sha256_hex(&secret)))
     }
+}
+
+/// For a page that was left open until what was read for it was let go.
+fn read_again() -> Error {
+    Error::conflict(
+        "Brigade does not have what it read of that board any more. Look at it again.",
+        "read_again",
+    )
 }
 
 /// A team whose owner brings a board from Trello, as the engine knows it now.
@@ -660,10 +724,12 @@ impl App {
             folds: Arc::new(Folds::new(&files.build)),
             arrivals: Arc::default(),
             follower: Arc::default(),
+            spaces: Arc::default(),
             disk: OnceLock::new(),
             rights: Arc::default(),
             files,
             trello: config.trello.map(|setting| Arc::new(Trello::new(setting))),
+            jira: config.jira.map(|setting| Arc::new(Jira::new(setting))),
             store,
         })
     }
@@ -772,13 +838,32 @@ impl App {
                 follows.await;
             }
         };
+        let spaces = self.jira.as_ref().map(|jira| {
+            let with = spaces::With {
+                folds: Arc::clone(&folds),
+                engine: engine.clone(),
+                arrivals: Arc::clone(&arrivals),
+                jira: Arc::clone(jira),
+            };
+            Arc::clone(&self.spaces).run(with, stopping.clone())
+        });
+        let spaces = async {
+            if let Some(spaces) = spaces {
+                spaces.await;
+            }
+        };
         let with = right::With {
             folds: Arc::clone(&folds),
             engine: engine.clone(),
             arrivals: Arc::clone(&arrivals),
         };
         let rights = Arc::clone(&self.rights).run(with, stopping.clone());
-        tokio::join!(arrivals.run(folds, engine, self, stopping), follows, rights);
+        tokio::join!(
+            arrivals.run(folds, engine, self, stopping),
+            follows,
+            spaces,
+            rights
+        );
     }
 
     /// Answers Trello, which calls when something changed on a board, and once before it takes the address.
@@ -995,6 +1080,7 @@ impl App {
                 | "trials"
                 | "trial"
                 | "from-trello"
+                | "from-jira"
                 | "put-away"
                 | "note-away"
                 | "owner"
@@ -1048,6 +1134,9 @@ impl App {
                     if self.trello.is_none() {
                         leave_out(&mut result, &TRELLO);
                     }
+                    if self.jira.is_none() {
+                        leave_out(&mut result, &JIRA);
+                    }
                     match &self.store {
                         Some(store) if name == "me" => result["file_bytes"] = store.most.file.into(),
                         Some(_) => {}
@@ -1100,6 +1189,21 @@ impl App {
         }
     }
 
+    /// What the engine knows of a team that has a tool on, for its owner alone.
+    async fn way_in(
+        &self,
+        engine: &Client,
+        tool: &'static Trial,
+        team_ref: &str,
+        headers: &HeaderMap,
+    ) -> Result<Value, Error> {
+        let asks = AppAsk::Act {
+            browser: browser(headers),
+            act: Act::WayIn(tool, team_ref.to_owned()),
+        };
+        engine.app(asks).await
+    }
+
     /// Trello, for the owner of a team that has it on: with the team's name, and whether every board that
     /// somebody added the server's account to is offered to it.
     async fn trello_of(
@@ -1109,12 +1213,7 @@ impl App {
         headers: &HeaderMap,
     ) -> Result<WayIn<'_>, Error> {
         let trello = self.trello.as_ref().ok_or_else(Error::not_on)?;
-        let of = engine
-            .app(AppAsk::Act {
-                browser: browser(headers),
-                act: Act::Trello(team_ref.to_owned()),
-            })
-            .await?;
+        let of = self.way_in(engine, &TRELLO, team_ref, headers).await?;
         let team_name = of["team_name"].as_str().unwrap_or_default().to_owned();
         Ok(WayIn {
             trello,
@@ -1131,6 +1230,55 @@ impl App {
                 (workspace.to_owned(), added.to_owned())
             }),
         })
+    }
+
+    /// How a space of Jira would look on the team's board. What ends work there is `dropped` where its owner says so, and until they do as the
+    /// names say.
+    async fn look_at_a_space(
+        &self,
+        engine: &Client,
+        team_ref: String,
+        asked: &Asked,
+        headers: &HeaderMap,
+    ) -> Result<String, Error> {
+        let jira = self.jira.as_ref().ok_or_else(Error::not_on)?;
+        self.way_in(engine, &JIRA, &team_ref, headers).await?;
+        let answers = asked.answers()?;
+        let ids = match asked.many("readings")? {
+            Some(ids) => ids,
+            None => {
+                let dropped = match asked.0.present("dropped") {
+                    true => Some(
+                        asked
+                            .0
+                            .required_shape("dropped", "a list of the ids of statuses")?,
+                    ),
+                    false => None,
+                };
+                let settled = Settled {
+                    dropped,
+                    ..Settled::default()
+                };
+                let spaces = asked.many("boards")?.unwrap_or_default();
+                let [space] = &spaces[..] else {
+                    return Err(Error::refused_value("boards", "one space"));
+                };
+                match jira.look(&team_ref, space, settled, READING_WAITS).await? {
+                    Looked::Read(reading) => {
+                        // As for a board of Trello.
+                        self.way_in(engine, &JIRA, &team_ref, headers).await?;
+                        vec![reading.id.clone()]
+                    }
+                    Looked::Still(cards) => return Ok(json!({"still_reading": {"cards": cards}}).to_string()),
+                }
+            }
+        };
+        let together = jira.together(&team_ref, &ids).ok_or_else(read_again)?;
+        let there = { together.readings.iter() }.find_map(|reading| jira.there(&team_ref, reading));
+        let its = (together, FilesThere::None);
+        self.folds
+            .look(engine, browser(headers), &team_ref, its, answers, (&JIRA, there))
+            .await
     }
 
     /// Answers a request about what a team's board says.
@@ -1165,29 +1313,24 @@ impl App {
         if name == "file" {
             return Ok(self.take_piece(engine, asked, headers).await?.to_string());
         }
+        // Trello's is the one that is not named.
+        let tool = asked.tool()?;
+        let is_jira = tool == AT_JIRA;
+        // Nothing goes there yet, and no file comes from there.
+        if is_jira
+            && matches!(
+                name,
+                "write-back" | "new-work" | "files-come" | "take-back" | "leave-there"
+            )
+        {
+            return Err(Error::not_on());
+        }
+        if name == "look" && is_jira {
+            return self.look_at_a_space(engine, team_ref, asked, headers).await;
+        }
         if let "look" | "bring" = name {
-            let mut answers = match asked.0.present("answers") {
-                true => asked
-                    .0
-                    .required_shape("answers", "what was said of the lists and the people")?,
-                false => Answers::default(),
-            };
-            let way_in = self.trello_of(engine, &team_ref, headers).await?;
-            let (trello, of) = (way_in.trello, way_in.asking());
-            let many = |name: &str| -> Result<Option<Vec<String>>, Error> {
-                let has = asked.0.present(name);
-                has.then(|| asked.0.required_shape(name, "a list of ids"))
-                    .transpose()
-            };
-            let had = |ids: &[String]| {
-                trello.together(of, ids).ok_or_else(|| {
-                    Error::conflict(
-                        "Brigade does not have what it read of that board any more. Look at it again.",
-                        "read_again",
-                    )
-                })
-            };
-            let readings = many("readings")?;
+            let mut answers = asked.answers()?;
+            let readings = asked.many("readings")?;
             if name == "bring" {
                 // Where the lists go as the page shows it. One that is older than this says only what was chosen.
                 if asked.0.present("shown") {
@@ -1197,20 +1340,30 @@ impl App {
                     answers.shown = Some(shown);
                 }
                 let readings = readings.ok_or_else(|| Error::required("readings"))?;
-                let together = had(&readings)?;
-                // Of a whole workspace its other boards are left there.
-                let whole = asked.text("workspace")?.map(|id| {
-                    let is_of_it = together.source.boards.iter().all(|board| board.workspace == id);
-                    let mut whole = trello.followed_whole(&id, of).filter(|_| is_of_it);
-                    // Only what the owner had in front of them is left by them. One that is there since waits for their word.
-                    let seen = many("seen")?.ok_or_else(|| Error::required("seen"))?;
-                    if let Some(whole) = &mut whole {
-                        whole.boards.retain(|board| seen.contains(&board.id));
-                    }
-                    whole.ok_or_else(not_seen)
-                });
+                let (had, whole) = if is_jira {
+                    let jira = self.jira.as_ref().ok_or_else(Error::not_on)?;
+                    self.way_in(engine, &JIRA, &team_ref, headers).await?;
+                    (jira.together(&team_ref, &readings), None)
+                } else {
+                    let way_in = self.trello_of(engine, &team_ref, headers).await?;
+                    let (trello, of) = (way_in.trello, way_in.asking());
+                    let together = trello.together(of, &readings).ok_or_else(read_again)?;
+                    // Of a whole workspace its other boards are left there.
+                    let whole = asked.text("workspace")?.map(|id| {
+                        let is_of_it = together.source.boards.iter().all(|board| board.workspace == id);
+                        let mut whole = trello.followed_whole(&id, of).filter(|_| is_of_it);
+                        // Only what the owner had in front of them is left by them. One that is there since waits for their word.
+                        let seen = asked.many("seen")?.ok_or_else(|| Error::required("seen"))?;
+                        if let Some(whole) = &mut whole {
+                            whole.boards.retain(|board| seen.contains(&board.id));
+                        }
+                        whole.ok_or_else(not_seen)
+                    });
+                    (Some(together), whole.transpose()?)
+                };
+                let together = had.ok_or_else(read_again)?;
                 let readings = together.readings.clone();
-                let brought = (together, answers, whole.transpose()?);
+                let brought = (together, answers, whole);
                 let brings = self.folds.bring(engine, browser, &team_ref, brought);
                 self.arrivals.bring(&readings, brings).await?;
                 // The owner can have said of somebody that they are somebody else than on the boards that are here already.
@@ -1218,8 +1371,10 @@ impl App {
                 let boards: Vec<&str> = readings.iter().map(|one| one.board.as_str()).collect();
                 return Ok(json!({"boards": boards}).to_string());
             }
+            let way_in = self.trello_of(engine, &team_ref, headers).await?;
+            let (trello, of) = (way_in.trello, way_in.asking());
             let together = match readings {
-                Some(ids) => had(&ids)?,
+                Some(ids) => trello.together(of, &ids).ok_or_else(read_again)?,
                 None => {
                     let (boards, workspace) = match asked.text("workspace")? {
                         Some(id) => {
@@ -1227,7 +1382,7 @@ impl App {
                             let (boards, workspace) = whole.ok_or_else(not_seen)?;
                             (boards, Some(workspace))
                         }
-                        None => (many("boards")?.unwrap_or_default(), None),
+                        None => (asked.many("boards")?.unwrap_or_default(), None),
                     };
                     // More of them than a team can follow are named, and not read.
                     if boards.is_empty() || workspace.is_none() && boards.len() > 10 * MOST_BOARDS {
@@ -1268,7 +1423,14 @@ impl App {
             };
             return self
                 .folds
-                .look(engine, browser, &team_ref, (together, files), answers)
+                .look(
+                    engine,
+                    browser,
+                    &team_ref,
+                    (together, files),
+                    answers,
+                    (&TRELLO, None),
+                )
                 .await;
         }
         if name == "bring-archived" {
@@ -1276,29 +1438,29 @@ impl App {
             let cards = asked
                 .0
                 .required_shape::<usize>("cards", "how many archived cards come")?;
-            let its = self.follower.stand(&team_ref, None).remove(&board);
+            let its = self.stand(&team_ref).remove(&board);
             let there = its.map(|its| its.archived).unwrap_or_default();
             let brings = self
                 .folds
-                .bring_past(engine, browser, &team_ref, (board, cards), there);
+                .bring_past(engine, browser, &team_ref, (tool, board, cards), there);
             let brought = brings.await?;
             self.arrivals.look();
             return Ok(brought);
         }
         if name == "let-go" {
-            let of = ConnectionAsk::LetGo(browser, team_ref, TRELLO.name, asked.must("board")?);
+            let of = ConnectionAsk::LetGo(browser, team_ref, tool.key, asked.must("board")?);
             let let_go = engine.connection(of).await?;
             self.arrivals.look();
             return Ok(let_go.to_string());
         }
         if name == "leave-there" {
             let boards: BTreeSet<String> = asked.0.required_shape("boards", "a list of the ids of boards")?;
-            let of = ConnectionAsk::Leave(browser, team_ref, TRELLO.name, boards);
+            let of = ConnectionAsk::Leave(browser, team_ref, tool.key, boards);
             return Ok(engine.connection(of).await?.to_string());
         }
         if name == "pause" {
             let is_paused = asked.0.required_shape::<bool>("is_paused", "true or false")?;
-            let of = ConnectionAsk::Pause(browser, team_ref, TRELLO.name, asked.must("board")?, is_paused);
+            let of = ConnectionAsk::Pause(browser, team_ref, tool.key, asked.must("board")?, is_paused);
             let paused = engine.connection(of).await?;
             self.follower.look();
             // Its archived cards can have been on their way.
@@ -1328,14 +1490,14 @@ impl App {
                 self.notes_ahead(engine, &team_ref, headers).await?;
             }
             let of =
-                ConnectionAsk::WriteBack(browser, team_ref, TRELLO.name, board, (is_on, with_files), stands);
+                ConnectionAsk::WriteBack(browser, team_ref, tool.key, board, (is_on, with_files), stands);
             let stands = engine.connection(of).await?;
             self.follower.look();
             return Ok(stands.to_string());
         }
         if name == "new-work" {
             let is_on = asked.0.required_shape::<bool>("is_on", "true or false")?;
-            let of = ConnectionAsk::NewWork(browser, team_ref, TRELLO.name, asked.must("board")?, is_on);
+            let of = ConnectionAsk::NewWork(browser, team_ref, tool.key, asked.must("board")?, is_on);
             let stands = engine.connection(of).await?;
             self.follower.look();
             return Ok(stands.to_string());
@@ -1353,7 +1515,7 @@ impl App {
             if matches!(says, FilesSay::Both | FilesSay::Go) {
                 self.notes_ahead(engine, &team_ref, headers).await?;
             }
-            let of = ConnectionAsk::Files(browser, team_ref, TRELLO.name, asked.must("board")?, says);
+            let of = ConnectionAsk::Files(browser, team_ref, tool.key, asked.must("board")?, says);
             let said = engine.connection(of).await?;
             self.follower.look();
             return Ok(said.to_string());
@@ -1362,9 +1524,12 @@ impl App {
         if name == "who-is" {
             let member = asked.must("member")?;
             let Some(person_id) = asked.0.named_text("person_id")? else {
-                return self.folds.goes_with(engine, browser, &team_ref, member).await;
+                return self
+                    .folds
+                    .goes_with(engine, browser, &team_ref, (tool, member))
+                    .await;
             };
-            let of = ConnectionAsk::IsHere(browser, team_ref.clone(), TRELLO.name, member, person_id);
+            let of = ConnectionAsk::IsHere(browser, team_ref.clone(), tool.key, member, person_id);
             let is = engine.connection(of).await?;
             self.rights.look(&team_ref);
             return Ok(is.to_string());
@@ -1386,7 +1551,7 @@ impl App {
             let added = way_in.trello.taken_back(way_in.asking(), &board, had).await?;
             let whole = way_in.trello.whole_since(had.0, &board, way_in.asking()).await;
             let whole = whole.map_err(|trouble| Error::unavailable(&trouble.message(Trello::TOOL)))?;
-            let of = ConnectionAsk::TakeAgain(browser, team_ref, TRELLO.name, board, (added, whole));
+            let of = ConnectionAsk::TakeAgain(browser, team_ref, tool.key, board, (added, whole));
             let taken = engine.connection(of).await?;
             self.follower.look();
             return Ok(taken.to_string());
@@ -1403,16 +1568,13 @@ impl App {
                 field: asked.must("field")?,
                 before: asked.0.named_text("before")?,
             },
-            "followed" => {
-                let asking = self.disk.get().map(|disk| &disk.asking);
-                Question::Followed(
-                    self.arrivals.stand(&team_ref),
-                    self.follower.stand(&team_ref, asking),
-                    { self.trello.as_ref() }
-                        .map(|trello| trello.there_now())
-                        .unwrap_or_default(),
-                )
-            }
+            "followed" => Question::Followed(
+                self.arrivals.stand(&team_ref),
+                self.stand(&team_ref),
+                { self.trello.as_ref() }
+                    .map(|trello| trello.there_now())
+                    .unwrap_or_default(),
+            ),
             "written" => stretch(&asked.must("from")?, &asked.must("until")?)?,
             "changes" => {
                 let after = asked.must("after")?;
@@ -1524,6 +1686,18 @@ impl App {
                 // It can have taken a while: whether they may see it is asked once more.
                 let way_in = self.trello_of(engine, &team_ref, headers).await?;
                 return Ok(way_in.trello.said(way_in.asking()));
+            }
+            "from-jira" => {
+                let team_ref = asked.must("team_ref")?;
+                let jira = self.jira.as_ref().ok_or_else(Error::not_on)?;
+                let of = self.way_in(engine, &JIRA, &team_ref, headers).await?;
+                let (key, is_another) = (asked.text("key")?, asked.says("another")?);
+                let team_name = of["team_name"].as_str().unwrap_or_default();
+                jira.look_for(&team_ref, team_name, key.as_deref(), is_another)
+                    .await?;
+                // As above.
+                self.way_in(engine, &JIRA, &team_ref, headers).await?;
+                return Ok(jira.said(&team_ref));
             }
             "trials" => Act::Trials(asked.must("team_ref")?),
             "trial" => {
@@ -1901,6 +2075,7 @@ mod tests {
             address: "https://b.example".into(),
             providers: Vec::new(),
             trello: None,
+            jira: None,
         };
         let app = App::new(config, None).unwrap();
         let tried = |ends_at: Timestamp| {
@@ -2015,6 +2190,7 @@ mod tests {
             address: "https://b.example".into(),
             providers: vec![provider],
             trello: None,
+            jira: None,
         };
         let app = App::new(config, None).unwrap();
         assert!(app.warnings(Timestamp(69 * DAY)).is_empty());

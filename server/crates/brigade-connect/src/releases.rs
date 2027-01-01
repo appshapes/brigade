@@ -7,6 +7,7 @@ use brigade_board::marks::MAX_RELEASES_NAMED;
 use brigade_board::projects::{Links, MAX_PROJECT_NAME};
 use brigade_board::releases::{MAX_NOTES, MAX_RELEASE, ReleaseFields};
 use brigade_board::text::{block, line, same_without_case};
+use brigade_board::time::Instant;
 
 use crate::apart::apart;
 use crate::arrive::{CardComes, Here, cut_at_a_word, id_of, name_of};
@@ -22,6 +23,8 @@ pub struct ProjectComes {
     /// The id of its board there.
     pub board: String,
     pub name: String,
+    /// Whether that is another than the board's own, because a project here has that one or none can have it.
+    pub is_another: bool,
 }
 
 /// A release that is new here.
@@ -56,9 +59,11 @@ pub(crate) fn come(
                 here.board.projects_named(name).is_empty()
                     && !new.any(|one| same_without_case(&one.name, name))
             };
-            let name = project_name(&board.name, tool, is_free);
+            let own = name_of(&board.name, MAX_PROJECT_NAME, tool.name);
+            let name = project_name(&own, tool, is_free);
             projects.push(ProjectComes {
                 board: board.id.clone(),
+                is_another: name != own,
                 name,
             });
         }
@@ -81,10 +86,9 @@ pub(crate) fn come(
 }
 
 /// The name that the project of a board has here: the board's, and with the tool behind it where that is taken.
-fn project_name(raw: &str, tool: Tool, is_free: impl Fn(&str) -> bool) -> String {
-    let name = name_of(raw, MAX_PROJECT_NAME, tool.name);
-    if !valid_id(&name) && !same_without_case(&name, "none") && is_free(&name) {
-        return name;
+fn project_name(name: &str, tool: Tool, is_free: impl Fn(&str) -> bool) -> String {
+    if !valid_id(name) && !same_without_case(name, "none") && is_free(name) {
+        return name.to_owned();
     }
     let behind = |nth: usize| {
         let behind = match nth {
@@ -92,9 +96,32 @@ fn project_name(raw: &str, tool: Tool, is_free: impl Fn(&str) -> bool) -> String
             nth => format!(" ({} {nth})", tool.name),
         };
         let room = MAX_PROJECT_NAME - behind.chars().count();
-        format!("{}{behind}", cut_at_a_word(&name, room))
+        format!("{}{behind}", cut_at_a_word(name, room))
     };
     (1..).map(behind).find(|name| is_free(name)).unwrap_or_default()
+}
+
+/// A day as a sentence has it: 2027-01-20 as "January 20, 2027". None of what is no day.
+fn said(day: &str) -> Option<String> {
+    const MONTHS: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    Instant::parse(&format!("{day}T00:00:00Z"))?;
+    let (year, rest) = day.split_once('-')?;
+    let (month, day) = rest.split_once('-')?;
+    let month = MONTHS.get(month.parse::<usize>().ok()?.checked_sub(1)?)?;
+    Some(format!("{month} {}, {year}", day.trim_start_matches('0')))
 }
 
 fn fields(
@@ -109,6 +136,9 @@ fn fields(
     let mut notes = format!("Written {}: {whole}", in_tool(tool.key));
     if !link.is_empty() {
         notes += &format!(", {link}");
+    }
+    if let Some(day) = one.day.as_deref().and_then(said) {
+        notes += &format!("\nPlanned {} for {day}.", in_tool(tool.key));
     }
     let text = apart(|| clean_under(&whole, &block(&one.text)).text).unwrap_or_default();
     if !text.is_empty() {
@@ -212,6 +242,15 @@ fn fits(whole: &str, front: &str, taken: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_planned_day_is_said_with_its_year_and_what_is_no_day_is_not() {
+        assert_eq!(said("2027-01-20").as_deref(), Some("January 20, 2027"));
+        assert_eq!(said("2028-02-09").as_deref(), Some("February 9, 2028"));
+        for day in ["", "soon", "2027-02-30", "2027-13-01", "2027-01-20T09:00:00Z"] {
+            assert_eq!(said(day), None, "{day}");
+        }
+    }
 
     #[test]
     fn a_release_has_a_name_that_the_board_takes() {

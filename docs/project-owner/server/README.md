@@ -20,6 +20,7 @@ Admin runs: you run nothing. From 0.8.0 a team moves from one server to another 
 | let people write to the team by email or from Slack, or have sessions write to people on Microsoft Teams | [Open the gateways](#open-the-gateways) |
 | let people open their team's board in a browser, with a Google or a Microsoft account | [Let people sign in to the board](#let-people-sign-in-to-the-board) |
 | let a team bring its Trello board, in trial | [Let teams bring their board from Trello](#let-teams-bring-their-board-from-trello) |
+| let a team bring its Jira space | [Let teams bring their space from Jira](#let-teams-bring-their-space-from-jira) |
 | have a team move here from a Supabase project: one command, which its Team Admin runs, and none of yours | [Move a team from Supabase](#move-a-team-from-supabase) |
 | have a team move from one server to another, or change a server's URL without a join on every machine | [Move a team to another server](#move-a-team-to-another-server) |
 | take a team in yourself: on a server older than 0.7.0, or before its Team Admin acts | [Take in a team that exists](#take-in-a-team-that-exists) |
@@ -120,6 +121,14 @@ In trial: a team's board comes here and stays in step with Trello.
 3. `brigade-server --check-trello --app-config <file>` says whether it is right. Then start the server again.
 
 Details: [Let teams bring their board from Trello](trello.md).
+
+## Let teams bring their space from Jira
+
+1. Whoever runs your Jira makes a service account at Atlassian for Brigade, with an id and a secret that may read work items and people.
+2. Put the secret into a file, and name it with the id and the site under `jira` in the file that `--app-config` names.
+3. `brigade-server --check-jira --app-config <file>` says whether it is right. Then start the server again.
+
+Details: [Let teams bring their space from Jira](jira.md).
 
 ## Move a team from Supabase
 

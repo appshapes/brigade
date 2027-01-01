@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ask, LOADS } from "../core/ask.ts";
 import { archivedAsked, archivedSaid } from "../core/archived.ts";
-import { isBringingArchived, isNotBringingArchived } from "../core/followed.ts";
+import { askOf, isBringingArchived, isNotBringingArchived } from "../core/followed.ts";
 import { isCut } from "../core/in-step.ts";
 import type { BoardFollowed } from "../shapes.ts";
 import { Dialog } from "./dialog.tsx";
@@ -51,7 +51,7 @@ function Brings({ board, many, close }: { board: BoardFollowed; many: number; cl
     // Said before it is asked: the answer can be lost, and they come all the same.
     isBringingArchived(team_ref, board);
     try {
-      await ask("bring-archived", { team_ref, board: board.id, cards: many }, AbortSignal.timeout(LOADS));
+      await ask("bring-archived", { ...askOf(team_ref, board), cards: many }, AbortSignal.timeout(LOADS));
     } catch (error) {
       isNotBringingArchived(team_ref, board.id, error);
       throw error;

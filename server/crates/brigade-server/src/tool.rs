@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use brigade_board::time::Instant as Moment;
 use brigade_connect::back::Goes;
+use brigade_connect::jira::JIRA;
 use brigade_connect::made::{Made, Told};
 use brigade_connect::source::{Attached, Label, Smaller, Tool};
 use brigade_connect::tells::{Requests, Write};
@@ -24,6 +25,7 @@ use crate::trello::looks::{Bar, Look, Pulse, What};
 /// The tools that this server knows, each with what an owner turns on for their team to have it.
 const ALL: &[(Tool, &Trial)] = &[
     (TRELLO, &trials::TRELLO),
+    (JIRA, &trials::JIRA),
     // The made-up one of the tests has no switch of its own.
     #[cfg(test)]
     (crate::trello::slate::SLATE, &trials::TRELLO),
@@ -36,6 +38,17 @@ pub fn named(key: &str) -> Option<Tool> {
 
 pub fn all() -> impl Iterator<Item = Tool> {
     ALL.iter().map(|(tool, _)| *tool)
+}
+
+/// What an owner turns on to have that tool.
+pub fn switch(tool: Tool) -> Option<&'static Trial> {
+    let mut all = ALL.iter();
+    all.find(|(one, _)| one.key == tool.key).map(|(_, trial)| *trial)
+}
+
+/// What an owner turns on to have any of them.
+pub fn switches() -> Vec<&'static Trial> {
+    ALL.iter().map(|(_, trial)| *trial).collect()
 }
 
 /// Whether a team has that tool.

@@ -141,7 +141,7 @@ export class WholeThere {
     const next = this.followed.find((one) => one.is === "arriving" && !one.held);
     if (!next || this.followed.filter(({ is }) => is === "here").length >= this.stopsAt) return;
     const items = this.items.get(next.id) ?? [];
-    board.took({ lists: look.board.lists, people: peopleOf(look), items: items.map((item) => wholeOf(item, next)) });
+    board.took({ lists: look.board.lists, people: peopleOf(look), items: items.map((item) => wholeOf(item, { id: next.id, name: next.name, tool: "trello" }, look.beside.people)) });
     Object.assign(next, { is: "here", cards: items.length });
     delete next.of;
     const at = new Date().toISOString();

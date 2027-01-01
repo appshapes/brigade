@@ -1,6 +1,6 @@
 // What is different here of a Jira space that comes (work item 833), line by line as the look before it has them. The server says numbers.
 
-import type { LeftThere, LookAnswer, SpaceThere } from "../shapes.ts";
+import type { LeftThere, LookAnswer, SpaceLooked, SpaceThere } from "../shapes.ts";
 import { count, differences, many, quoted, type Said } from "./look.ts";
 import { listed } from "./project.ts";
 
@@ -8,23 +8,32 @@ const ROWS: Record<SpaceThere["rows"][number], string> = { due: "due dates", pri
 const capital = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
 const items = (n: number): string => `${count(n)} work item${n === 1 ? "" : "s"}`;
 
+/** What stays there because only some may read it, the comments and the work items in one line; nothing where there is none of either. */
+export function forSome(left: readonly LeftThere[], { for_some, hidden }: Pick<SpaceThere, "for_some" | "hidden">): Said & { is: number } | undefined {
+  const notes = left.reduce((n, one) => (one.why === "comments_for_some" ? n + one.count : n), 0);
+  const those = for_some + hidden;
+  if (notes + those === 0) return undefined;
+  const what = [...(notes > 0 ? [`${count(notes)} comment${notes === 1 ? "" : "s"}`] : []), ...(those > 0 ? [`${hidden > 0 ? "up to " : ""}${items(those)}`] : [])];
+  return { is: notes + those, what: `${capital(listed(what))} that only some may read`, then: `${notes + those === 1 ? "stays" : "stay"} in Jira. There can also be comments that Jira does not show to Brigade, and we cannot count those.` };
+}
+
 /** `done`: the name of the list here for what is finished. */
-export function differs(there: SpaceThere, { boards, left, numbers_from: from }: Pick<LookAnswer["beside"], "boards" | "left" | "numbers_from">, done: string): Said[] {
+export function differs(there: SpaceThere & Partial<Pick<SpaceLooked, "only_reads" | "project">>, { boards, left, numbers_from: from }: Pick<LookAnswer["beside"], "boards" | "left" | "numbers_from">, done: string): Said[] {
   const said: Said[] = [];
   const says = (what: string, then: string) => said.push({ what, then });
-  const sum = (why: LeftThere["why"]) => left.reduce((n, one) => (one.why === why ? n + one.count : n), 0);
   const isVersions = there.releases_are === "versions";
 
   if (there.key) says("The keys stay.", `${there.key} is called that here too.${from === undefined ? "" : ` Work that is made here is numbered from ${from} on.`}`);
 
-  const project = "This space has a project of its own here.";
+  const its = `has a project of its own here${there.project ? `, called ${quoted(there.project)}` : ""}.`;
+  const project = `This space ${its}`;
   const noWork = (n: number) => `${n === 1 ? "has" : "have"} no open work and ${n === 1 ? "stays" : "stay"} in Jira.`;
   if (there.releases > 0) {
     const others = there.epics > 0 ? ` ${there.epics === 1 ? "One" : count(there.epics)} more ${noWork(there.epics)}` : "";
     const then = there.releases === 1 ? "comes as a release, with its work." : "come as releases, each with its work.";
     says(many(there.releases, isVersions ? "version" : "epic"), `${then}${isVersions ? " The name of an epic stays on its work as a tag." : others} ${project}`);
   } else if (there.epics > 0) says(many(there.epics, "epic"), `${noWork(there.epics)} ${project}`);
-  else says("This space", "has a project of its own here.");
+  else says("This space", its);
 
   if (there.above > 0) says(`${many(there.above, "work item")} above the epics,`, `of the type${there.above_types.length === 1 ? "" : "s"} ${listed(there.above_types.map(quoted))}, ${there.above === 1 ? "stays" : "stay"} in Jira.`);
   if (there.subtasks > 0) says(many(there.subtasks, "subtask"), there.subtasks === 1 ? "comes as a work item, and says what it is part of." : "come as work items, and each says what it is part of.");
@@ -43,16 +52,22 @@ export function differs(there: SpaceThere, { boards, left, numbers_from: from }:
   const isLater = (why: LeftThere["why"]) => why === "comments_for_some" || why === "comments_no_person";
   general(({ why }) => why !== "password" && !isLater(why));
 
-  const [notes, those] = [sum("comments_for_some"), there.for_some + there.hidden];
-  if (notes + those > 0) {
-    const what = [...(notes > 0 ? [`${count(notes)} comment${notes === 1 ? "" : "s"}`] : []), ...(those > 0 ? [`${there.hidden > 0 ? "up to " : ""}${items(those)}`] : [])];
-    says(`${capital(listed(what))} that only some may read`, `${notes + those === 1 ? "stays" : "stay"} in Jira. There can also be comments that Jira does not show to Brigade, and we cannot count those.`);
-  }
+  const closed = forSome(left, there);
+  if (closed) says(closed.what, closed.then);
   general(({ why }) => why === "comments_no_person");
 
   if (there.rows.length > 0) says(capital(listed(there.rows.map((row) => ROWS[row]))), "stand small under the text.");
   const uses = boards.flatMap(({ comes, uses }) => (comes ? (uses ?? []) : []));
   if (there.more_fields > 0) uses.push(`${count(there.more_fields)} more field${there.more_fields === 1 ? "" : "s"}`);
   if (uses.length > 0) says("With no place here:", `${listed(uses)}. All of that stays in Jira.`);
+  if (there.only_reads) says("Brigade may only read there.", "That is enough for all of this.");
   return said;
+}
+
+/** How much of a space would come, over the board: `cards` work items, of which `known` are here since it was brought before. */
+export function howMuch({ releases, releases_are }: Pick<SpaceThere, "releases" | "releases_are">, cards: number, known: number): string {
+  const one = releases_are === "versions" ? "version" : "epic";
+  const all = `${cards === 1 ? "One work item" : items(cards)}${releases > 0 ? ` and ${releases === 1 ? `one ${one}` : `${count(releases)} ${one}s`}` : ""}.`;
+  if (known > 0) return `${all} ${known >= cards ? (cards === 1 ? "The work item is" : "All the work items are") : known === 1 ? "One work item is" : `${count(known)} of the work items are`} here already.`;
+  return `${all} ${cards === 1 && releases === 0 ? "It is not" : "None of them is"} here yet.`;
 }

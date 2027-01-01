@@ -77,6 +77,7 @@ What comes out: Versions
 In the project Quay app:
 - 1.8 (version )
     | Written in Jira: 1.8, https://quay.example/projects/QUAY/versions/10080
+    | Planned in Jira for January 15, 2027.
     |
     | Boarding works in the tunnel.
 - Release 2027-02-01 (version )

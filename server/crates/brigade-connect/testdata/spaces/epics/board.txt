@@ -46,6 +46,7 @@ What comes out: Epics
 In the project Pier desk:
 - Nobody has to call the harbour for their money… (epic PIER-1)
     | Written in Jira: Nobody has to call the harbour for their money any more, https://quay.example/browse/PIER-1
+    | Planned in Jira for February 1, 2027.
     |
     | Every cancelled crossing costs a morning on the phone.
 - PIER-2 Nobody has to call the harbour for… (epic PIER-2)

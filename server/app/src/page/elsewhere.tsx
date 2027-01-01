@@ -1,7 +1,7 @@
 // What a work item says of the card that it comes from in another tool, such as Trello, and what is said of whoever is known from there alone.
 
 import { useNavigate } from "@tanstack/react-router";
-import { useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useContext, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { andOf, cameWith, cardWords, dueWords, hasWayThere, inTool, markedThere, numbered, rowsOf, toolName } from "../core/elsewhere.ts";
 import { becomes, goingTo, readBy, takesNew } from "../core/goes-there.ts";
 import { allStays, isAsked, isUnclear, staysSaid, type Has } from "../core/in-step.ts";
@@ -10,10 +10,10 @@ import type { AddedLine, BoardFollowed, Elsewhere, Event, Item, ItemWhole, Stays
 import { Pick, type At, type Option } from "./dialog.tsx";
 import { useFollowed } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
-import { called, Face } from "./looks.tsx";
+import { called, Face, PeopleContext } from "./looks.tsx";
 import { useOwns } from "./owners.tsx";
 import { useShown, useTeam, When } from "./team.tsx";
-import { useTrial } from "./timeline.tsx";
+import { useFollows } from "./timeline.tsx";
 import { useOpenItem, useWhere } from "./ui.tsx";
 
 const Is = ({ name, children }: { name: string; children: ReactNode }) => (
@@ -43,7 +43,7 @@ export function AlsoOnIt({ of, assignee }: { of: Elsewhere; assignee: string | u
 /** Where it comes from, and the way there, where it still leads to the card. `list`: what its list is called here. */
 export function OfCard({ id, number, of, list, history }: { id: string; number: number; of: Elsewhere; list: string | undefined; history: readonly Event[] }) {
   const followed = useFollowed();
-  const isOn = useTrial("trello") !== undefined;
+  const isOn = useFollows();
   const apart = (isOn ? followed : undefined)?.boards.flatMap(({ apart = [] }) => apart).find((one) => one.id === id);
   const words = cardWords(of, list, history, apart?.what.some((one) => one === "list" || one === "ended") ? apart.there : undefined);
   // Its number is said where it is another than here: whoever has read it there looks for it.
@@ -96,7 +96,7 @@ const cutAt = (address: string): string => (address.length > 60 ? `${address.sli
 
 /** Somebody marked it as complete there, and here it stands on the lists: whoever reads it says whether it is done here too. */
 export function MarkedThere({ of, history, yes }: { of: Elsewhere; history: readonly Event[]; yes: (event: MouseEvent) => void }) {
-  const marked = markedThere(of, history);
+  const marked = markedThere(of, history, useContext(PeopleContext));
   if (!marked) return null;
   const { who, at } = marked;
   const on = inTool(of.tool);
@@ -145,7 +145,7 @@ function TwoWays({ item, whole, of, then }: { item: Item; whole: ItemWhole; of: 
 /** The boards of another tool that are followed, while that is on. */
 export function useBoards(): readonly BoardFollowed[] {
   const followed = useFollowed();
-  const isOn = useTrial("trello") !== undefined;
+  const isOn = useFollows();
   return (isOn && followed?.boards) || NO_BOARDS;
 }
 const NO_BOARDS: readonly BoardFollowed[] = [];

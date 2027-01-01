@@ -23,13 +23,13 @@ import { Empty, isPlain, useSeen, useWhose } from "./bar.tsx";
 import { ToldOfOwners, useToldOfOwners } from "./owners.tsx";
 import { useDraft } from "./drafts.ts";
 import { FilesOnHome, useFilesWait } from "./files-come.tsx";
-import { AsksForTrello, useFollowed, useFromTrello } from "./from-trello.tsx";
+import { AsksToBring, useFollowed, useFromTrello } from "./from-trello.tsx";
 import { useOnce } from "./once.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { notesOn, PutAwayButton, useNotesAway, type Note } from "./notes.tsx";
 import { ByBrigade, called, Face, ItemMark, ListMark, listName, numbered, Title, waitWords, Who, whose, Writer } from "./looks.tsx";
 import { useLastShown, useShown, useTeam, When } from "./team.tsx";
-import { useTrial } from "./timeline.tsx";
+import { useFollows } from "./timeline.tsx";
 import { useFocusAfter, useOpenItem, useReads, useUi, useWhere } from "./ui.tsx";
 
 const CHANGED = 10;
@@ -678,7 +678,7 @@ function Row({ item, children, fresh, act, note, isRead, seeks }: { item: Item; 
 const NONE: ToldOfOne[] = [];
 /** What happened to the boards of another tool, for whom that is on. */
 function useTold(): ToldOfOne[] {
-  const isOn = useTrial("trello") !== undefined;
+  const isOn = useFollows();
   const { told = NONE } = useFollowed() ?? {};
   return useMemo(() => (isOn ? toldInOne(told.filter((one) => happened(one))) : NONE), [isOn, told]);
 }
@@ -705,7 +705,7 @@ type ChangedLine = { at: string } & ({ item: Item } | { board: ToldOfOne });
 /** What changed last, one line for each work item, and one for a board of another tool. Those that changed since the last look are marked. */
 function Changed({ lines, since, isEmpty }: { lines: ChangedLine[]; since: string | undefined; isEmpty: boolean }) {
   // What came with a board is told of once the server has said what happened to that board.
-  const isOn = useTrial("trello") !== undefined;
+  const isOn = useFollows();
   const isHeard = useFollowed() !== undefined;
   const { store } = useTeam();
   const shown = useShown();
@@ -735,9 +735,10 @@ function BoardLine({ board, fresh }: { board: ToldOfOne; fresh: boolean }) {
   const shown = useShown();
   const by = personNow(shown, board.by);
   const name = shown.people.find(({ id }) => id === by)?.name;
+  const page = board.tool === "jira" ? "jira" : "trello";
   return (
     <li>
-      <a href={`/app/${team}/trello`} className={fresh ? "fresh" : undefined} onClick={(event) => isPlain(event) && (event.preventDefault(), void navigate({ to: "/$team/trello", params: { team: team! } }))}>
+      <a href={`/app/${team}/${page}`} className={fresh ? "fresh" : undefined} onClick={(event) => isPlain(event) && (event.preventDefault(), void navigate({ to: `/$team/${page}`, params: { team: team! } }))}>
         <Writer shown={shown} name={name} id={by} />
         <span className="change">
           <span className="title">{board.name}, from {toolName(board.tool)}</span>
@@ -828,7 +829,7 @@ function First({ shown, children }: { shown: Shown; children: ReactNode }) {
           <span><input id="first-title" type="text" autoComplete="off" placeholder="Send the ferry times by mail" value={title ?? ""} onChange={({ target }) => setTitle(target.value)} /><button type="submit" className="first">Put it on the board</button></span>
         </form>
         <p className="quiet small">A few words are enough. Everything else can come later.</p>
-        <AsksForTrello><span>Is the work on Trello already?</span></AsksForTrello>
+        <AsksToBring of={(where) => <span>Is the work {where} already?</span>} />
       </section>
     </div>
   );

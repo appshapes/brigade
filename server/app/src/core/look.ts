@@ -1,7 +1,7 @@
 // How the work of another tool would look here, in trial (work item 758): the words about what does not come or not whole, about who is who,
 // and where a list goes. The page is `src/page/look.tsx`. What the server says is a reason and a number; the sentence is made here.
 
-import type { BoardAnswer, BoardThere, Item, LeftThere, List, ListThere, LookAnswer, LookAnswers, PersonThere, UnreadThere } from "../shapes.ts";
+import type { BoardAnswer, BoardFollowed, BoardThere, Item, LeftThere, List, ListThere, LookAnswer, LookAnswers, PersonThere, UnreadThere } from "../shapes.ts";
 import { listed } from "./project.ts";
 import type { Shown } from "./store.ts";
 import { columns, type Column } from "./view.ts";
@@ -33,7 +33,7 @@ export function arriving(shown: Shown, { lists }: Beside): Column[] {
 }
 
 /** How a tool is spoken of: what its work is called there, and how one of it is named, at the beginning of a sentence too. */
-interface Tells {
+export interface Tells {
   tool: string;
   at: string;
   /** What is followed there, in a sentence that says "that one": "on that board". */
@@ -52,12 +52,15 @@ function tells(tool: string, key = ""): Tells {
     ? { tool, at: "in Jira", board: "space", that: "in that space", card: "work item", old: "finished work item", nth: named, first: named }
     : { tool, at: `on ${tool}`, board: "board", that: "on that board", card: "card", old: "archived card", nth: (number) => `card ${number}`, first: (number) => `Card ${number}` };
 }
+export const TRELLO = tells("Trello");
+/** How the tool of a board is spoken of that is followed. */
+export const tellsOf = ({ tool, space }: { tool?: string | undefined; space?: BoardFollowed["space"] }): Tells => (tool === "jira" ? tells("Jira", space?.key) : TRELLO);
 
 /** The words for each reason, where some of it was left: `all` is what the server said of that one reason, in its order. */
 const WORDS: Record<LeftThere["why"], (all: LeftThere[], sum: number, t: Tells) => Said | undefined> = {
   closed_board: (all, _, t) => ({ what: `${some(all.map(({ board }) => board), "boards")} ${all.length === 1 ? "is" : "are"} closed ${t.at}.`, then: all.length === 1 ? "It does not come." : "They do not come." }),
   other_workspace: (all) => ({ what: `${some(all.map(({ board }) => board), "boards")} ${all.length === 1 ? "is" : "are"} in another workspace.`, then: all.length === 1 ? "It does not come." : "They do not come." }),
-  too_many_cards: (all) => ({ what: `${some(all.map(({ board }) => board), "boards")} ${all.length === 1 ? "has" : "have"} more cards than there is room for here.`, then: all.length === 1 ? "It does not come." : "They do not come." }),
+  too_many_cards: (all, _, t) => ({ what: `${some(all.map(({ board }) => board), "boards")} ${all.length === 1 ? "has" : "have"} more ${t.card}s than there is room for here.`, then: all.length === 1 ? "It does not come." : "They do not come." }),
   // These two have a part of their own.
   empty_lists: () => undefined,
   joined_lists: () => undefined,
@@ -92,7 +95,7 @@ const WORDS: Record<LeftThere["why"], (all: LeftThere[], sum: number, t: Tells) 
   files: (_, __, t) => ({ what: "Files", then: `stay ${t.at}. A ${t.card} that has some says so, with a link.` }),
   link_password: (all, sum, t) => ({ what: many(sum, "link"), then: `${onCards(all, sum, t)}${sum === 1 ? "has a password in its" : "have a password in their"} address. ${sum === 1 ? "It stays" : "They stay"} ${t.at}.` }),
   odd_links: (all, sum, t) => ({ what: many(sum, "link"), then: `${onCards(all, sum, t)}${sum === 1 ? "does" : "do"} not lead to a web page. ${sum === 1 ? "It stays" : "They stay"} ${t.at}.` }),
-  too_many_links: (_, sum, t) => ({ what: many(sum, "link"), then: `on a card that has more than ${LINKS_ON_ONE}. A work item takes up to ${LINKS_ON_ONE}, so ${sum === 1 ? "it stays" : "they stay"} ${t.at}.` }),
+  too_many_links: (_, sum, t) => ({ what: many(sum, "link"), then: `on a ${t.card} that has more than ${LINKS_ON_ONE}. A work item takes up to ${LINKS_ON_ONE}, so ${sum === 1 ? "it stays" : "they stay"} ${t.at}.` }),
   due_dates: () => ({ what: "Due dates", then: "become a line under the text." }),
   checklists: () => ({ what: "Checklists", then: "stand under the text, with what is ticked." }),
   empty_checklists: (_, sum, t) => ({ what: `${many(sum, "checklist")} with nothing in ${sum === 1 ? "it" : "them"}.`, then: `${sum === 1 ? "It stays" : "They stay"} ${t.at}.` }),

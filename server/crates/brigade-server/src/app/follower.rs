@@ -117,6 +117,8 @@ pub struct Standing {
     pub files: Option<Stand>,
     /// How those stand that were added here; none where the team has files off, and before it was read whole.
     pub given: Option<Given>,
+    /// Of a space of Jira that was read: how many issues only some may read, and up to how many more Jira does not show.
+    pub closed: Option<(usize, usize)>,
 }
 
 /// What is known of one board since the server was started.
@@ -465,7 +467,7 @@ impl Follower {
         loop {
             let is_minute = tokio::select! {
                 _ = every.tick() => true,
-                () = with.arrivals.came() => false,
+                () = with.arrivals.came(T::TOOL) => false,
                 () = self.wake.notified() => false,
                 Ok(()) = changes.changed(), if self.writes.load(Ordering::Acquire) => false,
                 _ = stopping.wait_for(|stopping| *stopping) => return,
@@ -3256,7 +3258,7 @@ mod tests {
         async fn brings_the_archived(&self, cards: usize) -> Result<(), Error> {
             let there = self.follower.stand(&self.rig.team_ref, None);
             let there = Arc::clone(&there[&self.board].archived);
-            let (browser, of) = (Some(DANA.to_owned()), (self.board.clone(), cards));
+            let (browser, of) = (Some(DANA.to_owned()), (Trello::TOOL, self.board.clone(), cards));
             let folds = &self.rig.folds;
             let brings = folds.bring_past(self.engine(), browser, &self.rig.team_ref, of, there);
             brings.await.map(drop)
@@ -4193,7 +4195,7 @@ mod tests {
             is
         };
         let goes = async || {
-            let (browser, member) = (Some(DANA.to_owned()), KIM.to_owned());
+            let (browser, member) = (Some(DANA.to_owned()), (Trello::TOOL, KIM.to_owned()));
             let folds = &site.rig.folds;
             let goes = folds.goes_with(site.engine(), browser, &site.rig.team_ref, member);
             serde_json::from_str::<Value>(&goes.await.unwrap()).unwrap()["goes"].clone()

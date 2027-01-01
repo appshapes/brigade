@@ -1,0 +1,218 @@
+// The page Jira (work item 834): what a space is called that is here, and how it stands, is paused and is let go of.
+
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
+import type { Browser, Page } from "playwright-core";
+import { archivedAsked, archivedSaid, ofArchived } from "../src/core/archived.ts";
+import { arrived, happened, howFar, stopsBy, toolOf } from "../src/core/followed.ts";
+import { apartName, apartSaid, barSaid, cameSaid, goesSaid, numbersSaid, standsOf, stayed } from "../src/core/in-step.ts";
+import { differences, tellsOf } from "../src/core/look.ts";
+import type { ApartFrom, BoardFollowed, LeftThere } from "../src/shapes.ts";
+import { TEAMS } from "../standin/server.ts";
+import { BROWSERS, dialog, KINDS, Session } from "./browser.ts";
+import { withEachLetters } from "./letters.ts";
+
+const NOW = "2027-01-01T12:00:00Z";
+const space = (is: Partial<BoardFollowed> = {}): BoardFollowed => ({ tool: "jira", id: "10041", name: "Ferry app", link: "", by: "", since: NOW, is: "here", cards: 22, space: { key: "FERRY-41", for_some: 0, hidden: 0 }, ...is });
+const left = (why: LeftThere["why"], is: Partial<LeftThere> = {}): LeftThere => ({ why, board: "Ferry app", count: 2, ...is });
+
+test("no sentence about a space of Jira speaks of Trello, of a card or of an archive", () => {
+  const t = tellsOf(space());
+  const at = Date.parse(NOW);
+  const held = ["gone", "added_again", "lists_changed", "closed", "no_room", "too_large", "no_account", "refused", "busy", "late", "down", "hour", "of tomorrow"] as const;
+  const finished = [1, 12].flatMap((n) => [
+    { here: 0, there: n, can_come: n }, { here: n, there: 0, can_come: 0 }, { here: 5000, there: n, can_come: 0, stays: "most" as const }, { here: 3, there: n, can_come: 0, stays: "room" as const },
+    { here: 0, there: n, can_come: n, comes: { cards: 1, of: n } }, { here: 1, there: n, can_come: n, came: { by: "", at: NOW, of: n, items: 1, unread: n } },
+  ]);
+  const apart = (what: ApartFrom["what"], is: Partial<ApartFrom> = {}): ApartFrom => ({ id: "", number: 41, title: "", here: "Doing", there: "To do", state: "open", what, ...is });
+  const reasons = ["password", "long_text", "long_ticks", "too_many_labels", "missing_labels", "link_password", "odd_links", "old_comments", "missing_comments", "unassigned", "comments_no_person", "comments_for_some", "files"] as const;
+  const ofAll = ["unassigned", "comments_no_person", "comments_for_some", "files"] as const;
+  const said = [
+    ...held.flatMap((why) => [Object.values(stopsBy(space({ is: "arriving", held: why })) ?? {}), standsOf(space({ held: why, read: "2027-01-01T11:00:00Z" }), { now: NOW }, at).says]),
+    ...[{}, { read: NOW }, { read: NOW, back: { at: NOW, cards: 3 } }, { read: "2027-01-01T11:59:00Z", went_on: NOW }, { paused: { by: "", since: NOW } }].map((is) => standsOf(space(is), { now: NOW }, at).says),
+    barSaid(space({ cut: { is: "of tomorrow", since: NOW } }), at),
+    ...finished.flatMap((archived) => [Object.values(archivedSaid(space({ archived }), true)), Object.values(archivedSaid(space({ archived }), false)), Object.values(archivedAsked(space({ archived }), "harbour")), ofArchived(space({ archived }))]),
+    ...[0, 1, 12].map((n) => arrived(space(), n)), howFar(space({ of: 30 })), ...["came", "came_again", "archived", "let_go"].map((is) => happened({ is, items: 3, tool: "jira" })),
+    apartName([apart(["list"])], t), apartName([apart(["text"])], t), apartSaid(apart(["list"]), t), apartSaid(apart(["ended"], { there: "" }), t),
+    goesSaid(3, "Mira Lund", "Sam", undefined, false, false, t), goesSaid(3, "Mira Lund", "Sam", "Dana", false, false, t),
+    ...["changed in Jira", "created in To do", "moved to Review", "commented", "ended: done"].map((what) => cameSaid({ what, theirs: { tool: "jira" } })),
+    numbersSaid([10_001], true, t), numbersSaid([10_001], false, t), numbersSaid([10_001, 20_001], true, t),
+    ...[...reasons.map((why) => left(why, { card: 41, title: "Show the departures", name: "Kim Ortiz" })), ...ofAll.map((why) => left(why, { name: "Kim Ortiz" }))].map((one) => stayed([one], undefined, space()).map(({ title, says }) => [title, says])),
+    ...[...reasons, "too_many_cards", "too_many_links", "long_title", "too_many_on_card", "unread"].map((why) => differences({ tool: "Jira", boards: [], left: [left(why as LeftThere["why"], { card: 41, title: "Show the departures", name: "Kim Ortiz" })], key: "FERRY-41" }).map((one) => Object.values(one))),
+  ].flat(3).filter((one) => typeof one === "string");
+  assert.ok(said.length > 120, `${said.length} sentences`);
+  for (const one of said) assert.doesNotMatch(one, /Trello|\bcards?\b|archive|on Jira|undefined/i);
+  assert.ok(said.includes("Ferry app has more work items than there is room for here."));
+  assert.ok(said.includes("on a work item that has more than 50. A work item takes up to 50, so they stay in Jira."));
+  // Why Brigade cannot open it nobody knows, and the page lays it at no server's door.
+  // It waits for an owner, because whoever closed it may have meant it.
+  const gone = (isYours: boolean) => standsOf(space({ held: "gone", read: "2027-01-01T11:00:00Z" }), { now: NOW }, at, undefined, isYours);
+  const says = "Brigade cannot open that space in Jira any more. We see only that, and not why. Everything here stays as it is, and nothing more comes by itself. Once Brigade can open the space,";
+  assert.deepEqual([gone(true).is, gone(true).says], ["behind", `${says} you bring it again, with a new code.`]);
+  assert.equal(gone(false).says, `${says} an owner of your team brings it again, with a new code.`);
+});
+
+test("what is finished there still is said without a word that it is all of it, and of one in its own words", () => {
+  const came = (finished: number) => arrived({ name: "Ferry app", cards: 7, tool: "jira" }, finished);
+  assert.equal(came(0), "Ferry app is here, with 7 work items.");
+  assert.equal(came(1), "Ferry app is here, with 7 work items. One finished work item is in Jira still.");
+  assert.equal(came(3), "Ferry app is here, with 7 work items. 3 finished work items are in Jira still.");
+  const comes = (of: number) => archivedSaid(space({ archived: { here: 0, there: of, can_come: of, comes: { cards: 0, of } } }), true).title;
+  assert.deepEqual([comes(1), comes(12)], ["One finished work item is on its way", "12 finished work items are on their way"]);
+  assert.equal(happened({ is: "archived", items: 12, tool: "jira" }), "brought its finished work too · 12 work items");
+});
+
+test("a board with no tool is one of Trello, and so is a team that follows nothing", () => {
+  assert.deepEqual([toolOf(undefined), toolOf({ boards: [] }), toolOf({ boards: [{ ...space(), tool: "of tomorrow" }] }), toolOf({ boards: [space()] })], ["trello", "trello", "trello", "jira"]);
+  assert.equal(tellsOf({}).tool, "Trello");
+});
+
+test("what only some may read stands in one line, also where it is work items alone", () => {
+  const of = (for_some: number, hidden: number, notes: number) => stayed(notes > 0 ? [left("comments_for_some", { count: notes })] : [], undefined, space({ space: { key: "FERRY-41", for_some, hidden } })).map(({ title, says }) => `${title}. ${says}`);
+  assert.deepEqual(of(0, 0, 0), []);
+  assert.deepEqual(of(1, 3, 9), ["9 comments and up to 4 work items that only some may read. Jira shows them only to some people, so none of them comes here."]);
+  assert.deepEqual(of(1, 0, 0), ["1 work item that only some may read. Jira shows it only to some people, so it does not come here."]);
+  assert.equal(of(0, 0, 2).length, 1);
+});
+
+for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
+  let browser: Browser;
+  before(async () => (browser = await KINDS[name].launch()));
+  after(() => browser.close());
+
+  const FERRY = { id: "10041", key: "FERRY", name: "Ferry app" };
+  const side = (page: Page) => page.locator(".side").getByRole("link", { name: "Jira" });
+  /** A space that was looked at, with what stands on its page once it is here. */
+  async function start() {
+    const on = await Session.start({ browser });
+    on.server.switches.trials.set(`${TEAMS.ours} jira`, "everybody");
+    Object.assign(on.server.switches, { jira: { key: "FERRY", space: FERRY }, owns: true, spaceLook: "versions" });
+    return { on, page: await on.open(`jira?board=${FERRY.id}`), its: on.page.locator(".page.trello") };
+  }
+
+  test("one press brings a space, and its page says how it stands, pauses it and lets go of it", async () => {
+    const { on, page, its } = await start();
+    try {
+      const { switches } = on.server;
+      const had = on.board().held.size;
+      Object.assign(switches.brings, { cards: 2, every: 60, stopsAt: 4 });
+      await page.getByRole("button", { name: "Bring it here" }).click();
+      await page.waitForURL(/\/board$/);
+      const bar = page.locator(".state-bar").filter({ hasText: "Ferry app is on its way from Jira." });
+      await bar.getByText("4 of 7 work items are here.").waitFor();
+      switches.brings.stopsAt = undefined;
+      await page.locator(".told").getByText("Ferry app is here, with 7 work items. 3 finished work items are in Jira still.").waitFor();
+      await page.locator(".told").getByRole("button", { name: "Put this away" }).click();
+      assert.equal(on.board().held.size, had + 7);
+
+      // Whoever wrote a comment there is the one of two with that name whom the number says, in their own colour.
+      const wrote = [...on.board().held.values()].map(({ whole }) => whole).find(({ elsewhere, comments }) => elsewhere?.tool === "jira" && comments.length > 0)!;
+      await on.open(`board/${wrote.id}`);
+      const note = page.locator(".beside").getByRole("listitem").filter({ hasText: "The comment number 1." });
+      await note.getByText("Mira Lund (Jira 1)", { exact: true }).waitFor();
+      await note.getByText("on Jira", { exact: true }).waitFor();
+      assert.deepEqual([await note.locator(".face").count(), await note.locator(".unsure-of").count()], [1, 0]);
+
+      // What only some may read is said to everybody in the team, with what no account can count.
+      const [one, other] = ["Jira 1", "Jira 2"].map((name) => on.board().people.flatMap(({ elsewhere = [] }) => elsewhere).find((there) => there.name === name)!.id) as [string, string];
+      const has = { [one]: { key: "FERRY-41", cards: 6 }, [other]: { key: "", cards: 0 } };
+      switches.stands = { space: { key: "FERRY-41", for_some: 1, hidden: 3, has }, left: [{ why: "comments_for_some", board: "Ferry app", count: 9 }], archived: { here: 0, there: 12, can_come: 12 } };
+      await side(page).click();
+      await page.waitForURL(/\/jira$/);
+      await its.getByRole("heading", { name: "Ferry app is in step" }).waitFor();
+      await its.getByText(/^Read from Jira (just now|\d+ seconds ago)\. Nothing has changed there since it came\.$/).waitFor();
+      await its.getByText(/^You brought it here on .+, from strait-ferries\.example\. 7 work items are from it\. Work made here is numbered from 10001 on, and what came from Jira keeps its key\.$/).waitFor();
+      await its.getByText("9 comments and up to 4 work items that only some may read").waitFor();
+      await its.getByText("Comments that Jira does not show to Brigade do not come here either, and we cannot count them.").waitFor();
+      await its.getByText("A work item that is moved or commented on here keeps its place in Jira.").waitFor();
+      // Of two people of one name each has the line that tells them apart, and nobody else has one.
+      const rows = its.locator(".who-is-who").getByRole("listitem");
+      await rows.filter({ hasText: "Mira Lund (Jira 1)" }).getByText("has FERRY-41 and 5 more", { exact: true }).waitFor();
+      await rows.filter({ hasText: "Mira Lund (Jira 2)" }).getByText("has no work item here", { exact: true }).waitFor();
+      assert.equal(await rows.getByText(/^has /).count(), 2);
+      assert.equal(await its.getByText("@Jira").count(), 0);
+      assert.doesNotMatch((await its.innerText()).replaceAll("Somebody on Jira", ""), /Trello|\bcards?\b|archive|on Jira/i);
+
+      // The second press, for what was finished by then.
+      await its.getByRole("button", { name: "Bring them too…" }).click();
+      await dialog(page).getByText("Bring the finished work of Ferry app too?").waitFor();
+      await dialog(page).getByText("12 work items come, each with its text and its comments.").waitFor();
+      await dialog(page).getByRole("button", { name: "Bring 12 work items" }).click();
+      await its.getByText("12 finished work items are on their way").waitFor();
+      switches.stands = { ...switches.stands, archived: { here: 12, there: 0, can_come: 0, came: { by: on.board().people[0]!.id, at: new Date().toISOString(), of: 12, items: 12 } } };
+      await on.open("jira");
+      await its.getByText("19 work items are from it, 12 of them from finished work items.").waitFor();
+
+      // Who somebody is can be changed here.
+      await its.getByRole("button", { name: /^Who .+ is/ }).first().click();
+      await dialog(page).getByRole("option", { name: "Not in the team" }).click();
+      await dialog(page).getByRole("heading", { name: /^Change who .+ in Jira is\?$/ }).waitFor();
+      await dialog(page).getByText(/ goes? from you to .+ in Jira, who is not in the team\.|^No work item changes now\./).waitFor();
+      await dialog(page).getByRole("button", { name: "No", exact: true }).click();
+
+      await its.getByRole("button", { name: "Pause" }).click();
+      await its.getByText("What changes in Jira comes here once it goes on.").waitFor();
+      await its.getByRole("button", { name: "Go on" }).click();
+      await its.getByRole("heading", { name: "Ferry app is in step" }).waitFor();
+
+      // Home says what happened to it, and leads there.
+      await on.open("home");
+      await page.getByRole("region", { name: "What changed" }).getByRole("link", { name: /Ferry app, from Jira/ }).click();
+      await page.waitForURL(/\/jira$/);
+
+      // A team follows one tool: the other has no page then, and the page of the lists says why it is not offered.
+      switches.look = "work";
+      switches.trials.set(`${TEAMS.ours} trello`, "everybody");
+      await on.open("trello");
+      await page.waitForURL(/\/jira$/);
+      await on.open("lists");
+      await page.getByText("Trello cannot come here as well. A team can follow only one tool, and yours follows Jira.").waitFor();
+      assert.equal(await page.getByRole("button", { name: /^Bring it from/ }).count(), 0);
+
+      await on.open("jira");
+      await its.getByRole("button", { name: "Let go of it…" }).click();
+      await dialog(page).getByText("All 19 work items stay here, with their comments and their keys, and nothing in Jira changes.").waitFor();
+      await dialog(page).getByText("Brigade reads nothing more in that space. It can still open it, until somebody takes that away in Jira. If you bring Ferry app here again, Brigade finds the work items that are here already.").waitFor();
+      await dialog(page).getByRole("button", { name: "Let go of it" }).click();
+      await its.getByText("No space from Jira comes here.").waitFor();
+      await its.getByText("7 work items here are from one that this team has let go of.").waitFor();
+      await side(page).waitFor({ state: "detached" });
+    } finally {
+      await on.end();
+    }
+  });
+
+  withEachLetters(test, "what only some may read is whole on a phone", async () => {
+    const { on, page, its } = await start();
+    try {
+      await page.getByRole("button", { name: "Bring it here" }).click();
+      await page.locator(".told").getByText("Ferry app is here").waitFor();
+      on.server.switches.stands = { space: { key: "FERRY-41", for_some: 1, hidden: 3 }, left: [{ why: "comments_for_some", board: "Ferry app", count: 9 }] };
+      await page.setViewportSize({ width: 390, height: 844 });
+      await on.open("jira");
+      const some = its.getByText("9 comments and up to 4 work items that only some may read");
+      await some.waitFor();
+      assert.ok(await some.evaluate((one) => one.scrollWidth <= one.clientWidth));
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("a space that Brigade cannot open any more says so without a reason, and what its owner can do", async () => {
+    const { on, page, its } = await start();
+    try {
+      Object.assign(on.server.switches.brings, { cards: 0, every: 60, held: "gone" });
+      await page.getByRole("button", { name: "Bring it here" }).click();
+      const bar = page.locator(".state-bar").filter({ hasText: "Ferry app stopped on its way from Jira." });
+      await bar.getByRole("button", { name: "See what to do" }).click();
+      await its.getByText("Brigade cannot open that space in Jira any more.").waitFor();
+      await its.getByText("We see only that, and not why. If it is still there, let Brigade into it again, then let go of it here and bring it again: the rest comes then.").waitFor();
+      await its.getByRole("button", { name: "Let go of it…" }).click();
+      const words = await dialog(page).innerText();
+      assert.match(words, /Brigade reads nothing more in that space\. If you bring Ferry app here again/);
+      assert.doesNotMatch(words, /Trello|\bcards?\b/);
+    } finally {
+      await on.end();
+    }
+  });
+});

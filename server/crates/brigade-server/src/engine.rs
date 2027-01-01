@@ -113,8 +113,8 @@ pub struct BoardAsk {
     /// The board that is folded already, by its name, and up to which position: the answer then has the changes
     /// after it. None when only the board's stand is asked for.
     pub folded: Option<(String, u64)>,
-    /// The feature in trial that this is a request of: whoever it is not on for is refused.
-    pub trial: Option<&'static Trial>,
+    /// The features in trial that this is a request of: whoever has none of them on is refused, where there is any.
+    pub trials: Vec<&'static Trial>,
 }
 
 /// What a member's request about the files of a team's board asks of it.
@@ -1489,9 +1489,8 @@ impl Engine {
         let reader = access::reader(&self.state, ask.browser.as_deref(), &ask.team_ref, now)?;
         let folded = ask.folded.as_ref();
         let team = self.state.teams.get(&ask.team_ref);
-        if let Some(trial) = ask.trial
-            && !team.is_some_and(|team| team.is_on(trial, &reader.person_id))
-        {
+        let is_on = |trial: &&Trial| team.is_some_and(|team| team.is_on(trial, &reader.person_id));
+        if !ask.trials.is_empty() && !ask.trials.iter().any(is_on) {
             return Err(Error::not_on());
         }
         let mut its = team.and_then(connected);

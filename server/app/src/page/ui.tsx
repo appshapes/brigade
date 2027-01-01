@@ -37,6 +37,8 @@ export type Over = { at?: At | undefined } & (
   | { is: "add-project" }
   /** Which board at Trello comes here. */
   | { is: "from-trello" }
+  /** Which space of Jira does. */
+  | { is: "from-jira" }
   | { is: "rename-project"; id: string }
   | { is: "add-requirement"; project: string; heading?: string | undefined }
   /** What can be done with a requirement, or one thing of it. */
@@ -98,7 +100,7 @@ export function useUi(): Ui {
   return useContext(UiContext)!;
 }
 
-export type Page = "home" | "board" | "roadmap" | "search" | "lists" | "people" | "projects" | "timeline" | "trello";
+export type Page = "home" | "board" | "roadmap" | "search" | "lists" | "people" | "projects" | "timeline" | "trello" | "jira";
 
 /** What stands for a release in the address, where a work item has its id. */
 const RELEASE = "release-";

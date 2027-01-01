@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { useNavigate } from "@tanstack/react-router";
 import { ask, Failed, isNotLetIn, sentence } from "../core/ask.ts";
 import { ago, noBoardYet, seesBoards, thereIs, troubleSaid } from "../core/from-trello.ts";
-import { followedOf, onFollowed } from "../core/followed.ts";
+import { followedOf, onFollowed, toolOf } from "../core/followed.ts";
 import { trialEnded } from "../core/trials.ts";
 import type { BoardAtTrello, FollowedAnswer, FromTrelloAnswer } from "../shapes.ts";
 import { Copy } from "./beside.tsx";
@@ -20,12 +20,13 @@ const AGAIN = 3000;
 /** Nobody looks at a page that is behind others for this long: it goes on when somebody comes back to it. */
 const UNSEEN = 10 * 60_000;
 
-/** Whether whoever looks can bring a board: it is for an owner of the team, where it is on. */
-export function useFromTrello(): boolean {
+/** Whether whoever looks can bring something from there: it is for an owner of the team, where it is on. */
+export function useFrom(tool: "trello" | "jira"): boolean {
   const isYours = useOwns();
-  const isOn = useTrial("trello") !== undefined;
+  const isOn = useTrial(tool) !== undefined;
   return isOn && isYours;
 }
+export const useFromTrello = () => useFrom("trello");
 
 /** What the server said last of the boards whose work is here. */
 export function useFollowed(): FollowedAnswer | undefined {
@@ -33,14 +34,33 @@ export function useFollowed(): FollowedAnswer | undefined {
   return useSyncExternalStore(onFollowed, () => followedOf(team_ref));
 }
 
-/** The question, on Home while the board is empty and on the page of the lists, for whom it is for. */
-export function AsksForTrello({ children }: { children: ReactNode }) {
+/** Whether something of that tool can come: a team follows one tool, and one space of Jira. None where it is not for whoever looks. */
+export function useCanCome(tool: "trello" | "jira"): boolean | undefined {
+  const answer = useFollowed();
+  const isFree = !answer?.boards.length || (tool === "trello" && toolOf(answer) === "trello");
+  return useFrom(tool) ? isFree : undefined;
+}
+
+/** The question, on Home while the board is empty and on the page of the lists, for whom it is for. `of` says where the work is now, and `isWhole` is where it is said why only one of the tools is asked about. */
+export function AsksToBring({ of, isWhole }: { of: (where: string) => ReactNode; isWhole?: true }) {
   const ui = useUi();
-  if (!useFromTrello()) return null;
+  const isJiras = toolOf(useFollowed()) === "jira";
+  const [trello, jira] = [useCanCome("trello"), useCanCome("jira")];
+  const cannot = isWhole && (isJiras ? trello : jira) === false && (
+    <p className="quiet small">{isJiras ? "Trello" : "Jira"} cannot come here as well. A team can follow only one tool, and yours follows {isJiras ? "Jira" : "Trello"}.</p>
+  );
+  if (!trello && !jira) return cannot && <section className="asks-trello">{cannot}</section>;
   return (
     <section className="asks-trello">
-      <div>{children}<button type="button" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "from-trello" })}>Bring it from Trello</button></div>
+      <div>
+        {of(!jira ? "on Trello" : trello ? "in Trello or Jira" : "in Jira")}
+        <span>
+          {trello && <button type="button" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "from-trello" })}>Bring it from Trello</button>}
+          {jira && <button type="button" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "from-jira" })}>Bring it from Jira</button>}
+        </span>
+      </div>
       <p className="quiet small">You see how it will look before anything changes.</p>
+      {cannot}
     </section>
   );
 }
@@ -54,50 +74,68 @@ interface Seen {
   isNew?: boolean;
 }
 
-/** What Trello has for this team, asked for again and again while the dialog is open. `isToShow`: a name for a list is wanted from the first. */
-export function useSeen(close: () => void, isToShow = false): Seen & { another: () => void } {
+/**
+ * Asks again and again while a dialog is open, as long as somebody looks at it, and at once when `of` is another than before. The dialog closes when the
+ * feature was turned off or whoever looks is let in no more.
+ */
+export function useAsked<T>(tool: "trello" | "jira", close: () => void, of: unknown, asks: (signal: AbortSignal) => Promise<T>, took: (answer: T) => void, failed: (says: string) => void): void {
   const { store: { team_ref }, refused } = useTeam();
-  const [seen, setSeen] = useState<Seen>({ at: 0 });
-  const [more, setMore] = useState(isToShow ? 1 : 0);
-  // The name that stood here last, also while none does because its board is there.
-  const had = useRef<string>(undefined);
+  const now = useRef({ asks, took, failed });
+  now.current = { asks, took, failed };
   useEffect(() => {
     const over = new AbortController();
     let hidden = document.hidden ? Date.now() : undefined;
     let timer: ReturnType<typeof setTimeout>;
     let isWaiting = false;
-    const asks = async (another: boolean) => {
+    const again = async () => {
       isWaiting = false;
       try {
-        const answer = await ask("from-trello", { team_ref, ...(another && { another }), ...(had.current && { had: had.current }) }, AbortSignal.any([over.signal, AbortSignal.timeout(20_000)]));
+        const answer = await now.current.asks(AbortSignal.any([over.signal, AbortSignal.timeout(20_000)]));
         if (over.signal.aborted) return;
-        const isOther = had.current !== undefined && had.current !== answer.word;
-        if (answer.word) had.current = answer.word;
-        setSeen(({ isNew }) => ({ answer, at: Date.now(), isNew: !!answer.word && (isOther || !!isNew) }));
-        another = false;
+        now.current.took(answer);
       } catch (error) {
         if (over.signal.aborted) return;
-        if (error instanceof Failed && error.reason === "not_on") return close(), trialEnded(team_ref, "trello");
+        if (error instanceof Failed && error.reason === "not_on") return close(), trialEnded(team_ref, tool);
         if (isNotLetIn(error)) return close(), refused(error);
-        setSeen((was) => ({ ...was, failed: sentence(error) }));
+        now.current.failed(sentence(error));
       }
       isWaiting = true;
-      timer = setTimeout(() => hidden !== undefined && Date.now() - hidden > UNSEEN ? undefined : void asks(another), AGAIN);
+      timer = setTimeout(() => hidden !== undefined && Date.now() - hidden > UNSEEN ? undefined : void again(), AGAIN);
     };
     const turned = () => {
       hidden = document.hidden ? Date.now() : undefined;
-      // Whoever comes back from Trello wants to see it now.
-      if (hidden === undefined && isWaiting) clearTimeout(timer), void asks(false);
+      // Whoever comes back from there wants to see it now.
+      if (hidden === undefined && isWaiting) clearTimeout(timer), void again();
     };
     document.addEventListener("visibilitychange", turned);
-    void asks(more > 0);
+    void again();
     return () => {
       over.abort();
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", turned);
     };
-  }, [team_ref, more, refused]);
-  return { ...seen, another: () => (had.current = undefined, setMore((was) => was + 1)) };
+  }, [team_ref, of, refused]);
+}
+
+/** What Trello has for this team, asked for again and again while the dialog is open. `isToShow`: a name for a list is wanted from the first. */
+export function useSeen(close: () => void, isToShow = false): Seen & { another: () => void } {
+  const { store: { team_ref } } = useTeam();
+  const [seen, setSeen] = useState<Seen>({ at: 0 });
+  const [more, setMore] = useState(0);
+  // Another name is asked for until an answer came.
+  const wants = useRef(isToShow);
+  // The name that stood here last, also while none does because its board is there.
+  const had = useRef<string>(undefined);
+  useAsked("trello", close, more,
+    (signal) => ask("from-trello", { team_ref, ...(wants.current && { another: true }), ...(had.current && { had: had.current }) }, signal),
+    (answer) => {
+      const isOther = had.current !== undefined && had.current !== answer.word;
+      if (answer.word) had.current = answer.word;
+      wants.current = false;
+      setSeen(({ isNew }) => ({ answer, at: Date.now(), isNew: !!answer.word && (isOther || !!isNew) }));
+    },
+    (failed) => setSeen((was) => ({ ...was, failed })));
+  return { ...seen, another: () => ((had.current = undefined), (wants.current = true), setMore((was) => was + 1)) };
 }
 
 /** The time, each second. */
@@ -110,7 +148,8 @@ export function useNow(): number {
   return now;
 }
 
-export const Given = ({ text }: { text: string }) => <span className="to-copy"><code>{text}</code><Copy text={text} /></span>;
+/** An address goes on in the next line after its "@" alone, and a code not at all, as long as there is room for it. */
+export const Given = ({ text }: { text: string }) => <span className="to-copy"><code>{text.split(/(?<=@)/).map((part) => <span key={part}>{part}</span>)}</code><Copy text={text} /></span>;
 
 /**
  * The name that a list there is to have. Whoever used one that ended meanwhile is told how to go on, and so is whoever used it on another

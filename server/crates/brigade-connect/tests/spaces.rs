@@ -13,12 +13,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use brigade_board::Board;
+use brigade_board::item::Item;
 use brigade_board::time::Instant;
 use brigade_connect::arrive::{Here, Numbered};
 use brigade_connect::back::Went;
-use brigade_connect::follow::{Awaited, Following, Prints, follow};
+use brigade_connect::follow::{Awaited, Following, Prints, board_then, follow};
 use brigade_connect::jira::differs::differs;
 use brigade_connect::jira::{Answered, EPIC, JIRA, Part, ROW, Settled, Unreadable, Wanted, read, wanted};
+use brigade_connect::past::{Of, archived_here, archived_there, past};
 use brigade_connect::source::{
     Behind, Line, NotHere, Other, ReleasesAre, Source, SourceBoard, SourceCard, SourcePerson, SourceRelease,
     Ways,
@@ -75,7 +77,8 @@ impl Texts {
             comments: comments.collect(),
             settled: Settled {
                 out: None,
-                dropped: dropped.map(|id| id.as_str().unwrap().to_owned()).collect(),
+                dropped: Some(dropped.map(|id| id.as_str().unwrap().to_owned()).collect()),
+                past: None,
             },
         }
     }
@@ -370,7 +373,7 @@ fn what_has_no_room_or_no_free_name_here_is_said_all_the_same() {
         let without_link = releases.iter().find(|one| one.name == "Harbour 9").unwrap();
         assert_eq!(
             without_link.notes.text,
-            "Written in Jira: Harbour 9\n\nBoarding works in the tunnel."
+            "Written in Jira: Harbour 9\nPlanned in Jira for January 15, 2027.\n\nBoarding works in the tunnel."
         );
     }
 }
@@ -515,6 +518,56 @@ fn finished_work_is_off_the_lists_after_two_weeks_and_once_it_is_out() {
     }
 }
 
+/// What was finished there by then comes when the owner says so: each as it ended, on the day when it did, and into no release that is out.
+#[test]
+fn what_was_finished_before_the_space_came_comes_later_as_ended_work() {
+    let since = json!("2026-12-15T10:00:00.000+0100");
+    let mut texts =
+        Texts::of("versions").with(10, |fields| fields["statuscategorychangedate"] = since.clone());
+    let (comes, here) = arrival(&texts.read().unwrap());
+    texts.settled.past = Some(BTreeSet::new());
+    let listed = texts.read().unwrap();
+    assert!({ listed.cards.iter() }.all(|card| card.is_in_part && card.title.is_empty()));
+    let finished = archived_there(&listed, JIRA, &here);
+    assert_eq!(finished, ["1004111", "1004110", "1004108"], "the latest first");
+
+    texts.settled.past = Some(finished.into_iter().collect());
+    let source = Source {
+        tool: JIRA,
+        boards: vec![texts.read().unwrap()],
+    };
+    let before = Here {
+        board: &here,
+        people: &[],
+        known: None,
+        connection: "00000000000000ee",
+        read_at: read_at(),
+        numbers: Numbered::Kept,
+    };
+    let files = past(&source, &before, &comes.shown().goes, read_at()).unwrap();
+    let then = board_then(&here, &files);
+    let of = Of {
+        tool: JIRA,
+        board: &source.boards[0].id,
+        since: read_at(),
+    };
+    assert_eq!(archived_here(&then, of), 3);
+    let ended = |key: &str| {
+        let mut all = then.items();
+        let is = |item: &&Item| item.elsewhere.as_ref().is_some_and(|from| from.key == key);
+        let item = all.find(is).unwrap();
+        assert!(!item.title.is_empty() && item.releases.is_empty());
+        (item.state.clone(), item.said.state_at.unwrap().rfc3339())
+    };
+    let was = ("done".to_owned(), "2026-12-15T09:00:00Z".to_owned());
+    assert_eq!(ended("QUAY-10"), was);
+    assert_eq!(
+        (ended("QUAY-8").0, ended("QUAY-11").0),
+        ("done".to_owned(), "dropped".to_owned())
+    );
+    assert!(archived_there(&source.boards[0], JIRA, &then).is_empty());
+}
+
 #[test]
 fn versions_come_out_only_where_one_that_is_ahead_has_open_work() {
     let mut texts = Texts::of("versions");
@@ -598,7 +651,7 @@ fn statuses_of_one_name_end_work_alike() {
         statuses.push(ends(&format!("2000{nth}"), "Rejected"));
     }
     texts.statuses = all.to_string();
-    texts.settled.dropped = BTreeSet::from(["20001".to_owned()]);
+    texts.settled.dropped = Some(BTreeSet::from(["20001".to_owned()]));
     // The epic that is finished, too: what is not going to be done does not come out.
     let space = texts
         .with(10, |fields| fields["status"] = ends("20000", "rejected"))
@@ -614,13 +667,25 @@ fn statuses_of_one_name_end_work_alike() {
     assert!(!space.cards.iter().any(|card| card.key == "PIER-10"));
 }
 
+/// Until the owner says it, what ends work that is not going to be done is known by its name. Jira has only one word for both.
+#[test]
+fn what_is_dropped_is_proposed_by_the_name_of_its_status() {
+    let mut texts = Texts::of("versions");
+    let said = texts.read().unwrap();
+    texts.settled.dropped = None;
+    assert_eq!(texts.read().unwrap(), said);
+    texts.settled.dropped = Some(BTreeSet::new());
+    let ends = texts.read().unwrap().ends;
+    assert!(ends.len() == 2 && ends.iter().all(|end| !end.is_dropped));
+}
+
 /// A company can give its epics a status of their own. The owner is asked about it where an epic is a release, and it is the name of no list.
 #[test]
 fn an_epic_ends_in_a_status_that_no_card_has() {
     let abandoned = json!({"id": "20009", "name": "Abandoned", "statusCategory": {"key": "done"}});
     let texts = |out: ReleasesAre| {
         let mut texts = Texts::of("epics").with(4, |fields| fields["status"] = abandoned.clone());
-        (texts.settled.out, texts.settled.dropped) = (Some(out), BTreeSet::from(["20009".to_owned()]));
+        (texts.settled.out, texts.settled.dropped) = (Some(out), Some(BTreeSet::from(["20009".to_owned()])));
         texts.read().unwrap()
     };
     let space = texts(ReleasesAre::Epics);

@@ -54,7 +54,8 @@ export type Reason =
   | "not_known_yet"
   /** A gateway of the server is nobody to join, to part, to invite or to make an owner. */
   | "is_a_gateway"
-  /** Of `bring`: the team follows another workspace, the board is being let go of, or the team follows as many as it can. */
+  /** Of `bring`: the team follows another tool or another workspace, the board is being let go of, or the team follows as many as it can. */
+  | "another_tool"
   | "another_workspace"
   | "leaving"
   | "too_many_boards"
@@ -1304,7 +1305,35 @@ export interface FromTrelloAnswer {
   is_strangers?: true;
   /** How long ago Trello answered, if it did since this server started, and what is wrong now. */
   seen_seconds?: number;
-  trouble?: TrelloTrouble;
+  trouble?: ToolTrouble;
+}
+/**
+ * `from-jira`, the owner's, where it is on: the space that this team says is theirs, by a code of ours in its description. It is asked again while
+ * somebody waits for it. `key` is what they typed, and is left out while they typed nothing: the server then keeps the one it has. `another` asks for
+ * a code for another space, once one was found.
+ */
+export interface FromJiraAsk {
+  team_ref: string;
+  key?: string;
+  another?: boolean;
+}
+export interface FromJiraAnswer {
+  /** Where people open the one Jira that this server works with. */
+  site: string;
+  /** Whom they let into the space there. It is missing until Jira answered for the first time since the server started. */
+  account?: { name: string; address: string };
+  /** What goes into the description, until a space has it. */
+  code?: string;
+  /** The space that is looked at, as Jira writes its key, and for how long it has been. It is missing for what can be no key. */
+  key?: string;
+  for_seconds?: number;
+  /** How long ago Jira answered. That it has no such space for us is not said. */
+  seen_seconds?: number;
+  trouble?: ToolTrouble;
+  /** The one that had the code. */
+  space?: { id: string; key: string; name: string };
+  /** Whether everybody who uses this Jira can change every space. */
+  is_everybodys?: true;
 }
 /** Of `bring`: boards as `look` showed them, by what was read for each and what was said of them. `shown` is what the look
  * said of where the lists go, word for word: they come so or not at all. `read_again` when the server has one of the readings no more, and
@@ -1313,15 +1342,22 @@ export interface FromTrelloAnswer {
  * there, and of any other its owners are told. */
 export interface BringAsk {
   team_ref: string;
+  tool?: "jira";
   readings: string[];
   workspace?: string;
   seen?: string[];
   answers?: LookAnswers;
   shown?: ShownLists;
 }
+/** A board that is followed: of Trello, where no tool is named. */
+export interface OfBoard {
+  team_ref: string;
+  tool?: "jira";
+  board: string;
+}
 /** `followed`: the boards of another tool whose work is here, for everybody in the team. */
 export interface FollowedAnswer {
-  /** The workspace there, empty while none is connected or it has no name. */
+  /** The workspace there, or the site of a Jira, empty while none is connected or it has no name. */
   workspace: string;
   /** The server's time, by which the times of a board are. */
   now: Time;
@@ -1332,8 +1368,9 @@ export interface FollowedAnswer {
   colours?: Record<string, string>;
   /** The first number of work that is made here, the last one: the cards keep theirs, and those before it are what it was until they came near. */
   numbers_from?: number[];
-  /** How many work items came from boards that were let go of. */
+  /** How many work items came from boards of Trello that were let go of, and how many from spaces of Jira. */
   let_go: number;
+  let_go_jira?: number;
   /** What happened last to each of the boards that came here or were let go of lately, also when none is followed. */
   told?: BoardTold[];
   /** The address of the workspace there. */
@@ -1373,6 +1410,8 @@ export interface BoardTold {
   with?: { workspace: string; since: Time };
 }
 export interface BoardFollowed {
+  /** The tool that it is of: Trello where there is none. */
+  tool?: "jira" | Unknown;
   id: string;
   name: string;
   link: string;
@@ -1406,8 +1445,10 @@ export interface BoardFollowed {
   back?: { at: Time; cards: number };
   /** What stayed there, but for the archived cards. */
   left?: LeftThere[];
-  /** The cards that were archived there before it came, where it has any: how many of them are here, how many are not, and how many of those can come. */
+  /** The cards that were archived there before it came, or what was finished in a space by then, where it has any: how many of them are here, how many are not, and how many of those can come. */
   archived?: ArchivedCards;
+  /** Of a space of Jira: the key of one of its issues, how many of them only some may read, and up to how many more Jira does not show. */
+  space?: Pick<SpaceThere, "key" | "for_some" | "hidden"> & { /** What each of several people of one name there has of it here, by their id there. */ has?: SpaceLooked["has"] };
   /** What is another here than there, the first hundred, and how many there are. */
   apart?: ApartFrom[];
   apart_count?: number;
@@ -1549,7 +1590,7 @@ export interface CameIn {
 }
 /** The first seven wait for somebody: nothing more comes until they did something. With the others the server goes on by itself. */
 export type Held = "gone" | "added_again" | "lists_changed" | "closed" | "no_room" | "too_large" | "no_account" | "refused" | "busy" | "late" | "down" | "hour" | "fault";
-export type TrelloTrouble = "refused" | "busy" | "late" | "down" | "too_large";
+export type ToolTrouble = "refused" | "busy" | "late" | "down" | "too_large";
 export interface BoardAtTrello {
   id: string;
   name: string;
@@ -1586,7 +1627,8 @@ export interface ReadThere {
  * refuses with `read_again` when one of them is gone. `answers` is what whoever looks has said so far, by the ids there: which boards come, where a list goes, and who somebody is, `""` for nobody of
  * the team.
  */
-export type LookAsk = { team_ref: string; answers?: LookAnswers } & ({ boards: string[] } | { workspace: string } | { readings: string[] });
+/** `tool` is missing for a board on Trello. `dropped`, for a space of Jira: the ids of the statuses that end work which is not going to be done; without it, as their names say. */
+export type LookAsk = { team_ref: string; answers?: LookAnswers; tool?: "jira" } & ({ boards: string[]; dropped?: string[] } | { workspace: string } | { readings: string[] });
 /** Trello takes its time: so many cards are read, and it is to be asked for again. */
 export interface StillReading {
   still_reading: { cards: number };
@@ -1625,6 +1667,7 @@ export interface LookAnswer {
     numbers_anew?: true;
     shown?: ShownLists;
     hangs?: HangsThere;
+    there?: SpaceLooked;
   };
   /** One for each of `beside.boards`, in their order, which is that in which they were made there. */
   readings: string[];
@@ -1748,9 +1791,30 @@ export interface SpaceThere {
   /** Fields that a company made for itself. */
   more_fields: number;
 }
+/** What the look says of a Jira space alone. */
+export interface SpaceLooked extends SpaceThere {
+  /** Where people open that Jira. */
+  site: string;
+  /** What ends work there. */
+  ends: EndThere[];
+  /** What each person who has work there has of what comes, by their id there: the first of it, and how much it is. */
+  has: Record<string, { key: string; cards: number }>;
+  /** Whether everybody who uses that Jira can change every space. */
+  is_everybodys: boolean;
+  /** Whether Brigade may change nothing in that space. */
+  only_reads: boolean;
+  /** What its project is called here, where that is not as the space: a project here has that name already. */
+  project?: string;
+}
+export interface EndThere {
+  id: string;
+  name: string;
+  /** Whether the work is not going to be done then. */
+  is_dropped: boolean;
+}
 
 /** The features in trial, by the names that the server has them under: one that leaves its trial leaves this line too. */
-export type TrialName = "timeline" | "trello" | "files";
+export type TrialName = "timeline" | "trello" | "jira" | "files";
 /** What is on for whoever asks: for everybody in the team, or for some of whom they are one. What is off for them is not here, nor who has it. */
 export type Trials = Partial<Record<TrialName, "everybody" | "some">>;
 /** `trials`: every feature in trial, and for whom each is on. An owner of the team alone is told. */
@@ -2080,16 +2144,17 @@ export interface Requests {
   trial: { asks: TrialAsk; answers: TrialsAnswer };
   look: { asks: LookAsk; answers: LookAnswer | StillReading };
   "from-trello": { asks: FromTrelloAsk; answers: FromTrelloAnswer };
+  "from-jira": { asks: FromJiraAsk; answers: FromJiraAnswer };
   bring: { asks: BringAsk; answers: { boards: string[] } };
   followed: { asks: { team_ref: string }; answers: FollowedAnswer };
   /** Its archived cards, as many as `can_come` says. A conflict `other_number` when that is another number by now, and nothing comes then. */
-  "bring-archived": { asks: { team_ref: string; board: string; cards: number }; answers: { board: string } };
+  "bring-archived": { asks: OfBoard & { cards: number }; answers: { board: string } };
   /** Of boards that wait for an owner's yes: they stay there. One that does not wait stays as it is. */
   "leave-there": { asks: { team_ref: string; boards: string[] }; answers: { left: true } };
-  "let-go": { asks: { team_ref: string; board: string }; answers: { let_go: true } };
-  pause: { asks: { team_ref: string; board: string; is_paused: boolean }; answers: { paused: boolean } };
+  "let-go": { asks: OfBoard; answers: { let_go: true } };
+  pause: { asks: OfBoard & { is_paused: boolean }; answers: { paused: boolean } };
   /** Who somebody there is here, by their id there: the person, or an empty id for nobody of the team. Without one nothing changes, and the answer is how many work items go with them. */
-  "who-is": { asks: { team_ref: string; member: string; person_id?: PersonId }; answers: { goes: number } | { person_id: PersonId } };
+  "who-is": { asks: { team_ref: string; tool?: "jira"; member: string; person_id?: PersonId }; answers: { goes: number } | { person_id: PersonId } };
   /** Of a board that Brigade was taken off, or that was moved away. A conflict `not_there`, `elsewhere` or `not_shown` says what is to be done there first. */
   "take-back": { asks: { team_ref: string; board: string }; answers: { is: "here" } };
   /** Whether what changes here goes there. */

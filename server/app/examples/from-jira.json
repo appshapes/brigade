@@ -1,0 +1,153 @@
+[
+  {
+    "shows": "Before somebody says which space it is.",
+    "request": "from-jira",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "site": "strait-ferries.example",
+        "account": {
+          "name": "Brigade",
+          "address": "brigade@serviceaccount.example"
+        },
+        "code": "ops-7Q2K"
+      }
+    }
+  },
+  {
+    "shows": "No code in the space of that key: whether there is such a space, and whether Brigade can open it, is not said.",
+    "request": "from-jira",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "key": "QUAY"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "site": "strait-ferries.example",
+        "account": {
+          "name": "Brigade",
+          "address": "brigade@serviceaccount.example"
+        },
+        "code": "ops-7Q2K",
+        "key": "QUAY",
+        "for_seconds": 360,
+        "seen_seconds": 4
+      }
+    }
+  },
+  {
+    "shows": "The space has the code in its description.",
+    "request": "from-jira",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "key": "QUAY"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "site": "strait-ferries.example",
+        "account": {
+          "name": "Brigade",
+          "address": "brigade@serviceaccount.example"
+        },
+        "space": {
+          "id": "10041",
+          "key": "QUAY",
+          "name": "Quay app"
+        }
+      }
+    }
+  },
+  {
+    "shows": "The same on a Jira where everybody can change every space.",
+    "request": "from-jira",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "key": "QUAY"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "site": "strait-ferries.example",
+        "account": {
+          "name": "Brigade",
+          "address": "brigade@serviceaccount.example"
+        },
+        "space": {
+          "id": "10041",
+          "key": "QUAY",
+          "name": "Quay app"
+        },
+        "is_everybodys": true
+      }
+    }
+  },
+  {
+    "shows": "It is another space: the code that was found is used up.",
+    "request": "from-jira",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "another": true
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "site": "strait-ferries.example",
+        "account": {
+          "name": "Brigade",
+          "address": "brigade@serviceaccount.example"
+        },
+        "code": "ops-M4XD"
+      }
+    }
+  },
+  {
+    "shows": "Jira does not answer now.",
+    "request": "from-jira",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "key": "QUAY"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "site": "strait-ferries.example",
+        "account": {
+          "name": "Brigade",
+          "address": "brigade@serviceaccount.example"
+        },
+        "code": "ops-7Q2K",
+        "key": "QUAY",
+        "for_seconds": 42,
+        "seen_seconds": 42,
+        "trouble": "down"
+      }
+    }
+  },
+  {
+    "shows": "Jira has not answered yet since this server started.",
+    "request": "from-jira",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "site": "strait-ferries.example",
+        "code": "ops-7Q2K",
+        "trouble": "late"
+      }
+    }
+  }
+]

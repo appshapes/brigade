@@ -57,7 +57,7 @@ export function Several({ answer, isYours }: { answer: FollowedAnswer; isYours: 
         <Some of={stand.rows}>{(row) => <Line key={row.id} row={row} isWhole={is_whole === true} isAlone={!is_whole || !answer.link} letGo={() => setLeaves([row.id])} />}</Some>
       </Its>
       <ItsWork boards={here} came={answer.came} isYours={isYours} isOne={here.length === 1} />
-      <WhoIsWho isYours={isYours} canChange={isYours && here.length === boards.length} />
+      <WhoIsWho tool="trello" isYours={isYours} canChange={isYours && here.length === boards.length} />
       {here.some(({ files }) => files) && (
         <section aria-label="Files" className="files-of-many">
           <h3>Files</h3>

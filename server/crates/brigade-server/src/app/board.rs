@@ -33,18 +33,20 @@ use brigade_connect::arrive::{BoardComes, Here, Left, ListGoes, Numbered, Person
 use brigade_connect::attached::{Hang, hang};
 use brigade_connect::back::Stayed;
 use brigade_connect::follow::{Apart, CameIn, came_in, differs};
+use brigade_connect::jira::JIRA;
 use brigade_connect::made::{QUIET_AT_MOST, Silent, silent};
 use brigade_connect::past::{MOST_ARCHIVED, Of as Past, archived_here, missing, room_for_archived};
 use brigade_connect::right::{KnownAs, goes_with, put_right};
-use brigade_connect::source::{Source, Tool};
+use brigade_connect::source::{ReleasesAre, Source, SourceBoard, Tool};
+use brigade_connect::trello::TRELLO;
 use brigade_connect::{Answers, Shown, arrive, connection_of, numbers};
 use brigade_core::access::Reader;
 use brigade_core::board::Change;
-use brigade_core::connections::{Bringing, Brought, Connection, Followed, Stage, Told, Whole};
+use brigade_core::connections::{Bringing, Brought, Connection, Followed, Space, Stage, Told, Whole};
 use brigade_core::limits::{MAX_BOARD_CHANGES, MAX_CHANGE_BYTES};
 use brigade_core::people::{Carries, Known, gateway_of, instant};
 use brigade_core::state::Sentence;
-use brigade_core::trials::{FILES, TIMELINE, TRELLO};
+use brigade_core::trials::{FILES, TIMELINE, Trial};
 use brigade_core::{Code, Error};
 use ring::digest::{SHA256, digest};
 use serde::Serialize;
@@ -238,6 +240,9 @@ struct LookBeside<'a> {
     /// Where each list goes, for whoever brings it as they see it.
     shown: Shown,
     hangs: HangsThere,
+    /// What its tool alone has to say of it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    there: Option<Value>,
 }
 
 /// The projects whose pages have something of a change in one of the board's directories.
@@ -849,7 +854,7 @@ impl Fold {
         (stand, follow, there): (&HashMap<String, Stands>, &HashMap<String, Standing>, &ThereNow),
     ) -> Result<String, Error> {
         let tool = tool_of(connected);
-        let (mut here, mut let_go) = (HashMap::<&str, usize>::new(), 0);
+        let (mut here, mut let_go) = (HashMap::<&str, usize>::new(), HashMap::<&str, usize>::new());
         let mut stayed = HashMap::<&str, usize>::new();
         let mut renumbered = HashMap::<&str, usize>::new();
         let mut others = HashMap::<&str, Vec<Apart<'_>>>::new();
@@ -862,7 +867,7 @@ impl Fold {
             };
             has_one.insert(item.number);
             if from.stands == LET_GO {
-                let_go += 1;
+                *let_go.entry(from.tool.as_str()).or_default() += 1;
                 *stayed.entry(from.board_id.as_str()).or_default() += 1;
             } else {
                 *here.entry(from.board_id.as_str()).or_default() += 1;
@@ -898,6 +903,9 @@ impl Fold {
                     "since": board.since.rfc3339(), "is": board.is,
                     "cards": here.get(id.as_str()).copied().unwrap_or_default(),
                 });
+                if tool == JIRA {
+                    one["tool"] = json!(tool.key);
+                }
                 if there.only_reads.contains(id) {
                     one["only_reads"] = json!(true);
                 }
@@ -922,6 +930,9 @@ impl Fold {
                         .retain(|one| !(one.why.is_of_none() && has_one.contains(&one.number)));
                     its.stays.extend(self.is_silent((id, board), &its));
                     is_here(&mut one, board, &its, &others);
+                    if tool == JIRA {
+                        one["space"] = space_here(&self.board, id, its.closed.unwrap_or_default());
+                    }
                     let waits_for = its.waits_for.as_ref().and_then(|id| self.board.item(id));
                     if let Some(item) = waits_for {
                         one["waits_for"] = json!(item.number);
@@ -968,9 +979,13 @@ impl Fold {
             true => Vec::new(),
             false => came_in(&self.board, tool.key, MOST_CAME),
         };
+        let let_go = |tool: Tool| let_go.get(tool.key).copied().unwrap_or_default();
         let mut all = json!({
-            "now": now().rfc3339(), "workspace": workspace.unwrap_or_default(), "boards": boards, "let_go": let_go, "told": told,
+            "now": now().rfc3339(), "workspace": workspace.unwrap_or_default(), "boards": boards, "let_go": let_go(TRELLO), "told": told,
         });
+        if let_go(JIRA) > 0 {
+            all["let_go_jira"] = json!(let_go(JIRA));
+        }
         if !came.is_empty() {
             all["came"] = json!(came);
         }
@@ -1126,10 +1141,39 @@ fn is_here(one: &mut Value, board: &Followed, its: &Standing, others: &[Apart<'_
     }
 }
 
+/// What the page says of a space beside what it says of a board of any tool: the key of one of its issues, how many of them are closed
+/// to us, and what each of several people of one name there has of it here, by their id there.
+fn space_here(board: &Board, space: &str, (for_some, hidden): (usize, usize)) -> Value {
+    let mut named = BTreeMap::<String, BTreeSet<&str>>::new();
+    // What tells two of one name apart here stands behind it.
+    let behind = format!(" ({}", JIRA.name);
+    let people = board.people.everyone().flat_map(|who| &who.elsewhere);
+    for one in people.filter(|one| one.tool == JIRA.key) {
+        let name = one.shown.split(&behind).next().unwrap_or_default();
+        named.entry(name.to_lowercase()).or_default().insert(&one.id);
+    }
+    let of_one_name = named.into_values().filter(|ids| ids.len() > 1).flatten();
+    let mut has: BTreeMap<&str, (&str, usize)> = of_one_name.map(|id| (id, ("", 0))).collect();
+    let mut first = "";
+    let here = board.items().filter_map(|item| item.elsewhere.as_ref());
+    for from in here.filter(|from| from.board_id == space && from.stands != LET_GO) {
+        first = if first.is_empty() { &from.key } else { first };
+        for person in &from.people {
+            if let Some((key, count)) = has.get_mut(person.id.as_str()) {
+                *key = if *count == 0 { &from.key } else { key };
+                *count += 1;
+            }
+        }
+    }
+    let has = { has.into_iter() }.map(|(id, (key, cards))| (id, json!({"key": key, "cards": cards})));
+    let has: BTreeMap<&str, Value> = has.collect();
+    json!({"key": first, "for_some": for_some, "hidden": hidden, "has": has})
+}
+
 /// The tool that a team is connected to.
 fn tool_of(connected: Option<&Connection>) -> Tool {
     let named = connected.and_then(|connected| tool::named(&connected.tool));
-    named.unwrap_or(brigade_connect::trello::TRELLO)
+    named.unwrap_or(TRELLO)
 }
 
 /// How the archived cards of a board that is here stand, where it has any: how many are not here, how many of those can come, and how
@@ -1304,6 +1348,9 @@ impl Looking {
                     empty: shown.empty,
                     words: reading.map(|one| one.words.clone()).unwrap_or_default(),
                     added: reading.map(|one| one.added.clone()).unwrap_or_default(),
+                    space: { source.boards.iter() }
+                        .find(|there| there.id == board.id)
+                        .and_then(space_of),
                 }
             });
         let there = source.boards.iter().find(|there| there.id == first.id);
@@ -1344,6 +1391,7 @@ impl Looking {
         (team_ref, build): (&str, &str),
         (source, answers, read_at): (&Source, &Answers, Moment),
         files: FilesThere,
+        mut there: Option<Value>,
     ) -> Result<String, Error> {
         let (people, connection) = (self.people(), connection_to(team_ref, source));
         let arrival = arrive(
@@ -1386,6 +1434,11 @@ impl Looking {
         then.take(&self.stand, &[])?;
         then.rows.retain(|id, _| comes.contains(id));
         let whole = then.whole(team_ref, &self.asked.reader, build, Beside::of(&self.asked))?;
+        // Whoever has a project of that name already sees what this one is called before they say yes.
+        let another = arrival.projects.iter().find(|project| project.is_another);
+        if let (Some(there), Some(project)) = (&mut there, another) {
+            there["project"] = json!(project.name);
+        }
         let beside = text(&LookBeside {
             tool: arrival.tool.name,
             boards: &arrival.boards,
@@ -1398,6 +1451,7 @@ impl Looking {
             numbers_anew: self.numbers(source, answers) != Numbered::Kept,
             shown: arrival.shown(),
             hangs,
+            there,
         })?;
         Ok(format!("{{\"board\":{whole},\"beside\":{beside}}}"))
     }
@@ -1813,18 +1867,18 @@ impl Folds {
             Question::Changes(after, _) => Some(after.clone()),
             _ => None,
         };
-        let trial = match question {
-            Question::Written(..) => Some(&TIMELINE),
-            Question::Followed(..) => Some(&TRELLO),
-            Question::File(_) => Some(&FILES),
-            _ => None,
+        let trials = match question {
+            Question::Written(..) => vec![&TIMELINE],
+            Question::Followed(..) => tool::switches(),
+            Question::File(_) => vec![&FILES],
+            _ => Vec::new(),
         };
         let ask = BoardAsk {
             browser,
             team_ref: team_ref.to_owned(),
             after,
             folded: None,
-            trial,
+            trials,
         };
         // Before a fold is made or kept for anybody.
         stand_of(&engine.board(ask.clone()).await?)?;
@@ -1904,13 +1958,14 @@ impl Folds {
         team_ref: &str,
         (together, files): (Together, FilesThere),
         answers: Answers,
+        (trial, there): (&'static Trial, Option<Value>),
     ) -> Result<String, Error> {
         let ask = BoardAsk {
             browser,
             team_ref: team_ref.to_owned(),
             after: None,
             folded: None,
-            trial: Some(&TRELLO),
+            trials: vec![trial],
         };
         // Before a fold is made or kept for anybody.
         stand_of(&engine.board(ask.clone()).await?)?;
@@ -1925,7 +1980,7 @@ impl Folds {
         let working = self.at_once(move || {
             apart(|| {
                 let of = (&*together.source, &answers, together.read_at());
-                let look = looking.answer((&team_ref, &build), of, files)?;
+                let look = looking.answer((&team_ref, &build), of, files, there)?;
                 // The readings by which the same boards are looked at again, or brought here.
                 let ids: Vec<&str> = together.readings.iter().map(|one| one.id.as_str()).collect();
                 let unread = match &together.unread[..] {
@@ -1964,19 +2019,19 @@ impl Folds {
         engine: &Client,
         browser: Option<String>,
         team_ref: &str,
-        member: String,
+        (tool, member): (Tool, String),
     ) -> Result<String, Error> {
         let ask = BoardAsk {
             browser,
             team_ref: team_ref.to_owned(),
             after: None,
             folded: None,
-            trial: Some(&TRELLO),
+            trials: tool::switch(tool).into_iter().collect(),
         };
         stand_of(&engine.board(ask.clone()).await?)?;
         let fold = self.fold(team_ref).lock_owned().await;
         let counted = self.with(engine, fold, ask, move |fold, _, _| {
-            Ok(goes_with(&fold.board, brigade_connect::trello::TRELLO, &member))
+            Ok(goes_with(&fold.board, tool, &member))
         });
         Ok(json!({"goes": counted.await?.1}).to_string())
     }
@@ -1991,7 +2046,7 @@ impl Folds {
         engine: &Client,
         browser: Option<String>,
         team_ref: &str,
-        (board, cards): (String, usize),
+        (tool, board, cards): (Tool, String, usize),
         there: Arc<Vec<String>>,
     ) -> Result<String, Error> {
         let ask = BoardAsk {
@@ -1999,7 +2054,7 @@ impl Folds {
             team_ref: team_ref.to_owned(),
             after: None,
             folded: None,
-            trial: Some(&TRELLO),
+            trials: tool::switch(tool).into_iter().collect(),
         };
         stand_of(&engine.board(ask.clone()).await?)?;
         let fold = self.fold(team_ref).lock_owned().await;
@@ -2009,7 +2064,6 @@ impl Folds {
             let mut its = boards.filter(|(one, _)| **one == id);
             let its = its.next().and_then(|its| {
                 let comes = its.1.past_that_comes().is_some();
-                let tool = tool_of(asked.connected.as_ref());
                 let past = its_past(&fold.board, tool, (its.0, its.1), &there, Stands::default())?;
                 let number = |name: &str| {
                     past[name]
@@ -2029,7 +2083,7 @@ impl Folds {
                 "other_number",
             ));
         }
-        let bring = ConnectionAsk::Past(browser, team_ref.to_owned(), TRELLO.name, board, (had, cards));
+        let bring = ConnectionAsk::Past(browser, team_ref.to_owned(), tool.key, board, (had, cards));
         Ok(engine.connection(bring).await?.to_string())
     }
 
@@ -2045,12 +2099,13 @@ impl Folds {
         team_ref: &str,
         (together, answers, whole): (Together, Answers, Option<Whole>),
     ) -> Result<bool, Error> {
+        let tool = together.source.tool;
         let ask = BoardAsk {
             browser: browser.clone(),
             team_ref: team_ref.to_owned(),
             after: None,
             folded: None,
-            trial: Some(&TRELLO),
+            trials: tool::switch(tool).into_iter().collect(),
         };
         stand_of(&engine.board(ask.clone()).await?)?;
         let fold = self.fold(team_ref).lock_owned().await;
@@ -2197,7 +2252,7 @@ impl Folds {
             team_ref: team_ref.to_owned(),
             after: None,
             folded: None,
-            trial: of_files.then_some(&FILES),
+            trials: of_files.then_some(&FILES).into_iter().collect(),
         };
         stand_of(&engine.board(ask.clone()).await?)?;
         let missing = Arc::new(say_files(&mut act, team_ref, store).await?);
@@ -2264,7 +2319,7 @@ impl Folds {
                 team_ref: team_ref.to_owned(),
                 after: Some(after.to_owned()),
                 folded: None,
-                trial: None,
+                trials: Vec::new(),
             };
             let board = engine.board(ask).await?;
             let stand = stand_of(&board)?;
@@ -2398,6 +2453,15 @@ fn steps(files: Vec<File>) -> Vec<Vec<Change>> {
 fn connection_to(team_ref: &str, source: &Source) -> String {
     let workspace = source.boards.first().map(|board| board.workspace.as_str());
     connection_of(team_ref, source.tool, workspace.unwrap_or_default())
+}
+
+/// How a space of Jira was read, so that it is read so again; none of a board of another tool.
+fn space_of(there: &SourceBoard) -> Option<Space> {
+    let dropped = there.ends.iter().filter(|end| end.is_dropped);
+    Some(Space {
+        versions: there.releases_are? == ReleasesAre::Versions,
+        dropped: dropped.map(|end| end.id.clone()).collect(),
+    })
 }
 
 fn stand_of(board: &engine::Board) -> Result<&Stand, Error> {
@@ -2596,20 +2660,31 @@ mod tests {
             room: 4_500_000_000,
             most: 25_000_000,
         };
-        let told_of = |fold: &Fold, source: &Source, said: &Value, files: FilesThere| {
-            let answers: Answers = serde_json::from_value(said.clone()).unwrap();
-            let look = Looking::of(fold, &asked, &stand(1)).answer(
-                (team, "app-4f1c09aa"),
-                (source, &answers, at),
-                files,
-            );
-            let mut look: Value = serde_json::from_str(&look.unwrap()).unwrap();
-            look["board"]["version"] = json!("0.19.0");
-            look["readings"] = json!(["5b0c7f1e9a3d42668f10c2b47d95ae31"]);
-            look
-        };
+        let told_of =
+            |fold: &Fold, source: &Source, said: &Value, files: FilesThere, there: Option<Value>| {
+                let answers: Answers = serde_json::from_value(said.clone()).unwrap();
+                let look = Looking::of(fold, &asked, &stand(1)).answer(
+                    (team, "app-4f1c09aa"),
+                    (source, &answers, at),
+                    files,
+                    there,
+                );
+                let mut look: Value = serde_json::from_str(&look.unwrap()).unwrap();
+                look["board"]["version"] = json!("0.19.0");
+                look["readings"] = json!(["5b0c7f1e9a3d42668f10c2b47d95ae31"]);
+                look
+            };
         let told = |fold: &Fold, directory: &str, said: &Value, files: FilesThere| {
-            told_of(fold, &of(directory, files), said, files)
+            told_of(fold, &of(directory, files), said, files, None)
+        };
+        let space = |name: &str, rights: (bool, bool)| {
+            let space = crate::jira::tests::of_files(name);
+            let there = crate::jira::there(&space, "strait-ferries.example", rights);
+            let source = Source {
+                tool: brigade_connect::jira::JIRA,
+                boards: vec![space],
+            };
+            told_of(&fold, &source, &json!({}), FilesThere::None, Some(there))
         };
         let example = |shows: &str, answers: Value, result: Value| {
             let mut asks = json!({"team_ref": team});
@@ -2651,7 +2726,7 @@ mod tests {
                 told(&fold, "thirty-lists", &none, FilesThere::None),
             ),
         ];
-        let mut all = told_of(&fold, &workspace, &none, FilesThere::None);
+        let mut all = told_of(&fold, &workspace, &none, FilesThere::None, None);
         all["readings"] = json!([1, 2, 3].map(|nth| format!("5b0c7f1e9a3d42668f10c2b47d95ae4{nth}")));
         all["unread"] =
             json!([{"id": "6b2b4d800000000000100009", "name": "Everything since 2019", "why": "too_large"}]);
@@ -2675,6 +2750,22 @@ mod tests {
             "asks": asks, "answers": refused}),
         );
         examples.push(workspace);
+        for (shows, name, rights) in [
+            (
+                "A made-up space of Jira whose versions are releases.",
+                "versions",
+                (false, true),
+            ),
+            (
+                "One whose epics are, on a Jira where everybody can change every space.",
+                "epics",
+                (true, false),
+            ),
+        ] {
+            let mut one = example(shows, none.clone(), space(name, rights));
+            one["asks"]["tool"] = json!("jira");
+            examples.push(one);
+        }
         let mut written = serde_json::to_string(&examples).unwrap();
         // A line for each work item, person and thing that does not come, so that a change of one is read as one.
         for one in [

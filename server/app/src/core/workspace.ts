@@ -5,7 +5,7 @@ import type { BoardFollowed, BoardLeftThere, FollowedAnswer, PersonId } from "..
 import { stopsBy } from "./followed.ts";
 import { ago } from "./from-trello.ts";
 import { barOf, isBehind, isCut, readAt, sinceIt, standsOf, timeOf, TOLD_FOR, whenIt, whyBehind } from "./in-step.ts";
-import { count } from "./look.ts";
+import { count, tellsOf } from "./look.ts";
 import { dayOf } from "./project.ts";
 import { nearDay } from "./sayings.ts";
 
@@ -134,7 +134,7 @@ export function allStand(answer: FollowedAnswer, at: number, nameOf: (id: Person
     if (behind.length > 0) {
       const [who, isMany] = subject(behind);
       const since = behind.map((one) => readAt(one)!).sort((a, b) => Date.parse(a) - Date.parse(b))[0]!;
-      return { is: "behind", title: `${who} ${isMany ? "have" : "has"} been behind since ${sinceIt(since, at)}`, says: whyBehind(behind[0]!.held) };
+      return { is: "behind", title: `${who} ${isMany ? "have" : "has"} been behind since ${sinceIt(since, at)}`, says: whyBehind(behind[0]!.held, tellsOf(behind[0]!)) };
     }
     if (paused.length > 0) return { is: "paused", title: are(paused, "paused"), says: `What changes there comes here once ${paused.length === 1 ? "it goes" : "they go"} on. ${readSaid}` };
     if (barred.length > 0) {

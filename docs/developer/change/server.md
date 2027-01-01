@@ -473,6 +473,17 @@ What the server asks Trello, and of whom it is told ([ADR 0125](../../decisions/
 - **The tests' Trello** is `tests/common/trello.rs`. It pages, limits and refuses as the real one was seen to, and answers no question that it does not know. `stand_in` in the configuration names it, on this machine alone. The app's tests on the built server have a smaller one, `atTrello` in `app/test/real.ts`.
   After a change of what is asked, try it once with the real one: only a question that is new there shows whether Trello takes it.
 
+### Reading Jira
+
+Three hosts answer: the site says its id to anybody, `auth.atlassian.com` gives a pass of an hour for the server's id and secret, and `api.atlassian.com` answers whoever has one.
+
+- **`brigade-connect` has the questions and reads the answers**, with no I/O: `jira/way.rs` is the way in, and `jira.rs` reads a space. Nothing outside has a member or a word of Jira's.
+- **`brigade-server/src/jira/` asks.** `check.rs` is `--check-jira`. Its sentences are the designer's, and `tests/jira.rs` holds them whole.
+- **The rights are in the answer that gives the pass.** They are looked at before anything is asked with it: Jira refuses an id that lacks a right as it refuses a wrong pass.
+- **Whose a space is** `jira/mod.rs` keeps in memory, for each team the code, the key and what was found. Before the code is found nothing it says depends on why there is none, and a test holds that for each reason. A team gets another code only after a space had the one before, or after its hour: otherwise somebody could ask for codes until one is that of another team's space.
+- **The app's dialog** is `page/from-jira.tsx`. It asks again and again as Trello's does, with `useAsked` in `from-trello.tsx`.
+- **The secret goes to `auth.atlassian.com` alone,** in the body, and the pass to `api.atlassian.com` alone, in a header. A test holds both.
+
 ### Staying in step with Trello
 
 What changes at Trello changes here ([ADR 0127](../../decisions/0127-hold-another-tools-board-against-prints-of-what-it-said.md)).

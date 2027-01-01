@@ -68,7 +68,7 @@ export const NotConfirmed = () => <> <span className="quiet not-confirmed" title
 /** The same where the line is not one text: `isWhole` with the label, and else as they are called in passing. `theirs`: it was written in another tool, and a word says where. */
 export function Who({ shown, name, id, theirs, isWhole = false, isPlain = false, none = "Somebody" }: { shown: Shown; name: string | undefined; id: string | undefined; theirs?: Theirs | undefined; isWhole?: boolean; isPlain?: boolean; none?: string }) {
   const Is = isPlain ? "span" : "b";
-  if (theirs) return <><Is className="who-says">{nameThere(name, theirs) || none}</Is> <span className="quiet">on {toolName(theirs.tool)}</span></>;
+  if (theirs) return <><Is className="who-says">{nameThere(name, theirs, shown.people) || none}</Is> <span className="quiet">on {toolName(theirs.tool)}</span></>;
   const said = <Is className="who-says">{(isWhole ? known(shown, name, id) : called(shown, name)) ?? none}</Is>;
   return isUnsure(shown, name, id) ? <>{said}<NotConfirmed /></> : said;
 }

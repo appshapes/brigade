@@ -192,7 +192,10 @@ ends would keep it there.
 **When a finished issue leaves the lists, in one rule.** Jira's module says of each issue how it stands, from what is so at Jira now:
 
 - It **stands dropped**, at once, when it is in a status that the owner calls "dropped here" (below).
-- It **stands done** when two things hold: it has been in the group "done" for 14 days, and each of its versions was released once. Versions count only in a space where they are the releases.
+- It **stands done** when it is in the group "done" and there is nothing left to wait for (decision `754 d93c2904` of 2027-01-01, which corrected this rule; the table above holds):
+  - Where versions are the releases: when every version that it names is out. No 14 days come on top.
+  - Where epics are the releases: after 14 days, or earlier when its epic is out.
+  - The 14 days alone count for work with no version or epic to wait for. That is so too where its version was out before the space came, or came out here once and was taken back.
 - Otherwise it **stands open**, also while it is in the group "done".
 
 The follower does the rest with the rules that it has: a work item whose issue stands done or dropped has ended there, and one whose issue stands open again is opened. So there is no clock that ends work on our side, and nothing goes
@@ -200,7 +203,7 @@ to Jira. What follows from it:
 
 - **From when the 14 days count:** from the day on which the issue last came into the group. A step inside the group does not count anew. Jira has a field with that moment, `statuscategorychangedate`, so no history is read for it. A step from one finished status to another leaves it as it was. To open the issue and finish it again sets it anew [both tried].
 - **An issue that leaves the group on day 20** stands open, so its work item is opened again.
-- **Jira takes a version back, or an epic is opened again:** the release is not out any more, under the same name. Only what was finished in the last 14 days comes back to the lists. The rest stays ended. That is why the rule says "released once":
+- **Jira takes a version back, or an epic is opened again:** the release is not out any more, under the same name. Only what was finished in the last 14 days comes back to the lists. The rest stays ended. So one that was out once is not waited for again:
   the server knows from the board which release was out once. Jira does not say who took a version back, or when [read]. For an epic its history can say it. **A version that was taken back keeps its release date** [tried], so only the word "released" says that it is out.
 - **Somebody opens such a work item here** while the issue is still done there. It is back on our list for finished work, and nothing goes to Jira, because that list means "done" there as well. When it is moved to another list, that
   goes as one transition. When that transition is refused, or the way back is off, the work item stays open here all the same, also after 14 days.
@@ -247,9 +250,9 @@ Three people can be needed, and the page for each has to be something that can b
 **A code in the space is what lets Brigade in**, on every server, also on one with a single team. Some spaces are open to all, and to others somebody gave the account a role. An account that can only read cannot tell the two apart:
 both give it the same rights, and it may not read who has which role [tried]. A Free site cannot show it, because everybody is an admin there. The code is right in both cases.
 
-1. The team's owner names the space on our page, by its key. The page shows the name and the address of the service account, so that the space's admin can let it in.
+1. The team's owner names the space on our page, by its key. Jira finds a key in capitals alone [tried], so the server writes it so. The page shows the name and the address of the service account, so that the space's admin can let it in.
    Jira finds the account by its address and by its name. The page for it is called "Access" in a space that a team manages itself, and "People" in one that the company manages. The address is the safe way. To whoever types the name, Jira also offers to invite a mail address that it makes up from that name [all tried]. That could be a stranger's.
-2. The page gives a code, made for this team and this space, in the form that it has for Trello (ADR 0125). It is good for one hour and one use.
+2. The page gives a code, made for this team, in the form that it has for Trello (ADR 0125). It is good for one hour and one use. It stays the same while the owner puts a wrong key right. The team gets another one only after a space had it, or after the hour. Otherwise somebody could ask for codes until one is that of another team's space.
 3. The space's admin puts the code into the **description** of the space. Only an admin of the space can change it, or an admin of the whole Jira without any role in the space [tried]. It can be read as soon as it is saved [tried]. The server's own account can read it with the right to read alone [tried].
 4. The server looks at that one space until the code is there. The owner sees the look, and presses.
 5. The page asks to take the code out again. The server cannot do that itself.
@@ -260,7 +263,7 @@ both give it the same rights, and it may not read who has which role [tried]. A 
 - **From then on every question names the spaces that gave a code.** The question for spaces takes up to 50 ids [read], and a search takes the space. Each issue in an answer is held against that list before anything of it is used, also when
   it was asked for by its id. The server looks for a new space by the one key that the owner gave.
 - **On a Free site everybody is an admin of every space** [read]. There the code proves only that somebody uses this Jira. That is enough there (`754 3d62c13f`), because each of them can open and copy the whole space already. The page says
-  so.
+  so. Jira tells the server's account which plan the site has, and whether that account may administer the space [both tried]. The page says it when the plan is Free and the account may.
 - **A Free site that once was on a paid plan** keeps its old permissions, locked [read]. There it can be that nobody can change the description. The page has a sentence for that.
 - **A space that was out of sight and is seen again** waits for the owner and a new code. Jira does not say since when the account can open it. If access is taken and given back between two looks, nobody notices.
 - **A version with a name of ours** could be the code's place too. It needs a feature that not every space has turned on, and people who are no admins can have the right to make one [read]. It stays out, because try 2 speaks for the description.

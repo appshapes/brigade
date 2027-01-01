@@ -10,7 +10,7 @@ use brigade_core::connections::{
     Stage, bring, done, let_go,
 };
 use brigade_core::people::Known;
-use brigade_core::trials::{FILES, For, TRELLO};
+use brigade_core::trials::{FILES, For, JIRA, TRELLO, Trial};
 
 use super::access::{reason, with_a_board};
 use super::elsewhere::{named, shown};
@@ -51,6 +51,7 @@ fn brought(board: &str) -> Brought {
         empty: ["attic".to_owned()].into(),
         words: ["word".to_owned()].into(),
         added: "2026-12-30T08:00:00Z".to_owned(),
+        space: None,
     }
 }
 
@@ -65,8 +66,12 @@ impl Rig {
     }
 
     fn turn(&mut self, on: bool) {
+        self.turn_of(&TRELLO, on);
+    }
+
+    fn turn_of(&mut self, trial: &Trial, on: bool) {
         let is = on.then_some(For::Everybody);
-        let act = Act::Trial(self.team.clone(), TRELLO.name.to_owned(), is, BTreeSet::new());
+        let act = Act::Trial(self.team.clone(), trial.name.to_owned(), is, BTreeSet::new());
         self.act("dana", &act).unwrap();
     }
 
@@ -98,8 +103,12 @@ impl Rig {
     }
 
     fn lets_go(&mut self, account: &str, board: &str) -> Result<Value, Error> {
+        self.let_go_of(account, ("trello", board))
+    }
+
+    fn let_go_of(&mut self, account: &str, (tool, board): (&str, &str)) -> Result<Value, Error> {
         let (now, team) = (self.now(), self.team.clone());
-        let of = (team.as_str(), "trello", board);
+        let of = (team.as_str(), tool, board);
         let outcome = let_go(&mut self.state, Some(&is(account)), of, now)?;
         Ok(self.took(outcome))
     }
@@ -284,6 +293,54 @@ fn a_team_follows_one_workspace_until_the_last_board_of_it_is_gone() {
             .workspace,
         "w2"
     );
+    rig.done();
+}
+
+/// Each tool has a switch of its own, and a team follows one tool at a time.
+#[test]
+fn a_team_follows_one_tool_and_each_has_its_own_switch() {
+    let (mut rig, ..) = Rig::with_trello();
+    let board = rig.bringing("b1", Vec::new());
+    let its = connections::Space {
+        versions: true,
+        dropped: ["10105".to_owned()].into(),
+    };
+    let space = Bringing {
+        tool: "jira",
+        boards: vec![Brought {
+            space: Some(its.clone()),
+            ..brought("10041")
+        }],
+        connection: "00000000000000ff".to_owned(),
+        ..rig.bringing("10041", Vec::new())
+    };
+    assert_eq!(reason(&rig.brings("dana", &space).unwrap_err()), "not_on");
+    rig.turn_of(&JIRA, true);
+    for (first, then, says) in [(&board, &space, "Trello"), (&space, &board, "Jira")] {
+        rig.brings("dana", first).unwrap();
+        let refused = rig.brings("dana", then).unwrap_err();
+        assert_eq!(reason(&refused), "another_tool");
+        let end = format!("A team can follow only one tool, and yours follows {says}.");
+        assert!(refused.message.ends_with(&end), "{}", refused.message);
+        let first_board = &first.boards[0].board;
+        rig.let_go_of("dana", (first.tool, first_board)).unwrap();
+        let of = (
+            first.team_ref.as_str(),
+            first.connection.as_str(),
+            first_board.as_str(),
+        );
+        let team = &rig.state.teams[&rig.team];
+        let followed = team.follows(&first.connection, first_board).unwrap();
+        assert_eq!(followed.space.as_ref(), (first.tool == "jira").then_some(&its));
+        let (now, went) = (rig.now(), (BTreeMap::new(), 0));
+        let outcome = done(&mut rig.state, of, Stage::Leaving, went, now);
+        rig.took(outcome);
+    }
+    rig.turn(false);
+    rig.brings("dana", &space).unwrap();
+    rig.turn_of(&JIRA, false);
+    let refused = rig.let_go_of("dana", ("jira", "10041")).unwrap_err();
+    assert_eq!(reason(&refused), "not_on");
     rig.done();
 }
 

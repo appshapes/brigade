@@ -5,14 +5,15 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { Navigate, useNavigate } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ask, Failed, inTurn, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
+import { differs, howMuch } from "../core/differs.ts";
 import { arriving, canBeNew, count, differences, goals, guessed, isAlone, isMatched, listsOf, numbersOf, rowsOf, sent, shownOf, whoIsWho, type Rows, type Said } from "../core/look.ts";
 import { filesFirst, hangsSaid, linksSaid } from "../core/files-come.ts";
 import type { Shown } from "../core/store.ts";
-import { isBringing, isNotBringing } from "../core/followed.ts";
+import { isBringing, isNotBringing, toolOf } from "../core/followed.ts";
 import { IN_TRIAL, trialEnded } from "../core/trials.ts";
 import type { Column } from "../core/view.ts";
-import type { BoardThere, ListThere, LookAnswer, LookAnswers, PersonThere, UnreadThere } from "../shapes.ts";
-import { Empty, isPlain } from "./bar.tsx";
+import type { BoardThere, EndThere, ListThere, LookAnswer, LookAnswers, PersonThere, SpaceLooked, UnreadThere } from "../shapes.ts";
+import { Empty, isPlain, PAGES } from "./bar.tsx";
 import { About, ListName, useLong, useMore } from "./board.tsx";
 import { isShared } from "../core/in-step.ts";
 import { Choose, Pick } from "./dialog.tsx";
@@ -20,17 +21,20 @@ import { Icon } from "./icons.tsx";
 import { called, ColoursContext, Face, ListMark, PeopleContext } from "./looks.tsx";
 import { useOwns } from "./owners.tsx";
 import { looksAgain, useShown, useTeam } from "./team.tsx";
-import { useFollowed, useFromTrello } from "./from-trello.tsx";
+import { useFollowed, useFrom } from "./from-trello.tsx";
 import { FollowedPage, looksForFollowed, useToBoard } from "./followed.tsx";
+import { HasWork } from "./who-is.tsx";
 import { NotOn, useTrial } from "./timeline.tsx";
 import { useQuery, useUi, useWhere } from "./ui.tsx";
 import { peopleOf } from "./waiting.tsx";
 
-export function LookPage(): ReactNode {
+type Tool = "trello" | "jira";
+
+export function LookPage({ tool }: { tool: Tool }): ReactNode {
   const { team } = useWhere();
   const { board, workspace } = useQuery();
-  const on = useFromTrello();
-  const isOn = useTrial("trello") !== undefined;
+  const on = useFrom(tool);
+  const isOn = useTrial(tool) !== undefined;
   const followed = useFollowed();
   const had = useRef(false);
   // Nothing on this page asks the server again by itself, as the timeline does with each change of the board: that it was turned off is asked for.
@@ -39,12 +43,15 @@ export function LookPage(): ReactNode {
     return () => clearInterval(timer);
   }, []);
   if (isOn) had.current = true;
-  if (!isOn) return had.current ? <NotOn page="trello" /> : <Navigate to="/$team/board" params={{ team }} replace />;
-  // One that is here, or on its way, is looked at as it is and not as it would be.
+  if (!isOn) return had.current ? <NotOn page={tool} /> : <Navigate to="/$team/board" params={{ team }} replace />;
+  // A team follows one tool, and what it follows has its page.
+  if (followed?.boards.length && toolOf(followed) !== tool) return <Navigate to={`/$team/${toolOf(followed)}`} params={{ team }} search={{}} replace />;
   const of: LookedAt | undefined = typeof board === "string" ? { board } : typeof workspace === "string" ? { workspace } : undefined;
-  if (!of) return <FollowedPage />;
-  if (!on || followed?.boards.some(({ id }) => id === board)) return <Navigate to="/$team/trello" params={{ team }} search={{}} replace />;
-  return <Look key={`${team} ${idOf(of)}`} of={of} />;
+  if (!of) return <FollowedPage tool={tool} />;
+  // One that is here, or on its way, is looked at as it is and not as it would be. Of Jira a team has one space.
+  const isHere = followed?.boards.some(({ id }) => id === board || tool === "jira");
+  if (!on || isHere) return <Navigate to={`/$team/${tool}`} params={{ team }} search={{}} replace />;
+  return <Look key={`${team} ${idOf(of)}`} tool={tool} of={of} />;
 }
 
 /** One board, or every board of a workspace that is not here. */
@@ -60,15 +67,20 @@ interface Why {
   isRefusal?: true;
 }
 
+/** What an owner says of a look. `dropped`: of a space of Jira, the statuses that end work which is not going to be done. Without it, as their names say. */
+interface Says extends LookAnswers {
+  dropped?: string[];
+}
+
 interface Asked {
   look?: LookAnswer;
   /** What was said so far, as the look that is shown has it. */
-  answers: LookAnswers;
+  answers: Says;
   failed?: Why | undefined;
   /** The board is not there for this team any more. */
   isGone?: boolean;
-  /** So many cards are read already, of a board that takes its time. */
-  cards?: number;
+  /** So many cards are read already, of a board that is being read. */
+  cards?: number | undefined;
   isAsking: boolean;
   /** Of a workspace: what is said of it, its boards that were read since the page was opened, and those that were not. */
   whole?: Whole;
@@ -83,7 +95,7 @@ interface Whole {
 }
 
 /** Why a press brought nothing: what comes is what somebody saw. */
-const READ_AGAIN: Why = { first: "It was a while ago that this was read, so it is read from Trello again.", says: "Look at it once more, and then bring it." };
+const readAgain = (tool: string): Why => ({ first: `It was a while ago that this was read, so it is read from ${tool} again.`, says: "Look at it once more, and then bring it." });
 
 /** The lists here are others than those that it was shown with, and it cannot come so. */
 const listsChanged = (name: string): Why => ({ first: "The lists on the board here have changed since you looked, so nothing has come yet.", says: `This is how ${name} would come now. Look at it once more, and then bring it.` });
@@ -92,7 +104,7 @@ const listsChanged = (name: string): Why => ({ first: "The lists on the board he
 const lost = (name: string): Why => ({ says: `No answer came, so this page cannot tell whether ${name} is on its way. It goes on asking. You can press again: nothing comes twice.` });
 
 /** What was said in this tab, by whose it is, of which team and of which board: whoever comes back to the page goes on with it. */
-const said = new Map<string, LookAnswers>();
+const said = new Map<string, Says>();
 
 /** What is known of a workspace after some boards of it were read: `asked` are those, or none where it was asked for as a whole. */
 function wholeThen(was: Whole | undefined, { workspace, beside: { boards }, unread = [] }: LookAnswer, asked: string[] = []): Whole | undefined {
@@ -107,7 +119,7 @@ function wholeThen(was: Whole | undefined, { workspace, beside: { boards }, unre
 }
 
 /** The look, asked for again with each thing that somebody says of it. One that is refused leaves everything as it was. */
-function useLook(of: LookedAt) {
+function useLook(tool: Tool, of: LookedAt) {
   const { store: { team_ref }, refused, me } = useTeam();
   const at = idOf(of);
   const isWhole = "workspace" in of;
@@ -115,27 +127,28 @@ function useLook(of: LookedAt) {
   const [asked, setAsked] = useState<Asked>({ answers: {}, isAsking: true });
   const [turn] = useState(inTurn);
   /** With what is asked for and not answered yet: two choices one after the other are both kept. */
-  const wanted = useRef<LookAnswers>(said.get(whose) ?? {});
-  const last = useRef<{ asked?: LookAnswers | undefined; shown?: LookAnswers }>({});
-  /** What the server read, so that each choice is drawn from the same board and Trello is asked once. */
-  const readings = useRef<string[]>(undefined);
+  const wanted = useRef<Says>(said.get(whose) ?? {});
+  const last = useRef<{ asked?: Says | undefined; shown?: Says }>({});
+  /** What the server read, so that each choice is drawn from the same board and the other tool is asked once. Another word on what ends work brings other work, and so it is read anew. */
+  const readings = useRef<{ ids: string[]; dropped: string }>(undefined);
   /** The boards that are looked at; none yet for a whole workspace, whose boards the server knows. */
   const boards = useRef<string[] | undefined>(isWhole ? undefined : [at]);
   const whole = useRef<Whole>(undefined);
   /** Goes up when other boards are read: what was asked before that is of no use any more. */
   const round = useRef(0);
   /** The look by what was read, or read anew where the server has that no more. */
-  const lookNow = useCallback(async (answers: LookAnswers, isOver: () => boolean): Promise<LookAnswer | undefined> => {
-    const said = { team_ref, ...(Object.keys(answers).length > 0 && { answers }) };
+  const lookNow = useCallback(async ({ dropped, ...answers }: Says, isOver: () => boolean): Promise<LookAnswer | undefined> => {
+    const said = { team_ref, ...(tool === "jira" && { tool }), ...(Object.keys(answers).length > 0 && { answers }) };
     const its = round.current;
     while (!isOver() && round.current === its) {
-      const by = readings.current;
+      const by = readings.current?.dropped === String(dropped) ? readings.current.ids : undefined;
+      if (by === undefined) setAsked((was) => ({ ...was, cards: was.cards ?? 0 }));
       try {
-        const look = await ask("look", { ...said, ...(by ? { readings: by } : boards.current ? { boards: boards.current } : { workspace: at }) }, AbortSignal.timeout(LOADS));
+        const look = await ask("look", { ...said, ...(by ? { readings: by } : boards.current ? { boards: boards.current, ...(dropped && { dropped }) } : { workspace: at }) }, AbortSignal.timeout(LOADS));
         if (!("still_reading" in look)) {
           if (round.current !== its) return undefined;
           if (!by) {
-            readings.current = look.readings;
+            readings.current = { ids: look.readings, dropped: String(dropped) };
             if (isWhole) whole.current = wholeThen(whole.current, look, boards.current);
             if (isWhole) boards.current = look.beside.boards.map(({ id }) => id);
           }
@@ -151,16 +164,16 @@ function useLook(of: LookedAt) {
           continue;
         }
         if (by === undefined || !(error instanceof Failed && error.reason === "read_again")) throw error;
-        if (readings.current === by) readings.current = undefined;
+        if (readings.current?.ids === by) readings.current = undefined;
       }
     }
     return undefined;
-  }, [team_ref, at, isWhole]);
+  }, [team_ref, tool, at, isWhole]);
   const isAway = useRef(false);
   useEffect(() => ((isAway.current = false), () => void (isAway.current = true)), []);
   const toBoard = useToBoard();
   /** `because`: what is said over it until something else is asked for. */
-  const send = useCallback((answers: LookAnswers, because?: Why) => {
+  const send = useCallback((answers: Says, because?: Why) => {
     const isNews = turn();
     wanted.current = last.current.asked = answers;
     setAsked(({ failed: _, isGone: __, ...was }) => ({ ...was, isAsking: true, failed: because }));
@@ -176,19 +189,19 @@ function useLook(of: LookedAt) {
         setAsked((was) => ({ look, answers, failed: was.failed, isAsking: !isLast, ...(whole.current && { whole: whole.current }) }));
       },
       (error: unknown) => {
-        if (error instanceof Failed && error.reason === "not_on") return trialEnded(team_ref, "trello");
+        if (error instanceof Failed && error.reason === "not_on") return trialEnded(team_ref, tool);
         if (isNotLetIn(error)) return refused(error);
         if (last.current.asked !== answers) return;
         last.current.asked = undefined;
         // What is shown is what the next choice goes on from, also for whoever comes back.
         if (last.current.shown) said.set(whose, (wanted.current = last.current.shown));
         const isGone = error instanceof Failed && error.reason === "not_seen";
-        setAsked((was) => ({ ...was, failed: { says: sentence(error), isRefusal: true }, isGone, isAsking: false }));
+        setAsked((was) => ({ ...was, failed: { says: sentence(error), isRefusal: true }, isGone, cards: undefined, isAsking: false }));
       },
     );
-  }, [team_ref, whose, turn, refused, lookNow]);
+  }, [team_ref, tool, whose, turn, refused, lookNow]);
   useEffect(() => send(wanted.current), [send]);
-  const say = useCallback((change: (was: LookAnswers) => LookAnswers) => send(change(wanted.current)), [send]);
+  const say = useCallback((change: (was: Says) => Says) => send(change(wanted.current)), [send]);
   /** Has these boards of the workspace read anew. Which of them come is for the server to say where nobody did, and the other answers stay. */
   const reads = (these: string[], comes?: string[]) => {
     round.current++;
@@ -206,7 +219,8 @@ function useLook(of: LookedAt) {
   const bring = async (look: LookAnswer): Promise<void> => {
     const { left } = look.beside;
     const name = whole.current?.is.name ?? nameOf(look);
-    const { shown = {} } = last.current;
+    // What ends work is in what was read.
+    const { dropped: _, ...shown } = last.current.shown ?? {};
     const files = look.beside.hangs?.files;
     // What the switch showed is the owner's word, also where they left it as it was.
     const answers: LookAnswers = { ...shown, ...(files && files.files > 0 && { files: files.comes }) };
@@ -215,10 +229,10 @@ function useLook(of: LookedAt) {
     // What is left is said by the board's name, so of two that have one name the first is told of all of it.
     const archivedOf = (name: string) => left.reduce((sum, one) => sum + (one.why === "archived_cards" && one.board === name ? one.count : 0), 0);
     const names = these.map(({ name }) => name);
-    for (const [nth, { id, name }] of these.entries()) isBringing(team_ref, id, names.indexOf(name) === nth ? archivedOf(name) : 0);
+    for (const [nth, { id, name }] of these.entries()) isBringing(team_ref, id, look.beside.there?.finished ?? (names.indexOf(name) === nth ? archivedOf(name) : 0));
     setAsked(({ failed: _, ...was }) => ({ ...was, isBringing: true }));
     try {
-      await ask("bring", { team_ref, readings: look.readings.filter((_, nth) => look.beside.boards[nth]?.comes), ...(isWhole && { workspace: at, seen: [...(whole.current?.seen ?? []), ...(whole.current?.unread ?? [])].map(({ id }) => id) }), ...(look.beside.shown && { shown: look.beside.shown }), ...(Object.keys(answers).length > 0 && { answers }) }, AbortSignal.timeout(LOADS));
+      await ask("bring", { team_ref, ...(tool === "jira" && { tool }), readings: look.readings.filter((_, nth) => look.beside.boards[nth]?.comes), ...(isWhole && { workspace: at, seen: [...(whole.current?.seen ?? []), ...(whole.current?.unread ?? [])].map(({ id }) => id) }), ...(look.beside.shown && { shown: look.beside.shown }), ...(Object.keys(answers).length > 0 && { answers }) }, AbortSignal.timeout(LOADS));
       said.delete(whose);
       looksForFollowed();
       if (!isAway.current) toBoard();
@@ -228,10 +242,10 @@ function useLook(of: LookedAt) {
         return setAsked((was) => ({ ...was, isBringing: false, failed: lost(name) }));
       }
       for (const { id } of these) isNotBringing(team_ref, id);
-      if (error instanceof Failed && error.reason === "not_on") return trialEnded(team_ref, "trello");
+      if (error instanceof Failed && error.reason === "not_on") return trialEnded(team_ref, tool);
       if (isNotLetIn(error)) return refused(error);
       const isOld = error instanceof Failed && (error.reason === "read_again" || (isWhole && error.reason === "not_seen"));
-      const because = isOld ? READ_AGAIN : error instanceof Failed && error.reason === "lists_changed" ? listsChanged(name) : undefined;
+      const because = isOld ? readAgain(look.beside.tool) : error instanceof Failed && error.reason === "lists_changed" ? listsChanged(name) : undefined;
       setAsked((was) => ({ ...was, isBringing: false, isAsking: !!because, failed: because ?? { says: sentence(error), isRefusal: true } }));
       if (!because) return;
       if (isOld) readings.current = undefined;
@@ -241,26 +255,33 @@ function useLook(of: LookedAt) {
   return { ...asked, say, bring, reads, ticks, again: () => send(wanted.current) };
 }
 
-function Look({ of }: { of: LookedAt }) {
-  const { look, answers, failed, isGone, cards, whole, isAsking, isBringing: isSent, say, again, bring, reads, ticks } = useLook(of);
+/** How each tool is spoken of before anything of it came. */
+const WORDS = {
+  workspace: { reading: "Reading the boards on Trello…", cards: "cards", failed: "The boards did not come.", none: "This board cannot come here." },
+  trello: { reading: "Reading the board on Trello…", cards: "cards", failed: "The board did not come.", none: "This board cannot come here." },
+  jira: { reading: "Reading the space in Jira…", cards: "work items", failed: "The space did not come.", none: "This space cannot come here." },
+};
+
+function Look({ tool, of }: { tool: Tool; of: LookedAt }) {
+  const { look, answers, failed, isGone, cards, whole, isAsking, isBringing: isSent, say, again, bring, reads, ticks } = useLook(tool, of);
   const ui = useUi();
   const shown = useMemo(() => look && shownOf(look.board), [look]);
-  const isWhole = "workspace" in of;
+  const words = WORDS["workspace" in of ? "workspace" : tool];
   const rows = useMemo(() => look && whole && rowsOf(look.beside, whole.seen, whole.unread, answers), [look, whole, answers]);
   if (!look || !shown) {
     return (
       <div className="page" data-look="">
-        <h1 className="said">Trello</h1>
-        {failed ? <Empty icon="link" title={isWhole ? "The boards did not come." : "The board did not come."}><p className="quiet" role="alert">{failed.says}</p>{isGone && <button type="button" className="first" onClick={() => ui.setOver({ is: "from-trello" })}>Look for it</button>}{!isGone && <button type="button" onClick={again}>Ask again</button>}</Empty>
-          : <Empty icon="link" title={isWhole ? "Reading the boards on Trello…" : "Reading the board on Trello…"}>{cards !== undefined && cards > 0 && <p className="quiet" role="status">{count(cards)} cards so far.</p>}</Empty>}
+        <h1 className="said">{PAGES[tool].name}</h1>
+        {failed ? <Empty icon="link" title={words.failed}><p className="quiet" role="alert">{failed.says}</p>{isGone && <button type="button" className="first" onClick={() => ui.setOver({ is: `from-${tool}` })}>Look for it</button>}{!isGone && <button type="button" onClick={again}>Ask again</button>}</Empty>
+          : <Empty icon="link" title={words.reading}>{cards !== undefined && cards > 0 && <p className="quiet" role="status">{count(cards)} {words.cards} so far.</p>}</Empty>}
       </div>
     );
   }
   if (!rows && !look.beside.boards.some(({ comes }) => comes)) {
     return (
       <div className="page" data-look="">
-        <h1 className="said">Trello</h1>
-        <Empty icon="link" title="This board cannot come here.">{differences(look.beside).map(({ what }) => <p key={what}>{what}</p>)}</Empty>
+        <h1 className="said">{PAGES[tool].name}</h1>
+        <Empty icon="link" title={words.none}>{differences(look.beside).map(({ what }) => <p key={what}>{what}</p>)}</Empty>
       </div>
     );
   }
@@ -268,7 +289,7 @@ function Look({ of }: { of: LookedAt }) {
   return (
     <PeopleContext value={shown.people}>
       <AsBoard look={look} shown={shown} name={whole?.is.name ?? nameOf(look)} />
-      <Beside look={look} shown={shown} answers={answers} say={say} failed={failed} isAsking={isAsking} isSent={isSent} bring={() => bring(look)} whole={of_all} />
+      <Beside look={look} shown={shown} answers={answers} say={say} failed={failed} isAsking={isAsking} isRead={cards === undefined} isSent={isSent} bring={() => bring(look)} whole={of_all} />
     </PeopleContext>
   );
 }
@@ -301,7 +322,7 @@ function AsBoard({ look, shown, name }: { look: LookAnswer; shown: Shown; name: 
         <div className="board-bar look-bar">
           <b>This is how {name} will look here</b>
           {boards.length > 1 && <WhichBoard of={look.beside.boards.filter(({ comes }) => comes).length} boards={boards} only={only?.id} choose={choose} />}
-          <span className="quiet count" role={boards.length > 1 ? "status" : undefined}>{boards.length > 1 ? (cards === 1 ? "One card" : `${count(cards)} cards`) : howMany(cards, known)}</span>
+          <span className="quiet count" role={boards.length > 1 ? "status" : undefined}>{look.beside.there ? howMuch(look.beside.there, cards, known) : boards.length > 1 ? (cards === 1 ? "One card" : `${count(cards)} cards`) : howMany(cards, known)}</span>
         </div>
         <div ref={root} className="lists as-columns" style={{ "--lists": all.length } as CSSProperties}>
           {all.map((column) => <Cards key={column.list.key} column={column} shown={shown} isOfMany={boards.length > 1 && !only} />)}
@@ -389,8 +410,8 @@ const Sentences = ({ of, files }: { of: Said[]; /** What stands behind the sente
 interface Panel {
   look: LookAnswer;
   shown: Shown;
-  answers: LookAnswers;
-  say(change: (was: LookAnswers) => LookAnswers): void;
+  answers: Says;
+  say(change: (was: Says) => Says): void;
 }
 
 /** A workspace that is looked at as a whole, with what whoever looks can say of its boards. */
@@ -436,13 +457,14 @@ function Boards({ is, rows: { title, note, rows, isToChoose, sum, isTooMuch, isU
   );
 }
 
-function Beside({ failed, isAsking, isSent = false, bring, whole, ...panel }: Panel & { failed: Why | undefined; isAsking: boolean; isSent: boolean | undefined; bring: () => Promise<void>; whole: WholePanel | undefined }) {
+function Beside({ failed, isAsking, isRead, isSent = false, bring, whole, ...panel }: Panel & { failed: Why | undefined; isAsking: boolean; /** Nothing is being read over there. */ isRead: boolean; isSent: boolean | undefined; bring: () => Promise<void>; whole: WholePanel | undefined }) {
   const { look: { beside, board }, answers } = panel;
   const { team } = useWhere();
   const now = useShown();
   const navigate = useNavigate();
   const [isChoosing, setChoosing] = useState(false);
-  const { tool, boards } = beside;
+  const { tool, boards, there } = beside;
+  const card = there ? "work item" : "card";
   const come = boards.filter(({ comes }) => comes);
   const [from] = come;
   const name = whole?.is.name ?? from?.name ?? tool;
@@ -462,7 +484,9 @@ function Beside({ failed, isAsking, isSent = false, bring, whole, ...panel }: Pa
   const links = linksSaid(hangs);
   // Where no file could come, the links stand among what is different.
   const hung = first ? [...hangsSaid(hangs, tool), ...(links ? [links] : [])] : [];
-  const differs = [...numbersOf(beside, board), ...differences({ ...beside, left }, first ? undefined : links)];
+  const doneIn = beside.lists.find(({ id }) => id === "done")?.to;
+  const done = board.lists.find(({ key }) => key === doneIn)?.name ?? "Done";
+  const different = there ? differs(there, { ...beside, left }, done) : [...numbersOf(beside, board), ...differences({ ...beside, left }, first ? undefined : links)];
   const comes = first !== undefined && hangs.files!.comes;
   const isBlocked = isAsking || isSent || come.length === 0 || !!whole?.rows.isTooMuch;
   const readers = now.people.filter(({ id, not_here }) => !not_here && !now.gone.includes(id)).length;
@@ -480,14 +504,15 @@ function Beside({ failed, isAsking, isSent = false, bring, whole, ...panel }: Pa
     <aside className="beside look" aria-label="Before it comes">
       <div className="body" aria-busy={isAsking}>
         <h2 className="its-title">Bring {name} here?</h2>
-        {whole ? <p>Its boards come here as one board. It follows {tool} after that. What changes there changes here, and Brigade changes nothing on {tool} unless you allow it later.</p> : <p>{from?.workspace ? `Only this board of the workspace ${from.workspace} comes here.` : "Only this board comes here."} It follows {tool} after that: what changes there changes here, and Brigade changes nothing on {tool}.</p>}
-        {known > 0 && <p>{known === cards ? (known === 1 ? "Its one card is" : `All ${count(known)} of its cards are`) : known === 1 ? "One of its cards is" : `${count(known)} of its cards are`} here already, and {known === 1 ? "stays" : "stay"} as {known === 1 ? "it is" : "they are"}.</p>}
+        {there ? <p>Only this space of {there.site} comes here. It follows Jira after that: what changes there changes here. Nothing goes back to Jira yet.</p>
+          : whole ? <p>Its boards come here as one board. It follows {tool} after that. What changes there changes here, and Brigade changes nothing on {tool} unless you allow it later.</p> : <p>{from?.workspace ? `Only this board of the workspace ${from.workspace} comes here.` : "Only this board comes here."} It follows {tool} after that: what changes there changes here, and Brigade changes nothing on {tool}.</p>}
+        {known > 0 && <p>{known === cards ? (known === 1 ? `Its one ${card} is` : `All ${count(known)} of its ${card}s are`) : known === 1 ? `One of its ${card}s is` : `${count(known)} of its ${card}s are`} here already, and {known === 1 ? "stays" : "stay"} as {known === 1 ? "it is" : "they are"}.</p>}
         {failed && <p ref={alert} role="alert">{failed.first && <><b>{failed.first}</b> </>}{failed.says}{failed.isRefusal && " Nothing was changed."}</p>}
         {whole && <Boards {...whole} only={panel.look.only_reads ?? []} tool={tool} isBusy={isAsking || isSent} />}
         {joined && (
           <section>
             <h3>{joined.title}</h3>
-            {joined.isOver && <p className="quiet small">A board here has at most {board.limits.lists} lists. No card is lost.</p>}
+            {joined.isOver && <p className="quiet small">A board here has at most {board.limits.lists} lists. No {card} is lost.</p>}
             <ul className="unfit">
               <Sentences of={joined.said} />
               {joined.isJoined && !isChoosing && goTo.length < beside.lists.length && <li><button type="button" className="plain as-link" onClick={() => setChoosing(true)}>Choose others</button></li>}
@@ -510,8 +535,15 @@ function Beside({ failed, isAsking, isSent = false, bring, whole, ...panel }: Pa
               const into = now.people.find((one) => one.id === person_id)?.name;
               return joins && into ? <p key={id} className="small">With “Bring it here”, everything {joins} did and is assigned to goes to {person_id === board.you ? "you" : called(now, into)}. This cannot be undone.</p> : [];
             })}
-            {isYours && !beside.people.some(({ joins }) => joins) && <p className="quiet small">You can change this later on the page Trello.</p>}
+            {isYours && !beside.people.some(({ joins }) => joins) && <p className="quiet small">You can change this later on the page {tool}.</p>}
             {who.others && <p className="quiet small">{who.others}</p>}
+          </section>
+        )}
+        {there && there.ends.length > 0 && (
+          <section>
+            <h3>What ends in Jira</h3>
+            <ul className="who-is-who">{there.ends.map((end) => <EndRow key={end.id} of={end} all={there.ends} done={done} say={panel.say} />)}</ul>
+            <p className="quiet small" role="status">{!isRead && "Reading the space in Jira again. What comes here can change."}</p>
           </section>
         )}
         {first && (
@@ -523,20 +555,22 @@ function Beside({ failed, isAsking, isSent = false, bring, whole, ...panel }: Pa
             {hung.length > 0 && <ul className="unfit"><Sentences of={hung} /></ul>}
           </section>
         )}
-        {differs.length > 0 && <section><h3>What is different here</h3><ul className="unfit"><Sentences of={differs} files={hangs.is_off && turnsOn} /></ul></section>}
+        {different.length > 0 && <section><h3>What is different here</h3><ul className="unfit"><Sentences of={different} files={hangs.is_off && turnsOn} /></ul></section>}
         <section>
           <h3>Who can read it then</h3>
+          {there ? <ReadThen there={there} readers={readers} team={now.team_name} /> : <>
           {come.filter((one) => one.public).map(({ id, name, commenters }) => (
             <p key={id}>
               <b>{name} is public on {tool}.</b> Anybody can read it there{commenters === "anybody" && <>, and anybody with a {tool} account can comment. Comments of people who are not on that board do not come here</>}.
             </p>
           ))}
           <p>
-            {readers === 1 ? "You and your coding sessions, and a copy lies on your computers." : `All ${count(readers)} people in ${now.team_name} and their coding sessions, and a copy lies on their computers.`} {whole ? "That goes for every board that comes, also for later ones, and" : "That goes for the whole board, also"} for what {tool} shows only to some. {comes ? `What is deleted on ${tool} later stays here, but for files: one that is removed there is removed here too. The files lie on Brigade’s server alone.` : `What is deleted on ${tool} later stays here.`}
+            {whoReads(readers, now.team_name)} {whole ? "That goes for every board that comes, also for later ones, and" : "That goes for the whole board, also"} for what {tool} shows only to some. {comes ? `What is deleted on ${tool} later stays here, but for files: one that is removed there is removed here too. The files lie on Brigade’s server alone.` : `What is deleted on ${tool} later stays here.`}
           </p>
           <p>Your coding sessions read what is written on {tool}. {whole ? "The members of these boards" : `The members of ${name}`} can write there, and so can whoever has the mail address that {tool} gives each of them for it.</p>
           <p>Brigade looks for a password by the word before it, as in “password: …”. One that it does not find comes with its text.{comes && " It does not look into files."}</p>
           <p className="quiet small">{whole ? `Brigade is in that workspace as a member. It reads the boards that you bring, and sees the names of the others that everybody there can see. Take it out there, and it reads nothing more.` : `Brigade is on that ${tool} board or in its workspace, as a member. It sees only the boards and workspaces it was added to. Take it off there, and it reads nothing more.`}</p>
+          </>}
         </section>
       </div>
       <footer>
@@ -545,6 +579,40 @@ function Beside({ failed, isAsking, isSent = false, bring, whole, ...panel }: Pa
         <button type="button" className="plain" onClick={() => void navigate({ to: "/$team/board", params: { team } })}>Not now</button>
       </footer>
     </aside>
+  );
+}
+
+/** Who can read a space of Jira once it is here, and what of it. */
+function ReadThen({ there: { is_everybodys }, readers, team }: { there: SpaceLooked; readers: number; team: string }) {
+  return (
+    <>
+      {is_everybodys && <p><b>On this Jira, everybody can change every space.</b> So we cannot tell whether you look after this one. Bring it only if it is yours to share with {team}.</p>}
+      <p>{whoReads(readers, team)} What is deleted in Jira later stays here.</p>
+      <p>Your coding sessions read what is written in Jira. Whoever can write in that space writes for them too. A work item comes no matter who made it, even a program.</p>
+      <p>Brigade looks for a password by the word before it, as in “password: …”. One that it does not find comes with its text.</p>
+      <p className="quiet small">Brigade can open this space, and every other one that everybody on your Jira can open. It reads the work in a space only after a code from Brigade was in its description.</p>
+    </>
+  );
+}
+const whoReads = (readers: number, team: string): string =>
+  readers === 1 ? "You and your coding sessions, and a copy lies on your computers." : `All ${count(readers)} people in ${team} and their coding sessions, and a copy lies on their computers.`;
+
+/** What one status there, which ends work, is here. `done`: the name of the list for finished work. */
+function EndRow({ of, all, done, say }: { of: EndThere; all: EndThere[]; done: string; say: Panel["say"] }) {
+  const is = of.is_dropped ? "dropped" : "done";
+  return (
+    <li>
+      <span className="cut" title={of.name}>{of.name}</span>
+      <Choose name={`What ${of.name} is here`} is={`is ${is} here`}>
+        {(at, close) => (
+          <Pick
+            label={`What ${of.name} is here`} hint="Done, or dropped?" at={at} close={close} chosen={is}
+            options={[{ key: "done", name: "Done here", hint: `stands in ${done} first` }, { key: "dropped", name: "Dropped here", hint: "is off the lists at once" }]}
+            pick={(key) => key !== is && say(({ dropped = all.flatMap(({ id, is_dropped }) => (is_dropped ? [id] : [])), ...was }) => ({ ...was, dropped: key === "dropped" ? [...dropped, of.id] : dropped.filter((id) => id !== of.id) }))}
+          />
+        )}
+      </Choose>
+    </li>
   );
 }
 
@@ -573,17 +641,18 @@ function ListRow({ of, on, look, shown, answers, say }: Panel & { of: ListThere;
 
 const NOBODY = "";
 /** `isOneOfTwo`: somebody else in the list has the name too. */
-function PersonRow({ of, isOneOfTwo, look: { board }, say }: Panel & { of: PersonThere; isOneOfTwo: boolean }) {
+function PersonRow({ of, isOneOfTwo, look: { board, beside }, say }: Panel & { of: PersonThere; isOneOfTwo: boolean }) {
   const now = useShown();
   const people = now.people.filter(({ id }) => !now.gone.includes(id));
   const here = of.here ? people.find(({ id }) => id === of.person_id) : undefined;
   const is = !of.here ? <span className="quiet">not in the team</span> : <span className="cut">is {of.person_id === board.you ? "you" : (called(now, here?.name) ?? "somebody of the team")}</span>;
   const isToSay = isOneOfTwo && of.username !== "";
+  const has = beside.there?.has[of.id];
   const who = isToSay ? `${of.shown} (${of.username})` : of.shown;
   return (
     <li>
       <Face name={of.shown} id={of.person_id} />
-      <span className="who-there" title={of.username ? `${of.shown}, ${of.username}` : of.shown}>{of.shown}{isToSay && <span className="quiet">, @{of.username}</span>}</span>
+      <span className="who-there" title={of.username ? `${of.shown}, ${of.username}` : of.shown}>{of.shown}{isToSay && <span className="quiet">{beside.there ? ` (${of.username})` : `, @${of.username}`}</span>}{isOneOfTwo && beside.there && <HasWork of={has} />}</span>
       <Choose name={`Who ${who} is`} is={is}>
         {(at, close) => (
           <Pick
