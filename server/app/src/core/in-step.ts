@@ -53,10 +53,14 @@ export interface Stands {
 }
 
 /** Why it is behind, and what comes of it. */
-export function whyBehind(held: BoardFollowed["held"], { tool, that, board, at }: Tells): string {
+export function whyBehind(held: BoardFollowed["held"], t: Tells, isYours = true): string {
+  const { tool, that, board, at } = t;
   const goesOn = "Brigade asks again every minute, and what changed meanwhile comes with the first answer.";
   switch (held) {
-    case "gone": return `Brigade cannot open that ${board} ${at} any more. We see only that, and not why. What changed meanwhile comes once Brigade can open it again.`;
+    case "gone": return `Brigade cannot open that ${board} ${at} any more. We see only that, and not why. ${t === TRELLO
+      ? "What changed meanwhile comes once Brigade can open it again."
+      // Whoever closed the space may have meant it, so it waits for an owner.
+      : `Everything here stays as it is, and nothing more comes by itself. Once Brigade can open the space, ${isYours ? "you bring" : "an owner of your team brings"} it again, with a new code.`}`;
     case "refused": return `${tool} does not let Brigade in. Whoever runs this server can see why. What changed meanwhile comes once that is put right.`;
     case "busy": return `${tool} asks Brigade to wait. ${goesOn}`;
     case "late": case "down": return `${tool} does not answer. ${goesOn}`;
@@ -88,7 +92,7 @@ export function standsOf(board: BoardFollowed, answer: Pick<FollowedAnswer, "now
   const t = tellsOf(board);
   if (paused) return { is: "paused", title: `${name} is paused`, says: `${who ?? "Somebody"} paused it ${whenIt(paused.since, at)}. What changes ${t.at} comes here once it goes on.` };
   if (cut) return { is: "cut", ...cutSaid(name, cut, at, isYours) };
-  if (isBehind(board, answer)) return { is: "behind", title: `${name} has been behind since ${sinceIt(readAt(board)!, at)}`, says: whyBehind(board.held, t) };
+  if (isBehind(board, answer)) return { is: "behind", title: `${name} has been behind since ${sinceIt(readAt(board)!, at)}`, says: whyBehind(board.held, t, isYours) };
   const bar = barOf(board);
   if (bar) return { is: "barred", title: `Brigade may only read ${name} now`, says: `What changes ${t.at} comes here. What is changed here waits. ${MAY_LET[bar]}` };
   if (read === undefined) return { is: "asking", title: `${name} is here`, says: `Brigade is asking ${t.tool} what changed since it came.` };

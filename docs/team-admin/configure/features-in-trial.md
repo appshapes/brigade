@@ -237,7 +237,7 @@ The page **Jira**, under **The team**, tells everybody in the team how many work
 - **Pause** it, and **Go on** later.
 - **Let go of it…** All work items stay here, with their comments and their keys, and nothing in Jira changes. Brigade reads nothing more in that space. It can still open it, until somebody takes that away in Jira.
 
-**When Brigade cannot open the space any more,** the page says so, and not why, because Jira does not say it. What changed meanwhile comes once Brigade can open it again. Where the space was still on its way, let go of it here and bring it once more: what is here already is found again and does not come twice.
+**When Brigade cannot open the space any more,** the page says so, and not why, because Jira does not say it. Everything here stays as it is. Nothing goes on by itself, also when Brigade can open the space again, because whoever closed it may have meant it. Let go of the space here and bring it again, with a new code. What is here already is found again and does not come twice.
 
 ## Who has it
 
