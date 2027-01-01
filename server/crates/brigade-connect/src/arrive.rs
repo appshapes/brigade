@@ -1259,6 +1259,18 @@ impl Arriving<'_> {
         let stay = board.stays.iter().filter(|one| one.is == Piece::Note);
         for one in stay.filter(|one| comes.contains(one.card.as_str())) {
             notes.entry(&one.card).or_default().1 += 1;
+            // One that came while its writer's account was active is here, and is left here.
+            let is_it = |theirs: &Theirs| {
+                theirs.tool == self.source.tool.key && theirs.id == one.id && !theirs.deleted
+            };
+            let item = self.known.get(one.card.as_str());
+            let is_here = item.is_some_and(|item| {
+                let mut theirs = item.comments.iter().filter_map(|had| had.theirs.as_ref());
+                theirs.any(is_it)
+            });
+            if is_here && one.why == NotHere::NoActivePerson {
+                continue;
+            }
             *match one.why {
                 NotHere::NoActivePerson => &mut of_nobody,
                 NotHere::ForSome => &mut for_some,
@@ -1561,7 +1573,8 @@ fn count_of(count: usize) -> i64 {
     i64::try_from(count).unwrap_or(i64::MAX)
 }
 
-pub(crate) fn person_name(person: &SourcePerson, tool: Tool) -> String {
+#[must_use]
+pub fn person_name(person: &SourcePerson, tool: Tool) -> String {
     let or = name_of(&person.username, MAX_LABEL, &format!("Somebody on {}", tool.name));
     clean_label(&name_of(&person.name, MAX_LABEL, &or))
 }

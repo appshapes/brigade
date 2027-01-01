@@ -149,6 +149,8 @@ fn a_comment_that_is_here_stays_or_goes_by_why_it_stays_there() {
     both.looks();
     assert_eq!(texts(&both, 2), ["Comment a.", "Comment b.", "Comment c."]);
     both.is_in_step();
+    // It is here, so nothing says that it stays there.
+    assert_eq!(left(&comes(both.there.clone(), &both.here)), []);
 
     let deleted = |both: &Both| -> Vec<bool> {
         let all = both.item(2).comments.iter();
@@ -301,6 +303,45 @@ fn a_list_goes_by_what_the_tool_says_it_is_for() {
         goes([Some(Means::Done), Some(Means::InProgress), Some(Means::New)]),
         is(["Done", "Doing", "Next up"])
     );
+}
+
+/// An empty board takes the lists as they were shown, and the one that the tool has for finished work is the board's list for that, though
+/// neither its name nor its place says so.
+#[test]
+fn the_list_for_finished_work_is_the_same_when_the_board_comes_as_it_was_shown() {
+    let names = [
+        ("Gesunken", Means::Done),
+        ("Werft", Means::New),
+        ("See", Means::InProgress),
+    ];
+    let board = SourceBoard {
+        id: "slate".to_owned(),
+        lists: names.map(|(name, means)| list(name, Some(means))).into(),
+        cards: (101..=103).map(|nth| card(nth, names[nth - 101].0)).collect(),
+        ..SourceBoard::default()
+    };
+    let here = Board::default();
+    let shown = comes(board.clone(), &here);
+    let source = Source {
+        tool: SLATE,
+        boards: vec![board],
+    };
+    let here = Here {
+        board: &here,
+        people: &[],
+        known: None,
+        connection: CONNECTION,
+        read_at: at(0),
+        keeps: true,
+    };
+    let answers = Answers {
+        shown: Some(shown.shown()),
+        ..Answers::default()
+    };
+    let brought = arrive(&source, &here, &answers);
+    assert_eq!(brought.lists_then, shown.lists_then);
+    let done = { brought.lists_then.iter() }.find(|list| list.key == "done");
+    assert_eq!(done.map(|list| list.name.as_str()), Some("Gesunken"));
 }
 
 /// Every card of it has the same number for its place, and the text behind that says where it stands.
@@ -638,6 +679,7 @@ fn nothing_that_is_handed_over_has_a_password_in_it() {
         Line::PartOf(other()),
         Line::Linked(vec![(has(), other())]),
     ];
+    one.ways = Ways::These(vec![leads("91", To::Done, &[(HAS, When::Before)])]);
     let release = SourceRelease {
         name: has(),
         text: has(),
@@ -661,11 +703,11 @@ fn nothing_that_is_handed_over_has_a_password_in_it() {
             ..SourceBoard::default()
         }],
     };
-    assert_eq!(format!("{source:?}").matches(HAS).count(), 10);
+    assert_eq!(format!("{source:?}").matches(HAS).count(), 11);
     let looked = looked_through(&source).unwrap();
     let says = format!("{looked:?}");
     assert!(!says.contains("Quay-7"), "{says}");
-    assert_eq!(says.matches(HELD).count(), 10);
+    assert_eq!(says.matches(HELD).count(), 11);
     // Once more changes nothing.
     assert!(looked_through(&looked).unwrap() == looked);
     // Trello says none of this, and nothing of a board of its is copied.

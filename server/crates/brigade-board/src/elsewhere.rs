@@ -269,7 +269,8 @@ pub fn nth_there(tool: &str, name: &str) -> Option<usize> {
 }
 
 /// What tells those apart whom a tool shows by one name, where it has no name that they sign in with: each has a number behind the tool's
-/// name. `had` is what each has of it, in the order in which they get one; a number that somebody has is theirs for good.
+/// name. `had` is what each has of it, in the order in which they get one; a number that somebody has stays theirs,
+/// as long as the tool shows them by the same name.
 #[must_use]
 pub fn numbered_there(tool: &str, had: &[&str]) -> Vec<String> {
     let mut taken = BTreeSet::new();

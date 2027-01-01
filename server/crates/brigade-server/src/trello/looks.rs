@@ -102,7 +102,9 @@ pub struct Look {
     pub lists: String,
     /// The board as the tool answered it, for what the tool itself still asks of it: at Trello with its lists and labels.
     pub board: String,
-    /// Up to when the tool had everything that it was asked for, where that is before the look began: the next one asks from there on.
+    /// Up to when the tool had everything that it was asked for, where that is before the look began: the next one asks from there on. A tool
+    /// that reads nothing but the cards that it was asked for has to say here from when on it was asked, or what changed of the others since
+    /// then is never seen.
     pub until: Option<Moment>,
 }
 

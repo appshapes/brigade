@@ -1707,8 +1707,8 @@ struct Across {
 
 /// No answer comes for a card on each of two boards, and somebody takes the one that is there to the other board: each work item has the card
 /// that was made for it, and no other.
-async fn moved_across(name: &str, how: Across) {
-    let mut site = Site::with_new_work(name).await;
+async fn moved_across<T: AtTool>(name: &str, how: Across) {
+    let mut site = Site::<T>::has_new_work(name).await;
     let other = site.has_another("Quays").await;
     let onto = json!({"onto": {"id": other, "name": "Quays"}});
     let second = site.adds(how.titles.1, onto).await;
@@ -1763,7 +1763,11 @@ async fn moved_across(name: &str, how: Across) {
 }
 
 /// All four ways of one pair of titles, side by side; the server ends in between in two of them.
-async fn moved_across_each_way(name: &str, titles: (&'static str, &'static str), is_renamed: bool) {
+async fn moved_across_each_way<T: AtTool>(
+    name: &str,
+    titles: (&'static str, &'static str),
+    is_renamed: bool,
+) {
     let one = async |bits: u8| {
         let how = Across {
             titles,
@@ -1772,22 +1776,22 @@ async fn moved_across_each_way(name: &str, titles: (&'static str, &'static str),
             is_first: bits & 2 == 0,
             ends: bits == 1 || bits == 2,
         };
-        moved_across(&format!("{name}-{bits}"), how).await;
+        moved_across::<T>(&format!("{name}-{bits}"), how).await;
     };
     tokio::join!(one(0), one(1), one(2), one(3));
 }
 
 async fn cards_of_one_title_on_two_boards_are_never_mixed_up<T: AtTool>() {
-    moved_across_each_way("makes-one", ("Follow up", "Follow up"), false).await;
+    moved_across_each_way::<T>("makes-one", ("Follow up", "Follow up"), false).await;
 }
 
 #[tokio::test]
 async fn cards_of_two_titles_on_two_boards_are_never_mixed_up() {
-    moved_across_each_way("makes-other", ("Paint the gate", "Oil the hinges"), false).await;
+    moved_across_each_way::<Trello>("makes-other", ("Paint the gate", "Oil the hinges"), false).await;
 }
 
 async fn cards_that_are_renamed_are_never_mixed_up<T: AtTool>() {
-    moved_across_each_way("makes-named", ("Paint the gate", "Oil the hinges"), true).await;
+    moved_across_each_way::<T>("makes-named", ("Paint the gate", "Oil the hinges"), true).await;
 }
 
 /// No answer came, and a person makes a card of that title there in the same minute and takes it to a board that nobody follows: it is theirs.

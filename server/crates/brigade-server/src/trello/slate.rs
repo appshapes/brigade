@@ -270,13 +270,21 @@ impl There for Slate {
         what: What,
     ) -> Result<Option<Look>, Trouble> {
         self.says().since.push(of.0);
+        // Only these are read, so what was changed of the others since then is still to be asked for.
+        let until = matches!(what, What::Cards(..)).then_some(of.0);
         let what = match what {
             What::Whole => What::Whole,
             What::Changed(rows) => What::Changed(each_row(rows, numbered)),
             What::Cards(cards, rows) => What::Cards(cards, each_row(rows, numbered)),
         };
         let look = There::look_again(&*self.trello, board, of, what).await?;
-        Ok(look.map(|look| self.look(look)))
+        Ok(look.map(|look| {
+            let look = self.look(look);
+            Look {
+                until: until.or(look.until),
+                ..look
+            }
+        }))
     }
 
     async fn look_for_cards(&self, board: &str, look: &mut Look, cards: &[String]) -> Result<(), Trouble> {
