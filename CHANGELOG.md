@@ -34,6 +34,14 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   `brigade send` to a short id or a `--member`, and `brigade decision --to`, wait as long for the roster they need, where they gave up after 5 seconds
   ([Ride out a network drop](docs/team-member/use/network-drops.md)). For whoever writes an adapter: two optional reasons, `no_connection` and `no_handshake` ([BAP/1, 4.6](docs/protocol-v1.md#46-exit-codes-and-error-codes)).
 
+#### Fixed
+
+- **A command says when the board on its machine may be behind, and not only that something is missing** (work item 818). On a machine whose copy of the board is still arriving, or that cannot
+  reach the team's Brigade server, "no such" work item, file, list, person, project, requirement, mark, release or decision may not be so. The refusal now says that too, when the last
+  change came, and to run the command again. `brigade decision --to` and `--close`, which go on without the board, say that what was asked or closed stands and is not to be run again. With `--json`, the refusal of a
+  release that was dropped, a file that was removed and a board name that two boards have carries `found`, how many the board has
+  ([Refusals](docs/team-member/use/work-items.md#refusals)).
+
 ### Server and app
 
 #### Added

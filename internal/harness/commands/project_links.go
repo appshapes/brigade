@@ -62,7 +62,7 @@ func (inv Invocation) workItemLinks(opts WorkItemOptions) error {
 	line, err := c.link(verb, number, args[1:], opts.Not, &res)
 	server.send()
 	if err != nil {
-		return err
+		return server.missing(err)
 	}
 	lines := []string{line}
 	if res.Changed {
