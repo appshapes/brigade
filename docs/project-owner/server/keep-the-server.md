@@ -268,6 +268,8 @@ work item, and goes with that update when changes still go to the board. What wa
 From 0.77.0 too: a server with the board's app makes a folder in its data directory, `files/`, and a small file, `file-place.json`. 0.76.0 passes over both and starts on the directory. It shows no file on a work item and gives none out, and after the next update all are there again.
 Take the options that begin with `--files`, `--file-bytes`, `--team-files-bytes` and `--hour-files-bytes` out of the unit first: 0.76.0 does not know them and does not start with them.
 
+From 0.78.0: the lines that say what somebody does (`brigade board describe`) are lost by going back to 0.77.0 or 0.76.0, and have to be written again after the next update. Both list the server's own gateways as people, by the names Email, Slack and Microsoft Teams. The next update knows them again, and sets one apart that somebody joined with a person meanwhile.
+
 ## Update it with the script
 
 `scripts/server-update.sh`, in a clone of the repository, does the update above and goes back by itself when the new

@@ -13,6 +13,11 @@
 //!   says that the move is done.
 //! - What a tied installation's label did before that installation joined waits for the owner too.
 //!
+//! A gateway that the server runs is no person. The team has an **entry** for each kind of it, among the persons because the board
+//! names it in the same places, and what makes it one is its id, which the server computes from the team and the kind
+//! ([`id_of_gateway`]). The server makes the entry and ties the installation that it runs to it, whatever that was before
+//! ([`gateways`]). No label, file, sign-in or word of an owner makes anybody a gateway, or a gateway anybody.
+//!
 //! What everyone may read, a person's name, labels and whom it turned out to be, the server writes into the board as
 //! change files under `people/`. Any member's machine can write such a file, so what a file says never changes a
 //! tie, nor the name or the labels of a person who has one, and the server writes its own word over it. While a team
@@ -27,15 +32,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use brigade_board::change::{Change as Read, MAX_LABEL, MAX_SEQ, VERSION, clean_label, valid_id};
 use brigade_board::elsewhere::{MAX_TOOLS_OF_PERSON, tool_name};
 use brigade_board::people as board;
-use brigade_board::text::without_case;
+use brigade_board::text::{carries_credential, line, without_case};
 use brigade_board::time::Instant;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use crate::access::{Account, Ground, Invited, Maker};
 use crate::board::Change;
 use crate::error::Error;
 use crate::hash::{Entropy, hex, sha256_hex};
 use crate::json::Document;
+use crate::owners::Word;
 use crate::record::Event;
 use crate::state::Team;
 use crate::time::Timestamp;
@@ -50,6 +57,9 @@ pub const MOST_FROM_THE_BOARD: usize = MAX_PEOPLE / 2;
 /// The most lines the owner is shown at once. What the whole list confirms comes first, and what is left out comes
 /// when those are confirmed.
 pub const MAX_LINES: usize = 2 * MAX_PEOPLE;
+
+/// How long an owner is told that the server set a gateway apart from somebody: 30 days.
+const APART_TOLD_SECONDS: i64 = 30 * 24 * 60 * 60;
 
 /// How much of an installation's reference is its name when it has no label, as the roster shows it.
 const SHORT_REFERENCE: usize = 8;
@@ -87,6 +97,114 @@ pub struct Called {
     pub by: String,
     /// When.
     pub at: Timestamp,
+}
+
+/// What a gateway of the server's own carries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Carries {
+    Email,
+    Slack,
+    MsTeams,
+}
+
+impl Carries {
+    /// Every kind there is.
+    pub const ALL: [Self; 3] = [Self::Email, Self::Slack, Self::MsTeams];
+
+    /// As a file of the board and an answer say it.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Email => "email",
+            Self::Slack => "slack",
+            Self::MsTeams => "msteams",
+        }
+    }
+
+    /// What the board shows for it where nobody gave it a name.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Email => "Email",
+            Self::Slack => "Slack",
+            Self::MsTeams => "Microsoft Teams",
+        }
+    }
+
+    /// What the page People says of it where nobody described it.
+    #[must_use]
+    pub fn says(self) -> &'static str {
+        match self {
+            Self::Email => "A gateway, not a person: carries email between people and sessions",
+            Self::Slack => "A gateway, not a person: carries Slack messages between people and sessions",
+            Self::MsTeams => "A gateway, not a person: carries Teams messages between people and sessions",
+        }
+    }
+}
+
+/// What the entry of a gateway has beside a person's fields. That it is one says its id alone ([`id_of_gateway`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Gateway {
+    /// What it carries.
+    pub carries: Carries,
+    /// The words that stood on the board for it when the server last said so: a later server may have others, and writes them then.
+    pub says: String,
+    /// Whether the server has no such gateway for the team any more. What was written while it was there keeps its name.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ended: bool,
+    /// The installations that it is or was, by the server's own word. Any other one there is somebody's.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub own: BTreeSet<String>,
+    /// Who was one with it by mistake until the server set the two apart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub apart: Option<Apart>,
+}
+
+/// What the server says of its gateways in one team, by their installations.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Gateways {
+    /// Those that run.
+    pub running: BTreeMap<String, Carries>,
+    /// Those that it had, whether they run or not.
+    pub had: BTreeMap<String, Carries>,
+    /// Whether these are all there are: where the team had another, that one is no more.
+    pub all: bool,
+}
+
+impl Gateways {
+    /// Whether it says anything of the gateway of that kind.
+    fn is_of(&self, carries: Carries) -> bool {
+        self.all || self.running.values().any(|of| *of == carries)
+    }
+}
+
+impl Gateway {
+    fn new(carries: Carries, ended: bool) -> Self {
+        Self {
+            carries,
+            says: carries.says().to_owned(),
+            ended,
+            own: BTreeSet::new(),
+            apart: None,
+        }
+    }
+}
+
+/// That the server set a gateway apart from people whom an owner had joined with it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Apart {
+    /// Who stands alone again.
+    pub persons: Vec<String>,
+    /// When.
+    pub at: Timestamp,
+}
+
+impl Apart {
+    /// Whether an owner is still told of it.
+    fn is_news(&self, now: Timestamp) -> bool {
+        now < self.at.plus_seconds(APART_TOLD_SECONDS)
+    }
 }
 
 /// A person.
@@ -134,6 +252,12 @@ pub struct Person {
     /// first installation or account that is theirs, whichever way that comes.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub not_here: bool,
+    /// What they or an owner wrote of what they do.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub says: Option<Called>,
+    /// What the entry of a gateway has, and no person: it is on none but those that [`id_of_gateway`] names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gateway: Option<Gateway>,
     /// The number of the last file of the person on the board.
     pub sequence: i64,
     /// The number of the last file that a team moving in brought for the person.
@@ -196,10 +320,30 @@ impl Person {
         self.was_called.push(name);
     }
 
-    /// The name to show.
+    /// The name to show: what somebody gave them, or their label.
     #[must_use]
     pub fn shown_name(&self) -> &str {
-        self.called.as_ref().map_or(&self.name, |called| &called.name)
+        self.given_name().unwrap_or(&self.name)
+    }
+
+    /// The name that somebody gave them.
+    fn given_name(&self) -> Option<&str> {
+        self.called.as_ref().map(|called| called.name.as_str())
+    }
+
+    /// What the page People says of them: what somebody wrote, or what a gateway is.
+    #[must_use]
+    pub fn shown_says(&self) -> &str {
+        let written = self.says.as_ref().map(|says| says.name.as_str());
+        let gateway = self.gateway.as_ref().filter(|gateway| !gateway.ended);
+        let of_gateway = || gateway.map(|gateway| gateway.says.as_str());
+        written.or_else(of_gateway).unwrap_or_default()
+    }
+
+    /// Whether they were led to that entry for good: an owner said that they were the gateway, or it is an id that the gateway wrote
+    /// with. Whoever an owner joined with it on an older server has no such mark, and nothing else makes one.
+    fn is_handed_to(&self, entry: &str) -> bool {
+        self.into == entry && self.said == entry
     }
 
     /// The person as its file states it, and as every reader of a board reads that back.
@@ -225,6 +369,17 @@ impl Person {
             waits: self.waits,
             elsewhere: self.elsewhere.clone(),
             not_here: self.not_here,
+            says: self
+                .says
+                .as_ref()
+                .map(|says| says.name.clone())
+                .unwrap_or_default(),
+            gateway: self.gateway.as_ref().map(|gateway| board::Gateway {
+                kind: gateway.carries.as_str().to_owned(),
+                name: self.name.clone(),
+                says: gateway.says.clone(),
+                ended: gateway.ended,
+            }),
         }
     }
 
@@ -250,7 +405,7 @@ impl Person {
     /// Whether they have the name, or had it on this server, as a label or not.
     fn has_had(&self, name: &str) -> bool {
         let key = without_case(name);
-        let shown = [self.shown_name(), &self.name];
+        let shown = [self.given_name().unwrap_or(&self.name), &self.name];
         let mut names = shown
             .into_iter()
             .chain(self.was_called.iter().map(String::as_str));
@@ -299,10 +454,8 @@ impl People {
     /// beside it, as a line has it that says whose word something is. It is so with each label they have, and with those of
     /// everybody who turned out to be them: they may go by any of them again.
     fn given_keys(&self, id: &str) -> Vec<String> {
-        let called = self.persons.get(id).and_then(|person| person.called.as_ref());
-        called
-            .map(|called| self.keys_as(id, &called.name))
-            .unwrap_or_default()
+        let given = self.persons.get(id).and_then(Person::given_name);
+        given.map(|given| self.keys_as(id, given)).unwrap_or_default()
     }
 
     /// The same for a name that they may be given.
@@ -336,9 +489,10 @@ impl People {
         };
         let names = [&person.name]
             .into_iter()
-            .chain(person.called.as_ref().map(|called| &called.name))
-            .chain(&person.was_called)
-            .chain(&person.was_read);
+            .map(String::as_str)
+            .chain(person.given_name())
+            .chain(person.was_called.iter().map(String::as_str))
+            .chain(person.was_read.iter().map(String::as_str));
         let had = names
             .flat_map(|name| [Some(without_case(name)), short_key(name)])
             .flatten();
@@ -356,16 +510,19 @@ impl People {
         let Some(person) = self.persons.get(id) else {
             return false;
         };
-        let given = person.called.as_ref().map(|called| &called.name);
-        let names = [&person.name].into_iter().chain(given);
-        let had = person.was_called.iter().chain(&person.was_read);
+        let names = [person.name.as_str()].into_iter().chain(person.given_name());
+        let had = person
+            .was_called
+            .iter()
+            .chain(&person.was_read)
+            .map(String::as_str);
         let mut all = names.chain(had.clone());
         if all.any(|name| without_case(name) == key || short_key(name).is_some_and(|short| short == key)) {
             return true;
         }
         // Only a name with a label beside it takes everybody who turned out to be them.
-        let of_whole = |name: &&String| key.starts_with(&format!("{} (", without_case(name)));
-        let whole: Vec<&str> = had.filter(of_whole).map(String::as_str).collect();
+        let of_whole = |name: &&str| key.starts_with(&format!("{} (", without_case(name)));
+        let whole: Vec<&str> = had.filter(of_whole).collect();
         self.keys_of(self.now(id), &whole).iter().any(|had| had == key)
     }
 
@@ -446,6 +603,36 @@ pub fn id_of_label(team_ref: &str, label: &str) -> String {
     let mut id = sha256_hex(&format!("brigade person\n{team_ref}\n{}", without_case(label)));
     id.truncate(16);
     id
+}
+
+/// The id of the entry that a team has for its gateway of that kind. The server makes the entry, and nothing else says of
+/// anybody that they are a gateway: whoever has this id is one, and nobody else ever is.
+#[must_use]
+pub fn id_of_gateway(team_ref: &str, carries: Carries) -> String {
+    let mut id = sha256_hex(&format!("brigade gateway\n{team_ref}\n{}", carries.as_str()));
+    id.truncate(16);
+    id
+}
+
+/// What the gateway carries whose entry that id is, and nothing for a person's.
+#[must_use]
+pub fn gateway_of(team_ref: &str, id: &str) -> Option<Carries> {
+    let mut all = Carries::ALL.into_iter();
+    all.find(|carries| id_of_gateway(team_ref, *carries) == id)
+}
+
+/// Whether somebody is a gateway by now.
+#[must_use]
+pub fn is_gateway(team: &Team, person_id: &str) -> bool {
+    gateway_of(&team.team_ref, team.people.now(person_id)).is_some()
+}
+
+/// What an owner is told who takes a gateway for a person.
+pub(crate) fn is_a_gateway() -> Error {
+    Error::conflict(
+        "this is a gateway of the server and no person: it can be joined with nobody, be parted from nothing, be no owner and be invited by nobody",
+        "is_a_gateway",
+    )
 }
 
 /// What changes of a board say of people: the labels they carry with no id beside them, and the persons' files.
@@ -534,6 +721,8 @@ struct Work<'a> {
     team: &'a Team,
     installations: BTreeMap<String, Installation>,
     people: People,
+    /// The ids of the team's gateways, whether they have an entry or not. No name and no label leads to one of them.
+    entries: [(String, Carries); 3],
     /// The persons that have a label themselves, those that turned out to be another included, by the label without
     /// case. A full board has thousands of labels, and a push may carry as many.
     holders: BTreeMap<String, BTreeSet<String>>,
@@ -549,6 +738,12 @@ struct Work<'a> {
     /// The ids that somebody waits with and under which a file on the board says who they are, with its number: only the
     /// owner says that.
     forged: BTreeMap<String, i64>,
+    /// Whether a person more has room past the most that a team has: a gateway, and whoever it is set apart from, always has.
+    is_beyond: bool,
+    /// Whose an account is, and whether a person is an owner, where setting somebody apart from a gateway has changed it already: two
+    /// gateways that were joined with each other are taken apart one after the other.
+    moved: BTreeMap<String, String>,
+    owning: BTreeMap<String, bool>,
     now: Timestamp,
 }
 
@@ -562,6 +757,7 @@ impl<'a> Work<'a> {
                 (principal_ref.clone(), installation)
             })
             .collect();
+        let entries = Carries::ALL.map(|carries| (id_of_gateway(&team.team_ref, carries), carries));
         let persons = &team.people.persons;
         let mut holders: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         let mut short: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -574,11 +770,16 @@ impl<'a> Work<'a> {
                 holders.entry(key).or_default().insert(id.clone());
             }
             // Whoever arrives with a name that was given to somebody waits for the owner, as with a label of theirs.
-            for key in team.people.given_keys(id) {
+            let given = team.people.given_keys(id);
+            for key in given
+                .into_iter()
+                .filter(|_| !entries.iter().any(|(of, _)| of == id))
+            {
                 holders.entry(key).or_default().insert(id.clone());
             }
         }
         let mut work = Self {
+            entries,
             holders,
             short,
             names: BTreeMap::new(),
@@ -590,6 +791,9 @@ impl<'a> Work<'a> {
                 .map(|(id, person)| (id.clone(), person.shown()))
                 .collect(),
             again: BTreeSet::new(),
+            is_beyond: false,
+            moved: BTreeMap::new(),
+            owning: BTreeMap::new(),
             forged: BTreeMap::new(),
             now,
         };
@@ -602,8 +806,16 @@ impl<'a> Work<'a> {
         work
     }
 
+    /// Whether that is the entry of a gateway.
+    fn is_entry(&self, id: &str) -> bool {
+        self.entries.iter().any(|(entry, _)| entry == id)
+    }
+
     /// Has a person be found by the names they have with no label to them.
     fn names(&mut self, id: &str) {
+        if self.is_entry(id) {
+            return;
+        }
         for key in self.people.name_keys(id) {
             self.names.entry(key).or_default().insert(id.to_owned());
         }
@@ -640,10 +852,11 @@ impl<'a> Work<'a> {
         let named = self.names.get(key).into_iter().flatten();
         let named = named.filter(|id| self.people.is_name_key(id, key));
         let all = labelled.into_iter().flatten().flatten().chain(named);
-        all.map(|id| self.people.now(id)).collect()
+        let all = all.map(|id| self.people.now(id));
+        all.filter(|id| !self.is_entry(id)).collect()
     }
 
-    /// Who goes by the label, everyone once.
+    /// Who goes by the label, everyone once: a gateway too, by the label of the person it was before it had its entry.
     fn called(&self, key: &str) -> BTreeSet<String> {
         let holders = self.holders.get(key).into_iter().flatten();
         holders.map(|id| self.people.now(id).to_owned()).collect()
@@ -654,6 +867,7 @@ impl<'a> Work<'a> {
         let mut reads = self.called(key);
         let short = self.short.get(key).into_iter().flatten();
         reads.extend(short.map(|id| self.people.now(id).to_owned()));
+        reads.retain(|id| !self.is_entry(id));
         reads
     }
 
@@ -747,6 +961,9 @@ impl<'a> Work<'a> {
             return;
         };
         change(person);
+        if self.is_entry(id) {
+            return;
+        }
         self.names(id);
         let given = self.people.given_keys(id);
         let labels: Vec<String> = self.people.persons[id]
@@ -794,13 +1011,9 @@ impl<'a> Work<'a> {
     /// Whether the board may show the person by that label, alone or beside the name they were given: it is not what a
     /// colleague is shown by, and the two together are nobody else's.
     fn may_show(&self, id: &str, label: &str) -> bool {
-        let called = self
-            .people
-            .persons
-            .get(id)
-            .and_then(|person| person.called.as_ref());
+        let given = self.people.persons.get(id).and_then(Person::given_name);
         !self.is_given(id, &without_case(label))
-            && !called.is_some_and(|called| self.is_whole_of_another(id, &called.name, label))
+            && !given.is_some_and(|given| self.is_whole_of_another(id, given, label))
     }
 
     /// Has whoever waits go on waiting with a name that nobody has any more, and an installation that never had anybody to wait
@@ -879,7 +1092,7 @@ impl<'a> Work<'a> {
 
     /// Gives a new person an id: the label's own where it is free, else a random one.
     fn add(&mut self, id: String, person: Person, entropy: &mut dyn Entropy) -> Option<String> {
-        if self.people.persons.len() >= MAX_PEOPLE {
+        if self.people.persons.len() >= MAX_PEOPLE && !self.is_beyond {
             return None;
         }
         let mut id = id;
@@ -921,7 +1134,7 @@ impl<'a> Work<'a> {
         if let Some(waiting) = self.people.waiting.remove(principal_ref)
             && waiting != person_id
             && !self.people.persons.contains_key(&waiting)
-            && self.people.persons.len() < MAX_PEOPLE
+            && (self.people.persons.len() < MAX_PEOPLE || self.is_beyond)
         {
             let person = Person {
                 name: self.people.label_of(person_id).to_owned(),
@@ -963,6 +1176,9 @@ impl<'a> Work<'a> {
 
     /// Says who an installation is, by the rules of the module.
     fn arrive(&mut self, who: Arrival<'_>, since: Timestamp, entropy: &mut dyn Entropy) {
+        if self.is_on_an_entry(who.principal_ref) {
+            return self.comes_off(who.principal_ref, entropy);
+        }
         let label = clean_label(who.label);
         let key = without_case(&label);
         // The owner's own waits for nobody whom only a name makes them.
@@ -1026,6 +1242,10 @@ impl<'a> Work<'a> {
         if called.is_empty() {
             let own = !moving || who.owner;
             let id = self.add_label(&label, own.then_some(since), entropy);
+            // It was a gateway's before it had an entry, and what the label alone did from then on can be either's.
+            if self.called(&key).len() > 1 {
+                self.share(&key, since);
+            }
             match id {
                 Some(id) if own => self.tie(who.principal_ref, &id, moving),
                 _ => self.share(&key, since),
@@ -1062,6 +1282,488 @@ impl<'a> Work<'a> {
         ties.any(|tie| self.people.now(&tie.person_id) == id)
     }
 
+    /// Whether the person is nothing but one label: nobody signed in as them, is invited as them or knows them from another
+    /// tool, and they own nothing. It is asked in one place alone, of whom an owner joins with a gateway.
+    fn is_label_alone(&self, id: &str, key: &str) -> bool {
+        let person = &self.people.persons[id];
+        let mut links = self.team.access.links.values();
+        self.has_one_label(id, key)
+            && person.elsewhere.is_empty()
+            && !person.not_here
+            && self.accounts_of(id).next().is_none()
+            && !links.any(|link| link.person_id == id)
+            && !self.is_an_owner(id)
+    }
+
+    fn has_one_label(&self, id: &str, key: &str) -> bool {
+        !key.is_empty() && matches!(&self.people.persons[id].labels[..], [label] if label.is(key))
+    }
+
+    /// Whether there is somebody at that id: a label, an account, an invitation or an owner's place. One that has none of them is an id
+    /// that somebody wrote with while they waited.
+    fn has_own(&self, id: &str) -> bool {
+        let mut links = self.team.access.links.values();
+        !self.people.persons[id].labels.is_empty()
+            || self.accounts_of(id).next().is_some()
+            || links.any(|link| link.person_id == id)
+            || self.is_an_owner(id)
+    }
+
+    fn accounts_of<'b>(&'b self, id: &'b str) -> impl Iterator<Item = (&'a String, &'a Account)> + 'b {
+        self.team.access.accounts.iter().filter(move |(account, access)| {
+            let moved = self.moved.get(*account);
+            moved.unwrap_or(&access.person_id) == id
+        })
+    }
+
+    fn let_in(&self, access: &Account, person_id: &str, account: &str) -> Event {
+        Event::AccountLetIn {
+            team_ref: self.team.team_ref.clone(),
+            account: account.to_owned(),
+            access: Account {
+                person_id: person_id.to_owned(),
+                ..access.clone()
+            },
+        }
+    }
+
+    /// The accounts of whoever stood at an entry, or it at them, each as whose it is from now on. One that came by a computer's
+    /// own link ends when that computer is somebody else's, with the stars and the invitations of whose it is, and the people and the
+    /// computers are written one after another. So it stands as an invited one does while they are, which is the first of the two,
+    /// and as itself after that.
+    fn accounts_through(&self) -> (Vec<Event>, Vec<Event>) {
+        let was = &self.team.people;
+        let there: BTreeSet<&str> = self.entries.iter().map(|(id, _)| was.now(id)).collect();
+        let accounts = self.team.access.accounts.iter();
+        let theirs = accounts.filter(|(_, access)| there.contains(was.now(&access.person_id)));
+        let of = |(account, access): (&String, &Account)| {
+            let whose = self.moved.get(account).unwrap_or(&access.person_id);
+            let nobodys = Invited {
+                by: Maker::Installation(String::new()),
+                by_person: String::new(),
+                ground: Ground {
+                    root: String::new(),
+                    version: 0,
+                },
+            };
+            let held = Account {
+                invited: Some(access.invited.clone().unwrap_or(nobodys)),
+                ..access.clone()
+            };
+            (
+                self.let_in(&held, whose, account),
+                self.let_in(access, whose, account),
+            )
+        };
+        theirs.map(of).unzip()
+    }
+
+    fn owns(&self, person_id: &str, is: bool) -> Event {
+        Event::TeamOwnerSet {
+            team_ref: self.team.team_ref.clone(),
+            person_id: person_id.to_owned(),
+            called: String::new(),
+            is,
+            by: Word::default(),
+        }
+    }
+
+    fn is_an_owner(&self, id: &str) -> bool {
+        let is_one = self.owning.get(id).copied();
+        is_one.unwrap_or_else(|| self.team.owners.persons.contains_key(id))
+    }
+
+    /// Whether an id is one that somebody with that label wrote with while they waited, and nothing says that it was ever anybody else.
+    fn is_nobody(&self, id: &str, key: &str) -> bool {
+        let person = &self.people.persons[id];
+        let is_plain = person.elsewhere.is_empty() && person.called.is_none() && !person.not_here;
+        is_plain && !self.has_own(id) && without_case(&person.name) == key
+    }
+
+    /// The same of an id and of all those that turned out to be it.
+    fn has_anything(&self, id: &str) -> bool {
+        let mut persons = self.people.persons.keys();
+        persons.any(|of| self.leads_to(of, id) && self.has_own(of))
+    }
+
+    /// Whether the way from one id to whom it is by now goes over the other, which can be the same.
+    fn leads_to(&self, id: &str, over: &str) -> bool {
+        let mut at = id;
+        for _ in 0..=self.people.persons.len() {
+            if at == over {
+                return true;
+            }
+            match self.people.persons.get(at) {
+                Some(person) if !person.into.is_empty() => at = &person.into,
+                _ => return false,
+            }
+        }
+        false
+    }
+
+    /// Whom somebody joined with that person, other than those whom the server led there itself.
+    fn joined_with(&self, id: &str) -> Vec<String> {
+        let persons = self.people.persons.iter();
+        let led = persons.filter(|(of, person)| {
+            let is_led = person.into == id && !person.is_handed_to(id);
+            is_led && of.as_str() != id && !self.is_entry(of) && self.has_anything(of)
+        });
+        led.map(|(of, _)| of.clone()).collect()
+    }
+
+    /// Takes the entries that were joined with each other apart, before anybody is set apart from one of them: whoever was joined with
+    /// the inner one was from then on the one person that the outer one was, and is looked for there. Their computers, their name and
+    /// what is known of them from elsewhere went there with the join.
+    fn part_entries(&mut self, apart: &mut Vec<Event>) {
+        let into_another = |work: &Self, id: &str| {
+            let into = work.people.persons.get(id).map(|person| person.into.clone());
+            into.filter(|into| work.is_entry(into))
+        };
+        let mut joined: Vec<(String, String)> = Vec::new();
+        for (id, _) in self.entries.clone() {
+            let mut outer: Option<String> = None;
+            while let Some(into) = into_another(self, outer.as_ref().unwrap_or(&id)) {
+                outer = Some(into);
+            }
+            joined.extend(outer.map(|outer| (id.clone(), outer)));
+        }
+        for (id, outer) in joined {
+            let of_it =
+                self.people.persons.iter().filter(|(of, person)| {
+                    person.into == id && !person.is_handed_to(&id) && !self.is_entry(of)
+                });
+            let of_it: Vec<String> = of_it.map(|(of, _)| of.clone()).collect();
+            for one in of_it {
+                self.rename(&one, |person| outer.clone_into(&mut person.into));
+                self.again.insert(one);
+            }
+            let mut labels = Vec::new();
+            self.rename(&id, |person| {
+                person.into.clear();
+                person.settled();
+                labels = std::mem::take(&mut person.labels);
+            });
+            // An owner's place and an account stand under the id that they were given to, which is no way to whom it is by now.
+            let accounts: Vec<_> = self.accounts_of(&id).collect();
+            for account in accounts.into_iter().map(|(account, _)| account.clone()) {
+                self.moved.insert(account, outer.clone());
+            }
+            if self.is_an_owner(&id) {
+                apart.extend([self.owns(&outer, true), self.owns(&id, false)]);
+                self.owning.extend([(outer.clone(), true), (id.clone(), false)]);
+            }
+            self.rename(&outer, |person| {
+                for label in labels {
+                    let has_it = { person.labels.iter() }.any(|had| had.is(&without_case(&label.label)));
+                    if !has_it && person.labels.len() < board::MAX_PERSON_LABELS {
+                        person.labels.push(label);
+                    }
+                }
+            });
+            self.again.insert(id);
+        }
+    }
+
+    /// Sets a gateway's entry apart from everybody who was joined with it on an older server, and says who that is:
+    /// whoever it was joined into, or the first who was joined into it, or a new person where only a computer or an account came
+    /// to it. All that is a person's goes to them, but for the installations `but`. A name that somebody was given while the
+    /// two were one is neither's: nothing says whose it was.
+    fn set_apart(
+        &mut self,
+        id: &str,
+        but: &BTreeSet<&str>,
+        apart: &mut Vec<Event>,
+        entropy: &mut dyn Entropy,
+    ) -> Vec<String> {
+        let team = self.team;
+        let into = Some(self.people.now(id).to_owned()).filter(|into| into != id);
+        let led = self.joined_with(id);
+        // One that left and that nobody confirmed can be an old one of the gateway's. If it comes back it is somebody's ([`Self::comes_off`]).
+        let ties = self.people.ties.iter().filter(|(principal_ref, tie)| {
+            let is_somebodys = tie.confirmed || team.active(principal_ref);
+            self.is_at(&tie.person_id, id) && !but.contains(principal_ref.as_str()) && is_somebodys
+        });
+        let mut ties: Vec<String> = ties.map(|(principal_ref, _)| principal_ref.clone()).collect();
+        ties.sort_by_key(|principal_ref| !team.active(principal_ref));
+        let accounts: Vec<_> = self.accounts_of(id).collect();
+        let is_owner = self.is_an_owner(id);
+        let Some(person) = self.people.persons.get_mut(id) else {
+            return Vec::new();
+        };
+        let (elsewhere, not_here) = (std::mem::take(&mut person.elsewhere), person.not_here);
+        person.into.clear();
+        person.settled();
+        person.not_here = false;
+        let labels = std::mem::take(&mut person.labels);
+        if !led.is_empty() {
+            person.called = None;
+            person.says = None;
+        }
+        let called = person.name.clone();
+        self.again.insert(id.to_owned());
+        let links = { team.access.links.iter() }.filter(|(_, link)| link.person_id == id);
+        apart.extend(links.map(|(hash, _)| Event::LinkEnded {
+            team_ref: team.team_ref.clone(),
+            link_hash: hash.clone(),
+            used: false,
+        }));
+        let of_account = accounts.first().map(|(_, account)| {
+            let name = clean_label(&account.name);
+            if name.is_empty() {
+                clean_label(&account.address)
+            } else {
+                name
+            }
+        });
+        let who = into.clone().or_else(|| led.first().cloned()).or_else(|| {
+            if let Some(principal_ref) = ties.first().filter(|of| team.active(of)) {
+                return self.new_person_of(principal_ref, entropy).ok();
+            }
+            let of_tool = || elsewhere.first().map(|one| one.shown.clone());
+            let person = Person {
+                name: of_account.clone().or_else(of_tool)?,
+                not_here,
+                ..Person::default()
+            };
+            self.add(String::new(), person, entropy)
+        });
+        let wrote = self.people.persons.iter().filter(|(of, person)| {
+            person.into == id && !person.is_handed_to(id) && !self.is_entry(of) && !self.has_anything(of)
+        });
+        let wrote: Vec<String> = wrote.map(|(of, _)| of.clone()).collect();
+        let Some(who) = who else {
+            // Nobody is behind it: a computer that left is no person by itself. Whoever was led there without an owner's word on a
+            // server from after this stands alone, with the work that has their id.
+            for principal_ref in &ties {
+                self.tie(principal_ref, id, false);
+            }
+            for one in &wrote {
+                self.rename(one, |person| person.into.clear());
+                self.again.insert(one.clone());
+            }
+            if is_owner {
+                apart.push(self.owns(id, false));
+                self.owning.insert(id.to_owned(), false);
+            }
+            return wrote;
+        };
+        // An id that somebody wrote with while they waited says nothing of whose it was. What was done while the two were one stays the
+        // person's, and so does this. What the gateway wrote with while it waited has the server's own mark.
+        for one in led.iter().chain(&wrote).filter(|one| **one != who) {
+            self.rename(one, |person| who.clone_into(&mut person.into));
+            self.again.insert(one.clone());
+        }
+        self.rename(&who, |person| {
+            if person.into == id {
+                person.into.clear();
+            }
+            for label in labels {
+                let is_new = !person
+                    .labels
+                    .iter()
+                    .any(|had| had.is(&without_case(&label.label)));
+                if is_new && person.labels.len() < board::MAX_PERSON_LABELS {
+                    person.labels.push(label);
+                }
+            }
+            person.is_also(elsewhere);
+            // Whoever waited when they were joined was shown by the other one's name from then on.
+            if without_case(&person.name) == without_case(&called) {
+                let label = person.labels.last().map(|label| label.label.clone());
+                let name = label.or(of_account).filter(|name| !name.is_empty());
+                person.name = name.unwrap_or_else(|| who.chars().take(SHORT_REFERENCE).collect());
+            }
+        });
+        let labels: Vec<String> = { self.people.persons[&who].labels.iter() }
+            .map(|label| label.label.clone())
+            .collect();
+        labels.iter().for_each(|label| self.holds(&who, label));
+        for principal_ref in &ties {
+            self.tie(principal_ref, &who, true);
+        }
+        for account in accounts.into_iter().map(|(account, _)| account.clone()) {
+            self.moved.insert(account, who.clone());
+        }
+        if is_owner {
+            apart.extend([self.owns(&who, true), self.owns(id, false)]);
+            self.owning.extend([(who.clone(), true), (id.to_owned(), false)]);
+        }
+        self.again.insert(who.clone());
+        vec![who]
+    }
+
+    /// Whether an entry has something of a person's: an owner joined the two on a server from before there were entries.
+    fn is_mixed(&self, id: &str, own: &BTreeSet<&str>) -> bool {
+        let person = &self.people.persons[id];
+        let mut ties = self.people.ties.iter();
+        !person.into.is_empty()
+            || self.has_own(id)
+            || self
+                .people
+                .persons
+                .iter()
+                .any(|(of, person)| person.into == id && !person.is_handed_to(id) && !self.is_entry(of))
+            || !person.elsewhere.is_empty()
+            || person.not_here
+            || person.waits
+            || ties.any(|(of, tie)| {
+                let is_somebodys = tie.confirmed || self.team.active(of);
+                self.is_at(&tie.person_id, id) && is_somebodys && !own.contains(of.as_str())
+            })
+            || !self.joined_with(id).is_empty()
+    }
+
+    /// Whether what stands at the one id stands at the entry, by the server's word: it is the entry, or was handed over to it.
+    fn is_at(&self, of: &str, id: &str) -> bool {
+        let persons = &self.people.persons;
+        of == id || persons.get(of).is_some_and(|person| person.is_handed_to(id))
+    }
+
+    /// Whether an installation is a gateway's, as far as its tie says.
+    fn is_on_an_entry(&self, principal_ref: &str) -> bool {
+        let person = self.people.person_of(principal_ref);
+        person.is_some_and(|id| self.is_entry(id))
+    }
+
+    /// An installation on an entry is in the team again. When the server never said that it is the gateway, somebody joined with it: it
+    /// is a person of its own from now on, whatever an owner or an older server had said of it while it was away.
+    fn comes_off(&mut self, principal_ref: &str, entropy: &mut dyn Entropy) {
+        let entry = self.people.person_of(principal_ref);
+        let gateway = entry.and_then(|id| self.people.persons[id].gateway.as_ref());
+        if gateway.is_some_and(|gateway| gateway.own.contains(principal_ref)) {
+            return;
+        }
+        self.is_beyond = true;
+        if self.new_person_of(principal_ref, entropy).is_ok()
+            && let Some(tie) = self.people.ties.get_mut(principal_ref)
+        {
+            tie.confirmed = false;
+        }
+        self.is_beyond = false;
+    }
+
+    /// Whether an owner can say of somebody that they were the gateway of that entry: one that joined anew on a server from before there
+    /// were entries is a person beside it. Nobody is behind them: none of their installations is in the team, nobody signs in as them, is
+    /// invited as them or was put out of the app, and they own nothing. The label makes nobody a gateway here. It is asked on top of that,
+    /// because all of it holds as well for a colleague whose computer left. An owner who gave them a name has said that they are
+    /// somebody, and is asked no more while they have it.
+    fn was_gateway(&self, entry: &str, id: &str) -> bool {
+        self.people.persons[id].called.is_none() && self.was_but_for_name(entry, id)
+    }
+
+    /// The same of whoever has a name from an owner, which may have been meant for the gateway.
+    fn was_but_for_name(&self, entry: &str, id: &str) -> bool {
+        let gateway = self
+            .people
+            .persons
+            .get(entry)
+            .and_then(|person| person.gateway.as_ref());
+        let own = gateway.into_iter().flat_map(|gateway| &gateway.own);
+        let keys: BTreeSet<&str> = own
+            .filter_map(|of| self.installations.get(of))
+            .map(|of| of.key.as_str())
+            .collect();
+        let is_alone = |of: &str| keys.iter().any(|key| self.is_label_alone(of, key));
+        let mut theirs = self
+            .people
+            .ties
+            .iter()
+            .filter(|(_, tie)| self.people.now(&tie.person_id) == id);
+        let persons = self.people.persons.keys();
+        let mut all = persons.filter(|of| self.people.now(of) == id);
+        self.is_entry(entry)
+            && !self.is_entry(id)
+            && !self.team.is_removed(id)
+            // The computer that owns the team can have left, and owns it still.
+            && !self.team.is_shown_as_owner(id)
+            && all.all(|of| is_alone(of) || keys.iter().any(|key| self.is_nobody(of, key)))
+            && !theirs.any(|(of, _)| self.team.active(of))
+    }
+
+    /// An owner says that somebody was that gateway: they are it from now on, with what they wrote.
+    fn is_gateways(&mut self, entry: &str, id: &str) {
+        // What it wrote with while it waited, on the server that the team came from, is nobody by itself and says so of them.
+        let key = without_case(
+            self.people.persons[id]
+                .labels
+                .first()
+                .map_or("", |had| had.label.as_str()),
+        );
+        let persons = self.people.persons.keys();
+        let wrote = persons.filter(|of| {
+            self.is_said(of) == Some(id)
+                && self.is_nobody(of, &key)
+                && !self.has_anything(of)
+                && !self.is_tied(of)
+        });
+        let wrote: Vec<String> = wrote.cloned().collect();
+        for one in wrote {
+            self.lead_to(&one, entry);
+        }
+        let ties = self.people.ties.iter();
+        let theirs = ties.filter(|(_, tie)| self.people.now(&tie.person_id) == id);
+        let theirs: Vec<String> = theirs.map(|(of, _)| of.clone()).collect();
+        self.lead_to(id, entry);
+        for principal_ref in theirs {
+            self.tie(&principal_ref, entry, false);
+        }
+        self.again.insert(entry.to_owned());
+    }
+
+    /// Has a person be an entry for good, by the server's word or an owner's.
+    fn lead_to(&mut self, id: &str, entry: &str) {
+        self.rename(id, |person| {
+            person.settled();
+            entry.clone_into(&mut person.into);
+            entry.clone_into(&mut person.said);
+        });
+        self.again.insert(id.to_owned());
+    }
+
+    /// Makes the entry of a gateway that has none, and says with whom its installations stood until now. The entry begins empty: the
+    /// server knows where a computer stands today and not where it stood, so whoever it was keeps all of it until an owner says that they
+    /// were the gateway ([`Self::was_gateway`]).
+    fn make_entry(
+        &mut self,
+        id: &str,
+        carries: Carries,
+        own: &BTreeSet<&str>,
+        entropy: &mut dyn Entropy,
+    ) -> Vec<String> {
+        if own.is_empty() || self.people.persons.contains_key(id) {
+            return Vec::new();
+        }
+        let person = Person {
+            name: carries.name().to_owned(),
+            gateway: Some(Gateway::new(carries, false)),
+            ..Person::default()
+        };
+        if self.add(id.to_owned(), person, entropy).is_none() {
+            return Vec::new();
+        }
+        let was = own.iter().filter_map(|of| self.people.person_of(of));
+        was.map(str::to_owned).collect()
+    }
+
+    /// Has the server's own installations be the entry's, whosever they were until now. It is no more certain than for whoever joins with
+    /// a label of their own: nobody has said it for the owner's place.
+    fn run_by(&mut self, id: &str, own: &BTreeSet<&str>) {
+        if !self.people.persons.contains_key(id) {
+            return;
+        }
+        for principal_ref in own {
+            let tie = self.people.ties.get(*principal_ref);
+            if tie.is_some_and(|tie| tie.person_id == id && !tie.confirmed) {
+                continue;
+            }
+            let waiting = self.people.waiting.get(*principal_ref).cloned();
+            self.tie(principal_ref, id, false);
+            if let Some(person) = waiting.and_then(|waiting| self.people.persons.get_mut(&waiting)) {
+                id.clone_into(&mut person.said);
+            }
+        }
+    }
+
     /// Whether the server knows by itself that somebody is that person, or who is to be: by an installation, an
     /// account, a link that lets them in, or the owner's word that they are out. No file says another thing of them.
     fn is_somebody(&self, id: &str) -> bool {
@@ -1078,7 +1780,19 @@ impl<'a> Work<'a> {
         let room = self.people.persons.len() < MOST_FROM_THE_BOARD;
         // The server gave that id out for somebody who waits, and only the owner says who they are.
         let is_given = self.people.is_waiting_id(id);
-        if is_given || self.people.now(id) != id || !room && !self.people.persons.contains_key(id) {
+        // And a gateway's entry is the server's own word, which no file has. An id that a gateway wrote with on the server that the team
+        // leaves is nobody either: the work keeps the label that it was done with.
+        let has_nothing =
+            brought.labels.is_empty() && brought.named.is_none() && brought.elsewhere.is_empty();
+        let has_nothing = has_nothing && !brought.not_here;
+        let is_gateways =
+            self.is_entry(&brought.into) && has_nothing && !self.people.persons.contains_key(id);
+        if is_given
+            || is_gateways
+            || self.is_entry(id)
+            || self.people.now(id) != id
+            || !room && !self.people.persons.contains_key(id)
+        {
             return;
         }
         let known = self.is_somebody(id);
@@ -1127,9 +1841,15 @@ impl<'a> Work<'a> {
                 at: named.at.map_or(self.now, timestamp),
             });
             let had = self.people.persons[id].shown_name().to_owned();
+            let says = (!brought.says.is_empty()).then(|| Called {
+                name: brought.says.clone(),
+                by: String::new(),
+                at: self.now,
+            });
             self.rename(id, |person| {
                 person.name = plain(brought.label());
                 person.called = called;
+                person.says = says;
             });
             self.had_by_file(id, &had);
         }
@@ -1169,7 +1889,8 @@ impl<'a> Work<'a> {
             {
                 self.bring(id, *sequence, person);
             }
-            if !self.team.settled && self.people.persons.contains_key(id) && !self.is_somebody(id) {
+            let is_open = !self.team.settled && !self.is_entry(id);
+            if is_open && self.people.persons.contains_key(id) && !self.is_somebody(id) {
                 for name in seen.names.get(id).into_iter().flat_map(BTreeMap::values) {
                     self.had_by_file(id, name);
                 }
@@ -1515,7 +2236,7 @@ impl<'a> Work<'a> {
             .filter(|(_, tie)| self.people.now(&tie.person_id) == person_id)
             .map(|(principal_ref, _)| principal_ref.clone())
             .collect();
-        let mut called = None;
+        let (mut called, mut says) = (None, None);
         self.rename(person_id, |person| {
             into.clone_into(&mut person.into);
             if person.waits {
@@ -1525,7 +2246,11 @@ impl<'a> Work<'a> {
             }
             person.settled();
             called = person.called.take();
+            says = person.says.take();
         });
+        if let Some(person) = self.people.persons.get_mut(into) {
+            person.says = person.says.take().or(says);
+        }
         // What was theirs in another tool is the other one's now. Who is not here yet stays so, unless one of the two is or was.
         let left = left_untied(self.team);
         let was_here = [into, person_id]
@@ -1615,7 +2340,7 @@ impl<'a> Work<'a> {
             .persons
             .contains_key(said)
             .then(|| self.people.now(said))?;
-        (self.people.now(id) == id && said != id).then_some(said)
+        (self.people.now(id) == id && said != id && !self.is_entry(said)).then_some(said)
     }
 
     /// Whom the owner is asked of a person: whom something says they are, and of one who waits, where nothing says which, each
@@ -1630,7 +2355,7 @@ impl<'a> Work<'a> {
         let keys = labels.chain([&person.name]).map(|label| without_case(label));
         let asked = person.asked.iter().map(|of| self.people.now(of));
         let others = keys.flat_map(|key| self.can_mean(&key)).chain(asked);
-        let others = others.filter(|of| *of != id);
+        let others = others.filter(|of| *of != id && !self.is_entry(of));
         let (waiting, known): (BTreeSet<_>, BTreeSet<_>) =
             others.partition(|of| self.people.persons[*of].waits);
         if known.is_empty() { waiting } else { known }
@@ -1952,6 +2677,7 @@ pub fn known_elsewhere(
         let mut had = had.map(|(id, _)| work.people.now(id).to_owned());
         let said = one.is.as_ref().filter(|is| work.people.persons.contains_key(*is));
         let said = said.map(|is| work.people.now(is).to_owned());
+        let said = said.filter(|is| !work.is_entry(is));
         // One person here can be so many there, and whoever comes after that is left as they are.
         let has_room = |is: &String| {
             let had = &work.people.persons[is].elsewhere;
@@ -2024,33 +2750,81 @@ pub fn is_meant(team: &Team, name: &str, now: Timestamp) -> bool {
     !Work::new(team, now).can_mean(&without_case(name)).is_empty()
 }
 
-/// A name for a person.
+/// A name for a person, or what is said of them, or both.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Naming {
     /// The person; empty for whoever asks.
     pub person_id: String,
-    /// The name; empty to take the one they have from them.
-    pub name: String,
+    /// The name, empty to take the one they have from them; none where only `says` was asked for.
+    pub name: Option<String>,
+    /// What is said of them, empty to take it from them; none to leave it.
+    pub says: Option<String>,
 }
 
 impl Naming {
-    /// Reads one.
+    /// Reads what is said of somebody, and a name with it where there is one: the app's window has both.
     ///
     /// # Errors
-    /// `invalid_input` when it names nobody, or its name has nothing to read in it.
+    /// What the two below refuse.
     pub fn read(document: &Document) -> Result<Self, Error> {
-        let person_id = document.named_text("person_id")?.unwrap_or_default();
+        let said = Self::read_says(document)?;
+        if document.named_text("name")?.is_none() {
+            return Ok(said);
+        }
+        Ok(Self {
+            says: said.says,
+            ..Self::read_name(document)?
+        })
+    }
+
+    /// Reads a name. None at all takes the one they have from them.
+    ///
+    /// # Errors
+    /// `invalid_input` when it has nothing to read in it.
+    pub fn read_name(document: &Document) -> Result<Self, Error> {
         let asked = document.named_text("name")?.unwrap_or_default();
         let name = clean_label(&asked);
         if name.is_empty() && !asked.is_empty() {
             let refused = Error::refused_value("name", "a name with something to read in it");
             return Err(refused.with("reason", "nothing_to_read"));
         }
-        Ok(Self { person_id, name })
+        Ok(Self {
+            person_id: document.named_text("person_id")?.unwrap_or_default(),
+            name: Some(name),
+            says: None,
+        })
+    }
+
+    /// Reads what is said of somebody. An empty one takes it from them, and it has to be there.
+    ///
+    /// # Errors
+    /// `invalid_input` when it has nothing to read in it, is too long or has a credential's form.
+    pub fn read_says(document: &Document) -> Result<Self, Error> {
+        let asked = document
+            .named_text("says")?
+            .ok_or_else(|| Error::required("says"))?;
+        let says = line(&asked);
+        let count = says.chars().count();
+        if count > board::MAX_SAYS {
+            return Err(Error::too_long("says", board::MAX_SAYS, count, "codepoints"));
+        }
+        if says.is_empty() && !asked.trim().is_empty() {
+            let refused = Error::refused_value("says", "a description with something to read in it");
+            return Err(refused.with("reason", "nothing_to_read"));
+        }
+        if carries_credential(&says) {
+            return Err(Error::secret_shaped("says"));
+        }
+        Ok(Self {
+            person_id: document.named_text("person_id")?.unwrap_or_default(),
+            name: None,
+            says: Some(says),
+        })
     }
 }
 
-/// Gives a person a name to be shown with, or with an empty one takes it from them, so that their label is shown again.
+/// Gives a person a name to be shown with, or with an empty one takes it from them, so that their label is shown again. The same with
+/// what is said of them. What is none stays.
 /// `by` is the installation that asks, and nobody for the app, `by_person` the person it is, when that is known, and
 /// `is_owner` whether it is the team's owner who asks.
 ///
@@ -2060,15 +2834,38 @@ impl Naming {
 pub fn name(
     team: &Team,
     (by, by_person, is_owner): (&str, &str, bool),
-    (person_id, name): (&str, &str),
+    asked: &Naming,
     now: Timestamp,
     entropy: &mut dyn Entropy,
 ) -> Result<Vec<Event>, Error> {
+    let person_id = asked.person_id.as_str();
     if !team.people.persons.contains_key(person_id) {
         return Err(Error::refused_value("person_id", "a person of the team"));
     }
     let mut work = Work::new(team, now);
     let person_id = team.people.now(person_id);
+    if asked.says.as_deref() == Some("") && team.people.persons[person_id].says.is_none() {
+        // The board can have a line that this server knows nothing of: one from before 0.77.0 ran on its data in between.
+        work.again.insert(person_id.to_owned());
+    }
+    if let Some(says) = asked.says.as_deref()
+        && let Some(person) = work.people.persons.get_mut(person_id)
+        && person.says.as_ref().map_or("", |had| &had.name) != says
+    {
+        // What a gateway is said to be by itself is nobody's word.
+        let is_default = person
+            .gateway
+            .as_ref()
+            .is_some_and(|gateway| gateway.says == says);
+        person.says = (!says.is_empty() && !is_default).then(|| Called {
+            name: says.to_owned(),
+            by: by_person.to_owned(),
+            at: now,
+        });
+    }
+    let Some(name) = asked.name.as_deref() else {
+        return Ok(work.events(by, entropy));
+    };
     // The name, and as a line has it that says whose word something is, with each label they may go by again.
     let keys = team.people.keys_as(person_id, name);
     let is_one = |had: &str| keys.contains(&without_case(had));
@@ -2087,7 +2884,9 @@ pub fn name(
             return true;
         }
         let labels = person.labels.iter().map(|label| &label.label);
-        let mut had = person.was_called.iter().chain(labels).chain([&person.name]);
+        // What a gateway is called by itself is a name that somebody else can have.
+        let own = gateway_of(&team.team_ref, id).is_none().then_some(&person.name);
+        let mut had = person.was_called.iter().chain(labels).chain(own);
         had.any(|had| is_one(had)) || team.people.given_keys(id).iter().any(|had| keys.contains(had))
     };
     let mut others = team
@@ -2106,7 +2905,7 @@ pub fn name(
     }
     let person = &team.people.persons[person_id];
     if person.shown_name() != name {
-        // Their own label is no given name.
+        // Their own label is no given name, and neither is what a gateway is called by itself.
         let called = (!name.is_empty() && person.name != name).then(|| Called {
             name: name.to_owned(),
             by: by_person.to_owned(),
@@ -2121,6 +2920,124 @@ pub fn name(
         work.wait_for_nobody(entropy);
     }
     Ok(work.events(by, entropy))
+}
+
+/// Says which installations of the team are gateways of the server's own: those in `running`, and of a kind that is not among
+/// them, that there is no such gateway any more, where that is `all` there are. Nobody else says so, neither a label nor a session.
+#[must_use]
+pub fn gateways(team: &Team, said: &Gateways, now: Timestamp, entropy: &mut dyn Entropy) -> Vec<Event> {
+    if !team.people.made {
+        return Vec::new();
+    }
+    // The installation that owns the team is a person's, whatever the server runs by it.
+    let is_one =
+        |principal_ref: &str| team.members.contains_key(principal_ref) && team.owner() != Some(principal_ref);
+    let own_of = |carries: Carries| -> BTreeSet<&str> {
+        let entry = team.people.persons.get(&id_of_gateway(&team.team_ref, carries));
+        let before = entry.and_then(|person| person.gateway.as_ref());
+        let before = before.into_iter().flat_map(|gateway| &gateway.own);
+        let said = said.running.iter().chain(&said.had);
+        let said = said.filter(|(_, of)| **of == carries).map(|(of, _)| of);
+        let all = before.chain(said).map(String::as_str);
+        all.filter(|principal_ref| is_one(principal_ref)).collect()
+    };
+    let has_entry = |carries: &Carries| {
+        let id = id_of_gateway(&team.team_ref, *carries);
+        team.people.persons.contains_key(&id) || own_of(*carries).iter().any(|of| team.active(of))
+    };
+    if !Carries::ALL.iter().any(has_entry) {
+        return Vec::new();
+    }
+    let mut work = Work::new(team, now);
+    work.is_beyond = true;
+    let mut apart = Vec::new();
+    let entries = work.entries.clone();
+    let of_any: BTreeSet<&str> = Carries::ALL.into_iter().flat_map(own_of).collect();
+    // Every entry that is missing is made first, so that two gateways that were joined with each other are each their own.
+    let mut alone: Vec<Vec<String>> = Vec::new();
+    for (id, carries) in &entries {
+        let mut own = own_of(*carries);
+        if !own.iter().any(|of| team.active(of)) {
+            own.clear();
+        }
+        alone.push(work.make_entry(id, *carries, &own, entropy));
+    }
+    work.part_entries(&mut apart);
+    for ((id, carries), mut alone) in entries.into_iter().zip(alone) {
+        let own = own_of(carries);
+        // A word about one gateway says nothing of which installations are another's: an older server can have lost that meanwhile.
+        if said.is_of(carries) {
+            if work.people.persons.contains_key(&id) && work.is_mixed(&id, &of_any) {
+                alone.extend(work.set_apart(&id, &of_any, &mut apart, entropy));
+            }
+            work.run_by(&id, &own);
+        }
+        let mut running = said.running.iter().filter(|(_, of)| **of == carries);
+        let is_running = running.any(|(of, _)| own.contains(of.as_str()) && team.active(of));
+        let is_there = is_running || !said.all && own.iter().any(|of| team.active(of));
+        if let Some(person) = work.people.persons.get_mut(&id)
+            && (said.is_of(carries) || person.gateway.is_some())
+        {
+            let had = person.gateway.take();
+            let was_over = had.as_ref().is_some_and(|gateway| gateway.ended);
+            person.gateway = Some(Gateway {
+                own: own.into_iter().map(str::to_owned).collect(),
+                apart: had.and_then(|had| had.apart),
+                // What had ended begins again only where the server runs it.
+                ..Gateway::new(carries, !is_there || was_over && !is_running)
+            });
+            carries.name().clone_into(&mut person.name);
+            // Whoever can be what the gateway was, an owner is told so of, with the command, and nothing else.
+            alone.retain(|of| !work.was_gateway(&id, of));
+            alone.sort();
+            alone.dedup();
+            let person = work.people.persons.get_mut(&id);
+            if let Some(gateway) = person.and_then(|person| person.gateway.as_mut())
+                && !alone.is_empty()
+            {
+                gateway.apart = Some(Apart {
+                    persons: alone,
+                    at: now,
+                });
+            }
+        }
+    }
+    if work.people == team.people && apart.is_empty() {
+        return Vec::new();
+    }
+    work.wait_for_nobody(entropy);
+    let (held, accounts) = work.accounts_through();
+    let mut events = work.events("", entropy);
+    events.extend(held);
+    events.extend(apart);
+    // What stands on an installation's tie is let go of when it loses it: a person is there before anything comes to them, their
+    // account and their own computers come first, whoever turned out to be the gateway is led there after that, and an entry is no
+    // owner any more when everybody has what is theirs.
+    events.sort_by_key(|event| match event {
+        Event::PersonWritten { person, .. } if !person.into.is_empty() => {
+            4 + i32::from(person.said == person.into)
+        }
+        Event::TeamOwnerSet { is: false, .. } => 6,
+        Event::AccountLetIn { .. } | Event::TeamOwnerSet { .. } | Event::LinkEnded { .. } => 1,
+        Event::PersonTied {
+            principal_ref, tie, ..
+        } if tie.confirmed && team.active(principal_ref) => 2,
+        Event::PersonTied { .. } => 3,
+        _ => 0,
+    });
+    events.extend(accounts);
+    events
+}
+
+/// Who was set apart from a gateway of which team, where that event of that moment says so.
+#[must_use]
+pub fn set_apart(event: &Event, at: Timestamp) -> Option<(&str, Carries, &[String])> {
+    let Event::PersonWritten { team_ref, person, .. } = event else {
+        return None;
+    };
+    let gateway = person.gateway.as_ref()?;
+    let apart = gateway.apart.as_ref().filter(|apart| apart.at == at)?;
+    Some((team_ref, gateway.carries, &apart.persons))
 }
 
 /// A sign-in says for certain that an installation is a person. The person that only its label made of it is `alone`:
@@ -2430,6 +3347,15 @@ pub fn join(
     if into == person_id {
         return Err(Error::refused_value("person_id", "another person than into"));
     }
+    if is_gateway(team, into) || is_gateway(team, person_id) {
+        if !work.was_gateway(into, person_id) {
+            return Err(is_a_gateway());
+        }
+        work.is_gateways(into, person_id);
+        let mut events = vec![acted(team, by, false)];
+        events.extend(work.events(by, entropy));
+        return Ok(events);
+    }
     work.join(into, person_id);
     let labels = [into, person_id].map(|id| team.people.persons[id].labels.iter());
     for label in labels.into_iter().flatten() {
@@ -2439,6 +3365,12 @@ pub fn join(
     let mut events = vec![acted(team, by, false)];
     events.extend(work.events(by, entropy));
     Ok(events)
+}
+
+/// Whether the installation is a gateway of the server's, which can be nobody's and own no team.
+pub(crate) fn is_gateways(team: &Team, principal_ref: &str) -> bool {
+    let person = team.people.person_of(principal_ref);
+    person.is_some_and(|id| is_gateway(team, id))
 }
 
 /// Whom the owner says to be somebody of their own.
@@ -2483,6 +3415,9 @@ pub fn part(
     now: Timestamp,
     entropy: &mut dyn Entropy,
 ) -> Result<(Vec<Event>, String), Error> {
+    if { team.people.person_of(principal_ref) }.is_some_and(|id| is_gateway(team, id)) {
+        return Err(is_a_gateway());
+    }
     let mut work = Work::new(team, now);
     let id = if let Some(id) = work.who_waits(principal_ref) {
         work.stands(&id);
@@ -2513,6 +3448,9 @@ pub fn stands(
             "person_id",
             "a person of the team, and none who turned out to be another",
         ));
+    }
+    if is_gateway(team, person_id) {
+        return Err(is_a_gateway());
     }
     let mut work = Work::new(team, now);
     if !work.could_be(person_id).is_empty() || team.people.persons[person_id].waits {
@@ -2574,6 +3512,43 @@ pub fn listing(team: &Team, now: Timestamp) -> Map<String, Value> {
             }
             if let Some(accounts) = accounts.remove(id.as_str()) {
                 shown["accounts"] = json!(accounts);
+            }
+            if let Some(says) = &person.says {
+                shown["says"] = json!(says.name);
+            }
+            if let Some((_, carries)) = work.entries.iter().find(|(entry, _)| entry == id) {
+                // An older server keeps the entry and not what it is; the server's next word, within a minute, writes that again.
+                let gateway = person.gateway.clone().unwrap_or(Gateway::new(*carries, false));
+                shown["gateway"] =
+                    json!({"kind": carries.as_str(), "name": person.name, "says": gateway.says});
+                if gateway.ended {
+                    shown["gateway"]["ended"] = json!(true);
+                }
+                let before = people.persons.iter();
+                let before = before.filter(|(was, _)| people.now(was) == *was && work.was_gateway(id, was));
+                let before: Vec<Value> = before
+                    .map(|(was, person)| json!({"person_id": was, "name": person.shown_name()}))
+                    .collect();
+                if !before.is_empty() {
+                    shown["gateway"]["before"] = json!(before);
+                }
+                if let Some(apart) = gateway.apart.filter(|apart| apart.is_news(now)) {
+                    // Whoever an owner said since to have been the gateway stands alone no more.
+                    let stand: BTreeSet<&str> = apart.persons.iter().map(|of| people.now(of)).collect();
+                    let stand = stand.into_iter().filter(|of| of != id);
+                    let stand = stand.filter_map(|of| Some((of, people.persons.get(of)?)));
+                    let names = stand.map(|(of, person)| {
+                        let mut one = json!({"person_id": of, "name": person.shown_name()});
+                        if person.called.is_some() && work.was_but_for_name(id, of) {
+                            one["named"] = json!(true);
+                        }
+                        one
+                    });
+                    let names: Vec<Value> = names.collect();
+                    if !names.is_empty() {
+                        shown["gateway"]["apart"] = json!({"people": names, "at": apart.at.rfc3339()});
+                    }
+                }
             }
             if removed.contains(id.as_str()) {
                 shown["removed"] = json!(true);

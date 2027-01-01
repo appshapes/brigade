@@ -28,7 +28,7 @@ use brigade_core::access::{self, Act, Reader, SignIn};
 use brigade_core::board::{BoardRequest, Change};
 use brigade_core::connections::{self, Bringing, Connection, FilesSay, Followed, Found, Stage, Told};
 use brigade_core::hash::hex;
-use brigade_core::people::{self, Known, Seen};
+use brigade_core::people::{self, Carries, Gateways, Known, Seen};
 use brigade_core::record::LONGEST_ENCODED_BYTES;
 use brigade_core::state::{Sentence, Team};
 use brigade_core::trials::{FILES, TRELLO, Trial};
@@ -259,6 +259,8 @@ enum Work {
         /// Whether the request may make its caller the owner of a team: by a join of one that has no
         /// owner, or by taking one in.
         may_own: bool,
+        /// What the gateway carries whose own join it is.
+        carries: Option<Carries>,
         path: String,
         body: Bytes,
     },
@@ -278,6 +280,8 @@ enum Work {
     Carry(Carried),
     /// To say which boards of other tools the teams follow.
     Boards(Which),
+    /// To say which installations are gateways of the server's own.
+    Gateways(Running),
     /// To take in a team that exists elsewhere, with the join secret it has there, and with no owner. It is
     /// a kind of its own and not a request, so no path of the contract reaches it: only the operator's
     /// command line asks it. A request that takes a team in is a request like any other.
@@ -321,6 +325,14 @@ enum Work {
         /// The team.
         team_ref: String,
     },
+}
+
+/// The gateways that the server runs, by their installations.
+pub enum Running {
+    /// All there are, by team: where a team had another, that one is no more.
+    All(BTreeMap<String, Gateways>),
+    /// One of a team.
+    One(String, String, Carries),
 }
 
 /// One piece of work for the engine, and where its answer goes.
@@ -375,7 +387,29 @@ impl Client {
             caller,
             may_create,
             may_own,
+            carries: None,
             path: path.to_owned(),
+            body,
+        };
+        self.hand(request).await
+    }
+
+    /// Has a gateway of the server's own join a team: it is the gateway of its kind there with the entry that makes it a member.
+    ///
+    /// # Errors
+    /// The failure the join is refused with; `unavailable` when the server is stopping.
+    pub async fn join_as(
+        &self,
+        caller: Option<String>,
+        carries: Carries,
+        body: Bytes,
+    ) -> Result<Value, Error> {
+        let request = Work::Request {
+            caller,
+            may_create: false,
+            may_own: false,
+            carries: Some(carries),
+            path: "/v1/team/join".to_owned(),
             body,
         };
         self.hand(request).await
@@ -523,6 +557,14 @@ impl Client {
             principal_ref: principal_ref.to_owned(),
         };
         self.hand(named).await
+    }
+
+    /// Has the engine say on the teams' boards which of their installations are gateways of the server's own.
+    ///
+    /// # Errors
+    /// `unavailable` when the server is stopping.
+    pub async fn gateways(&self, running: Running) -> Result<(), Error> {
+        self.hand(Work::Gateways(running)).await.map(|_| ())
     }
 
     /// Has the engine take the team `team_ref` back: it gets a new join secret, every membership ends and
@@ -789,6 +831,8 @@ struct Engine {
     position: Position,
     /// Records appended since the last snapshot.
     since_snapshot: u64,
+    /// What the server said of its gateways in a team that has no people yet. It is said again in the moment that they are made.
+    unsaid: BTreeMap<String, Gateways>,
     /// Entries the start applied after the snapshot.
     replayed: u64,
 }
@@ -991,6 +1035,7 @@ impl Engine {
             snapshot_every: settings.snapshot_every,
             position: end,
             since_snapshot: replayed,
+            unsaid: BTreeMap::new(),
             replayed,
         };
         engine.make_people()?;
@@ -1284,6 +1329,57 @@ impl Engine {
         }
     }
 
+    /// Says of the installations that they are gateways: the entries that it takes, none where the boards say so already.
+    fn gateways(&mut self, running: &Running, now: Timestamp) -> Vec<Entry> {
+        let asked: Vec<(String, Gateways)> = match running {
+            Running::All(running) => { self.state.teams.keys() }
+                .map(|team_ref| {
+                    let of_team = running.get(team_ref).cloned().unwrap_or_default();
+                    (team_ref.clone(), Gateways { all: true, ..of_team })
+                })
+                .collect(),
+            Running::One(team_ref, principal_ref, carries) => {
+                let one = Gateways {
+                    running: BTreeMap::from([(principal_ref.clone(), *carries)]),
+                    ..Gateways::default()
+                };
+                vec![(team_ref.clone(), one)]
+            }
+        };
+        for (team_ref, of_team) in &asked {
+            let team = self.state.teams.get(team_ref);
+            if team.is_some_and(|team| !team.people.made)
+                && !(of_team.running.is_empty() && of_team.had.is_empty())
+            {
+                let unsaid = self.unsaid.entry(team_ref.clone()).or_default();
+                unsaid.running.extend(of_team.running.clone());
+                unsaid.had.extend(of_team.had.clone());
+                unsaid.all |= of_team.all;
+            }
+        }
+        self.say(asked, now)
+    }
+
+    /// Says of the gateways of the teams whose people were made meanwhile what was said of them before.
+    fn say_late(&mut self, now: Timestamp) -> Vec<Entry> {
+        let has_people = |team_ref: &String| {
+            let team = self.state.teams.get(team_ref);
+            team.is_none_or(|team| team.people.made)
+        };
+        let late: Vec<String> = self.unsaid.keys().filter(|of| has_people(of)).cloned().collect();
+        let late = late.into_iter().filter_map(|of| self.unsaid.remove_entry(&of));
+        let late: Vec<_> = late.collect();
+        self.say(late, now)
+    }
+
+    fn say(&mut self, asked: Vec<(String, Gateways)>, now: Timestamp) -> Vec<Entry> {
+        let said = asked.into_iter().flat_map(|(team_ref, of_team)| {
+            let said = access::gateways(&mut self.state, &team_ref, &of_team, now, &mut self.entropy);
+            said.entry.into_iter().chain(said.more)
+        });
+        said.collect()
+    }
+
     /// Those boards of other tools.
     fn at_work(&self, which: Which) -> Vec<AtWork> {
         let mut all = Vec::new();
@@ -1392,6 +1488,7 @@ impl Engine {
                         caller,
                         may_create,
                         may_own,
+                        carries,
                         path,
                         body,
                     } => {
@@ -1399,6 +1496,7 @@ impl Engine {
                             caller: caller.as_deref(),
                             may_create: *may_create,
                             may_own: *may_own,
+                            carries: *carries,
                             app: None,
                             keeps_files: self.keeps_files,
                             path,
@@ -1443,6 +1541,7 @@ impl Engine {
                         answers.push(Ok(Done::AtWork(self.at_work(*which))));
                         continue;
                     }
+                    Work::Gateways(running) => Ok((Value::Null, self.gateways(running, now))),
                     Work::Import {
                         team_name,
                         join_secret,
@@ -1460,6 +1559,10 @@ impl Engine {
                     }
                     Work::CloseMove { team_ref } => close_move(&mut self.state, team_ref, now).map(one),
                 };
+                let outcome = outcome.map(|(result, mut entries)| {
+                    entries.extend(self.say_late(now));
+                    (result, entries)
+                });
                 // A request that may make its caller an owner came over HTTP and is a member's own. What it
                 // changed about a team is said once the log holds it. A gateway's turns say what the
                 // gateway did, and an operator's command prints its own line.
@@ -1476,6 +1579,7 @@ impl Engine {
                         if members_own {
                             lines.extend(said::of_entry(&self.state, entry));
                         }
+                        lines.extend(said::of_gateways(&self.state, entry));
                     }
                     match &job.work {
                         Work::Carry(carried) => {
@@ -1546,6 +1650,7 @@ pub mod tests {
     use brigade_core::board::{BEGINNING, CHANGES_PATH, Change, PUSH_PATH};
     use brigade_core::hash::sha256_hex;
     use brigade_core::limits::PUSHED_BYTES_PER_HOUR;
+    use brigade_core::people::{Carries, Gateways};
     use brigade_core::record::{Event, Record};
     use brigade_scratch::Scratch;
     use serde_json::{Value, json};
@@ -1617,6 +1722,7 @@ pub mod tests {
             caller: credential.map(sha256_hex),
             may_create: true,
             may_own: true,
+            carries: None,
             path: path.to_owned(),
             body: body.to_string().into(),
         }
@@ -1673,6 +1779,65 @@ pub mod tests {
             PUSH_PATH,
             &json!({"team_ref": team, "changes": changes}),
         )
+    }
+
+    /// A gateway can be there before the team's board, and be turned off before it: nothing says it again then. Whom the board's making
+    /// made of its label stands beside its entry, and an owner is asked: a colleague may have had that label, and their work can come later.
+    #[test]
+    fn a_gateway_is_one_from_the_moment_that_the_board_is_made() {
+        let data = scratch("gateway-before-board");
+        let mut engine = open(&data, 1000).unwrap();
+        let (owner, team) = create(&mut engine);
+        let secret = ask(
+            &mut engine,
+            request(Some(&owner), "/v1/team/rotate-secret", &json!({"team_ref": team})),
+        );
+        let body = json!({"join_secret": secret["ok"]["join_secret"], "human_label": "mail gateway"});
+        let join = Work::Request {
+            caller: None,
+            may_create: false,
+            may_own: false,
+            carries: Some(Carries::Email),
+            path: "/v1/team/join".into(),
+            body: body.to_string().into(),
+        };
+        let gate = ask(&mut engine, join)["ok"]["principal_ref"].clone();
+        let had = BTreeMap::from([(gate.as_str().unwrap().to_owned(), Carries::Email)]);
+        let of_team = Gateways {
+            had,
+            ..Gateways::default()
+        };
+        let all = super::Running::All(BTreeMap::from([(team.clone(), of_team)]));
+        ask(&mut engine, Work::Gateways(all));
+        let first = change(
+            "items/00000000000000a1",
+            1,
+            json!({
+                "v": 1, "item": "00000000000000a1", "seq": 1, "at": "2026-01-01T00:00:00Z", "by": "dana",
+                "set": {"number": 1, "title": "First", "list": "todo"},
+            })
+            .to_string(),
+        );
+        ask(&mut engine, push(&owner, &team, &[first]));
+        let listed = ask(
+            &mut engine,
+            request(Some(&owner), "/v1/board/people", &json!({"team_ref": team})),
+        );
+        let people = listed["ok"]["people"].as_array().unwrap();
+        let its: Vec<_> = { people.iter() }
+            .filter(|person| person["installations"][0]["principal_ref"] == gate)
+            .collect();
+        assert_eq!(its.len(), 1, "{listed}");
+        assert_eq!(its[0]["gateway"]["ended"], json!(true), "{listed}");
+        let called: Vec<_> = { people.iter() }
+            .filter(|person| person["name"] == "mail gateway")
+            .collect();
+        assert_eq!(called.len(), 1, "{listed}");
+        assert_eq!(called[0]["installations"], json!([]), "{listed}");
+        assert_eq!(
+            its[0]["gateway"]["before"][0]["person_id"], called[0]["person_id"],
+            "{listed}"
+        );
     }
 
     /// Lets somebody in by an invitation, in a browser of their name, and says which person they are.

@@ -432,7 +432,14 @@ fn a_person_on_slack_and_teams_loses_the_teams_chat_alone_when_that_gateway_has_
         json!({"format": 1, "memberships": membership, "threads": [], "received": []})
     );
 
-    assert_eq!(board(&server), board_before);
+    // The board has everything as it was, and one line more: that this gateway is there no more.
+    let mut board_now = board(&server);
+    let ended = board_now.as_array_mut().unwrap().pop().unwrap()["content"].to_string();
+    assert!(
+        ended.contains("Microsoft Teams") && ended.contains(r#"\"ended\":true"#),
+        "{ended}"
+    );
+    assert_eq!(board_now, board_before);
     assert_eq!(who(&server), who_before);
     assert_eq!(state("state.json"), on_slack_before);
     let inbox = server.ok(&credential, "/v1/message/receive", &json!({"session_id": reader}));

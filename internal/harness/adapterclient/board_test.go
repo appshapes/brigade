@@ -120,6 +120,14 @@ func TestThePeoplesCommands(t *testing.T) {
 			}
 			return r.PersonID, nil
 		}},
+		"describe": {`{"person_id":"` + id + `","says":"s"}`, `{"team_ref":"t","person_id":"` + id + `","says":"s","changed":true}`, func() (string, error) {
+			says := "s"
+			r, err := c.BoardDescribe(t.Context(), &protocol.BoardDescribe{PersonID: id, Says: &says})
+			if err != nil {
+				return "", err
+			}
+			return r.PersonID, nil
+		}},
 		"invite": {`{"person_id":"` + id + `"}`, `{"team_ref":"t","invitation_id":"9c41d07e","name":"n","person_id":"` + id + `","link":"https://b.example/#s","ends_at":"2026-12-31T09:00:00Z"}`, func() (string, error) {
 			r, err := c.BoardInvite(t.Context(), &protocol.BoardInvite{PersonID: id})
 			if err != nil {
