@@ -19,7 +19,8 @@ use brigade_connect::jira::differs::differs;
 use brigade_connect::jira::{Answered, EPIC, JIRA, Part, ROW, Settled, Unreadable, Wanted, read, wanted};
 use brigade_connect::releases::names;
 use brigade_connect::source::{
-    Behind, Line, NotHere, Other, ReleasesAre, Source, SourceBoard, SourceCard, SourceRelease, Ways,
+    Behind, Line, NotHere, Other, ReleasesAre, Source, SourceBoard, SourceCard, SourcePerson, SourceRelease,
+    Ways,
 };
 use brigade_connect::{Answers, Arrival, arrive};
 use serde_json::{Value, json};
@@ -368,6 +369,20 @@ fn a_card_says_what_is_known_of_it_and_a_person_has_their_page() {
     let mut ranks = space.cards.windows(2).filter(in_a_list).peekable();
     assert!(ranks.peek().is_some());
     assert!(ranks.all(|two| two[0].rank <= two[1].rank));
+}
+
+/// What a program made comes all the same, and says who made it.
+#[test]
+fn a_program_and_somebody_without_a_name_do_not_come_along() {
+    let space = Texts::of("versions").read().unwrap();
+    let ids = |of: &[SourcePerson]| -> BTreeSet<String> { of.iter().map(|one| one.id.clone()).collect() };
+    let named =
+        |all: &[&str]| -> BTreeSet<String> { all.iter().map(|one| format!("account-{one}")).collect() };
+    assert_eq!(ids(&space.people), named(&["kim", "mira", "mira-2"]));
+    assert_eq!(ids(&space.former), named(&["invited", "program", "tomas"]));
+    let (arrival, _) = arrival(&space);
+    let of_program = arrival.cards.iter().find(|card| card.number == 5).unwrap();
+    assert_eq!(of_program.by, "Tide bot, on Jira");
 }
 
 #[test]
