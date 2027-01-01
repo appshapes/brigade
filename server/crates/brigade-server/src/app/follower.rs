@@ -1233,7 +1233,10 @@ impl Follower {
         // Where more cards went than one look asks for, the next minute goes on, and it is not in step before.
         let is_all = unsure == 0;
         if is_all {
-            kept.looked = Some(look.until.unwrap_or(begun));
+            // What the tool had everything up to once, it has still: each look asks from a little before that, and would go back further each time.
+            kept.looked = look
+                .until
+                .map_or(Some(begun), |until| kept.looked.max(Some(until)));
         }
         if cards > 0 {
             kept.changed = Some(instant(now()));
