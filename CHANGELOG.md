@@ -17,7 +17,8 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 - **Team Member:** nothing, unless your team brings its space from Jira and has **Files** on: then update the plugin before the files come. An older one still shows the name of a file that is gone in Jira.
 - **Team Admin:** if your team has **Files** on and brings its space from Jira, the space's files come too, a day after you or another owner saw the notice on Home. Press **Leave them in Jira** there if they are to stay. Have the members update their plugin before that: an older one still shows the name of a file that is gone in Jira
   ([Its files](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md#its-files)).
-- **Project Owner:** nothing.
+- **Project Owner:** nothing for the update. If you go back to 0.78.0 later: while it runs, a file that is deleted in Jira, or closed to some there, stays open here to the whole team, and the names of files that went before are shown again. The next update puts both right
+  ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
 
 ### Plugin
 
