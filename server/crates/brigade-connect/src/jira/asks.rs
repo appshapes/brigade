@@ -151,6 +151,31 @@ pub fn comments(issue: Id, from: usize) -> Ask {
     ))
 }
 
+/// The same in Jira's older form, in which a text has the names of the files that it shows.
+#[must_use]
+pub fn named_in(issue: Id, from: usize) -> Ask {
+    get(format!(
+        "/rest/api/2/issue/{issue}/comment?orderBy=created&maxResults=100&startAt={from}"
+    ))
+}
+
+/// The bytes of a file, by its id. Jira gives them itself then, and not the address of another host.
+#[must_use]
+pub fn file(id: Id) -> String {
+    format!("/rest/api/3/attachment/content/{id}?redirect=false")
+}
+
+/// How wide and how high a smaller version of a picture is at most.
+const SMALL: u32 = 640;
+
+/// The bytes of the smaller version that Jira makes of a picture, and nothing where it made none.
+#[must_use]
+pub fn small_file(id: Id) -> String {
+    format!(
+        "/rest/api/3/attachment/thumbnail/{id}?redirect=false&fallbackToDefault=false&width={SMALL}&height={SMALL}"
+    )
+}
+
 members!(Spaces { values: Vec<Box<RawValue>> });
 members!(Counted {
     insight: super::Insight
@@ -169,8 +194,27 @@ members!(Of {
     id: String,
     fields: OfFields
 });
-members!(OfFields { notes = "comment": Notes });
-members!(Notes { comments: Vec<IgnoredAny>, total: usize });
+members!(OfFields { notes = "comment": Notes, files = "attachment": Vec<IgnoredAny> });
+members!(Notes { comments: Vec<Note>, total: usize });
+members!(Note { some = "visibility": Option<IgnoredAny>, is_public = "jsdPublic": Option<bool> });
+
+impl Notes {
+    fn has_one_for_some(&self) -> bool {
+        let is_for_some = |one: &Note| one.some.is_some() || one.is_public == Some(false);
+        self.comments.iter().any(is_for_some)
+    }
+}
+
+/// An issue that came.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Came {
+    pub id: Id,
+    /// How many of its comments did not come with it.
+    pub older: usize,
+    pub has_files: bool,
+    /// Whether one of the comments that came is for some only.
+    pub has_one_for_some: bool,
+}
 
 /// The text of the one space that was asked for, and how many issues it has; none where there is none for the account. The outer one is
 /// none for what is no answer of Jira's, here and below.
@@ -225,25 +269,40 @@ pub fn of_rows(text: &str) -> Option<(usize, Option<String>)> {
     Some((of.issues.len(), of.next.filter(|_| !of.is_last)))
 }
 
-/// The issues that came, each with how many of its comments did not come with it, and how many Jira says it cannot give now. Of one that is
-/// not there it says nothing.
+/// The issues that came, and how many Jira says it cannot give now. Of one that is not there it says nothing.
 #[must_use]
-pub fn of_issues(text: &str) -> Option<(Vec<(Id, usize)>, usize)> {
+pub fn of_issues(text: &str) -> Option<(Vec<Came>, usize)> {
     let of: Whole = serde_json::from_str(text).ok()?;
     let one = |one: &Of| {
         let notes = &one.fields.notes;
-        Some((
-            one.id.parse().ok()?,
-            notes.total.saturating_sub(notes.comments.len()),
-        ))
+        Some(Came {
+            id: one.id.parse().ok()?,
+            older: notes.total.saturating_sub(notes.comments.len()),
+            has_files: !one.fields.files.is_empty(),
+            has_one_for_some: notes.has_one_for_some(),
+        })
     };
     Some((of.issues.iter().map(one).collect::<Option<_>>()?, of.errors.len()))
 }
 
-/// How many comments are on a page.
+/// A page of comments.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Comments {
+    pub count: usize,
+    /// How many the issue has.
+    pub total: usize,
+    /// Whether one of these is for some only.
+    pub has_one_for_some: bool,
+}
+
 #[must_use]
-pub fn of_comments(text: &str) -> Option<usize> {
-    Some(serde_json::from_str::<Notes>(text).ok()?.comments.len())
+pub fn of_comments(text: &str) -> Option<Comments> {
+    let of: Notes = serde_json::from_str(text).ok()?;
+    Some(Comments {
+        count: of.comments.len(),
+        total: of.total,
+        has_one_for_some: of.has_one_for_some(),
+    })
 }
 
 #[cfg(test)]

@@ -246,7 +246,8 @@ impl Board {
 /// The files of an item that are gone for good after all of its changes. Only the tool that a file came from can say so of it.
 pub(crate) fn gone_for_good(changes: &[&Change]) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
-    let says_any = |change: &&Change| change.theirs.is_some() && change.files.iter().any(|file| file.for_good);
+    let says_any =
+        |change: &&Change| change.theirs.is_some() && change.files.iter().any(|file| file.for_good);
     if !changes.iter().any(says_any) {
         return out;
     }

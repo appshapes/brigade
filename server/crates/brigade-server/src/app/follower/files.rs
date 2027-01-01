@@ -5,6 +5,7 @@
 //! give a file: the plan is made anew of what the last look saw and of the team's board as it stands.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,7 +15,7 @@ use brigade_board::write::{File as Written, Refused as NotMade};
 use brigade_connect::arrive::person_name;
 use brigade_connect::attached::{By, Hangs, Stays, ToDo, came, files, items, small, to_do, went};
 use brigade_connect::follow::with_others;
-use brigade_connect::source::{Attached, SourceCard, SourcePerson};
+use brigade_connect::source::{Attached, GoneFiles, SourceCard, SourcePerson};
 use brigade_core::Error;
 use brigade_core::connections::FilesCome;
 use brigade_core::people::instant;
@@ -239,6 +240,7 @@ enum One {
 /// Why the bytes of a file did not come.
 enum None_ {
     Refused(Error),
+    Stopped(Stopped),
     Not(Trouble),
 }
 
@@ -280,7 +282,7 @@ impl Follower {
             };
             // What was taken off there goes also while there is too little room for more.
             for (card, id) in &to_do.gone {
-                self.takes_off(with, &work, (card, id), since).await?;
+                self.takes_off(with, &work, store, (card, id), since).await?;
             }
             if !comes {
                 return Ok(());
@@ -462,13 +464,14 @@ impl Follower {
                     _ => Err(error.into()),
                 };
             }
+            Err(None_::Stopped(stopped)) => return Err(stopped),
             Err(None_::Not(trouble)) if trouble.is_of_all() => return Ok(One::Held),
             Err(None_::Not(_)) => return Ok(One::NotGiven),
         };
         let Some(mut is) = found(store, work, &id).await? else {
             return Ok(One::NotGiven);
         };
-        if is.kind.starts_with("image/") && one.size() > MAX_SMALL {
+        if is.kind.starts_with("image/") && one.size() > MAX_SMALL && !is.small {
             // Without it the picture is shown by its name, and that is no reason to try again.
             let all = with.trello.smaller(card, &one.id).await.unwrap_or_default();
             if let Some(small) = small(&all, MAX_SMALL) {
@@ -479,6 +482,7 @@ impl Follower {
         // It can have taken minutes, and an owner can have said meanwhile that the files stay there.
         let is_wanted = |now: &AtWork| begun(&now.followed.files).is_some();
         if !stands(with, work).await?.is_some_and(|now| is_wanted(&now)) {
+            forgets::<T>(with, work, store, (&id, None)).await?;
             return Ok(One::Other);
         }
         let (names, people) = self.at(with, work, |its| {
@@ -509,22 +513,34 @@ impl Follower {
             let is: FileFields = is.clone();
             or_full(came(item, (T::TOOL, &connection, &one.id), &one.name, is, by))
         });
-        Ok(if written.await? { One::Here } else { One::Other })
+        if written.await? {
+            return Ok(One::Here);
+        }
+        forgets::<T>(with, work, store, (&id, None)).await?;
+        Ok(One::Other)
     }
 
-    /// Takes a file off its work item, because somebody took it off its card.
+    /// Takes a file off its work item, because somebody took it off its card. Where that is for good, its bytes go first: what is only marked
+    /// would be there still after a fault between the two.
     async fn takes_off<T: There>(
         &self,
         with: &With<T>,
         work: &AtWork,
+        store: &Arc<Store>,
         (card, id): (&str, &str),
         since: Moment,
     ) -> Result<(), Stopped> {
+        forgets::<T>(with, work, store, (id, Some(card))).await?;
         let off = self.at(with, work, |its| its.files.off.clone());
         let (card, id, connection) = (card.to_owned(), id.to_owned(), work.connection.clone());
         writes(with, work, move |here, at| {
             let item = items(&here.board, (T::TOOL, &connection)).remove(card.as_str());
-            let file = item.and_then(|item| Some((item, item.files.iter().find(|file| file.id == id)?)));
+            let file = item.and_then(|item| {
+                // One that was removed here goes for good too.
+                let removed = item.files_gone.iter().filter(|_| is_for_good::<T>());
+                let mut all = item.files.iter().chain(removed.filter(|file| !file.for_good));
+                Some((item, all.find(|file| file.id == id)?))
+            });
             let Some((item, file)) = file else {
                 return Ok(None);
             };
@@ -543,6 +559,47 @@ impl Follower {
         .await?;
         Ok(())
     }
+}
+
+/// Whether a file that is gone at the tool is gone here for good.
+fn is_for_good<T: There>() -> bool {
+    T::TOOL.gone_files == GoneFiles::ForGood
+}
+
+/// Deletes the bytes of a file that is to be here no more, where what is gone at the tool is gone for good. `of` is its id and the card of the
+/// work item that it is taken off, if it is on one. Nothing goes while another work item names it: anybody can write a file's id.
+async fn forgets<T: There>(
+    with: &With<T>,
+    work: &AtWork,
+    store: &Arc<Store>,
+    (id, card): (&str, Option<&str>),
+) -> Result<(), Stopped> {
+    if !is_for_good::<T>() {
+        return Ok(());
+    }
+    let connection = work.connection.clone();
+    let (file, card) = (id.to_owned(), card.map(str::to_owned));
+    let is_named = with_board(with, work, move |here| {
+        let its = card.as_ref().and_then(|card| {
+            let items = items(&here.board, (T::TOOL, &connection));
+            Some(items.get(card.as_str())?.id.clone())
+        });
+        let mut others = here.board.items().filter(|item| Some(&item.id) != its.as_ref());
+        others.any(|item| {
+            item.files
+                .iter()
+                .chain(&item.files_gone)
+                .any(|one| one.id == file)
+        })
+    });
+    if is_named.await? {
+        return Ok(());
+    }
+    let (team_ref, id) = (work.team_ref.clone(), id.to_owned());
+    Ok(aside(store, team_ref, move |store, team_ref| {
+        store.forget(team_ref, &id)
+    })
+    .await?)
 }
 
 /// What there is to do for the files of a board.
@@ -784,14 +841,49 @@ async fn fetches<T: There>(
     work: &AtWork,
     store: &Arc<Store>,
     (card, one): (&str, &Attached),
-    small: Option<(&str, u64)>,
+    small: Option<(&str, Option<u64>)>,
 ) -> Result<String, None_> {
+    // One that comes again after it was gone for good is another file here.
+    let before = if is_for_good::<T>() {
+        let (card, there, connection) = (card.to_owned(), one.id.clone(), work.connection.clone());
+        let gone = with_board(with, work, move |here| {
+            let items = items(&here.board, (T::TOOL, &connection));
+            let gone = items.get(card.as_str()).map_or(&[][..], |item| &item.files_gone);
+            gone.iter()
+                .filter(|file| file.for_good && file.there == there)
+                .count()
+        });
+        gone.await.map_err(None_::Stopped)?
+    } else {
+        0
+    };
+    let mut upload = format!("{}\n{}", T::TOOL.key, one.id);
+    if before > 0 {
+        upload = format!("{upload}\n{before}");
+    }
+    let asks = T::file(card, &one.id, small.map(|(id, _)| id)).ok_or(None_::Not(Trouble::Unread))?;
+    // A small one is held whole, because nobody need have said how large it is.
+    let held = match small {
+        Some((_, size)) => {
+            let mut whole = Whole(Vec::new());
+            let fetched = with
+                .trello
+                .fetch(&asks, size.unwrap_or(MAX_SMALL), &mut whole)
+                .await;
+            let Ok(()) = fetched.map_err(None_::Not)?;
+            if whole.0.is_empty() {
+                return Err(None_::Not(Trouble::Unread));
+            }
+            whole.0
+        }
+        None => Vec::new(),
+    };
     let mut into = Into {
         store,
         team_ref: &work.team_ref,
-        upload: format!("{}\n{}", T::TOOL.key, one.id),
+        upload,
         is_small: small.is_some(),
-        size: small.map_or(one.size(), |(_, size)| size),
+        size: small.map_or(one.size(), |_| held.len() as u64),
         at: 0,
         had: Vec::new(),
         id: None,
@@ -799,14 +891,29 @@ async fn fetches<T: There>(
     // Whether there is room for it, or it is here already, is known before a byte of it is asked for.
     into.sends(0).await.map_err(None_::Refused)?;
     if into.id.is_none() {
-        let asks = T::file(card, &one.id, small.map(|(id, _)| id)).ok_or(None_::Not(Trouble::Unread))?;
-        let most = into.size;
-        let fetched = with.trello.fetch(&asks, most, &mut into);
-        fetched.await.map_err(None_::Not)?.map_err(None_::Refused)?;
+        if small.is_some() {
+            into.takes(held.into()).await.map_err(None_::Refused)?;
+        } else {
+            let most = into.size;
+            let fetched = with.trello.fetch(&asks, most, &mut into);
+            fetched.await.map_err(None_::Not)?.map_err(None_::Refused)?;
+        }
         into.sends(into.had.len()).await.map_err(None_::Refused)?;
     }
     // Fewer came than there were said to be.
     into.id.ok_or(None_::Not(Trouble::Unread))
+}
+
+/// The bytes of a small file, all of them.
+struct Whole(Vec<u8>);
+
+impl Takes for Whole {
+    type Refused = Infallible;
+
+    async fn takes(&mut self, bytes: Bytes) -> Result<(), Infallible> {
+        self.0.extend_from_slice(&bytes);
+        Ok(())
+    }
 }
 
 /// Where the bytes of a file go that come from the tool.

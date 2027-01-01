@@ -32,6 +32,8 @@ pub struct Space {
     issues: Vec<Value>,
     /// All comments of an issue, by its id, where not all come with it: the oldest first.
     comments: BTreeMap<String, Vec<Value>>,
+    /// The text of a comment in the older form, by its id, where that is not its words alone.
+    older: BTreeMap<String, Value>,
     /// The issues that somebody changed since the test began, each with when.
     changed: BTreeMap<String, Instant>,
     /// How often something was changed in it.
@@ -58,6 +60,10 @@ pub struct There {
     pub missing: Option<&'static str>,
     /// The same for 503.
     pub down: Option<&'static str>,
+    /// The bytes of the files, by `content` or `thumbnail` and their ids.
+    pub files: BTreeMap<String, Vec<u8>>,
+    /// An address that is given in place of a file's bytes.
+    pub sends_on: Option<String>,
     /// The issues that are left out of the next answer that they would be in.
     pub left_out: Vec<&'static str>,
     /// Whether the secret is not taken any more.
@@ -91,9 +97,12 @@ impl Space {
                 .collect()
         };
         let issues = all("issues", "issues");
-        let mut comments = BTreeMap::new();
+        let (mut comments, mut older) = (BTreeMap::new(), BTreeMap::new());
         for issue in &issues {
             let number = issue["key"].as_str().unwrap().rsplit_once('-').unwrap().1;
+            for note in all(&format!("named-{number}"), "comments") {
+                older.insert(note["id"].as_str().unwrap().to_owned(), note["body"].clone());
+            }
             let mut notes = all(&format!("comments-{number}"), "comments");
             if notes.is_empty() {
                 continue;
@@ -110,6 +119,7 @@ impl Space {
             versions: all("versions", "values"),
             issues,
             comments,
+            older,
             changed: BTreeMap::new(),
             times: 0,
             moved: 0,
@@ -132,9 +142,40 @@ impl Space {
         insight["lastIssueUpdateTime"] = format!("2026-12-29T15:12:09.{:03}+0000", self.times).into();
     }
 
+    /// All comments of one of its issues.
+    fn notes(&self, id: &str) -> Option<Vec<Value>> {
+        let issue = self.issues.iter().find(|issue| issue["id"] == id)?;
+        let with_it = || { issue["fields"]["comment"]["comments"].as_array() }.cloned();
+        self.comments.get(id).cloned().or_else(with_it)
+    }
+
+    /// The same in the older form, in which a picture or a file stands by its name.
+    fn notes_named(&self, id: &str) -> Option<Vec<Value>> {
+        let mut notes = self.notes(id)?;
+        for note in &mut notes {
+            let older = self.older.get(note["id"].as_str().unwrap());
+            note["body"] = older.cloned().unwrap_or_else(|| json!(words_of(&note["body"])));
+        }
+        Some(notes)
+    }
+
     pub fn id(&self) -> u64 {
         self.about["id"].as_str().unwrap().parse().unwrap()
     }
+}
+
+/// The words of a text, and the names of its pictures.
+fn words_of(body: &Value) -> String {
+    let own = body["text"].as_str().map(str::to_owned);
+    let name = body["attrs"]["alt"]
+        .as_str()
+        .map(|name| format!("!{name}|width=40!"));
+    let inner = body["content"].as_array().into_iter().flatten().map(words_of);
+    own.into_iter()
+        .chain(name)
+        .chain(inner)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// The value of a member of the query.
@@ -231,9 +272,10 @@ impl There {
             _ => {}
         }
         let (method, path) = named.split_once(' ').unwrap();
-        let path = path
-            .strip_prefix(&format!("/ex/jira/{SITE}/rest/api/3/"))
-            .unwrap();
+        let path = path.strip_prefix(&format!("/ex/jira/{SITE}/rest/api/")).unwrap();
+        let (is_older, path) = path
+            .strip_prefix("2/")
+            .map_or_else(|| (false, path.strip_prefix("3/").unwrap()), |path| (true, path));
         // The plan of the site takes a right that an id of ours does not have, and a real Jira refused it with this.
         let is_closed = path == "instance/license" || self.closed.is_some_and(|part| path.contains(part));
         if is_closed || asked.header("authorization") != Some(&format!("Bearer {}", self.pass())) {
@@ -321,8 +363,23 @@ impl There {
             ("POST", ["issue", "bulkfetch"]) => self.whole(&asked.json()),
             ("GET", ["issue", id, "comment"]) => {
                 assert_eq!(of_query(asked, "orderBy"), Some("created"));
-                let mut all = self.spaces.iter().filter_map(|space| space.comments.get(*id));
-                page(asked, all.next().unwrap(), "comments")
+                let notes = |space: &Space| match is_older {
+                    true => space.notes_named(id),
+                    false => space.notes(id),
+                };
+                let mut all = self.spaces.iter().filter_map(notes);
+                page(asked, &all.next().unwrap(), "comments")
+            }
+            ("GET", ["attachment", kind @ ("content" | "thumbnail"), id]) => {
+                assert_eq!(of_query(asked, "redirect"), Some("false"));
+                if let Some(to) = &self.sends_on {
+                    return Said::json(303, &json!({})).with("location", to);
+                }
+                let name = format!("{kind} {id}");
+                match self.files.get(&name) {
+                    Some(bytes) => Said::bytes(bytes),
+                    None => Said::json(404, &json!({"errorMessages": ["The attachment was not found."]})),
+                }
             }
             _ => panic!("this is not to be asked: {named}"),
         }

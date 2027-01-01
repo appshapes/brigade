@@ -53,6 +53,8 @@ pub fn of_files(name: &str) -> SourceBoard {
     }
     let (space, statuses) = (text("space.json").unwrap(), text("statuses.json").unwrap());
     let (versions, issues, comments) = (pages("versions"), pages("issues"), pages("comments-4"));
+    let named = pages("named-4");
+    let named: Vec<(&str, &str)> = named.iter().map(|text| ("1004104", text.as_str())).collect();
     let of_4: Vec<(&str, &str)> = comments.iter().map(|text| ("1004104", text.as_str())).collect();
     let answered = Answered {
         site: "https://quay.example",
@@ -62,6 +64,8 @@ pub fn of_files(name: &str) -> SourceBoard {
         rows: &texts(&issues),
         issues: &texts(&issues),
         comments: &of_4,
+        named: &named,
+        now: None,
     };
     read(&answered, ACCOUNT, &Settled::default(), read_at()).unwrap()
 }

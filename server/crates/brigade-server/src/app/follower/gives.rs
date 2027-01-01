@@ -569,7 +569,7 @@ impl Follower {
     /// Sees to one card, which is read before: what hangs there now is what counts.
     async fn sees_to_card<T: There>(&self, with: &With<T>, work: &AtWork, due: &Due) -> Result<One, Stopped> {
         let card = &due.card;
-        let (there, account) = match with.trello.attachments(card).await {
+        let (there, account) = match with.trello.attachments(work, card).await {
             Ok(all) => all,
             Err(trouble) => return Ok(self.fails(with, work, card, trouble)),
         };
@@ -586,8 +586,9 @@ impl Follower {
             })
             .collect();
         let hangs = Hangs {
-            count: all.len(),
+            count: all.len() + there.told.len(),
             all,
+            told: there.told,
             ..Hangs::default()
         };
         let mut since = goes(with, work);
@@ -823,7 +824,7 @@ impl Follower {
         loop {
             tries += 1;
             // Somebody there can have moved or archived the card since it was read. Nobody said yes to another board.
-            match with.trello.attachments(card).await {
+            match with.trello.attachments(work, card).await {
                 Ok((there, _)) if there.board == work.board && there.is_open => {}
                 Ok(_) => {
                     self.at(with, work, |its| its.gives.is_new = true);

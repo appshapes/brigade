@@ -435,28 +435,52 @@ impl There for Jira {
         None
     }
 
-    async fn attachments(&self, _: &str) -> Result<(Hung, String), Trouble> {
-        Err(Trouble::NotTaken)
+    async fn attachments(&self, of: &AtWork, issue: &str) -> Result<(Hung, String), Trouble> {
+        let space: Id = of.board.parse().map_err(|_| Trouble::Gone)?;
+        let account = self.calls.own().await?.id;
+        let how = (&settled(of, None), instant(now()));
+        let hung = match reading::files(&self.calls, space, issue, how).await {
+            Ok((hangs, is_open)) => Hung {
+                board: of.board.clone(),
+                is_open,
+                all: hangs.all,
+                told: hangs.told,
+            },
+            // It is in no space that is known: the next look says what became of it.
+            Err(Trouble::Gone) => Hung::default(),
+            Err(trouble) => return Err(trouble),
+        };
+        Ok((hung, account))
     }
 
     async fn gives(&self, _: &str, _: (&str, &str), _: Going) -> Result<Attached, Trouble> {
         Err(Trouble::NotTaken)
     }
 
-    async fn smaller(&self, _: &str, _: &str) -> Result<Vec<Smaller>, Trouble> {
-        Ok(Vec::new())
+    /// Jira makes one of each picture that it can read, and says nothing of it before.
+    async fn smaller(&self, _: &str, file: &str) -> Result<Vec<Smaller>, Trouble> {
+        Ok(vec![Smaller {
+            id: file.to_owned(),
+            size: None,
+        }])
     }
 
-    fn file(_: &str, _: &str, _: Option<&str>) -> Option<String> {
-        None
+    fn file(_: &str, file: &str, small: Option<&str>) -> Option<String> {
+        let id = file.parse().ok()?;
+        Some(small.map_or_else(|| asks::file(id), |_| asks::small_file(id)))
     }
 
     fn takes_off(_: &str, _: &str) -> Option<Write> {
         None
     }
 
-    async fn fetch<F: Takes>(&self, _: &str, _: u64, _: &mut F) -> Result<Result<(), F::Refused>, Trouble> {
-        Err(Trouble::NotTaken)
+    async fn fetch<F: Takes>(
+        &self,
+        asks: &str,
+        most: u64,
+        to: &mut F,
+    ) -> Result<Result<(), F::Refused>, Trouble> {
+        self.calls.fetch(asks, most, to).await
     }
 
     async fn is_called_for(&self, _: &BTreeSet<String>) -> Result<(), Trouble> {

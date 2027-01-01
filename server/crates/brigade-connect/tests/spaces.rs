@@ -24,8 +24,8 @@ use brigade_connect::jira::{
 };
 use brigade_connect::past::{Of, archived_here, archived_there, past};
 use brigade_connect::source::{
-    Behind, Gone, How, Line, NotHere, Other, ReleasesAre, Row, Source, SourceBoard, SourceCard, SourcePerson,
-    SourceRelease, Ways,
+    Behind, Gone, How, Line, NotHere, Other, Piece, ReleasesAre, Row, Source, SourceBoard, SourceCard,
+    SourcePerson, SourceRelease, Ways,
 };
 use brigade_connect::{Answers, Arrival, arrive};
 use serde_json::{Value, json};
@@ -45,6 +45,8 @@ struct Texts {
     issues: Vec<String>,
     /// Beside the id of the issue that they are of.
     comments: Vec<(String, String)>,
+    /// The same in Jira's older form.
+    named: Vec<(String, String)>,
     settled: Settled,
 }
 
@@ -71,18 +73,17 @@ impl Texts {
         let dropped = settled["dropped"].as_array().into_iter().flatten();
         let project: Value = serde_json::from_str(&text("space.json").unwrap()).unwrap();
         let first = project["id"].as_str().unwrap().parse::<i64>().unwrap() * 100;
-        let comments = (1..50).filter_map(|nth| {
-            Some((
-                (first + nth).to_string(),
-                text(&format!("comments-{nth}-1.json"))?,
-            ))
-        });
+        let beside = |kind: &str| -> Vec<(String, String)> {
+            let of = |nth: i64| Some(((first + nth).to_string(), text(&format!("{kind}-{nth}-1.json"))?));
+            (1..50).filter_map(of).collect()
+        };
         Self {
             space: text("space.json").unwrap(),
             statuses: text("statuses.json").unwrap(),
             versions: pages("versions"),
             issues: pages("issues"),
-            comments: comments.collect(),
+            comments: beside("comments"),
+            named: beside("named"),
             settled: Settled {
                 out: None,
                 dropped: Some(dropped.map(|id| id.as_str().unwrap().to_owned()).collect()),
@@ -139,9 +140,10 @@ impl Texts {
         fn texts(of: &[String]) -> Vec<&str> {
             of.iter().map(String::as_str).collect()
         }
-        let comments: Vec<(&str, &str)> = { self.comments.iter() }
-            .map(|(id, text)| (id.as_str(), text.as_str()))
-            .collect();
+        fn beside(of: &[(String, String)]) -> Vec<(&str, &str)> {
+            let of = of.iter();
+            of.map(|(id, text)| (id.as_str(), text.as_str())).collect()
+        }
         does(&Answered {
             site: "https://quay.example",
             space: &self.space,
@@ -149,7 +151,9 @@ impl Texts {
             versions: &texts(&self.versions),
             rows: &texts(rows),
             issues: &texts(issues),
-            comments: &comments,
+            comments: &beside(&self.comments),
+            named: &beside(&self.named),
+            now: None,
         })
     }
 
@@ -262,6 +266,9 @@ fn drawn(space: &SourceBoard) -> String {
             if card(space, &from.id).unwrap().has_lost {
                 say("    | (something of this text stays at Jira)".to_owned());
             }
+            for file in &card(space, &from.id).unwrap().attached {
+                say(format!("    file: {} by {}", file.name, file.by));
+            }
             for note in whole["comments"].as_array().into_iter().flatten() {
                 say(format!("    {}: {}", words(&note["by"]), words(&note["text"])));
             }
@@ -291,6 +298,9 @@ fn drawn(space: &SourceBoard) -> String {
     }
     say(format!("- will not come out: {:?}", space.releases_gone));
     say("\nWhat stays:".to_owned());
+    for one in space.stays.iter().filter(|one| one.is == Piece::File) {
+        say(format!("- the file {} of {}: {:?}", one.id, one.card, one.why));
+    }
     for behind in &space.behind {
         say(format!("- {behind:?}"));
     }
@@ -450,6 +460,7 @@ fn what_has_to_stay_at_jira_is_nowhere_here() {
     let raw = [
         texts.issues.concat(),
         texts.comments.iter().map(|(_, text)| text.as_str()).collect(),
+        texts.named.iter().map(|(_, text)| text.as_str()).collect(),
     ]
     .concat();
     let marks: BTreeSet<&str> = raw.split('"').filter(|text| text.starts_with("MARK")).collect();
@@ -753,7 +764,9 @@ fn a_comment_that_stays_has_its_reason_and_counts_as_there() {
     let space = Texts::of("versions").read().unwrap();
     for card in &space.cards {
         let here = space.notes.iter().filter(|note| note.card == card.id).count();
-        let there = space.stays.iter().filter(|one| one.card == card.id).count();
+        let there = { space.stays.iter() }
+            .filter(|one| one.card == card.id && one.is == Piece::Note)
+            .count();
         assert_eq!(here + there, card.comments, "{}", card.number);
     }
 }

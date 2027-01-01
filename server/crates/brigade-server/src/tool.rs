@@ -188,8 +188,12 @@ pub trait There: Send + Sync + 'static {
     /// When it answered last.
     fn answered(&self) -> Option<Instant>;
 
-    /// What hangs on one card now, and the account's own id, by which its own are known.
-    fn attachments(&self, card: &str) -> impl Future<Output = Result<(Hung, String), Trouble>> + Send;
+    /// What hangs now on one card of the board that is at work, and the account's own id, by which its own are known.
+    fn attachments(
+        &self,
+        of: &AtWork,
+        card: &str,
+    ) -> impl Future<Output = Result<(Hung, String), Trouble>> + Send;
 
     /// Puts a file on a card, once, for whoever has waited for its turn.
     fn gives(
