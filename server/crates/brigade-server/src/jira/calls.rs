@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use brigade_connect::apart::apart;
 use brigade_connect::jira::asks::Ask;
-use brigade_connect::jira::way::{self, Own, Pass, READS_PEOPLE, READS_WORK, Wrong};
+use brigade_connect::jira::way::{self, Own, Pass, READS_PEOPLE, READS_WORK, WRITES_WORK, Wrong};
 use brigade_gateway::HttpRequest;
 use tokio::sync::Mutex;
 use tokio::time::Instant;
@@ -197,6 +197,11 @@ impl Calls {
     /// The server's own account there.
     pub async fn own(&self) -> Result<Own, Trouble> {
         Ok(self.signed(None).await?.own.clone())
+    }
+
+    /// Whether the server's id may write there at all, whatever its account may do in a space.
+    pub async fn writes(&self) -> Result<bool, Trouble> {
+        Ok(self.signed(None).await?.pass.may(WRITES_WORK))
     }
 
     /// Waits for as long as Jira wants, but not for longer than somebody would.

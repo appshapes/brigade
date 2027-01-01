@@ -54,7 +54,7 @@ export function differs(there: SpaceThere & { only_reads?: boolean }, { boards, 
   const uses = boards.flatMap(({ comes, uses }) => (comes ? (uses ?? []) : []));
   if (there.more_fields > 0) uses.push(`${count(there.more_fields)} more field${there.more_fields === 1 ? "" : "s"}`);
   if (uses.length > 0) says("With no place here:", `${listed(uses)}. All of that stays in Jira.`);
-  if (there.only_reads) says("Brigade may only read there.", "That is enough for all of this. Before changes can go to Jira too, an admin of the space gives it another role.");
+  if (there.only_reads) says("Brigade may only read there.", "That is enough for all of this.");
   return said;
 }
 

@@ -149,6 +149,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0139. Say of a gateway that it is one, and of a person what they do](0139-say-of-a-gateway-that-it-is-one-and-of-a-person-what-they-do.md)
 - [0140. Try another connection when none came, and never a request that was sent](0140-try-another-connection-when-none-came.md)
 - [0141. Take the work under a roadmap item into its release](0141-take-the-work-under-a-roadmap-item-into-its-release.md)
+- [0143. Let Brigade into a space of Jira by a code in its description](0143-let-brigade-into-a-space-of-jira-by-a-code-in-its-description.md)
 
 ## Record a decision
 

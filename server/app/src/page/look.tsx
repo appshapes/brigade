@@ -316,7 +316,8 @@ function Beside({ failed, isAsking, isRead, isSent = false, bring, ...panel }: P
   // Where no file could come, the links stand among what is different.
   const hung = first ? [...hangsSaid(hangs, tool), ...(links ? [links] : [])] : [];
   const doneIn = beside.lists.find(({ id }) => id === "done")?.to;
-  const different = there ? differs(there, { ...beside, left }, board.lists.find(({ key }) => key === doneIn)?.name ?? "Done") : [...numbersOf(beside, board), ...differences({ ...beside, left }, first ? undefined : links)];
+  const done = board.lists.find(({ key }) => key === doneIn)?.name ?? "Done";
+  const different = there ? differs(there, { ...beside, left }, done) : [...numbersOf(beside, board), ...differences({ ...beside, left }, first ? undefined : links)];
   const comes = first !== undefined && hangs.files!.comes;
   const readers = now.people.filter(({ id, not_here }) => !not_here && !now.gone.includes(id)).length;
   const goes = useRef<HTMLHeadingElement>(null);
@@ -368,8 +369,8 @@ function Beside({ failed, isAsking, isRead, isSent = false, bring, ...panel }: P
         {there && there.ends.length > 0 && (
           <section>
             <h3>What ends in Jira</h3>
-            <ul className="who-is-who">{there.ends.map((end) => <EndRow key={end.id} of={end} all={there.ends} say={panel.say} />)}</ul>
-            <p className="quiet small" role="status">{!isRead && WORDS.jira.reading}</p>
+            <ul className="who-is-who">{there.ends.map((end) => <EndRow key={end.id} of={end} all={there.ends} done={done} say={panel.say} />)}</ul>
+            <p className="quiet small" role="status">{!isRead && "Reading the space in Jira again. What comes here can change."}</p>
           </section>
         )}
         {first && (
@@ -424,8 +425,8 @@ function ReadThen({ there: { is_everybodys }, readers, team }: { there: SpaceLoo
 const whoReads = (readers: number, team: string): string =>
   readers === 1 ? "You and your coding sessions, and a copy lies on your computers." : `All ${count(readers)} people in ${team} and their coding sessions, and a copy lies on their computers.`;
 
-/** What one status there, which ends work, is here. */
-function EndRow({ of, all, say }: { of: EndThere; all: EndThere[]; say: Panel["say"] }) {
+/** What one status there, which ends work, is here. `done`: the name of the list for finished work. */
+function EndRow({ of, all, done, say }: { of: EndThere; all: EndThere[]; done: string; say: Panel["say"] }) {
   const is = of.is_dropped ? "dropped" : "done";
   return (
     <li>
@@ -434,7 +435,7 @@ function EndRow({ of, all, say }: { of: EndThere; all: EndThere[]; say: Panel["s
         {(at, close) => (
           <Pick
             label={`What ${of.name} is here`} hint="Done, or dropped?" at={at} close={close} chosen={is}
-            options={[{ key: "done", name: "Done here" }, { key: "dropped", name: "Dropped here" }]}
+            options={[{ key: "done", name: "Done here", hint: `stands in ${done} first` }, { key: "dropped", name: "Dropped here", hint: "is off the lists at once" }]}
             pick={(key) => key !== is && say(({ dropped = all.flatMap(({ id, is_dropped }) => (is_dropped ? [id] : [])), ...was }) => ({ ...was, dropped: key === "dropped" ? [...dropped, of.id] : dropped.filter((id) => id !== of.id) }))}
           />
         )}

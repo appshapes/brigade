@@ -363,6 +363,18 @@ async fn on_a_free_site_the_page_says_that_the_code_can_be_anybodys() {
 }
 
 #[tokio::test]
+async fn brigade_only_reads_where_its_account_or_its_id_may_do_no_more() {
+    for (edits, writes) in [(true, true), (true, false), (false, true)] {
+        let (at, jira) = way_in();
+        at.with(|there| (there.edits, there.writes) = (edits, writes));
+        at.describe(0, code(&page(&jira, "ferry", "QUAY").await));
+        page(&jira, "ferry", "QUAY").await;
+        let found = jira.theirs("ferry", &at.id(0).to_string()).unwrap();
+        assert_eq!(found.only_reads, !(edits && writes));
+    }
+}
+
+#[tokio::test]
 async fn a_code_is_good_for_an_hour_and_jira_is_not_asked_more_often_for_another_key() {
     let (at, jira) = way_in();
     let given = code(&page(&jira, "ferry", "QUAY").await).to_owned();

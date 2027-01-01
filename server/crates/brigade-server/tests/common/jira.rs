@@ -52,8 +52,9 @@ pub struct There {
     /// Whether the site is on the plan that costs nothing, and whether the account looks after every space.
     pub is_free: bool,
     pub administers: bool,
-    /// Whether the account may change work in every space.
+    /// Whether the account may change work in every space, and whether the id may write at all.
     pub edits: bool,
+    pub writes: bool,
     /// How many of the next counts of a space are one too many.
     pub too_many: usize,
 }
@@ -160,7 +161,10 @@ impl There {
             "POST /oauth/token" => {
                 assert!(asked.body().ends_with(&format!("client_secret={SECRET}")));
                 self.passes += 1;
-                let rights = "read:jira-work read:jira-user";
+                let rights = format!(
+                    "read:jira-work read:jira-user{}",
+                    if self.writes { " write:jira-work" } else { "" }
+                );
                 return Said::json(
                     200,
                     &json!({"access_token": self.pass(), "expires_in": self.lasts, "scope": rights}),

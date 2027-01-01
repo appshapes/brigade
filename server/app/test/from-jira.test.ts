@@ -129,7 +129,7 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
       const different = await textOf(its.locator("section", { has: page.getByRole("heading", { name: "What is different here" }) }).getByRole("listitem"));
       assert.ok(different.includes("What is finished stands in Shipped until its version is out, and without a version for 14 days. Then it ends here. 3 work items would have ended here by now, and stay in Jira. Once the space is here, you can bring them too."), different.join("\n"));
       assert.ok(different.includes("2 labels too many. QUAY-6 has more than a work item can. They stay in Jira."), different.join("\n"));
-      assert.equal(different.at(-1), "Brigade may only read there. That is enough for all of this. Before changes can go to Jira too, an admin of the space gives it another role.");
+      assert.equal(different.at(-1), "Brigade may only read there. That is enough for all of this.");
       assert.doesNotMatch((await its.innerText()).replaceAll("Somebody on Jira", ""), /Trello|\bcards?\b|on Jira/i);
 
       // Another word on what ends work brings other work, so the space is read anew, and what was said before stays said.
@@ -143,12 +143,13 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
       switches.reading = 1;
       on.server.switches.slow = 300;
       await ends.last().getByRole("button").click();
+      assert.deepEqual(await textOf(dialog(page).getByRole("option")), ["Done here stands in Shipped first", "Dropped here is off the lists at once now"]);
       await dialog(page).getByRole("option", { name: "Done here" }).click();
-      await its.getByText("Reading the space in Jira…").waitFor();
+      await its.getByText("Reading the space in Jira again. What comes here can change.").waitFor();
       await ends.last().getByText("is done here").waitFor();
       const { board, dropped, answers } = spaceAsks.at(-1) as { board?: string; dropped?: string[]; answers?: LookAnswers };
       assert.deepEqual([board, dropped, Object.keys(answers!.people!)], [FERRY.id, [], ["account-mira"]]);
-      assert.equal(await its.getByText("Reading the space in Jira…").count(), 0);
+      assert.equal(await its.getByText("Reading the space in Jira again.").count(), 0);
       on.server.switches.slow = 0;
       await ends.first().getByRole("button").click();
       await dialog(page).getByRole("option", { name: "Dropped here" }).click();

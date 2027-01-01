@@ -65,7 +65,7 @@ struct Found {
     space: Shown,
     /// Whether everybody who uses this Jira can change every space: then the code says no more than that one of them put it there.
     is_everybodys: bool,
-    /// Whether the account may change nothing in that space.
+    /// Whether nothing can be changed in that space, by what the account may do there or by what the server's id may.
     only_reads: bool,
 }
 
@@ -268,7 +268,7 @@ impl Jira {
         Ok(Some(Found {
             space,
             is_everybodys: is_free && administers,
-            only_reads: !edits,
+            only_reads: !(edits && self.calls.writes().await?),
         }))
     }
 
@@ -305,6 +305,11 @@ impl Jira {
         };
         match self.readings.look(of, most, read).await {
             Err(Trouble::Gone) => Err(not_seen()),
+            // What is finished counts with a row of each.
+            Err(Trouble::TooLarge) => Err(Error::conflict(
+                "This space is larger than Brigade can read in one go. Finished work counts too.",
+                "too_large",
+            )),
             looked => looked.map_err(Trouble::error),
         }
     }

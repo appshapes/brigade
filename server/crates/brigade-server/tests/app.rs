@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
 use std::net::TcpStream;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
@@ -2355,6 +2355,9 @@ fn an_owner_finds_the_space_of_jira_that_has_their_code() {
         (&json!("QUAY-13"), &json!(true))
     );
     assert!(!look["board"]["items"].as_array().unwrap().is_empty());
+    // Jira sends the titles of linked and parent issues with an issue, also of one that stays there.
+    assert!(there["rows"].as_array().unwrap().contains(&json!("linked")));
+    assert!(!look.to_string().contains("MARK-"));
     let asked = jira.count("");
     let again = json!({"team_ref": world.team, "tool": "jira", "reading": look["reading"]});
     assert_eq!(dana.ok(&world, "look", again), look);
@@ -2390,8 +2393,29 @@ fn an_owner_finds_the_space_of_jira_that_has_their_code() {
         wrote.contains("Jira does not take") && !wrote.contains("LEAK"),
         "{wrote}"
     );
+    // Nor is such a title in the log or in any other file of the server's, and nothing of a space that nobody brought is.
+    for (file, text) in files_in(&world.scratch.join("")) {
+        for of_jira in ["MARK-", "Quay app", "The boarding pass opens without a signal"] {
+            assert!(!text.contains(of_jira), "{of_jira} is in {}", file.display());
+        }
+    }
     dana.ok(&world, "trial", on("off"));
     assert_eq!(dana.ask(&world, "from-jira", named).0, 404);
+}
+
+/// Every file in a directory and below it, with its text.
+fn files_in(directory: &Path) -> Vec<(PathBuf, String)> {
+    let mut all = Vec::new();
+    for entry in std::fs::read_dir(directory).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            all.extend(files_in(&path));
+        } else if path.is_file() {
+            let text = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
+            all.push((path, text));
+        }
+    }
+    all
 }
 
 /// The owner of a team that has it on finds the board at Trello that Brigade was added to, and sees it as it would be here.
