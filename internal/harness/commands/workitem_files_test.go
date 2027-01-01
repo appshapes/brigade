@@ -4,6 +4,7 @@ package commands
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -216,5 +217,45 @@ func TestAFullHourSaysWhenItGoesOn(t *testing.T) {
 	}
 	if other := errors.New("other"); !errors.Is(whenItGoesOn(other), other) {
 		t.Error("another error was changed")
+	}
+}
+
+// What is gone in the tool that a file came from is not named any more, and
+// nothing here puts it back.
+func TestAFileThatIsGoneForGoodIsNotPutBack(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	folder := f.withBoard(t)
+	f.workItem(t, WorkItemOptions{}, "One", "add")
+	m := f.byPID()
+	m.BoardFolder, m.BoardExchange = folder, true
+	f.writeMap(t, m)
+	f.rec.answers = nil
+	id, file := readBoard(t, folder).ByNumber(1)[0].ID, strings.Repeat("a", 16)
+	for n, files := range []string{
+		`{"id":"` + file + `","name":"salaries.pdf","size":1200,"print":"sha256:` + strings.Repeat("0", 64) + `","there":"20001"}`,
+		`{"id":"` + file + `","gone":true,"for_good":true}`,
+	} {
+		at := time.Now().Add(time.Duration(n+1) * time.Second).UTC()
+		name := fmt.Sprintf("%09d-%013d-%08x.json", n+2, at.UnixMilli(), n+1)
+		text := fmt.Sprintf(`{"v":1,"item":%q,"seq":%d,"at":%q,"by":"Somebody, on Jira","theirs":{"tool":"jira"},"files":[%s]}`, id, n+2, at.Format(time.RFC3339), files)
+		if err := os.WriteFile(filepath.Join(folder, "items", id, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	shown := f.workItem(t, WorkItemOptions{}, "", "show", "1")
+	if line := "\nfiles that are gone in Jira, or that only some may read there: 1 (nothing puts them back)"; !strings.Contains(shown, line) || strings.Contains(shown, "salaries") || strings.Contains(shown, "restore") {
+		t.Errorf("show has no %q, or the file's name, or a way back:\n%s", line, shown)
+	}
+	if files, removed := filesOn(readBoard(t, folder), time.Now()); len(files) != 0 || removed != 0 {
+		t.Errorf("a move is told of %d files and of %d that can be put back", len(files), removed)
+	}
+	err := WorkItem(f.inv(f.sessionEnv(), "", "file", "restore", "1", file), WorkItemOptions{})
+	var refused *protocol.Error
+	if !errors.As(err, &refused) || refused.Details["reason"] != ReasonFileGone || !strings.Contains(refused.Message, "gone in Jira") {
+		t.Errorf("file restore: %v", err)
+	}
+	if now := readBoard(t, folder).ByNumber(1)[0]; len(now.Files) != 0 || len(now.History) != 3 {
+		t.Errorf("something was written: %+v", now.History)
 	}
 }
