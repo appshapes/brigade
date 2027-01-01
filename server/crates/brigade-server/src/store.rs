@@ -702,7 +702,7 @@ impl Store {
     /// Whether a server keeps files, or did before its operator turned that off.
     pub fn had_any(data: &Path) -> bool {
         let Some(place) = read::<Place>(&data.join(PLACE)) else {
-            return data.join(PLACE).exists() || !teams_in(&At::Data.root(data)).is_empty();
+            return data.join(PLACE).try_exists().unwrap_or(true) || !teams_in(&At::Data.root(data)).is_empty();
         };
         place.is_used || place.at().is_ok_and(|at| !teams_in(&at.root(data)).is_empty())
     }

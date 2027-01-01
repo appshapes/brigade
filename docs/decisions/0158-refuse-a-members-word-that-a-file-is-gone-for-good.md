@@ -14,7 +14,7 @@ The answer to a push names each change that the server does not take, with one o
 
 ## Decision
 
-- **The server refuses a pushed change that marks a file as gone for good while it has that file's bytes.** It deletes the bytes of a file when it makes the mark itself, so a mark on a file that is here is not its own. The other changes of the push are taken.
+- **The server refuses a pushed change that marks a file as gone for good while it has that file's bytes.** It deletes the bytes of a file when it makes the mark itself, so a mark on a file that is here is taken not to be its own. The other changes of the push are taken.
 - **It takes such a change when it does not have the file.** That mark was made by the server the team came from, and nothing is lost by it. It does not matter who brings it, or when.
 - **The reason is a fourth word, `not_yours`.** Both contracts say from now on that a reader takes a reason that it does not know as refused all the same.
 - **Where nobody can tell so far, the change waits:** it is named in no list, and the member's plugin pushes it again. That is so
@@ -33,7 +33,7 @@ The answer to a push names each change that the server does not take, with one o
 ## Evidence
 
 - On the whole server, with a file that came from a made-up Jira: a mark by hand is refused alone, among other changes and in a change of 200 kB; the file can be put back after it was taken off; a mark on a file that is not here is taken (`brigade-server/tests/app.rs`, `a_file_of_a_space_comes_with_it_and_goes_with_it`).
-- While a team moves, a member's mark on a file that is still to come waits, and after the move's end while it is on the list; it is refused once the file is here and taken once it cannot come (`nobody_says_of_a_file_that_it_is_gone_for_good_before_it_has_come`). A folder that cannot be read and a disk that is not there are tried too.
+- While a team moves, a member's mark on a file that is still to come waits, and after the move's end while it is on the list; it is refused once the file is here, and taken once the move has ended and the file cannot come (`nobody_says_of_a_file_that_it_is_gone_for_good_before_it_has_come`). A folder that cannot be read and a disk that is not there are tried too.
 - A push with a mark goes through for a team that has files off, and a mark on a file that is on the disk waits while the operator has files off (`a_file_is_not_gone_for_good_because_files_are_off`). The review of the first version found both wrong.
 - Nothing new is stored, so going back is free. A file that the server had fetched before this change kept its id and was not fetched again, neither by the changed server, nor by the released 0.78.0 on the same directory, nor by the changed one after that. Each time, the files opened. Whether a file is here is told by the tool's own number of it, never by our id.
 - The same test of a refusal with a made-up word passes on the code of the releases 0.77.0 and 0.78.0 and on today's: the plugin writes the word to its log, goes on with the rest, and does not push the change again before its hourly check (`TestAReasonOfTomorrowIsARefusal`).
@@ -42,11 +42,13 @@ The answer to a push names each change that the server does not take, with one o
 
 Two machines can read `not_yours`: one whose change was written by hand, and one whose server was put back from an older copy, with files that it had marked and deleted since. There the files are here again, and the server marks those that it still follows anew at its next look.
 
-Where an owner never finishes bringing the files, a real mark that another member has waits on that member's machine. Nothing of it is lost, and the file is not here in any case.
+While a move is open, which is 30 days unless an owner ends it or says otherwise, a real mark that a member has waits on that member's machine, and so it does as long as an owner does not finish bringing the files. Nothing of it is lost, and the file is not here in any case.
 
 Whoever has the files' mark can work out the id of a file before it comes. They can read the server's data directory or its files already.
 
-**What is left open:** after the move's end, a mark by hand on a file that is not here and not on the list is taken, though somebody could still have brought that file. There is no list where no owner ever asked what is lacking, and it has no file that a work item named only later. The server cannot tell such a mark from one of the old server's.
+On a server that had files once and whose operator has them off, a real mark waits until they are on again, an owner's too. A `team move` to such a server stops there with its board copied in part, and goes on when it is run again after that. Where such a server has also lost `file-place.json` and its files are in a folder or a bucket of their own, it does not know that it had any, and takes the mark.
+
+**What is left open:** after the move's end, a mark by hand on a file that is not here and not on the list is taken, though somebody could still have brought that file. There is no list where no owner asked what is lacking while the move was open, and it has no file that a work item named only later. The server cannot tell such a mark from one of the old server's.
 
 Every member can still take a file off a work item by hand, as before, and anybody can put it back for 30 days.
 

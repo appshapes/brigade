@@ -105,8 +105,8 @@ type BoardRefused struct {
 }
 
 // BoardPushResult is the result of `board push`. Every list is always
-// there. A path in none of them did not fit in the answer: it is pushed
-// again.
+// there. A path in none of them did not fit in the answer, or the backend
+// cannot tell yet whether it takes the change: it is pushed again.
 type BoardPushResult struct {
 	Accepted []string       `json:"accepted"`
 	Known    []string       `json:"known"`

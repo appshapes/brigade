@@ -329,7 +329,7 @@ as two pushes would answer it.
   change that marks a file as gone for good (`"for_good": true`) while the server has that file's bytes: only the server says that of a file it has.
   Of a file that it does not have, the change is taken, because the server that the team moved from said it. While the
   team's move is open, and for a file on the list of §3g afterwards too, a change by anybody but an owner is in none of the lists, and so is one
-  that the server cannot tell of at the moment. Such a change is not counted, and the rest of the push is answered as ever. A reader takes a reason that it
+  that the server cannot tell of at the moment or that no longer fits in the hour (below). Such a change is not counted, and the rest of the push is answered as ever. A reader takes a reason that it
   does not know as refused all the same; a later server may have more of them.
 - `differs` holds as much as fits in 1 MiB and always at least one when any differs. A path that did not fit is in none of
   the lists: the caller pushes it again.
