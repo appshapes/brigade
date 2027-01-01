@@ -37,6 +37,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 #### Fixed
 
+- **What you type in a field the moment it appears stays there** (work item 827): the name of a list on the page Lists went back to the old one, and the words of a search left the box while the page's address kept them, when the first letters came before the page had quite finished.
 - **Only a software space or a business space of Jira can be brought** (work item 903). 0.78.0 also let an owner of a team bring a service space or a product discovery space, which are not meant to come. From a service space came its issues, also those that customers wrote, and the comments of people with an active account. Comments of customers, and those that Jira marks as internal, stayed there. Brigade now asks Jira for the two kinds only, so a space of another kind looks like one that is not there
   ([A space from Jira](docs/team-admin/configure/features-in-trial.md#a-space-from-jira)).
 
