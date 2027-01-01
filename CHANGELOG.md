@@ -24,6 +24,8 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 - **A card that goes to Trello beside one that still waits to be moved there gets a place of its own** (work item 793). It could get the same one, and Trello then showed the two in
   either order.
+- **A password in a block of code stays at Trello in more forms** (work item 841). What stood under "Password:" or "Token:" came with the card's text when the block named a language with a sign in it, such as `c++` or `ssh-config`, when the password stood right behind the block's marks, when an empty block came first, and when a cell of a table had a `\|` in it. Now its place says that it was left out, as
+  for every other one. A text that came before the update stays here as it is until the card's title or text changes on Trello, and the board keeps its earlier texts.
 
 ## [0.77.0] — 2026-12-31
 

@@ -296,8 +296,7 @@ fn labelled(text: &str) -> Vec<Range<usize>> {
         .collect();
     let of = Lines { text, all: &lines };
     let mut cuts = Vec::new();
-    // The line before which every list and block was read already: one label of it does not read the rest again.
-    let mut read = 0;
+    let mut read = [0; 3];
     for (nth, line) in lines.iter().enumerate() {
         let mut from = line.start;
         let mut odd = None;
@@ -674,6 +673,10 @@ fn points_on(rest: &str) -> bool {
         || words(near(rest, 256)).any(|word| ON.contains(&lower(bare(&rest[word])).as_str()))
 }
 
+/// The line before which every list and block was read already, by how sure the word above it made that one is there: a label in a list
+/// or a block does not read the rest again, and one that is surer does.
+type Read = [usize; 3];
+
 /// How many lines of a list, a block or a table are read under one label.
 const MOST_LINES: usize = 100;
 
@@ -682,7 +685,7 @@ impl Lines<'_> {
     /// line, or what stands under it when there is nothing. After "key:", which says many other things too, it is what looks like one.
     fn values(
         &self,
-        (nth, read): (usize, &mut usize),
+        (nth, read): (usize, &mut Read),
         odd: &Odd,
         sign: usize,
         (label, is): (Label, Sign),
@@ -707,7 +710,15 @@ impl Lines<'_> {
             at += of(&text[at..end], is_blank);
             let rest = &text[at..end];
             if is_fence(rest) {
-                return self.fenced((nth + 1, read), label);
+                let Some(next) = self.past_nothing(nth) else {
+                    return self.fenced((nth + 1, read), label);
+                };
+                let under = if label == Label::Password {
+                    Under::All
+                } else {
+                    Under::LooksLikeOne
+                };
+                return self.below((next, read), (label, under));
             }
             let dress = of(rest, |c| DRESS.contains(&c));
             let is_of_label =
@@ -763,7 +774,7 @@ impl Lines<'_> {
     /// What goes of the lines under a label. For [`Under::All`] that is all that stands there as an answer to it: the next line, a
     /// list or a block, and after that each line that is one word or has one that looks like a password. Else only what looks like
     /// one goes, and a name before it, as in "User: kim", is passed over.
-    fn below(&self, (first, read): (usize, &mut usize), (label, under): (Label, Under)) -> Vec<Range<usize>> {
+    fn below(&self, (first, read): (usize, &mut Read), (label, under): (Label, Under)) -> Vec<Range<usize>> {
         let text = self.text;
         let is_sure = under == Under::All;
         let start = |line: &Range<usize>| line.start + of(&text[line.clone()], |c| is_blank(c) || c == '>');
@@ -771,16 +782,24 @@ impl Lines<'_> {
             let its = &text[start(line)..line.end];
             !is_fence(its) && !has_word(&its[dress(its)..]) && its.chars().count() < SHORT + tag(its)
         };
-        let all = &self.all[first.min(self.all.len())..];
-        let Some(empty) = all
-            .iter()
-            .take(if is_sure { 8 } else { 3 })
-            .position(|line| !is_empty(line))
-        else {
-            return Vec::new();
-        };
-        let all = &all[empty..];
-        let first = first + empty;
+        let (above, mut first) = (first, first);
+        loop {
+            let most = if is_sure { 8 } else { 3 };
+            let Some(line) = self.all.get(first).filter(|_| first < above + most) else {
+                return Vec::new();
+            };
+            let next = if is_empty(line) {
+                Some(first + 1)
+            } else if is_fence(&text[start(line)..line.end]) {
+                // Nor does a block with nothing in it answer the label.
+                self.past_nothing(first)
+            } else {
+                None
+            };
+            let Some(next) = next else { break };
+            first = next;
+        }
+        let all = &self.all[first..];
         let at = start(&all[0]);
         if is_fence(&text[at..all[0].end]) {
             let label = if is_sure { Label::Password } else { Label::Key };
@@ -792,8 +811,9 @@ impl Lines<'_> {
             words(its).nth(1).is_none() || words(its).any(|word| is_odd(&its[word]))
         };
         let is_list = marker(&text[at..all[0].end]) > 0;
+        let read = &mut read[usize::from(label == Label::Password) + usize::from(is_sure)];
         let mut found = Vec::new();
-        let (mut is_after_empty, mut is_after_cut) = (empty > 0, false);
+        let (mut is_after_empty, mut is_after_cut) = (first > above, false);
         for (nth, line) in all.iter().enumerate().take(MOST_LINES) {
             if is_list && first + nth < *read {
                 continue;
@@ -870,40 +890,53 @@ impl Lines<'_> {
         is_name.then(|| looks_like_one(self.text, at..line.end, &Odd::of(self.text, &line)))
     }
 
-    /// What goes of a block that begins with these lines: all of it under "password", and else each line that is one.
-    fn fenced(&self, (first, read): (usize, &mut usize), label: Label) -> Vec<Range<usize>> {
+    /// Where the text goes on behind a block that begins in this line, when nothing is in it and nothing but a language behind its marks.
+    fn past_nothing(&self, nth: usize) -> Option<usize> {
+        let line = |nth: usize| self.all.get(nth).map(|line| &self.text[line.clone()]);
+        let begins = line(nth)?;
+        let (marks, behind) = marks(begins);
+        let next = (nth + 1..nth + 8).find(|nth| line(*nth).is_none_or(|line| !line.trim().is_empty()))?;
+        let behind = begins[behind..].trim();
+        let is_nothing = (!has_word(behind) || is_known_language(behind)) && closes(line(next)?, marks);
+        is_nothing.then_some(next + 1)
+    }
+
+    /// What goes of a block whose first line is behind its marks: all of it under "password", and else each line that is one. What stands
+    /// behind the marks goes as well, unless it is the name of a language.
+    fn fenced(&self, (first, read): (usize, &mut Read), label: Label) -> Vec<Range<usize>> {
         let text = self.text;
+        let is_sure = label == Label::Password;
+        let read = &mut read[if is_sure { 2 } else { 0 }];
         let from = first.max(*read).min(self.all.len());
-        let most = if label == Label::Password {
-            usize::MAX
-        } else {
-            MOST_LINES
-        };
-        let inside: Vec<Range<usize>> = self.all[from..]
-            .iter()
-            .take(most)
-            .take_while(|line| {
-                !text[(*line).clone()]
-                    .trim_start_matches([' ', '>'])
-                    .starts_with("```")
-            })
+        let most = if is_sure { usize::MAX } else { MOST_LINES };
+        let line = self.all[first - 1].clone();
+        let (marks, behind) = marks(&text[line.clone()]);
+        let inside = self.all[from..].iter().take(most);
+        let inside: Vec<Range<usize>> = { inside.take_while(|line| !closes(&text[(*line).clone()], marks)) }
             .cloned()
             .collect();
         *read = from + inside.len();
         let inside = inside
             .into_iter()
             .filter(|line| !text[line.clone()].trim().is_empty());
-        let mut inside = inside.map(|line| line.start + of(&text[line.clone()], is_blank)..line.end);
-        if label == Label::Password {
+        let mut inside = inside
+            .map(|line| line.start + of(&text[line.clone()], is_blank)..line.end)
+            .peekable();
+        let behind = line.start + behind..line.end;
+        let is_alone = from == first && inside.peek().is_none();
+        let behind = (is_alone || !is_language(text[behind.clone()].trim())).then_some(behind);
+        let behind = behind.filter(|behind| has_word(&text[behind.clone()]));
+        if is_sure {
             let first = inside.next();
             let last = inside.next_back().or_else(|| first.clone());
-            return first
-                .zip(last)
-                .map(|(first, last)| first.start..last.end)
-                .into_iter()
-                .collect();
+            let all = first.zip(last).map(|(first, last)| first.start..last.end);
+            return behind.into_iter().chain(all).collect();
         }
-        inside
+        let inside = inside.map(|line| {
+            let at = line.start + of(&text[line.clone()], |c| is_blank(c) || c == '>');
+            at + marker(&text[at..line.end])..line.end
+        });
+        { behind.into_iter().chain(inside) }
             .filter_map(|line| value(text, line, label, Place::Apart))
             .collect()
     }
@@ -925,7 +958,7 @@ impl Lines<'_> {
         let line = &self.all[nth];
         let cell = |from: usize, end: usize| {
             let its = &text[from..end];
-            let its = &its[..its.find('|').unwrap_or(its.len())];
+            let its = &its[..pipes(its).next().unwrap_or(its.len())];
             let start = from + of(its, is_blank);
             start..start.max(from + its.trim_end_matches(is_blank).len())
         };
@@ -935,9 +968,8 @@ impl Lines<'_> {
                 || value(text, cell.clone(), Label::Password, Place::Apart).is_some();
             return is_one.then_some(cell).into_iter().collect();
         }
-        let pipes = |line: &str| line.matches('|').count();
         let is_led = |line: &Range<usize>| text[line.clone()].trim_start().starts_with('|');
-        let column = pipes(near(&text[line.start..at], 4096)) + usize::from(!is_led(line));
+        let column = pipes(near(&text[line.start..at], 4096)).count() + usize::from(!is_led(line));
         if column > COLUMNS {
             return Vec::new();
         }
@@ -947,7 +979,7 @@ impl Lines<'_> {
             let skipped = column.checked_sub(usize::from(!is_led(line)))?;
             let from = match skipped.checked_sub(1) {
                 None => line.start,
-                Some(nth) => line.start + text[line.clone()].match_indices('|').nth(nth)?.0 + 1,
+                Some(nth) => line.start + pipes(&text[line.clone()]).nth(nth)? + 1,
             };
             Some(cell(from, line.end)).filter(|cell| has_word(&text[cell.clone()]))
         })
@@ -996,10 +1028,55 @@ enum Place {
     Apart,
 }
 
-/// Whether a line begins a block of code, with at most the name of its language.
+/// Whether a line begins a block of code, with at most one word behind the marks.
 fn is_fence(line: &str) -> bool {
-    line.strip_prefix("```")
-        .is_some_and(|kind| kind.trim().chars().all(char::is_alphanumeric))
+    let behind = line
+        .strip_prefix("```")
+        .map(|line| line.trim_start_matches('`').trim());
+    behind.is_some_and(|behind| !behind.contains(|c: char| c == '`' || c.is_whitespace()))
+}
+
+/// How many marks the block has that begins in this line, and where the line goes on behind them.
+fn marks(begins: &str) -> (usize, usize) {
+    let behind = begins.rfind('`').map_or(begins.len(), |at| at + 1);
+    let marks = behind - begins[..behind].trim_end_matches('`').len();
+    (marks, behind + of(&begins[behind..], is_blank))
+}
+
+/// Whether a line ends a block of so many marks: it has them alone, or more.
+fn closes(line: &str, marks: usize) -> bool {
+    let its = line.trim_start_matches([' ', '>']).trim_end();
+    its.len() >= marks && its.bytes().all(|byte| byte == b'`')
+}
+
+/// Whether a word is the name of a language, or none. One with a sign or a digit in it is one only where it is known: it can be a
+/// password.
+fn is_language(word: &str) -> bool {
+    word.chars().all(char::is_alphabetic) || is_known_language(word)
+}
+
+/// Those with a sign or a digit in their names.
+fn is_known_language(word: &str) -> bool {
+    const KNOWN: [&str; 11] = [
+        "c++",
+        "c#",
+        "f#",
+        "objective-c",
+        "objective-c++",
+        "objective-j",
+        "splunk-spl",
+        "shell-session",
+        "asp.net",
+        "vb.net",
+        "python3",
+    ];
+    KNOWN.contains(&lower(word).as_str())
+}
+
+/// Where the line of a table is parted into cells. One right behind a backslash is a cell's own.
+fn pipes(line: &str) -> impl Iterator<Item = usize> {
+    let all = line.match_indices('|').map(|(at, _)| at);
+    all.filter(|at| !line[..*at].ends_with('\\'))
 }
 
 /// How long the mark of a list is that a line begins with: `- `, `* `, `+ ` or `1. `.
@@ -1469,6 +1546,68 @@ pub(crate) mod tests {
         // Written over a blank that the board does not count as one, it is in no word.
         let cleaned = clean("brg1.\u{a0}madeup");
         assert_eq!((cleaned.text.as_str(), cleaned.is_held), (WHOLE_LEFT_OUT, true));
+    }
+
+    /// Marks that begin and end a block, a cell's own sign: what they mean to Markdown they mean here.
+    #[test]
+    fn one_in_a_block_or_a_cell_goes_whatever_the_marks_are() {
+        for text in [
+            // A language with a sign, known or not.
+            "Password:\n```c++\nhunter2\n```",
+            "Token:\n``` c++ \nhunter2harbour\n```",
+            "Password:\n```ssh-config\ncorrect horse battery staple\n```",
+            "Token:\n```ssh-config\nhunter2harbour\n```",
+            "Token:\n````\n- hunter2harbour\n````",
+            // Behind the marks, with something in the block and with nothing.
+            "Password:\n```hunter2\nthat is it\n```",
+            "Password:\n```correct-horse\nthat is it\n```",
+            "Password:\n```correct-horse\n```",
+            "Password:\n```correct-horse",
+            "Password:\n```hunter2\n```",
+            "Password: ```correct-horse\n```",
+            "Token:\n```hunter2-of-9\n```",
+            // A block ends at marks alone, and at as many as it began with.
+            "Password:\n```c++\n```horse",
+            "Password:\n````\n```\nx\n```\nhunter2\n````",
+            // One with nothing in it answers nothing.
+            "Password:\n```\n```\nhorse",
+            "Password: ```c++\n\n```\n\nhorse",
+            // What was read for a label that is less sure is read again for one that is.
+            "Token: ````\nPassword:\n1. horse",
+            "| Who | Password |\n| --- | --- |\n| Mira\\|Tomas | hunter2 |",
+            "| Who | Password |\n| --- | --- |\n| Mira | ab\\|hunter2 |",
+            "| Who | Password |\n| --- | --- |\n| `a\\\\|b` | hunter2 |",
+            "| Who | Password |\n| --- | --- |\n| Mira | `a\\\\|hunter2` |",
+        ] {
+            let left = clean(text).text;
+            let is_gone = !left.contains("hunter2") && !left.contains("horse");
+            assert!(is_gone, "{text:?} left {left:?}");
+        }
+    }
+
+    #[test]
+    fn what_is_around_a_block_stays() {
+        let out = LEFT_OUT;
+        for (text, left) in [
+            (
+                "Password:\n```objective-c\nhunter2\n```\nand so on",
+                format!("Password:\n```objective-c\n{out}\n```\nand so on"),
+            ),
+            (
+                "Password:\n```correct-horse\n```\nand so on",
+                format!("Password:\n```{out}\n```\nand so on"),
+            ),
+            (
+                "Token:\n```python3\nlog in first\n```",
+                "Token:\n```python3\nlog in first\n```".to_owned(),
+            ),
+            (
+                "Token:\n```shell-session\nlog in first\n```\nand so on",
+                "Token:\n```shell-session\nlog in first\n```\nand so on".to_owned(),
+            ),
+        ] {
+            assert_eq!(clean(text).text, left);
+        }
     }
 
     /// Any text is read, whatever is in it: one that is not would end the server.
