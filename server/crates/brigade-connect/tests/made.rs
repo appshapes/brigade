@@ -46,6 +46,7 @@ impl Both {
             board: "ferry",
             goes: &self.goes,
             since: at(0),
+            files: self.files,
             went: &self.went,
             known: Some(&self.known),
             key: KEY,

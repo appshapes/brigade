@@ -500,6 +500,7 @@ fn goes(both: &Both) -> (Vec<Goes>, Vec<Stayed>) {
         board: "ferry",
         goes: &both.goes,
         since: at(0),
+        files: None,
         went: &both.went,
         known: Some(&both.known),
         key: b"a key",

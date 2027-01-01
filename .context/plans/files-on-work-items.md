@@ -300,6 +300,8 @@ What 788 does otherwise than section 7 says, or more exactly (ADR 0137):
 - **A removal follows the board's yes for changes**, not the switch of the files, and reaches an archived card.
 - **The body of an upload** is the form's lines before and behind the file, which goes from the disk as it is read (`Between`, in `outbound.rs`). With the bucket (784) the file is brought to the disk first.
 
+Since 799 a work item that gets its card takes all its files along (ADR 0151): `along`, in what is remembered of a board (`brigade-connect/src/back.rs`), says for which cards.
+
 ## 15. Open
 
 - The page Trello with how many files there are, how much, and the switch: the designer draws it for the sixth work item. Before it begins the server knows, from one look at the board: how many files the open cards have and their size together, how many are too large, how many are a

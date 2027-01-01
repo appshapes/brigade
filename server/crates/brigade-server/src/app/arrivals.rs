@@ -450,6 +450,7 @@ impl Arrivals {
                         board: &board,
                         goes: &goes_there,
                         since: at,
+                        files: None,
                         went: &asked.went,
                         known: Some(here.known()),
                         key: &asked.key,

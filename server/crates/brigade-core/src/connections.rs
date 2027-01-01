@@ -162,11 +162,11 @@ pub struct Followed {
     #[serde(default, skip_serializing_if = "FilesCome::is_unsaid")]
     pub files: FilesCome,
     /// The owner by whose act a file that is added here goes there too, and when: they had it in front of them that it does, with this
-    /// board's name. None from before goes, and none at all of a board that nothing is written to.
+    /// board's name. Of a card that was there then none from before goes, and none at all of a board that nothing is written to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gives: Option<Since<String>>,
     /// The files that were on the team's board already when an owner had them go, by their ids, though their dates say that they were added
-    /// later: a machine's clock was ahead. They stay here.
+    /// later: a machine's clock was ahead. They stay here, unless their work item gets its card after that.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub before: BTreeSet<String>,
     /// Of a space of Jira: how it was read when its owner brought it.

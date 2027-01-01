@@ -200,7 +200,7 @@ impl<T: AtTool> Site<T> {
     }
 
     /// So many seconds pass for what is being made, or are still to come.
-    fn made_before(&self, seconds: i64) {
+    pub(super) fn made_before(&self, seconds: i64) {
         let kept = |its: &mut Its| {
             let making = its.kept.went.making.values_mut();
             making.for_each(|one| one.at.seconds -= seconds);
