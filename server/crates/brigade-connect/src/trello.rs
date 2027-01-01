@@ -109,6 +109,7 @@ macro_rules! members {
 
 pub mod asks;
 pub mod places;
+pub mod requests;
 pub mod way;
 pub mod writes;
 
