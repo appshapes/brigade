@@ -248,23 +248,24 @@ export function hold({ server: { switches } }: Session): () => void {
 /**
  * Runs in the page: nothing is asked there because time went by. On a slow machine it goes by within a step of a test, and the app's second
  * try would hide that its first one is broken. Out go the looks at set times of 5 seconds and more, a wait of 10 and more, and the end of a
- * request after 20 and more. What stays is a wait of less than 30 seconds that begins as something was refused or had no answer, because to
- * try that again is the page's way on, and the page that counts down to its next try. A test that is about the time stops the page's clock
- * (`stopsTheClock`), which puts the looks and the waits back.
+ * request after 20 and more. What stays is a wait that begins while the last thing the page was told is a refusal, or that there is no
+ * answer: to try that again is the page's way on. So does the page that counts down to its next try. A test that is about the time stops the
+ * page's clock (`stopsTheClock`), which puts the looks and the waits back.
  */
 function withoutTime(): void {
   const [every, later, ends, asks] = [window.setInterval, window.setTimeout, AbortSignal.timeout, window.fetch];
-  let refusedAt = -Infinity;
+  let isRefused = false;
+  // These two are no try again: a text that is kept after a pause, and a wait for changes that is ended when it is silent.
+  const never = [30_000, 35_000];
   Object.assign(window, {
     setInterval: (then: () => void, each = 0, ...rest: []) => (each >= 5000 ? 0 : every(then, each, ...rest)),
-    setTimeout: (then: () => void, after = 0, ...rest: []) => (after >= 30_000 || (after >= 10_000 && performance.now() - refusedAt > 2000) ? 0 : later(then, after, ...rest)),
+    setTimeout: (then: () => void, after = 0, ...rest: []) => (after >= 10_000 && (!isRefused || never.includes(after)) ? 0 : later(then, after, ...rest)),
     fetch: async (...given: Parameters<typeof fetch>) => {
-      const refused = () => (refusedAt = performance.now());
       // What the page itself broke off was not refused.
-      const failed = (error: Error) => void (error.name !== "AbortError" && refused());
+      const failed = (error: Error) => void (error.name !== "AbortError" && (isRefused = true));
       const answer = await asks.apply(window, given).catch((error: Error) => (failed(error), Promise.reject(error)));
       if (!new URL(answer.url).pathname.startsWith("/app/api/")) return answer;
-      await answer.clone().json().then(({ ok }: { ok: boolean }) => void (ok || refused()), failed);
+      await answer.clone().json().then(({ ok }: { ok: boolean }) => void (isRefused = !ok), failed);
       return answer;
     },
   });
