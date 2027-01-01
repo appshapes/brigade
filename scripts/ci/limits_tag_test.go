@@ -64,17 +64,14 @@ func TestNoBuildOfWhatShipsNamesTheLimitsTag(t *testing.T) {
 	}
 }
 
-// TestCIRunsOneTestOnTheShippedLimits: `go test -run` is green when its name matches no test, so the name that ci.yml gives is held here.
-func TestCIRunsOneTestOnTheShippedLimits(t *testing.T) {
+// TestCIRunsTheTestsOnTheShippedLimits: the `fast` job has a machine to itself, so its tests run on the limits that ship (ADR 0153).
+// Without `go_limits_tag=` in its line they would be green on the longer ones, and nothing would say so.
+func TestCIRunsTheTestsOnTheShippedLimits(t *testing.T) {
 	t.Parallel()
-	root := testutil.RepoRoot(t)
-	const name = "TestSessionLifecycleThroughTheRealBinary"
-	step := "\n      - run: go test -count=1 -timeout 5m -run '^" + name + "$' ./internal/harness/e2e/\n"
-	if strings.Count(read(t, filepath.Join(root, ".github", "workflows", "ci.yml")), step) != 1 {
-		t.Errorf("ci.yml has to have this step once: %s", step)
-	}
-	if !strings.Contains(read(t, filepath.Join(root, "internal", "harness", "e2e", "e2e_test.go")), "\nfunc "+name+"(t *testing.T) {\n") {
-		t.Errorf("internal/harness/e2e has no %s, and ci.yml runs it", name)
+	text := read(t, filepath.Join(testutil.RepoRoot(t), ".github", "workflows", "ci.yml"))
+	lines := regexp.MustCompile(`(?m)^      - run: make (?:\S+ )*test(?: .*)?$`).FindAllString(text, -1)
+	if len(lines) != 1 || !regexp.MustCompile(` go_limits_tag=(?: |$)`).MatchString(lines[0]) {
+		t.Errorf("ci.yml has to run `make test` once, and with `go_limits_tag=`: %q", lines)
 	}
 }
 

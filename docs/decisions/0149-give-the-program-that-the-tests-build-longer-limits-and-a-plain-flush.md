@@ -1,6 +1,6 @@
 # 0149. Give the program that the tests build longer limits and a plain flush
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0153
 - **Date:** 2027-01-01
 - **Supersedes:** none
 

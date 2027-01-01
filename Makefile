@@ -43,7 +43,8 @@ go_flags           := -trimpath -buildvcs=false
 # The budgets themselves (the 4.1 set in adapterclient) are deliberately frozen in what ships. What the tests build and run
 # has them twenty times as long, by the build tag below, and flushes a file with the plain fsync (the owner's decision
 # `827 07dfb464`, ADR 0149; internal/limits). `go_limits_tag` is the one place: empty, and the tests run on the shipped
-# limits, which is where they are to go back to once they have a machine of their own. What ships is built by
+# limits, which is where they are to go back to once they have a machine of their own. CI's `fast` job has one and
+# passes `go_limits_tag=` (ADR 0153). What ships is built by
 # `build` and `cross`, which name no tag, and internal/limits and scripts/ci hold both. The pin above stays until it is measured anew.
 #
 # `go_test_timeout` is how long `go test` lets ONE package's tests run before it ends them itself, with a panic

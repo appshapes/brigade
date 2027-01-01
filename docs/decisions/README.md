@@ -160,6 +160,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0150. Take the code of a space of Jira from its name too](0150-take-the-code-of-a-space-of-jira-from-its-name-too.md)
 - [0151. Take all files of a work item along when it gets its card on Trello](0151-take-all-files-of-a-work-item-along-when-it-gets-its-card-on-trello.md)
 - [0152. Stop the monthly repository review, and keep its workflow](0152-stop-the-monthly-repository-review-and-keep-its-workflow.md)
+- [0153. Run the Go tests of CI on the limits that ship](0153-run-the-go-tests-of-ci-on-the-limits-that-ship.md)
 
 ## Record a decision
 

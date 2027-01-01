@@ -157,7 +157,9 @@ jobs:
       # `conformance_limits=0s` (work item 827, ADR 0142): the two conformance lines of `make test` hold the `fs` and
       # `rest` adapters to the protocol's own limits here, where nothing else runs beside them, and give a watch a
       # minute on a developer's machine.
-      - run: make build test go_test_p=4 go_test_timeout=10m conformance_limits=0s
+      # `go_limits_tag=` (work item 827, ADR 0153): the tests run on the limits that ship, because nothing else runs on this
+      # machine. In 422 runs on master up to 2027-01-01 no test was red at one of them.
+      - run: make build test go_test_p=4 go_test_timeout=10m conformance_limits=0s go_limits_tag=
         env: {BRIGADE_PACKAGE_CHECKS_FOLLOW: "1", BRIGADE_DOCS_HISTORY_ELSEWHERE: "1"}
       - run: go tool cover -func=cover.out | tail -1 >> "$GITHUB_STEP_SUMMARY"
       - run: make vuln deps-check schema-check
@@ -186,9 +188,6 @@ jobs:
       - uses: denoland/setup-deno@v2
         with: {deno-version: v2.6.2}
       - run: make functions-check deno=deno
-      # What the tests build has longer limits and a plain flush (ADR 0149). This one test runs the program as it
-      # ships: with no tag, `internal/testutil` builds it with none.
-      - run: go test -count=1 -timeout 5m -run '^TestSessionLifecycleThroughTheRealBinary$' ./internal/harness/e2e/
 
   # golangci-lint for darwin, linux and windows, then once per mutant tag and three times for the tests' limits, and the plain
   # gofmt check: ten golangci-lint runs that share nothing with the tests, so they are a job beside `fast` rather than a minute
