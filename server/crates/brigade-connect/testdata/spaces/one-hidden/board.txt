@@ -1,27 +1,23 @@
 Buoy (https://quay.example/browse/BUOY)
 The highest key is 2.
+What ends work there: [End { id: "10512", name: "Done", is_dropped: false }]
 
-== To Do
+== To Do (Some(New))
 
 BUOY-2 Paint the buoy
     tags: Story
     priority: Medium
 
-== In Progress
+== In Progress (Some(InProgress))
 
-== Done
+== Done (Some(Done))
 
 What comes out: Epics
+- will not come out: []
 
 What stays:
-Stays {
-    for_some: 0,
-    hidden: 1,
-    epics: 0,
-    above: 0,
-    above_are: {},
-    notes_for_some: 0,
-    notes_of_others: 0,
-    not_whole: 0,
-}
-It uses {}, and 0 fields of its own
+- comments, ForSome: 0
+- comments, NoActivePerson: 0
+- Hidden(1)
+- texts that lost something: 0
+It uses {WebLinks}, and 0 fields of its own
