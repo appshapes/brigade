@@ -90,7 +90,7 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
       switches.jira.administers = true;
       const warns = dialog(page).getByRole("paragraph").filter({ hasText: "the rights of an admin" });
       await warns.waitFor();
-      assert.equal(await textOf(warns), "Brigade has the rights of an admin in this space, and on Jira's Free plan everybody has them. On that plan the code shows only that somebody who uses this Jira put it there, and not that they look after the space. Bring it only if it is yours to share with harbour.");
+      assert.deepEqual(await textOf(warns), ["Brigade has the rights of an admin in this space, and on Jira's Free plan everybody has them. On that plan the code shows only that somebody who uses this Jira put it there, and not that they look after the space. Bring it only if it is yours to share with harbour."]);
       await dialog(page).getByRole("button", { name: "It is another space" }).click();
       await dialog(page).locator("code", { hasText: "ferry-4M7X" }).waitFor();
       assert.equal(await key.inputValue(), "");

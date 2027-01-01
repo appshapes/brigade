@@ -149,7 +149,7 @@ fn the_log_says_what_jira_refuses() {
 async fn comments_that_are_not_there_any_more_do_not_say_that_the_space_is_gone() {
     let (at, calls) = started(&["versions"]);
     at.with(|there| there.missing = Some("comment"));
-    assert_eq!(of_jira(&at, &calls).await, Err(Trouble::Down));
+    assert_eq!(of_jira(&at, &calls).await, Err(Trouble::Refused));
     at.with(|there| there.missing = None);
     of_jira(&at, &calls).await.unwrap();
 }
