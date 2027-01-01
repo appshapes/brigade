@@ -144,7 +144,7 @@ func (inv Invocation) boardDecision(opts DecisionOptions) error {
 	}
 	server.send()
 	if err != nil {
-		return err
+		return server.missing(err)
 	}
 	told, said := inv.tellGiven(res.given, c.board, who, inv.boardReach(m))
 	res.Told, lines = told, append(lines, said...)
@@ -1096,7 +1096,9 @@ func (c *boardCall) answerFields(ask *decisionAsk, at *decisionSpot, q *workitem
 	}
 	for _, v := range ask.over {
 		if !slices.ContainsFunc(q.Settled, func(r workitem.DecisionRef) bool { return r.Version == v }) {
-			return none, decisionRefused("over", ReasonVersion, v+" is none of what stands to "+q.Version+"; nothing was written")
+			refused := decisionRefused("over", ReasonVersion, v+" is none of what stands to "+q.Version+"; nothing was written")
+			refused.Details[detailFound] = "0"
+			return none, refused
 		}
 	}
 	f, err := c.decisionFields(ask, at, q.Options)

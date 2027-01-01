@@ -147,6 +147,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0137. Put a file that is added here onto its Trello card, by a yes that names the board](0137-put-a-file-that-is-added-here-onto-its-trello-card-by-a-yes-that-names-the-board.md)
 - [0138. Put work made here on Trello by a second yes, or one by one](0138-put-work-made-here-on-trello-by-a-second-yes-or-one-by-one.md)
 - [0139. Say of a gateway that it is one, and of a person what they do](0139-say-of-a-gateway-that-it-is-one-and-of-a-person-what-they-do.md)
+- [0140. Try another connection when none came, and never a request that was sent](0140-try-another-connection-when-none-came.md)
 
 ## Record a decision
 

@@ -21,6 +21,16 @@ const (
 	CodeLoopDetected     Code = "loop_detected"
 )
 
+// The details.reason of an `unavailable` whose request never left the
+// machine, so that nothing happened at the backend: in the time it had, no
+// connection came about (the name's lookup included), or one did and its
+// TLS handshake had no answer. A request that was sent and not answered is
+// "timeout".
+const (
+	ReasonNoConnection = "no_connection"
+	ReasonNoHandshake  = "no_handshake"
+)
+
 // Exit maps a code to its process exit status (plan 4.6). An unrecognised
 // code maps to the `internal` status rather than to success, so a code
 // added without updating this table cannot turn a failure into an exit 0.

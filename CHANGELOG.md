@@ -27,6 +27,21 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   ([Say what somebody does](docs/team-admin/members/people.md#say-what-somebody-does)). For whoever writes an adapter or a server: the capability `board.describe`, one command and one path, which both may leave out
   ([BAP/1, 4.4.12](docs/protocol-v1.md#4412-the-people-of-a-board), [The REST backend, section 3e](docs/backend-rest-v1.md#3e-the-people-of-a-teams-board)).
 
+#### Changed
+
+- **Sending and changing something waits out a network that is silent for up to about fifteen seconds** (work item 801, ADR 0140). While there is no connection to the Brigade server, it begins another one each 5 seconds, for up to 17 seconds, and the first that comes carries the request. Before, a command gave up after 10. It is safe for every command, because nothing was sent yet. A request that was sent and not answered is not
+  repeated, as before. The failure says which it was: `could not reach the server`, or `the server was reached and did not answer in time`.
+  `brigade send` to a short id or a `--member`, and `brigade decision --to`, wait as long for the roster they need, where they gave up after 5 seconds
+  ([Ride out a network drop](docs/team-member/use/network-drops.md)). For whoever writes an adapter: two optional reasons, `no_connection` and `no_handshake` ([BAP/1, 4.6](docs/protocol-v1.md#46-exit-codes-and-error-codes)).
+
+#### Fixed
+
+- **A command says when the board on its machine may be behind, and not only that something is missing** (work item 818). On a machine whose copy of the board is still arriving, or that cannot
+  reach the team's Brigade server, "no such" work item, file, list, person, project, requirement, mark, release or decision may not be so. The refusal now says that too, when the last
+  change came, and to run the command again. `brigade decision --to` and `--close`, which go on without the board, say that what was asked or closed stands and is not to be run again. With `--json`, the refusal of a
+  release that was dropped, a file that was removed and a board name that two boards have carries `found`, how many the board has
+  ([Refusals](docs/team-member/use/work-items.md#refusals)).
+
 ### Server and app
 
 #### Added
