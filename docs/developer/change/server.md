@@ -483,6 +483,8 @@ Three hosts answer: the site says its id to anybody, `auth.atlassian.com` gives 
 - **Whose a space is** `jira/mod.rs` keeps in memory, for each team the code, the key and what was found. Before the code is found nothing it says depends on why there is none, and a test holds that for each reason. A team gets another code only after a space had the one before, or after its hour: otherwise somebody could ask for codes until one is that of another team's space.
 - **The app's dialog** is `page/from-jira.tsx`. It asks again and again as Trello's does, with `useAsked` in `from-trello.tsx`.
 - **The secret goes to `auth.atlassian.com` alone,** in the body, and the pass to `api.atlassian.com` alone, in a header. A test holds both.
+- **What goes back to Jira** ([ADR 0157](../../decisions/0157-write-a-spaces-changes-to-jira-after-a-yes-of-its-own.md)) takes the road of [what goes back to Trello](#staying-in-step-with-trello), with `jira/writes.rs` in `brigade-connect` for the requests. Two things are Jira's own. `ways` in `follower.rs` asks for the steps that are open to an issue before it is moved, and `back.rs` picks one or says why there is none. And nothing goes while the part `jira` of the app's file has no `"write_back": true`: `With::here` takes the yes away there, for all of it at once, and `Question::Followed` leaves it out of what the page is told.
+  The app has the page's part in `page/to-jira.tsx`, and the sentence for each reason in `staysInJira` of `core/in-step.ts`.
 
 ### Staying in step with Trello
 

@@ -177,6 +177,8 @@ pub struct SpacesNow {
     pub writes_back: bool,
     /// Whether the server's id may only read, as far as Jira said.
     pub only_reads: bool,
+    /// Within how many hours what Jira did not take is tried again, though nobody changed it there.
+    pub again_hours: u64,
 }
 
 /// What a team is told when a space is not there for it, whether there is one or not.
@@ -333,6 +335,7 @@ impl Jira {
         SpacesNow {
             writes_back: self.writes_back,
             only_reads: self.calls.only_reads(),
+            again_hours: self.spaces().again_hours(),
         }
     }
 

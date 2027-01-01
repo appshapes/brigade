@@ -66,6 +66,25 @@ impl Space {
     }
 }
 
+/// Of an issue that only some may read Brigade asks for no text, and it writes nothing there either, also what was said here before it knew.
+#[tokio::test]
+async fn nothing_goes_to_what_only_some_may_read() {
+    let space = Space::writes("writes-to-some").await;
+    let says =
+        async |number: i64, text: &str| space.does(number, json!({"do": "comment", "text": text})).await;
+    says(4, "The gate sticks.").await;
+    space.at.edit(0, "QUAY-4", |fields| {
+        fields["security"] = json!({"id": "7", "name": "Some"});
+    });
+    space.looks().await;
+    says(4, "It sticks still.").await;
+    says(5, "This one is for everybody.").await;
+    for minutes in [1, 61] {
+        space.after(minutes).await;
+    }
+    assert_eq!(space.told(), ["1004105 comment"]);
+}
+
 /// A comment, a move, an end and an opening again that are made here are at Jira, each once, and nothing else is told there. Work that is
 /// opened again stands in the list for finished work until somebody moves it, as it does there. Afterwards a look writes nothing.
 #[tokio::test]

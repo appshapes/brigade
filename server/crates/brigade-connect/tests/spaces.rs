@@ -702,16 +702,23 @@ fn a_status_that_a_type_lacks_is_told_with_that_type() {
     let mut texts = Texts::of("versions");
     let lacks = |texts: &Texts| {
         let ends = texts.read().unwrap().ends.into_iter();
-        ends.map(|end| end.lacks.unwrap()).collect::<Vec<_>>()
+        ends.map(|end| (end.name, end.lacks.unwrap().join(", ")))
+            .collect::<BTreeMap<_, _>>()
     };
-    assert_eq!(lacks(&texts), [vec![], vec!["Subtask".to_owned()]]);
+    let told = |shipped: &str, dropped: &str| {
+        BTreeMap::from(
+            [("Shipped", shipped), ("Not going to happen", dropped)]
+                .map(|(name, lacks)| (name.to_owned(), lacks.to_owned())),
+        )
+    };
+    assert_eq!(lacks(&texts), told("", "Subtask"));
     let mut types: Vec<Value> = serde_json::from_str(&texts.statuses).unwrap();
     for of_type in types.iter_mut().filter(|one| one["name"] == "Task") {
         let its = of_type["statuses"].as_array_mut().unwrap();
         its.retain(|status| status["name"] != "Shipped");
     }
     texts.statuses = json!(types).to_string();
-    assert_eq!(lacks(&texts), [["Task"], ["Subtask"]]);
+    assert_eq!(lacks(&texts), told("Task", "Subtask"));
 }
 
 /// A company can give its epics a status of their own. The owner is asked about it where an epic is a release, and it is the name of no list.

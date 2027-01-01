@@ -977,6 +977,9 @@ impl Fold {
                         one["space"] = space_here(&self.board, id, its.closed.unwrap_or_default());
                         if writes_back {
                             one["space"]["ends"] = its.ends.iter().map(end_there).collect();
+                            if one.get("writes").is_some() {
+                                one["writes"]["again_hours"] = json!(spaces.again_hours);
+                            }
                         }
                         let copied = copies::were(&self.board, id);
                         if copied > 0 {

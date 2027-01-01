@@ -5,7 +5,7 @@ import type { ApartFrom, BoardFollowed, CameIn, Event, FilesCome, FollowedAnswer
 import { inTool, isTheTools, ofTheTool, signsInAs, startInTool } from "./elsewhere.ts";
 import { filesStay } from "./files-come.ts";
 import { ago } from "./from-trello.ts";
-import { count, differences, tellsOf, TRELLO, type Tells } from "./look.ts";
+import { count, differences, quoted, tellsOf, TRELLO, type Tells } from "./look.ts";
 import { forSome } from "./differs.ts";
 import { dayOf, listed } from "./project.ts";
 import { nearDay } from "./sayings.ts";
@@ -42,6 +42,10 @@ export const barOf = ({ is, writes, paused, cut }: BoardFollowed): NonNullable<B
 const MAY_LET = {
   key_only_reads: "Whoever runs this server can give it a key that writes.",
   board_only_reads: "An admin of that board on Trello can let Brigade change it.",
+};
+const MAY_LET_IN_JIRA = {
+  key_only_reads: "This server may only read there, and whoever runs it can change that.",
+  board_only_reads: "An admin of the space can let Brigade change work items there.",
 };
 
 export interface Stands {
@@ -95,7 +99,7 @@ export function standsOf(board: BoardFollowed, answer: Pick<FollowedAnswer, "now
   if (cut) return { is: "cut", ...cutSaid(name, cut, at, isYours, t) };
   if (isBehind(board, answer)) return { is: "behind", title: `${name} has been behind since ${sinceIt(readAt(board)!, at)}`, says: whyBehind(board.held, t) };
   const bar = barOf(board);
-  if (bar) return { is: "barred", title: `Brigade may only read ${name} now`, says: `What changes ${t.at} comes here. What is changed here waits. ${MAY_LET[bar]}` };
+  if (bar) return { is: "barred", title: t === TRELLO ? `Brigade may only read ${name} now` : `Brigade may not change ${name} now`, says: `What changes ${t.at} comes here. What is changed here waits. ${(t === TRELLO ? MAY_LET : MAY_LET_IN_JIRA)[bar]}` };
   if (read === undefined) return { is: "asking", title: `${name} is here`, says: `Brigade is asking ${t.tool} what changed since it came.` };
   if (went_on && Date.parse(went_on) > Date.parse(read)) return { is: "asking", title: `${name} goes on`, says: `Brigade is asking ${t.tool} what changed meanwhile.` };
   const last = changed ? ` The last change came ${ago(at - Date.parse(changed))}.` : " Nothing has changed there since it came.";
@@ -194,9 +198,12 @@ export interface Has {
   list: string | undefined;
   who: string | undefined;
   isYou: boolean;
+  /** Of a space of Jira: within how many hours what was not taken there is tried again. */
+  jira?: { again_hours: number };
 }
+type Stay = Pick<StaysHere, "why" | "field" | "on" | "from" | "to" | "asks" | "kind" | "says">;
 /** All the reasons why changes of one work item did not go to its card, each once. */
-export const allStays = (all: readonly Pick<StaysHere, "why" | "field" | "on">[], has: Has): string =>
+export const allStays = (all: readonly Stay[], has: Has): string =>
   // Whoever had it can have been taken off here since.
   [...new Set(all.filter(({ why }) => why !== "nobody_there" || has.who !== undefined).map((one) => staysSaid(one, has)))].join(" ");
 
@@ -219,7 +226,10 @@ export const askedSaid = ({ why }: Pick<StaysHere, "why">): string =>
   `${why === "not_made" ? NOT_MADE : "Trello’s answer was lost, so it is not known whether this has a card."} Open it to look, and to make one.`;
 
 /** Why a change of a work item did not go to its card, though what changes here goes there. */
-export function staysSaid({ why, field, on }: Pick<StaysHere, "why" | "field" | "on">, { board, list, who, isYou }: Has): string {
+export function staysSaid(stay: Stay, has: Has): string {
+  if (has.jira) return staysInJira(stay, has, has.jira.again_hours);
+  const { why, field, on } = stay;
+  const { board, list, who, isYou } = has;
   const what = field === "title" ? "title" : "description";
   switch (why) {
     case "no_list": return list ? `No list on ${board} goes with “${list}”.` : `No list on ${board} goes with the one it is in here.`;
@@ -235,6 +245,31 @@ export function staysSaid({ why, field, on }: Pick<StaysHere, "why" | "field" | 
     case "full": return "It can take no more changes, so it gets no card.";
     case "refused": return "Trello did not take the change. It is tried again within the hour.";
     default: return "It is another on Trello.";
+  }
+}
+
+/** That it is so because of what an owner chose, or of its type: it stands on the work item alone, because nobody has anything to do about it. */
+export const isMeant = ({ why }: Pick<StaysHere, "why">): boolean => why === "not_named" || why === "kind_lacks_it";
+
+/** With the article before it, by its first letter: a company gives its types of work item names of its own. */
+export const aKind = (name: string): string => `${/^[aeio]/i.test(name) ? "an" : "a"} ${name}`;
+
+/** The same of a work item in Jira, which goes from one status to another by the steps that its company made. */
+function staysInJira({ why, field, from, to, asks = [], kind, says }: Stay, { board, list }: Has, hours: number): string {
+  const isIn = `It is still in ${quoted(from)} there`;
+  const again = `It is tried again within ${hours > 1 ? `${count(hours)} hours` : "the hour"}, and sooner when somebody changes it there.`;
+  const said = says ? `, and says: ${quoted(says)}` : "";
+  switch (why) {
+    case "no_way": return `${isIn}, and Jira has no step from there to ${quoted(to)}. Somebody can move it on step by step in Jira, or back here.`;
+    case "asks_first": return `It stays in ${quoted(from)} there until ${listed(asks.map(quoted))} ${asks.length === 1 ? "is" : "are"} filled in. After that it goes by itself.`;
+    case "asks_during": return `${isIn}. The step to ${quoted(to)} asks for ${listed(asks.map(quoted))}, which a person has to choose. Somebody can take that step in Jira.`;
+    case "not_named": return `${isIn}, because no status is chosen for dropped work.`;
+    case "kind_lacks_it": return `${isIn}, because ${aKind(kind ?? "")} has no ${quoted(to)} in Jira.`;
+    case "refused": return from && to ? `${isIn}. Jira did not take the step to ${quoted(to)}${said}. ${again}` : `Jira did not take ${field ? "the change" : "a comment on it"}${said}. ${again}`;
+    case "no_list": return `No status in ${board} goes with ${list ? quoted(list) : "the list it is in here"}.`;
+    case "too_long": return "A comment on it is too long for Jira.";
+    case "password": return "A comment on it has what looks like a password, which stays here.";
+    default: return "It is another in Jira.";
   }
 }
 

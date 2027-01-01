@@ -5,6 +5,7 @@ import { useContext, useRef, useState, type MouseEvent, type ReactNode } from "r
 import { andOf, cameWith, cardWords, dueWords, hasWayThere, inTool, markedThere, numbered, rowsOf, toolName } from "../core/elsewhere.ts";
 import { becomes, goingTo, readBy, takesNew } from "../core/goes-there.ts";
 import { allStays, isAsked, isUnclear, staysSaid, type Has } from "../core/in-step.ts";
+import { tellsOf } from "../core/look.ts";
 import type { Shown } from "../core/store.ts";
 import type { AddedLine, BoardFollowed, Elsewhere, Event, Item, ItemWhole, StaysHere } from "../shapes.ts";
 import { Pick, type At, type Option } from "./dialog.tsx";
@@ -112,10 +113,10 @@ export function MarkedThere({ of, history, yes }: { of: Elsewhere; history: read
 export function StaysOf({ item, whole, then }: { item: Item; whole: ItemWhole; /** Before something is pressed that goes with it. */ then: (event: MouseEvent) => void }) {
   const shown = useShown();
   const boards = useBoards();
-  const all = boards.flatMap(({ name, stays = [] }) => stays.filter(({ number }) => number === item.number).map((one) => ({ ...one, board: name })));
+  const all = boards.flatMap((board) => (board.stays ?? []).filter(({ number }) => number === item.number).map((one) => ({ ...one, board })));
   const says = [...new Set(all.map(({ board }) => board))].map((board) => allStays(all.filter((one) => one.board === board && !isOfItsCard(one)), hasHere(shown, item, board))).filter(Boolean).join(" ");
   const card = whole.elsewhere ? undefined : all.find((one) => isOfItsCard(one) && (!isAsked(one) || isUnclear(one, whole)));
-  if (!card) return says ? <p className="quiet small when-done"><b>Does not go to Trello:</b> {says}</p> : null;
+  if (!card) return says ? <p className="quiet small when-done"><b>Does not go to {tellsOf(all[0]!.board).tool}:</b> {says}</p> : null;
   const words = staysSaid(card, hasHere(shown, item, card.board));
   if (card.why === "waits") return <p className="quiet small when-done">{words}</p>;
   return (
@@ -194,8 +195,8 @@ export function Onto({ item, at, close }: { item: Item; at?: At | undefined; clo
 }
 
 /** What is said of a work item that does not go to its card on a board. */
-export const hasHere = (shown: Shown, { list, assignee, assignee_id }: Item, board: string): Has =>
-  ({ board, list: shown.lists.find(({ key }) => key === list)?.name, who: called(shown, assignee), isYou: assignee_id !== undefined && assignee_id === shown.you });
+export const hasHere = (shown: Shown, { list, assignee, assignee_id }: Item, { name, tool, writes }: BoardFollowed): Has =>
+  ({ board: name, list: shown.lists.find(({ key }) => key === list)?.name, who: called(shown, assignee), isYou: assignee_id !== undefined && assignee_id === shown.you, ...(tool === "jira" && { jira: { again_hours: writes?.again_hours ?? 1 } }) });
 
 /** What the card says that has no place in a work item. It is no part of the description, so it stands under it, and is changed there. */
 export function Added({ of }: { of: Elsewhere }) {

@@ -87,6 +87,14 @@ pub(super) struct Spaces {
 }
 
 impl Spaces {
+    /// The same in hours, as somebody is told.
+    pub fn again_hours(&self) -> u64 {
+        self.least()
+            .max(ROWS_EVERY)
+            .as_secs()
+            .div_ceil(ROWS_EVERY.as_secs())
+    }
+
     /// How long there is between two readings of all rows at least, so that all spaces together stay within what is theirs.
     fn least(&self) -> Duration {
         let all: usize = self.its.values().map(|its| its.total).sum();

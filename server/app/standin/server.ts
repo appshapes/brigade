@@ -10,7 +10,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
-import type { Act, ActAnswer, BoardAtTrello, BoardFollowed, BoardTold, CameIn, CopiesHere, DoorRequests, FilesCome, FollowedAnswer, FromJiraAnswer, FromTrelloAnswer, Held, Invitation, LinkAnswer, LookAnswer, LookAnswers, MeAnswer, Once, OwnerSince, OwnerTold, OwnerWaits, PeopleAnswer, Person, Refusal, Requests, ShownLists, StayThere, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
+import type { Act, ActAnswer, BoardAtTrello, BoardFollowed, BoardTold, CameIn, CopiesHere, DoorRequests, FilesCome, FollowedAnswer, FromJiraAnswer, FromTrelloAnswer, Held, Invitation, LinkAnswer, LookAnswer, LookAnswers, MayWriteAnswer, MeAnswer, Once, OwnerSince, OwnerTold, OwnerWaits, PeopleAnswer, Person, Refusal, Requests, ShownLists, StayThere, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
 import { build, type Built } from "../build.ts";
 import { Board, checked, oneLine, Refused, refuse } from "./board.ts";
 import { berths } from "./berths.ts";
@@ -67,7 +67,7 @@ interface Switches {
   /** What Trello has for a team, beside the board of `look`. */
   trello: Partial<FromTrelloAnswer>;
   /** What is told of the space at Jira that a team waits for. With none, nobody hears of that feature, as on a server with no account there. */
-  jira?: (Omit<Partial<FromJiraAnswer>, "key"> & { key?: string | undefined }) | undefined;
+  jira?: (Omit<Partial<FromJiraAnswer>, "key"> & { key?: string | undefined; /** Why nothing can be changed there. */ may_write?: MayWriteAnswer["bar"] }) | undefined;
   /** How that space would look here, and what was asked for of it, one after the other. */
   spaceLook?: SpaceName;
   /** What becomes of the work items here that somebody copied from that space before; and what was ticked each time they were looked at again. */
@@ -320,7 +320,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       // One that is here is asked for by its id, and the answer names no key.
       else if (back) key = undefined;
       else if (key !== switches.jira.key) switches.jira.key = key?.toUpperCase();
-      const { space, administers, code = "ferry-7Q2K", key: now, ...others } = switches.jira;
+      const { space, administers, code = "ferry-7Q2K", key: now, may_write: _, ...others } = switches.jira;
       const there = { site: "strait-ferries.example", account: { name: "Brigade", address: "brigade-4k2m9x7qpd@serviceaccount.example" } };
       return space ? { ...there, space, ...(administers && { administers }) } : { ...there, code, ...(back ? { for_seconds: 0, seen_seconds: 4 } : now && { key: now, for_seconds: 0, seen_seconds: 4 }), ...others };
     },
@@ -386,8 +386,21 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       }
       return { board: THERE.id };
     },
-    "write-back": ({ is_on, with_files }, board) => {
-      ownersTrello(board);
+    "may-write": (asks, board) => {
+      ownersOf(board, asks);
+      const { account = { name: "Brigade", address: "brigade-4k2m9x7qpd@serviceaccount.example" }, may_write: bar } = switches.jira ?? {};
+      return { account, seen_seconds: 4, ...(bar && { bar }) };
+    },
+    "write-back": ({ is_on, with_files, done_to, dropped_to, ...asks }, board) => {
+      ownersOf(board, asks);
+      if (asks.tool === "jira") {
+        const { writes: had, ...others } = switches.stands;
+        const ends = others.space?.ends ?? [];
+        if (is_on && [[done_to, false], [dropped_to, true]].some(([id, is]) => (id !== undefined || !is) && !ends.some((end) => end.id === id && end.is_dropped === is))) throw new Refused({ code: "invalid_input", message: "That is no status that ends work in this space.", retryable: false });
+        // Another status alone keeps whose word it is, and since when.
+        switches.stands = { ...others, ...(is_on && { writes: { by: you(board).id, since: new Date().toISOString(), again_hours: 1, ...had, done_to: done_to!, dropped_to: dropped_to ?? null } }) };
+        return { writes: is_on };
+      }
       if (is_on && switches.noWrite) refuse("conflict", switches.noWrite, NO_WRITE[switches.noWrite]);
       const { writes: _, new_work: __, files, ...others } = switches.stands;
       const act = { by: you(board).id, since: new Date().toISOString() };
