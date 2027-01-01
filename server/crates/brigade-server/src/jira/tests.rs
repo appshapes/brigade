@@ -8,8 +8,10 @@ use std::time::Duration;
 use brigade_board::time::Instant as Moment;
 use brigade_connect::jira::asks::{self, Ask};
 use brigade_connect::jira::way::Named;
+use brigade_connect::jira::writes::Asks;
 use brigade_connect::jira::{Answered, Settled, read};
 use brigade_connect::source::SourceBoard;
+use brigade_connect::tells::Requests;
 use serde_json::{Value, json};
 
 use super::calls::{Calls, refusal};
@@ -18,7 +20,7 @@ use super::{ASKED_EVERY, ASKED_EVERY_WHEN_REFUSED, Jira, LASTS, Setting};
 use crate::gateway::config::Secret;
 use crate::gateway::jira::{ACCOUNT, Jira as StandIn, SECRET};
 use crate::gateway::standin::Said;
-use crate::tool::There;
+use crate::tool::{NotDone, There};
 use crate::trello::looks::Bar;
 use crate::trello::{Looked, Trouble};
 
@@ -141,7 +143,7 @@ async fn a_pass_that_is_over_is_followed_by_another_and_one_refusal_stops_nothin
 /// Its operator reads which question it was. What somebody typed is not in the log, nor any id.
 #[test]
 fn the_log_says_what_jira_refuses() {
-    let says = |ask: Ask| refusal(&ask, 401).replace("Jira answers 401 when this server asks for ", "");
+    let says = |ask: Ask| refusal(&ask.path, 401).replace("Jira answers 401 when this server asks for ", "");
     assert_eq!(says(asks::rights(10041)), "mypermissions");
     assert_eq!(
         says(asks::named(&Named::Key("FERRY".to_owned()))),
@@ -183,6 +185,49 @@ async fn jira_is_left_alone_for_as_long_as_it_wants() {
     assert_eq!(of_jira(&at, &calls).await, Err(Trouble::Busy));
 }
 
+/// What Jira is told goes once, whatever it answers: a second time only by another pass, after the first was not taken.
+#[tokio::test]
+async fn what_jira_is_told_goes_once() {
+    let (at, calls) = started(&["versions"]);
+    at.with(|there| there.writes = true);
+    let note = Asks.comment("1004104", "It is ready.").unwrap();
+    let told = |at: &StandIn| at.count("issue/1004104/comment");
+    let busy = Said::json(429, &json!({})).with("Retry-After", "1");
+    let cannot = json!({"errorMessages": [], "errors": {"comment": "Not  now."}});
+    for (says, is, times) in [
+        (vec![Said::json(401, &json!({}))], Ok(()), 2),
+        (vec![Said::json(503, &json!({}))], Err((Trouble::Down, None)), 1),
+        (vec![Said::lost()], Err((Trouble::Down, None)), 1),
+        (
+            vec![Said::json(403, &cannot)],
+            Err((Trouble::NotTaken, Some("Not now."))),
+            1,
+        ),
+        (
+            vec![Said::json(401, &json!({})), Said::json(401, &json!({}))],
+            Err((Trouble::NotTaken, None)),
+            2,
+        ),
+        (vec![busy], Err((Trouble::Busy, None)), 1),
+    ] {
+        let before = told(&at);
+        at.with(|there| there.refuses = says);
+        let is = is.map_err(|(why, says)| NotDone {
+            why,
+            says: says.map(str::to_owned),
+        });
+        assert_eq!(calls.tells(&note).await, is);
+        assert_eq!(told(&at) - before, times, "{is:?}");
+    }
+    // While Jira wants a pause nothing goes, and it goes once that is over.
+    let before = (told(&at), std::time::Instant::now());
+    assert_eq!(calls.tells(&note).await, Err(Trouble::Busy.into()));
+    assert_eq!(told(&at), before.0);
+    calls.turn_to_tell().await;
+    assert!(before.1.elapsed() >= Duration::from_millis(900));
+    assert_eq!(calls.tells(&note).await, Ok(()));
+}
+
 #[tokio::test]
 async fn whoever_waits_while_the_server_is_not_let_in_has_the_same_answer() {
     let (at, calls) = started(&["one-hidden"]);
@@ -215,6 +260,7 @@ fn way_in() -> (StandIn, Arc<Jira>) {
 /// Moves what is known into the past, as if time had gone by.
 pub fn time_passes(jira: &Jira, time: Duration) {
     jira.spaces().goes_by(time);
+    jira.calls.goes_by(time);
     for way in jira.state().ways.values_mut() {
         let times = [
             Some(&mut way.ends),

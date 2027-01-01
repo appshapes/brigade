@@ -2534,6 +2534,7 @@ fn space_of(there: &SourceBoard, copies: &Copies) -> Option<Space> {
             .filter(|one| one.same)
             .map(|one| one.id.clone())
             .collect(),
+        ..Space::default()
     })
 }
 

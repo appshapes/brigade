@@ -1,4 +1,5 @@
-//! Jira as the follower asks it. It has no history and calls nobody, and what goes there is work items 837 and 838: until then it takes nothing.
+//! Jira as the follower asks it. It has no history and calls nobody. What goes there is where work stands and comments: the rest is work item
+//! 838.
 //!
 //! **What is known of a space** is in memory: the row of each of its issues, without a title but for the few that wait because of a copy here. So a minute in which something was changed asks for
 //! that alone. What no search shows is found by the rows of all: an issue that was deleted or moved away, and a link.
@@ -14,11 +15,11 @@ use brigade_connect::apart::apart;
 use brigade_connect::back::Goes;
 use brigade_connect::copies::{Issue, Those};
 use brigade_connect::jira::asks::{self, Id, MOST_ISSUES, MOST_SPACES};
+use brigade_connect::jira::writes::Asks;
 use brigade_connect::jira::{JIRA, Kept};
-use brigade_connect::made::NewCard;
 use brigade_connect::made::{Made, Told};
 use brigade_connect::source::{Attached, Label, Row, Smaller, Source, SourceBoard, Tool};
-use brigade_connect::tells::{Ask, Requests, Write};
+use brigade_connect::tells::Write;
 use brigade_connect::trello::{Hung, Left};
 use brigade_core::connections::{Cut, Named};
 use brigade_core::people::instant;
@@ -29,7 +30,7 @@ use crate::app::filed::Going;
 use crate::engine::AtWork;
 use crate::note::now;
 use crate::outbound::Takes;
-use crate::tool::There;
+use crate::tool::{NotDone, There};
 use crate::trello::Trouble;
 use crate::trello::looks::{Bar, Look, Pulse, What};
 
@@ -104,27 +105,6 @@ impl Spaces {
             *at = at.checked_sub(time).unwrap();
         }
     }
-}
-
-/// Nothing goes to Jira yet.
-pub struct Nothing;
-
-impl Requests for Nothing {
-    fn card(&mut self, _: &Goes) -> Vec<Ask> {
-        Vec::new()
-    }
-
-    fn comment(&self, _: &str, _: &str) -> Option<Write> {
-        None
-    }
-
-    fn makes(&mut self, _: &NewCard, _: Option<&str>) -> Option<Write> {
-        None
-    }
-
-    fn became(&mut self, _: &str, _: &str) {}
-
-    fn did_not_move(&mut self, _: &str) {}
 }
 
 /// Where each open issue stands.
@@ -302,6 +282,7 @@ impl Jira {
                 boards: vec![space],
             }),
             is_whole,
+            are_all,
             archived: Some(archived),
             lists: String::new(),
             board: String::new(),
@@ -316,7 +297,7 @@ impl There for Jira {
     const TELLS_NO_BREAK: bool = true;
     const LARGEST: &'static [u64] = &[];
 
-    type Requests<'a> = Nothing;
+    type Requests<'a> = Asks;
 
     fn whole_every(_: usize) -> Duration {
         WHOLE_EVERY
@@ -352,12 +333,13 @@ impl There for Jira {
         // The next look knows of them.
         let Some(mut kept) = kept else { return Ok(()) };
         let some = &cards[..cards.len().min(MOST_ISSUES)];
-        let how = (settled(of, None), instant(now()));
+        let settled = settled(of, None);
+        let how = (&settled, instant(now()));
         let read = reading::finished(&self.calls, id, &mut kept, some, how).await;
         if !matches!(read, Err(Trouble::Unread)) {
             self.spaces().its.entry(key).or_default().kept = Some(kept);
         }
-        let (mut ended, mut gone) = read.inspect_err(|trouble| self.say(*trouble))?;
+        let (ended, mut gone) = read.inspect_err(|trouble| self.say(*trouble))?;
         // When the account was put out of the space meanwhile, every issue of it seems to be gone.
         if !gone.is_empty() && !self.opens(id).await? {
             return Err(Trouble::Gone);
@@ -365,14 +347,8 @@ impl There for Jira {
         let Some(its) = Arc::make_mut(&mut look.source).boards.first_mut() else {
             return Ok(());
         };
-        its.cards.append(&mut ended.cards);
-        its.notes.append(&mut ended.notes);
-        its.stays.append(&mut ended.stays);
+        reading::joins(its, ended);
         its.gone.append(&mut gone);
-        ended
-            .people
-            .retain(|one| !its.people.iter().any(|had| had.id == one.id));
-        its.people.append(&mut ended.people);
         Ok(())
     }
 
@@ -449,14 +425,16 @@ impl There for Jira {
         Ok(self.rights(space).await?.1)
     }
 
-    async fn turn(&self) {}
-
-    fn requests<'a>(&'a self, _: &'a Look, _: &[Goes]) -> Nothing {
-        Nothing
+    async fn turn(&self) {
+        self.calls.turn_to_tell().await;
     }
 
-    async fn writes(&self, _: &Write) -> Result<(), Trouble> {
-        Err(Trouble::NotTaken)
+    fn requests<'a>(&'a self, _: &'a Look, _: &[Goes]) -> Asks {
+        Asks
+    }
+
+    async fn writes(&self, write: &Write) -> Result<(), NotDone> {
+        self.calls.tells(write).await
     }
 
     async fn makes(&self, _: &Write) -> Result<Option<Made>, Trouble> {

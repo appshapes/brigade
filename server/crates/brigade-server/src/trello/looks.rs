@@ -110,6 +110,8 @@ pub struct Look {
     pub source: Arc<Source>,
     pub rows: Rows,
     pub is_whole: bool,
+    /// Whether it asked where each card stands, whatever the tool says was changed.
+    pub are_all: bool,
     /// All cards that are archived there, by their ids, where this look has them.
     pub archived: Option<Vec<String>>,
     /// The board's name and its lists, as [`way::lists_in`] has them of a pulse.
@@ -503,6 +505,7 @@ impl Trello {
             source: Arc::new(source),
             rows,
             is_whole: false,
+            are_all: false,
             archived: None,
             lists: lists_of(&of_board).await?,
             board: of_board,
@@ -577,6 +580,7 @@ impl Trello {
             source: Arc::new(source),
             rows,
             is_whole: true,
+            are_all: true,
             lists: lists_of(&of_board).await?,
             board: of_board,
             until: None,

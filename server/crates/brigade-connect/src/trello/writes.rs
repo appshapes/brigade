@@ -27,6 +27,7 @@ pub fn card(goes: &Goes, number: Option<f64>) -> Vec<(BTreeSet<Field>, Write)> {
         stands,
         // Its cards can go anywhere.
         way: _,
+        between: _,
     } = &goes.set;
     let mut body = Map::new();
     let mut set = |name: &str, value: Option<Value>| {

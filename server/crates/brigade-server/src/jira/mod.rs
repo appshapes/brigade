@@ -135,6 +135,8 @@ fn settled(of: &AtWork, past: Option<BTreeSet<String>>) -> Settled {
             false => ReleasesAre::Epics,
         }),
         dropped: Some(its.dropped),
+        to_done: its.done_to,
+        to_dropped: its.dropped_to,
         past,
         here: of.releases.clone(),
         ..Settled::default()

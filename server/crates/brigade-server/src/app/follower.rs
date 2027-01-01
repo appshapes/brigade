@@ -45,7 +45,7 @@ use super::kept::{Disk, Kept, on_disk};
 use crate::engine::{AtWork, Client, ConnectionAsk};
 use crate::note::{note, now};
 use crate::store::Store;
-use crate::tool::There;
+use crate::tool::{NotDone, There};
 use crate::trello::looks::{Bar, Look, Pulse, Rows, What};
 use crate::trello::{TRIES, Trello, Trouble};
 
@@ -153,6 +153,8 @@ struct Its {
     /// What was to go to a card and could not, by the card. It is not tried again before something else is to go there, somebody else
     /// changed the card, or the board was read whole.
     tried: BTreeMap<String, NotTaken>,
+    /// By which choice of its owner that was.
+    ends_go_to: (Option<String>, Option<String>),
     /// The cards that something could not go to because no answer came: how often in a row, and until when each is left alone. That the
     /// board can be read does not end it.
     /// A work item that a card could not be made for goes by its own id.
@@ -193,7 +195,8 @@ const BARRED_FOR: Duration = Duration::from_secs(60 * 60);
 /// What became of one thing that was to go there.
 enum One {
     Taken,
-    NotTaken,
+    /// With the tool's own words for why.
+    NotTaken(Option<String>),
     Failed(Held),
     /// It may go no more, or not now.
     Stopped,
@@ -202,8 +205,8 @@ enum One {
 /// What went to some cards.
 #[derive(Default)]
 struct Told {
-    /// The numbers of the work items of which something was not taken.
-    not_taken: Vec<i64>,
+    /// What was not taken: for each work item the one thing that it says.
+    not_taken: Vec<Stayed>,
     /// The cards that took something of it.
     changed: BTreeSet<String>,
     /// The cards that no answer came for.
@@ -646,6 +649,11 @@ impl Follower {
                 if one.told_of != unclear {
                     one.settled = None;
                 }
+                let ends_go_to = ends_go_to(&work);
+                if one.ends_go_to != ends_go_to {
+                    (one.settled, one.ends_go_to) = (None, ends_go_to);
+                    one.tried.clear();
+                }
                 (one.what::<T>(pulse, its), one.settled)
             });
             // The numbers can wait for the minute, and what goes there does not.
@@ -1008,7 +1016,7 @@ impl Follower {
         for goes in &ways.goes {
             match self.tells_card(with, work, goes, asks).await? {
                 Card::Taken => drop(told.changed.insert(goes.card.clone())),
-                Card::NotTaken(has_taken) => {
+                Card::NotTaken(has_taken, stayed) => {
                     if has_taken {
                         told.changed.insert(goes.card.clone());
                     }
@@ -1017,7 +1025,7 @@ impl Follower {
                         told.is_stopped = true;
                         return Ok(told);
                     }
-                    told.not_taken.push(goes.number);
+                    told.not_taken.push(*stayed);
                 }
                 Card::Stopped => {
                     told.is_stopped = true;
@@ -1028,7 +1036,8 @@ impl Follower {
                     told.failed.insert(goes.card.clone());
                     let times = self.at(with, work, |its| its.waits_for(&goes.card));
                     if times >= FAILS_UNTIL_SAID {
-                        told.not_taken.push(goes.number);
+                        told.not_taken
+                            .push(Stayed::new(goes.number, Stays::Refused, None));
                     }
                     // One card can be the trouble by itself, and two one after the other are the tool's.
                     if in_a_row == FAILS_IN_A_ROW {
@@ -1075,12 +1084,14 @@ impl Follower {
             }
             return match with.trello.writes(write).await {
                 Ok(()) => Ok(One::Taken),
-                Err(Trouble::Busy) if tries < TRIES => continue,
-                Err(Trouble::NotTaken | Trouble::Gone) => Ok(One::NotTaken),
-                // A key that may only read is told so in more than one way.
-                Err(Trouble::Refused) if self.is_barred(with, work).await => Ok(One::Stopped),
-                Err(trouble) if trouble.is_of_all() => Err(Stopped::Held(Held::By(trouble))),
-                Err(trouble) => Ok(One::Failed(Held::By(trouble))),
+                Err(NotDone { why, says }) => match why {
+                    Trouble::Busy if tries < TRIES => continue,
+                    Trouble::NotTaken | Trouble::Gone => Ok(One::NotTaken(says)),
+                    // A key that may only read is told so in more than one way.
+                    Trouble::Refused if self.is_barred(with, work).await => Ok(One::Stopped),
+                    trouble if trouble.is_of_all() => Err(Stopped::Held(Held::By(trouble))),
+                    trouble => Ok(One::Failed(Held::By(trouble))),
+                },
             };
         }
         Ok(One::Stopped)
@@ -1103,7 +1114,7 @@ impl Follower {
             }
         })
         .await;
-        let (mut is_refused, mut has_taken) = (false, false);
+        let (mut stayed, mut has_taken) = (None, false);
         let mut fields = goes.fields.clone();
         let mut over = None;
         let all = asks.card(goes);
@@ -1115,7 +1126,14 @@ impl Follower {
                         (taken[nth], has_taken) = (true, true);
                         continue;
                     }
-                    Ok(One::NotTaken) => is_refused = true,
+                    Ok(One::NotTaken(says)) => {
+                        let between = goes.set.between.as_ref().filter(|_| of.contains(&Field::List));
+                        stayed = Some(Stayed {
+                            way: between.cloned(),
+                            says,
+                            ..Stayed::new(goes.number, Stays::Refused, between.map(|_| Field::List))
+                        });
+                    }
                     Ok(One::Failed(why)) => over = Some(Ok(Card::Failed(why))),
                     Ok(One::Stopped) => over = Some(Ok(Card::Stopped)),
                     Err(why) => over = Some(Err(why)),
@@ -1146,16 +1164,15 @@ impl Follower {
                     self.remembers(with, work, |went| went.notes.extend([*mark]))
                         .await;
                 }
-                One::NotTaken => is_refused = true,
+                // Where it did not go either, that is what is said.
+                One::NotTaken(_) => {
+                    stayed.get_or_insert_with(|| Stayed::new(goes.number, Stays::Refused, None));
+                }
                 One::Failed(why) => return Ok(Card::Failed(why)),
                 One::Stopped => return Ok(Card::Stopped),
             }
         }
-        Ok(if is_refused {
-            Card::NotTaken(has_taken)
-        } else {
-            Card::Taken
-        })
+        Ok(stayed.map_or(Card::Taken, |stayed| Card::NotTaken(has_taken, Box::new(stayed))))
     }
 
     /// Remembers something of what goes. Whether that is written down.
@@ -1181,7 +1198,8 @@ impl Follower {
         (ways, told): (Way, Told),
     ) -> Result<(), Stopped> {
         let still = self.dues(with, work, true).await?;
-        let is_tried = |card: &String| !told.is_stopped && told.why.is_none() && !told.failed.contains(card);
+        let (is_through, failed) = (!told.is_stopped && told.why.is_none(), told.failed);
+        let is_tried = |card: &String| is_through && !failed.contains(card);
         self.remembers(with, work, |went| {
             went.settle(&still);
             // They were read with their labels, whatever became of that here.
@@ -1192,12 +1210,7 @@ impl Follower {
         let left = self.dues(with, work, false).await?;
         // Somebody there can have done the same in that moment.
         let still = |number: &i64| left.values().any(|marks| marks.number == *number);
-        let refused = told
-            .not_taken
-            .iter()
-            .copied()
-            .filter(still)
-            .map(|number| Stayed::new(number, Stays::Refused, None));
+        let refused = told.not_taken.into_iter().filter(|stayed| still(&stayed.number));
         let stays: Vec<Stayed> = ways.stays.into_iter().chain(refused).collect();
         self.at(with, work, |its| {
             for card in cards {
@@ -1366,7 +1379,7 @@ impl Follower {
             if look.is_whole || is_for_all {
                 its.whole = Some(Instant::now());
             }
-            if look.is_whole {
+            if look.are_all {
                 // Somebody can have made there what something waited for.
                 if !its.tried.is_empty() {
                     its.tried.clear();
@@ -1534,12 +1547,18 @@ async fn tells<T: There>(with: &With<T>, work: &AtWork, found: Found) -> Result<
 /// What came of what one card was told.
 enum Card {
     Taken,
-    /// Some of it is a thing that the tool does not take. Whether it took the rest, or some of that.
-    NotTaken(bool),
+    /// Some of it is a thing that the tool does not take. Whether it took the rest, or some of that, and what the work item says.
+    NotTaken(bool, Box<Stayed>),
     /// No answer came, or none that says so.
     Failed(Held),
     /// It may not go any more.
     Stopped,
+}
+
+/// Where work that ends here goes there, as done and as dropped, where the board's owner says it.
+fn ends_go_to(work: &AtWork) -> (Option<String>, Option<String>) {
+    let space = work.followed.space.clone().unwrap_or_default();
+    (space.done_to, space.dropped_to)
 }
 
 /// Whether enough time has gone since another team wrote to a board there: what the server's account did for the one is told from what it

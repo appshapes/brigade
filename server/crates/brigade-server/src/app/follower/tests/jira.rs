@@ -17,6 +17,7 @@ use crate::jira::tests::{code, page, setting, time_passes as there};
 use crate::trello::looks::Rows;
 
 mod copies;
+mod writes;
 
 /// A space is read for its arrival as the server reads it.
 struct Served(Arc<Jira>);

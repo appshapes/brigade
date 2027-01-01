@@ -137,7 +137,7 @@ async fn a_card_goes_by_a_way_that_is_open() {
     assert_eq!(site.own_notes(&card).len(), 1, "the rest goes");
     assert_eq!(
         site.stands().await["stays"],
-        json!([{"number": 41, "why": "no_way", "field": "list"}])
+        json!([{"number": 41, "why": "no_way", "from": "In progress", "to": "Next up", "field": "list"}])
     );
 
     opens(vec![way("21", "another list"), way("31", &list)]);
@@ -180,7 +180,7 @@ async fn no_way_at_all_can_be_a_right_that_is_missing() {
     assert_eq!(stands["writes"]["bar"], Value::Null);
     assert_eq!(
         stands["stays"],
-        json!([{"number": 41, "why": "no_way", "field": "list"}])
+        json!([{"number": 41, "why": "no_way", "from": "In progress", "to": "Next up", "field": "list"}])
     );
 }
 
@@ -205,7 +205,7 @@ async fn a_right_that_was_not_told_is_said_of_no_card() {
     let stands = site.stands().await;
     assert_eq!(
         stands["stays"],
-        json!([{"number": 41, "why": "no_way", "field": "list"}])
+        json!([{"number": 41, "why": "no_way", "from": "In progress", "to": "Next up", "field": "list"}])
     );
 }
 

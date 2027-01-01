@@ -272,7 +272,7 @@ impl Reads<'_> {
         &mut self,
         kept: &mut Kept,
         (minutes, are_all, were_read): (u64, impl FnOnce(bool) -> bool, impl FnOnce()),
-        going: &BTreeSet<String>,
+        going_there: &BTreeSet<String>,
         (settled, at): (&Settled, Moment),
     ) -> Result<(SourceBoard, bool), Trouble> {
         let (mut whole, _) = self.begun().await?;
@@ -303,14 +303,53 @@ impl Reads<'_> {
         if is_gone {
             self.counted().await?;
         }
-        kept.reads_again(going);
+        kept.reads_again(going_there);
         let mut wanted = kept.wanted(settled, at);
-        let (going, cards) = wanted.cards.into_iter().partition(|issue| going.contains(issue));
+        let is_going = |issue: &String| going_there.contains(issue);
+        let (going, cards): (Vec<String>, _) = wanted.cards.into_iter().partition(is_going);
         wanted.cards = cards;
         self.wanted(&wanted, &mut whole, &AtomicUsize::new(0)).await?;
         self.going(&going, &mut whole).await?;
-        let space = whole.read(|answered| kept.read(answered, &whole.account, settled, at).ok())?;
+        let mut space = whole.read(|answered| kept.read(answered, &whole.account, settled, at).ok())?;
+        // What is finished there has left the lists, and can be commented on here and go on all the same.
+        let is_there = |issue: &&String| space.cards.iter().any(|card| card.id == **issue);
+        let ended: Vec<String> = { going_there.iter() }
+            .filter(|issue| kept.has(issue) && !is_there(issue))
+            .cloned()
+            .collect();
+        if !ended.is_empty() {
+            joins(&mut space, self.ended(kept, &ended, true, (settled, at)).await?);
+        }
         Ok((space, are_all))
+    }
+
+    /// Issues of the space that are on none of its lists, whole. `are_going`: with their ways.
+    async fn ended(
+        &mut self,
+        kept: &mut Kept,
+        issues: &[String],
+        are_going: bool,
+        (settled, at): (&Settled, Moment),
+    ) -> Result<SourceBoard, Trouble> {
+        let mut whole = Whole {
+            site: self.calls.site(),
+            account: self.calls.own().await?.id,
+            ..Whole::default()
+        };
+        match are_going {
+            true => self.going(issues, &mut whole).await?,
+            false => {
+                let count = AtomicUsize::new(0);
+                self.issues(issues, asks::cards, &mut whole, &count).await?;
+            }
+        }
+        let settled = Settled {
+            past: Some(issues.iter().cloned().collect()),
+            ..settled.clone()
+        };
+        let mut space = whole.read(|answered| kept.read(answered, &whole.account, &settled, at).ok())?;
+        space.cards.retain(|card| issues.contains(&card.id));
+        Ok(space)
     }
 
     /// See [`finished`].
@@ -318,26 +357,13 @@ impl Reads<'_> {
         &mut self,
         kept: &mut Kept,
         issues: &[String],
-        settled: Settled,
-        at: Moment,
+        how: (&Settled, Moment),
     ) -> Result<(SourceBoard, Vec<Gone>), Trouble> {
         let here: Vec<String> = { issues.iter() }
             .filter(|issue| kept.has(issue))
             .cloned()
             .collect();
-        let mut whole = Whole {
-            site: self.calls.site(),
-            account: self.calls.own().await?.id,
-            ..Whole::default()
-        };
-        self.issues(&here, asks::cards, &mut whole, &AtomicUsize::new(0))
-            .await?;
-        let settled = Settled {
-            past: Some(here.iter().cloned().collect()),
-            ..settled
-        };
-        let mut space = whole.read(|answered| kept.read(answered, &whole.account, &settled, at).ok())?;
-        space.cards.retain(|card| here.contains(&card.id));
+        let space = self.ended(kept, &here, false, how).await?;
         let elsewhere: Vec<String> = { issues.iter() }
             .filter(|issue| !kept.has(issue))
             .cloned()
@@ -363,6 +389,16 @@ impl Reads<'_> {
         }
         Ok(gone)
     }
+}
+
+/// Takes what was read of a space's issues beside it into that space.
+pub fn joins(space: &mut SourceBoard, mut more: SourceBoard) {
+    space.cards.append(&mut more.cards);
+    space.notes.append(&mut more.notes);
+    space.stays.append(&mut more.stays);
+    more.people
+        .retain(|one| !space.people.iter().any(|had| had.id == one.id));
+    space.people.append(&mut more.people);
 }
 
 fn reads(calls: &Calls, space: Id) -> Reads<'_> {
@@ -403,10 +439,10 @@ pub async fn finished(
     space: Id,
     kept: &mut Kept,
     issues: &[String],
-    (settled, at): (Settled, Moment),
+    how: (&Settled, Moment),
 ) -> Result<(SourceBoard, Vec<Gone>), Trouble> {
     let mut reads = reads(calls, space);
-    let read = reads.finished(kept, issues, settled, at);
+    let read = reads.finished(kept, issues, how);
     tokio::time::timeout(MOST_TIME, read)
         .await
         .unwrap_or(Err(Trouble::Late))

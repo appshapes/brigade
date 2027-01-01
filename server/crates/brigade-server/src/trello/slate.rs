@@ -26,7 +26,7 @@ use crate::app::filed::Going;
 use crate::engine::AtWork;
 use crate::note::now;
 use crate::outbound::Takes;
-use crate::tool::There;
+use crate::tool::{NotDone, There};
 
 pub const SLATE: Tool = Tool {
     key: "slate",
@@ -331,7 +331,7 @@ impl There for Slate {
         }
     }
 
-    async fn writes(&self, write: &Write) -> Result<(), Trouble> {
+    async fn writes(&self, write: &Write) -> Result<(), NotDone> {
         There::writes(&*self.trello, write).await
     }
 

@@ -11,6 +11,7 @@ use brigade_board::elsewhere::ARCHIVED;
 use brigade_board::time::Instant;
 use serde::{Deserialize, Deserializer};
 
+use crate::back::Field;
 use crate::made::{Made, Told};
 use crate::source::{
     Attached, Checklist, Commenters, Deed, Does, Given, Gone, Is, Kept, Label, Row, Smaller, Source,
@@ -25,6 +26,15 @@ pub const TRELLO: Tool = Tool {
     key: "trello",
     name: "Trello",
     takes: Takes {
+        fields: &[
+            Field::Title,
+            Field::Text,
+            Field::List,
+            Field::Place,
+            Field::Person,
+            Field::Tags,
+            Field::State,
+        ],
         title: MOST,
         text: MOST,
         comment: Some(MOST),
@@ -33,6 +43,7 @@ pub const TRELLO: Tool = Tool {
         people: Given::Several,
         shows: asks::shows,
         with_names: asks::with_names,
+        comes_back: str::to_owned,
     },
     writers: Writers::OnTheBoard,
     was: Was::TheText,

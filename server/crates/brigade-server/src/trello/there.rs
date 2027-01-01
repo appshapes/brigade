@@ -19,7 +19,7 @@ use super::{Trello, Trouble};
 use crate::app::filed::Going;
 use crate::engine::AtWork;
 use crate::outbound::Takes;
-use crate::tool::There;
+use crate::tool::{NotDone, There};
 
 impl There for Trello {
     const TOOL: Tool = TRELLO;
@@ -85,8 +85,8 @@ impl There for Trello {
         Asks::of(look.source.boards.first(), goes)
     }
 
-    async fn writes(&self, write: &Write) -> Result<(), Trouble> {
-        self.writes(write).await
+    async fn writes(&self, write: &Write) -> Result<(), NotDone> {
+        Ok(self.writes(write).await?)
     }
 
     async fn makes(&self, write: &Write) -> Result<Option<Made>, Trouble> {

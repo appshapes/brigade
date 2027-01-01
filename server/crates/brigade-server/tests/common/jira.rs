@@ -81,6 +81,10 @@ pub struct There {
     pub lacks: Option<&'static str>,
     /// Whether the id may write at all.
     pub writes: bool,
+    /// What the next things that it is told get in place of being done, the first one first.
+    pub refuses: Vec<Said>,
+    /// So many of them are done, and no answer comes.
+    pub loses: usize,
     /// How many of the next counts of a space are one too many.
     pub too_many: usize,
 }
@@ -136,6 +140,19 @@ impl Space {
     fn issue(&mut self, key: &str) -> &mut Value {
         let mut issues = self.issues.iter_mut();
         issues.find(|issue| issue["key"] == key).unwrap()
+    }
+
+    /// Somebody does something to an issue, by its id.
+    fn edits(&mut self, id: &str, minutes: u64, does: impl FnOnce(&mut Value)) {
+        let issue = { self.issues.iter_mut() }.find(|issue| issue["id"] == id);
+        let fields = &mut issue.unwrap()["fields"];
+        does(fields);
+        // Jira says it to a thousandth of a second, and two changes never have one time.
+        self.times += 1;
+        fields["updated"] = json!(now_there().replace(".000", &format!(".{:03}", self.times % 1_000)));
+        let at = Instant::now().checked_sub(Duration::from_secs(minutes * 60));
+        self.changed.insert(id.to_owned(), at.unwrap());
+        self.has_changed(0);
     }
 
     /// Says that so many more issues are there, and when one of them was changed last: an issue that is no more changes that for the others.
@@ -197,6 +214,40 @@ fn is_as_old(issue: &mut Value) {
         let then = Moment::parse("2027-01-02T09:00:00Z").unwrap();
         *since = json!(written(was.seconds + now() - then.seconds));
     }
+}
+
+/// An issue goes to another status.
+fn goes_to(fields: &mut Value, status: &Value) {
+    if fields["status"]["statusCategory"]["key"] != status["statusCategory"]["key"] {
+        fields["statuscategorychangedate"] = json!(now_there());
+    }
+    fields["status"] = status.clone();
+}
+
+/// Whether a text is one that Jira takes, of those that we write: paragraphs of words and breaks, with no word that is empty and no member
+/// that it does not know.
+fn is_text(text: &Value) -> bool {
+    let has = |of: &Value, names: &[&str]| {
+        of.as_object()
+            .is_some_and(|of| of.len() == names.len() && names.iter().all(|name| of.contains_key(*name)))
+    };
+    let all = |of: &Value, is: &dyn Fn(&Value) -> bool| {
+        of["content"]
+            .as_array()
+            .is_some_and(|all| !all.is_empty() && all.iter().all(is))
+    };
+    let is_word = |of: &Value| match of["type"].as_str() {
+        Some("hardBreak") => has(of, &["type"]),
+        Some("text") => {
+            has(of, &["type", "text"]) && of["text"].as_str().is_some_and(|text| !text.is_empty())
+        }
+        _ => false,
+    };
+    let is_block =
+        |of: &Value| has(of, &["type", "content"]) && of["type"] == "paragraph" && all(of, &is_word);
+    has(text, &["type", "version", "content"])
+        && (&text["type"], &text["version"]) == (&json!("doc"), &json!(1))
+        && all(text, &is_block)
 }
 
 /// An issue with the fields that were asked for alone.
@@ -271,6 +322,11 @@ impl There {
         }
         if !self.says.is_empty() {
             return self.says.remove(0);
+        }
+        if let ("POST", ["issue", id, what @ ("transitions" | "comment")]) =
+            (method, path.split('/').collect::<Vec<_>>().as_slice())
+        {
+            return self.told(id, what, &asked.json());
         }
         match (method, path.split('/').collect::<Vec<_>>().as_slice()) {
             ("GET", ["project", "search"]) if of_query(asked, "expand") == Some("description") => {
@@ -349,6 +405,67 @@ impl There {
             }
             _ => panic!("this is not to be asked: {named}"),
         }
+    }
+
+    /// What it is told to do to an issue.
+    fn told(&mut self, id: &str, what: &str, asked: &Value) -> Said {
+        if !self.writes {
+            return Said::json(
+                401,
+                &json!({"code": 401, "message": "Unauthorized; scope does not match"}),
+            );
+        }
+        if !self.refuses.is_empty() {
+            return self.refuses.remove(0);
+        }
+        let right = if what == "comment" { RIGHTS[2] } else { RIGHTS[3] };
+        let steps = self.steps(&json!({"id": id}));
+        let its = self.spaces.iter_mut().filter(|space| !space.is_shut);
+        let space = { its }.find(|space| space.issues.iter().any(|issue| issue["id"] == id));
+        let Some(space) = space.filter(|_| self.lacks != Some(right)) else {
+            let says = "Issue does not exist or you do not have permission to see it.";
+            return Said::json(404, &json!({"errorMessages": [says], "errors": {}}));
+        };
+        let done = if what == "comment" {
+            let text = &asked["body"];
+            if asked.as_object().unwrap().len() != 1 || !is_text(text) {
+                let errors = json!({"comment": "Comment body is not valid!"});
+                return Said::json(400, &json!({"errorMessages": [], "errors": errors}));
+            }
+            space.times += 1;
+            let own =
+                json!({"accountId": ACCOUNT, "accountType": "app", "active": true, "displayName": "Brigade"});
+            let (now, nth) = (now_there(), format!("77{}", space.times));
+            let note = json!({"id": nth, "author": own, "updateAuthor": own, "body": text, "created": now,
+                "updated": now, "jsdPublic": true});
+            if let Some(all) = space.comments.get_mut(id) {
+                all.push(note.clone());
+            }
+            space.edits(id, 0, |fields| {
+                let its = &mut fields["comment"];
+                its["total"] = (its["total"].as_u64().unwrap_or(0) + 1).into();
+                match its["comments"].as_array_mut() {
+                    Some(all) => all.push(note.clone()),
+                    None => its["comments"] = json!([note.clone()]),
+                }
+            });
+            Said::json(201, &note)
+        } else {
+            let step = steps
+                .iter()
+                .find(|step| *asked == json!({"transition": {"id": step["id"]}}));
+            let Some(step) = step else {
+                let says = "It seems that you have tried to perform a workflow operation that is not valid for its current state.";
+                return Said::json(400, &json!({"errorMessages": [says], "errors": {}}));
+            };
+            space.edits(id, 0, |fields| goes_to(fields, &step["to"]));
+            Said::text(204, "")
+        };
+        if self.loses > 0 {
+            self.loses -= 1;
+            return Said::lost();
+        }
+        done
     }
 
     fn rows(&self, asked: &Value) -> Said {
@@ -497,6 +614,12 @@ impl Jira {
         });
     }
 
+    /// What an issue says now.
+    #[allow(dead_code, reason = "the follower's tests alone look at it")]
+    pub fn fields(&self, nth: usize, key: &str) -> Value {
+        self.with(|there| there.spaces[nth].issue(key)["fields"].clone())
+    }
+
     /// Somebody changes an issue.
     pub fn edit(&self, nth: usize, key: &str, does: impl FnOnce(&mut Value)) {
         self.edit_late(nth, key, 0, does);
@@ -506,12 +629,8 @@ impl Jira {
     pub fn edit_late(&self, nth: usize, key: &str, minutes: u64, does: impl FnOnce(&mut Value)) {
         self.with(|there| {
             let space = &mut there.spaces[nth];
-            let issue = space.issue(key);
-            does(&mut issue["fields"]);
-            let id = issue["id"].as_str().unwrap().to_owned();
-            let at = Instant::now().checked_sub(Duration::from_secs(minutes * 60));
-            space.changed.insert(id, at.unwrap());
-            space.has_changed(0);
+            let id = space.issue(key)["id"].as_str().unwrap().to_owned();
+            space.edits(&id, minutes, does);
         });
     }
 
@@ -522,12 +641,7 @@ impl Jira {
             let mut all = types.flat_map(|one| one["statuses"].as_array().unwrap());
             all.find(|one| one["name"] == status).unwrap().clone()
         });
-        self.edit(nth, key, |fields| {
-            if fields["status"]["statusCategory"]["key"] != status["statusCategory"]["key"] {
-                fields["statuscategorychangedate"] = json!(now_there());
-            }
-            fields["status"] = status;
-        });
+        self.edit(nth, key, |fields| goes_to(fields, &status));
     }
 
     /// From where an issue stands these steps are open, each by its id with the id of the status that it leads to and with what its form asks for.
