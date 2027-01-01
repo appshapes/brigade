@@ -10,7 +10,7 @@ use brigade_board::item::Item;
 use brigade_board::stands::Wait;
 use brigade_board::time::Instant;
 use brigade_board::write::Author;
-use brigade_connect::arrive::{Here, Numbered};
+use brigade_connect::arrive::{Here, Numbered, Why};
 use brigade_connect::copies::{Copies, Issue, key_in_front, waiting, were};
 use brigade_connect::follow::board_then;
 use brigade_connect::jira::JIRA;
@@ -333,6 +333,10 @@ fn a_title_that_had_no_room_is_the_issue_s_as_far_as_it_goes() {
     assert_eq!(says(&arrival).tied, 1);
     // A short one that ends like that was not cut.
     assert_eq!(says(&arrival).differ.len(), 1);
+    // What does not come whole is named as Jira names it, though the copy has a number of its own here.
+    let long = arrival.left.iter().find(|left| left.why == Why::LongTitle);
+    let long = long.expect("a title of 360 characters is cut");
+    assert_eq!((long.key.as_str(), long.card), ("KEY-41", Some(1)));
 }
 
 #[test]

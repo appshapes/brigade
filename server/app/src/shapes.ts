@@ -1310,12 +1310,13 @@ export interface FromTrelloAnswer {
 /**
  * `from-jira`, the owner's, where it is on: the space that this team says is theirs, by a code of ours in its description or its name. It is asked again while
  * somebody waits for it. `key` is what they typed, and is left out while they typed nothing: the server then keeps the one it has. `another` asks for
- * a code for another space, once one was found.
+ * a code for another space, once one was found. `space` is the id of one that is here and cannot be opened, in place of both.
  */
 export interface FromJiraAsk {
   team_ref: string;
   key?: string;
   another?: boolean;
+  space?: string;
 }
 export interface FromJiraAnswer {
   /** Where people open the one Jira that this server works with. */
@@ -1576,7 +1577,7 @@ export interface ApartFrom {
   here: string;
   there: string;
   state: Item["state"];
-  what: ("list" | "ended" | "title" | "text" | "person" | Unknown)[];
+  what: ("list" | "ended" | "title" | "text" | "person" | "release" | "no_release" | Unknown)[];
 }
 /** Something that somebody did there, on the work item where it came. */
 export interface CameIn {
@@ -1758,8 +1759,9 @@ export interface LeftThere {
     | "long_text" | "long_ticks" | "too_many_labels" | "changed_label" | "missing_labels" | "files" | "link_password" | "odd_links" | "too_many_links" | "due_dates" | "checklists" | "empty_checklists" | "strangers" | "old_comments" | "missing_comments"
     | "comments_no_person" | "comments_for_some" | "own_comments" | "archived_cards" | "lines" | "mirrors" | "links" | "templates";
   board: string;
-  /** The number of the work item here, and its title. */
+  /** The number of the work item here, its key there where it has one, and its title. */
   card?: number;
+  key?: string;
   title?: string;
   /** Whose it is, or what it is called here. */
   name?: string;
@@ -2194,8 +2196,9 @@ export interface Requests {
   pause: { asks: OfBoard & { is_paused: boolean }; answers: { paused: boolean } };
   /** Who somebody there is here, by their id there: the person, or an empty id for nobody of the team. Without one nothing changes, and the answer is how many work items go with them. */
   "who-is": { asks: { team_ref: string; tool?: "jira"; member: string; person_id?: PersonId }; answers: { goes: number } | { person_id: PersonId } };
-  /** Of a board that Brigade was taken off, or that was moved away. A conflict `not_there`, `elsewhere` or `not_shown` says what is to be done there first. */
-  "take-back": { asks: { team_ref: string; board: string }; answers: { is: "here" } };
+  /** Of a board that Brigade was taken off, or that was moved away. A conflict `not_there`, `elsewhere` or `not_shown` says what is to be done there first,
+   * and of a space `not_seen` that its code is not there, or not any more. */
+  "take-back": { asks: OfBoard; answers: { is: "here" } };
   /** Whether what changes here goes there. */
   "files-come": { asks: FilesComeAsk; answers: { board: string } };
   "write-back": { asks: { team_ref: string; board: string; is_on: boolean; /** That the owner had it in front of them that files go there too. */ with_files?: boolean }; answers: { writes: boolean } };

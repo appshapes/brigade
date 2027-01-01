@@ -284,6 +284,9 @@ pub struct Left {
     /// The number of the work item here, and its title.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub card: Option<i64>,
+    /// What it is called there, where the tool names it otherwise than by a number: `LAN-41`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub key: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub title: String,
     /// Whose it is, or what it is called here.
@@ -782,6 +785,7 @@ impl Arriving<'_> {
             why,
             board: board.to_owned(),
             card: None,
+            key: String::new(),
             title: String::new(),
             name: String::new(),
             of: Vec::new(),
@@ -790,9 +794,16 @@ impl Arriving<'_> {
         self.left.last_mut().expect("one was put there")
     }
 
-    fn leave_of(&mut self, why: Why, board: &str, (number, title): (i64, &str), count: usize) -> &mut Left {
+    fn leave_of(
+        &mut self,
+        why: Why,
+        board: &str,
+        (key, number, title): (&str, i64, &str),
+        count: usize,
+    ) -> &mut Left {
         let left = self.leave(why, board, count);
         left.card = Some(number);
+        key.clone_into(&mut left.key);
         title.clone_into(&mut left.title);
         left
     }
@@ -1144,7 +1155,11 @@ impl Arriving<'_> {
                     one.fields.tags = self.tags(
                         card,
                         &name,
-                        (*number, one.fields.title.as_deref().unwrap_or_default()),
+                        (
+                            &card.key,
+                            *number,
+                            one.fields.title.as_deref().unwrap_or_default(),
+                        ),
                         &mut colours,
                     );
                     one
@@ -1460,7 +1475,7 @@ impl Arriving<'_> {
         if title.is_empty() {
             title = called(card, tool);
         }
-        let of = (number, title.as_str());
+        let of = (card.key.as_str(), number, title.as_str());
         let is_cut = whole.text.chars().count() > MAX_TITLE;
         if is_cut {
             self.leave_of(Why::LongTitle, board, of, whole.text.chars().count());
@@ -1627,7 +1642,7 @@ impl Arriving<'_> {
     /// A card over whose texts there was a fault: what is known of it without them.
     fn unread(&mut self, card: &SourceCard, (board, list): (&str, &ListGoes), number: i64) -> CardComes {
         let title = called(card, self.source.tool);
-        self.leave_of(Why::Unread, board, (number, &title), 1);
+        self.leave_of(Why::Unread, board, (&card.key, number, &title), 1);
         CardComes {
             item: None,
             is_copy: false,
@@ -1670,7 +1685,7 @@ impl Arriving<'_> {
         &mut self,
         card: &SourceCard,
         board: &str,
-        of: (i64, &str),
+        of: (&str, i64, &str),
         colours: &mut BTreeMap<String, String>,
     ) -> Option<Vec<String>> {
         let mut tags: Vec<String> = Vec::new();

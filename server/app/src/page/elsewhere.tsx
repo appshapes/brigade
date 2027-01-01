@@ -41,11 +41,11 @@ export function AlsoOnIt({ of, assignee }: { of: Elsewhere; assignee: string | u
 }
 
 /** Where it comes from, and the way there, where it still leads to the card. `list`: what its list is called here. */
-export function OfCard({ id, number, of, list, history }: { id: string; number: number; of: Elsewhere; list: string | undefined; history: readonly Event[] }) {
+export function OfCard({ id, number, state, of, list, history }: { id: string; number: number; state: Item["state"]; of: Elsewhere; list: string | undefined; history: readonly Event[] }) {
   const followed = useFollowed();
   const isOn = useFollows();
   const apart = (isOn ? followed : undefined)?.boards.flatMap(({ apart = [] }) => apart).find((one) => one.id === id);
-  const words = cardWords(of, list, history, apart?.what.some((one) => one === "list" || one === "ended") ? apart.there : undefined);
+  const words = cardWords(of, list, history, apart?.what.some((one) => one === "list" || one === "ended") ? apart.there : undefined, state === "dropped");
   // Its number is said where it is another than here: whoever has read it there looks for it.
   const its = of.board && !of.key && of.number && of.number !== number ? `card ${of.number}` : "";
   const says = <><b>{of.board || of.key || (of.number ? `Card ${of.number}` : "Its card")}</b>{(its || words) && <span className="quiet">, {[its, words].filter(Boolean).join(", ")}</span>}</>;

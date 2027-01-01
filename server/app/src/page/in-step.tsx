@@ -10,7 +10,7 @@ import { filesGo, goingOf, largeAt, TAKES_ALONG, wentStays } from "../core/files
 import { allStays, apartName, apartSaid, askedSaid, barOf, cameSaid, isAsked, standsOf, stayed, unreadSaid, waitSaid } from "../core/in-step.ts";
 import { count, tellsOf } from "../core/look.ts";
 import { copiesRow } from "../core/copies.ts";
-import { nameThere } from "../core/elsewhere.ts";
+import { nameThere, numbered } from "../core/elsewhere.ts";
 import { dayOf } from "../core/project.ts";
 import { trialEnded } from "../core/trials.ts";
 import type { BoardFollowed, FollowedAnswer } from "../shapes.ts";
@@ -24,7 +24,7 @@ import { Given, ListName, useFollowed, useNow, useSeen } from "./from-trello.tsx
 import { Icon } from "./icons.tsx";
 import { called, ListMark, Writer } from "./looks.tsx";
 import { useShown, useTeam, wasAnOwners, When } from "./team.tsx";
-import { useOpenItem } from "./ui.tsx";
+import { useOpenItem, useUi } from "./ui.tsx";
 
 /** Asks the server for something of the owner's, and says what became of it. */
 export function useAct(done: (failed?: Failed) => void) {
@@ -63,6 +63,7 @@ export function ItsState({ board, answer, isYours, lets }: { board: BoardFollowe
   const by = paused && (paused.by === shown.you ? "You" : called(shown, shown.people.find(({ id }) => id === paused.by)?.name));
   const stands = standsOf(board, answer, now, by, isYours);
   const back = useTakesBack(board);
+  const ui = useUi();
   const goesOn = useAct(() => undefined);
   const icon = { "in step": "check", asking: "waits", behind: "waits", paused: "waits", cut: "link", barred: "waits" } as const;
   const look = { "in step": "its-state", asking: "its-state is-paused", behind: "its-state is-moving", paused: "its-state is-paused", cut: "its-state is-stopped", barred: "its-state is-moving" };
@@ -73,7 +74,10 @@ export function ItsState({ board, answer, isYours, lets }: { board: BoardFollowe
         <h2 aria-live="polite">{stands.title}</h2>
         <p className={stands.is === "cut" || stands.is === "barred" ? undefined : "quiet small"}>{stands.says}</p>
         {(back.failed ?? goesOn.failed) && <p role="alert">{back.failed ?? goesOn.failed}</p>}
-        {isYours && stands.is === "cut" && <p className="acts">{stands.back && <button type="button" className="first" aria-disabled={back.isSent} onClick={back.brings}>Bring it back</button>}{lets}</p>}
+        {isYours && stands.is === "cut" && <p className="acts">{stands.back && (board.tool === "jira"
+          // Whoever closed the space may have meant it, so it is shown to be theirs anew.
+          ? <button type="button" className="first" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "from-jira", back: board })}>Bring it back…</button>
+          : <button type="button" className="first" aria-disabled={back.isSent} onClick={back.brings}>Bring it back</button>)}{lets}</p>}
         {isYours && stands.is === "paused" && <p><button type="button" className="first" aria-disabled={goesOn.isSent} onClick={() => void goesOn.run(() => ask("pause", { ...askOf(team_ref, board), is_paused: false }, AbortSignal.timeout(LOADS)))}>Go on</button></p>}
       </div>
       {board.link && <a className="button" href={board.link} target="_blank" rel="noopener noreferrer">Open it {tellsOf(board).at} <Icon is="out" /></a>}
@@ -243,7 +247,7 @@ export const Its = ({ name, count: many, children }: { name: string; count?: num
 );
 
 /** A work item, with what is to say of it under its title. */
-function Row({ id, number, title, says, mark, end }: { id: string | undefined; number?: number | undefined; title: string; says: string; mark: ReactNode; end?: ReactNode }) {
+function Row({ id, number, title, says, mark, end }: { id: string | undefined; /** What it is called by. */ number: string | undefined; title: string; says: string; mark: ReactNode; end?: ReactNode }) {
   const open = useOpenItem();
   const words = <>{mark}<span className="change"><span className="title">{number !== undefined && <><span className="number">{number}</span> </>}{title}</span><span className="quiet small">{says}</span></span>{end && <span className="end quiet small">{end}</span>}</>;
   return <li>{id ? <a href={open.address(id)} data-id={id} onClick={(event) => open.click(event, id)}>{words}</a> : <div className="room">{words}</div>}</li>;
@@ -302,6 +306,7 @@ export function ItsWork({ boards, came: all = [], isYours, isOne }: { boards: re
   const apart = boards.flatMap(({ id: board, apart: others = [], stays: kept = [] }) => others.filter(({ number }) => !kept.some((one) => one.number === number)).map((one) => ({ one, board })));
   const apart_count = boards.reduce((sum, { apart: others = [], apart_count: many = 0 }) => sum + many - others.length, apart.length);
   const listOf = (id: string) => shown.byId.get(id)?.list;
+  const calledBy = ({ id, number }: { id: string; number: number }) => numbered(shown.byId.get(id) ?? { number });
   return (
     <>
       {isSeen && <Waiting board={isSeen} isYours={isYours} close={() => (setSeen(undefined), copied.length === 0 && document.querySelector<HTMLElement>(".page h1")?.focus({ preventScroll: true }))} />}
@@ -309,23 +314,23 @@ export function ItsWork({ boards, came: all = [], isYours, isOne }: { boards: re
       {unread > 0 && <div className="lost" role="note"><p>{unreadSaid(unread)}</p></div>}
       {here.length > 0 && (
         <Its name="Does not go to Trello" count={here.length}>
-          <Some of={here}>{({ item, board, says }) => <Row key={`${board} ${item.id}`} id={item.id} number={item.number} title={item.title} says={`${on(board)}${says}`} mark={<ListMark shown={shown} list={item.list} />} />}</Some>
+          <Some of={here}>{({ item, board, says }) => <Row key={`${board} ${item.id}`} id={item.id} number={numbered(item)} title={item.title} says={`${on(board)}${says}`} mark={<ListMark shown={shown} list={item.list} />} />}</Some>
         </Its>
       )}
       {apart.length > 0 && (
         <Its name={apartName(apart.map(({ one }) => one), t)} count={apart_count}>
-          <Some of={apart}>{({ one, board }) => <Row key={one.id} {...one} says={`${on(board)}${apartSaid(one, t)}`} mark={listOf(one.id) ? <ListMark shown={shown} list={listOf(one.id)!} /> : <Icon is="page" />} />}</Some>
+          <Some of={apart}>{({ one, board }) => <Row key={one.id} {...one} number={calledBy(one)} says={`${on(board)}${apartSaid(one, t)}`} mark={listOf(one.id) ? <ListMark shown={shown} list={listOf(one.id)!} /> : <Icon is="page" />} />}</Some>
           {apart_count > apart.length && <p className="quiet small">And {count(apart_count - apart.length)} more.</p>}
         </Its>
       )}
       {came.length > 0 && (
         <Its name="What came">
-          <Some of={came}>{(one) => <Row key={`${one.id} ${one.at} ${one.what}`} {...one} says={`${on(one.board)}${nameThere(one.by, one.theirs, shown.people) || "Somebody"} ${cameSaid(one)}`} mark={<Writer shown={shown} name={one.by} id={undefined} theirs={one.theirs} />} end={<When at={one.at} />} />}</Some>
+          <Some of={came}>{(one) => <Row key={`${one.id} ${one.at} ${one.what}`} {...one} number={calledBy(one)} says={`${on(one.board)}${nameThere(one.by, one.theirs, shown.people) || "Somebody"} ${cameSaid(one)}`} mark={<Writer shown={shown} name={one.by} id={undefined} theirs={one.theirs} />} end={<When at={one.at} />} />}</Some>
         </Its>
       )}
       {(stays.length > 0 || archived.length > 0 || copied.length > 0) && (
         <Its name="What did not come" count={stays.length + archived.length + copied.length}>
-          <Some of={stays} last={[...copied.map((its) => <CopiesRow key={`copies ${its.id}`} board={its} see={() => setSeen(its.id)} />), ...archived.map((its) => <Archived key={its.id} board={its} isYours={isYours} isOne={isOne} />)]}>{({ key, board, card, title, says, isPassword }) => <Row key={key} id={card === undefined ? undefined : byNumber.get(card)?.id} number={card} title={title || byNumber.get(card!)?.title || ""} says={`${on(board)}${says}`} mark={<Icon is={isPassword ? "lock" : "page"} />} />}</Some>
+          <Some of={stays} last={[...copied.map((its) => <CopiesRow key={`copies ${its.id}`} board={its} see={() => setSeen(its.id)} />), ...archived.map((its) => <Archived key={its.id} board={its} isYours={isYours} isOne={isOne} />)]}>{({ key, board, card, title, says, isPassword }) => <Row key={key} id={card === undefined ? undefined : byNumber.get(card)?.id} number={card === undefined ? undefined : numbered(byNumber.get(card) ?? { number: card })} title={title || byNumber.get(card!)?.title || ""} says={`${on(board)}${says}`} mark={<Icon is={isPassword ? "lock" : "page"} />} />}</Some>
           {boards.some(({ tool }) => tool === "jira") && <p className="quiet small">Comments that Jira does not show to Brigade do not come here either, and we cannot count them.</p>}
         </Its>
       )}

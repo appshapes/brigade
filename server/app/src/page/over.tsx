@@ -63,7 +63,7 @@ export function Over({ commands }: { commands: () => Command[] }) {
     case "from-trello":
       return <FromTrello close={close} />;
     case "from-jira":
-      return <FromJira close={close} />;
+      return <FromJira key={over.back?.id} back={over.back} close={close} />;
     case "add-project":
       return <AddProject close={close} />;
     case "add-requirement":

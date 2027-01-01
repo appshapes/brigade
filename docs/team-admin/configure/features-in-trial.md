@@ -186,7 +186,7 @@ When nothing shows up for five minutes, your company may let only its own people
 
 ## A space from Jira
 
-A *space* is what Jira called a project before. You see yours as it would stand here before one press brings it. Brigade changes nothing in Jira.
+A *space* is what Jira called a project before. You see yours as it would stand here before one press brings it, and from then on your board follows it. Brigade changes nothing in Jira.
 
 1. Turn **Jira** on under **In trial**, for everybody.
 2. Press **Bring it from Jira**. It is on Home while your board is empty, and on **Lists** always.
@@ -258,7 +258,17 @@ The page **Jira**, under **The team**, tells everybody in the team how many work
 - **Pause** it, and **Go on** later.
 - **Let go of it…** All work items stay here, with their comments and their keys, and nothing in Jira changes. Brigade reads nothing more in that space. It can still open it, until somebody takes that away in Jira.
 
-**When Brigade cannot open the space any more,** the page says so, and not why, because Jira does not say it. Everything here stays as it is. Nothing goes on by itself, also when Brigade can open the space again, because whoever closed it may have meant it. Let go of the space here and bring it again, with a new code. What is here already is found again and does not come twice.
+**It stays in step.** What somebody adds, moves, changes or finishes in Jira is so here mostly within a minute, and so is a comment. A few things can take up to an hour, and longer in a very large space: a link between two work items, one that went to another space, and one that Brigade may not open any more. Once a day Brigade reads the whole space again, and a change that it did not recognise before comes then.
+
+- **A version that is released in Jira comes out here,** and its finished work leaves the lists with it. In a space with no versions an epic that is done does the same. When Jira takes that back, the release is one to come here again, and Home says so.
+- **Finished work with no version to wait for** leaves the lists 14 days after it was finished.
+- **One that is deleted in Jira,** or that Brigade may not open any more, ends here, unless somebody worked on it here. Jira does not say which of the two it is.
+- **What you do here stays here.** The page lists it under **Changed here and not in Jira**: work in another list, with another title or in another release than there. When somebody changes the same thing in Jira later, theirs holds. Of a title or a description both texts stand, until somebody here says which it is to be.
+- **While Jira does not answer,** the page says since when. Nobody has to do anything: what changed meanwhile comes with the first answer.
+
+**When somebody restricts a work item or a comment in Jira later,** nothing more of it comes, and a comment is taken off its work item here. The work item says that it is shown only to some people in Jira, or that it cannot be read there any more, and has the text that came until then. Finished work that has left the lists is not read again, so a comment on it stays here. **What came before cannot be taken back:** it is in the history, on the machine of every member.
+
+**When Brigade cannot open the space any more,** the page says so and since when, and not why, because Jira does not say it. Everything here stays as it is, and can be worked on. Nothing goes on by itself, also when Brigade can open the space again, because whoever closed it may have meant it. Press **Bring it back…**: the window shows how to let Brigade in, and a new code for the space. What changed there meanwhile comes then. Or let go of the space here.
 
 ## Who has it
 

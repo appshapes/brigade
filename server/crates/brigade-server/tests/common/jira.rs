@@ -173,7 +173,7 @@ fn written(seconds: i64) -> String {
 }
 
 /// An issue was finished as long ago as it was on 2027-01-02, for which the made-up spaces were written: what is done leaves the lists after
-/// some days, and a test reads the clock.
+/// some days, and the server reads the clock.
 fn is_as_old(issue: &mut Value) {
     let since = &mut issue["fields"]["statuscategorychangedate"];
     if let Some(text) = since.as_str() {

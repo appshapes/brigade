@@ -322,7 +322,8 @@ last read, as for Trello.
 | When a space has a change | which issues changed since the last complete search, and then those issues | about one point for each issue |
 | Each minute | the versions of each space that uses them. To release one, take it back, rename it or archive it changes no issue and not the time of the space [tried] | 60 calls an hour for each space |
 | Each hour | the versions of each space that uses epics, so that its page can offer the change (section 2.5) | one call for each space |
-| Each hour, less often for large spaces, and when a space has fewer issues than before | the status, rank and time of change of every issue. It finds what the search missed, such as an issue that was moved to another space | one point for each issue |
+| Each hour, less often for large spaces, and when a space has fewer issues than before or other versions | where every issue stands: its status and since when, its type, its versions, its level and the issue above it. It finds what the search missed, such as an issue that was moved to another space. The rank comes with an issue that was changed, because a move changes its time | one point for each issue |
+| Each day | the whole space, for what neither shows, such as the new name of an epic that is a tag | as the first reading |
 
 - **Jira counts by the hour:** 65,000 points for a program [read; whether that holds for our account is not said]. The hourly reading takes a quarter of that at most, for all spaces together. A reading of all rows that a deletion asks for (10.2, group 1) counts in that quarter. When the quarter is used up, the deletion is found with the next hourly reading. Above some 16,000 issues it comes
   less often, and the page says how often. When Jira says "too often", the server waits as long as the answer says, and ten seconds when it says nothing, as at Trello (`held_for`).
@@ -455,7 +456,7 @@ constant `TRELLO`.
 | Which of all followed boards changed, and is each still there? | one call for all boards | one call for up to 50 spaces, named by their ids: `GET /project/search?id=…&expand=insight` has `lastIssueUpdateTime` for each and the number of its issues [read; marked experimental]. Both serve [tried]; sections 4.3 and 5 have what they do not show |
 | What is on this board that is other than it was? | the row of every open card, then each changed card by itself | search `updated >= …` for the ids, then `POST /issue/bulkfetch`, up to 100 issues a call when comments are asked for [read]. With each issue come its 20 newest comments and how many there are. The others are asked for by themselves, 100 at a time [tried] |
 | What of these cards, named by their ids? | one call a card | the same `bulkfetch`. It finds a moved issue as well, also by its old key [tried] |
-| What is on the whole board? | about six calls for 1,000 cards | the status, the rank and the time of change of every issue, which is the `Row` of today, then the issues whose row is another [concluded]. Ids alone show no changed text. A deleted comment moves that time too [tried] |
+| What is on the whole board? | about six calls for 1,000 cards | where every issue stands (section 5), and what was changed since by the search, then the issues whose row is another or that the search names. No time of change and no rank is asked for with the rows: of an issue with a level Brigade asks for no more than `docs/security.md` says. A deleted comment moves the time of its issue too [tried], so the search names it |
 
 What follows for the interface:
 
@@ -482,7 +483,7 @@ What follows for the interface:
 | `TakenOff` | the account is not on the board | the space is not among those that the account sees |
 | `AddedAgain` | it is on the board since another moment than before | it was not seen, and is seen again. That it was away between two looks is not seen. **This is what keeps the server from a board that can be another team's by now.** It hangs on what the server kept when it found the code (section 4.2) |
 | `MovedAway`, `MovedBack` | another workspace, and back | never: a space stays on its site [concluded] |
-| `Closed` | the board is closed | the space is archived or in the bin. The search can ask for each of the two [read; marked experimental]. Our account gets the space in the bin that way [tried]. An archived one could not be tried (section 12) |
+| `Closed` | the board is closed, and goes on by itself once it is open again | never: a space that is archived or in the bin cannot be opened, so it is `TakenOff` and waits for an owner and a new code (ADR 0154). The search can ask for each of the two [read; marked experimental], and our account gets the space in the bin that way [tried], but the answer would change nothing |
 
 **2. May it write, and write**
 
