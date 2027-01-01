@@ -618,9 +618,19 @@ fn a_card_that_can_be_read_again_is_seen_again() {
             as_is("open", "deleted", gone),
             "somebody here works on it"
         );
+        // A tool that goes on naming them as gone takes nothing off of which way they went.
+        both.minute += 1;
+        both.is_in_step();
         both.there.gone.clear();
         both.there.cards = cards;
-        both.looks();
+        // Read from what is written: a reader drops the word beside "open" by itself.
+        let back = texts(&both.looks());
+        let of_cards: Vec<_> = back
+            .iter()
+            .filter(|text| text.contains(r#""stands":"open""#))
+            .collect();
+        assert_eq!(of_cards.len(), 2, "{back:?}");
+        assert!(!back.iter().any(|text| text.contains(r#""gone""#)), "{back:?}");
         for nth in [1, 2] {
             assert_eq!(is(&both, nth), as_is("open", "open", ""));
         }

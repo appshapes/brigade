@@ -2,7 +2,7 @@
 // than there, and what stayed there. The server says what is so and since when; the sentences are made here.
 
 import type { ApartFrom, BoardFollowed, CameIn, Event, FilesCome, FollowedAnswer, ItemWhole, LeftThere, Person, StaysHere, Theirs } from "../shapes.ts";
-import { inTool, toolName } from "./elsewhere.ts";
+import { inTool } from "./elsewhere.ts";
 import { filesStay } from "./files-come.ts";
 import { ago } from "./from-trello.ts";
 import { count, differences } from "./look.ts";
@@ -226,7 +226,7 @@ export function staysSaid({ why, field, on }: Pick<StaysHere, "why" | "field" | 
 export function numberSaid({ what, by, theirs }: Pick<Event, "what" | "by" | "theirs">): string | undefined {
   const [, was, is] = /^renumbered from (\d+) to (\d+)$/.exec(what) ?? [];
   if (by || !is || (theirs && !theirs.old)) return undefined;
-  return theirs ? `renumbered from ${was} to its card’s number on ${toolName(theirs.tool)}, ${is}` : `renumbered from ${was}, a number for cards on Trello, to ${is}`;
+  return theirs ? `renumbered from ${was} to its card’s number ${inTool(theirs.tool)}, ${is}` : `renumbered from ${was}, a number for cards on Trello, to ${is}`;
 }
 
 /** Why the numbers of work that is made here jump, for whoever wonders. `isWhole`: every card here has its own. */

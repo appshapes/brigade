@@ -638,7 +638,7 @@ func workItemFormerlyLines(formerly []workItemFormerly, more int) []string {
 	out := make([]string, 0, len(formerly)+1)
 	for _, f := range formerly {
 		if f.Tool != "" {
-			out = append(out, "card "+itoa(f.Had)+" on "+workitem.ToolName(f.Tool)+": "+strconv.Quote(workItemText(f.Title))+" is "+itoa(f.Number)+" here; "+
+			out = append(out, "card "+itoa(f.Had)+" "+workitem.InTool(f.Tool)+": "+strconv.Quote(workItemText(f.Title))+" is "+itoa(f.Number)+" here; "+
 				itoa(f.Had)+" is "+strconv.Quote(workItemText(f.Holder)))
 			continue
 		}
@@ -1707,7 +1707,7 @@ func workItemByNumber(board *workitem.Board, number int) (*workitem.Item, error)
 		}
 		for _, it := range board.NumberedThere(number) {
 			if len(went) < workItemFormerlyShown && !slices.Contains(had, it) {
-				went = append(went, strconv.Quote(workItemText(it.Title))+" is card "+itoa(number)+" on "+workitem.ToolName(it.Elsewhere.Tool)+" and "+itoa(it.Number)+" here")
+				went = append(went, strconv.Quote(workItemText(it.Title))+" is card "+itoa(number)+" "+workitem.InTool(it.Elsewhere.Tool)+" and "+itoa(it.Number)+" here")
 			}
 		}
 		if len(went) > 0 {

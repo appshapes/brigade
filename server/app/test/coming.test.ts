@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright-core";
-import { cardWords, hasWayThere, numbered, releaseThere, rowsOf } from "../src/core/elsewhere.ts";
+import { cardWords, hasWayThere, startInTool, numbered, releaseThere, rowsOf } from "../src/core/elsewhere.ts";
 import { comingOf, dayOf, nextOf } from "../src/core/project.ts";
 import { hasWords } from "../src/core/view.ts";
 import type { Elsewhere, Item, ItemWhole, Project, Release, Work } from "../src/shapes.ts";
@@ -87,6 +87,7 @@ test("what another tool says too stands in lines, and how it ended there beside 
   assert.equal(gone("unreadable", "cannot be read in Jira any more"), `not readable there since ${dayOf("2027-01-05T12:00:00Z", "short")}`);
   assert.equal(gone("unreadable"), "cannot be read there any more");
   assert.deepEqual([{ stands: "deleted" }, { stands: "deleted", gone: "unreadable" }, { stands: "deleted", gone: "for some" }, { stands: "done" }].map((one) => hasWayThere(one as Elsewhere)), [false, false, true, true]);
+  assert.deepEqual(["trello", "jira"].map(startInTool), ["On Trello", "In Jira"]);
   assert.equal(releaseThere({ tool: "jira", id: "1", is: "epic", key: "FERRY-15" }, "The winter…", "Ferry app"), "The epic FERRY-15 of Ferry app");
   assert.equal(releaseThere({ tool: "jira", id: "1", is: "version" }, "1.7", "Ferry app"), "The version 1.7 of Ferry app");
 });

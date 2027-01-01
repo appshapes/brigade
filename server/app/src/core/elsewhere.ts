@@ -8,6 +8,8 @@ export const toolName = (tool: string): string => NAMES[tool] ?? tool;
 
 /** Where something is, as people say it of that tool. */
 export const inTool = (tool: string): string => `${tool === "jira" ? "in" : "on"} ${toolName(tool)}`;
+/** The same at the start of a line: "On Trello", "In Jira". */
+export const startInTool = (tool: string): string => inTool(tool).replace(/^[io]/, (first) => first.toUpperCase());
 
 /** What something is called by: its key from another tool, or its number, or that there is none yet. */
 export const numbered = ({ number, key }: Pick<Item, "number" | "key">): string => key ?? (number > 0 ? String(number) : "new");

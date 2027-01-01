@@ -1688,6 +1688,8 @@ impl<'a> Look<'a> {
                         now.board = name_of(name, brigade_board::elsewhere::MAX_NAME, "");
                         now.list.clear();
                     }
+                    // Which way one went that had gone before stays said.
+                    None if now.stands == DELETED => {}
                     None => stands_now(&mut now, DELETED),
                 }
             } else if (is_awaited || goes_on(&item.state) && [MOVED, DELETED].contains(&was.stands.as_str()))

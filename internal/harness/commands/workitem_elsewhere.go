@@ -213,7 +213,7 @@ func addedText(board *workitem.Board, e *workitem.Elsewhere) string {
 	if e == nil || e.Added == nil {
 		return ""
 	}
-	a, tool := e.Added, workitem.ToolName(e.Tool)
+	a := e.Added
 	var parts []string
 	if a.Title != "" {
 		parts = append(parts, "The whole title: "+a.Title)
@@ -234,9 +234,9 @@ func addedText(board *workitem.Board, e *workitem.Elsewhere) string {
 	}
 	switch {
 	case !a.Due.IsZero() && a.Complete:
-		parts = append(parts, "Due on "+tool+": "+a.Due.UTC().Format(elsewhereDay)+". Marked complete there.")
+		parts = append(parts, "Due "+workitem.InTool(e.Tool)+": "+a.Due.UTC().Format(elsewhereDay)+". Marked complete there.")
 	case !a.Due.IsZero():
-		parts = append(parts, "Due on "+tool+": "+a.Due.UTC().Format(elsewhereDay)+".")
+		parts = append(parts, "Due "+workitem.InTool(e.Tool)+": "+a.Due.UTC().Format(elsewhereDay)+".")
 	}
 	var rows []string
 	for _, one := range a.Lines {

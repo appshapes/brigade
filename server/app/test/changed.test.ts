@@ -41,8 +41,8 @@ test("everything that can change is a sentence, and what this app does not know 
 });
 
 test("a release that was taken back says what became of its work", () => {
-  const as = (...all: [stands: string, state: string, kind?: string][]) => {
-    const had = all.map(([stands, state, kind], nth) => ({ id: `w${nth}`, number: nth, title: "", stands, state, kind }));
+  const as = (...all: [stands: string, state: string, kind?: string, shipped?: true][]) => {
+    const had = all.map(([stands, state, kind, shipped], nth) => ({ id: `w${nth}`, number: nth, title: "", stands, state, kind, shipped }));
     return backWords({ byId: new Map(had.map((one) => [one.id, one])), lists: [{ key: "done", name: "Finished" }], finished_list: "done" } as unknown as Parameters<typeof backWords>[0], { had_carried: had.map(({ id }) => id) } as unknown as Parameters<typeof backWords>[1]);
   };
   const [open, back, over] = [["lists", "open"], ["done", "open"], ["done", "done"]] as [string, string][];
@@ -52,6 +52,9 @@ test("a release that was taken back says what became of its work", () => {
   assert.equal(as(open!), "");
   // A roadmap item that went out with its work is none of it.
   assert.equal(as(back!, ["done", "done", "roadmap"]), "1 work item is back in Finished");
+  // What went out in another release since is not back.
+  assert.equal(as(back!, ["done", "open", "", true]), "1 work item is back in Finished");
+  assert.equal(as(["done", "open", "", true]), "");
 });
 
 test("a day is the reader's own, on both sides of UTC and where a clock changes", () => {

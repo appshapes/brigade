@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { Navigate, useNavigate } from "@tanstack/react-router";
 import { daysAgo, startOf } from "../core/changed.ts";
 import type { Shown } from "../core/store.ts";
-import { nameThere, toolName } from "../core/elsewhere.ts";
+import { nameThere, startInTool } from "../core/elsewhere.ts";
 import { dayBeside, dayFrom, hoursOf, isComment, isOfEntry, marksOf, rowsOfDay, rowsOfOne, stepIn, timelineView, type Day, type TimelineView } from "../core/timeline.ts";
 import { IN_TRIAL, onTrials, trialOf } from "../core/trials.ts";
 import type { Item, TrialName, Trials, Written } from "../shapes.ts";
@@ -349,7 +349,7 @@ function Drawing({ shown, entries, along, opens }: Shows) {
                   <ItemMark shown={shown} item={item} /><span className="number">{numbered(item)}</span><span className="cut">{item.title}</span>
                 </a>
               ) : (
-                <span className="its-name"><span className="cut">{session ?? (theirs ? `On ${toolName(theirs.tool)}` : "In the app")} <span className="quiet">{by ? (theirs ? nameThere(by, theirs) : signed(shown, by, by_id, called(shown, by))) : "Somebody"}</span></span></span>
+                <span className="its-name"><span className="cut">{session ?? (theirs ? startInTool(theirs.tool) : "In the app")} <span className="quiet">{by ? (theirs ? nameThere(by, theirs) : signed(shown, by, by_id, called(shown, by))) : "Somebody"}</span></span></span>
               )}
               <div className="its-line">
                 {lines.map((at) => <i key={at} style={{ "--at": at } as CSSProperties} />)}
