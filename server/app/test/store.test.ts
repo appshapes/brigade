@@ -9,6 +9,7 @@ import type { Changes, Item, List } from "../src/shapes.ts";
 import { columns, countsOf, hasEnded, inWords, isLost, onBoard, reordered, roadmapOf, seenIn, tally, waitsOf, withWait, type Many, type View } from "../src/core/view.ts";
 import { dice } from "../standin/made.ts";
 import { elsewhere, standIn, TEAMS, type StandIn } from "../standin/server.ts";
+import { until } from "./until.ts";
 
 let server: StandIn;
 let store: Store;
@@ -41,13 +42,6 @@ const shown = (id: string) => store.shown!.byId.get(id)!;
 const there = (id: string) => board().held.get(id)!.whole;
 const some = (fits: (item: Item) => boolean) => store.shown!.items.find((item) => !item.kind && !hasEnded(item) && item.stands !== "later" && fits(item))!;
 const refused = () => notices.filter(({ kind }) => kind !== "done");
-async function until(true_: () => boolean, what: string): Promise<void> {
-  const end = Date.now() + 15_000;
-  while (!true_()) {
-    if (Date.now() > end) assert.fail(`never: ${what}`);
-    await new Promise((over) => setTimeout(over, 2));
-  }
-}
 const answered = () => until(() => store.shown!.unsent === 0, "every act answered");
 async function current(): Promise<void> {
   const answer = await ask("changes", { team_ref: TEAMS.ours, after: store.cursor, wait_seconds: 0 });

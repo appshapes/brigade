@@ -1,7 +1,7 @@
 // Everything that can be done, once: the keys, the command menu and the list of keys all read it from here.
 
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import type { Item, Spot } from "../shapes.ts";
 import type { Store } from "../core/store.ts";
 import { canAsk } from "../core/decisions.ts";
@@ -373,7 +373,9 @@ export function useKeys(commands: () => Command[], beside: string | undefined, u
   const heard = useRef(used);
   heard.current = used;
   useAim(beside);
-  useEffect(() => {
+  // Before the page is drawn, here and wherever a page listens for a key or the pointer: `useEffect` can come after that, and what a person
+  // does in between would be lost.
+  useLayoutEffect(() => {
     let first: { key: string; at: number } | undefined;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || document.querySelector("dialog[open]")) return;

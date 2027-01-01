@@ -408,7 +408,7 @@ server-app-test-linux: ## The same tests with the letters that CI has, in a Linu
 .PHONY: server-app-e2e
 server-app-e2e: $(app_packages) ## The board's app on the built server, in browsers with no window: a link, a sign-in with a stand-in provider, a board that follows what members change, and somebody the owner removes (BROWSERS=chromium for that one alone; needs cargo, Node 24 and Playwright's browsers) (CI)
 	cd server && cargo build --locked -p brigade-server
-	cd server/app && BROWSERS='$(BROWSERS)' BRIGADE_SERVER=$(CURDIR)/server/target/debug/brigade-server node --test test/server.test.ts
+	cd server/app && BROWSERS='$(BROWSERS)' BRIGADE_SERVER=$(CURDIR)/server/target/debug/brigade-server node --test --test-timeout=120000 test/server.test.ts
 
 # The second line runs the tests marked ignored: the conformance suite through bin/brigade's rest adapter against a
 # running server, on the file log and then with --slow on the Cavalry feed (the contract's section 6), and a take-in

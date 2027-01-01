@@ -10,6 +10,7 @@ import type { Changes, Item } from "../src/shapes.ts";
 import { columns, hasEnded, isOff, isWork } from "../src/core/view.ts";
 import { LANTERN } from "../standin/made.ts";
 import { elsewhere, standIn, TEAMS, type StandIn } from "../standin/server.ts";
+import { until } from "./until.ts";
 
 let server: StandIn;
 let store: Store;
@@ -43,13 +44,6 @@ const some = (count: number, fits: (item: Item) => boolean = () => true): string
   assert.equal(all.length, count, "so many are there");
   return all.map(({ id }) => id);
 };
-async function until(isSo: () => boolean, what: string): Promise<void> {
-  const end = Date.now() + 15_000;
-  while (!isSo()) {
-    if (Date.now() > end) assert.fail(`never: ${what}`);
-    await new Promise((over) => setTimeout(over, 2));
-  }
-}
 const answered = () => until(() => store.shown!.unsent === 0, "every act answered");
 const texts = () => notices.map(({ kind, several, text }) => [kind, several, text].filter(Boolean).join(": "));
 /** What of a work item somebody can say, and so what an undo has to give back. */

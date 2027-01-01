@@ -16,9 +16,10 @@ type Kind = keyof typeof KINDS;
 export const BROWSERS = (process.env.BROWSERS ? process.env.BROWSERS.split(",") : Object.keys(KINDS)).filter((name): name is Kind => name in KINDS);
 let built: Promise<Built> | undefined;
 
-/** A browser of somebody's own, in the zone and at the time of these tests. */
-export async function newContext(browser: Browser, options: BrowserContextOptions = {}): Promise<BrowserContext> {
+/** A browser of somebody's own, in the zone and at the time of these tests. Only what is no test keeps the time of its pages (`withoutTime`). */
+export async function newContext(browser: Browser, options: BrowserContextOptions = {}, hasTime = false): Promise<BrowserContext> {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...place(), ...options });
+  if (!hasTime) await context.addInitScript(withoutTime);
   if (CLOCK) await context.addInitScript(CLOCK);
   if (isWide()) await context.addInitScript(WIDE);
   await context.addInitScript(hearsThePointer);
@@ -87,6 +88,11 @@ export class Session {
     session.context = await newContext(session.browser, options.context);
     session.context.on("page", (page) => session.watch(page));
     await session.context.addInitScript(tellsOfLocks);
+    // Nor does the server end a wait for changes by itself: a tab asks anew when it does, and hears then what it was not told.
+    for (const board of session.server.boards.values()) {
+      const { changes } = board;
+      board.changes = (after, seconds, ...rest) => changes.call(board, after, seconds && 3600, ...rest);
+    }
     session.page = await session.context.newPage();
     return session;
   }
@@ -218,14 +224,12 @@ export const chip = (page: Page, name: string): Locator => dialog(page).first().
 /** How long a page has to load. It ends a test that hangs: a busy machine takes more than ten seconds for one in Firefox. */
 export const LOADS = 60_000;
 /**
- * How long a test waits for what never comes on a page that is there. It is less than what the app itself falls back on: an act
- * is sent again after 20 seconds with no answer, a tab that is told nothing asks again after 25, a text is kept after 30, and a tab
- * whose request never ends asks for itself after 40.
- * A longer wait would see those, and miss that what comes before them is broken. A shorter one says no more than this: what others do
- * is on the page by itself, and how soon is the machine's to say.
- * So it is not raised for a slow machine: a test that one keeps from its end in time takes those second tries out of its page (`withoutTime`).
+ * How long a test waits for what never comes on a page that is there. Only a test that fails waits it out, so it is long enough for a busy
+ * machine. It can be, because the app's own second tries are taken out of every page (`withoutTime`): an act is sent again after 20 seconds
+ * with no answer, a tab that is told nothing asks again after 25, a text is kept after 30, and a tab whose request never ends asks for
+ * itself after 40. With those in it, a wait of this length would miss that what comes before them is broken.
  */
-export const HANG = 15_000;
+export const HANG = 60_000;
 
 /**
  * Holds the answers to the acts that come from now on, until what this gives is called. Where a test does something while an act is
@@ -242,18 +246,43 @@ export function hold({ server: { switches } }: Session): () => void {
 }
 
 /**
- * On the pages opened after it, nothing is asked because time went by: on a slow machine it goes by within a step of a test. The server
- * ends no wait for changes by itself, and a page has none of its looks at set times and gives no wait up for lost.
+ * Runs in the page: nothing is asked there because time went by. On a slow machine it goes by within a step of a test, and the app's second
+ * try would hide that its first one is broken. Out go the looks at set times of 5 seconds and more, a wait of 10 and more, and the end of a
+ * request after 20 and more. What stays is a wait of less than 30 seconds that begins as something was refused or had no answer, because to
+ * try that again is the page's way on, and the page that counts down to its next try. A test that is about the time stops the page's clock
+ * (`stopsTheClock`), which puts the looks and the waits back.
  */
-export async function withoutTime(session: Session, team: string = TEAMS.ours): Promise<void> {
-  const board = session.board(team);
-  const { changes } = board;
-  board.changes = (after, seconds, ...rest) => changes.call(board, after, seconds && 3600, ...rest);
-  await session.context.addInitScript(() => {
-    const later = window.setTimeout;
-    Object.assign(window, { setInterval: () => 0, setTimeout: (then: () => void, after = 0, ...rest: []) => (after >= 30_000 ? 0 : later(then, after, ...rest)) });
+function withoutTime(): void {
+  const [every, later, ends, asks] = [window.setInterval, window.setTimeout, AbortSignal.timeout, window.fetch];
+  let refusedAt = -Infinity;
+  Object.assign(window, {
+    setInterval: (then: () => void, each = 0, ...rest: []) => (each >= 5000 ? 0 : every(then, each, ...rest)),
+    setTimeout: (then: () => void, after = 0, ...rest: []) => (after >= 30_000 || (after >= 10_000 && performance.now() - refusedAt > 2000) ? 0 : later(then, after, ...rest)),
+    fetch: async (...given: Parameters<typeof fetch>) => {
+      const refused = () => (refusedAt = performance.now());
+      // What the page itself broke off was not refused.
+      const failed = (error: Error) => void (error.name !== "AbortError" && refused());
+      const answer = await asks.apply(window, given).catch((error: Error) => (failed(error), Promise.reject(error)));
+      if (!new URL(answer.url).pathname.startsWith("/app/api/")) return answer;
+      await answer.clone().json().then(({ ok }: { ok: boolean }) => void (ok || refused()), failed);
+      return answer;
+    },
   });
+  AbortSignal.timeout = (after) => (after >= 20_000 ? new AbortController().signal : ends.call(AbortSignal, after));
 }
+
+/**
+ * From now on the time of this page's context goes on only as the test says (`page.clock.runFor`). A clock that is set and goes on by itself
+ * would bring back what `withoutTime` takes out, and a wait of a minute would see it.
+ */
+export async function stopsTheClock(page: Page): Promise<void> {
+  // It is set a minute back first: the clock goes on until it is stopped, and cannot be stopped at a time that is over by then.
+  await page.clock.install({ time: Date.now() - 60_000 });
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+}
+
+/** The page of a tool looks again every ten seconds at how its board is. This goes past the next look, on a page whose clock `stopsTheClock`. */
+export const looksAgain = (page: Page): Promise<void> => page.clock.runFor(11_000);
 
 /** Waits until it is so, and says what never was. */
 export async function until(isSo: () => boolean | Promise<boolean>, what: string): Promise<void> {

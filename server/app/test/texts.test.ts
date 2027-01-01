@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Refusal } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
-import { card, dialog, edit, hold, leavesBehind, newContext, nothingStored, panel, until } from "./browser.ts";
+import { card, dialog, edit, hold, leavesBehind, newContext, nothingStored, panel, stopsTheClock, until } from "./browser.ts";
 import { browser, on, told, send } from "./chromium.ts";
 import { withEachLetters } from "./letters.ts";
 import { hasEnded } from "../src/core/view.ts";
@@ -94,7 +94,7 @@ describe("a title and a description keep themselves", () => {
 
   test("one long edit writes the description when somebody stops, and never at every pause", async () => {
     const item = long();
-    await on.page.clock.install();
+    await stopsTheClock(on.page);
     const page = await on.open(`board/${item.id}`);
     await edit(page, "Begun");
     for (let nth = 0; nth < 20; nth++) {
@@ -558,7 +558,7 @@ describe("a title and a description keep themselves", () => {
 
   test("somebody else's blank lines are another text, and nothing is sent again and again", async () => {
     const item = long();
-    await on.page.clock.install();
+    await stopsTheClock(on.page);
     const page = await on.open(`board/${item.id}`);
     await edit(page, "- a\n- b");
     await away();
