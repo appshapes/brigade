@@ -218,7 +218,7 @@ function BringsBack({ board, name, isToShow, isWhole, says, isSent, again, close
       {says && !(isToShow && answer && !answer.word) && <p role="alert">{says}</p>}
       {!answer || isMissed ? <p className="quiet" role="status">{failed ?? "Asking Trello…"}</p> : isToShow && answer.word ? (
         <div className="to-do"><p><b>Make a list there with this name, as an admin of the board,</b> so that we know it is still yours. You can archive it once the board is back here.</p><ListName word={answer.word} isNew={isNew} missedOn={wasMissed ? name : undefined} /></div>
-      ) : isToShow ? <p role="status"><b>We see that it is yours.</b> Press “Bring it back”.</p> : <div className="to-do"><p><b>Add Brigade to {name} on Trello,</b> as you would a colleague. Its address:</p><Given text={answer.mail_address} />{isWhole && <p>Or, where somebody made the board private, let the whole workspace see it again.</p>}</div>}
+      ) : isToShow ? <p role="status"><b>We see that it is yours.</b> Press “Bring it back”.</p> : <div className="to-do"><p><b>Add Brigade to {name} on Trello,</b> as you would a colleague. Its address:</p><Given text={answer.mail_address} />{isWhole && <p className="quiet small or-else">Or, where somebody made the board private, let the whole workspace see it again.</p>}</div>}
       <p className="quiet small">The cards are known, and nothing comes twice.</p>
       <div className="acts">
         <button type="button" onClick={close}>Close</button>
