@@ -21,7 +21,7 @@ use serde::Serialize;
 use crate::arrive::{Arrival, write_as};
 use crate::back::Along;
 use crate::source::{
-    Attached, Kept, NotHere, Piece, Smaller, Source, SourceBoard, SourceCard, Tool, Writers,
+    Attached, GoneFiles, Kept, NotHere, Piece, Smaller, Source, SourceBoard, SourceCard, Tool, Writers,
 };
 use crate::withheld::clean;
 
@@ -97,6 +97,11 @@ pub fn links(card: &SourceCard) -> (Vec<WebLink>, LinksLeft) {
 #[must_use]
 pub fn stay(card: &SourceCard, item: Option<&Item>, tool: Tool) -> usize {
     let here = item.map_or(&[][..], |item| &item.files);
+    // Of which files it is the number, nobody knows now. Those that came hang there still, as far as anybody knows.
+    if card.says_no_files {
+        let came = here.iter().filter(|file| is_theirs(file, tool)).count();
+        return card.files.saturating_sub(came);
+    }
     let is_here = |one: &&Attached| {
         here.iter()
             .any(|file| is_theirs(file, tool) && file.there == one.id)
@@ -138,7 +143,8 @@ impl From<&SourceCard> for Hangs {
                 .filter(|one| matches!(one.is, Kept::There { .. }))
                 .cloned()
                 .collect(),
-            count: card.files,
+            // That one is there of which nothing is said: it is none that somebody took off.
+            count: card.files.max(usize::from(card.says_no_files)),
             active: Instant::parse(&card.active).unwrap_or_default(),
             told: Vec::new(),
         }
@@ -146,6 +152,12 @@ impl From<&SourceCard> for Hangs {
 }
 
 impl Hangs {
+    /// Whether the tool said now which files there are.
+    #[must_use]
+    pub fn is_known(&self) -> bool {
+        !self.all.is_empty() || !self.told.is_empty() || self.count == 0
+    }
+
     /// The files on the cards of a board that `is_wanted` says yes to, by the cards, with what the tool says of those that stay.
     #[must_use]
     pub fn on(board: &SourceBoard, is_wanted: impl Fn(&SourceCard) -> bool) -> BTreeMap<String, Self> {
@@ -198,7 +210,7 @@ pub struct Files<'a> {
 /// files stay; `most` is the largest file that the server takes.
 ///
 /// One that is on the work item, or was and was taken off here, does not come again. One that somebody put back here after it was
-/// taken off there stays here.
+/// taken off there stays here. One that is gone for good comes again when it is there again, unless somebody here had removed it before.
 #[must_use]
 pub fn files<'a>(
     card: &'a Hangs,
@@ -211,6 +223,11 @@ pub fn files<'a>(
     let was_here = item.map_or(&[][..], |item| &item.files_gone);
     // What is at its cap takes nothing any more, and gives nothing away.
     let is_full = item.is_some_and(|item| item.changes() >= MAX_CHANGES);
+    let is_for_good = tool.gone_files == GoneFiles::ForGood;
+    let has_come = |id: &str| {
+        let mut all = here.iter().chain(was_here);
+        all.any(|file| is_theirs(file, tool) && file.there == id && (!file.for_good || file.was_removed))
+    };
     let mut out = Files::default();
     let mut has = here.len();
     let mut there: Vec<(&Attached, Option<u64>, bool)> = Vec::new();
@@ -225,11 +242,7 @@ pub fn files<'a>(
         if one.is_own || here.iter().chain(was_here).any(|file| file.went == one.id) {
             continue;
         }
-        if here
-            .iter()
-            .chain(was_here)
-            .any(|file| is_theirs(file, tool) && file.there == one.id)
-        {
+        if has_come(&one.id) {
             continue;
         }
         let stays = if tool.writers == Writers::OnTheBoard && !people.contains(one.by.as_str()) {
@@ -251,11 +264,6 @@ pub fn files<'a>(
             }
         }
     }
-    let has_come = |id: &str| {
-        here.iter()
-            .chain(was_here)
-            .any(|file| is_theirs(file, tool) && file.there == id)
-    };
     for (id, why) in &card.told {
         match why {
             NotHere::NoActivePerson if has_come(id) => {}
@@ -264,7 +272,8 @@ pub fn files<'a>(
         }
     }
     // A card of which only the number of its files is known says nothing of any of them.
-    if !is_full && (!card.all.is_empty() || !card.told.is_empty() || card.count == 0) {
+    // What is gone for good goes also where nobody can write that down here any more.
+    if card.is_known() && (!is_full || is_for_good) {
         // What came while its writer's account was active stays when that is closed. What only some may see now goes.
         let is_left_alone =
             |(id, why): &(String, NotHere), file: &File| *why == NotHere::NoActivePerson && *id == file.there;
@@ -272,13 +281,15 @@ pub fn files<'a>(
             { card.all.iter() }.any(|one| one.id == file.there)
                 || card.told.iter().any(|one| is_left_alone(one, file))
         };
-        let gone = here
-            .iter()
-            .filter(|file| is_theirs(file, tool) && !is_there(file));
-        out.gone = gone
-            .filter(|file| item.is_some_and(|item| !was_taken_off(item, file, tool)))
-            .map(|file| file.id.clone())
-            .collect();
+        let goes = |file: &&File| {
+            is_theirs(file, tool)
+                && !is_there(file)
+                && (is_for_good || item.is_some_and(|item| !was_taken_off(item, file, tool)))
+        };
+        // Nobody puts back either what was removed here before it was gone there.
+        let removed = was_here.iter().filter(|file| is_for_good && !file.for_good);
+        let gone = here.iter().chain(removed).filter(goes);
+        out.gone = gone.map(|file| file.id.clone()).collect();
     }
     out
 }
@@ -436,11 +447,13 @@ pub fn has_some_to_go(item: &Item) -> bool {
 pub fn gives<'a>(card: &Hangs, item: &'a Item, tool: Tool, since: Goes) -> Gives<'a> {
     let mut out = Gives::default();
     // A card of which only the number of its files is known says nothing of any of them.
-    let is_read = !card.all.is_empty() || card.count == 0;
+    let is_read = !card.all.is_empty() || !card.told.is_empty() || card.count == 0;
     if !is_read {
         return out;
     }
-    let hangs = |id: &str| card.all.iter().any(|one| one.id == id);
+    let hangs = |id: &str| {
+        { card.all.iter() }.any(|one| one.id == id) || card.told.iter().any(|(told, _)| told == id)
+    };
     // Which of ours hang there without anybody here knowing it: the answer that said so was lost. That is found out also where files go
     // there no more, or where the file was removed here meanwhile.
     let named = |id: &String| {
@@ -678,10 +691,13 @@ fn was_taken_off(item: &Item, file: &File, tool: Tool) -> bool {
     said.count() > 1
 }
 
-/// The smaller version of a picture that stands in its place before somebody opens it: the largest of at most `most` bytes.
+/// The smaller version of a picture that stands in its place before somebody opens it: the largest of at most `most` bytes, or one of which
+/// nobody says how large it is.
 #[must_use]
 pub fn small(all: &[Smaller], most: u64) -> Option<&Smaller> {
-    let fits = all.iter().filter(|small| small.size <= most);
+    let fits = all
+        .iter()
+        .filter(|small| small.size.is_none_or(|size| size <= most));
     fits.max_by_key(|small| small.size)
 }
 
@@ -718,7 +734,7 @@ pub fn came(
     says(item, (tool, connection, there), "file", file, by)
 }
 
-/// The change that takes a file off its work item, because somebody took it off there.
+/// The change that takes a file off its work item, because somebody took it off there, for good where the tool has it so.
 ///
 /// # Errors
 /// As [`came`]'s.
@@ -731,6 +747,7 @@ pub fn went(
     let gone = FileFields {
         id: file.id.clone(),
         gone: Some(true),
+        for_good: tool.gone_files == GoneFiles::ForGood && is_theirs(file, tool),
         // Of one of ours it is nowhere any more, so that it goes there again when somebody puts it back.
         went: (!file.went.is_empty()).then(String::new),
         ..FileFields::default()

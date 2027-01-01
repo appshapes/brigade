@@ -642,3 +642,58 @@ fn a_file_goes_on_a_work_item_with_a_text_and_is_taken_away_and_put_back() {
         Ok(true)
     );
 }
+
+/// What is gone in the tool that a file came from is not named any more, and no act puts it back.
+#[test]
+fn a_file_that_is_gone_for_good_is_not_put_back() {
+    let (id, file) = ("00000000000000a1", "00000000000000f1");
+    let print = format!("sha256:{}", "1".repeat(64));
+    let theirs = json!({"tool": "jira"});
+    let changes = [
+        json!({"set": {"number": 1, "title": "One", "list": "todo"}}),
+        json!({"theirs": theirs, "files": [{"id": file, "name": "salaries.pdf", "size": 9, "print": print, "there": "20001"}]}),
+        json!({"theirs": theirs, "files": [{"id": file, "gone": true, "for_good": true}]}),
+    ];
+    let files: Vec<(String, Vec<u8>)> = (1..)
+        .zip(changes)
+        .map(|(seq, mut change)| {
+            (change["v"], change["item"], change["seq"]) = (json!(1), json!(id), json!(seq));
+            change["at"] = json!("2026-09-07T09:01:00Z");
+            let path = format!("items/{id}/{seq:09}-1796115600000-0000000{seq}.json");
+            (path, change.to_string().into_bytes())
+        })
+        .collect();
+    let board = Board::of(
+        files
+            .iter()
+            .map(|(path, bytes)| (path.as_str(), bytes.as_slice())),
+    );
+    let item = board.item(id).unwrap();
+    assert!(item.files.is_empty() && item.files_gone[0].for_good);
+    assert!(!serde_json::to_string(item).unwrap().contains("salaries"));
+    for (act, field) in [
+        (json!({"back": [file]}), "back"),
+        (json!({"add": [{"id": file, "name": "salaries.pdf"}]}), "add"),
+    ] {
+        let mut act = act;
+        (act["do"], act["id"]) = (json!("files"), json!(id));
+        let mut act: Act = serde_json::from_value(act).unwrap();
+        act.say_files(&[FileFields {
+            id: file.to_owned(),
+            print: print.clone(),
+            ..FileFields::default()
+        }]);
+        let mut who = Author {
+            member: "Kim Ortiz",
+            person: "00000000000000c5",
+            session: "",
+            at: Instant::parse("2026-09-07T10:00:00Z").unwrap(),
+            random: &mut |out| out.fill(1),
+        };
+        let refusal = Refusal {
+            reason: Reason::NoSuchFile,
+            field,
+        };
+        assert_eq!(act.make(&board, &mut who).unwrap_err(), refusal);
+    }
+}

@@ -279,6 +279,8 @@ A server whose app's file has no part `jira` is not touched by this.
 
 From 0.78.0, too: a team can bring a whole Trello workspace ([A whole workspace](../../team-admin/configure/features-in-trial.md#a-whole-workspace)). 0.77.0 keeps its work items, and does not read a board that Brigade is not on itself. After the next update its boards are in step again. **That the whole workspace is followed is lost**: a board that somebody makes there later is not told of on Home any more.
 
+From 0.79.0: the files of a space in Jira come too ([Its files](../../team-admin/configure/features-in-trial.md#its-files)). 0.78.0 keeps those that are here, and brings no new ones. **While 0.78.0 runs, a file that is deleted in Jira, or that only some may read there now, stays open here to the whole team,** and the names of those that went before are shown again. Nobody can open or put back one of these. After the next update the names are gone again, and so is each file that was closed in Jira meanwhile.
+
 ## Update it with the script
 
 `scripts/server-update.sh`, in a clone of the repository, does the update above and goes back by itself when the new

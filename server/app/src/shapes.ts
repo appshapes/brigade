@@ -525,6 +525,8 @@ export interface BoardFile {
   theirs?: Theirs;
   /** When it was removed. Its bytes are there for 30 days more. */
   gone_at?: Time;
+  /** It is gone in the tool that it came from, or only some may read it there: nobody can put it back here, and its bytes are gone. */
+  for_good?: true;
   /** The page's own, of one that was added in it: the server has not said yet that it is on the work item. */
   is_coming?: true;
   /** The work item names it and the server has none of its bytes: the team came from another server, and its files are not all here yet. */
@@ -1529,7 +1531,7 @@ export interface FilesAt {
 }
 /** Files that are not here for one reason, which are named where they are few. */
 export interface FileStays {
-  why: "too_large" | "harmful" | "too_many" | "no_size" | "no_changes" | "team_full" | "disk_full" | "not_given" | "never_given" | Unknown;
+  why: "too_large" | "harmful" | "too_many" | "no_size" | "no_changes" | "team_full" | "disk_full" | "not_given" | "never_given" | "no_person" | "for_some" | Unknown;
   count: number;
   files?: { name: string; size: number }[];
 }
@@ -1537,9 +1539,7 @@ export interface FileStays {
  * `files-come`: an owner of the team had it in front of them that files will come, or says whether they do. `both` is that they come and
  * that those which are added here go there, and `go` the second alone.
  */
-export interface FilesComeAsk {
-  team_ref: string;
-  board: string;
+export interface FilesComeAsk extends OfBoard {
   says: "seen" | "yes" | "no" | "both" | "go";
 }
 /** A board of another tool, by its id there and its name. */
@@ -1704,7 +1704,7 @@ export interface HangsThere {
 }
 /** How many files stay there for one reason, and how large the largest of them is. */
 export interface StayThere {
-  why: "too_large" | "harmful" | "stranger" | "too_many" | "no_size" | "no_changes" | Unknown;
+  why: "too_large" | "harmful" | "stranger" | "too_many" | "no_size" | "no_changes" | "no_person" | "for_some" | Unknown;
   count: number;
   size: number;
 }
@@ -1792,6 +1792,8 @@ export interface SpaceThere {
   finished: number;
   /** Texts with something that did not come. */
   lost: number;
+  /** A picture stands in a text of what comes: there it is its name. */
+  has_pictures?: true;
   /** Issues that only some may read, and so many more at most that our account cannot open. */
   for_some: number;
   hidden: number;

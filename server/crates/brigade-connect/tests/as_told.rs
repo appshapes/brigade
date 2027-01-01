@@ -17,9 +17,9 @@ use brigade_connect::attached::{By, Hangs, Stays, came, files, hang, to_do};
 use brigade_connect::back::{Back, Field, Stays as Stay, way};
 use brigade_connect::follow::board_then;
 use brigade_connect::source::{
-    Attached, Behind, End, Kept, Line, Means, NotHere, Other, Piece, Source, SourceBoard, SourceList,
-    SourceNote, SourcePerson, SourceRelease, SourceTag, Stands, StaysThere, To, Tool, Wants, Was, Way, Ways,
-    When, Writers,
+    Attached, Behind, End, GoneFiles, Kept, Line, Means, NotHere, Other, Piece, Source, SourceBoard,
+    SourceList, SourceNote, SourcePerson, SourceRelease, SourceTag, Stands, StaysThere, To, Tool, Wants, Was,
+    Way, Ways, When, Writers,
 };
 use brigade_connect::trello::TRELLO;
 use brigade_connect::withheld::looked_through;
@@ -32,6 +32,7 @@ const SLATE: Tool = Tool {
     writers: Writers::AsTold,
     was: Was::PartOfIt,
     ended: TRELLO.ended,
+    gone_files: GoneFiles::CanComeBack,
 };
 
 const MOST: u64 = 25_000_000;

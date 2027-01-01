@@ -1241,6 +1241,20 @@ impl Store {
         team.spare(std::slice::from_ref(id))
     }
 
+    /// Deletes one file now, with its small version. One that is not here is passed over.
+    ///
+    /// # Errors
+    /// `unavailable` when it could not be deleted.
+    pub fn forget(&self, team_ref: &str, id: &str) -> Result<(), Error> {
+        let team = self.team(team_ref)?;
+        let mut team = held(&team);
+        team.delete(id).map_err(|error| failed(&error))?;
+        for is_small in [true, false] {
+            team.known.remove(&name_of(id, is_small));
+        }
+        team.spare(&[id.to_owned()])
+    }
+
     /// A file's bytes, for somebody who was found to be allowed to have them.
     ///
     /// # Errors
