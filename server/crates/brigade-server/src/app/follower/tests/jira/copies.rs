@@ -231,7 +231,7 @@ async fn a_copy_is_in_the_release_of_its_issue() {
     let after = space.cursor().await;
     space.after(61).await;
     assert_eq!(space.cursor().await, after);
-    space.at.moves(0, "QUAY-4", "Done");
+    space.at.moves(0, "QUAY-4", "Shipped");
     space.at.version(0, "1.8", |version| {
         version["released"] = json!(true);
         version["releaseDate"] = json!("2026-12-31");
