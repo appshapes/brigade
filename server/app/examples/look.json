@@ -100,7 +100,7 @@
 {"id":"cccccccccccccccccccccccc","link":"https://trello.com/w/straitferries","members":6,"name":"Strait Ferries"}}},"asks":{"team_ref":"7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10","workspace":"cccccccccccccccccccccccc"},"request":"look","shows":"A whole workspace: its boards together, one that was not read, and one that Brigade may only read."},{"answers":{"ok":true,"protocol_version":"1","result":{
 "beside":{"boards":[{"cards":7,"comes":true,"commenters":"workspace","id":"10041","link":"https://quay.example/browse/QUAY","name":"Quay app","uses":["sprints","estimates","components","web links"]}],"colours":{},"hangs":{},"left":[
 {"board":"Quay app","count":1,"name":"Tomas Reed","why":"unassigned"},
-{"board":"Quay app","card":6,"count":2,"of":["label-12","label-13"],"title":"Prams are counted twice","why":"too_many_labels"},
+{"board":"Quay app","card":6,"count":2,"key":"QUAY-6","of":["label-12","label-13"],"title":"Prams are counted twice","why":"too_many_labels"},
 {"board":"Quay app","count":1,"name":"Boarding without a signal","of":["Boarding, without a signal"],"why":"changed_label"},
 {"board":"Quay app","count":1,"why":"files"},
 {"board":"Quay app","count":1,"why":"own_comments"},
