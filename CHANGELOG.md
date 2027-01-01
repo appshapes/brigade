@@ -88,6 +88,8 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 - **A password in a block of code stays at Trello in more forms** (work item 841). What stood under "Password:" or "Token:" came with the card's text when the block named a language with a sign in it, such as `c++` or `ssh-config`, when the password stood right behind the block's marks, when an empty block came first, and when a cell of a table had a `\|` in it. Now its place says that it was left out, as
   for every other one. Not every form is found. These still come with their text, for example: a password of several plain words in a block whose marks are `~~~` with a language behind them, and one in a list that goes on behind a line which is not of it. The second was left out where "Password:" stood under another such word, and is not any more.
   What came before the update stays here as it is until it is read anew: a card's text when its title or text changes on Trello, its comments when one of them is added or changed. The board keeps the earlier texts.
+- **A key that is pressed as soon as a page is there is heard** (work item 827). A page of the board could be drawn a moment before it listened: a letter such as `B` or `C`, or an arrow, did nothing then, and had to be pressed again. The same held for
+  where the pointer was, and a file that was dropped beside a work item in that moment could open in place of the board.
 
 ## [0.77.0] — 2026-12-31
 
