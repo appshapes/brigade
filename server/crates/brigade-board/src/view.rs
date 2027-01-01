@@ -371,6 +371,9 @@ pub struct ReleaseRow<'a> {
     /// What names it while nobody has said which.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unsaid: Vec<Work<'a>>,
+    /// The ids of what it had carried, for one that is not out after all.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub had_carried: Vec<&'a str>,
     /// What it came out with and was opened again since.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub again: Vec<Work<'a>>,
@@ -1082,6 +1085,7 @@ impl Board {
             has_notes: release.has_notes(),
             elsewhere: release.elsewhere.as_ref(),
             carried: Vec::new(),
+            had_carried: Vec::new(),
             without: Vec::new(),
             unsaid: Vec::new(),
             again: Vec::new(),
@@ -1100,6 +1104,9 @@ impl Board {
             let of = |items: Vec<&'a Item>| items.into_iter().map(|item| self.work(item)).collect();
             let (carried, without) = self.carried(release);
             (row.carried, row.without) = (of(carried), of(without));
+        } else if release.was_out() {
+            let had = self.carried(release).0;
+            row.had_carried = had.into_iter().map(|item| item.id.as_str()).collect();
         }
         row
     }
@@ -1479,7 +1486,11 @@ impl Board {
         }
         let mut hits: Vec<Hit<'_>> = Vec::new();
         for item in self.items() {
-            let mut texts = texts_of(&[&item.title], &item.description, &item.comments);
+            // A whole key names the work item, as a label does a requirement. A part of one would find all that came from there.
+            let key = item.key_there();
+            let mut titles = vec![item.title.as_str()];
+            titles.extend(Some(key).filter(|key| words.contains(&without_case(key).as_str())));
+            let mut texts = texts_of(&titles, &item.description, &item.comments);
             // What stands beside the description is found as that is.
             let added = item.elsewhere.as_ref().and_then(|one| one.added.as_ref());
             texts.extend(

@@ -42,8 +42,8 @@ test("everything that can change is a sentence, and what this app does not know 
 
 test("a release that was taken back says what became of its work", () => {
   const as = (...all: [stands: string, state: string][]) => {
-    const planned = all.map(([stands, state], nth) => ({ id: `w${nth}`, number: nth, title: "", stands, state }));
-    return backWords({ byId: new Map(planned.map((one) => [one.id, one])), lists: [{ key: "done", name: "Finished" }], finished_list: "done" } as unknown as Parameters<typeof backWords>[0], { planned } as unknown as Parameters<typeof backWords>[1]);
+    const had = all.map(([stands, state], nth) => ({ id: `w${nth}`, number: nth, title: "", stands, state }));
+    return backWords({ byId: new Map(had.map((one) => [one.id, one])), lists: [{ key: "done", name: "Finished" }], finished_list: "done" } as unknown as Parameters<typeof backWords>[0], { had_carried: had.map(({ id }) => id) } as unknown as Parameters<typeof backWords>[1]);
   };
   const [open, back, over] = [["lists", "open"], ["done", "open"], ["done", "done"]] as [string, string][];
   assert.equal(as(back!, back!, back!, over!, open!), "3 work items are back in Finished, and 1 stays ended");

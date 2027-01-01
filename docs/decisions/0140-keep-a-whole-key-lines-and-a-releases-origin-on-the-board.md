@@ -14,11 +14,11 @@ The board's files are read by every plugin and every server of a team, which are
 
 Four optional fields are added to the board's files, and one meaning to a field that is there. The server alone writes them: no command, no act of the app and no person does.
 
-- **`elsewhere.key`: the whole key.** It stands wherever our number would, in the app and in what a session reads, and finds the work item as the number does. The number stays, and is what a command takes.
+- **`elsewhere.key`: the whole key.** In the app it stands wherever our number would, and finds the work item as the number does. A session reads it in the work item itself; its listings keep the number, which stays and is what a command takes.
 - **`elsewhere.added.lines`: what the tool has a field of its own for,** each with the name of the field and a text, or with the key and the link of another work item there. They stand as a small table under the description and are no part of it. At most 50 stand there. The line `Resolution` is the tool's own word for how something ended, and stands with how the work item stands there.
 - **`elsewhere.stands: "done"`: it is done there.** A card on Trello is only open, archived or gone; work on Jira ends.
 - **`release.elsewhere`: which version or which epic a release is,** with its key, its link, and its whole name where that is longer than a name here can be.
-- **A release can be "not out after all".** That is an empty day in `published`, which every reader since 0.66.0 takes for "not out". No command writes it, because here nobody takes a release back.
+- **A release can be "not out after all".** That is an empty day in `published`, which every reader since 0.66.0 takes for "not out". What it had carried stays written, and is what the app counts as back in the list for finished work. No command writes it, because here nobody takes a release back.
 
 Whether a project says "Comes out next" does not hang on another tool: it is there for each project with a release that is not out. Epics have no order, so none of several is called the next one.
 

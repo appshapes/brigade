@@ -1114,13 +1114,20 @@ fn a_key_stands_with_the_number_and_an_epic_says_that_it_is_one() {
     );
     let found = json!(board.search("harbour-112", 5).found);
     assert_eq!(found[0]["id"], work, "what a line names is found");
+    let found = json!(board.search("ferry-41", 5).found);
+    assert_eq!(json!([found[0]["id"], found[0]["in"]]), json!([work, "title"]));
+    assert_eq!(
+        json!(board.search("ferry-4", 5).found),
+        json!([]),
+        "a part of a key finds nothing"
+    );
 
     changes.push(file(
         "releases",
         epic,
         2,
         4,
-        json!({"release": {"published": "2026-12-01"}}),
+        json!({"release": {"published": "2026-12-01", "carried": {work: "00000003"}}}),
     ));
     changes.push(file(
         "releases",
@@ -1138,4 +1145,10 @@ fn a_key_stands_with_the_number_and_an_epic_says_that_it_is_one() {
         .map(|one| &one["what"])
         .collect();
     assert_eq!(said, ["not_out", "project"]);
+    let page = board.whole_project(board.project(ferry).unwrap());
+    let release = &page["releases"][0];
+    assert_eq!(
+        json!([release["had_carried"], release["carried"]]),
+        json!([[work], null])
+    );
 }

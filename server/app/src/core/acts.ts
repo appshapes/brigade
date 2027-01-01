@@ -673,7 +673,7 @@ export function said(act: Act, seen: Seen, then: Seen & { items: Item[] }, { amo
     case "waits": {
       // What is over for now is written still, and is no news.
       const is = then.byId.get(act.id);
-      const on = [...new Set((is ? waitsOf(then, is) : []).map((wait) => ("item" in wait ? String(then.byId.get(wait.item)?.number || "a new one") : "release" in wait ? releaseWords(then, wait.release) : nameOf(wait, then))))];
+      const on = [...new Set((is ? waitsOf(then, is) : []).map((wait) => ("item" in wait ? then.byId.get(wait.item)?.key ?? String(then.byId.get(wait.item)?.number || "a new one") : "release" in wait ? releaseWords(then, wait.release) : nameOf(wait, then))))];
       return on.length > 0 ? `${name} waits on ${on.join(", ")}` : `${name} waits on nothing now`;
     }
     case "put": {
@@ -687,7 +687,7 @@ export function said(act: Act, seen: Seen, then: Seen & { items: Item[] }, { amo
         // Among those the page shows, which can be one project's alone.
         const beside = besideOf(then, moved!, project);
         const of = project && then.projects?.find(({ id }) => id === project)?.name;
-        return `${items[at]!.number || "The new one,"} "${items[at]!.title}" is ${beside.indexOf(moved!) + 1} of ${beside.length} under ${PART_NAMES[part as Part]} on the roadmap${of ? ` of ${of}` : ""}`;
+        return `${items[at]!.key ?? (items[at]!.number || "The new one,")} "${items[at]!.title}" is ${beside.indexOf(moved!) + 1} of ${beside.length} under ${PART_NAMES[part as Part]} on the roadmap${of ? ` of ${of}` : ""}`;
       }
       return "The roadmap has another order";
     }

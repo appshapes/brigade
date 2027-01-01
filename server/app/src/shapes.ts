@@ -716,6 +716,8 @@ export interface ReleaseName {
 
 export interface Release extends ReleaseName {
   carried?: Work[];
+  /** What it had carried, of one that is not out after all. */
+  had_carried?: ItemId[];
   without?: Work[];
   unsaid?: Work[];
   /** Those of the ones it carried that were opened again since. */

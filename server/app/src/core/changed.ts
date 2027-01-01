@@ -104,8 +104,8 @@ export function changedWords(project: Project, change: Told): { says: string; ti
 }
 
 /** What became of the work of a release that was taken back: what nobody had closed waits for it in the list for finished work again. */
-export function backWords({ byId, lists, finished_list }: Pick<Shown, "byId" | "lists" | "finished_list">, { planned = [] }: Pick<Release, "planned">): string {
-  const all = planned.flatMap(({ id }) => byId.get(id) ?? []).filter(({ stands }) => stands === "done");
+export function backWords({ byId, lists, finished_list }: Pick<Shown, "byId" | "lists" | "finished_list">, { had_carried = [] }: Pick<Release, "had_carried">): string {
+  const all = had_carried.flatMap((id) => byId.get(id) ?? []).filter(({ stands }) => stands === "done");
   const ended = all.filter(hasEnded).length;
   const back = all.length - ended;
   const list = lists.find(({ key }) => key === finished_list)?.name ?? "Done";

@@ -133,7 +133,7 @@ function Frame({ over }: { over: Open | undefined }) {
     const open = item ? shown.byId.get(item) : undefined;
     const of = release === undefined ? undefined : shown.projects?.find((one) => (project ? one.id === project : one.releases?.some(({ id }) => id === release)));
     const its = of?.releases?.find(({ id, dropped }) => id === release && !dropped);
-    const name = open ? `${open.number || "New"} ${open.title}` : its ? `${of!.name} ${releaseName(its)}` : (project ? (nameOfProject(shown, project) ?? "Project") : PAGES[page]?.name);
+    const name = open ? `${open.key ?? (open.number || "New")} ${open.title}` : its ? `${of!.name} ${releaseName(its)}` : (project ? (nameOfProject(shown, project) ?? "Project") : PAGES[page]?.name);
     document.title = `${name} · ${shown.team_name}`;
     // A page that shows nothing of the board says nothing of it in its title either.
     return () => void (document.title = PRODUCT);

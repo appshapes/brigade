@@ -736,7 +736,8 @@ export function Conflict({ edit, draft, close: closed }: { edit: ActOn<"edit">; 
   const now: Theirs | undefined = whole && theirs?.updated_at && whole.updated_at > theirs.updated_at ? whole : theirs;
   const last = now?.history?.findLast(({ what }) => /retitled|description changed/.test(what));
   const { requirement, project } = onProject(edit.id) ?? {};
-  const number = store.shown!.byId.get(edit.id)?.number ?? 0;
+  const item = store.shown!.byId.get(edit.id);
+  const number = item ? numbered(item) : "";
   const name = requirement ? `the requirement “${store.textOf(edit.id, "title") ?? ""}”` : project ? `the project ${store.textOf(edit.id, "title") ?? ""}` : `work item ${number}`;
   // One that is said to be true meanwhile asks what is another in it, as its own page does.
   const isAsked = !!requirement && store.isHeld(edit.id) && !edit.wording && !edit.demand;
