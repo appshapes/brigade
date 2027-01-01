@@ -153,6 +153,11 @@ test("the board can be filtered by the Trello board once work of two is here, an
   assert.ok(filtersOf(one, { board: ["Shop"] }).includes("board"), "one that is on can be changed and taken off");
   assert.deepEqual(seenIn(two, { board: ["Shop", "none"] }).map(({ id }) => id), ["a", "d"]);
   assert.deepEqual([...tally(two, {}, "board")], [["Shop", 1], ["Crew rota", 2], ["none", 1]]);
+  // A space of Jira is no Trello board, also where the work of a board that was let go of stands beside it.
+  const jiras = { ...item("e", "Quay app"), key: "FERRY-41" };
+  assert.ok(!filtersOf(shown(item("a", "Shop"), jiras), {}).includes("board"));
+  const three = shown(item("a", "Shop"), item("b", "Crew rota"), jiras);
+  assert.deepEqual([boardsThere(three), seenIn(three, { board: ["none"] }).map(({ id }) => id)], [["Crew rota", "Shop"], ["e"]]);
 });
 
 for (const name of BROWSERS) describe(`a workspace at Trello, in ${name}`, () => {
