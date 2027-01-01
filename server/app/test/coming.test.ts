@@ -90,7 +90,9 @@ test("what another tool says too stands in lines, and how it ended there beside 
   assert.deepEqual([{ stands: "deleted" }, { stands: "deleted", gone: "unreadable" }, { stands: "deleted", gone: "for some" }, { stands: "done" }].map((one) => hasWayThere(one as Elsewhere)), [false, false, true, true]);
   assert.deepEqual(["trello", "jira"].map(startInTool), ["On Trello", "In Jira"]);
   const theirs = { tool: "jira", by: "kim" };
-  assert.equal(toolSaid({ what: "closed; is shown only to some people in Jira", theirs }), "In Jira: closed; shown only to some people");
+  assert.equal(toolSaid({ what: "closed; is shown only to some people in Jira", theirs }), "In Jira: shown only to some people; closed here");
+  assert.equal(toolSaid({ what: "ended: done; cannot be read in Jira any more", theirs }), "In Jira: cannot be read any more; done here");
+  assert.equal(toolSaid({ what: "reopened; comes from Jira again", theirs }), "In Jira: followed again; reopened here");
   assert.equal(toolSaid({ what: "comes from Jira again", theirs }), "In Jira: followed again");
   assert.deepEqual([toolSaid({ what: "deleted in Jira", theirs }), toolSaid({ what: "comes from Jira again" })], [undefined, undefined]);
   assert.equal(releaseThere({ tool: "jira", id: "1", is: "epic", key: "FERRY-15" }, "The winter…", "Ferry app"), "The epic FERRY-15 of Ferry app");
