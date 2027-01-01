@@ -14,6 +14,7 @@ use brigade_connect::arrive::{Here, Numbered, Why};
 use brigade_connect::copies::{Copies, Issue, key_in_front, waiting, were};
 use brigade_connect::follow::board_then;
 use brigade_connect::jira::JIRA;
+use brigade_connect::jira::differs::differs;
 use brigade_connect::source::{
     Aside, Is, Source, SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson, SourceTag, Stands,
 };
@@ -561,4 +562,17 @@ fn a_comment_that_was_copied_does_not_come_again() {
     // And one that says something else altogether is news.
     space.notes[0].text = "Forget it, Ann found the leaflet.".to_owned();
     assert_eq!(team.follows(&space), 1);
+}
+
+#[test]
+fn the_example_of_a_number_is_one_that_comes() {
+    let space = space(vec![issue(41, "Ferry times"), issue(42, "Two quays")]);
+    for (stay, key) in [
+        (vec![], "KEY-41"),
+        (vec!["i41"], "KEY-42"),
+        (vec!["i41", "i42"], "KEY-41"),
+    ] {
+        let stay = stay.into_iter().map(str::to_owned).collect();
+        assert_eq!(differs(&space, &stay).key, key);
+    }
 }

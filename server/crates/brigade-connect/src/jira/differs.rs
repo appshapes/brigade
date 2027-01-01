@@ -11,7 +11,7 @@ use crate::withheld::clean;
 /// One number for each line of the page, and the tool's own words where a line has some.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Differs {
-    /// The key of the first of its issues.
+    /// The key of the first of its issues that comes, or of any where none does.
     pub key: String,
     /// `epics` or `versions`.
     pub releases_are: &'static str,
@@ -46,9 +46,9 @@ pub enum Row {
 pub fn differs(space: &SourceBoard, stay: &BTreeSet<String>) -> Differs {
     let comes = || space.cards.iter().filter(|card| !stay.contains(&card.id));
     let mut is = Differs {
-        key: space
-            .cards
-            .first()
+        key: comes()
+            .chain(&space.cards)
+            .next()
             .map(|card| card.key.clone())
             .unwrap_or_default(),
         releases_are: match space.releases_are {
