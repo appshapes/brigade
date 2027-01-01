@@ -23,8 +23,8 @@ describe("what is shown", () => {
     const past = page.locator("section.column", { hasText: "Not on the board any more" });
     assert.equal(await past.locator("[data-id]").count(), 1);
     await past.getByRole("button").click();
+    await until(() => on.board().lists.at(-1)!.name === "Ideas", "the list on the board again");
     await column(page, on.board().lists.at(-1)!.key).locator("[data-id]").waitFor();
-    assert.equal(on.board().lists.at(-1)!.name, "Ideas");
   });
 
   test("what is filtered, ordered and shown is in the address, and goes back with it", async () => {
