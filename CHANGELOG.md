@@ -28,7 +28,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   ([Say what somebody does](docs/team-admin/members/people.md#say-what-somebody-does)). For whoever writes an adapter or a server: the capability `board.describe`, one command and one path, which both may leave out
   ([BAP/1, 4.4.12](docs/protocol-v1.md#4412-the-people-of-a-board), [The REST backend, section 3e](docs/backend-rest-v1.md#3e-the-people-of-a-teams-board)).
 
-- **A session reads the whole key and the lines of work from a tool that has them** (work item 832, ADR 0142), such as `FERRY-41`, and which version or epic a release is there. Nothing brings such work to a board yet: this is for the Jira sync, which is still to come.
+- **A session reads the whole key and the lines of work from a tool that has them** (work item 832, ADR 0143), such as `FERRY-41`, and which version or epic a release is there. Nothing brings such work to a board yet: this is for the Jira sync, which is still to come.
 
 #### Changed
 
@@ -58,7 +58,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   ([A gateway that was joined with a person](docs/team-admin/members/people.md#the-gateways-in-the-list)).
   Going back to 0.77.0 loses the lines, and they have to be written again.
 - **A release's page shows its roadmap items** (work item 819), each with its work, how far that is, and how much more of it is not in the release. A work item and a roadmap item say which release they go out in, and one press, or `Shift+O`, changes it. The roadmap has the release behind the project's name ([What a release carried](docs/team-member/use/board-in-a-browser.md)).
-- **A project's page says what comes out next** (work item 832, ADR 0142). `Comes out next` stands beside the requirements, with each release that is not out yet and how much of its work is done. `Next: …` has left the line at the top, and stands there only where the page is one column. `Now` and `Next` of the roadmap are left out when they have nothing and a release is to come.
+- **A project's page says what comes out next** (work item 832, ADR 0143). `Comes out next` stands beside the requirements, with each release that is not out yet and how much of its work is done. `Next: …` has left the line at the top, and stands there only where the page is one column. `Now` and `Next` of the roadmap are left out when they have nothing and a release is to come.
   ([The board in a browser](docs/team-member/use/board-in-a-browser.md)).
 
 #### Fixed

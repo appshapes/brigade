@@ -84,7 +84,8 @@ func runC57(t *conformance.T) {
 		t.Errorf("the event after the second board_follow: %d changes, want the one after its cursor (4.4.9)", len(ev.Changes))
 	}
 	w.CloseStdin()
-	if exit, exited := w.Wait(5 * time.Second); !exited || exit != 0 {
-		t.Errorf("message watch after stdin EOF with the board followed: exit %d (exited %v), want 0 within 5 s (4.4.9)", exit, exited)
+	limit := t.Limit(watchExitDeadline)
+	if exit, exited := w.Wait(limit); !exited || exit != 0 {
+		t.Errorf("message watch after stdin EOF with the board followed: exit %d (exited %v), want 0 within %s (4.4.9)", exit, exited, limit)
 	}
 }
