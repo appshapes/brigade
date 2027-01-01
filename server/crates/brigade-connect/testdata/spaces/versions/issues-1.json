@@ -856,80 +856,6 @@
     "comment": {
      "comments": [
       {
-       "id": "401",
-       "author": {
-        "accountId": "account-mira",
-        "displayName": "Mira Lund",
-        "active": true,
-        "accountType": "atlassian",
-        "timeZone": "Europe/Stockholm",
-        "emailAddress": "MARK-address-account-mira@quay.example"
-       },
-       "updateAuthor": {
-        "accountId": "account-mira",
-        "displayName": "Mira Lund",
-        "active": true,
-        "accountType": "atlassian",
-        "timeZone": "Europe/Stockholm",
-        "emailAddress": "MARK-address-account-mira@quay.example"
-       },
-       "body": {
-        "type": "doc",
-        "version": 1,
-        "content": [
-         {
-          "type": "paragraph",
-          "content": [
-           {
-            "type": "text",
-            "text": "It works on my phone now."
-           }
-          ]
-         }
-        ]
-       },
-       "created": "2026-12-22T09:00:00.000+0100",
-       "updated": "2026-12-22T09:05:00.000+0100",
-       "jsdPublic": true
-      },
-      {
-       "id": "402",
-       "author": {
-        "accountId": "account-tomas",
-        "displayName": "Tomas Reed",
-        "active": false,
-        "accountType": "atlassian",
-        "timeZone": "Europe/Stockholm",
-        "emailAddress": "MARK-address-account-tomas@quay.example"
-       },
-       "updateAuthor": {
-        "accountId": "account-tomas",
-        "displayName": "Tomas Reed",
-        "active": false,
-        "accountType": "atlassian",
-        "timeZone": "Europe/Stockholm",
-        "emailAddress": "MARK-address-account-tomas@quay.example"
-       },
-       "body": {
-        "type": "doc",
-        "version": 1,
-        "content": [
-         {
-          "type": "paragraph",
-          "content": [
-           {
-            "type": "text",
-            "text": "MARK-closed-account"
-           }
-          ]
-         }
-        ]
-       },
-       "created": "2026-12-22T10:00:00.000+0100",
-       "updated": "2026-12-22T10:00:00.000+0100",
-       "jsdPublic": true
-      },
-      {
        "id": "403",
        "author": {
         "accountId": "account-program",
@@ -1160,11 +1086,90 @@
        "created": "2026-12-23T11:00:00.000+0100",
        "updated": "2026-12-23T11:00:00.000+0100",
        "jsdPublic": false
+      },
+      {
+       "id": "409",
+       "author": {
+        "accountId": "account-kim",
+        "displayName": "Kim Ortiz",
+        "active": true,
+        "accountType": "atlassian",
+        "timeZone": "Europe/Stockholm",
+        "emailAddress": "MARK-address-account-kim@quay.example"
+       },
+       "updateAuthor": {
+        "accountId": "account-kim",
+        "displayName": "Kim Ortiz",
+        "active": true,
+        "accountType": "atlassian",
+        "timeZone": "Europe/Stockholm",
+        "emailAddress": "MARK-address-account-kim@quay.example"
+       },
+       "body": {
+        "type": "doc",
+        "version": 1,
+        "content": [
+         {
+          "type": "paragraph",
+          "content": [
+           {
+            "type": "text",
+            "text": "The last one of ten."
+           }
+          ]
+         }
+        ]
+       },
+       "created": "2026-12-24T09:00:00.000+0100",
+       "updated": "2026-12-24T09:00:00.000+0100",
+       "jsdPublic": true
+      },
+      {
+       "id": "410",
+       "author": {
+        "accountId": "account-kim",
+        "displayName": "Kim Ortiz",
+        "active": true,
+        "accountType": "atlassian",
+        "timeZone": "Europe/Stockholm",
+        "emailAddress": "MARK-address-account-kim@quay.example"
+       },
+       "updateAuthor": {
+        "accountId": "account-kim",
+        "displayName": "Kim Ortiz",
+        "active": true,
+        "accountType": "atlassian",
+        "timeZone": "Europe/Stockholm",
+        "emailAddress": "MARK-address-account-kim@quay.example"
+       },
+       "body": {
+        "type": "doc",
+        "version": 1,
+        "content": [
+         {
+          "type": "paragraph",
+          "content": [
+           {
+            "type": "text",
+            "text": "MARK-for-some-on-the-second-page"
+           }
+          ]
+         }
+        ]
+       },
+       "created": "2026-12-24T10:00:00.000+0100",
+       "updated": "2026-12-24T10:00:00.000+0100",
+       "jsdPublic": true,
+       "visibility": {
+        "type": "role",
+        "value": "Administrators",
+        "identifier": "10002"
+       }
       }
      ],
      "maxResults": 20,
      "total": 10,
-     "startAt": 0
+     "startAt": 2
     },
     "attachment": [
      {
