@@ -41,7 +41,7 @@ test("what becomes of copies is said in the designer's words, and nothing is sai
 
 test("those that are not clear, and those that are since, each read as one and as more", () => {
   const as = ({ what, then }: { what: string; then: string }) => `${what} ${then}`;
-  assert.equal(as(differSaid(12, false)), "12 copies have another title than in Jira. Tick those that are the same work: they follow Jira too, and its title takes the place of yours. For the others nothing changes here, and their work items stay in Jira.");
+  assert.equal(as(differSaid(12, false)), "12 copies have another title than in Jira. Tick those that are the same work: they follow Jira too, and the titles there take the place of yours. For the others nothing changes here, and their work items stay in Jira.");
   assert.ok(as(differSaid(12, true)).endsWith("For the others nothing changes."));
   assert.equal(as(differSaid(1, false)), "One copy has another title than in Jira. Tick it if it is the same work: it follows Jira too, and the title there takes the place of yours. If not, nothing changes here, and its work item stays in Jira.");
   assert.equal(as(severalSaid(3)), "3 work items have more than one copy here, and we cannot tell which one is theirs. They stay in Jira, because as new ones they would be here twice.");

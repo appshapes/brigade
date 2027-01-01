@@ -402,7 +402,10 @@ fn a_copy_ends_or_is_opened_again_as_its_issue_stands() {
     ];
     let arrival = team.brings(&space, &[]);
     let is = says(&arrival);
-    assert_eq!((is.tied, is.open, is.done, is.dropped, is.opened), (3, 1, 1, 1, 1));
+    assert_eq!(
+        (is.tied, is.open, is.done, is.dropped, is.opened),
+        (3, 1, 1, 1, 1)
+    );
     // One that has ended at both, under another title, is nobody's question.
     assert!(is.differ.is_empty());
     let state = |id: &str| team.board.item(id).unwrap().state.as_str();

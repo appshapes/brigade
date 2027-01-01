@@ -360,6 +360,22 @@ impl Jira {
         self.read_as_settled(of, None).await
     }
 
+    /// The same for an owner who waits for it at a page. After `most` it says that it is not read yet, and reads on.
+    ///
+    /// # Errors
+    /// What stops it, in words for that owner.
+    pub async fn look_on(
+        self: &Arc<Self>,
+        of: &AtWork,
+        most: Duration,
+    ) -> Result<Looked<Arc<Reading>>, Error> {
+        let (this, its) = (Arc::clone(self), of.clone());
+        let read = |_| async move { this.read_as_settled(&its, None).await };
+        let of = (of.team_ref.clone(), format!("{} that is here", of.board));
+        let looked = self.readings.look(of, most, read).await;
+        looked.map_err(|trouble| trouble.error(JIRA))
+    }
+
     /// What was finished in such a space by now: all of it in part, or, where `issues` names some, those alone and whole.
     ///
     /// shortcut: the rows of the space are read anew for each few of them. Keep them over the few once a large space is slow to come.

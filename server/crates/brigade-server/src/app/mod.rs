@@ -176,6 +176,7 @@ fn of_a_board(name: &str) -> bool {
             | "followed"
             | "bring"
             | "bring-archived"
+            | "follow-copies"
             | "let-go"
             | "leave-there"
             | "pause"
@@ -1281,6 +1282,56 @@ impl App {
             .await
     }
 
+    /// Has those issues of a space that is here come that did not with it, because their copies here were not clear: those that are by now, and
+    /// those of which its owner says that the copy is theirs.
+    async fn follow_copies(
+        &self,
+        engine: &Client,
+        team_ref: String,
+        asked: &Asked,
+        headers: &HeaderMap,
+    ) -> Result<String, Error> {
+        let jira = self.jira.as_ref().ok_or_else(Error::not_on)?;
+        let board = asked.must("board")?;
+        let same: BTreeSet<String> = asked.many("same")?.unwrap_or_default().into_iter().collect();
+        self.way_in(engine, &JIRA, &team_ref, headers).await?;
+        let mut all = engine.here().await?.into_iter();
+        let is_it = |work: &AtWork| work.tool == AT_JIRA && work.team_ref == team_ref && work.board == board;
+        let work = all.find(is_it).ok_or_else(|| {
+            Error::conflict(
+                "This team does not follow that space any more. Bring it again.",
+                "not_followed",
+            )
+        })?;
+        if !work.is_on || work.followed.paused.is_some() {
+            return Err(Error::conflict(
+                "That space is paused. Its copies can follow Jira once it goes on.",
+                "not_read",
+            ));
+        }
+        let busy = || Error::unavailable("Brigade is still at work on that space. Try again in a moment.");
+        let stands = self.stand(&team_ref).remove(&board);
+        let stands = stands.filter(|stands| stands.read.is_some()).ok_or_else(busy)?;
+        let waited: BTreeSet<String> = stands.copies.iter().map(|issue| issue.id.clone()).collect();
+        if waited.is_empty() {
+            return Ok(json!({"follow": 0}).to_string());
+        }
+        let reading = match jira.look_on(&work, READING_WAITS).await? {
+            Looked::Read(reading) => reading,
+            Looked::Still(cards) => return Ok(json!({"still_reading": {"cards": cards}}).to_string()),
+        };
+        // It can have taken a while: whether they may is asked once more.
+        self.way_in(engine, &JIRA, &team_ref, headers).await?;
+        let its = (reading, waited, same);
+        match self.arrivals.again(&self.folds, engine, &work, its).await {
+            Ok(Some(follow)) => Ok(json!({"follow": follow}).to_string()),
+            Ok(None) => Err(busy()),
+            Err(Stopped::NotFollowed) => Err(Error::not_on()),
+            Err(Stopped::Held(Held::By(trouble))) => Err(trouble.error(AT_JIRA)),
+            Err(Stopped::Held(_)) => Err(busy()),
+        }
+    }
+
     /// Answers a request about what a team's board says.
     async fn of_board(
         &self,
@@ -1327,6 +1378,9 @@ impl App {
         }
         if name == "look" && is_jira {
             return self.look_at_a_space(engine, team_ref, asked, headers).await;
+        }
+        if name == "follow-copies" {
+            return self.follow_copies(engine, team_ref, asked, headers).await;
         }
         if let "look" | "bring" = name {
             let mut answers = asked.answers()?;

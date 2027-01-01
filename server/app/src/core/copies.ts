@@ -39,7 +39,7 @@ export function copiesSaid(of: CopiesHere, releasesAre: "epics" | "versions" | u
 export function differSaid(n: number, isHere: boolean): Said {
   return n === 1
     ? { what: "One copy has another title than in Jira.", then: "Tick it if it is the same work: it follows Jira too, and the title there takes the place of yours. If not, nothing changes here, and its work item stays in Jira." }
-    : { what: `${count(n)} copies have another title than in Jira.`, then: `Tick those that are the same work: they follow Jira too, and its title takes the place of yours. ${isHere ? "For the others nothing changes." : "For the others nothing changes here, and their work items stay in Jira."}` };
+    : { what: `${count(n)} copies have another title than in Jira.`, then: `Tick those that are the same work: they follow Jira too, and the titles there take the place of yours. ${isHere ? "For the others nothing changes." : "For the others nothing changes here, and their work items stay in Jira."}` };
 }
 export const severalSaid = (n: number): Said =>
   n === 1 ? { what: "One work item has more than one copy here,", then: "and we cannot tell which one is its own. It stays in Jira, because as a new one it would be here twice." }
