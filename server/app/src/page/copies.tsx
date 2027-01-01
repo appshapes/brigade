@@ -3,9 +3,8 @@
 
 import { Fragment, useId, useRef, useState, type ReactNode } from "react";
 import { ask, LOADS } from "../core/ask.ts";
-import { allHave, between, clearSaid, copiesRow, copiesSaid, differSaid, followNow, sameThen, SETTLE, severalSaid, ticked } from "../core/copies.ts";
+import { allHave, between, clearSaid, copiesRow, copiesSaid, differSaid, followNow, noneNow, sameThen, SETTLE, severalSaid, ticked } from "../core/copies.ts";
 import { askOf } from "../core/followed.ts";
-import { isCut } from "../core/in-step.ts";
 import { count, type Said } from "../core/look.ts";
 import type { BoardFollowed, CopiesHere, LookAnswers, SpaceLooked, UnclearCopy } from "../shapes.ts";
 import { Dialog } from "./dialog.tsx";
@@ -39,7 +38,7 @@ function Opens({ of: { id, number, title } }: { of: UnclearCopy["here"][number] 
 const There = ({ of: { key, title } }: { of: UnclearCopy }) => <span><span className="number">{key}</span> {title}</span>;
 
 /** Those with another title. Without `say` nobody can say anything of them here. */
-function Differ({ of, isHere, isBusy, say }: { of: readonly UnclearCopy[]; isHere: boolean; isBusy: boolean; say?: ((which: string | "all" | "none") => void) | undefined }) {
+function Differ({ of, isHere, isBusy, say, lets }: { of: readonly UnclearCopy[]; isHere: boolean; isBusy: boolean; say?: ((which: string | "all" | "none") => void) | undefined; /** What sends the ticks, where that is its own press. */ lets?: ReactNode }) {
   const [isOpen, setOpen] = useState(false);
   const about = useId();
   const isAll = of.every(({ same }) => same);
@@ -52,7 +51,12 @@ function Differ({ of, isHere, isBusy, say }: { of: readonly UnclearCopy[]; isHer
           return say ? <label><input type="checkbox" checked={one.same} aria-disabled={isBusy} onChange={() => isBusy || say(one.id)} /><span className={one.same ? "box done" : "box"} />{said}</label> : <div>{said}</div>;
         }}
       </Rows>
-      {say && of.length > 1 && <p><button type="button" aria-disabled={isBusy} onClick={() => isBusy || (setOpen(true), say(isAll ? "none" : "all"))}>{isAll ? "Tick none" : `Tick all ${count(of.length)}`}</button></p>}
+      {say && (lets || of.length > 1) && (
+        <div className="acts">
+          {lets}
+          {of.length > 1 && <button type="button" aria-disabled={isBusy} onClick={() => isBusy || (setOpen(true), say(isAll ? "none" : "all"))}>{isAll ? "Tick none" : `Tick all ${count(of.length)}`}</button>}
+        </div>
+      )}
     </div>
   );
 }
@@ -103,7 +107,8 @@ export function CopiesRow({ board, see }: { board: BoardFollowed; see: () => voi
 export function Waiting({ board, isYours: mayPress, close }: { board: BoardFollowed; isYours: boolean; close: () => void }) {
   const { store: { team_ref } } = useTeam();
   const { differ = [], several = [], clear = 0 } = board.space?.copies ?? {};
-  const isYours = mayPress && !board.paused && !isCut(board);
+  const notNow = mayPress ? noneNow(board) : undefined;
+  const isYours = mayPress && !notNow;
   const title = copiesRow(board.space?.copies)?.title ?? HEADING;
   const [same, setSame] = useState<string[]>([]);
   const [told, setTold] = useState<string>();
@@ -125,17 +130,18 @@ export function Waiting({ board, isYours: mayPress, close }: { board: BoardFollo
   const again = isYours && <button type="button" aria-disabled={isSent} onClick={() => isSent || looks([])}>Look again</button>;
   const isNone = chosen.length === 0;
   return (
-    <Dialog label={title} close={close} wide>
+    <Dialog label={title} close={close}>
       <h2>{title}</h2>
+      {notNow && <p>{notNow}</p>}
       {clear > 0 && <><Sentence of={clearSaid(clear, isYours)} />{again && <p>{again}</p>}</>}
       {all.length > 0 && (
-        <>
-          <Differ of={all} isHere isBusy={isSent} say={isYours ? (which) => setSame((was) => sameThen({ same: was }, all, which).same!) : undefined} />
-          {isYours && <p><button type="button" className="first" aria-disabled={isSent || isNone} onClick={() => isSent || isNone || looks(chosen)}>Let {count(chosen.length)} follow Jira</button></p>}
-        </>
+        <Differ
+          of={all} isHere isBusy={isSent} say={isYours ? (which) => setSame((was) => sameThen({ same: was }, all, which).same!) : undefined}
+          lets={<button type="button" className="first" aria-disabled={isSent || isNone} onClick={() => isSent || isNone || looks(chosen)}>Let {count(chosen.length)} follow Jira</button>}
+        />
       )}
       {several.length > 0 && <Several of={several} isYours={isYours} again={clear === 0 && again} />}
-      <p className="quiet small" role="status">{isSent ? "Reading the space in Jira…" : told}</p>
+      <p className="quiet small" role="status">{isSent ? "Reading the space in Jira again." : told}</p>
       {failed && <p role="alert">{failed}</p>}
       <div className="acts"><button type="button" autoFocus onClick={close}>Close</button></div>
     </Dialog>

@@ -220,6 +220,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     look.beside.there!.administers = !!switches.jira!.administers;
     if (switches.copies) {
       const { differ, ...copies } = switches.copies;
+      for (const one of look.beside.boards) if (one.comes) one.known = (one.known ?? 0) + copies.open;
       look.beside.copies = { ...copies, differ: differ.map((one) => ({ ...one, same: !!asks.answers?.same?.includes(one.id) })) };
     }
     return look;

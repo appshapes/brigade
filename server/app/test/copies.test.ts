@@ -28,8 +28,8 @@ test("what becomes of copies is said in the designer's words, and nothing is sai
   ]);
   assert.deepEqual(said({ tied: 1, open: 1, first: "KEY-41 Ferry times", notes: 1, done: 1, opened: 1, roadmap: 1, others: 1 }, "versions"), [
     "One work item here is a copy from this space. It has its key at the front of its title: “KEY-41 Ferry times”. Once you bring the space it follows Jira, and does not come twice. A copy without the key there is not recognised, and its work item comes as a new one.",
-    "Jira’s words take the place of yours: title, text, list and person are then as they are in Jira. Where a copy was made without its text, the text comes too. The title and the text from before stay in the history of each.",
-    "What stays: the comments, the tags, the place under a roadmap item, and the number. Jira’s tags are added to yours. Each is called by its key then, and its number goes on finding it.",
+    "Jira’s words take the place of yours: title, text, list and person are then as they are in Jira. If it was made without its text, the text comes too. The title and the text from before stay in its history.",
+    "What stays: the comments, the tags, the place under a roadmap item, and the number. Jira’s tags are added to yours. It is called by its key then, and its number goes on finding it.",
     "One comment from Jira is on them already, and does not come again.",
     "One of them was finished long ago, and ends here as done.",
     "One of them has ended here, but goes on in Jira. It is open again then.",
@@ -94,6 +94,9 @@ for (const name of BROWSERS) describe(`copies from before a space came, in ${nam
     try {
       const its = page.locator(".look section", { has: page.getByRole("heading", { name: "Copies that are here already" }) });
       await its.getByText("4 work items here are copies from this space.").waitFor();
+      // The line over the board counts them, and none of them stays as it is.
+      await page.getByText("7 work items and 10 versions. 3 of the work items are here already.").waitFor();
+      assert.equal(await page.getByText(/here already, and stays? as/).count(), 0);
       const boxes = its.getByRole("checkbox");
       assert.equal(await boxes.count(), 5);
       assert.equal(await its.getByRole("checkbox", { checked: true }).count(), 0);
@@ -158,6 +161,17 @@ for (const name of BROWSERS) describe(`copies from before a space came, in ${nam
       assert.deepEqual(switches.copiesAsked, [["11"]]);
       await dialog(page).getByRole("button", { name: "Look again" }).click();
       await dialog(page).getByText("Nothing is clear yet, so nothing has changed.").waitFor();
+
+      // Paused, or not to be opened: an owner reads why there is nothing to press.
+      const stands = switches.stands;
+      for (const [is, says] of [[{ paused: { by: on.board().people[0]!.id, since: new Date().toISOString() } }, "The space is paused. Once it goes on, you can settle this here."], [{ held: "gone" }, "Brigade cannot open the space now. Once you have brought it back, you can settle this here."]] as const) {
+        switches.stands = { ...stands, ...is };
+        await on.open("jira");
+        await its.getByRole("button", { name: "See which…" }).click();
+        await dialog(page).getByText(says).waitFor();
+        await dialog(page).getByText("KEY-2 Made-up work 2").waitFor();
+        assert.deepEqual([await dialog(page).getByRole("checkbox").count(), await dialog(page).getByRole("button").allInnerTexts()], [0, ["Close"]]);
+      }
 
       // Clear by now: the button stands once, and the last press leaves the window with what it did.
       switches.stands = { space: { ...space, copies: { clear: 2 } } };

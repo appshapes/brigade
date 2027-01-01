@@ -13,8 +13,8 @@ export function copiesSaid(of: CopiesHere, releasesAre: "epics" | "versions" | u
   if (tied > 0) {
     const last = "A copy without the key there is not recognised, and its work item comes as a new one.";
     says(tied === 1, ["One work item here is a copy from this space.", `It has its key at the front of its title: ${quoted(first)}. Once you bring the space it follows Jira, and does not come twice. ${last}`], [`${count(tied)} work items here are copies from this space.`, `Each has its key at the front of its title, as in ${quoted(first)}. Once you bring the space they follow Jira, and none comes twice. ${last}`]);
-    all("Jira’s words take the place of yours:", "title, text, list and person are then as they are in Jira. Where a copy was made without its text, the text comes too. The title and the text from before stay in the history of each.");
-    all("What stays:", `the comments, the tags, the place under a roadmap item, and the number. Jira’s tags are added to yours${tagged ? ", and only the tag “jira” goes" : ""}. Each is called by its key then, and its number goes on finding it.`);
+    all("Jira’s words take the place of yours:", `title, text, list and person are then as they are in Jira. ${tied === 1 ? "If it was made without its text, the text comes too. The title and the text from before stay in its history." : "Where a copy was made without its text, the text comes too. The title and the text from before stay in the history of each."}`);
+    all("What stays:", `the comments, the tags, the place under a roadmap item, and the number. Jira’s tags are added to yours${tagged ? ", and only the tag “jira” goes" : ""}. ${tied === 1 ? "It" : "Each"} is called by its key then, and its number goes on finding it.`);
   }
   if (notes > 0) says(notes === 1, ["One comment from Jira", "is on them already, and does not come again."], [`${count(notes)} comments from Jira`, "are on them already, and do not come again."]);
   const ends = done + dropped;
@@ -53,6 +53,10 @@ export function clearSaid(n: number, isYours: boolean): Said {
   const [it, follows] = n === 1 ? ["it", "follows"] : ["they", "follow"];
   return { what: n === 1 ? "One work item is clear now." : `${count(n)} work items are clear now.`, then: isYours ? `Look again, and ${it} ${follows} Jira.` : `${n === 1 ? "It" : "They"} ${follows} Jira once an owner looks again.` };
 }
+/** Why an owner can settle nothing now, or nothing where they can. */
+export const noneNow = (board: Pick<BoardFollowed, "paused" | "cut" | "held">): string | undefined =>
+  board.paused ? "The space is paused. Once it goes on, you can settle this here."
+    : board.cut || board.held === "gone" ? "Brigade cannot open the space now. Once you have brought it back, you can settle this here." : undefined;
 /** What came of a press in a space that is here. */
 export const followNow = (n: number): string => (n === 0 ? "Nothing is clear yet, so nothing has changed." : n === 1 ? "One more follows Jira now." : `${count(n)} more follow Jira now.`);
 
