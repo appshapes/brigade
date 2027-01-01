@@ -11,6 +11,8 @@ one workflow (work item 433, ADR 0032). The plan stays as the record of how the 
 workflow's comment cites one of its sections (§1.1.1 on what an agent can reach, above all), the section is
 still what the comment means.
 
+**2027-01-01.** The monthly repository review no longer runs (work item 878, ADR 0152).
+
 **Review record.** v1 was drafted by Opus. v2 followed an Opus adversarial verifier pass — 4 high, 8 medium and 9
 low notes, all applied — and a re-check of the applied fixes. v3 follows brigade-33's review of v2 (verified
 against the tree at `b14f1f3`): 1 high, 3 medium and 2 low, all applied, plus their answers to the eight open

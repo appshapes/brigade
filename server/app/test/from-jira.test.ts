@@ -79,7 +79,7 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
       await dialog(page).getByText("Jira does not let Brigade in at the moment.").waitFor();
       // The server was started again: the code that stands in Jira is nobody's any more.
       switches.jira = { key: "FERRY", code: "ferry-5T8N" };
-      await dialog(page).locator(".its-change", { hasText: "If the one from before is in the description, put this one in its place." }).waitFor();
+      await dialog(page).locator(".its-change", { hasText: "If the one from before is in Jira already, put this one in its place." }).waitFor();
       await dialog(page).getByRole("status").filter({ hasText: "The code has changed. It is ferry-5T8N now." }).waitFor({ state: "attached" });
 
       switches.jira = { key: "FERRY", space: FERRY };
@@ -87,10 +87,12 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
       await dialog(page).getByText("We saw your code in its description, and you can take it out now.").waitFor();
       assert.equal(await dialog(page).locator("code").count(), 0);
       assert.equal(await dialog(page).getByText("the rights of an admin").count(), 0);
+      switches.jira.space = { ...FERRY, in_name: true };
+      await dialog(page).getByText("We saw your code in its name, and you can take it out now. Nothing comes here before you bring it.").waitFor();
       switches.jira.administers = true;
       const warns = dialog(page).getByRole("paragraph").filter({ hasText: "the rights of an admin" });
       await warns.waitFor();
-      assert.deepEqual(await textOf(warns), ["Brigade has the rights of an admin in this space, and on Jira's Free plan everybody has them. On that plan the code shows only that somebody who uses this Jira put it there, and not that they look after the space. Bring it only if it is yours to share with harbour."]);
+      assert.deepEqual(await textOf(warns), ["Brigade has the rights of an admin in this space, and on Jira’s Free plan everybody has them. On that plan the code shows only that somebody who uses this Jira put it there, and not that they look after the space. Bring it only if it is yours to share with harbour."]);
       await dialog(page).getByRole("button", { name: "It is another space" }).click();
       await dialog(page).locator("code", { hasText: "ferry-4M7X" }).waitFor();
       assert.equal(await key.inputValue(), "");
@@ -207,7 +209,7 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
     try {
       await page.getByText("7 work items and 2 epics. None of them is here yet.").waitFor();
       const readers = await textOf(its.locator("section", { has: page.getByRole("heading", { name: "Who can read it then" }) }).getByRole("paragraph"));
-      assert.match(readers[0]!, /^Brigade has the rights of an admin in this space, and on Jira's Free plan everybody has them\. So we cannot tell whether you look after this one\. Bring it only if it is yours to share with harbour\.$/);
+      assert.match(readers[0]!, /^Brigade has the rights of an admin in this space, and on Jira’s Free plan everybody has them\. So we cannot tell whether you look after this one\. Bring it only if it is yours to share with harbour\.$/);
       assert.match(readers[1]!, /^All \d+ people in harbour and their coding sessions, and a copy lies on their computers\. What is deleted in Jira later stays here\.$/);
       assert.equal(await its.getByText("Brigade may only read there.").count(), 0);
     } finally {
