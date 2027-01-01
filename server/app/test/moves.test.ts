@@ -242,10 +242,18 @@ for (const kind of BROWSERS) {
         return [...list.querySelectorAll<HTMLElement>("[data-id]")].filter((card) => card.getBoundingClientRect().top > top + 60 && card.getBoundingClientRect().bottom < bottom - 60).map((card) => card.dataset.id!);
       });
       const [a, b, c] = seen as [string, string, string];
-      const was = await boxOf(page, b);
-      const own = await boxOf(page, a);
-      await drag(page, card(page, a), card(page, c), "below");
+      const d = there("todo", TEAMS.large)[there("todo", TEAMS.large).indexOf(c) + 1]!;
+      const [own, was, third, next] = [await boxOf(page, a), await boxOf(page, b), await boxOf(page, c), await boxOf(page, d)];
+      const low = (await card(page, c).boundingBox())!;
+      await drag(page, card(page, a), card(page, c), false);
+      await page.mouse.move(low.x + low.width / 2, low.y + low.height - 4, { steps: 3 });
+      // While it is held: the two after it go up by as much as it took, and the room is between them and the next.
       await isAt(page, b, own, "the next one in its place");
+      await isAt(page, c, { x: third.x, y: third.y - (was.y - own.y) }, "the one after that as far up");
+      await isAt(page, d, next, "the one below the room where it was");
+      assert.equal(await page.locator(".ghost").count(), 1, "it is held still");
+      await page.mouse.up();
+      await isAt(page, b, own, "the next one in its place, once it is let go");
       const order = there("todo", TEAMS.large);
       await until(() => there("todo", TEAMS.large).join() !== order.join() || order.indexOf(a) === order.indexOf(c) + 1, "the move at the server");
       const now = there("todo", TEAMS.large);
@@ -257,7 +265,11 @@ for (const kind of BROWSERS) {
       const page = await start("board?as=list");
       const [a, b, c] = there("todo") as [string, string, string];
       const [was, next, third] = [await boxOf(page, a), await boxOf(page, b), await boxOf(page, c)];
-      await drag(page, card(page, a), card(page, b), "below");
+      await drag(page, card(page, a), card(page, b), false);
+      await page.mouse.move(next.x + 200, next.y + next.height - 4, { steps: 3 });
+      await isAt(page, b, was, "the next row in its place while it is held");
+      await isAt(page, c, third, "and the third where it was, with the room above it");
+      await page.mouse.up();
       await isAt(page, b, was, "the next row in its place");
       await isAt(page, a, next, "it in the next one's");
       await isAt(page, c, third, "the third where it was");
