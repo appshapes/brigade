@@ -143,9 +143,9 @@ struct Its {
     is_anew: bool,
     /// Until when nothing is tried because of what bars it, and the yes that this was found under.
     barred: Option<(Instant, Timestamp)>,
-    /// What was to go to a card and could not, by the card. It is not tried again before something else is to go there, or the board
-    /// was read whole.
-    tried: BTreeMap<String, Marks>,
+    /// What was to go to a card and could not, by the card. It is not tried again before something else is to go there, somebody else
+    /// changed the card, or the board was read whole.
+    tried: BTreeMap<String, NotTaken>,
     /// The cards that something could not go to because no answer came: how often in a row, and until when each is left alone. That the
     /// board can be read does not end it.
     /// A work item that a card could not be made for goes by its own id.
@@ -165,6 +165,14 @@ struct Its {
     yes: [Option<Timestamp>; 2],
     files: Files,
     gives: Gives,
+}
+
+/// What could not go to a card.
+struct NotTaken {
+    marks: Marks,
+    /// When the card was changed last, as the tool wrote it after all that this server did there: with another time somebody else changed
+    /// it. None where the server did something there since, and the card was not read after that.
+    active: Option<String>,
 }
 
 /// How often in a row something fails for a card before its work item says so, and for how many cards one after the other before
@@ -778,7 +786,7 @@ impl Follower {
             let still: BTreeSet<i64> = still.chain(new.iter().map(|new| new.number)).collect();
             let is_said = |number: &i64| still.contains(number) || its.unclear.contains(number);
             its.stands.stays.retain(|one| is_said(&one.number));
-            goes.retain(|card, marks| its.tried.get(card) != Some(marks));
+            goes.retain(|card, marks| its.tried.get(card).is_none_or(|tried| tried.marks != *marks));
             // What became of these is not known, as after a stop in the middle: they are read.
             if work.followed.writes.is_some() {
                 for card in its.kept.went.tags.keys() {
@@ -863,13 +871,16 @@ impl Follower {
             let Some(rows) = self.at(with, &work, |its| its.rows.clone()) else {
                 return Ok(None);
             };
-            if !ways.goes.is_empty() {
+            let after = if ways.goes.is_empty() {
+                None
+            } else {
                 let what = What::Cards(some.clone(), rows);
-                self.looks(with, &work, what, (None, true)).await?;
-            }
+                self.looks(with, &work, what, (None, true)).await?
+            };
+            let active = active(&after.as_ref().unwrap_or(&look).source);
             let (is_stopped, why) = (told.is_stopped, told.why);
             is_all &= told.failed.is_empty();
-            self.went(with, &work, &some, (ways, told)).await?;
+            self.went(with, &work, (&some, active), (ways, told)).await?;
             match why {
                 Some(why) => return Err(Stopped::Held(why)),
                 None if is_stopped => return Ok(None),
@@ -1069,7 +1080,7 @@ impl Follower {
         &self,
         with: &With<T>,
         work: &AtWork,
-        cards: &BTreeSet<String>,
+        (cards, mut active): (&BTreeSet<String>, BTreeMap<String, String>),
         (ways, told): (Way, Told),
     ) -> Result<(), Stopped> {
         let still = self.dues(with, work, true).await?;
@@ -1097,7 +1108,10 @@ impl Follower {
                 let is_judged =
                     |left: &&Marks| ways.judged.get(card).is_some_and(|judged| left.is_in(judged));
                 match left.get(card).filter(|_| is_tried(card)).filter(is_judged) {
-                    Some(marks) => its.tried.insert(card.clone(), marks.clone()),
+                    Some(marks) => {
+                        let (marks, active) = (marks.clone(), active.remove(card));
+                        its.tried.insert(card.clone(), NotTaken { marks, active })
+                    }
                     None => its.tried.remove(card),
                 };
             }
@@ -1237,6 +1251,11 @@ impl Follower {
             its.files.sees(&look, &times_of(work));
             its.gives.is_new = true;
             its.rows = Some(look.rows.clone());
+            if its.hears_of(&look.source, is_ours) {
+                (its.settled, its.is_anew) = (None, true);
+                // What was not taken is tried again at once.
+                self.wake.notify_one();
+            }
             if look.is_whole {
                 its.whole = Some(Instant::now());
                 // Somebody can have made there what something waited for.
@@ -1314,7 +1333,38 @@ impl Follower {
     }
 }
 
+/// When the cards that were read whole were changed last, as the tool writes it.
+fn active(source: &Source) -> BTreeMap<String, String> {
+    let all = source.boards.iter().flat_map(|board| &board.cards);
+    let all = all.filter(|card| !card.is_in_part && !card.active.is_empty());
+    all.map(|card| (card.id.clone(), card.active.clone())).collect()
+}
+
 impl Its {
+    /// Forgets what a card did not take once somebody else changed the card: that can be what it waited for. Whether there was any such.
+    /// `is_ours`: the cards were read for what this server did there.
+    fn hears_of(&mut self, source: &Source, is_ours: bool) -> bool {
+        if self.tried.is_empty() {
+            return false;
+        }
+        let had = self.tried.len();
+        for (card, active) in active(source) {
+            match self.tried.get_mut(&card) {
+                Some(tried) if is_ours || tried.active.is_none() => tried.active = Some(active),
+                Some(tried) if tried.active != Some(active) => drop(self.tried.remove(&card)),
+                _ => {}
+            }
+        }
+        self.tried.len() < had
+    }
+
+    /// The server itself changed a card other than by what is tried here: that is no change of somebody else's.
+    fn did_itself(&mut self, card: &str) {
+        if let Some(tried) = self.tried.get_mut(card) {
+            tried.active = None;
+        }
+    }
+
     /// Takes in what does not come, or not whole: of a whole board all of it, else that of the cards that were read, by their
     /// numbers here. What is said of the board as a whole stands until it is read whole.
     fn takes_left(&mut self, is_whole: bool, read: &BTreeSet<i64>, left: Vec<Left>) {
@@ -2549,6 +2599,7 @@ mod tests {
     }
 
     /// A card that Trello does not let Brigade change keeps nothing else from going, is not asked for each minute, and its work item says so.
+    /// It is tried again once somebody else changed the card, and with the hour's look.
     async fn what_trello_refuses_is_said_and_keeps_nothing_else<T: AtTool>() {
         let site = Site::<T>::at("back-refused").await;
         site.looks(true).await;
@@ -2575,6 +2626,20 @@ mod tests {
             .await;
         site.looks(false).await;
         assert_eq!(site.written().len(), tried + 1);
+        assert_eq!(site.stands().await["stays"], refused);
+        // The hour's look tries it once, and so does one that finds the card changed.
+        site.after(61).await;
+        for more in [2, 3] {
+            for _ in 0..2 {
+                site.after(1).await;
+            }
+            assert_eq!(site.written().len(), tried + more);
+            let due = json!(format!("2027-01-0{more}T12:00:00.000Z"));
+            site.there(|there, board| there.set(board, &locked, KIM, "due", due));
+        }
+        site.after(1).await;
+        site.looks(false).await;
+        assert_eq!(site.written().len(), tried + 4);
         assert_eq!(site.stands().await["stays"], refused);
         // Somebody lets it: with the hour's look it goes.
         site.there(|there, _| there.mood.locked.clear());

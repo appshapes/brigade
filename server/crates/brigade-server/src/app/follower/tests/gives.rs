@@ -37,6 +37,7 @@ at_both!(
     what_is_removed_here_goes_off_the_card,
     one_of_ours_that_is_taken_off_there_goes_here_too,
     a_text_waits_for_the_file_that_it_shows,
+    what_was_not_taken_goes_once_somebody_changes_its_card,
 );
 
 impl<T: AtTool> Site<T> {
@@ -1013,4 +1014,52 @@ async fn a_new_card_gets_the_files_that_are_added_once_it_is_there() {
     let now = site.titled("Paint the gate").await;
     assert_eq!(now["description"], json!(text), "{now}");
     assert_eq!(now["files"].as_array().unwrap().len(), 2, "{now}");
+}
+
+/// A card does not get into its list there. That is tried again with the look that finds the card changed by somebody else, and never for
+/// what Brigade itself did to the card meanwhile.
+async fn what_was_not_taken_goes_once_somebody_changes_its_card<T: AtTool>() {
+    let site = gives_at::<T>("gives-stuck").await;
+    let (card, list) =
+        site.there(|there, board| (there.numbered(board, 41), there.list_named(board, "Next up")));
+    site.there(|there, _| there.mood.stuck.push(card.clone()));
+    let moves = || {
+        let written = site.written().into_iter();
+        written.filter(|(_, body)| body.get("idList").is_some()).count()
+    };
+    let item = site.item(41).await["id"].clone();
+    site.acts(json!({"do": "move", "id": item, "list": "todo"})).await;
+    site.acts(json!({"do": "comment", "id": item, "text": "The first."}))
+        .await;
+    site.looks(false).await;
+    assert_eq!((moves(), site.own_notes(&card).len()), (1, 1));
+    let refused = json!([{"number": 41, "why": "refused"}]);
+    assert_eq!(site.stands().await["stays"], refused);
+    for _ in 0..2 {
+        site.after(1).await;
+    }
+    assert_eq!(moves(), 1, "our comment is no change of somebody else's");
+
+    site.adds_a_file(41, "tides.txt", b"high at noon").await;
+    site.all_is_there().await;
+    for _ in 0..2 {
+        site.after(1).await;
+    }
+    assert_eq!(site.hang_names(41), ["tides.txt"]);
+    assert_eq!(moves(), 1, "nor is our file");
+
+    let changes = |day: &str| site.there(|there, board| there.set(board, &card, KIM, "due", json!(day)));
+    changes("2027-01-04T12:00:00.000Z");
+    site.after(1).await;
+    site.looks(false).await;
+    assert_eq!(moves(), 2);
+    site.after(1).await;
+    assert_eq!((moves(), site.stands().await["stays"].clone()), (2, refused));
+
+    site.there(|there, _| there.mood.stuck.clear());
+    changes("2027-01-05T12:00:00.000Z");
+    site.after(1).await;
+    site.looks(false).await;
+    assert_eq!(site.card(&card)["idList"], json!(list));
+    assert_eq!(site.stands().await["stays"], Value::Null);
 }

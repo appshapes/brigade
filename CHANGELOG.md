@@ -57,6 +57,11 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   Going back to 0.77.0 loses the lines, and they have to be written again.
 - **A release's page shows its roadmap items** (work item 819), each with its work, how far that is, and how much more of it is not in the release. A work item and a roadmap item say which release they go out in, and one press, or `Shift+O`, changes it. The roadmap has the release behind the project's name ([What a release carried](docs/team-member/use/board-in-a-browser.md)).
 
+#### Changed
+
+- **What Trello did not take is tried again as soon as somebody else changes that card there** (work item 831). Before, it waited for the hourly reading of the board, or until more was changed here. So whoever mends a card on Trello sees it go within a minute, or at once where Trello calls the server. The hour stays as well, for what is mended without a change of the card. A file that Trello did not take still waits a day
+  ([Let changes go to Trello](docs/team-admin/configure/features-in-trial.md#let-changes-go-to-trello)).
+
 #### Fixed
 
 - **Two people who have one name on Trello are told apart** (work item 813), wherever you pick somebody: each has the username behind the name, `Kim Ortiz (kim-ortiz)`. After the first look at the board both read `Kim Ortiz (Trello)`, and where changes go to Trello

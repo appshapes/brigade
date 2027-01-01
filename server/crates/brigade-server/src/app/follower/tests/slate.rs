@@ -142,8 +142,8 @@ async fn a_card_goes_by_a_way_that_is_open() {
 
     opens(vec![way("21", "another list"), way("31", &list)]);
     touches();
-    site.after(61).await;
     site.after(1).await;
+    site.looks(false).await;
     assert_eq!(site.card(&card)["idList"], json!(list));
     assert_eq!(site.with.trello.says().sent, [(card.clone(), "31".to_owned())]);
     let (stands, item) = (site.stands().await, site.item(41).await);

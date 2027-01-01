@@ -44,6 +44,8 @@ pub struct Mood {
     pub fails: Option<String>,
     /// The cards that it lets nobody change, by their ids.
     pub locked: Vec<String>,
+    /// Those that nobody gets into another list, and that take the rest.
+    pub stuck: Vec<String>,
     /// So many cards that it is asked for are made, and the answers are lost on their way.
     pub makes_and_loses: usize,
     /// So many are not made, and it says that it cannot answer.
@@ -780,6 +782,9 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
                 return Said::text(401, "unauthorized card permission requested");
             };
             let body: BTreeMap<String, Value> = serde_json::from_str(asked.body()).unwrap();
+            if body.contains_key("idList") && there.mood.stuck.iter().any(|stuck| stuck == id) {
+                return Said::text(401, "unauthorized card permission requested");
+            }
             let is_there = |kind: &str, of: &Value| {
                 let all = there.boards[&board][kind].as_array().unwrap();
                 all.iter().any(|one| one["id"] == *of)

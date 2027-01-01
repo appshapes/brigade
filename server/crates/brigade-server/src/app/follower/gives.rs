@@ -635,7 +635,9 @@ impl Follower {
                 });
                 continue;
             }
-            match self.takes_off_there(with, work, card, (file, id)).await? {
+            let off = self.takes_off_there(with, work, card, (file, id)).await?;
+            self.was_changed(with, work, card, off);
+            match off {
                 One::Done => is = One::Done,
                 One::Not => {}
                 stopped => return Ok(stopped),
@@ -657,16 +659,24 @@ impl Follower {
             if self.at(with, work, |its| its.gives.is_new) {
                 return Ok(is);
             }
-            match self
+            let put = self
                 .puts_there(with, work, store, card, (file, name, kind))
-                .await?
-            {
+                .await?;
+            self.was_changed(with, work, card, put);
+            match put {
                 One::Done => is = One::Done,
                 One::Not => {}
                 stopped => return Ok(stopped),
             }
         }
         Ok(is)
+    }
+
+    /// That a file went onto a card or off it, or can have, is no change of somebody else's there.
+    fn was_changed<T: There>(&self, with: &With<T>, work: &AtWork, card: &str, did: One) {
+        if matches!(did, One::Done | One::Failed) {
+            self.at(with, work, |its| its.did_itself(card));
+        }
     }
 
     /// What a trouble with one thing means for the rest: it alone is left for a while, or nothing goes now.
