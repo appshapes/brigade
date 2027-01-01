@@ -268,7 +268,7 @@ impl Version {
 }
 
 impl Account {
-    /// Whether what it wrote comes here: customers, programs and accounts that are closed have none of it.
+    /// Whether what it wrote comes here, and whether it comes along: customers, programs and accounts that are closed have none of it.
     fn is_active_person(&self) -> bool {
         self.active && self.is == "atlassian"
     }
@@ -823,11 +823,11 @@ pub fn read(
         };
         is_writer || cards.iter().any(is_on)
     };
-    let (people, former): (Vec<&Account>, Vec<&Account>) = people
-        .iter()
-        .filter(is_shown)
-        .copied()
-        .partition(|one| one.active);
+    // Nobody can say which of the team a program is, or somebody without a name: they stand where the accounts that are closed do.
+    let comes_along =
+        |one: &&Account| one.is_active_person() && names.get(&one.id).is_some_and(|name| !name.is_empty());
+    let (people, former): (Vec<&Account>, Vec<&Account>) =
+        { people.iter() }.filter(is_shown).copied().partition(comes_along);
     Ok(SourceBoard {
         link: all.link(&space.key),
         commenters: match space.private {
