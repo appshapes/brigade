@@ -19,6 +19,7 @@ use brigade_core::Timestamp;
 use brigade_core::people::Carries;
 use brigade_gateway::msteams as rules;
 use brigade_gateway::providers::msteams::{ChannelKind, Listed};
+use brigade_log::disk;
 use serde::{Deserialize, Serialize};
 
 /// The format this build writes and the only one it reads.
@@ -406,11 +407,11 @@ impl Store {
             .open(&beside)
             .and_then(|mut file| {
                 file.write_all(&text)?;
-                file.sync_all()
+                disk::sync_all(&file)
             })
             .and_then(|()| fs::rename(&beside, &self.path))
             .and_then(|()| match self.path.parent() {
-                Some(directory) => File::open(directory).and_then(|directory| directory.sync_all()),
+                Some(directory) => File::open(directory).and_then(|directory| disk::sync_all(&directory)),
                 None => Ok(()),
             })
             .map_err(refused)

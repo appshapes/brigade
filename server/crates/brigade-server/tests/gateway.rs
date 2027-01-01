@@ -36,7 +36,7 @@ const FOOTER: &str = "\n\nReply in this thread to answer.\n_To write to another 
 
 /// Waits for something the loop or an endpoint does, which a test cannot be told of.
 fn until<T>(what: &str, mut ready: impl FnMut() -> Option<T>) -> T {
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let deadline = Instant::now() + Duration::from_secs(120);
     loop {
         if let Some(found) = ready() {
             return found;

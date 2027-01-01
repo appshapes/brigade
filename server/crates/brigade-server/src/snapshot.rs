@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 
 use brigade_core::State;
 use brigade_core::hash::sha256_hex_of;
-use brigade_log::Position;
+use brigade_log::{Position, disk};
 use serde::{Deserialize, Serialize};
 
 /// The version of the snapshot format this build writes.
@@ -157,11 +157,11 @@ pub fn write(dir: &Path, position: Position, state: &State) -> Result<(), String
         .open(&unfinished)
         .and_then(|mut file| {
             file.write_all(&bytes)?;
-            file.sync_all()
+            disk::sync_all(&file)
         })
         .and_then(|()| fs::rename(&unfinished, dir.join(name(position))))
         // The rename is durable once the directory is.
-        .and_then(|()| File::open(dir)?.sync_all());
+        .and_then(|()| disk::sync_all(&File::open(dir)?));
     if let Err(error) = written {
         // A write that did not finish leaves nothing behind: on a disk with no room, what it left would
         // be the next thing in the way.

@@ -12,6 +12,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
+use brigade_log::disk;
+
 use crate::bucket::{Bucket, Failed};
 use crate::store::{free_at, id_in};
 
@@ -48,7 +50,7 @@ pub fn make_directory(path: &Path) -> std::io::Result<()> {
 }
 
 pub fn sync_directory(path: &Path) -> std::io::Result<()> {
-    File::open(path)?.sync_all()
+    disk::sync_all(&File::open(path)?)
 }
 
 /// Writes a small file beside its name and moves it into place, so that one with that name is always whole.
@@ -61,7 +63,7 @@ pub fn write(path: &Path, content: &[u8]) -> std::io::Result<()> {
         .mode(0o600)
         .open(&beside)?;
     file.write_all(content)?;
-    file.sync_all()?;
+    disk::sync_all(&file)?;
     fs::rename(&beside, path)?;
     path.parent().map_or(Ok(()), sync_directory)
 }
