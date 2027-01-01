@@ -133,10 +133,13 @@ pub struct Shown {
     pub name: String,
 }
 
-/// A space's key as Jira has it, however it was typed: capitals, digits and `_`, a letter first. None for what can be no key.
+/// A space's key as Jira has it, however it was typed: capitals, digits and `_`, a letter first. An issue's key has it in front of the
+/// number. None for what can be no key.
 #[must_use]
 pub fn key(typed: &str) -> Option<String> {
-    let key = typed.trim().to_ascii_uppercase();
+    let typed = typed.trim();
+    let key = { typed.split_once('-') }.map_or(typed, |(key, _)| key);
+    let key = key.to_ascii_uppercase();
     let is_of = |byte: u8| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_';
     let is_key = key.starts_with(|first: char| first.is_ascii_uppercase()) && key.bytes().all(is_of);
     (is_key && (2..=255).contains(&key.len())).then_some(key)
@@ -185,13 +188,14 @@ mod tests {
     fn a_key_is_found_however_it_was_typed_and_nothing_else_gets_into_a_question() {
         assert_eq!(key(" ferry ").as_deref(), Some("FERRY"));
         assert_eq!(key("Q4_TEAM").as_deref(), Some("Q4_TEAM"));
+        assert_eq!(key("FERRY-41").as_deref(), Some("FERRY"));
         let long = "F".repeat(256);
         for no in [
             "",
             "F",
             "4Q",
             "_Q",
-            "FERRY-41",
+            "-41",
             "FERRY&keys=QUAY",
             "FERRY/QUAY",
             "FÄHRE",

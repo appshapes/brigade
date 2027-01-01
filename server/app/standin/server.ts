@@ -10,7 +10,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
-import type { Act, ActAnswer, BoardAtTrello, BoardFollowed, BoardTold, CameIn, DoorRequests, FilesCome, FollowedAnswer, FromTrelloAnswer, Held, Invitation, LinkAnswer, LookAnswer, LookAnswers, MeAnswer, Once, OwnerSince, OwnerTold, OwnerWaits, PeopleAnswer, Person, Refusal, Requests, ShownLists, StayThere, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
+import type { Act, ActAnswer, BoardAtTrello, BoardFollowed, BoardTold, CameIn, DoorRequests, FilesCome, FollowedAnswer, FromJiraAnswer, FromTrelloAnswer, Held, Invitation, LinkAnswer, LookAnswer, LookAnswers, MeAnswer, Once, OwnerSince, OwnerTold, OwnerWaits, PeopleAnswer, Person, Refusal, Requests, ShownLists, StayThere, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
 import { build, type Built } from "../build.ts";
 import { Board, checked, oneLine, Refused, refuse } from "./board.ts";
 import { berths } from "./berths.ts";
@@ -63,6 +63,8 @@ interface Switches {
   look?: LookName;
   /** What Trello has for a team, beside the board of `look`. */
   trello: Partial<FromTrelloAnswer>;
+  /** What is told of the space at Jira that a team waits for. With none, nobody hears of that feature, as on a server with no account there. */
+  jira?: (Omit<Partial<FromJiraAnswer>, "key"> & { key?: string | undefined }) | undefined;
   /** The most bytes of a file that the server takes. With none it keeps no files, and nobody hears of that feature. */
   fileBytes?: number;
   /** How often a look is answered with how far the reading is. */
@@ -156,7 +158,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
 
   const isOwners = (board: Board, id: string): boolean => switches.owners.has(`${board.ref} ${id}`) || (id === maker(board).id && !switches.ownersPast.has(`${board.ref} ${id}`));
 
-  const offered = () => TRIALS.filter(({ name }) => (name === "trello" ? switches.look : name === "files" ? switches.fileBytes : true));
+  const offered = () => TRIALS.filter(({ name }) => (name === "trello" ? switches.look : name === "jira" ? switches.jira : name === "files" ? switches.fileBytes : true));
 
   /** The switches as the team's owner is told of them: whoever was removed is off every list. */
   const switchesOf = (board: Board): TrialsAnswer => {
@@ -255,6 +257,15 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       ownersTrello(board);
       switches.had = had;
       return { mail_address: "brigade@ferry.example", is_alone: true, boards: [THERE], seen_seconds: 4, ...switches.trello, ...(another && { word: switches.trello?.word ?? "ferry-4M7X" }) };
+    },
+    "from-jira": ({ key = switches.jira?.key, another }, board) => {
+      if (!isOwners(board, you(board).id)) throw new Refused({ code: "unauthorized", message: "Only an owner of the team can do that.", retryable: false, details: { reason: "not_owner" } });
+      if (!switches.jira || !onFor(board).trials?.jira) return refuse("not_found", "not_on", "This page is not on for you.");
+      if (another) switches.jira = { code: "ferry-4M7X" }, key = undefined;
+      else if (key !== switches.jira.key) switches.jira.key = key?.toUpperCase();
+      const { space, is_everybodys, code = "ferry-7Q2K", key: now, ...others } = switches.jira;
+      const there = { site: "strait-ferries.example", account: { name: "Brigade", address: "brigade-4k2m9x7qpd@serviceaccount.example" } };
+      return space ? { ...there, space, ...(is_everybodys && { is_everybodys }) } : { ...there, code, ...(now && { key: now, for_seconds: 0, seen_seconds: 4 }), ...others };
     },
     bring: ({ answers, shown }, board) => {
       ownersTrello(board);
@@ -777,6 +788,7 @@ export const THERE: BoardAtTrello = { id: "6b3444be92b17fd20739d7ca", name: "Fer
 export const TRIALS: Pick<Switch, "name" | "title" | "says" | "whole">[] = [
   { name: "timeline", title: "Timeline", says: "A page with the board’s work along the hours of a day. It shows only what everybody can read on the board." },
   { name: "trello", title: "Trello", says: "A board of yours on Trello comes here with its cards, comments and people. You see how it will look before anything changes. Begin on Home while the board is empty, or on the page Lists. After that, what changes there changes here too. Nothing goes back to Trello until you allow it for a board.", whole: true },
+  { name: "jira", title: "Jira", says: "A space of yours in Jira comes here with its work items, comments and people. You see how it will look before anything changes. Begin on Home while the board is empty, or on the page Lists. After that, what changes there changes here too. Brigade changes nothing in Jira.", whole: true },
   { name: "files", title: "Files", says: "Pictures and other files stand on a work item. Everybody in the team can open and add them. A session whose Brigade plugin is older than 0.77.0 sees none and does not say so: have the team update first.", whole: true },
 ];
 

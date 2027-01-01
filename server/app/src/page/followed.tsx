@@ -14,7 +14,7 @@ import type { BoardFollowed, FollowedAnswer } from "../shapes.ts";
 import { Empty } from "./bar.tsx";
 import { Dialog } from "./dialog.tsx";
 import { FilesThere } from "./files-come.tsx";
-import { AsksForTrello, useFollowed, useFromTrello } from "./from-trello.tsx";
+import { AsksToBring, useFollowed, useFromTrello } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
 import { Changes, ItsState, ItsWork, Pauses } from "./in-step.tsx";
 import { WhoIsWho } from "./who-is.tsx";
@@ -133,7 +133,7 @@ export function FollowedPage(): ReactNode {
       {boards.length === 0 ? (
         <>
           <Empty icon="link" title="No board from Trello comes here.">{let_go > 0 && <p className="quiet">{of} one that this team has let go of.</p>}{!owner && <p className="quiet">An owner of your team can bring one.</p>}</Empty>
-          <AsksForTrello><span>Is some of the work on Trello?</span></AsksForTrello>
+          <AsksToBring of={(where) => <span>Is some of the work {where}?</span>} />
         </>
       ) : boards.map((board) => <One key={board.id} board={board} isLast={board.id === boards.findLast(({ is }) => is === "here")?.id} answer={answer} workspace={workspace} letGo={isYours ? () => setLeaves(board.id) : undefined} />)}
       {boards.length > 0 && let_go > 0 && <p className="quiet small">{of} a Trello board that this team has let go of.</p>}

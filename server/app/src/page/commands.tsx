@@ -247,6 +247,7 @@ export function useCommands(): () => Command[] {
     go("Search in every text", "g s", to("search"));
     if (trialOf(team, "timeline")) go("The timeline", undefined, to("timeline"));
     if (trialOf(team, "trello") && isOwner(team)) all.push({ name: "Bring a board from Trello", group: "The board", run: () => ui.setOver({ is: "from-trello" }) });
+    if (trialOf(team, "jira") && isOwner(team)) all.push({ name: "Bring a space from Jira", group: "The board", run: () => ui.setOver({ is: "from-jira" }) });
     if (hasProjects) go("The projects", "g o", to("projects"));
     go("The lists", "g l", to("lists"));
     go("The people", "g p", to("people"));

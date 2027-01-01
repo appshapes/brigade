@@ -16,6 +16,7 @@ import { AnswerDialog, AskDialog, DecideDialog, WithdrawDialog } from "./decisio
 import { atOf, Dialog, isMac, isSend, Pick, PickSome, type At, type Option } from "./dialog.tsx";
 import { choose, chosen, useDraft } from "./drafts.ts";
 import { FileOver } from "./files.tsx";
+import { FromJira } from "./from-jira.tsx";
 import { FromTrello } from "./from-trello.tsx";
 import { Grows } from "./grows.tsx";
 import { notAsked, Onto, PickBoard, useBoards } from "./elsewhere.tsx";
@@ -61,6 +62,8 @@ export function Over({ commands }: { commands: () => Command[] }) {
       return <RenameProject id={over.id} close={close} />;
     case "from-trello":
       return <FromTrello close={close} />;
+    case "from-jira":
+      return <FromJira close={close} />;
     case "add-project":
       return <AddProject close={close} />;
     case "add-requirement":

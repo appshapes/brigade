@@ -1463,9 +1463,10 @@ impl App {
                 let team_ref = asked.must("team_ref")?;
                 let jira = self.jira.as_ref().ok_or_else(Error::not_on)?;
                 let of = self.way_in(engine, &JIRA, &team_ref, headers).await?;
-                let (key, is_another) = (asked.text("key")?.unwrap_or_default(), asked.says("another")?);
+                let (key, is_another) = (asked.text("key")?, asked.says("another")?);
                 let team_name = of["team_name"].as_str().unwrap_or_default();
-                jira.look_for(&team_ref, team_name, &key, is_another).await?;
+                jira.look_for(&team_ref, team_name, key.as_deref(), is_another)
+                    .await?;
                 // As above.
                 self.way_in(engine, &JIRA, &team_ref, headers).await?;
                 return Ok(jira.said(&team_ref));

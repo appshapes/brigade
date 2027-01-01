@@ -37,6 +37,8 @@ export type Over = { at?: At | undefined } & (
   | { is: "add-project" }
   /** Which board at Trello comes here. */
   | { is: "from-trello" }
+  /** Which space of Jira does. */
+  | { is: "from-jira" }
   | { is: "rename-project"; id: string }
   | { is: "add-requirement"; project: string; heading?: string | undefined }
   /** What can be done with a requirement, or one thing of it. */

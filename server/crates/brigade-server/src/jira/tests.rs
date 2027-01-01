@@ -190,7 +190,7 @@ fn time_passes(jira: &Jira, time: Duration) {
 /// What the page of a team says that has this key on it, once Jira may be asked again.
 async fn page(jira: &Arc<Jira>, team: &str, key: &str) -> Value {
     time_passes(jira, ASKED_EVERY);
-    jira.look_for(team, team, key, false).await.unwrap();
+    jira.look_for(team, team, Some(key), false).await.unwrap();
     jira.said(team)
 }
 
@@ -223,6 +223,9 @@ async fn until_the_code_is_there_the_page_says_the_same_of_every_key_and_names_n
         assert_eq!(as_before.as_object_mut().unwrap().remove(of_time), Some(json!(0)));
     }
     assert_eq!(as_before, all);
+    // Somebody closed the page, and opens it again before they typed anything.
+    jira.look_for("ferry", "ferry", None, false).await.unwrap();
+    assert_eq!(jira.said("ferry")["key"], "QUAY");
     // What can be no key is no question.
     let asked = at.stand_in.asked().len();
     assert_eq!(page(&jira, "ferry", "QUAY&keys=PIER").await, all);
@@ -267,7 +270,7 @@ async fn a_space_is_there_once_its_description_has_the_code_and_nothing_in_it_is
     let second = code(&other).to_owned();
     at.describe(1, &second);
     assert_eq!(page(&jira, "ferry", "PIER").await["space"]["key"], "PIER");
-    jira.look_for("ferry", "ferry", "", true).await.unwrap();
+    jira.look_for("ferry", "ferry", None, true).await.unwrap();
     assert!(![word, second].iter().any(|had| had == code(&jira.said("ferry"))));
 }
 
@@ -295,7 +298,9 @@ async fn a_code_is_good_for_an_hour_and_jira_is_not_asked_more_often_for_another
     let given = code(&page(&jira, "ferry", "QUAY").await).to_owned();
     let asked = at.count("project/search");
     for key in ["PIER", "QUAY", "PIER"] {
-        jira.look_for("ferry", "ferry", key, key == "QUAY").await.unwrap();
+        jira.look_for("ferry", "ferry", Some(key), key == "QUAY")
+            .await
+            .unwrap();
     }
     assert_eq!(at.count("project/search"), asked);
     // Nor is there another code for the asking, before a space had this one.

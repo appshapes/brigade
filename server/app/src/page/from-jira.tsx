@@ -1,0 +1,104 @@
+// The way in for a space from Jira, in trial (work item 754): the owner says which one it is, lets Brigade into it there and puts a code into its
+// description, and then it shows up here by itself.
+
+import { useEffect, useRef, useState } from "react";
+import { ask } from "../core/ask.ts";
+import { noCodeYet } from "../core/from-jira.ts";
+import { troubleSaid } from "../core/from-trello.ts";
+import type { FromJiraAnswer } from "../shapes.ts";
+import { Dialog } from "./dialog.tsx";
+import { Given, useAsked, useNow } from "./from-trello.tsx";
+import { Icon } from "./icons.tsx";
+import { useShown, useTeam } from "./team.tsx";
+
+/** So long after the last letter the key is asked for. */
+const TYPED = 400;
+
+interface Seen {
+  answer?: FromJiraAnswer;
+  /** When the answer came. */
+  at: number;
+  failed?: string;
+  /** Whether the code is another than the one before it, which ended after its hour or with a restart of the server. */
+  isNew?: boolean;
+}
+
+export function FromJira({ close }: { close: () => void }) {
+  const { store: { team_ref } } = useTeam();
+  const { team_name } = useShown();
+  const now = useNow();
+  const [{ answer, at, failed, isNew }, setSeen] = useState<Seen>({ at: 0 });
+  // What somebody typed here, and what of it is asked for. Until then the key is the server's.
+  const [typed, setTyped] = useState<string>();
+  const [key, setKey] = useState<string>();
+  useEffect(() => {
+    const timer = setTimeout(() => setKey(typed), TYPED);
+    return () => clearTimeout(timer);
+  }, [typed]);
+  const [more, setMore] = useState(0);
+  const wants = useRef(false);
+  const had = useRef<string>(undefined);
+  useAsked("jira", close, `${more} ${key}`,
+    (signal) => ask("from-jira", { team_ref, ...(wants.current ? { another: true } : key !== undefined && { key }) }, signal),
+    (answer) => {
+      const isOther = had.current !== undefined && had.current !== answer.code;
+      if (answer.code) had.current = answer.code;
+      wants.current = false;
+      setSeen(({ isNew }) => ({ answer, at: Date.now(), isNew: !!answer.code && (isOther || !!isNew) }));
+    },
+    (failed) => setSeen((was) => ({ ...was, failed })));
+  const another = () => {
+    had.current = undefined;
+    wants.current = true;
+    setTyped(undefined);
+    setKey(undefined);
+    setMore((was) => was + 1);
+  };
+  const { account, code, space } = answer ?? {};
+  const since = Math.max(0, Math.round((now - at) / 1000));
+  const seconds = answer?.seen_seconds === undefined ? undefined : answer.seen_seconds + since;
+  const trouble = failed ? [failed, "This page goes on looking."] : answer?.trouble && troubleSaid(answer.trouble, seconds, "Jira");
+  const looks = trouble || (answer?.key && answer.for_seconds !== undefined && noCodeYet(answer.key, seconds, (answer.for_seconds + since) * 1000));
+  const changed = isNew ? ["The code has changed.", "If you put the one from before into the description, put this one there in its place."] : undefined;
+  return (
+    <Dialog label="Bring a Jira space here" close={close}>
+      <h2>Bring a Jira space here</h2>
+      {!answer && !failed && <p className="quiet">Asking Jira…</p>}
+      {answer && !space && (
+        <>
+          <p className="quiet its-site">This server works with the Jira at {answer.site}.</p>
+          <ol className="to-do">
+            <li>
+              <p><label htmlFor="jira-key"><b>Say which space it is.</b> Its key in Jira, the letters in front of each number:</label></p>
+              <input id="jira-key" className="its-key" type="text" autoComplete="off" autoCapitalize="characters" spellCheck={false} value={typed ?? answer.key ?? ""} onChange={({ target }) => setTyped(target.value)} />
+            </li>
+            <li>
+              <p><b>Let Brigade into it in Jira,</b> as you would a colleague: Space settings, then Access or People. A role that can only read is enough. If everybody on your Jira can open the space, there is nothing to do here.{account && " Its address there:"}</p>
+              {account && <><Given text={account.address} /><p className="quiet small">Jira finds it as “{account.name}”. Take that one, and no offer to invite an address.</p></>}
+            </li>
+            <li>
+              <p><b>Put this code into its description,</b> so that we know it is yours: Space settings, then Details. An admin of the space can do that, or one of the whole Jira. You can take it out again once the space shows up here.</p>
+              {code && <Given text={code} />}
+              {changed && <p className="its-change" aria-hidden><b>{changed[0]}</b> {changed[1]}</p>}
+              <p className="said" role="status">{changed ? `${changed[0]} It is ${code} now. ${changed[1]}` : ""}</p>
+            </li>
+          </ol>
+        </>
+      )}
+      {!space && looks && <p className="looks-for" role={trouble ? "status" : undefined}><Icon is="waits" /><span><b>{looks[0]}</b> {looks[1]}</span></p>}
+      {space && (
+        <ul className="its-boards">
+          <li><span><b>{space.name},</b> {space.key}<br /><span className="quiet small">We see your code in its description, and you can take it out now. No work item in it has been read yet.</span></span></li>
+        </ul>
+      )}
+      {space && answer?.is_everybodys && <p className="looks-for"><span className="in-full"><b>On this Jira, everybody can change every space.</b> So the code shows that somebody who uses this Jira put it there, and not that they look after the space. Bring it only if it is yours to share with {team_name}.</span></p>}
+      {/* The seconds are not said to whoever hears the page, only what has come. */}
+      <p className="said" role="status">{space ? `${space.name} is there.` : ""}</p>
+      <footer className="its-end">
+        {space && <button type="button" className="plain" onClick={another}>It is another space</button>}
+        <span className="space" />
+        <button type="button" onClick={close}>Close</button>
+      </footer>
+    </Dialog>
+  );
+}

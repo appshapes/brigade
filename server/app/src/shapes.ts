@@ -1246,7 +1246,35 @@ export interface FromTrelloAnswer {
   is_strangers?: true;
   /** How long ago Trello answered, if it did since this server started, and what is wrong now. */
   seen_seconds?: number;
-  trouble?: TrelloTrouble;
+  trouble?: ToolTrouble;
+}
+/**
+ * `from-jira`, the owner's, where it is on: the space that this team says is theirs, by a code of ours in its description. It is asked again while
+ * somebody waits for it. `key` is what they typed, and is left out while they typed nothing: the server then keeps the one it has. `another` asks for
+ * a code for another space, once one was found.
+ */
+export interface FromJiraAsk {
+  team_ref: string;
+  key?: string;
+  another?: boolean;
+}
+export interface FromJiraAnswer {
+  /** Where people open the one Jira that this server works with. */
+  site: string;
+  /** Whom they let into the space there. It is missing until Jira answered for the first time since the server started. */
+  account?: { name: string; address: string };
+  /** What goes into the description, until a space has it. */
+  code?: string;
+  /** The space that is looked at, as Jira writes its key, and for how long it has been. It is missing for what can be no key. */
+  key?: string;
+  for_seconds?: number;
+  /** How long ago Jira answered. That it has no such space for us is not said. */
+  seen_seconds?: number;
+  trouble?: ToolTrouble;
+  /** The one that had the code. */
+  space?: { id: string; key: string; name: string };
+  /** Whether everybody who uses this Jira can change every space. */
+  is_everybodys?: true;
 }
 /** Of `bring`: a board as `look` showed it, by what was read for it and what was said of it. `shown` is what the look
  * said of where the lists go, word for word: it comes so or not at all. `read_again` when the server has the reading no more, and `lists_changed`
@@ -1462,7 +1490,7 @@ export interface CameIn {
 }
 /** The first seven wait for somebody: nothing more comes until they did something. With the others the server goes on by itself. */
 export type Held = "gone" | "added_again" | "lists_changed" | "closed" | "no_room" | "too_large" | "no_account" | "refused" | "busy" | "late" | "down" | "hour" | "fault";
-export type TrelloTrouble = "refused" | "busy" | "late" | "down" | "too_large";
+export type ToolTrouble = "refused" | "busy" | "late" | "down" | "too_large";
 export interface BoardAtTrello {
   id: string;
   name: string;
@@ -1596,7 +1624,7 @@ export interface LeftThere {
 }
 
 /** The features in trial, by the names that the server has them under: one that leaves its trial leaves this line too. */
-export type TrialName = "timeline" | "trello" | "files";
+export type TrialName = "timeline" | "trello" | "jira" | "files";
 /** What is on for whoever asks: for everybody in the team, or for some of whom they are one. What is off for them is not here, nor who has it. */
 export type Trials = Partial<Record<TrialName, "everybody" | "some">>;
 /** `trials`: every feature in trial, and for whom each is on. An owner of the team alone is told. */
@@ -1926,6 +1954,7 @@ export interface Requests {
   trial: { asks: TrialAsk; answers: TrialsAnswer };
   look: { asks: LookAsk; answers: LookAnswer | StillReading };
   "from-trello": { asks: FromTrelloAsk; answers: FromTrelloAnswer };
+  "from-jira": { asks: FromJiraAsk; answers: FromJiraAnswer };
   bring: { asks: BringAsk; answers: { board: string } };
   followed: { asks: { team_ref: string }; answers: FollowedAnswer };
   /** Its archived cards, as many as `can_come` says. A conflict `other_number` when that is another number by now, and nothing comes then. */

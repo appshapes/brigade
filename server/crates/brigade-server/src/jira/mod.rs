@@ -130,7 +130,7 @@ impl Jira {
     /// Has the way in ready for [`Self::said`]: gives a code where one is needed, and looks for it in the space of that key when that was not
     /// done lately. It waits for the answer only a moment.
     ///
-    /// `typed` is what stands on the page as the key, or empty. The code stays while the key is put right. Once it was found it is used up:
+    /// `typed` is what somebody typed as the key, and none while nobody did: then the one from before stays. The code stays while the key is put right. Once it was found it is used up:
     /// then another key gets another code, as `is_another` does. Before that nobody gets one: whoever could ask for as many as they like
     /// would have, sooner or later, the one that stands in the space of somebody else.
     ///
@@ -140,15 +140,15 @@ impl Jira {
         self: &Arc<Self>,
         team_ref: &str,
         team_name: &str,
-        typed: &str,
+        typed: Option<&str>,
         is_another: bool,
     ) -> Result<(), Error> {
-        let key = way::key(typed);
+        let typed = typed.map(way::key);
         let ask = {
             let (mut state, now) = (self.state(), Instant::now());
             state.ways.retain(|_, way| way.ends > now);
             let is_over = |way: &Way| {
-                let is_other = |found: &Found| key.as_ref().is_some_and(|key| *key != found.space.key);
+                let is_other = |found: &Found| matches!(&typed, Some(Some(key)) if *key != found.space.key);
                 way.found
                     .as_ref()
                     .is_some_and(|found| is_another || is_other(found))
@@ -162,7 +162,10 @@ impl Jira {
             let Some(way) = state.ways.get_mut(team_ref) else {
                 return Ok(());
             };
-            if way.found.is_none() && way.named.as_ref().map(|(had, _)| had) != key.as_ref() {
+            if let Some(key) = typed
+                && way.found.is_none()
+                && way.named.as_ref().map(|(had, _)| had) != key.as_ref()
+            {
                 way.named = key.map(|key| (key, now));
                 way.seen = None;
             }

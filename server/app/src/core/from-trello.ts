@@ -1,6 +1,6 @@
 // What is said while a board at Trello is waited for.
 
-import type { FromTrelloAnswer, TrelloTrouble } from "../shapes.ts";
+import type { FromTrelloAnswer, ToolTrouble } from "../shapes.ts";
 
 const many = (count: number, of: string): string => `${count} ${of}${count === 1 ? "" : "s"}`;
 
@@ -30,9 +30,9 @@ export function noBoardYet({ word, is_strangers }: FromTrelloAnswer, seen_second
   return word ? [`No such list yet${seen}.`, "Your board shows up here by itself. The name is good for one hour."] : [`No new board yet${seen}.`, "Yours shows up here by itself."];
 }
 
-/** What is wrong with Trello, or with the server's account there, and when it answered last: what is so, and what can be done. */
-export function troubleSaid(trouble: TrelloTrouble, seen_seconds: number | undefined): [string, string] {
-  if (trouble === "refused") return ["Trello does not let Brigade in at the moment.", "Whoever runs this server can see why. This page goes on looking."];
+/** What is wrong with the tool, or with the server's account there, and when it answered last: what is so, and what can be done. */
+export function troubleSaid(trouble: ToolTrouble, seen_seconds: number | undefined, tool = "Trello"): [string, string] {
+  if (trouble === "refused") return [`${tool} does not let Brigade in at the moment.`, "Whoever runs this server can see why. This page goes on looking."];
   const seen = seen_seconds === undefined ? "" : ` It last did ${ago(seen_seconds * 1000)}.`;
-  return [trouble === "busy" ? "Trello asks Brigade to wait a moment." : `Trello does not answer at the moment.${seen}`, "This page goes on looking."];
+  return [trouble === "busy" ? `${tool} asks Brigade to wait a moment.` : `${tool} does not answer at the moment.${seen}`, "This page goes on looking."];
 }

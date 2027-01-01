@@ -22,7 +22,7 @@ import { Empty, isPlain, useSeen, useWhose } from "./bar.tsx";
 import { ToldOfOwners, useToldOfOwners } from "./owners.tsx";
 import { useDraft } from "./drafts.ts";
 import { FilesOnHome, useFilesWait } from "./files-come.tsx";
-import { AsksForTrello, useFollowed } from "./from-trello.tsx";
+import { AsksToBring, useFollowed } from "./from-trello.tsx";
 import { useOnce } from "./once.ts";
 import { Icon, type IconName } from "./icons.tsx";
 import { notesOn, PutAwayButton, useNotesAway, type Note } from "./notes.tsx";
@@ -807,7 +807,7 @@ function First({ shown, children }: { shown: Shown; children: ReactNode }) {
           <span><input id="first-title" type="text" autoComplete="off" placeholder="Send the ferry times by mail" value={title ?? ""} onChange={({ target }) => setTitle(target.value)} /><button type="submit" className="first">Put it on the board</button></span>
         </form>
         <p className="quiet small">A few words are enough. Everything else can come later.</p>
-        <AsksForTrello><span>Is the work on Trello already?</span></AsksForTrello>
+        <AsksToBring of={(where) => <span>Is the work {where} already?</span>} />
       </section>
     </div>
   );
