@@ -46,6 +46,7 @@ exec docker run --rm --init --ipc=host --interactive \
 	--env BROWSERS="${BROWSERS:-chromium}" --env BRIGADE_SERVER= \
 	--volume "$root/server/app:/from/server/app:ro" --volume "$root/brand:/from/brand:ro" \
 	--volume "$root/server/crates/brigade-board/src:/from/server/crates/brigade-board/src:ro" \
+	--volume "$root/server/crates/brigade-connect/testdata:/from/server/crates/brigade-connect/testdata:ro" \
 	"$image" /bin/sh -s -- "$@" <<'IN'
 set -eu
 mkdir /work
