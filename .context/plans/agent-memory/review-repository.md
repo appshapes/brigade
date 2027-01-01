@@ -23,8 +23,8 @@ setup copies"; 57 conformance cases for 61; two pinned catalogs for three; `skil
 lists; Grok Build and Antigravity CLI left out of the member root and three install pages; in
 `scripts/ci/README.md` the script and workflow counts, a row for `app-test-linux.sh`, `--auto`, the rehearsal
 that stopped without `work_item` and restored `plugin/` alone, `bin/golangci-lint`, `cargo`,
-`BRIGADE_PACKAGE_CHECKS_FOLLOW`, `needs_server_test.go`, the two pinned files, the description test's three
-packages, `testdata/msteams/` and a broken link. Left for a person: `docs/security.md` section 4's "Three
+`BRIGADE_PACKAGE_CHECKS_FOLLOW`, `needs_server_test.go`, the two pinned files, `testdata/msteams/` and a broken
+link. Left for a person: `docs/security.md` section 4's "Three
 commands refuse" (no `team owner`); "both adapters" where there are three (fs, rest, supabase) in
 `invariants.md`, `repository/README.md` and `.claude/agents/`; in `.claude/` (denied to this job) the
 release-notes email's `#install` anchor, which README no longer has, `developer.md`'s lint in `fast`, and
