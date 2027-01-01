@@ -159,12 +159,18 @@ impl Jira {
             .is_some())
     }
 
+    /// Those of these spaces that the account can open.
+    async fn open_ones(&self, spaces: &BTreeSet<Id>) -> Result<Vec<asks::Beat>, Trouble> {
+        let mut open = Vec::new();
+        for some in Vec::from_iter(spaces.iter().copied()).chunks(MOST_SPACES) {
+            open.extend(self.calls.read(&asks::spaces(some), asks::of_spaces).await?.1);
+        }
+        Ok(open)
+    }
+
     async fn beats(&self, spaces: &BTreeSet<Id>) -> Result<BTreeMap<String, Pulse>, Trouble> {
         let site = self.calls.id_of_site().await?;
-        let mut beats = Vec::new();
-        for some in Vec::from_iter(spaces.iter().copied()).chunks(MOST_SPACES) {
-            beats.extend(self.calls.read(&asks::spaces(some), asks::of_spaces).await?.1);
-        }
+        let beats = self.open_ones(spaces).await?;
         // To bring a version out moves no time of the space.
         let has_versions: BTreeSet<Id> = {
             let all = self.spaces();
@@ -410,6 +416,24 @@ impl There for Jira {
 
     fn is_shut(&self, team_ref: &str, space: &str) {
         Self::is_shut(self, team_ref, space);
+    }
+
+    async fn sees_shown(&self, teams: &BTreeSet<String>) {
+        let shown = self.shown(teams);
+        let open = self
+            .open_ones(&shown.iter().map(|(_, space)| *space).collect())
+            .await;
+        match open {
+            Ok(open) => {
+                for (team_ref, space) in shown {
+                    if !open.iter().any(|beat| beat.id == space) {
+                        Self::is_shut(self, &team_ref, &space.to_string());
+                    }
+                }
+            }
+            // The next minute asks again.
+            Err(trouble) => self.say(trouble),
+        }
     }
 
     fn has_lists_of(_: &Look, _: &str) -> bool {

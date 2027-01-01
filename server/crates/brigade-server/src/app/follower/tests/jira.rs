@@ -81,14 +81,6 @@ impl Space {
             _ => ["epics", "versions"],
         };
         let (rig, at) = (Rig::new(&format!("jira-{name}")).await, StandIn::start(&spaces));
-        let act = Act::Trial(
-            rig.team_ref.clone(),
-            TRIAL.name.to_owned(),
-            Some(For::Everybody),
-            BTreeSet::new(),
-        );
-        let browser = Some(DANA.to_owned());
-        rig.engine.app(AppAsk::Act { browser, act }).await.unwrap();
         let space = Self {
             with: With {
                 folds: Arc::clone(&rig.folds),
@@ -110,7 +102,16 @@ impl Space {
             at,
         };
         space.with.arrivals.knows(&space.with.disk);
+        space.turns(Some(For::Everybody)).await;
         space
+    }
+
+    /// The team's owner turns Jira on for them, or off.
+    async fn turns(&self, on: Option<For>) {
+        let act = Act::Trial(self.team().to_owned(), TRIAL.name.to_owned(), on, BTreeSet::new());
+        let browser = Some(DANA.to_owned());
+        let turned = self.rig.engine.app(AppAsk::Act { browser, act });
+        turned.await.unwrap();
     }
 
     fn served(&self) -> Served {
@@ -632,6 +633,46 @@ async fn a_space_that_was_shut_waits_for_its_owner_and_another_code() {
     assert_eq!(space.numbers().await, [4, 5, 6, 7, 12, 13, 15]);
 }
 
+/// Nobody looks at it while it is shut, and no space is here for any team. That Jira does not answer, or not now, is no such break.
+#[tokio::test]
+async fn a_space_that_was_found_and_shut_between_two_looks_wants_another_code() {
+    let space = Space::shown("found-shut", "QUAY").await;
+    let (jira, wait) = (&space.with.trello, Duration::from_secs(20));
+    let looks = || jira.look(space.team(), &space.id, Settled::default(), wait);
+    for status in [503, 429, 401] {
+        let says = || Said::json(status, &json!({})).with("Retry-After", "0");
+        space
+            .at
+            .with(|there| there.says = (0..40).map(|_| says()).collect());
+        space.after(1).await;
+        let left = space.at.with(|there| std::mem::take(&mut there.says).len());
+        assert!(left < 40, "{status} was heard");
+        space.after(1).await;
+        assert!(looks().await.is_ok(), "{status}");
+    }
+    // While the team has Jira off, nothing is asked for it.
+    space.turns(None).await;
+    let asked = space.at.count("");
+    space.after(1).await;
+    assert_eq!(space.at.count(""), asked);
+    space.turns(Some(For::Everybody)).await;
+    space.after(1).await;
+    assert!(space.at.count("") > asked);
+    assert!(looks().await.is_ok());
+
+    space.at.shuts(0, true);
+    space.after(1).await;
+    space.at.shuts(0, false);
+    // The code from before stands there still.
+    assert!(looks().await.is_err());
+    // Where no space is found, none is asked for.
+    let asked = space.at.count("");
+    space.after(1).await;
+    assert_eq!(space.at.count(""), asked);
+    space.is_shown().await;
+    assert!(looks().await.is_ok());
+}
+
 /// The same where it was shut and opened again in a pause, in which no issue of it is asked for.
 #[tokio::test]
 async fn a_space_that_was_shut_in_a_pause_waits_too() {
@@ -860,6 +901,19 @@ async fn a_version_comes_out_here_as_it_does_there() {
     let (release, within) = space.release("10080").await;
     assert_eq!((release.is_out(), within), (false, vec![4, 6, 7]));
     assert_eq!(space.numbers().await, [4, 5, 7, 12, 13, 15]);
+    // It is finished there as before. Home has one line for the release and its work, which were changed in one moment.
+    let item = space.item(7).await;
+    let said = item["history"].as_array().unwrap().last().unwrap();
+    assert_eq!(said["what"], "reopened", "{said}");
+    let board = space.asks(Question::Board).await;
+    let releases = board["projects"][0]["releases"].as_array().unwrap().iter();
+    let back: Vec<&Value> = releases.filter_map(|one| one.get("taken_back")).collect();
+    assert_eq!(back.len(), 1, "{back:?}");
+    assert_eq!(back[0]["theirs"]["tool"], "jira", "{back:?}");
+    assert_eq!(back[0]["at"], item["updated_at"], "{back:?}");
+    let had = back[0]["had_carried"].as_array().unwrap();
+    assert!(had.contains(&item["id"]), "{back:?}");
+    assert_eq!(back[0]["with_it"], json!([item["id"]]), "{back:?}");
     let after = space.cursor().await;
     space.after(61).await;
     assert_eq!(space.cursor().await, after);
@@ -885,6 +939,23 @@ async fn a_version_comes_out_here_as_it_does_there() {
     let after = space.cursor().await;
     space.after(61).await;
     assert_eq!(space.cursor().await, after);
+
+    // Work that is moved in the minute in which its version is taken back did not only come back with it.
+    space.at.version(0, "Spring", is_out(false));
+    space.at.moves(0, "QUAY-7", "In review");
+    space.after(1).await;
+    let item = space.item(7).await;
+    let said = item["history"].as_array().unwrap().last().unwrap();
+    assert!(said["what"].as_str().unwrap().contains("moved to"), "{said}");
+    let board = space.asks(Question::Board).await;
+    let mut releases = board["projects"][0]["releases"].as_array().unwrap().iter();
+    let back = releases.find_map(|one| one.get("taken_back")).unwrap();
+    assert_eq!(back["at"], item["updated_at"], "{back}");
+    assert!(
+        back["had_carried"].as_array().unwrap().contains(&item["id"]),
+        "{back}"
+    );
+    assert_eq!(back.get("with_it"), None, "{back}");
 }
 
 /// Work that somebody here put into another release than it has there, or into none, is said on the page until both have it in the same one.

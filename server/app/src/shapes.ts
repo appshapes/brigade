@@ -727,6 +727,8 @@ export interface ReleaseName {
   dropped?: boolean;
   /** That it is an epic of another tool: those have no order, and none of them is the next. */
   epic?: true;
+  /** That it is not out after all, in the board's answer alone: when that was said and by whom, what it had carried, and what of that came back `with_it`, with nothing else said of it then or since. */
+  taken_back?: Pick<Changed, "at" | "by_id" | "session" | "theirs"> & { by?: string; had_carried?: ItemId[]; with_it?: ItemId[] };
 }
 
 export interface Release extends ReleaseName {

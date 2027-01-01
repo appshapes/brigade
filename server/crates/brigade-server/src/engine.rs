@@ -276,6 +276,7 @@ enum Done {
     /// Where the board stands after changes of a connection were put on it; none when it was another than they were made of.
     Carried(Option<(String, u64)>),
     AtWork(Vec<AtWork>),
+    Teams(BTreeSet<String>),
 }
 
 /// Which boards of other tools the server asks the engine for.
@@ -321,6 +322,8 @@ enum Work {
     Carry(Carried),
     /// To say which boards of other tools the teams follow.
     Boards(Which),
+    /// To say which teams have that tool on.
+    With(Tool),
     /// To say which installations are gateways of the server's own.
     Gateways(Running),
     /// To take in a team that exists elsewhere, with the join secret it has there, and with no owner. It is
@@ -563,6 +566,17 @@ impl Client {
     /// `unavailable` when the server is stopping.
     pub async fn followed(&self) -> Result<Vec<AtWork>, Error> {
         self.boards_of(Which::Followed).await
+    }
+
+    /// The teams that have that tool on, also where no board of it is here.
+    ///
+    /// # Errors
+    /// `unavailable` when the server is stopping.
+    pub async fn teams_with(&self, tool: Tool) -> Result<BTreeSet<String>, Error> {
+        match self.done(Work::With(tool)).await? {
+            Done::Teams(all) => Ok(all),
+            _ => Err(Error::internal("the server answered another question")),
+        }
     }
 
     async fn boards_of(&self, which: Which) -> Result<Vec<AtWork>, Error> {
@@ -1599,6 +1613,13 @@ impl Engine {
                     }
                     Work::Boards(which) => {
                         answers.push(Ok(Done::AtWork(self.at_work(*which))));
+                        continue;
+                    }
+                    Work::With(tool) => {
+                        let teams = self.state.teams.values();
+                        let teams = teams.filter(|team| tool::is_on(team, tool.key));
+                        let teams = teams.map(|team| team.team_ref.clone()).collect();
+                        answers.push(Ok(Done::Teams(teams)));
                         continue;
                     }
                     Work::Gateways(running) => Ok((Value::Null, self.gateways(running, now))),

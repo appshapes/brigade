@@ -283,6 +283,10 @@ export function cameSaid({ what, theirs }: Pick<CameIn, "what" | "theirs">): str
   return listed([...new Set(words)].filter((one, _, all) => all.length === 1 || !/^(title|description) settled$/.test(one)));
 }
 
+/** The whole line of it, by whoever `name` is. What the tool alone did stands before no name, and work that comes back with what it is part of there was opened by nobody, and placed by nobody. */
+export const cameLine = (one: Pick<CameIn, "what" | "theirs">, name: string | undefined): string =>
+  toolSaid(one) ?? (!name && /^(placed in [^;]*; )?reopened$/.test(one.what) ? "It is on the lists again" : `${name || "Somebody"} ${cameSaid(one)}`);
+
 const more = (n: number, one: string, many = `${one}s`): string => `${count(n)} more ${n === 1 ? one : many}`;
 /** What is said of one card, where its reason is one of a card's own. */
 function ofCard({ why, count: n }: LeftThere, { tool, at }: Tells): string | undefined {

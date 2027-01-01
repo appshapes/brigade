@@ -489,6 +489,9 @@ func (it *Item) fromElsewhere(e *Elsewhere, isSaid bool) []string {
 		}
 		switch {
 		case e.Stands == ElsewhereOpen && isBack:
+		// What had ended by what it is part of there can come back by that
+		// too, and is then finished there as before.
+		case e.Stands == ElsewhereOpen && isSaid && was.Stands == ElsewhereDone:
 		case e.Stands == ElsewhereOpen:
 			what = append(what, "is open again"+on)
 		case e.Stands == ElsewhereDone && isSaid:

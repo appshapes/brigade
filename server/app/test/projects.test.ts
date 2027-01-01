@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Locator, Page } from "playwright-core";
-import type { DecisionLine, Project, Requirement } from "../src/shapes.ts";
+import type { DecisionLine, ItemWhole, Project, Requirement } from "../src/shapes.ts";
 import { LANTERN, HARBOUR, requirement, withProjects } from "../standin/made.ts";
 import { BROWSERS, dayWords, dialog, drag, hold, KINDS, panel, pick, saysToo, Session, tabTo, until } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
@@ -1929,6 +1929,33 @@ for (const browser of BROWSERS) {
     const all = part.getByRole("button", { name: /^Show all/ });
     if (await all.count()) await all.click();
     await part.getByText("And 3 older ones, which are not shown.").waitFor();
+  });
+
+  each("a release that was taken back in another tool is one line on Home, with the work that came back with it", async (session, page) => {
+    const { held, projects } = session.board();
+    const at = new Date().toISOString();
+    const [work, moved] = [...held.values()].map(({ whole }) => whole).filter(({ kind, list, state, shipped }) => !kind && list === "done" && !hasEnded({ state }) && !shipped) as [ItemWhole, ItemWhole];
+    for (const [one, what] of [[work, "reopened"], [moved, "retitled; reopened"]] as const) {
+      one.updated_at = at;
+      one.history.push({ at, by: "", what, theirs: { tool: "jira" } });
+    }
+    const one = (projects as unknown as { all: Map<string, { project: Project }> }).all.get(LANTERN)!;
+    one.project.releases.push({ id: "00000000000000f4", name: "4.0 Quay", had_carried: [work.id, moved.id] });
+    projects.back.set("00000000000000f4", { at, by: "", theirs: { tool: "jira" } });
+    await session.open("home");
+    const part = page.getByRole("region", { name: "What changed", exact: true });
+    const line = part.getByRole("link", { name: /4\.0 Quay is not out any more/ });
+    await line.getByText(/^Taken back in Jira · 2 work items are back in \S+$/).waitFor();
+    // What was changed in another way too, in the same moment, keeps its line.
+    await part.locator(`[data-id="${moved.id}"]`).waitFor();
+    assert.equal(await part.locator(`[data-id="${work.id}"]`).count(), 0);
+    await line.click();
+    await panel(page).getByRole("heading", { name: "4.0 Quay" }).waitFor();
+    // What becomes of the work later is a line of its own again.
+    theirs(session, { do: "comment", id: work.id, text: "It needs another look." });
+    await session.open("home");
+    await part.locator(`[data-id="${work.id}"]`).waitFor();
+    await line.waitFor();
   });
 
   inEachZone(each, "what changed since a day is on the project's page, and the day is in its address", async (session, page) => {

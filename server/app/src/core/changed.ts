@@ -94,7 +94,7 @@ export function changedWords(project: Project, change: Told): { says: string; ti
     case "put_off": return { says: `${number} was put off${leaves}`, title };
     case "slipped": return { says: out?.published ? `${number} did not go out in ${name}` : `${number} is not to go out in ${name} any more`, title };
     case "published": return { says: `${name} came out`, title: "" };
-    case "not_out": return { says: `${name} is not out any more`, title: "" };
+    case "not_out": return { says: notOut(name), title: "" };
     case "broken": return { says: `${number} breaks ${label}`, title };
     case "commented": return { says: change.count ? `${label} has ${change.count} new comments` : `${label} has a new comment`, title };
     case "decided": return { says: decidedWords(change, requirement ? label : item ? number : "the project"), title: change.line?.question ?? title };
@@ -102,6 +102,9 @@ export function changedWords(project: Project, change: Told): { says: string; ti
     default: return undefined;
   }
 }
+
+/** A release that is not out after all, whose line leads to it. */
+export const notOut = (name: string): string => `${name} is not out any more`;
 
 /** What became of the work of a release that was taken back: what nobody had closed waits for it in the list for finished work again, unless it went out in another one since. */
 export function backWords({ byId, lists, finished_list }: Pick<Shown, "byId" | "lists" | "finished_list">, { had_carried = [] }: Pick<Release, "had_carried">): string {
