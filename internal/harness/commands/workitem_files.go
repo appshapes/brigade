@@ -105,7 +105,7 @@ func (inv Invocation) workItemFiles(opts WorkItemOptions) error {
 	}
 	server.send()
 	if err != nil {
-		return err
+		return server.missing(err)
 	}
 	if inv.JSON {
 		return writeJSON(inv.Out, res)
@@ -191,10 +191,12 @@ func (f *fileCall) named(verb, name string) (*workitem.File, error) {
 		return nil, &protocol.Error{Code: protocol.CodeConflict, Message: "work item " + itoa(f.it.Number) + " has " + itoa(len(found)) + " files of that name: name one by its id, " + strings.Join(ids, ", "), Details: map[string]string{"field": "file", "reason": ReasonSeveralFiles}}
 	}
 	msg := "work item " + itoa(f.it.Number) + " has no file of that name or id; brigade work-item show " + itoa(f.it.Number) + " lists them"
-	if len(workitem.FilesNamed(other, name)) > 0 {
+	details := map[string]string{"field": "file", "reason": protocol.ReasonNoSuchFile}
+	if n := len(workitem.FilesNamed(other, name)); n > 0 {
+		details[detailFound] = itoa(n)
 		msg = "that file was removed from work item " + itoa(f.it.Number) + "; for 30 days brigade work-item file restore puts it back"
 	}
-	return nil, &protocol.Error{Code: protocol.CodeNotFound, Message: msg, Details: map[string]string{"field": "file", "reason": protocol.ReasonNoSuchFile}}
+	return nil, &protocol.Error{Code: protocol.CodeNotFound, Message: msg, Details: details}
 }
 
 // add gives the server the file, and then says on the board that the work

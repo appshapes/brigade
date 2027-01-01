@@ -469,7 +469,7 @@ func WorkItem(inv Invocation, opts WorkItemOptions) error {
 	// that then refused included: a number it mended is a change too.
 	server.send()
 	if err != nil {
-		return err
+		return server.missing(err)
 	}
 	// It is theirs now, whatever goes wrong after this.
 	told, toldLines := inv.tellGiven(res.given, board, who, inv.boardReach(m))

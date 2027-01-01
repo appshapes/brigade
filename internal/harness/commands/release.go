@@ -262,7 +262,7 @@ func (c *boardCall) droppedRelease(r *workitem.Release) error {
 	return &protocol.Error{
 		Code:    protocol.CodeNotFound,
 		Message: strconv.Quote(c.citeRelease(r)) + " was dropped: release drop " + word + " --back takes it back",
-		Details: map[string]string{"field": "release", "reason": ReasonNoSuchRelease},
+		Details: map[string]string{"field": "release", "reason": ReasonNoSuchRelease, detailFound: "1"},
 	}
 }
 

@@ -61,7 +61,9 @@ func workItemOnto(board *workitem.Board, name string) (*workitem.GoesTo, error) 
 		return &found[0], nil
 	}
 	message := "no work item here is on a board of that name in another tool"
+	details := map[string]string{"field": "board", "reason": ReasonNoSuchBoard}
 	if len(found) > 1 {
+		details[detailFound] = itoa(len(found))
 		message, all = "more than one board has that name: name it by its id", found
 	}
 	if len(all) == 0 {
@@ -73,7 +75,7 @@ func workItemOnto(board *workitem.Board, name string) (*workitem.GoesTo, error) 
 		}
 		message += "; the boards are " + strings.Join(names, ", ")
 	}
-	return nil, &protocol.Error{Code: protocol.CodeNotFound, Message: message, Details: map[string]string{"field": "board", "reason": ReasonNoSuchBoard}}
+	return nil, &protocol.Error{Code: protocol.CodeNotFound, Message: message, Details: details}
 }
 
 // ontoLater says when the card is there: a session cannot see what the
