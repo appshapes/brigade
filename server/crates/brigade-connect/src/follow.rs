@@ -35,9 +35,10 @@ use crate::back::{Field, Marker, Seen, Went, set_at, shows_ours};
 use crate::lists::Plan;
 use crate::made::{self, Making};
 use crate::numbers;
+use crate::releases;
 use crate::source::{
-    Deed, Does, Gone, How, Is, Kept, NotHere, Piece, Source, SourceBoard, SourceCard, SourceList, SourceNote,
-    SourcePerson, Stands, Writers,
+    Deed, Does, Gone, How, Is, Kept, Means, NotHere, Piece, Source, SourceBoard, SourceCard, SourceList,
+    SourceNote, SourcePerson, Stands, Writers,
 };
 use crate::withheld::looked_through;
 
@@ -53,9 +54,14 @@ pub enum Part {
     /// Its checklists, its date, that it is complete, and how many files it has.
     Added,
     Notes,
+    /// The releases that it names.
+    Releases,
 }
 
-const PARTS: usize = 8;
+const PARTS: usize = 9;
+
+/// How many of them each print has. One from before the others has none of those, and that is the print of a card without them.
+const PARTS_OF_ALL: usize = 8;
 
 /// What tells whether a card is as it was, and nothing of what it says: a keyed hash of each of its fields, as the tool gave it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,7 +80,9 @@ impl Print {
 
 impl Serialize for Print {
     fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
-        let all = self.parts.iter().chain([&self.beside]);
+        let (of_all, more) = self.parts.split_at(PARTS_OF_ALL);
+        let more = more.iter().filter(|part| **part != 0);
+        let all = of_all.iter().chain([&self.beside]).chain(more);
         let text: String = all.map(|part| format!("{part:016x}")).collect();
         to.serialize_str(&text)
     }
@@ -84,8 +92,12 @@ impl<'de> Deserialize<'de> for Print {
     fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
         let text = String::deserialize(from)?;
         let (mut parts, mut beside) = ([0; PARTS], 0);
-        for (at, part) in parts.iter_mut().chain([&mut beside]).enumerate() {
+        let (of_all, more) = parts.split_at_mut(PARTS_OF_ALL);
+        for (at, part) in of_all.iter_mut().chain([&mut beside]).chain(more).enumerate() {
             let digits = text.get(at * 16..(at + 1) * 16);
+            if at > PARTS_OF_ALL && digits.is_none() {
+                break;
+            }
             let read = digits.and_then(|digits| u64::from_str_radix(digits, 16).ok());
             *part = read.ok_or_else(|| serde::de::Error::custom("no print of a card"))?;
         }
@@ -372,6 +384,11 @@ fn print(
             });
         }
     });
+    if !card.releases.is_empty() {
+        parts[Part::Releases as usize] = hashed(Part::Releases, &|to| {
+            card.releases.iter().for_each(|release| to.text(release));
+        });
+    }
     Print { parts, beside }
 }
 
@@ -1094,6 +1111,12 @@ impl<'a> Look<'a> {
             out.files.extend(files);
             out.prints.insert(card, None);
         }
+        // What a release goes out with is known once it is of all its work.
+        if out.unsure.is_empty() {
+            let then = board_then(self.here.board, &out.files);
+            out.files
+                .extend(releases::turn(self.board, &arrival, self.here, then)?);
+        }
         if arrival.range.is_some() {
             let then = board_then(self.here.board, &out.files);
             out.files.extend(arrival.lifts(&then)?);
@@ -1436,10 +1459,8 @@ impl<'a> Look<'a> {
         let is_later = |at: Instant| item.ours.state.is_none_or(|ours| ours < at);
         let had_ended_there = is_ended && item.state == said.state && said.state_at.is_some_and(is_later);
         // It was finished there and goes on there since, after somebody here had ended it.
-        let finished = self.here.board.finished_list().map(|list| list.key.as_str());
-        let was_finished = was.stands == self.source.tool.ended
-            || was.is_complete()
-            || finished == Some(was.list_key.as_str());
+        let was_finished =
+            was.stands == self.source.tool.ended || was.is_complete() || self.is_for_finished(&was.list_key);
         let is_taken_up =
             is_ended && was_finished && !raw.says_done && raw.stands_since.is_some_and(is_later);
         if was.stands != STANDS_OPEN || was.connection != from.connection || had_ended_there || is_taken_up {
@@ -1535,6 +1556,13 @@ impl<'a> Look<'a> {
                 ..Fields::default()
             };
             step(&[], set, &[From::Tags]);
+        }
+        if is_changed(of, Part::Releases, false) {
+            let set = Fields {
+                releases: releases::turned(item, (card, raw), self.here),
+                ..Fields::default()
+            };
+            step(&[], set, &[]);
         }
         let mut then = was.clone();
         From::Added.take(from, &mut then);
@@ -1718,6 +1746,19 @@ impl<'a> Look<'a> {
         Ok(files)
     }
 
+    /// Whether work that is finished there goes into that list here. Where the tool does not say which list it finishes in, it is the board's.
+    fn is_for_finished(&self, key: &str) -> bool {
+        let there = { self.board.lists.iter() }.find(|list| list.means == Some(Means::Done));
+        match there {
+            Some(list) => self.following.goes.get(&list.id).is_some_and(|to| to == key),
+            None => self
+                .here
+                .board
+                .finished_list()
+                .is_some_and(|list| list.key == key),
+        }
+    }
+
     /// The cards that were open there and are no more, each with its changes, and those that not enough was said of. `then` is the board
     /// with what was said of them last.
     fn ended(
@@ -1821,7 +1862,7 @@ impl<'a> Look<'a> {
             // Somebody here said since how it stands, or it was archived for what they said.
             let is_ours = by.is_some_and(|by| by.is_own);
             // Somebody here took it out of the finished work since it was finished there, and has more to do on it.
-            let goes_on_here = !is_finished(Some(&item.list)) && {
+            let goes_on_here = !is_finished(Some(&item.list)) && !self.is_for_finished(&item.list) && {
                 card.and_then(|card| card.stands_since).zip(item.ours.list)
             }
             .is_some_and(|(since, ours)| ours > since);

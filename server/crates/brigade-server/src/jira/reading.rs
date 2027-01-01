@@ -261,6 +261,23 @@ impl Reads<'_> {
             whole.read(|answered| kept.takes(answered, true).ok())?;
             were_read();
         }
+        let missing = kept.epics_missing(settled);
+        let mut is_gone = false;
+        for some in missing.chunks(MOST_ISSUES) {
+            let ids: Result<Vec<Id>, _> = some.iter().map(|id| id.parse()).collect();
+            let ask = asks::rows_of(&ids.map_err(|_| Trouble::Unread)?);
+            let (text, (_, cannot)) = self.read(&ask, asks::of_issues).await?;
+            if cannot > 0 {
+                return Err(Trouble::Down);
+            }
+            is_gone |= apart(|| kept.epics_are(some, &text).ok())
+                .flatten()
+                .ok_or(Trouble::Unread)?;
+        }
+        // When the account was put out of the space meanwhile, every epic of it seems to be gone.
+        if is_gone {
+            self.counted().await?;
+        }
         let wanted = kept.wanted(settled, at);
         self.wanted(&wanted, &mut whole, &AtomicUsize::new(0)).await?;
         let space = whole.read(|answered| kept.read(answered, &whole.account, settled, at).ok())?;

@@ -24,6 +24,7 @@ use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
 
 use brigade_connect::arrive::Numbered;
+use brigade_connect::releases::ReleasesHere;
 use brigade_connect::right::KnownAs;
 use brigade_connect::source::Tool;
 use brigade_core::access::{self, Act, Reader, SignIn};
@@ -232,6 +233,8 @@ pub struct AtWork {
     pub whole: Option<String>,
     /// From when until when the server's account wrote to it for another team.
     pub for_others: Vec<(Timestamp, Option<Timestamp>)>,
+    /// What came of its releases on the team's board, which the engine does not read: a look does, before it begins.
+    pub releases: ReleasesHere,
 }
 
 impl AtWork {
@@ -1459,6 +1462,7 @@ impl Engine {
                                 &connection.tool,
                                 board,
                             ),
+                            releases: ReleasesHere::default(),
                         });
                     }
                 }

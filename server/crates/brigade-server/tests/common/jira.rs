@@ -56,6 +56,8 @@ pub struct There {
     pub closed: Option<&'static str>,
     /// The same for 404.
     pub missing: Option<&'static str>,
+    /// The same for 503.
+    pub down: Option<&'static str>,
     /// The issues that are left out of the next answer that they would be in.
     pub left_out: Vec<&'static str>,
     /// Whether the secret is not taken any more.
@@ -157,12 +159,28 @@ fn page(asked: &Asked, all: &[Value], of: &str) -> Said {
 
 /// Now, as Jira writes it.
 fn now_there() -> String {
+    written(now())
+}
+
+fn now() -> i64 {
     let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
-    let now = Moment {
-        seconds: i64::try_from(since.as_secs()).unwrap(),
-        nanos: 0,
-    };
-    now.rfc3339().replace('Z', ".000+0000")
+    i64::try_from(since.as_secs()).unwrap()
+}
+
+fn written(seconds: i64) -> String {
+    Moment { seconds, nanos: 0 }.rfc3339().replace('Z', ".000+0000")
+}
+
+/// An issue was finished as long ago as it was on 2027-01-02, for which the made-up spaces were written: what is done leaves the lists after
+/// some days, and a test reads the clock.
+fn is_as_old(issue: &mut Value) {
+    let since = &mut issue["fields"]["statuscategorychangedate"];
+    if let Some(text) = since.as_str() {
+        let (time, zone) = text.split_at(text.len() - 2);
+        let was = Moment::parse(&format!("{time}:{zone}")).unwrap();
+        let then = Moment::parse("2027-01-02T09:00:00Z").unwrap();
+        *since = json!(written(was.seconds + now() - then.seconds));
+    }
 }
 
 /// An issue with the fields that were asked for alone.
@@ -231,6 +249,9 @@ impl There {
                 404,
                 &json!({"errorMessages": ["Issue does not exist or you do not have permission to see it."]}),
             );
+        }
+        if self.down.is_some_and(|part| path.contains(part)) {
+            return Said::json(503, &json!({}));
         }
         if !self.says.is_empty() {
             return self.says.remove(0);
@@ -361,6 +382,16 @@ impl There {
 impl Jira {
     /// A site with the made-up spaces of those names.
     pub fn start(spaces: &[&str]) -> Self {
+        let at = Self::as_written(spaces);
+        at.with(|there| {
+            let issues = there.spaces.iter_mut().flat_map(|space| &mut space.issues);
+            issues.for_each(is_as_old);
+        });
+        at
+    }
+
+    /// The same with the dates that the files have, for a reader who says when it is.
+    pub fn as_written(spaces: &[&str]) -> Self {
         let there = There {
             spaces: spaces.iter().map(|name| Space::of(name)).collect(),
             lasts: 3600,
@@ -442,9 +473,7 @@ impl Jira {
     /// So many days go by since an issue was finished. Nothing there says that they did.
     pub fn is_finished_since(&self, nth: usize, key: &str, days: i64) {
         self.with(|there| {
-            let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
-            let seconds = i64::try_from(since.as_secs()).unwrap() - days * 86_400;
-            let at = Moment { seconds, nanos: 0 }.rfc3339().replace('Z', ".000+0000");
+            let at = written(now() - days * 86_400);
             there.spaces[nth].issue(key)["fields"]["statuscategorychangedate"] = json!(at);
         });
     }
@@ -509,6 +538,19 @@ impl Jira {
         self.with(|there| {
             let mut versions = there.spaces[nth].versions.iter_mut();
             does(versions.find(|version| version["name"] == name).unwrap());
+        });
+    }
+
+    /// Somebody deletes a version, and no issue names it any more.
+    pub fn deletes_version(&self, nth: usize, name: &str) {
+        self.with(|there| {
+            let space = &mut there.spaces[nth];
+            space.versions.retain(|version| version["name"] != name);
+            for issue in &mut space.issues {
+                if let Some(its) = issue["fields"]["fixVersions"].as_array_mut() {
+                    its.retain(|version| version["name"] != name);
+                }
+            }
         });
     }
 

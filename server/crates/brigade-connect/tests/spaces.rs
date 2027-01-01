@@ -86,7 +86,7 @@ impl Texts {
             settled: Settled {
                 out: None,
                 dropped: Some(dropped.map(|id| id.as_str().unwrap().to_owned()).collect()),
-                past: None,
+                ..Settled::default()
             },
         }
     }
