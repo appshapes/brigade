@@ -30,7 +30,6 @@ So when a file that is here is no longer in the list, either somebody deleted it
 - **Keep the bytes and show "somebody has to ask".** Somebody would have to know which of the two it was, and nobody here can.
 - **Bring no file of a work item that has a comment for some.** It is the simplest rule, and it would keep most files of a service team in Jira.
 - **Bring the file and take it away when the comment turns out to be for some.** It would have been open to the whole team meanwhile.
-
 - **Follow the files of finished work too.** Every finished issue and its comments would be read again and again, for every space.
 - **Take the files off work once it is finished.** The promise would hold strictly, and finished work would have no files here.
 
@@ -53,4 +52,4 @@ We look at this again if Jira begins to say of a file who may read it.
 
 ## References
 
-Work item 840 of roadmap item 754, with the leader's decisions of 2027-01-01 on it the owner's on finished work (`a8da1c90`), and the owner's that no file of Jira is put back and that the risk of a change written by hand is accepted (`bc0ac0ed`); [Security, section 23](../security.md#23-the-board-in-a-browser); [A space from Jira](../team-admin/configure/features-in-trial.md#its-files).
+Work item 840 of roadmap item 754, with the leader's decisions of 2027-01-01 on it, the owner's on finished work (`a8da1c90`), and the owner's that no file of Jira is put back and that the risk of a change written by hand is accepted (`bc0ac0ed`); [Security, section 23](../security.md#23-the-board-in-a-browser); [A space from Jira](../team-admin/configure/features-in-trial.md#its-files).
