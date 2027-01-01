@@ -16,7 +16,7 @@ use brigade_connect::arrive::Why;
 use brigade_connect::back::{Back, Went as Sent};
 use brigade_connect::made::let_go_of_made;
 use brigade_connect::past::{Of as Past, archived_here, archived_there, past, room_for_archived};
-use brigade_connect::source::{Source, SourceCard};
+use brigade_connect::source::{Source, SourceCard, Tool};
 #[cfg(test)]
 use brigade_connect::trello::TRELLO as THERE;
 use brigade_connect::whose::one_each;
@@ -152,7 +152,8 @@ pub struct Arrivals {
     left: Mutex<HashMap<(Of, Stage), Left>>,
     places: Semaphore,
     wake: Notify,
-    came: Notify,
+    /// Who waits until the server is through with a board, by the keys of the tools.
+    came: Mutex<HashMap<&'static str, Arc<Notify>>>,
     /// What says for which work items cards were made, by the keys of the tools at which the server has an account or had one.
     disks: Mutex<HashMap<&'static str, Arc<Disk>>>,
 }
@@ -166,7 +167,7 @@ impl Default for Arrivals {
             left: Mutex::default(),
             places: Semaphore::new(AT_ONCE),
             wake: Notify::new(),
-            came: Notify::new(),
+            came: Mutex::default(),
             disks: Mutex::default(),
         }
     }
@@ -248,27 +249,36 @@ async fn archive(reads: &impl Reads, work: &AtWork, cards: Option<&[String]>) ->
 }
 
 impl Arrivals {
-    /// Brings a board with what its page had. That is here before anybody can go to work on the board, and is kept only for one that
-    /// is on its way then, as `brings` says.
+    /// Brings boards with what their page had. That is here before anybody can go to work on them, and is kept only for those that are on
+    /// their way then, as `brings` says.
     ///
     /// # Errors
     /// Those of `brings`.
     pub async fn bring(
         &self,
-        of: Of,
-        reading: Arc<Reading>,
+        readings: &[Arc<Reading>],
         brings: impl Future<Output = Result<bool, Error>>,
     ) -> Result<(), Error> {
         let at = Instant::now();
-        let given = Given { reading, at };
-        let before = held(&self.given).insert(of.clone(), given);
+        let of = |reading: &Reading| (reading.team_ref.clone(), reading.board.clone());
+        let given = |reading: &Arc<Reading>| Given {
+            reading: Arc::clone(reading),
+            at,
+        };
+        let before: Vec<(Of, Option<Given>)> = {
+            let mut all = held(&self.given);
+            let put = |one: &Arc<Reading>| (of(one), all.insert(of(one), given(one)));
+            readings.iter().map(put).collect()
+        };
         let brought = brings.await;
         if !matches!(brought, Ok(true)) {
-            let mut given = held(&self.given);
-            match before {
-                Some(before) => given.insert(of, before),
-                None => given.remove(&of),
-            };
+            let mut all = held(&self.given);
+            for (of, before) in before {
+                match before {
+                    Some(before) => all.insert(of, before),
+                    None => all.remove(&of),
+                };
+            }
         }
         self.wake.notify_one();
         brought.map(drop)
@@ -279,9 +289,13 @@ impl Arrivals {
         self.wake.notify_one();
     }
 
-    /// Waits until the server is through with a board.
-    pub async fn came(&self) {
-        self.came.notified().await;
+    fn through_with(&self, tool: Tool) -> Arc<Notify> {
+        Arc::clone(held(&self.came).entry(tool.key).or_default())
+    }
+
+    /// Waits until the server is through with a board of that tool. One waits for each tool.
+    pub async fn came(&self, tool: Tool) {
+        self.through_with(tool).notified().await;
     }
 
     /// How the boards of a team stand that are on their way, by their ids there.
@@ -382,7 +396,7 @@ impl Arrivals {
                     // It is free before it is looked for what there is to do now: that can be this board again, or the team's next.
                     drop(busy);
                     this.wake.notify_one();
-                    this.came.notify_one();
+                    this.through_with(work.tool).notify_one();
                 });
             }
         }
@@ -548,11 +562,16 @@ impl Arrivals {
             tried.extend(next);
             at_once = (at_once * 2).min(CARDS_AT_ONCE);
             let (connection, goes) = (work.connection.clone(), work.followed.goes.clone());
-            let keeps = !work.followed.anew;
+            let numbers = work.numbers();
             let place = self.place().await;
             let written = self.write(folds, engine, (work, place), move |here, at| {
                 let people = here.people();
-                let files = past(&cards, &here.here(&people, &connection, at, keeps), &goes, since)?;
+                let files = past(
+                    &cards,
+                    &here.here(&people, &connection, at, numbers),
+                    &goes,
+                    since,
+                )?;
                 Ok(Coming {
                     files,
                     is_past: true,
@@ -600,7 +619,7 @@ impl Arrivals {
             instead: followed.instead,
             empty: followed.empty.clone(),
         }));
-        let keeps = !followed.anew;
+        let numbers = work.numbers();
         let written = self.write(folds, engine, (work, place), move |here, _| {
             let mut went = held(&went);
             let answers = Answers {
@@ -611,7 +630,7 @@ impl Arrivals {
             let people = here.people();
             let arrival: Arrival = arrive_among(
                 &source,
-                &here.here(&people, &connection, reading.read_at, keeps),
+                &here.here(&people, &connection, reading.read_at, numbers),
                 &answers,
             );
             // It comes whole or not at all, and is judged anew with each step: what is here stays, and nothing ends as if all of it
@@ -752,12 +771,14 @@ impl Arrivals {
 
 #[cfg(test)]
 pub mod tests {
+    use crate::trello::Together;
     use brigade_board::Board;
     use brigade_board::change::Fields;
     use brigade_board::write::{Author, File};
-    use brigade_connect::arrive::Goes;
+    use brigade_connect::arrive::{Goes, Numbered};
     use brigade_connect::source::{Is, Source, SourceBoard, SourceCard, SourceList, Stands};
     use brigade_core::access::{Act, Identity, SignIn};
+    use brigade_core::connections::Whole;
     use brigade_core::hash::sha256_hex;
     use brigade_core::trials::{For, TRELLO};
     use brigade_scratch::Scratch;
@@ -1014,12 +1035,23 @@ pub mod tests {
         }
 
         async fn brings_read(&self, reading: Arc<Reading>, answers: Answers) -> Result<(), Error> {
-            let of = self.of(&reading.board);
-            let brought = (Arc::clone(&reading), answers);
+            self.brings_of(reading, answers, None).await
+        }
+
+        /// `whole`: the workspace that they press for, and not for the board alone.
+        pub async fn brings_of(
+            &self,
+            reading: Arc<Reading>,
+            answers: Answers,
+            whole: Option<Whole>,
+        ) -> Result<(), Error> {
+            let readings = [Arc::clone(&reading)];
+            let together = Together::of(vec![reading], Vec::new()).unwrap();
+            let brought = (together, answers, whole);
             let brings = self
                 .folds
                 .bring(&self.engine, Some(DANA.to_owned()), &self.team_ref, brought);
-            self.arrivals.bring(of, reading, brings).await
+            self.arrivals.bring(&readings, brings).await
         }
 
         /// The server was started again: what a page had is gone.
@@ -1044,7 +1076,11 @@ pub mod tests {
 
         /// How many of the board's work items are from another tool.
         async fn cards(&self) -> usize {
-            let question = super::super::board::Question::Followed(HashMap::new(), HashMap::new());
+            let question = super::super::board::Question::Followed(
+                HashMap::new(),
+                HashMap::new(),
+                crate::trello::workspaces::ThereNow::default(),
+            );
             let answer = self
                 .folds
                 .answer(&self.engine, Some(DANA.to_owned()), &self.team_ref, question);
@@ -1177,7 +1213,7 @@ pub mod tests {
             known: None,
             connection: &connection,
             read_at: brigade_board::time::Instant::parse(ADDED).unwrap(),
-            keeps: true,
+            numbers: Numbered::Kept,
         };
         let shown = brigade_connect::arrive(&there, &here, &Answers::default()).shown();
         rig.adds(900, "doing").await;

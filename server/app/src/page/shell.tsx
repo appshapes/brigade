@@ -30,7 +30,7 @@ import { goneFrom, goneTo, isOffered, read, useTelling } from "./stores.ts";
 import { BUILD, NotLetIn, SignedOut, TeamContext, useAnother, useLastShown, useLine, useShown, useTeam, useWhole } from "./team.tsx";
 import { useNoFileOpens, useNoStepLeft } from "./files.tsx";
 import { useTabIcon } from "./picture.tsx";
-import { useTrial } from "./timeline.tsx";
+import { useFollows, useTrial } from "./timeline.tsx";
 import { UiContext, useOpenItem, useSetView, useQuery, useToProject, useUi, useView, useWhere, type AnswerSought, type Over as Open, type Ui, type Writing } from "./ui.tsx";
 
 export function Shell() {
@@ -107,9 +107,10 @@ function Frame({ over }: { over: Open | undefined }) {
   const { state } = useLine();
   const isAnother = useAnother();
   const { page, item, release, project } = useWhere();
-  const looks = typeof useQuery().board === "string";
+  const { board, workspace } = useQuery();
+  const looks = typeof (board ?? workspace) === "string";
   const colours = useSyncExternalStore(onFollowed, () => coloursOf(shown.team_ref));
-  const isFollowing = useTrial("trello") !== undefined;
+  const isFollowing = useFollows();
   const hasFiles = useTrial("files") !== undefined;
   useNoFileOpens();
   useNoStepLeft();
@@ -152,7 +153,7 @@ function Frame({ over }: { over: Open | undefined }) {
           <State />
           <Asked />
           <Follows />
-          <div className={(item ?? release) !== undefined || (page === "trello" && looks) ? "stage has-beside" : "stage"}><Outlet /></div>
+          <div className={(item ?? release) !== undefined || ((page === "trello" || page === "jira") && looks) ? "stage has-beside" : "stage"}><Outlet /></div>
         </main>
         <Told />
         <Seeing />

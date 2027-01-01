@@ -151,5 +151,46 @@
         "trouble": "late"
       }
     }
+  },
+  {
+    "shows": "Brigade was added to a whole workspace, and is an admin of it, which it need not be.",
+    "request": "from-trello",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "mail_address": "brigade@example.com",
+        "is_alone": true,
+        "boards": [
+          {
+            "id": "6b3444be92b17fd20739d7ca",
+            "name": "Ferry app",
+            "workspace": "Strait Ferries",
+            "of": "6b3444be92b17fd207000001"
+          },
+          {
+            "id": "6b3444be92b17fd20739d7cb",
+            "name": "Crew rota",
+            "workspace": "Strait Ferries",
+            "of": "6b3444be92b17fd207000001"
+          }
+        ],
+        "workspaces": [
+          {
+            "id": "6b3444be92b17fd207000001",
+            "name": "Strait Ferries",
+            "link": "https://trello.com/w/straitferries",
+            "members": 6,
+            "by": "Kim Ortiz",
+            "at": "2026-12-30T10:00:01Z",
+            "is_admin": true
+          }
+        ],
+        "seen_seconds": 2
+      }
+    }
   }
 ]

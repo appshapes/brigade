@@ -7,11 +7,12 @@ use std::time::Duration;
 
 use brigade_board::time::Instant as Moment;
 use brigade_connect::back::Goes;
+use brigade_connect::jira::JIRA;
 use brigade_connect::made::{Made, Told};
 use brigade_connect::source::{Attached, Label, Smaller, Tool};
 use brigade_connect::tells::{Requests, Write};
 use brigade_connect::trello::{Hung, Left, TRELLO};
-use brigade_core::connections::Cut;
+use brigade_core::connections::{Cut, Named};
 use brigade_core::state::Team;
 use brigade_core::trials::{self, Trial};
 use tokio::time::Instant;
@@ -24,6 +25,7 @@ use crate::trello::looks::{Bar, Look, Pulse, What};
 /// The tools that this server knows, each with what an owner turns on for their team to have it.
 const ALL: &[(Tool, &Trial)] = &[
     (TRELLO, &trials::TRELLO),
+    (JIRA, &trials::JIRA),
     // The made-up one of the tests has no switch of its own.
     #[cfg(test)]
     (crate::trello::slate::SLATE, &trials::TRELLO),
@@ -38,13 +40,25 @@ pub fn all() -> impl Iterator<Item = Tool> {
     ALL.iter().map(|(tool, _)| *tool)
 }
 
+/// What an owner turns on to have that tool.
+pub fn switch(tool: Tool) -> Option<&'static Trial> {
+    let mut all = ALL.iter();
+    all.find(|(one, _)| one.key == tool.key).map(|(_, trial)| *trial)
+}
+
+/// What an owner turns on to have any of them.
+pub fn switches() -> Vec<&'static Trial> {
+    ALL.iter().map(|(_, trial)| *trial).collect()
+}
+
 /// Whether a team has that tool.
 pub fn is_on(team: &Team, key: &str) -> bool {
     let mut all = ALL.iter();
     all.any(|(tool, trial)| tool.key == key && team.trials.contains_key(trial.name))
 }
 
-/// A tool whose boards are followed. No call lets it list what nobody named: each has the boards, the board or the card that it is about.
+/// A tool whose boards are followed. No call lets it list what nobody named: each has the boards, the board or the card that it is about. The
+/// one exception is [`There::later`], and it says what allows it.
 pub trait There: Send + Sync + 'static {
     const TOOL: Tool;
     /// How many seconds before the last look what was done there is asked for again: the clocks there and here are not one.
@@ -66,6 +80,18 @@ pub trait There: Send + Sync + 'static {
         &self,
         boards: &BTreeSet<String>,
     ) -> impl Future<Output = Result<BTreeMap<String, Pulse>, Trouble>> + Send;
+
+    /// The open boards of a workspace by name, for the owners of a team to be told which of them is a later one. Asked only for a workspace
+    /// that an owner of the team brought as a whole, which is what allows it there, and right after [`Self::pulses`], from whose answer it is.
+    /// None where the account is not in that workspace since `added`, and where the tool does not say.
+    ///
+    /// A board that not everybody in the workspace can see is never among them. Without an owner's decision for that very tool, it answers
+    /// none: nobody is told there of what they did not bring.
+    fn later(
+        &self,
+        workspace: &str,
+        added: &str,
+    ) -> impl Future<Output = Result<Option<Vec<Named>>, Trouble>> + Send;
 
     /// Looks at a board that is here. Of `of` the first is from when on what was done there is asked for, the lists that had a word of ours are next,
     /// and the last is when the account was let in. None, with nothing of the board read, when it was let in anew. What it saw has that board,

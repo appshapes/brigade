@@ -1165,7 +1165,7 @@ fn closes(line: &str, marks: usize) -> bool {
 
 /// Whether a word is the name of a language, or none. One with a sign or a digit in it is one only where it is known: it can be a
 /// password.
-fn is_language(word: &str) -> bool {
+pub(crate) fn is_language(word: &str) -> bool {
     word.chars().all(char::is_alphabetic) || is_known_language(word)
 }
 

@@ -37,6 +37,10 @@ pub mod threads;
 pub mod turns;
 
 #[cfg(test)]
+#[allow(dead_code, reason = "shared with the tests of the program itself")]
+#[path = "../../tests/common/jira.rs"]
+pub mod jira;
+#[cfg(test)]
 #[path = "../../tests/common/standin.rs"]
 pub mod standin;
 #[cfg(test)]

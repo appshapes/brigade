@@ -34,7 +34,7 @@ pub async fn check(setting: Setting) -> Result<String, String> {
     }
     let called = calls.webhooks().await.map_err(wrong)?;
     let account = own.id.clone();
-    let boards = calls
+    let (boards, workspaces) = calls
         .read(&asks::boards(), move |text| way::boards(text, &account))
         .await
         .map_err(wrong)?;
@@ -68,6 +68,16 @@ pub async fn check(setting: Setting) -> Result<String, String> {
             count => format!("{count} boards"),
         }
     );
+    if !workspaces.is_empty() {
+        let _ = writeln!(
+            said,
+            "It is in {} that somebody else made, and sees there what everybody in it does.",
+            match workspaces.len() {
+                1 => "1 workspace".to_owned(),
+                count => format!("{count} workspaces"),
+            }
+        );
+    }
     let _ = writeln!(said, "{}", hears(calls.setting(), &called));
     let _ = write!(
         said,

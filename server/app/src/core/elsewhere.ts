@@ -1,6 +1,6 @@
 // What the board has of another tool, such as Trello: whose word something is that was written there, and what a card says.
 
-import type { AddedLine, Elsewhere, Event, Item, Person, PersonId, ReleaseElsewhere, Theirs } from "../shapes.ts";
+import type { AddedLine, Elsewhere, Event, Item, Person, PersonElsewhere, PersonId, ReleaseElsewhere, Theirs } from "../shapes.ts";
 import { dayOf } from "./project.ts";
 
 const NAMES: Record<string, string> = { trello: "Trello", jira: "Jira" };
@@ -17,6 +17,12 @@ export const numbered = ({ number, key }: Pick<Item, "number" | "key">): string 
 /** What a release is there, as the line under its name says it. `of`: the project it is a release of. */
 export const releaseThere = ({ is, key }: ReleaseElsewhere, name: string, of: string): string => `The ${is ?? "release"} ${key ?? name} of ${of}`;
 
+/** What a release's text says beside where it comes from: the server writes that as the first line, for a reader that shows nothing else of it. `name`: that of the release here. */
+export function textOf({ tool, name: whole, link }: ReleaseElsewhere, name: string, text: string): string {
+  const [first, ...others] = text.split("\n");
+  return first === `Written ${inTool(tool)}: ${whole ?? name}${link ? `, ${link}` : ""}` ? others.join("\n").trimStart() : text;
+}
+
 /** The tool's own word for how something ended, which stands with how it stands there. */
 const ENDED_AS = "Resolution";
 const endedAs = ({ added }: Elsewhere): string | undefined => added?.lines?.find(({ name }) => name === ENDED_AS)?.text;
@@ -31,15 +37,21 @@ export function rowsOf({ added }: Elsewhere): { name: string; all: AddedLine[] }
   return [...rows].map(([name, all]) => ({ name, all }));
 }
 
-/** Whoever wrote something there, by the name they have there. The file says beside it where that was, and here a word of its own does. */
-export function nameThere(name: string | undefined, { tool }: Theirs): string | undefined {
+/** Whoever wrote something there, by the name they have there. The file says beside it where that was, and here a word of its own does. Of several of `people` who are shown by one name there, each has the number that we gave them behind it. */
+export function nameThere(name: string | undefined, { tool, by }: Theirs, people: readonly Person[] = []): string | undefined {
   const end = `, on ${toolName(tool)}`;
-  return name?.endsWith(end) ? name.slice(0, -end.length) : name;
+  const itself = name?.endsWith(end) ? name.slice(0, -end.length) : name;
+  const its = by && people.flatMap(({ elsewhere = [] }) => elsewhere).find((one) => one.tool === tool && one.id === by)?.name;
+  return itself && its && !signsInAs({ tool, name: its }) ? `${itself} (${its})` : itself;
 }
 
 /** Which of the team's people that is, for the colour of their face and nothing more: what the file says of it proves nothing. */
 export const personThere = (people: readonly Person[], { tool, by }: Theirs): PersonId | undefined =>
   by === undefined ? undefined : people.find(({ elsewhere }) => elsewhere?.some((one) => one.tool === tool && one.id === by))?.id;
+
+/** What somebody signs in with there; nothing where it is the number, as "Jira 1", that we give to each of several who are shown by one name. */
+export const signsInAs = ({ tool, name }: Pick<PersonElsewhere, "tool" | "name">): string | undefined =>
+  name?.startsWith(`${toolName(tool)} `) && /^\d+$/.test(name.slice(toolName(tool).length + 1)) ? undefined : name || undefined;
 
 /** Where somebody is known from who cannot read the board yet: a tool's name. */
 export const cameWith = ({ not_here, elsewhere }: Pick<Person, "not_here" | "elsewhere">): string | undefined =>
@@ -71,11 +83,11 @@ export function cardWords(of: Elsewhere, list: string | undefined, history: read
 export const hasWayThere = ({ stands, gone }: Pick<Elsewhere, "stands" | "gone">): boolean => stands !== "deleted" || gone === "for some";
 
 /** Who marked a card as complete that stands open, and when. Of one that came with the mark nobody knows either. */
-export function markedThere({ tool, stands, added }: Elsewhere, history: readonly Event[]): { who?: string; at?: string } | undefined {
+export function markedThere({ tool, stands, added }: Elsewhere, history: readonly Event[], people?: readonly Person[]): { who?: string; at?: string } | undefined {
   if (stands !== "open" || !added?.complete) return undefined;
   const one = history.findLast(({ what }) => what.split("; ").includes(`marked complete ${inTool(tool)}`));
   if (!one) return {};
-  const who = one.theirs && nameThere(one.by, one.theirs);
+  const who = one.theirs && nameThere(one.by, one.theirs, people);
   return { ...(who && { who }), at: one.at };
 }
 

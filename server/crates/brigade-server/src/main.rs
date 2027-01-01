@@ -11,10 +11,12 @@ mod bucket;
 mod engine;
 mod gateway;
 mod http;
+mod jira;
 mod jwt;
 mod note;
 mod options;
 mod outbound;
+mod readings;
 mod said;
 mod shelf;
 mod snapshot;
@@ -93,6 +95,7 @@ fn main() -> ExitCode {
         Ok(Asked::OpenMove(opened)) => ended(open_move(&opened)),
         Ok(Asked::CloseMove(closed)) => ended(close_move(&closed)),
         Ok(Asked::CheckTrello(path)) => ended(check_trello(&path)),
+        Ok(Asked::CheckJira(path)) => ended(check_jira(&path)),
         Ok(Asked::CheckFiles(at)) => ended(store::check(&at).map(|said| println!("{said}"))),
         Ok(Asked::MoveFiles(data, at)) => {
             ended(store::Store::move_to(&data, &at).map(|said| println!("{said}")))
@@ -110,11 +113,25 @@ fn check_trello(path: &Path) -> Result<(), String> {
     let setting = config
         .trello
         .ok_or_else(|| format!("{} has no trello in it", path.display()))?;
+    checked(trello::check::check(setting))
+}
+
+/// The same of its account at Jira.
+fn check_jira(path: &Path) -> Result<(), String> {
+    let config = app::config::read(path)?;
+    let setting = config
+        .jira
+        .ok_or_else(|| format!("{} has no jira in it", path.display()))?;
+    checked(jira::check::check(&setting))
+}
+
+/// Writes what a check says on standard output.
+fn checked(check: impl Future<Output = Result<String, String>>) -> Result<(), String> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .map_err(|error| format!("the program could not start: {error}"))?;
-    println!("{}", runtime.block_on(trello::check::check(setting))?);
+    println!("{}", runtime.block_on(check)?);
     Ok(())
 }
 

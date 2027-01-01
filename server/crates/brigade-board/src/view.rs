@@ -118,6 +118,9 @@ pub struct Row<'a> {
     /// The number of its card in another tool, where it has another here.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub number_there: Option<i64>,
+    /// What the board in another tool is called that its card is on, or was on when that board was let go of.
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub board_there: &'a str,
     /// What people call it by in another tool, where that is more than a number.
     #[serde(skip_serializing_if = "str::is_empty")]
     pub key: &'a str,
@@ -840,6 +843,7 @@ impl Board {
             number_there: { item.elsewhere.as_ref() }
                 .map(|from| from.number)
                 .filter(|number| *number > 0 && *number != item.number),
+            board_there: { item.elsewhere.as_ref() }.map_or("", |from| from.board.as_str()),
             key: item.key_there(),
             complete_on: { item.elsewhere.as_ref() }
                 .filter(|from| from.is_complete() && from.stands == STANDS_OPEN)

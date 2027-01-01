@@ -51,7 +51,7 @@ test("what does not come is said with its card and its reason, and by how many t
   // Every reason of the server has words, or a part of its own.
   const WHYS: Record<LeftThere["why"], true> = {
     closed_board: true, other_workspace: true, too_many_cards: true, empty_lists: true, joined_lists: true, cut_list: true, our_lists: true, too_many_people: true, long_title: true, password: true, long_text: true, unassigned: true, unread: true, too_many_on_card: true, missing_labels: true, checklists: true, empty_checklists: true,
-    long_ticks: true, too_many_labels: true, changed_label: true, files: true, link_password: true, odd_links: true, too_many_links: true, due_dates: true, strangers: true, old_comments: true, missing_comments: true, own_comments: true, archived_cards: true,
+    long_ticks: true, too_many_labels: true, changed_label: true, files: true, link_password: true, odd_links: true, too_many_links: true, due_dates: true, strangers: true, old_comments: true, missing_comments: true, comments_no_person: true, comments_for_some: true, own_comments: true, archived_cards: true,
     lines: true, mirrors: true, links: true, templates: true,
   };
   for (const why of Object.keys(WHYS) as LeftThere["why"][]) for (const many of [1, 2]) {
@@ -73,6 +73,8 @@ test("where the numbers of new work begin is said, and what becomes of a card wh
   assert.deepEqual(of({ numbers_anew: true }, [1, 2]), ["Its cards get new numbers, because another board from Trello is here, and no number is given twice. Searching for a card’s number on Trello finds it too."]);
   const { numbers_from: _, ...none } = work.beside;
   assert.deepEqual(numbersOf(none, work.board), []);
+  const [one] = work.beside.boards;
+  assert.deepEqual(of({ numbers_anew: true, boards: [one!, { ...one!, id: "b2" }] }, [1, 2]), ["New numbers. Each board on Trello counts its own cards from 1. Here a card gets a number of its own, and searching for the old one finds it too."]);
 });
 
 test("the lists that are one here, and those that do not come, are named", () => {
@@ -179,10 +181,10 @@ test("people are called by their first names, and by the whole where two would b
 test("while a board is waited for, how long it is, and what may be the reason, is said", () => {
   const none = { mail_address: "brigade@ferry.example", is_alone: true, boards: [] };
   assert.deepEqual([-3, 0.4, 1, 59, 60, 7200, 200_000].map((seconds) => ago(seconds * 1000)), ["just now", "just now", "1 second ago", "59 seconds ago", "1 minute ago", "2 hours ago", "2 days ago"]);
-  assert.deepEqual(noBoardYet(none, 4, 0), ["No new board yet, seen 4 seconds ago.", "Yours shows up here by itself."]);
-  assert.equal(noBoardYet(none, undefined, 0)[0], "No new board yet.");
+  assert.deepEqual(noBoardYet(none, 4, 0), ["Nothing new yet, seen 4 seconds ago.", "It shows up here by itself."]);
+  assert.equal(noBoardYet(none, undefined, 0)[0], "Nothing new yet.");
   assert.equal(noBoardYet({ ...none, word: "ferry-7Q2K" }, 4, 0)[0], "No such list yet, seen 4 seconds ago.");
-  assert.equal(noBoardYet(none, 4, 5.5 * 60_000)[0], "No new board for 5 minutes now, seen 4 seconds ago.");
+  assert.equal(noBoardYet(none, 4, 5.5 * 60_000)[0], "Nothing new for 5 minutes now, seen 4 seconds ago.");
   assert.match(noBoardYet(none, 4, 5.5 * 60_000)[1], /^Did Trello refuse the address\?/);
   assert.deepEqual(troubleSaid("down", 90), ["Trello does not answer at the moment. It last did 1 minute ago.", "This page goes on looking."]);
 });
@@ -662,7 +664,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await page.locator(".told").getByText("Ferry app is here").waitFor();
       // The way in has no more to offer than that it is here.
       await bring(page);
-      await dialog(page).getByText(/^No new board yet/).waitFor();
+      await dialog(page).getByText(/^Nothing new yet/).waitFor();
       assert.equal(await dialog(page).getByRole("button", { name: /^See how it looks here/ }).count(), 0);
       await dialog(page).getByRole("button", { name: "Close" }).click();
       await side(page).click();
@@ -968,11 +970,11 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await page.getByText("Is the work on Trello already?").waitFor();
       await page.getByRole("button", { name: "Bring it from Trello" }).click();
       await dialog(page).getByText("brigade@ferry.example").waitFor();
-      await dialog(page).getByText(/^No new board yet, seen [4-9] seconds ago\./).waitFor();
+      await dialog(page).getByText(/^Nothing new yet, seen [4-9] seconds ago\./).waitFor();
       switches.trello = { boards: [{ ...THERE, at: new Date(Date.now() - 6000).toISOString() }] };
       await dialog(page).getByText(/Kim Ortiz added Brigade on Trello, \d+ seconds ago\. No card on it has been read yet\./).waitFor();
       await dialog(page).getByText("Ferry app, workspace Strait Ferries").waitFor();
-      assert.equal(await dialog(page).getByText("No new board yet").count(), 0);
+      assert.equal(await dialog(page).getByText("Nothing new yet").count(), 0);
       assert.equal(on.server.asked.get("look") ?? 0, 0);
       switches.reading = 2;
       await dialog(page).getByRole("button", { name: "See how it looks here: Ferry app" }).click();
@@ -1025,7 +1027,8 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       await dialog(page).getByText("The server is busy.").waitFor();
       switches.failing.clear();
       switches.trello = { boards: [THERE, { id: "0", name: "Quays and signs" }] };
-      await dialog(page).getByText("Brigade sees 2 boards, and one can come.").waitFor();
+      // Each that comes by itself has a button of its own.
+      await until(async () => (await dialog(page).getByRole("button", { name: /^See how it looks here/ }).count()) === 2, "both can be looked at");
       await dialog(page).getByText("We cannot tell by whom.").waitFor();
       // One that was taken away meanwhile.
       await dialog(page).getByRole("button", { name: "See how it looks here: Quays and signs" }).click();

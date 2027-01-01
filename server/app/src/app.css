@@ -369,6 +369,7 @@ li[data-goes] { z-index: 1; }
 /* What has a name of any length gives way, so that nothing runs under the face. */
 .line .about > .under { flex: 0 1 auto; min-width: 0; }
 .line .about > .waits-on { order: -1; }
+.line .about > .from { flex: 0 1 auto; order: -2; min-width: 0; max-width: 180px; margin-right: 4px; color: var(--quiet); }
 .line .under { max-width: 220px; }
 .line .who { grid-area: 1 / 4; }
 .line .changed { grid-area: 1 / 5; font-size: var(--small); text-align: right; }
@@ -1441,20 +1442,28 @@ dialog .inside:has(> .in-parts) { padding: 0; overflow: hidden; }
 /* The way in for a board from Trello, in trial (work item 765). */
 .asks-trello { display: grid; gap: 8px; }
 .asks-trello > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.asks-trello > div > span:last-child { display: flex; flex-wrap: wrap; gap: 8px; }
 .asks-trello :is(h2, p) { margin: 0; }
 .page.first-time .asks-trello { margin-top: 30px; padding-top: 22px; border-top: 1px solid var(--line); }
 .first-time .asks-trello button { min-height: 40px; padding-inline: 14px; font-size: var(--read); }
+:is(ol.to-do, .looks-for) > *, .its-site { min-width: 0; overflow-wrap: anywhere; }
 ol.to-do { display: grid; gap: 14px; margin: 0; padding-left: 20px; list-style: decimal; }
 dialog .to-do p { margin-bottom: 6px; }
 dialog .to-do .its-change { margin: 8px 0 0; overflow-wrap: anywhere; }
+/* Nine letters and more: most keys have fewer. */
+input.its-key { width: 9rem; text-transform: uppercase; }
 .to-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .to-copy code { min-width: 0; padding: 5px 9px; border-radius: var(--round); background: var(--chosen); font: var(--read) var(--mono); overflow-wrap: anywhere; user-select: all; }
+.to-copy code > span { display: inline-block; max-width: 100%; }
 .looks-for { display: flex; align-items: start; gap: 8px; padding: 9px 12px; border-radius: var(--round); background: var(--sunk); color: var(--quiet); line-height: 1.5; }
-.looks-for b { color: var(--text); }
+.looks-for :is(b, .in-full) { color: var(--text); }
 .looks-for .icon { flex: none; margin-top: 2px; color: var(--amber); }
 .its-boards { display: grid; gap: 8px; }
 .its-boards li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 12px; border-radius: var(--round-card); box-shadow: inset 0 0 0 1px var(--line); line-height: 1.5; }
 .its-boards li > span { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.its-boards .one-of-them { flex-basis: 100%; display: grid; margin: 0; padding: 0; }
+.its-boards .one-of-them li { padding: 8px 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+dialog .to-what { margin-top: 14px; }
 .its-end > .plain:first-child { margin-left: -8px; }
 .its-end { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
 
@@ -1477,6 +1486,9 @@ dialog .to-do .its-change { margin: 8px 0 0; overflow-wrap: anywhere; }
 .trello .lines .number { color: var(--quiet); font-weight: var(--plain); }
 .trello .who-is-who { max-width: 28rem; }
 .trello .more { margin-top: 4px; }
+.trello .lines + p.small { margin-top: 8px; }
+/* What is no work item has a sentence there, and not a title. */
+.trello .lines .room .title { white-space: normal; }
 /* Its words begin where the sentence over it does. */
 .trello .new-work { max-width: 28rem; margin-top: 10px; padding-inline: 0; }
 .trello .new-work:hover { background: none; }
@@ -1513,9 +1525,40 @@ dialog .to-do .its-change { margin: 8px 0 0; overflow-wrap: anywhere; }
 .files-wait > [role="alert"] { margin: 0; padding: 0 9px 8px 34px; }
 .files-wait .change .small { white-space: normal; }
 .trello .lines .change .small { white-space: pre-line; }
+/* One of several boards (work item 764): its name opens it there, and what an owner can press stands at its end. */
+.trello .its-board { min-height: 48px; padding-block: 7px; }
+.trello .its-board .title { white-space: normal; overflow-wrap: anywhere; }
+.trello .its-board .title a { display: inline; min-height: 0; padding: 0; background: none; }
+.trello .its-board .title a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.trello .its-board.is-waits > .icon { color: var(--amber); }
+.trello .its-board.is-stopped > .icon { color: var(--bad); }
+.trello .its-board.is-left :is(.icon, .title) { color: var(--quiet); }
+.trello .its-board > .acts { display: flex; flex: none; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.trello .is-admin { max-width: 36rem; margin: 10px 10px 0; }
+.trello .its-state + .is-admin { margin-top: 10px; }
+.trello .files-of-many { max-width: 36rem; }
+.trello .files-of-many .files-come { max-width: none; margin-top: 10px; }
+.trello .files-of-many h4 { margin: 0; font: inherit; font-weight: var(--strong); }
+.trello .new-work.of-many { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.trello .new-work.of-many .small { display: block; }
+.trello .new-work.of-many button { max-width: 60%; }
+/* On a phone what can be pressed stays in sight while the boards are scrolled. */
+dialog .acts.stay { position: sticky; bottom: -16px; margin: 0 -16px -16px; padding: 12px 16px; background: var(--raised); box-shadow: 0 -1px 0 var(--line); }
+dialog .its-rows { margin-block: 14px 0; }
+/* Nothing is ticked that could go: it looks as if it cannot be pressed. */
+dialog .stay .first[aria-disabled="true"], dialog .stay .first[aria-disabled="true"]:hover { background: var(--chosen); color: var(--quiet); cursor: default; }
+dialog .its-rows li > div > .icon { flex: none; width: 16px; color: var(--quiet); }
+.to-add { display: grid; gap: 8px; margin-block: 14px 0; padding: 12px 14px; border-radius: var(--round-card); box-shadow: inset 0 0 0 1px var(--line); }
+.to-add p { margin: 0; }
+@media (max-width: 760px) {
+  /* What can be pressed goes under the words, and begins where they begin. */
+  .trello .its-board:has(> .acts) { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  .trello .its-board > .acts { grid-column: 2; margin: 4px 0; }
+}
 
 /* A board of another tool as it would look here, in trial (work item 758). Its cards are not on the board yet, and look it. */
 .look-bar { gap: 6px; }
+.look-bar > b { margin-right: 6px; }
 .board[data-look] .card { background: transparent; box-shadow: none; outline: 1px dashed var(--edge); outline-offset: -1px; }
 .app:has([data-look]) .top .first { display: none; }
 .look > .body { padding-top: 22px; }
@@ -1524,6 +1567,35 @@ dialog .to-do .its-change { margin: 8px 0 0; overflow-wrap: anywhere; }
 .look h3 { margin-bottom: 4px; }
 .look h3:focus { outline: none; }
 /* A name with no blank in it takes no more room than there is. */
+.which-board { display: grid; min-width: 0; max-width: 100%; }
+.which-board > .row { display: flex; min-width: 0; overflow: hidden; }
+/* Its width says when the boards fit in one line again. */
+.which-board > .row[data-tight] { height: 0; visibility: hidden; }
+/* The list takes what the line has left, so that how many cards there are can stand beside it. */
+.which-board:has(> .row[data-tight]) { flex: 1 1 11rem; }
+.which-board > button { justify-self: start; max-width: 100%; }
+.its-rows { display: grid; margin: 4px 0 0; padding: 0; }
+.its-rows :is(label, li > div) { display: flex; align-items: center; gap: 12px; min-height: 34px; padding-block: 5px; line-height: 1.4; }
+.its-rows label { position: relative; cursor: pointer; }
+.its-rows input { position: absolute; opacity: 0; pointer-events: none; }
+.its-rows label:has(:focus-visible) { outline: 2px solid var(--act); outline-offset: 2px; border-radius: var(--round); }
+.its-rows .box { margin: 1px; }
+.its-rows [data-apart] { padding-left: 28px; }
+.its-rows :is(label > .box + span, li > div > span:first-of-type) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.its-rows .small { display: block; }
+.its-rows li > p { margin: 0 0 8px; }
+.its-rows + p { margin-top: 8px; }
+.look .notice { margin-block: 12px; padding: 10px 14px; border-radius: var(--round-card); box-shadow: inset 0 0 0 1px var(--line); }
+.who-is-who .of-board { display: grid; flex: 1; min-width: 0; padding-block: 4px; line-height: 1.35; }
+/* The name of a card's board takes what the line has, up to whose the card is. */
+.card:has(> .number > .cut) { column-gap: 8px; }
+.card .number { min-width: 0; }
+.card .number:has(> .cut) { display: flex; white-space: pre; }
+/* The place of the box to choose it by is the name's as long as there is no box. */
+.board[data-look] .card .who { margin-left: 0; }
+@media (min-width: 761px) and (hover: hover) {
+  .lists:not([data-choosing]) li:not(:hover, :has(:focus-visible)) > .card:has(> .number > .cut) > .who { margin-left: 0; }
+}
 .look-bar b, .look .body { min-width: 0; overflow-wrap: anywhere; }
 .look p + p { margin-top: 8px; }
 .look .small + .unfit { margin-top: 8px; }
@@ -1535,11 +1607,13 @@ dialog .to-do .its-change { margin: 8px 0 0; overflow-wrap: anywhere; }
 .who-is-who li > .cut, .who-there { flex: 1; }
 /* What tells two of one name apart is at its end, so nothing of it is cut. */
 .who-there { min-width: 0; overflow-wrap: anywhere; }
+.who-there > .its-work { display: block; }
+.who-is-who li:has(.its-work) { padding-block: 4px; }
 .who-is-who button { max-width: 60%; }
 .who-is-who + p { margin-top: 6px; }
 .who-is-who + p:not(:empty) + p { margin-top: 10px; }
 .unfit { display: grid; gap: 6px; line-height: 1.5; }
-.unfit .as-link { min-height: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+:is(.unfit, .its-boards) .as-link { min-height: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
 @media (min-width: 761px) {
   .has-beside > .look { flex: 0 0 356px; }
   .board[data-look] .column { flex-basis: 208px; }

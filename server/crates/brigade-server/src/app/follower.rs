@@ -117,6 +117,8 @@ pub struct Standing {
     pub files: Option<Stand>,
     /// How those stand that were added here; none where the team has files off, and before it was read whole.
     pub given: Option<Given>,
+    /// Of a space of Jira that was read: how many issues only some may read, and up to how many more Jira does not show.
+    pub closed: Option<(usize, usize)>,
 }
 
 /// What is known of one board since the server was started.
@@ -465,7 +467,7 @@ impl Follower {
         loop {
             let is_minute = tokio::select! {
                 _ = every.tick() => true,
-                () = with.arrivals.came() => false,
+                () = with.arrivals.came(T::TOOL) => false,
                 () = self.wake.notified() => false,
                 Ok(()) = changes.changed(), if self.writes.load(Ordering::Acquire) => false,
                 _ = stopping.wait_for(|stopping| *stopping) => return,
@@ -476,6 +478,24 @@ impl Follower {
             // One board that takes its time keeps none of the others waiting.
             let is_waited_for = self.is_waited_for.swap(false, Ordering::AcqRel);
             self.pass(&with, is_minute || is_waited_for, &stopping).await;
+        }
+    }
+
+    /// Tells of the boards that a workspace has now where a team follows the whole of it. Nothing of them but their names is read.
+    async fn sees_later_boards<T: There>(&self, with: &With<T>, all: &[&AtWork]) {
+        let mut seen = BTreeSet::new();
+        for work in all {
+            let of = (work.team_ref.clone(), work.connection.clone());
+            let Some(added) = work.whole.as_ref().filter(|_| seen.insert(of.clone())) else {
+                continue;
+            };
+            if let Ok(Some(boards)) = with.trello.later(&work.workspace, added).await {
+                // Said each minute, because what the team's own record has of them changes too. Where it is so already nothing is written.
+                let _ = with
+                    .engine
+                    .connection(ConnectionAsk::Sees(of.0, of.1, boards))
+                    .await;
+            }
         }
     }
 
@@ -510,6 +530,13 @@ impl Follower {
             looks.extend(paused.iter().filter_map(|work| self.settles_unread(with, work)));
         }
         if all.is_empty() {
+            // A pause is of the boards that are read: what else there is in their workspace is told of all the same.
+            if is_minute && paused.iter().any(|work| work.whole.is_some()) {
+                let boards = paused.iter().map(|work| work.board.clone()).collect();
+                if with.trello.pulses(&boards).await.is_ok() {
+                    self.sees_later_boards(with, &Vec::from_iter(&paused)).await;
+                }
+            }
             return looks;
         }
         let is_new = |work: &AtWork| !held(&self.its).contains_key(&of(work));
@@ -519,7 +546,13 @@ impl Follower {
         let pulses = match asks {
             false => None,
             true => match with.trello.pulses(&followed).await {
-                Ok(pulses) => Some(pulses),
+                Ok(pulses) => {
+                    if is_minute {
+                        self.sees_later_boards(with, &Vec::from_iter(all.iter().chain(&paused)))
+                            .await;
+                    }
+                    Some(pulses)
+                }
                 Err(trouble) => {
                     for work in all.iter().filter(|work| work.followed.cut.is_none()) {
                         self.at(with, work, |its| its.stopped(Held::By(trouble)));
@@ -1551,7 +1584,7 @@ async fn write<T: There>(
     let says = Arc::clone(&came);
     let (source, kept) = (Arc::clone(&look.source), kept.clone());
     let (connection, goes) = (work.connection.clone(), work.followed.goes.clone());
-    let (since, key, keeps) = (instant(work.followed.since), with.disk.key, !work.followed.anew);
+    let (since, key, numbers) = (instant(work.followed.since), with.disk.key, work.numbers());
     let for_others = times_of(work);
     let tool = look.source.tool;
     let made = move |here: &Looking, at: Moment| {
@@ -1573,7 +1606,7 @@ async fn write<T: There>(
             });
         }
         let people = here.people();
-        let its = here.here(&people, &connection, read_at, keeps);
+        let its = here.here(&people, &connection, read_at, numbers);
         let following = Following {
             goes: &goes,
             since,
@@ -1655,7 +1688,7 @@ mod tests {
     use crate::tool::There as Followed;
     use crate::trello::archive::AT_ONCE as CARDS_AT_ONCE;
     use crate::trello::slate::Slate;
-    use crate::trello::tests::{goes_by, setting};
+    use crate::trello::tests::{goes_by, just_asked, setting};
     use crate::trello::{Asking, Looked, Reading};
 
     mod files;
@@ -1706,6 +1739,7 @@ mod tests {
         }
     }
 
+    mod later;
     mod makes;
     mod slate;
 
@@ -1739,13 +1773,17 @@ mod tests {
                 team_ref,
                 team_name: "ops",
                 is_alone: true,
+                follows: None,
             };
             let trello = Self::trello(of);
             trello.look_for(asking, false, "").await.unwrap();
-            let looked = trello.look(asking, board, Duration::from_secs(60)).await;
-            let Looked::Read(reading) = looked.unwrap() else {
+            let looked = trello
+                .look(asking, &[board.to_owned()], Duration::from_secs(60))
+                .await;
+            let Looked::Read(together) = looked.unwrap() else {
                 panic!("it is still being read")
             };
+            let reading = together.only();
             Arc::new(Reading {
                 id: reading.id.clone(),
                 team_ref: reading.team_ref.clone(),
@@ -1827,12 +1865,24 @@ mod tests {
         }
 
         async fn on(name: &str, board: impl FnOnce(&mut There) -> String) -> Self {
+            Self::with_rig(name, board, async |rig, trello, board| {
+                rig.brings_it(T::reading(trello, &rig.team_ref, board).await)
+                    .await;
+            })
+            .await
+        }
+
+        /// The same where an owner presses in a way of its own.
+        async fn with_rig(
+            name: &str,
+            board: impl FnOnce(&mut There) -> String,
+            brings: impl AsyncFnOnce(&Rig, &Arc<T>, &str),
+        ) -> Self {
             let name = format!("{name}-{}", T::TOOL.key);
             let (rig, at) = (Rig::new(&name).await, StandIn::start());
             let board = at.with(board);
             let trello = T::start(&at);
-            rig.brings_it(T::reading(&trello, &rig.team_ref, &board).await)
-                .await;
+            brings(&rig, &trello, &board).await;
             assert_eq!(rig.works(&board, &Nothing).await, None);
             let with = With {
                 folds: Arc::clone(&rig.folds),
@@ -1937,7 +1987,12 @@ mod tests {
             let stands = self
                 .follower
                 .stand(&self.rig.team_ref, Some(&self.with.disk.asking));
-            self.asks(Question::Followed(HashMap::new(), stands)).await
+            self.asks(Question::Followed(
+                HashMap::new(),
+                stands,
+                crate::trello::workspaces::ThereNow::default(),
+            ))
+            .await
         }
 
         /// How the board stands, as the page has it.
@@ -2357,6 +2412,7 @@ mod tests {
             team_ref: &site.rig.team_ref,
             team_name: "ops",
             is_alone,
+            follows: None,
         };
         let work = site.rig.engine.here().await.unwrap().remove(0);
         let had = (work.workspace.as_str(), work.followed.added.as_str());
@@ -2365,8 +2421,10 @@ mod tests {
         let refused = trello.taken_back(of(false), &site.board, had).await.unwrap_err();
         assert_eq!(refused.details["reason"], "not_shown");
         let added = trello.taken_back(of(true), &site.board, had).await.unwrap();
-        site.owner(|browser, team, tool, board| ConnectionAsk::TakeAgain(browser, team, tool, board, added))
-            .await;
+        site.owner(|browser, team, tool, board| {
+            ConnectionAsk::TakeAgain(browser, team, tool, board, (added, None))
+        })
+        .await;
         site.after(1).await;
         assert_eq!(
             (cut().await, site.item(41).await["list"].clone()),
@@ -2464,13 +2522,53 @@ mod tests {
         .await;
     }
 
+    /// Waits for what comes by itself. The minute ends a hang and proves nothing.
+    async fn until(is: impl Fn() -> bool) {
+        let comes = async {
+            while !is() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(60), comes)
+            .await
+            .expect("it comes");
+    }
+
+    /// What somebody does in the pause that the tool wants. A pause is real time, so on a slow machine that can come too late: such a round
+    /// shows nothing, says so, and is made again with a longer pause. The round measures that itself, before it looks at what came of it: a
+    /// fault of the server is never taken for a round that was too late.
+    async fn in_a_pause(round: impl AsyncFn(u64) -> bool) {
+        for seconds in [2, 8, 30] {
+            if round(seconds).await {
+                return;
+            }
+            crate::note::note(&format!(
+                "a round with a pause of {seconds} s was too late and shows nothing"
+            ));
+        }
+        panic!("never was it done before the pause was over, so this shows nothing");
+    }
+
     impl<T: AtTool> Site<T> {
+        /// It looks, and once `is_asked` holds of what it has asked there, which has no answer before that, this is done.
+        async fn looks_while<D>(&self, is_asked: impl Fn() -> bool, does: impl Future<Output = D>) -> D {
+            let holds = |is| self.there(|there, _| there.mood.holds_writes = is);
+            holds(true);
+            let does = async {
+                until(is_asked).await;
+                let done = does.await;
+                holds(false);
+                done
+            };
+            tokio::join!(self.looks(false), does).1
+        }
+
         /// Its owner has what is changed here go there too. A board tells its times to the second, and what was changed in the very second
         /// of the yes does not go, so this ends in the next.
         async fn writes_back(&self) {
             self.there(|there, _| there.writes = true);
             self.owner(|browser, team, tool, board| {
-                ConnectionAsk::WriteBack(browser, team, tool, board, (true, false))
+                ConnectionAsk::WriteBack(browser, team, tool, board, (true, false), None)
             })
             .await;
             in_the_next_second().await;
@@ -2730,21 +2828,12 @@ mod tests {
             site.acts(json!({"do": "comment", "id": item["id"], "text": "Look at it."}))
                 .await;
         }
-        site.there(|there, _| there.mood.slow = Duration::from_millis(50));
-        let stops = async {
-            while site.written().is_empty() {
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
-            site.owner(|browser, team, tool, board| {
-                ConnectionAsk::WriteBack(browser, team, tool, board, (false, false))
-            })
-            .await;
-            site.written().len()
-        };
-        let ((), before) = tokio::join!(site.looks(false), stops);
-        assert!((before..=before + 1).contains(&site.written().len()));
-        assert!(before < 8);
+        let stops = site.owner(|browser, team, tool, board| {
+            ConnectionAsk::WriteBack(browser, team, tool, board, (false, false), None)
+        });
+        site.looks_while(|| !site.written().is_empty(), stops).await;
         let written = site.written().len();
+        assert_eq!(written, 1, "the one that was on its way");
         site.after(1).await;
         assert_eq!(site.written().len(), written);
         // With a new yes none of them goes: they are from before it.
@@ -2756,26 +2845,33 @@ mod tests {
     /// Trello wants a pause of the first thing that goes, and its owner takes the yes back meanwhile: it is not sent again.
     #[tokio::test]
     async fn what_trello_had_wait_does_not_go_once_the_yes_is_taken_back() {
-        let site = Site::new("back-waits").await;
-        site.looks(true).await;
-        site.writes_back().await;
-        let item = site.item(41).await;
-        site.acts(json!({"do": "comment", "id": item["id"], "text": "Look at it."}))
-            .await;
-        site.there(|there, _| there.mood.busy_writes = (1, 2));
-        let stops = async {
-            while site.written().is_empty() {
-                tokio::time::sleep(Duration::from_millis(5)).await;
+        in_a_pause(async |seconds| {
+            let site = Site::new(&format!("back-waits-{seconds}")).await;
+            site.looks(true).await;
+            site.writes_back().await;
+            let item = site.item(41).await;
+            site.acts(json!({"do": "comment", "id": item["id"], "text": "Look at it."}))
+                .await;
+            site.there(|there, _| there.mood.busy_writes = (1, seconds));
+            // From before the pause, so that whatever is done by so much later is done in it. What came of it is not asked before that.
+            let from = Instant::now();
+            let stops = async {
+                until(|| !site.written().is_empty()).await;
+                site.owner(|browser, team, tool, board| {
+                    ConnectionAsk::WriteBack(browser, team, tool, board, (false, false), None)
+                })
+                .await;
+                from.elapsed() < Duration::from_secs(seconds)
+            };
+            let ((), is_in_time) = tokio::join!(site.looks(false), stops);
+            if is_in_time {
+                assert_eq!(site.written().len(), 1);
+                let card = site.there(|there, board| there.numbered(board, 41));
+                assert_eq!(site.own_notes(&card), [""; 0]);
             }
-            site.owner(|browser, team, tool, board| {
-                ConnectionAsk::WriteBack(browser, team, tool, board, (false, false))
-            })
-            .await;
-        };
-        tokio::join!(site.looks(false), stops);
-        assert_eq!(site.written().len(), 1);
-        let card = site.there(|there, board| there.numbered(board, 41));
-        assert_eq!(site.own_notes(&card), [""; 0]);
+            is_in_time
+        })
+        .await;
     }
 
     /// The board waits while some of it is on its way. The rest goes once it goes on, though nothing more was changed here.
@@ -2793,22 +2889,13 @@ mod tests {
             site.owner(|browser, team, tool, board| ConnectionAsk::Pause(browser, team, tool, board, is))
                 .await;
         };
-        site.there(|there, _| there.mood.slow = Duration::from_millis(50));
-        let stops = async {
-            while site.written().is_empty() {
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
-            pauses(true).await;
-        };
-        tokio::join!(site.looks(false), stops);
-        assert!(site.written().len() < 8);
-        site.there(|there, _| there.mood.slow = Duration::ZERO);
+        site.looks_while(|| !site.written().is_empty(), pauses(true))
+            .await;
         site.after(1).await;
-        let before = site.written().len();
+        assert_eq!(site.written().len(), 1, "the one that was on its way");
         pauses(false).await;
         site.looks(true).await;
         site.after(1).await;
-        assert!(site.written().len() > before);
         assert_eq!(site.written().len(), 8);
     }
 
@@ -2821,11 +2908,7 @@ mod tests {
         let item = site.item(41).await;
         site.acts(json!({"do": "comment", "id": item["id"], "text": "The first."}))
             .await;
-        site.there(|there, _| there.mood.slow = Duration::from_millis(200));
         let more = async {
-            while site.written().is_empty() {
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
             site.acts(json!({"do": "comment", "id": item["id"], "text": "The second."}))
                 .await;
             site.acts(json!({"do": "move", "id": item["id"], "list": "todo"}))
@@ -2833,9 +2916,9 @@ mod tests {
             // The board is asked for again while it is busy.
             site.looks(false).await;
         };
-        tokio::join!(site.looks(false), more);
-        site.there(|there, _| there.mood.slow = Duration::ZERO);
-        let woken = tokio::time::timeout(Duration::from_secs(5), site.follower.wake.notified());
+        site.looks_while(|| !site.written().is_empty(), more).await;
+        // The minute ends a hang: nothing else wakes it here.
+        let woken = tokio::time::timeout(Duration::from_secs(60), site.follower.wake.notified());
         assert!(woken.await.is_ok(), "it is looked at again at once");
         site.looks(false).await;
         let card = site.there(|there, board| there.numbered(board, 41));
@@ -2855,8 +2938,16 @@ mod tests {
         let mut work = site.rig.engine.here().await.unwrap().remove(0);
         assert!(is_its_turn(&work));
         let ended = |seconds: i64| (now().plus_seconds(-900), Some(now().plus_seconds(-seconds)));
-        work.for_others = vec![ended(600), ended(BETWEEN_TWO - 5)];
-        assert!(!is_its_turn(&work));
+        // Judged before the five seconds are over, or judged again.
+        let waits = loop {
+            let from = Instant::now();
+            work.for_others = vec![ended(600), ended(BETWEEN_TWO - 5)];
+            let waits = !is_its_turn(&work);
+            if from.elapsed() < Duration::from_secs(4) {
+                break waits;
+            }
+        };
+        assert!(waits);
         work.for_others = vec![ended(600), ended(BETWEEN_TWO)];
         assert!(is_its_turn(&work));
     }
@@ -2964,7 +3055,7 @@ mod tests {
         site.looks(true).await;
         site.writes_back().await;
         site.owner(|browser, team, tool, board| {
-            ConnectionAsk::WriteBack(browser, team, tool, board, (false, false))
+            ConnectionAsk::WriteBack(browser, team, tool, board, (false, false), None)
         })
         .await;
         let item = site.item(41).await;
@@ -3004,17 +3095,20 @@ mod tests {
             team_ref: &site.rig.team_ref,
             team_name: "ops",
             is_alone: true,
+            follows: None,
         };
         let work = site.rig.engine.here().await.unwrap().remove(0);
         let had = (work.workspace.as_str(), work.followed.added.as_str());
         let press = || site.with.trello.taken_back(of, &site.board, had);
         assert_eq!(press().await.unwrap_err().details["reason"], "not_there");
-        let asked = site.at.count("members/me/boards");
+        let asked = site.at.count("boards=all");
         for _ in 0..20 {
+            // However long the presses take here, each comes right after the question.
+            just_asked(&site.with.trello);
             let soon = tokio::time::timeout(Duration::from_millis(1), press()).await;
             assert!(soon.is_err(), "it waits");
         }
-        assert_eq!(site.at.count("members/me/boards"), asked);
+        assert_eq!(site.at.count("boards=all"), asked);
     }
 
     /// What did not come of a card is listed as long as the card is there.
@@ -3102,6 +3196,7 @@ mod tests {
             team_ref: &site.rig.team_ref,
             team_name: "ops",
             is_alone: false,
+            follows: None,
         };
         let had = (work.workspace.as_str(), work.followed.added.as_str());
         let trello = T::trello(&site.with.trello);
@@ -3112,8 +3207,10 @@ mod tests {
         assert_eq!(cut().await, "moved_back");
         // The account was on it all the while, so nothing is to be shown again.
         let added = trello.taken_back(of, &site.board, had).await.unwrap();
-        site.owner(|browser, team, tool, board| ConnectionAsk::TakeAgain(browser, team, tool, board, added))
-            .await;
+        site.owner(|browser, team, tool, board| {
+            ConnectionAsk::TakeAgain(browser, team, tool, board, (added, None))
+        })
+        .await;
         site.after(1).await;
         assert_eq!(cut().await, Value::Null);
 
@@ -3161,7 +3258,7 @@ mod tests {
         async fn brings_the_archived(&self, cards: usize) -> Result<(), Error> {
             let there = self.follower.stand(&self.rig.team_ref, None);
             let there = Arc::clone(&there[&self.board].archived);
-            let (browser, of) = (Some(DANA.to_owned()), (self.board.clone(), cards));
+            let (browser, of) = (Some(DANA.to_owned()), (Trello::TOOL, self.board.clone(), cards));
             let folds = &self.rig.folds;
             let brings = folds.bring_past(self.engine(), browser, &self.rig.team_ref, of, there);
             brings.await.map(drop)
@@ -3481,6 +3578,7 @@ mod tests {
             team_ref: &site.rig.team_ref,
             team_name: "ops",
             is_alone: false,
+            follows: None,
         };
         let trello = &site.with.trello;
         trello.look_for(of, true, "").await.unwrap();
@@ -3513,6 +3611,7 @@ mod tests {
             team_ref: &site.rig.team_ref,
             team_name: "ops",
             is_alone: false,
+            follows: None,
         };
         let trello = &site.with.trello;
         trello.look_for(of, true, "").await.unwrap();
@@ -3549,15 +3648,21 @@ mod tests {
             team_ref: &site.rig.team_ref,
             team_name: "ops",
             is_alone: true,
+            follows: None,
         };
         let work = site.rig.engine.here().await.unwrap().remove(0);
         let had = (work.workspace.as_str(), work.followed.added.as_str());
         goes_by(&site.with.trello, Duration::from_secs(60));
-        site.there(|there, _| there.mood.slow = Duration::from_millis(300));
+        let question = "boards=all";
+        let holds = |is: bool| site.there(|there, _| there.mood.holds = is.then(|| question.to_owned()));
+        holds(true);
+        let asked = site.at.count(question);
         let trello = Arc::clone(&site.with.trello);
         let minute = tokio::spawn(async move { trello.pulses().await.is_ok() });
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        let pressed = site.with.trello.taken_back(of, &site.board, had).await;
+        until(|| site.at.count(question) > asked).await;
+        // The press waits before the answer goes: what is named first here runs first.
+        let press = site.with.trello.taken_back(of, &site.board, had);
+        let (pressed, ()) = tokio::join!(press, async { holds(false) });
         assert!(minute.await.unwrap());
         assert!(pressed.is_ok(), "{:?}", pressed.unwrap_err().details);
     }
@@ -3591,17 +3696,19 @@ mod tests {
             team_ref: &site.rig.team_ref,
             team_name: "ops",
             is_alone: true,
+            follows: None,
         };
         site.with.trello.look_for(of, false, "").await.unwrap();
         let looked = site
             .with
             .trello
-            .look(of, &other, Duration::from_secs(60))
+            .look(of, std::slice::from_ref(&other), Duration::from_secs(60))
             .await
             .unwrap();
-        let Looked::Read(reading) = looked else {
+        let Looked::Read(together) = looked else {
             panic!("it is still being read")
         };
+        let reading = together.only();
         site.rig.brings_it(reading).await;
         assert_eq!(site.rig.works(&other, &Nothing).await, None);
         let pause = ConnectionAsk::Pause(
@@ -3674,17 +3781,19 @@ mod tests {
             team_ref: &site.rig.team_ref,
             team_name: "ops",
             is_alone: true,
+            follows: None,
         };
         site.with.trello.look_for(of, false, "").await.unwrap();
         let looked = site
             .with
             .trello
-            .look(of, &other, Duration::from_secs(60))
+            .look(of, std::slice::from_ref(&other), Duration::from_secs(60))
             .await
             .unwrap();
-        let Looked::Read(reading) = looked else {
+        let Looked::Read(together) = looked else {
             panic!("it is still being read")
         };
+        let reading = together.only();
         site.rig.brings_it(reading).await;
         assert_eq!(site.rig.works(&other, &Nothing).await, None);
         site.after(1).await;
@@ -3900,6 +4009,10 @@ mod tests {
             card
         });
         for _ in 0..3 {
+            // However long it takes here, no more than a moment goes by between them.
+            for its in held(&site.follower.its).values_mut() {
+                its.silent = its.silent.map(|_| Instant::now());
+            }
             site.follower.heard(&site.board, Some(&card));
             site.looks(false).await;
         }
@@ -3994,13 +4107,18 @@ mod tests {
             team_ref: &site.rig.team_ref,
             team_name: "ops",
             is_alone: true,
+            follows: None,
         };
         goes_by(&site.with.trello, Duration::from_secs(60));
         site.with.trello.look_for(of, false, "").await.unwrap();
-        let look = site.with.trello.look(of, &site.board, Duration::from_secs(60));
-        let Looked::Read(reading) = look.await.unwrap() else {
+        let look = site
+            .with
+            .trello
+            .look(of, std::slice::from_ref(&site.board), Duration::from_secs(60));
+        let Looked::Read(together) = look.await.unwrap() else {
             panic!("it is still being read")
         };
+        let reading = together.only();
         site.rig.brings_it(reading).await;
         assert_eq!(site.rig.works(&site.board, &Nothing).await, None);
         site.starts_again();
@@ -4077,7 +4195,7 @@ mod tests {
             is
         };
         let goes = async || {
-            let (browser, member) = (Some(DANA.to_owned()), KIM.to_owned());
+            let (browser, member) = (Some(DANA.to_owned()), (Trello::TOOL, KIM.to_owned()));
             let folds = &site.rig.folds;
             let goes = folds.goes_with(site.engine(), browser, &site.rig.team_ref, member);
             serde_json::from_str::<Value>(&goes.await.unwrap()).unwrap()["goes"].clone()

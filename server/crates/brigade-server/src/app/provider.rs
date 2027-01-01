@@ -168,7 +168,7 @@ pub fn encoded(text: &str) -> String {
 }
 
 /// The members of a form, or of a query.
-fn form(members: &[(&str, &str)]) -> String {
+pub fn form(members: &[(&str, &str)]) -> String {
     let members: Vec<String> = members
         .iter()
         .map(|(name, value)| format!("{name}={}", encoded(value)))

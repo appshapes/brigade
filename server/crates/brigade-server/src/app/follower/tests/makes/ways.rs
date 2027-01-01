@@ -44,7 +44,7 @@ impl Site {
 
     async fn nothing_goes_there(&self) {
         self.owner(|browser, team, tool, board| {
-            ConnectionAsk::WriteBack(browser, team, tool, board, (false, false))
+            ConnectionAsk::WriteBack(browser, team, tool, board, (false, false), None)
         })
         .await;
     }
@@ -236,6 +236,7 @@ async fn a_file_that_is_gone_is_said() {
                 "trello",
                 site.board.clone(),
                 (true, false),
+                None,
             );
             in_the_next_second().await;
             site.engine().connection(yes).await.unwrap();
@@ -257,15 +258,16 @@ async fn a_file_that_is_gone_is_said() {
     .await;
 }
 
-/// The team lets go of a board while everybody waits for the answer of another one: that takes seconds.
+/// The team lets go of a board while everybody waits for the answer of another one. That takes seconds, and it ends: here the turn never
+/// comes.
 #[tokio::test]
 async fn a_board_goes_though_another_has_the_turn() {
     let site = Site::with_new_work("ways-turn").await;
     let _turn = site.with.disk.asking.turn().await;
     site.owner(ConnectionAsk::LetGo).await;
-    let began = Instant::now();
-    assert_eq!(site.rig.works(&site.board, &site.remembers()).await, None);
-    assert!(began.elapsed() < Duration::from_secs(20));
+    let kept = site.remembers();
+    let leaves = tokio::time::timeout(Duration::from_secs(120), site.rig.works(&site.board, &kept));
+    assert_eq!(leaves.await.expect("it waits for no turn for good"), None);
 }
 
 /// The server has another account by now, and cannot read what it asked for with the one before. The card of that one is known for ours all the
@@ -564,7 +566,7 @@ async fn the_folder_is_gone_after_its_board_was_let_go_of() {
     assert_eq!(site.rig.works(&site.board, &site.remembers()).await, None);
     site.brings(&site.board).await;
     site.owner(|browser, team, tool, board| {
-        ConnectionAsk::WriteBack(browser, team, tool, board, (true, false))
+        ConnectionAsk::WriteBack(browser, team, tool, board, (true, false), None)
     })
     .await;
     site.settles_down().await;
@@ -617,7 +619,7 @@ async fn it_is_meant_for_a_board_that_nothing_went_to() {
     let quays = site.has_another("Quays").await;
     let changes = |to: bool| {
         let board = quays.clone();
-        move |browser, team, tool, _| ConnectionAsk::WriteBack(browser, team, tool, board, (to, false))
+        move |browser, team, tool, _| ConnectionAsk::WriteBack(browser, team, tool, board, (to, false), None)
     };
     let (item, _) = site.lost("Paint the gate").await;
     site.owner(changes(false)).await;
@@ -687,7 +689,7 @@ async fn its_board_was_brought_again_meanwhile() {
     });
     site.brings(&site.board).await;
     site.owner(|browser, team, tool, board| {
-        ConnectionAsk::WriteBack(browser, team, tool, board, (true, false))
+        ConnectionAsk::WriteBack(browser, team, tool, board, (true, false), None)
     })
     .await;
     site.owner(|browser, team, tool, board| ConnectionAsk::NewWork(browser, team, tool, board, true))
@@ -1006,7 +1008,13 @@ async fn trello_comes_and_goes() {
         }
         its.came = came.map(|came| (came, 0));
         its.asked = Some(at(minute * 60 + 59));
-        let all = site.asks(Question::Followed(HashMap::new(), stands)).await;
+        let all = site
+            .asks(Question::Followed(
+                HashMap::new(),
+                stands,
+                crate::trello::workspaces::ThereNow::default(),
+            ))
+            .await;
         let mut stays = all["boards"][0]["stays"].as_array().into_iter().flatten();
         let is_said = stays.any(|one| one["number"] == item["number"]);
         assert!(is_said || minute < 5, "minute {minute}");

@@ -23,11 +23,12 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
 
+use brigade_connect::arrive::Numbered;
 use brigade_connect::right::KnownAs;
 use brigade_connect::source::Tool;
 use brigade_core::access::{self, Act, Reader, SignIn};
 use brigade_core::board::{BoardRequest, Change};
-use brigade_core::connections::{self, Bringing, Connection, FilesSay, Followed, Found, Stage, Told};
+use brigade_core::connections::{self, Bringing, Connection, FilesSay, Followed, Found, Named, Stage, Told};
 use brigade_core::hash::hex;
 use brigade_core::people::{self, Carries, Gateways, Known, Seen};
 use brigade_core::record::LONGEST_ENCODED_BYTES;
@@ -112,8 +113,8 @@ pub struct BoardAsk {
     /// The board that is folded already, by its name, and up to which position: the answer then has the changes
     /// after it. None when only the board's stand is asked for.
     pub folded: Option<(String, u64)>,
-    /// The feature in trial that this is a request of: whoever it is not on for is refused.
-    pub trial: Option<&'static Trial>,
+    /// The features in trial that this is a request of: whoever has none of them on is refused, where there is any.
+    pub trials: Vec<&'static Trial>,
 }
 
 /// What a member's request about the files of a team's board asks of it.
@@ -150,12 +151,26 @@ pub enum ConnectionAsk {
     /// Stop reading one for a while, or go on: as for letting go of one.
     Pause(Option<String>, String, &'static str, String, bool),
     /// Have what is changed here go to one too, or no more, and the files that are added here with it where that was said: as for letting
-    /// go of one.
-    WriteBack(Option<String>, String, &'static str, String, (bool, bool)),
+    /// go of one. Last, since when the server's account stands on that board, where the tool says.
+    WriteBack(
+        Option<String>,
+        String,
+        &'static str,
+        String,
+        (bool, bool),
+        Option<String>,
+    ),
     /// Have new work go to one too, or no more: as for letting go of one.
     NewWork(Option<String>, String, &'static str, String, bool),
-    /// Take one back that the server's account was added to again, and when that was.
-    TakeAgain(Option<String>, String, &'static str, String, String),
+    /// Take one back that the server's account was added to again, and when that was; and since when it is in the workspace, where the whole
+    /// of it is the team's.
+    TakeAgain(
+        Option<String>,
+        String,
+        &'static str,
+        String,
+        (String, Option<String>),
+    ),
     /// Have the archived cards of one come too: as for letting go of one, with how many of them are here and how many more come.
     Past(Option<String>, String, &'static str, String, (usize, usize)),
     /// Have the files of one come too, or stay, or go there, or say that an owner saw that they will come: as for letting go of one.
@@ -171,6 +186,10 @@ pub enum ConnectionAsk {
     IsHere(Option<String>, String, &'static str, String, String),
     /// Who is on it there now.
     Meet(String, String, String, Vec<Known>),
+    /// Leave boards there that wait for an owner: the browser, the team, the tool and the boards.
+    Leave(Option<String>, String, &'static str, BTreeSet<String>),
+    /// The open boards of a workspace that is followed whole: the team, the connection and the boards.
+    Sees(String, String, Vec<Named>),
 }
 
 /// Changes that come from another tool, made of the board as it stood at one position.
@@ -207,8 +226,24 @@ pub struct AtWork {
     /// The position that the team's board stands at.
     pub stands_at: Option<u64>,
     pub followed: Followed,
+    /// Whether the cards of another board of the team keep their numbers.
+    pub is_beside: bool,
+    /// Where the team follows the whole workspace, since when the account is in it.
+    pub whole: Option<String>,
     /// From when until when the server's account wrote to it for another team.
     pub for_others: Vec<(Timestamp, Option<Timestamp>)>,
+}
+
+impl AtWork {
+    /// Which numbers its cards get here.
+    #[must_use]
+    pub fn numbers(&self) -> Numbered {
+        match (self.followed.anew, self.is_beside) {
+            (false, _) => Numbered::Kept,
+            (true, true) => Numbered::Beside,
+            (true, false) => Numbered::Anew,
+        }
+    }
 }
 
 /// What a browser that is let in is told of a team's board, all of it as of one moment.
@@ -227,7 +262,7 @@ pub struct Board {
     pub told: BTreeMap<String, Told>,
     /// Who somebody of another tool is here, for a connection alone.
     pub known: KnownAs,
-    /// Whether the reader's installation is an owner's, and whether the team is moving here.
+    /// Whether the reader, or their installation, is an owner's, and whether the team is moving here.
     pub owns: (bool, bool),
 }
 
@@ -1286,9 +1321,9 @@ impl Engine {
                 let of = (team_ref.as_str(), *tool, board.as_str());
                 connections::pause(state, browser.as_deref(), of, *is_paused, now)
             }
-            ConnectionAsk::WriteBack(browser, team_ref, tool, board, is_on) => {
+            ConnectionAsk::WriteBack(browser, team_ref, tool, board, is_on, stands) => {
                 let of = (team_ref.as_str(), *tool, board.as_str());
-                connections::write_back(state, browser.as_deref(), of, *is_on, now)
+                connections::write_back(state, browser.as_deref(), of, (*is_on, stands.as_deref()), now)
             }
             ConnectionAsk::NewWork(browser, team_ref, tool, board, is_on) => {
                 let of = (team_ref.as_str(), *tool, board.as_str());
@@ -1311,7 +1346,7 @@ impl Engine {
             }
             ConnectionAsk::TakeAgain(browser, team_ref, tool, board, added) => {
                 let of = (team_ref.as_str(), *tool, board.as_str());
-                connections::take_again(state, browser.as_deref(), of, added, now)
+                connections::take_again(state, browser.as_deref(), of, (&added.0, added.1.as_ref()), now)
             }
             ConnectionAsk::IsHere(browser, team_ref, tool, member, person_id) => {
                 let of = (team_ref.as_str(), *tool, member.as_str());
@@ -1330,6 +1365,12 @@ impl Engine {
                 now,
                 entropy,
             )),
+            ConnectionAsk::Leave(browser, team_ref, tool, boards) => {
+                connections::leave(state, browser.as_deref(), (team_ref, tool), boards, now)
+            }
+            ConnectionAsk::Sees(team_ref, connection, boards) => {
+                Ok(connections::sees(state, (team_ref, connection), boards, now))
+            }
         }
     }
 
@@ -1412,6 +1453,8 @@ impl Engine {
                             has_files: team.trials.contains_key(FILES.name),
                             stands_at: self.stands(&team.team_ref).map(|(_, position)| position),
                             followed: followed.clone(),
+                            is_beside: !connection.is_all_anew(),
+                            whole: connection.whole.clone(),
                             for_others: connections::written_for_others(
                                 &self.state,
                                 &team.team_ref,
@@ -1446,18 +1489,25 @@ impl Engine {
         let reader = access::reader(&self.state, ask.browser.as_deref(), &ask.team_ref, now)?;
         let folded = ask.folded.as_ref();
         let team = self.state.teams.get(&ask.team_ref);
-        if let Some(trial) = ask.trial
-            && !team.is_some_and(|team| team.is_on(trial, &reader.person_id))
-        {
+        let is_on = |trial: &&Trial| team.is_some_and(|team| team.is_on(trial, &reader.person_id));
+        if !ask.trials.is_empty() && !ask.trials.iter().any(is_on) {
             return Err(Error::not_on());
+        }
+        let mut its = team.and_then(connected);
+        let is_owner = team.is_some_and(|team| team.is_owner_person(&reader.person_id));
+        // That there is another board there, and what it is called, is for the owners alone until one of them brings it.
+        if let Some(its) = &mut its
+            && !is_owner
+        {
+            its.others.clear();
         }
         Ok(Board {
             sentences: team.map(|team| team.sentences(now)).unwrap_or_default(),
             gone: team.map(Team::gone).unwrap_or_default(),
-            connected: team.and_then(connected),
+            connected: its,
             told: team.map(|team| team.told.clone()).unwrap_or_default(),
             known: KnownAs::new(),
-            owns: (false, false),
+            owns: (is_owner, false),
             reader,
             stand: self.boards.stand(&ask.team_ref, ask.after.as_deref()),
             unread: folded.and_then(|(name, at)| self.boards.unread(&ask.team_ref, (name.as_str(), *at))),

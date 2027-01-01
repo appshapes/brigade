@@ -8,7 +8,7 @@ import { oneLine, TEXTS, without, type Act, type ActOn } from "../core/acts.ts";
 import { readBy, takesNew, usualOf } from "../core/goes-there.ts";
 import { ofProject, ofRequirement, onProject } from "../core/named.ts";
 import { releaseName, standingOf, underHeadings } from "../core/project.ts";
-import { above, canGoOut, chosenOf, hasEnded, hasWords, isAsked, isByItsList, isOff, isUrgent, isWork, marked, NOBODY, NONE, onBoard, personNow, releaseOf, tally, toCome, waitsOf, withWait, type Many } from "../core/view.ts";
+import { above, boardsThere, canGoOut, chosenOf, filtersOf, hasEnded, hasWords, isAsked, isByItsList, isOff, isUrgent, isWork, marked, NOBODY, NONE, onBoard, personNow, releaseOf, tally, toCome, waitsOf, withWait, type Many } from "../core/view.ts";
 import { BY, Display } from "./bar.tsx";
 import { BesideDialog, EarlierTexts } from "./beside.tsx";
 import { Keys, type Command } from "./commands.tsx";
@@ -16,6 +16,7 @@ import { AnswerDialog, AskDialog, DecideDialog, WithdrawDialog } from "./decisio
 import { atOf, Dialog, isMac, isSend, Pick, PickSome, type At, type Option } from "./dialog.tsx";
 import { choose, chosen, useDraft } from "./drafts.ts";
 import { FileOver } from "./files.tsx";
+import { FromJira } from "./from-jira.tsx";
 import { FromTrello } from "./from-trello.tsx";
 import { Grows } from "./grows.tsx";
 import { notAsked, Onto, PickBoard, useBoards } from "./elsewhere.tsx";
@@ -61,6 +62,8 @@ export function Over({ commands }: { commands: () => Command[] }) {
       return <RenameProject id={over.id} close={close} />;
     case "from-trello":
       return <FromTrello close={close} />;
+    case "from-jira":
+      return <FromJira close={close} />;
     case "add-project":
       return <AddProject close={close} />;
     case "add-requirement":
@@ -111,6 +114,7 @@ function useOptions() {
       assignee: peopleOf(shown),
       tag: [...tags].sort((a, b) => b[1] - a[1]).map(([tag, count]): Option => ({ key: tag, name: tag, mark: <Dot tag={tag} />, hint: count })),
       roadmap: shown.roadmap.flatMap((id) => shown.byId.get(id) ?? []).map((item): Option => ({ key: item.id, name: `${numbered(item)} ${item.title}`, mark: <Icon is="goal" /> })),
+      board: boardsThere(shown).map((name): Option => ({ key: name, name, mark: <Icon is="link" /> })),
     };
   }, [shown]);
 }
@@ -228,17 +232,25 @@ function Projects({ is, id: asked, at, close }: { is: "project" | "release" | "s
     const goes = canGoOut(item);
     const all = goes ? toCome(shown, item) : [];
     const now = all.filter(({ id }) => own.includes(id));
+    const options = all.map((one): Option => ({ key: one.id, name: releaseName(one), mark: <Icon is="waits" /> }));
+    const gives = (add: string[], remove: string[]) => add.length + remove.length > 0 && act({ do: "releases", id, add, remove });
+    // In two or more, as a work item in Jira can be, each is ticked by itself, and one that is out is left as it is.
+    if (now.length > 1) {
+      return (
+        <PickSome
+          {...common} label={`The releases of ${name}`} hint="Which releases does it go out in?" keys={<Keys keys="Shift+O" />} chosen={now.map(({ id }) => id)} options={options}
+          pick={(keys, before) => gives(keys.filter((key) => !before.includes(key)), before.filter((key) => !keys.includes(key)))}
+        />
+      );
+    }
     const over = above(shown, item);
     const isWithIt = goes && !!over && all.some(({ id }) => over.releases?.includes(id));
     const none: Option = { key: NONE, name: item.kind || !goes ? "None" : "None of its own", ...(isWithIt ? { hint: "as its roadmap item" } : !goes && { hint: "it is no work now" }) };
     return (
       <Pick
         {...common} label={`The release of ${name}`} hint="Which release does it go out in?" keys={<Keys keys="Shift+O" />} digits chosen={own.length === 0 ? NONE : now.length === 1 ? now[0]!.id : undefined}
-        options={[...all.map((one): Option => ({ key: one.id, name: releaseName(one), mark: <Icon is="waits" /> })), none]}
-        pick={(key) => {
-          const [add, remove] = [key === NONE || own.includes(key) ? [] : [key], own.filter((id) => id !== key)];
-          if (add.length + remove.length > 0) act({ do: "releases", id, add, remove });
-        }}
+        options={[...options, none]}
+        pick={(key) => gives(key === NONE || own.includes(key) ? [] : [key], own.filter((id) => id !== key))}
       />
     );
   }
@@ -337,12 +349,13 @@ function Filters({ at, close }: { at?: At | undefined; close: () => void }) {
     const { assignee: _, ...unchosen } = view;
     const mine: Option = { key: "mine", name: "Mine", also: "me my assigned to", mark: <Icon is="mine" />, hint: tally(shown, unchosen, "assignee").get(shown.you) ?? 0 };
     const urgent: Option = { key: "urgent", name: "Urgent", mark: <Icon is="urgent" />, hint: onBoard(shown, { ...view, urgent: true }).length };
-    const kinds = (Object.keys(BY) as Many[]).map((by): Option => ({ key: `by ${by}`, name: BY[by].name, mark: <Icon is={BY[by].icon} />, hint: <Icon is="next" /> }));
+    const all = filtersOf(shown, view);
+    const kinds = all.map((by): Option => ({ key: `by ${by}`, name: BY[by].name, mark: <Icon is={BY[by].icon} />, hint: <Icon is="next" /> }));
     if (!typed) return [mine, urgent, ...kinds, { key: "title", name: "Words in the title", mark: <Icon is="search" /> }];
     const title: Option = {
       key: "title", name: `Title has “${typed}”`, also: typed, mark: <Icon is="search" />, hint: onBoard(shown, { ...view, words: typed }).length,
     };
-    return [title, mine, urgent, ...kinds, ...(Object.keys(BY) as Many[]).flatMap((by) => values(by).map((one): Option => ({ ...one, key: `${by} ${one.key}`, group: BY[by].name })))];
+    return [title, mine, urgent, ...kinds, ...all.flatMap((by) => values(by).map((one): Option => ({ ...one, key: `${by} ${one.key}`, group: BY[by].name })))];
   }, [typed, shown, view, values]);
   return (
     <Pick
@@ -376,6 +389,7 @@ function useValues(): (by: Many, chosen?: string[]) => Option[] {
       assignee: [{ key: NOBODY, name: "Nobody", mark: <Face name={undefined} /> }],
       tag: [],
       roadmap: [{ key: NONE, name: "None" }],
+      board: [{ key: NONE, name: "Only here" }],
     };
     return (by, chosen = chosenOf(shown, now, by)) => {
       const counts = tally(shown, { ...now, [by]: chosen }, by);
@@ -392,7 +406,7 @@ function Filter({ by, at, close }: { by: Many; at?: At | undefined; close: () =>
   const [ticked, setTicked] = useState(chosen);
   const options = useMemo(() => values(by, ticked), [values, by, ticked]);
   const set = useSetView();
-  const label = { list: "Lists", assignee: "Assigned to", tag: "Tags", roadmap: "Under a roadmap item" }[by];
+  const label = { list: "Lists", assignee: "Assigned to", tag: "Tags", roadmap: "Under a roadmap item", board: "Trello boards" }[by];
   return (
     <PickSome
       label={label} hint={`${BY[by].name}…`} at={at} close={close} options={options} chosen={chosen} ticked={setTicked} digits={by === "list" || by === "assignee"}

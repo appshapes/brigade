@@ -441,8 +441,8 @@ off until `--app-config` names whom they sign in with.
   each. An act that ends a membership needs no line of its own there: `Team::prune_access` runs when its record is
   applied. The tests are `brigade-core/tests/people/access.rs`.
 - **`brigade-server/src/app/` carries it**: `config.rs` reads the file, `provider.rs` speaks to Google and Microsoft and
-  checks their tokens, `mod.rs` answers `/app/` and holds nothing about a sign-in that has begun, and `pages/` is built into
-  the binary. The app's requests are under `/app/api/` and outside the contract.
+  checks their tokens, `mod.rs` answers `/app/` and holds nothing about a sign-in that has begun, and `files.rs` builds into
+  the binary what `make server-app` left in `server/app/built/`, the pages before the board among it. The app's requests are under `/app/api/` and outside the contract.
 - **A provider is one entry of `Kind`** in `provider.rs`: its addresses, its issuer and what an account's key is made of.
 - **The tests' provider is a stand-in** on this machine (`tests/common/door.rs`, `testdata/app/`), which a configuration names with
   `stand_in`. A real sign-in is by hand: change `provider.rs`, and make one with each provider before a release.
@@ -472,6 +472,17 @@ What the server asks Trello, and of whom it is told ([ADR 0125](../../decisions/
 - **Trello's limits**, as its answers name them: 100 questions in 10 s for a token, 300 for a key, and 100 in 15 minutes for what is under `members/`. So the boards are asked for every 11 s at most (`ASKED_EVERY`), while an owner's page waits, and otherwise once a minute while a board is here. Whoever presses for a fresh answer waits for the next question (`boards_anew`).
 - **The tests' Trello** is `tests/common/trello.rs`. It pages, limits and refuses as the real one was seen to, and answers no question that it does not know. `stand_in` in the configuration names it, on this machine alone. The app's tests on the built server have a smaller one, `atTrello` in `app/test/real.ts`.
   After a change of what is asked, try it once with the real one: only a question that is new there shows whether Trello takes it.
+
+### Reading Jira
+
+Three hosts answer: the site says its id to anybody, `auth.atlassian.com` gives a pass of an hour for the server's id and secret, and `api.atlassian.com` answers whoever has one.
+
+- **`brigade-connect` has the questions and reads the answers**, with no I/O: `jira/way.rs` is the way in, and `jira.rs` reads a space. Nothing outside has a member or a word of Jira's.
+- **`brigade-server/src/jira/` asks.** `check.rs` is `--check-jira`. Its sentences are the designer's, and `tests/jira.rs` holds them whole.
+- **The rights are in the answer that gives the pass.** They are looked at before anything is asked with it: Jira refuses an id that lacks a right as it refuses a wrong pass.
+- **Whose a space is** `jira/mod.rs` keeps in memory, for each team the code, the key and what was found. Before the code is found nothing it says depends on why there is none, and a test holds that for each reason. A team gets another code only after a space had the one before, or after its hour: otherwise somebody could ask for codes until one is that of another team's space.
+- **The app's dialog** is `page/from-jira.tsx`. It asks again and again as Trello's does, with `useAsked` in `from-trello.tsx`.
+- **The secret goes to `auth.atlassian.com` alone,** in the body, and the pass to `api.atlassian.com` alone, in a header. A test holds both.
 
 ### Staying in step with Trello
 

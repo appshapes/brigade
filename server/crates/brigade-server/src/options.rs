@@ -44,6 +44,7 @@ Usage: brigade-server --data <dir> [options]
                       [the log's options]
        brigade-server --data <dir> --close-move <team_ref> [the log's options]
        brigade-server --check-trello --app-config <file>
+       brigade-server --check-jira --app-config <file>
        brigade-server --check-files --files <dir>|s3://<bucket>/<prefix>
        brigade-server --move-files --data <dir> --files <dir>|s3://<bucket>/<prefix>
 
@@ -69,6 +70,8 @@ A Brigade backend that keeps a team on the file system: docs/backend-rest-v1.md,
   --check-trello               ask Trello whether it takes the key and the token that --app-config names, say
                                which account they are of and what they may do, and end. It reads nothing of a
                                board, and can be run beside a server that runs
+  --check-jira                 the same of Jira: whether it takes the id and the secret that --app-config names, for
+                               which site, whose they are and what they may do. It reads nothing of a space
   --files <dir>|s3://<bucket>/<prefix>|off
                                where the files on the work items are kept: a folder (default: files in --data), or an
                                S3 bucket that the role of this machine at AWS may use; with off the server keeps none
@@ -282,6 +285,8 @@ pub enum Asked {
     CloseMove(Box<CloseMove>),
     /// To say whether the server's account at Trello is set up well, and end.
     CheckTrello(PathBuf),
+    /// The same of its account at Jira.
+    CheckJira(PathBuf),
     /// To say whether files can be kept in a place, and end.
     CheckFiles(At),
     /// To take a server's files to another place, and end: its data directory, and the place.
@@ -327,7 +332,7 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Asked, Strin
     let mut remove_team = None;
     let mut tls_in_front = false;
     let mut tls_self_signed = false;
-    let mut check_trello = false;
+    let (mut check_trello, mut check_jira) = (false, false);
     let (mut check_files, mut move_files) = (false, false);
     let mut count = 0;
     while let Some(flag) = arguments.next() {
@@ -335,6 +340,7 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Asked, Strin
         count += 1;
         match flag.as_str() {
             "--check-trello" => check_trello = true,
+            "--check-jira" => check_jira = true,
             "--check-files" => check_files = true,
             "--move-files" => move_files = true,
             "--help" | "-h" => return Ok(Asked::Help),
@@ -384,6 +390,12 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Asked, Strin
         return match app_config {
             Some(app_config) if count == 2 => Ok(Asked::CheckTrello(app_config)),
             _ => Err("--check-trello goes with --app-config <file> and with nothing else".to_owned()),
+        };
+    }
+    if check_jira {
+        return match app_config {
+            Some(app_config) if count == 2 => Ok(Asked::CheckJira(app_config)),
+            _ => Err("--check-jira goes with --app-config <file> and with nothing else".to_owned()),
         };
     }
     if check_files {

@@ -1,0 +1,340 @@
+//! The sign-in at Atlassian, and one question to Jira with its answer.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use brigade_connect::apart::apart;
+use brigade_connect::jira::asks::Ask;
+use brigade_connect::jira::way::{self, Own, Pass, READS_PEOPLE, READS_WORK, WRITES_WORK, Wrong};
+use brigade_gateway::HttpRequest;
+use tokio::sync::Mutex;
+use tokio::time::Instant;
+
+use super::Setting;
+use crate::app::provider::form;
+use crate::outbound::{Lost, Outbound, Reply};
+use crate::trello::Trouble;
+
+/// The most of one answer that is read, in bytes.
+const MOST_BYTES: usize = 24 << 20;
+
+/// How often a question is asked again after "too often".
+const TRIES: usize = 3;
+
+/// How long nothing is asked after that, where Jira does not say it, and the longest that a question waits for it. Jira counts by the hour
+/// too, and can want more.
+const HELD: Duration = Duration::from_secs(10);
+const MOST_HELD: Duration = Duration::from_secs(60);
+
+/// How long before its end a pass is not used any more.
+const SPARE: Duration = Duration::from_secs(60);
+/// The longest time that an answer can name, in seconds: a clock takes no number that is large enough.
+const MOST_SAID: u64 = 24 * 60 * 60;
+
+/// Why there is no pass that opens the site.
+#[derive(Debug, PartialEq, Eq)]
+pub enum NoWay {
+    /// There is no Jira of that name.
+    NoSite,
+    Wrong(Wrong),
+    /// The id has not both of the rights to read.
+    Lacks {
+        work: bool,
+        people: bool,
+    },
+    /// The account may not use this Jira.
+    Closed,
+    /// That host does not answer.
+    Down(String),
+    /// It answered what nobody can read.
+    Unread(String),
+}
+
+/// What opens the site.
+pub struct Signed {
+    /// The id of the site, which everything there is asked under.
+    site: String,
+    pub pass: Pass,
+    pub own: Own,
+    until: Instant,
+}
+
+fn at(setting: &Setting, host: &str, path: &str) -> String {
+    match &setting.at {
+        Some(stand_in) => format!("{stand_in}{path}"),
+        None => format!("https://{host}{path}"),
+    }
+}
+
+fn accepts() -> (&'static str, String) {
+    ("Accept", "application/json".to_owned())
+}
+
+/// Asks one of the three hosts. That it cannot answer now is an error, and what it refuses is an answer.
+async fn asked(outbound: &Outbound, request: HttpRequest, host: &str) -> Result<Reply, NoWay> {
+    let reply = outbound
+        .request(&request)
+        .await
+        .map_err(|_| NoWay::Down(host.to_owned()))?;
+    match reply.status {
+        429 | 500.. => Err(NoWay::Unread(host.to_owned())),
+        _ => Ok(reply),
+    }
+}
+
+/// Gets a pass for the site, and asks there whose it is. The secret goes to what gives the pass alone, and the pass to Jira alone.
+pub async fn sign_in(outbound: &Outbound, setting: &Setting) -> Result<Signed, NoWay> {
+    // The site's id, before the secret goes anywhere.
+    let request = HttpRequest {
+        method: "GET",
+        url: at(setting, &setting.site, way::SITE),
+        headers: vec![accepts()],
+        body: None,
+    };
+    let reply = asked(outbound, request, &setting.site).await?;
+    let site = way::site(&reply.body)
+        .filter(|_| reply.status == 200)
+        .ok_or(NoWay::NoSite)?;
+
+    let request = HttpRequest {
+        method: "POST",
+        url: at(setting, way::PASSES_AT, way::PASS),
+        headers: vec![
+            ("Content-Type", "application/x-www-form-urlencoded".to_owned()),
+            accepts(),
+        ],
+        body: Some(form(&[
+            ("grant_type", "client_credentials"),
+            ("client_id", &setting.client_id),
+            ("client_secret", setting.client_secret.reveal()),
+        ])),
+    };
+    let asked_at = Instant::now();
+    let reply = asked(outbound, request, way::PASSES_AT).await?;
+    if matches!(reply.status, 400 | 401 | 403) {
+        return Err(NoWay::Wrong(way::wrong(&reply.body)));
+    }
+    let pass = way::pass(&reply.body)
+        .filter(|_| reply.status == 200)
+        .ok_or_else(|| NoWay::Unread(way::PASSES_AT.to_owned()))?;
+    // Before the account: Jira refuses that to an id without the right to read people as it refuses a wrong pass.
+    let (work, people) = (pass.may(READS_WORK), pass.may(READS_PEOPLE));
+    if !(work && people) {
+        return Err(NoWay::Lacks { work, people });
+    }
+
+    let path = format!("{}{}", way::at(&site), way::WHOSE);
+    let request = HttpRequest {
+        method: "GET",
+        url: at(setting, way::AT, &path),
+        headers: vec![accepts(), ("Authorization", format!("Bearer {}", pass.pass))],
+        body: None,
+    };
+    let reply = asked(outbound, request, way::AT).await?;
+    if matches!(reply.status, 401 | 403 | 404) {
+        return Err(NoWay::Closed);
+    }
+    let own = way::account(&reply.body)
+        .filter(|_| reply.status == 200)
+        .ok_or_else(|| NoWay::Unread(way::AT.to_owned()))?;
+    Ok(Signed {
+        site,
+        until: asked_at + Duration::from_secs(pass.lasts.min(MOST_SAID)).saturating_sub(SPARE),
+        pass,
+        own,
+    })
+}
+
+impl NoWay {
+    fn trouble(&self) -> Trouble {
+        match self {
+            Self::NoSite | Self::Wrong(_) | Self::Lacks { .. } | Self::Closed => Trouble::Refused,
+            Self::Down(_) => Trouble::Down,
+            Self::Unread(_) => Trouble::Unread,
+        }
+    }
+}
+
+#[derive(Default)]
+struct Signing {
+    one: Option<Arc<Signed>>,
+    /// When there was none to be had last, and why.
+    failed: Option<(Instant, Trouble)>,
+}
+
+/// What asks Jira.
+pub struct Calls {
+    outbound: Outbound,
+    setting: Setting,
+    signed: Mutex<Signing>,
+    /// Until when nothing is asked, because Jira said that it was too much.
+    held: std::sync::Mutex<Option<Instant>>,
+    /// The most of one answer that is read, in bytes.
+    pub most: usize,
+}
+
+impl Calls {
+    pub fn new(setting: Setting) -> Self {
+        Self {
+            outbound: Outbound::new(),
+            setting,
+            signed: Mutex::default(),
+            held: std::sync::Mutex::default(),
+            most: MOST_BYTES,
+        }
+    }
+
+    /// Where people open the site.
+    pub fn site(&self) -> String {
+        format!("https://{}", self.setting.site)
+    }
+
+    /// The id of the site, which stays when it gets another address.
+    pub async fn id_of_site(&self) -> Result<String, Trouble> {
+        Ok(self.signed(None).await?.site.clone())
+    }
+
+    /// What opens the site now. `but` was not taken: then another one, unless somebody got one meanwhile.
+    async fn signed(&self, but: Option<&Arc<Signed>>) -> Result<Arc<Signed>, Trouble> {
+        let since = Instant::now();
+        let mut signed = self.signed.lock().await;
+        let is_good =
+            |one: &&Arc<Signed>| Instant::now() < one.until && !but.is_some_and(|but| Arc::ptr_eq(but, one));
+        if let Some(one) = signed.one.as_ref().filter(is_good) {
+            return Ok(Arc::clone(one));
+        }
+        // Whoever waited while there was none to be had has that answer too: one try after the other would keep the last of them for minutes.
+        if let Some((_, trouble)) = signed.failed.filter(|(at, _)| *at > since) {
+            return Err(trouble);
+        }
+        let new = sign_in(&self.outbound, &self.setting).await;
+        let new = new.map_err(|none| none.trouble());
+        signed.failed = new.as_ref().err().map(|trouble| (Instant::now(), *trouble));
+        let new = Arc::new(new?);
+        signed.one = Some(Arc::clone(&new));
+        Ok(new)
+    }
+
+    /// The server's own account there.
+    pub async fn own(&self) -> Result<Own, Trouble> {
+        Ok(self.signed(None).await?.own.clone())
+    }
+
+    /// Whether the server's id may write there at all, whatever its account may do in a space.
+    pub async fn writes(&self) -> Result<bool, Trouble> {
+        Ok(self.signed(None).await?.pass.may(WRITES_WORK))
+    }
+
+    /// Waits for as long as Jira wants, but not for longer than somebody would.
+    async fn turn(&self) -> Result<(), Trouble> {
+        let held = *self
+            .held
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match held {
+            Some(until) if until > Instant::now() + MOST_HELD => Err(Trouble::Busy),
+            Some(until) => {
+                tokio::time::sleep_until(until).await;
+                Ok(())
+            }
+            None => Ok(()),
+        }
+    }
+
+    async fn sent(&self, ask: &Ask, with: &Signed) -> Result<Reply, Lost> {
+        let path = format!("{}{}", way::at(&with.site), ask.path);
+        let mut headers = vec![accepts(), ("Authorization", format!("Bearer {}", with.pass.pass))];
+        if ask.body.is_some() {
+            headers.push(("Content-Type", "application/json".to_owned()));
+        }
+        let request = HttpRequest {
+            method: if ask.body.is_some() { "POST" } else { "GET" },
+            url: at(&self.setting, way::AT, &path),
+            headers,
+            body: ask.body.clone(),
+        };
+        let sent = self.outbound.request_up_to(&request, self.most).await;
+        sent.map_err(|none| none.lost)
+    }
+
+    /// Asks, and asks again after the pause that Jira wants, or once more when the answer was lost on its way or the pass was not taken: a
+    /// question changes nothing. None for an answer that is longer than the server reads, and `NotTaken` where Jira refuses this question.
+    async fn told(&self, ask: &Ask) -> Result<Option<String>, Trouble> {
+        let (mut tries, mut is_lost) = (0, false);
+        let mut signed = self.signed(None).await?;
+        let mut is_new = false;
+        loop {
+            self.turn().await?;
+            let reply = match self.sent(ask, &signed).await {
+                Ok(reply) => reply,
+                Err(Lost::TooLong) => return Ok(None),
+                Err(Lost::Late) => return Err(Trouble::Late),
+                Err(Lost::Broken) if is_lost => return Err(Trouble::Down),
+                Err(Lost::Broken) => {
+                    is_lost = true;
+                    continue;
+                }
+            };
+            match reply.status {
+                200 => return Ok(Some(reply.body)),
+                // Jira says it also of what this account may not ask for. So a second one is of this question, and of no other.
+                401 if !is_new => {
+                    signed = self.signed(Some(&signed)).await?;
+                    is_new = true;
+                }
+                429 => {
+                    let said = reply
+                        .header("retry-after")
+                        .and_then(|text| text.trim().parse().ok());
+                    let said = said.map_or(HELD, |said: u64| Duration::from_secs(said.min(MOST_SAID)));
+                    let until = Instant::now() + said;
+                    *self
+                        .held
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(until);
+                    tries += 1;
+                    if tries == TRIES {
+                        return Err(Trouble::Busy);
+                    }
+                }
+                400..500 => return Err(Trouble::NotTaken),
+                _ => return Err(Trouble::Down),
+            }
+        }
+    }
+
+    /// As `told`. That one question is refused says nothing of the space, also where Jira says that there is no such thing.
+    pub async fn text(&self, ask: &Ask) -> Result<Option<String>, Trouble> {
+        let told = self.told(ask).await;
+        told.map_err(|trouble| match trouble {
+            Trouble::NotTaken => Trouble::Down,
+            other => other,
+        })
+    }
+
+    /// The answer to a question with somebody's own words in it, and none where Jira refuses it: that would tell them what is there.
+    pub async fn of_typed<T>(
+        &self,
+        ask: &Ask,
+        read: impl FnOnce(&str) -> Option<Option<T>>,
+    ) -> Result<Option<T>, Trouble> {
+        match self.told(ask).await {
+            Err(Trouble::NotTaken) => Ok(None),
+            told => {
+                let text = told?.ok_or(Trouble::TooLarge)?;
+                apart(|| read(&text)).flatten().ok_or(Trouble::Unread)
+            }
+        }
+    }
+
+    /// Asks, and reads the answer apart: somebody else wrote it.
+    pub async fn read<T>(
+        &self,
+        ask: &Ask,
+        read: impl FnOnce(&str) -> Option<T>,
+    ) -> Result<(String, T), Trouble> {
+        let text = self.text(ask).await?.ok_or(Trouble::TooLarge)?;
+        let of = apart(|| read(&text)).flatten().ok_or(Trouble::Unread)?;
+        Ok((text, of))
+    }
+}

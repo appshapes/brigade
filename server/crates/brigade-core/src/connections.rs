@@ -17,12 +17,13 @@ use crate::people::{Known, known_elsewhere};
 use crate::record::{Event, Setting};
 use crate::state::{State, Team};
 use crate::time::Timestamp;
-use crate::trials::{FILES, TRELLO};
+use crate::trials::{FILES, of_tool};
 
 /// How many boards there one team follows.
 pub const MOST_BOARDS: usize = 100;
 
-/// Of how many boards the team is told what happened to them last: more are never in sight at once.
+/// Of how many boards the team is told what happened to them last: more are never in sight at once. What came by one press is told in one
+/// line, and is one of them.
 const MOST_TOLD: usize = 10;
 
 /// How far the server is with a board there.
@@ -129,6 +130,9 @@ pub struct Followed {
     /// Whether its cards are numbered anew, as those of every board that comes beside another are.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub anew: bool,
+    /// Whether it was brought together with others, by one press.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub together: bool,
     /// The person who let go of it, once somebody did.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub let_go_by: String,
@@ -165,6 +169,20 @@ pub struct Followed {
     /// later: a machine's clock was ahead. They stay here.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub before: BTreeSet<String>,
+    /// Of a space of Jira: how it was read when its owner brought it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub space: Option<Space>,
+}
+
+/// How a space of Jira is read for a team: as its owner saw it, whatever was added there since.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Space {
+    /// Whether its versions are the releases; else its epics are.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub versions: bool,
+    /// The ids of the statuses that end work which is not going to be done.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub dropped: BTreeSet<String>,
 }
 
 /// How many of those a board has at most.
@@ -304,6 +322,16 @@ pub struct Told {
     pub at: Timestamp,
     /// How many work items were here from it then.
     pub items: usize,
+    /// Of one that came with others by one press: the workspace's name, and when that was. What came by it is told together.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub with: Option<With>,
+}
+
+/// By which press several boards came.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct With {
+    pub workspace: String,
+    pub since: Timestamp,
 }
 
 /// A team's tie to one workspace of another tool.
@@ -317,6 +345,46 @@ pub struct Connection {
     pub workspace_name: String,
     /// The boards that are followed, by their ids there. Never none.
     pub boards: BTreeMap<String, Followed>,
+    /// Where an owner brought the workspace, and not single boards of it: when the server's account was added to it, empty where the
+    /// tool does not say. They are told of a board that is made there later, as long as the account is in it since.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub whole: Option<String>,
+    /// The open boards of such a one that are not followed, by their ids. Of each only what is written here is known.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub others: BTreeMap<String, Other>,
+}
+
+/// A board of a workspace that the team follows, which it does not follow.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Other {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub link: String,
+    /// When the server saw it first.
+    pub since: Timestamp,
+    /// The owner who left it there, and when. Until somebody does or brings it, it waits for an owner.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<Since<String>>,
+}
+
+/// A board there by its name alone.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Named {
+    pub id: String,
+    pub name: String,
+    pub link: String,
+}
+
+/// What an entry of the log says of the boards that are not followed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Others {
+    /// The connection's id.
+    pub connection: String,
+    /// The whole workspace is followed from now on, and since when the account is in it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub whole: Option<String>,
+    /// Those that changed, by their ids.
+    pub boards: BTreeMap<String, Setting<Other>>,
 }
 
 /// What an entry of the log says of one board there.
@@ -336,7 +404,7 @@ pub struct Follows {
     pub told: Option<Told>,
 }
 
-/// A board that a team's owner brings.
+/// What a team's owner brings by one press: one board of a workspace, or several that they looked at together.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Bringing {
     pub team_ref: String,
@@ -345,6 +413,28 @@ pub struct Bringing {
     pub tool: &'static str,
     pub workspace: String,
     pub workspace_name: String,
+    pub boards: Vec<Brought>,
+    /// The workspace, where it was the whole of it that they looked at: what does not come of it they left there.
+    pub whole: Option<Whole>,
+    /// The highest number that work has here.
+    pub above: i64,
+    /// Whether the files on its open cards come too; none where that was not asked.
+    pub files: Option<bool>,
+    /// The people who come with it.
+    pub people: Vec<Known>,
+}
+
+/// A workspace there with its open boards.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Whole {
+    /// When the server's account was added to it, empty where the tool does not say.
+    pub added: String,
+    pub boards: Vec<Named>,
+}
+
+/// One of them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Brought {
     /// The board's id there.
     pub board: String,
     pub name: String,
@@ -359,12 +449,7 @@ pub struct Bringing {
     pub words: BTreeSet<String>,
     /// When the server's account was added to it there, empty where the tool does not say.
     pub added: String,
-    /// The highest number that work has here.
-    pub above: i64,
-    /// Whether the files on its open cards come too; none where that was not asked.
-    pub files: Option<bool>,
-    /// The people who come with it.
-    pub people: Vec<Known>,
+    pub space: Option<Space>,
 }
 
 impl Connection {
@@ -372,6 +457,12 @@ impl Connection {
     #[must_use]
     pub fn is_alone(&self, board: &str) -> bool {
         self.boards.keys().all(|other| other == board)
+    }
+
+    /// Whether no board's cards keep the numbers that they have there.
+    #[must_use]
+    pub fn is_all_anew(&self) -> bool {
+        self.boards.values().all(|board| board.anew)
     }
 }
 
@@ -393,12 +484,11 @@ impl Team {
     pub(crate) fn follow(&mut self, says: &Follows) {
         if let Some(told) = &says.told {
             self.told.insert(says.board.clone(), told.clone());
-            while self.told.len() > MOST_TOLD {
-                let oldest = self.told.iter().min_by_key(|(_, told)| told.at);
-                let Some(oldest) = oldest.map(|(board, _)| board.clone()) else {
-                    break;
-                };
-                self.told.remove(&oldest);
+            while let Some((with, board)) = self.told_too_long_ago() {
+                self.told.retain(|id, told| match &with {
+                    Some(_) => told.with != with,
+                    None => told.with.is_some() || *id != board,
+                });
             }
         }
         match says.is.after() {
@@ -411,13 +501,31 @@ impl Team {
                         workspace: says.workspace.clone(),
                         workspace_name: String::new(),
                         boards: BTreeMap::new(),
+                        whole: None,
+                        others: BTreeMap::new(),
                     });
                 connection.workspace_name.clone_from(&says.workspace_name);
+                connection.others.remove(&says.board);
                 connection.boards.insert(says.board.clone(), followed);
             }
             None => {
                 if let Some(connection) = self.connections.get_mut(&says.connection) {
                     let gone = connection.boards.remove(&says.board);
+                    if let Some(gone) = gone.as_ref().filter(|_| connection.whole.is_some()) {
+                        // Whoever let go of it does not wait to be asked for it.
+                        let at = says.told.as_ref().map_or(gone.since, |told| told.at);
+                        let left = Since {
+                            is: gone.let_go_by.clone(),
+                            since: at,
+                        };
+                        let other = Other {
+                            name: gone.name.clone(),
+                            link: gone.link.clone(),
+                            since: at,
+                            left: Some(left),
+                        };
+                        connection.others.insert(says.board.clone(), other);
+                    }
                     let wrote = gone.map(|gone| gone.wrote).filter(|wrote| !wrote.is_empty());
                     if let Some(wrote) = wrote {
                         // Another team that follows it may not have read yet what was written for this one.
@@ -441,6 +549,63 @@ impl Team {
         }
     }
 
+    /// What was told longest ago where there is more of it than is kept: what came by one press, or one board.
+    fn told_too_long_ago(&self) -> Option<(Option<With>, String)> {
+        let mut all: BTreeMap<(Option<&With>, &str), Timestamp> = BTreeMap::new();
+        for (board, told) in &self.told {
+            let with = told.with.as_ref();
+            let at = all
+                .entry((with, if with.is_some() { "" } else { board }))
+                .or_insert(told.at);
+            *at = told.at.max(*at);
+        }
+        if all.len() <= MOST_TOLD {
+            return None;
+        }
+        let oldest = all.into_iter().min_by_key(|(_, at)| *at);
+        oldest.map(|((with, board), _)| (with.cloned(), board.to_owned()))
+    }
+
+    pub(crate) fn has_others(&mut self, says: &Others) {
+        let Some(connection) = self.connections.get_mut(&says.connection) else {
+            return;
+        };
+        if says.whole.is_some() {
+            connection.whole.clone_from(&says.whole);
+        }
+        for (id, is) in &says.boards {
+            match is.after() {
+                Some(other) => _ = connection.others.insert(id.clone(), other),
+                None => _ = connection.others.remove(id),
+            }
+        }
+    }
+
+    /// The entry that says which boards there are beside those that are followed; none where nothing is another.
+    fn says_others(
+        &self,
+        connection: &str,
+        whole: Option<&String>,
+        boards: BTreeMap<String, Setting<Other>>,
+    ) -> Option<Event> {
+        let was = self
+            .connections
+            .get(connection)
+            .and_then(|had| had.whole.as_ref());
+        let whole = whole.filter(|whole| was != Some(*whole)).cloned();
+        (!boards.is_empty() || whole.is_some()).then(|| Event::TeamSet {
+            team_ref: self.team_ref.clone(),
+            picture: None,
+            trial: None,
+            follows: None,
+            others: Some(Box::new(Others {
+                connection: connection.to_owned(),
+                whole,
+                boards,
+            })),
+        })
+    }
+
     /// The entry that says how far the server is with a board there; none where it is so already, or nothing is followed.
     fn says(&self, connection: &str, board: &str, is: Option<Followed>, told: Option<Told>) -> Option<Event> {
         let had = self.connections.get(connection)?;
@@ -460,6 +625,7 @@ impl Team {
                 is: Setting::of(is.as_ref()),
                 told,
             })),
+            others: None,
         })
     }
 }
@@ -468,25 +634,25 @@ impl Team {
 fn owner<'a>(
     state: &'a State,
     browser: Option<&str>,
-    team_ref: &str,
+    (team_ref, tool): (&str, &str),
     now: Timestamp,
 ) -> Result<(&'a Team, String), Error> {
     let person_id = crate::access::owner(state, browser, team_ref, now)?;
     let team = &state.teams[team_ref];
-    if team.is_on(&TRELLO, &person_id) {
+    if team.is_on(of_tool(tool), &person_id) {
         Ok((team, person_id))
     } else {
         Err(Error::not_on())
     }
 }
 
-/// A team's owner brings a board of another tool: the team follows it from now on, and everybody who comes with it is known.
-/// The answer says how far it is, and has the person of each by their id there. Of a board that is on its way or here it changes
-/// nothing.
+/// A team's owner brings boards of another tool by one press: the team follows them from now on, and everybody who comes with them is
+/// known. The answer says how far they are, and has the person of each by their id there. Of those that are on their way or here it
+/// changes nothing.
 ///
 /// # Errors
-/// `not_member`, `not_owner` or `not_on` for whoever may not; `conflict` for a board of another workspace than the one that is
-/// connected, for one that is being let go of, and for more boards than a team follows.
+/// `not_member`, `not_owner` or `not_on` for whoever may not; `conflict` while the team follows another tool, for boards of another
+/// workspace than the one that is connected, for one that is being let go of, and for more boards than a team follows.
 pub fn bring(
     state: &mut State,
     browser: Option<&str>,
@@ -494,44 +660,64 @@ pub fn bring(
     now: Timestamp,
     entropy: &mut dyn Entropy,
 ) -> Result<Outcome, Error> {
-    let (team, by) = owner(state, browser, &bringing.team_ref, now)?;
-    if let Some((id, had)) = team.connected(bringing.tool) {
-        if id != bringing.connection {
-            let name = if had.workspace_name.is_empty() {
-                "another workspace"
-            } else {
-                &had.workspace_name
-            };
-            return Err(Error::conflict(
-                &format!(
-                    "This team follows {name} already, and it can follow one workspace. Let go of its boards first."
-                ),
-                "another_workspace",
-            ));
-        }
-        match had.boards.get(&bringing.board).map(|board| board.is) {
-            Some(Stage::Leaving) => {
-                return Err(Error::conflict(
-                    "This board is being let go of. Bring it again in a moment.",
-                    "leaving",
-                ));
-            }
-            Some(is) => return Ok(Outcome::read(json!({"is": is}))),
-            None if had.boards.len() >= MOST_BOARDS => {
-                return Err(Error::conflict(
-                    "This team follows as many boards as it can.",
-                    "too_many_boards",
-                ));
-            }
-            None => {}
-        }
+    let (team, by) = owner(state, browser, (&bringing.team_ref, bringing.tool), now)?;
+    if let Some(other) = { team.connections.values() }.find(|one| one.tool != bringing.tool) {
+        let (this, other) = (of_tool(bringing.tool).title, of_tool(&other.tool).title);
+        return Err(Error::conflict(
+            &format!(
+                "{this} cannot come here as well. A team can follow only one tool, and yours follows {other}."
+            ),
+            "another_tool",
+        ));
+    }
+    let had = team.connected(bringing.tool);
+    if let Some((id, had)) = had
+        && id != bringing.connection
+    {
+        let name = if had.workspace_name.is_empty() {
+            "another workspace"
+        } else {
+            &had.workspace_name
+        };
+        return Err(Error::conflict(
+            &format!(
+                "This team follows {name} already, and it can follow one workspace. Let go of its boards first."
+            ),
+            "another_workspace",
+        ));
+    }
+    let followed = had.map(|(_, had)| &had.boards);
+    let is = |board: &Brought| followed?.get(&board.board).map(|board| board.is);
+    if bringing
+        .boards
+        .iter()
+        .any(|board| is(board) == Some(Stage::Leaving))
+    {
+        return Err(Error::conflict(
+            "This board is being let go of. Bring it again in a moment.",
+            "leaving",
+        ));
+    }
+    let comes: Vec<&Brought> = { bringing.boards.iter() }
+        .filter(|board| is(board).is_none())
+        .collect();
+    if comes.is_empty() {
+        let is = bringing.boards.iter().find_map(is);
+        return Ok(Outcome::read(json!({"is": is})));
+    }
+    if followed.map_or(0, BTreeMap::len) + comes.len() > MOST_BOARDS {
+        return Err(Error::conflict(
+            "This team follows as many boards as it can.",
+            "too_many_boards",
+        ));
     }
     let said = Since {
         is: by.clone(),
         since: now,
     };
     let (mut events, people) = known_elsewhere(team, &bringing.people, now, entropy);
-    events.push(Event::TeamSet {
+    let is_alone = comes.len() == 1 && followed.is_none_or(BTreeMap::is_empty);
+    events.extend(comes.iter().map(|board| Event::TeamSet {
         team_ref: bringing.team_ref.clone(),
         picture: None,
         trial: None,
@@ -540,48 +726,128 @@ pub fn bring(
             tool: bringing.tool.to_owned(),
             workspace: bringing.workspace.clone(),
             workspace_name: bringing.workspace_name.clone(),
-            board: bringing.board.clone(),
+            board: board.board.clone(),
             is: Setting::To(Followed {
-                name: bringing.name.clone(),
-                link: bringing.link.clone(),
-                by,
+                name: board.name.clone(),
+                link: board.link.clone(),
+                by: by.clone(),
                 since: now,
-                goes: bringing.goes.clone(),
-                made: bringing.made.clone(),
-                instead: bringing.instead,
-                empty: bringing.empty.clone(),
-                words: bringing.words.clone(),
-                added: bringing.added.clone(),
+                goes: board.goes.clone(),
+                made: board.made.clone(),
+                instead: board.instead,
+                empty: board.empty.clone(),
+                words: board.words.clone(),
+                added: board.added.clone(),
                 above: Some(bringing.above),
-                anew: !team
-                    .connected(bringing.tool)
-                    .is_none_or(|(_, had)| had.is_alone(&bringing.board)),
-                let_go_by: String::new(),
+                anew: !is_alone,
+                together: comes.len() > 1,
                 is: Stage::Arriving,
-                went_on: None,
-                paused: None,
-                cut: None,
-                writes: None,
-                new_work: None,
-                wrote: Vec::new(),
-                past: None,
                 files: match bringing.files {
                     None => FilesCome::Unsaid,
                     Some(true) => FilesCome::Yes(said.clone()),
-                    Some(false) => FilesCome::No(said),
+                    Some(false) => FilesCome::No(said.clone()),
                 },
-                gives: None,
-                before: BTreeSet::new(),
+                space: board.space.clone(),
+                ..Followed::default()
             }),
             told: None,
         })),
-    });
+        others: None,
+    }));
+    if let Some(whole) = &bringing.whole {
+        let others = had.map(|(_, had)| &had.others);
+        let comes = |id: &String| bringing.boards.iter().any(|board| board.board == *id);
+        let left = { whole.boards.iter() }
+            .filter(|one| !comes(&one.id) && followed.is_none_or(|all| !all.contains_key(&one.id)));
+        let left = left.take(MOST_BOARDS).filter_map(|one| {
+            let had = others.and_then(|others| others.get(&one.id));
+            if had.is_some_and(|had| had.left.is_some()) {
+                return None;
+            }
+            let other = Other {
+                name: one.name.clone(),
+                link: one.link.clone(),
+                since: had.map_or(now, |had| had.since),
+                left: Some(said.clone()),
+            };
+            Some((one.id.clone(), Setting::To(other)))
+        });
+        events.extend(team.says_others(&bringing.connection, Some(&whole.added), left.collect()));
+    }
     Ok(crate::access::outcome(
         state,
         events,
         json!({"is": Stage::Arriving, "people": people}),
         now,
     ))
+}
+
+/// A team's owner leaves boards there that wait for them. Of one that does not, it changes nothing.
+///
+/// # Errors
+/// `not_member`, `not_owner` or `not_on` for whoever may not.
+pub fn leave(
+    state: &mut State,
+    browser: Option<&str>,
+    (team_ref, tool): (&str, &str),
+    boards: &BTreeSet<String>,
+    now: Timestamp,
+) -> Result<Outcome, Error> {
+    let (team, by) = owner(state, browser, (team_ref, tool), now)?;
+    let event = team.connected(tool).and_then(|(connection, had)| {
+        let wait = { had.others.iter() }.filter(|(id, one)| boards.contains(*id) && one.left.is_none());
+        let left = wait.map(|(id, one)| {
+            let left = Some(Since {
+                is: by.clone(),
+                since: now,
+            });
+            (id.clone(), Setting::To(Other { left, ..one.clone() }))
+        });
+        team.says_others(connection, None, left.collect())
+    });
+    let events = event.into_iter().collect();
+    Ok(crate::access::outcome(state, events, json!({"left": true}), now))
+}
+
+/// Which open boards there are in a workspace that a team brought as a whole. One that was not there before waits for an owner, and one
+/// that is there no more is forgotten: opened again, it waits as a new one does.
+pub fn sees(
+    state: &mut State,
+    (team_ref, connection): (&str, &str),
+    boards: &[Named],
+    now: Timestamp,
+) -> Outcome {
+    let event = state.teams.get(team_ref).and_then(|team| {
+        let had = team
+            .connections
+            .get(connection)
+            .filter(|had| had.whole.is_some())?;
+        let mut room = MOST_BOARDS;
+        let mut changed: BTreeMap<String, Setting<Other>> = BTreeMap::new();
+        let mut there: BTreeSet<&str> = BTreeSet::new();
+        for one in boards.iter().filter(|one| !had.boards.contains_key(&one.id)) {
+            if room == 0 {
+                break;
+            }
+            room -= 1;
+            there.insert(&one.id);
+            let was = had.others.get(&one.id);
+            let other = Other {
+                name: one.name.clone(),
+                link: one.link.clone(),
+                since: was.map_or(now, |was| was.since),
+                left: was.and_then(|was| was.left.clone()),
+            };
+            if was != Some(&other) {
+                changed.insert(one.id.clone(), Setting::To(other));
+            }
+        }
+        let gone = had.others.keys().filter(|id| !there.contains(id.as_str()));
+        changed.extend(gone.map(|id| (id.clone(), Setting::Gone)));
+        team.says_others(connection, None, changed)
+    });
+    let events = event.into_iter().collect();
+    crate::access::outcome(state, events, json!({"seen": true}), now)
 }
 
 /// A team's owner lets go of a board there. Its work stays, and the server tells it that it is followed no more. Of one that is
@@ -595,7 +861,7 @@ pub fn let_go(
     (team_ref, tool, board): (&str, &str, &str),
     now: Timestamp,
 ) -> Result<Outcome, Error> {
-    let (team, by) = owner(state, browser, team_ref, now)?;
+    let (team, by) = owner(state, browser, (team_ref, tool), now)?;
     let connection = team.connected(tool).map(|(id, _)| id.to_owned());
     let event = connection.and_then(|connection| {
         let followed = team
@@ -629,7 +895,7 @@ pub fn pause(
     is_paused: bool,
     now: Timestamp,
 ) -> Result<Outcome, Error> {
-    let (team, by) = owner(state, browser, team_ref, now)?;
+    let (team, by) = owner(state, browser, (team_ref, tool), now)?;
     let event = team.connected(tool).and_then(|(connection, had)| {
         let followed = had.boards.get(board).filter(|board| board.is == Stage::Here)?;
         if followed.paused.is_some() == is_paused {
@@ -732,7 +998,8 @@ pub(crate) fn give_to(team: &Team, boards: &BTreeSet<String>, by: &str, now: Tim
 }
 
 /// A team's owner has what is changed here go to a board there too, or no more. Of one that stands so already it changes nothing. The
-/// files that are added here go too where the owner was told so: `with_files`.
+/// files that are added here go too where the owner was told so: `with_files`. `stands` is since when the server's account is on that
+/// board by now, where the tool says: taken off after that, the yes ends.
 ///
 /// # Errors
 /// `not_member`, `not_owner` or `not_on` for whoever may not; `conflict` for a board that is not here, and where another team of
@@ -741,10 +1008,10 @@ pub fn write_back(
     state: &mut State,
     browser: Option<&str>,
     (team_ref, tool, board): (&str, &str, &str),
-    (is_on, with_files): (bool, bool),
+    ((is_on, with_files), stands): ((bool, bool), Option<&str>),
     now: Timestamp,
 ) -> Result<Outcome, Error> {
-    let (team, by) = owner(state, browser, team_ref, now)?;
+    let (team, by) = owner(state, browser, (team_ref, tool), now)?;
     let had = team.connected(tool).and_then(|(connection, had)| {
         let followed = had.boards.get(board).filter(|board| board.is == Stage::Here)?;
         Some((connection, followed))
@@ -766,6 +1033,9 @@ pub fn write_back(
         let mut then = followed.clone().writes_no_more(now);
         let said = Since { is: by, since: now };
         then.writes = is_on.then(|| said.clone());
+        if let Some(stands) = stands.filter(|stands| is_on && !stands.is_empty()) {
+            stands.clone_into(&mut then.added);
+        }
         then.gives = (with_files && team.trials.contains_key(FILES.name) && then.may_give()).then_some(said);
         events.extend(team.says(connection, board, Some(then), None));
         // The yes of a team for which nothing can go there ends here, so that there are never two once its board is read again.
@@ -791,7 +1061,7 @@ pub fn new_work(
     is_on: bool,
     now: Timestamp,
 ) -> Result<Outcome, Error> {
-    let (team, by) = owner(state, browser, team_ref, now)?;
+    let (team, by) = owner(state, browser, (team_ref, tool), now)?;
     let had = team.connected(tool).and_then(|(connection, had)| {
         let followed = had.boards.get(board).filter(|board| board.is == Stage::Here)?;
         Some((connection, followed))
@@ -845,7 +1115,7 @@ pub fn were_before(
     ahead: &BTreeSet<String>,
     now: Timestamp,
 ) -> Result<Outcome, Error> {
-    let (team, _) = owner(state, browser, team_ref, now)?;
+    let (team, _) = owner(state, browser, (team_ref, tool), now)?;
     if ahead.len() > MOST_BEFORE {
         return Err(Error::conflict(
             "More than 1,000 files on this team's board say that they were added later than now. Look at the clocks of the \
@@ -881,7 +1151,7 @@ pub fn files_come(
     says: FilesSay,
     now: Timestamp,
 ) -> Result<Outcome, Error> {
-    let (team, by) = owner(state, browser, team_ref, now)?;
+    let (team, by) = owner(state, browser, (team_ref, tool), now)?;
     let followed = team.connected(tool).and_then(|(connection, had)| {
         let followed = had.boards.get(board).filter(|board| board.is != Stage::Leaving)?;
         Some((connection, followed))
@@ -933,7 +1203,7 @@ pub fn bring_past(
     (had, of): (usize, usize),
     now: Timestamp,
 ) -> Result<Outcome, Error> {
-    let (team, by) = owner(state, browser, team_ref, now)?;
+    let (team, by) = owner(state, browser, (team_ref, tool), now)?;
     let followed = team.connected(tool).and_then(|(connection, had)| {
         let followed = had.boards.get(board).filter(|board| board.is == Stage::Here)?;
         Some((connection, followed))
@@ -1009,7 +1279,8 @@ pub fn past_came(
 }
 
 /// A team's owner takes back a board that the server's account was taken off and added to again, which was then at `added`. Whether the
-/// board is shown to this team is asked before.
+/// board is shown to this team is asked before. `whole` is since when the account is in the workspace by then, where the whole of it is
+/// the team's: a later board there waits for its owners again.
 ///
 /// # Errors
 /// `not_member`, `not_owner` or `not_on` for whoever may not; `conflict` for a board that is not followed any more.
@@ -1017,15 +1288,15 @@ pub fn take_again(
     state: &mut State,
     browser: Option<&str>,
     (team_ref, tool, board): (&str, &str, &str),
-    added: &str,
+    (added, whole): (&str, Option<&String>),
     now: Timestamp,
 ) -> Result<Outcome, Error> {
-    let (team, _) = owner(state, browser, team_ref, now)?;
+    let (team, _) = owner(state, browser, (team_ref, tool), now)?;
     let had = team.connected(tool).and_then(|(connection, had)| {
         let followed = had.boards.get(board).filter(|board| board.is == Stage::Here)?;
-        Some((connection, followed))
+        Some((connection, followed, had.whole.is_some()))
     });
-    let Some((connection, followed)) = had else {
+    let Some((connection, followed, is_whole)) = had else {
         return Err(Error::conflict(
             "This team does not follow that board any more. Bring it again.",
             "not_followed",
@@ -1044,7 +1315,9 @@ pub fn take_again(
         }
         _ => None,
     };
-    let events = event.into_iter().collect();
+    let whole = whole.filter(|_| is_whole);
+    let whole = whole.and_then(|whole| team.says_others(connection, Some(whole), BTreeMap::new()));
+    let events = event.into_iter().chain(whole).collect();
     Ok(crate::access::outcome(
         state,
         events,
@@ -1067,7 +1340,7 @@ pub fn is_here(
     now: Timestamp,
     entropy: &mut dyn Entropy,
 ) -> Result<Outcome, Error> {
-    let (team, _) = owner(state, browser, team_ref, now)?;
+    let (team, _) = owner(state, browser, (team_ref, tool), now)?;
     let boards = team.connected(tool).map(|(_, had)| &had.boards);
     let mut stages = boards
         .into_iter()
@@ -1217,8 +1490,9 @@ pub fn done(
         let had = team.told.get(board).map(|told| told.is);
         // Of one that was let go of before anything of it came, nobody has heard, and there is nothing to tell.
         let has_come = items > 0 || matches!(had, Some(Happened::Came | Happened::CameAgain));
+        let connected = team.connections.get(connection)?;
         let told = Told {
-            tool: team.connections.get(connection)?.tool.clone(),
+            tool: connected.tool.clone(),
             name: followed.name.clone(),
             is: match (was, had) {
                 (Stage::Leaving, _) => Happened::LetGo,
@@ -1231,6 +1505,10 @@ pub fn done(
             },
             at: now,
             items,
+            with: (was == Stage::Arriving && followed.together).then(|| With {
+                workspace: connected.workspace_name.clone(),
+                since: followed.since,
+            }),
         };
         let told = (was == Stage::Arriving || has_come).then_some(told);
         team.says(connection, board, is, told)

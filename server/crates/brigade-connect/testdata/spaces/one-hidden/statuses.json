@@ -1,0 +1,39 @@
+[
+ {
+  "id": "10501",
+  "name": "Story",
+  "subtask": false,
+  "statuses": [
+   {
+    "id": "10510",
+    "name": "To Do",
+    "description": "",
+    "statusCategory": {
+     "id": 2,
+     "key": "new",
+     "name": "To Do"
+    }
+   },
+   {
+    "id": "10511",
+    "name": "In Progress",
+    "description": "",
+    "statusCategory": {
+     "id": 4,
+     "key": "indeterminate",
+     "name": "In Progress"
+    }
+   },
+   {
+    "id": "10512",
+    "name": "Done",
+    "description": "",
+    "statusCategory": {
+     "id": 3,
+     "key": "done",
+     "name": "Done"
+    }
+   }
+  ]
+ }
+]

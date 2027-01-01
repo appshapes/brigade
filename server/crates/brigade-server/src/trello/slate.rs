@@ -15,7 +15,7 @@ use brigade_connect::source::{
 use brigade_connect::tells::{Ask, Requests, Write};
 use brigade_connect::trello::requests::Asks;
 use brigade_connect::trello::{Hung, Left, TRELLO, writes};
-use brigade_core::connections::Cut;
+use brigade_core::connections::{Cut, Named};
 use brigade_core::people::instant;
 use serde_json::{Map, Value};
 use tokio::time::Instant;
@@ -261,6 +261,11 @@ impl There for Slate {
         let mut all = There::pulses(&*self.trello, boards).await?;
         all.retain(|board, _| boards.contains(board));
         Ok(all)
+    }
+
+    /// It does not say: no owner decided that it may.
+    async fn later(&self, _: &str, _: &str) -> Result<Option<Vec<Named>>, Trouble> {
+        Ok(None)
     }
 
     async fn look_again(

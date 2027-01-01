@@ -131,7 +131,7 @@ impl Run {
     /// An owner has what changes here go to a board, and new work too.
     async fn has_changes_go(&self, board: &str) {
         self.owner_of(board, |browser, team, tool, board| {
-            ConnectionAsk::WriteBack(browser, team, tool, board, (true, false))
+            ConnectionAsk::WriteBack(browser, team, tool, board, (true, false), None)
         })
         .await;
         self.owner_of(board, |browser, team, tool, board| {
@@ -370,7 +370,7 @@ impl Run {
                     self.has_changes_go(&id).await;
                 } else {
                     let ends = |browser, team, tool, board| {
-                        ConnectionAsk::WriteBack(browser, team, tool, board, (false, false))
+                        ConnectionAsk::WriteBack(browser, team, tool, board, (false, false), None)
                     };
                     self.owner_of(&id, ends).await;
                 }
@@ -649,12 +649,16 @@ impl Run {
                 team_ref: &team_ref,
                 team_name: "ops",
                 is_alone: true,
+                follows: None,
             };
             trello.look_for(of, false, "").await.unwrap();
-            let look = trello.look(of, &id, Duration::from_secs(60)).await;
-            let Ok(Looked::Read(reading)) = look else {
+            let look = trello
+                .look(of, std::slice::from_ref(&id), Duration::from_secs(60))
+                .await;
+            let Ok(Looked::Read(together)) = look else {
                 panic!("{name} is not read")
             };
+            let reading = together.only();
             self.site.rig.brings_it(reading).await;
             let left = if self.older() {
                 self.site.rig.works(&id, &Nothing).await

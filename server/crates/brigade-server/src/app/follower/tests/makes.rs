@@ -82,6 +82,7 @@ impl<T: AtTool> Site<T> {
             T::TOOL.key,
             other.clone(),
             (true, false),
+            None,
         );
         self.engine().connection(yes).await.unwrap();
         in_the_next_second().await;
@@ -101,7 +102,7 @@ impl<T: AtTool> Site<T> {
         site.looks(true).await;
         site.there(|there, _| there.writes = true);
         site.owner(|browser, team, tool, board| {
-            ConnectionAsk::WriteBack(browser, team, tool, board, (true, false))
+            ConnectionAsk::WriteBack(browser, team, tool, board, (true, false), None)
         })
         .await;
         site.new_work_goes(true).await;
@@ -157,7 +158,13 @@ impl<T: AtTool> Site<T> {
             at.seconds += seconds;
             its.or_default().asked = Some(at);
         }
-        let all = self.asks(Question::Followed(HashMap::new(), stands)).await;
+        let all = self
+            .asks(Question::Followed(
+                HashMap::new(),
+                stands,
+                crate::trello::workspaces::ThereNow::default(),
+            ))
+            .await;
         all["boards"].as_array().unwrap().clone()
     }
 
@@ -341,7 +348,7 @@ async fn a_picture_in_its_description_is_there_by_its_name() {
             assert_eq!(there[0]["desc"], "As on quay.png, both sides.", "{how}");
             let goes = |is_on| {
                 move |browser, team, tool, board| {
-                    ConnectionAsk::WriteBack(browser, team, tool, board, (is_on, false))
+                    ConnectionAsk::WriteBack(browser, team, tool, board, (is_on, false), None)
                 }
             };
             if how == "while nothing goes there" {
@@ -575,22 +582,13 @@ async fn a_word_that_is_taken_back_stops_what_is_on_its_way() {
         for nth in 0..8 {
             site.adds(&format!("Lifebelt {nth}"), json!({})).await;
         }
-        site.there(|there, _| there.mood.slow = Duration::from_millis(50));
-        let stops = async {
-            while site.asked_for() == 0 {
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
-            site.owner(|browser, team, tool, board| match is_switch {
-                true => ConnectionAsk::NewWork(browser, team, tool, board, false),
-                false => ConnectionAsk::WriteBack(browser, team, tool, board, (false, false)),
-            })
-            .await;
-            site.asked_for()
-        };
-        let ((), before) = tokio::join!(site.looks(false), stops);
-        assert!((before..=before + 1).contains(&site.asked_for()));
+        let stops = site.owner(|browser, team, tool, board| match is_switch {
+            true => ConnectionAsk::NewWork(browser, team, tool, board, false),
+            false => ConnectionAsk::WriteBack(browser, team, tool, board, (false, false), None),
+        });
+        site.looks_while(|| site.asked_for() > 0, stops).await;
         let asked = site.asked_for();
-        assert!(asked < 8);
+        assert_eq!(asked, 1, "the one that was on its way");
         site.after(1).await;
         assert_eq!(site.asked_for(), asked);
         // Those that are there are known, also where nothing more may go: they have their cards' numbers.
@@ -688,11 +686,7 @@ async fn a_card_whose_number_is_taken_here_leaves_both_theirs() {
 async fn what_is_changed_while_its_card_is_made_goes_after_it<T: AtTool>() {
     let site = Site::<T>::has_new_work("makes-meanwhile").await;
     let item = site.adds("Paint the gate", json!({"description": "Red."})).await;
-    site.there(|there, _| there.mood.slow = Duration::from_millis(300));
     let changes = async {
-        while site.asked_for() == 0 {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
         let id = &item["id"];
         site.acts(
             json!({"do": "edit", "id": id, "title": {"was": "Paint the gate", "is": "Paint the quay gate"}}),
@@ -702,8 +696,7 @@ async fn what_is_changed_while_its_card_is_made_goes_after_it<T: AtTool>() {
         site.acts(json!({"do": "comment", "id": id, "text": "I have begun."}))
             .await;
     };
-    tokio::join!(site.looks(false), changes);
-    site.there(|there, _| there.mood.slow = Duration::ZERO);
+    site.looks_while(|| site.asked_for() > 0, changes).await;
     site.after(1).await;
     site.after(1).await;
     assert_eq!(site.asked_for(), 1);
@@ -1445,7 +1438,7 @@ async fn a_board_that_nothing_goes_to_any_more_keeps_no_other_waiting() {
     site.there(|there, _| there.mood.makes_none = 1);
     site.looks(false).await;
     site.owner(|browser, team, tool, board| {
-        ConnectionAsk::WriteBack(browser, team, tool, board, (false, false))
+        ConnectionAsk::WriteBack(browser, team, tool, board, (false, false), None)
     })
     .await;
     site.acts(json!({"do": "onto", "id": item["id"], "board": {"id": other, "name": "Quays"}}))
@@ -2129,12 +2122,18 @@ async fn a_board_that_is_brought_meanwhile_brings_no_card_of_ours_as_new() {
         team_ref: &site.rig.team_ref,
         team_name: "ops",
         is_alone: true,
+        follows: None,
     };
     site.with.trello.look_for(of, false, "").await.unwrap();
-    let look = site.with.trello.look(of, &other, Duration::from_secs(60)).await;
-    let Looked::Read(reading) = look.unwrap() else {
+    let look = site
+        .with
+        .trello
+        .look(of, std::slice::from_ref(&other), Duration::from_secs(60))
+        .await;
+    let Looked::Read(together) = look.unwrap() else {
         panic!("it is still being read")
     };
+    let reading = together.only();
     site.rig.brings_it(reading).await;
     assert_eq!(site.rig.works(&other, &site.remembers()).await, None);
     for _ in 0..4 {

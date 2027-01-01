@@ -38,7 +38,7 @@ use crate::picture::Picture;
 use crate::record::{Event, Setting, Switch};
 use crate::state::{State, Team};
 use crate::time::Timestamp;
-use crate::trials::{self, For};
+use crate::trials::{self, For, Trial};
 
 /// How long an installation's own link lives, in seconds.
 pub const OWN_LINK_SECONDS: i64 = 5 * 60;
@@ -1557,9 +1557,9 @@ pub enum Act {
     NoteAway(String, String, bool),
     /// Set the team's own picture, or take it away.
     Picture(String, Option<Picture>),
-    /// To bring a board from Trello: whether this is the one team of the server, whether it is the one that has that on, and
-    /// the boards there that other teams follow.
-    Trello(String),
+    /// To bring a board from another tool, which is in trial: the team's name, whether it is the one team of the server, and whether it has
+    /// files on.
+    WayIn(&'static Trial, String),
     /// Which features are in trial, and for whom each is on.
     Trials(String),
     /// Make somebody an owner, or take that away.
@@ -1630,6 +1630,7 @@ pub fn act(
                 picture: Some(Setting::of(picture.as_ref())),
                 trial: None,
                 follows: None,
+                others: None,
             });
             let mut result = json!({"team_ref": team_ref});
             if let Some(picture) = picture {
@@ -1637,15 +1638,21 @@ pub fn act(
             }
             Ok(outcome(state, changed.into_iter().collect(), result, now))
         }
-        Act::Trello(team_ref) => {
+        Act::WayIn(tool, team_ref) => {
             of_owner(state, team_ref)?;
             let team = &state.teams[team_ref];
-            if team.trials.get(trials::TRELLO.name) != Some(&For::Everybody) {
+            if team.trials.get(tool.name) != Some(&For::Everybody) {
                 return Err(Error::not_on());
             }
+            let connected = team.connected(trials::TRELLO.name).map(|(_, had)| had);
+            let boards: Vec<&String> = { connected.iter() }.flat_map(|had| had.boards.keys()).collect();
+            let whole = connected.and_then(|had| {
+                let added = had.whole.as_ref()?;
+                Some(json!({"workspace": had.workspace, "added": added}))
+            });
             Ok(Outcome::read(json!({
                 "team_name": team.team_name, "is_only": state.teams.len() == 1,
-                "has_files": team.trials.contains_key(trials::FILES.name),
+                "has_files": team.trials.contains_key(trials::FILES.name), "whole": whole, "boards": boards,
             })))
         }
         Act::Trials(team_ref) => {
@@ -1671,6 +1678,7 @@ pub fn act(
                     is: Setting::of(is.as_ref()),
                 }),
                 follows: None,
+                others: None,
             });
             let mut events: Vec<Event> = changed.into_iter().collect();
             if !events.is_empty()

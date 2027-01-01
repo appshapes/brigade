@@ -20,8 +20,8 @@ import { isByKey } from "./pressed.ts";
 import { turnSide, useSide } from "./sidebar.ts";
 import { useShown, useTeam } from "./team.tsx";
 import { useTheme } from "./theme.ts";
-import { stopsBy } from "../core/followed.ts";
-import { barOf, isBehind, isCut } from "../core/in-step.ts";
+import { toolOf } from "../core/followed.ts";
+import { dotOf } from "../core/workspace.ts";
 import { useFollowed } from "./from-trello.tsx";
 import { useTrial } from "./timeline.tsx";
 import { useQuery, useUi, useView, useWhere, type Page } from "./ui.tsx";
@@ -43,7 +43,8 @@ export function SideBar({ out, bar, leave }: { out: boolean; bar: RefObject<HTML
   const isOn = useTrial("timeline") !== undefined;
   // The page is there for as long as something is: until then the way in is on the board's own pages.
   const followed = useFollowed();
-  const hasTrello = useTrial("trello") !== undefined && !!followed && followed.boards.length > 0;
+  const tool = toolOf(followed);
+  const isFollowing = useTrial(tool) !== undefined && !!followed && followed.boards.length > 0;
   useEffect(() => {
     if (out) bar.current?.querySelector<HTMLElement>("a, button")?.focus();
   }, [out]);
@@ -55,8 +56,8 @@ export function SideBar({ out, bar, leave }: { out: boolean; bar: RefObject<HTML
     void navigate({ href: `/app/${team}/${to}` });
   };
   const mine = page === "board" && isMineAlone(search, shown.you);
-  const stopped = followed?.boards.some((one) => stopsBy(one)?.isStopped) ? ", stopped on its way" : followed?.boards.some(isCut) ? ", stopped" : followed?.boards.some(barOf) ? ", may only be read" : undefined;
-  const trellos = stopped ? <><span className="said">{stopped}</span><i className="dot stopped" /></> : followed?.boards.some((one) => isBehind(one, followed)) && <><span className="said">, behind</span><i className="dot is-late" /></>;
+  const dot = followed && dotOf(followed);
+  const trellos = dot && <><span className="said">, {dot.says}</span><i className={dot.isStopped ? "dot stopped" : "dot is-late"} /></>;
   const link = (to: string, name: string, icon: IconName, here: boolean, keys?: string, more?: ReactNode) => (
     <li key={to}>
       <a href={`/app/${team}/${to}`} aria-current={here ? "page" : undefined} onClick={(event) => go(event, to)}>
@@ -92,7 +93,7 @@ export function SideBar({ out, bar, leave }: { out: boolean; bar: RefObject<HTML
       )}
       <Stars go={go} />
       <h2>The team</h2>
-      <ul>{of("lists")}{of("people")}{hasTrello && link("trello", PAGES.trello.name, PAGES.trello.icon, page === "trello", undefined, trellos)}</ul>
+      <ul>{of("lists")}{of("people")}{isFollowing && link(tool, PAGES[tool].name, PAGES[tool].icon, page === tool, undefined, trellos)}</ul>
       <span className="space" />
       <button type="button" className="plain account" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "account", at: atOf(event) })}>
         <Face name={you?.name ?? address} id={you?.id} /><span className="said">Your account: </span><span className="cut">{called(shown, you?.name) ?? address}</span><Icon is="open" />

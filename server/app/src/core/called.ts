@@ -40,7 +40,7 @@ const plain = (name: string): string => name.trim().toLowerCase();
 /** Whoever has no name but an address goes by what is before the at sign, unless that is somebody else's too. `theirs`: it was written in another tool. */
 export function called<Name extends string | undefined>({ people }: { people: Person[] }, name: Name, theirs?: Theirs): Name | string {
   if (name === undefined) return name;
-  if (theirs) return `${nameThere(name, theirs)} on ${toolName(theirs.tool)}`;
+  if (theirs) return `${nameThere(name, theirs, people)} on ${toolName(theirs.tool)}`;
   let known = names.get(people);
   if (!known) {
     names.set(people, (known = { times: new Map(), whole: new Set() }));

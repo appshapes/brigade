@@ -59,7 +59,10 @@ const projectItem = createRoute({ getParentRoute: () => project, path: "$item", 
 const lists = createRoute({ getParentRoute: () => team, path: "lists", component: ListsPage });
 const timeline = createRoute({ getParentRoute: () => team, path: "timeline", validateSearch: timelineView, component: withItem(TimelinePage) });
 const timelineItem = createRoute({ getParentRoute: () => timeline, path: "$item", component: Beside });
-const look = createRoute({ getParentRoute: () => team, path: "trello", validateSearch: ({ board }: Record<string, unknown>): { board?: string } => (typeof board === "string" && board ? { board } : {}), component: LookPage });
+const ofBoard = ({ board }: Record<string, unknown>): { board?: string } => (typeof board === "string" && board ? { board } : {});
+const ofWorkspace = ({ board, workspace }: Record<string, unknown>): { board?: string; workspace?: string } => (typeof board === "string" && board ? { board } : typeof workspace === "string" && workspace ? { workspace } : {});
+const trello = createRoute({ getParentRoute: () => team, path: "trello", validateSearch: ofWorkspace, component: () => <LookPage tool="trello" /> });
+const jira = createRoute({ getParentRoute: () => team, path: "jira", validateSearch: ofBoard, component: () => <LookPage tool="jira" /> });
 const people = createRoute({ getParentRoute: () => team, path: "people", component: PeoplePage });
 
 const router = createRouter({
@@ -67,7 +70,7 @@ const router = createRouter({
   routeTree: root.addChildren([
     start,
     team.addChildren([
-      first, home.addChildren([homeItem]), board.addChildren([boardItem]), roadmap.addChildren([roadmapItem]), search.addChildren([searchItem]), projects, project.addChildren([projectItem]), lists, people, timeline.addChildren([timelineItem]), look,
+      first, home.addChildren([homeItem]), board.addChildren([boardItem]), roadmap.addChildren([roadmapItem]), search.addChildren([searchItem]), projects, project.addChildren([projectItem]), lists, people, timeline.addChildren([timelineItem]), trello, jira,
     ]),
   ]),
   parseSearch: parsed,

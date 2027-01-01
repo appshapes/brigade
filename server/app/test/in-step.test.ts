@@ -166,6 +166,9 @@ test("whoever goes by another name there has it behind their own", () => {
   const who = (name: string, there: string) => alsoThere({ name, elsewhere: [{ tool: "trello", id: "1", name: there }] }, "trello");
   assert.deepEqual([who("dana", "danawhitfield"), who("Mira Lund", "miralund"), who("Mira Lund", "mira_lund7"), who("Sam 2", "sam2")], ["@danawhitfield", undefined, undefined, undefined]);
   assert.equal(alsoThere({ name: "Kim" }, "trello"), undefined);
+  // The number that tells two of one name apart is nobody's way to sign in.
+  const two = allThere(["1", "2"].map((id) => ({ id, name: `Mira Lund (Jira ${id})`, labels: [], not_here: true as const, elsewhere: [{ tool: "jira", id, name: `Jira ${id}`, shown: "Mira Lund" }] })), "jira");
+  assert.deepEqual(two.map(({ name, also, who }) => [name, also, who]), [1, 2].map((nth) => [`Mira Lund (Jira ${nth})`, undefined, `Mira Lund (Jira ${nth})`]));
 });
 
 test("of two who are shown by one name there each has what they sign in with, also where that says no more", () => {
@@ -557,7 +560,10 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
       // Whom to ask stands once, at the top, and the way there has its sign.
       await its(page).getByRole("heading", { name: "Brigade may only read Ferry app now" }).waitFor();
       await its(page).getByText("What changes on Trello comes here. What is changed here waits. An admin of that board on Trello can let Brigade change it.").waitFor();
-      await line(page).locator(".dot.stopped").waitFor();
+      // Nothing is lost there, so the sign and the way there are amber.
+      await page.locator(".its-state.is-moving").getByRole("heading", { name: "Brigade may only read Ferry app now" }).waitFor();
+      await line(page).locator(".dot.is-late").waitFor();
+      assert.match(await line(page).innerText(), /Trello\s*, changes wait/);
       await stops.click();
       await dialog(page).getByText("What went to Trello stays there, and what changes there goes on coming here.").waitFor();
       await dialog(page).getByText("What waits here does not go there any more.").waitFor();

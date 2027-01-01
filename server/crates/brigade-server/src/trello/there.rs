@@ -11,7 +11,7 @@ use brigade_connect::source::{Attached, Label, Smaller, Tool};
 use brigade_connect::tells::Write;
 use brigade_connect::trello::requests::Asks;
 use brigade_connect::trello::{self, Hung, Left, TRELLO, asks, way, writes};
-use brigade_core::connections::Cut;
+use brigade_core::connections::{Cut, Named};
 use tokio::time::Instant;
 
 use super::looks::{Bar, Look, Pulse, What};
@@ -33,9 +33,14 @@ impl There for Trello {
         Duration::from_secs(60 * 60)
     }
 
-    /// One question has all boards that the account is on, so these are not told to it.
-    async fn pulses(&self, _: &BTreeSet<String>) -> Result<BTreeMap<String, Pulse>, Trouble> {
+    /// The questions have all boards that the account sees. These say only which workspaces it asks for first.
+    async fn pulses(&self, boards: &BTreeSet<String>) -> Result<BTreeMap<String, Pulse>, Trouble> {
+        self.state().follows(boards);
         self.pulses().await
+    }
+
+    async fn later(&self, workspace: &str, added: &str) -> Result<Option<Vec<Named>>, Trouble> {
+        self.later(workspace, added).await
     }
 
     async fn look_again(

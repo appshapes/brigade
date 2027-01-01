@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
 use std::net::TcpStream;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
@@ -19,6 +19,9 @@ mod common;
 #[allow(dead_code, reason = "shared with the test of what a release left")]
 #[path = "common/door.rs"]
 mod door;
+#[allow(dead_code, reason = "shared with the tests of one whole reading")]
+#[path = "common/jira.rs"]
+mod jira;
 #[allow(dead_code, reason = "shared with the gateways' tests")]
 #[path = "common/standin.rs"]
 mod standin;
@@ -27,6 +30,7 @@ mod trello;
 
 use common::{Scratch, Server, Wrote, log_arguments, text};
 use door::{ADDRESS, Browser, Page, Providers, SECRET, Site, a_png, members, secret_of};
+use jira::Jira;
 use trello::{KIM, Trello};
 
 const PERSONAL: &str = "9188040d-6c67-4c5b-b112-36a304b66dad";
@@ -2273,17 +2277,161 @@ fn what_was_written_on_a_day_is_read_by_whom_the_timeline_is_on_for() {
 }
 
 /// Turns Trello on for a server's stand-in of it, from its next start on, with what else is to stand in the file beside it.
-fn with_trello(mut world: World, trello: &Trello, more: &Value) -> World {
+fn with_trello(world: World, trello: &Trello, more: &Value) -> World {
+    let mut is = trello.configured(&world.scratch.join(""));
+    is.as_object_mut()
+        .unwrap()
+        .extend(more.as_object().unwrap().clone());
+    with_tool(world, "trello", is)
+}
+
+/// Turns a tool on, from the server's next start on.
+fn with_tool(mut world: World, tool: &str, is: Value) -> World {
     let path = world.scratch.join("app.json");
     let mut config: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    config["trello"] = trello.configured(&world.scratch.join(""));
-    for (name, is) in more.as_object().into_iter().flatten() {
-        config["trello"][name] = is.clone();
-    }
+    config[tool] = is;
     std::fs::write(&path, config.to_string()).unwrap();
     world.server.stop();
     world.server = Server::start(&world.scratch, &world.arguments);
     world
+}
+
+/// The owner of a team that has it on finds the space of Jira that has their code in its description. Nobody else does, and before that the
+/// page has no name of a space.
+#[test]
+fn an_owner_finds_the_space_of_jira_that_has_their_code() {
+    let jira = Jira::start(&["versions"]);
+    let world = World::new("app-jira");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    let asked = json!({"team_ref": world.team});
+    let named = json!({"team_ref": world.team, "key": "quay"});
+    let on = |is: &str| json!({"team_ref": world.team, "name": "jira", "is": is});
+    // A server with no account there offers none, also where it was on before.
+    dana.ok(&world, "trial", on("everybody"));
+    assert_eq!(dana.me(&world)["teams"][0].get("trials"), None);
+    assert_eq!(dana.ask(&world, "from-jira", named.clone()).0, 404);
+    dana.ok(&world, "trial", on("off"));
+
+    let is = jira.configured(&world.scratch.join(""));
+    let world = with_tool(world, "jira", is);
+    let on = |is: &str| json!({"team_ref": world.team, "name": "jira", "is": is});
+    let mut trials = example("trials")[4]["answers"]["result"]["trials"].clone();
+    trials
+        .as_array_mut()
+        .unwrap()
+        .retain(|one| one["name"] != "trello");
+    assert_eq!(dana.ok(&world, "trials", asked)["trials"], trials);
+    assert_eq!(dana.ask(&world, "from-jira", named.clone()).0, 404);
+    dana.ok(&world, "trial", on("everybody"));
+    assert_eq!(kim.ask(&world, "from-jira", named.clone()).0, 403);
+    assert_eq!(Browser::default().ask(&world, "from-jira", named.clone()).0, 401);
+    assert_eq!(jira.count(""), 0);
+
+    let examples = example("from-jira");
+    let is_as = |nth: usize, mut said: Value| {
+        let mut wanted = examples[nth]["answers"]["result"].clone();
+        for name in ["code", "for_seconds", "seen_seconds"] {
+            let had = [&mut said, &mut wanted].map(|one| one.as_object_mut().unwrap().remove(name));
+            assert_eq!(had[0].is_some(), had[1].is_some(), "{name}");
+        }
+        assert_eq!(said, wanted);
+    };
+    let first = dana.ok(&world, "from-jira", named.clone());
+    is_as(1, first.clone());
+    jira.describe(0, &format!("Boats. {}", first["code"].as_str().unwrap()));
+    let since = Instant::now();
+    let found = loop {
+        let said = dana.ok(&world, "from-jira", named.clone());
+        if said.get("space").is_some() {
+            break said;
+        }
+        assert!(since.elapsed() < Duration::from_secs(30), "{said}");
+        std::thread::sleep(Duration::from_millis(250));
+    };
+    let found_id = found["space"]["id"].clone();
+    is_as(2, found);
+    for read in ["search/jql", "bulkfetch"] {
+        assert_eq!(jira.count(read), 0, "{read}");
+    }
+    // The look at it is the owner's too, and of that space alone.
+    let space = found_id.as_str().unwrap();
+    let one = json!({"team_ref": world.team, "tool": "jira", "boards": [space]});
+    let other = json!({"team_ref": world.team, "tool": "jira", "boards": ["99"]});
+    let two = json!({"team_ref": world.team, "tool": "jira", "boards": [space, "99"]});
+    assert_eq!(dana.ask(&world, "look", two).0, 400);
+    assert_eq!(kim.ask(&world, "look", one.clone()).0, 403);
+    assert_eq!(dana.ask(&world, "look", other).0, 409);
+    assert_eq!(jira.count("search/jql"), 0);
+    let before = dana.ok(&world, "board", json!({"team_ref": world.team}));
+    let look = dana.ok(&world, "look", one.clone());
+    assert_eq!(look["beside"]["tool"], "Jira");
+    let there = &look["beside"]["there"];
+    assert_eq!(
+        (&there["key"], &there["only_reads"]),
+        (&json!("QUAY-13"), &json!(true))
+    );
+    assert!(!look["board"]["items"].as_array().unwrap().is_empty());
+    // Jira sends the titles of linked and parent issues with an issue, also of one that stays there.
+    assert!(there["rows"].as_array().unwrap().contains(&json!("linked")));
+    assert!(!look.to_string().contains("MARK-"));
+    let asked = jira.count("");
+    let again = json!({"team_ref": world.team, "tool": "jira", "readings": look["readings"]});
+    assert_eq!(dana.ok(&world, "look", again), look);
+    assert_eq!(jira.count(""), asked);
+    // To look writes nothing, and the press for a board of Trello does not take it.
+    let after = dana.ok(&world, "board", json!({"team_ref": world.team}));
+    assert_eq!(after["items"], before["items"]);
+    let press = json!({"team_ref": world.team, "readings": look["readings"]});
+    assert_eq!(dana.ask(&world, "bring", press).0, 404);
+    // What the owner says of what ends work there has it read anew.
+    let end = there["ends"][0]["id"].clone();
+    let mut said = one;
+    said["dropped"] = json!([end]);
+    assert_eq!(
+        dana.ok(&world, "look", said.clone())["beside"]["there"]["ends"][0]["is_dropped"],
+        true
+    );
+    said["dropped"] = json!("all");
+    assert_eq!(dana.ask(&world, "look", said).0, 400);
+
+    let another = json!({"team_ref": world.team, "another": true});
+    is_as(4, dana.ok(&world, "from-jira", another));
+
+    // Jira stops taking the secret: the owner is told in words, and the operator in the log, which has no secret in it.
+    jira.with(|there| (there.closed, there.is_refused) = (Some("project"), true));
+    let since = Instant::now();
+    while dana.ok(&world, "from-jira", named.clone())["trouble"] != "refused" {
+        assert!(since.elapsed() < Duration::from_secs(30));
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    let wrote = std::fs::read_to_string(&world.server.stderr).unwrap();
+    assert!(
+        wrote.contains("Jira does not take") && !wrote.contains("LEAK"),
+        "{wrote}"
+    );
+    // Nor is such a title in the log or in any other file of the server's, and nothing of a space that nobody brought is.
+    for (file, text) in files_in(&world.scratch.join("")) {
+        for of_jira in ["MARK-", "Quay app", "The boarding pass opens without a signal"] {
+            assert!(!text.contains(of_jira), "{of_jira} is in {}", file.display());
+        }
+    }
+    dana.ok(&world, "trial", on("off"));
+    assert_eq!(dana.ask(&world, "from-jira", named).0, 404);
+}
+
+/// Every file in a directory and below it, with its text.
+fn files_in(directory: &Path) -> Vec<(PathBuf, String)> {
+    let mut all = Vec::new();
+    for entry in std::fs::read_dir(directory).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            all.extend(files_in(&path));
+        } else if path.is_file() {
+            let text = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
+            all.push((path, text));
+        }
+    }
+    all
 }
 
 /// The owner of a team that has it on finds the board at Trello that Brigade was added to, and sees it as it would be here.
@@ -2297,7 +2445,7 @@ fn an_owner_sees_their_board_at_trello_as_it_would_be_here_and_nothing_is_writte
     let asked = json!({"team_ref": team});
     let on = |is: &str| json!({"team_ref": team, "name": "trello", "is": is});
     let board = trello.with(|there| there.add("ferry-app", "Ferry app", KIM));
-    let one = json!({"team_ref": team, "board": board});
+    let one = json!({"team_ref": team, "boards": [board]});
     let examples = example("look");
     let refused = |browser: &mut Browser, world: &World| {
         for (name, asks) in [("look", &one), ("from-trello", &asked)] {
@@ -2353,7 +2501,7 @@ fn an_owner_sees_their_board_at_trello_as_it_would_be_here_and_nothing_is_writte
     // What was read is what is looked at again, whatever became of the board since.
     trello.with(|there| there.boards.clear());
     let questions = trello.count("");
-    let mut said = json!({"team_ref": team, "reading": look["reading"]});
+    let mut said = json!({"team_ref": team, "readings": look["readings"]});
     assert_eq!(dana.ok(&world, "look", said.clone()), look);
     for (answers, status) in [
         (
@@ -2368,14 +2516,20 @@ fn an_owner_sees_their_board_at_trello_as_it_would_be_here_and_nothing_is_writte
         assert_eq!(dana.ask(&world, "look", said.clone()).0, status, "{said}");
     }
     assert_eq!(trello.count(""), questions);
-    for asks in [json!({"reading": "0"}), json!({"board": "0"}), json!({})] {
+    for asks in [
+        json!({"readings": ["0"]}),
+        json!({"boards": ["0"]}),
+        json!({"boards": []}),
+        json!({}),
+    ] {
         let mut asked = asked.clone();
         asked
             .as_object_mut()
             .unwrap()
             .extend(asks.as_object().unwrap().clone());
         let status = dana.ask(&world, "look", asked).0;
-        assert_eq!(status, if asks == json!({}) { 400 } else { 409 }, "{asks}");
+        let is_none = asks == json!({}) || asks["boards"] == json!([]);
+        assert_eq!(status, if is_none { 400 } else { 409 }, "{asks}");
     }
     assert_eq!(dana.ok(&world, "board", asked.clone()), before);
 
@@ -2403,7 +2557,7 @@ fn an_owner_sees_their_board_at_trello_as_it_would_be_here_and_nothing_is_writte
         there.mood.refuses = false;
         there.add("ferry-app", "Ferry app", KIM)
     });
-    let one_of_ferry = json!({"team_ref": team, "board": ferry});
+    let one_of_ferry = json!({"team_ref": team, "boards": [ferry]});
     let second = json!({"team_name": "harbour", "human_label": "sam"});
     assert_eq!(world.server.post(None, "/v1/team/create", &second).0, 200);
     // No line of the configuration changes that, the one that did so before a release had it among them: the server says that
@@ -2461,6 +2615,217 @@ fn followed(browser: &mut Browser, world: &World) -> Value {
     }
 }
 
+/// The id of the one space of Jira, once an owner's code is in its description and the server has seen it there.
+fn with_their_code(owner: &mut Browser, world: &World, jira: &Jira) -> String {
+    let named = json!({"team_ref": world.team, "key": "quay"});
+    let first = owner.ok(world, "from-jira", named.clone());
+    jira.describe(0, first["code"].as_str().unwrap());
+    let since = Instant::now();
+    loop {
+        let said = owner.ok(world, "from-jira", named.clone());
+        if let Some(id) = said["space"]["id"].as_str() {
+            return id.to_owned();
+        }
+        assert!(since.elapsed() < Duration::from_secs(30), "{said}");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// An owner brings a space of Jira with one press, and it is on the team's board as the look had it, also when the server ends in the middle.
+/// The page Jira then says by its reason what did not come, what was finished there comes by a second press, and who is who, a pause and
+/// letting go are the owner's. Nothing goes there.
+#[test]
+fn a_space_of_jira_is_brought_and_let_go_of() {
+    let jira = Jira::start(&["versions"]);
+    let world = World::new("app-bring-jira");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    let is = jira.configured(&world.scratch.join(""));
+    let mut world = with_tool(world, "jira", is);
+    let asked = json!({"team_ref": world.team});
+    let on = json!({"team_ref": world.team, "name": "jira", "is": "everybody"});
+    dana.ok(&world, "trial", on);
+    let space = with_their_code(&mut dana, &world, &jira);
+    let of = json!({"team_ref": world.team, "tool": "jira", "board": space, "boards": [space]});
+    let with = |more: Value| {
+        let mut of = of.clone();
+        of.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        of
+    };
+    // Where the team has a project of that name, the owner sees what the space's is called before they bring it.
+    let first = &dana.ok(&world, "look", of.clone())["beside"];
+    assert!(first["there"].get("project").is_none());
+    let adds = json!({"do": "add-project", "name": first["boards"][0]["name"]});
+    dana.ok(&world, "act", act(&world, 1, adds));
+    let look = dana.ok(&world, "look", of.clone());
+    assert_eq!(look["beside"]["there"]["project"], "Quay app (Jira)");
+    let press = |look: &Value| json!({"team_ref": of["team_ref"], "tool": "jira", "readings": look["readings"], "shown": look["beside"]["shown"]});
+    for (name, asks) in [("bring", &press(&look)), ("let-go", &of)] {
+        assert_eq!(kim.ask(&world, name, asks.clone()).0, 403, "{name}");
+        assert_eq!(
+            Browser::default().ask(&world, name, asks.clone()).0,
+            401,
+            "{name}"
+        );
+    }
+    assert_eq!(dana.ok(&world, "bring", press(&look))["boards"], json!([space]));
+    world.server.kill_in_place();
+    world.server = Server::start(&world.scratch, &world.arguments);
+
+    let rows = |browser: &mut Browser, world: &World| {
+        let whole = browser.ok(world, "board", asked.clone());
+        let items = whole["items"].as_array().unwrap().iter();
+        let rows: BTreeSet<_> = items
+            .map(|item| (item["number"].as_i64(), text(item, "title"), text(item, "list")))
+            .collect();
+        (rows, whole["lists"].clone())
+    };
+    let shown = look["board"]["items"].as_array().unwrap().iter();
+    let shown: BTreeSet<_> = shown
+        .map(|item| (item["number"].as_i64(), text(item, "title"), text(item, "list")))
+        .collect();
+    followed(&mut kim, &world);
+    assert_eq!(
+        rows(&mut kim, &world),
+        (shown.clone(), look["board"]["lists"].clone())
+    );
+    let all = kim.ok(&world, "board", asked.clone());
+    let projects = all["projects"].as_array().unwrap().iter();
+    let projects: BTreeSet<_> = projects.map(|project| text(project, "name")).collect();
+    assert_eq!(
+        projects,
+        ["Quay app", "Quay app (Jira)"].map(str::to_owned).into()
+    );
+
+    // What the page says is so again after a start, with nobody pressing for it.
+    world.server.kill_in_place();
+    world.server = Server::start(&world.scratch, &world.arguments);
+    let until = |browser: &mut Browser, world: &World, what: &str, is: &dyn Fn(&Value) -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(120);
+        loop {
+            let all = browser.ok(world, "followed", asked.clone());
+            if is(&all["boards"][0]) {
+                return all;
+            }
+            assert!(Instant::now() < deadline, "{what}: {all}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    let is = until(&mut kim, &world, "it is read", &|one| one["read"].is_string());
+    let one = &is["boards"][0];
+    assert_eq!(
+        (&is["workspace"], &one["tool"], &one["cards"]),
+        (
+            &json!("strait-ferries.example"),
+            &json!("jira"),
+            &json!(shown.len())
+        )
+    );
+
+    let stayed = |why: &str| {
+        let mut left = one["left"].as_array().unwrap().iter();
+        left.find(|left| left["why"] == why)
+            .map(|left| left["count"].clone())
+    };
+    let whys = ["comments_no_person", "comments_for_some", "files"];
+    assert_eq!(whys.map(stayed), [3, 4, 1].map(|count| Some(json!(count))));
+    assert_eq!(
+        (&one["space"]["for_some"], &one["space"]["hidden"]),
+        (&json!(3), &json!(2))
+    );
+    assert_eq!(
+        one["space"]["has"],
+        json!({"account-mira": {"key": "", "cards": 0}, "account-mira-2": {"key": "QUAY-4", "cards": 1}}),
+        "two there have one name"
+    );
+
+    // What was finished there comes by a second press, as many as the page said.
+    let three = json!({"here": 0, "there": 3, "can_come": 3});
+    assert_eq!(one["archived"], three);
+    assert_eq!(
+        kim.ask(&world, "bring-archived", with(json!({"cards": 3}))).0,
+        403
+    );
+    assert_eq!(
+        dana.ask(&world, "bring-archived", with(json!({"cards": 2}))).0,
+        409
+    );
+    dana.ok(&world, "bring-archived", with(json!({"cards": 3})));
+    let is = until(&mut kim, &world, "the finished work is here", &|one| {
+        one["archived"]["came"].is_object()
+    });
+    let past = &is["boards"][0]["archived"];
+    assert_eq!(
+        (&past["here"], &past["there"], &past["came"]["items"]),
+        (&json!(3), &json!(0), &json!(3))
+    );
+    let all = kim.ok(&world, "board", asked.clone());
+    let all = all["items"].as_array().unwrap().iter();
+    let mut ended: Vec<_> = all
+        .filter(|item| {
+            item["number"]
+                .as_i64()
+                .is_some_and(|number| [8, 10, 11].contains(&number))
+        })
+        .map(|item| (item["number"].clone(), item["state"].clone()))
+        .collect();
+    ended.sort_by_key(|(number, _)| number.as_i64());
+    assert_eq!(json!(ended), json!([[8, "done"], [10, "done"], [11, "dropped"]]));
+    let whole = rows(&mut kim, &world).0;
+    assert_eq!(whole.len(), shown.len() + 3);
+
+    // Nothing goes to Jira, and no file comes from there.
+    for (name, more) in [
+        ("write-back", json!({"is_on": true})),
+        ("new-work", json!({"is_on": true})),
+        ("files-come", json!({"is_on": true})),
+        ("take-back", json!({})),
+    ] {
+        assert_eq!(dana.ask(&world, name, with(more)).0, 404, "{name}");
+    }
+
+    // The same space once more changes nothing.
+    let before = kim.ok(&world, "board", asked.clone())["cursor"].clone();
+    with_their_code(&mut dana, &world, &jira);
+    let again = dana.ok(&world, "look", of.clone());
+    dana.ok(&world, "bring", press(&again));
+    followed(&mut dana, &world);
+    assert_eq!(kim.ok(&world, "board", asked.clone())["cursor"], before);
+
+    let kims = kim.me(&world)["teams"][0]["person_id"].clone();
+    let who = with(json!({"member": "account-mira-2"}));
+    let is_kim = with(json!({"member": "account-mira-2", "person_id": kims}));
+    assert_eq!(kim.ask(&world, "who-is", is_kim.clone()).0, 403);
+    assert_eq!(dana.ok(&world, "who-is", who)["goes"], 1);
+    assert_eq!(dana.ok(&world, "who-is", is_kim), json!({"person_id": kims}));
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        let all = kim.ok(&world, "board", asked.clone());
+        let mut items = all["items"].as_array().unwrap().iter();
+        if items.any(|item| item["number"] == 4 && item["assignee_id"] == kims) {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the work of who that is goes with them: {all}"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    for paused in [true, false] {
+        let asks = with(json!({"is_paused": paused}));
+        assert_eq!(kim.ask(&world, "pause", asks.clone()).0, 403);
+        assert_eq!(dana.ok(&world, "pause", asks)["paused"], paused);
+        let is = kim.ok(&world, "followed", asked.clone());
+        assert_eq!(is["boards"][0].get("paused").is_some(), paused);
+    }
+    dana.ok(&world, "let-go", of.clone());
+    let gone = followed(&mut dana, &world);
+    assert_eq!((&gone["boards"], &gone["let_go"]), (&json!([]), &json!(0)));
+    assert_eq!(gone["let_go_jira"], json!(shown.len() + 3));
+    assert_eq!(rows(&mut kim, &world).0, whole);
+}
+
 /// The owner says who somebody there is, by the page of the boards that are here or by bringing another one: either way the cards that
 /// are here follow, and nobody else can say it.
 #[test]
@@ -2480,10 +2845,10 @@ fn a_match_is_put_right_on_every_board_that_is_here() {
             assert!(Instant::now() < deadline, "{name}");
             std::thread::sleep(Duration::from_millis(20));
         }
-        let of = json!({"team_ref": world.team, "board": board, "answers": {"people": {KIM: is}}});
+        let of = json!({"team_ref": world.team, "boards": [board], "answers": {"people": {KIM: is}}});
         let look = dana.ok(&world, "look", of);
         let answers = json!({"people": {KIM: is}});
-        let bring = json!({"team_ref": world.team, "reading": look["reading"], "answers": answers});
+        let bring = json!({"team_ref": world.team, "readings": look["readings"], "answers": answers});
         dana.ok(&world, "bring", bring);
         followed(dana, &world);
     };
@@ -2531,10 +2896,10 @@ fn a_board_of_another_tool_is_brought_and_let_go_of() {
     let asked = json!({"team_ref": world.team});
     let on = json!({"team_ref": world.team, "name": "trello", "is": "everybody"});
     dana.ok(&world, "trial", on);
-    let of = json!({"team_ref": world.team, "board": board});
+    let of = json!({"team_ref": world.team, "board": board, "boards": [board]});
     dana.ok(&world, "from-trello", asked.clone());
     let looks = |dana: &mut Browser, world: &World| dana.ok(world, "look", of.clone());
-    let bring = |look: &Value| json!({"team_ref": of["team_ref"], "reading": look["reading"]});
+    let bring = |look: &Value| json!({"team_ref": of["team_ref"], "readings": look["readings"]});
     let look = looks(&mut dana, &world);
 
     // It is the owner's alone, and nothing is followed before.
@@ -2559,7 +2924,7 @@ fn a_board_of_another_tool_is_brought_and_let_go_of() {
         json!({"workspace": "", "boards": [], "let_go": 0, "told": []})
     );
 
-    assert_eq!(dana.ok(&world, "bring", bring(&look))["board"], board);
+    assert_eq!(dana.ok(&world, "bring", bring(&look))["boards"], json!([board]));
     // The server ends in the middle of it, with no word to anybody, and goes on by itself.
     world.server.kill_in_place();
     world.server = Server::start(&world.scratch, &world.arguments);
@@ -2663,9 +3028,171 @@ fn a_board_of_another_tool_is_brought_and_let_go_of() {
     let way = asked_trello(&mut both, &world, &yard);
     assert_eq!(way["boards"], json!([]), "{way}");
     let error = both
-        .ask(&world, "look", json!({"team_ref": yard, "board": board}))
+        .ask(&world, "look", json!({"team_ref": yard, "boards": [board]}))
         .1;
     assert_eq!(error["details"]["reason"], "not_seen", "{error}");
+}
+
+/// One press brings a whole workspace. A board that is made there later is told of to the owners by its name, and nothing of it is
+/// read before one of them says yes.
+#[test]
+fn a_whole_workspace_is_brought_at_once_and_a_later_board_waits_for_an_owner() {
+    let trello = Trello::start();
+    let world = World::new("app-workspace");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    let pay = trello.with(|there| {
+        there.add_to_workspace(KIM, &[KIM]);
+        for name in ["Quays and signs", "Crew rota"] {
+            let board = there.in_workspace("no-work", name, true);
+            there.has_its_own_ids(&board);
+        }
+        there.in_workspace("ferry-app", "Ferry app", true);
+        let shut = there.in_workspace("no-work", "Old boats", true);
+        there.closes(&shut, true, KIM);
+        let pay = there.in_workspace("no-work", "Pay", false);
+        there.boards.get_mut(&pay).unwrap()["prefs"]["permissionLevel"] = json!("private");
+        pay
+    });
+    let mut world = with_trello(world, &trello, &json!({}));
+    let team = json!(world.team);
+    let asked = json!({"team_ref": team});
+    dana.ok(
+        &world,
+        "trial",
+        json!({"team_ref": team, "name": "trello", "is": "everybody"}),
+    );
+
+    // It stands there as one, without what is closed and what not everybody can see.
+    let way = asked_trello(&mut dana, &world, &team);
+    let workspace = way["workspaces"][0]["id"].clone();
+    let its: Vec<Value> = { way["boards"].as_array().unwrap().iter() }
+        .filter(|board| board["of"] == workspace)
+        .map(|board| board["id"].clone())
+        .collect();
+    assert_eq!(its.len(), 3, "{way}");
+    let look = dana.ok(&world, "look", json!({"team_ref": team, "boards": its}));
+    let boards = look["beside"]["boards"].as_array().unwrap();
+    assert_eq!((boards.len(), look["readings"].as_array().unwrap().len()), (3, 3));
+    let bring = |look: &Value| json!({"team_ref": team, "readings": look["readings"], "workspace": workspace, "seen": its});
+    // What they had in front of them has to be said: what they did not see is not left there by them.
+    let unsaid = json!({"team_ref": team, "readings": look["readings"], "workspace": workspace});
+    assert_eq!(dana.ask(&world, "bring", unsaid).0, 400);
+    dana.ok(&world, "bring", bring(&look));
+    world.server.kill_in_place();
+    world.server = Server::start(&world.scratch, &world.arguments);
+    // Where the workspace is, the server knows once it has asked Trello after its start.
+    let deadline = Instant::now() + Duration::from_secs(120);
+    let is = loop {
+        let is = followed(&mut kim, &world);
+        if is["link"].is_string() {
+            break is;
+        }
+        assert!(Instant::now() < deadline, "{is}");
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert_eq!(
+        (is["boards"].as_array().unwrap().len(), &is["is_whole"]),
+        (3, &json!(true))
+    );
+    let link = is["link"].as_str().unwrap();
+    assert!(link.starts_with("https://trello.com/"), "{link}");
+    // By which address it is added there is for the owners.
+    assert_eq!(is["mail_address"], Value::Null);
+    assert!(followed(&mut dana, &world)["mail_address"].is_string());
+    // What came is what was shown, number for number.
+    let rows = |board: &Value| -> BTreeSet<_> {
+        let items = board["items"].as_array().unwrap().iter();
+        items
+            .map(|item| (item["number"].as_i64(), text(item, "title")))
+            .collect()
+    };
+    let here = rows(&kim.ok(&world, "board", asked.clone()));
+    assert_eq!(here, rows(&look["board"]));
+    let numbers: BTreeSet<_> = here.iter().map(|(number, _)| number).collect();
+    // The 22 cards of one board, and two of each of the others.
+    assert_eq!((numbers.len(), here.len()), (26, 26));
+    // They came by one press, and can be told as one.
+    let told = is["told"].as_array().unwrap();
+    assert_eq!(told.len(), 3);
+    assert!(
+        told.iter()
+            .all(|one| one["with"].is_object() && one["with"] == told[0]["with"])
+    );
+
+    // One more is made there. It is asked about when the server starts, and each minute.
+    let [later, second] = trello.with(|there| {
+        there.on_any(&[], |there| {
+            ["Winter timetable", "Shop"].map(|name| {
+                let board = there.in_workspace("no-work", name, true);
+                there.has_its_own_ids(&board);
+                board
+            })
+        })
+    });
+    let others = |browser: &mut Browser, world: &World| {
+        let all = browser.ok(world, "followed", asked.clone());
+        all["others"].as_array().cloned().unwrap_or_default()
+    };
+    world.server.kill_in_place();
+    world.server = Server::start(&world.scratch, &world.arguments);
+    let deadline = Instant::now() + Duration::from_secs(120);
+    let waiting = loop {
+        let waiting = others(&mut dana, &world);
+        if !waiting.is_empty() {
+            break waiting;
+        }
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let names: BTreeSet<_> = waiting.iter().map(|one| text(one, "name")).collect();
+    assert_eq!(
+        names,
+        BTreeSet::from(["Shop".to_owned(), "Winter timetable".to_owned()])
+    );
+    assert!(
+        waiting
+            .iter()
+            .all(|one| one["left"].is_null() && one["since"].is_string())
+    );
+    // Only the owners hear of it, and nobody asked for its cards.
+    assert_eq!(others(&mut kim, &world), Vec::<Value>::new());
+    assert_eq!(rows(&kim.ok(&world, "board", asked.clone())), here);
+    for board in [&later, &second, &pay] {
+        assert_eq!(trello.count(&format!("/boards/{board}")), 0, "{board}");
+    }
+
+    // One is left there. The other is looked at and brought with one press.
+    let leaves = json!({"team_ref": team, "boards": [second]});
+    assert_eq!(kim.ask(&world, "leave-there", leaves.clone()).0, 403);
+    dana.ok(&world, "leave-there", leaves);
+    let waiting = others(&mut dana, &world);
+    let left = waiting.iter().find(|one| one["id"] == json!(second)).unwrap();
+    assert!(left["left"]["by"].is_string(), "{left}");
+    asked_trello(&mut dana, &world, &team);
+    let look = dana.ok(&world, "look", json!({"team_ref": team, "boards": [later]}));
+    dana.ok(
+        &world,
+        "bring",
+        json!({"team_ref": team, "readings": look["readings"]}),
+    );
+    let is = followed(&mut dana, &world);
+    assert_eq!(is["boards"].as_array().unwrap().len(), 4, "{is}");
+    assert_eq!(
+        (others(&mut dana, &world).len(), &is["is_whole"]),
+        (1, &json!(true))
+    );
+    let all = rows(&kim.ok(&world, "board", asked.clone()));
+    assert!(all.is_superset(&here));
+    assert_eq!(all.len(), here.len() + 2);
+    // What was left can be brought all the same.
+    let look = dana.ok(&world, "look", json!({"team_ref": team, "boards": [second]}));
+    dana.ok(
+        &world,
+        "bring",
+        json!({"team_ref": team, "readings": look["readings"]}),
+    );
+    assert_eq!(followed(&mut dana, &world)["boards"].as_array().unwrap().len(), 5);
+    assert_eq!(others(&mut dana, &world), Vec::<Value>::new());
 }
 
 /// What changes at Trello is so here once Trello calls, with nobody asking for it; a call that is not Trello's does nothing. The
@@ -2683,13 +3210,13 @@ fn a_board_that_is_here_follows_trello_and_can_wait() {
         "trial",
         json!({"team_ref": world.team, "name": "trello", "is": "everybody"}),
     );
-    let of = json!({"team_ref": world.team, "board": board});
+    let of = json!({"team_ref": world.team, "board": board, "boards": [board]});
     dana.ok(&world, "from-trello", asked.clone());
     let look = dana.ok(&world, "look", of.clone());
     dana.ok(
         &world,
         "bring",
-        json!({"team_ref": world.team, "reading": look["reading"]}),
+        json!({"team_ref": world.team, "readings": look["readings"]}),
     );
     followed(&mut dana, &world);
     let until = |browser: &mut Browser, what: &str, is: &dyn Fn(&Value) -> bool| {
@@ -3680,7 +4207,7 @@ fn a_file_with_a_date_ahead_of_an_owners_yes_stays_here() {
     let world = with_trello(world, &trello, &json!({}));
     let team = json!({"team_ref": world.team});
     let with = |more: Value| {
-        let mut all = json!({"team_ref": world.team, "board": board});
+        let mut all = json!({"team_ref": world.team, "board": board, "boards": [board]});
         for (name, is) in more.as_object().unwrap() {
             all[name] = is.clone();
         }
@@ -3691,7 +4218,7 @@ fn a_file_with_a_date_ahead_of_an_owners_yes_stays_here() {
     dana.ok(&world, "trial", trial("files", "everybody"));
     dana.ok(&world, "from-trello", team.clone());
     let look = dana.ok(&world, "look", with(json!({})));
-    let bring = json!({"team_ref": world.team, "reading": look["reading"]});
+    let bring = json!({"team_ref": world.team, "readings": look["readings"]});
     dana.ok(&world, "bring", bring);
     followed(&mut dana, &world);
     let whole = dana.ok(&world, "board", team);

@@ -286,7 +286,7 @@ const (
 const (
 	// WorkItemUsage is the whole `usage` message for a missing or unknown
 	// verb.
-	WorkItemUsage = "work-item takes one verb: list [--list <list>] [--to <label> | --mine | --nobody] [--tag <tag>] [--urgent] [--closed | --later | --waiting] [--all], show <number> [--description | --earlier <n> | --beside], " +
+	WorkItemUsage = "work-item takes one verb: list [--list <list>] [--to <label> | --mine | --nobody] [--tag <tag>] [--onto <board> | none] [--urgent] [--closed | --later | --waiting] [--all], show <number> [--description | --earlier <n> | --beside], " +
 		"add [--list <list>] [--to <label> | --mine] [--tag <a,b>] [--project <project>] [--onto <board> | none] (title, a blank line and the description on stdin), " +
 		"edit <number> [--no-description] [--over <version> | --settle <versions>] (the same on stdin; a title alone keeps the description), " +
 		"move <number> <list>, place <number> top | bottom | before <number> | after <number> | none (where it stands in its list), assign <number>… --to <label> | --mine | --nobody, tag <number> [<tag>…], urgent <number> [--not] (marks it as urgent, or takes the mark off), onto <number> <board> | none (the board in another tool that it goes on too, or that it stays here alone), comment <number> [--for <member> | me] [--answers] (the comment on stdin), " +
@@ -1270,7 +1270,11 @@ func listWorkItems(ask *workItemAsk, board *workitem.Board, res *workItemResult)
 		leftOut[i] = l.Hidden && !ask.all && !ask.closed && !ask.later && !ask.waiting && only == ""
 	}
 	withheld := make([]int, len(board.Lists))
-	filtered := ask.nobody || ask.to != "" || ask.tag != "" || ask.urgent
+	isThere, err := workItemThere(board, ask.onto)
+	if err != nil {
+		return nil, err
+	}
+	filtered := ask.nobody || ask.to != "" || ask.tag != "" || ask.urgent || ask.onto != ""
 	rank := func(key string) int {
 		if i := slices.IndexFunc(board.Lists, func(l workitem.List) bool { return l.Key == key }); i >= 0 {
 			return i
@@ -1290,7 +1294,8 @@ func listWorkItems(ask *workItemAsk, board *workitem.Board, res *workItemResult)
 			(!ask.nobody || it.Unassigned()) &&
 			(!ask.urgent || board.Urgent(it)) &&
 			(ask.to == "" || board.AssignedTo(it, workitem.Member{ID: ask.toID, Label: ask.to, Typed: !ask.mine})) &&
-			(ask.tag == "" || slices.ContainsFunc(it.Tags, func(l string) bool { return strings.EqualFold(l, ask.tag) }))
+			(ask.tag == "" || slices.ContainsFunc(it.Tags, func(l string) bool { return strings.EqualFold(l, ask.tag) })) &&
+			isThere(it)
 		if it.IsRoadmap() {
 			// A work item of another kind: the roadmap shows it, whatever
 			// list it is in, and a listing of work says how many of them
@@ -1986,8 +1991,13 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 		if len(args) != 0 {
 			return nil, usage("work-item list takes flags only; " + WorkItemUsage)
 		}
-		if err := cmp.Or(uses("list", "to", "mine", "nobody", "tag", "urgent", "closed", "later", "waiting", "all"), assignee(), list()); err != nil {
+		if err := cmp.Or(uses("list", "to", "mine", "nobody", "tag", "onto", "urgent", "closed", "later", "waiting", "all"), assignee(), list()); err != nil {
 			return nil, err
+		}
+		if opts.Onto != nil {
+			if err := onto(*opts.Onto); err != nil {
+				return nil, err
+			}
 		}
 		if opts.Closed && opts.Later || opts.Closed && opts.Waiting || opts.Later && opts.Waiting {
 			return nil, usage("work-item list takes one of --closed, --later and --waiting; " + WorkItemUsage)
