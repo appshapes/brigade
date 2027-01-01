@@ -39,6 +39,10 @@ fn post(path: &str, body: &Value) -> Ask {
     }
 }
 
+/// The kinds of space that come, as each question for one names them. In a service space a company's customers write, and some comments are for
+/// the company's own people alone in a way that nothing here reads. So it looks like a space that is not there.
+const KINDS: &str = "typeKey=software,business";
+
 /// The space that was named with its name and its description, where the account can open it. Jira finds none for a key in small letters.
 #[must_use]
 pub fn named(named: &Named) -> Ask {
@@ -46,7 +50,9 @@ pub fn named(named: &Named) -> Ask {
         Named::Key(key) => format!("keys={key}"),
         Named::Space(id) => format!("id={id}"),
     };
-    get(format!("/rest/api/3/project/search?{one}&expand=description"))
+    get(format!(
+        "/rest/api/3/project/search?{one}&{KINDS}&expand=description"
+    ))
 }
 
 /// Whether the account has the rights of an admin in that space, and those that it takes to change work in it.
@@ -60,14 +66,16 @@ pub fn rights(space: Id) -> Ask {
 /// The space with the number of its issues, where the account can open it.
 #[must_use]
 pub fn space(id: Id) -> Ask {
-    get(format!("/rest/api/3/project/search?id={id}&expand=insight"))
+    get(format!(
+        "/rest/api/3/project/search?id={id}&{KINDS}&expand=insight"
+    ))
 }
 
 /// These spaces, [`MOST_SPACES`] of them at the most, as [`space`] asks for one: those of them that the account can open.
 #[must_use]
 pub fn spaces(ids: &[Id]) -> Ask {
     let ids: String = ids.iter().map(|id| format!("id={id}&")).collect();
-    get(format!("/rest/api/3/project/search?{ids}expand=insight"))
+    get(format!("/rest/api/3/project/search?{ids}{KINDS}&expand=insight"))
 }
 
 /// The statuses that each of its types can have.
@@ -303,7 +311,7 @@ mod tests {
         assert_eq!(
             (ask.path.as_str(), ask.body),
             (
-                "/rest/api/3/project/search?id=10001&id=10002&expand=insight",
+                "/rest/api/3/project/search?id=10001&id=10002&typeKey=software,business&expand=insight",
                 None
             )
         );

@@ -10,6 +10,22 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 From 0.74.0 on a release is the plugin, the Brigade server and the board's app under one number, and its section has a part for the plugin and one for the server and its app. The
 server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGELOG.md).
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** if your team brought a service space of Jira (Jira Service Management) with 0.78.0, let go of it on the page **Jira** after the server's update. From the update on nothing more comes from it. What came stays on your board, also the comments that are for the company's own people alone in Jira
+  ([A space from Jira](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md#a-space-from-jira)).
+- **Project Owner:** nothing.
+
+### Server and app
+
+#### Fixed
+
+- **A service space of Jira cannot be brought** (work item 903). 0.78.0 let an owner of a team bring one, though only software and business spaces are meant to come. With it came what customers wrote, and the comments that are for the company's own people alone. Brigade now asks Jira for software and business spaces only, so a space of another kind looks like one that is not there
+  ([A space from Jira](docs/team-admin/configure/features-in-trial.md#a-space-from-jira)).
+
 ## [0.78.0] — 2027-01-01
 
 **Who must act**

@@ -442,6 +442,27 @@ async fn brigade_only_reads_where_its_account_or_its_id_may_do_no_more() {
     }
 }
 
+/// A service space has customers in it. It cannot be brought, and looks like one that is not there, whatever code it has. One that is here from
+/// before is read no more.
+#[tokio::test]
+async fn a_service_space_is_not_there() {
+    let (at, jira) = way_in();
+    let (quay, wait) = (at.id(0).to_string(), Duration::from_secs(20));
+    let word = code(&page(&jira, "ferry", "QUAY").await).to_owned();
+    at.describe(0, &word);
+    at.is_a(0, "service_desk");
+    let said = page(&jira, "ferry", "QUAY").await;
+    assert_eq!((code(&said), &said["space"]), (word.as_str(), &Value::Null));
+    at.is_a(0, "business");
+    assert_eq!(page(&jira, "ferry", "QUAY").await["space"]["key"], "QUAY");
+    assert!(jira.look("ferry", &quay, Settled::default(), wait).await.is_ok());
+
+    let is_on = async || jira.is_on(&quay).await;
+    assert_eq!(is_on().await, Ok(true));
+    at.is_a(0, "service_desk");
+    assert_eq!(is_on().await, Ok(false));
+}
+
 /// Whoever shut it can have meant that, also where nobody has brought it yet.
 #[tokio::test]
 async fn a_space_that_was_found_and_then_shut_wants_another_code() {

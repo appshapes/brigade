@@ -159,6 +159,12 @@ fn of_query<'a>(asked: &'a Asked, name: &str) -> Option<&'a str> {
     members.find(|(is, _)| *is == name).map(|(_, value)| value)
 }
 
+/// Whether a space is of a kind that was asked for.
+fn is_of_kind(asked: &Asked, about: &Value) -> bool {
+    let mut kinds = of_query(asked, "typeKey").unwrap().split(',');
+    kinds.any(|kind| about["projectTypeKey"] == kind)
+}
+
 /// A page of a list that is asked for with `startAt`.
 fn page(asked: &Asked, all: &[Value], of: &str) -> Said {
     let from: usize = of_query(asked, "startAt").unwrap().parse().unwrap();
@@ -280,7 +286,8 @@ impl There {
                     Some(key) => space.about["key"] == key,
                     None => space.about["id"] == id.unwrap(),
                 };
-                let found = self.spaces.iter().filter(|space| !space.is_shut).find(is);
+                let mut open = self.spaces.iter().filter(|space| !space.is_shut);
+                let found = open.find(|space| is(space) && is_of_kind(asked, &space.about));
                 let found = found.map(|space| {
                     let mut about = space.about.clone();
                     about.as_object_mut().unwrap().remove("insight");
@@ -313,6 +320,7 @@ impl There {
                 );
                 let mut found: Vec<Value> = { ids.iter() }
                     .filter_map(|id| Some(self.space(id)?.about.clone()))
+                    .filter(|about| is_of_kind(asked, about))
                     .collect();
                 if self.too_many > 0 {
                     self.too_many -= 1;
@@ -636,6 +644,11 @@ impl Jira {
     /// The account cannot open the nth space any more, or can again.
     pub fn shuts(&self, nth: usize, is_shut: bool) {
         self.with(|there| there.spaces[nth].is_shut = is_shut);
+    }
+
+    /// Of which kind the nth space is, in Jira's word.
+    pub fn is_a(&self, nth: usize, kind: &str) {
+        self.with(|there| there.spaces[nth].about["projectTypeKey"] = json!(kind));
     }
 
     /// The id of the nth space.
