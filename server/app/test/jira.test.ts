@@ -381,6 +381,13 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       await part.getByText("goes to Released", { exact: true }).waitFor();
       await part.getByText("goes to Won’t do", { exact: true }).waitFor();
       assert.deepEqual([switches.stands.writes?.done_to, switches.stands.writes?.since], ["5", since]);
+      // Once the server's word is here, another owner chooses again what stood there before, and the page says that.
+      await until(() => part.getByRole("button", { name: "What is dropped here" }).evaluate((one) => one.getAttribute("aria-disabled") !== "true"), "the choice is open again");
+      const chosen = switches.stands;
+      switches.stands = { ...chosen, writes: { ...chosen.writes!, dropped_to: null } };
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await part.getByText("stays as it is there", { exact: true }).waitFor();
+      switches.stands = chosen;
 
       // After a start the server does not know yet which statuses there are, and says nothing of them that is not so.
       const { ends: _, ...unread } = space;

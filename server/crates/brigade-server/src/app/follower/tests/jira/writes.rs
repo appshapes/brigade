@@ -143,6 +143,38 @@ async fn what_is_done_here_is_done_there_once() {
     assert_eq!((space.cursor().await, space.told().len()), (before, 4));
 }
 
+/// Where the files of a space come and changes go, no file goes: not one that is added here, not one that a comment shows, and one that came
+/// from there is there still once it was removed here.
+#[tokio::test]
+async fn no_file_goes_there_where_files_come_and_changes_go() {
+    let mut space = Space::writes("writes-with-files").await;
+    space.has_files_come().await;
+    let store = space.with.store.clone().unwrap();
+    let sends = |name: &str| super::super::gives::sent_to(&store, space.team(), name, &picture(50));
+    let (quay, pier) = (sends("quay.png"), sends("pier.png"));
+    let came = space.file("1").await.unwrap();
+    let hung = space.at.fields(0, "QUAY-4")["attachment"].clone();
+    let add = json!([{"id": quay, "name": "quay.png"}]);
+    space.does(4, json!({"do": "files", "add": add})).await;
+    space.does(4, json!({"do": "files", "remove": [came]})).await;
+    let (text, files) = (
+        format!("Look:\n\n![pier.png](file:{pier})"),
+        json!([{"id": pier, "name": "pier.png"}]),
+    );
+    space
+        .does(4, json!({"do": "comment", "text": text, "files": files}))
+        .await;
+    for minutes in [1, 5, 61] {
+        space.after(minutes).await;
+    }
+    assert_eq!(space.told(), ["1004104 comment"]);
+    let asked = space.at.stand_in.asked();
+    let mut of_files = { asked.iter().map(|one| one.named()) }.filter(|one| one.contains("attachment"));
+    assert!(of_files.all(|one| one.starts_with("GET")), "a file is only read");
+    assert_eq!(space.at.fields(0, "QUAY-4")["attachment"], hung);
+    assert!(space.file("1").await.is_none(), "it does not come again");
+}
+
 /// Nothing goes without the yes of the board's owner, and nothing of what was done before it.
 #[tokio::test]
 async fn nothing_goes_without_a_yes() {

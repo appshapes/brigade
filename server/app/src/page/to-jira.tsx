@@ -35,6 +35,8 @@ export function ToJira({ board, isYours }: { board: BoardFollowed; isYours: bool
   const said = goesTo(board);
   // What was chosen, until the server says so. Both choices go together, so another one waits for that: it would take the first back.
   const [sent, setSent] = useState<{ was: GoesTo; to: GoesTo }>();
+  // Afterwards it is over: another owner may choose again what stood there before.
+  if (sent && said && !isSame(said, sent.was)) setSent(undefined);
   const tells = sent && !chooses.failed && said && isSame(said, sent.was) ? sent.to : undefined;
   const to = tells ?? said;
   const pick = (to: GoesTo) => {

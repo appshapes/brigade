@@ -43,6 +43,26 @@ at_both!(
     what_was_not_taken_goes_once_somebody_changes_its_card,
 );
 
+/// Somebody sends a file to the server. The answer is its id here.
+pub(super) fn sent_to(store: &Store, team_ref: &str, name: &str, bytes: &[u8]) -> String {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    let upload = format!("{name} {}", NEXT.fetch_add(1, Ordering::Relaxed));
+    let piece = Piece {
+        team_ref,
+        by: Sender::Server,
+        upload: &upload,
+        named: None,
+        is_small: false,
+        size: bytes.len() as u64,
+        at: 0,
+        bytes,
+    };
+    let Came::Whole(is) = store.take(&piece, now()).unwrap() else {
+        panic!("{name} came in part");
+    };
+    is.id
+}
+
 impl<T: AtTool> Site<T> {
     /// Dana does something with a file that they sent before. The answer is its id here.
     async fn files_act(&self, act: Value) {
@@ -59,21 +79,7 @@ impl<T: AtTool> Site<T> {
     }
 
     fn sends(&self, name: &str, bytes: &[u8]) -> String {
-        static NEXT: AtomicU64 = AtomicU64::new(1);
-        let upload = format!("{name} {}", NEXT.fetch_add(1, Ordering::Relaxed));
-        let piece = Piece {
-            team_ref: &self.rig.team_ref,
-            by: Sender::Server,
-            upload: &upload,
-            named: None,
-            is_small: false,
-            size: bytes.len() as u64,
-            at: 0,
-            bytes,
-        };
-        let came = self.with.store.as_ref().unwrap().take(&piece, now()).unwrap();
-        let Came::Whole(is) = came else { panic!("{came:?}") };
-        is.id
+        sent_to(self.with.store.as_ref().unwrap(), &self.rig.team_ref, name, bytes)
     }
 
     async fn adds_a_file(&self, number: i64, name: &str, bytes: &[u8]) -> String {

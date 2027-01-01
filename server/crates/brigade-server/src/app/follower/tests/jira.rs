@@ -239,7 +239,7 @@ impl Space {
             "6f1d2c3b-4a59-4687-9786-{:012x}",
             NEXT.fetch_add(1, Ordering::Relaxed)
         );
-        let act = (serde_json::from_value(act).unwrap(), None);
+        let act = (serde_json::from_value(act).unwrap(), self.with.store.as_ref());
         let browser = Some(DANA.to_owned());
         let done = self
             .rig

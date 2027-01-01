@@ -281,10 +281,12 @@ impl Followed {
         then
     }
 
-    /// Whether a file that is added here can go there: something is written to it, and its files do not stay where they are.
+    /// Whether a file that is added here can go there: something is written to it, and its files do not stay where they are. None goes to a
+    /// space of Jira.
     #[must_use]
     pub fn may_give(&self) -> bool {
-        self.is == Stage::Here && self.writes.is_some() && !matches!(self.files, FilesCome::No(_))
+        let takes_files = self.space.is_none() && !matches!(self.files, FilesCome::No(_));
+        self.is == Stage::Here && self.writes.is_some() && takes_files
     }
 
     /// Whether the server has something to do for it beside keeping it in step.

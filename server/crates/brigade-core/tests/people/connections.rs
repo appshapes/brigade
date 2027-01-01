@@ -403,6 +403,14 @@ fn what_ends_goes_where_the_owner_of_a_space_says() {
     assert_eq!((done, dropped), (to("10104"), to("10105")));
     let other = writes(&mut rig, true, Some(&ends("10109", None))).unwrap();
     assert_eq!(other, (since, to("10109"), None));
+    // The switch for the files speaks of Trello alone, and is no yes to files for a space.
+    for is_on in [false, true] {
+        assert_eq!(rig.has_files(is_on, &["10041"])["goes_to"], Value::Null);
+        let followed = rig.state.teams[&rig.team]
+            .follows(&space.connection, "10041")
+            .unwrap();
+        assert!(followed.writes.is_some() && followed.gives.is_none());
+    }
     assert_eq!(writes(&mut rig, false, None).unwrap().0, None);
     rig.done();
 }
