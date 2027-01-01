@@ -384,6 +384,8 @@ fn begins_something(line: &str) -> bool {
         || line.starts_with('>')
         || line == "-"
         || line.starts_with("- ")
+        || line == "+"
+        || line.starts_with("+ ")
         || line.starts_with("--")
         || ticks.iter().any(|tick| line.starts_with(tick))
 }
@@ -698,6 +700,7 @@ mod tests {
         other("- no list", "\\- no list");
         other("--- | ---", "\\--- | ---");
         other("> no quote", "\\> no quote");
+        other("+ tax", "\\+ tax");
         other("[x] no tick", "\\[x] no tick");
         other("~~~ no code", "\\~\\~\\~ no code");
         other(
