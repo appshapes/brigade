@@ -303,6 +303,19 @@ export async function until(isSo: () => boolean | Promise<boolean>, what: string
   }
 }
 
+/**
+ * Closes a page, and gives the next one once the browser has let go of what the first held: its lock goes a moment after it. Until then
+ * another page takes it for one that is open still, and leaves it what was written there.
+ */
+export async function closes(page: Page, next?: Page): Promise<Page> {
+  const then = next ?? (await page.context().newPage());
+  if (!next) await then.goto(new URL("/app/licences.txt", page.url()).href);
+  await page.close();
+  const isHeld = () => then.evaluate(async () => (await navigator.locks.query()).held!.some(({ name }) => localStorage.getItem(name!) !== null));
+  await until(async () => !(await isHeld()), "the closed page is gone");
+  return then;
+}
+
 /** A day as a page says it, `2026-12-13` as December 13: with its year once that is not this year's. Of a moment it is the day that has it where the test is. */
 export function dayWords(day: string, month: "long" | "short" = "long"): string {
   assert.ok(isInEachZone(), "a test that writes or reads a day runs in each zone: make it with inEachZone");

@@ -5,7 +5,7 @@ import { describe, test } from "node:test";
 import type { Page } from "playwright-core";
 import type { Refusal } from "../src/shapes.ts";
 import { elsewhere, TEAMS } from "../standin/server.ts";
-import { card, chip, choose, column, dialog, edit, hold, leavesBehind, nothingStored, panel, until } from "./browser.ts";
+import { card, chip, choose, closes, column, dialog, edit, hold, leavesBehind, nothingStored, panel, until } from "./browser.ts";
 import { isMac, on, ROBIN, told, send } from "./chromium.ts";
 import { withEachLetters } from "./letters.ts";
 import { ofProject, ofRequirement } from "../src/core/named.ts";
@@ -268,8 +268,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await panel(first).getByPlaceholder("Comment").fill("Said once");
     await first.keyboard.press(send);
     await until(() => on.there(item.id).comments.some(({ text }) => text === "Said once"), "the comment at the server");
-    await first.close();
-    const second = await on.open(`board/${item.id}`, TEAMS.ours, await on.context.newPage());
+    const second = await on.open(`board/${item.id}`, TEAMS.ours, await closes(first));
     await until(() => ids.length === 2, "it sent again");
     assert.equal(ids[0], ids[1], "under the id it had");
     await nothingStored(second);
@@ -288,9 +287,9 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await first.keyboard.press("z");
     await first.getByText("Put back").waitFor();
     // The browser is gone before anything of it arrived.
-    await first.close();
+    const next = await closes(first);
     on.server.switches.failing.delete("act");
-    const second = await on.open("board", TEAMS.ours, await on.context.newPage());
+    const second = await on.open("board", TEAMS.ours, next);
     const added = () => [...on.board().held.values()].filter(({ whole }) => whole.title === "Thought better of").map(({ whole }) => whole.state);
     await nothingStored(second);
     assert.deepEqual(added(), ["dropped"]);
@@ -317,9 +316,9 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await first.getByText("Put back").waitFor();
     await until(() => first.evaluate(() => Object.entries(localStorage).some(([name, value]) => name.startsWith("brigade-drafts ") && value.includes('"undoes"'))), "the undo kept");
     await first.waitForTimeout(300);
-    await first.close();
+    const next = await closes(first);
     await on.context.unroute("**/app/api/act");
-    const second = await on.open("board", TEAMS.ours, await on.context.newPage());
+    const second = await on.open("board", TEAMS.ours, next);
     await nothingStored(second);
     assert.deepEqual(added(), ["dropped"]);
     assert.equal(await second.locator(".refused").count(), 0, "it was sent, so nothing is told of");
@@ -455,7 +454,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await first.getByText("Put back").waitFor();
     const other = await on.context.newPage();
     await other.goto(`${on.server.address}/app/${TEAMS.ours}/nowhere/at/all`);
-    await first.close();
+    await closes(first, other);
     const aged = await other.evaluate(() => {
       let aged = 0;
       for (const name of Object.keys(localStorage).filter((name) => name.startsWith("brigade-drafts "))) {
@@ -564,7 +563,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     // The last of it is written as the page goes, so what it left is made older after that.
     const other = await on.context.newPage();
     await other.goto(`${on.server.address}/app/${TEAMS.ours}/nowhere/at/all`);
-    await first.close();
+    await closes(first, other);
     await other.evaluate((team) => {
       for (const name of Object.keys(localStorage).filter((name) => name.startsWith("brigade-drafts "))) {
         const entry = JSON.parse(localStorage[name]);

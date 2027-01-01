@@ -389,7 +389,7 @@ for (const name of BROWSERS) describe(`the files on a work item, in ${name}`, ()
       await page.keyboard.press("Escape");
       await box.waitFor({ state: "detached" });
       await until(async () => (await panel(page).locator(".description .in-text img").count()) === 4, "all are seen");
-      assert.equal(on.there(id).files!.length, 4);
+      await until(() => on.there(id).files?.length === 4, "all are on the board");
       for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 844 });
         const tooWide = () => page.evaluate(() => {
@@ -698,8 +698,8 @@ async function foundIn(page: Page): Promise<string[]> {
   const axe = await readFile(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
   const found: string[] = [];
   for (const colorScheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme });
-    // What is halfway in has half its contrast.
+    // What is halfway in has half its contrast, and WebKit begins with it after the wait below has looked: nothing fades here.
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     await until(() => page.evaluate(() => document.getAnimations().every(({ playState, effect }) => playState !== "running" || effect!.getComputedTiming().endTime === Infinity)), "nothing moves");
     await page.evaluate(`window.axe || (() => { ${axe} })()`);
     const violations = (await page.evaluate("axe.run().then(({ violations }) => violations)")) as { id: string; nodes: { html: string }[] }[];
