@@ -13,7 +13,7 @@ use brigade_board::time::Instant as Moment;
 use brigade_board::write::{File as Written, Refused as NotMade};
 use brigade_connect::attached::{By, Hangs, Stays, ToDo, came, files, items, small, to_do, went};
 use brigade_connect::follow::with_others;
-use brigade_connect::source::{Attached, SourcePerson};
+use brigade_connect::source::{Attached, SourceCard, SourcePerson};
 use brigade_core::Error;
 use brigade_core::connections::FilesCome;
 use brigade_core::people::instant;
@@ -112,6 +112,9 @@ pub enum Why {
     NotGiven,
     /// It did not for a day, and is asked no more.
     NeverGiven,
+    /// The tool says that it stays: no person with an active account attached it, or it shows it to some people alone.
+    NoPerson,
+    ForSome,
 }
 
 /// What a file has no room in.
@@ -167,11 +170,10 @@ impl Files {
         let Some(board) = apart.as_ref().unwrap_or(&look.source).boards.first() else {
             return;
         };
-        let open = |card: &&brigade_connect::source::SourceCard| card.stands.is_open();
-        let hangs = board.cards.iter().filter(open);
-        let hangs = hangs.map(|card| (card.id.clone(), Hangs::from(card)));
+        let is_open = |card: &SourceCard| card.stands.is_open();
+        let hangs = Hangs::on(board, is_open);
         if look.is_whole {
-            self.cards = Some(hangs.collect());
+            self.cards = Some(hangs);
             self.people.clear();
             self.full.clear();
         } else if let Some(cards) = &mut self.cards {
@@ -488,7 +490,7 @@ impl Follower {
             let hangs = Hangs {
                 all: vec![one.clone()],
                 count: 1,
-                active: Moment::default(),
+                ..Hangs::default()
             };
             let people = people.iter().map(String::as_str).collect();
             let is_to_come = !files(&hangs, item, T::TOOL, &people, most).come.is_empty();
@@ -662,8 +664,18 @@ impl Stand {
                 Stays::TooMany => Why::TooMany,
                 Stays::NoSize => Why::NoSize,
                 Stays::NoChanges => Why::NoChanges,
+                Stays::NoPerson => Why::NoPerson,
+                Stays::ForSome => Why::ForSome,
             };
             item.stays(one, why);
+        }
+        for (number, why) in &to_do.told {
+            let item = items.entry(*number).or_default();
+            item.stays_unnamed(if *why == Stays::ForSome {
+                Why::ForSome
+            } else {
+                Why::NoPerson
+            });
         }
         let (mut never, mut never_bytes, mut no_room) = (0, 0, None);
         for (_, number, one) in to_do.come.iter().filter(|_| is_begun) {
@@ -712,6 +724,18 @@ impl Stand {
 }
 
 impl AtItem {
+    /// One of which the tool says that it stays. It is named nowhere.
+    fn stays_unnamed(&mut self, why: Why) {
+        match self.stay.iter_mut().find(|stay| stay.why == why) {
+            Some(stay) => stay.count += 1,
+            None => self.stay.push(Stay {
+                why,
+                count: 1,
+                files: Vec::new(),
+            }),
+        }
+    }
+
     fn stays(&mut self, one: &Attached, why: Why) {
         let named = Named {
             name: one.shown(),

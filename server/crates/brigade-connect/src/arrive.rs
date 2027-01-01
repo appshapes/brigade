@@ -31,7 +31,8 @@ pub use crate::lists::{By, Goes, ListGoes, Shown};
 use crate::numbers::{self, FAR};
 use crate::right::KnownAs;
 use crate::source::{
-    Commenters, Is, Label, Source, SourceBoard, SourceCard, SourceNote, SourcePerson, Tool, Uses,
+    Commenters, Is, Label, NotHere, Piece, Source, SourceBoard, SourceCard, SourceNote, SourcePerson, Tool,
+    Uses, Writers,
 };
 use crate::withheld::{Cleaned, clean, clean_under};
 
@@ -233,6 +234,9 @@ pub enum Why {
     OldComments,
     MissingComments,
     OwnComments,
+    /// Comments of which the tool says that they stay: no person with an active account wrote them, or it shows them to some people alone.
+    CommentsNoPerson,
+    CommentsForSome,
     ArchivedCards,
     Lines,
     Mirrors,
@@ -1129,6 +1133,7 @@ impl Arriving<'_> {
         name: &str,
     ) -> BTreeMap<&'b str, (Vec<&'b SourceNote>, usize)> {
         let members: BTreeSet<&str> = board.people.iter().map(|person| person.id.as_str()).collect();
+        let is_told = self.source.tool.writers == Writers::AsTold;
         let comes: BTreeSet<&str> = work(board).map(|card| card.id.as_str()).collect();
         let mut notes: BTreeMap<&str, (Vec<&SourceNote>, usize)> = BTreeMap::new();
         let mut strangers: BTreeMap<&str, (String, usize)> = BTreeMap::new();
@@ -1139,7 +1144,7 @@ impl Arriving<'_> {
             .filter(|note| comes.contains(note.card.as_str()))
         {
             let of = notes.entry(&note.card).or_default();
-            if members.contains(note.by.id.as_str()) {
+            if members.contains(note.by.id.as_str()) || is_told && !note.is_own {
                 of.0.push(note);
                 continue;
             }
@@ -1159,6 +1164,23 @@ impl Arriving<'_> {
         }
         for (who, count) in strangers.into_values() {
             self.leave(Why::Strangers, name, count).name = who;
+        }
+        let (mut of_nobody, mut for_some) = (0, 0);
+        let stay = board.stays.iter().filter(|one| one.is == Piece::Note);
+        for one in stay.filter(|one| comes.contains(one.card.as_str())) {
+            notes.entry(&one.card).or_default().1 += 1;
+            *match one.why {
+                NotHere::NoActivePerson => &mut of_nobody,
+                NotHere::ForSome => &mut for_some,
+            } += 1;
+        }
+        for (why, count) in [
+            (Why::CommentsNoPerson, of_nobody),
+            (Why::CommentsForSome, for_some),
+        ] {
+            if count > 0 {
+                self.leave(why, name, count);
+            }
         }
         notes
     }

@@ -36,7 +36,8 @@ use crate::lists::Plan;
 use crate::made::{self, Making};
 use crate::numbers;
 use crate::source::{
-    Deed, Does, Is, Kept, Source, SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson, Stands,
+    Deed, Does, Is, Kept, NotHere, Piece, Source, SourceBoard, SourceCard, SourceList, SourceNote,
+    SourcePerson, Stands, Writers,
 };
 
 /// A field of a card there that can change by itself.
@@ -201,8 +202,10 @@ pub fn with_others(source: &Source, times: &[(Instant, Option<Instant>)]) -> Opt
         note.is_own = false;
         account = Some(note.by.clone());
     }
-    // What somebody writes who is not on the board stays there.
-    board.people.extend(account);
+    // What somebody writes who is not on the board stays there, unless the tool says itself whose does.
+    board
+        .people
+        .extend(account.filter(|_| source.tool.writers == Writers::OnTheBoard));
     Some(source)
 }
 
@@ -271,7 +274,7 @@ impl Hashing {
 fn print(
     key: &hmac::Key,
     card: &SourceCard,
-    notes: &[&SourceNote],
+    (notes, told): (&[&SourceNote], &[(&str, NotHere)]),
     members: &BTreeSet<&str>,
     beside: u64,
 ) -> Print {
@@ -336,6 +339,14 @@ fn print(
             to.text(&note.text);
             to.number(is_member(&note.by.id));
         }
+        // None at a tool that does not say it itself: a print from before is as it was.
+        for (id, why) in told {
+            to.text(id);
+            to.number(match why {
+                NotHere::NoActivePerson => 0,
+                NotHere::ForSome => 1,
+            });
+        }
     });
     Print { parts, beside }
 }
@@ -364,6 +375,10 @@ pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Re
             notes.entry(&note.card).or_default().push(note);
         }
     }
+    let mut told: BTreeMap<&str, Vec<(&str, NotHere)>> = BTreeMap::new();
+    for one in board.stays.iter().filter(|one| one.is == Piece::Note) {
+        told.entry(&one.card).or_default().push((&one.id, one.why));
+    }
     let known = known_cards(source.tool, here.board);
     let marks = Marker::new(following.key);
     // One that another work item has by now is that one's.
@@ -390,6 +405,7 @@ pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Re
         known,
         notes,
         own,
+        told,
         marks,
         judged: BTreeMap::new(),
         nowhere: BTreeSet::new(),
@@ -405,7 +421,8 @@ pub fn follow(source: &Source, here: &Here<'_>, following: &Following<'_>) -> Re
         let its = look.notes_of(&card.id);
         let item = look.known.get(card.id.as_str());
         let beside = item.map_or(0, |item| item.said.so_far);
-        let now = print(&key, card, its, &members, beside);
+        let told = look.told.get(card.id.as_str()).map_or(&[][..], Vec::as_slice);
+        let now = print(&key, card, (its, told), &members, beside);
         let is_followed = item.is_some_and(|item| {
             let from = item.elsewhere.as_ref();
             from.is_some_and(|from| {
@@ -468,6 +485,8 @@ struct Look<'a> {
     notes: BTreeMap<&'a str, Vec<&'a SourceNote>>,
     /// The ids of our own.
     own: BTreeMap<&'a str, BTreeSet<&'a str>>,
+    /// The comments of which the tool says that they stay there, by their cards.
+    told: BTreeMap<&'a str, Vec<(&'a str, NotHere)>>,
     marks: Marker,
     /// Those of the cards that were made there for a work item here which does not know it yet, by their ids.
     made: BTreeMap<String, (&'a str, &'a Making)>,
@@ -1615,14 +1634,18 @@ impl<'a> Look<'a> {
         }
         // One is gone only where the tool gave all that it says there are, and those that this server wrote are among them.
         let own = self.own.get(raw.id.as_str());
-        let is_whole = there.len() + own.map_or(0, BTreeSet::len) >= raw.comments;
+        let told = self.told.get(raw.id.as_str()).map_or(&[][..], Vec::as_slice);
+        let is_whole = there.len() + own.map_or(0, BTreeSet::len) + told.len() >= raw.comments;
+        // What came while its writer's account was active stays when that is closed. What only some may read now goes, whatever else was read.
+        let is_told = |id: &str, is: NotHere| told.contains(&(id, is));
         let gone = item.comments.iter().filter_map(|had| had.theirs.as_ref());
         let gone = gone.filter(|theirs| {
             let is_there = there.iter().any(|note| note.id == theirs.id)
-                || own.is_some_and(|own| own.contains(theirs.id.as_str()));
+                || own.is_some_and(|own| own.contains(theirs.id.as_str()))
+                || is_told(&theirs.id, NotHere::NoActivePerson);
             theirs.tool == self.source.tool.key && !theirs.id.is_empty() && !theirs.deleted && !is_there
         });
-        for had in gone.filter(|_| is_whole) {
+        for had in gone.filter(|had| is_whole || is_told(&had.id, NotHere::ForSome)) {
             let id = format!("{}:{}", had.id, extent(item) + more + files.len());
             files.push(
                 arrival.write(("", ""), self.here.read_at, ("note then", &id), |who| {

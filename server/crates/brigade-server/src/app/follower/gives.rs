@@ -588,7 +588,7 @@ impl Follower {
         let hangs = Hangs {
             count: all.len(),
             all,
-            active: Moment::default(),
+            ..Hangs::default()
         };
         let mut since = goes(with, work);
         since.files = since.files.filter(|_| due.is_open && there.is_open);
