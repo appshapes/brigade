@@ -5,7 +5,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { flushSync } from "react-dom";
 import { inShort } from "../core/marks.ts";
 import type { Mark, Project } from "../shapes.ts";
-import { askedFor, atFirst, batchWords, byDay, changedWords, daysAgo, isDay, linesOf, workTold, type Batch, type By, type Told } from "../core/changed.ts";
+import { askedFor, atFirst, backWords, batchWords, byDay, changedWords, daysAgo, isDay, linesOf, workTold, type Batch, type By, type Told } from "../core/changed.ts";
+import { inTool } from "../core/elsewhere.ts";
 import { lineWords } from "../core/lines.ts";
 import type { Shown } from "../core/store.ts";
 import { ofProject } from "../core/named.ts";
@@ -127,9 +128,12 @@ function Row({ project, one }: { project: Project; one: Told }) {
   const shown = useShown();
   const open = useOpenItem();
   const toRelease = useToRelease();
-  const { says, title } = changedWords(project, one)!;
+  const { says, title: about } = changedWords(project, one)!;
+  const back = !("says" in one) && one.what === "not_out" ? project.releases.find(({ id }) => id === one.release) : undefined;
+  const title = back ? backWords(shown, back) : about;
   const all = ("says" in one ? undefined : one.all_by) ?? [one];
-  const who = everybody(shown, all);
+  // Of a version Jira does not say who took it back.
+  const who = back && !one.by && !("says" in one) && one.theirs ? `Taken back ${inTool(one.theirs.tool)}` : everybody(shown, all);
   // Whose word a decision is, which is not always whoever wrote it down.
   const line = "says" in one ? undefined : one.line;
   const word = line && !["withdrawn", "ended", "taken_back"].includes(line.kind) && lineWords(line, (name, id) => whose(shown, name, id) ?? "somebody");

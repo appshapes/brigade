@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { askedFor, byDay, changedWords, daysAgo, isDay } from "../src/core/changed.ts";
+import { backWords, askedFor, byDay, changedWords, daysAgo, isDay } from "../src/core/changed.ts";
 import { isBare, isOver, lineWords } from "../src/core/lines.ts";
 import { dayOf, labelOf } from "../src/core/project.ts";
 import type { Changed, DecisionLine, Project } from "../src/shapes.ts";
@@ -38,6 +38,18 @@ test("everything that can change is a sentence, and what this app does not know 
   assert.equal(says({ what: "commented", requirement }), `${first!.label} has a new comment`);
   assert.equal(says({ what: "of tomorrow" as "broken" }), undefined);
   for (const what of ["marked", "demanded", "ended", "put_off", "slipped", "published", "not_out", "broken", "in_doubt"] as const) assert.doesNotMatch(says({ what })!, /undefined|null/);
+});
+
+test("a release that was taken back says what became of its work", () => {
+  const as = (...all: [stands: string, state: string][]) => {
+    const planned = all.map(([stands, state], nth) => ({ id: `w${nth}`, number: nth, title: "", stands, state }));
+    return backWords({ byId: new Map(planned.map((one) => [one.id, one])), lists: [{ key: "done", name: "Finished" }], finished_list: "done" } as unknown as Parameters<typeof backWords>[0], { planned } as unknown as Parameters<typeof backWords>[1]);
+  };
+  const [open, back, over] = [["lists", "open"], ["done", "open"], ["done", "done"]] as [string, string][];
+  assert.equal(as(back!, back!, back!, over!, open!), "3 work items are back in Finished, and 1 stays ended");
+  assert.equal(as(back!, over!, over!), "1 work item is back in Finished, and 2 stay ended");
+  assert.equal(as(over!), "1 work item stays ended");
+  assert.equal(as(open!), "");
 });
 
 test("a day is the reader's own, on both sides of UTC and where a clock changes", () => {

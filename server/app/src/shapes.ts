@@ -812,9 +812,12 @@ export interface Changed {
   item?: Work;
   release?: ReleaseId;
   at: Time;
+  /** Empty for what another tool does not say who did. */
   by: string;
   by_id?: PersonId;
   session?: string;
+  /** That it was done in another tool. */
+  theirs?: Theirs;
 }
 
 /** `requirement`: one of them with its comments and its history. */

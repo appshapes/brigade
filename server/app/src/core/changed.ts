@@ -1,10 +1,12 @@
 // What changed for a project since a day, as its page tells it.
 
-import type { Cause, Changed, Comment, Finished, Mark, PersonId, Project, ProjectSinceAnswer } from "../shapes.ts";
+import type { Cause, Changed, Comment, Finished, Mark, PersonId, Project, ProjectSinceAnswer, Release } from "../shapes.ts";
 import { textOf } from "./decided.ts";
 import { numbered } from "./elsewhere.ts";
 import { outcomeOf } from "./lines.ts";
 import { causeWords, labelOf, listed, releaseName } from "./project.ts";
+import type { Shown } from "./store.ts";
+import { hasEnded } from "./view.ts";
 
 const two = (number: number): string => String(number).padStart(2, "0");
 const asDay = (date: Date): string => `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
@@ -99,6 +101,17 @@ export function changedWords(project: Project, change: Told): { says: string; ti
     case "project": return PROJECT[is ?? ""] ? { says: PROJECT[is!]!, title: "" } : undefined;
     default: return undefined;
   }
+}
+
+/** What became of the work of a release that was taken back: what nobody had closed waits for it in the list for finished work again. */
+export function backWords({ byId, lists, finished_list }: Pick<Shown, "byId" | "lists" | "finished_list">, { planned = [] }: Pick<Release, "planned">): string {
+  const all = planned.flatMap(({ id }) => byId.get(id) ?? []).filter(({ stands }) => stands === "done");
+  const ended = all.filter(hasEnded).length;
+  const back = all.length - ended;
+  const list = lists.find(({ key }) => key === finished_list)?.name ?? "Done";
+  const is = back === 0 ? "" : back === 1 ? `1 work item is back in ${list}` : `${back} work items are back in ${list}`;
+  if (ended === 0) return is;
+  return is ? `${is}, and ${ended} ${ended === 1 ? "stays" : "stay"} ended` : ended === 1 ? "1 work item stays ended" : `${ended} work items stay ended`;
 }
 
 /** Work that was put off or dropped leaves the release it was to go out in, and of one day that is one thing and not two. */

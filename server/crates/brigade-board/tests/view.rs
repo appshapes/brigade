@@ -1115,7 +1115,7 @@ fn a_key_stands_with_the_number_and_an_epic_says_that_it_is_one() {
     changes.push(file("releases", epic, 2, 4, json!({"release": {"published": "2026-12-01"}})));
     changes.push(file("releases", epic, 3, 5, json!({"release": {"published": ""}})));
     let board = made(&changes);
-    let changed = json!(board.changed(board.project(ferry).unwrap(), None));
+    let changed = json!(board.changed(board.project(ferry).unwrap(), Instant::NONE));
     let said: Vec<&Value> = changed.as_array().unwrap().iter().map(|one| &one["what"]).collect();
     assert_eq!(said, ["not_out"]);
 }
