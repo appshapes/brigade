@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, describe, test, type TestContext } from "node:test";
 import type { Browser, BrowserContext, Page } from "playwright-core";
-import { BROWSERS, KINDS, newContext, stopsTheClock } from "./browser.ts";
+import { BROWSERS, KINDS, newContext, stopsTheClock, until } from "./browser.ts";
 import { canStray as canStrayIn, ownMouse, patience } from "./pointer.ts";
 
 // These move the pointer themselves.
@@ -38,15 +38,22 @@ for (const name of BROWSERS) describe(`the mouse that is held, in ${name}`, () =
   const isBy = ([x, y]: readonly number[], [x2, y2]: readonly number[]) => Math.hypot(x! - x2!, y! - y2!) < 2;
   /**
    * Moves the pointer aside as a change of desktop does. A real one in that very moment can keep the page from hearing of it, and then it is moved again. Of a place
-   * outside the page nobody can ask that: the page hears of none.
+   * outside the page nobody can ask that there: the page is told that the pointer went, and not where to. Firefox can tell it after the step.
    */
   const straysTo = async (x: number, y: number) => {
     const { move } = ownMouse(page);
-    let last: number[] | undefined;
+    const told = () => page.evaluate(() => (window as unknown as { pointerHeard?: { last?: number[] } }).pointerHeard?.last);
+    let last = await told();
+    if (x >= 1000) {
+      const was = last;
+      await move(x, y);
+      if (!canStray && was) await until(async () => !isBy((await told())!, was), "the page hears that the pointer went");
+      return;
+    }
     for (const until = Date.now() + patience.is; Date.now() < until; await move(x, y - 6)) {
       await move(x, y);
-      if (!canStray || x >= 1000) return;
-      last = await page.evaluate(() => (window as unknown as { pointerHeard?: { last?: number[] } }).pointerHeard?.last);
+      if (!canStray) return;
+      last = await told();
       if (last && isBy(last, [x, y])) return;
     }
     assert.fail(`the page never heard that the pointer went to ${x},${y}, and was told of ${last ?? "none"} last`);
