@@ -17,6 +17,8 @@ use brigade_connect::back::{Back, Went as Sent};
 use brigade_connect::made::let_go_of_made;
 use brigade_connect::past::{Of as Past, archived_here, archived_there, past, room_for_archived};
 use brigade_connect::source::{Source, SourceCard};
+#[cfg(test)]
+use brigade_connect::trello::TRELLO as THERE;
 use brigade_connect::whose::one_each;
 use brigade_connect::{Answers, Arrival, Awaited, Shown, arrive_among, let_go};
 use brigade_core::connections::Stage;
@@ -755,7 +757,6 @@ pub mod tests {
     use brigade_board::write::{Author, File};
     use brigade_connect::arrive::Goes;
     use brigade_connect::source::{Is, Source, SourceBoard, SourceCard, SourceList, Stands};
-    use brigade_connect::trello::TRELLO as THERE;
     use brigade_core::access::{Act, Identity, SignIn};
     use brigade_core::hash::sha256_hex;
     use brigade_core::trials::{For, TRELLO};
