@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Page } from "playwright-core";
-import { cardWords, hasWayThere, startInTool, numbered, releaseThere, rowsOf } from "../src/core/elsewhere.ts";
+import { cardWords, hasWayThere, startInTool, numbered, releaseThere, rowsOf, textOf } from "../src/core/elsewhere.ts";
 import { toolSaid } from "../src/core/in-step.ts";
 import { comingOf, dayOf, nextOf } from "../src/core/project.ts";
 import { hasWords } from "../src/core/view.ts";
@@ -98,6 +98,11 @@ test("what another tool says too stands in lines, and how it ended there beside 
   assert.deepEqual([toolSaid({ what: "deleted in Jira", theirs }), toolSaid({ what: "comes from Jira again" })], [undefined, undefined]);
   assert.equal(releaseThere({ tool: "jira", id: "1", is: "epic", key: "FERRY-15" }, "The winter…", "Ferry app"), "The epic FERRY-15 of Ferry app");
   assert.equal(releaseThere({ tool: "jira", id: "1", is: "version" }, "1.7", "Ferry app"), "The version 1.7 of Ferry app");
+  // Our own first line stands under the name already, and goes only where it is ours to the letter.
+  const [cut, whole, link] = [{ tool: "jira", id: "1", name: "The winter timetable, whole", link: "https://quay.example/v/1" }, { tool: "jira", id: "1" }, "https://quay.example/v/1"];
+  const first = `Written in Jira: The winter timetable, whole, ${link}`;
+  assert.deepEqual([`${first}\n\nIt is colder.`, first, `${first} again\n\nIt is colder.`, `It is colder.\n\n${first}`].map((text) => textOf(cut, "The winter…", text)), ["It is colder.", "", `${first} again\n\nIt is colder.`, `It is colder.\n\n${first}`]);
+  assert.equal(textOf(whole, "1.7", "Written in Jira: 1.7\n\nIt is colder."), "It is colder.");
 });
 
 /** Lantern with these releases, and work of the stand-in in the first of them. */
@@ -172,6 +177,9 @@ for (const browser of BROWSERS) {
       { at: "2027-01-05T11:00:00Z", by: "", what: "cannot be read in Jira any more", theirs },
     ];
     one.releases[0]!.planned = work.map(asWork);
+    const notes = (text: string) => (session.board().projects as unknown as { notes(release: string, text: string): void }).notes(EPIC, text);
+    const line = `Written in Jira: ${long}, https://ferry.example.com/browse/FERRY-15`;
+    notes(`${line}\n\nBoats go less often from November on.`);
     await session.open(`board/${first.id}`);
     await panel(page).getByText("FERRY-41").first().waitFor();
     const fact = (name: string) => panel(page).locator(`[data-fact="${name}"]`);
@@ -196,6 +204,14 @@ for (const browser of BROWSERS) {
     await panel(page).getByText("Not out yet. The epic FERRY-15 of Lantern, open it in Jira").waitFor();
     await panel(page).getByText(long, { exact: true }).waitFor();
     assert.deepEqual(await panel(page).locator(".lines .number").allInnerTexts(), ["FERRY-41", "FERRY-42"]);
+    // What the server writes first for a reader that shows nothing else of where it is from is not said again here.
+    const its = panel(page).getByRole("region", { name: "Its notes" });
+    assert.equal((await its.innerText()).trim(), "Boats go less often from November on.");
+    notes(line);
+    await session.open(AT);
+    await coming(page).getByRole("link").first().click();
+    await panel(page).getByText(long, { exact: true }).waitFor();
+    await its.waitFor({ state: "detached" });
   });
 
   withEachLetters(each, "each line of another tool has its name beside the first of what it says, on a phone as well, where the facts above it are chips", async (session, page) => {

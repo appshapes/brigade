@@ -17,6 +17,12 @@ export const numbered = ({ number, key }: Pick<Item, "number" | "key">): string 
 /** What a release is there, as the line under its name says it. `of`: the project it is a release of. */
 export const releaseThere = ({ is, key }: ReleaseElsewhere, name: string, of: string): string => `The ${is ?? "release"} ${key ?? name} of ${of}`;
 
+/** What a release's text says beside where it comes from: the server writes that as the first line, for a reader that shows nothing else of it. `name`: that of the release here. */
+export function textOf({ tool, name: whole, link }: ReleaseElsewhere, name: string, text: string): string {
+  const first = `Written ${inTool(tool)}: ${whole ?? name}${link ? `, ${link}` : ""}`;
+  return text === first ? "" : text.startsWith(`${first}\n\n`) ? text.slice(first.length + 2) : text;
+}
+
 /** The tool's own word for how something ended, which stands with how it stands there. */
 const ENDED_AS = "Resolution";
 const endedAs = ({ added }: Elsewhere): string | undefined => added?.lines?.find(({ name }) => name === ENDED_AS)?.text;
