@@ -8,6 +8,7 @@ use serde::de::IgnoredAny;
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
 
+use super::way::{Named, name};
 use super::{EPIC, ROW};
 use crate::trello::or_none;
 
@@ -38,12 +39,14 @@ fn post(path: &str, body: &Value) -> Ask {
     }
 }
 
-/// The space of that key ([`super::way::key`]) with its name and its description, where the account can open it. Jira finds none for small letters.
+/// The space that was named with its name and its description, where the account can open it. Jira finds none for a key in small letters.
 #[must_use]
-pub fn named(key: &str) -> Ask {
-    get(format!(
-        "/rest/api/3/project/search?keys={key}&expand=description"
-    ))
+pub fn named(named: &Named) -> Ask {
+    let one = match named {
+        Named::Key(key) => format!("keys={key}"),
+        Named::Space(id) => format!("id={id}"),
+    };
+    get(format!("/rest/api/3/project/search?{one}&expand=description"))
 }
 
 /// Whether the account has the rights of an admin in that space, and whether it may change work in it.
@@ -78,6 +81,14 @@ pub fn statuses(space: Id) -> Ask {
 pub fn versions(space: Id, from: usize) -> Ask {
     get(format!(
         "/rest/api/3/project/{space}/version?expand=issuesstatus&maxResults=50&startAt={from}"
+    ))
+}
+
+/// The same with no count of their work, which moves with every issue: what it answers is another only when a version is.
+#[must_use]
+pub fn versions_alone(space: Id, from: usize) -> Ask {
+    get(format!(
+        "/rest/api/3/project/{space}/version?maxResults=50&startAt={from}"
     ))
 }
 
@@ -126,6 +137,12 @@ pub fn epics(ids: &[Id]) -> Ask {
     of(ids, &EPIC)
 }
 
+/// The rows of issues that can be in any space by now: nothing else is asked of one that is in no space of ours.
+#[must_use]
+pub fn rows_of(ids: &[Id]) -> Ask {
+    of(ids, &ROW)
+}
+
 /// The comments of an issue from the nth on, the oldest first.
 #[must_use]
 pub fn comments(issue: Id, from: usize) -> Ask {
@@ -140,6 +157,7 @@ members!(Counted {
 });
 members!(Beats {
     id: String,
+    key: String,
     name: String,
     insight: Insight
 });
@@ -169,6 +187,7 @@ pub fn of_space(text: &str) -> Option<Option<(String, usize)>> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Beat {
     pub id: Id,
+    /// Without a code of ours.
     pub name: String,
     /// How many issues Jira counts in it.
     pub total: usize,
@@ -183,7 +202,7 @@ pub fn of_spaces(text: &str) -> Option<Vec<Beat>> {
         let of: Beats = serde_json::from_str(one.get()).ok()?;
         Some(Beat {
             id: of.id.parse().ok()?,
-            name: of.name,
+            name: name(&of.name, &of.key),
             total: of.insight.total,
             changed: of.insight.changed,
         })

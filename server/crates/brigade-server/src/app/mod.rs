@@ -18,7 +18,6 @@ mod follower;
 mod kept;
 pub mod provider;
 mod right;
-mod spaces;
 mod words;
 
 use std::collections::{BTreeSet, HashMap};
@@ -29,12 +28,13 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use brigade_board::time::Instant as Moment;
+use brigade_connect::jira::way::Named;
 use brigade_connect::jira::{JIRA as AT_JIRA, Settled};
 use brigade_connect::source::{Source, Tool};
 use brigade_connect::trello::TRELLO as AT_TRELLO;
 use brigade_connect::{Answers, Awaited};
 use brigade_core::access::{Act, BROWSER_SECONDS, Invitation, Pictures, SignIn};
-use brigade_core::connections::{FilesSay, MOST_BOARDS};
+use brigade_core::connections::{Cut, FilesSay, Found, MOST_BOARDS};
 use brigade_core::error::PROTOCOL_VERSION;
 use brigade_core::hash::sha256_hex;
 use brigade_core::json::Document;
@@ -67,7 +67,6 @@ use self::follower::{Follower, Standing, With};
 use self::kept::Disk;
 use self::provider::{Provider, Refused};
 use self::right::Rights;
-use self::spaces::Spaces;
 use crate::engine::{self, AppAsk, AtWork, Client, ConnectionAsk};
 use crate::gateway::refusals::Refusals;
 use crate::http::{body_of, response};
@@ -262,9 +261,9 @@ pub struct App {
     arrivals: Arc<Arrivals>,
     /// What keeps those that are here in step.
     follower: Arc<Follower>,
-    /// The same of spaces of Jira, as far as the server keeps any in step.
-    spaces: Arc<Spaces>,
-    /// What is remembered of them over a stop.
+    /// The same for the spaces of Jira.
+    follows_jira: Arc<Follower>,
+    /// What is remembered of Trello's boards over a stop. No card is made at Jira yet, so nobody asks for its own.
     disk: OnceLock<Arc<Disk>>,
     /// What puts cards right after the owner said that somebody there is somebody else.
     rights: Arc<Rights>,
@@ -286,8 +285,14 @@ impl App {
     fn stand(&self, team_ref: &str) -> HashMap<String, Standing> {
         let asking = self.disk.get().map(|disk| &disk.asking);
         let mut all = self.follower.stand(team_ref, asking);
-        all.extend(self.spaces.stand(team_ref));
+        all.extend(self.follows_jira.stand(team_ref, None));
         all
+    }
+
+    /// Has every board that is here be looked at now.
+    fn look(&self) {
+        self.follower.look();
+        self.follows_jira.look();
     }
 
     /// The server's account at Jira, where a space is from there.
@@ -327,6 +332,26 @@ impl Reads for App {
             Some(disk) => follower::makes::asked(disk, self.trello_for(of).map(|trello| &**trello), of).await,
             None => Ok(Unsettled::default()),
         }
+    }
+
+    /// Jira does not say that the account was let in anew, which whoever closed the space can have meant for somebody else.
+    async fn is_shut(&self, engine: &Client, of: &AtWork) -> bool {
+        let Some(jira) = self.jira_for(of) else {
+            return false;
+        };
+        let found = Found {
+            cut: Some(Some(Cut::TakenOff)),
+            ..Found::default()
+        };
+        let (team_ref, board) = (of.team_ref.clone(), of.board.clone());
+        let ask = ConnectionAsk::Found(team_ref, of.connection.clone(), board, found);
+        let Ok(said) = engine.connection(ask).await else {
+            return false;
+        };
+        if said["is_cut_now"] == true {
+            jira.is_shut(&of.team_ref, &of.board);
+        }
+        true
     }
 
     async fn awaited(&self, engine: &Client, of: &AtWork) -> Result<Awaited, Stopped> {
@@ -724,7 +749,7 @@ impl App {
             folds: Arc::new(Folds::new(&files.build)),
             arrivals: Arc::default(),
             follower: Arc::default(),
-            spaces: Arc::default(),
+            follows_jira: Arc::default(),
             disk: OnceLock::new(),
             rights: Arc::default(),
             files,
@@ -838,14 +863,19 @@ impl App {
                 follows.await;
             }
         };
-        let spaces = self.jira.as_ref().map(|jira| {
-            let with = spaces::With {
+        let spaces = self.jira.as_ref().and_then(|jira| {
+            let key = engine::key_for(&data, "prints of cards")?;
+            let disk = Disk::of::<Jira>(&data, key).map_err(|why| note(&why)).ok()?;
+            let with = With {
                 folds: Arc::clone(&folds),
                 engine: engine.clone(),
+                trello: Arc::clone(jira),
                 arrivals: Arc::clone(&arrivals),
-                jira: Arc::clone(jira),
+                disk: Arc::new(disk),
+                // shortcut: no file comes from Jira or goes there, until work item 840.
+                store: None,
             };
-            Arc::clone(&self.spaces).run(with, stopping.clone())
+            Some(Arc::clone(&self.follows_jira).run(with, stopping.clone()))
         });
         let spaces = async {
             if let Some(spaces) = spaces {
@@ -1306,7 +1336,7 @@ impl App {
             if let Some(((item, asked_at), disk)) = over.zip(self.disk.get()) {
                 let disk = Arc::clone(disk);
                 follower::makes::is_made_anew(disk, team_ref, item, asked_at).await;
-                self.follower.look();
+                self.look();
             }
             return Ok(done);
         }
@@ -1462,7 +1492,7 @@ impl App {
             let is_paused = asked.0.required_shape::<bool>("is_paused", "true or false")?;
             let of = ConnectionAsk::Pause(browser, team_ref, tool.key, asked.must("board")?, is_paused);
             let paused = engine.connection(of).await?;
-            self.follower.look();
+            self.look();
             // Its archived cards can have been on their way.
             self.arrivals.look();
             return Ok(paused.to_string());
@@ -1492,14 +1522,14 @@ impl App {
             let of =
                 ConnectionAsk::WriteBack(browser, team_ref, tool.key, board, (is_on, with_files), stands);
             let stands = engine.connection(of).await?;
-            self.follower.look();
+            self.look();
             return Ok(stands.to_string());
         }
         if name == "new-work" {
             let is_on = asked.0.required_shape::<bool>("is_on", "true or false")?;
             let of = ConnectionAsk::NewWork(browser, team_ref, tool.key, asked.must("board")?, is_on);
             let stands = engine.connection(of).await?;
-            self.follower.look();
+            self.look();
             return Ok(stands.to_string());
         }
         // That an owner had it in front of them that they will come, or what an owner said of it.
@@ -1517,7 +1547,7 @@ impl App {
             }
             let of = ConnectionAsk::Files(browser, team_ref, tool.key, asked.must("board")?, says);
             let said = engine.connection(of).await?;
-            self.follower.look();
+            self.look();
             return Ok(said.to_string());
         }
         // Who somebody there is here. Without a person it says how many work items go with them, and changes nothing.
@@ -1536,6 +1566,16 @@ impl App {
         }
         if name == "take-back" {
             let board = asked.must("board")?;
+            if tool == AT_JIRA {
+                // Whoever closed the space can have meant it. So its owner shows it to be theirs anew, as when it was brought.
+                let jira = self.jira.as_ref().ok_or_else(Error::not_on)?;
+                self.way_in(engine, &JIRA, &team_ref, headers).await?;
+                jira.is_shown(&team_ref, &board)?;
+                let of = ConnectionAsk::TakeAgain(browser, team_ref, tool.key, board, Default::default());
+                let taken = engine.connection(of).await?;
+                self.look();
+                return Ok(taken.to_string());
+            }
             let way_in = self.trello_of(engine, &team_ref, headers).await?;
             let all = engine.here().await?;
             let followed = all
@@ -1553,7 +1593,7 @@ impl App {
             let whole = whole.map_err(|trouble| Error::unavailable(&trouble.message(Trello::TOOL)))?;
             let of = ConnectionAsk::TakeAgain(browser, team_ref, tool.key, board, (added, whole));
             let taken = engine.connection(of).await?;
-            self.follower.look();
+            self.look();
             return Ok(taken.to_string());
         }
         let question = match name {
@@ -1692,9 +1732,13 @@ impl App {
                 let jira = self.jira.as_ref().ok_or_else(Error::not_on)?;
                 let of = self.way_in(engine, &JIRA, &team_ref, headers).await?;
                 let (key, is_another) = (asked.text("key")?, asked.says("another")?);
+                // One that is here and is brought back is known by its id.
+                let named = match asked.text("space")? {
+                    Some(id) => Some(id.parse().ok().map(Named::Space)),
+                    None => key.as_deref().map(Jira::typed),
+                };
                 let team_name = of["team_name"].as_str().unwrap_or_default();
-                jira.look_for(&team_ref, team_name, key.as_deref(), is_another)
-                    .await?;
+                jira.look_for(&team_ref, team_name, named, is_another).await?;
                 // As above.
                 self.way_in(engine, &JIRA, &team_ref, headers).await?;
                 return Ok(jira.said(&team_ref));

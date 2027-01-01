@@ -210,6 +210,12 @@ pub trait Reads: Send + Sync {
         std::future::ready(Ok(Unsettled::default()))
     }
 
+    /// A board cannot be opened. Whether that is written down and its owner is waited for, because its tool would not say that it was opened again
+    /// for somebody else.
+    fn is_shut(&self, _: &Client, _: &AtWork) -> impl Future<Output = bool> + Send {
+        std::future::ready(false)
+    }
+
     /// The cards that can be those of work items that are here, and do not come before that is settled.
     fn awaited(&self, _: &Client, _: &AtWork) -> impl Future<Output = Result<Awaited, Stopped>> + Send {
         std::future::ready(Ok(Awaited::default()))
@@ -383,6 +389,11 @@ impl Arrivals {
                     let done = tokio::select! {
                         done = this.work(&folds, &engine, reads.as_ref(), &work) => done,
                         _ = stopping.wait_for(|stopping| *stopping) => return,
+                    };
+                    let is_gone = matches!(done, Err(Stopped::Held(Held::By(Trouble::Gone))));
+                    let done = match is_gone && reads.is_shut(&engine, &work).await {
+                        true => Ok(()),
+                        false => done,
                     };
                     match done {
                         Err(Stopped::Held(why)) => this.leave(of, is, why),

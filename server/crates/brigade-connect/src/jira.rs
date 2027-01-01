@@ -600,6 +600,62 @@ impl Kept {
         self.space.insight.total
     }
 
+    /// How many more issues Jira counts than are known. It falls when one is not there any more.
+    #[must_use]
+    pub fn unseen(&self) -> i64 {
+        let count = |of: usize| i64::try_from(of).unwrap_or(i64::MAX);
+        count(self.total()) - count(self.issues.len())
+    }
+
+    /// The ids of the work that is finished there, also of what was read.
+    #[must_use]
+    pub fn finished(&self, settled: &Settled, at: Instant) -> Vec<String> {
+        let whole = self.issues.keys().cloned().collect();
+        let those = self.those(settled, Some(&whole), at);
+        let work = those.filter(|row| row.fields.is.level < 1);
+        work.map(|row| row.id.clone()).collect()
+    }
+
+    /// Whether an issue is work in this space that we may read, as far as is known.
+    #[must_use]
+    pub fn has(&self, issue: &str) -> bool {
+        let is_work = |row: &Issue| row.fields.level.is_none() && row.fields.is.level < 1;
+        self.issues.get(issue).is_some_and(is_work)
+    }
+
+    /// Where those of `asked` went that the space does not have, by what [`asks::rows_of`] answered of them. One that it has all the same is
+    /// taken in, and is there for the next look.
+    ///
+    /// # Errors
+    /// For an answer that is none of Jira's.
+    pub fn went(&mut self, asked: &[String], answered: &str) -> Result<Vec<Gone>, Unreadable> {
+        let rows = page::<IssuePage>(answered, Part::Issues(0))?.issues;
+        let rows: BTreeMap<String, Issue> = rows.into_iter().map(|one| (one.id.clone(), one.row())).collect();
+        let mut gone = Vec::new();
+        for id in asked {
+            let how = match rows.get(id) {
+                // Jira does not say whether it was deleted.
+                None => How::Unreadable,
+                // The name of another space is not ours to tell.
+                Some(row) if !self.space.has(row) => How::Moved,
+                Some(row) if row.fields.level.is_some() => How::ForSome,
+                // It is no work any more, but something that work belongs to.
+                Some(row) if row.fields.is.level > 0 => How::Moved,
+                Some(row) => {
+                    self.issues.insert(id.clone(), row.clone());
+                    self.read.remove(id);
+                    continue;
+                }
+            };
+            gone.push(Gone {
+                card: id.clone(),
+                to: None,
+                how,
+            });
+        }
+        Ok(gone)
+    }
+
     fn has_versions(&self) -> bool {
         { self.versions.iter() }.any(|one| one.is_ahead() && one.has_open_work())
     }
@@ -611,18 +667,28 @@ impl Kept {
         })
     }
 
-    /// Which issues are to be read, by the rows of all.
-    #[must_use]
-    pub fn wanted(&self, settled: &Settled, at: Instant) -> Wanted {
-        let versions: BTreeMap<&str, &Version> = { self.versions.iter() }
-            .map(|one| (one.id.as_str(), one))
-            .collect();
+    /// Those of which more than the row is read: the open ones, or the finished ones among `past`.
+    fn those<'a>(
+        &'a self,
+        settled: &Settled,
+        past: Option<&'a BTreeSet<String>>,
+        at: Instant,
+    ) -> impl Iterator<Item = &'a Issue> {
         let out = self.out(settled);
         let rows: Vec<&Issue> = self.issues.values().collect();
         let ends = lists(&self.types, &rows, settled, out).ends;
-        let how = (out, settled.past.as_ref());
-        let those = { rows.into_iter() }
-            .filter(|row| !self.read.contains_key(&row.id) && is_read(row, how, &versions, &ends, at));
+        let versions: BTreeMap<&str, &Version> = { self.versions.iter() }
+            .map(|one| (one.id.as_str(), one))
+            .collect();
+        rows.into_iter()
+            .filter(move |row| is_read(row, (out, past), &versions, &ends, at))
+    }
+
+    /// Which issues are to be read, by the rows of all.
+    #[must_use]
+    pub fn wanted(&self, settled: &Settled, at: Instant) -> Wanted {
+        let those = self.those(settled, settled.past.as_ref(), at);
+        let those = those.filter(|row| !self.read.contains_key(&row.id));
         let (epics, cards): (Vec<&Issue>, Vec<&Issue>) = those.partition(|row| row.fields.is.level == 1);
         let ids = |of: Vec<&Issue>| of.into_iter().map(|row| row.id.clone()).collect();
         Wanted {
@@ -768,9 +834,17 @@ impl Kept {
         for issue in missing {
             self.issues.remove(&issue);
         }
-        let ranks = { said.own.iter() }.map(|(id, one)| (id.clone(), own_fields(one).0.unwrap_or_default()));
-        self.read.extend(ranks);
-        self.read.retain(|id, _| self.issues.contains_key(id));
+        if settled.past.is_none() {
+            let ranks = said.own.iter();
+            let ranks = ranks.map(|(id, one)| (id.clone(), own_fields(one).0.unwrap_or_default()));
+            self.read.extend(ranks);
+            // One that leaves the lists is read again if it ever comes back to them.
+            let open = board.cards.iter().map(|card| &card.id);
+            let open: BTreeSet<&String> = open.chain(board.others.iter().map(|row| &row.id)).collect();
+            let issues = &self.issues;
+            let is_epic = |id: &String| issues.get(id).is_some_and(|issue| issue.fields.is.level == 1);
+            self.read.retain(|id, _| open.contains(id) || is_epic(id));
+        }
         Ok(board)
     }
 }

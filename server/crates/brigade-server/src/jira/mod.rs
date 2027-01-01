@@ -15,6 +15,7 @@ pub mod check;
 mod reading;
 #[cfg(test)]
 pub mod tests;
+mod there;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::AtomicUsize;
@@ -23,7 +24,7 @@ use std::time::Duration;
 
 use brigade_connect::jira::asks::{self, Id};
 use brigade_connect::jira::differs::differs;
-use brigade_connect::jira::way::{self, Own, Shown};
+use brigade_connect::jira::way::{self, Named, Own, Shown};
 use brigade_connect::jira::{JIRA, Settled};
 use brigade_connect::source::{ReleasesAre, Source, SourceBoard};
 use brigade_connect::withheld::looked_through;
@@ -75,8 +76,8 @@ struct Found {
 struct Way {
     code: String,
     ends: Instant,
-    /// The space that somebody named by its key, and when.
-    named: Option<(String, Instant)>,
+    /// The space that somebody named, and when.
+    named: Option<(Named, Instant)>,
     asked: Option<Instant>,
     /// When Jira last answered.
     seen: Option<Instant>,
@@ -120,6 +121,21 @@ pub struct Jira {
     calls: Calls,
     state: Mutex<State>,
     readings: Arc<Readings>,
+    /// What is known of the spaces that are followed.
+    spaces: Mutex<there::Spaces>,
+}
+
+/// How a team's owner settled a space that the team follows.
+fn settled(of: &AtWork, past: Option<BTreeSet<String>>) -> Settled {
+    let its = of.followed.space.clone().unwrap_or_default();
+    Settled {
+        out: Some(match its.versions {
+            true => ReleasesAre::Versions,
+            false => ReleasesAre::Epics,
+        }),
+        dropped: Some(its.dropped),
+        past,
+    }
 }
 
 /// What the look says of a space alone: what is different here of it, what ends its work, what work each person has, which tells two of one
@@ -159,6 +175,7 @@ impl Jira {
             calls: Calls::new(setting),
             state: Mutex::default(),
             readings: Arc::default(),
+            spaces: Mutex::default(),
         }
     }
 
@@ -169,8 +186,8 @@ impl Jira {
     /// Has the way in ready for [`Self::said`]: gives a code where one is needed, and looks for it in the space of that key when that was not
     /// done lately. It waits for the answer only a moment.
     ///
-    /// `typed` is what somebody typed as the key, and none while nobody did: then the one from before stays. The code stays while the key is put right. Once it was found it is used up:
-    /// then another key gets another code, as `is_another` does. Before that nobody gets one: whoever could ask for as many as they like
+    /// `typed` is what somebody typed as the key ([`Self::typed`]) or the space here that they bring back, and none while nobody did: then the one from before stays. The code stays while the key is put right. Once it was found it is used up:
+    /// then another space gets another code, as `is_another` does. Before that nobody gets one: whoever could ask for as many as they like
     /// would have, sooner or later, the one that stands in the space of somebody else.
     ///
     /// # Errors
@@ -179,15 +196,18 @@ impl Jira {
         self: &Arc<Self>,
         team_ref: &str,
         team_name: &str,
-        typed: Option<&str>,
+        typed: Option<Option<Named>>,
         is_another: bool,
     ) -> Result<(), Error> {
-        let typed = typed.map(way::key);
         let ask = {
             let (mut state, now) = (self.state(), Instant::now());
             state.ways.retain(|_, way| way.ends > now);
             let is_over = |way: &Way| {
-                let is_other = |found: &Found| matches!(&typed, Some(Some(key)) if *key != found.space.key);
+                let is_other = |found: &Found| match &typed {
+                    Some(Some(Named::Key(key))) => *key != found.space.key,
+                    Some(Some(Named::Space(id))) => *id != found.space.id,
+                    _ => false,
+                };
                 way.found
                     .as_ref()
                     .is_some_and(|found| is_another || is_other(found))
@@ -201,21 +221,22 @@ impl Jira {
             let Some(way) = state.ways.get_mut(team_ref) else {
                 return Ok(());
             };
-            if let Some(key) = typed
+            if let Some(named) = typed
                 && way.found.is_none()
-                && way.named.as_ref().map(|(had, _)| had) != key.as_ref()
+                && way.named.as_ref().map(|(had, _)| had) != named.as_ref()
             {
-                way.named = key.map(|key| (key, now));
+                way.named = named.map(|named| (named, now));
                 way.seen = None;
             }
             way.is_due(now).then(|| {
                 way.asked = Some(now);
-                (way.code.clone(), way.named.as_ref().map(|(key, _)| key.clone()))
+                let named = way.named.as_ref().map(|(named, _)| named.clone());
+                (way.code.clone(), named)
             })
         };
-        if let Some((code, key)) = ask {
+        if let Some((code, named)) = ask {
             let (this, team_ref) = (Arc::clone(self), team_ref.to_owned());
-            let looking = tokio::spawn(async move { this.look_for_code(&team_ref, &code, key).await });
+            let looking = tokio::spawn(async move { this.look_for_code(&team_ref, &code, named).await });
             // It goes on beside whoever waited.
             let _ = tokio::time::timeout(PAGE_WAITS, looking).await;
         }
@@ -234,22 +255,24 @@ impl Jira {
     }
 
     /// Looks for a team's code, and keeps what was seen where the team still waits for that.
-    async fn look_for_code(&self, team_ref: &str, code: &str, key: Option<String>) {
-        let found = self.found(code, key.as_deref()).await;
+    async fn look_for_code(&self, team_ref: &str, code: &str, named: Option<Named>) {
+        let found = self.found(code, named.as_ref()).await;
         if let Err(trouble) = &found {
             self.say(*trouble);
         }
         let mut state = self.state();
         // An older answer can come last, and the owner takes the code out as soon as it was found.
         let is_it = |way: &&mut Way| {
-            way.found.is_none() && way.code == code && way.named.as_ref().map(|(had, _)| had) == key.as_ref()
+            way.found.is_none()
+                && way.code == code
+                && way.named.as_ref().map(|(had, _)| had) == named.as_ref()
         };
         let Some(way) = state.ways.get_mut(team_ref).filter(is_it) else {
             return;
         };
         way.trouble = found.as_ref().err().copied();
         if let Ok(found) = found {
-            way.seen = key.map(|_| Instant::now());
+            way.seen = named.map(|_| Instant::now());
             if found.is_some() {
                 way.ends = Instant::now() + LASTS;
             }
@@ -257,13 +280,13 @@ impl Jira {
         }
     }
 
-    /// The space of that key when its description or its name has the code. Of no other space is anything asked.
-    async fn found(&self, code: &str, key: Option<&str>) -> Result<Option<Found>, Trouble> {
+    /// The space that was named when its description or its name has the code. Of no other space is anything asked.
+    async fn found(&self, code: &str, named: Option<&Named>) -> Result<Option<Found>, Trouble> {
         let own = self.calls.own().await?;
         self.state().own = Some(own);
-        let Some(key) = key else { return Ok(None) };
-        let with_code = |text: &str| way::with_code(text, key, code);
-        let Some(space) = self.calls.of_typed(&asks::named(key), with_code).await? else {
+        let Some(named) = named else { return Ok(None) };
+        let with_code = |text: &str| way::with_code(text, named, code);
+        let Some(space) = self.calls.of_typed(&asks::named(named), with_code).await? else {
             return Ok(None);
         };
         let rights = asks::rights(space.id);
@@ -273,6 +296,31 @@ impl Jira {
             administers,
             only_reads: !(edits && self.calls.writes().await?),
         }))
+    }
+
+    /// What somebody typed as the key of a space.
+    #[must_use]
+    pub fn typed(key: &str) -> Option<Named> {
+        way::key(key).map(Named::Key)
+    }
+
+    /// Whether this team showed a space to be its own, since it could not be opened the last time.
+    ///
+    /// # Errors
+    /// A space that is not this team's.
+    pub fn is_shown(&self, team_ref: &str, space: &str) -> Result<(), Error> {
+        self.theirs(team_ref, space).map(drop).ok_or_else(not_seen)
+    }
+
+    /// A space of a team cannot be opened any more, from now on. Whoever closed it can have meant that, so no code from before counts: one can stand
+    /// there still.
+    pub fn is_shut(&self, team_ref: &str, space: &str) {
+        let is_other =
+            |way: &Way| { way.found.as_ref() }.is_some_and(|found| found.space.id.to_string() != space);
+        let mut state = self.state();
+        if state.ways.get(team_ref).is_some_and(|way| !is_other(way)) {
+            state.ways.remove(team_ref);
+        }
     }
 
     /// The space of that id, when this team showed it to be its own within the hour.
@@ -326,7 +374,8 @@ impl Jira {
     ) -> Result<Arc<Reading>, Trouble> {
         let read_at = instant(now());
         let whole = reading::whole(&self.calls, id, &settled, read_at, cards).await?;
-        let space = tokio::task::spawn_blocking(move || whole.space(&settled, read_at));
+        let space =
+            tokio::task::spawn_blocking(move || whole.space(&settled, read_at).map(|(space, _)| space));
         let space = SourceBoard {
             workspace: self.calls.id_of_site().await?,
             workspace_name: self.site.clone(),
@@ -382,15 +431,7 @@ impl Jira {
         past: Option<BTreeSet<String>>,
     ) -> Result<Arc<Reading>, Trouble> {
         let id: Id = of.board.parse().map_err(|_| Trouble::Gone)?;
-        let its = of.followed.space.clone().unwrap_or_default();
-        let settled = Settled {
-            out: Some(match its.versions {
-                true => ReleasesAre::Versions,
-                false => ReleasesAre::Epics,
-            }),
-            dropped: Some(its.dropped),
-            past,
-        };
+        let settled = settled(of, past);
         let read = match self.calls.id_of_site().await {
             Ok(site) if site != of.workspace => Err(Trouble::Gone),
             Ok(_) => {
@@ -445,8 +486,10 @@ impl Jira {
             return said;
         }
         said["code"] = json!(way.code);
-        if let Some((key, since)) = &way.named {
-            said["key"] = json!(key);
+        if let Some((named, since)) = &way.named {
+            if let Named::Key(key) = named {
+                said["key"] = json!(key);
+            }
             said["for_seconds"] = json!(seconds(*since));
         }
         if let Some(seen) = way.seen {

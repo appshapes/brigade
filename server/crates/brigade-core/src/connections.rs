@@ -271,6 +271,17 @@ impl Followed {
         self.is == Stage::Here && self.writes.is_some() && !matches!(self.files, FilesCome::No(_))
     }
 
+    /// Whether the server has something to do for it beside keeping it in step.
+    #[must_use]
+    pub fn is_unfinished(&self) -> bool {
+        match self.is {
+            // One that cannot be read any more waits for its owner, who lets go of it and brings it again.
+            Stage::Arriving => self.cut.is_none(),
+            Stage::Here => self.past_that_comes().is_some(),
+            Stage::Leaving => true,
+        }
+    }
+
     /// The archived cards that are on their way here now: none while the board is not read.
     #[must_use]
     pub fn past_that_comes(&self) -> Option<&Past> {
@@ -1402,17 +1413,20 @@ pub fn is_here(
     Ok(crate::access::outcome(state, events, result, now))
 }
 
-/// What the server found out about a board that is here. Nothing changes when it is not here any more.
+/// What the server found out about a board that is here, or that one on its way cannot be read any more. Nothing changes when it is neither. The
+/// answer says whether it is from now on that it cannot be read.
 pub fn found(
     state: &mut State,
     (team_ref, connection, board): (&str, &str, &str),
     found: &Found,
     now: Timestamp,
 ) -> Outcome {
+    let mut is_from_now_on = false;
     let event = state.teams.get(team_ref).and_then(|team| {
+        let is_cut_alone = found.name.is_none() && found.goes.is_none();
         let followed = team
             .follows(connection, board)
-            .filter(|board| board.is == Stage::Here)?;
+            .filter(|board| board.is == Stage::Here || board.is == Stage::Arriving && is_cut_alone)?;
         let mut then = followed.clone();
         if let Some(name) = &found.name {
             then.name.clone_from(name);
@@ -1425,6 +1439,7 @@ pub fn found(
         {
             // Since when it is not read stays, when it is only for another reason.
             let since = then.cut.as_ref().map_or(now, |had| had.since);
+            is_from_now_on = then.cut.is_none();
             then.cut = cut.map(|is| Since { is, since });
             if cut.is_none() {
                 then.went_on = Some(now);
@@ -1433,7 +1448,8 @@ pub fn found(
         team.says(connection, board, Some(then), None)
     });
     let events = event.into_iter().collect();
-    crate::access::outcome(state, events, json!({"found": true}), now)
+    let said = json!({"found": true, "is_cut_now": is_from_now_on});
+    crate::access::outcome(state, events, said, now)
 }
 
 /// Whoever is new on a board there that is here becomes known on the team's board, as nobody of the team: only its owner says that

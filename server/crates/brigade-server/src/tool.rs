@@ -18,6 +18,7 @@ use brigade_core::trials::{self, Trial};
 use tokio::time::Instant;
 
 use crate::app::filed::Going;
+use crate::engine::AtWork;
 use crate::outbound::Takes;
 use crate::trello::Trouble;
 use crate::trello::looks::{Bar, Look, Pulse, What};
@@ -93,20 +94,19 @@ pub trait There: Send + Sync + 'static {
         added: &str,
     ) -> impl Future<Output = Result<Option<Vec<Named>>, Trouble>> + Send;
 
-    /// Looks at a board that is here. Of `of` the first is from when on what was done there is asked for, the lists that had a word of ours are next,
-    /// and the last is when the account was let in. None, with nothing of the board read, when it was let in anew. What it saw has that board,
-    /// also where only some cards were read.
+    /// Looks at a board that is here, for the team that it is here for. What was done there is asked for from `since` on. None, with nothing of
+    /// the board read, when the account was let in anew. What it saw has that board, also where only some cards were read.
     fn look_again(
         &self,
-        board: &str,
-        of: (Moment, &BTreeSet<String>, &str),
+        of: &AtWork,
+        since: Moment,
         what: What,
     ) -> impl Future<Output = Result<Option<Look>, Trouble>> + Send;
 
     /// Asks for cards that a look had no word of, and takes in where they went.
     fn look_for_cards(
         &self,
-        board: &str,
+        of: &AtWork,
         look: &mut Look,
         cards: &[String],
     ) -> impl Future<Output = Result<(), Trouble>> + Send;
@@ -116,6 +116,9 @@ pub trait There: Send + Sync + 'static {
 
     /// Why a board is read no more, as it stands there now. `had` is the workspace that it was brought from.
     fn cut(had: &str, now: (&str, bool)) -> Option<Cut>;
+
+    /// A board of a team cannot be read any more, from now on.
+    fn is_shut(&self, _team_ref: &str, _board: &str) {}
 
     /// Whether the lists of a board are in a look as its pulse has them.
     fn has_lists_of(look: &Look, as_it_is: &str) -> bool;

@@ -53,7 +53,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::sync::{Mutex as Turn, OwnedMutexGuard, Semaphore};
 
-use super::arrivals::{Far, Stands};
+use super::arrivals::{Far, Held, Stands};
 use super::filed::say_files;
 use super::follower::Standing;
 use crate::boards::Stand;
@@ -62,8 +62,8 @@ use crate::note::{note, now};
 use crate::said;
 use crate::store::Store;
 use crate::tool;
-use crate::trello::Together;
 use crate::trello::workspaces::ThereNow;
+use crate::trello::{Together, Trouble};
 
 /// How long a fold is kept that nobody asks for.
 const KEPT: Duration = Duration::from_secs(60 * 60);
@@ -918,7 +918,9 @@ impl Fold {
                 if let Some(far) = stands.far {
                     one["of"] = json!(far.of);
                 }
-                if let Some(held) = stands.held.filter(|_| board.is == Stage::Arriving) {
+                // One that was cut off on its way is worked on no more, so that it is held is known from that alone.
+                let is_cut = board.cut.is_some().then_some(Held::By(Trouble::Gone));
+                if let Some(held) = stands.held.or(is_cut).filter(|_| board.is == Stage::Arriving) {
                     one["held"] = json!(held.name());
                 }
                 if board.is == Stage::Here {

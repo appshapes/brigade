@@ -17,6 +17,7 @@ use tokio::time::Instant;
 use super::looks::{Bar, Look, Pulse, What};
 use super::{Trello, Trouble};
 use crate::app::filed::Going;
+use crate::engine::AtWork;
 use crate::outbound::Takes;
 use crate::tool::There;
 
@@ -43,17 +44,13 @@ impl There for Trello {
         self.later(workspace, added).await
     }
 
-    async fn look_again(
-        &self,
-        board: &str,
-        of: (Moment, &BTreeSet<String>, &str),
-        what: What,
-    ) -> Result<Option<Look>, Trouble> {
-        self.look_again(board, of, what).await
+    async fn look_again(&self, of: &AtWork, since: Moment, what: What) -> Result<Option<Look>, Trouble> {
+        let its = (since, &of.followed.words, of.followed.added.as_str());
+        self.look_again(&of.board, its, what).await
     }
 
-    async fn look_for_cards(&self, board: &str, look: &mut Look, cards: &[String]) -> Result<(), Trouble> {
-        self.look_for_cards(board, look, cards).await
+    async fn look_for_cards(&self, of: &AtWork, look: &mut Look, cards: &[String]) -> Result<(), Trouble> {
+        self.look_for_cards(&of.board, look, cards).await
     }
 
     async fn is_on(&self, board: &str) -> Result<bool, Trouble> {

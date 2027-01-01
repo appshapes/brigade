@@ -23,8 +23,7 @@ use brigade_connect::back::{
 };
 use brigade_connect::made::{New, QUIET_AT_MOST};
 use brigade_connect::numbers::settle;
-use brigade_connect::past::all_archived;
-use brigade_connect::source::{Label, Source, SourceTag};
+use brigade_connect::source::{Behind, Label, Source, SourceTag};
 use brigade_connect::tells::{Ask, Requests, Write};
 use brigade_connect::{Answers, Following, Shown, arrive_among, follow};
 use brigade_core::connections::{BETWEEN_TWO, Cut, Found};
@@ -1187,12 +1186,11 @@ impl Follower {
             seconds: since.seconds - T::OVERLAP,
             nanos: 0,
         };
-        let added = (since, &work.followed.words, work.followed.added.as_str());
         let of_these = match &what {
             What::Cards(cards, _) => cards.clone(),
             _ => BTreeSet::new(),
         };
-        let asked = with.trello.look_again(&work.board, added, what).await;
+        let asked = with.trello.look_again(work, since, what).await;
         let cut = match &asked {
             // Taken off and added again it can be another team's by now, so nothing of it is read.
             Ok(None) => Some(Cut::AddedAgain),
@@ -1249,10 +1247,7 @@ impl Follower {
             if changes.unsure.is_empty() || round == ROUNDS {
                 break;
             }
-            let asked = with
-                .trello
-                .look_for_cards(&work.board, &mut look, &changes.unsure)
-                .await;
+            let asked = with.trello.look_for_cards(work, &mut look, &changes.unsure).await;
             asked.map_err(|trouble| Stopped::Held(Held::By(trouble)))?;
         }
         let name = look
@@ -1288,8 +1283,6 @@ impl Follower {
         if cards > 0 {
             kept.changed = Some(instant(now()));
         }
-        let whole = look.source.boards.first().filter(|_| look.is_whole);
-        let archived = whole.map(all_archived);
         let keeping = self.keeping.lock().await;
         kept.tried = self.at(with, work, |its| its.kept.tried.clone());
         keeps(with, work, kept.clone()).await;
@@ -1338,9 +1331,19 @@ impl Follower {
             }
             let (left, colours, read) = told.unwrap_or_default();
             its.takes_left(look.is_whole, &read, left);
-            if let Some(archived) = archived {
+            if let Some(archived) = look.archived.take() {
                 its.stands.archived = Arc::new(archived);
             }
+            let behind = { look.source.boards.iter() }.flat_map(|board| &board.behind);
+            let (mut for_some, mut hidden) = (0, 0);
+            for behind in behind {
+                match behind {
+                    Behind::ForSome(count) => for_some = *count,
+                    Behind::Hidden(count) => hidden = *count,
+                    _ => {}
+                }
+            }
+            its.stands.closed = Some((for_some, hidden));
             match &mut its.stands.colours {
                 Some(had) if !look.is_whole => had.extend(colours),
                 had => *had = Some(colours),
@@ -1434,7 +1437,9 @@ impl Its {
 async fn tells<T: There>(with: &With<T>, work: &AtWork, found: Found) -> Result<(), Stopped> {
     let (team, connection, board) = (work.team_ref.clone(), work.connection.clone(), work.board.clone());
     let ask = ConnectionAsk::Found(team, connection, board, found);
-    with.engine.connection(ask).await?;
+    if with.engine.connection(ask).await?["is_cut_now"] == true {
+        with.trello.is_shut(&work.team_ref, &work.board);
+    }
     Ok(())
 }
 

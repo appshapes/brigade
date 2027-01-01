@@ -11,6 +11,7 @@ use std::sync::atomic::AtomicUsize;
 use brigade_board::time::Instant as Moment;
 use brigade_connect::apart::apart;
 use brigade_connect::made::{Made, Told};
+use brigade_connect::past::all_archived;
 use brigade_connect::source::{Attached, Gone, Label, Row, Smaller, Source, SourceBoard, SourceTag, Tool};
 use brigade_connect::trello::way;
 use brigade_connect::trello::writes::{self, Write};
@@ -109,6 +110,8 @@ pub struct Look {
     pub source: Arc<Source>,
     pub rows: Rows,
     pub is_whole: bool,
+    /// All cards that are archived there, by their ids, where this look has them.
+    pub archived: Option<Vec<String>>,
     /// The board's name and its lists, as [`way::lists_in`] has them of a pulse.
     pub lists: String,
     /// The board as the tool answered it, for what the tool itself still asks of it: at Trello with its lists and labels.
@@ -500,6 +503,7 @@ impl Trello {
             source: Arc::new(source),
             rows,
             is_whole: false,
+            archived: None,
             lists: lists_of(&of_board).await?,
             board: of_board,
             until: None,
@@ -569,6 +573,7 @@ impl Trello {
         let source = sourced(whole.and(deeds), account.to_owned(), words.clone()).await?;
         source.boards.iter().for_each(|board| keep_open(board, &mut rows));
         Ok(Look {
+            archived: source.boards.first().map(all_archived),
             source: Arc::new(source),
             rows,
             is_whole: true,

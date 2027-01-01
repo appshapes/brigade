@@ -1,4 +1,4 @@
-//! One space, read whole: a row of each of its issues, and then the text of those that come.
+//! One space, read whole: a row of each of its issues, and then the text of those that come. Read again, it is the rows of what was changed.
 
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -7,8 +7,8 @@ use std::time::Duration;
 use brigade_board::time::Instant as Moment;
 use brigade_connect::apart::apart;
 use brigade_connect::jira::asks::{self, Ask, Id, MOST_ISSUES};
-use brigade_connect::jira::{self, Answered, Settled};
-use brigade_connect::source::SourceBoard;
+use brigade_connect::jira::{Answered, Kept, Settled, Wanted};
+use brigade_connect::source::{Gone, SourceBoard};
 
 use super::calls::Calls;
 use crate::trello::Trouble;
@@ -61,9 +61,13 @@ impl Whole {
         apart(|| read(&answered)).flatten().ok_or(Trouble::Unread)
     }
 
-    /// The space as it comes here.
-    pub fn space(&self, settled: &Settled, at: Moment) -> Result<SourceBoard, Trouble> {
-        self.read(|answered| jira::read(answered, &self.account, settled, at).ok())
+    /// The space as it comes here, and what is kept of it for the next look.
+    pub fn space(&self, settled: &Settled, at: Moment) -> Result<(SourceBoard, Kept), Trouble> {
+        self.read(|answered| {
+            let mut kept = Kept::of(answered).ok()?;
+            let space = kept.read(answered, &self.account, settled, at).ok()?;
+            Some((space, kept))
+        })
     }
 }
 
@@ -100,10 +104,10 @@ impl Reads<'_> {
             .ok_or(Trouble::Gone)
     }
 
-    async fn versions(&mut self) -> Result<Vec<String>, Trouble> {
+    async fn versions(&mut self, asks: fn(Id, usize) -> Ask) -> Result<Vec<String>, Trouble> {
         let (mut pages, mut from) = (Vec::new(), 0);
         loop {
-            let ask = asks::versions(self.space, from);
+            let ask = asks(self.space, from);
             let (text, (had, is_last)) = self.read(&ask, asks::of_versions).await?;
             pages.push(text);
             from += had;
@@ -113,10 +117,10 @@ impl Reads<'_> {
         }
     }
 
-    async fn rows(&mut self) -> Result<Vec<String>, Trouble> {
+    async fn rows(&mut self, asks: impl Fn(Option<&str>) -> Ask) -> Result<Vec<String>, Trouble> {
         let (mut pages, mut next) = (Vec::new(), None);
         loop {
-            let ask = asks::rows(self.space, next.as_deref());
+            let ask = asks(next.as_deref());
             let (text, (_, then)) = self.read(&ask, asks::of_rows).await?;
             pages.push(text);
             if then.is_none() {
@@ -189,20 +193,14 @@ impl Reads<'_> {
     }
 
     async fn whole(&mut self, settled: &Settled, at: Moment, count: &AtomicUsize) -> Result<Whole, Trouble> {
-        let mut whole = Whole {
-            site: self.calls.site(),
-            account: self.calls.own().await?.id,
-            statuses: String::new(),
-            ..Whole::default()
-        };
-        let mut before = self.counted().await?;
-        whole.statuses = self.read(&asks::statuses(self.space), |_| Some(())).await?.0;
-        whole.versions = self.versions().await?;
+        let (mut whole, count_of) = self.begun().await?;
+        let mut before = (std::mem::take(&mut whole.space), count_of);
+        let space = self.space;
         // What Jira counts and what it shows are compared, so neither may have changed in between.
         let room = self.room;
         for _ in 0..TRIES {
             self.room = room;
-            whole.rows = self.rows().await?;
+            whole.rows = self.rows(|next| asks::rows(space, next)).await?;
             let after = self.counted().await?;
             let is_same = before.1 == after.1;
             before = after;
@@ -211,14 +209,160 @@ impl Reads<'_> {
             }
         }
         whole.space = before.0;
-        let wanted = whole.read(|answered| jira::wanted(answered, settled, at).ok())?;
+        let wanted = whole.read(|answered| Some(Kept::of(answered).ok()?.wanted(settled, at)))?;
+        self.wanted(&wanted, &mut whole, count).await?;
+        Ok(whole)
+    }
+
+    /// What is asked before any issue: the account, the space, its statuses and its versions. Beside it, how many issues Jira counts.
+    async fn begun(&mut self) -> Result<(Whole, usize), Trouble> {
+        let account = self.calls.own().await?.id;
+        let (space, count) = self.counted().await?;
+        let statuses = self.read(&asks::statuses(self.space), |_| Some(())).await?.0;
+        let whole = Whole {
+            site: self.calls.site(),
+            account,
+            space,
+            statuses,
+            versions: self.versions(asks::versions).await?,
+            ..Whole::default()
+        };
+        Ok((whole, count))
+    }
+
+    async fn wanted(
+        &mut self,
+        wanted: &Wanted,
+        whole: &mut Whole,
+        count: &AtomicUsize,
+    ) -> Result<(), Trouble> {
         if wanted.cards.len() > MOST_CARDS {
             return Err(Trouble::TooLarge);
         }
-        self.issues(&wanted.epics, asks::epics, &mut whole, count).await?;
-        self.issues(&wanted.cards, asks::cards, &mut whole, count).await?;
-        Ok(whole)
+        self.issues(&wanted.epics, asks::epics, whole, count).await?;
+        self.issues(&wanted.cards, asks::cards, whole, count).await
     }
+
+    /// See [`again`].
+    async fn again(
+        &mut self,
+        kept: &mut Kept,
+        minutes: u64,
+        are_all: impl FnOnce(bool) -> bool,
+        settled: &Settled,
+        at: Moment,
+    ) -> Result<(SourceBoard, bool), Trouble> {
+        let (mut whole, _) = self.begun().await?;
+        let space = self.space;
+        whole.rows = self.rows(|next| asks::changed(space, minutes, next)).await?;
+        let had = kept.unseen();
+        whole.read(|answered| kept.takes(answered, false).ok())?;
+        // One that came in the same minute is counted, and one that is no more is known still.
+        let are_all = are_all(kept.unseen() < had);
+        if are_all {
+            whole.rows = self.rows(|next| asks::rows(space, next)).await?;
+            whole.read(|answered| kept.takes(answered, true).ok())?;
+        }
+        let wanted = kept.wanted(settled, at);
+        self.wanted(&wanted, &mut whole, &AtomicUsize::new(0)).await?;
+        let space = whole.read(|answered| kept.read(answered, &whole.account, settled, at).ok())?;
+        Ok((space, are_all))
+    }
+
+    /// See [`finished`].
+    async fn finished(
+        &mut self,
+        kept: &mut Kept,
+        issues: &[String],
+        settled: Settled,
+        at: Moment,
+    ) -> Result<(SourceBoard, Vec<Gone>), Trouble> {
+        let here: Vec<String> = { issues.iter() }
+            .filter(|issue| kept.has(issue))
+            .cloned()
+            .collect();
+        let mut whole = Whole {
+            site: self.calls.site(),
+            account: self.calls.own().await?.id,
+            ..Whole::default()
+        };
+        self.issues(&here, asks::cards, &mut whole, &AtomicUsize::new(0))
+            .await?;
+        let settled = Settled {
+            past: Some(here.iter().cloned().collect()),
+            ..settled
+        };
+        let mut space = whole.read(|answered| kept.read(answered, &whole.account, &settled, at).ok())?;
+        space.cards.retain(|card| here.contains(&card.id));
+        let elsewhere: Vec<String> = { issues.iter() }
+            .filter(|issue| !kept.has(issue))
+            .cloned()
+            .collect();
+        let ids: Result<Vec<Id>, _> = elsewhere.iter().map(|id| id.parse()).collect();
+        let mut gone = Vec::new();
+        for (some, of) in
+            { elsewhere.chunks(MOST_ISSUES) }.zip(ids.map_err(|_| Trouble::Unread)?.chunks(MOST_ISSUES))
+        {
+            let (text, (_, cannot)) = self.read(&asks::rows_of(of), asks::of_issues).await?;
+            // Those that Jira could not give for now are not gone.
+            if cannot > 0 {
+                return Err(Trouble::Down);
+            }
+            let went = apart(|| kept.went(some, &text).ok()).flatten();
+            gone.extend(went.ok_or(Trouble::Unread)?);
+        }
+        Ok((space, gone))
+    }
+}
+
+fn reads(calls: &Calls, space: Id) -> Reads<'_> {
+    Reads {
+        calls,
+        space,
+        room: MOST_BYTES,
+    }
+}
+
+/// Reads of a space what was changed in the last so many minutes. The rows of all its issues are read as well where `are_all` says so, which is
+/// told whether Jira counts fewer issues than before. Beside the space, whether they were.
+///
+/// # Errors
+/// What Jira did not answer. What was changed is read by the next look then. After `Unread`, `kept` is not to be used any more.
+pub async fn again(
+    calls: &Calls,
+    space: Id,
+    kept: &mut Kept,
+    (minutes, are_all): (u64, impl FnOnce(bool) -> bool),
+    (settled, at): (&Settled, Moment),
+) -> Result<(SourceBoard, bool), Trouble> {
+    let mut reads = reads(calls, space);
+    let read = reads.again(kept, minutes, are_all, settled, at);
+    tokio::time::timeout(MOST_TIME, read)
+        .await
+        .unwrap_or(Err(Trouble::Late))
+}
+
+/// Reads issues that are on no list of a space any more: what was finished of them, and where the others went.
+///
+/// # Errors
+/// As [`again`]'s.
+pub async fn finished(
+    calls: &Calls,
+    space: Id,
+    kept: &mut Kept,
+    issues: &[String],
+    (settled, at): (Settled, Moment),
+) -> Result<(SourceBoard, Vec<Gone>), Trouble> {
+    let mut reads = reads(calls, space);
+    let read = reads.finished(kept, issues, settled, at);
+    tokio::time::timeout(MOST_TIME, read)
+        .await
+        .unwrap_or(Err(Trouble::Late))
+}
+
+/// The versions of a space as Jira writes them: another text once one of them is another.
+pub async fn versions(calls: &Calls, space: Id) -> Result<String, Trouble> {
+    Ok(reads(calls, space).versions(asks::versions_alone).await?.concat())
 }
 
 /// Reads a space. `count` goes up with each issue that was read whole. `at` is now, and what is asked for turns on it: read the answer with
@@ -230,11 +374,7 @@ pub async fn whole(
     at: Moment,
     count: &AtomicUsize,
 ) -> Result<Whole, Trouble> {
-    let mut reads = Reads {
-        calls,
-        space,
-        room: MOST_BYTES,
-    };
+    let mut reads = reads(calls, space);
     let read = tokio::time::timeout(MOST_TIME, reads.whole(settled, at, count));
     read.await.unwrap_or(Err(Trouble::Late))
 }
