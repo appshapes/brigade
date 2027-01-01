@@ -2,7 +2,7 @@
 // than there, and what stayed there. The server says what is so and since when; the sentences are made here.
 
 import type { ApartFrom, BoardFollowed, CameIn, Event, FilesCome, FollowedAnswer, ItemWhole, LeftThere, Person, StaysHere, Theirs } from "../shapes.ts";
-import { inTool, isTheTools, ofTheTool, startInTool } from "./elsewhere.ts";
+import { inTool, isTheTools, ofTheTool, signsInAs, startInTool } from "./elsewhere.ts";
 import { filesStay } from "./files-come.ts";
 import { ago } from "./from-trello.ts";
 import { count, differences, tellsOf, TRELLO, type Tells } from "./look.ts";
@@ -130,7 +130,7 @@ export function allThere(people: readonly Person[], tool: string): OneThere[] {
     return { id: one.id, name, username: one.name, also: alsoThere({ name, elsewhere: [one] }, tool), who: name, person };
   }));
   // Of two of one name each has what they sign in with, also where that says no more than the name.
-  for (const one of all) if (one.username && isShared(one.name, all)) [one.also, one.who] = [`@${one.username}`, `${one.name} (${one.username})`];
+  for (const one of all) if (one.username && isShared(one.name, all)) [one.also, one.who] = [signsInAs({ tool, name: one.username }) ? `@${one.username}` : one.username, `${one.name} (${one.username})`];
   return all.sort((a, b) => Number(!!a.person.not_here) - Number(!!b.person.not_here) || a.name.localeCompare(b.name));
 }
 
@@ -148,7 +148,8 @@ export function goesSaid(goes: number, there: string, from: string | undefined, 
 const lettersOf = (name: string): string => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 /** What somebody goes by there, where that says more than their name here does. A tool can have put a number behind it. */
 export const alsoThere = ({ name, elsewhere = [] }: Pick<Person, "name" | "elsewhere">, tool: string): string | undefined => {
-  const there = elsewhere.find((one) => one.tool === tool)?.name;
+  const one = elsewhere.find((one) => one.tool === tool);
+  const there = one && signsInAs(one);
   return there && ![lettersOf(there), lettersOf(there).replace(/\d+$/, "")].includes(lettersOf(name)) ? `@${there}` : undefined;
 };
 

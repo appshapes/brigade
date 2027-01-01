@@ -1,6 +1,6 @@
 // What the board has of another tool, such as Trello: whose word something is that was written there, and what a card says.
 
-import type { AddedLine, Elsewhere, Event, Item, Person, PersonId, ReleaseElsewhere, Theirs } from "../shapes.ts";
+import type { AddedLine, Elsewhere, Event, Item, Person, PersonElsewhere, PersonId, ReleaseElsewhere, Theirs } from "../shapes.ts";
 import { dayOf } from "./project.ts";
 
 const NAMES: Record<string, string> = { trello: "Trello", jira: "Jira" };
@@ -40,6 +40,10 @@ export function nameThere(name: string | undefined, { tool }: Theirs): string | 
 /** Which of the team's people that is, for the colour of their face and nothing more: what the file says of it proves nothing. */
 export const personThere = (people: readonly Person[], { tool, by }: Theirs): PersonId | undefined =>
   by === undefined ? undefined : people.find(({ elsewhere }) => elsewhere?.some((one) => one.tool === tool && one.id === by))?.id;
+
+/** What somebody signs in with there; nothing where it is the number, as "Jira 1", that we give to each of several who are shown by one name. */
+export const signsInAs = ({ tool, name }: Pick<PersonElsewhere, "tool" | "name">): string | undefined =>
+  name?.startsWith(`${toolName(tool)} `) && /^\d+$/.test(name.slice(toolName(tool).length + 1)) ? undefined : name || undefined;
 
 /** Where somebody is known from who cannot read the board yet: a tool's name. */
 export const cameWith = ({ not_here, elsewhere }: Pick<Person, "not_here" | "elsewhere">): string | undefined =>

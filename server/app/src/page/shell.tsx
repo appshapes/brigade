@@ -30,7 +30,7 @@ import { goneFrom, goneTo, isOffered, read, useTelling } from "./stores.ts";
 import { BUILD, NotLetIn, SignedOut, TeamContext, useAnother, useLastShown, useLine, useShown, useTeam, useWhole } from "./team.tsx";
 import { useNoFileOpens, useNoStepLeft } from "./files.tsx";
 import { useTabIcon } from "./picture.tsx";
-import { useTrial } from "./timeline.tsx";
+import { useFollows, useTrial } from "./timeline.tsx";
 import { UiContext, useOpenItem, useSetView, useQuery, useToProject, useUi, useView, useWhere, type AnswerSought, type Over as Open, type Ui, type Writing } from "./ui.tsx";
 
 export function Shell() {
@@ -109,7 +109,7 @@ function Frame({ over }: { over: Open | undefined }) {
   const { page, item, release, project } = useWhere();
   const looks = typeof useQuery().board === "string";
   const colours = useSyncExternalStore(onFollowed, () => coloursOf(shown.team_ref));
-  const isFollowing = useTrial("trello") !== undefined;
+  const isFollowing = useFollows();
   const hasFiles = useTrial("files") !== undefined;
   useNoFileOpens();
   useNoStepLeft();

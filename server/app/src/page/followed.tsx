@@ -22,7 +22,7 @@ import { WhoIsWho } from "./who-is.tsx";
 import { called } from "./looks.tsx";
 import { useOwns } from "./owners.tsx";
 import { useShown, useTeam, wasAnOwners } from "./team.tsx";
-import { useTrial } from "./timeline.tsx";
+import { useFollows } from "./timeline.tsx";
 import { useQuery, useWhere } from "./ui.tsx";
 
 /** Asks the server at once what is followed. */
@@ -33,8 +33,7 @@ export const looksForFollowed = (): void => {
 
 /** Keeps what is followed up to date, and says over the page that a board is on its way. */
 export function Follows(): ReactNode {
-  // Which tool it is, the first answer says.
-  const isOn = [useTrial("trello"), useTrial("jira")].some((one) => one !== undefined);
+  const isOn = useFollows();
   const { store } = useTeam();
   const { team_ref } = store;
   const answer = useFollowed();

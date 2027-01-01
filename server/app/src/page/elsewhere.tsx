@@ -13,7 +13,7 @@ import { Icon } from "./icons.tsx";
 import { called, Face } from "./looks.tsx";
 import { useOwns } from "./owners.tsx";
 import { useShown, useTeam, When } from "./team.tsx";
-import { useTrial } from "./timeline.tsx";
+import { useFollows } from "./timeline.tsx";
 import { useOpenItem, useWhere } from "./ui.tsx";
 
 const Is = ({ name, children }: { name: string; children: ReactNode }) => (
@@ -43,7 +43,7 @@ export function AlsoOnIt({ of, assignee }: { of: Elsewhere; assignee: string | u
 /** Where it comes from, and the way there, where it still leads to the card. `list`: what its list is called here. */
 export function OfCard({ id, number, of, list, history }: { id: string; number: number; of: Elsewhere; list: string | undefined; history: readonly Event[] }) {
   const followed = useFollowed();
-  const isOn = useTrial("trello") !== undefined;
+  const isOn = useFollows();
   const apart = (isOn ? followed : undefined)?.boards.flatMap(({ apart = [] }) => apart).find((one) => one.id === id);
   const words = cardWords(of, list, history, apart?.what.some((one) => one === "list" || one === "ended") ? apart.there : undefined);
   // Its number is said where it is another than here: whoever has read it there looks for it.
@@ -145,7 +145,7 @@ function TwoWays({ item, whole, of, then }: { item: Item; whole: ItemWhole; of: 
 /** The boards of another tool that are followed, while that is on. */
 export function useBoards(): readonly BoardFollowed[] {
   const followed = useFollowed();
-  const isOn = useTrial("trello") !== undefined;
+  const isOn = useFollows();
   return (isOn && followed?.boards) || NO_BOARDS;
 }
 const NO_BOARDS: readonly BoardFollowed[] = [];

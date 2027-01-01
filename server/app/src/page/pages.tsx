@@ -6,7 +6,7 @@ import type { Found, FoundRequirement, InviteAnswer, Item, Line, PeopleAnswer, P
 import { ask, Failed, inTurn, sentence } from "../core/ask.ts";
 import { keysOf, oneLine } from "../core/acts.ts";
 import { wasUnsure } from "../core/called.ts";
-import { andOf, cameWith, toolName } from "../core/elsewhere.ts";
+import { andOf, cameWith, signsInAs, toolName } from "../core/elsewhere.ts";
 import { placeOfKnown } from "./elsewhere.tsx";
 import { dayOf } from "../core/project.ts";
 import type { Shown } from "../core/store.ts";
@@ -620,7 +620,8 @@ export function PeoplePage(): ReactNode {
 function NamesThere({ of = [], and, isTold }: { of?: Person["elsewhere"] | undefined; and?: string | undefined; isTold: boolean }): ReactNode {
   const { team } = useWhere();
   const navigate = useNavigate();
-  const all: ReactNode[] = of.flatMap<ReactNode>(({ tool, id, name }) => {
+  const all: ReactNode[] = of.flatMap<ReactNode>(({ tool, id, ...one }) => {
+    const name = signsInAs({ tool, ...one });
     if (!name) return [];
     const words = `${name} on ${toolName(tool)}`;
     if (!isTold || tool !== "trello") return [words];

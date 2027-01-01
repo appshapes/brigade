@@ -113,6 +113,7 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       await rows.filter({ hasText: "Mira Lund (Jira 1)" }).getByText("has FERRY-41 and 5 more", { exact: true }).waitFor();
       await rows.filter({ hasText: "Mira Lund (Jira 2)" }).getByText("has no work item here", { exact: true }).waitFor();
       assert.equal(await rows.getByText(/^has /).count(), 2);
+      assert.equal(await its.getByText("@Jira").count(), 0);
       assert.doesNotMatch((await its.innerText()).replaceAll("Somebody on Jira", ""), /Trello|\bcards?\b|archive|on Jira/i);
 
       // The second press, for what was finished by then.
@@ -136,6 +137,11 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       await its.getByText("What changes in Jira comes here once it goes on.").waitFor();
       await its.getByRole("button", { name: "Go on" }).click();
       await its.getByRole("heading", { name: "Ferry app is in step" }).waitFor();
+
+      // Home says what happened to it, and leads there.
+      await on.open("home");
+      await page.getByRole("region", { name: "What changed" }).getByRole("link", { name: /Ferry app, from Jira/ }).click();
+      await page.waitForURL(/\/jira$/);
 
       // A team follows one tool: the other has no page then, and the page of the lists says why it is not offered.
       switches.look = "work";

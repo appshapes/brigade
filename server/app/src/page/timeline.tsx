@@ -25,6 +25,11 @@ export function useTrial(name: TrialName): Trials[TrialName] {
   return useSyncExternalStore(onTrials, () => trialOf(team, name));
 }
 
+/** Whether the work of another tool can be here, for whoever looks: which tool it is, the server's answer says. */
+export function useFollows(): boolean {
+  return [useTrial("trello"), useTrial("jira")].some((one) => one !== undefined);
+}
+
 const isOf = (one: Written) => (isComment(one) ? "comment" : "change");
 
 /** The clock of a day that is drawn from 00 to 24. */
