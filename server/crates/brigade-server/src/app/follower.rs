@@ -1655,7 +1655,7 @@ mod tests {
     use crate::tool::There as Followed;
     use crate::trello::archive::AT_ONCE as CARDS_AT_ONCE;
     use crate::trello::slate::Slate;
-    use crate::trello::tests::{goes_by, setting};
+    use crate::trello::tests::{goes_by, just_asked, setting};
     use crate::trello::{Asking, Looked, Reading};
 
     mod files;
@@ -2464,7 +2464,47 @@ mod tests {
         .await;
     }
 
+    /// Waits for what comes by itself. The minute ends a hang and proves nothing.
+    async fn until(is: impl Fn() -> bool) {
+        let comes = async {
+            while !is() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(60), comes)
+            .await
+            .expect("it comes");
+    }
+
+    /// What somebody does in the pause that the tool wants. A pause is real time, so on a slow machine that can come too late: such a round
+    /// shows nothing, says so, and is made again with a longer pause. The round measures that itself, before it looks at what came of it: a
+    /// fault of the server is never taken for a round that was too late.
+    async fn in_a_pause(round: impl AsyncFn(u64) -> bool) {
+        for seconds in [2, 8, 30] {
+            if round(seconds).await {
+                return;
+            }
+            crate::note::note(&format!(
+                "a round with a pause of {seconds} s was too late and shows nothing"
+            ));
+        }
+        panic!("never was it done before the pause was over, so this shows nothing");
+    }
+
     impl<T: AtTool> Site<T> {
+        /// It looks, and once `is_asked` holds of what it has asked there, which has no answer before that, this is done.
+        async fn looks_while<D>(&self, is_asked: impl Fn() -> bool, does: impl Future<Output = D>) -> D {
+            let holds = |is| self.there(|there, _| there.mood.holds_writes = is);
+            holds(true);
+            let does = async {
+                until(is_asked).await;
+                let done = does.await;
+                holds(false);
+                done
+            };
+            tokio::join!(self.looks(false), does).1
+        }
+
         /// Its owner has what is changed here go there too. A board tells its times to the second, and what was changed in the very second
         /// of the yes does not go, so this ends in the next.
         async fn writes_back(&self) {
@@ -2730,21 +2770,12 @@ mod tests {
             site.acts(json!({"do": "comment", "id": item["id"], "text": "Look at it."}))
                 .await;
         }
-        site.there(|there, _| there.mood.slow = Duration::from_millis(50));
-        let stops = async {
-            while site.written().is_empty() {
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
-            site.owner(|browser, team, tool, board| {
-                ConnectionAsk::WriteBack(browser, team, tool, board, (false, false))
-            })
-            .await;
-            site.written().len()
-        };
-        let ((), before) = tokio::join!(site.looks(false), stops);
-        assert!((before..=before + 1).contains(&site.written().len()));
-        assert!(before < 8);
+        let stops = site.owner(|browser, team, tool, board| {
+            ConnectionAsk::WriteBack(browser, team, tool, board, (false, false))
+        });
+        site.looks_while(|| !site.written().is_empty(), stops).await;
         let written = site.written().len();
+        assert_eq!(written, 1, "the one that was on its way");
         site.after(1).await;
         assert_eq!(site.written().len(), written);
         // With a new yes none of them goes: they are from before it.
@@ -2756,26 +2787,33 @@ mod tests {
     /// Trello wants a pause of the first thing that goes, and its owner takes the yes back meanwhile: it is not sent again.
     #[tokio::test]
     async fn what_trello_had_wait_does_not_go_once_the_yes_is_taken_back() {
-        let site = Site::new("back-waits").await;
-        site.looks(true).await;
-        site.writes_back().await;
-        let item = site.item(41).await;
-        site.acts(json!({"do": "comment", "id": item["id"], "text": "Look at it."}))
-            .await;
-        site.there(|there, _| there.mood.busy_writes = (1, 2));
-        let stops = async {
-            while site.written().is_empty() {
-                tokio::time::sleep(Duration::from_millis(5)).await;
+        in_a_pause(async |seconds| {
+            let site = Site::new(&format!("back-waits-{seconds}")).await;
+            site.looks(true).await;
+            site.writes_back().await;
+            let item = site.item(41).await;
+            site.acts(json!({"do": "comment", "id": item["id"], "text": "Look at it."}))
+                .await;
+            site.there(|there, _| there.mood.busy_writes = (1, seconds));
+            // From before the pause, so that whatever is done by so much later is done in it. What came of it is not asked before that.
+            let from = Instant::now();
+            let stops = async {
+                until(|| !site.written().is_empty()).await;
+                site.owner(|browser, team, tool, board| {
+                    ConnectionAsk::WriteBack(browser, team, tool, board, (false, false))
+                })
+                .await;
+                from.elapsed() < Duration::from_secs(seconds)
+            };
+            let ((), is_in_time) = tokio::join!(site.looks(false), stops);
+            if is_in_time {
+                assert_eq!(site.written().len(), 1);
+                let card = site.there(|there, board| there.numbered(board, 41));
+                assert_eq!(site.own_notes(&card), [""; 0]);
             }
-            site.owner(|browser, team, tool, board| {
-                ConnectionAsk::WriteBack(browser, team, tool, board, (false, false))
-            })
-            .await;
-        };
-        tokio::join!(site.looks(false), stops);
-        assert_eq!(site.written().len(), 1);
-        let card = site.there(|there, board| there.numbered(board, 41));
-        assert_eq!(site.own_notes(&card), [""; 0]);
+            is_in_time
+        })
+        .await;
     }
 
     /// The board waits while some of it is on its way. The rest goes once it goes on, though nothing more was changed here.
@@ -2793,22 +2831,13 @@ mod tests {
             site.owner(|browser, team, tool, board| ConnectionAsk::Pause(browser, team, tool, board, is))
                 .await;
         };
-        site.there(|there, _| there.mood.slow = Duration::from_millis(50));
-        let stops = async {
-            while site.written().is_empty() {
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
-            pauses(true).await;
-        };
-        tokio::join!(site.looks(false), stops);
-        assert!(site.written().len() < 8);
-        site.there(|there, _| there.mood.slow = Duration::ZERO);
+        site.looks_while(|| !site.written().is_empty(), pauses(true))
+            .await;
         site.after(1).await;
-        let before = site.written().len();
+        assert_eq!(site.written().len(), 1, "the one that was on its way");
         pauses(false).await;
         site.looks(true).await;
         site.after(1).await;
-        assert!(site.written().len() > before);
         assert_eq!(site.written().len(), 8);
     }
 
@@ -2821,11 +2850,7 @@ mod tests {
         let item = site.item(41).await;
         site.acts(json!({"do": "comment", "id": item["id"], "text": "The first."}))
             .await;
-        site.there(|there, _| there.mood.slow = Duration::from_millis(200));
         let more = async {
-            while site.written().is_empty() {
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
             site.acts(json!({"do": "comment", "id": item["id"], "text": "The second."}))
                 .await;
             site.acts(json!({"do": "move", "id": item["id"], "list": "todo"}))
@@ -2833,9 +2858,9 @@ mod tests {
             // The board is asked for again while it is busy.
             site.looks(false).await;
         };
-        tokio::join!(site.looks(false), more);
-        site.there(|there, _| there.mood.slow = Duration::ZERO);
-        let woken = tokio::time::timeout(Duration::from_secs(5), site.follower.wake.notified());
+        site.looks_while(|| !site.written().is_empty(), more).await;
+        // The minute ends a hang: nothing else wakes it here.
+        let woken = tokio::time::timeout(Duration::from_secs(60), site.follower.wake.notified());
         assert!(woken.await.is_ok(), "it is looked at again at once");
         site.looks(false).await;
         let card = site.there(|there, board| there.numbered(board, 41));
@@ -2855,8 +2880,16 @@ mod tests {
         let mut work = site.rig.engine.here().await.unwrap().remove(0);
         assert!(is_its_turn(&work));
         let ended = |seconds: i64| (now().plus_seconds(-900), Some(now().plus_seconds(-seconds)));
-        work.for_others = vec![ended(600), ended(BETWEEN_TWO - 5)];
-        assert!(!is_its_turn(&work));
+        // Judged before the five seconds are over, or judged again.
+        let waits = loop {
+            let from = Instant::now();
+            work.for_others = vec![ended(600), ended(BETWEEN_TWO - 5)];
+            let waits = !is_its_turn(&work);
+            if from.elapsed() < Duration::from_secs(4) {
+                break waits;
+            }
+        };
+        assert!(waits);
         work.for_others = vec![ended(600), ended(BETWEEN_TWO)];
         assert!(is_its_turn(&work));
     }
@@ -3011,6 +3044,8 @@ mod tests {
         assert_eq!(press().await.unwrap_err().details["reason"], "not_there");
         let asked = site.at.count("members/me/boards");
         for _ in 0..20 {
+            // However long the presses take here, each comes right after the question.
+            just_asked(&site.with.trello);
             let soon = tokio::time::timeout(Duration::from_millis(1), press()).await;
             assert!(soon.is_err(), "it waits");
         }
@@ -3553,11 +3588,16 @@ mod tests {
         let work = site.rig.engine.here().await.unwrap().remove(0);
         let had = (work.workspace.as_str(), work.followed.added.as_str());
         goes_by(&site.with.trello, Duration::from_secs(60));
-        site.there(|there, _| there.mood.slow = Duration::from_millis(300));
+        let question = "members/me/boards";
+        let holds = |is: bool| site.there(|there, _| there.mood.holds = is.then(|| question.to_owned()));
+        holds(true);
+        let asked = site.at.count(question);
         let trello = Arc::clone(&site.with.trello);
         let minute = tokio::spawn(async move { trello.pulses().await.is_ok() });
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        let pressed = site.with.trello.taken_back(of, &site.board, had).await;
+        until(|| site.at.count(question) > asked).await;
+        // The press waits before the answer goes: what is named first here runs first.
+        let press = site.with.trello.taken_back(of, &site.board, had);
+        let (pressed, ()) = tokio::join!(press, async { holds(false) });
         assert!(minute.await.unwrap());
         assert!(pressed.is_ok(), "{:?}", pressed.unwrap_err().details);
     }
@@ -3900,6 +3940,10 @@ mod tests {
             card
         });
         for _ in 0..3 {
+            // However long it takes here, no more than a moment goes by between them.
+            for its in held(&site.follower.its).values_mut() {
+                its.silent = its.silent.map(|_| Instant::now());
+            }
             site.follower.heard(&site.board, Some(&card));
             site.looks(false).await;
         }

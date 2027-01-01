@@ -575,22 +575,13 @@ async fn a_word_that_is_taken_back_stops_what_is_on_its_way() {
         for nth in 0..8 {
             site.adds(&format!("Lifebelt {nth}"), json!({})).await;
         }
-        site.there(|there, _| there.mood.slow = Duration::from_millis(50));
-        let stops = async {
-            while site.asked_for() == 0 {
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
-            site.owner(|browser, team, tool, board| match is_switch {
-                true => ConnectionAsk::NewWork(browser, team, tool, board, false),
-                false => ConnectionAsk::WriteBack(browser, team, tool, board, (false, false)),
-            })
-            .await;
-            site.asked_for()
-        };
-        let ((), before) = tokio::join!(site.looks(false), stops);
-        assert!((before..=before + 1).contains(&site.asked_for()));
+        let stops = site.owner(|browser, team, tool, board| match is_switch {
+            true => ConnectionAsk::NewWork(browser, team, tool, board, false),
+            false => ConnectionAsk::WriteBack(browser, team, tool, board, (false, false)),
+        });
+        site.looks_while(|| site.asked_for() > 0, stops).await;
         let asked = site.asked_for();
-        assert!(asked < 8);
+        assert_eq!(asked, 1, "the one that was on its way");
         site.after(1).await;
         assert_eq!(site.asked_for(), asked);
         // Those that are there are known, also where nothing more may go: they have their cards' numbers.
@@ -688,11 +679,7 @@ async fn a_card_whose_number_is_taken_here_leaves_both_theirs() {
 async fn what_is_changed_while_its_card_is_made_goes_after_it<T: AtTool>() {
     let site = Site::<T>::has_new_work("makes-meanwhile").await;
     let item = site.adds("Paint the gate", json!({"description": "Red."})).await;
-    site.there(|there, _| there.mood.slow = Duration::from_millis(300));
     let changes = async {
-        while site.asked_for() == 0 {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
         let id = &item["id"];
         site.acts(
             json!({"do": "edit", "id": id, "title": {"was": "Paint the gate", "is": "Paint the quay gate"}}),
@@ -702,8 +689,7 @@ async fn what_is_changed_while_its_card_is_made_goes_after_it<T: AtTool>() {
         site.acts(json!({"do": "comment", "id": id, "text": "I have begun."}))
             .await;
     };
-    tokio::join!(site.looks(false), changes);
-    site.there(|there, _| there.mood.slow = Duration::ZERO);
+    site.looks_while(|| site.asked_for() > 0, changes).await;
     site.after(1).await;
     site.after(1).await;
     assert_eq!(site.asked_for(), 1);
