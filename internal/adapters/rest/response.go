@@ -95,7 +95,7 @@ type request struct {
 	headers map[string]string
 }
 
-// call performs one request with the command's own 20 s deadline.
+// call performs one request with the command's own 19 s deadline.
 func (c *command) call(path string, in any, out protocol.Validator) error {
 	ctx, cancel := context.WithTimeout(c.ctx, requestTimeout)
 	defer cancel()

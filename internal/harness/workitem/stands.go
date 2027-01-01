@@ -142,8 +142,11 @@ func stateWords(was, is string) string {
 // Ended reports whether somebody said that the item ended: done, dropped,
 // or closed when no more could be said. An item in the list for finished
 // work that nobody ended is none.
-func (it *Item) Ended() bool {
-	return it.State == StateDone || it.State == StateDropped || it.State == StateEnded
+func (it *Item) Ended() bool { return isEnd(it.State) }
+
+// isEnd reports whether a state says that something ended, however it did.
+func isEnd(state string) bool {
+	return state == StateDone || state == StateDropped || state == StateEnded
 }
 
 // InProgress reports whether the list with that key is one for work in

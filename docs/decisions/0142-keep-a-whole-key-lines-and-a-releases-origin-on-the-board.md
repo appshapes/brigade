@@ -1,4 +1,4 @@
-# 0140. Keep a whole key, lines and a release's origin on the board
+# 0142. Keep a whole key, lines and a release's origin on the board
 
 - **Status:** Accepted
 - **Date:** 2027-01-01

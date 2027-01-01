@@ -115,10 +115,9 @@ Details: [Let people sign in to the board](sign-in.md).
 
 In trial: a team's board comes here and stays in step with Trello.
 
-1. Read what you agree to with Atlassian, which has a clause on competing products.
-2. Make a Trello account for Brigade, and signed in as that account an app with an API key, and a token that may read.
-3. Put the key and the token, and the key's secret where Trello can reach your server, into a file each, and name them with the account's mail address under `trello` in the file that `--app-config` names.
-4. `brigade-server --check-trello --app-config <file>` says whether it is right. Then start the server again.
+1. Make a Trello account for Brigade, and signed in as that account an app with an API key, and a token that may read.
+2. Put the key and the token, and the key's secret where Trello can reach your server, into a file each, and name them with the account's mail address under `trello` in the file that `--app-config` names.
+3. `brigade-server --check-trello --app-config <file>` says whether it is right. Then start the server again.
 
 Details: [Let teams bring their board from Trello](trello.md).
 
