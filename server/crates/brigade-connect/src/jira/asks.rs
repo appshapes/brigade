@@ -17,6 +17,9 @@ pub type Id = u64;
 /// The most issues that are given whole at once.
 pub const MOST_ISSUES: usize = 100;
 
+/// The most spaces that one question names: Jira gives no more on a page.
+pub const MOST_SPACES: usize = 50;
+
 /// A question: a path at the site, and the body of one that has it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ask {
@@ -57,6 +60,13 @@ pub fn space(id: Id) -> Ask {
     get(format!("/rest/api/3/project/search?id={id}&expand=insight"))
 }
 
+/// These spaces, [`MOST_SPACES`] of them at the most, as [`space`] asks for one: those of them that the account can open.
+#[must_use]
+pub fn spaces(ids: &[Id]) -> Ask {
+    let ids: String = ids.iter().map(|id| format!("id={id}&")).collect();
+    get(format!("/rest/api/3/project/search?{ids}expand=insight"))
+}
+
 /// The statuses that each of its types can have.
 #[must_use]
 pub fn statuses(space: Id) -> Ask {
@@ -74,8 +84,18 @@ pub fn versions(space: Id, from: usize) -> Ask {
 /// The rows of all its issues, the newest first, as many as Jira gives at once. `next` is what the page before ended with.
 #[must_use]
 pub fn rows(space: Id, next: Option<&str>) -> Ask {
+    search(&format!("project = {space}"), next)
+}
+
+/// The same of those that were changed in the last so many minutes. A time of day would be read in the time zone of the account.
+#[must_use]
+pub fn changed(space: Id, minutes: u64, next: Option<&str>) -> Ask {
+    search(&format!("project = {space} AND updated >= -{minutes}m"), next)
+}
+
+fn search(of: &str, next: Option<&str>) -> Ask {
     let mut body = json!({
-        "jql": format!("project = {space} ORDER BY created DESC"),
+        "jql": format!("{of} ORDER BY created DESC"),
         "fields": ROW,
         "maxResults": 5000,
     });
@@ -118,6 +138,8 @@ members!(Spaces { values: Vec<Box<RawValue>> });
 members!(Counted {
     insight: super::Insight
 });
+members!(Beats { id: String, name: String, insight: Insight });
+members!(Insight { total = "totalIssueCount": usize, changed = "lastIssueUpdateTime": String });
 members!(Versions { values: Vec<IgnoredAny>, is_last = "isLast": bool });
 members!(Rows { issues: Vec<IgnoredAny>, next = "nextPageToken": Option<String>, is_last = "isLast": bool });
 members!(Whole { issues: Vec<Of>, errors = "issueErrors": Vec<IgnoredAny> });
@@ -137,6 +159,33 @@ pub fn of_space(text: &str) -> Option<Option<(String, usize)>> {
     };
     let of: Counted = serde_json::from_str(one.get()).ok()?;
     Some(Some((one.get().to_owned(), of.insight.total)))
+}
+
+/// A space, as the one question for all that are followed has it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Beat {
+    pub id: Id,
+    pub name: String,
+    /// How many issues Jira counts in it.
+    pub total: usize,
+    /// When an issue of it was changed last, as Jira writes it. It goes back when the one that was changed last is deleted.
+    pub changed: String,
+}
+
+/// The spaces that came of those that were asked for.
+#[must_use]
+pub fn of_spaces(text: &str) -> Option<Vec<Beat>> {
+    let one = |one: Box<RawValue>| {
+        let of: Beats = serde_json::from_str(one.get()).ok()?;
+        Some(Beat {
+            id: of.id.parse().ok()?,
+            name: of.name,
+            total: of.insight.total,
+            changed: of.insight.changed,
+        })
+    };
+    let of: Spaces = serde_json::from_str(text).ok()?;
+    of.values.into_iter().map(one).collect()
 }
 
 /// How many versions are on a page, and whether it is the last.
@@ -172,4 +221,56 @@ pub fn of_issues(text: &str) -> Option<(Vec<(Id, usize)>, usize)> {
 #[must_use]
 pub fn of_comments(text: &str) -> Option<usize> {
     Some(serde_json::from_str::<Notes>(text).ok()?.comments.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_question_names_the_spaces_that_are_followed_and_no_other() {
+        let ask = spaces(&[10_001, 10_002]);
+        assert_eq!(
+            (ask.path.as_str(), ask.body),
+            ("/rest/api/3/project/search?id=10001&id=10002&expand=insight", None)
+        );
+    }
+
+    #[test]
+    fn a_space_says_when_it_was_changed_last_and_one_with_no_issue_says_nothing() {
+        let text = r#"{"isLast": true, "values": [
+            {"id": "10001", "key": "QUAY", "name": "Quay app",
+             "insight": {"totalIssueCount": 12, "lastIssueUpdateTime": "2027-01-01T09:30:00.000+0000"}},
+            {"id": "10002", "key": "TIDE", "name": "Tide tables", "insight": {"totalIssueCount": 0}}]}"#;
+        let beat = |id, name: &str, total, changed: &str| Beat {
+            id,
+            name: name.to_owned(),
+            total,
+            changed: changed.to_owned(),
+        };
+        let all = [
+            beat(10_001, "Quay app", 12, "2027-01-01T09:30:00.000+0000"),
+            beat(10_002, "Tide tables", 0, ""),
+        ];
+        assert_eq!(of_spaces(text).as_deref(), Some(&all[..]));
+        assert_eq!(of_spaces(r#"{"values": [{"id": "none"}]}"#), None);
+        assert_eq!(of_spaces("no answer of Jira's"), None);
+    }
+
+    #[test]
+    fn what_changed_is_asked_for_by_minutes_in_one_space() {
+        let body = |ask: Ask| serde_json::from_str::<Value>(&ask.body.unwrap()).unwrap();
+        let first = body(changed(10_001, 12, None));
+        assert_eq!(
+            first["jql"],
+            "project = 10001 AND updated >= -12m ORDER BY created DESC"
+        );
+        assert_eq!(first["fields"], json!(ROW));
+        assert_eq!(first.get("nextPageToken"), None);
+        assert_eq!(body(changed(10_001, 12, Some("more")))["nextPageToken"], "more");
+        assert_eq!(
+            body(rows(10_001, None))["jql"],
+            "project = 10001 ORDER BY created DESC"
+        );
+    }
 }
