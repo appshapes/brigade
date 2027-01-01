@@ -58,4 +58,4 @@ What stays:
 - Finished(1)
 - Epics(2)
 - texts that lost something: 0
-It uses {WebLinks}, and 0 fields of its own
+It uses [WebLinks], and 0 fields of its own

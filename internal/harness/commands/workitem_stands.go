@@ -272,7 +272,7 @@ func workItemWaitsAsked(ask *workItemAsk, board *workitem.Board, it *workitem.It
 		if i := slices.IndexFunc(said, w.Same); i >= 0 {
 			w = said[i]
 			w.Decision = ""
-		} else if err := askable(board, to, "waits_on"); err != nil {
+		} else if err := cmp.Or(askable(board, to, "waits_on"), oneOfAlike(board, asked.Member, "waits_on")); err != nil {
 			return nil, err
 		}
 		if !slices.ContainsFunc(waits, w.Same) {

@@ -171,7 +171,10 @@ function goingOut<Of extends Item | ItemWhole>({ releases: _, ...item }: Of, rel
 /** What a release carried is back on the board with whatever is said of it next. */
 function stated<Of extends Item | ItemWhole>({ shipped: _, ...item }: Of, state: State, seen: Seen): Of {
   const is = { ...item, state } as Of;
-  return { ...is, stands: standsOf(seen, is) };
+  const stands = standsOf(seen, is);
+  // What carried it did so before it was opened again.
+  const was = stands !== "done" && item.in_releases && Object.fromEntries(Object.entries(item.in_releases).map(([id, how]) => [id, how === "carried" ? "earlier" : how]));
+  return { ...is, stands, ...(was && { in_releases: was }) };
 }
 
 /** An item that goes out in no release still to come once it is put off or dropped. */
@@ -533,6 +536,7 @@ export function undo(act: Act, before: Seen, now: Seen, id: string | undefined, 
       // Once it is there it is read there, so nothing puts it there but whoever says so.
       return act.board ? { acts: [{ do: "onto", id: act.id, board: null }] } : { not: "Say at the work item’s line Trello that it goes there." };
     case "releases":
+      if (act.remove.length > 0 && (is?.stands === "later" || is?.stands === "dropped")) return { not: "What is put off or dropped goes out in no release." };
       return { acts: [{ ...act, add: act.remove, remove: act.add }] };
     case "put": {
       if (!was || (is?.roadmap ?? null) !== act.roadmap) return since;
@@ -729,7 +733,8 @@ export function said(act: Act, seen: Seen, then: Seen & { items: Item[] }, { amo
       if (typeof act.place !== "object") return `${name} stands ${act.place === "top" ? "first" : "last"} now`;
       return `${name} stands ${act.place.before ? "before" : "after"} ${requirementOf(then.pages, act.place.before ?? act.place.after!)?.one.label || "another one"} now`;
     case "releases":
-      return `${name} goes out in ${listed([...act.add, ...act.remove].map((id) => releaseWords(then, id)))}${act.add.length > 0 ? "" : " no more"}`;
+      // One that takes the place of another is what there is to say.
+      return `${name} goes out in ${listed((act.add.length > 0 ? act.add : act.remove).map((id) => releaseWords(then, id)))}${act.add.length > 0 ? "" : " no more"}`;
     case "in-project":
       return `${name} is of ${act.project === null ? "no project of its own" : (then.projects?.find(({ id }) => id === bareId(act.project!))?.name ?? "another project")}`;
     case "serves":

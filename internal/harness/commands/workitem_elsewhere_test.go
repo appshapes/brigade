@@ -162,3 +162,151 @@ func TestSomebodyNotHereYet(t *testing.T) {
 		t.Errorf("%d files were written", after-before)
 	}
 }
+
+// TestTwoOfOneNameElsewhere (work item 813): two people of another tool have
+// one name there, and each is shown with their username behind it. The name
+// that `brigade board people` prints means that one, and the name alone means
+// neither and is written nowhere.
+func TestTwoOfOneNameElsewhere(t *testing.T) {
+	t.Parallel()
+	f, folder := withNotes(t)
+	const kim, sam = "00000000000000c1", "00000000000000c2"
+	person := func(id, name, username, more string) {
+		t.Helper()
+		dir := filepath.Join(folder, "people", id)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		doc := `{"v":1,"item":"` + id + `","seq":1,"at":"2026-01-01T00:00:00Z","person":{"name":"` + name + `","elsewhere":[{"tool":"trello","id":"` + username + `","name":"` + username + `","shown":"Kim Ortiz"}]` + more + `}}`
+		if err := os.WriteFile(filepath.Join(dir, "000000001-1767225600000-00000001.json"), []byte(doc), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	person(kim, "Kim Ortiz (kim-ortiz)", "kim-ortiz", `,"not_here":true`)
+	person(sam, "Kim Ortiz (sam.okafor)", "sam.okafor", `,"not_here":true`)
+
+	for name, id := range map[string]string{"Kim Ortiz (kim-ortiz)": kim, "kim ortiz (sam.okafor)": sam} {
+		f.workItem(t, WorkItemOptions{To: name}, "", "assign", "1")
+		if it := readBoard(t, folder).ByNumber(1)[0]; it.AssigneeID != id {
+			t.Errorf("--to %q gives it to %q (%s)", name, it.Assignee, it.AssigneeID)
+		}
+		f.workItem(t, WorkItemOptions{To: name}, "", "list")
+	}
+
+	before := len(changeFiles(t, folder))
+	for what, run := range map[string]func() error{
+		"assign": func() error {
+			return WorkItem(f.inv(f.sessionEnv(), "", "assign", "1"), WorkItemOptions{To: "Kim Ortiz"})
+		},
+		"several": func() error {
+			return WorkItem(f.inv(f.sessionEnv(), "", "assign", "1", "2"), WorkItemOptions{To: "KIM ortiz"})
+		},
+		"add": func() error {
+			return WorkItem(f.inv(f.sessionEnv(), "One more\n", "add"), WorkItemOptions{To: "Kim Ortiz"})
+		},
+		"list": func() error { return WorkItem(f.inv(f.sessionEnv(), "", "list"), WorkItemOptions{To: "Kim Ortiz"}) },
+		"comment": func() error {
+			return WorkItem(f.inv(f.sessionEnv(), "Can you?", "comment", "1"), WorkItemOptions{For: ptrTo("Kim Ortiz")})
+		},
+		"waits": func() error {
+			return WorkItem(f.inv(f.sessionEnv(), "the numbers", "waits", "1"), WorkItemOptions{Each: []string{"Kim Ortiz"}})
+		},
+		"a question": func() error {
+			return Decision(f.inv(f.sessionEnv(), "Which?"), DecisionOptions{To: "Kim Ortiz", Card: 1})
+		},
+		"whose word a decision is": func() error {
+			return Decision(f.inv(f.sessionEnv(), "question: Which?\noption: North\nanswer: North\nnext: nothing\n", "record", "1"), DecisionOptions{GivenBy: "Kim Ortiz"})
+		},
+		"what a decision waits for": func() error {
+			return Decision(f.inv(f.sessionEnv(), "question: Which?\noption: North\nanswer: North\nnext: Kim Ortiz | the papers\n", "record", "1"), DecisionOptions{BySession: true})
+		},
+	} {
+		var is *protocol.Error
+		if err := run(); !errors.As(err, &is) || is.Details["reason"] != ReasonManyMembers ||
+			!strings.Contains(is.Message, `2 people have that name on Trello. Name the one you mean: "Kim Ortiz (kim-ortiz)" or "Kim Ortiz (sam.okafor)". Nothing was changed`) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	if after := len(changeFiles(t, folder)); after != before {
+		t.Errorf("%d files were written", after-before)
+	}
+
+	// What has the name alone, from before, is listed under it.
+	put := filepath.Join(folder, "items", miraItem)
+	if err := os.MkdirAll(put, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	doc := `{"v":1,"item":"` + miraItem + `","seq":1,"at":"2026-01-01T00:00:00Z","by":"dana","set":{"number":77,"title":"From before","list":"todo","assignee":"Kim Ortiz"}}`
+	if err := os.WriteFile(filepath.Join(put, "000000001-1767225600000-00000001.json"), []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	hasAll(t, f.workItem(t, WorkItemOptions{To: "Kim Ortiz"}, "", "list"), "From before")
+
+	// One of the two is somebody of the team, who has the name alone here.
+	person(kim, "Kim Ortiz", "kim-ortiz", "")
+	f.workItem(t, WorkItemOptions{To: "Kim Ortiz"}, "", "assign", "1")
+	if it := readBoard(t, folder).ByNumber(1)[0]; it.AssigneeID != kim {
+		t.Errorf("the name of somebody of the team gives it to %q (%s)", it.Assignee, it.AssigneeID)
+	}
+	// They go by another name here: the one with the name behind is not taken in their place.
+	person(kim, "Kim from the quay", "kim-ortiz", "")
+	var is *protocol.Error
+	err := WorkItem(f.inv(f.sessionEnv(), "", "assign", "1"), WorkItemOptions{To: "Kim Ortiz"})
+	if !errors.As(err, &is) || !strings.Contains(is.Message, `"Kim from the quay" or "Kim Ortiz (sam.okafor)"`) {
+		t.Errorf("one of them goes by another name here: %v", err)
+	}
+}
+
+// TestTheNameOfSomebodyWhoWaits (work item 813): one person of another tool
+// has the tool behind the name, because a colleague joined under it and waits
+// for the owner. The board has nobody for that one, and the name means them.
+func TestTheNameOfSomebodyWhoWaits(t *testing.T) {
+	t.Parallel()
+	f, folder := withNotes(t)
+	dir := filepath.Join(folder, "people", mira)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	doc := `{"v":1,"item":"` + mira + `","seq":1,"at":"2026-01-01T00:00:00Z","person":{"name":"Mira Lund (Trello)","elsewhere":[{"tool":"trello","id":"m1","name":"miralund","shown":"Mira Lund"}],"not_here":true}}`
+	if err := os.WriteFile(filepath.Join(dir, "000000001-1767225600000-00000001.json"), []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.workItem(t, WorkItemOptions{To: "Mira Lund"}, "", "list")
+	f.workItem(t, WorkItemOptions{To: "Mira Lund"}, "", "assign", "1")
+	if it := readBoard(t, folder).ByNumber(1)[0]; it.Assignee != "Mira Lund" || it.AssigneeID != "" {
+		t.Errorf("it is given to %q (%s)", it.Assignee, it.AssigneeID)
+	}
+	for _, question := range []string{"Which?", "When?"} {
+		if err := Decision(f.inv(f.sessionEnv(), question), DecisionOptions{To: "Mira Lund", Card: 1}); err != nil {
+			t.Errorf("they can be asked: %v", err)
+		}
+	}
+
+	// Two on Trello have the name afterwards. The questions were put to the
+	// one who waits, and their answers are written down.
+	for id, username := range map[string]string{mira: "miralund", "00000000000000c2": "mira.lund"} {
+		dir := filepath.Join(folder, "people", id)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		doc := `{"v":1,"item":"` + id + `","seq":2,"at":"2026-01-02T00:00:00Z","person":{"name":"Mira Lund (` + username + `)","elsewhere":[{"tool":"trello","id":"` + username + `","name":"` + username + `","shown":"Mira Lund"}],"not_here":true}}`
+		if err := os.WriteFile(filepath.Join(dir, "000000002-1767312000000-00000002.json"), []byte(doc), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	asked := workitem.Decisions(readBoard(t, folder).ByNumber(1)[0].Comments)
+	if len(asked) != 2 {
+		t.Fatalf("%d questions on the board", len(asked))
+	}
+	says := func(form string, args ...string) error {
+		return Decision(f.inv(f.sessionEnv(), form, args...), DecisionOptions{GivenBy: "Mira Lund"})
+	}
+	if err := says("question: And then?\nanswer: North\nnext: nothing\n", "record", "1"); err == nil {
+		t.Error("a decision that nobody was asked for is given to neither")
+	}
+	if err := says("answer: North\nnext: nothing\n", "answer", "1", asked[0].Version); err != nil {
+		t.Errorf("their answer is written down: %v", err)
+	}
+	// So is one with which the session closes what it asked.
+	hasAll(t, f.decision(t, DecisionOptions{Close: asked[1].Ask, GivenBy: "Mira Lund"}, "Noon\n"), "answered on 1 as ")
+}

@@ -5,7 +5,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use brigade_board::time::Instant as Moment;
-use brigade_connect::jira::{Answered, Settled, Space, read};
+use brigade_connect::jira::{Answered, Settled, read};
+use brigade_connect::source::SourceBoard;
 use serde_json::{Value, json};
 
 use super::calls::Calls;
@@ -36,7 +37,7 @@ fn read_at() -> Moment {
 }
 
 /// What the module makes of the files of a space, as they are.
-fn of_files(name: &str) -> Space {
+fn of_files(name: &str) -> SourceBoard {
     let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../brigade-connect/testdata/spaces");
     let text = |file: &str| fs::read_to_string(directory.join(name).join(file)).ok();
     let pages = |kind: &str| -> Vec<String> {
@@ -62,11 +63,11 @@ fn of_files(name: &str) -> Space {
     read(&answered, ACCOUNT, &Settled::default(), read_at()).unwrap()
 }
 
-async fn of_jira(at: &StandIn, calls: &Calls) -> Result<Space, Trouble> {
+async fn of_jira(at: &StandIn, calls: &Calls) -> Result<SourceBoard, Trouble> {
     let (settled, count) = (Settled::default(), AtomicUsize::new(0));
     let whole = whole(calls, at.id(0), &settled, read_at(), &count).await?;
     let space = whole.space(&settled, read_at())?;
-    assert!(count.load(Ordering::Relaxed) >= space.board.cards.len());
+    assert!(count.load(Ordering::Relaxed) >= space.cards.len());
     Ok(space)
 }
 

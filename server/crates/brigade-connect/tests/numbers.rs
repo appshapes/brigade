@@ -48,6 +48,7 @@ fn card(board: &str, number: i64) -> SourceCard {
         made_at: at(-9000),
         made_by: None,
         is_own: false,
+        ..SourceCard::default()
     }
 }
 
@@ -60,6 +61,7 @@ fn there(board: &str, numbers: impl IntoIterator<Item = i64>) -> SourceBoard {
             id: "Ideas".to_owned(),
             name: "Ideas".to_owned(),
             is_archived: false,
+            ..SourceList::default()
         }],
         cards: numbers.into_iter().map(|number| card(board, number)).collect(),
         ..SourceBoard::default()

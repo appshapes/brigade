@@ -7,7 +7,8 @@ use std::time::Duration;
 use brigade_board::time::Instant as Moment;
 use brigade_connect::apart::apart;
 use brigade_connect::jira::asks::{self, Ask, Id, MOST_ISSUES};
-use brigade_connect::jira::{self, Answered, Settled, Space};
+use brigade_connect::jira::{self, Answered, Settled};
+use brigade_connect::source::SourceBoard;
 
 use super::calls::Calls;
 use crate::trello::Trouble;
@@ -61,7 +62,7 @@ impl Whole {
     }
 
     /// The space as it comes here.
-    pub fn space(&self, settled: &Settled, at: Moment) -> Result<Space, Trouble> {
+    pub fn space(&self, settled: &Settled, at: Moment) -> Result<SourceBoard, Trouble> {
         self.read(|answered| jira::read(answered, &self.account, settled, at).ok())
     }
 }

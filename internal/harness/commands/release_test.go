@@ -89,7 +89,7 @@ func TestReleases(t *testing.T) {
 		t.Errorf("put off, and still to go out in %v", it.Releases)
 	}
 	f.workItem(t, WorkItemOptions{Releases: []string{"Lantern server 1.2"}}, "", "waits", "4")
-	hasAll(t, f.say(t, Release, none, "", "drop", "Lantern", "server 1.2"), "to go out in it, and in none now unless they name another: 2\n", "4 waited on it: ask whether it is still needed")
+	hasAll(t, f.say(t, Release, none, "", "drop", "Lantern", "server 1.2"), "was to go out in it, and goes out in none now: 2\n", "4 waited on it: ask whether it is still needed")
 	hasAll(t, f.say(t, Release, none, "", "drop", "Lantern", "1.1"), "in doubt: Lantern R1", "the release Lantern 1.1, which it was said of, was dropped")
 	id := readBoard(t, folder).Releases(readBoard(t, folder).Projects()[0].ID)[1].ID
 	hasAll(t, f.say(t, Release, ProjectOptions{Back: true}, "", "drop", "Lantern", id), `taken back: "Lantern 1.1"`)

@@ -115,16 +115,23 @@ export interface OneThere {
   /** The name they are shown by there, or where nobody has told it yet the one they sign in with. */
   name: string;
   also: string | undefined;
+  /** The name that means them alone, in a sentence: of several who are shown by one name there, with what each signs in with. */
+  who: string;
   person: Person;
 }
 /** Everybody of a tool whom the team knows, those of the team first. */
 export function allThere(people: readonly Person[], tool: string): OneThere[] {
   const all = people.flatMap((person) => (person.elsewhere ?? []).filter((one) => one.tool === tool).map((one) => {
     const name = one.shown || (person.not_here ? person.name : one.name || person.name);
-    return { id: one.id, name, also: alsoThere({ name, elsewhere: [one] }, tool), person };
+    return { id: one.id, name, username: one.name, also: alsoThere({ name, elsewhere: [one] }, tool), who: name, person };
   }));
+  // Of two of one name each has what they sign in with, also where that says no more than the name.
+  for (const one of all) if (one.username && isShared(one.name, all)) [one.also, one.who] = [`@${one.username}`, `${one.name} (${one.username})`];
   return all.sort((a, b) => Number(!!a.person.not_here) - Number(!!b.person.not_here) || a.name.localeCompare(b.name));
 }
+
+/** Whether several of them have that name. Letter case makes no difference, as in the names of the team's people. */
+export const isShared = (name: string, all: readonly { name: string }[]): boolean => all.filter((one) => one.name.toLowerCase() === name.toLowerCase()).length > 1;
 
 /** What a changed match does, as the owner is asked: how many work items go from whom to whom, and that what people gave here stays. `undefined` is nobody of the team, and `there` their name on Trello. */
 export function goesSaid(goes: number, there: string, from: string | undefined, to: string | undefined, isFromYou: boolean, isToYou: boolean): string {

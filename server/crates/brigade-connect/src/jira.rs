@@ -16,7 +16,9 @@ use serde_json::Value;
 use serde_json::value::RawValue;
 
 use crate::source::{
-    Commenters, Is, Label, SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson, Stands, Takes, Tool,
+    Behind, Commenters, End, Given, Is, Label, Line, Means, NotHere, Other, Piece, ReleasesAre, SourceBoard,
+    SourceCard, SourceList, SourceNote, SourcePerson, SourceRelease, SourceTag, Stands, StaysThere, Takes,
+    Tool, Uses, Was, Ways, Writers,
 };
 use crate::trello::or_none;
 
@@ -33,13 +35,8 @@ macro_rules! members {
 
 pub mod asks;
 pub mod names;
-pub mod shape;
 pub mod text;
 pub mod way;
-
-use shape::{
-    Behind, End, Hung, Line, Means, NotHere, Other, ReleasesAre, SourceRelease, SourceTag, StaysThere,
-};
 
 pub const JIRA: Tool = Tool {
     key: "jira",
@@ -50,9 +47,13 @@ pub const JIRA: Tool = Tool {
         comment: Some(32_767),
         // A text there has more in it than comes here, so each says for itself whether it came whole.
         is_text_ours_to_write: false,
+        people: Given::One,
         shows: |_, _, _| None,
         with_names: |_, text| text.to_owned(),
     },
+    writers: Writers::AsTold,
+    // Its history has the whole text, in Jira's older form of one.
+    was: Was::AnotherForm,
 };
 
 /// How long finished work stays on the lists.
@@ -138,69 +139,6 @@ pub struct Settled {
     pub out: Option<ReleasesAre>,
     /// The ids of the statuses that end work which is not going to be done.
     pub dropped: BTreeSet<String>,
-}
-
-/// A space, as it comes here.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Space {
-    pub board: SourceBoard,
-    /// The rest of each card, by its id.
-    pub beside: BTreeMap<String, Beside>,
-    /// What each list means, by its id.
-    pub means: BTreeMap<String, Means>,
-    /// The comments of the cards that stay there.
-    pub stays: Vec<StaysThere>,
-    /// What else stays, counted.
-    pub behind: Vec<Behind>,
-    /// Each one that was read, also those that are out. An epic is one only where it is out or has work that goes on.
-    pub releases: Vec<SourceRelease>,
-    pub releases_are: Option<ReleasesAre>,
-    /// Whether it has a version with work that goes on, though epics are the releases.
-    pub could_be_versions: bool,
-    /// The statuses that end work: those of one name are one.
-    pub ends: Vec<End>,
-    /// The highest number that an issue there has, also of those that do not come.
-    pub highest: i64,
-    /// The versions that were put away unreleased, or the epics that ended as dropped.
-    pub releases_gone: Vec<String>,
-    pub uses: BTreeSet<Uses>,
-    /// How many fields that a company made say something of an issue. They have no place here either.
-    pub more_fields: usize,
-}
-
-/// What a card has beside what every tool's card has.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Beside {
-    /// The whole key, such as `QUAY-41`.
-    pub key: String,
-    pub rank: String,
-    /// The type, and the epic where versions are the releases.
-    pub tags: Vec<SourceTag>,
-    /// The status it has there, where the list here has another name.
-    pub stands_as: String,
-    /// How it ended, where that is another word than the status.
-    pub ended_as: String,
-    pub lines: Vec<Line>,
-    /// The ids of its versions or of its epic, whether or not that is a release here.
-    pub releases: Vec<String>,
-    /// Whether something of its text did not come, so that ours cannot go back.
-    pub has_lost: bool,
-    /// Since when its status is in the group that it is in.
-    pub stands_since: Option<Instant>,
-}
-
-/// What a space uses that has no place here. Everybody who makes an issue watches it, so watchers are none of it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Uses {
-    Sprints,
-    Estimates,
-    LoggedTime,
-    Components,
-    /// The versions that an issue was found in.
-    FoundIn,
-    Votes,
-    /// Named of every space: nobody asks whether there are any.
-    WebLinks,
 }
 
 members!(Project { id: String, key: String, name: String, style: String, private = "isPrivate": bool, insight: Insight });
@@ -368,8 +306,6 @@ fn stands(
 /// The lists of a space.
 struct Lists {
     all: Vec<SourceList>,
-    /// By the list's id.
-    means: BTreeMap<String, Means>,
     /// The id of the list that each status goes to.
     goes: BTreeMap<String, String>,
     ends: Vec<End>,
@@ -390,7 +326,6 @@ fn lists(types: &[Type], issues: &[Issue], settled: &Settled, out: ReleasesAre) 
     let all: Vec<&Status> = told.chain(used.map(|issue| &issue.fields.status)).collect();
     let mut lists = Lists {
         all: Vec::new(),
-        means: BTreeMap::new(),
         goes: BTreeMap::new(),
         ends: Vec::new(),
     };
@@ -446,11 +381,11 @@ fn lists(types: &[Type], issues: &[Issue], settled: &Settled, out: ReleasesAre) 
 
 impl Lists {
     fn add(&mut self, id: &str, name: &str, means: Means) {
-        self.means.insert(id.to_owned(), means);
         self.all.push(SourceList {
             id: id.to_owned(),
             name: name.to_owned(),
-            is_archived: false,
+            means: Some(means),
+            ..SourceList::default()
         });
     }
 }
@@ -644,7 +579,7 @@ pub fn read(
     account: &str,
     settled: &Settled,
     at: Instant,
-) -> Result<Space, Unreadable> {
+) -> Result<SourceBoard, Unreadable> {
     let begun = Begun::of(answered)?;
     let (out, has_versions) = (begun.out(settled), begun.has_versions());
     let Begun {
@@ -757,7 +692,7 @@ pub fn read(
             stays.push(StaysThere {
                 id: note.id.clone(),
                 card: issue.id.clone(),
-                is: Hung::Note,
+                is: Piece::Note,
                 why,
             });
         }
@@ -779,6 +714,7 @@ pub fn read(
         .collect();
     let names = names::of_people(&named);
     let person = |one: &Account| SourcePerson {
+        link: format!("{}/jira/people/{}", answered.site, one.id),
         id: one.id.clone(),
         name: names.get(&one.id).cloned().unwrap_or_default(),
         // Jira has none, and what stands here is shown.
@@ -802,8 +738,6 @@ pub fn read(
     }
     notes.sort_by(|a, b| (a.at, &a.id).cmp(&(b.at, &b.id)));
 
-    let mut beside = BTreeMap::new();
-    let mut order = 0;
     let is_person = |one: &&Account| !one.id.is_empty() && one.id != account;
     let cards: Vec<SourceCard> = { comes.iter() }
         .map(|issue| {
@@ -828,10 +762,14 @@ pub fn read(
             });
             let labels = labels.collect();
             let is_another = |word: &String| !same_without_case(word, &fields.status.name);
-            let of_it = Beside {
+            SourceCard {
+                id: issue.id.clone(),
+                number: number_of(&issue.key),
                 key: issue.key.clone(),
-                rank: rank(issue).unwrap_or_default().to_owned(),
-                tags,
+                link: all.link(&issue.key),
+                is: Is::Work,
+                title: fields.title.clone(),
+                text: text.text,
                 stands_as: { its.map(|list| &list.name).filter(|name| is_another(name)) }
                     .map(|_| fields.status.name.clone())
                     .unwrap_or_default(),
@@ -840,25 +778,11 @@ pub fn read(
                     .filter(|word| fields.status.is_done() && is_another(word))
                     .cloned()
                     .unwrap_or_default(),
-                lines: lines(issue, &all, account),
-                releases: match out {
-                    ReleasesAre::Epics => epic.iter().map(|epic| epic.id.clone()).collect(),
-                    ReleasesAre::Versions => fields.versions.iter().map(|one| one.id.clone()).collect(),
-                },
-                has_lost: !text.is_whole,
                 stands_since: instant(&fields.since),
-            };
-            beside.insert(issue.id.clone(), of_it);
-            order += 1;
-            SourceCard {
-                id: issue.id.clone(),
-                number: number_of(&issue.key),
-                link: all.link(&issue.key),
-                is: Is::Work,
-                title: fields.title.clone(),
-                text: text.text,
                 list,
-                order,
+                // The rank alone says it.
+                order: 0,
+                rank: rank(issue).unwrap_or_default().to_owned(),
                 stands: Stands::Open,
                 is_in_part: false,
                 active: fields.updated.clone(),
@@ -878,6 +802,14 @@ pub fn read(
                 made_at: instant(&fields.created).unwrap_or_default(),
                 made_by: Some(&fields.creator).filter(is_person).map(person),
                 is_own: fields.creator.id == account,
+                tags,
+                lines: lines(issue, &all, account),
+                releases: match out {
+                    ReleasesAre::Epics => epic.iter().map(|epic| epic.id.clone()).collect(),
+                    ReleasesAre::Versions => fields.versions.iter().map(|one| one.id.clone()).collect(),
+                },
+                has_lost: !text.is_whole,
+                ways: Ways::Unknown,
             }
         })
         .collect();
@@ -885,10 +817,10 @@ pub fn read(
     let is_shown = |one: &&&Account| {
         let is_writer = notes.iter().any(|note| note.by.id == one.id);
         let is_on = |card: &SourceCard| {
-            card.people.contains(&one.id) || card.made_by.as_ref().is_some_and(|by| by.id == one.id) || {
-                beside[&card.id].lines.iter()
-            }
-            .any(|line| matches!(line, Line::ReportedBy(id) if *id == one.id))
+            let is_reporter = |line: &Line| matches!(line, Line::ReportedBy(id) if *id == one.id);
+            card.people.contains(&one.id)
+                || card.made_by.as_ref().is_some_and(|by| by.id == one.id)
+                || card.lines.iter().any(is_reporter)
         };
         is_writer || cards.iter().any(is_on)
     };
@@ -897,34 +829,30 @@ pub fn read(
         .filter(is_shown)
         .copied()
         .partition(|one| one.active);
-    Ok(Space {
-        board: SourceBoard {
-            link: all.link(&space.key),
-            commenters: match space.private {
-                true => Commenters::Members,
-                false => Commenters::Workspace,
-            },
-            lists: lists.all,
-            people: people.into_iter().map(person).collect(),
-            former: former.into_iter().map(person).collect(),
-            cards,
-            notes,
-            id: space.id,
-            name: space.name,
-            ..SourceBoard::default()
+    Ok(SourceBoard {
+        link: all.link(&space.key),
+        commenters: match space.private {
+            true => Commenters::Members,
+            false => Commenters::Workspace,
         },
-        means: lists.means,
-        ends: lists.ends,
-        beside,
+        lists: lists.all,
+        people: people.into_iter().map(person).collect(),
+        former: former.into_iter().map(person).collect(),
+        cards,
+        notes,
+        uses: uses.into_iter().collect(),
+        more_fields,
         stays,
         behind: behind.map(|(_, one)| one).collect(),
-        releases,
+        releases: Some(releases),
         releases_are: Some(out),
         could_be_versions: out == ReleasesAre::Epics && has_versions,
         releases_gone,
+        ends: lists.ends,
         highest,
-        uses,
-        more_fields,
+        id: space.id,
+        name: space.name,
+        ..SourceBoard::default()
     })
 }
 

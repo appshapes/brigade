@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 import type { Item, Spot } from "../shapes.ts";
 import type { Store } from "../core/store.ts";
 import { canAsk } from "../core/decisions.ts";
-import { besideOf, canBeUrgent, columns, hasEnded, inOrder, isByItsList, isFiltered, isOff, reordered, roadmapOf, unfiltered, type View } from "../core/view.ts";
+import { besideOf, canBeUrgent, columns, goesOutIn, hasEnded, inOrder, isByItsList, isFiltered, isOff, reordered, roadmapOf, unfiltered, type View } from "../core/view.ts";
 import { acted, aimed, useAim } from "./aim.ts";
 import { calledNow, useStars } from "./bar.tsx";
 import { asksYou } from "./decision.tsx";
@@ -136,8 +136,9 @@ export function useCommands(): () => Command[] {
       on("Change the tags", "t", over("tag"));
       if (!item.kind) on("Put under a roadmap item", "p", over("put"));
       if (hasProjects) {
-        const of = (is: "project" | "serves" | "breaks") => () => ui.setOver({ is, id: item.id });
+        const of = (is: "project" | "release" | "serves" | "breaks") => () => ui.setOver({ is, id: item.id });
         on("Say which project it is of", "o", of("project"));
+        if (goesOutIn(shown, item)) on("Say which release it goes out in", "Shift+O", of("release"));
         if (item.in_project) on("Say which requirements it serves", "Shift+P", of("serves"));
         if (item.in_project) on("Say which requirements it breaks", "Shift+B", of("breaks"));
       }

@@ -509,6 +509,14 @@ li:has(> .pick:checked) > .line:not([aria-current]):hover { background: var(--ch
 .release .part > header { padding: 0; }
 .release .part .lines { margin: 4px -10px 0; }
 .release .part .title { overflow-wrap: anywhere; white-space: normal; }
+.release .in-goal + .in-goal { margin-top: 10px; }
+.release .in-goal .goal-of { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; padding: 9px; font-size: var(--small); border-radius: var(--round) var(--round) 0 0; box-shadow: 0 1px 0 var(--line); }
+.release .in-goal .goal-of:last-child { border-radius: var(--round); box-shadow: none; }
+.release .in-goal .goal-of .title { font-size: var(--body); font-weight: var(--strong); }
+.release .in-goal .goal-of .number { font-weight: var(--plain); }
+.release .in-goal .goal-of progress { width: 100%; }
+.release .in-goal .no-goal { padding: 9px; font-size: var(--small); box-shadow: 0 1px 0 var(--line); }
+.release .in-goal .no-goal + ul, .release .in-goal .goal-of + ul { margin-top: 3px; }
 .beside .head { display: flex; align-items: center; justify-content: space-between; min-height: var(--control); }
 .short { margin-top: 6px; }
 .short a { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 8px; margin: 0 -8px; border-radius: var(--round); color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
@@ -1516,7 +1524,9 @@ input.its-key { width: 9rem; text-transform: uppercase; }
 .look > footer .first[aria-disabled="true"], .look > footer .first[aria-disabled="true"]:hover { background: var(--chosen); color: var(--quiet); cursor: default; }
 .look > footer p { flex-basis: 100%; margin: 0; text-wrap: balance; }
 .who-is-who li { display: flex; align-items: center; gap: 9px; min-height: 34px; }
-.who-is-who li > .cut { flex: 1; }
+.who-is-who li > .cut, .who-there { flex: 1; }
+/* What tells two of one name apart is at its end, so nothing of it is cut. */
+.who-there { min-width: 0; overflow-wrap: anywhere; }
 .who-is-who button { max-width: 60%; }
 .who-is-who + p { margin-top: 6px; }
 .who-is-who + p:not(:empty) + p { margin-top: 10px; }

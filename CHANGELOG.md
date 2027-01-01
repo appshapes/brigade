@@ -17,6 +17,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 - **Team Member:** nothing.
 - **Team Admin:** if your team has a mail, Slack or Microsoft Teams gateway of its Brigade server, open **People** once after the server's update to 0.78.0. It asks "Is “mail gateway” the gateway Email?", for each gateway. Press **Yes**, and the gateway's old work reads as the gateway's; press **No, name them…** if that was somebody's computer, and give them their name. Until then both stand in the list, and nothing else changes. If you had given the gateway a name yourself, you are not asked: the old one keeps that name, beside `Email`. Take the name away from it with **Edit…**, press **Yes**, and give the name to the gateway
   ([The gateways in the list](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md#the-gateways-in-the-list)).
+  Your releases may get more work, with nothing to do for it: where a roadmap item of yours names a release, the work under it is in that release from the update on, though nobody wrote it on the work: its finished work leaves the lists when the release is published. To keep a work item out of it, give it a release of its own ([Keep its releases](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/projects.md#keep-its-releases)).
 - **Project Owner:** nothing before the update. Going back to 0.77.0 afterwards loses the lines that say what somebody does, and they have to be written again.
 
 ### Plugin
@@ -33,9 +34,12 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   repeated, as before. The failure says which it was: `could not reach the server`, or `the server was reached and did not answer in time`.
   `brigade send` to a short id or a `--member`, and `brigade decision --to`, wait as long for the roster they need, where they gave up after 5 seconds
   ([Ride out a network drop](docs/team-member/use/network-drops.md)). For whoever writes an adapter: two optional reasons, `no_connection` and `no_handshake` ([BAP/1, 4.6](docs/protocol-v1.md#46-exit-codes-and-error-codes)).
+- **A release has the work under its roadmap items** (work item 819, ADR 0141). Put a roadmap item into a release once, and the work under it goes out with it, also what is added later; a work item that names a release of its own goes out in that one. `brigade release show` prints a release's work by roadmap item, and how much more is under each. `brigade release publish` asks about a roadmap item that has not ended: close it, or say with `--unfinished` where it goes on; its finished work goes out either way ([Keep its releases](docs/team-member/use/projects.md#keep-its-releases)).
 
 #### Fixed
 
+- **A name that two people on Trello have is given to neither of them by accident** (work item 813). `--to "Kim Ortiz"` names the two as the board shows them and changes nothing, on `add`, `assign`, `list` and `waits`, and so do `comment --for` and `brigade decision --to`
+  ([Work that comes from Trello](docs/team-member/use/work-items.md#work-that-comes-from-trello)).
 - **A command says when the board on its machine may be behind, and not only that something is missing** (work item 818). On a machine whose copy of the board is still arriving, or that cannot
   reach the team's Brigade server, "no such" work item, file, list, person, project, requirement, mark, release or decision may not be so. The refusal now says that too, when the last
   change came, and to run the command again. `brigade decision --to` and `--close`, which go on without the board, say that what was asked or closed stands and is not to be run again. With `--json`, the refusal of a
@@ -51,9 +55,13 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   A gateway can no longer be joined with a person, parted, made an owner, given the team or invited: the server refuses it with `is_a_gateway`. What a gateway was before the update stays in the list as `mail gateway`, `slack gateway` or `Microsoft Teams gateway`, with its old work, until an owner says under `People` that it was the gateway. One that an owner had joined with a person by mistake is set apart at the update, and `People` and `brigade board people` tell an owner who stands alone again: look whether the name of that person is right then
   ([A gateway that was joined with a person](docs/team-admin/members/people.md#the-gateways-in-the-list)).
   Going back to 0.77.0 loses the lines, and they have to be written again.
+- **A release's page shows its roadmap items** (work item 819), each with its work, how far that is, and how much more of it is not in the release. A work item and a roadmap item say which release they go out in, and one press, or `Shift+O`, changes it. The roadmap has the release behind the project's name ([What a release carried](docs/team-member/use/board-in-a-browser.md)).
 
 #### Fixed
 
+- **Two people who have one name on Trello are told apart** (work item 813), wherever you pick somebody: each has the username behind the name, `Kim Ortiz (kim-ortiz)`. After the first look at the board both read `Kim Ortiz (Trello)`, and where changes go to Trello
+  the card went to whichever of them you had picked. "Who is who" on the page **Trello** and its question name the username too, and "And on it" at a work item shows the name that somebody has here today
+  ([Work that comes from Trello](docs/team-member/use/work-items.md#work-that-comes-from-trello)).
 - **A card that goes to Trello beside one that still waits to be moved there gets a place of its own** (work item 793). It could get the same one, and Trello then showed the two in
   either order.
 - **A password in a block of code stays at Trello in more forms** (work item 841). What stood under "Password:" or "Token:" came with the card's text when the block named a language with a sign in it, such as `c++` or `ssh-config`, when the password stood right behind the block's marks, when an empty block came first, and when a cell of a table had a `\|` in it. Now its place says that it was left out, as
