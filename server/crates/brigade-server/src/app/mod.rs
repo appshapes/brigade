@@ -860,8 +860,7 @@ impl App {
                 trello: Arc::clone(jira),
                 arrivals: Arc::clone(&arrivals),
                 disk: Arc::new(disk),
-                // shortcut: no file comes from Jira or goes there, until work item 840.
-                store: None,
+                store: self.store.clone(),
             };
             Some(Arc::clone(&self.follows_jira).run(with, stopping.clone()))
         });

@@ -3759,6 +3759,75 @@ fn is_held(page: &Page) {
     }
 }
 
+/// The running server has the files of a space come, by the press that brings it, and whoever is on the team opens one. One that is deleted
+/// there is gone here for everybody.
+#[test]
+fn a_file_of_a_space_comes_with_it_and_goes_with_it() {
+    let jira = Jira::start(&["versions"]);
+    let bytes = BASE64.decode(a_png(600, 400)).unwrap();
+    jira.with(|there| {
+        there.files = [("content 1".to_owned(), bytes.clone())].into();
+    });
+    let world = World::new("app-files-jira");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    let is = jira.configured(&world.scratch.join(""));
+    let world = with_tool(world, "jira", is);
+    world.with_files(&mut dana);
+    let on = json!({"team_ref": world.team, "name": "jira", "is": "everybody"});
+    dana.ok(&world, "trial", on);
+    let space = with_their_code(&mut dana, &world, &jira);
+    // It has the size that is said of it there.
+    jira.edit(0, "QUAY-4", |fields| {
+        let all = fields["attachment"].as_array_mut().unwrap();
+        all.retain(|one| one["id"] == "1");
+        all[0]["size"] = json!(bytes.len());
+    });
+    let of = json!({"team_ref": world.team, "tool": "jira", "boards": [space]});
+    let look = dana.ok(&world, "look", of);
+    assert_eq!(look["beside"]["hangs"]["files"]["comes"], true, "{look}");
+    dana.ok(
+        &world,
+        "bring",
+        json!({"team_ref": world.team, "tool": "jira", "readings": look["readings"], "shown": look["beside"]["shown"],
+               "answers": {"files": true}}),
+    );
+    followed(&mut dana, &world);
+
+    let team = json!({"team_ref": world.team});
+    let whole = kim.ok(&world, "board", team);
+    let mut items = whole["items"].as_array().unwrap().iter();
+    let id = text(items.find(|item| item["number"] == 4).unwrap(), "id");
+    let until = |browser: &mut Browser, what: &str, is: &dyn Fn(&Value) -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(120);
+        loop {
+            let asked = json!({"team_ref": world.team, "id": id});
+            let item = browser.ok(&world, "item", asked)["item"].clone();
+            if is(&item["files"]) {
+                return item;
+            }
+            assert!(Instant::now() < deadline, "{what}: {item}");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    };
+    let has = until(&mut kim, "the file is here", &|files| files[0]["id"].is_string());
+    let file = &has["files"][0];
+    assert_eq!(file["name"], "tunnel.png");
+    let page = kim.get(&world, &world.file_at(file));
+    assert_eq!(page.status, 200);
+    is_held(&page);
+
+    jira.edit(0, "QUAY-4", |fields| fields["attachment"] = json!([]));
+    // Whoever has it go on has it be looked at now, and not within a minute.
+    for is_paused in [true, false] {
+        let pause = json!({"team_ref": world.team, "tool": "jira", "board": space, "is_paused": is_paused});
+        dana.ok(&world, "pause", pause);
+    }
+    let gone = until(&mut kim, "the file is gone", &|files| files[0].is_null());
+    // What somebody wrote of it there stays as it was written.
+    assert!(!gone["history"].to_string().contains("tunnel.png"), "{gone}");
+    assert_eq!(kim.get(&world, &world.file_at(file)).status, 404);
+}
+
 /// What a member's machine asks (the contract's section 3g): it has the files that the app has, as long as a work item has them.
 #[test]
 fn a_session_has_the_files_of_its_team() {
