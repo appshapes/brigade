@@ -1035,9 +1035,10 @@ async fn what_was_not_taken_goes_once_somebody_changes_its_card<T: AtTool>() {
     assert_eq!((moves(), site.own_notes(&card).len()), (1, 1));
     let refused = json!([{"number": 41, "why": "refused"}]);
     assert_eq!(site.stands().await["stays"], refused);
-    for _ in 0..2 {
-        site.after(1).await;
-    }
+    // Its call for our comment has the card read.
+    site.follower.heard(&site.board, Some(&card));
+    site.looks(false).await;
+    site.after(1).await;
     assert_eq!(moves(), 1, "our comment is no change of somebody else's");
 
     site.adds_a_file(41, "tides.txt", b"high at noon").await;
@@ -1048,6 +1049,10 @@ async fn what_was_not_taken_goes_once_somebody_changes_its_card<T: AtTool>() {
     assert_eq!(site.hang_names(41), ["tides.txt"]);
     assert_eq!(moves(), 1, "nor is our file");
 
+    // One that the card does not take changes nothing there, and hides no change of somebody else's.
+    site.there(|there, _| there.mood.takes_up_to = Some(400));
+    site.adds_a_file(41, "film.mov", &[7; 500]).await;
+    site.all_is_there().await;
     let changes = |day: &str| site.there(|there, board| there.set(board, &card, KIM, "due", json!(day)));
     changes("2027-01-04T12:00:00.000Z");
     site.after(1).await;

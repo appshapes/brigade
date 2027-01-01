@@ -197,6 +197,8 @@ enum One {
 struct Told {
     /// The numbers of the work items of which something was not taken.
     not_taken: Vec<i64>,
+    /// The cards that took something of it.
+    changed: BTreeSet<String>,
     /// The cards that no answer came for.
     failed: BTreeSet<String>,
     /// Its owner stopped it on the way, so that some of it was not tried.
@@ -877,10 +879,14 @@ impl Follower {
                 let what = What::Cards(some.clone(), rows);
                 self.looks(with, &work, what, (None, true)).await?
             };
-            let active = active(&after.as_ref().unwrap_or(&look).source);
+            // A card that took nothing is as it was before: when somebody changed it since, that is no change of ours.
+            let mut when = active(&look.source);
+            when.retain(|card, _| !told.changed.contains(card));
+            let after = after.map(|after| active(&after.source)).unwrap_or_default();
+            when.extend(after.into_iter().filter(|(card, _)| told.changed.contains(card)));
             let (is_stopped, why) = (told.is_stopped, told.why);
             is_all &= told.failed.is_empty();
-            self.went(with, &work, (&some, active), (ways, told)).await?;
+            self.went(with, &work, (&some, when), (ways, told)).await?;
             match why {
                 Some(why) => return Err(Stopped::Held(why)),
                 None if is_stopped => return Ok(None),
@@ -915,8 +921,11 @@ impl Follower {
         let (mut told, mut in_a_row) = (Told::default(), 0);
         for goes in &ways.goes {
             match self.tells_card(with, work, goes, asks).await? {
-                Card::Taken => {}
-                Card::NotTaken => {
+                Card::Taken => drop(told.changed.insert(goes.card.clone())),
+                Card::NotTaken(has_taken) => {
+                    if has_taken {
+                        told.changed.insert(goes.card.clone());
+                    }
                     // Whether it is this one's, or nothing at all is taken there, is asked at the first of them.
                     if told.not_taken.is_empty() && self.is_barred(with, work).await {
                         told.is_stopped = true;
@@ -1011,7 +1020,7 @@ impl Follower {
             }
         })
         .await;
-        let mut then = Card::Taken;
+        let (mut is_refused, mut has_taken) = (false, false);
         let mut fields = goes.fields.clone();
         let mut over = None;
         let all = asks.card(goes);
@@ -1020,10 +1029,10 @@ impl Follower {
             if over.is_none() && needs.is_none_or(|first| taken[first]) {
                 match self.tells_one(with, work, write).await {
                     Ok(One::Taken) => {
-                        taken[nth] = true;
+                        (taken[nth], has_taken) = (true, true);
                         continue;
                     }
-                    Ok(One::NotTaken) => then = Card::NotTaken,
+                    Ok(One::NotTaken) => is_refused = true,
                     Ok(One::Failed(why)) => over = Some(Ok(Card::Failed(why))),
                     Ok(One::Stopped) => over = Some(Ok(Card::Stopped)),
                     Err(why) => over = Some(Err(why)),
@@ -1050,15 +1059,20 @@ impl Follower {
             };
             match self.tells_one(with, work, &write).await? {
                 One::Taken => {
+                    has_taken = true;
                     self.remembers(with, work, |went| went.notes.extend([*mark]))
                         .await;
                 }
-                One::NotTaken => then = Card::NotTaken,
+                One::NotTaken => is_refused = true,
                 One::Failed(why) => return Ok(Card::Failed(why)),
                 One::Stopped => return Ok(Card::Stopped),
             }
         }
-        Ok(then)
+        Ok(if is_refused {
+            Card::NotTaken(has_taken)
+        } else {
+            Card::Taken
+        })
     }
 
     /// Remembers something of what goes. Whether that is written down.
@@ -1361,7 +1375,7 @@ impl Its {
         self.tried.len() < had
     }
 
-    /// The server itself changed a card other than by what is tried here: that is no change of somebody else's.
+    /// The server itself changed a card other than by what is tried here, or can have: that is no change of somebody else's.
     fn did_itself(&mut self, card: &str) {
         if let Some(tried) = self.tried.get_mut(card) {
             tried.active = None;
@@ -1394,8 +1408,8 @@ async fn tells<T: There>(with: &With<T>, work: &AtWork, found: Found) -> Result<
 /// What came of what one card was told.
 enum Card {
     Taken,
-    /// Some of it is a thing that the tool does not take.
-    NotTaken,
+    /// Some of it is a thing that the tool does not take. Whether it took the rest, or some of that.
+    NotTaken(bool),
     /// No answer came, or none that says so.
     Failed(Held),
     /// It may not go any more.

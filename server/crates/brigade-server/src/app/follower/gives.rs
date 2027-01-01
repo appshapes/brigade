@@ -635,9 +635,7 @@ impl Follower {
                 });
                 continue;
             }
-            let off = self.takes_off_there(with, work, card, (file, id)).await?;
-            self.was_changed(with, work, card, off);
-            match off {
+            match self.takes_off_there(with, work, card, (file, id)).await? {
                 One::Done => is = One::Done,
                 One::Not => {}
                 stopped => return Ok(stopped),
@@ -659,24 +657,16 @@ impl Follower {
             if self.at(with, work, |its| its.gives.is_new) {
                 return Ok(is);
             }
-            let put = self
+            match self
                 .puts_there(with, work, store, card, (file, name, kind))
-                .await?;
-            self.was_changed(with, work, card, put);
-            match put {
+                .await?
+            {
                 One::Done => is = One::Done,
                 One::Not => {}
                 stopped => return Ok(stopped),
             }
         }
         Ok(is)
-    }
-
-    /// That a file went onto a card or off it, or can have, is no change of somebody else's there.
-    fn was_changed<T: There>(&self, with: &With<T>, work: &AtWork, card: &str, did: One) {
-        if matches!(did, One::Done | One::Failed) {
-            self.at(with, work, |its| its.did_itself(card));
-        }
     }
 
     /// What a trouble with one thing means for the rest: it alone is left for a while, or nothing goes now.
@@ -778,7 +768,11 @@ impl Follower {
             return self.is_there(with, work, card, (file, "")).await;
         };
         // That changes still go there is asked right before.
-        match self.tells_one(with, work, &write).await? {
+        let told = self.tells_one(with, work, &write).await?;
+        if matches!(told, super::One::Taken | super::One::Failed(_)) {
+            self.at(with, work, |its| its.did_itself(card));
+        }
+        match told {
             super::One::Taken => {}
             super::One::Stopped => return Ok(One::Stopped),
             super::One::NotTaken if self.is_barred(with, work).await => return Ok(One::Stopped),
@@ -852,7 +846,10 @@ impl Follower {
             let going = Going::of(Arc::clone(&opened.file), opened.size);
             let trouble = match with.trello.gives(card, (name, kind), going).await {
                 Ok(one) => {
-                    self.at(with, work, |its| its.gives.failing.remove(file));
+                    self.at(with, work, |its| {
+                        its.did_itself(card);
+                        its.gives.failing.remove(file);
+                    });
                     self.hangs(with, work, card, &one);
                     self.is_there(with, work, card, (file, &one.id)).await?;
                     return Ok(One::Done);
@@ -879,7 +876,11 @@ impl Follower {
                     self.stays_here(with, work, file);
                     One::Not
                 }
-                trouble => self.fails(with, work, file, trouble),
+                trouble => {
+                    // It can be there all the same.
+                    self.at(with, work, |its| its.did_itself(card));
+                    self.fails(with, work, file, trouble)
+                }
             });
         }
     }
