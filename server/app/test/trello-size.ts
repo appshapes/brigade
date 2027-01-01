@@ -160,8 +160,7 @@ function answers(url: URL): unknown {
   };
   const actions = (kinds: string | null, all: Entry[]) => all.filter(({ type }) => kinds?.split(",").includes(type));
   const at = `/1/boards/${board.id}`;
-  if (pathname === "/1/members/me") return ACCOUNT;
-  if (pathname === "/1/members/me/boards") return [board];
+  if (pathname === "/1/members/me") return query.has("boards") ? { ...ACCOUNT, boards: [board], organizations: [] } : ACCOUNT;
   if (pathname === at) return board;
   if (pathname === `${at}/memberships`) return board.memberships;
   if (pathname === `${at}/actions`) return page(actions(query.get("filter"), history).filter(({ date }) => date > (query.get("since") ?? "")));
