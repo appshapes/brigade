@@ -342,6 +342,20 @@ func TestSendRetriesOnceOnUnavailableOnly(t *testing.T) {
 			t.Errorf("slept %v before a retry that must not happen", f.sleeps)
 		}
 	})
+	t.Run("a connection that never came is not waited for again", func(t *testing.T) {
+		// The adapter tried for all the time that a command has.
+		t.Parallel()
+		for _, reason := range []string{protocol.ReasonNoConnection, protocol.ReasonNoHandshake} {
+			f := newFixture(t)
+			f.rec.on("session list", okAnswer(listResult()))
+			f.rec.on("message send", answer{spawnErr: &protocol.Error{Code: protocol.CodeUnavailable, Message: "no connection", Details: map[string]string{"reason": reason}}}, okAnswer(sendResultJSON("m-4", false)))
+			err := Send(f.inv(f.sessionEnv(), "body", recipientID), SendOptions{})
+			wantCode(t, err, protocol.CodeUnavailable, reason)
+			if n := len(f.rec.specsOf("message send")); n != 1 || len(f.sleeps) != 0 {
+				t.Errorf("%s: %d sends and %d pauses, want 1 and none", reason, n, len(f.sleeps))
+			}
+		}
+	})
 	t.Run("a spawn-level crash is retried", func(t *testing.T) {
 		// An adapter that died by a signal is `unavailable` without the
 		// timeout reason: a second attempt is cheap and may succeed.
@@ -808,6 +822,22 @@ func TestSendRosterBudget(t *testing.T) {
 	}
 	if b := f.rec.budgetOf("message send"); b <= RosterTimeout {
 		t.Errorf("send budget = %v, want the 20 s of 4.1", b)
+	}
+	// Where nothing can be sent without it, the read has the whole time.
+	for name, inv := range map[string]struct {
+		args []string
+		opts SendOptions
+	}{"a short id": {args: []string{shortSession(recipientID)}}, "--member": {opts: SendOptions{Member: "nobody"}}} {
+		f := newFixture(t)
+		never := &protocol.Error{Code: protocol.CodeUnavailable, Message: "no connection", Details: map[string]string{"reason": protocol.ReasonNoConnection}}
+		f.rec.on("session list", answer{spawnErr: never}).on("message send", okAnswer(sendResultJSON("m-b", false)))
+		wantCode(t, Send(f.inv(f.sessionEnv(), "body", inv.args...), inv.opts), protocol.CodeUnavailable, protocol.ReasonNoConnection)
+		if b := f.rec.budgetOf("session list"); b <= RosterTimeout {
+			t.Errorf("%s: roster budget = %v, want the 20 s of 4.1", name, b)
+		}
+		if n := len(f.rec.specsOf("message send")); n != 0 {
+			t.Errorf("%s: %d sends with no roster and no network, want none", name, n)
+		}
 	}
 }
 

@@ -27,6 +27,13 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   ([Say what somebody does](docs/team-admin/members/people.md#say-what-somebody-does)). For whoever writes an adapter or a server: the capability `board.describe`, one command and one path, which both may leave out
   ([BAP/1, 4.4.12](docs/protocol-v1.md#4412-the-people-of-a-board), [The REST backend, section 3e](docs/backend-rest-v1.md#3e-the-people-of-a-teams-board)).
 
+#### Changed
+
+- **Sending and changing something waits out a network that is silent for up to about fifteen seconds** (work item 801, ADR 0140). While there is no connection to the Brigade server, it begins another one each 5 seconds, for up to 17 seconds, and the first that comes carries the request. Before, a command gave up after 10. It is safe for every command, because nothing was sent yet. A request that was sent and not answered is not
+  repeated, as before. The failure says which it was: `could not reach the server`, or `the server was reached and did not answer in time`.
+  `brigade send` to a short id or a `--member`, and `brigade decision --to`, wait as long for the roster they need, where they gave up after 5 seconds
+  ([Ride out a network drop](docs/team-member/use/network-drops.md)). For whoever writes an adapter: two optional reasons, `no_connection` and `no_handshake` ([BAP/1, 4.6](docs/protocol-v1.md#46-exit-codes-and-error-codes)).
+
 #### Fixed
 
 - **A name that two people on Trello have is given to neither of them by accident** (work item 813). `--to "Kim Ortiz"` names the two as the board shows them and changes nothing, on `add`, `assign`, `list` and `waits`, and so do `comment --for` and `brigade decision --to`
