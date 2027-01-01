@@ -1,4 +1,4 @@
-//! The one card that the server asks Trello for, and those that it had an answer for (work item 762, ADR 0138).
+//! The one card that the server asks the tool for, and those that it had an answer for (work item 762, ADR 0138).
 //!
 //! Trello takes no name of ours for a request, so after an answer that was lost only its own account's acts say which card came of it. That is
 //! told by one thing: it is the only card that the account made and that no answer was had for. So one card is asked for at a time, over all
@@ -13,7 +13,7 @@ use std::time::Duration;
 use brigade_board::time::Instant as Moment;
 use brigade_connect::Awaited;
 use brigade_connect::made::{Making, New};
-use brigade_connect::trello::made_at;
+use brigade_connect::source::Tool;
 use brigade_core::people::instant;
 use serde::{Deserialize, Serialize};
 use tokio::sync::OwnedMutexGuard;
@@ -21,6 +21,7 @@ use tokio::time::Instant;
 
 use super::kept::{whole, write};
 use crate::note::{note, now};
+use crate::tool::There;
 
 /// The file. No board's has such a name.
 const FILE: &str = "asked.json";
@@ -42,7 +43,7 @@ pub struct Open {
     pub item: String,
     /// The id of the account there that asked: only its own acts say what came of it.
     pub by: String,
-    /// When it was asked for, by Trello's clock.
+    /// When it was asked for, by the tool's clock.
     pub there: Moment,
     /// Its board was let go of since: its work item is told nothing of the card any more.
     #[serde(default)]
@@ -56,7 +57,7 @@ pub struct Open {
 pub struct Unclear {
     pub team_ref: String,
     pub item: String,
-    /// The board that was asked, by its id and its name, and when, by Trello's clock: whoever has a card made says which request that is over.
+    /// The board that was asked, by its id and its name, and when, by the tool's clock: whoever has a card made says which request that is over.
     pub board: String,
     pub on: String,
     pub there: Moment,
@@ -241,7 +242,7 @@ impl Asked {
             return;
         }
         for whose in self.known.values_mut() {
-            // Whoever pressed read nothing of a card that the server knows since then. Both are told by the server's own clock, because Trello's is
+            // Whoever pressed read nothing of a card that the server knows since then. Both are told by the server's own clock, because the tool's is
             // another.
             let is_its = |whose: &Whose| whose.team_ref == team_ref && whose.item == item && whose.since < at;
             if whose.as_ref().is_some_and(is_its) {
@@ -255,9 +256,9 @@ impl Asked {
 
     /// The card that was made for a work item cannot be told to it any more: another one has it, or its board is followed no more. Nobody knows
     /// of the work item then whether it has a card.
-    pub fn gives_back(&mut self, card: &str) {
+    pub fn gives_back(&mut self, card: &str, made_at: Option<Moment>) {
         if let Some(whose) = self.known.get_mut(card).and_then(Option::take) {
-            self.is_not_known(whose.unclear(card));
+            self.is_not_known(whose.unclear(made_at));
         }
     }
 
@@ -275,13 +276,13 @@ impl Asked {
 
 impl Whose {
     /// The same, where nobody can say that its work item has it.
-    pub fn unclear(&self, card: &str) -> Unclear {
+    pub fn unclear(&self, made_at: Option<Moment>) -> Unclear {
         Unclear {
             team_ref: self.team_ref.clone(),
             item: self.item.clone(),
             board: self.board.clone(),
             on: self.on.clone(),
-            there: made_at(card).unwrap_or_default(),
+            there: made_at.unwrap_or_default(),
         }
     }
 }
@@ -293,7 +294,7 @@ struct State {
     is_lost: bool,
     /// When it was lost, by this machine's steady clock.
     lost_at: Option<Instant>,
-    /// When Trello was last asked in vain what came of it, and how often it answered something else in between.
+    /// When the tool was last asked in vain what came of it, and how often it answered something else in between.
     unsaid_at: Option<Instant>,
     unsaid: u32,
     /// One of the two files is there and cannot be read, so nobody knows what is in it: for this reason.
@@ -309,7 +310,7 @@ struct State {
 impl State {
     /// As after a start: whatever is open, no answer comes for it any more, and whatever comes of it can still be on its way.
     /// `said`: the reason that the log has already why the file cannot be read.
-    fn start(path: &Path, said: Option<&String>) -> Self {
+    fn start(path: &Path, said: Option<&String>, tool: Tool) -> Self {
         let (read, of_ever) = (whole::<Asked>(path), whole::<Ever>(&beside(path)));
         let named = |file: &str, error: &dyn std::fmt::Display| format!("{file}: {error}");
         let unread = { read.as_ref().err().map(|error| named(FILE, error)) }.or_else(|| {
@@ -349,7 +350,8 @@ impl State {
         });
         if let Some(error) = unread.as_ref().filter(|error| Some(*error) != said) {
             note(&format!(
-                "the server cannot read what it wrote down of the cards that it asked Trello for, and makes none until it can: {error}"
+                "the server cannot read what it wrote down of the cards that it asked {} for, and makes none until it can: {error}",
+                tool.name
             ));
         }
         Self {
@@ -375,16 +377,26 @@ pub struct Asking {
     path: PathBuf,
     state: Mutex<State>,
     turn: Arc<tokio::sync::Mutex<()>>,
+    tool: Tool,
+    /// When a card was made, where its id says so.
+    made_at: fn(&str) -> Option<Moment>,
 }
 
 impl Asking {
+    #[cfg(test)]
     pub fn open(directory: &Path) -> Self {
+        Self::of::<crate::trello::Trello>(directory)
+    }
+
+    pub fn of<T: There>(directory: &Path) -> Self {
         let path = directory.join(FILE);
-        let state = State::start(&path, None);
+        let state = State::start(&path, None, T::TOOL);
         Self {
             path,
             state: Mutex::new(state),
             turn: Arc::default(),
+            tool: T::TOOL,
+            made_at: T::made_at,
         }
     }
 
@@ -422,7 +434,7 @@ impl Asking {
         let mut state = self.state();
         if state.unread.is_some() {
             let mended = state.mended;
-            *state = State::start(&self.path, state.unread.as_ref());
+            *state = State::start(&self.path, state.unread.as_ref(), self.tool);
             state.mended = mended + u32::from(state.unread.is_none());
         }
         state.unread.is_some()
@@ -488,7 +500,7 @@ impl Asking {
         (state.is_lost, state.lost_at) = (true, Some(Instant::now()));
     }
 
-    /// Whether an answer was lost less than so long ago: what Trello's time was thought to be then can be old, where this machine slept.
+    /// Whether an answer was lost less than so long ago: what the tool's time was thought to be then can be old, where this machine slept.
     pub fn is_lost_since(&self, time: Duration) -> bool {
         self.state().lost_at.is_some_and(|at| at.elapsed() < time)
     }
@@ -501,7 +513,7 @@ impl Asking {
         is_its.then(|| open.item.clone())
     }
 
-    /// Trello did not say what came of what is open. How often that was so though it answered something else since the time before: `answered`
+    /// The tool did not say what came of what is open. How often that was so though it answered something else since the time before: `answered`
     /// is when it did last.
     pub fn is_unsaid(&self, answered: Option<Instant>) -> u32 {
         let mut state = self.state();
@@ -530,8 +542,9 @@ impl Asking {
         }
         let mut then = state.asked.clone();
         let since = open.there.seconds - REMEMBERED;
-        then.known
-            .retain(|card, whose| whose.is_some() || made_at(card).is_some_and(|at| at.seconds >= since));
+        then.known.retain(|card, whose| {
+            whose.is_some() || (self.made_at)(card).is_some_and(|at| at.seconds >= since)
+        });
         then.open = Some(open);
         write(&self.path, &then)?;
         *state = State {

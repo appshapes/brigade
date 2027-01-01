@@ -10,7 +10,7 @@ use brigade_connect::back::Goes;
 use brigade_connect::made::{Made, Told};
 use brigade_connect::source::{Attached, Label, Smaller, Tool};
 use brigade_connect::tells::{Requests, Write};
-use brigade_connect::trello::{Hung, Left};
+use brigade_connect::trello::{Hung, Left, TRELLO};
 use brigade_core::connections::Cut;
 use tokio::time::Instant;
 
@@ -19,11 +19,19 @@ use crate::outbound::Takes;
 use crate::trello::Trouble;
 use crate::trello::looks::{Bar, Look, Pulse, What};
 
+/// The tool of that key, where this server knows one.
+pub fn named(key: &str) -> Option<Tool> {
+    [TRELLO].into_iter().find(|tool| tool.key == key)
+}
+
 /// A tool whose boards are followed. No call lets it list what nobody named: each has the boards, the board or the card that it is about.
 pub trait There: Send + Sync + 'static {
     const TOOL: Tool;
     /// How many seconds before the last look what was done there is asked for again: the clocks there and here are not one.
     const OVERLAP: i64;
+
+    /// The largest files that it takes, the smallest first, where it is one thing on one board and another on the next.
+    const LARGEST: &'static [u64];
 
     /// How often a board with so many open cards is read whole, whatever was heard of it.
     fn whole_every(cards: usize) -> Duration;

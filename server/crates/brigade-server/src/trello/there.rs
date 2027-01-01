@@ -23,6 +23,8 @@ use crate::tool::There;
 impl There for Trello {
     const TOOL: Tool = TRELLO;
     const OVERLAP: i64 = 10 * 60;
+    /// On a board of a free workspace, and on one that is paid for.
+    const LARGEST: &'static [u64] = &[10 << 20, 250 << 20];
 
     type Requests<'a> = Asks<'a>;
 

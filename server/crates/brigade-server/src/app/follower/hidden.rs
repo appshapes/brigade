@@ -20,7 +20,7 @@ pub enum Hidden {
     OwnFileNew,
     /// The server has another account by now. What that made says nothing of what the one before it made.
     AnotherAccount,
-    /// Trello refuses what is asked, or says nothing that can be read, and does so for good, or it did not say it for ten minutes though it
+    /// The tool refuses what is asked, or says nothing that can be read, and does so for good, or it did not say it for ten minutes though it
     /// answers other questions.
     NotSaid,
     /// A card was taken to a board that the account is not on, and can be the one.
@@ -33,14 +33,14 @@ pub enum Hidden {
     WasClosed,
 }
 
-/// So often is Trello asked in vain what came of a request, while it answers other questions: a minute each.
+/// So often is the tool asked in vain what came of a request, while it answers other questions: a minute each.
 const UNSAID_AT_MOST: u32 = 10;
 
 /// Where a card can be hidden.
 pub enum Where<'a, T> {
     /// In what the server wrote down itself, of a work item that is meant for a board.
     Here(&'a AtWork, &'a New),
-    /// At Trello, which is asked for the card of a request.
+    /// At the tool, which is asked for the card of a request.
     There(&'a T, &'a Request<'a>),
 }
 
@@ -62,11 +62,11 @@ impl Request<'_> {
     }
 }
 
-/// Whether something can hide a card, and what; and beside that what the account says that it made, where Trello was asked. The board there is
+/// Whether something can hide a card, and what; and beside that what the account says that it made, where the tool was asked. The board there is
 /// asked only when the account names none: one that it names is not hidden.
 ///
 /// # Errors
-/// Why Trello did not say it now, though it can say it the next time.
+/// Why the tool did not say it now, though it can say it the next time.
 pub async fn hides<T: There>(
     asking: &Asking,
     of: Where<'_, T>,

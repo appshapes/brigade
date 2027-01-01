@@ -30,8 +30,8 @@ use std::time::Duration;
 use brigade_board::time::Instant as Moment;
 use brigade_connect::apart::apart;
 use brigade_connect::source::Source;
-use brigade_connect::trello::asks;
 use brigade_connect::trello::way::{self, Added, Own, Seen};
+use brigade_connect::trello::{TRELLO, asks};
 use brigade_core::Error;
 use brigade_core::people::instant;
 use ring::rand::{SecureRandom, SystemRandom};
@@ -658,7 +658,7 @@ impl Trello {
                 Ok(Looked::Read(reading))
             }
             Some(Err(Trouble::Gone)) => Err(not_seen()),
-            Some(Err(trouble)) => Err(trouble.error()),
+            Some(Err(trouble)) => Err(trouble.error(TRELLO)),
         }
     }
 
@@ -679,7 +679,7 @@ impl Trello {
         let mut state = self.state();
         if state.board(board, of).is_none() {
             return Err(match state.trouble {
-                Some(trouble) if state.seen.is_none() => trouble.error(),
+                Some(trouble) if state.seen.is_none() => trouble.error(TRELLO),
                 _ => not_seen(),
             });
         }

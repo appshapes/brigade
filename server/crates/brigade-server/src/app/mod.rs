@@ -70,6 +70,7 @@ use crate::http::{body_of, response};
 use crate::note::{note, now};
 use crate::outbound::Outbound;
 use crate::store::Store;
+use crate::tool::There;
 use crate::trello::hooks;
 use crate::trello::{Asking, Looked, Reading, Trello, not_seen};
 
@@ -1239,8 +1240,10 @@ impl App {
             if is_on {
                 let way_in = self.trello_of(engine, &team_ref, headers).await?;
                 let bars = way_in.trello.bars(&board).await;
-                if let Some(bar) = bars.map_err(|trouble| Error::unavailable(trouble.message()))? {
-                    return Err(bar.error());
+                if let Some(bar) =
+                    bars.map_err(|trouble| Error::unavailable(&trouble.message(Trello::TOOL)))?
+                {
+                    return Err(bar.error(Trello::TOOL));
                 }
             }
             // Whether the owner was told that a file which is added here goes there as well.

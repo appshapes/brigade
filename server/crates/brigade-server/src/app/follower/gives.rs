@@ -44,9 +44,6 @@ const AHEAD_AT_MOST: Duration = Duration::from_secs(5 * 60);
 /// For how long nothing is tried again of a file that the tool did not take.
 const REFUSED_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// The largest files that Trello takes: on a board of a free workspace, and on one that is paid for.
-const LIMITS: [u64; 2] = [10 << 20, 250 << 20];
-
 /// How the files stand that were added here, for the app.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Given {
@@ -553,7 +550,8 @@ impl Follower {
             }
             let is_large = given.items.values().any(|item| !item.large.is_empty());
             let smallest = gives.too_large.filter(|_| is_large).map(|(smallest, _)| smallest);
-            given.limit = smallest.and_then(|size| LIMITS.into_iter().rev().find(|most| *most < size));
+            given.limit =
+                smallest.and_then(|size| T::LARGEST.iter().rev().copied().find(|most| *most < size));
             its.stands.given = is_for_files.then_some(given);
             its.gives.not_ours.retain(|id| going_off.contains(id));
             its.gives.going_off = going_off;
@@ -792,7 +790,7 @@ impl Follower {
     }
 
     /// Puts one file on its card, at its turn. The owner can have it stop while many are on their way: it is asked right before each, and
-    /// again when Trello wanted a pause, and so is where the card is.
+    /// again when the tool wanted a pause, and so is where the card is.
     async fn puts_there<T: There>(
         &self,
         with: &With<T>,

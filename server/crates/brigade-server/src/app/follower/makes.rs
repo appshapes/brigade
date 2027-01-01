@@ -62,7 +62,7 @@ const LEAVES_WITHIN: Duration = Duration::from_secs(10);
 
 /// What became of the card that is asked for and not answered for, and the cards that the account had made by then. This alone says that there is
 /// none, and only when nothing can hide it ([`super::hidden`]): what is not known is unclear once the card would be there. Everybody waits for
-/// this, so the only trouble that is one is a Trello that does not answer at all.
+/// this, so the only trouble that is one is a tool that does not answer at all.
 async fn judged<T: There>(
     trello: &T,
     asking: &Asking,
@@ -104,7 +104,7 @@ impl Settles {
     }
 }
 
-/// The cards that were made on a board that is let go of. What came of a request there that was not answered is asked once. Where Trello does not
+/// The cards that were made on a board that is let go of. What came of a request there that was not answered is asked once. Where the tool does not
 /// say it now, or the server has no account there any more, the board goes all the same: the request stays open for everybody else, and its work
 /// item is told nothing of the card.
 pub async fn asked(disk: &Arc<Disk>, trello: Option<&Trello>, work: &AtWork) -> Result<Unsettled, Held> {
@@ -197,7 +197,7 @@ async fn made_on_all(
 pub async fn awaited(disk: &Disk, engine: &Client, work: &AtWork) -> Result<Awaited, Stopped> {
     // In this order, as in [`Follower::awaited`].
     let awaited = disk.asking.awaited(BTreeSet::new());
-    let of_team = |other: &AtWork| other.team_ref == work.team_ref;
+    let of_team = |other: &AtWork| other.tool == work.tool && other.team_ref == work.team_ref;
     let mut cards = awaited.cards;
     cards.extend(made_on_all(disk, engine, of_team, |_| None).await?.into_values());
     Ok(Awaited { cards, ..awaited })
@@ -361,7 +361,7 @@ impl Follower {
         let of = work.clone();
         let is_written = self.writes_down(with, move |asked| {
             for (item, card) in anothers {
-                asked.gives_back(&card);
+                asked.gives_back(&card, T::made_at(&card));
                 asked.known.entry(card.clone()).or_default();
                 asked.is_not_known(Unclear {
                     team_ref: of.team_ref.clone(),
@@ -532,7 +532,7 @@ impl Follower {
             return;
         }
         let known = asked.known_cards();
-        let Ok(followed) = with.engine.followed().await else {
+        let Ok(followed) = with.followed().await else {
             return;
         };
         // A card whose board is followed no more, as after an older server let go of it, can be told to nobody.
@@ -545,7 +545,8 @@ impl Follower {
         let left: Vec<String> = left.map(|(card, _)| card.clone()).collect();
         if !left.is_empty() {
             self.writes_down(with, move |asked| {
-                left.iter().for_each(|card| asked.gives_back(card))
+                left.iter()
+                    .for_each(|card| asked.gives_back(card, T::made_at(card)))
             })
             .await;
         }
@@ -774,7 +775,7 @@ impl Follower {
         then
     }
 
-    /// Asks for one card, once nobody else does. That it may be, and what it says, is read right before, and again when Trello wanted a pause.
+    /// Asks for one card, once nobody else does. That it may be, and what it says, is read right before, and again when the tool wanted a pause.
     async fn makes_one<T: There>(
         &self,
         with: &With<T>,
@@ -984,7 +985,9 @@ impl Follower {
             let its = held(&self.its);
             its.get(of).map(|its| its.kept.went.making.clone())
         };
-        let is_other = |other: &AtWork| other.team_ref == work.team_ref && of(other) != of(work);
+        let is_other = |other: &AtWork| {
+            other.tool == work.tool && other.team_ref == work.team_ref && of(other) != of(work)
+        };
         made_on_all(&with.disk, &with.engine, is_other, its).await
     }
 

@@ -111,7 +111,7 @@ pub struct Standing {
     pub made: Option<Moment>,
     /// Its lists there that are not archived, in their order: each by its id and its name.
     pub lists: Vec<(String, String)>,
-    /// The id of the work item that a card was asked for there and that Trello has not said of yet whether it has one.
+    /// The id of the work item that a card was asked for there and that the tool has not said of yet whether it has one.
     pub waits_for: Option<String>,
     /// How the files on its cards stand; none where the team has files off, and before it was read whole.
     pub files: Option<Stand>,
@@ -150,7 +150,7 @@ struct Its {
     /// board can be read does not end it.
     /// A work item that a card could not be made for goes by its own id.
     failing: BTreeMap<String, (u32, Instant)>,
-    /// The work items that Trello gives no card as they are, by their ids, each with what told its words from others then.
+    /// The work items that the tool gives no card as they are, by their ids, each with what told its words from others then.
     unmade: BTreeMap<String, u64>,
     /// The work items whose cards are being made and that take no more changes, by their ids: nothing waits for them.
     full: BTreeSet<String>,
@@ -172,7 +172,7 @@ struct Its {
 const FAILS_UNTIL_SAID: u32 = 3;
 const FAILS_IN_A_ROW: usize = 2;
 
-/// How long nothing is tried after Trello said that the server may only read there.
+/// How long nothing is tried after the tool said that the server may only read there.
 const BARRED_FOR: Duration = Duration::from_secs(60 * 60);
 
 /// What became of one thing that was to go there.
@@ -193,7 +193,7 @@ struct Told {
     failed: BTreeSet<String>,
     /// Its owner stopped it on the way, so that some of it was not tried.
     is_stopped: bool,
-    /// Trello does not answer any more, so that the rest was not tried.
+    /// The tool does not answer any more, so that the rest was not tried.
     why: Option<Held>,
 }
 
@@ -227,6 +227,22 @@ impl<T> Clone for With<T> {
             disk: Arc::clone(&self.disk),
             store: self.store.clone(),
         }
+    }
+}
+
+impl<T: There> With<T> {
+    /// The boards of this tool that are here, of every team.
+    async fn here(&self) -> Result<Vec<AtWork>, brigade_core::Error> {
+        let mut all = self.engine.here().await?;
+        all.retain(|work| work.tool == T::TOOL);
+        Ok(all)
+    }
+
+    /// Those that teams follow, whatever becomes of them now and whether the tool is on.
+    async fn followed(&self) -> Result<Vec<AtWork>, brigade_core::Error> {
+        let mut all = self.engine.followed().await?;
+        all.retain(|work| work.tool == T::TOOL);
+        Ok(all)
     }
 }
 
@@ -460,7 +476,7 @@ impl Follower {
         is_minute: bool,
         stopping: &watch::Receiver<bool>,
     ) -> Vec<JoinHandle<()>> {
-        let Ok(all) = with.engine.here().await else {
+        let Ok(all) = with.here().await else {
             return Vec::new();
         };
         let mut heard = std::mem::take(&mut *held(&self.heard));
@@ -691,7 +707,7 @@ impl Follower {
         }
         let disk = Arc::clone(&with.disk);
         // One that is being let go of is read for that yet, also when the tool is turned off meanwhile.
-        let Ok(all) = with.engine.followed().await else {
+        let Ok(all) = with.followed().await else {
             return;
         };
         let all = all.into_iter().map(|work| (work.connection, work.board));
@@ -914,7 +930,7 @@ impl Follower {
                     if times >= FAILS_UNTIL_SAID {
                         told.not_taken.push(goes.number);
                     }
-                    // One card can be the trouble by itself, and two one after the other are Trello's.
+                    // One card can be the trouble by itself, and two one after the other are the tool's.
                     if in_a_row == FAILS_IN_A_ROW {
                         told.why = Some(why);
                         return Ok(told);
@@ -928,7 +944,7 @@ impl Follower {
         Ok(told)
     }
 
-    /// Whether the server may only read at that board, as Trello says now. Nothing is known where it says nothing.
+    /// Whether the server may only read at that board, as the tool says now. Nothing is known where it says nothing.
     async fn is_barred<T: There>(&self, with: &With<T>, work: &AtWork) -> bool {
         let Ok(bar) = with.trello.bars(&work.board).await else {
             return false;
@@ -942,7 +958,7 @@ impl Follower {
     }
 
     /// Has one thing be done there, at its turn. The owner can take the yes back, or have it wait, while many are on their way: it is
-    /// asked right before, and again when Trello wanted a pause.
+    /// asked right before, and again when the tool wanted a pause.
     async fn tells_one<T: There>(
         &self,
         with: &With<T>,
@@ -1343,7 +1359,7 @@ fn is_its_turn(work: &AtWork) -> bool {
 
 /// The board as it stands now, where what is changed here may still go to it by the same yes.
 async fn may_go<T: There>(with: &With<T>, work: &AtWork) -> Result<Option<AtWork>, Stopped> {
-    let all = with.engine.here().await?;
+    let all = with.here().await?;
     let mut all = all.into_iter();
     let now = all.find(|one| one.connection == work.connection && one.board == work.board);
     let since = |work: &AtWork| work.followed.writes.as_ref().map(|writes| writes.since);
@@ -1457,7 +1473,7 @@ async fn write<T: There>(
     kept: &Kept,
     place: Option<SemaphorePermit<'_>>,
 ) -> Result<Came, Stopped> {
-    let all = with.engine.here().await?;
+    let all = with.here().await?;
     let followed = all.into_iter().filter(|one| one.connection == work.connection);
     let followed: BTreeSet<String> = followed.map(|one| one.board).collect();
     // Before the board is read: one whose card was found meanwhile is known there then.
