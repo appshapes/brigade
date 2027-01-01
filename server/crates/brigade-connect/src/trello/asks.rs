@@ -64,13 +64,50 @@ pub fn call_no_more(id: &str) -> String {
     format!("/1/webhooks/{id}")
 }
 
-/// The boards that the account is on, closed ones too, with their lists and when each was changed last. Trello answers this
-/// one a hundred times in fifteen minutes.
+/// The boards that the account is on, closed ones too, with their lists and when each was changed last, and the workspaces that it
+/// is in. Trello answers this one a hundred times in fifteen minutes, so it is one question and not two.
 #[must_use]
 pub fn boards() -> String {
-    "/1/members/me/boards?filter=all&fields=id,name,shortUrl,idOrganization,idMemberCreator,closed,dateLastActivity\
-     &lists=all&list_fields=id,name,closed,pos&organization=true&organization_fields=displayName"
+    "/1/members/me?fields=id&boards=all\
+     &board_fields=id,name,shortUrl,idOrganization,idMemberCreator,closed,dateLastActivity,memberships,prefs\
+     &board_lists=all&board_organization=true&board_organization_fields=displayName&organizations=all\
+     &organization_fields=id,displayName,url,idMemberCreator,premiumFeatures,memberships"
         .to_owned()
+}
+
+/// The boards of a workspace that the account is in, closed ones too, as [`boards`] has those that it is on. One that it may not see
+/// is not among them.
+#[must_use]
+pub fn boards_of(workspace: &str) -> String {
+    format!(
+        "/1/organizations/{workspace}/boards?filter=all\
+         &fields=id,name,shortUrl,idOrganization,idMemberCreator,closed,dateLastActivity,memberships,prefs\
+         &lists=all&list_fields=id,name,closed,pos&organization=true&organization_fields=displayName"
+    )
+}
+
+/// One board, as [`boards_of`] has it.
+#[must_use]
+pub fn one(board: &str) -> String {
+    format!(
+        "/1/boards/{board}?fields=id,name,shortUrl,idOrganization,closed,dateLastActivity,prefs&memberships=all\
+         &organization=true&organization_fields=displayName"
+    )
+}
+
+/// What each member of a workspace may do there.
+#[must_use]
+pub fn members_of(workspace: &str) -> String {
+    format!("/1/organizations/{workspace}/memberships")
+}
+
+/// Who added somebody to a workspace, the newest first.
+#[must_use]
+pub fn adding_to_workspace(workspace: &str) -> String {
+    format!(
+        "/1/organizations/{workspace}/actions?filter=addMemberToOrganization&limit={MOST_ON_A_PAGE}\
+         &fields=id,type,date,data,idMemberCreator&member=false&memberCreator=true&memberCreator_fields=fullName,username"
+    )
 }
 
 /// Who added somebody to a board, the newest first.
@@ -87,7 +124,7 @@ pub fn adding(board: &str) -> String {
 pub fn naming(board: &str) -> String {
     format!(
         "/1/boards/{board}/actions?filter=createList,updateList&limit=200&fields=id,type,date,data,idMemberCreator\
-         &member=false&memberCreator=false"
+         &member=false&memberCreator=true&memberCreator_fields=fullName,username"
     )
 }
 

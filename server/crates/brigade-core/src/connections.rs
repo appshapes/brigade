@@ -373,6 +373,12 @@ impl Connection {
     pub fn is_alone(&self, board: &str) -> bool {
         self.boards.keys().all(|other| other == board)
     }
+
+    /// Whether no board's cards keep the numbers that they have there.
+    #[must_use]
+    pub fn is_all_anew(&self) -> bool {
+        self.boards.values().all(|board| board.anew)
+    }
 }
 
 impl Team {

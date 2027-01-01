@@ -93,6 +93,8 @@ pub struct There {
     pub hidden: BTreeMap<String, Value>,
     /// Another account that the token is of, instead of the first.
     pub account: Option<String>,
+    /// The workspaces that the account is in, by their ids: of each it sees the boards that everybody there can.
+    pub workspaces: BTreeMap<String, Value>,
     late: Vec<Late>,
     /// Boards that everybody can read and that it is not on: they are read, and it is told of none of its cards there.
     pub off_public: BTreeSet<String>,
@@ -271,6 +273,13 @@ impl There {
             cards.iter().any(|one| one["id"] == card)
         };
         let on = self.boards.keys().find(has)?;
+        let board = &self.boards[on];
+        if self.goes_by(board).is_none()
+            && self.sees_by_workspace(board)
+            && board["prefs"]["selfJoin"] != true
+        {
+            return None;
+        }
         (!self.off_public.contains(on)).then(|| on.clone())
     }
 
@@ -520,6 +529,10 @@ impl There {
         board["id"] = json!(id);
         board["name"] = json!(name);
         board["idMemberCreator"] = json!(KIM);
+        if self.goes_by(&board).is_none() {
+            let on = board["memberships"].as_array_mut().unwrap();
+            on.push(json!({"idMember": self.account(), "memberType": "normal"}));
+        }
         self.boards.insert(id.clone(), board);
         self.history
             .insert(id.clone(), read("actions").as_array().unwrap().clone());
@@ -550,6 +563,60 @@ impl There {
         let data = json!({"board": {"id": board, "closed": is_closed}, "old": {"closed": !is_closed}});
         let at = self.moves_time(board, None);
         self.entry_at(board, "updateBoard", by, data, &at);
+    }
+
+    /// What the account is on a board.
+    fn goes_by(&self, board: &Value) -> Option<String> {
+        let mut on = board["memberships"].as_array()?.iter();
+        let its = on.find(|one| one["idMember"] == *self.account() && one["deactivated"] != true)?;
+        Some(its["memberType"].as_str().unwrap().to_owned())
+    }
+
+    /// Whether the account sees a board that it is not on, because everybody in the workspace does.
+    fn sees_by_workspace(&self, board: &Value) -> bool {
+        let in_one = board["idOrganization"]
+            .as_str()
+            .is_some_and(|id| self.workspaces.contains_key(id));
+        in_one && ["org", "public"].contains(&board["prefs"]["permissionLevel"].as_str().unwrap_or_default())
+    }
+
+    /// Somebody adds the account to the workspace of all boards here, which has these people who look after it.
+    pub fn add_to_workspace(&mut self, by: &str, admins: &[&str]) -> &mut Value {
+        let id = "cccccccccccccccccccccccc";
+        let ranks = admins
+            .iter()
+            .map(|who| json!({"idMember": who, "memberType": "admin"}));
+        let mut on: Vec<Value> = ranks.collect();
+        if !admins.contains(&self.account().as_str()) {
+            on.push(json!({"idMember": self.account(), "memberType": "normal"}));
+        }
+        let data =
+            json!({"idMemberAdded": self.account(), "memberType": "normal", "organization": {"id": id}});
+        self.history.entry(id.to_owned()).or_default();
+        let at = format!(
+            "2026-12-30T09:{:02}:00.000Z",
+            self.workspaces.len() + self.history[id].len()
+        );
+        self.entry_at(id, "addMemberToOrganization", by, data, &at);
+        let one = json!({"id": id, "displayName": "Strait Ferries", "url": "https://trello.com/w/straitferries",
+            "idMemberCreator": KIM, "premiumFeatures": [], "memberships": on});
+        self.workspaces.insert(id.to_owned(), one);
+        self.workspaces.get_mut(id).unwrap()
+    }
+
+    /// Somebody makes a board in the workspace that everybody in it can see. The account is not added to it.
+    pub fn in_workspace(&mut self, directory: &str, name: &str, is_open: bool) -> String {
+        let id = self.add(directory, name, KIM);
+        let account = self.account();
+        let board = self.boards.get_mut(&id).unwrap();
+        board["prefs"] = json!({"permissionLevel": "org", "selfJoin": is_open});
+        let on = board["memberships"].as_array_mut().unwrap();
+        on.retain(|one| one["idMember"] != *account);
+        self.history
+            .get_mut(&id)
+            .unwrap()
+            .retain(|one| one["type"] != "addMemberToBoard");
+        id
     }
 
     /// The account is put on a board again.
@@ -671,7 +738,49 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
     let ok = |body: Value| Said::json(200, &body);
     match parts[..] {
         ["members", "me"] => {
-            ok(json!({"id": account, "username": "brigadesync", "fullName": "Brigade (sync)"}))
+            if query.get("boards") != Some(&"all") {
+                return ok(json!({"id": account, "username": "brigadesync", "fullName": "Brigade (sync)"}));
+            }
+            assert_eq!((query["board_lists"], query["organizations"]), ("all", "all"));
+            let boards = there.boards.iter().filter(|(id, board)| {
+                !there.off_public.contains(*id)
+                    && (there.goes_by(board).is_some() || !there.sees_by_workspace(board))
+            });
+            let fields = format!("{},organization", query["board_fields"]);
+            let boards = boards.map(|(_, board)| {
+                let mut one = picked(board, &fields);
+                one["lists"] = board["lists"].clone();
+                one
+            });
+            ok(json!({"id": account, "boards": boards.collect::<Vec<_>>(),
+                "organizations": there.workspaces.values().collect::<Vec<_>>()}))
+        }
+        ["organizations", id, what] => {
+            let Some(workspace) = there.workspaces.get(id) else {
+                return Said::text(404, "The requested resource was not found.");
+            };
+            match what {
+                "memberships" => ok(workspace["memberships"].clone()),
+                "actions" => {
+                    assert_eq!(query["filter"], "addMemberToOrganization");
+                    ok(Value::Array(page(there.history[id].clone(), &query)))
+                }
+                "boards" => {
+                    assert_eq!((query["filter"], query["lists"]), ("all", "all"));
+                    let its = { there.boards.values() }.filter(|board| board["idOrganization"] == *id);
+                    let its =
+                        its.filter(|board| there.goes_by(board).is_some() || there.sees_by_workspace(board));
+                    let fields = format!("{},organization", query["fields"]);
+                    ok(its
+                        .map(|board| {
+                            let mut one = picked(board, &fields);
+                            one["lists"] = board["lists"].clone();
+                            one
+                        })
+                        .collect())
+                }
+                _ => Said::text(404, "Cannot GET"),
+            }
         }
         ["members", "me", "actions"] => {
             assert_eq!(query["filter"], "createCard");
@@ -684,24 +793,6 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
                     && entry["date"].as_str() >= Some(query["since"])
             };
             ok(Value::Array(page(all.filter(is_its).cloned().collect(), &query)))
-        }
-        ["members", "me", "boards"] => {
-            let boards = there
-                .boards
-                .iter()
-                .filter(|(id, _)| !there.off_public.contains(*id));
-            let boards = boards.map(|(_, board)| board);
-            assert_eq!((query["filter"], query["lists"]), ("all", "all"));
-            ok(boards
-                .map(|board| {
-                    let mut one = picked(
-                        board,
-                        "id,name,shortUrl,idOrganization,idMemberCreator,organization,closed,dateLastActivity",
-                    );
-                    one["lists"] = board["lists"].clone();
-                    one
-                })
-                .collect())
         }
         ["tokens", TOKEN] => ok(json!({"dateExpires": null, "permissions": [
             {"modelType": "Board", "idModel": "*", "read": true, "write": there.writes}]})),

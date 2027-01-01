@@ -28,8 +28,8 @@ use ring::hmac;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::arrive::{
-    Answers, Arrival, CardComes, Here, ListGoes, MOST_CARDS, Settled, Why, arrive_with, as_here, board_name,
-    going_on, id_of, is_open, known_cards, name_of, note_text, open_lists, signed, tags_of,
+    Answers, Arrival, CardComes, Here, ListGoes, MOST_CARDS, Numbered, Settled, Why, arrive_with, as_here,
+    board_name, going_on, id_of, is_open, known_cards, name_of, note_text, open_lists, signed, tags_of,
 };
 use crate::back::{Field, Marker, Seen, Went, set_at, shows_ours};
 use crate::lists::Plan;
@@ -1059,7 +1059,7 @@ impl<'a> Look<'a> {
         let said = arrival.write(("", ""), as_of, of, |who| {
             who.change_there(item, 0, set, arrival.theirs("", "", Instant::default()))
         })?;
-        let is_its_own = self.here.keeps && card.number == card.elsewhere.number;
+        let is_its_own = self.here.numbers == Numbered::Kept && card.number == card.elsewhere.number;
         let number = (is_its_own && card.number != item.number).then(|| {
             let whose = (self.source.tool, self.here.connection, making.at);
             numbers::gives(item, 1, card.number, whose)
@@ -2036,7 +2036,7 @@ mod tests {
                 known: None,
                 connection: "00000000000000ee",
                 read_at: Instant::parse("2026-12-30T10:00:00Z").unwrap(),
-                keeps: true,
+                numbers: Numbered::Kept,
             }
         }
         let none = Board::default();

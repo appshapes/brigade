@@ -23,6 +23,7 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
 
+use brigade_connect::arrive::Numbered;
 use brigade_connect::right::KnownAs;
 use brigade_core::access::{self, Act, Reader, SignIn};
 use brigade_core::board::{BoardRequest, Change};
@@ -204,8 +205,22 @@ pub struct AtWork {
     /// The position that the team's board stands at.
     pub stands_at: Option<u64>,
     pub followed: Followed,
+    /// Whether the cards of another board of the team keep their numbers.
+    pub is_beside: bool,
     /// From when until when the server's account wrote to it for another team.
     pub for_others: Vec<(Timestamp, Option<Timestamp>)>,
+}
+
+impl AtWork {
+    /// Which numbers its cards get here.
+    #[must_use]
+    pub fn numbers(&self) -> Numbered {
+        match (self.followed.anew, self.is_beside) {
+            (false, _) => Numbered::Kept,
+            (true, true) => Numbered::Beside,
+            (true, false) => Numbered::Anew,
+        }
+    }
 }
 
 /// What a browser that is let in is told of a team's board, all of it as of one moment.
@@ -1404,6 +1419,7 @@ impl Engine {
                             has_files: team.trials.contains_key(FILES.name),
                             stands_at: self.stands(&team.team_ref).map(|(_, position)| position),
                             followed: followed.clone(),
+                            is_beside: !connection.is_all_anew(),
                             for_others: connections::written_for_others(
                                 &self.state,
                                 &team.team_ref,

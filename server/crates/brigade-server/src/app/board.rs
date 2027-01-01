@@ -29,7 +29,7 @@ use brigade_board::view::{LIMITS, PROJECT_LIMITS, ProjectRow};
 use brigade_board::write::Refused;
 use brigade_board::write::{Author, File};
 use brigade_connect::apart::apart;
-use brigade_connect::arrive::{BoardComes, Here, Left, ListGoes, PersonComes, Why};
+use brigade_connect::arrive::{BoardComes, Here, Left, ListGoes, Numbered, PersonComes, Why};
 use brigade_connect::attached::{Hang, hang};
 use brigade_connect::back::Stayed;
 use brigade_connect::follow::{Apart, CameIn, came_in, differs};
@@ -1183,7 +1183,7 @@ impl Looking {
         people: &'a [(&'a str, &'a str)],
         connection: &'a str,
         read_at: Moment,
-        keeps: bool,
+        numbers: Numbered,
     ) -> Here<'a> {
         Here {
             board: &self.board,
@@ -1191,15 +1191,26 @@ impl Looking {
             known: Some(&self.asked.known),
             connection,
             read_at,
-            keeps,
+            numbers,
         }
     }
 
-    /// Whether the cards of what was read there keep their numbers once they come: where nothing else is followed.
-    fn keeps(&self, source: &Source) -> bool {
+    /// Which numbers the cards of what was read there get once they come: their own where nothing else is followed or comes too.
+    fn numbers(&self, source: &Source, answers: &Answers) -> Numbered {
         let connected = self.asked.connected.as_ref();
-        let mut boards = source.boards.iter();
-        boards.all(|board| connected.is_none_or(|connected| connected.is_alone(&board.id)))
+        let asked = answers.boards.as_ref();
+        let comes = |id: &String| asked.is_none_or(|asked| asked.contains(id));
+        let mut boards = source
+            .boards
+            .iter()
+            .filter(|board| !board.is_closed && comes(&board.id));
+        let (first, more) = (boards.next(), boards.next());
+        let is_alone = first.is_none_or(|board| connected.is_none_or(|had| had.is_alone(&board.id)));
+        match connected {
+            _ if more.is_none() && is_alone => Numbered::Kept,
+            Some(had) if !had.is_all_anew() => Numbered::Beside,
+            _ => Numbered::Anew,
+        }
     }
 
     /// What the engine is told of a board that the team's owner brings: which it is, where its lists go and who comes with it.
@@ -1213,7 +1224,7 @@ impl Looking {
         let (people, connection) = (self.people(), connection_to(team_ref, source));
         let arrival = arrive(
             source,
-            &self.here(&people, &connection, read_at, self.keeps(source)),
+            &self.here(&people, &connection, read_at, self.numbers(source, answers)),
             answers,
         );
         let mut coming = arrival.boards.iter().filter(|board| board.comes);
@@ -1281,7 +1292,7 @@ impl Looking {
         let (people, connection) = (self.people(), connection_to(team_ref, source));
         let arrival = arrive(
             source,
-            &self.here(&people, &connection, read_at, self.keeps(source)),
+            &self.here(&people, &connection, read_at, self.numbers(source, answers)),
             answers,
         );
         let board = arrival
@@ -1327,7 +1338,7 @@ impl Looking {
             colours: &arrival.colours,
             left: &arrival.left,
             numbers_from: arrival.begin_at(&self.board),
-            numbers_anew: !self.keeps(source),
+            numbers_anew: self.numbers(source, answers) != Numbered::Kept,
             shown: arrival.shown(),
             hangs,
         })?;

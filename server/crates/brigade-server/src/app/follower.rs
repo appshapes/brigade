@@ -1443,7 +1443,7 @@ async fn write(
     let says = Arc::clone(&came);
     let (source, kept) = (Arc::clone(&look.source), kept.clone());
     let (connection, goes) = (work.connection.clone(), work.followed.goes.clone());
-    let (since, key, keeps) = (instant(work.followed.since), with.disk.key, !work.followed.anew);
+    let (since, key, numbers) = (instant(work.followed.since), with.disk.key, work.numbers());
     let for_others = times_of(work);
     let tool = look.source.tool;
     let made = move |here: &Looking, at: Moment| {
@@ -1465,7 +1465,7 @@ async fn write(
             });
         }
         let people = here.people();
-        let its = here.here(&people, &connection, read_at, keeps);
+        let its = here.here(&people, &connection, read_at, numbers);
         let following = Following {
             goes: &goes,
             since,
@@ -2783,12 +2783,12 @@ mod tests {
         let had = (work.workspace.as_str(), work.followed.added.as_str());
         let press = || site.with.trello.taken_back(of, &site.board, had);
         assert_eq!(press().await.unwrap_err().details["reason"], "not_there");
-        let asked = site.at.count("members/me/boards");
+        let asked = site.at.count("boards=all");
         for _ in 0..20 {
             let soon = tokio::time::timeout(Duration::from_millis(1), press()).await;
             assert!(soon.is_err(), "it waits");
         }
-        assert_eq!(site.at.count("members/me/boards"), asked);
+        assert_eq!(site.at.count("boards=all"), asked);
     }
 
     /// What did not come of a card is listed as long as the card is there.

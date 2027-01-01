@@ -1,5 +1,5 @@
 use brigade_connect::Answers;
-use brigade_connect::arrive::{Here, arrive};
+use brigade_connect::arrive::{Here, Numbered, arrive};
 use brigade_connect::trello::{Answered, read};
 
 use super::*;
@@ -59,6 +59,186 @@ async fn read_of(trello: &Arc<Trello>, of: Asking<'_>, board: &str) -> Arc<Readi
 
 fn message(looked: Result<Looked, Error>) -> String {
     looked.err().map(|error| error.message).unwrap_or_default()
+}
+
+const WORKSPACE: &str = "cccccccccccccccccccccccc";
+
+/// The account is in a workspace: what everybody there can see is there for the team, and a private board once it is added to that.
+#[tokio::test]
+async fn in_a_workspace_the_boards_are_there_that_everybody_in_it_can_see() {
+    let (at, trello) = started();
+    let ferry = asking("ferry", true);
+    let (open, shut, private) = at.with(|there| {
+        there.writes = true;
+        there.add_to_workspace(KIM, &[KIM]);
+        let open = there.in_workspace("ferry-app", "Ferry app", true);
+        let shut = there.in_workspace("no-work", "Quays and signs", false);
+        let private = there.in_workspace("no-work", "Pay", false);
+        there.boards.get_mut(&private).unwrap()["prefs"]["permissionLevel"] = json!("private");
+        (open, shut, private)
+    });
+    let seen = way(&trello, ferry).await;
+    let mut boards = seen["boards"].as_array().unwrap().clone();
+    boards.sort_by_key(|one| one["id"].to_string());
+    let [first, second] = &boards[..] else {
+        panic!("{boards:?}")
+    };
+    let of_all = (first["of"].as_str(), first["by"].as_str(), &first["only_reads"]);
+    assert_eq!(of_all, (Some(WORKSPACE), Some("Kim Ortiz"), &Value::Null));
+    assert_eq!(
+        (second["id"].as_str(), &second["only_reads"]),
+        (Some(shut.as_str()), &json!(true))
+    );
+    let [only] = &seen["workspaces"].as_array().unwrap()[..] else {
+        panic!("{seen}")
+    };
+    assert_eq!(
+        (
+            only["name"].as_str(),
+            only["by"].as_str(),
+            &only["members"],
+            &only["is_admin"]
+        ),
+        (Some("Strait Ferries"), Some("Kim Ortiz"), &json!(2), &Value::Null)
+    );
+    assert!(message(trello.look(ferry, &private, WAITS).await).contains("does not see"));
+    assert_eq!(at.count(&private), 0, "nothing is asked of it");
+
+    // It is read and followed for as long as the account is in the workspace.
+    let reading = read_of(&trello, ferry, &open).await;
+    assert_eq!(reading.added, only["at"].as_str().unwrap());
+    assert_eq!(trello.bars(&open).await, Ok(None));
+    assert_eq!(trello.bars(&shut).await, Ok(Some(looks::Bar::Board)));
+    let of = ("ferry".to_owned(), open.clone());
+    let on = async || trello.read_on(&of, BTreeSet::new(), &reading.added).await;
+    assert!(on().await.unwrap().is_some());
+
+    // Added to the board too, so that it can change things there, it is the same board still.
+    at.with(|there| {
+        for board in [&open, &private] {
+            let on = there.boards.get_mut(board).unwrap()["memberships"].as_array_mut();
+            on.unwrap()
+                .push(json!({"idMember": ACCOUNT, "memberType": "normal"}));
+            there.add_again(board, DANA);
+        }
+    });
+    assert!(on().await.unwrap().is_some());
+    let seen = way(&trello, ferry).await;
+    assert_eq!(seen["boards"].as_array().unwrap().len(), 3);
+    let pay = { seen["boards"].as_array().unwrap().iter() }.find(|one| one["id"] == private.as_str());
+    let pay = pay.unwrap();
+    assert_eq!(
+        (pay["by"].as_str(), &pay["of"]),
+        (Some("Dana Whitfield"), &Value::Null)
+    );
+
+    // Taken out of the workspace, it reads only what it is on.
+    at.with(|there| {
+        there.workspaces.clear();
+        for entry in there.history.get_mut(&open).unwrap() {
+            if entry["type"] == "addMemberToBoard" {
+                entry["type"] = json!("addMemberToCard");
+            }
+        }
+        let on = there.boards.get_mut(&open).unwrap()["memberships"].as_array_mut();
+        on.unwrap().retain(|one| one["idMember"] != ACCOUNT);
+    });
+    assert_eq!(on().await.err(), Some(Trouble::Gone));
+    assert_eq!(trello.is_on(&open).await, Ok(false));
+    assert_eq!(names(&way(&trello, ferry).await), ["Pay"]);
+}
+
+/// Where the account looks after a workspace, somebody who does too can make it an ordinary member, but not on a free one.
+#[tokio::test]
+async fn that_it_looks_after_the_workspace_is_said_only_where_it_can_be_changed() {
+    let (at, trello) = started();
+    let ferry = asking("ferry", true);
+    at.with(|there| there.in_workspace("no-work", "Quays", true));
+    for (admins, has, is_said) in [
+        (&[KIM][..], json!([]), false),
+        (&[KIM, ACCOUNT], json!([]), true),
+        (&[KIM, ACCOUNT], json!(["isFree"]), false),
+        (&[ACCOUNT], json!([]), false),
+    ] {
+        at.with(|there| there.add_to_workspace(KIM, admins)["premiumFeatures"] = has);
+        let seen = way(&trello, ferry).await;
+        assert_eq!(seen["workspaces"][0]["is_admin"] == true, is_said, "{admins:?}");
+    }
+}
+
+/// With several teams a list with a word shows whose the whole workspace is where its maker looks after that, and otherwise whose the
+/// one board is.
+#[tokio::test]
+async fn a_word_shows_a_whole_workspace_to_whoever_looks_after_it() {
+    let (at, trello) = started();
+    let (ferry, harbour) = (asking("ferry", false), asking("harbour", false));
+    let (open, other) = at.with(|there| {
+        there.add_to_workspace(KIM, &[KIM]);
+        let open = there.in_workspace("ferry-app", "Ferry app", true);
+        let other = there.in_workspace("no-work", "Quays and signs", true);
+        let private = there.add("no-work", "Pay", DANA);
+        there.boards.get_mut(&private).unwrap()["prefs"]["permissionLevel"] = json!("private");
+        there.boards.get_mut(&other).unwrap()["memberships"] =
+            json!([{"idMember": DANA, "memberType": "admin"}]);
+        (open, other)
+    });
+    let word = async |of| way(&trello, of).await["word"].as_str().unwrap().to_owned();
+    let (first, second) = (word(ferry).await, word(harbour).await);
+    assert_eq!(names(&way(&trello, ferry).await), [""; 0]);
+
+    // Dana looks after that one board.
+    at.with(|there| there.list(&other, &second, DANA));
+    let seen = way(&trello, harbour).await;
+    assert_eq!(
+        (names(&seen), &seen["workspaces"]),
+        (vec!["Quays and signs"], &Value::Null)
+    );
+    assert_eq!(seen["boards"][0]["by"], "Kim Ortiz");
+
+    // Kim looks after the workspace. The private board is somebody else's, as far as anybody showed.
+    at.with(|there| there.list(&open, &first, KIM));
+    let seen = way(&trello, ferry).await;
+    let mut all = names(&seen);
+    all.sort_unstable();
+    assert_eq!(all, ["Ferry app", "Quays and signs"]);
+    assert_eq!(seen["workspaces"][0]["id"], WORKSPACE);
+    assert_eq!(names(&way(&trello, harbour).await), ["Quays and signs"]);
+
+    // Once Kim is on the private one too, Kim sees it anyway.
+    at.with(|there| {
+        let pay = there
+            .boards
+            .values_mut()
+            .find(|one| one["name"] == "Pay")
+            .unwrap();
+        let on = pay["memberships"].as_array_mut().unwrap();
+        on.push(json!({"idMember": KIM, "memberType": "normal"}));
+    });
+    assert_eq!(names(&way(&trello, ferry).await).len(), 3);
+
+    // Taken out and added again, it is to be shown anew.
+    at.with(|there| _ = there.add_to_workspace(DANA, &[KIM]));
+    goes_by(&trello, FRESH);
+    assert_eq!(names(&way(&trello, ferry).await), [""; 0]);
+}
+
+/// A workspace that does not answer keeps the boards that were seen of it, and no other one waits.
+#[tokio::test]
+async fn a_workspace_that_does_not_answer_loses_no_board() {
+    let (at, trello) = started();
+    let ferry = asking("ferry", true);
+    let board = at.with(|there| {
+        there.add_to_workspace(KIM, &[KIM]);
+        there.in_workspace("ferry-app", "Ferry app", true)
+    });
+    assert!(trello.pulses().await.unwrap().contains_key(&board));
+    at.with(|there| {
+        there.mood.fails = Some(format!("organizations/{WORKSPACE}/boards"));
+        there.add("no-work", "Quays", DANA);
+    });
+    goes_by(&trello, FRESH);
+    assert_eq!(trello.pulses().await.unwrap().len(), 2);
+    assert_eq!(names(&way(&trello, ferry).await).len(), 2);
 }
 
 /// A board that a team follows is read anew only while the account is on it as it was: nothing of the board is asked for
@@ -146,11 +326,11 @@ async fn a_board_shows_up_with_who_added_the_account_and_none_that_nobody_added_
     );
 
     // It is asked no more often than Trello allows, however many pages are open.
-    let asked = at.count("members/me/boards");
+    let asked = at.count("boards=all");
     for _ in 0..5 {
         way_in(&trello, ferry, false, "").await;
     }
-    assert_eq!(at.count("members/me/boards"), asked);
+    assert_eq!(at.count("boards=all"), asked);
 
     // A history that does not say who it was.
     at.with(|there| {
@@ -361,7 +541,7 @@ async fn whoever_asks_while_it_is_asked_waits_for_the_same_answer() {
     });
     assert!(matches!(first.unwrap(), Looked::Read(_)));
     assert!(matches!(second.unwrap(), Looked::Read(_)));
-    assert_eq!(at.count(&format!("boards/{board}?")), 1);
+    assert_eq!(at.count(&format!("boards/{board}/cards/visible")), 1);
 
     // One that came while nobody waited is there for whoever asks next.
     let looked = trello.look(ferry, &board, Duration::from_millis(10)).await;
@@ -371,7 +551,7 @@ async fn whoever_asks_while_it_is_asked_waits_for_the_same_answer() {
         coming.done.wait_for(Option::is_some).await.unwrap();
     }
     read_of(&trello, ferry, &board).await;
-    assert_eq!(at.count(&format!("boards/{board}?")), 2);
+    assert_eq!(at.count(&format!("boards/{board}/cards/visible")), 2);
 }
 
 #[tokio::test]
@@ -431,7 +611,7 @@ async fn a_board_is_read_whole_and_as_it_is_read_from_one_answer() {
                 known: None,
                 connection: "c",
                 read_at: reading.read_at,
-                keeps: true,
+                numbers: Numbered::Kept,
             };
             arrive(source, &here, &Answers::default())
         };
@@ -566,7 +746,7 @@ async fn a_trello_that_does_not_answer_well_is_said_in_words_and_holds_nobody_up
         slow: Duration::from_millis(400),
         ..Mood::default()
     });
-    let questions = at.count(&format!("boards/{board}?"));
+    let questions = at.count(&format!("boards/{board}/cards/visible"));
     let from = Instant::now();
     let looked = trello
         .look(ferry, &board, Duration::from_millis(100))
@@ -576,7 +756,7 @@ async fn a_trello_that_does_not_answer_well_is_said_in_words_and_holds_nobody_up
     assert!(from.elapsed() < Duration::from_secs(1));
     let reading = read_of(&trello, ferry, &board).await;
     assert_eq!(
-        at.count(&format!("boards/{board}?")),
+        at.count(&format!("boards/{board}/cards/visible")),
         questions + 1,
         "it is not begun twice"
     );

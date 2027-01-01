@@ -7,7 +7,7 @@ use brigade_board::change::{Fields, MAX_NUMBER};
 use brigade_board::item::Item;
 use brigade_board::time::Instant;
 use brigade_board::write::{Author, File};
-use brigade_connect::arrive::Here;
+use brigade_connect::arrive::{Here, Numbered};
 use brigade_connect::follow::board_then;
 use brigade_connect::numbers::{above, begin_at, settle};
 use brigade_connect::source::{Is, Source, SourceBoard, SourceCard, SourceList, Stands};
@@ -92,7 +92,11 @@ impl Team {
             known: None,
             connection: CONNECTION,
             read_at: at(0),
-            keeps: !self.anew,
+            numbers: if self.anew {
+                Numbered::Beside
+            } else {
+                Numbered::Kept
+            },
         }
     }
 

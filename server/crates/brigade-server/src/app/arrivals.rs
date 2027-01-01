@@ -547,11 +547,16 @@ impl Arrivals {
             tried.extend(next);
             at_once = (at_once * 2).min(CARDS_AT_ONCE);
             let (connection, goes) = (work.connection.clone(), work.followed.goes.clone());
-            let keeps = !work.followed.anew;
+            let numbers = work.numbers();
             let place = self.place().await;
             let written = self.write(folds, engine, (work, place), move |here, at| {
                 let people = here.people();
-                let files = past(&cards, &here.here(&people, &connection, at, keeps), &goes, since)?;
+                let files = past(
+                    &cards,
+                    &here.here(&people, &connection, at, numbers),
+                    &goes,
+                    since,
+                )?;
                 Ok(Coming {
                     files,
                     is_past: true,
@@ -595,7 +600,7 @@ impl Arrivals {
             instead: followed.instead,
             empty: followed.empty.clone(),
         }));
-        let keeps = !followed.anew;
+        let numbers = work.numbers();
         let written = self.write(folds, engine, (work, place), move |here, _| {
             let mut went = held(&went);
             let answers = Answers {
@@ -606,7 +611,7 @@ impl Arrivals {
             let people = here.people();
             let arrival: Arrival = arrive_among(
                 &source,
-                &here.here(&people, &connection, reading.read_at, keeps),
+                &here.here(&people, &connection, reading.read_at, numbers),
                 &answers,
             );
             // It comes whole or not at all, and is judged anew with each step: what is here stays, and nothing ends as if all of it
@@ -749,7 +754,7 @@ pub mod tests {
     use brigade_board::Board;
     use brigade_board::change::Fields;
     use brigade_board::write::{Author, File};
-    use brigade_connect::arrive::Goes;
+    use brigade_connect::arrive::{Goes, Numbered};
     use brigade_connect::source::{Is, Source, SourceBoard, SourceCard, SourceList, Stands};
     use brigade_core::access::{Act, Identity, SignIn};
     use brigade_core::hash::sha256_hex;
@@ -1168,7 +1173,7 @@ pub mod tests {
             known: None,
             connection: &connection,
             read_at: brigade_board::time::Instant::parse(ADDED).unwrap(),
-            keeps: true,
+            numbers: Numbered::Kept,
         };
         let shown = brigade_connect::arrive(&there, &here, &Answers::default()).shown();
         rig.adds(900, "doing").await;

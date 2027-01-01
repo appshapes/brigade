@@ -15,7 +15,7 @@ use brigade_board::text::carries_credential;
 use brigade_board::time::Instant;
 use brigade_board::write::Author;
 use brigade_connect::arrive::Goes;
-use brigade_connect::arrive::{Here, MOST_PEOPLE, Why};
+use brigade_connect::arrive::{Here, MOST_PEOPLE, Numbered, Why};
 use brigade_connect::source::{Source, Stands};
 use brigade_connect::trello::{Answered, read, stands};
 use brigade_connect::{Answers, Arrival, arrive, connection_of, let_go};
@@ -36,6 +36,8 @@ struct There {
     items: Vec<(i64, String, String)>,
     people: BTreeMap<String, String>,
     answers: Answers,
+    #[serde(skip)]
+    numbers: Numbered,
 }
 
 fn read_at() -> Instant {
@@ -93,7 +95,7 @@ impl There {
             known: None,
             connection: CONNECTION,
             read_at: read_at(),
-            keeps: true,
+            numbers: self.numbers,
         };
         arrive(source, &here, &self.answers)
     }
@@ -278,7 +280,7 @@ fn the_same_input_gives_the_same_bytes_and_another_connection_other_ids() {
         known: None,
         connection: "00000000000000ef",
         read_at: read_at(),
-        keeps: true,
+        numbers: Numbered::Kept,
     };
     let other = arrive(&source, &here, &Answers::default());
     let first = there.arrive(&source, &before);
@@ -1244,5 +1246,34 @@ fn what_was_shown_comes_whatever_the_lists_are() {
             let done = with(&half, rest.files(&half).unwrap().iter());
             assert_eq!(in_lists(&done), whole, "{seed}, {kept}");
         }
+    }
+}
+
+/// Several boards are looked at together and come one after the other. What was shown is what is here then: the lists, the numbers
+/// and the order of the work in each list.
+#[test]
+fn boards_that_come_one_after_the_other_are_as_they_were_shown_together() {
+    for name in ["a-workspace", "two-of-a-workspace"] {
+        let (source, mut there, before) = case(name);
+        let shown = there.arrive(&source, &before);
+        let together = in_lists(&shown.board(&before).unwrap());
+        let mut board = there.board();
+        for comes in shown.boards.iter().filter(|board| board.comes) {
+            let of = Source {
+                boards: source
+                    .boards
+                    .iter()
+                    .filter(|one| one.id == comes.id)
+                    .cloned()
+                    .collect(),
+                ..source.clone()
+            };
+            there.answers.shown = Some(shown.shown_of(&comes.id));
+            there.numbers = Numbered::Anew;
+            let arrival = there.arrive(&of, &board);
+            assert!(arrival.is_as_shown, "{name}, {}", comes.name);
+            board = arrival.board(&board).unwrap();
+        }
+        assert_eq!(in_lists(&board), together, "{name}");
     }
 }

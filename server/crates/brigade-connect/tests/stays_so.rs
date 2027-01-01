@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use brigade_board::Board;
 use brigade_board::time::Instant;
-use brigade_connect::arrive::Here;
+use brigade_connect::arrive::{Here, Numbered};
 use brigade_connect::back::Went;
 use brigade_connect::follow::{Awaited, Changes, Following, Prints, board_then, follow};
 use brigade_connect::source::Source;
@@ -63,7 +63,7 @@ fn a_card_that_was_written_down_before_is_as_it_was() {
         known: None,
         connection: "00000000000000ee",
         read_at: Instant::parse("2026-12-30T10:00:00Z").unwrap(),
-        keeps: true,
+        numbers: Numbered::Kept,
     };
     let arrival = arrive(&source, &here(&none), &Answers::default());
     let goes = arrival.shown().goes;
@@ -143,7 +143,7 @@ impl Look {
             known: None,
             connection: "00000000000000ee",
             read_at: Instant::parse(&format!("2026-12-30T10:{minute:02}:00Z")).unwrap(),
-            keeps: true,
+            numbers: Numbered::Kept,
         }
     }
 

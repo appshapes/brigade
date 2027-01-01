@@ -20,6 +20,7 @@ pub mod check;
 pub mod hooks;
 pub mod looks;
 mod reading;
+mod workspaces;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -41,6 +42,7 @@ use tokio::time::Instant;
 use self::calls::Calls;
 pub use self::calls::{Setting, TRIES, Trouble};
 use self::looks::Pulse;
+use self::workspaces::Place;
 use crate::gateway::refusals::Refusals;
 use crate::note::{note, now};
 
@@ -86,9 +88,11 @@ struct Word {
     looked: BTreeMap<String, Instant>,
 }
 
-/// A board that was shown to be a team's.
+/// A board, or a whole workspace, that was shown to be a team's.
 struct Shown {
     team_ref: String,
+    /// Who showed it, by their id there.
+    who: String,
     /// How the account stood on that board then: taken off and added again, the board is to be shown anew.
     added: Added,
     /// The lists that had the word, and the words that they had.
@@ -114,6 +118,10 @@ struct Known {
 #[derive(Default)]
 struct State {
     own: Option<Own>,
+    /// What the account is on, and the workspaces that it is in, by their ids.
+    is_on: Vec<Seen>,
+    workspaces: BTreeMap<String, Place>,
+    /// The open boards that it sees.
     boards: Vec<Seen>,
     /// The same boards and those that are closed, by their ids.
     pulses: BTreeMap<String, Pulse>,
@@ -121,12 +129,13 @@ struct State {
     seen: Option<Instant>,
     asked: Option<Instant>,
     trouble: Option<Trouble>,
+    /// By the board or the workspace.
     known: BTreeMap<String, Known>,
     /// When it was last asked who added the account to a board, with an answer or without one.
     tried: BTreeMap<String, Instant>,
     /// By the team.
     words: BTreeMap<String, Word>,
-    /// By the board.
+    /// By the board or the workspace.
     shown: BTreeMap<String, Vec<Shown>>,
     readings: Vec<Kept>,
     /// What is being read now, by the team and the board.
@@ -194,31 +203,6 @@ fn since(added: &Added) -> String {
 }
 
 impl State {
-    /// The board of that id, where this team may know of it.
-    fn board(&self, id: &str, of: Asking<'_>) -> Option<&Seen> {
-        let board = self.boards.iter().find(|board| board.id == id)?;
-        self.may_see(board, of).then_some(board)
-    }
-
-    fn may_see(&self, board: &Seen, of: Asking<'_>) -> bool {
-        let is_added = matches!(
-            self.known.get(&board.id),
-            Some(Known {
-                added: Added::By(..) | Added::Unknown,
-                ..
-            })
-        );
-        let is_theirs = || self.is_shown(&board.id, of.team_ref);
-        // One that another team showed to be its own is not this one's, also when that team was taken off the server.
-        let is_nobodys = || self.shown.get(&board.id).is_none_or(Vec::is_empty);
-        !board.is_own && is_added && (is_theirs() || of.is_alone && is_nobodys())
-    }
-
-    fn is_shown(&self, board: &str, team_ref: &str) -> bool {
-        let shown = self.shown.get(board);
-        shown.is_some_and(|all| all.iter().any(|one| one.team_ref == team_ref))
-    }
-
     /// Whether the boards are to be asked for again.
     fn is_due(&self, now: Instant) -> bool {
         let every = match self.trouble {
@@ -369,6 +353,15 @@ impl Trello {
     #[must_use]
     pub fn said(&self, of: Asking<'_>) -> Value {
         let (state, now) = (self.state(), Instant::now());
+        let added = |id: &str, one: &mut Value| match state.known.get(id).map(|known| &known.added) {
+            Some(Added::By(who, at)) => {
+                one["by"] = json!(who);
+                one["at"] = json!(at.rfc3339());
+                Some(*at)
+            }
+            _ => None,
+        };
+        let mut places: BTreeMap<&str, &Place> = BTreeMap::new();
         let mut boards: Vec<(Option<Moment>, Value)> = state
             .boards
             .iter()
@@ -378,19 +371,44 @@ impl Trello {
                 if !board.workspace_name.is_empty() {
                     one["workspace"] = json!(board.workspace_name);
                 }
-                let mut when = None;
-                if let Some(Added::By(who, at)) = state.known.get(&board.id).map(|known| &known.added) {
-                    one["by"] = json!(who);
-                    one["at"] = json!(at.rfc3339());
-                    when = Some(*at);
+                if !board.can_change {
+                    one["only_reads"] = json!(true);
                 }
+                let whole = state.workspace_of(board, of);
+                if let Some(place) = whole {
+                    one["of"] = json!(place.is.id);
+                    places.insert(&place.is.id, place);
+                }
+                let when = match (added(&board.id, &mut one), whole) {
+                    (None, Some(place)) => added(&place.is.id, &mut one),
+                    (when, _) => when,
+                };
                 (when, one)
+            })
+            .collect();
+        let workspaces: Vec<Value> = places
+            .values()
+            .map(|place| {
+                let is = &place.is;
+                let mut one = json!({"id": is.id, "name": is.name, "link": is.link, "members": is.members});
+                added(&is.id, &mut one);
+                // Somebody else who looks after it can make the account an ordinary member. On a free one nobody can.
+                if state.own.as_ref().is_some_and(|own| is.admins.contains(&own.id))
+                    && is.admins.len() > 1
+                    && !is.is_free
+                {
+                    one["is_admin"] = json!(true);
+                }
+                one
             })
             .collect();
         // Whoever has just added one looks for that one.
         boards.sort_by_key(|(when, _)| std::cmp::Reverse(*when));
         let boards: Vec<Value> = boards.into_iter().map(|(_, one)| one).collect();
         let mut way = json!({"mail_address": self.mail_address, "is_alone": of.is_alone, "boards": boards});
+        if !workspaces.is_empty() {
+            way["workspaces"] = json!(workspaces);
+        }
         if let Some(word) = state.words.get(of.team_ref) {
             way["word"] = json!(word.word);
             if word.is_strangers {
@@ -458,13 +476,6 @@ impl Trello {
     async fn learn_whose(&self, account: &str, is_alone: bool) -> Result<(), Trouble> {
         self.match_words(account).await?;
         self.learn_who_added(account, is_alone).await
-    }
-
-    async fn added(&self, board: &str, account: &str) -> Result<Added, Trouble> {
-        let account = account.to_owned();
-        self.calls
-            .read(&asks::adding(board), move |text| way::added(text, &account))
-            .await
     }
 
     /// Finds the lists that have a word of ours, and makes each such board that team's. One that Trello does not answer well
@@ -543,35 +554,48 @@ impl Trello {
             Err(Trouble::Gone) => return Ok(()),
             by => by?,
         };
-        let is_theirs = match by {
-            None => false,
-            Some(by) => {
-                let looks_after = move |text: &str| Some(way::looks_after(text, &by));
-                self.calls.read(&asks::members(board), looks_after).await?
-            }
+        let whose = match &by {
+            None => None,
+            // Whoever looks after the workspace shows all of it, and whoever looks after the board that one.
+            Some(by) => match self.looked_after(board, &by.id) {
+                Some(workspace) => Some(workspace),
+                None => {
+                    let who = by.id.clone();
+                    let looks_after = move |text: &str| Some(way::looks_after(text, &who));
+                    let looks_after = self.calls.read(&asks::members(board), looks_after).await?;
+                    looks_after.then(|| board.to_owned())
+                }
+            },
         };
-        let added = match is_theirs {
-            true => Some(self.added(board, account).await?),
-            false => None,
+        let (Some(whose), Some(by)) = (whose, by) else {
+            let mut state = self.state();
+            let given = state.words.get_mut(team_ref).filter(|given| given.word == word);
+            given.into_iter().for_each(|given| given.is_strangers = true);
+            return Ok(());
+        };
+        let added = match whose == board {
+            true => {
+                let seen = self.sees(board, account).await?;
+                self.came_to(&seen, account).await?
+            }
+            false => self.added_to(&whose, account).await?,
         };
         let mut state = self.state();
-        let Some(given) = state.words.get_mut(team_ref).filter(|given| given.word == word) else {
+        if state.words.get(team_ref).is_none_or(|given| given.word != word) {
             return Ok(());
-        };
-        let Some(added) = added else {
-            given.is_strangers = true;
-            return Ok(());
-        };
+        }
         state.words.remove(team_ref);
-        state.learn(board, added.clone(), Instant::now());
-        let shown = state.shown.entry(board.to_owned()).or_default();
+        state.learn(&whose, added.clone(), Instant::now());
+        let shown = state.shown.entry(whose).or_default();
         match shown.iter_mut().find(|one| one.team_ref == team_ref) {
             Some(had) => {
+                had.who = by.id;
                 had.lists.insert(list.to_owned());
                 had.words.insert(word.to_owned());
             }
             None => shown.push(Shown {
                 team_ref: team_ref.to_owned(),
+                who: by.id,
                 added,
                 lists: BTreeSet::from([list.to_owned()]),
                 words: BTreeSet::from([word.to_owned()]),
@@ -580,30 +604,35 @@ impl Trello {
         Ok(())
     }
 
-    /// Asks who added the account to the boards that somebody is shown. Of the others nothing is asked.
+    /// The workspace of a board, where this member looks after the whole of it and the account is in it.
+    fn looked_after(&self, board: &str, who: &str) -> Option<String> {
+        let state = self.state();
+        let board = state.boards.iter().find(|one| one.id == board)?;
+        let place = state.workspaces.get(&board.workspace)?;
+        place.is.admins.contains(who).then(|| board.workspace.clone())
+    }
+
+    /// Asks who added the account to the boards and the workspaces that somebody is shown. Of the others nothing is asked.
     /// One that Trello does not answer well for keeps none of the others from being there.
     async fn learn_who_added(&self, account: &str, is_alone: bool) -> Result<(), Trouble> {
         let mut trouble = None;
         let ask: Vec<String> = {
             let (state, now) = (self.state(), Instant::now());
             let is_old = |id: &str| state.known.get(id).is_none_or(|known| now >= known.at + FRESH);
-            let boards = state
-                .boards
-                .iter()
-                .filter(|board| !board.is_own && (is_alone || state.shown.contains_key(&board.id)))
-                .filter(|board| is_old(&board.id));
-            let mut boards: Vec<&Seen> = boards.collect();
+            let boards = state.boards.iter().filter(|board| !board.is_own);
+            // One that it is not on is a whole workspace's, unless somebody showed that one alone.
+            let boards = boards.filter(|board| board.is_on || state.shown.contains_key(&board.id));
+            let all = state.workspaces.keys().chain(boards.map(|board| &board.id));
+            let mut all: Vec<&String> = all
+                .filter(|id| (is_alone || state.shown.contains_key(*id)) && is_old(id))
+                .collect();
             // Those that were never asked for come first, then those that were longest ago.
-            boards.sort_by_key(|board| state.tried.get(&board.id));
-            boards
-                .into_iter()
-                .take(LOOKED_AT_ONCE)
-                .map(|board| board.id.clone())
-                .collect()
+            all.sort_by_key(|id| state.tried.get(*id));
+            all.into_iter().take(LOOKED_AT_ONCE).cloned().collect()
         };
         for board in ask {
             self.state().tried.insert(board.clone(), Instant::now());
-            match self.added(&board, account).await {
+            match self.how_it_came(&board, account).await {
                 Ok(added) => self.state().learn(&board, added, Instant::now()),
                 Err(Trouble::Gone) => {}
                 Err(of_all) if of_all.is_of_all() => return Err(of_all),
@@ -611,6 +640,23 @@ impl Trello {
             }
         }
         trouble.map_or(Ok(()), Err)
+    }
+
+    /// How the account came to a board or into a workspace that was seen.
+    async fn how_it_came(&self, id: &str, account: &str) -> Result<Added, Trouble> {
+        let seen = {
+            let state = self.state();
+            if state.workspaces.contains_key(id) {
+                None
+            } else {
+                let board = state.boards.iter().find(|board| board.id == id);
+                Some(board.cloned().ok_or(Trouble::Gone)?)
+            }
+        };
+        match seen {
+            None => self.added_to(id, account).await,
+            Some(seen) => self.came_to(&seen, account).await,
+        }
     }
 
     /// What a page is told of the trouble with one board: that Trello does not answer. An answer that cannot be read says nothing of
@@ -745,7 +791,8 @@ impl Trello {
         let _place = self.reading.acquire().await.map_err(|_| Trouble::Down)?;
         let account = self.own().await?.id;
         // Asked before the board: when it is added anew meanwhile, this is from before, and the next reading finds out.
-        let added = self.added_at(&of.1, &account).await?;
+        let seen = self.sees(&of.1, &account).await?;
+        let added = since(&self.came_to(&seen, &account).await?);
         self.whole(of, words, (account, added), cards).await
     }
 
@@ -770,24 +817,6 @@ impl Trello {
         }
         let (cards, added) = (AtomicUsize::new(0), added.to_owned());
         self.whole(of, words, (account, added), &cards).await.map(Some)
-    }
-
-    /// Whether the account is on a board still since `added`, and was not taken off and added again.
-    ///
-    /// # Errors
-    /// [`Trouble::Gone`] when it is not on it, and what else became of the question.
-    async fn is_on_since(&self, board: &str, account: &str, added: &str) -> Result<bool, Trouble> {
-        let us = account.to_owned();
-        let is_on = move |text: &str| way::is_on(text, &us);
-        if !self.calls.read(&asks::members(board), is_on).await? {
-            return Err(Trouble::Gone);
-        }
-        Ok(self.added_at(board, account).await? == added)
-    }
-
-    /// When the account was added to a board, empty where Trello does not say.
-    async fn added_at(&self, board: &str, account: &str) -> Result<String, Trouble> {
-        Ok(since(&self.added(board, account).await?))
     }
 
     async fn whole(
