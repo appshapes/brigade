@@ -1058,8 +1058,12 @@ fn to_list(id: &str) -> To {
 const UNDER_WAY: (&str, &str, &str) = ("10102", "Under way", "indeterminate");
 
 impl Texts {
-    /// The issue with that number comes with these steps, as one of many.
+    /// The issue with that number comes with these steps, as one of many: then Jira does not say what a form asks for.
     fn steps(mut self, number: i64, steps: &[Value]) -> Self {
+        let mut steps = steps.to_vec();
+        for step in &mut steps {
+            step.as_object_mut().unwrap().remove("fields");
+        }
         self.issues = self.pages(|issue| {
             if issue["key"] == format!("QUAY-{number}") {
                 issue["transitions"] = json!(steps);
@@ -1163,6 +1167,13 @@ fn nothing_is_known_of_ways_that_were_not_read() {
     let of = || Texts::of("versions");
     assert_eq!(of().ways(5), Ways::Unknown);
     assert_eq!(of().steps(5, &steps).ways(5), Ways::Unknown);
+    // It says that there is a form, and not what is on it.
+    let mut untold = steps.clone();
+    untold[1].as_object_mut().unwrap().remove("fields");
+    assert_eq!(
+        of().steps(5, &steps).form(5, &untold, |_| ()).ways(5),
+        Ways::Unknown
+    );
     let goes_on = |fields: &mut Value| goes_to(fields, "10102", "Under way", "indeterminate");
     assert_eq!(
         of().steps(5, &steps).form(5, &steps, goes_on).ways(5),

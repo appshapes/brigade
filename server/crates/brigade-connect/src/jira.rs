@@ -211,7 +211,7 @@ members!(Issue {
     steps = "transitions": Option<Vec<Step>>,
 });
 // A step that is open from where an issue stands.
-members!(Step { id: String, to: Status, has_form = "hasScreen": bool, form = "fields": BTreeMap<String, Field> });
+members!(Step { id: String, to: Status, has_form = "hasScreen": bool, form = "fields": Option<BTreeMap<String, Field>> });
 members!(Field {
     name: String,
     required: bool
@@ -1393,14 +1393,15 @@ fn leads_to(to: &Status, types: &[Type], lists: &Lists, settled: &Settled) -> Op
 /// Where an issue can go from where it stands. Nothing is known of that while the form of a step was not read, or when the issue went on since.
 fn ways(issue: &Issue, form: Option<&Form>, leads_to: impl Fn(&Status) -> Option<To>) -> Ways {
     let steps = match form {
-        None => { issue.steps.as_ref() }.filter(|steps| !steps.iter().any(|step| step.has_form)),
+        None => issue.steps.as_ref(),
         Some(form) => form.steps.as_ref().filter(|_| {
             let stands = form.has.get("status").map(|status| status.get());
             let stands = stands.and_then(|status| serde_json::from_str::<Status>(status).ok());
             stands.is_some_and(|status| status.id == issue.fields.status.id)
         }),
     };
-    let Some(steps) = steps else {
+    let is_told = |steps: &&Vec<Step>| !steps.iter().any(|step| step.has_form && step.form.is_none());
+    let Some(steps) = steps.filter(is_told) else {
         return Ways::Unknown;
     };
     let wants = |step: &Step| {
@@ -1410,7 +1411,7 @@ fn ways(issue: &Issue, form: Option<&Form>, leads_to: impl Fn(&Status) -> Option
             let has = form.has.get(field).map(|has| has.get());
             matches!(has, None | Some("null" | "[]" | "{}" | "\"\""))
         };
-        { step.form.iter() }
+        { step.form.iter().flatten() }
             .filter(|(field, of)| of.required && is_missing(field))
             .map(|(field, of)| Wants {
                 field: of.name.clone(),
