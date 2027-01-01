@@ -79,7 +79,7 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
       await dialog(page).getByText("Jira does not let Brigade in at the moment.").waitFor();
       // The server was started again: the code that stands in Jira is nobody's any more.
       switches.jira = { key: "FERRY", code: "ferry-5T8N" };
-      await dialog(page).locator(".its-change", { hasText: "If the one from before is in the description, put this one in its place." }).waitFor();
+      await dialog(page).locator(".its-change", { hasText: "If the one from before is in Jira already, put this one in its place." }).waitFor();
       await dialog(page).getByRole("status").filter({ hasText: "The code has changed. It is ferry-5T8N now." }).waitFor({ state: "attached" });
 
       switches.jira = { key: "FERRY", space: FERRY };
@@ -87,6 +87,8 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
       await dialog(page).getByText("We saw your code in its description, and you can take it out now.").waitFor();
       assert.equal(await dialog(page).locator("code").count(), 0);
       assert.equal(await dialog(page).getByText("the rights of an admin").count(), 0);
+      switches.jira.space = { ...FERRY, in_name: true };
+      await dialog(page).getByText("We saw your code in its name, and you can take it out now. Nothing comes here before you bring it.").waitFor();
       switches.jira.administers = true;
       const warns = dialog(page).getByRole("paragraph").filter({ hasText: "the rights of an admin" });
       await warns.waitFor();

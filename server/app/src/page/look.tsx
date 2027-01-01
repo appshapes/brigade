@@ -590,7 +590,7 @@ function ReadThen({ there: { administers }, readers, team }: { there: SpaceLooke
       <p>{whoReads(readers, team)} What is deleted in Jira later stays here.</p>
       <p>Your coding sessions read what is written in Jira. Whoever can write in that space writes for them too. A work item comes no matter who made it, even a program.</p>
       <p>Brigade looks for a password by the word before it, as in “password: …”. One that it does not find comes with its text.</p>
-      <p className="quiet small">Brigade can open this space, and every other one that everybody on your Jira can open. It reads the work in a space only after a code from Brigade was in its description.</p>
+      <p className="quiet small">Brigade can open this space, and every other one that everybody on your Jira can open. It reads the work in a space only after a code from Brigade was in its description or its name.</p>
     </>
   );
 }

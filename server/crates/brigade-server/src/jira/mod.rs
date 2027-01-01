@@ -7,8 +7,8 @@
 //! This module holds the way in: what each team was given to show that a space is theirs. It is in memory and gone with a restart.
 //!
 //! **Whose space it is.** The server's account can open every space that is open to the whole company, so that it can open one says nothing.
-//! Somebody of the team names a space by its key and is given a code. Whoever looks after that space puts the code into its description, and
-//! then the space is that team's. Until that, nothing of the space is named, counted or read, and it is not said why there is no code.
+//! Somebody of the team names a space by its key and is given a code. Whoever looks after that space puts the code into its description or
+//! behind its name, and then the space is that team's. Until that, nothing of the space is named, counted or read, and it is not said why there is no code.
 
 mod calls;
 pub mod check;
@@ -257,7 +257,7 @@ impl Jira {
         }
     }
 
-    /// The space of that key when its description has the code. Of no other space is anything asked.
+    /// The space of that key when its description or its name has the code. Of no other space is anything asked.
     async fn found(&self, code: &str, key: Option<&str>) -> Result<Option<Found>, Trouble> {
         let own = self.calls.own().await?;
         self.state().own = Some(own);
@@ -436,6 +436,9 @@ impl Jira {
         }) = &way.found
         {
             said["space"] = json!({"id": space.id.to_string(), "key": space.key, "name": space.name});
+            if space.is_in_name {
+                said["space"]["in_name"] = json!(true);
+            }
             if *administers {
                 said["administers"] = json!(true);
             }

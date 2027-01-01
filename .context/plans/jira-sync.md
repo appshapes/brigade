@@ -31,7 +31,7 @@ Our code was read on `master` at `6ece4a04`. Each statement on Jira has a mark:
 - `754 8af2931e`: names of people from Jira are stored as those from Trello are.
 - `754 21b592e5` and `82c7a748`: an epic is no roadmap item. It is a release here, or a tag where the space uses versions (section 2.5).
 - `754 6c4002dd`: the comments that come in are those that active accounts of people wrote (section 2.4).
-- `754 3d62c13f`: a code in the space's description is the way in everywhere. On a Free site the page says plainly what it proves there (section 4.2).
+- `754 3d62c13f`: a code in the space's description is the way in everywhere, and since `754 5d195a3f` a code behind its name is as good (ADR 0150). On a Free site the page says plainly what it proves there (section 4.2).
 - `754 adf49b96`: the server's id and secret reach more spaces than Brigade uses, and the code is our bound (section 7).
 - `754 91008a45` and `d2cba73f`: a made-up Jira site for the tries, in an organization of its own, at no cost.
 - From Trello and the same here: `6617d266` (simple by default; no due dates; the server does not act as a person), `0c24e31b` (the way back is a yes of its own). In place of `aff6b8bd` (whose text comes in) Jira has `6c4002dd`.
@@ -153,7 +153,7 @@ at Trello.
 
 ### 2.5 What comes out: epics, versions and finished work
 
-A release here belongs to a project. So **a space brings a project of its own**, with the name of the space, and "(Jira)" behind it where the team has a project of that name. Of the space's description nothing comes, because the code stands there (section 4.2). The roadmap is
+A release here belongs to a project. So **a space brings a project of its own**, with the name of the space, and "(Jira)" behind it where the team has a project of that name. Of the space's description nothing comes, and a code in its name is left out, because the code stands there (section 4.2). The roadmap is
 empty on the first day.
 
 **What a release is, is settled once for each space, on the look,** and is kept with the space. Never both hold for one work item: finished work leaves the lists only when every release that it names is out, and an epic that never
@@ -253,7 +253,7 @@ both give it the same rights, and it may not read who has which role [tried]. A 
 1. The team's owner names the space on our page, by its key. Jira finds a key in capitals alone [tried], so the server writes it so. The page shows the name and the address of the service account, so that the space's admin can let it in.
    Jira finds the account by its address and by its name. The page for it is called "Access" in a space that a team manages itself, and "People" in one that the company manages. The address is the safe way. To whoever types the name, Jira also offers to invite a mail address that it makes up from that name [all tried]. That could be a stranger's.
 2. The page gives a code, made for this team, in the form that it has for Trello (ADR 0125). It is good for one hour and one use. It stays the same while the owner puts a wrong key right. The team gets another one only after a space had it, or after the hour. Otherwise somebody could ask for codes until one is that of another team's space.
-3. The space's admin puts the code into the **description** of the space. Only an admin of the space can change it, or an admin of the whole Jira without any role in the space [tried]. It can be read as soon as it is saved [tried]. The server's own account can read it with the right to read alone [tried].
+3. The space's admin puts the code into the **description** of the space or behind its **name**. A space that a team manages itself has no field for the description on any page [tried]. An admin of the whole Jira without any role in the space can change both [tried]. Atlassian says that only an admin of the space can do so otherwise [read, **not tried**]. It can be read as soon as it is saved [tried]. The server's own account can read it with the right to read alone [tried].
 4. The server looks at that one space until the code is there. The owner sees the look, and presses.
 5. The page asks to take the code out again. The server cannot do that itself.
 
@@ -265,10 +265,10 @@ both give it the same rights, and it may not read who has which role [tried]. A 
 - **On a Free site everybody is an admin of every space** [read]. There the code proves only that somebody uses this Jira. That is enough there (`754 3d62c13f`), because each of them can open and copy the whole space already. The page says
   so where Brigade's account has the rights of an admin in the space: Jira tells it that [tried]. It does not tell it which plan the site has: the question for it is refused to an id with the two rights to read, with 401 [tried 2027-01-01].
   Until that day this plan said that the server's account had been told the plan. It was a person's account that had been, and the way in stood still on that question. So the page warns once too often, where somebody gave the account such a role, and never too seldom.
-  **Open:** whether the account has those rights in every space of a Free site is read and not tried. It is tried once the made-up site is on the Free plan, after 2027-01-25.
-- **A Free site that once was on a paid plan** keeps its old permissions, locked [read]. There it can be that nobody can change the description. The page has a sentence for that.
+  **Open:** whether the account has those rights in every space of a Free site is read and not tried (section 12, try 13).
+- **A Free site that once was on a paid plan** keeps its old permissions, locked [read]. There it can be that nobody can change the description or the name. The page has a sentence for that.
 - **A space that was out of sight and is seen again** waits for the owner and a new code. Jira does not say since when the account can open it. If access is taken and given back between two looks, nobody notices.
-- **A version with a name of ours** could be the code's place too. It needs a feature that not every space has turned on, and people who are no admins can have the right to make one [read]. It stays out, because try 2 speaks for the description.
+- **A version with a name of ours** could be the code's place too. It needs a feature that not every space has turned on, and people who are no admins can have the right to make one [read]. It stays out, because tries 2 and 12 speak for the description and the name.
 - **Two teams may follow one space**, and one of them writes back, as at Trello.
 
 ### 4.3 The look, and several spaces
@@ -699,12 +699,21 @@ The numbers 0.1 and "less than a second" are those of a site with some 50 issues
 | 8b | **Refusals, first half** | a comment that the space allows and the id does not: 401, "Unauthorized; scope does not match". Nothing was written | 6, 10.2 |
 | 11 | **A file inside a comment for some only** | `CREW-10` has three files: an open one, one in a comment for a role that our account has, and one in a comment for admins. The list has the first two, with no mark on the second. The third answers 403, and only the history names it. The text of the second comment names its file in version 2 of the interface. With a person's account: a picture is named there too, and Jira deletes the file when its comment is deleted or the file is taken out of the text | 2.4, 10.2 |
 
+**Tried on 2027-01-01,** when the server on the development host looked for its first space:
+
+| | Try | What came out | It is used in |
+| --- | --- | --- | --- |
+| 12 | **The code in the name** | an admin of the whole Jira put a code behind the name of `TIDE` on its page "Details", which has no field for a description. The next question had the name with the code, and the same key. A name has 80 characters at most | 4.2 |
+| 2 | **The server's questions, as its own account** | the plan of the site is refused with 401, "scope does not match". The rights in a space, the space by its key and by its id, statuses, versions, rows, the bulk reading and comments answer with 200. Two issues whole are 20,385 bytes | 4.2, 5 |
+
 **Still to be tried:**
 
 | | Try | How | It decides |
 | --- | --- | --- | --- |
 | 8b | **Refusals, second half** | with an id that may write, change the title of `PIER-2`, which "Viewer" may not. Compare the answer with the first half | 6 |
 | 8c | **Writing as the program** | with the same id: the edits of try 4, a rank, a file. See whose name stands there, who gets mail, and how a text looks after its way here and back | 2.3, 6 |
+| 12 | **The code, refused** | with an id that has more rights, and an account with no admin's role: change the name and the description of a space. Jira has to refuse both | 4.2 |
+| 13 | **A Free site** | ask for the rights of the server's account in each space once the made-up site is on the Free plan, after 2027-01-25. It keeps its permissions from the trial [read], so this shows a site that once was paid for, and not one that was always Free | 4.2 |
 | 10 | **A new id and secret** | give the same service account a second one, and look if it still has its role in `PIER`. That the rights of an id cannot be changed is known: Jira's page says so where it is made | 4.1, 6 |
 
 Three things stay open, and nothing waits for them:

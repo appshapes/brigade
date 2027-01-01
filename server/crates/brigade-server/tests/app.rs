@@ -2615,15 +2615,18 @@ fn followed(browser: &mut Browser, world: &World) -> Value {
     }
 }
 
-/// The id of the one space of Jira, once an owner's code is in its description and the server has seen it there.
+/// The id of the one space of Jira, once an owner's code is behind its name and the server has seen it there. It stays there: no page and no
+/// project has it in the space's name.
 fn with_their_code(owner: &mut Browser, world: &World, jira: &Jira) -> String {
     let named = json!({"team_ref": world.team, "key": "quay"});
     let first = owner.ok(world, "from-jira", named.clone());
-    jira.describe(0, first["code"].as_str().unwrap());
+    jira.rename(0, &format!("Quay app {}", first["code"].as_str().unwrap()));
     let since = Instant::now();
     loop {
         let said = owner.ok(world, "from-jira", named.clone());
         if let Some(id) = said["space"]["id"].as_str() {
+            let named = json!({"id": id, "key": "QUAY", "name": "Quay app", "in_name": true});
+            assert_eq!(said["space"], named);
             return id.to_owned();
         }
         assert!(since.elapsed() < Duration::from_secs(30), "{said}");
