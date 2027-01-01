@@ -15,7 +15,7 @@ And a server has one account at Jira for all its teams, so that the account can 
 ## Decision
 
 - **Once Brigade could not open a space, nothing more comes from it before an owner of the team brings it back with a new code.** That holds also when Brigade can open it again, also in a pause, also for a space that was on its way, and also for finished work that was being brought.
-- **Only a code that was given after the break counts.** When the server sees the break, it drops the code that the team had for that space, and what was found by it. The server holds this, and not the page alone.
+- **Only a code that was given after the break counts.** When the server sees the break, it drops the code that the team had for that space, and what was found by it, also for a space that nobody has brought yet. The server holds this, and not the page alone.
 - **What changed there meanwhile comes then.** Everything that is here stays, and can be worked on.
 - **When Jira does not answer, asks to wait or does not let the account in at all, that is no break.** The space goes on by itself.
 

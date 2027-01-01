@@ -258,11 +258,11 @@ The page **Jira**, under **The team**, tells everybody in the team how many work
 - **Pause** it, and **Go on** later.
 - **Let go of it…** All work items stay here, with their comments and their keys, and nothing in Jira changes. Brigade reads nothing more in that space. It can still open it, until somebody takes that away in Jira.
 
-**It stays in step.** What somebody adds, moves, changes or finishes in Jira is so here mostly within a minute, and so is a comment. A few things can take up to an hour, and longer in a very large space: a link between two work items, one that went to another space, and one that Brigade may not open any more. Once a day Brigade reads the whole space again, and a change that it did not recognise before comes then.
+**It stays in step.** What somebody adds, moves, changes or finishes in Jira is so here mostly within a minute, and so is a comment. A few things can take up to an hour, and longer in a very large space: a link between two work items, a work item that went to another space, and one that Brigade may not open any more. Once a day Brigade reads the whole space again, and a change that it did not recognise before comes then.
 
 - **A version that is released in Jira comes out here,** and its finished work leaves the lists with it. In a space with no versions an epic that is done does the same. When Jira takes that back, the release is one to come here again, and Home says so.
 - **Finished work with no version to wait for** leaves the lists 14 days after it was finished.
-- **One that is deleted in Jira,** or that Brigade may not open any more, ends here, unless somebody worked on it here. Jira does not say which of the two it is.
+- **A work item that is deleted in Jira,** or that Brigade may not open any more, ends here, unless somebody worked on it here. Jira does not say which of the two it is.
 - **What you do here stays here.** The page lists it under **Changed here and not in Jira**: work in another list, with another title or in another release than there. When somebody changes the same thing in Jira later, theirs holds. Of a title or a description both texts stand, until somebody here says which it is to be.
 - **While Jira does not answer,** the page says since when. Nobody has to do anything: what changed meanwhile comes with the first answer.
 

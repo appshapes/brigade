@@ -422,6 +422,26 @@ async fn brigade_only_reads_where_its_account_or_its_id_may_do_no_more() {
     }
 }
 
+/// Whoever shut it can have meant that, also where nobody has brought it yet.
+#[tokio::test]
+async fn a_space_that_was_found_and_then_shut_wants_another_code() {
+    let (at, jira) = way_in();
+    let (quay, wait) = (at.id(0).to_string(), Duration::from_secs(20));
+    let first = code(&page(&jira, "ferry", "QUAY").await).to_owned();
+    at.describe(0, &first);
+    assert_eq!(page(&jira, "ferry", "QUAY").await["space"]["key"], "QUAY");
+    at.shuts(0, true);
+    assert!(jira.look("ferry", &quay, Settled::default(), wait).await.is_err());
+    at.shuts(0, false);
+    // The one from before stands there still.
+    assert!(jira.look("ferry", &quay, Settled::default(), wait).await.is_err());
+    let said = page(&jira, "ferry", "QUAY").await;
+    assert!(code(&said) != first && said["space"].is_null());
+    at.describe(0, code(&said));
+    page(&jira, "ferry", "QUAY").await;
+    assert!(jira.look("ferry", &quay, Settled::default(), wait).await.is_ok());
+}
+
 #[tokio::test]
 async fn a_code_is_good_for_an_hour_and_jira_is_not_asked_more_often_for_another_key() {
     let (at, jira) = way_in();

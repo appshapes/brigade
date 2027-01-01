@@ -250,6 +250,16 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       await over.getByRole("button", { name: "Bring it back" }).click();
       await over.waitFor({ state: "detached" });
       await its.getByRole("heading", { name: "Ferry app is in step" }).waitFor();
+
+      // One that is paused as well stays paused, because somebody may have meant that.
+      switches.stands = { cut: { is: "added_again", since }, paused: { by: on.board().people[0]!.id, since } };
+      await on.open("jira");
+      await its.getByRole("heading", { name: "Brigade can open Ferry app again" }).waitFor();
+      await its.getByRole("button", { name: "Bring it back…" }).click();
+      await over.getByText("The space is paused here as well. What changed there meanwhile comes once you bring it back and press “Go on”.").waitFor();
+      await over.getByRole("button", { name: "Bring it back" }).click();
+      await its.getByRole("heading", { name: "Ferry app is paused" }).waitFor();
+      await its.getByRole("button", { name: "Go on" }).waitFor();
     } finally {
       await on.end();
     }
