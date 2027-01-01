@@ -230,7 +230,7 @@ function useLook(tool: Tool, of: LookedAt) {
     // What is left is said by the board's name, so of two that have one name the first is told of all of it.
     const archivedOf = (name: string) => left.reduce((sum, one) => sum + (one.why === "archived_cards" && one.board === name ? one.count : 0), 0);
     const names = these.map(({ name }) => name);
-    for (const [nth, { id, name }] of these.entries()) isBringing(team_ref, id, (look.beside.there && stillThere(look.beside)) ?? (names.indexOf(name) === nth ? archivedOf(name) : 0));
+    for (const [nth, { id, name }] of these.entries()) isBringing(team_ref, id, (look.beside.there && (look.beside.there.finished ?? 0)) ?? (names.indexOf(name) === nth ? archivedOf(name) : 0));
     setAsked(({ failed: _, ...was }) => ({ ...was, isBringing: true }));
     try {
       await ask("bring", { team_ref, ...(tool === "jira" && { tool }), readings: look.readings.filter((_, nth) => look.beside.boards[nth]?.comes), ...(isWhole && { workspace: at, seen: [...(whole.current?.seen ?? []), ...(whole.current?.unread ?? [])].map(({ id }) => id) }), ...(look.beside.shown && { shown: look.beside.shown }), ...(Object.keys(answers).length > 0 && { answers }) }, AbortSignal.timeout(LOADS));
@@ -297,8 +297,6 @@ function Look({ tool, of }: { tool: Tool; of: LookedAt }) {
   );
 }
 
-/** What was finished in a space by now and stays there: a copy that is here ends here. */
-const stillThere = ({ there, copies }: LookAnswer["beside"]): number => (there?.finished ?? 0) - (copies ? copies.tied - copies.open : 0);
 const nameOf = ({ beside: { boards, tool } }: LookAnswer): string => boards.find(({ comes }) => comes)?.name ?? tool;
 
 /** How many cards it shows, and how many of them are here since it was brought before. */
@@ -463,7 +461,7 @@ function Boards({ is, rows: { title, note, rows, isToChoose, sum, isTooMuch, isU
 }
 
 function Beside({ failed, isAsking, isRead, isSent = false, bring, again, whole, ...panel }: Panel & { /** Has it read over there anew. */ again: () => void; failed: Why | undefined; isAsking: boolean; /** Nothing is being read over there. */ isRead: boolean; isSent: boolean | undefined; bring: () => Promise<void>; whole: WholePanel | undefined }) {
-  const { look, look: { beside, board }, answers } = panel;
+  const { look: { beside, board }, answers } = panel;
   const { team } = useWhere();
   const now = useShown();
   const navigate = useNavigate();
@@ -492,7 +490,7 @@ function Beside({ failed, isAsking, isRead, isSent = false, bring, again, whole,
   const hung = first ? [...hangsSaid(hangs, tool), ...(links ? [links] : [])] : [];
   const doneIn = beside.lists.find(({ id }) => id === "done")?.to;
   const done = board.lists.find(({ key }) => key === doneIn)?.name ?? "Done";
-  const different = there ? differs({ ...there, finished: stillThere(look.beside) }, { ...beside, left }, done) : [...numbersOf(beside, board), ...differences({ ...beside, left }, first ? undefined : links)];
+  const different = there ? differs(there, { ...beside, left }, done) : [...numbersOf(beside, board), ...differences({ ...beside, left }, first ? undefined : links)];
   const comes = first !== undefined && hangs.files!.comes;
   const isBlocked = isAsking || isSent || come.length === 0 || !!whole?.rows.isTooMuch;
   const readers = now.people.filter(({ id, not_here }) => !not_here && !now.gone.includes(id)).length;

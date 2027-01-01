@@ -518,12 +518,15 @@ fn a_comment_that_was_copied_does_not_come_again() {
         "Sam Lee (2026-12-01):\n\nThe **winter** times are wrong.",
     );
     team.sets(&copy, Fields::default(), "I think: yes.");
+    team.sets(&copy, Fields::default(), "Is the winter plan fixed?\nNot yet");
     let mut space = space(vec![issue(41, "Ferry times")]);
-    space.cards[0].comments = 3;
+    space.cards[0].comments = 4;
     space.notes = vec![
         note(41, "n1", "The winter times are wrong."),
         note(41, "n2", "The winter times are wrong."),
         note(41, "n3", "I say yes."),
+        // Somebody here wrote the same words, in an answer of their own.
+        note(41, "n4", "Not yet"),
     ];
     let arrival = team.brings(&space, &[]);
     assert_eq!(says(&arrival).notes, 1);
@@ -533,7 +536,14 @@ fn a_comment_that_was_copied_does_not_come_again() {
         .collect();
     came.sort_unstable();
     // Two with the same words were copied as one: the other one comes.
-    assert_eq!(came, ["n2", "n3"]);
+    assert_eq!(came, ["n2", "n3", "n4"]);
     assert_eq!(item.elsewhere.as_ref().unwrap().comments_left, 0);
     assert_eq!(team.follows(&space), 0);
+    // Somebody puts a word of it right there: the copy is that one still.
+    space.notes[0].text = "The winter times are all wrong.".to_owned();
+    space.notes[0].changed_at = Some(at(-1));
+    assert_eq!(team.follows(&space), 0);
+    // And one that says something else altogether is news.
+    space.notes[0].text = "Forget it, Ann found the leaflet.".to_owned();
+    assert_eq!(team.follows(&space), 1);
 }

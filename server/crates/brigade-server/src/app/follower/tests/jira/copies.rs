@@ -202,3 +202,20 @@ async fn the_list_of_those_that_wait_is_as_jira_has_them() {
     assert_eq!(space.waiting().await, (vec![], vec![], json!(1)));
     assert!(!space.by_keys().await.contains_key("QUAY-12"));
 }
+
+/// One that was finished there long ago is like any other finished one as soon as no title here has its key: the owner can bring it.
+#[tokio::test]
+async fn a_finished_one_whose_copy_is_none_any_more_can_be_brought() {
+    let (space, reading) = Space::copied("none-any-more").await;
+    space.brings_with(reading, &[]).await;
+    assert_eq!(space.rig.works(&space.id, &space.served()).await, None);
+    space.looks().await;
+    assert_eq!(space.stands().await["archived"], Value::Null);
+    let id = space.item(107).await["id"].clone();
+    let title = json!({"was": "QUAY-8: Went out with the last one", "is": "The leaflet of QUAY-8"});
+    space.acts(json!({"do": "edit", "id": id, "title": title})).await;
+    for _ in 0..3 {
+        space.after(61).await;
+        assert_eq!(space.stands().await["archived"]["there"], 1);
+    }
+}

@@ -35,9 +35,10 @@ pub struct Of<'a> {
     pub since: Instant,
 }
 
-/// Whether a work item came as one that was archived already: it had ended there before its board came.
+/// Whether a work item came as one that was archived already: it had ended there before its board came. One that was here before, and was
+/// tied to its card, did not come.
 fn was_archived(item: &Item, of: Of<'_>) -> bool {
-    let from = item.elsewhere.as_ref();
+    let from = item.elsewhere.as_ref().filter(|_| item.created_theirs.is_some());
     from.is_some_and(|from| {
         from.tool == of.tool.key && from.board_id == of.board && from.stands == of.tool.ended
     }) && !item.said.state.is_empty()

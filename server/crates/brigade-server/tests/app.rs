@@ -2655,6 +2655,7 @@ fn copies_of_a_space_follow_it_as_the_look_says() {
         "[QUAY-12] Its text has a panel",
         "QUAY-10: Finished long ago",
         "QUAY-9: What the script saw",
+        "QUAY-8: Went out with the last one",
     ]) {
         let adds = json!({"do": "add", "title": title, "list": "todo"});
         dana.ok(&world, "act", act(&world, nth, adds));
@@ -2680,7 +2681,16 @@ fn copies_of_a_space_follow_it_as_the_look_says() {
     };
     assert_eq!(
         (keys(&copies["differ"]), keys(&copies["several"])),
-        (vec!["QUAY-5".to_owned()], vec!["QUAY-12".to_owned()])
+        (
+            ["QUAY-5", "QUAY-8"].map(str::to_owned).into(),
+            vec!["QUAY-12".to_owned()]
+        )
+    );
+    // What has a copy here is none of the finished work that stays there.
+    assert_eq!(
+        look["beside"]["there"]["finished"], 1,
+        "{}",
+        look["beside"]["there"]
     );
     let differs = &copies["differ"][0];
     assert_eq!(
@@ -2702,7 +2712,7 @@ fn copies_of_a_space_follow_it_as_the_look_says() {
         (&json!(3), &json!(true))
     );
     let names = renames("QUAY-5: Say how old it is", "QUAY-5: Say how new it is");
-    dana.ok(&world, "act", act(&world, 7, names));
+    dana.ok(&world, "act", act(&world, 8, names));
     let mut press = json!({"team_ref": world.team, "tool": "jira", "readings": look["readings"]});
     press["answers"] = ticks("Say how old it is");
     dana.ok(&world, "bring", press);
@@ -2730,7 +2740,10 @@ fn copies_of_a_space_follow_it_as_the_look_says() {
     assert_eq!(one["space"]["copied"], 2, "{one}");
     assert_eq!(
         waits(&one),
-        (vec!["QUAY-5".to_owned()], vec!["QUAY-12".to_owned()])
+        (
+            ["QUAY-5", "QUAY-8"].map(str::to_owned).into(),
+            vec!["QUAY-12".to_owned()]
+        )
     );
     let item = |browser: &mut Browser, world: &World, nth: usize| {
         browser.ok(world, "item", json!({"team_ref": world.team, "id": ids[nth]}))["item"].clone()
@@ -2772,15 +2785,35 @@ fn copies_of_a_space_follow_it_as_the_look_says() {
     dana.ok(
         &world,
         "act",
-        act(&world, 8, json!({"do": "state", "id": ids[2], "is": "dropped"})),
+        act(&world, 9, json!({"do": "state", "id": ids[2], "is": "dropped"})),
     );
     let one = until(&mut dana, &world, &|one| one["space"]["copies"]["clear"] == 1);
-    assert_eq!(waits(&one), (vec![], vec![]));
+    assert_eq!(waits(&one), (vec!["QUAY-8".to_owned()], vec![]));
     assert_eq!(press(&mut dana, &world, ""), (200, json!({"follow": 1})));
     assert_eq!(item(&mut kim, &world, 3)["elsewhere"]["key"], "QUAY-12");
     assert_eq!(item(&mut kim, &world, 2)["elsewhere"], Value::Null);
+    // One that was finished there long ago ends here, and says as the look would have where it stands there.
+    let mut asks = follows("");
+    asks["same"] = json!({"1004108": "Went out with the last one"});
+    let (status, said) = loop {
+        let (status, said) = dana.ask(&world, "follow-copies", asks.clone());
+        if said["still_reading"].is_null() && status != 503 {
+            break (status, said);
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert_eq!((status, said), (200, json!({"follow": 1})));
+    let (had, now) = (item(&mut kim, &world, 4), item(&mut kim, &world, 6));
+    assert_eq!(
+        (&now["state"], &now["title"]),
+        (&json!("done"), &json!("Went out with 1.7"))
+    );
+    assert!(!text(&now["elsewhere"], "list").is_empty());
+    for part in ["list", "list_key", "stands"] {
+        assert_eq!(now["elsewhere"][part], had["elsewhere"][part], "{part}");
+    }
     let one = until(&mut dana, &world, &|one| one["space"]["copies"].is_null());
-    assert_eq!(one["space"]["copied"], 4, "{one}");
+    assert_eq!(one["space"]["copied"], 5, "{one}");
 }
 
 /// An owner brings a space of Jira with one press, and it is on the team's board as the look had it, also when the server ends in the middle.

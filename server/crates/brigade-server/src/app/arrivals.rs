@@ -652,7 +652,10 @@ impl Arrivals {
             for there in &mut source.boards {
                 there.cards.retain(|card| waited.contains(&card.id));
                 there.aside.retain(|card| waited.contains(&card.id));
-                let its: BTreeSet<&str> = there.cards.iter().map(|card| card.list.as_str()).collect();
+                let its = there.cards.iter().map(|card| card.list.as_str());
+                let its: BTreeSet<&str> = its
+                    .chain(there.aside.iter().map(|card| card.list.as_str()))
+                    .collect();
                 there.lists.retain(|list| its.contains(list.id.as_str()));
             }
             let answers = Answers {

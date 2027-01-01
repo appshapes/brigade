@@ -515,24 +515,42 @@ fn tie_space<'a>(
     tied
 }
 
+/// Whether what stands in front of a comment's words is what a script puts there: who wrote it, when, or from which tool it is.
+fn is_heading(front: &str, note: &SourceNote, tool: Tool) -> bool {
+    let (front, by) = (words(front), words(&note.by.name));
+    let is_year =
+        |word: &String| word.len() == 4 && word.starts_with("20") && word.bytes().all(|b| b.is_ascii_digit());
+    !by.is_empty() && by.iter().all(|word| front.contains(word))
+        || front.iter().any(|word| is_year(word) || word == tool.key)
+}
+
 /// Whether a comment here is the copy of one there: the same words, and in front of them at most who wrote it and when, on a line of its
 /// own or with a colon behind it.
-fn is_copy(here: &str, there: &str) -> bool {
-    let (had, its) = (words(here), words(there));
+fn is_copy(here: &str, note: &SourceNote, tool: Tool) -> bool {
+    let (had, its) = (words(here), words(&note.text));
     if its.is_empty() || !had.ends_with(&its) {
         return false;
     }
     if had.len() == its.len() {
         return true;
     }
-    let is_all = |rest: &str| words(rest) == its;
     here.char_indices()
         .take_while(|(at, _)| *at <= MOST_IN_FRONT)
-        .any(|(at, c)| matches!(c, ':' | '\n') && is_all(&here[at + 1..]))
+        .any(|(at, c)| {
+            matches!(c, ':' | '\n') && words(&here[at + 1..]) == its && is_heading(&here[..at], note, tool)
+        })
+}
+
+/// Whether a comment here can be the copy of one that somebody wrote anew there: it has at least half of its words.
+fn was_copy(here: &str, there: &str) -> bool {
+    let of = |text: &str| -> BTreeSet<String> { words(text).into_iter().collect() };
+    let (had, its) = (of(here), of(there));
+    !its.is_empty() && its.intersection(&had).count() * 2 >= its.len()
 }
 
 /// The comments of an issue that its work item has already because they were copied with it, by their ids there. Each comment here is the
-/// copy of one.
+/// copy of one. One that was there before the two were tied, and was changed there since, is known by what is left of its words: the copy
+/// stays as it is.
 pub(crate) fn copied_notes(item: &Item, tool: Tool, notes: &[&SourceNote]) -> BTreeSet<String> {
     let is_ours = |had: &&Comment| had.theirs.is_none() && had.decision.is_none();
     let mut here: Vec<&Comment> = item.comments.iter().filter(is_ours).collect();
@@ -543,7 +561,20 @@ pub(crate) fn copied_notes(item: &Item, tool: Tool, notes: &[&SourceNote]) -> BT
     };
     let is_new = |note: &&&SourceNote| !item.comments.iter().any(|had| is_its(had, &note.id));
     for note in notes.iter().filter(is_new) {
-        if let Some(at) = here.iter().position(|had| is_copy(&had.text, &note.text)) {
+        if let Some(at) = here.iter().position(|had| is_copy(&had.text, note, tool)) {
+            here.remove(at);
+            copied.insert(note.id.clone());
+        }
+    }
+    let Some(tied) = item.elsewhere.as_ref().and(item.said.on_since) else {
+        return copied;
+    };
+    here.retain(|had| had.at < tied);
+    let changed = |note: &&&SourceNote| {
+        note.changed_at.is_some() && note.at < tied && !copied.contains(&note.id) && is_new(note)
+    };
+    for note in notes.iter().filter(changed).collect::<Vec<_>>() {
+        if let Some(at) = here.iter().position(|had| was_copy(&had.text, &note.text)) {
             here.remove(at);
             copied.insert(note.id.clone());
         }

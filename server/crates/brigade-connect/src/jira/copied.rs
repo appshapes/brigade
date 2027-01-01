@@ -79,12 +79,17 @@ impl Kept {
         Ok(())
     }
 
-    /// Those whose title is known, by the numbers of their keys. What is known of any other one is forgotten.
+    /// Those whose title is known, by the numbers of their keys. What is known of any other one is forgotten. One that ended there and has
+    /// no copy any more is like all that ended there.
     pub fn with_copies(&mut self, those: &Those, settled: &Settled, at: Instant) -> Vec<Waits> {
         let meant: BTreeSet<String> = self.meant(those).map(|row| row.id.clone()).collect();
         self.called.retain(|id, _| meant.contains(id));
         let rows = self.called.keys().filter_map(|id| self.issues.get(id)).collect();
-        let waits = self.standing(rows, settled, at).map(|(row, stands)| Waits {
+        let has = |row: &Issue, stands: Stands| stands.is_open() || those.keys.contains(&row.key);
+        let waits = self
+            .standing(rows, settled, at)
+            .filter(|(row, stands)| has(row, *stands));
+        let waits = waits.map(|(row, stands)| Waits {
             id: row.id.clone(),
             key: row.key.clone(),
             title: self.called[&row.id].clone(),
