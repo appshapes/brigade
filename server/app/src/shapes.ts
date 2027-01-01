@@ -1634,7 +1634,7 @@ export interface LeftThere {
   why:
     | "closed_board" | "other_workspace" | "too_many_cards" | "empty_lists" | "joined_lists" | "cut_list" | "our_lists" | "too_many_people" | "unassigned" | "too_many_on_card" | "unread" | "long_title" | "password"
     | "long_text" | "long_ticks" | "too_many_labels" | "changed_label" | "missing_labels" | "files" | "link_password" | "odd_links" | "too_many_links" | "due_dates" | "checklists" | "empty_checklists" | "strangers" | "old_comments" | "missing_comments"
-    | "own_comments" | "archived_cards" | "lines" | "mirrors" | "links" | "templates";
+    | "comments_no_person" | "comments_for_some" | "own_comments" | "archived_cards" | "lines" | "mirrors" | "links" | "templates";
   board: string;
   /** The number of the work item here, and its title. */
   card?: number;
@@ -1645,6 +1645,34 @@ export interface LeftThere {
   of?: string[];
   /** How many it is, or how long. */
   count: number;
+}
+
+/** What is different here of a Jira space, in numbers (`differs.rs`). The sentences are made in `core/differs.ts`. */
+export interface SpaceThere {
+  /** The key of one of its issues, or nothing where none comes. */
+  key: string;
+  releases_are: "epics" | "versions";
+  /** Those that are still to come out. */
+  releases: number;
+  /** Epics that are no release here, and no tag. */
+  epics: number;
+  /** What stands above the epics, and Jira's own words for what it is. */
+  above: number;
+  above_types: string[];
+  subtasks: number;
+  /** Jira's words for what its work is, the most frequent first. */
+  types: string[];
+  /** Finished so long ago that it does not come. */
+  finished: number;
+  /** Texts with something that did not come. */
+  lost: number;
+  /** Issues that only some may read, and so many more at most that our account cannot open. */
+  for_some: number;
+  hidden: number;
+  /** What stands small under the texts. */
+  rows: ("due" | "priority" | "linked" | "reported_by")[];
+  /** Fields that a company made for itself. */
+  more_fields: number;
 }
 
 /** The features in trial, by the names that the server has them under: one that leaves its trial leaves this line too. */

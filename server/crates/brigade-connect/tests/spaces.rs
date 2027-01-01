@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use brigade_board::Board;
 use brigade_board::time::Instant;
 use brigade_connect::arrive::Here;
+use brigade_connect::jira::differs::differs;
 use brigade_connect::jira::{Answered, EPIC, JIRA, Part, ROW, Settled, Unreadable, Wanted, read, wanted};
 use brigade_connect::releases::names;
 use brigade_connect::source::{
@@ -307,17 +308,26 @@ fn drawn(space: &SourceBoard) -> String {
     out
 }
 
+/// What the app gets to say what is different here. Its own test reads it (`server/app/test/differs.test.ts`).
+fn different(space: &SourceBoard) -> String {
+    let (arrival, _) = arrival(space);
+    let said = serde_json::json!({ "there": differs(space), "boards": arrival.boards, "left": arrival.left });
+    format!("{}\n", serde_json::to_string_pretty(&said).unwrap())
+}
+
 #[test]
 fn each_space_is_drawn_as_the_text_beside_it() {
     let is_writing = std::env::var_os("BRIGADE_WRITE_ANSWERS").is_some();
     let mut wrong = String::new();
     for name in ["versions", "epics", "one-hidden"] {
-        let said = drawn(&Texts::of(name).read().unwrap());
-        let file = directory().join(name).join("board.txt");
-        if is_writing {
-            fs::write(&file, &said).unwrap();
-        } else if fs::read_to_string(&file).unwrap_or_default() != said {
-            writeln!(wrong, "{name}: its board.txt has another answer").unwrap();
+        let space = Texts::of(name).read().unwrap();
+        for (file, said) in [("board.txt", drawn(&space)), ("differs.json", different(&space))] {
+            let path = directory().join(name).join(file);
+            if is_writing {
+                fs::write(&path, &said).unwrap();
+            } else if fs::read_to_string(&path).unwrap_or_default() != said {
+                writeln!(wrong, "{name}: its {file} has another answer").unwrap();
+            }
         }
     }
     assert!(wrong.is_empty(), "{wrong}");

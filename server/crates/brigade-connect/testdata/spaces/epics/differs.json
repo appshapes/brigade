@@ -1,0 +1,36 @@
+{
+  "boards": [
+    {
+      "cards": 7,
+      "comes": true,
+      "id": "10051",
+      "link": "https://quay.example/browse/PIER",
+      "name": "Pier desk",
+      "uses": [
+        "web links"
+      ]
+    }
+  ],
+  "left": [],
+  "there": {
+    "above": 0,
+    "above_types": [],
+    "epics": 2,
+    "finished": 1,
+    "for_some": 0,
+    "hidden": 0,
+    "key": "PIER-13",
+    "lost": 0,
+    "more_fields": 0,
+    "releases": 2,
+    "releases_are": "epics",
+    "rows": [
+      "priority"
+    ],
+    "subtasks": 1,
+    "types": [
+      "Story",
+      "Subtask"
+    ]
+  }
+}
