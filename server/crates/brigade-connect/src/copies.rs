@@ -245,16 +245,6 @@ pub fn waiting(board: &Board, tool: Tool, issues: &[Issue]) -> Waiting {
     waiting
 }
 
-/// The ids of the cards that are not here, with those beside them.
-#[must_use]
-pub fn not_here(source: &Source, board: &Board) -> BTreeSet<String> {
-    let known = known_cards(source.tool, board);
-    let all = source.boards.iter().flat_map(SourceBoard::ids);
-    all.filter(|id| !known.contains_key(id))
-        .map(str::to_owned)
-        .collect()
-}
-
 /// How many work items from that space were copies before: each had the key of its issue at the front of its first title.
 #[must_use]
 pub fn were(board: &Board, space: &str) -> usize {
@@ -275,8 +265,9 @@ pub fn were(board: &Board, space: &str) -> usize {
 /// What becomes of the copies of one space.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Copies {
-    /// How many are tied, and the title of the first of them as it is here.
+    /// How many are tied, how many of them go on there, and the title of the first of them as it is here.
     pub tied: usize,
+    pub open: usize,
     pub first: String,
     /// Whether one of them has a tag that says what tool it was copied from, which goes.
     pub tagged: bool,
@@ -336,6 +327,7 @@ pub fn tie<'a>(
         had.tagged |= more.tagged;
         for (had, more) in [
             (&mut had.tied, more.tied),
+            (&mut had.open, more.open),
             (&mut had.done, more.done),
             (&mut had.dropped, more.dropped),
             (&mut had.opened, more.opened),
@@ -440,6 +432,7 @@ fn tie_space<'a>(
         };
         let says = &mut tied.says;
         says.tied += 1;
+        says.open += usize::from(stands.is_open());
         match (goes_on(&item.state), stands) {
             (true, Stands::Done) => says.done += 1,
             (true, Stands::Dropped) => says.dropped += 1,

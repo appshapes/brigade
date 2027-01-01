@@ -14,7 +14,6 @@ use brigade_board::item::Item;
 use brigade_board::write::Refused;
 use brigade_connect::arrive::Why;
 use brigade_connect::back::{Back, Went as Sent};
-use brigade_connect::copies::not_here;
 use brigade_connect::made::let_go_of_made;
 use brigade_connect::past::{Of as Past, archived_here, archived_there, past, room_for_archived};
 use brigade_connect::source::{Source, SourceCard, Tool};
@@ -589,15 +588,15 @@ impl Arrivals {
         Ok(())
     }
 
-    /// Has the cards of a board that is here come that did not with the rest, because their copies here were not clear: those that are by now,
-    /// and the ones of `same`, of which the owner says that the copy is theirs. Says how many copies were tied, or nothing while somebody is
-    /// at work on that board.
+    /// Has those of `waited` come that are clear by now: the cards of a board that is here which did not come with it, because their copies
+    /// here were not clear. Of `same` the owner says that the copy is theirs. Says how many follow that board since, or nothing while
+    /// somebody is at work on it.
     pub async fn again(
         &self,
         folds: &Folds,
         engine: &Client,
         work: &AtWork,
-        (reading, same): (Arc<Reading>, BTreeSet<String>),
+        (reading, waited, same): (Arc<Reading>, BTreeSet<String>, BTreeSet<String>),
     ) -> Result<Option<usize>, Stopped> {
         let of = (work.team_ref.clone(), work.board.clone());
         if !self.begins(&of, Stage::Here) {
@@ -610,22 +609,18 @@ impl Arrivals {
             work.followed.goes.clone(),
         );
         let (by, numbers) = (work.followed.by.clone(), work.numbers());
-        let tied = Arc::new(Mutex::new(BTreeSet::new()));
-        let says = Arc::clone(&tied);
-        let first = Mutex::new(None);
+        let come = Arc::new(Mutex::new(BTreeSet::new()));
+        let says = Arc::clone(&come);
         let place = self.place().await;
         let written = self.write(folds, engine, (work, place), move |here, _| {
-            // What was here when this began is not its to change, nor a list that none of the others is on.
-            let mut first = held(&first);
-            let new = first.get_or_insert_with(|| not_here(&reading.source, &here.board));
+            // Nothing else of that board is this one's to bring, nor a list that none of them is on.
             let mut source = Source::clone(&reading.source);
             for there in &mut source.boards {
-                there.cards.retain(|card| new.contains(&card.id));
-                there.aside.retain(|card| new.contains(&card.id));
+                there.cards.retain(|card| waited.contains(&card.id));
+                there.aside.retain(|card| waited.contains(&card.id));
                 let its: BTreeSet<&str> = there.cards.iter().map(|card| card.list.as_str()).collect();
                 there.lists.retain(|list| its.contains(list.id.as_str()));
             }
-            drop(first);
             let answers = Answers {
                 boards: Some([board.clone()].into()),
                 shown: Some(Shown {
@@ -638,10 +633,8 @@ impl Arrivals {
             let people = here.people();
             let here_now = here.here(&people, &connection, reading.read_at, numbers);
             let arrival = arrive_among(&source, &here_now, &answers);
-            let copies = { arrival.cards.iter() }
-                .filter(|card| card.is_copy)
-                .filter_map(|card| card.item.clone());
-            held(&says).extend(copies.chain(arrival.ended.iter().map(|one| one.item.clone())));
+            let cards = arrival.cards.iter().map(|card| card.elsewhere.id.clone());
+            held(&says).extend(cards.chain(arrival.ended.iter().map(|one| one.elsewhere.id.clone())));
             let by = here.board.people.now(&by);
             let by = by.map_or(("", ""), |person| (person.name.as_str(), person.id.as_str()));
             let files = match by.0.is_empty() {
@@ -655,8 +648,8 @@ impl Arrivals {
         });
         written.await?;
         self.through_with(work.tool).notify_one();
-        let tied = held(&tied).len();
-        Ok(Some(tied))
+        let come = held(&come).len();
+        Ok(Some(come))
     }
 
     async fn arrives(

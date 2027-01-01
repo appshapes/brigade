@@ -10,7 +10,7 @@ use brigade_board::item::Item;
 use brigade_board::time::Instant;
 use brigade_board::write::Author;
 use brigade_connect::arrive::{Here, Numbered};
-use brigade_connect::copies::{Copies, Issue, key_in_front, not_here, waiting, were};
+use brigade_connect::copies::{Copies, Issue, key_in_front, waiting, were};
 use brigade_connect::follow::board_then;
 use brigade_connect::jira::JIRA;
 use brigade_connect::source::{
@@ -372,10 +372,6 @@ fn what_is_not_clear_stays_at_jira_until_the_owner_says_so() {
     );
     // What is clear by now is tied at the next look.
     assert_eq!(now(&team), (1, 0, 1));
-    assert_eq!(
-        not_here(&source(&space), &team.board),
-        BTreeSet::from(["i41", "i42"].map(str::to_owned))
-    );
     let arrival = team.brings(&space, &["i41"]);
     assert_eq!(now(&team), (0, 0, 0));
     assert_eq!(were(&team.board, "space"), 2);
@@ -406,7 +402,7 @@ fn a_copy_ends_or_is_opened_again_as_its_issue_stands() {
     ];
     let arrival = team.brings(&space, &[]);
     let is = says(&arrival);
-    assert_eq!((is.tied, is.done, is.dropped, is.opened), (3, 1, 1, 1));
+    assert_eq!((is.tied, is.open, is.done, is.dropped, is.opened), (3, 1, 1, 1, 1));
     // One that has ended at both, under another title, is nobody's question.
     assert!(is.differ.is_empty());
     let state = |id: &str| team.board.item(id).unwrap().state.as_str();

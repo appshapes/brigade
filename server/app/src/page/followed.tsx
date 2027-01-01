@@ -8,6 +8,7 @@ import { ofArchived } from "../core/archived.ts";
 import { wentStays } from "../core/files-go.ts";
 import { againIn, askOf, clockOf, failureOf, heardFollowed, howFar, isNews, known, LATER, nextIn, notHeard, onFollowed, stopsBy, toolOf } from "../core/followed.ts";
 import { barSaid, isCut, numbersSaid } from "../core/in-step.ts";
+import { wereCopies } from "../core/copies.ts";
 import { count, tellsOf } from "../core/look.ts";
 import { dayOf } from "../core/project.ts";
 import { trialEnded } from "../core/trials.ts";
@@ -168,7 +169,7 @@ function One({ board, answer, workspace, letGo, isLast }: { board: BoardFollowed
   const day = dayOf(since);
   const stops = stopsBy(board);
   const lets = letGo && <button type="button" aria-haspopup="dialog" onClick={letGo}>Let go of it…</button>;
-  if (is === "here") return <Here isLast={isLast} board={board} answer={answer} lets={lets} end={<>{who} brought it here on {day}{from}. {cards === 1 ? "One work item is" : `${count(cards)} work items are`} from it{board.anew && (cards === 1 ? ", with a new number" : ", with new numbers")}{ofArchived(board)}.</>} />;
+  if (is === "here") return <Here isLast={isLast} board={board} answer={answer} lets={lets} end={<>{who} brought it here on {day}{from}. {cards === 1 ? "One work item is" : `${count(cards)} work items are`} from it{board.anew && (cards === 1 ? ", with a new number" : ", with new numbers")}{ofArchived(board)}.{wereCopies(board)}</>} />;
   // Where that is what helps, it stands beside the reason.
   const isBeside = stops?.isStopped && !stops.isForOperator;
   return (
