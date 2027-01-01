@@ -375,8 +375,9 @@ struct Lists {
     ends: Vec<End>,
 }
 
-/// A status is a list, those of one name are one, and all that end work are the last one.
-fn lists(types: &[Type], issues: &[Issue], settled: &Settled) -> Lists {
+/// A status is a list, those of one name are one, and all that end work are the last one. Where an epic is a release, its own statuses end
+/// work too, and are no list.
+fn lists(types: &[Type], issues: &[Issue], settled: &Settled, out: ReleasesAre) -> Lists {
     let above: BTreeSet<&str> = { issues.iter() }
         .filter(|issue| issue.fields.is.level > 0)
         .map(|issue| issue.fields.is.id.as_str())
@@ -410,6 +411,15 @@ fn lists(types: &[Type], issues: &[Issue], settled: &Settled) -> Lists {
     }
     for status in all.iter().filter(|status| status.is_done()) {
         lists.goes.insert(status.id.clone(), FINISHED.to_owned());
+    }
+    let is_epics = |one: &&Type| {
+        { issues.iter() }.any(|issue| issue.fields.is.level == 1 && issue.fields.is.id == one.id)
+    };
+    let of_epics = types.iter().filter(is_epics).flat_map(|one| &one.statuses);
+    let used = issues.iter().filter(|issue| issue.fields.is.level == 1);
+    let of_epics = of_epics.chain(used.map(|issue| &issue.fields.status));
+    let of_epics = of_epics.filter(|_| out == ReleasesAre::Epics);
+    for status in { all.iter().copied().chain(of_epics) }.filter(|status| status.is_done()) {
         let is_dropped = settled.dropped.contains(&status.id);
         match { lists.ends.iter_mut() }.find(|end| same_without_case(&end.name, &status.name)) {
             Some(end) => end.is_dropped |= is_dropped,
@@ -420,8 +430,15 @@ fn lists(types: &[Type], issues: &[Issue], settled: &Settled) -> Lists {
             }),
         }
     }
-    let named = { lists.ends.iter() }.find(|end| !end.is_dropped);
-    if let Some(name) = named.or(lists.ends.first()).map(|end| end.name.clone()) {
+    let of_cards = |end: &&End| {
+        { all.iter() }.any(|status| status.is_done() && same_without_case(&status.name, &end.name))
+    };
+    let mut named = lists.ends.iter().filter(of_cards);
+    let first = named.clone().next();
+    if let Some(name) = { named.find(|end| !end.is_dropped) }
+        .or(first)
+        .map(|end| end.name.clone())
+    {
         lists.add(FINISHED, &name, Means::Done);
     }
     lists
@@ -607,8 +624,8 @@ pub fn wanted(answered: &Answered<'_>, settled: &Settled, at: Instant) -> Result
     let versions: BTreeMap<&str, &Version> = { begun.versions.iter() }
         .map(|one| (one.id.as_str(), one))
         .collect();
-    let ends = lists(&begun.types, &begun.rows, settled).ends;
     let out = begun.out(settled);
+    let ends = lists(&begun.types, &begun.rows, settled, out).ends;
     let those = { begun.rows.iter() }.filter(|row| is_read(&row.fields, out, &versions, &ends, at));
     let (epics, cards): (Vec<&Issue>, Vec<&Issue>) = those.partition(|row| row.fields.is.level == 1);
     let ids = |of: Vec<&Issue>| of.into_iter().map(|row| row.id.clone()).collect();
@@ -658,7 +675,7 @@ pub fn read(
     let for_some = for_some.len();
     issues.sort_by_key(|issue| number_of(&issue.key));
     let by_id: BTreeMap<&str, &Version> = versions.iter().map(|one| (one.id.as_str(), one)).collect();
-    let lists = lists(&types, &issues, settled);
+    let lists = lists(&types, &issues, settled, out);
     // One that is not there any more when it was to be read whole.
     issues
         .retain(|issue| own.contains_key(&issue.id) || !is_read(&issue.fields, out, &by_id, &lists.ends, at));
@@ -723,8 +740,9 @@ pub fn read(
     let mut stays = Vec::new();
     for issue in &comes {
         let mut had = BTreeSet::new();
+        // Those that were asked for by themselves are the newer: one can be for some only since.
         let later = more.get(issue.id.as_str()).into_iter().flatten();
-        for note in issue.fields.notes.comments.iter().chain(later) {
+        for note in later.chain(&issue.fields.notes.comments) {
             if !had.insert(&note.id) {
                 continue;
             }

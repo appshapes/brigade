@@ -74,7 +74,7 @@ The same three parts, the same kind of connection, the same switch for a feature
 | Assignee | the same: both have one |
 | Priority, reporter where it is another than the creator, links to other issues, the issue that a sub-task belongs to | one small table under the description, with the due date, in Jira's words. A line is there only when it says something. They are changed at Jira alone. A link "is blocked by" is no wait here, because nobody here said it. **The title of another issue comes only when that issue may come itself.** Otherwise its key stands alone: it can have a security level, or be in a space that gave no code |
 | Due date | a line of that table |
-| Sprint, components, versions that an issue was found in, estimates, logged time, votes, watchers, fields that a company made | no place. The look names those that the space uses |
+| Sprint, components, versions that an issue was found in, estimates, logged time, votes, watchers, fields that a company made | no place. The look names those that the space uses, but for watchers: whoever makes an issue watches it, so each space has them |
 | Description | Markdown, made from Jira's own form of text (section 2.3) |
 | A comment | the same, but for one that only some may read: it stays at Jira. Jira marks it with the field `visibility`, in each way to read comments [tried]. It is counted when Brigade can read it. One that Brigade cannot read is not in Jira's own number of comments either [tried] |
 | **An issue with a security level** | does not come. In a space that a team manages itself, this is the lock on the issue: Jira gives such an issue a level as well [tried]. To set a level moves the issue's time [tried]. Those that Brigade can open are counted. One that it cannot open answers as if it did not exist [tried]. The page says "up to" how many of those there are (section 4.3). **When an issue that is here gets a level later,** its work item stays with what was here, and nothing more comes. If Brigade can still open the issue, the work item says that Jira shows it only to some people now. If not, it reads like an issue that is not there any more |
@@ -164,7 +164,7 @@ ends would keep it there.
 | A release is | a version | an epic with open work. An epic without any stays at Jira |
 | The epic's name | is a tag on its work | is the release's name |
 | The release's text | the version's description | the epic's text, with a link. The epic's comments, status and assignee stay at Jira |
-| It is out | when Jira says "released" | when the epic's status is in the group "done" |
+| It is out | when Jira says "released" | when the epic's status is in the group "done", and the owner does not call it "dropped here" |
 | Unfinished work then | stays on the lists. Whoever releases the version at Jira can move it to another one, and then it is in that release [tried] | stays on the lists, in no release |
 | Finished work leaves the lists | when its version is out. An issue can have several versions [read], and then all of them are out | 14 days after it was finished, or earlier when its epic is out |
 | Finished work in no release | leaves after 14 days | leaves after 14 days |
@@ -179,6 +179,7 @@ ends would keep it there.
 - **When it comes out a second time,** the server says anew of every work item that it ever named if it went out with it. Otherwise an old "carried" would still count for work that was taken out meanwhile (`carried_by`).
 - **A version that was never released and is archived, or is gone from Jira's list,** is a release that was dropped. "Gone" holds only while the space itself can be read. The release counts for nothing then, and the other versions of its work still do.
 - **An epic that is deleted, or cannot be read any more,** is a release that was dropped as well. This too holds only while the space itself can be read. Its work stays on the lists, in no release.
+- **An epic in a status that the owner calls "dropped here"** is dropped in the same way. It is never written as out.
 - **The board's own commands** refuse to publish, rename or drop such a release, and name Jira. An older plugin does not know that. What it writes is put right when the versions are read the next time.
 - **The release's text begins with a line of ours:** that it was written at Jira, the whole name, and the link. An older plugin shows a release's text without a mark, so its session reads it there.
 - **If a version is out is read from the list of versions,** never from the issue. The issue said it a second late [tried].
@@ -289,6 +290,18 @@ It also asks which statuses end work as done and which as dropped (section 2.5).
 Jira gives a count of issues before anything is read, as an estimate [read]. So the look says at once when a space is too large for our bounds.
 
 Our bounds are the same: 24 lists, and 10,000 work items from other tools. A large space comes near the second one. Then the finished issues are the first that stay behind.
+
+**A space also has to fit into the server's memory while it is read,** which is 64 MiB of Jira's answers. That is some 8,000 issues with short texts. Assumption: it is some 3,000 when each has a page of text and five comments. A space that does not fit is refused whole, and the page says so. The size that the page names has to be one
+that holds with long texts.
+
+**How a space is read,** so that no text is asked for that may not come:
+
+1. First comes a row of every issue: its status, type, versions, level and parent, and the few fields that say if it stays. A row has no title, no text and no comment.
+2. Of the issues that come, each is then asked for with all its fields and its 20 newest comments. All fields, because the rank and the sprint have another name on each site [tried].
+3. An epic is asked for with its title, text and due date, and without its comments.
+
+**Jira sends a title that nobody asked for:** an issue comes with the titles of its parent and of each linked issue, also where only some may read that one [tried]. Where that one may not come, because of its level or because its space gave no code, its title is not kept, not shown and not logged. It stands by its key alone.
+Brigade does not leave out parents and links, because without the parent there is no epic.
 
 ## 5. Staying in step
 

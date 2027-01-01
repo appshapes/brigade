@@ -472,6 +472,53 @@ fn statuses_of_one_name_end_work_alike() {
     assert!(!space.beside.values().any(|card| card.key == "PIER-10"));
 }
 
+/// A company can give its epics a status of their own. The owner is asked about it where an epic is a release, and it is the name of no list.
+#[test]
+fn an_epic_ends_in_a_status_that_no_card_has() {
+    let abandoned = json!({"id": "20009", "name": "Abandoned", "statusCategory": {"key": "done"}});
+    let texts = |out: ReleasesAre| {
+        let mut texts = Texts::of("epics").with(4, |fields| fields["status"] = abandoned.clone());
+        (texts.settled.out, texts.settled.dropped) = (Some(out), BTreeSet::from(["20009".to_owned()]));
+        texts.read().unwrap()
+    };
+    let space = texts(ReleasesAre::Epics);
+    let said = |space: &Space| -> Vec<(String, bool)> {
+        { space.ends.iter() }
+            .map(|end| (end.name.clone(), end.is_dropped))
+            .collect()
+    };
+    assert_eq!(
+        said(&space),
+        [("Done".to_owned(), false), ("Abandoned".to_owned(), true)]
+    );
+    assert_eq!(space.releases_gone, ["1005104"]);
+    assert!(!space.releases.iter().any(|one| one.id == "1005104"));
+    assert!(!space.board.lists.iter().any(|list| list.name == "Abandoned"));
+    assert_eq!(said(&texts(ReleasesAre::Versions)), [("Done".to_owned(), false)]);
+}
+
+#[test]
+fn of_a_comment_that_is_read_twice_the_newer_one_holds() {
+    let mut texts = Texts::of("versions");
+    let (issue, text) = &mut texts.comments[0];
+    let came = Texts::of("versions").read().unwrap().board.notes;
+    let all: Value = serde_json::from_str(&texts.issues[0]).unwrap();
+    let of_it = { all["issues"].as_array().unwrap().iter() }.find(|one| one["id"] == issue.as_str());
+    let inline = of_it.unwrap()["fields"]["comment"]["comments"]
+        .as_array()
+        .unwrap();
+    let comes = |note: &&Value| came.iter().any(|one| note["id"] == one.id.as_str());
+    let mut note = inline.iter().find(comes).unwrap().clone();
+    let id = note["id"].as_str().unwrap().to_owned();
+    note["visibility"] = json!({"type": "role", "value": "Administrators"});
+    let mut later: Value = serde_json::from_str(text).unwrap();
+    later["comments"].as_array_mut().unwrap().push(note);
+    *text = later.to_string();
+    let space = texts.read().unwrap();
+    assert!(!space.board.notes.iter().any(|note| note.id == id));
+    assert!({ space.stays.iter() }.any(|stays| stays.id == id && stays.why == NotHere::ForSome));
+}
+
 #[test]
 fn a_comment_that_stays_has_its_reason_and_counts_as_there() {
     let space = Texts::of("versions").read().unwrap();
