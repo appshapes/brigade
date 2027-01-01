@@ -110,7 +110,7 @@ func TestWorkFromAnotherToolReachesBothMachines(t *testing.T) {
 	late := map[string]string{
 		"projects/" + project + "/" + name: head(project) + `"project":{"name":"Ferry app"}}`,
 		"releases/" + epic + "/" + name:    head(epic) + `"release":{"project":"` + project + `","name":"The winter timetable","elsewhere":{"tool":"jira","id":"10015","is":"epic","key":"FERRY-15","link":"https://ferry.example.com/browse/FERRY-15"}}}`,
-		"items/" + work + "/" + name:       head(work) + `"set":{"number":941,"title":"Tell the crew how many cars are coming","list":"todo","project":"` + project + `","releases":["` + epic + `"],"elsewhere":{"tool":"jira","id":"10941","number":941,"key":"FERRY-941","board":"Ferry app","list":"To Do","stands":"open","added":{"lines":[{"name":"Priority","text":"High"}]}}}}`,
+		"items/" + work + "/" + name:       head(work) + `"set":{"number":941,"title":"Tell the crew how many cars are coming","list":"todo","project":"` + project + `","releases":{"add":["` + epic + `"]},"elsewhere":{"tool":"jira","id":"10941","number":941,"key":"FERRY-941","board":"Ferry app","list":"To Do","stands":"open","added":{"lines":[{"name":"Priority","text":"High"}]}}}}`,
 	}
 	for at, text := range late {
 		path := filepath.Join(from, filepath.FromSlash(at))

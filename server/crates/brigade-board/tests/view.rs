@@ -1096,7 +1096,7 @@ fn a_key_stands_with_the_number_and_an_epic_says_that_it_is_one() {
             1,
             3,
             &json!({"set": {
-                "number": 41, "title": "Tell the crew", "list": "doing", "project": ferry, "releases": [epic],
+                "number": 41, "title": "Tell the crew", "list": "doing", "project": ferry, "releases": {"add": [epic]},
                 "elsewhere": {"tool": "jira", "id": "10041", "number": 41, "key": "FERRY-41", "stands": "open",
                     "added": {"lines": [{"name": "Linked", "text": "blocks", "key": "HARBOUR-112"}]}},
             }}),
@@ -1104,18 +1104,38 @@ fn a_key_stands_with_the_number_and_an_epic_says_that_it_is_one() {
     ];
     let board = made(&changes);
     assert_eq!(rows(&board)[0]["key"], "FERRY-41");
-    let named = json!(board.frame().projects[0]["releases"][0]);
+    let named = json!(board.frame().projects[0].releases[0]);
     assert_eq!(named["epic"], true);
     let page = board.whole_project(board.project(ferry).unwrap());
     let release = &page["releases"][0];
-    assert_eq!(json!([release["elsewhere"], release["planned"][0]["key"]]), json!([there, "FERRY-41"]));
+    assert_eq!(
+        json!([release["elsewhere"], release["planned"][0]["key"]]),
+        json!([there, "FERRY-41"])
+    );
     let found = json!(board.search("harbour-112", 5).found);
     assert_eq!(found[0]["id"], work, "what a line names is found");
 
-    changes.push(file("releases", epic, 2, 4, json!({"release": {"published": "2026-12-01"}})));
-    changes.push(file("releases", epic, 3, 5, json!({"release": {"published": ""}})));
+    changes.push(file(
+        "releases",
+        epic,
+        2,
+        4,
+        json!({"release": {"published": "2026-12-01"}}),
+    ));
+    changes.push(file(
+        "releases",
+        epic,
+        3,
+        5,
+        json!({"release": {"published": ""}}),
+    ));
     let board = made(&changes);
     let changed = json!(board.changed(board.project(ferry).unwrap(), Instant::NONE));
-    let said: Vec<&Value> = changed.as_array().unwrap().iter().map(|one| &one["what"]).collect();
-    assert_eq!(said, ["not_out"]);
+    let said: Vec<&Value> = changed
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|one| &one["what"])
+        .collect();
+    assert_eq!(said, ["not_out", "project"]);
 }

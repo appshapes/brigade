@@ -109,7 +109,7 @@ func TestWorkFromAToolWithKeys(t *testing.T) {
 	}
 	put("projects", project, 1, `"project":{"name":"Ferry app"}`)
 	put("releases", epic, 1, `"release":{"project":"`+project+`","name":"The winter timetable","elsewhere":{"tool":"jira","id":"10015","is":"epic","key":"FERRY-15","name":"The winter timetable, in all four languages","link":"https://ferry.example.com/browse/FERRY-15"}}`)
-	put("items", miraItem, 1, `"set":{"number":41,"title":"The pass does not open","list":"doing","project":"`+project+`","releases":["`+epic+`"],"elsewhere":{"tool":"jira","id":"10041","number":41,"key":"FERRY-41","link":"https://ferry.example.com/browse/FERRY-41","board":"Ferry app","list":"In Progress","stands":"open","added":{"lines":[{"name":"Priority","text":"High"},{"name":"Linked","text":"blocks","key":"FERRY-42"},{"name":"Linked","text":"relates to","key":"HARBOUR-112","link":"https://ferry.example.com/browse/HARBOUR-112"}]}}}`)
+	put("items", miraItem, 1, `"set":{"number":41,"title":"The pass does not open","list":"doing","project":"`+project+`","releases":{"add":["`+epic+`"]},"elsewhere":{"tool":"jira","id":"10041","number":41,"key":"FERRY-41","link":"https://ferry.example.com/browse/FERRY-41","board":"Ferry app","list":"In Progress","stands":"open","added":{"lines":[{"name":"Priority","text":"High"},{"name":"Linked","text":"blocks","key":"FERRY-42"},{"name":"Linked","text":"relates to","key":"HARBOUR-112","link":"https://ferry.example.com/browse/HARBOUR-112"}]}}}`)
 	put("items", second, 1, `"set":{"number":42,"title":"The timetable aloud","list":"todo","elsewhere":{"tool":"jira","id":"10042","number":42,"key":"FERRY-42","board":"Ferry app","list":"Done","stands":"done","added":{"lines":[{"name":"Resolution","text":"Won't Do"}]}}}`)
 	hasAll(
 		t, f.workItem(t, WorkItemOptions{}, "", "show", "41"),
@@ -120,7 +120,7 @@ func TestWorkFromAToolWithKeys(t *testing.T) {
 	hasAll(t, f.say(t, Release, ProjectOptions{}, "", "show", "Ferry app", "The winter timetable"), `from Jira: the epic FERRY-15 "The winter timetable, in all four languages" (https://ferry.example.com/browse/FERRY-15)`+"\n")
 	put("releases", epic, 2, `"release":{"published":"2026-01-01"}`)
 	put("releases", epic, 3, `"release":{"published":""}`)
-	hasAll(t, f.say(t, Project, ProjectOptions{}, "", "since", "2026-01-01", "Ferry app"), "The winter timetable is not out after all")
+	hasAll(t, f.say(t, Project, ProjectOptions{Since: ptrTo("2026-01-01")}, "", "show", "Ferry app"), "The winter timetable is not out after all")
 }
 
 // TestWorkItemNumberedThere (work item 779): a card whose number work here has is
