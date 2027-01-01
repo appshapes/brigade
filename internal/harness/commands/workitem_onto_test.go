@@ -3,6 +3,7 @@ package commands
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -91,5 +92,41 @@ func TestWorkItemOnto(t *testing.T) {
 	}
 	if err := f.ontoRefused(WorkItemOptions{Onto: &none}, "", "show", "1"); err == nil || !strings.Contains(err.Error(), "takes no --onto") {
 		t.Errorf("show --onto = %v", err)
+	}
+}
+
+// TestWorkItemListOfABoardThere narrows a listing to the work of one board in
+// another tool (work item 764).
+func TestWorkItemListOfABoardThere(t *testing.T) {
+	f := newFixture(t)
+	folder := f.withBoard(t)
+	f.workItem(t, WorkItemOptions{}, "One\n", "add")
+	name, none := "ferry APP", "none"
+
+	err := f.ontoRefused(WorkItemOptions{Onto: &name}, "", "list")
+	if reasonOf(err) != ReasonNoSuchBoard || !strings.Contains(err.Error(), "and none is from any") {
+		t.Errorf("without a board there: %v", err)
+	}
+
+	putThere(t, folder, "00000000000000f1", "101", "Ferry app", "board1", "open")
+	putThere(t, folder, "00000000000000f2", "102", "Quays", "board2", "open")
+	putThere(t, folder, "00000000000000f3", "103", "quays", "board3", "open")
+	putThere(t, folder, "00000000000000f4", "104", "Let go of", "board4", "let go")
+	all := []string{"1", "101", "102", "103", "104"}
+	for onto, want := range map[string][]string{
+		"ferry APP": {"101"}, "board3": {"103"}, "Quays": {"102", "103"}, "let go of": {"104"}, none: {"1"},
+	} {
+		got := f.workItem(t, WorkItemOptions{Onto: &onto}, "", "list")
+		for _, number := range all {
+			if is := strings.Contains(got, "  "+number+"  "); is != slices.Contains(want, number) {
+				t.Errorf("list --onto %s: %s is there: %t\n%s", onto, number, is, got)
+			}
+		}
+	}
+
+	wrong := "Crew rota"
+	err = f.ontoRefused(WorkItemOptions{Onto: &wrong}, "", "list")
+	if reasonOf(err) != ReasonNoSuchBoard || !strings.Contains(err.Error(), "there is work from Ferry app, Let go of, Quays, quays") {
+		t.Errorf("a board that is not there: %v", err)
 	}
 }

@@ -78,6 +78,39 @@ func workItemOnto(board *workitem.Board, name string) (*workitem.GoesTo, error) 
 	return nil, &protocol.Error{Code: protocol.CodeNotFound, Message: message, Details: details}
 }
 
+// workItemThere is the listing's --onto: the work items whose card is on the
+// board of that name or id in another tool, or was when the team let go of it,
+// and with none those that are only here. Two boards of one name are both
+// meant, because their work reads alike here. A name that no work item has is
+// refused, so that a slip is not told as "there is none".
+func workItemThere(board *workitem.Board, name string) (func(*workitem.Item) bool, error) {
+	switch name {
+	case "":
+		return func(*workitem.Item) bool { return true }, nil
+	case workItemOntoNone:
+		return func(it *workitem.Item) bool { return it.Elsewhere == nil || it.Elsewhere.Board == "" }, nil
+	}
+	is := func(it *workitem.Item) bool {
+		e := it.Elsewhere
+		return e != nil && e.Board != "" && (e.BoardID == name || strings.EqualFold(e.Board, name))
+	}
+	if slices.ContainsFunc(board.Items, is) {
+		return is, nil
+	}
+	var names []string
+	for _, it := range board.Items {
+		if e := it.Elsewhere; e != nil && e.Board != "" && !slices.Contains(names, workItemText(e.Board)) {
+			names = append(names, workItemText(e.Board))
+		}
+	}
+	message := "no work item here is from a board of that name in another tool, and none is from any"
+	if len(names) > 0 {
+		slices.Sort(names)
+		message = "no work item here is from a board of that name in another tool; there is work from " + strings.Join(names, ", ")
+	}
+	return nil, &protocol.Error{Code: protocol.CodeNotFound, Message: message, Details: map[string]string{"field": "onto", "reason": ReasonNoSuchBoard}}
+}
+
 // ontoLater says when the card is there: a session cannot see what the
 // owners allowed.
 func ontoLater(to *workitem.GoesTo) string {
