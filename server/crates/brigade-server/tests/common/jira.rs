@@ -85,6 +85,8 @@ pub struct There {
     pub refuses: Vec<Said>,
     /// So many of them are done, and no answer comes.
     pub loses: usize,
+    /// Whether what it is told to do has no answer for now.
+    pub holds: bool,
     /// How many of the next counts of a space are one too many.
     pub too_many: usize,
 }
@@ -576,7 +578,17 @@ impl Jira {
         };
         let there = Arc::new(Mutex::new(there));
         let its = Arc::clone(&there);
-        let stand_in = StandIn::start(move |asked| its.lock().unwrap().answer(asked));
+        let stand_in = StandIn::start(move |asked| {
+            // It is done by then, and the answer is late.
+            let said = its.lock().unwrap().answer(asked);
+            let is_told = asked.named().starts_with("POST ")
+                && !asked.target().contains("bulkfetch")
+                && asked.target().contains("/issue/");
+            while is_told && its.lock().unwrap().holds {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            said
+        });
         Self { stand_in, there }
     }
 

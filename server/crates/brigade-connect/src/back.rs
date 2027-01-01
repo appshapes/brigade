@@ -29,7 +29,7 @@ use crate::arrive::{come_whole, known_cards, tags_each};
 use crate::follow::goes_on;
 use crate::made::Making;
 use crate::right::KnownAs;
-use crate::source::{Label, SourceBoard, SourceCard, Stands, To, Tool, Ways, When};
+use crate::source::{Deed, Does, Label, SourceBoard, SourceCard, SourcePerson, Stands, To, Tool, Ways, When};
 use crate::withheld::{clean, clean_under};
 
 /// A field of a work item that goes there.
@@ -66,6 +66,9 @@ pub struct Went {
     /// By the card, the tags that ours put on it or took off it there, until it was read with them.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub tags: BTreeMap<String, BTreeSet<u64>>,
+    /// By the card, the open list that a way of ours leads to, until the card was read. A tool where cards go by ways does not say who moved one.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub steps: BTreeMap<String, String>,
     /// By the card, whom ours takes off it, until all of that has gone: once some of it did, the card says otherwise who had it.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub off: BTreeMap<String, Off>,
@@ -596,6 +599,26 @@ impl Went {
         self.along.contains_key(card) || self.making.values().any(is_made)
     }
 
+    /// Has the tool say of the cards that were read and stand where a way of ours led that it was ours. Then what somebody did here meanwhile
+    /// stands, and goes next. A way to an end is not among them: what ended there goes into the list for finished work here, whoever did it.
+    pub fn says_whose(&mut self, board: &mut SourceBoard, at: Instant) {
+        for card in &board.cards {
+            if self.steps.remove(&card.id).is_none_or(|list| list != card.list) {
+                continue;
+            }
+            board.deeds.push(Deed {
+                card: card.id.clone(),
+                does: Does::Moves,
+                list: card.list.clone(),
+                by: SourcePerson::default(),
+                is_own: true,
+                at,
+                was: None,
+                off: None,
+            });
+        }
+    }
+
     /// Takes in what a look saw, and forgets the cards that are open there no more, but for the forms of their texts: one that is opened
     /// again has them still.
     pub fn sees(&mut self, changes: &crate::Changes) {
@@ -963,7 +986,7 @@ impl One<'_> {
                 Err(Some(why)) => all.stays.push(Stayed {
                     asks: self.asks(why),
                     way: self.between(why),
-                    kind: (why == Stays::KindLacksIt).then(|| clean(&self.card.kind_lacks_it).text),
+                    kind: (why == Stays::KindLacksIt).then(|| clean(&self.card.kind).text),
                     ..Stayed::new(item.number, why, Some(*field))
                 }),
                 Err(None) => drop(all.untold.insert(self.card.id.clone())),
@@ -1109,9 +1132,8 @@ impl One<'_> {
             });
         }
         let first = all.next().ok_or_else(|| match () {
-            () if to != [To::Dropped] => Stays::NoWay,
-            () if self.there.dropped_as.is_none() => Stays::NotNamed,
-            () if !self.card.kind_lacks_it.is_empty() => Stays::KindLacksIt,
+            () if to == [To::Dropped] && self.there.dropped_as.is_none() => Stays::NotNamed,
+            () if to.iter().all(|to| self.card.kind_lacks.contains(to)) => Stays::KindLacksIt,
             () => Stays::NoWay,
         })?;
         let is_during = first.wants.iter().any(|one| one.when == When::OnlyDuring);

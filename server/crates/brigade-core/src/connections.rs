@@ -325,6 +325,8 @@ pub struct Found {
     pub goes: Option<BTreeMap<String, String>>,
     /// Whether it cannot be read any more, or can again.
     pub cut: Option<Option<Cut>>,
+    /// That the operator lets nothing go there. So an owner's yes is over, and is asked for anew.
+    pub lets_none_go: bool,
 }
 
 /// What happened to a board there last.
@@ -1480,6 +1482,9 @@ pub fn found(
             if cut.is_none() {
                 then.went_on = Some(now);
             }
+        }
+        if found.lets_none_go && then.writes.is_some() {
+            then = then.writes_no_more(now);
         }
         team.says(connection, board, Some(then), None)
     });

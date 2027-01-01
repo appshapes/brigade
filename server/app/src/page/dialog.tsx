@@ -396,11 +396,11 @@ function Options({ label, about, hint, keys, digits: byDigit, over, options, cho
 }
 
 /** A choice at the end of a line, and the window that it opens. */
-export function Choose({ name, is, children }: { name: string; is: ReactNode; children: (at: At, close: () => void) => ReactNode }) {
+export function Choose({ name, is, waits, children }: { name: string; is: ReactNode; waits?: boolean; children: (at: At, close: () => void) => ReactNode }) {
   const [at, setAt] = useState<At>();
   return (
     <>
-      <button type="button" className="plain" aria-haspopup="dialog" onClick={(event: MouseEvent<HTMLButtonElement>) => setAt(atOf(event))}><span className="said">{name}: </span>{is}<Icon is="open" /></button>
+      <button type="button" className="plain" aria-haspopup="dialog" aria-disabled={waits} onClick={(event: MouseEvent<HTMLButtonElement>) => waits || setAt(atOf(event))}><span className="said">{name}: </span>{is}<Icon is="open" /></button>
       {at && children(at, () => setAt(undefined))}
     </>
   );

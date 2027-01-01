@@ -54,6 +54,20 @@ impl Space {
         told.collect()
     }
 
+    /// It looks, and while this step is at Jira and has no answer yet, something is done here.
+    async fn looks_while<D>(&self, step: &str, does: impl Future<Output = D>) {
+        let holds = |is| self.at.with(|there| there.holds = is);
+        let had = self.told().len();
+        holds(true);
+        let does = async {
+            until(|| self.told().len() > had).await;
+            assert_eq!(self.told().last().unwrap(), step);
+            does.await;
+            holds(false);
+        };
+        tokio::join!(self.looks(), does);
+    }
+
     async fn stays(&self) -> Value {
         self.stands().await["stays"].clone()
     }
@@ -154,8 +168,8 @@ async fn nothing_goes_without_a_yes() {
     assert_eq!(space.told(), ["1004104 comment"]);
 }
 
-/// While the server's operator lets nothing go to Jira, nothing goes, whatever an owner said before, and the page has nothing of it. Once they let it again the
-/// owner's yes is the one from before.
+/// While the server's operator lets nothing go to Jira, nothing goes, whatever an owner said before, and the page has nothing of it. That yes
+/// is over. Once they let it again an owner is asked anew, and what was said meanwhile stays here.
 #[tokio::test]
 async fn nothing_goes_while_the_operator_does_not_let_it() {
     let mut space = Space::writes("switched-off").await;
@@ -191,8 +205,13 @@ async fn nothing_goes_while_the_operator_does_not_let_it() {
     );
     space.with.trello = on;
     space.after(1).await;
-    assert_eq!(space.told(), ["1004104 comment"]);
-    assert_eq!(space.stands().await["writes"], stands["writes"]);
+    assert!(space.stands().await.get("writes").is_none());
+    space.ends_go_to(None).await;
+    space
+        .does(5, json!({"do": "comment", "text": "It is on again."}))
+        .await;
+    space.after(1).await;
+    assert_eq!(space.told(), ["1004105 comment"]);
 }
 
 /// A step that Jira refuses stays here, with the step and Jira's own words. It is tried again once somebody changes the issue there, and when
@@ -236,6 +255,14 @@ async fn a_step_that_jira_refuses_stays_here_with_its_words() {
         (space.status("QUAY-4").as_str(), space.stays().await),
         ("In review", Value::Null)
     );
+
+    refuses();
+    space
+        .does(4, json!({"do": "comment", "text": "Look at it."}))
+        .await;
+    space.looks().await;
+    let stays = json!([{"number": 4, "why": "refused", "says": "Somebody has to have it first."}]);
+    assert_eq!(space.stays().await, stays);
 }
 
 /// Jira did what it was told and no answer came: what is there by now is looked for first, and nothing goes twice.
@@ -261,6 +288,63 @@ async fn what_was_done_without_an_answer_goes_once() {
     let item = space.item(4).await;
     let ours = { item["comments"].as_array().unwrap().iter() }.filter(|one| one["theirs"].is_null());
     assert_eq!((ours.count(), space.stays().await), (1, Value::Null), "{item}");
+}
+
+/// Jira does not say who moved an issue. What somebody does here while the step before is on its way is not undone by that step, and goes next.
+#[tokio::test]
+async fn what_is_done_here_while_a_step_is_on_its_way_stands() {
+    let space = Space::writes("meanwhile").await;
+    let all = [
+        ("11", "10102", NO_FORM),
+        ("21", "10103", NO_FORM),
+        ("31", "10104", NO_FORM),
+    ];
+    space.at.opens(0, "QUAY-5", &all);
+    let is = async || {
+        let item = space.item(5).await;
+        (
+            item["state"].clone(),
+            item["list"].clone(),
+            space.status("QUAY-5"),
+        )
+    };
+    space.moves(5, "In review").await;
+    space.looks_while("1004105 21", space.moves(5, "Doing")).await;
+    assert_eq!(
+        is().await,
+        (json!("open"), json!("doing"), "In review".to_owned())
+    );
+    space.after(1).await;
+    assert_eq!(
+        is().await,
+        (json!("open"), json!("doing"), "Under way".to_owned())
+    );
+
+    // Since when work is finished there Jira says to the second.
+    in_the_next_second().await;
+    space.does(5, json!({"do": "state", "is": "done"})).await;
+    let opens = space.does(5, json!({"do": "state", "is": "open"}));
+    space.looks_while("1004105 31", opens).await;
+    // As any work that is opened again here while it is finished there.
+    assert_eq!(is().await, (json!("open"), json!("done"), "Shipped".to_owned()));
+    space.after(61).await;
+    assert_eq!(is().await.0, "open");
+
+    space.moves(5, "In review").await;
+    let ends = space.does(5, json!({"do": "state", "is": "done"}));
+    space.looks_while("1004105 21", ends).await;
+    assert_eq!(
+        (is().await.0, is().await.2),
+        (json!("done"), "In review".to_owned())
+    );
+    space.after(1).await;
+    assert_eq!(
+        (is().await.0, is().await.2),
+        (json!("done"), "Shipped".to_owned())
+    );
+    let (before, told) = (space.cursor().await, space.told().len());
+    space.after(61).await;
+    assert_eq!((space.cursor().await, space.told().len(), told), (before, 5, 5));
 }
 
 /// Jira says that it was too much: what was to go waits for as long as Jira wants, and goes then, once.

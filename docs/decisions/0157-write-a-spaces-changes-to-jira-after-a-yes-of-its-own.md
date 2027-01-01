@@ -18,11 +18,11 @@ Jira differs from Trello in four things that matter here:
 ## Decision
 
 - **Each space has a yes of its own** (the owner's decision `754 079f0f71`), given in the app by an owner of the team, who reads first who reads it then and that Jira sends mail. A team that never says yes writes nothing in Jira.
-- **The operator turns it on for the server first,** with `write_back` in the part `jira` of the app's file. Without it the page says what it said before, and a yes from a time when it was on waits. It is there so that no release offers the yes before the second half is built too (work item 838): an owner is to be asked once, for all of it. The setting goes away then.
-- **Four things go:** a move, an end, an opening again and a comment.
+- **The operator turns it on for the server first,** with `write_back` in the part `jira` of the app's file. Without it the page says what it said before, and a yes from a time when it was on is over, because what is changed meanwhile would go there later and nobody could see that coming. It is there so that no release offers the yes before the second half is built too (work item 838): an owner is to be asked once, for all of it. The setting goes away then.
+- **Four things go:** a move, an end, an opening again and a comment. Work that is opened again here goes back there once somebody puts it into a list for open work.
 - **A move is one step or none.** Jira is asked which steps lead on from where the issue stands. Where none leads to the status that is wanted, the move stays here, and the work item says why. Brigade never goes by way of a third status: each one on the way could mail people and start rules.
 - **A field that a step needs is never filled in by Brigade.** Where it can be filled in before, the move goes by itself once that is done. Where it is asked for during the step, somebody takes the step in Jira.
-- **The owner chooses how work ends there:** one status for what is done here, and one for what is dropped, or none. Both are proposed. Where a type of work item has no such status, it stays as it is.
+- **The owner chooses how work ends there:** one status for what is done here, and one for what is dropped, or none. Both are proposed. Where a type of work item has no such status, it stays as it is, and the work item says so.
 - **What Jira did not take is tried again** when somebody changes that issue there, and with each reading of where all issues stand, which is once an hour and less often where the spaces are very large together. Jira's own words for it stand on the work item.
 - **Three rights are asked for before the yes:** to comment on issues, to move them and to edit them. The first half needs no more than two. An owner is not to be asked again for the third.
 - **A comment goes as plain words** until work item 838 gives texts their form. So nobody is mentioned in Jira by a comment that was written here.

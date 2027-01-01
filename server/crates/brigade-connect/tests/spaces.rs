@@ -719,6 +719,22 @@ fn a_status_that_a_type_lacks_is_told_with_that_type() {
     }
     texts.statuses = json!(types).to_string();
     assert_eq!(lacks(&texts), told("Task", "Subtask"));
+
+    // Each work item says it of its own type, for the ends that the owner named and for no other.
+    let its = |texts: &Texts| {
+        let cards = texts.read().unwrap().cards.into_iter();
+        cards
+            .filter(|card| !card.kind_lacks.is_empty())
+            .map(|card| (card.kind, card.kind_lacks))
+            .collect::<BTreeMap<_, _>>()
+    };
+    assert_eq!(its(&texts), BTreeMap::new());
+    texts.settled.to_done = Some("10104".to_owned());
+    let of_task = ("Task".to_owned(), vec![To::Done]);
+    assert_eq!(its(&texts), BTreeMap::from([of_task.clone()]));
+    texts.settled.to_dropped = Some("10105".to_owned());
+    let of_subtask = ("Subtask".to_owned(), vec![To::Dropped]);
+    assert_eq!(its(&texts), BTreeMap::from([of_task, of_subtask]));
 }
 
 /// A company can give its epics a status of their own. The owner is asked about it where an epic is a release, and it is the name of no list.

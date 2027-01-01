@@ -94,8 +94,10 @@ test("how work ends there is what was chosen, or else the first status of each k
   assert.equal(goesTo({}), undefined, "the operator does not let it");
   assert.deepEqual(lacksSaid(ENDS, { done: "4", dropped: "6" }), ["A Bug has no “Rejected” in Jira. One that is dropped here stays as it is there."]);
   assert.deepEqual([lacksSaid(ENDS, { done: "4", dropped: "7" }), lacksSaid(ENDS, { done: "4", dropped: undefined })], [[], []]);
-  const many = [{ ...ENDS[0]!, lacks: ["Epic", "Bug", "Story", "Spike"] }];
-  assert.deepEqual(lacksSaid(many, { done: "4", dropped: undefined }), ["Epic, Bug and 2 other types have no “Done” in Jira. One of them that is done here stays as it is there."]);
+  const many = [{ ...ENDS[0]!, lacks: ["Bug", "Story", "Spike", "Improvement"] }];
+  assert.deepEqual(lacksSaid(many, { done: "4", dropped: undefined }), ["Bug, Story and 2 other types have no “Done” in Jira. Work of these types that is done here stays as it is there."]);
+  const of = (kind: string) => lacksSaid([{ ...ENDS[0]!, lacks: [kind] }], { done: "4", dropped: undefined })[0]!.split(" has")[0];
+  assert.deepEqual(["Improvement", "User story"].map(of), ["An Improvement", "A User story"]);
 });
 
 test("neither new work nor a file goes to a space whose changes go there", () => {
@@ -369,9 +371,25 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       // The choice can be changed there, and the yes stays the one that it was.
       const { since } = switches.stands.writes!;
       await part.getByRole("button", { name: "What is done here" }).click();
+      // A second choice right after it does not take it back, also where the server's word takes a while.
+      await page.route("**/followed", (route) => new Promise((over) => setTimeout(over, 300)).then(() => route.continue()).catch(() => undefined));
       await page.getByRole("option", { name: "Released" }).click();
+      await part.getByRole("button", { name: "What is dropped here" }).click();
+      await page.getByRole("option", { name: "Won’t do" }).click();
+      await until(() => switches.stands.writes?.dropped_to === "7", "the second choice went");
+      await page.unroute("**/followed");
       await part.getByText("goes to Released", { exact: true }).waitFor();
+      await part.getByText("goes to Won’t do", { exact: true }).waitFor();
       assert.deepEqual([switches.stands.writes?.done_to, switches.stands.writes?.since], ["5", since]);
+
+      // After a start the server does not know yet which statuses there are, and says nothing of them that is not so.
+      const { ends: _, ...unread } = space;
+      const before = switches.stands;
+      switches.stands = { ...before, space: unread };
+      await on.open("jira");
+      await until(async () => (await part.getByText("goes to the status that was chosen", { exact: true }).count()) === 2, "both are said so");
+      assert.equal(await part.getByRole("button", { name: "What is done here" }).count(), 0);
+      switches.stands = before;
 
       // What does not go is on the work item and on the page, but for what somebody chose so.
       const [one, other] = [...on.board().held.values()].map(({ whole }) => whole).filter(({ elsewhere }) => elsewhere?.tool === "jira");
@@ -395,6 +413,7 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
 
       await part.getByRole("button", { name: "Stop sending changes…" }).click();
       await dialog(page).getByText("What changes here stays here from now on. What went to Jira stays there, and what changes there goes on coming here.").waitFor();
+      await dialog(page).getByText("What waits here does not go there any more.").waitFor();
       await dialog(page).getByRole("button", { name: "Stop sending them" }).click();
       await part.getByRole("heading", { name: "Changes made here stay here" }).waitFor();
       await lets.waitFor();

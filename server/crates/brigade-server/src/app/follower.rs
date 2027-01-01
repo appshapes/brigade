@@ -19,7 +19,7 @@ use brigade_board::people::PersonElsewhere;
 use brigade_board::time::Instant as Moment;
 use brigade_connect::arrive::{Left, board_name, labels_of, words_there};
 use brigade_connect::back::{
-    Back, Field, Goes, Marks, Stayed, Stays, Way, Went, due, marks, way as way_back,
+    Back, Between, Field, Goes, Marks, Stayed, Stays, Way, Went, due, marks, way as way_back,
 };
 use brigade_connect::copies::{Issue, Those};
 use brigade_connect::jira::JIRA;
@@ -257,12 +257,24 @@ impl<T> Clone for With<T> {
 }
 
 impl<T: There> With<T> {
-    /// The boards of this tool that are here, of every team. Where the operator does not let anything go there, no owner's yes counts.
+    /// The boards of this tool that are here, of every team. Where the operator lets nothing go there, each owner's yes ends: what is changed
+    /// here meanwhile would go once they let it again, and the page says that it stays here.
     async fn here(&self) -> Result<Vec<AtWork>, brigade_core::Error> {
         let mut all = self.engine.here().await?;
         all.retain(|work| work.tool == T::TOOL);
         if !self.trello.writes_back() {
-            all.iter_mut().for_each(|work| work.followed.writes = None);
+            for work in all.iter_mut().filter(|work| work.followed.writes.is_some()) {
+                let found = Found {
+                    lets_none_go: true,
+                    ..Found::default()
+                };
+                let (team, connection, board) =
+                    (work.team_ref.clone(), work.connection.clone(), work.board.clone());
+                self.engine
+                    .connection(ConnectionAsk::Found(team, connection, board, found))
+                    .await?;
+                work.followed.writes = None;
+            }
         }
         Ok(all)
     }
@@ -879,7 +891,8 @@ impl Follower {
             goes.retain(|card, marks| its.tried.get(card).is_none_or(|tried| tried.marks != *marks));
             // What became of these is not known, as after a stop in the middle: they are read.
             if work.followed.writes.is_some() {
-                for card in its.kept.went.tags.keys() {
+                let went = &its.kept.went;
+                for card in went.tags.keys().chain(went.steps.keys()) {
                     goes.entry(card.clone()).or_default();
                 }
             }
@@ -1044,7 +1057,7 @@ impl Follower {
                     let times = self.at(with, work, |its| its.waits_for(&goes.card));
                     if times >= FAILS_UNTIL_SAID {
                         told.not_taken
-                            .push(Stayed::new(goes.number, Stays::Refused, None));
+                            .push(refused(goes, goes.set.between.as_ref(), None));
                     }
                     // One card can be the trouble by itself, and two one after the other are the tool's.
                     if in_a_row == FAILS_IN_A_ROW {
@@ -1116,6 +1129,9 @@ impl Follower {
             if !goes.tags.is_empty() {
                 went.tags.entry(goes.card.clone()).or_default().extend(&goes.tags);
             }
+            if let (Some(list), Some(_)) = (&goes.set.list, &goes.set.way) {
+                went.steps.insert(goes.card.clone(), list.clone());
+            }
             if let Some(off) = &goes.off {
                 went.off.insert(goes.card.clone(), off.clone());
             }
@@ -1135,11 +1151,7 @@ impl Follower {
                     }
                     Ok(One::NotTaken(says)) => {
                         let between = goes.set.between.as_ref().filter(|_| of.contains(&Field::List));
-                        stayed = Some(Stayed {
-                            way: between.cloned(),
-                            says,
-                            ..Stayed::new(goes.number, Stays::Refused, between.map(|_| Field::List))
-                        });
+                        stayed = Some(refused(goes, between, says));
                     }
                     Ok(One::Failed(why)) => over = Some(Ok(Card::Failed(why))),
                     Ok(One::Stopped) => over = Some(Ok(Card::Stopped)),
@@ -1172,8 +1184,8 @@ impl Follower {
                         .await;
                 }
                 // Where it did not go either, that is what is said.
-                One::NotTaken(_) => {
-                    stayed.get_or_insert_with(|| Stayed::new(goes.number, Stays::Refused, None));
+                One::NotTaken(says) => {
+                    stayed.get_or_insert_with(|| refused(goes, None, says));
                 }
                 One::Failed(why) => return Ok(Card::Failed(why)),
                 One::Stopped => return Ok(Card::Stopped),
@@ -1289,6 +1301,11 @@ impl Follower {
         };
         if !look.is_whole {
             look.has_labels(self.at(with, work, |its| its.labels.clone()));
+        }
+        if !kept.went.steps.is_empty()
+            && let Some(board) = Arc::make_mut(&mut look.source).boards.first_mut()
+        {
+            kept.went.says_whose(board, begun);
         }
         self.meets(with, work, &look.source).await?;
 
@@ -1540,6 +1557,15 @@ async fn releases_here<T: There>(with: &With<T>, work: &AtWork) -> Result<Releas
     looked.await?;
     let here = std::mem::take(&mut *held(&here));
     Ok(here)
+}
+
+/// What the tool did not take of a card, with its own words: the way that it was to go, or else something of it.
+fn refused(goes: &Goes, way: Option<&Between>, says: Option<String>) -> Stayed {
+    Stayed {
+        way: way.cloned(),
+        says,
+        ..Stayed::new(goes.number, Stays::Refused, way.map(|_| Field::List))
+    }
 }
 
 /// Tells the engine what was found out about a board.

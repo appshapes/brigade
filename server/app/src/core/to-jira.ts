@@ -31,6 +31,6 @@ export function lacksSaid(ends: readonly EndsThere[], { done, dropped }: GoesTo)
     if (name === undefined || one === undefined) return [];
     return [lacks.length === 1
       ? `${aKind(one).replace(/^a/, "A")} has no ${quoted(name)} in Jira. One that is ${how} here stays as it is there.`
-      : `${some(lacks)} have no ${quoted(name)} in Jira. One of them that is ${how} here stays as it is there.`];
+      : `${some(lacks)} have no ${quoted(name)} in Jira. Work of these types that is ${how} here stays as it is there.`];
   });
 }

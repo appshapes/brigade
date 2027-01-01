@@ -701,7 +701,8 @@ fn what_stays_says_which_way_it_did_not_go() {
     assert_eq!(of(&both), (Stay::NotNamed, between(None), None));
     both.there.dropped_as = Some("Rejected".to_owned());
     assert_eq!(of(&both), (Stay::NoWay, between(Some("Rejected")), None));
-    both.card(11).kind_lacks_it = "Bug".to_owned();
+    both.card(11).kind = "Bug".to_owned();
+    both.card(11).kind_lacks = vec![To::Dropped];
     let bug = Some("Bug".to_owned());
     assert_eq!(of(&both), (Stay::KindLacksIt, between(Some("Rejected")), bug));
     both.card(11).ways = Ways::These(vec![leads("71", To::Dropped, &[("Reason", When::Before)])]);
@@ -712,6 +713,21 @@ fn what_stays_says_which_way_it_did_not_go() {
     let from = "Waits, password: [password left out]".to_owned();
     let to = Some("Rejected".to_owned());
     assert_eq!(of(&both).1, Some(Between { from, to }));
+
+    // The same of done work. A type that lacks the status for the other end is no reason.
+    both.sets(
+        11,
+        Fields {
+            state: Some(DONE.to_owned()),
+            ..Fields::default()
+        },
+    );
+    both.there.done_as = Some("Shipped".to_owned());
+    both.card(11).stands_as = String::new();
+    assert_eq!(of(&both), (Stay::NoWay, between(Some("Shipped")), None));
+    both.card(11).kind_lacks = vec![To::Done];
+    let bug = Some("Bug".to_owned());
+    assert_eq!(of(&both), (Stay::KindLacksIt, between(Some("Shipped")), bug));
 }
 
 /// Jira takes where a work item is and how it ended, and a comment. Nothing else is ever on its way there.

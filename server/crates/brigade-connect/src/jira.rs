@@ -1124,12 +1124,16 @@ impl Kept {
         // A type of work item that Jira did not tell of lacks nothing that is known.
         let lacks = |issue: &Issue| {
             let is = &issue.fields.is;
-            let its = dropped_as.zip(types.iter().find(|one| one.id == is.id));
-            let lacks = its.is_some_and(|(name, its)| {
+            let Some(its) = types.iter().find(|one| one.id == is.id) else {
+                return Vec::new();
+            };
+            let has = |name: &str| {
                 let mut ends = its.statuses.iter().filter(|status| status.is_done());
-                !ends.any(|status| same_without_case(&status.name, name))
-            });
-            if lacks { is.name.clone() } else { String::new() }
+                ends.any(|status| same_without_case(&status.name, name))
+            };
+            let named = [(To::Done, done_as), (To::Dropped, dropped_as)].into_iter();
+            let lacks = named.filter(|(_, name)| name.is_some_and(|name| !has(name)));
+            lacks.map(|(to, _)| to).collect()
         };
         let here = settled.here.that_are(out);
         let (releases, mut releases_gone) = releases(
@@ -1345,7 +1349,8 @@ impl Kept {
                     ways: ways(issue, forms.get(&issue.id), |to| {
                         leads_to(to, &self.types, &lists, settled)
                     }),
-                    kind_lacks_it: lacks(issue),
+                    kind: issue.fields.is.name.clone(),
+                    kind_lacks: lacks(issue),
                 }
             })
             .collect();

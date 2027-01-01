@@ -398,8 +398,9 @@ pub struct SourceCard {
     pub stands_as: String,
     pub ended_as: String,
     pub ways: Ways,
-    /// What the tool calls a card of its kind, where that kind has nothing of the name that the owner named for dropped work. Else empty.
-    pub kind_lacks_it: String,
+    /// What the tool calls a card of its kind, and the ends, of those that the owner named, for which that kind has nothing of that name.
+    pub kind: String,
+    pub kind_lacks: Vec<To>,
 }
 
 /// A word of a card that is a tag here.
