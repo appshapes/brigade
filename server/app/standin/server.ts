@@ -221,7 +221,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     if (switches.copies) {
       const { differ, ...copies } = switches.copies;
       for (const one of look.beside.boards) if (one.comes) one.known = (one.known ?? 0) + copies.open;
-      look.beside.copies = { ...copies, differ: differ.map((one) => ({ ...one, same: !!asks.answers?.same?.includes(one.id) })) };
+      look.beside.copies = { ...copies, differ: differ.map((one) => ({ ...one, same: asks.answers?.same?.[one.id] === one.here[0]!.title })) };
     }
     return look;
   };
@@ -440,10 +440,10 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     "follow-copies": ({ same, ...asks }, board) => {
       ownersOf(board, asks);
       if (switches.reading > 0) return { still_reading: { cards: 1000 * switches.reading-- } };
-      switches.copiesAsked.push(same);
+      switches.copiesAsked.push(Object.keys(same));
       const { space } = switches.stands;
       const { differ = [], several = [], clear = 0 } = space?.copies ?? {};
-      const rest = differ.filter(({ id }) => !same.includes(id));
+      const rest = differ.filter(({ id }) => !(id in same));
       const { copies: _, ...its } = space!;
       switches.stands = { ...switches.stands, space: { ...its, ...(rest.length + several.length > 0 && { copies: { differ: rest, several } }) } };
       return { follow: clear + differ.length - rest.length };

@@ -69,10 +69,12 @@ test("how many were copies is said once the space came and on its page", () => {
 });
 
 test("a tick is added and taken off, and all of them at once", () => {
-  const all = [unclear(1), unclear(2)];
-  assert.deepEqual(sameThen({}, all, "11"), { same: ["11"] });
-  assert.deepEqual(sameThen({ same: ["11", "12"], files: true }, all, "11"), { same: ["12"], files: true });
-  assert.deepEqual([sameThen({}, all, "all"), sameThen({ same: ["11"] }, all, "none")], [{ same: ["11", "12"] }, { same: [] }]);
+  const [all, one, two] = [[unclear(1), unclear(2)], { 11: "Other work 1" }, { 12: "Other work 2" }];
+  assert.deepEqual(sameThen({}, all, "11"), { same: one });
+  assert.deepEqual(sameThen({ same: { ...one, ...two }, files: true }, all, "11"), { same: two, files: true });
+  assert.deepEqual([sameThen({}, all, "all"), sameThen({ same: one }, all, "none")], [{ same: { ...one, ...two } }, { same: {} }]);
+  // A word about a copy that has another title by now is none: the box is empty, and one press ticks it.
+  assert.deepEqual(sameThen({ same: { 11: "What it was called" } }, all, "11"), { same: one });
 });
 
 for (const name of BROWSERS) describe(`copies from before a space came, in ${name}`, () => {
@@ -123,7 +125,7 @@ for (const name of BROWSERS) describe(`copies from before a space came, in ${nam
       assert.equal(await its.getByRole("checkbox", { checked: true }).count(), 6);
       await page.getByRole("button", { name: "Bring it here" }).click();
       await page.waitForURL(/\/board$/);
-      assert.deepEqual(switches.spaceAsks.at(-1)!.answers?.same?.toSorted(), ["11", "12", "13", "14", "15", "16"]);
+      assert.deepEqual(switches.spaceAsks.at(-1)!.answers?.same, Object.fromEntries([1, 2, 3, 4, 5, 6].map((nth) => [`1${nth}`, `Other work ${nth}`])));
     } finally {
       await on.end();
     }

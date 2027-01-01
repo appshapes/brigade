@@ -29,6 +29,7 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use brigade_board::time::Instant as Moment;
+use brigade_connect::copies::Same;
 use brigade_connect::jira::{JIRA as AT_JIRA, Settled};
 use brigade_connect::source::{Source, Tool};
 use brigade_connect::trello::TRELLO as AT_TRELLO;
@@ -1293,7 +1294,10 @@ impl App {
     ) -> Result<String, Error> {
         let jira = self.jira.as_ref().ok_or_else(Error::not_on)?;
         let board = asked.must("board")?;
-        let same: BTreeSet<String> = asked.many("same")?.unwrap_or_default().into_iter().collect();
+        let same: Same = asked.0.required_shape(
+            "same",
+            "the titles of copies here by the ids of their work items there",
+        )?;
         self.way_in(engine, &JIRA, &team_ref, headers).await?;
         let mut all = engine.here().await?.into_iter();
         let is_it = |work: &AtWork| work.tool == AT_JIRA && work.team_ref == team_ref && work.board == board;

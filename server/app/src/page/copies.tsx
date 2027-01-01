@@ -3,7 +3,7 @@
 
 import { Fragment, useId, useRef, useState, type ReactNode } from "react";
 import { ask, LOADS } from "../core/ask.ts";
-import { allHave, between, clearSaid, copiesRow, copiesSaid, differSaid, followNow, noneNow, sameThen, SETTLE, severalSaid, ticked } from "../core/copies.ts";
+import { allHave, between, clearSaid, copiesRow, copiesSaid, differSaid, followNow, isTicked, noneNow, sameThen, SETTLE, severalSaid, ticked } from "../core/copies.ts";
 import { askOf } from "../core/followed.ts";
 import { count, type Said } from "../core/look.ts";
 import type { BoardFollowed, CopiesHere, LookAnswers, SpaceLooked, UnclearCopy } from "../shapes.ts";
@@ -110,12 +110,12 @@ export function Waiting({ board, isYours: mayPress, close }: { board: BoardFollo
   const notNow = mayPress ? noneNow(board) : undefined;
   const isYours = mayPress && !notNow;
   const title = copiesRow(board.space?.copies)?.title ?? HEADING;
-  const [same, setSame] = useState<string[]>([]);
+  const [same, setSame] = useState<Record<string, string>>({});
   const [told, setTold] = useState<string>();
   const { isSent, failed, run } = useAct(() => undefined);
-  const all = differ.map((one) => ({ ...one, same: same.includes(one.id) }));
+  const all = differ.map((one) => ({ ...one, same: isTicked(same, one) }));
   const chosen = ticked(all);
-  const looks = (same: string[]) => {
+  const looks = (same: Record<string, string>) => {
     setTold(undefined);
     void run(async () => {
       // A large space takes longer than one answer: until it is read, the server says how far it is.
@@ -123,12 +123,12 @@ export function Waiting({ board, isYours: mayPress, close }: { board: BoardFollo
         const answer = await ask("follow-copies", { ...askOf(team_ref, board), same }, AbortSignal.timeout(LOADS));
         if ("still_reading" in answer) continue;
         setTold(followNow(answer.follow));
-        return setSame((was) => was.filter((id) => !same.includes(id)));
+        return setSame((was) => Object.fromEntries(Object.entries(was).filter(([id]) => !(id in same))));
       }
     });
   };
-  const again = isYours && <button type="button" aria-disabled={isSent} onClick={() => isSent || looks([])}>Look again</button>;
-  const isNone = chosen.length === 0;
+  const again = isYours && <button type="button" aria-disabled={isSent} onClick={() => isSent || looks({})}>Look again</button>;
+  const many = Object.keys(chosen).length;
   return (
     <Dialog label={title} close={close}>
       <h2>{title}</h2>
@@ -137,7 +137,7 @@ export function Waiting({ board, isYours: mayPress, close }: { board: BoardFollo
       {all.length > 0 && (
         <Differ
           of={all} isHere isBusy={isSent} say={isYours ? (which) => setSame((was) => sameThen({ same: was }, all, which).same!) : undefined}
-          lets={<button type="button" className="first" aria-disabled={isSent || isNone} onClick={() => isSent || isNone || looks(chosen)}>Let {count(chosen.length)} follow Jira</button>}
+          lets={<button type="button" className="first" aria-disabled={isSent || many === 0} onClick={() => isSent || many === 0 || looks(chosen)}>Let {count(many)} follow Jira</button>}
         />
       )}
       {several.length > 0 && <Several of={several} isYours={isYours} again={clear === 0 && again} />}

@@ -76,13 +76,15 @@ export function wereCopies({ space }: { space?: BoardFollowed["space"] | undefin
   return n === 1 ? ` One of them was a copy here before${isNews ? ", and follows Jira now" : ""}.` : ` ${count(n)} of them were copies here before${isNews ? ", and follow Jira now" : ""}.`;
 }
 
-/** The ticks after one of them was pressed, or all. What is sent has those alone that are shown. */
-export const ticked = (all: readonly UnclearCopy[]): string[] => all.filter(({ same }) => same).map(({ id }) => id);
-export const sameThen = (was: LookAnswers, all: readonly UnclearCopy[], id: string | "all" | "none"): LookAnswers => {
-  const had = new Set(was.same ?? []);
-  if (id === "all") return { ...was, same: all.map((one) => one.id) };
-  if (id === "none") return { ...was, same: [] };
-  return { ...was, same: had.has(id) ? [...had].filter((one) => one !== id) : [...had, id] };
-};
+const nameOf = ({ here }: UnclearCopy): string => here[0]!.title;
+/** What is sent of those that are ticked. */
+export const ticked = (all: readonly UnclearCopy[]): Record<string, string> => Object.fromEntries(all.filter(({ same }) => same).map((one) => [one.id, nameOf(one)]));
+/** Whether the word of before is still about that copy. */
+export const isTicked = (same: LookAnswers["same"], one: UnclearCopy): boolean => same?.[one.id] === nameOf(one);
+/** The ticks after one of them was pressed, or all. */
+export function sameThen(was: LookAnswers, all: readonly UnclearCopy[], which: string | "all" | "none"): LookAnswers {
+  const is = (one: UnclearCopy) => (which === "all" || which === "none" ? which === "all" : isTicked(was.same, one) !== (one.id === which));
+  return { ...was, same: ticked(all.map((one) => ({ ...one, same: is(one) }))) };
+}
 /** The numbers of several, as in "214, 230 and 231", with something around each. */
 export const between = (n: number, at: number): string => (at === 0 ? "" : at === n - 1 ? " and " : ", ");

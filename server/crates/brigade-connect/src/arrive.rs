@@ -98,7 +98,7 @@ pub struct Answers {
     /// Who somebody is, by the id there: a person of the team, or nobody of it when it is empty.
     pub people: BTreeMap<String, String>,
     /// The ids of the cards whose copy here has another title and is theirs all the same, as the owner says.
-    pub same: BTreeSet<String>,
+    pub same: copies::Same,
     /// Whether the files on its open cards come too; none where nothing was asked of them.
     pub files: Option<bool>,
     /// Where the lists go as whoever brings the board was shown it. Nothing else is asked about them then.

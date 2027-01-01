@@ -14,6 +14,7 @@ use brigade_board::item::Item;
 use brigade_board::write::Refused;
 use brigade_connect::arrive::Why;
 use brigade_connect::back::{Back, Went as Sent};
+use brigade_connect::copies::Same;
 use brigade_connect::made::let_go_of_made;
 use brigade_connect::past::{Of as Past, archived_here, archived_there, past, room_for_archived};
 use brigade_connect::source::{Source, SourceCard, Tool};
@@ -596,7 +597,7 @@ impl Arrivals {
         folds: &Folds,
         engine: &Client,
         work: &AtWork,
-        (reading, waited, same): (Arc<Reading>, BTreeSet<String>, BTreeSet<String>),
+        (reading, waited, same): (Arc<Reading>, BTreeSet<String>, Same),
     ) -> Result<Option<usize>, Stopped> {
         let of = (work.team_ref.clone(), work.board.clone());
         if !self.begins(&of, Stage::Here) {
@@ -684,8 +685,9 @@ impl Arrivals {
             instead: followed.instead,
             empty: followed.empty.clone(),
         }));
-        let same = followed.space.as_ref().map(|space| space.same.clone());
-        let same = same.unwrap_or_default();
+        // They were held against the board when it was brought.
+        let same = followed.space.iter().flat_map(|space| space.same.iter().cloned());
+        let same: Same = same.map(|issue| (issue, None)).collect();
         let numbers = work.numbers();
         let written = self.write(folds, engine, (work, place), move |here, _| {
             let mut went = held(&went);

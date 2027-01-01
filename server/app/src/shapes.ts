@@ -1641,8 +1641,8 @@ export interface LookAnswers {
   people?: Record<string, PersonId>;
   /** Whether the files on its open cards come too, where they can. They do while nobody says otherwise. */
   files?: boolean;
-  /** The ids of the work items in Jira whose copy here has another title and is theirs all the same. */
-  same?: string[];
+  /** The work items in Jira whose copy here has another title and is theirs all the same: by their ids, what the copy was called when that was said. It holds for no other title. */
+  same?: Record<string, string>;
 }
 /** Where each list there goes, for `bring`: the key here by the id there, the names of those that are new here by their keys, whether they come in place of those that the board began with, and the ids of those there that hold nothing and stay there. */
 export interface ShownLists {
@@ -2189,7 +2189,7 @@ export interface Requests {
   /** Of boards that wait for an owner's yes: they stay there. One that does not wait stays as it is. */
   "leave-there": { asks: { team_ref: string; boards: string[] }; answers: { left: true } };
   /** Has those work items of a space come that did not because their copies here were not clear: those that are by now, and the ones of `same`. */
-  "follow-copies": { asks: OfBoard & { same: string[] }; answers: { follow: number } | StillReading };
+  "follow-copies": { asks: OfBoard & { same: Record<string, string> }; answers: { follow: number } | StillReading };
   "let-go": { asks: OfBoard; answers: { let_go: true } };
   pause: { asks: OfBoard & { is_paused: boolean }; answers: { paused: boolean } };
   /** Who somebody there is here, by their id there: the person, or an empty id for nobody of the team. Without one nothing changes, and the answer is how many work items go with them. */

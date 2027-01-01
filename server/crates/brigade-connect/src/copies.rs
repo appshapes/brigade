@@ -161,6 +161,10 @@ pub fn keys_here(board: &Board, space: &str) -> BTreeSet<String> {
     Found::on(board, space).keys().map(str::to_owned).collect()
 }
 
+/// The issues of which the owner says that the copy is theirs though its title is another, by their ids, each with what the copy was called
+/// when they said so: nothing where that was held against the board already.
+pub type Same = BTreeMap<String, Option<String>>;
+
 /// A work item here, as a row names it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct CopyHere {
@@ -181,12 +185,19 @@ pub struct Unclear {
     pub here: Vec<CopyHere>,
 }
 
+/// What a copy is called behind its key, or as a whole where nothing stands there.
+fn title_of_copy<'a>(item: &'a Item, key: &str) -> &'a str {
+    let space = key.rsplit_once('-').map_or("", |(space, _)| space);
+    let rest = key_in_front(&item.title, space).map(|(_, rest)| rest);
+    rest.filter(|rest| !rest.is_empty()).unwrap_or(&item.title)
+}
+
 impl Unclear {
     fn of(issue: &Issue, same: bool, here: &[&Item]) -> Self {
         let here = here.iter().map(|item| CopyHere {
             id: item.id.clone(),
             number: item.number,
-            title: item.title.clone(),
+            title: title_of_copy(item, &issue.key).to_owned(),
         });
         Self {
             id: issue.id.clone(),
@@ -304,12 +315,7 @@ fn title_here(title: &str) -> String {
 
 /// Says what becomes of the copies of all that comes. `known` has the work items that are cards of the tool already, by the ids of those.
 #[must_use]
-pub fn tie<'a>(
-    source: &Source,
-    board: &'a Board,
-    same: &BTreeSet<String>,
-    known: &BTreeMap<&str, &Item>,
-) -> Tied<'a> {
+pub fn tie<'a>(source: &Source, board: &'a Board, same: &Same, known: &BTreeMap<&str, &Item>) -> Tied<'a> {
     let mut all = Tied::default();
     for space in source.boards.iter().filter(|space| !space.key.is_empty()) {
         let mut one = tie_space(space, board, same, |id| known.contains_key(id));
@@ -374,12 +380,12 @@ pub(crate) fn without_copied(source: &Source, board: &Board) -> Option<Source> {
     without(source, &stay)
 }
 
-/// Says what becomes of the copies of one space. `same` has the ids of the issues of which the owner says that the copy is theirs though its
-/// title is another. `is_known` says of an issue whether it has a work item already: a copy beside that one is a work item like any other.
+/// Says what becomes of the copies of one space. `is_known` says of an issue whether it has a work item already: a copy beside that one is a
+/// work item like any other.
 fn tie_space<'a>(
     space: &SourceBoard,
     board: &'a Board,
-    same: &BTreeSet<String>,
+    same: &Same,
     is_known: impl Fn(&str) -> bool,
 ) -> Tied<'a> {
     let found = Found::on(board, &space.key);
@@ -402,7 +408,11 @@ fn tie_space<'a>(
         let Some(copy) = found.of(key, title) else {
             continue;
         };
-        let is_same = same.contains(id);
+        // One that is called something else since was not what the owner had in front of them.
+        let is_same = match (&copy, same.get(id)) {
+            (Copy::Differs(item), Some(Some(title))) => title_of_copy(item, key) == title,
+            (_, said) => said.is_some(),
+        };
         let here = match &copy {
             Copy::Is(item) | Copy::Differs(item) => vec![*item],
             Copy::Several(items) => items.clone(),

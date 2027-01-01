@@ -7,6 +7,7 @@ use brigade_board::Board;
 use brigade_board::board::TextOf;
 use brigade_board::change::Fields;
 use brigade_board::item::Item;
+use brigade_board::stands::Wait;
 use brigade_board::time::Instant;
 use brigade_board::write::Author;
 use brigade_connect::arrive::{Here, Numbered};
@@ -156,16 +157,18 @@ impl Team {
         }
     }
 
-    fn looks(&self, space: &SourceBoard, same: &[&str]) -> Arrival {
+    fn looks(&self, space: &SourceBoard, same: &[(&str, &str)]) -> Arrival {
         let answers = Answers {
-            same: same.iter().map(|id| (*id).to_owned()).collect(),
+            same: { same.iter() }
+                .map(|(id, title)| ((*id).to_owned(), Some((*title).to_owned())))
+                .collect(),
             ..Answers::default()
         };
         arrive(&source(space), &self.here(), &answers)
     }
 
     /// Has the space come, and holds that no issue is here twice and that a second look at it finds nothing more to write.
-    fn brings(&mut self, space: &SourceBoard, same: &[&str]) -> Arrival {
+    fn brings(&mut self, space: &SourceBoard, same: &[(&str, &str)]) -> Arrival {
         let arrival = self.looks(space, same);
         self.board = arrival.board(&self.board).unwrap();
         let mut keys = BTreeSet::new();
@@ -260,6 +263,18 @@ fn a_copy_is_tied_to_its_issue_and_takes_what_jira_says() {
     );
     team.sets(&copy, Fields::default(), "Ours, and it stays.");
     let number = team.board.item(&copy).unwrap().number;
+    let waits = Wait {
+        item: copy.clone(),
+        ..Wait::default()
+    };
+    let waiter = team.has(
+        "Print them",
+        Fields {
+            description: Some(format!("After work item {number}.")),
+            waits_on: Some(vec![waits.clone()]),
+            ..Fields::default()
+        },
+    );
     let mut space = space(vec![issue(41, "Ferry times are wrong"), issue(42, "Another")]);
     space.cards[0].list = "s2".to_owned();
     space.cards[0].tags = ["Bug", "Summer"].map(tag).into();
@@ -296,6 +311,10 @@ fn a_copy_is_tied_to_its_issue_and_takes_what_jira_says() {
     };
     assert_eq!(texts(TextOf::Title(&copy))[0], "KEY-41: Ferry Times are wrong");
     assert_eq!(texts(TextOf::Description(&copy))[0], text);
+    // What waits on it still does, and its number is nobody else's.
+    assert_eq!(team.board.item(&waiter).unwrap().waits_on, [waits]);
+    let has = |item: &&Item| item.number == number;
+    assert_eq!(team.board.items().filter(has).count(), 1);
     // The roadmap item is as it was, and the first look after the press finds nothing to write.
     assert_eq!(team.board.item(&epic).unwrap().title, "KEY-1: Timetable");
     assert!(team.board.item(&epic).unwrap().elsewhere.is_none());
@@ -353,6 +372,13 @@ fn what_is_not_clear_stays_at_jira_until_the_owner_says_so() {
     assert_eq!(here, ["KEY-43"]);
     // Nor does the follower bring them.
     assert_eq!(team.follows(&space), 0);
+    // Nor when somebody at Jira changes them.
+    let mut changed = space.clone();
+    for card in &mut changed.cards {
+        card.text = "Said anew.".to_owned();
+    }
+    // That one is the work item that came.
+    assert_eq!(team.follows(&changed), 1);
     let issues: Vec<Issue> = is.stay().collect();
     let now = |team: &Team| {
         let is = waiting(&team.board, JIRA, &issues);
@@ -372,7 +398,11 @@ fn what_is_not_clear_stays_at_jira_until_the_owner_says_so() {
     );
     // What is clear by now is tied at the next look.
     assert_eq!(now(&team), (1, 0, 1));
-    let arrival = team.brings(&space, &["i41"]);
+    // Their word is for the title that they had in front of them, and for no other.
+    let old = team.looks(&space, &[("i41", "What it was called")]);
+    assert_eq!((says(&old).tied, says(&old).differ[0].same), (1, false));
+    let called = says(&old).differ[0].here[0].title.clone();
+    let arrival = team.brings(&space, &[("i41", &called)]);
     assert_eq!(now(&team), (0, 0, 0));
     assert_eq!(were(&team.board, "space"), 2);
     assert_eq!(says(&arrival).tied, 2);
