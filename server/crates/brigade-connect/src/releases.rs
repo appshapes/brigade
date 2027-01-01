@@ -5,7 +5,7 @@ use brigade_board::releases::MAX_RELEASE;
 use brigade_board::text::{line, same_without_case};
 
 use crate::arrive::{cut_at_a_word, name_of};
-use crate::jira::shape::SourceRelease;
+use crate::source::SourceRelease;
 
 /// The names, in the order of the releases. Where two would have one name, the epic's key goes in front, or the version's id.
 #[must_use]

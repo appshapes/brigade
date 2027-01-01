@@ -15,12 +15,11 @@ use std::path::{Path, PathBuf};
 use brigade_board::Board;
 use brigade_board::time::Instant;
 use brigade_connect::arrive::Here;
-use brigade_connect::jira::shape::{Behind, Line, NotHere, Other, ReleasesAre, SourceRelease};
-use brigade_connect::jira::{
-    Answered, EPIC, JIRA, Part, ROW, Settled, Space, Unreadable, Wanted, read, wanted,
-};
+use brigade_connect::jira::{Answered, EPIC, JIRA, Part, ROW, Settled, Unreadable, Wanted, read, wanted};
 use brigade_connect::releases::names;
-use brigade_connect::source::Source;
+use brigade_connect::source::{
+    Behind, Line, NotHere, Other, ReleasesAre, Source, SourceBoard, SourceCard, SourceRelease, Ways,
+};
 use brigade_connect::{Answers, Arrival, arrive};
 use serde_json::{Value, json};
 
@@ -93,7 +92,7 @@ impl Texts {
     }
 
     /// Reads as the server does: the rows of all, and then of some what is asked for of them.
-    fn read(&self) -> Result<Space, Unreadable> {
+    fn read(&self) -> Result<SourceBoard, Unreadable> {
         let only = |issue: &mut Value, names: &[&str]| {
             let fields = issue["fields"].as_object_mut().unwrap();
             fields.retain(|name, _| names.contains(&name.as_str()));
@@ -118,7 +117,7 @@ impl Texts {
         &self,
         rows: &[String],
         issues: impl Fn(&Wanted) -> Vec<String>,
-    ) -> Result<Space, Unreadable> {
+    ) -> Result<SourceBoard, Unreadable> {
         fn texts(of: &[String]) -> Vec<&str> {
             of.iter().map(String::as_str).collect()
         }
@@ -158,10 +157,18 @@ impl Texts {
     }
 }
 
-fn arrival(space: &Space) -> (Arrival, Board) {
+fn releases(space: &SourceBoard) -> &[SourceRelease] {
+    space.releases.as_deref().unwrap()
+}
+
+fn card<'a>(space: &'a SourceBoard, id: &str) -> Option<&'a SourceCard> {
+    space.cards.iter().find(|card| card.id == id)
+}
+
+fn arrival(space: &SourceBoard) -> (Arrival, Board) {
     let source = Source {
         tool: JIRA,
-        boards: vec![space.board.clone()],
+        boards: vec![space.clone()],
     };
     let before = Board::default();
     let here = Here {
@@ -178,28 +185,28 @@ fn arrival(space: &Space) -> (Arrival, Board) {
 }
 
 /// The team's board once the space is on it, with its releases and what stays there.
-fn drawn(space: &Space) -> String {
+fn drawn(space: &SourceBoard) -> String {
     let (arrival, board) = arrival(space);
     let mut out = String::new();
     let mut say = |text: String| writeln!(out, "{}", text.trim_end()).unwrap();
-    say(format!("{} ({})", space.board.name, space.board.link));
+    say(format!("{} ({})", space.name, space.link));
     say(format!("The highest key is {}.", space.highest));
     say(format!("What ends work there: {:?}", space.ends));
-    let ahead: Vec<SourceRelease> = { space.releases.iter() }
+    let ahead: Vec<SourceRelease> = { releases(space).iter() }
         .filter(|one| !one.is_out)
         .cloned()
         .collect();
     let names = names(&ahead);
     for list in &board.lists.current {
-        let there = { space.board.lists.iter() }.find(|there| there.name == list.name);
-        let means = there.and_then(|there| space.means.get(&there.id));
+        let there = { space.lists.iter() }.find(|there| there.name == list.name);
+        let means = there.and_then(|there| there.means);
         say(format!("\n== {} ({means:?})", list.name));
         let mut items: Vec<_> = board.items().filter(|item| item.list == list.key).collect();
         items.sort_by_key(|item| item.standing());
         for item in items {
             let from = item.elsewhere.as_ref().unwrap();
             let whole = board.whole(item);
-            let beside = &space.beside[&from.id];
+            let beside = card(space, &from.id).unwrap();
             say(format!("\n{} {}", beside.key, item.title));
             let words = |value: &Value| match value {
                 Value::Array(all) => all
@@ -233,7 +240,7 @@ fn drawn(space: &Space) -> String {
                     Line::Linked(all) => { all.iter() }
                         .for_each(|(word, one)| say(format!("    linked: {word} {}", other(one)))),
                     Line::ReportedBy(id) => {
-                        let mut all = space.board.people.iter().chain(&space.board.former);
+                        let mut all = space.people.iter().chain(&space.former);
                         let name = &all.find(|one| one.id == *id).unwrap().name;
                         say(format!("    reported by: {name}"));
                     }
@@ -271,7 +278,7 @@ fn drawn(space: &Space) -> String {
         ));
         say(format!("    {}", release.text));
     }
-    for release in space.releases.iter().filter(|one| one.is_out) {
+    for release in releases(space).iter().filter(|one| one.is_out) {
         say(format!("- out: {}", release.name));
     }
     say(format!("- will not come out: {:?}", space.releases_gone));
@@ -285,7 +292,7 @@ fn drawn(space: &Space) -> String {
     }
     say(format!(
         "- texts that lost something: {}",
-        space.beside.values().filter(|one| one.has_lost).count()
+        space.cards.iter().filter(|one| one.has_lost).count()
     ));
     say(format!(
         "It uses {:?}, and {} fields of its own",
@@ -337,6 +344,23 @@ fn what_has_to_stay_at_jira_is_nowhere_here() {
 }
 
 #[test]
+fn a_card_says_what_is_known_of_it_and_a_person_has_their_page() {
+    let space = Texts::of("versions").read().unwrap();
+    for one in space.people.iter().chain(&space.former) {
+        assert_eq!(one.link, format!("https://quay.example/jira/people/{}", one.id));
+    }
+    for card in &space.cards {
+        assert_eq!(card.link, format!("https://quay.example/browse/{}", card.key));
+        // Nobody asked Jira where it can go, and its place is in the rank alone.
+        assert_eq!((&card.ways, card.order), (&Ways::Unknown, 0), "{}", card.key);
+    }
+    let in_a_list = |two: &&[SourceCard]| two[0].list == two[1].list && !two[1].rank.is_empty();
+    let mut ranks = space.cards.windows(2).filter(in_a_list).peekable();
+    assert!(ranks.peek().is_some());
+    assert!(ranks.all(|two| two[0].rank <= two[1].rank));
+}
+
+#[test]
 fn hidden_issues_are_spoken_of_only_where_there_are_some() {
     // It has finished issues, epics and a part of an issue: Jira counts them all, and none of them is hidden.
     let hidden = |name: &str| {
@@ -355,7 +379,7 @@ fn finished_work_is_off_the_lists_after_two_weeks_and_once_it_is_out() {
         texts.settled.out = out;
         let space = texts.read().unwrap();
         let key = format!("QUAY-{number}");
-        space.beside.values().any(|card| card.key == key)
+        space.cards.iter().any(|card| card.key == key)
     };
     // It was read on 2027-01-02 at 9:00 UTC. The first has a version that is ahead, the second none, the third one that is out.
     for (number, since, out, shown) in [
@@ -391,8 +415,8 @@ fn versions_come_out_only_where_one_that_is_ahead_has_open_work() {
     let space = texts.read().unwrap();
     assert_eq!(space.releases_are, Some(ReleasesAre::Epics));
     assert!(!space.could_be_versions);
-    let ahead = |space: &Space| -> Vec<String> {
-        let ahead = space.releases.iter().filter(|one| !one.is_out);
+    let ahead = |space: &SourceBoard| -> Vec<String> {
+        let ahead = releases(space).iter().filter(|one| !one.is_out);
         ahead.map(|one| one.name.clone()).collect()
     };
     assert_eq!(ahead(&space), ["Boarding, without a signal"]);
@@ -423,8 +447,8 @@ fn what_cannot_be_read_in_one_issue_stops_no_other() {
     });
     texts.issues[0] = texts.issues[0].replace("\"DEEP\"", &deep);
     let (space, before) = (texts.read().unwrap(), Texts::of("epics").read().unwrap());
-    assert_eq!(space.board.cards.len(), before.board.cards.len());
-    assert_eq!(space.beside.values().filter(|one| one.has_lost).count(), 1);
+    assert_eq!(space.cards.len(), before.cards.len());
+    assert_eq!(space.cards.iter().filter(|one| one.has_lost).count(), 1);
 }
 
 #[test]
@@ -464,12 +488,12 @@ fn statuses_of_one_name_end_work_alike() {
         .read()
         .unwrap();
     assert_eq!(space.releases_gone, ["1005104"]);
-    assert!(!space.releases.iter().any(|one| one.id == "1005104"));
+    assert!(!releases(&space).iter().any(|one| one.id == "1005104"));
     let said: Vec<_> = { space.ends.iter() }
         .map(|end| (end.name.as_str(), end.is_dropped))
         .collect();
     assert_eq!(said, [("Done", false), ("Rejected", true)]);
-    assert!(!space.beside.values().any(|card| card.key == "PIER-10"));
+    assert!(!space.cards.iter().any(|card| card.key == "PIER-10"));
 }
 
 /// A company can give its epics a status of their own. The owner is asked about it where an epic is a release, and it is the name of no list.
@@ -482,7 +506,7 @@ fn an_epic_ends_in_a_status_that_no_card_has() {
         texts.read().unwrap()
     };
     let space = texts(ReleasesAre::Epics);
-    let said = |space: &Space| -> Vec<(String, bool)> {
+    let said = |space: &SourceBoard| -> Vec<(String, bool)> {
         { space.ends.iter() }
             .map(|end| (end.name.clone(), end.is_dropped))
             .collect()
@@ -492,8 +516,8 @@ fn an_epic_ends_in_a_status_that_no_card_has() {
         [("Done".to_owned(), false), ("Abandoned".to_owned(), true)]
     );
     assert_eq!(space.releases_gone, ["1005104"]);
-    assert!(!space.releases.iter().any(|one| one.id == "1005104"));
-    assert!(!space.board.lists.iter().any(|list| list.name == "Abandoned"));
+    assert!(!releases(&space).iter().any(|one| one.id == "1005104"));
+    assert!(!space.lists.iter().any(|list| list.name == "Abandoned"));
     assert_eq!(said(&texts(ReleasesAre::Versions)), [("Done".to_owned(), false)]);
 }
 
@@ -501,7 +525,7 @@ fn an_epic_ends_in_a_status_that_no_card_has() {
 fn of_a_comment_that_is_read_twice_the_newer_one_holds() {
     let mut texts = Texts::of("versions");
     let (issue, text) = &mut texts.comments[0];
-    let came = Texts::of("versions").read().unwrap().board.notes;
+    let came = Texts::of("versions").read().unwrap().notes;
     let all: Value = serde_json::from_str(&texts.issues[0]).unwrap();
     let of_it = { all["issues"].as_array().unwrap().iter() }.find(|one| one["id"] == issue.as_str());
     let inline = of_it.unwrap()["fields"]["comment"]["comments"]
@@ -515,20 +539,15 @@ fn of_a_comment_that_is_read_twice_the_newer_one_holds() {
     later["comments"].as_array_mut().unwrap().push(note);
     *text = later.to_string();
     let space = texts.read().unwrap();
-    assert!(!space.board.notes.iter().any(|note| note.id == id));
+    assert!(!space.notes.iter().any(|note| note.id == id));
     assert!({ space.stays.iter() }.any(|stays| stays.id == id && stays.why == NotHere::ForSome));
 }
 
 #[test]
 fn a_comment_that_stays_has_its_reason_and_counts_as_there() {
     let space = Texts::of("versions").read().unwrap();
-    for card in &space.board.cards {
-        let here = space
-            .board
-            .notes
-            .iter()
-            .filter(|note| note.card == card.id)
-            .count();
+    for card in &space.cards {
+        let here = space.notes.iter().filter(|note| note.card == card.id).count();
         let there = space.stays.iter().filter(|one| one.card == card.id).count();
         assert_eq!(here + there, card.comments, "{}", card.number);
     }
@@ -544,7 +563,7 @@ fn no_text_is_asked_for_of_what_stays_there() {
         asked.borrow_mut().extend(of.cards.clone());
         texts.issues.clone()
     });
-    let comes: BTreeSet<String> = space.unwrap().beside.into_keys().collect();
+    let comes: BTreeSet<String> = { space.unwrap().cards.into_iter() }.map(|card| card.id).collect();
     assert_eq!(asked.into_inner(), comes);
 }
 
@@ -561,11 +580,15 @@ fn a_linked_issue_that_stays_there_has_its_title_unless_only_some_may_read_it() 
     };
     let title = |texts: Texts| {
         let space = texts.read().unwrap();
-        assert!(!space.beside.contains_key("1004110"));
-        let linked = space.beside["1004105"].lines.iter().find_map(|line| match line {
-            Line::Linked(all) => Some(all[0].1.clone()),
-            _ => None,
-        });
+        assert!(card(&space, "1004110").is_none());
+        let linked = card(&space, "1004105")
+            .unwrap()
+            .lines
+            .iter()
+            .find_map(|line| match line {
+                Line::Linked(all) => Some(all[0].1.clone()),
+                _ => None,
+            });
         linked.unwrap().title
     };
     assert_eq!(title(links_to_10()).as_deref(), Some("Finished long ago"));
@@ -582,8 +605,8 @@ fn one_that_is_gone_when_it_is_to_be_read_does_not_come_without_its_text() {
             texts.pages(|issue| !["PIER-6", "PIER-1"].contains(&issue["key"].as_str().unwrap()))
         })
         .unwrap();
-    assert_eq!(space.board.cards.len(), before.board.cards.len() - 1);
-    assert_eq!(space.releases.len(), before.releases.len() - 1);
+    assert_eq!(space.cards.len(), before.cards.len() - 1);
+    assert_eq!(releases(&space).len(), releases(&before).len() - 1);
     // Jira counted it, and its row was there: nobody is told that something is hidden.
     assert!(!space.behind.iter().any(|one| matches!(one, Behind::Hidden(_))));
 }

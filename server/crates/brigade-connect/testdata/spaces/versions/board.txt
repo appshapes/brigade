@@ -117,7 +117,7 @@ What stays:
 - Epics(1)
 - AboveEpics { count: 1, types: ["Initiative"] }
 - texts that lost something: 2
-It uses {Sprints, Estimates, Components, WebLinks}, and 2 fields of its own
+It uses [Sprints, Estimates, Components, WebLinks], and 2 fields of its own
 - Unassigned 1 Tomas Reed []
 - TooManyLabels 2  ["label-12", "label-13"]
 - ChangedLabel 1 Boarding without a signal ["Boarding, without a signal"]
