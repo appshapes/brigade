@@ -53,11 +53,11 @@ What stays:
 Stays {
     for_some: 0,
     hidden: 0,
-    epics: 3,
+    epics: 2,
     above: 0,
     notes_for_some: 0,
     notes_of_others: 0,
     not_whole: 0,
 }
-It uses {}
+It uses {}, and 0 fields of its own
 - ArchivedCards 1  []

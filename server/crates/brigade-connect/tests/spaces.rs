@@ -203,7 +203,10 @@ fn drawn(space: &Space) -> String {
     }
     say("\nWhat stays:".to_owned());
     say(format!("{:#?}", space.stays));
-    say(format!("It uses {:?}", space.uses));
+    say(format!(
+        "It uses {:?}, and {} fields of its own",
+        space.uses, space.own_fields
+    ));
     for left in &arrival.left {
         say(format!(
             "- {:?} {} {} {:?}",

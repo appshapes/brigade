@@ -117,6 +117,8 @@ pub struct Space {
     pub highest: i64,
     pub stays: Stays,
     pub uses: BTreeSet<Uses>,
+    /// How many fields that a company made say something of an issue that comes. They have no place here either.
+    pub own_fields: usize,
 }
 
 /// What Jira says of an issue beside its text. It is changed at Jira alone.
@@ -178,7 +180,7 @@ pub struct Stays {
     pub for_some: usize,
     /// How many issues Jira does not show to this account, at most.
     pub hidden: usize,
-    /// Epics that are no release and no tag, and issues of a level above them.
+    /// Of what goes on: epics that are no release and no tag, and issues of a level above them.
     pub epics: usize,
     pub above: usize,
     /// Of the issues that come: comments that only some may read, then those that no active account of a person wrote.
@@ -198,8 +200,6 @@ pub enum Uses {
     /// The versions that an issue was found in.
     FoundIn,
     Votes,
-    /// Fields that a company made.
-    OwnFields,
 }
 
 members!(Project { id: String, key: String, name: String, style: String, private = "isPrivate": bool, insight: Insight });
@@ -404,9 +404,9 @@ fn lists(types: &[Type], issues: &[Issue], settled: &Settled) -> (Vec<SourceList
     (lists, goes)
 }
 
-/// The rank of an issue, which is in one of the fields that a Jira numbers by itself. Beside it, whether it has a sprint, and any other of
-/// them that says something.
-fn own_fields(issue: &Own) -> (Option<String>, BTreeSet<Uses>) {
+/// The rank of an issue, which is in one of the fields that a Jira numbers by itself. Beside it, whether it has a sprint, and the others of
+/// them that say something.
+fn own_fields(issue: &Own) -> (Option<String>, bool, Vec<&str>) {
     let is_rank = |text: &str| {
         let parts = text.split_once('|').filter(|(bucket, _)| bucket.len() == 1);
         let rank = parts.and_then(|(_, rank)| rank.split_once(':'));
@@ -419,12 +419,12 @@ fn own_fields(issue: &Own) -> (Option<String>, BTreeSet<Uses>) {
     let value = |raw: &RawValue| serde_json::from_str::<Value>(raw.get()).unwrap_or(Value::Bool(true));
     let parent = issue.fields.get("parent").map(|parent| value(parent));
     let epic = parent.as_ref().and_then(|parent| parent.get("key"));
-    let (mut rank, mut uses) = (None, BTreeSet::new());
+    let (mut rank, mut has_sprint, mut others) = (None, false, Vec::new());
     let own = issue
         .fields
         .iter()
         .filter(|(name, _)| name.starts_with("customfield_"));
-    for (_, raw) in own {
+    for (name, raw) in own {
         match &value(raw) {
             Value::String(is) if is_rank(is) => rank = Some(is.clone()),
             // Nothing, and what Jira itself keeps in such fields: the epic a second time, and what its own pages need.
@@ -433,15 +433,11 @@ fn own_fields(issue: &Own) -> (Option<String>, BTreeSet<Uses>) {
             Value::Array(all) if all.is_empty() => {}
             Value::Object(all) if all.is_empty() || all.contains_key("showField") => {}
             value if Some(value) == epic => {}
-            value if is_sprint(value) => {
-                uses.insert(Uses::Sprints);
-            }
-            _ => {
-                uses.insert(Uses::OwnFields);
-            }
+            value if is_sprint(value) => has_sprint = true,
+            _ => others.push(name.as_str()),
         }
     }
-    (rank, uses)
+    (rank, has_sprint, others)
 }
 
 impl Fields {
@@ -549,8 +545,14 @@ pub fn read(
     let own: BTreeMap<&str, _> = { issues.iter() }
         .filter_map(|issue| Some((issue.id.as_str(), own_fields(own.get(&issue.id)?))))
         .collect();
-    let mut uses: BTreeSet<Uses> = own.values().flat_map(|(_, uses)| uses.iter().copied()).collect();
-    uses.extend(issues.iter().flat_map(|issue| issue.fields.uses()));
+    let mut uses: BTreeSet<Uses> = issues.iter().flat_map(|issue| issue.fields.uses()).collect();
+    if own.values().any(|(_, has_sprint, _)| *has_sprint) {
+        uses.insert(Uses::Sprints);
+    }
+    let own_fields: BTreeSet<&str> = { own.values() }
+        .flat_map(|(_, _, others)| others.iter().copied())
+        .collect();
+    let own_fields = own_fields.len();
 
     let has_versions = || versions.iter().any(|one| one.is_ahead() && one.has_open_work());
     let out = settled
@@ -571,7 +573,7 @@ pub fn read(
         let list = goes.get(&issue.fields.status.id);
         lists.iter().position(|one| Some(&one.id) == list)
     };
-    let rank = |issue: &Issue| own.get(issue.id.as_str()).and_then(|(rank, _)| rank.as_deref());
+    let rank = |issue: &Issue| own.get(issue.id.as_str()).and_then(|(rank, ..)| rank.as_deref());
     cards.sort_by_key(|(issue, _)| (nth(issue), rank(issue), number_of(&issue.key)));
     let comes: Vec<&Issue> = { cards.iter() }
         .filter(|(_, stands)| stands.is_open())
@@ -579,8 +581,8 @@ pub fn read(
         .collect();
 
     let releases = releases(&space, &versions, &comes, &all, out);
-    let above = issues.iter().filter(|issue| issue.fields.is.level > 1);
-    stays.above = above.count();
+    let go_on = || issues.iter().filter(|issue| !issue.fields.status.is_done());
+    stays.above = go_on().filter(|issue| issue.fields.is.level > 1).count();
     let used: BTreeSet<&str> = match out {
         Out::Epics => releases.iter().map(|one| one.id.as_str()).collect(),
         Out::Versions => comes
@@ -588,7 +590,7 @@ pub fn read(
             .filter_map(|issue| Some(all.epic(issue)?.id.as_str()))
             .collect(),
     };
-    let epics = issues.iter().filter(|issue| issue.fields.is.level == 1);
+    let epics = go_on().filter(|issue| issue.fields.is.level == 1);
     stays.epics = epics.filter(|issue| !used.contains(issue.id.as_str())).count();
 
     // Whose texts come, and which.
@@ -748,6 +750,7 @@ pub fn read(
         highest,
         stays,
         uses,
+        own_fields,
     })
 }
 

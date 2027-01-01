@@ -23,4 +23,4 @@ Stays {
     notes_of_others: 0,
     not_whole: 0,
 }
-It uses {}
+It uses {}, and 0 fields of its own

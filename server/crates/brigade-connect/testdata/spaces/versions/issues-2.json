@@ -565,7 +565,11 @@
     },
     "customfield_10019": "0|i0487:",
     "customfield_10020": null,
-    "customfield_10021": null
+    "customfield_10021": null,
+    "customfield_10031": {
+     "value": "Silver"
+    },
+    "customfield_10032": 7.0
    },
    "changelog": {
     "startAt": 0,

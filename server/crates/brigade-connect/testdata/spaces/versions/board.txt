@@ -114,7 +114,7 @@ Stays {
     notes_of_others: 3,
     not_whole: 2,
 }
-It uses {Sprints, Estimates, Components, OwnFields}
+It uses {Sprints, Estimates, Components}, and 2 fields of its own
 - Unassigned 1 Tomas Reed []
 - TooManyLabels 2  ["label-12", "label-13"]
 - ChangedLabel 1 Boarding without a signal ["Boarding, without a signal"]
