@@ -42,6 +42,7 @@ func wireTypes() []any {
 		protocol.BoardPeopleResult{}, protocol.BoardConfirm{}, protocol.BoardConfirmResult{}, protocol.BoardJoin{},
 		protocol.BoardJoinResult{}, protocol.BoardPart{}, protocol.BoardPartResult{},
 		protocol.BoardOwner{}, protocol.BoardOwnerResult{}, protocol.BoardName{}, protocol.BoardNameResult{},
+		protocol.BoardDescribe{}, protocol.BoardDescribeResult{},
 		protocol.BoardOpenResult{}, protocol.BoardInvite{}, protocol.BoardInviteResult{}, protocol.BoardWithdraw{},
 		protocol.BoardWithdrawResult{}, protocol.BoardRemove{}, protocol.BoardRemoveResult{},
 		protocol.FilePush{}, protocol.FilePushResult{}, protocol.FileRead{}, protocol.FileReadResult{},

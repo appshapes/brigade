@@ -213,11 +213,12 @@ func init() {
 		releaseCommand,
 		{
 			Name:    "board",
-			Args:    "people | confirm [<line>…] [--move-done] | join <person> <the person they are> | part <installation or person> | name me <name> | name <person> <name> | open [--no-open] | invite <name> [--email <address> | --slack <name> | --msteams <name>] | invite --person <person> | withdraw <invitation> | remove <person>",
-			Summary: "who the people of the team's board are, on a Brigade server, for an owner of the team except where any member is named. people lists them, each with their installations (one member on one machine), who owns the team, and the lines that wait for an owner's word; confirm confirms the lines named, or all but those that could be someone else; join says that two persons are one, which cannot be undone; part makes an installation a person of its own, or says of a person who waits that they are nobody else. name says what the board shows a person as, in place of their label: any member their own, with me, and an owner anybody's; an empty name gives the label back. For a team whose server lets people sign in: open opens the board in the browser, for any member; invite makes a link that lets one person in, once, a new one by a name or, for an owner, --person of the board; withdraw ends an invitation nobody has opened; remove lets a person in no more, for an owner. In a session no link is printed: it goes to a file that only this user can read, or through a gateway",
+			Args:    "people | confirm [<line>…] [--move-done] | join <person> <the person they are> | part <installation or person> | name me <name> | name <person> <name> | describe <me or person> [--clear] | open [--no-open] | invite <name> [--email <address> | --slack <name> | --msteams <name>] | invite --person <person> | withdraw <invitation> | remove <person>",
+			Summary: "who the people of the team's board are, on a Brigade server, for an owner of the team except where any member is named. people lists them, each with their installations (one member on one machine), who owns the team, and the lines that wait for an owner's word; confirm confirms the lines named, or all but those that could be someone else; join says that two persons are one, which cannot be undone; part makes an installation a person of its own, or says of a person who waits that they are nobody else. name says what the board shows a person as, in place of their label: any member their own, with me, and an owner anybody's; an empty name gives the label back. describe says in one line, read from stdin, what a person does, by the same rule; --clear takes it away. For a team whose server lets people sign in: open opens the board in the browser, for any member; invite makes a link that lets one person in, once, a new one by a name or, for an owner, --person of the board; withdraw ends an invitation nobody has opened; remove lets a person in no more, for an owner. In a session no link is printed: it goes to a file that only this user can read, or through a gateway",
 			Flags: func(fs *flag.FlagSet) {
 				fs.String("team", "", "the team, by its reference or its name (terminal only; the team of this checkout when unset)")
 				fs.Bool("move-done", false, "confirm: everyone has moved in, so from now on a new member whose label nobody has or had is a person at once")
+				fs.Bool("clear", false, "describe: take the line away; nothing is read from stdin")
 				fs.Bool("no-open", false, "open: do not start the browser; a terminal prints the address, a session the file that leads to it")
 				fs.String("person", "", "invite: somebody the board has already, by the start of the id or a name that is theirs alone; whoever opens the link has their past")
 				fs.String("email", "", "invite: have the team's mail gateway send the link to this address (in a session only)")
@@ -576,7 +577,7 @@ func runRoadmap(cx *Context, args []string) error {
 // words are positional arguments).
 func runBoard(cx *Context, args []string) error {
 	return harnesscmd.Board(invocation(cx, args), harnesscmd.BoardOptions{
-		Team: stringFlag(cx, "team"), MoveDone: cx.Bool("move-done"), NoOpen: cx.Bool("no-open"),
+		Team: stringFlag(cx, "team"), MoveDone: cx.Bool("move-done"), Clear: cx.Bool("clear"), NoOpen: cx.Bool("no-open"),
 		Person: stringFlag(cx, "person"), Email: stringFlag(cx, "email"), Slack: stringFlag(cx, "slack"), MSTeams: stringFlag(cx, "msteams"),
 	})
 }

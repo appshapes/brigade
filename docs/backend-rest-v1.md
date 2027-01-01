@@ -94,6 +94,7 @@ unless this table adds a member.
 | `board part` | `/v1/board/part` | `{"team_ref": <team>, "principal_ref"}` or `{"team_ref": <team>, "person_id"}` | 4.4.12 (§3e) |
 | `board owner` | `/v1/board/owner` | `{"team_ref": <team>, "person_id", "owner"}` or `{"team_ref": <team>, "principal_ref", "owner": false}` | 4.4.12 (§3e) |
 | `board name` | `/v1/board/name` | `{"team_ref": <team>, "person_id"?, "name"?}` | 4.4.12 (§3e) |
+| `board describe` | `/v1/board/describe` | `{"team_ref": <team>, "person_id"?, "says"}` | 4.4.12 (§3e) |
 | `board open` | `/v1/board/open` | `{"team_ref": <team>}` | 4.4.13 (§3f) |
 | `board invite` | `/v1/board/invite` | `{"team_ref": <team>, "name"}` or `{"team_ref": <team>, "person_id"}` | 4.4.13 (§3f) |
 | `board withdraw` | `/v1/board/withdraw` | `{"team_ref": <team>, "invitation_id"}` | 4.4.13 (§3f) |
@@ -421,6 +422,19 @@ every path it does not know. The name is cleaned and cut as a label is, and one 
 `"named": {"label", "by_id", "at"}`: the label they go by now, who gave the name and when. A reader that does not know `named`
 shows the name. A server that takes in a team with its board takes the names in too.
 
+**`/v1/board/describe`** is BAP/1's 4.4.12 too, for every member of the team. Added on 2026-12-31 (work item 796,
+[ADR 0139](decisions/0139-say-of-a-gateway-that-it-is-one-and-of-a-person-what-they-do.md)): a server from before it answers `not_found`. `says` is
+one line of at most 80 characters: over that it is `invalid_input` with `reason` `too_long`, with nothing left to read `nothing_to_read`, and with a credential's form
+`secret_shaped`. The person's file has it as `says`. A server from before this writes no `says`, and a reader that does not know it passes over it.
+
+**A gateway that the server runs itself** is no person, and has an entry of its own among them: one for each kind in a team, with an id that the server computes from
+the team and the kind. The server makes it when it first runs the gateway for the team, ties the gateway's installation to it with a tie that is not `confirmed`, and does so again
+whatever that installation was tied to in between. The entry begins empty: whoever the installation was until then keeps their id and all that they did, until an owner joins them into it. It keeps which installations are its own, and only it adds one: any other that is in the team and tied to the entry, one that comes back among them, becomes a person of its own, with a tie that is not `confirmed`. Its file and `/v1/board/people` have `"gateway": {"kind", "name", "says", "ended"?}` for it, and for nobody else. Its `name` in both is what it was given, or else the one in
+`gateway`. For it `/v1/board/join`, `/v1/board/part`, `/v1/board/owner`, `/v1/board/invite`, and `/v1/team/transfer` to its installation, answer `conflict` with `reason` `is_a_gateway`, since the same day. One
+`/v1/board/join` is let through, with the entry as `into`: of somebody whose one label is that of the gateway's installation, with no active installation, no account, no open invitation, no owner's place, no name that an owner gave them, and not removed from the app. An owner reads in `gateway` of `/v1/board/people` who that is, `"before": [{"person_id", "name"}]`, absent where there is nobody.
+Where an owner had joined a gateway with a person on a server from before this, the server sets the two apart, and an owner reads for 30 days in `gateway` of `/v1/board/people` `"apart": {"people": [{"person_id", "name", "named"?}], "at"}`. `named` is `true` of whoever would be in `before` but for the name that an owner gave them. Whoever is the entry by now is left out, and `apart` with the last.
+A server from before this lists the entry as a person and keeps its id, and a reader that does not know `gateway` shows a person.
+
 **`person_id`** in the answer to a registration is the person the caller's installation is tied to, absent while it is
 tied to nobody and while the team has no persons.
 
@@ -476,7 +490,8 @@ an owner's place, and a line that would give one is `apart`, unless the owning i
 - A team that moves to another server arrives with one owner, whoever moves it. No file of the board says who owns a team.
 
 **`"board.people"`** is in the two lists of capabilities of a server with this section, as `board.exchange` is, and
-**`"board.owners"`** in those of one with `/v1/board/owner`.
+**`"board.owners"`** in those of one with `/v1/board/owner`, and **`"board.describe"`** in those of one with `/v1/board/describe`, which says in
+`/v1/board/people` and in the persons' files which of them is a gateway of its own.
 
 ## 3f. Who opens a team's board in a browser
 
@@ -652,7 +667,8 @@ Section 3f is a sixth addition, left out in the same way: a server that does not
 answers `app_not_set_up` it is `config` with that reason. Every `brigade-server` before 0.11.0 leaves it out.
 
 `/v1/board/owner` of §3e can be left out by itself: such a server answers `not_found` and does not list `board.owners`, and the adapter answers `config`
-with `details.reason = "server_lacks_board_owners"`. Every `brigade-server` before 0.76.0 is such a server.
+with `details.reason = "server_lacks_board_owners"`. Every `brigade-server` before 0.76.0 is such a server. So can `/v1/board/describe`, with
+`board.describe` and `"server_lacks_board_describe"`, and every `brigade-server` before 0.78.0 is one without it.
 
 Section 3g is a seventh addition, left out in the same way: a server that does not carry it answers its three paths
 `not_found`, and the adapter then answers `config` with `details.reason = "server_lacks_board_files"`. Every `brigade-server` before 0.77.0 leaves it out, and
@@ -670,7 +686,7 @@ A server is correct when the suite is green, `--slow` included. The suite makes 
 must let the run create them. A server that leaves out the administration endpoints adds
 `--skip C-48,C-49,C-50`, one that leaves out the endpoints of §3b adds `--skip C-53,C-54,C-55`, and one that
 leaves out the endpoints of §3c adds `--skip C-51,C-52`. One that leaves out §3f, or
-has nobody to sign in with, adds `--skip C-59`, one with a single owner for each team adds `--skip C-60`, one that leaves out §3e adds `--skip C-58,C-59,C-60`, as the stand-in
-server of `make test` does, one that leaves out §3g adds `--skip C-61`, and one that leaves out §3d adds `--skip C-56,C-57,C-58,C-59,C-60,C-61`. At a server where a new team has files not on,
+has nobody to sign in with, adds `--skip C-59`, one with a single owner for each team adds `--skip C-60`, one without `/v1/board/describe` adds `--skip C-62`, one that leaves out §3e adds `--skip C-58,C-59,C-60,C-62`, as the stand-in
+server of `make test` does, one that leaves out §3g adds `--skip C-61`, and one that leaves out §3d adds `--skip C-56,C-57,C-58,C-59,C-60,C-61,C-62`. At a server where a new team has files not on,
 C-61 holds that both commands are refused and no more, and says so in a note; `TestFilesOfTheBuiltServer` (`internal/harness/e2e/rest_files_test.go`) then does the rest on `brigade-server`. C-56 and C-57 see §3d as an adapter does; `TestTheBoardsRequests` (`internal/adapters/rest/stub/board_test.go`) asks it all of
 the rest, on the stand-in server and, with `BRIGADE_E2E_SERVER` naming a server's binary, on that one.

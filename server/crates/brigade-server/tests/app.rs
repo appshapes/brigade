@@ -862,6 +862,7 @@ fn a_page_of_one_account_does_nothing_as_another_that_signed_in_in_its_browser()
         ("withdraw", &team),
         ("remove", &team),
         ("name-person", &team),
+        ("describe-person", &team),
         ("join-persons", &team),
         ("part-installation", &team),
         ("confirm-list", &team),
@@ -1698,6 +1699,53 @@ fn a_name_that_is_given_shows_on_an_open_project_page() {
         (409, &json!("name_taken")),
         "{error}"
     );
+    // What is said of somebody goes by itself, and takes no name away.
+    let describe = |who: &str, says: &str| json!({"team_ref": world.team, "person_id": who, "says": says});
+    let said = kim.ok(
+        &world,
+        "describe-person",
+        describe(&id, "Runs the\nbooking pages"),
+    );
+    assert_eq!(
+        (&said["name"], &said["says"], &said["changed"]),
+        (&json!("Kim Lee"), &json!("Runs the booking pages"), &json!(true))
+    );
+    let people = board(&mut dana)["people"].take();
+    let person = people
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|person| person["id"] == id.as_str());
+    assert_eq!(person.unwrap()["says"], "Runs the booking pages");
+    let both = json!({"team_ref": world.team, "person_id": id, "name": "Kim Ortiz", "says": "Runs the booking pages"});
+    let said = kim.ok(&world, "describe-person", both);
+    assert_eq!(
+        (&said["name"], &said["says"]),
+        (&json!("Kim Ortiz"), &json!("Runs the booking pages"))
+    );
+    let (status, error) = kim.ask(&world, "describe-person", name(&id, "Kim"));
+    assert_eq!((status, &error["details"]["field"]), (400, &json!("says")));
+    let key = format!("ghp_{}", "a1".repeat(18));
+    let refusals = [
+        (
+            "\u{200b}".to_owned(),
+            "There is nothing to read in that description.",
+        ),
+        ("a".repeat(81), "A description has 80 characters at most."),
+        (
+            key,
+            "This looks like it has a password or a key in it, and the whole team can read the board. Take it out.",
+        ),
+    ];
+    for (says, message) in refusals {
+        let (status, error) = kim.ask(&world, "describe-person", describe(&id, &says));
+        assert_eq!(
+            (status, &error["message"], &error["details"]["field"]),
+            (400, &json!(message), &json!("says"))
+        );
+    }
+    let (status, _) = kim.ask(&world, "describe-person", describe(&owner, "The boss"));
+    assert_eq!(status, 403);
     dana.ok(&world, "name-person", name(&id, ""));
     assert_eq!(mark(&page(&mut kim))["by"], "kim");
 }

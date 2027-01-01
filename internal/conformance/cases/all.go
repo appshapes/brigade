@@ -72,5 +72,6 @@ func All() []conformance.Case {
 		c59BoardApp(),
 		c60BoardOwners(),
 		c61BoardFiles(),
+		c62BoardDescribe(),
 	}
 }

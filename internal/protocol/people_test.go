@@ -13,6 +13,9 @@ func TestValidatePeople(t *testing.T) {
 	t.Parallel()
 	const id = "0123456789abcdef"
 	at := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
+	says, noText := "Design, and the app", "\xff"
+	longest := strings.Repeat("ä", MaxPersonSaysRunes)
+	tooLong := longest + "ä"
 	line := func(change func(*BoardLine)) *BoardPeopleResult {
 		l := BoardLine{Line: "0a0b0c0d", PersonID: id, PrincipalRef: "p", JoinedAt: &at}
 		change(&l)
@@ -62,6 +65,19 @@ func TestValidatePeople(t *testing.T) {
 		"an owner with no text for a name":       {"name", &BoardOwnerResult{TeamRef: "t", PersonID: id, Name: "\xff"}},
 		"an owner of a team":                     {"", &BoardOwnerResult{TeamRef: "t", PrincipalRef: "p"}},
 		"an owner that waits and is none":        {"owner_waits", &BoardPeopleResult{TeamRef: "t", OwnerWaits: &BoardOwnerWaits{}}},
+		"a description for nobody":               {"person_id", &BoardDescribe{PersonID: "x", Says: &says}},
+		"a description that is not there":        {"says", &BoardDescribe{PersonID: id}},
+		"a description that is no text":          {"says", &BoardDescribe{PersonID: id, Says: &noText}},
+		"a description too long":                 {"says", &BoardDescribe{PersonID: id, Says: &tooLong}},
+		"a description as long as it may be":     {"", &BoardDescribe{PersonID: id, Says: &longest}},
+		"a description of oneself":               {"", &BoardDescribe{Says: &says}},
+		"a description taken away":               {"", &BoardDescribe{PersonID: id, Says: new(string)}},
+		"described":                              {"", &BoardDescribeResult{TeamRef: "t", PersonID: id, Says: says, Changed: true}},
+		"described as nothing":                   {"", &BoardDescribeResult{TeamRef: "t", PersonID: id}},
+		"described in no team":                   {"team_ref", &BoardDescribeResult{PersonID: id}},
+		"described nobody":                       {"person_id", &BoardDescribeResult{TeamRef: "t"}},
+		"described with no text":                 {"says", &BoardDescribeResult{TeamRef: "t", PersonID: id, Says: noText}},
+		"a person described with no text":        {"people", &BoardPeopleResult{TeamRef: "t", People: []BoardPerson{{PersonID: id, Says: noText}}}},
 		"a name for nobody":                      {"person_id", &BoardName{PersonID: "x", Name: "Dana"}},
 		"a name that is no text":                 {"name", &BoardName{PersonID: id, Name: "\xff"}},
 		"a name":                                 {"", &BoardName{PersonID: id, Name: "Dana"}},

@@ -298,9 +298,8 @@ change at Trello is one place.
 - **Boards that Brigade cannot see** cannot be counted or named. The page says that a private board comes only when Brigade is added to it.
 - **Never two workspaces.** The first arrival names the workspace, by the id that each board carries (`idOrganization`; whether a guest is given it is to try). When Brigade is in several before that,
   the owner takes one. Afterwards a board of another workspace is not read, and the page says so in one line, but on a server with several teams, where it may be another team's.
-- **A board that appears later** (one rule in one place, so that it can become "every later board waits for the owner's press"), made there, opened again or made visible to the workspace, comes by itself when all are followed and each of its lists has one of ours by name. Otherwise it waits for the owner's
-  look. The page says which boards came and which wait. **The first look says it plainly:** "Boards that are made there later come here too", because whoever makes such a board at Trello
-  does not think of us, and what came is on every member's machine for good.
+- **A board that appears later**, made there, opened again or made visible to the workspace, never comes by itself: it waits for the owner's press (the owner's decision `764 63d67c4c` of 2026-12-30), whatever its lists are called and also when all are
+  followed. What came is on every member's machine for good, and whoever makes a board at Trello does not think of us. The page says which boards wait, and the owner reads how each would look here before the press.
 - **A board that is closed at Trello** is not followed any more, and its work stays as it stands. Opened again, it is followed again.
 - **A board that Brigade no longer sees**, taken off or made private, stops with everything kept, and does not go on by itself when it is seen again: the owner is asked, as in section 4.1.
 - **A board that was moved to another workspace** stops as well. The page and the owner's bar say so. Moved back, it waits for the owner's press.
@@ -445,7 +444,7 @@ nothing until there is a card, and 758's look from a file is the development ser
 | 2 (work item 758) | **What becomes what, and the look**: the new crate, held to made-up boards in files, and the app's drawing of the look | a made-up Trello board from a file, drawn as ours, with what stays behind; nothing is written |
 | 3 (work item 759) | **The way in**: the operator's setting up, whose board it is, the look, one press; the engine's second writer, many changes in one step, people matched and invited | a board from the real Trello on the development server |
 | 4 (work item 760) | **In step**: reading at a pace, the webhook, the states, the page of trouble, pause and letting go | a card moved at Trello moves here; the network is taken away and comes back |
-| W (work item 764) | **The whole workspace** (section 4.3): all active boards in one look, lists of one name, new numbers, the filter by board, our bounds, boards that are made or closed later | a made-up workspace of three boards on development; a fourth made there comes by itself, a fifth with other lists waits |
+| W (work item 764) | **The whole workspace** (section 4.3): all active boards in one look, lists of one name, new numbers, the filter by board, our bounds, boards that are made or closed later | a made-up workspace of three boards on development; a fourth made there waits for the owner's press (decision `764 63d67c4c`), and comes with it |
 | 5 (work item 761) | **The way back, first half**: list, order, comments, ended | the demo without 1:50 |
 | 6 (work item 762) | **The way back, second half**: title and description with both texts, labels, who is assigned, a work item put on Trello, the demo's script | the whole demo, run through twice |
 

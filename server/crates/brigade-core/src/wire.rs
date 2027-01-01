@@ -486,6 +486,8 @@ pub enum Command {
     },
     /// `/v1/board/name`, with the team.
     BoardName(String, Naming),
+    /// `/v1/board/describe`, with the team.
+    BoardDescribe(String, Naming),
     /// `/v1/board/open`, with the team.
     BoardOpen(String),
     /// `/v1/board/invite`, with the team.
@@ -588,7 +590,11 @@ impl Command {
             }),
             "/v1/board/name" => Ok(Self::BoardName(
                 document.named_required_text("team_ref")?,
-                Naming::read(document)?,
+                Naming::read_name(document)?,
+            )),
+            "/v1/board/describe" => Ok(Self::BoardDescribe(
+                document.named_required_text("team_ref")?,
+                Naming::read_says(document)?,
             )),
             "/v1/board/open" => Ok(Self::BoardOpen(document.named_required_text("team_ref")?)),
             "/v1/board/invite" => Ok(Self::BoardInvite(
@@ -646,6 +652,7 @@ impl Command {
                 | "/v1/board/part"
                 | "/v1/board/owner"
                 | "/v1/board/name"
+                | "/v1/board/describe"
                 | "/v1/board/open"
                 | "/v1/board/invite"
                 | "/v1/board/withdraw"

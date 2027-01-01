@@ -3,8 +3,8 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import type {
-  Comment, NoteWaiting,
-  Act, ActAnswer, Assignee, BoardAnswer, ChangesAnswer, DecisionAct, Found, Frame, Given, Item, ItemAnswer, ItemWhole, Limits, List,
+  By, Comment, NoteWaiting,
+  Act, ActAnswer, Assignee, BoardAnswer, ChangesAnswer, DecisionAct, Found, Frame, Gateway, Given, Item, ItemAnswer, ItemWhole, Limits, List,
   Person, ProjectAnswer, ProjectSinceAnswer, Reason, Refusal, ReleaseAnswer, RequirementAnswer, Saying, SearchAnswer, Sessions, Spot, Stands, TextsAnswer, TextsAsk, Theirs, Wait, Written, WrittenAnswer,
 } from "../src/shapes.ts";
 import { sameWaits } from "../src/core/acts.ts";
@@ -90,7 +90,7 @@ export class Board {
     const frame = this.framed();
     const items = [...this.held.values()].map(({ whole }) => itemOf(whole)).sort((a, b) => a.number - b.number);
     const stand = { you, app, version, position: this.position, cursor: this.cursor(), limits: LIMITS };
-    return { team_ref: this.ref, team_name: this.name, ...stand, ...frame, sessions: this.sessions(), gone: this.gone, items };
+    return { team_ref: this.ref, team_name: this.name, ...stand, ...frame, sessions: this.sessions(), gone: this.nobody(), items };
   }
 
   item(id: string): ItemAnswer {
@@ -106,6 +106,26 @@ export class Board {
 
   /** Who can read the board no more. */
   private gone: string[] = [];
+
+  /** Who is offered nowhere: those who are gone, and the gateways, which are nobody. */
+  private nobody(): string[] {
+    return [...this.gone, ...this.people.flatMap(({ id, gateway }) => (gateway ? [id] : []))].sort();
+  }
+
+  /** Has the server run a gateway for the team, or no more. */
+  carry(kind: Gateway["kind"], ended = false): Person {
+    const [name, what] = { email: ["Email", "email"], slack: ["Slack", "Slack messages"], msteams: ["Microsoft Teams", "Teams messages"] }[kind] as [string, string];
+    let one = this.people.find(({ gateway }) => gateway?.kind === kind);
+    if (!one) this.people.push((one = { id: { email: "00000000000000e1", slack: "00000000000000e2", msteams: "00000000000000e3" }[kind], name, came: "2026-12-20T08:00:00Z" }));
+    one.gateway = { kind, name, says: `A gateway, not a person: carries ${what} between people and sessions`, ...(ended && { ended }) };
+    this.rename(one, one.name);
+    return one;
+  }
+
+  /** Whom the server set apart from a gateway, by the gateway's id. */
+  readonly apart = new Map<string, { people: (By & { named?: true })[]; at: string }>();
+  /** Who may have been a gateway before, by its id. */
+  readonly before = new Map<string, (By & { person_id: string })[]>();
 
   /** Says of these that they are gone, and of everybody else that they are not. */
   go(...gone: string[]): void {
@@ -131,7 +151,7 @@ export class Board {
       if (!one.by_id && !on.some(({ id }) => isInProgress({ ...this.framed(), byId: new Map() }, this.held.get(id)!.whole))) return [];
       return [{ ...one, on: on.map(({ id }) => id), ...(isFirst && { first: true }), ...(on.length > 3 && { many: true }) }];
     });
-    return { name: createHash("sha256").update(JSON.stringify([this.saying, this.gone])).digest("hex").slice(0, 16), say };
+    return { name: createHash("sha256").update(JSON.stringify([this.saying, this.nobody()])).digest("hex").slice(0, 16), say };
   }
 
   project(id: string): ProjectAnswer {
@@ -216,7 +236,7 @@ export class Board {
     }
     const sessions = this.sessions();
     const isNew = heard !== undefined && (this.position > Number(from) || heard !== sessions.name);
-    return { you, app, version: version(), position: this.position, cursor: this.cursor(), ...frame, ...(isNew && { sessions, gone: this.gone }), items };
+    return { you, app, version: version(), position: this.position, cursor: this.cursor(), ...frame, ...(isNew && { sessions, gone: this.nobody() }), items };
   }
 
   search(query: string): SearchAnswer {
@@ -593,10 +613,10 @@ export class Board {
 
   /** Shows a person by a name in place of their label, or with none by their label again: wherever they are named, as the fold has it. */
   call(person: Person, name: string, by_id: string): void {
-    const label = person.named?.label ?? person.name;
+    const label = person.gateway ? `${person.gateway.kind} gateway` : (person.named?.label ?? person.name);
     if (name) person.named = { label, by_id, at: new Date().toISOString() };
     else delete person.named;
-    const now = name || label;
+    const now = name || person.gateway?.name || label;
     const walk = (one: unknown): boolean => {
       if (typeof one !== "object" || one === null) return false;
       const all = one as Record<string, unknown>;
