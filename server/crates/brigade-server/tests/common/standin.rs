@@ -4,9 +4,15 @@
 //! The gateways speak plain HTTP to this machine and to nothing else, which is what lets a test put one of
 //! these where the configuration's `api` points. The tests beside the code and the tests of the running
 //! server share this one file.
+//!
+//! The tests beside the code reach it with [`reached`], over a pair of sockets that takes no port. They ask tens of thousands of
+//! requests in a minute, each with a connection of its own, and a connection that was closed holds its port for half a minute: a
+//! machine has some 16,000 of them, and with none left every other test on it that wants one fails.
 
+use std::collections::BTreeMap;
 use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpListener;
+use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -112,6 +118,26 @@ impl Said {
     }
 }
 
+/// Answers the one request of a connection.
+type Serves = Arc<dyn Fn(&mut dyn Both) + Send + Sync>;
+
+/// What a stand-in reads from and writes to.
+trait Both: Read + Write {}
+
+impl<Io: Read + Write> Both for Io {}
+
+/// The stand-ins of this process, by their ports. None leaves: a stand-in is asked until the process ends.
+static HERE: Mutex<BTreeMap<u16, Serves>> = Mutex::new(BTreeMap::new());
+
+/// A connection to this process's stand-in at `port`, if there is one.
+#[allow(dead_code, reason = "the tests of the running server are another process")]
+pub fn reached(port: u16) -> Option<UnixStream> {
+    let serves = Arc::clone(HERE.lock().unwrap().get(&port)?);
+    let (ours, mut theirs) = UnixStream::pair().unwrap();
+    std::thread::spawn(move || serves(&mut theirs));
+    Some(ours)
+}
+
 /// A running stand-in.
 pub struct StandIn {
     /// Where it listens: `http://127.0.0.1:<port>`.
@@ -125,17 +151,21 @@ impl StandIn {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         let asked = Arc::new(Mutex::new(Vec::new()));
-        let (kept, answer) = (Arc::clone(&asked), Arc::new(answer));
+        let kept = Arc::clone(&asked);
+        let serves: Serves = Arc::new(move |stream| {
+            let Some(request) = read(stream) else { return };
+            // Kept before it is answered: a test may look for a request that is still waiting.
+            kept.lock().unwrap().push(request.clone());
+            write(stream, &answer(&request));
+        });
+        HERE.lock()
+            .unwrap()
+            .insert(listener.local_addr().unwrap().port(), Arc::clone(&serves));
         // The thread ends with the test's process: a stand-in is asked until then.
         std::thread::spawn(move || {
-            for stream in listener.incoming().flatten() {
-                let (kept, answer) = (Arc::clone(&kept), Arc::clone(&answer));
-                std::thread::spawn(move || {
-                    let Some(request) = read(&stream) else { return };
-                    // Kept before it is answered: a test may look for a request that is still waiting.
-                    kept.lock().unwrap().push(request.clone());
-                    write(&stream, &(*answer)(&request));
-                });
+            for mut stream in listener.incoming().flatten() {
+                let serves = Arc::clone(&serves);
+                std::thread::spawn(move || serves(&mut stream));
             }
         });
         Self { url, asked }
@@ -215,7 +245,7 @@ pub fn resend(asked: &Asked) -> Said {
 }
 
 /// Reads one request: its head, then as many bytes of body as its `Content-Length` says.
-fn read(mut stream: &TcpStream) -> Option<Asked> {
+fn read(stream: &mut dyn Both) -> Option<Asked> {
     let mut seen = Vec::new();
     let mut buffer = [0_u8; 4096];
     let head_end = loop {
@@ -256,7 +286,7 @@ fn read(mut stream: &TcpStream) -> Option<Asked> {
     })
 }
 
-fn write(mut stream: &TcpStream, said: &Said) {
+fn write(stream: &mut dyn Both, said: &Said) {
     if said.status == 0 {
         return;
     }

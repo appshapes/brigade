@@ -464,6 +464,14 @@ impl Outbound {
             .unwrap_or(&host)
             .to_owned();
         let port = uri.port_u16().unwrap_or(if secure { 443 } else { 80 });
+        // A stand-in of this process is asked without a port, which its file explains.
+        #[cfg(test)]
+        if let Some(stream) = crate::gateway::standin::reached(port).filter(|_| !secure) {
+            stream.set_nonblocking(true).unwrap();
+            open();
+            let stream = tokio::net::UnixStream::from_std(stream).unwrap();
+            return send(stream, &uri, &host, (request, body)).await;
+        }
         let stream = tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect((address.as_str(), port)))
             .await
             .map_err(|_| (Lost::Late, format!("{host} did not answer a connection in time")))?
