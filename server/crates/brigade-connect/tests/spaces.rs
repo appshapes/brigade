@@ -16,7 +16,9 @@ use brigade_board::Board;
 use brigade_board::time::Instant;
 use brigade_connect::arrive::Here;
 use brigade_connect::jira::shape::{Behind, Line, NotHere, Other, ReleasesAre, SourceRelease};
-use brigade_connect::jira::{Answered, JIRA, Part, ROW, Settled, Space, Unreadable, read, whole};
+use brigade_connect::jira::{
+    Answered, EPIC, JIRA, Part, ROW, Settled, Space, Unreadable, Wanted, read, wanted,
+};
 use brigade_connect::releases::names;
 use brigade_connect::source::Source;
 use brigade_connect::{Answers, Arrival, arrive};
@@ -90,22 +92,32 @@ impl Texts {
         self.issues.iter().map(page).collect()
     }
 
-    /// Reads as the server does: the rows of all, and then whole what they ask for.
+    /// Reads as the server does: the rows of all, and then of some what is asked for of them.
     fn read(&self) -> Result<Space, Unreadable> {
-        let rows = self.pages(|issue| {
+        let only = |issue: &mut Value, names: &[&str]| {
             let fields = issue["fields"].as_object_mut().unwrap();
-            fields.retain(|name, _| ROW.contains(&name.as_str()));
+            fields.retain(|name, _| names.contains(&name.as_str()));
+        };
+        let rows = self.pages(|issue| {
+            only(issue, &ROW);
             true
         });
-        self.read_with(&rows, |ids| {
-            self.pages(|issue| ids.iter().any(|id| issue["id"] == **id))
+        self.read_with(&rows, |of| {
+            self.pages(|issue| {
+                let is_in = |ids: &[String]| ids.iter().any(|id| issue["id"] == **id);
+                let (is_card, is_epic) = (is_in(&of.cards), is_in(&of.epics));
+                if is_epic {
+                    only(issue, &EPIC);
+                }
+                is_card || is_epic
+            })
         })
     }
 
     fn read_with(
         &self,
         rows: &[String],
-        issues: impl Fn(&[String]) -> Vec<String>,
+        issues: impl Fn(&Wanted) -> Vec<String>,
     ) -> Result<Space, Unreadable> {
         fn texts(of: &[String]) -> Vec<&str> {
             of.iter().map(String::as_str).collect()
@@ -123,7 +135,7 @@ impl Texts {
             issues: &[],
             comments: &comments,
         };
-        let issues = issues(&whole(&answered, &self.settled, read_at())?);
+        let issues = issues(&wanted(&answered, &self.settled, read_at())?);
         let answered = Answered {
             issues: &texts(&issues),
             ..answered
@@ -475,35 +487,43 @@ fn a_comment_that_stays_has_its_reason_and_counts_as_there() {
     }
 }
 
-/// Of an issue that only some may read, and of a card that was finished long ago, the row is read, which has its title, and nothing of it is
-/// kept. Its text and its comments are not asked for.
+/// Of an issue that only some may read, and of a card that was finished long ago, no more than the row is asked for, and it has no title.
 #[test]
-fn only_what_comes_is_read_whole() {
+fn no_text_is_asked_for_of_what_stays_there() {
+    assert!(!ROW.contains(&"summary") && !EPIC.contains(&"comment"));
     let texts = Texts::of("versions");
-    let asked = RefCell::new(Vec::new());
-    let space = texts.read_with(&texts.issues, |ids| {
-        asked.borrow_mut().extend(ids.to_vec());
+    let asked = RefCell::new(BTreeSet::new());
+    let space = texts.read_with(&texts.issues, |of| {
+        asked.borrow_mut().extend(of.cards.clone());
         texts.issues.clone()
     });
-    let space = space.unwrap();
-    let mut asked = asked.into_inner();
-    asked.retain(|id| !space.beside.contains_key(id));
-    // The epics alone are read beside the cards: one can be a release.
-    let of = |id: &String| {
-        let is_it = |issue: &&Value| issue["id"] == **id;
-        let pages = texts
-            .issues
-            .iter()
-            .map(|page| serde_json::from_str::<Value>(page).unwrap());
-        let all: Vec<Value> = pages
-            .flat_map(|page| page["issues"].as_array().unwrap().clone())
-            .collect();
-        all.iter().find(is_it).unwrap()["fields"]["issuetype"]["hierarchyLevel"].clone()
+    let comes: BTreeSet<String> = space.unwrap().beside.into_keys().collect();
+    assert_eq!(asked.into_inner(), comes);
+}
+
+/// Of one that stays there the title is the one that stands beside the link. Jira puts it there also where only some may read that issue.
+#[test]
+fn a_linked_issue_that_stays_there_has_its_title_unless_only_some_may_read_it() {
+    let links_to_10 = || {
+        Texts::of("versions").with(5, |fields| {
+            fields["issuelinks"] = json!([{
+                "type": {"inward": "is blocked by", "outward": "blocks"},
+                "outwardIssue": {"id": "1004110", "key": "QUAY-10", "fields": {"summary": "Finished long ago"}},
+            }]);
+        })
     };
-    assert!(
-        !asked.is_empty() && asked.iter().all(|id| of(id) == 1),
-        "{asked:?}"
-    );
+    let title = |texts: Texts| {
+        let space = texts.read().unwrap();
+        assert!(!space.beside.contains_key("1004110"));
+        let linked = space.beside["1004105"].lines.iter().find_map(|line| match line {
+            Line::Linked(all) => Some(all[0].1.clone()),
+            _ => None,
+        });
+        linked.unwrap().title
+    };
+    assert_eq!(title(links_to_10()).as_deref(), Some("Finished long ago"));
+    let for_some = links_to_10().with(10, |fields| fields["security"] = json!({"id": "1"}));
+    assert_eq!(title(for_some), None);
 }
 
 #[test]
