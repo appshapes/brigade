@@ -204,9 +204,11 @@ test("what came is said as somebody says it", () => {
     cameLine({ what: "cannot be read in Jira any more; closed", theirs: jira }, undefined),
     cameLine({ what: "is shown only to some people in Jira; closed", theirs: jira }, undefined),
     cameLine({ what: "reopened", theirs: jira }, undefined),
+    cameLine({ what: "placed in Done; reopened", theirs: jira }, undefined),
+    cameLine({ what: "moved to Doing; reopened", theirs: jira }, undefined),
     cameLine({ what: "reopened", theirs: jira }, "Kim Ortiz"),
     cameLine({ what: "commented", theirs: jira }, undefined),
-  ], ["In Jira: cannot be read any more; closed here", "In Jira: shown only to some people; closed here", "It is on the lists again", "Kim Ortiz opened it again", "Somebody commented"]);
+  ], ["In Jira: cannot be read any more; closed here", "In Jira: shown only to some people; closed here", "It is on the lists again", "It is on the lists again", "Somebody moved it to Doing and opened it again", "Kim Ortiz opened it again", "Somebody commented"]);
   // Beside a name that says where that was, it is not said twice.
   assert.equal(wordsThere("moved to Done; archived on Trello", theirs), "moved to Done; archived");
 });

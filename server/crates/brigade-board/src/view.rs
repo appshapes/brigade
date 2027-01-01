@@ -1151,10 +1151,15 @@ impl Board {
 
     fn taken_back<'a>(&'a self, release: &'a Release) -> TakenBack<'a> {
         let (is_open, at) = (state_words(DONE, OPEN), release.out.at);
+        // What comes back stands between others in its list: that it got a place there is nothing more that somebody did.
+        let only = |what: &str| {
+            what.split("; ")
+                .filter(|words| !words.starts_with("placed in "))
+                .eq([is_open.as_str()])
+        };
         let came = |item: &&Item| {
-            item.history
-                .last()
-                .is_some_and(|last| last.at == at && last.what == is_open)
+            let last = item.history.iter().rfind(|one| !one.is_quiet);
+            last.is_some_and(|last| last.at == at && only(&last.what))
         };
         TakenBack {
             said: &release.out,
