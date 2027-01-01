@@ -3651,7 +3651,7 @@ mod tests {
         let work = site.rig.engine.here().await.unwrap().remove(0);
         let had = (work.workspace.as_str(), work.followed.added.as_str());
         goes_by(&site.with.trello, Duration::from_secs(60));
-        let question = "members/me/boards";
+        let question = "boards=all";
         let holds = |is: bool| site.there(|there, _| there.mood.holds = is.then(|| question.to_owned()));
         holds(true);
         let asked = site.at.count(question);
