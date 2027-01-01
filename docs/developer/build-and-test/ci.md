@@ -9,7 +9,8 @@
 | `release-build.yml` | called by `release.yml`; on dispatch, by `make release` before its tag | builds the plugin's six binaries, the server's three and the server's image for two architectures from one commit, checks them, and publishes nothing |
 | `send-release-notes.yml` | weekly, and on dispatch | the release-notes email ([Send the release notes](../release/release-notes.md)) |
 | `keepalive.yml` | daily | one job per hosted project ([Arm the keep-alive](../../project-owner/install/keep-alive.md)) |
-| `update-documentation.yml`, `update-dependencies.yml`, `review-repository.yml` | monthly, and on dispatch | the scheduled jobs: one run writes, gates, reviews and opens the pull request ([Use the repository's agents](../contribute/repository-agents.md)) |
+| `update-documentation.yml`, `update-dependencies.yml` | monthly, and on dispatch | the scheduled jobs: one run writes, gates, reviews and opens the pull request ([Use the repository's agents](../contribute/repository-agents.md)) |
+| `review-repository.yml` | no longer: no schedule, and turned off in GitHub's settings | the repository review, in the scheduled jobs' form ([ADR 0152](../../decisions/0152-stop-the-monthly-repository-review-and-keep-its-workflow.md)) |
 | `review-pull-request.yml`, `claude.yml`, `auto-merge.yml` | a pull request; a review or an `@claude` on one | the reviewer, the fixer and the merge of a pull request labelled `auto-merge` ([Use the repository's agents](../contribute/repository-agents.md)) |
 
 [scripts/ci/README.md](../../../scripts/ci/README.md) is the reference: every workflow, every script under

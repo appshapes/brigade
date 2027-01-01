@@ -65,7 +65,8 @@ around them to judge.
 - The change lands under the job's standing work item, by a pull request labelled `maintenance`: ask for no
   execution-log row.
 
-**review-repository** (the monthly scheduled job, where you are the writer). Read
+**review-repository** (the workflow `review-repository.yml`, where you are the writer; it has no schedule since
+2027-01-01, ADR 0152, and runs only when the owner has it started). Read
 `.context/plans/agent-memory/review-repository.md` — fields `Date`, `Commit`, `Scope`. **If the file is absent,
 treat it as `Commit: (none)` and create it in this commit** — the first run finds nothing there. If
 `Commit` is `(none)`, your scope is the whole tree; otherwise your scope is `git diff --name-only <Commit>..HEAD`. Make **precise,

@@ -156,6 +156,7 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0146. Wait for the drive in what ships, and not in a debug build on macOS](0146-wait-for-the-drive-in-what-ships-and-not-in-a-debug-build-on-macos.md)
 - [0147. Follow a whole Trello workspace, and let a later board wait for an owner](0147-follow-a-whole-trello-workspace-and-let-a-later-board-wait.md)
 - [0148. Let Brigade into a space of Jira by a code in its description](0148-let-brigade-into-a-space-of-jira-by-a-code-in-its-description.md)
+- [0152. Stop the monthly repository review, and keep its workflow](0152-stop-the-monthly-repository-review-and-keep-its-workflow.md)
 
 ## Record a decision
 

@@ -19,7 +19,7 @@ on:
   schedule:
     - cron: '17 9 1 * *'    # the first of each month, 09:17 UTC. Off the hour on GitHub's own advice (keepalive.yml's
                             # header: scheduled runs are delayed at the top of the hour), and clear of the
-                            # other two, review-repository at 04:43 and update-dependencies at 11:29.
+                            # other one, update-dependencies at 11:29.
   workflow_dispatch:
 
 env:
