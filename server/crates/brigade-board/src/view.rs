@@ -15,12 +15,13 @@ use crate::decisions::{
     ANSWER, ANSWERED, APART, Decision, DecisionRef, MADE, MAX_DECISION, MAX_DECISION_LINK,
     MAX_DECISION_LINKS, MAX_OPTION, MAX_OPTIONS, OPEN, QUESTION, STANDS, TAKEN_BACK, decisions,
 };
-use crate::elsewhere::{EPIC, PersonElsewhere, ReleaseElsewhere, STANDS_OPEN, Theirs};
+use crate::elsewhere::{EPIC, PersonElsewhere, ReleaseElsewhere, STANDS_OPEN, Theirs, is_by_its_release};
 use crate::given::Given;
 use crate::item::{Comment, Item};
 use crate::lists::List;
 use crate::marks::{
-    Behind, Cause, HOLDS, IN_PART, MAX_MARK_TEXT, MAX_RELEASES_NAMED, Mark, Question, Reading, Said, Still,
+    Behind, Cause, Footing, HOLDS, IN_PART, MAX_MARK_TEXT, MAX_RELEASES_NAMED, Mark, Question, Reading, Said,
+    Still,
 };
 use crate::notes::{Waiting, waiting};
 use crate::people::{Gateway, Named, Person, short_of};
@@ -363,6 +364,21 @@ pub struct ReleaseName<'a> {
     /// That it is not out after all, where the projects are listed: Home tells of it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub taken_back: Option<TakenBack<'a>>,
+    /// That it came out in another tool, there too.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub came_out: Option<CameOut<'a>>,
+}
+
+/// When a release came out and who said so, how many work items went out with it, and how many were to and did not.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct CameOut<'a> {
+    #[serde(flatten)]
+    pub said: &'a Said,
+    pub went: usize,
+    pub left: usize,
+    /// The ids of those of both of which nothing else was said then or since.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub with_it: Vec<&'a str>,
 }
 
 /// When somebody said of a release that it is not out after all and who that was, and the ids of what it had carried.
@@ -372,7 +388,8 @@ pub struct TakenBack<'a> {
     pub said: &'a Said,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub had_carried: Vec<&'a str>,
-    /// Those of them that came back with it, by the same word, and of which nothing else was said then or since.
+    /// The ids of the work items that came back with it, and of those that were to go out in it and are in it again, of which nothing else
+    /// was said then or since.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub with_it: Vec<&'a str>,
 }
@@ -784,6 +801,18 @@ fn first_of<'a>(
     })
 }
 
+/// How many releases that came out are told of: Home has ten lines.
+const MAX_CAME_OUT: usize = 10;
+
+/// When the work item's place in the release changed in that way, by whether it named it before and after.
+fn turns(item: &Item, release: &Release, how: impl Fn(bool, bool) -> bool) -> Vec<Instant> {
+    let is_in = |had: &Footing| had.releases.contains(&release.record.id);
+    { item.trail.windows(2) }
+        .filter(|pair| how(is_in(&pair[0]), is_in(&pair[1])))
+        .map(|pair| pair[1].said.at)
+        .collect()
+}
+
 fn release_name(release: &Release) -> ReleaseName<'_> {
     ReleaseName {
         id: &release.record.id,
@@ -793,6 +822,7 @@ fn release_name(release: &Release) -> ReleaseName<'_> {
         dropped: release.dropped,
         epic: release.elsewhere.as_ref().is_some_and(|there| there.is == EPIC),
         taken_back: None,
+        came_out: None,
     }
 }
 
@@ -1149,25 +1179,84 @@ impl Board {
         had.into_iter().map(|item| item.id.as_str()).collect()
     }
 
-    fn taken_back<'a>(&'a self, release: &'a Release) -> TakenBack<'a> {
-        let (is_open, at) = (state_words(DONE, OPEN), release.out.at);
-        // What comes back stands between others in its list: that it got a place there is nothing more that somebody did.
-        let only = |what: &str| {
-            what.split("; ")
-                .filter(|words| !words.starts_with("placed in "))
-                .eq([is_open.as_str()])
+    /// The ids of the releases that Home can have a line for because they came out: the last ones, and those of another tool alone, where that
+    /// happened since its board is followed. To tell of one that somebody published here as well, leave the tool out of it.
+    fn came_out_last(&self) -> BTreeSet<&String> {
+        let is_told = |release: &&Release| {
+            let theirs = release.came_out.theirs.as_ref();
+            release.is_out() && !release.dropped && theirs.is_some_and(|theirs| !theirs.old)
         };
-        let came = |item: &&Item| {
-            let last = item.history.iter().rfind(|one| !one.is_quiet);
-            last.is_some_and(|last| last.at == at && only(&last.what))
+        let mut all: Vec<&Release> = { self.releases().into_iter() }.filter(is_told).collect();
+        all.sort_by_key(|release| std::cmp::Reverse(release.came_out.at));
+        all.truncate(MAX_CAME_OUT);
+        all.into_iter().map(|release| &release.record.id).collect()
+    }
+
+    fn taken_back<'a>(&'a self, release: &'a Release) -> TakenBack<'a> {
+        let carried = self.carried(release).0;
+        let is_its = |item: &Item| {
+            let goes_in = |had: bool, is: bool| !had && is;
+            carried.iter().any(|one| one.id == item.id)
+                || turns(item, release, goes_in).contains(&release.out.at)
         };
         TakenBack {
             said: &release.out,
             had_carried: self.had_carried(release),
-            with_it: { self.carried(release).0.into_iter().filter(came) }
-                .map(|item| item.id.as_str())
-                .collect(),
+            with_it: self.only_by(release, &release.out, is_its),
         }
+    }
+
+    fn came_out<'a>(&'a self, release: &'a Release) -> CameOut<'a> {
+        let (said, went) = (&release.came_out, self.carried(release).0);
+        let went: BTreeSet<&str> = { went.iter().filter(|item| !item.is_roadmap()) }
+            .map(|item| item.id.as_str())
+            .collect();
+        let is_left = |item: &Item| {
+            let goes_out = |had: bool, is: bool| had && !is;
+            !item.is_roadmap()
+                && !went.contains(item.id.as_str())
+                && turns(item, release, goes_out).contains(&said.at)
+        };
+        let left = self.items().filter(|item| is_left(item)).count();
+        let is_its = |item: &Item| went.contains(item.id.as_str()) || is_left(item);
+        CameOut {
+            said,
+            went: went.len(),
+            left,
+            with_it: self.only_by(release, said, is_its),
+        }
+    }
+
+    /// The ids of the work items whose last change is what the release did to them when that was `said`: one line for the release says it of
+    /// all of them. That a release which was dropped since has them no more is nothing else.
+    fn only_by<'a>(&'a self, release: &Release, said: &Said, is_its: impl Fn(&Item) -> bool) -> Vec<&'a str> {
+        let only = |item: &&Item| {
+            let turns = turns(item, release, |had, is| had != is);
+            // What comes back stands between others in its list: that it got a place there is nothing more that somebody did.
+            let is_its_own = |at: Instant, words: &str| {
+                let links = [
+                    "said which release it is for",
+                    "said that it is for no release now",
+                ];
+                match () {
+                    () if links.contains(&words) => turns.contains(&at) && (at == said.at || release.dropped),
+                    () if at != said.at => false,
+                    () if words.starts_with("placed in ") => true,
+                    () => {
+                        [state_words(DONE, OPEN), state_words(OPEN, DONE)].contains(&words.to_owned())
+                            || is_by_its_release(words)
+                    }
+                }
+            };
+            let since = || { item.history.iter() }.filter(|one| !one.is_quiet && one.at >= said.at);
+            since().any(|one| one.at == said.at)
+                && since().all(|one| one.what.split("; ").all(|words| is_its_own(one.at, words)))
+        };
+        { self.items() }
+            .filter(|item| is_its(item))
+            .filter(only)
+            .map(|item| item.id.as_str())
+            .collect()
     }
 
     /// The row of a release with what is in it.
@@ -1346,11 +1435,15 @@ impl Board {
         if rows.is_empty() {
             return rows;
         }
+        let came_out = self.came_out_last();
         for release in self.releases() {
             if let Some(row) = at.get(release.project.as_str()).and_then(|at| rows.get_mut(*at)) {
-                let is_back = release.was_out() && !release.dropped;
                 row.releases.push(ReleaseName {
-                    taken_back: is_back.then(|| self.taken_back(release)),
+                    // Also of one that was dropped since: it was taken back all the same.
+                    taken_back: release.was_out().then(|| self.taken_back(release)),
+                    came_out: came_out
+                        .contains(&release.record.id)
+                        .then(|| self.came_out(release)),
                     ..release_name(release)
                 });
             }

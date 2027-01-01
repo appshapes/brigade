@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use brigade_board::elsewhere::STANDS_DONE;
+use brigade_board::elsewhere::{STANDS_DONE, WHY_DAYS, WHY_EPIC, WHY_VERSION};
 use brigade_board::text::{line, same_without_case};
 use brigade_board::time::Instant;
 use serde::Deserialize;
@@ -331,35 +331,50 @@ impl Judge<'_> {
     /// One that was out before the space came is not waited for, nor is one that was taken back. One of which Jira does not say since when it
     /// is finished is rather shown than lost.
     fn stands(&self, issue: &Issue, epic: Option<&Issue>) -> Stands {
+        self.weighs(issue, epic).0
+    }
+
+    /// The same, and why: of an issue that is finished there, what keeps it on the lists or took it off them. Empty where that is nothing
+    /// but the issue itself.
+    fn weighs(&self, issue: &Issue, epic: Option<&Issue>) -> (Stands, &'static str) {
         let fields = &issue.fields;
         if !fields.status.is_done() {
-            return Stands::Open;
+            return (Stands::Open, "");
         }
         if fields.status.is_dropped(self.ends) {
-            return Stands::Dropped;
+            return (Stands::Dropped, "");
         }
         let its = self.here.of.get(&issue.id);
         let is_in = |id: &String| its.is_some_and(|its| its.contains(id));
         // By the list of versions: an issue says later that one is out. One that is gone from it counts for nothing.
         let named = { fields.versions.iter() }.filter_map(|one| self.versions.get(one.id.as_str()));
-        let (waits, is_out) = match self.out {
+        let (waits, is_out, is_ahead, why) = match self.out {
             ReleasesAre::Versions => (
                 named
                     .clone()
                     .any(|one| one.is_ahead() && !self.here.out_once.contains(&one.id)),
                 named.clone().any(|one| one.released && is_in(&one.id)),
+                named.clone().any(|one| !one.released),
+                WHY_VERSION,
             ),
             ReleasesAre::Epics => {
                 let is_out =
                     |epic: &Issue| epic.fields.status.is_done() && !epic.fields.status.is_dropped(self.ends);
-                (false, epic.is_some_and(|epic| is_out(epic) && is_in(&epic.id)))
+                (
+                    false,
+                    epic.is_some_and(|epic| is_out(epic) && is_in(&epic.id)),
+                    epic.is_some_and(|epic| !is_out(epic)),
+                    WHY_EPIC,
+                )
             }
         };
         let is_long_ago =
             || instant(&fields.since).is_some_and(|since| since.seconds + DAYS * 86_400 <= self.at.seconds);
-        match !waits && (is_out || is_long_ago()) {
-            true => Stands::Done,
-            false => Stands::Open,
+        match () {
+            () if !waits && is_out => (Stands::Done, why),
+            () if !waits && is_long_ago() => (Stands::Done, WHY_DAYS),
+            () if is_ahead => (Stands::Open, why),
+            () => (Stands::Open, ""),
         }
     }
 
@@ -1229,7 +1244,7 @@ impl Kept {
                     colour: String::new(),
                 });
                 let is_another = |word: &String| !same_without_case(word, &fields.status.name);
-                let stands = judge.stands(issue, epic);
+                let (stands, because) = judge.weighs(issue, epic);
                 SourceCard {
                     id: issue.id.clone(),
                     number: number_of(&issue.key),
@@ -1247,6 +1262,7 @@ impl Kept {
                         .cloned()
                         .unwrap_or_default(),
                     stands_since: instant(&fields.since),
+                    because,
                     list,
                     // The rank alone says it.
                     order: 0,

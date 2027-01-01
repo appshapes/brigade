@@ -1176,3 +1176,101 @@ fn a_key_stands_with_the_number_and_an_epic_says_that_it_is_one() {
     changes.push(change(work, 4, 6, &json!({"comment": "Not yet."})));
     assert_eq!(with_it(&changes), Value::Null);
 }
+
+/// Home has one line for a release that came out in another tool or was taken back, and it stands for the work that the release alone
+/// changed in that moment: what somebody did with it later, or beside, is news of its own.
+#[test]
+fn a_release_stands_for_the_work_that_it_alone_changed() {
+    let file = |kind: &str, id: &str, n: usize, minute: usize, more: Value| {
+        let (_, text) = change(id, n, minute, &more);
+        (format!("{kind}/{id}/{n:09}-1796115600000-0000000{n}.json"), text)
+    };
+    let (lantern, out) = ("00000000000000d1", "00000000000000f1");
+    let id = |nth: usize| format!("00000000000000a{nth}");
+    let jira = json!({"tool": "jira"});
+    let mut files = vec![
+        file("projects", lantern, 1, 1, json!({"project": {"name": "Lantern"}})),
+        file(
+            "releases",
+            out,
+            1,
+            1,
+            json!({"release": {"project": lantern, "name": "1.4"}}),
+        ),
+    ];
+    for nth in 1..=5 {
+        let set = json!({"number": nth, "title": "One", "list": "done", "project": lantern, "releases": {"add": [out]}});
+        files.push(change(&id(nth), 1, 2, &json!({ "set": set })));
+    }
+    let by_it = |nth: usize, n: usize, minute: usize, set: Value| {
+        let theirs = json!({"tool": "jira", "why": "version"});
+        change(
+            &id(nth),
+            n,
+            minute,
+            &json!({"by": "", "theirs": theirs, "set": set}),
+        )
+    };
+    // It comes out with four, and the fifth goes on to none; the fourth gets another title in the same moment.
+    let carried: serde_json::Map<_, _> = (1..=4).map(|nth| (id(nth), json!("00000002"))).collect();
+    let came = json!({"published": "2026-12-01", "carried": carried, "without": [id(5)]});
+    let mut is_out = files.clone();
+    is_out.extend((1..=3).map(|nth| by_it(nth, 2, 10, json!({"state": "done"}))));
+    is_out.push(by_it(4, 2, 10, json!({"state": "done", "title": "Another"})));
+    is_out.push(by_it(5, 2, 10, json!({"releases": {"drop": [out]}})));
+    let of = |files: &[(String, String)], which: &str| {
+        json!(made(files).frame())["projects"][0]["releases"][0][which].clone()
+    };
+    let released = |theirs: &Value| {
+        let mut files = is_out.clone();
+        files.push(file(
+            "releases",
+            out,
+            2,
+            10,
+            json!({"by": "", "theirs": theirs, "release": came}),
+        ));
+        files
+    };
+    let there = released(&jira);
+    let line = of(&there, "came_out");
+    assert_eq!((&line["went"], &line["left"]), (&json!(4), &json!(1)), "{line}");
+    assert_eq!(line["with_it"], json!([id(1), id(2), id(3), id(5)]), "{line}");
+    assert_eq!(of(&there, "taken_back"), Value::Null);
+    // One that was out when its space came is no news, and of one that somebody here says is out Home says nothing.
+    assert_eq!(
+        of(&released(&json!({"tool": "jira", "old": true})), "came_out"),
+        Value::Null
+    );
+    assert_eq!(of(&released(&Value::Null), "came_out"), Value::Null);
+
+    // It is taken back. The second had been opened a minute before, and somebody ends the third again a minute after.
+    let mut back = there;
+    back.push(by_it(1, 3, 20, json!({"state": "open"})));
+    back.push(by_it(2, 3, 19, json!({"state": "open"})));
+    back.push(by_it(3, 3, 20, json!({"state": "open"})));
+    back.push(change(&id(3), 4, 21, &json!({"set": {"state": "done"}})));
+    back.push(by_it(5, 3, 20, json!({"releases": {"add": [out]}})));
+    back.push(file(
+        "releases",
+        out,
+        3,
+        20,
+        json!({"by": "", "theirs": jira, "release": {"published": ""}}),
+    ));
+    assert_eq!(of(&back, "came_out"), Value::Null);
+    assert_eq!(of(&back, "taken_back")["with_it"], json!([id(1), id(5)]));
+    // The version is deleted there after that, and its work is for no release any more: the line stays, and stands for the same.
+    back.push(file(
+        "releases",
+        out,
+        4,
+        30,
+        json!({"by": "", "theirs": jira, "release": {"dropped": true}}),
+    ));
+    back.extend([1, 5].map(|nth| by_it(nth, 4, 30, json!({"releases": {"drop": [out]}}))));
+    assert_eq!(of(&back, "taken_back")["with_it"], json!([id(1), id(5)]));
+    // What somebody writes on one of them is news again.
+    back.push(change(&id(1), 5, 40, &json!({"comment": "Is it?"})));
+    assert_eq!(of(&back, "taken_back")["with_it"], json!([id(5)]));
+}

@@ -39,6 +39,15 @@ const (
 	GoneUnreadable = "unreadable"
 )
 
+// Why work that is finished in the other tool ended here, or is back: what it
+// is part of there, a version or an epic, came out or is not out now, or it
+// has been finished for as many days as such work stays on the lists.
+const (
+	WhyVersion = "version"
+	WhyEpic    = "epic"
+	WhyDays    = "days"
+)
+
 // What a change can carry of another tool, at most.
 const (
 	MaxElsewhereID     = 64
@@ -211,13 +220,15 @@ type Tick struct {
 // id there, and which comment there it writes, changes or takes away. Two
 // comments of one work item with one Tool and ID are one, the later text of
 // which is shown. An Old one was there before the board there was followed, and
-// is no news to anybody.
+// is no news to anybody. Why is there where nobody there did it, and a reader
+// that does not know a word there says what was done without it.
 type Theirs struct {
 	Tool    string `json:"tool"`
 	ID      string `json:"id,omitzero"`
 	By      string `json:"by,omitzero"`
 	Deleted bool   `json:"deleted,omitzero"`
 	Old     bool   `json:"old,omitzero"`
+	Why     string `json:"why,omitzero"`
 }
 
 // A PersonElsewhere is what a person is in another tool: their id there, the
@@ -448,6 +459,9 @@ func (c *Change) sanitizeTheirs() {
 		return
 	}
 	t.ID, t.By = elsewhereID(t.ID), elsewhereID(t.By)
+	if t.Why != WhyVersion && t.Why != WhyEpic && t.Why != WhyDays {
+		t.Why = ""
+	}
 	if on := ", on " + ToolName(t.Tool); c.By != "" && !strings.HasSuffix(c.By, on) {
 		c.By = protocol.TruncateRunes(c.By, protocol.MaxHumanLabelChars-utf8.RuneCountInString(on)) + on
 	}
@@ -467,8 +481,9 @@ func (c *Change) sanitizeTheirs() {
 }
 
 // fromElsewhere sets what the item is in another tool, and says what that
-// changed. isSaid: whether the change says by itself how the work stands now.
-func (it *Item) fromElsewhere(e *Elsewhere, isSaid bool) []string {
+// changed. isSaid: whether the change says by itself how the work stands now,
+// and why: what the tool says of that.
+func (it *Item) fromElsewhere(e *Elsewhere, isSaid bool, why string) []string {
 	if e == nil {
 		return nil
 	}
@@ -487,7 +502,10 @@ func (it *Item) fromElsewhere(e *Elsewhere, isSaid bool) []string {
 		if isBack {
 			what = append(what, "comes from "+ToolName(e.Tool)+" again")
 		}
+		reason := whyItStands(e.Stands, why)
 		switch {
+		case reason != "":
+			what = append(what, reason+on)
 		case e.Stands == ElsewhereOpen && isBack:
 		// What had ended by what it is part of there can come back by that
 		// too, and is then finished there as before.
@@ -521,6 +539,24 @@ func (it *Item) fromElsewhere(e *Elsewhere, isSaid bool) []string {
 		what = append(what, "changed"+on)
 	}
 	return what
+}
+
+// whyItStands is the words for a Why, by how the work stands there now; empty
+// where the two do not go together.
+func whyItStands(stands, why string) string {
+	switch {
+	case stands == ElsewhereOpen && why == WhyVersion:
+		return "its version is not out now"
+	case stands == ElsewhereOpen && why == WhyEpic:
+		return "its epic is not done now"
+	case stands == ElsewhereDone && why == WhyVersion:
+		return "its version is out"
+	case stands == ElsewhereDone && why == WhyEpic:
+		return "its epic is done"
+	case stands == ElsewhereDone && why == WhyDays:
+		return "finished for 14 days"
+	}
+	return ""
 }
 
 // putRight says of whom on the card an owner of the team said that they are

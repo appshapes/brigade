@@ -1,0 +1,358 @@
+{
+  "rule": "Work that is finished in another tool and ends here, or is back, by what it is part of there or after its days says so behind what was done here, also where somebody here had opened it before. A word that is not known, or that does not go with how the work stands, says nothing.",
+  "files": [
+    {
+      "path": "items/0000000000000001/000000001-1796083200000-00000001.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 1, \"at\": \"2026-12-01T00:00:00Z\", \"theirs\": {\"tool\": \"jira\"}, \"set\": {\"number\": 41, \"title\": \"Check the timetable of the spring\", \"list\": \"done\", \"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"Done\", \"id\": \"10041\", \"number\": 41, \"key\": \"FERRY-41\", \"stands\": \"open\"}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000002-1796086800000-00000002.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 2, \"at\": \"2026-12-01T01:00:00Z\", \"theirs\": {\"tool\": \"jira\", \"why\": \"version\"}, \"set\": {\"state\": \"done\", \"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"Done\", \"id\": \"10041\", \"number\": 41, \"key\": \"FERRY-41\", \"stands\": \"done\"}}}"
+    },
+    {
+      "path": "items/0000000000000001/000000003-1796090400000-00000003.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 3, \"at\": \"2026-12-01T02:00:00Z\", \"theirs\": {\"tool\": \"jira\", \"why\": \"version\"}, \"set\": {\"state\": \"open\", \"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"Done\", \"id\": \"10041\", \"number\": 41, \"key\": \"FERRY-41\", \"stands\": \"open\"}}}"
+    },
+    {
+      "path": "items/0000000000000002/000000001-1796094000000-00000004.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000002\", \"seq\": 1, \"at\": \"2026-12-01T03:00:00Z\", \"theirs\": {\"tool\": \"jira\"}, \"set\": {\"number\": 42, \"title\": \"Say when the last ferry goes\", \"list\": \"done\", \"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"Done\", \"id\": \"10042\", \"number\": 42, \"key\": \"FERRY-42\", \"stands\": \"open\"}}}"
+    },
+    {
+      "path": "items/0000000000000002/000000002-1796097600000-00000005.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000002\", \"seq\": 2, \"at\": \"2026-12-01T04:00:00Z\", \"theirs\": {\"tool\": \"jira\", \"why\": \"epic\"}, \"set\": {\"state\": \"done\", \"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"Done\", \"id\": \"10042\", \"number\": 42, \"key\": \"FERRY-42\", \"stands\": \"done\"}}}"
+    },
+    {
+      "path": "items/0000000000000002/000000003-1796101200000-00000006.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000002\", \"seq\": 3, \"at\": \"2026-12-01T05:00:00Z\", \"theirs\": {\"tool\": \"jira\", \"why\": \"epic\"}, \"set\": {\"state\": \"open\", \"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"Done\", \"id\": \"10042\", \"number\": 42, \"key\": \"FERRY-42\", \"stands\": \"open\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000001-1796104800000-00000007.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 1, \"at\": \"2026-12-01T06:00:00Z\", \"theirs\": {\"tool\": \"jira\"}, \"set\": {\"number\": 43, \"title\": \"Count the cars on the deck\", \"list\": \"done\", \"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"Done\", \"id\": \"10043\", \"number\": 43, \"key\": \"FERRY-43\", \"stands\": \"open\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000002-1796108400000-00000008.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 2, \"at\": \"2026-12-01T07:00:00Z\", \"theirs\": {\"tool\": \"jira\", \"why\": \"days\"}, \"set\": {\"state\": \"done\", \"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"Done\", \"id\": \"10043\", \"number\": 43, \"key\": \"FERRY-43\", \"stands\": \"done\"}}}"
+    },
+    {
+      "path": "items/0000000000000003/000000003-1796112000000-00000009.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000003\", \"seq\": 3, \"at\": \"2026-12-01T08:00:00Z\", \"theirs\": {\"tool\": \"jira\"}, \"set\": {\"state\": \"open\", \"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"Done\", \"id\": \"10043\", \"number\": 43, \"key\": \"FERRY-43\", \"stands\": \"open\"}}}"
+    },
+    {
+      "path": "items/0000000000000004/000000001-1796115600000-0000000a.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000004\", \"seq\": 1, \"at\": \"2026-12-01T09:00:00Z\", \"theirs\": {\"tool\": \"jira\"}, \"set\": {\"number\": 44, \"title\": \"Paint the ramp\", \"list\": \"done\", \"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"Done\", \"id\": \"10044\", \"number\": 44, \"key\": \"FERRY-44\", \"stands\": \"open\"}}}"
+    },
+    {
+      "path": "items/0000000000000004/000000002-1796119200000-0000000b.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000004\", \"seq\": 2, \"at\": \"2026-12-01T10:00:00Z\", \"theirs\": {\"tool\": \"jira\", \"why\": \"version\"}, \"set\": {\"state\": \"done\", \"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"Done\", \"id\": \"10044\", \"number\": 44, \"key\": \"FERRY-44\", \"stands\": \"done\"}}}"
+    },
+    {
+      "path": "items/0000000000000004/000000003-1796122800000-0000000c.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000004\", \"seq\": 3, \"at\": \"2026-12-01T11:00:00Z\", \"by\": \"Kim\", \"set\": {\"state\": \"open\"}}"
+    },
+    {
+      "path": "items/0000000000000004/000000004-1796126400000-0000000d.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000004\", \"seq\": 4, \"at\": \"2026-12-01T12:00:00Z\", \"theirs\": {\"tool\": \"jira\", \"why\": \"version\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"Done\", \"id\": \"10044\", \"number\": 44, \"key\": \"FERRY-44\", \"stands\": \"open\"}}}"
+    },
+    {
+      "path": "items/0000000000000005/000000001-1796130000000-0000000e.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000005\", \"seq\": 1, \"at\": \"2026-12-01T13:00:00Z\", \"theirs\": {\"tool\": \"jira\"}, \"set\": {\"number\": 45, \"title\": \"Write the notice\", \"list\": \"done\", \"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"Done\", \"id\": \"10045\", \"number\": 45, \"key\": \"FERRY-45\", \"stands\": \"open\"}}}"
+    },
+    {
+      "path": "items/0000000000000005/000000002-1796133600000-0000000f.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000005\", \"seq\": 2, \"at\": \"2026-12-01T14:00:00Z\", \"theirs\": {\"tool\": \"jira\", \"why\": \"the moon\"}, \"set\": {\"state\": \"done\", \"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"Done\", \"id\": \"10045\", \"number\": 45, \"key\": \"FERRY-45\", \"stands\": \"done\"}}}"
+    },
+    {
+      "path": "items/0000000000000005/000000003-1796137200000-00000010.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000005\", \"seq\": 3, \"at\": \"2026-12-01T15:00:00Z\", \"theirs\": {\"tool\": \"jira\", \"why\": \"days\"}, \"set\": {\"elsewhere\": {\"tool\": \"jira\", \"connection\": \"00000000000000e1\", \"board_id\": \"10001\", \"board\": \"Ferry app\", \"list\": \"Done\", \"id\": \"10045\", \"number\": 45, \"key\": \"FERRY-45\", \"stands\": \"open\"}}}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 41,
+        "title": "Check the timetable of the spring",
+        "title_version": "00000001",
+        "list": "done",
+        "list_name": "Done",
+        "tags": [],
+        "state": "open",
+        "elsewhere": {
+          "tool": "jira",
+          "connection": "00000000000000e1",
+          "id": "10041",
+          "number": 41,
+          "key": "FERRY-41",
+          "board_id": "10001",
+          "board": "Ferry app",
+          "list": "Done",
+          "stands": "open"
+        },
+        "created_at": "2026-12-01T00:00:00Z",
+        "created_theirs": {
+          "tool": "jira"
+        },
+        "updated_at": "2026-12-01T02:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-01T00:00:00Z",
+            "what": "created in Done",
+            "theirs": {
+              "tool": "jira"
+            }
+          },
+          {
+            "at": "2026-12-01T01:00:00Z",
+            "what": "ended: done; its version is out in Jira",
+            "theirs": {
+              "tool": "jira",
+              "why": "version"
+            }
+          },
+          {
+            "at": "2026-12-01T02:00:00Z",
+            "what": "reopened; its version is not out now in Jira",
+            "theirs": {
+              "tool": "jira",
+              "why": "version"
+            }
+          }
+        ],
+        "stands": "done"
+      },
+      {
+        "id": "0000000000000002",
+        "number": 42,
+        "title": "Say when the last ferry goes",
+        "title_version": "00000004",
+        "list": "done",
+        "list_name": "Done",
+        "tags": [],
+        "state": "open",
+        "elsewhere": {
+          "tool": "jira",
+          "connection": "00000000000000e1",
+          "id": "10042",
+          "number": 42,
+          "key": "FERRY-42",
+          "board_id": "10001",
+          "board": "Ferry app",
+          "list": "Done",
+          "stands": "open"
+        },
+        "created_at": "2026-12-01T03:00:00Z",
+        "created_theirs": {
+          "tool": "jira"
+        },
+        "updated_at": "2026-12-01T05:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-01T03:00:00Z",
+            "what": "created in Done",
+            "theirs": {
+              "tool": "jira"
+            }
+          },
+          {
+            "at": "2026-12-01T04:00:00Z",
+            "what": "ended: done; its epic is done in Jira",
+            "theirs": {
+              "tool": "jira",
+              "why": "epic"
+            }
+          },
+          {
+            "at": "2026-12-01T05:00:00Z",
+            "what": "reopened; its epic is not done now in Jira",
+            "theirs": {
+              "tool": "jira",
+              "why": "epic"
+            }
+          }
+        ],
+        "stands": "done"
+      },
+      {
+        "id": "0000000000000003",
+        "number": 43,
+        "title": "Count the cars on the deck",
+        "title_version": "00000007",
+        "list": "done",
+        "list_name": "Done",
+        "tags": [],
+        "state": "open",
+        "elsewhere": {
+          "tool": "jira",
+          "connection": "00000000000000e1",
+          "id": "10043",
+          "number": 43,
+          "key": "FERRY-43",
+          "board_id": "10001",
+          "board": "Ferry app",
+          "list": "Done",
+          "stands": "open"
+        },
+        "created_at": "2026-12-01T06:00:00Z",
+        "created_theirs": {
+          "tool": "jira"
+        },
+        "updated_at": "2026-12-01T08:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-01T06:00:00Z",
+            "what": "created in Done",
+            "theirs": {
+              "tool": "jira"
+            }
+          },
+          {
+            "at": "2026-12-01T07:00:00Z",
+            "what": "ended: done; finished for 14 days in Jira",
+            "theirs": {
+              "tool": "jira",
+              "why": "days"
+            }
+          },
+          {
+            "at": "2026-12-01T08:00:00Z",
+            "what": "reopened",
+            "theirs": {
+              "tool": "jira"
+            }
+          }
+        ],
+        "stands": "done"
+      },
+      {
+        "id": "0000000000000004",
+        "number": 44,
+        "title": "Paint the ramp",
+        "title_version": "0000000a",
+        "list": "done",
+        "list_name": "Done",
+        "tags": [],
+        "state": "open",
+        "elsewhere": {
+          "tool": "jira",
+          "connection": "00000000000000e1",
+          "id": "10044",
+          "number": 44,
+          "key": "FERRY-44",
+          "board_id": "10001",
+          "board": "Ferry app",
+          "list": "Done",
+          "stands": "open"
+        },
+        "created_at": "2026-12-01T09:00:00Z",
+        "created_theirs": {
+          "tool": "jira"
+        },
+        "updated_at": "2026-12-01T12:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-01T09:00:00Z",
+            "what": "created in Done",
+            "theirs": {
+              "tool": "jira"
+            }
+          },
+          {
+            "at": "2026-12-01T10:00:00Z",
+            "what": "ended: done; its version is out in Jira",
+            "theirs": {
+              "tool": "jira",
+              "why": "version"
+            }
+          },
+          {
+            "at": "2026-12-01T11:00:00Z",
+            "by": "Kim",
+            "what": "reopened"
+          },
+          {
+            "at": "2026-12-01T12:00:00Z",
+            "what": "its version is not out now in Jira",
+            "theirs": {
+              "tool": "jira",
+              "why": "version"
+            }
+          }
+        ],
+        "stands": "done"
+      },
+      {
+        "id": "0000000000000005",
+        "number": 45,
+        "title": "Write the notice",
+        "title_version": "0000000e",
+        "list": "done",
+        "list_name": "Done",
+        "tags": [],
+        "state": "done",
+        "elsewhere": {
+          "tool": "jira",
+          "connection": "00000000000000e1",
+          "id": "10045",
+          "number": 45,
+          "key": "FERRY-45",
+          "board_id": "10001",
+          "board": "Ferry app",
+          "list": "Done",
+          "stands": "open"
+        },
+        "created_at": "2026-12-01T13:00:00Z",
+        "created_theirs": {
+          "tool": "jira"
+        },
+        "updated_at": "2026-12-01T15:00:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-01T13:00:00Z",
+            "what": "created in Done",
+            "theirs": {
+              "tool": "jira"
+            }
+          },
+          {
+            "at": "2026-12-01T14:00:00Z",
+            "what": "ended: done",
+            "theirs": {
+              "tool": "jira"
+            }
+          },
+          {
+            "at": "2026-12-01T15:00:00Z",
+            "what": "is open again in Jira",
+            "theirs": {
+              "tool": "jira",
+              "why": "days"
+            }
+          }
+        ],
+        "stands": "done"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 46,
+    "finished_list": "done"
+  }
+}

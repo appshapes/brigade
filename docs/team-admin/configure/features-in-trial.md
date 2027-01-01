@@ -235,7 +235,7 @@ A script that copies a space puts the key at the front of each title, as in "KEY
 | Title, text, list and person | As in Jira. The title and the text from before stand in its history |
 | Number, comments, and its place under a roadmap item | They stay. It is called by its key, and its number goes on finding it. A comment from Jira that is on it already does not come again |
 | Tags | They stay, and Jira's are added. Only the tag `jira` goes |
-| One that was finished in Jira long ago | It ends here, as done or dropped |
+| One that was finished in Jira | Where such work has left the lists by now, it ends here, as done or dropped. Only its title becomes Jira's, and its text stays. Where it has not, it follows Jira like the others |
 | One that has ended here and goes on in Jira | It is open again |
 
 Two kinds are not clear. Their work items stay in Jira, because as new ones they would be here twice:
@@ -260,7 +260,7 @@ The page **Jira**, under **The team**, tells everybody in the team how many work
 
 **It stays in step.** What somebody adds, moves, changes or finishes in Jira is so here mostly within a minute, and so is a comment. A few things can take up to an hour, and longer in a very large space: a link between two work items, a work item that went to another space, and one that Brigade may not open any more. Once a day Brigade reads the whole space again, and a change that it did not recognise before comes then.
 
-- **A version that is released in Jira comes out here,** and its finished work leaves the lists with it. In a space with no versions an epic that is done does the same. When Jira takes that back, the release is one to come here again, and Home says so.
+- **A version that is released in Jira comes out here,** and its finished work leaves the lists with it. In a space with no versions an epic that is done does the same. When Jira takes that back, the release is one to come here again. Home has one line for each of the two, and it stands for all the work that only this changed.
 - **Finished work with no version to wait for** leaves the lists 14 days after it was finished.
 - **A work item that is deleted in Jira,** or that Brigade may not open any more, ends here, unless somebody worked on it here. Jira does not say which of the two it is.
 - **What you do here stays here.** The page lists it under **Changed here and not in Jira**: work in another list, with another title or in another release than there. When somebody changes the same thing in Jira later, theirs holds. Of a title or a description both texts stand, until somebody here says which it is to be.

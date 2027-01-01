@@ -383,6 +383,11 @@ pub struct SourceCard {
     pub has_lost: bool,
     /// Since when it stands as it does, where the tool says it.
     pub stands_since: Option<Instant>,
+    /// Why one that is finished there is on the lists all the same, or is not any more: one of the words that [`Theirs::why`] can be, and
+    /// empty where nothing but the card itself is the reason.
+    ///
+    /// [`Theirs::why`]: brigade_board::elsewhere::Theirs::why
+    pub because: &'static str,
     /// The tool's word for how it stands, where its list has another name, and the one with which it ended.
     pub stands_as: String,
     pub ended_as: String,
