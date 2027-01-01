@@ -19,6 +19,7 @@ Stays {
     hidden: 1,
     epics: 0,
     above: 0,
+    above_are: {},
     notes_for_some: 0,
     notes_of_others: 0,
     not_whole: 0,

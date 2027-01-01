@@ -174,7 +174,7 @@ pub struct Release {
 }
 
 /// How much stays there, by its reason. What is finished is among the cards, and says so.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Stays {
     /// Issues that only some may read, of those that this account can.
     pub for_some: usize,
@@ -183,6 +183,8 @@ pub struct Stays {
     /// Of what goes on: epics that are no release and no tag, and issues of a level above them.
     pub epics: usize,
     pub above: usize,
+    /// The types of those above, by their names there.
+    pub above_are: BTreeSet<String>,
     /// Of the issues that come: comments that only some may read, then those that no active account of a person wrote.
     pub notes_for_some: usize,
     pub notes_of_others: usize,
@@ -582,7 +584,9 @@ pub fn read(
 
     let releases = releases(&space, &versions, &comes, &all, out);
     let go_on = || issues.iter().filter(|issue| !issue.fields.status.is_done());
-    stays.above = go_on().filter(|issue| issue.fields.is.level > 1).count();
+    let above = || go_on().filter(|issue| issue.fields.is.level > 1);
+    stays.above = above().count();
+    stays.above_are = above().map(|issue| issue.fields.is.name.clone()).collect();
     let used: BTreeSet<&str> = match out {
         Out::Epics => releases.iter().map(|one| one.id.as_str()).collect(),
         Out::Versions => comes

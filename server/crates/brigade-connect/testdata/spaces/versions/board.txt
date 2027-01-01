@@ -110,6 +110,9 @@ Stays {
     hidden: 2,
     epics: 1,
     above: 1,
+    above_are: {
+        "Initiative",
+    },
     notes_for_some: 4,
     notes_of_others: 3,
     not_whole: 2,
