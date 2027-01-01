@@ -33,6 +33,7 @@ macro_rules! members {
     };
 }
 
+pub mod differs;
 pub mod names;
 pub mod text;
 

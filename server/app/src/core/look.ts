@@ -15,11 +15,11 @@ export interface Said {
 
 export const count = (n: number): string => n.toLocaleString("en-US");
 /** "One password", "3 passwords". */
-const many = (n: number, one: string, more = `${one}s`): string => (n === 1 ? `One ${one}` : `${count(n)} ${more}`);
+export const many = (n: number, one: string, more = `${one}s`): string => (n === 1 ? `One ${one}` : `${count(n)} ${more}`);
 /** Up to three by name, and how many others. */
 const some = (names: readonly string[], others: string): string =>
   names.length <= 3 ? listed(names) : `${names.slice(0, 2).join(", ")} and ${count(names.length - 2)} other ${others}`;
-const quoted = (name = ""): string => `“${name}”`;
+export const quoted = (name = ""): string => `“${name}”`;
 
 /** What a tool's work looks like on the board, as far as the board's own code needs it to draw it. */
 export function shownOf(board: BoardAnswer): Shown {
@@ -59,10 +59,13 @@ const WORDS: Record<LeftThere["why"], (all: LeftThere[], sum: number, tool: stri
       : { what: `${count(all.length)} long titles.`, then: `The longest is that of card ${longest.card}, with ${count(longest.count)} characters. They are cut here, and stand whole under the text.` };
   },
   // The server knows on which card, and not how many there are.
-  password: (all, _, tool) => ({
-    what: `${many(all.length, "card")} with a password.`,
-    then: `${some(all.map(({ title }) => quoted(title)), "cards")} ${all.length === 1 ? "comes" : "come"}, and what looks like a password in ${all.length === 1 ? "it" : "them"} stays on ${tool}.`,
-  }),
+  password: (all, _, tool) => {
+    const [one, at] = tool === "Jira" ? ["work item", "in Jira"] : ["card", `on ${tool}`];
+    return {
+      what: `${many(all.length, one)} with a password.`,
+      then: `${some(all.map(({ title }) => quoted(title)), `${one}s`)} ${all.length === 1 ? "comes" : "come"}, and what looks like a password in ${all.length === 1 ? "it" : "them"} stays ${at}.`,
+    };
+  },
   long_text: (all, _, tool) => ({ what: `${many(all.length, "long text")}.`, then: `${some(all.map(({ card }) => `Card ${card}`), "cards")} ${all.length === 1 ? "has" : "have"} more in ${all.length === 1 ? "its" : "their"} text than there is room for here. The rest stays on ${tool}.` }),
   long_ticks: (all, _, tool) => ({ what: `${many(all.length, "long checklist")}.`, then: `${some(all.map(({ card }) => `Card ${card}`), "cards")} ${all.length === 1 ? "has" : "have"} more to tick than there is room for here. The rest stays on ${tool}.` }),
   too_many_labels: (all, sum, tool) => ({ what: `${many(sum, "label")} too many.`, then: `${some(all.map(({ card }) => `Card ${card}`), "cards")} ${all.length === 1 ? "has" : "have"} more than a work item can. ${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
@@ -83,6 +86,8 @@ const WORDS: Record<LeftThere["why"], (all: LeftThere[], sum: number, tool: stri
   },
   old_comments: (all, sum, tool) => ({ what: `${many(sum, "old comment")}.`, then: `${some(all.map(({ card }) => `Card ${card}`), "cards")} ${all.length === 1 ? "has" : "have"} very many. The newest come, and the others stay on ${tool}.` }),
   missing_comments: (all, sum, tool) => ({ what: `${many(sum, "comment")} did not come.`, then: `${tool} counts ${sum === 1 ? "it" : "them"} on ${some(all.map(({ card }) => `card ${card}`), "cards")} and does not hand ${sum === 1 ? "it" : "them"} out.` }),
+  comments_no_person: (_, sum) => ({ what: sum === 1 ? "One comment by a program or a closed account" : `${count(sum)} comments by programs and closed accounts`, then: `${sum === 1 ? "stays" : "stay"} in Jira. A comment comes here when it is by a person with an active account.` }),
+  comments_for_some: (_, sum) => ({ what: `${many(sum, "comment")} that only some may read`, then: `${sum === 1 ? "stays" : "stay"} in Jira.` }),
   own_comments: (_, sum, tool) => ({ what: `${many(sum, "comment")} that Brigade wrote there.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),
   archived_cards: (_, sum, tool) => ({ what: `${many(sum, "archived card")}.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}. Once the board is here, you can bring ${sum === 1 ? "it" : "them"} too.` }),
   lines: (_, sum, tool) => ({ what: `${many(sum, "separator")} between cards.`, then: `${sum === 1 ? "It stays" : "They stay"} on ${tool}.` }),

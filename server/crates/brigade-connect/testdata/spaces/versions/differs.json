@@ -1,0 +1,90 @@
+{
+  "boards": [
+    {
+      "cards": 7,
+      "comes": true,
+      "commenters": "workspace",
+      "id": "10041",
+      "link": "https://quay.example/browse/QUAY",
+      "name": "Quay app",
+      "uses": [
+        "sprints",
+        "estimates",
+        "components",
+        "web links"
+      ]
+    }
+  ],
+  "left": [
+    {
+      "board": "Quay app",
+      "count": 1,
+      "name": "Tomas Reed",
+      "why": "unassigned"
+    },
+    {
+      "board": "Quay app",
+      "card": 6,
+      "count": 2,
+      "of": [
+        "label-12",
+        "label-13"
+      ],
+      "title": "Prams are counted twice",
+      "why": "too_many_labels"
+    },
+    {
+      "board": "Quay app",
+      "count": 1,
+      "name": "Boarding without a signal",
+      "of": [
+        "Boarding, without a signal"
+      ],
+      "why": "changed_label"
+    },
+    {
+      "board": "Quay app",
+      "count": 1,
+      "why": "files"
+    },
+    {
+      "board": "Quay app",
+      "card": 4,
+      "count": 7,
+      "title": "The boarding pass opens without a signal",
+      "why": "missing_comments"
+    },
+    {
+      "board": "Quay app",
+      "count": 1,
+      "why": "own_comments"
+    }
+  ],
+  "there": {
+    "above": 1,
+    "above_types": [
+      "Initiative"
+    ],
+    "epics": 1,
+    "finished": 3,
+    "for_some": 3,
+    "hidden": 2,
+    "key": "QUAY-13",
+    "lost": 2,
+    "more_fields": 2,
+    "releases": 10,
+    "releases_are": "versions",
+    "rows": [
+      "due",
+      "priority",
+      "linked",
+      "reported_by"
+    ],
+    "subtasks": 1,
+    "types": [
+      "Task",
+      "Bug",
+      "Subtask"
+    ]
+  }
+}
