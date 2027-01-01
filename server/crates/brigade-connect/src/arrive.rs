@@ -1505,6 +1505,12 @@ fn word_of(uses: Uses) -> &'static str {
         Uses::TickDates => "the dates of single ticks",
         Uses::TickPeople => "the people of single ticks",
         Uses::About => "what the board says about itself",
+        Uses::Sprints => "sprints",
+        Uses::Estimates => "estimates",
+        Uses::LoggedTime => "logged time",
+        Uses::Components => "components",
+        Uses::FoundIn => "the versions in which a fault was found",
+        Uses::WebLinks => "web links",
     }
 }
 

@@ -10,6 +10,8 @@ pub struct Tool {
     pub key: &'static str,
     pub name: &'static str,
     pub takes: Takes,
+    pub writers: Writers,
+    pub was: Was,
 }
 
 impl PartialEq for Tool {
@@ -19,6 +21,32 @@ impl PartialEq for Tool {
 }
 
 impl Eq for Tool {}
+
+/// Who says whose comments and files come.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Writers {
+    /// Those of whoever is among the board's `people` come. [`SourceBoard::stays`] is empty then.
+    OnTheBoard,
+    /// The tool says it of each: what it hands over comes, and what stays is in [`SourceBoard::stays`].
+    AsTold,
+}
+
+/// What [`Deed::was`] has of a card's text. A title is always the title itself, and where nothing is known there is none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Was {
+    TheText,
+    /// The whole of it, in another form than the one that a text comes in.
+    AnotherForm,
+    PartOfIt,
+}
+
+/// To how many people a card can be given.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Given {
+    Several,
+    /// Whoever it is given to takes the place of the one before.
+    One,
+}
 
 /// What a tool takes of what is written here. Each length is in characters.
 #[derive(Clone, Copy, Debug)]
@@ -32,6 +60,7 @@ pub struct Takes {
     /// Whether a text there can be written over by ours. Where the tool's own form of a text has more in it than comes here, that would be
     /// taken away.
     pub is_text_ours_to_write: bool,
+    pub people: Given,
     /// The address by which a text there shows a file that hangs on the same card: of the card, the file and the file's name.
     pub shows: fn(&str, &str, &str) -> Option<String>,
     /// A text of a card with the name alone of each file that it shows so.
@@ -72,6 +101,13 @@ pub enum Uses {
     TickPeople,
     /// A text about the board as a whole.
     About,
+    Sprints,
+    Estimates,
+    LoggedTime,
+    Components,
+    /// The versions in which a fault was found.
+    FoundIn,
+    WebLinks,
 }
 
 /// One board there.
@@ -108,6 +144,95 @@ pub struct SourceBoard {
     /// Who did what to its cards, as far as the tool's history was read: the oldest first.
     pub deeds: Vec<Deed>,
     pub uses: Vec<Uses>,
+    /// How many fields of the tool's own its cards use, past those that `uses` names.
+    pub more_fields: usize,
+    /// The comments and the files that stay there, of the cards that were read whole.
+    pub stays: Vec<StaysThere>,
+    /// What else stays there, counted, where the board was read whole.
+    pub behind: Vec<Behind>,
+    /// None where they were not read. Else each one that was, also one that is out.
+    pub releases: Option<Vec<SourceRelease>>,
+    /// What they are there; none where the tool has no releases.
+    pub releases_are: Option<ReleasesAre>,
+    /// Whether it has versions though its epics are the releases.
+    pub could_be_versions: bool,
+    /// Those that will not come out any more, by their ids. One that is merely missing is none of them, and one that is handed over again
+    /// is there again.
+    pub releases_gone: Vec<String>,
+    /// What ends work there, each by itself, though all of them can be one list in `lists`.
+    pub ends: Vec<End>,
+    /// The highest number that a card there has, also of those that are not handed over; 0 where the cards say it.
+    pub highest: i64,
+}
+
+/// A comment or a file that stays there. It has no text, no name and no writer, so that none of them can come this way.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StaysThere {
+    pub id: String,
+    /// The id of its card.
+    pub card: String,
+    pub is: Piece,
+    pub why: NotHere,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Piece {
+    Note,
+    File,
+}
+
+/// Why the tool says of a comment or a file that it stays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum NotHere {
+    /// It is of nobody who is a person with an active account. What is here of it already is left alone.
+    NoActivePerson,
+    /// The tool shows it to some people alone. What is here of it goes, as if it had been deleted there.
+    ForSome,
+}
+
+/// What of a board stays there, and how many.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Behind {
+    /// Cards that the tool shows to some people alone, and to the account that reads the board.
+    ForSome(usize),
+    /// Cards that the account cannot open: so many at most.
+    Hidden(usize),
+    /// Those that had ended before the board came. They are not among its `cards`.
+    Finished(usize),
+    /// Epics that are no release here.
+    Epics(usize),
+    /// What stands above the epics and has not ended, with the tool's own words for what it is.
+    AboveEpics { count: usize, types: Vec<String> },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReleasesAre {
+    Epics,
+    Versions,
+}
+
+/// What work goes out in.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SourceRelease {
+    pub id: String,
+    /// Whole, as it stands there.
+    pub name: String,
+    /// The tool's key for it, where it has one.
+    pub key: String,
+    pub text: String,
+    pub link: Option<String>,
+    /// As 2027-01-31.
+    pub day: Option<String>,
+    pub is_out: bool,
+}
+
+/// What ends the work of a card that comes to it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct End {
+    pub id: String,
+    pub name: String,
+    /// Whether the work is not going to be done then.
+    pub is_dropped: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -115,6 +240,16 @@ pub struct SourceList {
     pub id: String,
     pub name: String,
     pub is_archived: bool,
+    /// None where the tool does not say it: its name is looked at then.
+    pub means: Option<Means>,
+}
+
+/// What a list is for, by the tool's own word.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Means {
+    New,
+    InProgress,
+    Done,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -123,6 +258,8 @@ pub struct SourcePerson {
     pub name: String,
     /// What tells two of one name apart there.
     pub username: String,
+    /// Their own page there, or empty.
+    pub link: String,
 }
 
 /// What a card is: work, or something that only looks like it.
@@ -161,10 +298,12 @@ impl Stands {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SourceCard {
     pub id: String,
     pub number: i64,
+    /// The whole key that the number is a part of, where the tool has one.
+    pub key: String,
     pub link: String,
     pub is: Is,
     pub title: String,
@@ -173,6 +312,8 @@ pub struct SourceCard {
     pub list: String,
     /// What the tool orders the cards of a list by: one behind another has the greater. Nothing else can be told from it.
     pub order: u64,
+    /// The same as a text, behind `order`, where the tool has a text for it.
+    pub rank: String,
     /// How it stands by itself. In a list that is archived it is off the board all the same: [`Self::stands_in`].
     pub stands: Stands,
     /// Whether no more was asked of it than where it is and how it stands. The rest says nothing then.
@@ -198,6 +339,97 @@ pub struct SourceCard {
     pub made_by: Option<SourcePerson>,
     /// Whether the tool's history says that the account that reads the board made it.
     pub is_own: bool,
+    /// What is a tag here and no label there. They go before its labels.
+    pub tags: Vec<SourceTag>,
+    /// What stands beside its text, in this order.
+    pub lines: Vec<Line>,
+    /// The ids of the releases that it is in.
+    pub releases: Vec<String>,
+    /// Whether its text has something there that did not come.
+    pub has_lost: bool,
+    /// Since when it stands as it does, where the tool says it.
+    pub stands_since: Option<Instant>,
+    /// The tool's word for how it stands, where its list has another name, and the one with which it ended.
+    pub stands_as: String,
+    pub ended_as: String,
+    pub ways: Ways,
+}
+
+/// A word of a card that is a tag here.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SourceTag {
+    /// Whole, as it stands there.
+    pub name: String,
+    /// The key of what it names, by which two of one name are told apart; empty where it is a word alone.
+    pub key: String,
+}
+
+/// One thing that stands beside a card's text. What it is called here is ours to say, and none of the tool's words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Line {
+    /// A day, as 2027-01-31. It has no time.
+    Due(String),
+    Priority(String),
+    PartOf(Other),
+    /// Each with the tool's word for what it is to this one, such as "blocks".
+    Linked(Vec<(String, Other)>),
+    /// Somebody of the board's `people` or `former`, by their id.
+    ReportedBy(String),
+}
+
+/// Another card.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Other {
+    pub id: String,
+    pub key: String,
+    pub link: String,
+    /// None where that card is one that stays there.
+    pub title: Option<String>,
+}
+
+/// Where a card can go from where it is.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Ways {
+    #[default]
+    Anywhere,
+    /// By these alone. There can be none.
+    These(Vec<Way>),
+    /// They were not read, so that nothing is known of any.
+    Unknown,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Way {
+    /// What the tool calls it.
+    pub id: String,
+    pub to: To,
+    /// What it asks for first.
+    pub wants: Vec<Wants>,
+}
+
+/// Where a way leads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum To {
+    /// A list, by its id.
+    List(String),
+    /// What the board's owner named for work that is done, and for work that is dropped.
+    Done,
+    Dropped,
+}
+
+/// Something that has to be filled in there before a card can go.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Wants {
+    /// Its name there.
+    pub field: String,
+    pub when: When,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum When {
+    Before,
+    /// While the card goes, and at no other time.
+    OnlyDuring,
 }
 
 impl SourceCard {
@@ -261,8 +493,11 @@ pub struct Row {
     pub list: String,
     /// As a card's.
     pub order: u64,
+    pub rank: String,
     /// When something about it was changed last, as the tool writes it.
     pub active: String,
+    /// As a card's.
+    pub stands_since: Option<Instant>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -299,12 +534,27 @@ pub struct SourceNote {
     pub text: String,
 }
 
-/// A card that was deleted, or moved to another board.
+/// A card that is on the board no more.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Gone {
     pub card: String,
-    /// The id and the name of the board that it is on now; `None` for a deleted one.
+    /// The id and the name of the board that it is on now; `None` for a deleted one, unless `how` says something else.
     pub to: Option<(String, String)>,
+    pub how: How,
+}
+
+/// How a card left its board.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum How {
+    /// As [`Gone::to`] says.
+    #[default]
+    AsSaid,
+    /// It was moved to a board that is not named.
+    Moved,
+    /// The tool shows it to some people alone now.
+    ForSome,
+    /// It cannot be read any more, and the tool does not say why.
+    Unreadable,
 }
 
 /// What somebody does to a card there.
