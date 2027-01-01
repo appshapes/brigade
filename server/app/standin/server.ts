@@ -214,7 +214,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     look.readings = [its];
     readings.set(its, dropped);
     if (dropped) for (const end of look.beside.there!.ends) end.is_dropped = dropped.includes(end.id);
-    look.beside.there!.is_everybodys = !!switches.jira!.is_everybodys;
+    look.beside.there!.administers = !!switches.jira!.administers;
     return look;
   };
 
@@ -310,9 +310,9 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       switches.jira ??= {};
       if (another) switches.jira = { code: "ferry-4M7X" }, key = undefined;
       else if (key !== switches.jira.key) switches.jira.key = key?.toUpperCase();
-      const { space, is_everybodys, code = "ferry-7Q2K", key: now, ...others } = switches.jira;
+      const { space, administers, code = "ferry-7Q2K", key: now, ...others } = switches.jira;
       const there = { site: "strait-ferries.example", account: { name: "Brigade", address: "brigade-4k2m9x7qpd@serviceaccount.example" } };
-      return space ? { ...there, space, ...(is_everybodys && { is_everybodys }) } : { ...there, code, ...(now && { key: now, for_seconds: 0, seen_seconds: 4 }), ...others };
+      return space ? { ...there, space, ...(administers && { administers }) } : { ...there, code, ...(now && { key: now, for_seconds: 0, seen_seconds: 4 }), ...others };
     },
     bring: (asks, board) => {
       const { answers, shown } = asks;

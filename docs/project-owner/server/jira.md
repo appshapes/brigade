@@ -74,14 +74,14 @@ All teams use the one account, and it can open spaces that nobody gave it. So an
 
 Until then the app says of every key the same, whether there is no such space, Brigade may not open it or the code is missing. So nobody can learn from it which spaces your company has.
 
-**On a Free site everybody who uses the Jira can change every description.** There the code shows that one of them put it there, and not that they look after the space. The app says so to the owner.
+**On a Free site everybody who uses the Jira can change every description.** There the code shows that one of them put it there, and not that they look after the space. Jira does not tell the server which plan the site is on, so the app warns the owner wherever the account itself has the rights of an admin in the space.
 
 ## When something is wrong
 
 | The app says | What it is |
 | --- | --- |
 | No code in FERRY | The key is another, Brigade may not open the space, or the description has no code. Brigade sees only that it finds none. An admin of the space looks there |
-| Jira does not let Brigade in | The id or the secret is not right, or was revoked. The server asks again once a minute, its log says so, and `--check-jira` says more |
+| Jira does not let Brigade in | The id or the secret is not right, or was revoked, and `--check-jira` says more. Or Jira refuses one question, and the server's log says which one and what Jira answered. The server asks again once a minute |
 | Jira does not answer | It is down or slow, or your server does not reach it. The page goes on asking |
 | Jira asks Brigade to wait | It was asked more often than it allows. The server waits as long as Jira says, and a day at most |
 
