@@ -764,6 +764,7 @@ impl Arriving<'_> {
                     id: list.id.clone(),
                     name,
                     cards: cards.get(list.id.as_str()).copied().unwrap_or_default(),
+                    means: list.means,
                     to: None,
                     new: false,
                     by: None,
@@ -1058,7 +1059,8 @@ impl Arriving<'_> {
         let is_its = |from: &&Elsewhere| from.tool == self.source.tool.key && from.board_id == board.id;
         let here = self.here.board.items().filter_map(|item| item.elsewhere.as_ref());
         let here = here.filter(is_its).map(|from| from.number);
-        let there = board.cards.iter().map(|card| card.number);
+        // The work of a card that is not handed over has a number there all the same.
+        let there = board.cards.iter().map(|card| card.number).chain([board.highest]);
         let highest = here.chain(there).filter(|number| (1..FAR).contains(number)).max();
         numbers::range(self.here.board, highest?)
     }

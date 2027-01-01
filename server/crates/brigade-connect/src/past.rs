@@ -149,6 +149,7 @@ pub fn past(
                 id: list.id.clone(),
                 name: name_of(&list.name, brigade_board::change::MAX_LIST_NAME, "List"),
                 cards: 0,
+                means: list.means,
                 to: to(&list.id),
                 new: false,
                 by: None,

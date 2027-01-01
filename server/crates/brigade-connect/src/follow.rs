@@ -299,6 +299,10 @@ fn print(
     parts[Part::Order as usize] = hashed(Part::Order, &|to| {
         to.text(&card.list);
         to.number(card.order);
+        // None at a tool that has no text for it: a print from before is as it was.
+        if !card.rank.is_empty() {
+            to.text(&card.rank);
+        }
     });
     parts[Part::People as usize] = hashed(Part::People, &|to| {
         for id in &card.people {
@@ -881,6 +885,7 @@ impl<'a> Look<'a> {
                 id: list.id.clone(),
                 name: name_of(&list.name, brigade_board::change::MAX_LIST_NAME, "List"),
                 cards: 0,
+                means: list.means,
                 // A card of a list that goes nowhere stays where it is, and comes with the rest of it.
                 to: { lists.goes.get(&list.id) }
                     .filter(|_| self.is_somewhere(&list.id, lists))
@@ -1268,7 +1273,8 @@ impl<'a> Look<'a> {
         let lists = self.board.lists.iter().map(|list| list.id.as_str());
         let nth: BTreeMap<&str, usize> = lists.zip(0..).collect();
         let read = self.board.cards.iter();
-        let read: BTreeMap<&str, u64> = read.map(|card| (card.id.as_str(), card.order)).collect();
+        let read = read.map(|card| (card.id.as_str(), (card.order, card.rank.as_str())));
+        let read: BTreeMap<&str, (u64, &str)> = read.collect();
         let others = self.board.others.iter();
         let others = others.filter(|row| !read.contains_key(row.id.as_str()));
         let mut all: Vec<_> = work
@@ -1276,7 +1282,7 @@ impl<'a> Look<'a> {
             .chain(others.map(|row| {
                 (
                     nth.get(row.list.as_str()),
-                    row.order,
+                    (row.order, row.rank.as_str()),
                     row.id.as_str(),
                     row.list.as_str(),
                 )

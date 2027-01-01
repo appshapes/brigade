@@ -743,10 +743,17 @@ pub(crate) fn place_in(
     let its = stands_as(item, back);
     let cards = { there.cards.iter() }
         .filter(|card| card.stands.is_open())
-        .map(|card| (card.order, card.id.as_str(), card.list.as_str()));
-    let others = { there.others.iter() }.map(|row| (row.order, row.id.as_str(), row.list.as_str()));
+        .map(|card| {
+            (
+                (card.order, card.rank.as_str()),
+                card.id.as_str(),
+                card.list.as_str(),
+            )
+        });
+    let others = { there.others.iter() }
+        .map(|row| ((row.order, row.rank.as_str()), row.id.as_str(), row.list.as_str()));
     let mut had = BTreeSet::new();
-    let mut stand: Vec<(u64, &str)> = { cards.chain(others) }
+    let mut stand: Vec<((u64, &str), &str)> = { cards.chain(others) }
         .filter(|(_, id, _)| *id != its && !batch.moving.contains(id) && had.insert(*id))
         .filter(|(_, _, of)| *of == list)
         .map(|(order, id, _)| (order, id))
