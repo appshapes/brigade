@@ -2692,6 +2692,9 @@ fn copies_of_a_space_follow_it_as_the_look_says() {
         "{}",
         look["beside"]["there"]
     );
+    // The subtask, and one of the two whose text loses something, have a copy that is not clear, and so they are not among what comes.
+    let what_comes = |look: &Value| ["subtasks", "lost"].map(|what| look["beside"]["there"][what].clone());
+    assert_eq!(what_comes(&look), [json!(0), json!(1)]);
     let differs = &copies["differ"][0];
     assert_eq!(
         (&differs["title"], &differs["here"][0]["title"]),
@@ -2711,6 +2714,7 @@ fn copies_of_a_space_follow_it_as_the_look_says() {
         (&copies["tied"], &copies["differ"][0]["same"]),
         (&json!(3), &json!(true))
     );
+    assert_eq!(what_comes(&look), [json!(1), json!(1)]);
     let names = renames("QUAY-5: Say how old it is", "QUAY-5: Say how new it is");
     dana.ok(&world, "act", act(&world, 8, names));
     let mut press = json!({"team_ref": world.team, "tool": "jira", "readings": look["readings"]});

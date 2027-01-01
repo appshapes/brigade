@@ -153,7 +153,7 @@ pub fn there(space: &SourceBoard, site: &str, (administers, only_reads): (bool, 
     }
     let has = { has.iter() }
         .map(|(person, (key, cards))| ((*person).to_owned(), json!({"key": key, "cards": cards})));
-    let mut there = json!(differs(space));
+    let mut there = json!(differs(space, &BTreeSet::new()));
     there["has"] = Value::Object(has.collect());
     there["site"] = json!(site);
     there["ends"] = ends.collect();

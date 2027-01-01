@@ -35,6 +35,7 @@ use brigade_connect::back::Stayed;
 use brigade_connect::copies::{self, Copies, Waiting};
 use brigade_connect::follow::{Apart, CameIn, came_in, differs};
 use brigade_connect::jira::JIRA;
+use brigade_connect::jira::differs::differs as differs_of;
 use brigade_connect::made::{QUIET_AT_MOST, Silent, silent};
 use brigade_connect::past::{MOST_ARCHIVED, Of as Past, archived_here, missing, room_for_archived};
 use brigade_connect::right::{KnownAs, goes_with, put_right};
@@ -1479,6 +1480,13 @@ impl Looking {
         let another = arrival.projects.iter().find(|project| project.is_another);
         if let (Some(there), Some(project)) = (&mut there, another) {
             there["project"] = json!(project.name);
+        }
+        // What is different here is said of those that come alone.
+        let space = source.boards.first().filter(|_| !arrival.stay.is_empty());
+        if let (Some(Value::Object(there)), Some(space)) = (&mut there, space)
+            && let Value::Object(said) = json!(differs_of(space, &arrival.stay))
+        {
+            there.extend(said);
         }
         let beside = text(&LookBeside {
             tool: arrival.tool.name,

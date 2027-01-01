@@ -2041,8 +2041,11 @@ impl Arrival {
     /// Ties a copy to a card that had ended there, and ends it. Nothing else was asked of that card, so its text stays.
     fn ends(&self, item: &Item, copy: &CopyEnds) -> Result<Option<File>, Refused> {
         let state = if copy.is_done { DONE } else { DROPPED };
+        // As in `ties`.
+        let tags = tags_then(&item.tags, std::slice::from_ref(&copy.elsewhere.tool), &[]);
         let set = Fields {
             title: Some(copy.title.clone()),
+            tags: (tags != item.tags).then_some(tags),
             state: goes_on(&item.state).then(|| state.to_owned()),
             project: copy.project.clone().filter(|_| is_in_no_project(item)),
             elsewhere: Some(copy.elsewhere.clone()),

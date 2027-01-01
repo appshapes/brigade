@@ -424,8 +424,12 @@ fn what_is_not_clear_stays_at_jira_until_the_owner_says_so() {
 #[test]
 fn a_copy_ends_or_is_opened_again_as_its_issue_stands() {
     let mut team = Team::default();
-    let done = team.has("KEY-1: Long done", Fields::default());
-    let dropped = team.has("KEY-2: Given up", Fields::default());
+    let tagged = |tags: &[&str]| Fields {
+        tags: Some(tags.iter().map(|tag| (*tag).to_owned()).collect()),
+        ..Fields::default()
+    };
+    let done = team.has("KEY-1: Long done", tagged(&["Jira", "app"]));
+    let dropped = team.has("KEY-2: Given up", tagged(&["jira"]));
     let opened = team.has("KEY-3: Goes on", Fields::default());
     let ended = Fields {
         closed: Some(true),
@@ -454,6 +458,13 @@ fn a_copy_ends_or_is_opened_again_as_its_issue_stands() {
         ("done", "dropped", "open")
     );
     assert_eq!(team.board.item(&done).unwrap().title, "Long done");
+    // The script's own tag goes from these too, and the team's stay.
+    assert!(is.tagged);
+    let tags = |id: &str| team.board.item(id).unwrap().tags.clone();
+    assert_eq!(
+        (tags(&done), tags(&dropped)),
+        (vec!["app".to_owned()], Vec::new())
+    );
     assert_eq!(team.follows(&space), 0);
 }
 
