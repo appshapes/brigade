@@ -327,15 +327,14 @@ function ComesNext({ project }: { project: Project }) {
   return (
     <Part name="Comes out next" id={COMING} count={all.length}>
       <ul className="lines goals" ref={list}>
-        {some.map(({ release, counts }) => {
-          const count = (release.planned ?? []).length;
-          const words = count === 0 ? "No work is in it yet" : inWords(counts);
+        {some.map(({ release, work, counts }) => {
+          const words = work === 0 ? "No work is in it yet" : inWords(counts);
           const name = releaseName(release);
           return (
             <li key={release.id}>
               <a {...to(release.id)}>
                 <span className="title one-line" title={release.elsewhere?.name ?? name}>{name}</span>
-                <span className="far"><progress max={Math.max(1, count - counts.dropped)} value={counts.done} aria-label={words} /><span className="quiet small" aria-hidden="true">{words}</span></span>
+                <span className="far"><progress max={Math.max(1, work - counts.dropped)} value={counts.done} aria-label={words} /><span className="quiet small" aria-hidden="true">{words}</span></span>
               </a>
             </li>
           );

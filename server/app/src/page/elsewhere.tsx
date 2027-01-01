@@ -16,7 +16,7 @@ import { useShown, useTeam, When } from "./team.tsx";
 import { useTrial } from "./timeline.tsx";
 import { useOpenItem, useWhere } from "./ui.tsx";
 
-export const Is = ({ name, children }: { name: string; children: ReactNode }) => (
+const Is = ({ name, children }: { name: string; children: ReactNode }) => (
   <div data-fact={name}>
     <dt>{name}</dt>
     <dd><span className="as-it-is"><span className="said">{name}: </span>{children}</span></dd>

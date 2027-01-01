@@ -46,6 +46,16 @@ test("what comes out next is all of it up to six, and of more what only waits to
   assert.deepEqual(comingOf(shown, { releases }).all.map(({ release }) => release.name), ["E3"]);
 });
 
+test("a roadmap item that is in a release is none of the work that is counted there", () => {
+  const { shown, releases } = planned(["wdt", "t"]);
+  const goal = releases[0]!.planned![2]!;
+  releases[0]!.roadmap = [{ id: goal.id, number: 1, title: "" }];
+  releases[1]!.roadmap = [{ id: releases[1]!.planned![0]!.id, number: 1, title: "" }];
+  const [one, none] = comingOf(shown, { releases }).all;
+  assert.deepEqual([one!.work, one!.counts.done, one!.counts.lists], [2, 1, 1]);
+  assert.equal(none!.work, 0);
+});
+
 test("of several epics none is the next, and a version is", () => {
   const epic = (name: string) => ({ id: name, name, epic: true as const });
   assert.equal(nextOf([epic("A"), epic("B")]), 2);
@@ -152,7 +162,11 @@ for (const browser of BROWSERS) {
     assert.equal(await says.getByRole("link", { name: "HARBOUR-112" }).getAttribute("href"), "https://ferry.example.com/browse/HARBOUR-112");
     await says.getByRole("link", { name: `FERRY-42 ${second.title}` }).click();
     await panel(page).getByRole("heading", { name: second.title, exact: true }).waitFor();
-    await fact("Release").getByRole("link").click();
+    // The line changes the release, as the others there do. What opens it is the project's page.
+    assert.equal(await fact("Release").textContent(), "ReleaseRelease: The winter timetable is out in all…");
+    assert.equal(await fact("Release").getByRole("link").count(), 0);
+    await session.open(AT);
+    await coming(page).getByRole("link").first().click();
     await panel(page).getByText("Not out yet. The epic FERRY-15 of Lantern, open it in Jira").waitFor();
     await panel(page).getByText(long, { exact: true }).waitFor();
     assert.deepEqual(await panel(page).locator(".lines .number").allInnerTexts(), ["FERRY-41", "FERRY-42"]);
