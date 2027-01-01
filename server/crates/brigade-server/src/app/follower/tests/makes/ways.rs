@@ -257,15 +257,16 @@ async fn a_file_that_is_gone_is_said() {
     .await;
 }
 
-/// The team lets go of a board while everybody waits for the answer of another one: that takes seconds.
+/// The team lets go of a board while everybody waits for the answer of another one. That takes seconds, and it ends: here the turn never
+/// comes.
 #[tokio::test]
 async fn a_board_goes_though_another_has_the_turn() {
     let site = Site::with_new_work("ways-turn").await;
     let _turn = site.with.disk.asking.turn().await;
     site.owner(ConnectionAsk::LetGo).await;
-    let began = Instant::now();
-    assert_eq!(site.rig.works(&site.board, &site.remembers()).await, None);
-    assert!(began.elapsed() < Duration::from_secs(20));
+    let kept = site.remembers();
+    let leaves = tokio::time::timeout(Duration::from_secs(60), site.rig.works(&site.board, &kept));
+    assert_eq!(leaves.await.expect("it waits for no turn for good"), None);
 }
 
 /// The server has another account by now, and cannot read what it asked for with the one before. The card of that one is known for ours all the

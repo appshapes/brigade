@@ -32,6 +32,8 @@ pub struct Mood {
     pub slow: Duration,
     /// No question with this in its address is answered until this is over. It counts as asked.
     pub holds: Option<String>,
+    /// The same of everything that is to change something alone.
+    pub holds_writes: bool,
     /// Whether it takes the key and the token no more.
     pub refuses: bool,
     /// Whether it cannot answer.
@@ -645,6 +647,7 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
     let is_held = |mood: &Mood| {
         let holds = mood.holds.as_ref();
         holds.is_some_and(|what| asked.target().contains(what))
+            || mood.holds_writes && !asked.named().starts_with("GET ")
             || mood.holds_files && asked.target().contains("/download/")
     };
     while is_held(&there.lock().unwrap().mood) {
