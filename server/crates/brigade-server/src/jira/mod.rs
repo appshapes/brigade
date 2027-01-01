@@ -246,8 +246,10 @@ impl Jira {
             self.say(*trouble);
         }
         let mut state = self.state();
-        let is_it =
-            |way: &&mut Way| way.code == code && way.named.as_ref().map(|(had, _)| had) == key.as_ref();
+        // An older answer can come last, and the owner takes the code out as soon as it was found.
+        let is_it = |way: &&mut Way| {
+            way.found.is_none() && way.code == code && way.named.as_ref().map(|(had, _)| had) == key.as_ref()
+        };
         let Some(way) = state.ways.get_mut(team_ref).filter(is_it) else {
             return;
         };

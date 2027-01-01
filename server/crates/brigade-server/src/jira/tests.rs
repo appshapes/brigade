@@ -272,6 +272,9 @@ async fn a_space_is_there_once_its_description_has_the_code_and_nothing_in_it_is
     let asked = at.stand_in.asked().len();
     assert_eq!(page(&jira, "ferry", "QUAY").await, said);
     assert_eq!(at.stand_in.asked().len(), asked);
+    // An answer that was asked for before the code was found, and came after it.
+    jira.look_for_code("ferry", &word, Some("QUAY".to_owned())).await;
+    assert_eq!(jira.said("ferry"), said);
 
     // Another space takes another code, whether somebody says so or names it. The one that was used opens nothing more.
     at.describe(1, &word);
