@@ -259,19 +259,17 @@ async fn one_that_is_removed_while_others_go_does_not_go() {
         assert_eq!(site.hang_names(41).len(), 2);
         assert!(!site.hang_names(41).contains(&"two.txt".to_owned()));
         assert_eq!(site.hang_names(12), [""; 0]);
+        // That it is not there in the end is not enough: it would be taken off again.
         let asked = site.at.stand_in.asked();
         let named: Vec<String> = { asked.iter() }
             .map(crate::gateway::standin::Asked::named)
             .filter(|named| named.contains("/attachments") && !named.starts_with("GET "))
             .collect();
-        let off = named
-            .iter()
-            .position(|named| named.starts_with("DELETE "))
-            .unwrap();
-        assert!(
-            off + 1 < named.len(),
-            "the removal comes before the last file: {named:?}"
-        );
+        let methods: Vec<&str> = { named.iter() }
+            .map(|named| named.split(' ').next().unwrap())
+            .collect();
+        // The one that was there, the first, and after the pause the removal, the first again and the third.
+        assert_eq!(methods, ["POST", "POST", "DELETE", "POST", "POST"], "{named:?}");
         true
     })
     .await;
