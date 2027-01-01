@@ -60,6 +60,10 @@ inEachZone(test, "a line of a board says what is so of it, and what whoever look
   assert.deepEqual(said.slice(3, 5), ["Ferry app | 22 cards. Changes made here go there too. | here | ", "Quays and signs | 4 cards. Changes made here stay here. | here | "]);
   assert.match(said[5]!, /^Budget \| Left on Trello by you on December 28, 2025\. Nothing of it is here\. \| left \| look$/);
   assert.match(said[6]!, /^Shop \| Dana let go of it on December 28, 2025\. Its 4 work items stay here\. \| left \| look$/);
+  const again = rows(answer([board(0), board(1, { cut: { is: "added_again", since: before_(30) } } as Partial<BoardFollowed>)]))[0]!;
+  assert.match(again, /^Quays and signs \| Brigade could not see it for a while, and can again\. .+ before you bring it back\. \| stopped \| back$/, "nobody need have taken it off");
+  const longAgo = rows(answer([board(0), board(1, { cut: { is: "taken_off", since: "2025-12-21T12:00:00Z" } } as Partial<BoardFollowed>)]))[0]!;
+  assert.match(longAgo, /^Quays and signs \| Brigade cannot see it any more since December 21, 2025\. /);
   // One that waits goes on by its own line where the page's first sentence is about another.
   const waits = [board(0), board(1, { paused: { by: "kim", since: before_(20) } }), board(2, { cut: { is: "taken_off", since: before_(30) } } as Partial<BoardFollowed>)];
   assert.match(rows(answer(waits))[1]!, /^Quays and signs \| 4 cards\. You paused it .+ \| waits \| go on$/);
@@ -222,7 +226,7 @@ for (const name of BROWSERS) describe(`a workspace at Trello, in ${name}`, () =>
       await page.waitForURL(/\/trello$/);
       await line(page, "Winter timetable").getByText(/^New there since .+ It waits for your yes, and no card of it is here yet\.$/).waitFor();
       assert.ok(!on.board().people.some(({ name }) => name === made.name));
-      await line(page, "Winter timetable").getByRole("button", { name: "Leave Winter timetable there" }).click();
+      await line(page, "Winter timetable").getByRole("button", { name: "Leave it there: Winter timetable" }).click();
       await line(page, "Winter timetable").getByText(/^Left on Trello by you/).waitFor();
       await on.open("home");
       await page.getByRole("heading", { level: 1 }).first().waitFor();
@@ -277,10 +281,18 @@ for (const name of BROWSERS) describe(`a workspace at Trello, in ${name}`, () =>
       Object.assign(whole.on("Ferry app"), { cut: { is: "taken_off", since: by.since } });
       const page = await on.open("trello");
       await followed(page).getByRole("heading", { name: "Ferry app is not in step" }).waitFor();
-      await line(page, "Crew rota").getByRole("button", { name: "Have Crew rota go on" }).click();
+      await line(page, "Crew rota").getByRole("button", { name: "Go on: Crew rota" }).click();
       await until(() => whole.on("Crew rota").paused === undefined, "it goes on");
       await line(page, "Crew rota").getByText(/^4 cards/).waitFor();
       assert.ok(whole.on("Ferry app").cut, "the other is as it was");
+      // Why Brigade cannot see a board of a workspace nobody knows, so no word says that somebody took it off.
+      whole.unseen.add(whole.on("Ferry app").id);
+      await line(page, "Ferry app").getByRole("button", { name: "Bring it back: Ferry app" }).click();
+      await dialog(page).getByText("Brigade cannot see that board on Trello.").waitFor();
+      await dialog(page).getByText("Or, where somebody made the board private, let the whole workspace see it again.").waitFor();
+      await dialog(page).getByRole("button", { name: "Close" }).click();
+      await page.goto(page.url().replace(/trello.*/, "board"));
+      await page.locator(".state-bar").getByText(/^Brigade cannot see Ferry app on Trello any more since /).waitFor();
     } finally {
       await on.end();
     }

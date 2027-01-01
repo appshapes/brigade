@@ -35,6 +35,8 @@ const TITLES = [["Paint the bike lane before the season", "Lights on the ramp fo
 
 export class WholeThere {
   there: There[];
+  /** The boards that Brigade cannot see: it was taken off them, or somebody made them private. */
+  readonly unseen = new Set<string>();
   followed: BoardFollowed[] = [];
   others: BoardLeftThere[] = [];
   told: BoardTold[] = [];
@@ -239,6 +241,7 @@ export class WholeThere {
         return { board: id };
       }),
       ...owned("take-back", ({ board: id }) => {
+        if (this.unseen.has(id)) refuse("conflict", "not_there", "Brigade is not on that board on Trello. Add it there first.");
         delete isOn(id).cut;
         return { is: "here" };
       }),

@@ -99,7 +99,7 @@ export function Follows(): ReactNode {
     cuts && <div key="cut" className="state-bar"><p><span role="status">{count(cuts.length)} boards are not read from Trello any more.</span> The page Trello says why.</p>{see("See to it")}</div>,
     ...[...(coming ?? []).filter((one) => !isMany || !goes.includes(one)), ...(cuts ? [] : (cut ?? []))].map((one) => {
     if (one.is === "here") {
-      const [what, then] = barSaid(one, Date.now() + clockOf(team_ref));
+      const [what, then] = barSaid(one, Date.now() + clockOf(team_ref), all !== undefined);
       return <div key={one.id} className="state-bar"><p><span role="status">{what}</span> {then}</p>{see("See to it")}</div>;
     }
     const stops = stopsBy(one);

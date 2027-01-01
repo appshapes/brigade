@@ -51,9 +51,9 @@ function cutSaid({ cut }: BoardFollowed, now: number, isWhole: boolean, isYours:
   const by = isYours ? "you bring" : "an owner of your team brings";
   switch (is) {
     case "taken_off": return isWhole
-      ? `Brigade cannot see it any more since ${whenIt(since, now)}. Its work stays here as it was then. Somebody took Brigade off, or made the board private.`
+      ? `Brigade cannot see it any more since ${sinceIt(since, now)}. Its work stays here as it was then. Somebody took Brigade off, or made the board private.`
       : `Brigade was taken off it ${whenIt(since, now)}. Its work stays here as it was then.`;
-    case "added_again": return `Brigade was taken off it, and can see it again. Its work stays here as it was then, and nothing more comes before ${by} it back.`;
+    case "added_again": return `${isWhole ? "Brigade could not see it for a while, and can again." : "Brigade was taken off it, and can see it again."} Its work stays here as it was then, and nothing more comes before ${by} it back.`;
     case "moved_away": return `Moved to another workspace on Trello ${onDay(since, now)}. Its work stays here as it was then.${isYours ? " Move it back there, and bring it back here." : ""}`;
     case "moved_back": return `It is in its workspace again. Its work stays here as it was, and nothing more comes before ${by} it back.`;
     case "closed": return `Closed on Trello ${onDay(since, now)}. Its work stays here. Opened again there, it goes on.`;

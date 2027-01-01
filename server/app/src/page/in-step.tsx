@@ -78,15 +78,15 @@ export function ItsState({ board, answer, isYours, lets }: { board: BoardFollowe
   );
 }
 
-/** Brings a board back that was cut off. Where something is to be done on Trello first, a window says what. */
-export function useTakesBack({ id, name }: Pick<BoardFollowed, "id" | "name">): { brings: () => void; isSent: boolean; failed: string | undefined; dialog: ReactNode } {
+/** Brings a board back that was cut off. Where something is to be done on Trello first, a window says what. `isWhole`: it came with its workspace, whose people can see it unless it is private. */
+export function useTakesBack({ id, name }: Pick<BoardFollowed, "id" | "name">, isWhole = false): { brings: () => void; isSent: boolean; failed: string | undefined; dialog: ReactNode } {
   const { store: { team_ref } } = useTeam();
   const [helps, setHelps] = useState<string>();
   const { run, isSent, failed } = useAct((failed) => setHelps(failed?.reason));
   const brings = () => void run(() => ask("take-back", { team_ref, board: id }, AbortSignal.timeout(LOADS)));
   return {
     brings, isSent, failed: helps ? undefined : failed,
-    dialog: helps && <BringsBack key={helps} board={id} name={name} isToShow={helps === "not_shown"} says={failed} isSent={isSent} again={brings} close={() => setHelps(undefined)} />,
+    dialog: helps && <BringsBack key={helps} board={id} name={name} isToShow={helps === "not_shown"} isWhole={isWhole} says={isWhole && helps === "not_there" ? "Brigade cannot see that board on Trello." : failed} isSent={isSent} again={brings} close={() => setHelps(undefined)} />,
   };
 }
 
@@ -203,7 +203,7 @@ function LetsThemGo({ board: { id, name: called, files, went }, isToGo: now, wai
 }
 
 /** What is to be done on Trello before it can be brought back: what the server missed there. */
-function BringsBack({ board, name, isToShow, says, isSent, again, close }: { board: string; name: string; /** That it is this team's. */ isToShow: boolean; says: string | undefined; isSent: boolean; again: () => void; close: () => void }) {
+function BringsBack({ board, name, isToShow, isWhole, says, isSent, again, close }: { board: string; name: string; /** That it is this team's. */ isToShow: boolean; isWhole: boolean; says: string | undefined; isSent: boolean; again: () => void; close: () => void }) {
   const { answer, failed, isNew, another } = useSeen(close, isToShow);
   const isShown = answer?.boards.some(({ id }) => id === board) ?? false;
   // The name did its work on another board, and this one needs one of its own.
@@ -218,7 +218,7 @@ function BringsBack({ board, name, isToShow, says, isSent, again, close }: { boa
       {says && !(isToShow && answer && !answer.word) && <p role="alert">{says}</p>}
       {!answer || isMissed ? <p className="quiet" role="status">{failed ?? "Asking Trello…"}</p> : isToShow && answer.word ? (
         <div className="to-do"><p><b>Make a list there with this name, as an admin of the board,</b> so that we know it is still yours. You can archive it once the board is back here.</p><ListName word={answer.word} isNew={isNew} missedOn={wasMissed ? name : undefined} /></div>
-      ) : isToShow ? <p role="status"><b>We see that it is yours.</b> Press “Bring it back”.</p> : <div className="to-do"><p><b>Add Brigade to {name} on Trello,</b> as you would a colleague. Its address:</p><Given text={answer.mail_address} /></div>}
+      ) : isToShow ? <p role="status"><b>We see that it is yours.</b> Press “Bring it back”.</p> : <div className="to-do"><p><b>Add Brigade to {name} on Trello,</b> as you would a colleague. Its address:</p><Given text={answer.mail_address} />{isWhole && <p>Or, where somebody made the board private, let the whole workspace see it again.</p>}</div>}
       <p className="quiet small">The cards are known, and nothing comes twice.</p>
       <div className="acts">
         <button type="button" onClick={close}>Close</button>

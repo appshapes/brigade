@@ -54,7 +54,7 @@ export function Several({ answer, isYours }: { answer: FollowedAnswer; isYours: 
       <AllState stand={stand} link={is_whole ? answer.link : undefined} isYours={isYours} />
       {is_whole && is_admin && isYours && <p className="quiet small is-admin"><b>Brigade is an admin of {workspace} on Trello.</b> It could open the private boards there too, and leaves them alone. An ordinary member is enough: an admin of the workspace can make it one there, under Members.</p>}
       <Its name="Boards" count={stand.rows.length}>
-        <Some of={stand.rows}>{(row) => <Line key={row.id} row={row} isAlone={!is_whole || !answer.link} letGo={() => setLeaves([row.id])} />}</Some>
+        <Some of={stand.rows}>{(row) => <Line key={row.id} row={row} isWhole={is_whole === true} isAlone={!is_whole || !answer.link} letGo={() => setLeaves([row.id])} />}</Some>
       </Its>
       <ItsWork boards={here} came={answer.came} isYours={isYours} isOne={here.length === 1} />
       <WhoIsWho isYours={isYours} canChange={isYours && here.length === boards.length} />
@@ -105,14 +105,14 @@ function AllState({ stand: { title, says, is, paused }, link, isYours }: { stand
 
 const MARKS: Record<BoardRow["is"], IconName> = { here: "board", waits: "waits", stopped: "link", left: "board" };
 /** One board. Its name opens it on Trello. */
-function Line({ row: { id, name, link, says, is, at, act }, isAlone, letGo }: { row: BoardRow; /** No workspace stands over it that can be opened there. */ isAlone: boolean; letGo: () => void }) {
+function Line({ row: { id, name, link, says, is, at, act }, isWhole, isAlone, letGo }: { row: BoardRow; /** It came with its workspace. */ isWhole: boolean; /** No workspace stands over it that can be opened there. */ isAlone: boolean; letGo: () => void }) {
   const { store: { team_ref } } = useTeam();
   const { team } = useWhere();
   const navigate = useNavigate();
   const line = useRef<HTMLAnchorElement>(null);
   // The button that was pressed is gone then, and whoever pressed it goes on at the board.
   const leaves = useAct((failed) => failed || requestAnimationFrame(() => line.current?.focus()));
-  const back = useTakesBack({ id, name });
+  const back = useTakesBack({ id, name }, isWhole);
   const looks = <button type="button" className={act === "says" ? "first" : undefined} aria-label={`See how it looks here: ${name}`} onClick={() => void navigate({ to: "/$team/trello", params: { team: team! }, search: { board: id } })}>See how it looks here</button>;
   const goes = useAct(() => undefined);
   const failed = leaves.failed ?? back.failed ?? goes.failed;
@@ -127,11 +127,11 @@ function Line({ row: { id, name, link, says, is, at, act }, isAlone, letGo }: { 
         </span>
         {act ? (
           <span className="acts">
-            {act === "says" && <button type="button" aria-label={`Leave ${name} there`} aria-disabled={leaves.isSent} onClick={() => void leaves.run(() => ask("leave-there", { team_ref, boards: [id] }, AbortSignal.timeout(LOADS)))}>Leave it there</button>}
+            {act === "says" && <button type="button" aria-label={`Leave it there: ${name}`} aria-disabled={leaves.isSent} onClick={() => void leaves.run(() => ask("leave-there", { team_ref, boards: [id] }, AbortSignal.timeout(LOADS)))}>Leave it there</button>}
             {(act === "says" || act === "look") && looks}
-            {act === "back" && <button type="button" aria-label={`Bring ${name} back`} aria-disabled={back.isSent} onClick={back.brings}>Bring it back…</button>}
-            {act === "go on" && <button type="button" aria-label={`Have ${name} go on`} aria-disabled={goes.isSent} onClick={() => void goes.run(() => ask("pause", { team_ref, board: id, is_paused: false }, AbortSignal.timeout(LOADS)))}>Go on</button>}
-            {(act === "let go" || act === "back") && <button type="button" className={act === "back" ? "plain" : undefined} aria-haspopup="dialog" aria-label={`Let go of ${name}…`} onClick={letGo}>Let go of it…</button>}
+            {act === "back" && <button type="button" aria-label={`Bring it back: ${name}`} aria-disabled={back.isSent} onClick={back.brings}>Bring it back…</button>}
+            {act === "go on" && <button type="button" aria-label={`Go on: ${name}`} aria-disabled={goes.isSent} onClick={() => void goes.run(() => ask("pause", { team_ref, board: id, is_paused: false }, AbortSignal.timeout(LOADS)))}>Go on</button>}
+            {(act === "let go" || act === "back") && <button type="button" className={act === "back" ? "plain" : undefined} aria-haspopup="dialog" aria-label={`Let go of it: ${name}`} onClick={letGo}>Let go of it…</button>}
           </span>
         ) : at && <span className="end quiet small"><When at={at} /></span>}
       </div>
