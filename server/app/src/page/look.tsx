@@ -480,7 +480,7 @@ function PersonRow({ of, isOneOfTwo, look: { board, beside }, say }: Panel & { o
   return (
     <li>
       <Face name={of.shown} id={of.person_id} />
-      <span className="who-there" title={of.username ? `${of.shown}, ${of.username}` : of.shown}>{of.shown}{isToSay && <span className="quiet">{beside.there ? ` (${of.username})` : `, @${of.username}`}</span>}{isOneOfTwo && has && <span className="its-work quiet small">has {has.key}{has.cards > 1 && ` and ${count(has.cards - 1)} more`}</span>}</span>
+      <span className="who-there" title={of.username ? `${of.shown}, ${of.username}` : of.shown}>{of.shown}{isToSay && <span className="quiet">{beside.there ? ` (${of.username})` : `, @${of.username}`}</span>}{isOneOfTwo && beside.there && <span className="its-work quiet small">has {has ? `${has.key}${has.cards > 1 ? ` and ${count(has.cards - 1)} more` : ""}` : "no work item here"}</span>}</span>
       <Choose name={`Who ${who} is`} is={is}>
         {(at, close) => (
           <Pick

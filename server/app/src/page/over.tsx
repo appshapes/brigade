@@ -231,17 +231,25 @@ function Projects({ is, id: asked, at, close }: { is: "project" | "release" | "s
     const goes = canGoOut(item);
     const all = goes ? toCome(shown, item) : [];
     const now = all.filter(({ id }) => own.includes(id));
+    const options = all.map((one): Option => ({ key: one.id, name: releaseName(one), mark: <Icon is="waits" /> }));
+    const gives = (add: string[], remove: string[]) => add.length + remove.length > 0 && act({ do: "releases", id, add, remove });
+    // In two or more, as a work item in Jira can be, each is ticked by itself, and one that is out is left as it is.
+    if (now.length > 1) {
+      return (
+        <PickSome
+          {...common} label={`The releases of ${name}`} hint="Which releases does it go out in?" keys={<Keys keys="Shift+O" />} chosen={now.map(({ id }) => id)} options={options}
+          pick={(keys, before) => gives(keys.filter((key) => !before.includes(key)), before.filter((key) => !keys.includes(key)))}
+        />
+      );
+    }
     const over = above(shown, item);
     const isWithIt = goes && !!over && all.some(({ id }) => over.releases?.includes(id));
     const none: Option = { key: NONE, name: item.kind || !goes ? "None" : "None of its own", ...(isWithIt ? { hint: "as its roadmap item" } : !goes && { hint: "it is no work now" }) };
     return (
       <Pick
         {...common} label={`The release of ${name}`} hint="Which release does it go out in?" keys={<Keys keys="Shift+O" />} digits chosen={own.length === 0 ? NONE : now.length === 1 ? now[0]!.id : undefined}
-        options={[...all.map((one): Option => ({ key: one.id, name: releaseName(one), mark: <Icon is="waits" /> })), none]}
-        pick={(key) => {
-          const [add, remove] = [key === NONE || own.includes(key) ? [] : [key], own.filter((id) => id !== key)];
-          if (add.length + remove.length > 0) act({ do: "releases", id, add, remove });
-        }}
+        options={[...options, none]}
+        pick={(key) => gives(key === NONE || own.includes(key) ? [] : [key], own.filter((id) => id !== key))}
       />
     );
   }

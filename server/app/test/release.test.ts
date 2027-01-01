@@ -131,7 +131,7 @@ for (const browser of BROWSERS) {
   inEachZone(each, "a work item says which release it goes out in, by itself or with its roadmap item, and one press changes it", async (session, page) => {
     const { one, work } = withReleases(session);
     const board = session.board();
-    one.releases.push({ id: "00000000000000f6", name: "1.6" });
+    one.releases.push({ id: "00000000000000f6", name: "1.6" }, { id: "00000000000000f7", name: "1.7" });
     const goal = board.held.get(board.order[0]!)!.whole;
     const item = board.held.get(work[1]!.id)!.whole;
     Object.assign(goal, { releases: [NEXT], in_project: LANTERN, project: LANTERN });
@@ -148,7 +148,7 @@ for (const browser of BROWSERS) {
     // By its key alone, as every fact of it.
     await page.keyboard.press("Shift+O");
     const options = dialog(page).getByRole("option");
-    assert.deepEqual(await options.evaluateAll((all) => all.map((one) => one.querySelector(".name")?.textContent ?? one.textContent)), ["1.5", "1.6", "None of its own"]);
+    assert.deepEqual(await options.evaluateAll((all) => all.map((one) => one.querySelector(".name")?.textContent ?? one.textContent)), ["1.5", "1.6", "1.7", "None of its own"]);
     await dialog(page).getByText("as its roadmap item").waitFor();
     await page.keyboard.press("2");
     await until(async () => (await fact.textContent()) === "ReleaseRelease: 1.6", "its own release");
@@ -157,17 +157,37 @@ for (const browser of BROWSERS) {
     await page.keyboard.press("ControlOrMeta+z");
     await until(async () => (await fact.textContent()) === "ReleaseRelease: 1.5, as its roadmap item", "what it was");
     await names();
-    // Of several that it names, one takes the place of all, and undoing it brings back all.
-    item.releases = [NEXT, "00000000000000f6"];
+    // In several, as a work item in Jira can be, each is ticked by itself, and one that is out is left as it is.
+    item.releases = [SECOND, NEXT, "00000000000000f6"];
+    item.in_releases = { [SECOND]: "carried" };
     told();
-    await until(async () => (await fact.textContent()) === "ReleaseRelease: 1.5 and 1.6", "both");
+    const several = async (...names: string[]) => until(async () => (await fact.textContent()) === `ReleaseRelease: ${names.join(" and ")}`, names.join(" and "));
+    await until(async () => /: .*1\.5.* 1\.6$/.test((await fact.textContent())!), "all of them");
+    const before = board.position;
+    const done = () => dialog(page).getByRole("button", { name: "Done" }).click();
     await fact.getByRole("button").click();
-    await options.filter({ hasText: "None of its own" }).click();
+    await dialog(page).getByPlaceholder("Which releases does it go out in?").waitFor();
+    assert.deepEqual(await options.evaluateAll((all) => all.map((one) => one.querySelector(".name")?.textContent ?? one.textContent)), ["1.5", "1.6", "1.7"]);
+    await done();
+    await dialog(page).waitFor({ state: "detached" });
+    await fact.getByRole("button").click();
+    await options.filter({ hasText: "1.7" }).click();
+    await options.filter({ hasText: "1.5" }).click();
+    await done();
+    await names(SECOND, "00000000000000f6", "00000000000000f7");
+    assert.equal(board.position, before + 1, "where nothing was ticked, nothing was written");
+    await page.keyboard.press("ControlOrMeta+z");
+    await until(() => Promise.resolve(!!item.releases?.includes(NEXT) && !item.releases.includes("00000000000000f7")), "what it was");
+    // With no tick it goes out with its roadmap item again.
+    item.releases = [NEXT, "00000000000000f6"];
+    item.in_releases = {};
+    told();
+    await several("1.5", "1.6");
+    await fact.getByRole("button").click();
+    for (const name of ["1.5", "1.6"]) await options.filter({ hasText: name }).click();
+    await done();
     await until(async () => (await fact.textContent()) === "ReleaseRelease: 1.5, as its roadmap item", "none of its own");
     await names();
-    await page.keyboard.press("ControlOrMeta+z");
-    await until(async () => (await fact.textContent()) === "ReleaseRelease: 1.5 and 1.6", "both again");
-    await names(NEXT, "00000000000000f6");
     // Out with it, and one that nobody has said it was in.
     item.releases = [SECOND];
     for (const [how, words] of [["carried", `1.4, out since ${december(20)}`], ["unsaid", "1.4, not said whether it was in it"]] as const) {

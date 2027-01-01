@@ -172,18 +172,22 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
     try {
       const first = its.getByRole("listitem").filter({ has: page.getByRole("button", { name: /^Who Mira Lund \(Jira 1\) is/ }) });
       const second = its.getByRole("listitem").filter({ has: page.getByRole("button", { name: /^Who Mira Lund \(Jira 2\) is/ }) });
+      let hasNone = false;
       await page.route(/\/look$/, async (route) => {
         const response = await route.fetch();
         const said = await response.json() as { result: LookAnswer };
         const { people, there } = said.result.beside;
         for (const one of people) [, one.shown, one.username] = /^(.+?)(?: \((Jira \d)\))?$/.exec(one.shown)!.map((part) => part ?? "") as [string, string, string];
-        there!.has[people.find(({ username }) => username === "Jira 1")!.id] = { key: "QUAY-7", cards: 6 };
+        if (!hasNone) there!.has[people.find(({ username }) => username === "Jira 1")!.id] = { key: "QUAY-7", cards: 6 };
         await route.fulfill({ response, json: said });
       });
       await page.reload();
       await first.getByText("has QUAY-7 and 5 more", { exact: true }).waitFor();
       await second.getByText("has QUAY-4", { exact: true }).waitFor();
       assert.equal(await its.getByText(/^has /).count(), 2, "only where a name is shared");
+      hasNone = true;
+      await page.reload();
+      await first.getByText("has no work item here", { exact: true }).waitFor();
       // Nobody can say who a program is, or somebody without a name.
       assert.equal(await its.getByText(/Tide bot|Somebody on Jira/).count(), 0);
     } finally {
