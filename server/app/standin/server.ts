@@ -213,6 +213,12 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     setTimeout(comes, every, board, look).unref();
   };
 
+  /** The example's board as `THERE`: what is looked at, brought and followed has one id, as at the server. */
+  const looked = (board: Board, answers?: LookAnswers): LookAnswer => {
+    const look = lookOf(switches.look!, board, you(board).id, switches.app ?? built.app, switches.version, answers);
+    return JSON.parse(JSON.stringify(look).replaceAll(look.beside.boards[0]!.id, THERE.id)) as LookAnswer;
+  };
+
   /** Who is signed in. */
   const account = (): MeAnswer["account"] => switches.account ?? { id: "a1", provider: "google", name: "Kim Ortiz", address: "kim@example.com" };
 
@@ -250,7 +256,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       if ("readings" in asks && switches.forgets) return (switches.forgets = false), refuse("conflict", "read_again", "Brigade does not have what it read of that board any more. Look at it again.");
       if ("workspace" in asks || ("boards" in asks && !asks.boards.includes(THERE.id))) return refuse("conflict", "not_seen", "Brigade does not see that board any more. Look for it again. If it does not show up, add Brigade to it on Trello once more.");
       if ("boards" in asks && switches.reading > 0) return { still_reading: { cards: 1000 * switches.reading-- } };
-      const look = lookOf(switches.look!, board, you(board).id, switches.app ?? built.app, switches.version, asks.answers);
+      const look = looked(board, asks.answers);
       look.beside.hangs?.files?.stay?.push(...(switches.stay ?? []));
       return look;
     },
@@ -268,7 +274,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       if (switches.trello.boards?.length === 0) return refuse("conflict", "another_workspace", "This team follows Strait Ferries already, and it can follow one workspace. Let go of its boards first.");
       // A second press changes nothing of one that is on its way or here.
       if (isFollowed(board).boards.length > 0) return { boards: [THERE.id] };
-      const look = lookOf(switches.look!, board, you(board).id, switches.app ?? built.app, switches.version, answers);
+      const look = looked(board, answers);
       const one = { id: THERE.id, name: THERE.name, link: "https://trello.com/b/MadeUp", by: you(board).id, since: new Date().toISOString(), is: "arriving", cards: 0 };
       followed.set(board.ref, { ...isFollowed(board), workspace: THERE.workspace!, now: "", boards: [one], let_go: 0, ...(look.beside.numbers_from && { numbers_from: [look.beside.numbers_from] }) });
       comes(board, look);
