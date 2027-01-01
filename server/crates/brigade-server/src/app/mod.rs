@@ -265,10 +265,17 @@ pub struct App {
     store: Option<Arc<Store>>,
 }
 
+impl App {
+    /// The server's account at Trello, where a board is from there.
+    fn trello_for(&self, of: &AtWork) -> Option<&Arc<Trello>> {
+        self.trello.as_ref().filter(|_| of.tool == Trello::TOOL)
+    }
+}
+
 /// A board that a team follows is read with nobody at a page: that it is the team's was shown when it was brought.
 impl Reads for App {
     async fn read(&self, of: &AtWork) -> Result<Arc<Reading>, Held> {
-        let trello = self.trello.as_ref().ok_or(Held::NoAccount)?;
+        let trello = self.trello_for(of).ok_or(Held::NoAccount)?;
         let (words, added) = (of.followed.words.clone(), of.followed.added.clone());
         let of = (of.team_ref.clone(), of.board.clone());
         let read = trello.read_on(&of, words, &added).await;
@@ -276,7 +283,7 @@ impl Reads for App {
     }
 
     async fn archive(&self, of: &AtWork, cards: Option<&[String]>) -> Result<Source, Held> {
-        let trello = self.trello.as_ref().ok_or(Held::NoAccount)?;
+        let trello = self.trello_for(of).ok_or(Held::NoAccount)?;
         let (board, added) = (of.board.as_str(), of.followed.added.as_str());
         let read = match cards {
             Some(cards) => trello.archived(board, added, cards).await,
@@ -286,14 +293,14 @@ impl Reads for App {
     }
 
     async fn asked(&self, of: &AtWork) -> Result<Unsettled, Held> {
-        match (self.disk.get(), &self.trello) {
-            (Some(disk), trello) => follower::makes::asked(disk, trello.as_deref(), of).await,
-            _ => Ok(Unsettled::default()),
+        match self.disk.get().filter(|disk| disk.tool == of.tool) {
+            Some(disk) => follower::makes::asked(disk, self.trello_for(of).map(|trello| &**trello), of).await,
+            None => Ok(Unsettled::default()),
         }
     }
 
     async fn awaited(&self, engine: &Client, of: &AtWork) -> Result<Awaited, Stopped> {
-        match self.disk.get() {
+        match self.disk.get().filter(|disk| disk.tool == of.tool) {
             Some(disk) => follower::makes::awaited(disk, engine, of).await,
             None => Ok(Awaited::default()),
         }

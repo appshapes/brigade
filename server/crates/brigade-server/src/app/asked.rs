@@ -2,7 +2,7 @@
 //!
 //! Trello takes no name of ours for a request, so after an answer that was lost only its own account's acts say which card came of it. That is
 //! told by one thing: it is the only card that the account made and that no answer was had for. So one card is asked for at a time, over all
-//! teams and boards, and none before the one before it is settled. What is asked for is written down before it is asked, with all that its
+//! teams and boards, and none before the one before it is settled. A tool that takes a mark with a card is asked for that mark instead. What is asked for is written down before it is asked, with all that its
 //! work item has to know of its card, and so is each card that an answer came for.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -45,6 +45,9 @@ pub struct Open {
     pub by: String,
     /// When it was asked for, by the tool's clock.
     pub there: Moment,
+    /// What the card can be found by there, where the tool takes that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<String>,
     /// Its board was let go of since: its work item is told nothing of the card any more.
     #[serde(default)]
     pub is_let_go: bool,
@@ -275,14 +278,15 @@ impl Asked {
 }
 
 impl Whose {
-    /// The same, where nobody can say that its work item has it.
+    /// The same, where nobody can say that its work item has it. Without the moment of the card it is the one since which the server knows
+    /// of it.
     pub fn unclear(&self, made_at: Option<Moment>) -> Unclear {
         Unclear {
             team_ref: self.team_ref.clone(),
             item: self.item.clone(),
             board: self.board.clone(),
             on: self.on.clone(),
-            there: made_at.unwrap_or_default(),
+            there: made_at.unwrap_or(self.since),
         }
     }
 }
@@ -622,6 +626,7 @@ mod tests {
             item: item.to_owned(),
             by: "the account".to_owned(),
             there: instant(now()),
+            mark: None,
             is_let_go: false,
             making: Making::default(),
         }

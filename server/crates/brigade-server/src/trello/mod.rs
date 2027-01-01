@@ -20,6 +20,8 @@ pub mod check;
 pub mod hooks;
 pub mod looks;
 mod reading;
+#[cfg(test)]
+pub mod slate;
 mod there;
 
 use std::collections::{BTreeMap, BTreeSet};

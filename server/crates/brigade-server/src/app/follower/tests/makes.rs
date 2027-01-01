@@ -7,9 +7,9 @@ use super::super::super::arrivals::Unsettled;
 use super::*;
 
 /// A board that is let go of, with what the server's files have of it.
-struct Remembered(Arc<Disk>, Arc<Trello>);
+struct Remembered<T = Trello>(Arc<Disk>, Arc<T>);
 
-impl Reads for Remembered {
+impl<T: AtTool> Reads for Remembered<T> {
     async fn read(&self, _: &AtWork) -> Result<Arc<Reading>, Held> {
         Err(Held::Fault)
     }
@@ -19,7 +19,7 @@ impl Reads for Remembered {
     }
 
     async fn asked(&self, of: &AtWork) -> Result<Unsettled, Held> {
-        super::super::makes::asked(&self.0, Some(&self.1), of).await
+        super::super::makes::came_of(&self.0, Some(&*self.1), of).await
     }
 
     async fn awaited(&self, engine: &Client, of: &AtWork) -> Result<brigade_connect::Awaited, Stopped> {
@@ -45,6 +45,27 @@ impl Reads for Archived {
 }
 
 impl Site {
+    async fn with_new_work(name: &str) -> Self {
+        Self::has_new_work(name).await
+    }
+}
+
+at_both!(
+    new_work_is_there_at_once,
+    only_what_is_meant_for_it_goes,
+    an_answer_that_never_comes_makes_no_second_card,
+    a_stop_between_the_card_and_the_board_leaves_one_of_each,
+    what_is_changed_while_its_card_is_made_goes_after_it,
+    what_came_from_there_is_never_sent_back,
+    one_that_failed_is_asked_for_again_with_nobodys_help,
+    while_one_is_not_settled_the_others_wait,
+    two_of_one_title_get_a_card_each,
+    cards_of_one_title_on_two_boards_are_never_mixed_up,
+    cards_that_are_renamed_are_never_mixed_up,
+    a_persons_card_is_never_taken_for_the_one_that_was_asked_for,
+);
+
+impl<T: AtTool> Site<T> {
     /// A second board there that the team follows, and that changes go to.
     async fn has_another(&self, name: &str) -> String {
         let other = self.at.with(|there| {
@@ -55,7 +76,13 @@ impl Site {
         });
         self.brings(&other).await;
         let of = self.rig.team_ref.clone();
-        let yes = ConnectionAsk::WriteBack(Some(DANA.to_owned()), of, "trello", other.clone(), (true, false));
+        let yes = ConnectionAsk::WriteBack(
+            Some(DANA.to_owned()),
+            of,
+            T::TOOL.key,
+            other.clone(),
+            (true, false),
+        );
         self.engine().connection(yes).await.unwrap();
         in_the_next_second().await;
         self.looks(true).await;
@@ -69,8 +96,8 @@ impl Site {
         in_the_next_second().await;
     }
 
-    async fn with_new_work(name: &str) -> Self {
-        let site = Self::new(name).await;
+    pub(super) async fn has_new_work(name: &str) -> Self {
+        let site = Self::at(name).await;
         site.looks(true).await;
         site.there(|there, _| there.writes = true);
         site.owner(|browser, team, tool, board| {
@@ -150,7 +177,7 @@ impl Site {
     }
 
     /// How often a card was asked for.
-    fn asked_for(&self) -> usize {
+    pub(super) fn asked_for(&self) -> usize {
         let asked = self.at.stand_in.asked();
         { asked.iter() }
             .filter(|asked| asked.named().ends_with(" /1/cards"))
@@ -159,17 +186,8 @@ impl Site {
 
     /// Has the team follow a board there: one more, or the one that it let go of.
     async fn brings(&self, board: &str) {
-        let of = Asking {
-            team_ref: &self.rig.team_ref,
-            team_name: "ops",
-            is_alone: true,
-        };
-        goes_by(&self.with.trello, Duration::from_secs(60));
-        self.with.trello.look_for(of, false, "").await.unwrap();
-        let look = self.with.trello.look(of, board, Duration::from_secs(60));
-        let Looked::Read(reading) = look.await.unwrap() else {
-            panic!("it is still being read")
-        };
+        goes_by(T::trello(&self.with.trello), Duration::from_secs(60));
+        let reading = T::reading(&self.with.trello, &self.rig.team_ref, board).await;
         self.rig.brings_it(reading).await;
         assert_eq!(self.rig.works(board, &self.remembers()).await, None);
     }
@@ -185,7 +203,7 @@ impl Site {
         // There too, so that a card has the time at which it was made.
         if let Ok(time) = u64::try_from(seconds) {
             self.there(|there, _| there.mood.ahead += seconds);
-            crate::trello::tests::time_passes(&self.with.trello, Duration::from_secs(time));
+            crate::trello::tests::time_passes(T::trello(&self.with.trello), Duration::from_secs(time));
             self.with.disk.asking.time_goes_by(Duration::from_secs(time));
         }
     }
@@ -214,7 +232,7 @@ impl Site {
         }
     }
 
-    fn remembers(&self) -> Remembered {
+    fn remembers(&self) -> Remembered<T> {
         Remembered(Arc::clone(&self.with.disk), Arc::clone(&self.with.trello))
     }
 
@@ -229,9 +247,8 @@ impl Site {
 
 /// What is made here is there at once, with its words, its list and its number, and the work item says so. What comes after goes there
 /// like any other change, and what is read of it is news to nobody.
-#[tokio::test]
-async fn new_work_is_there_at_once() {
-    let site = Site::with_new_work("makes").await;
+async fn new_work_is_there_at_once<T: AtTool>() {
+    let site = Site::<T>::has_new_work("makes").await;
     let before = site.count().await;
     let item = site
         .adds(
@@ -371,9 +388,8 @@ async fn a_picture_in_its_description_is_there_by_its_name() {
 }
 
 /// Nothing goes to a board without its owner's word for that board, and only what is meant for it.
-#[tokio::test]
-async fn only_what_is_meant_for_it_goes() {
-    let site = Site::new("makes-meant").await;
+async fn only_what_is_meant_for_it_goes<T: AtTool>() {
+    let site = Site::<T>::at("makes-meant").await;
     site.looks(true).await;
     let (board, name) = (site.board.clone(), "Ferry app");
     let there = json!({"onto": {"id": board, "name": name}});
@@ -430,9 +446,8 @@ async fn only_what_is_meant_for_it_goes() {
 }
 
 /// The answer is lost on its way. A card that was made is found and no second one is asked for; one that was not is asked for again.
-#[tokio::test]
-async fn an_answer_that_never_comes_makes_no_second_card() {
-    let mut site = Site::with_new_work("makes-lost").await;
+async fn an_answer_that_never_comes_makes_no_second_card<T: AtTool>() {
+    let mut site = Site::<T>::has_new_work("makes-lost").await;
     let before = site.count().await;
     site.there(|there, _| there.mood.makes_and_loses = 1);
     let item = site.adds("Paint the gate", json!({})).await;
@@ -472,9 +487,8 @@ async fn an_answer_that_never_comes_makes_no_second_card() {
 }
 
 /// The server ends after the card was made and before the work item says so.
-#[tokio::test]
-async fn a_stop_between_the_card_and_the_board_leaves_one_of_each() {
-    let mut site = Site::with_new_work("makes-stop").await;
+async fn a_stop_between_the_card_and_the_board_leaves_one_of_each<T: AtTool>() {
+    let mut site = Site::<T>::has_new_work("makes-stop").await;
     let before = site.count().await;
     let item = site.adds("Paint the gate", json!({})).await;
     // What is asked of the card itself is not answered, so the board never hears of it.
@@ -671,9 +685,8 @@ async fn a_card_whose_number_is_taken_here_leaves_both_theirs() {
 }
 
 /// Somebody goes on with it while its card is being made: what they change goes after it, and nothing that the card has takes it back.
-#[tokio::test]
-async fn what_is_changed_while_its_card_is_made_goes_after_it() {
-    let site = Site::with_new_work("makes-meanwhile").await;
+async fn what_is_changed_while_its_card_is_made_goes_after_it<T: AtTool>() {
+    let site = Site::<T>::has_new_work("makes-meanwhile").await;
     let item = site.adds("Paint the gate", json!({"description": "Red."})).await;
     site.there(|there, _| there.mood.slow = Duration::from_millis(300));
     let changes = async {
@@ -710,9 +723,8 @@ async fn what_is_changed_while_its_card_is_made_goes_after_it() {
 }
 
 /// What came from there carries whose word it is, and is never written back, however often it is looked at.
-#[tokio::test]
-async fn what_came_from_there_is_never_sent_back() {
-    let site = Site::with_new_work("makes-theirs").await;
+async fn what_came_from_there_is_never_sent_back<T: AtTool>() {
+    let site = Site::<T>::has_new_work("makes-theirs").await;
     site.adds("Paint the gate", json!({})).await;
     site.looks(false).await;
     let id = site.cards_titled("Paint the gate")[0]["id"]
@@ -939,9 +951,8 @@ async fn a_board_that_is_let_go_of_meanwhile_brings_no_second_work_item() {
 }
 
 /// One that is left alone for a while is not forgotten because another, that was refused, has gone meanwhile.
-#[tokio::test]
-async fn one_that_failed_is_asked_for_again_with_nobodys_help() {
-    let site = Site::with_new_work("makes-again").await;
+async fn one_that_failed_is_asked_for_again_with_nobodys_help<T: AtTool>() {
+    let site = Site::<T>::has_new_work("makes-again").await;
     let line = site.adds("---", json!({})).await;
     site.looks(false).await;
     site.there(|there, _| there.mood.makes_none = 1);
@@ -1012,9 +1023,8 @@ async fn a_card_that_fails_keeps_no_other_from_being_made() {
 }
 
 /// No answer came for a card. Whatever else is to get one waits, on every board, and says so; that its board was told to wait keeps nobody.
-#[tokio::test]
-async fn while_one_is_not_settled_the_others_wait() {
-    let site = Site::with_new_work("makes-waits").await;
+async fn while_one_is_not_settled_the_others_wait<T: AtTool>() {
+    let site = Site::<T>::has_new_work("makes-waits").await;
     let other = site.has_another("Quays").await;
     let first = site.adds("Paint the gate", json!({})).await;
     site.there(|there, _| {
@@ -1402,7 +1412,7 @@ async fn a_card_without_an_answer_is_known_when_its_board_is_let_go_of() {
 
 const SAM: &str = "aaaaaaaaaaaaaaaaaaaaaa04";
 
-impl Site {
+impl<T: AtTool> Site<T> {
     /// The id of somebody here.
     async fn person(&self, name: &str) -> Value {
         let people = self.asks(Question::Board).await["people"].clone();
@@ -1450,9 +1460,8 @@ async fn a_board_that_nothing_goes_to_any_more_keeps_no_other_waiting() {
 }
 
 /// Two work items of one title go to two boards, and no answer came for the one: it does not take the other's card for its own.
-#[tokio::test]
-async fn two_of_one_title_get_a_card_each() {
-    let site = Site::with_new_work("makes-one-title").await;
+async fn two_of_one_title_get_a_card_each<T: AtTool>() {
+    let site = Site::<T>::has_new_work("makes-one-title").await;
     let other = site.has_another("Quays").await;
     let onto = json!({"onto": {"id": other, "name": "Quays"}});
     let second = site.adds("Follow up", onto).await;
@@ -1768,8 +1777,7 @@ async fn moved_across_each_way(name: &str, titles: (&'static str, &'static str),
     tokio::join!(one(0), one(1), one(2), one(3));
 }
 
-#[tokio::test]
-async fn cards_of_one_title_on_two_boards_are_never_mixed_up() {
+async fn cards_of_one_title_on_two_boards_are_never_mixed_up<T: AtTool>() {
     moved_across_each_way("makes-one", ("Follow up", "Follow up"), false).await;
 }
 
@@ -1778,17 +1786,15 @@ async fn cards_of_two_titles_on_two_boards_are_never_mixed_up() {
     moved_across_each_way("makes-other", ("Paint the gate", "Oil the hinges"), false).await;
 }
 
-#[tokio::test]
-async fn cards_that_are_renamed_are_never_mixed_up() {
+async fn cards_that_are_renamed_are_never_mixed_up<T: AtTool>() {
     moved_across_each_way("makes-named", ("Paint the gate", "Oil the hinges"), true).await;
 }
 
 /// No answer came, and a person makes a card of that title there in the same minute and takes it to a board that nobody follows: it is theirs.
-#[tokio::test]
-async fn a_persons_card_is_never_taken_for_the_one_that_was_asked_for() {
+async fn a_persons_card_is_never_taken_for_the_one_that_was_asked_for<T: AtTool>() {
     each_at_once(0..4, async |bits| {
         let (takes, moves) = (bits & 1 > 0, bits & 2 > 0);
-        let site = Site::with_new_work(&format!("makes-person-{bits}")).await;
+        let site = Site::<T>::has_new_work(&format!("makes-person-{bits}")).await;
         let item = site.adds("Follow up", json!({})).await;
         site.there(|there, _| there.mood.makes_none = 1);
         site.looks(false).await;
@@ -1855,6 +1861,7 @@ async fn a_stop_at_any_point_leaves_one_card() {
                         item: item["id"].as_str().unwrap().to_owned(),
                         by: crate::gateway::trello::ACCOUNT.to_owned(),
                         there: made_at,
+                        mark: None,
                         is_let_go: false,
                         making,
                     });

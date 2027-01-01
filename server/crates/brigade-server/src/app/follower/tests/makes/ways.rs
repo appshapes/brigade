@@ -1056,6 +1056,7 @@ async fn one_whose_card_is_on_its_way_waits() {
         item: item["id"].as_str().unwrap().to_owned(),
         by: crate::gateway::trello::ACCOUNT.to_owned(),
         there: instant(now()),
+        mark: None,
         is_let_go: false,
         making: Making::default(),
     };

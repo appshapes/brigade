@@ -91,6 +91,14 @@ impl There for Trello {
         self.makes(write).await
     }
 
+    fn mark(&self, _: &str) -> Option<String> {
+        None
+    }
+
+    async fn marked(&self, _: &str, _: &str) -> Result<Option<Made>, Trouble> {
+        Ok(None)
+    }
+
     async fn own_id(&self) -> Result<String, Trouble> {
         self.own_id().await
     }

@@ -184,6 +184,9 @@ impl There {
         for field in ["desc", "pos", "idMembers", "idLabels"] {
             card[field] = body[field].clone();
         }
+        if let Some(mark) = body.get("mark") {
+            card["mark"] = mark.clone();
+        }
         card.clone()
     }
 
@@ -672,6 +675,12 @@ fn said(there: &Mutex<There>, asked: &Asked) -> Said {
     match parts[..] {
         ["members", "me"] => {
             ok(json!({"id": account, "username": "brigadesync", "fullName": "Brigade (sync)"}))
+        }
+        // Trello has nothing of the kind: this is the made-up tool's, which takes a mark with a card.
+        ["marked", mark] => {
+            let mut all = { there.boards.values() }.flat_map(|board| board["cards"].as_array().unwrap());
+            let card = all.find(|card| card["mark"] == mark);
+            ok(card.map_or(Value::Null, |card| picked(card, "id,idShort,shortUrl")))
         }
         ["members", "me", "actions"] => {
             assert_eq!(query["filter"], "createCard");

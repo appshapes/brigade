@@ -4,7 +4,7 @@
 //! there too, and never for one of which somebody said that it stays here alone. Whether anything goes to the board at all is asked before
 //! this, and right before each request.
 //!
-//! A tool takes no name of ours for a request, so one that was not answered can have made the card. The server therefore asks for one card at
+//! Trello takes no name of ours for a request, so one that was not answered can have made the card. The server therefore asks for one card at
 //! a time and writes down which cards it was answered with. After a lost answer its account's own acts say which card that was: the one that
 //! it has no answer for ([`settled`]), whatever its title, its list or its board is by now. Nothing of what the card says is asked for that.
 

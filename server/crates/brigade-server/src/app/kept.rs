@@ -138,7 +138,7 @@ impl Disk {
     }
 
     /// The same of any tool: each has a directory of its own, by its key.
-    fn of<T: There>(data: &Path, key: [u8; 32]) -> Result<Self, String> {
+    pub fn of<T: There>(data: &Path, key: [u8; 32]) -> Result<Self, String> {
         let directory = data.join(T::TOOL.key);
         DirBuilder::new()
             .recursive(true)

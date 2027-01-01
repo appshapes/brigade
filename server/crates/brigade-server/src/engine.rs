@@ -32,7 +32,7 @@ use brigade_core::hash::hex;
 use brigade_core::people::{self, Carries, Gateways, Known, Seen};
 use brigade_core::record::LONGEST_ENCODED_BYTES;
 use brigade_core::state::{Sentence, Team};
-use brigade_core::trials::{FILES, TRELLO, Trial};
+use brigade_core::trials::{FILES, Trial};
 use brigade_core::{
     Entropy, Entry, Error, JoinFailures, Outcome, Request, State, Timestamp, answer, board, close_move,
     import_team, open_move, remove_team, set_owner, take_back,
@@ -653,10 +653,10 @@ impl Client {
     }
 }
 
-/// A team's connection to the other tool that there is.
+/// A team's connection to another tool: the first of those that the server knows.
 fn connected(team: &Team) -> Option<Connection> {
-    team.connected(TRELLO.name)
-        .map(|(_, connection)| connection.clone())
+    let mut all = tool::all().filter_map(|tool| team.connected(tool.key));
+    all.next().map(|(_, connection)| connection.clone())
 }
 
 /// A stand-in for an engine whose board goes on under every change that is made of it: it takes none. Its thread ends
@@ -1194,7 +1194,8 @@ impl Engine {
         let team = self.state.teams.get(team_ref);
         // Nothing of the tool's is written on one that is here from the moment that it is paused or cut, though it was read before.
         let is_followed = |team: &Team| {
-            team.trials.contains_key(TRELLO.name)
+            let connection_to = team.connections.get(connection);
+            connection_to.is_some_and(|to| tool::is_on(team, &to.tool))
                 && team.follows(connection, board).is_some_and(|had| {
                     let goes_on = had.paused.is_none() && had.cut.is_none();
                     had.is == *is && (*is != Stage::Here || goes_on || *is_ours)
@@ -1391,7 +1392,7 @@ impl Engine {
                 let Some(tool) = tool::named(&connection.tool) else {
                     continue;
                 };
-                let is_on = team.trials.contains_key(tool.key);
+                let is_on = tool::is_on(team, tool.key);
                 for (board, followed) in &connection.boards {
                     let is_wanted = match which {
                         Which::Unfinished => {

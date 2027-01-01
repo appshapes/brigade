@@ -2,14 +2,18 @@
 
 use brigade_core::connections::FilesSay;
 
-use super::files::{names, picture, with_files};
+use super::files::{files_at, names, picture, with_files};
 use super::*;
 use crate::gateway::trello::ACCOUNT;
 use crate::store::{Came, Piece, Sender};
 
 /// A board that files go to by its owner's yes.
 async fn that_gives(name: &str) -> Site {
-    let site = with_files(name, 10_000_000).await;
+    gives_at(name).await
+}
+
+async fn gives_at<T: AtTool>(name: &str) -> Site<T> {
+    let site = files_at::<T>(name, 10_000_000).await;
     site.there(|there, board| {
         there.writes = true;
         // The example says of a card how many files it has, and not which.
@@ -27,7 +31,15 @@ async fn that_gives(name: &str) -> Site {
     site
 }
 
-impl Site {
+at_both!(
+    a_file_goes_onto_its_card_once,
+    an_answer_that_is_lost_sends_nothing_twice,
+    what_is_removed_here_goes_off_the_card,
+    one_of_ours_that_is_taken_off_there_goes_here_too,
+    a_text_waits_for_the_file_that_it_shows,
+);
+
+impl<T: AtTool> Site<T> {
     /// Dana does something with a file that they sent before. The answer is its id here.
     async fn files_act(&self, act: Value) {
         let act = serde_json::from_value(act).unwrap();
@@ -154,9 +166,8 @@ fn file<'a>(item: &'a Value, id: &str) -> &'a Value {
 }
 
 /// A file that is added here hangs on its card, once and under its name, is nobody's news and does not come back as another one.
-#[tokio::test]
-async fn a_file_goes_onto_its_card_once() {
-    let mut site = that_gives("gives").await;
+async fn a_file_goes_onto_its_card_once<T: AtTool>() {
+    let mut site = gives_at::<T>("gives").await;
     let bytes = picture(300_000);
     let name = "a [1] \"quay\" & käse.png";
     let id = site.adds_a_file(41, name, &bytes).await;
@@ -186,9 +197,8 @@ async fn a_file_goes_onto_its_card_once() {
 }
 
 /// Trello has the file, and the answer that says so is lost: its card is read before it goes again, and it does not.
-#[tokio::test]
-async fn an_answer_that_is_lost_sends_nothing_twice() {
-    let mut site = that_gives("gives-lost").await;
+async fn an_answer_that_is_lost_sends_nothing_twice<T: AtTool>() {
+    let mut site = gives_at::<T>("gives-lost").await;
     site.there(|there, _| there.mood.says_nothing = 1);
     let id = site.adds_a_file(41, "tides.txt", b"high at noon").await;
     site.all_is_there().await;
@@ -498,7 +508,7 @@ async fn what_was_taken_off_there_while_files_were_off_stays_here() {
     assert_eq!((site.hang(41).len(), site.sent()), (0, 1));
 }
 
-async fn file_of(site: &Site, number: i64, id: &str) -> Value {
+async fn file_of<T: AtTool>(site: &Site<T>, number: i64, id: &str) -> Value {
     file(&site.item(number).await, id).clone()
 }
 
@@ -600,9 +610,8 @@ async fn what_is_removed_here_goes_off_whatever_the_switch_says() {
 }
 
 /// What Brigade put there goes off the card when it is removed here, comes there again when it is put back, and is not a second one here.
-#[tokio::test]
-async fn what_is_removed_here_goes_off_the_card() {
-    let site = that_gives("gives-off").await;
+async fn what_is_removed_here_goes_off_the_card<T: AtTool>() {
+    let site = gives_at::<T>("gives-off").await;
     let theirs = site.attaches(41, KIM, "plan.txt", b"theirs");
     site.says(FilesSay::Both).await;
     site.after(1).await;
@@ -641,9 +650,8 @@ async fn what_is_removed_here_goes_off_the_card() {
 }
 
 /// Somebody there takes one of ours off its card: it is removed here in their name, where it can be put back, and goes there again then.
-#[tokio::test]
-async fn one_of_ours_that_is_taken_off_there_goes_here_too() {
-    let site = that_gives("gives-theirs").await;
+async fn one_of_ours_that_is_taken_off_there_goes_here_too<T: AtTool>() {
+    let site = gives_at::<T>("gives-theirs").await;
     let id = site.adds_a_file(41, "quay.txt", b"ours").await;
     site.all_is_there().await;
     site.takes_off(41, KIM, &site.hang(41)[0].1);
@@ -722,9 +730,8 @@ async fn one_that_cannot_be_read_just_now_goes_later() {
 
 /// A text that shows a file waits for it, and then goes with the address that it has there. What comes back of it is no change of
 /// anybody's.
-#[tokio::test]
-async fn a_text_waits_for_the_file_that_it_shows() {
-    let site = that_gives("gives-text").await;
+async fn a_text_waits_for_the_file_that_it_shows<T: AtTool>() {
+    let site = gives_at::<T>("gives-text").await;
     let (quay, pier) = (
         site.sends("quay.png", &picture(50)),
         site.sends("pier.png", &picture(60)),

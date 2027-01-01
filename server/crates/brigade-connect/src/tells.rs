@@ -36,8 +36,8 @@ pub trait Requests: Send {
     /// A comment on a card. None where no such comment can be written: nobody is told of it.
     fn comment(&self, card: &str, text: &str) -> Option<Write>;
 
-    /// A new card. `mark` is what it can be found by there when the answer is lost, for a tool that takes one: none is given yet, and
-    /// nothing looks for one. None where no card can be made of it.
+    /// A new card. `mark` is what it can be found by there when the answer is lost, for a tool that takes one. None where no card can be
+    /// made of it.
     fn makes(&mut self, card: &NewCard, mark: Option<&str>) -> Option<Write>;
 
     /// The card that was asked for last was made for the work item `item`: what is to stand behind that one stands behind `card`.

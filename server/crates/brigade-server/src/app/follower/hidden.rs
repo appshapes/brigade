@@ -54,9 +54,16 @@ pub struct Request<'a> {
 }
 
 impl Request<'_> {
-    /// What came of it, by the cards that the account says that it made.
+    /// What came of it, by the cards that the account says that it made, or by the one that has its mark.
     pub fn is(&self, all: &[Told]) -> Settled {
         let open = self.open;
+        if open.mark.is_some() {
+            return match all {
+                [told, ..] => Settled::Is(told.card.clone()),
+                [] if self.is_over => Settled::NotMade,
+                [] => Settled::NotYet,
+            };
+        }
         let asked = (open.board.as_str(), open.making.list.as_str(), open.there);
         settled(all, self.known, asked, self.is_over)
     }
@@ -82,15 +89,21 @@ pub async fn hides<T: There>(
     };
     let there = request.open.there;
     let said = async {
-        if trello.own_id().await? != request.open.by {
-            return only(Hidden::AnotherAccount);
-        }
-        let all = trello
-            .own_cards(
-                &BTreeSet::from([request.open.board.clone()]),
-                back_by(there, LOOKED_BACK),
-            )
-            .await?;
+        let board = &request.open.board;
+        let all = if let Some(mark) = &request.open.mark {
+            let made = trello.marked(board, mark).await?;
+            let told = made.map(|card| Told {
+                card,
+                ..Told::default()
+            });
+            Vec::from_iter(told)
+        } else {
+            if trello.own_id().await? != request.open.by {
+                return only(Hidden::AnotherAccount);
+            }
+            let boards = BTreeSet::from([board.clone()]);
+            trello.own_cards(&boards, back_by(there, LOOKED_BACK)).await?
+        };
         if request.is(&all) != Settled::NotMade {
             return Ok((None, all));
         }

@@ -102,6 +102,8 @@ pub struct Look {
     pub lists: String,
     /// The board as the tool answered it, for what the tool itself still asks of it: at Trello with its lists and labels.
     pub board: String,
+    /// Up to when the tool had everything that it was asked for, where that is before the look began: the next one asks from there on.
+    pub until: Option<Moment>,
 }
 
 impl Look {
@@ -539,6 +541,7 @@ impl Trello {
             is_whole: false,
             lists: lists_of(&of_board).await?,
             board: of_board,
+            until: None,
         })
     }
 
@@ -610,6 +613,7 @@ impl Trello {
             is_whole: true,
             lists: lists_of(&of_board).await?,
             board: of_board,
+            until: None,
         })
     }
 

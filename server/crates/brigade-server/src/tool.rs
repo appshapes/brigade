@@ -12,6 +12,8 @@ use brigade_connect::source::{Attached, Label, Smaller, Tool};
 use brigade_connect::tells::{Requests, Write};
 use brigade_connect::trello::{Hung, Left, TRELLO};
 use brigade_core::connections::Cut;
+use brigade_core::state::Team;
+use brigade_core::trials::{self, Trial};
 use tokio::time::Instant;
 
 use crate::app::filed::Going;
@@ -19,9 +21,27 @@ use crate::outbound::Takes;
 use crate::trello::Trouble;
 use crate::trello::looks::{Bar, Look, Pulse, What};
 
+/// The tools that this server knows, each with what an owner turns on for their team to have it.
+const ALL: &[(Tool, &Trial)] = &[
+    (TRELLO, &trials::TRELLO),
+    // The made-up one of the tests has no switch of its own.
+    #[cfg(test)]
+    (crate::trello::slate::SLATE, &trials::TRELLO),
+];
+
 /// The tool of that key, where this server knows one.
 pub fn named(key: &str) -> Option<Tool> {
-    [TRELLO].into_iter().find(|tool| tool.key == key)
+    all().find(|tool| tool.key == key)
+}
+
+pub fn all() -> impl Iterator<Item = Tool> {
+    ALL.iter().map(|(tool, _)| *tool)
+}
+
+/// Whether a team has that tool.
+pub fn is_on(team: &Team, key: &str) -> bool {
+    let mut all = ALL.iter();
+    all.any(|(tool, trial)| tool.key == key && team.trials.contains_key(trial.name))
 }
 
 /// A tool whose boards are followed. No call lets it list what nobody named: each has the boards, the board or the card that it is about.
@@ -97,10 +117,18 @@ pub trait There: Send + Sync + 'static {
     /// can have made one all the same, such as an answer that did not come in time, is another one, and the card is looked for then.
     fn makes(&self, write: &Write) -> impl Future<Output = Result<Option<Made>, Trouble>> + Send;
 
+    /// What a card that is asked for now for a work item can be found by there when the answer is lost: another one for each request. None
+    /// for a tool that takes nothing of the kind: then [`Self::own_cards`] says what came of it.
+    fn mark(&self, item: &str) -> Option<String>;
+
+    /// The card with that mark, wherever the account can see it, asked for on that board. None where there is none yet.
+    fn marked(&self, board: &str, mark: &str) -> impl Future<Output = Result<Option<Made>, Trouble>> + Send;
+
     /// The account's own id.
     fn own_id(&self) -> impl Future<Output = Result<String, Trouble>> + Send;
 
-    /// The cards that the account made on these boards since a moment. It can name others beside them.
+    /// The cards that the account made on these boards since a moment. It can name others beside them. A tool that takes a mark is never
+    /// asked.
     fn own_cards(
         &self,
         boards: &BTreeSet<String>,
@@ -112,8 +140,8 @@ pub trait There: Send + Sync + 'static {
     fn left(&self, board: &str, from: (Moment, Moment))
     -> impl Future<Output = Result<Left, Trouble>> + Send;
 
-    /// When a card was made, by its id alone. Cards are told apart by it after an answer was lost, so a tool whose
-    /// ids do not say it needs another way to find its card, and cannot only answer none here.
+    /// When a card was made, by its id alone; none where that does not say it. By this a card is known to be too early for one whose answer
+    /// was lost, so without it more of them wait until that is settled.
     fn made_at(card: &str) -> Option<Moment>;
 
     /// The time at the tool, by its last answer.

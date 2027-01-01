@@ -1,5 +1,6 @@
 //! The files that hang on the cards of a board that is followed.
 
+use brigade_board::elsewhere::tool_name;
 use brigade_core::access::Act;
 use brigade_core::connections::{FILES_COME_AFTER, FilesCome, FilesSay};
 use brigade_core::trials::{FILES, For};
@@ -18,7 +19,11 @@ pub(super) fn picture(more: usize) -> Vec<u8> {
 
 /// A board that is here, on a server that keeps files, for a team that has them on.
 pub(super) async fn with_files(name: &str, team: u64) -> Site {
-    let mut site = Site::new(name).await;
+    files_at(name, team).await
+}
+
+pub(super) async fn files_at<T: AtTool>(name: &str, team: u64) -> Site<T> {
+    let mut site = Site::<T>::at(name).await;
     let most = Most {
         file: 1_000_000,
         team,
@@ -37,7 +42,13 @@ pub(super) async fn with_files(name: &str, team: u64) -> Site {
     site
 }
 
-impl Site {
+at_both!(
+    files_come_once_an_owner_says_so,
+    off_nothing_follows_and_what_was_removed_here_stays_removed,
+    what_is_refused_alone_holds_up_no_other,
+);
+
+impl<T: AtTool> Site<T> {
     /// Dana turns the files on for the team, or off.
     pub(super) async fn turns_files(&self, is_on: bool) {
         let (team, name) = (self.rig.team_ref.clone(), FILES.name.to_owned());
@@ -83,9 +94,8 @@ pub(super) fn names(item: &Value) -> Vec<&str> {
 
 /// Nothing comes of a board that was here before files could, until an owner saw that they will or says so. Then all come, each under
 /// the name of whoever attached it, and none is news; what is attached later comes within the minute and is.
-#[tokio::test]
-async fn files_come_once_an_owner_says_so() {
-    let site = with_files("files", 10_000_000).await;
+async fn files_come_once_an_owner_says_so<T: AtTool>() {
+    let site = files_at::<T>("files", 10_000_000).await;
     let (large, small) = (picture(400_000), picture(2_000));
     site.there(|there, board| {
         let card = there.numbered(board, 41);
@@ -119,7 +129,7 @@ async fn files_come_once_an_owner_says_so() {
             &json!(large.len()),
             &json!(true),
             &json!(600),
-            &json!("Kim Ortiz, on Trello")
+            &json!(format!("Kim Ortiz, on {}", tool_name(T::TOOL.key)))
         )
     );
     assert_eq!(
@@ -172,9 +182,8 @@ async fn files_come_once_an_owner_says_so() {
 
 /// Off means that nothing of files follows any more, also not that one was taken off there. On again, what is missing comes, but for
 /// what was removed here.
-#[tokio::test]
-async fn off_nothing_follows_and_what_was_removed_here_stays_removed() {
-    let site = with_files("files-off", 10_000_000).await;
+async fn off_nothing_follows_and_what_was_removed_here_stays_removed<T: AtTool>() {
+    let site = files_at::<T>("files-off", 10_000_000).await;
     let first = site.attaches(41, KIM, "a.txt", b"one");
     site.attaches(41, KIM, "b.txt", b"two");
     site.after(1).await;
@@ -269,9 +278,8 @@ async fn what_is_not_given_is_asked_for_again() {
 }
 
 /// One that Trello lets nobody have is one file's trouble: the others come.
-#[tokio::test]
-async fn what_is_refused_alone_holds_up_no_other() {
-    let site = with_files("files-refused", 10_000_000).await;
+async fn what_is_refused_alone_holds_up_no_other<T: AtTool>() {
+    let site = files_at::<T>("files-refused", 10_000_000).await;
     site.attaches(12, KIM, "there.txt", b"two");
     let refused = site.attaches(41, KIM, "refused.txt", b"one");
     site.there(|there, _| there.mood.withheld.push(refused));

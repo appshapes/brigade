@@ -112,7 +112,11 @@ pub async fn asked(disk: &Arc<Disk>, trello: Option<&Trello>, work: &AtWork) -> 
 }
 
 /// The same, of any tool.
-async fn came_of<T: There>(disk: &Arc<Disk>, trello: Option<&T>, work: &AtWork) -> Result<Unsettled, Held> {
+pub(super) async fn came_of<T: There>(
+    disk: &Arc<Disk>,
+    trello: Option<&T>,
+    work: &AtWork,
+) -> Result<Unsettled, Held> {
     let key = disk.key;
     // Nothing more is asked for there by now, but for one card that can be on its way: whoever asks for that has the turn.
     let until = Instant::now() + LEAVES_WITHIN;
@@ -368,7 +372,7 @@ impl Follower {
                     item,
                     board: of.board.clone(),
                     on: of.followed.name.clone(),
-                    there: T::made_at(&card).unwrap_or_default(),
+                    there: T::made_at(&card).unwrap_or_else(|| instant(now())),
                 });
             }
         });
@@ -835,7 +839,8 @@ impl Follower {
                 Some(Err((why, field))) => return Ok(stays(why, field)),
                 Some(Ok(made)) => made,
             };
-            let Some(write) = asks.makes(&card, None) else {
+            let mark = with.trello.mark(&new.id);
+            let Some(write) = asks.makes(&card, mark.as_deref()) else {
                 return Ok(stays(Stays::NoCard, None));
             };
             // By this it is told later which cards were there before.
@@ -851,6 +856,7 @@ impl Follower {
                 item: new.id.clone(),
                 by,
                 there,
+                mark,
                 is_let_go: false,
                 making: making.clone(),
             };
@@ -1006,7 +1012,9 @@ impl Follower {
         if !cards.is_empty() {
             match self.awaited(with, work).await {
                 Ok(awaited) => {
-                    cards.retain(|card| !awaited.has(card, T::made_at(card).unwrap_or_default(), None))
+                    // One of which it is not known can be as new as any.
+                    let made_at = |card: &String| T::made_at(card).unwrap_or_else(|| instant(now()));
+                    cards.retain(|card| !awaited.has(card, made_at(card), None));
                 }
                 Err(_) => cards.clear(),
             }

@@ -1219,7 +1219,7 @@ impl Follower {
         // Where more cards went than one look asks for, the next minute goes on, and it is not in step before.
         let is_all = unsure == 0;
         if is_all {
-            kept.looked = Some(begun);
+            kept.looked = Some(look.until.unwrap_or(begun));
         }
         if cards > 0 {
             kept.changed = Some(instant(now()));
@@ -1585,7 +1585,9 @@ mod tests {
     use crate::app::right::{self, Rights};
     use crate::engine::Client;
     use crate::gateway::trello::{DANA as THEIR_DANA, KIM, SECRET, There, Trello as StandIn};
+    use crate::tool::There as Followed;
     use crate::trello::archive::AT_ONCE as CARDS_AT_ONCE;
+    use crate::trello::slate::Slate;
     use crate::trello::tests::{goes_by, setting};
     use crate::trello::{Asking, Looked, Reading};
 
@@ -1638,37 +1640,128 @@ mod tests {
     }
 
     mod makes;
+    mod slate;
 
     /// A team whose board from Trello is here, and the server that follows it. No time goes by but where a test says so.
-    struct Site {
+    struct Site<T = Trello> {
         rig: Rig,
         at: StandIn,
-        with: With,
+        with: With<T>,
         follower: Arc<Follower>,
         board: String,
         stopping: watch::Sender<bool>,
     }
 
-    impl Site {
-        async fn new(name: &str) -> Self {
-            Self::with_board(name, |there| there.add("ferry-app", "Ferry app", KIM)).await
-        }
+    /// A tool that the tests are run with.
+    trait AtTool: Followed {
+        /// How many requests it takes to have a card go to another list.
+        const MOVES: usize;
 
-        async fn with_board(name: &str, board: impl FnOnce(&mut There) -> String) -> Self {
-            let (rig, at) = (Rig::new(name).await, StandIn::start());
-            let board = at.with(board);
-            let trello = Arc::new(Trello::new(setting(&at)));
-            let of = Asking {
-                team_ref: &rig.team_ref,
+        fn start(at: &StandIn) -> Arc<Self>;
+
+        /// What asks the stand-in, under whatever it says itself.
+        fn trello(of: &Arc<Self>) -> &Arc<Trello>;
+
+        fn told(&self, source: Source) -> Source;
+
+        /// A board as it is shown to whoever presses for it.
+        async fn reading(of: &Arc<Self>, team_ref: &str, board: &str) -> Arc<Reading> {
+            let asking = Asking {
+                team_ref,
                 team_name: "ops",
                 is_alone: true,
             };
-            trello.look_for(of, false, "").await.unwrap();
-            let looked = trello.look(of, &board, Duration::from_secs(60)).await.unwrap();
-            let Looked::Read(reading) = looked else {
+            let trello = Self::trello(of);
+            trello.look_for(asking, false, "").await.unwrap();
+            let looked = trello.look(asking, board, Duration::from_secs(60)).await;
+            let Looked::Read(reading) = looked.unwrap() else {
                 panic!("it is still being read")
             };
-            rig.brings_it(reading).await;
+            Arc::new(Reading {
+                id: reading.id.clone(),
+                team_ref: reading.team_ref.clone(),
+                board: reading.board.clone(),
+                source: Arc::new(of.told(Source::clone(&reading.source))),
+                read_at: reading.read_at,
+                added: reading.added.clone(),
+                words: reading.words.clone(),
+            })
+        }
+    }
+
+    impl AtTool for Trello {
+        const MOVES: usize = 1;
+
+        fn start(at: &StandIn) -> Arc<Self> {
+            Arc::new(Self::new(setting(at)))
+        }
+
+        fn trello(of: &Arc<Self>) -> &Arc<Trello> {
+            of
+        }
+
+        fn told(&self, source: Source) -> Source {
+            source
+        }
+    }
+
+    impl AtTool for Slate {
+        /// Into the list, and to its place in that.
+        const MOVES: usize = 2;
+
+        fn start(at: &StandIn) -> Arc<Self> {
+            Arc::new(Self::new(Trello::start(at)))
+        }
+
+        fn trello(of: &Arc<Self>) -> &Arc<Trello> {
+            &of.trello
+        }
+
+        fn told(&self, source: Source) -> Source {
+            Self::told(self, source)
+        }
+    }
+
+    /// Runs each of these at Trello, and at the made-up tool beside it.
+    macro_rules! at_both {
+        ($($test:ident),+ $(,)?) => { $(
+            mod $test {
+                #[tokio::test]
+                async fn trello() {
+                    super::$test::<crate::trello::Trello>().await;
+                }
+
+                #[tokio::test]
+                async fn slate() {
+                    super::$test::<crate::trello::slate::Slate>().await;
+                }
+            }
+        )+ };
+    }
+    use at_both;
+
+    impl Site {
+        async fn new(name: &str) -> Self {
+            Self::at(name).await
+        }
+
+        async fn with_board(name: &str, board: impl FnOnce(&mut There) -> String) -> Self {
+            Self::on(name, board).await
+        }
+    }
+
+    impl<T: AtTool> Site<T> {
+        async fn at(name: &str) -> Self {
+            Self::on(name, |there| there.add("ferry-app", "Ferry app", KIM)).await
+        }
+
+        async fn on(name: &str, board: impl FnOnce(&mut There) -> String) -> Self {
+            let name = format!("{name}-{}", T::TOOL.key);
+            let (rig, at) = (Rig::new(&name).await, StandIn::start());
+            let board = at.with(board);
+            let trello = T::start(&at);
+            rig.brings_it(T::reading(&trello, &rig.team_ref, &board).await)
+                .await;
             assert_eq!(rig.works(&board, &Nothing).await, None);
             let with = With {
                 folds: Arc::clone(&rig.folds),
@@ -1676,7 +1769,7 @@ mod tests {
                 trello,
                 arrivals: Arc::clone(&rig.arrivals),
                 disk: {
-                    let disk = Disk::open(&rig.data, [7; 32]).unwrap();
+                    let disk = Disk::of::<T>(&rig.data, [7; 32]).unwrap();
                     disk.asking.is_old();
                     Arc::new(disk)
                 },
@@ -1716,7 +1809,7 @@ mod tests {
         /// So many minutes go by, at whose end it looks once.
         async fn after(&self, minutes: u64) {
             let time = Duration::from_secs(minutes * 60);
-            goes_by(&self.with.trello, time);
+            goes_by(T::trello(&self.with.trello), time);
             self.goes_by(time);
             self.looks(true).await;
         }
@@ -1741,7 +1834,7 @@ mod tests {
         /// The server is started again on the same directory.
         fn starts_again(&mut self) {
             self.follower = Arc::default();
-            self.with.disk = Arc::new(Disk::open(&self.rig.data, [7; 32]).unwrap());
+            self.with.disk = Arc::new(Disk::of::<T>(&self.rig.data, [7; 32]).unwrap());
             self.with.arrivals.knows(&self.with.disk);
         }
 
@@ -1781,7 +1874,7 @@ mod tests {
             self.followed().await["boards"][0].clone()
         }
 
-        fn there<T>(&self, does: impl FnOnce(&mut There, &str) -> T) -> T {
+        fn there<D>(&self, does: impl FnOnce(&mut There, &str) -> D) -> D {
             self.at.with(|there| does(there, &self.board))
         }
 
@@ -1818,12 +1911,31 @@ mod tests {
             let ask = ask(
                 Some(DANA.to_owned()),
                 self.rig.team_ref.clone(),
-                "trello",
+                T::TOOL.key,
                 self.board.clone(),
             );
             self.engine().connection(ask).await.unwrap();
         }
     }
+
+    at_both!(
+        what_changes_there_changes_here_within_a_minute,
+        after_a_break_nothing_is_missed_and_nothing_comes_twice,
+        a_board_that_it_was_taken_off_waits_for_the_owner_when_it_is_added_again,
+        a_call_from_a_board_that_was_moved_away_brings_nothing,
+        a_hundred_cards_that_are_archived_at_once_end_soon,
+        a_look_that_breaks_off_undoes_nothing_that_was_changed_here_since,
+        what_changes_here_changes_there,
+        what_waits_goes_once_and_in_order,
+        what_trello_refuses_is_said_and_keeps_nothing_else,
+        who_and_what_is_on_a_card_changes_there,
+        a_yes_that_is_taken_back_stops_what_is_on_its_way,
+        what_is_written_while_something_is_on_its_way_goes_next,
+        where_it_may_only_read_the_board_says_so_and_nothing_is_lost,
+        a_card_that_is_never_answered_for_holds_up_no_other,
+        a_board_that_was_moved_away_or_closed_keeps_what_came,
+        the_last_word_on_a_card_comes_before_it_ends,
+    );
 
     /// The texts of a work item's comments, the oldest first.
     /// Nobody is told how a label looks before all is read, and that none has a colour is told too.
@@ -1844,9 +1956,8 @@ mod tests {
 
     /// What is done to a card there is so here at the next look, under the name of whoever did it, and a look at a board that nobody
     /// touched is one question and writes nothing.
-    #[tokio::test]
-    async fn what_changes_there_changes_here_within_a_minute() {
-        let site = Site::new("follow").await;
+    async fn what_changes_there_changes_here_within_a_minute<T: AtTool>() {
+        let site = Site::<T>::at("follow").await;
         let before = site.cursor().await;
         site.looks(true).await;
         assert_eq!(site.cursor().await, before, "it came as it is there");
@@ -1872,7 +1983,7 @@ mod tests {
             (&last["what"], &last["theirs"]),
             (
                 &json!("moved to Todo"),
-                &json!({"by": THEIR_DANA, "tool": "trello"})
+                &json!({"by": THEIR_DANA, "tool": T::TOOL.key})
             ),
         );
         assert_eq!(site.item(12).await["title"], "Show the menu");
@@ -2092,9 +2203,8 @@ mod tests {
     }
 
     /// While Trello does not answer the board says so, since when, and goes on by itself with all that changed, once.
-    #[tokio::test]
-    async fn after_a_break_nothing_is_missed_and_nothing_comes_twice() {
-        let mut site = Site::new("break").await;
+    async fn after_a_break_nothing_is_missed_and_nothing_comes_twice<T: AtTool>() {
+        let mut site = Site::<T>::at("break").await;
         site.looks(true).await;
         let read = site.stands().await["read"].clone();
         site.there(|there, _| there.mood.is_down = true);
@@ -2144,9 +2254,8 @@ mod tests {
 
     /// Taken off, the server reads nothing more of the board, and added again it waits for the owner: the board can be another
     /// team's by then.
-    #[tokio::test]
-    async fn a_board_that_it_was_taken_off_waits_for_the_owner_when_it_is_added_again() {
-        let site = Site::new("off").await;
+    async fn a_board_that_it_was_taken_off_waits_for_the_owner_when_it_is_added_again<T: AtTool>() {
+        let site = Site::<T>::at("off").await;
         site.looks(true).await;
         let before = site.cursor().await;
         let cut = async || site.stands().await["cut"]["is"].clone();
@@ -2180,7 +2289,7 @@ mod tests {
         };
         let work = site.rig.engine.here().await.unwrap().remove(0);
         let had = (work.workspace.as_str(), work.followed.added.as_str());
-        let trello = &site.with.trello;
+        let trello = T::trello(&site.with.trello);
         // On a server with more teams it is to be shown first whose it is now.
         let refused = trello.taken_back(of(false), &site.board, had).await.unwrap_err();
         assert_eq!(refused.details["reason"], "not_shown");
@@ -2195,9 +2304,8 @@ mod tests {
     }
 
     /// The call comes before the minute's question for all boards has said that it is in another workspace.
-    #[tokio::test]
-    async fn a_call_from_a_board_that_was_moved_away_brings_nothing() {
-        let site = Site::new("called-away").await;
+    async fn a_call_from_a_board_that_was_moved_away_brings_nothing<T: AtTool>() {
+        let site = Site::<T>::at("called-away").await;
         site.looks(true).await;
         let before = site.cursor().await;
         let card = site.there(|there, board| {
@@ -2213,9 +2321,8 @@ mod tests {
     }
 
     /// A whole list is archived: every card of it ends within two looks, and it is not called in step before.
-    #[tokio::test]
-    async fn a_hundred_cards_that_are_archived_at_once_end_soon() {
-        let site = Site::new("hundred").await;
+    async fn a_hundred_cards_that_are_archived_at_once_end_soon<T: AtTool>() {
+        let site = Site::<T>::at("hundred").await;
         site.looks(true).await;
         let made: Vec<String> = site.there(|there, board| {
             let list = there.list_named(board, "Next up");
@@ -2242,9 +2349,8 @@ mod tests {
     }
 
     /// One question of a look is not answered after some of it was written.
-    #[tokio::test]
-    async fn a_look_that_breaks_off_undoes_nothing_that_was_changed_here_since() {
-        let site = Site::new("broken").await;
+    async fn a_look_that_breaks_off_undoes_nothing_that_was_changed_here_since<T: AtTool>() {
+        let site = Site::<T>::at("broken").await;
         site.looks(true).await;
         let gone = site.there(|there, board| {
             let (card, gone) = (there.numbered(board, 41), there.numbered(board, 44));
@@ -2287,7 +2393,7 @@ mod tests {
         .await;
     }
 
-    impl Site {
+    impl<T: AtTool> Site<T> {
         /// Its owner has what is changed here go there too. A board tells its times to the second, and what was changed in the very second
         /// of the yes does not go, so this ends in the next.
         async fn writes_back(&self) {
@@ -2327,9 +2433,8 @@ mod tests {
     }
 
     /// What is changed here is so there at once, in one request for a card, and neither it nor what is read of it is news here.
-    #[tokio::test]
-    async fn what_changes_here_changes_there() {
-        let site = Site::new("back").await;
+    async fn what_changes_here_changes_there<T: AtTool>() {
+        let site = Site::<T>::at("back").await;
         site.looks(true).await;
         let item = site.item(41).await;
         let card = site.there(|there, board| there.numbered(board, 41));
@@ -2357,7 +2462,7 @@ mod tests {
             site.own_notes(&card),
             [format!("{who}:\n\nThe first."), format!("{who}:\n\nThe second.")]
         );
-        assert_eq!(site.written().len(), 3);
+        assert_eq!(site.written().len(), T::MOVES + 2);
         let then = site.item(41).await;
         assert_eq!(then["history"], told);
         assert_eq!(
@@ -2389,7 +2494,7 @@ mod tests {
             (&json!(false), &json!(false))
         );
         let (written, stands) = (site.written().len(), site.cursor().await);
-        assert_eq!(written, 5);
+        assert_eq!(written, T::MOVES + 4);
         site.after(1).await;
         site.after(61).await;
         assert_eq!((site.written().len(), site.cursor().await), (written, stands));
@@ -2397,9 +2502,8 @@ mod tests {
 
     /// While Trello does not answer, what was changed here waits, and goes once and in its order, also where the server was started again
     /// and remembers nothing.
-    #[tokio::test]
-    async fn what_waits_goes_once_and_in_order() {
-        let mut site = Site::new("back-waits").await;
+    async fn what_waits_goes_once_and_in_order<T: AtTool>() {
+        let mut site = Site::<T>::at("back-waits").await;
         site.looks(true).await;
         site.writes_back().await;
         let [first, second] = [site.item(41).await, site.item(45).await];
@@ -2440,9 +2544,8 @@ mod tests {
     }
 
     /// A card that Trello does not let Brigade change keeps nothing else from going, is not asked for each minute, and its work item says so.
-    #[tokio::test]
-    async fn what_trello_refuses_is_said_and_keeps_nothing_else() {
-        let site = Site::new("back-refused").await;
+    async fn what_trello_refuses_is_said_and_keeps_nothing_else<T: AtTool>() {
+        let site = Site::<T>::at("back-refused").await;
         site.looks(true).await;
         site.writes_back().await;
         let [locked, open] = site.there(|there, board| [41, 45].map(|number| there.numbered(board, number)));
@@ -2477,9 +2580,8 @@ mod tests {
     }
 
     /// Whom it is given to and its labels go one by one, and none of it is news here.
-    #[tokio::test]
-    async fn who_and_what_is_on_a_card_changes_there() {
-        let site = Site::new("back-people").await;
+    async fn who_and_what_is_on_a_card_changes_there<T: AtTool>() {
+        let site = Site::<T>::at("back-people").await;
         site.looks(true).await;
         site.writes_back().await;
         let item = site.item(41).await;
@@ -2529,9 +2631,8 @@ mod tests {
     }
 
     /// Its owner takes the yes back while some of it is on its way: what is being asked ends, and nothing more goes.
-    #[tokio::test]
-    async fn a_yes_that_is_taken_back_stops_what_is_on_its_way() {
-        let site = Site::new("back-stops").await;
+    async fn a_yes_that_is_taken_back_stops_what_is_on_its_way<T: AtTool>() {
+        let site = Site::<T>::at("back-stops").await;
         site.looks(true).await;
         site.writes_back().await;
         let items = site.asks(Question::Board).await["items"]
@@ -2626,9 +2727,8 @@ mod tests {
 
     /// A session often writes and then moves, and Trello takes its time: what is written while something is on its way to the same card
     /// goes at the next look, and not only when the board is read whole.
-    #[tokio::test]
-    async fn what_is_written_while_something_is_on_its_way_goes_next() {
-        let site = Site::new("back-meanwhile").await;
+    async fn what_is_written_while_something_is_on_its_way_goes_next<T: AtTool>() {
+        let site = Site::<T>::at("back-meanwhile").await;
         site.looks(true).await;
         site.writes_back().await;
         let item = site.item(41).await;
@@ -2676,13 +2776,12 @@ mod tests {
 
     /// The operator gives the server a key that may only read, or it may only look at that board now. That is said of the board, and of no
     /// work item, and nothing is tried before an hour has gone. Then all of it goes.
-    #[tokio::test]
-    async fn where_it_may_only_read_the_board_says_so_and_nothing_is_lost() {
-        let site = Site::new("back-bars").await;
+    async fn where_it_may_only_read_the_board_says_so_and_nothing_is_lost<T: AtTool>() {
+        let site = Site::<T>::at("back-bars").await;
         site.looks(true).await;
         site.writes_back().await;
         let items = [site.item(41).await, site.item(45).await];
-        let ranks = |site: &Site, is: &str| {
+        let ranks = |site: &Site<T>, is: &str| {
             site.there(|there, board| {
                 let members = there.boards.get_mut(board).unwrap()["memberships"].as_array_mut();
                 let mut members = members.unwrap().iter_mut();
@@ -2738,9 +2837,8 @@ mod tests {
     }
 
     /// One card that no answer comes for keeps the others from nothing, is tried less and less, and is said once it is no chance.
-    #[tokio::test]
-    async fn a_card_that_is_never_answered_for_holds_up_no_other() {
-        let site = Site::new("back-fails").await;
+    async fn a_card_that_is_never_answered_for_holds_up_no_other<T: AtTool>() {
+        let site = Site::<T>::at("back-fails").await;
         site.looks(true).await;
         site.writes_back().await;
         let [first, second] = [site.item(41).await, site.item(45).await];
@@ -2902,9 +3000,8 @@ mod tests {
     }
 
     /// Moved to another workspace it stops and waits for the owner when it is back; closed it goes on by itself once it is opened.
-    #[tokio::test]
-    async fn a_board_that_was_moved_away_or_closed_keeps_what_came() {
-        let site = Site::new("away").await;
+    async fn a_board_that_was_moved_away_or_closed_keeps_what_came<T: AtTool>() {
+        let site = Site::<T>::at("away").await;
         site.looks(true).await;
         let cut = async || site.stands().await["cut"]["is"].clone();
         let sets = |field: &'static str, to: Value| {
@@ -2920,18 +3017,14 @@ mod tests {
             is_alone: false,
         };
         let had = (work.workspace.as_str(), work.followed.added.as_str());
-        let refused = site
-            .with
-            .trello
-            .taken_back(of, &site.board, had)
-            .await
-            .unwrap_err();
+        let trello = T::trello(&site.with.trello);
+        let refused = trello.taken_back(of, &site.board, had).await.unwrap_err();
         assert_eq!(refused.details["reason"], "elsewhere");
         sets("idOrganization", workspace);
         site.after(1).await;
         assert_eq!(cut().await, "moved_back");
         // The account was on it all the while, so nothing is to be shown again.
-        let added = site.with.trello.taken_back(of, &site.board, had).await.unwrap();
+        let added = trello.taken_back(of, &site.board, had).await.unwrap();
         site.owner(|browser, team, tool, board| ConnectionAsk::TakeAgain(browser, team, tool, board, added))
             .await;
         site.after(1).await;
@@ -3732,10 +3825,9 @@ mod tests {
 
     /// Somebody writes why, and archives the card or its whole list right after: with a call for either and without any, and also where
     /// the whole board is looked at next, which says little of an archived card.
-    #[tokio::test]
-    async fn the_last_word_on_a_card_comes_before_it_ends() {
+    async fn the_last_word_on_a_card_comes_before_it_ends<T: AtTool>() {
         for by in ["a call", "the minute", "the hour", "a start", "many at once"] {
-            let mut site = Site::new(&by.replace(' ', "-")).await;
+            let mut site = Site::<T>::at(&by.replace(' ', "-")).await;
             site.looks(true).await;
             let had = [site.item(41).await, site.item(45).await];
             let [one, other] = site.there(|there, board| {
