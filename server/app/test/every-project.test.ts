@@ -38,7 +38,7 @@ for (const browser of BROWSERS) {
 
   each("a project of which a work item is in progress under no roadmap item does not say that nothing is", async (session, page) => {
     const none = [...session.board().held.values()].map(({ whole }) => whole);
-    for (const whole of none) if (whole.in_project === PIER) delete whole.in_project, delete whole.project;
+    for (const whole of none) if (whole.project === PIER) delete whole.in_project, delete whole.project;
     const [one] = none.filter(({ kind, state, roadmap }) => !kind && state === "open" && !roadmap);
     Object.assign(one!, { project: PIER, in_project: PIER, list: "todo", stands: "lists" });
     await session.open("projects");

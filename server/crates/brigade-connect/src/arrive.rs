@@ -1313,6 +1313,7 @@ impl Arriving<'_> {
                 connection: self.here.connection.to_owned(),
                 id: card.id.clone(),
                 number: card.number,
+                key: String::new(),
                 link: card.link.clone(),
                 board_id: String::new(),
                 board: board.to_owned(),
@@ -1329,6 +1330,7 @@ impl Arriving<'_> {
                     ticks,
                     due: card.due,
                     complete: card.says_done,
+                    lines: Vec::new(),
                 })
                 .filter(|added| *added != Added::default()),
             },
@@ -1357,6 +1359,7 @@ impl Arriving<'_> {
                 connection: self.here.connection.to_owned(),
                 id: card.id.clone(),
                 number: card.number,
+                key: String::new(),
                 link: card.link.clone(),
                 board_id: String::new(),
                 board: board.to_owned(),
