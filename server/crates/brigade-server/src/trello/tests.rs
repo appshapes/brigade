@@ -352,7 +352,12 @@ async fn one_of_several_that_cannot_be_read_is_named_and_read_once() {
     assert_eq!((read.readings.len(), read.unread.len()), (2, 0));
 }
 
-/// The same, there too.
+/// Trello was asked for the boards just now.
+pub fn just_asked(trello: &Trello) {
+    trello.state().asked = Some(Instant::now());
+}
+
+/// The same as [`goes_by`], there too.
 pub fn time_passes(trello: &Trello, time: Duration) {
     goes_by(trello, time);
     trello.calls.goes_by(time);

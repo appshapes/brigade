@@ -166,10 +166,11 @@ func parseDotenv(text string) map[string]string {
 }
 
 // supabaseHealthy reports whether GET <url>/auth/v1/health answers 200
-// within two seconds.
+// within twenty seconds: a stack that is up and busy counts, and where there is
+// none the connection is refused at once.
 func supabaseHealthy(tb testing.TB, base string) bool {
 	tb.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(base, "/")+"/auth/v1/health", nil)
 	if err != nil {

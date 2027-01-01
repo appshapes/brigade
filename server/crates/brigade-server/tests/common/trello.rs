@@ -1,7 +1,7 @@
 //! A stand-in for Trello: one account, and the boards that it is on, as Trello answers them.
 //!
 //! It answers what the server asks and no more, with Trello's own limits, pages and refusals, as they were seen at the real one
-//! (`.context/plans/trello-sync.md`, section 12). A test changes what is there with [`Trello::with`], and has it be slow, refuse,
+//! (`.context/plans/trello-sync.md`, section 12). A test changes what is there with [`Trello::with`], and has it hold an answer, refuse,
 //! ask for patience or lose a call with [`Mood`]. A question of a form that is not known is answered 400, so that a question
 //! which the real one would not understand fails a test.
 
@@ -28,10 +28,10 @@ pub const SECRET: &str = "SECRET0MUST0NOT0LEAK";
 /// How it answers.
 #[derive(Clone, Default)]
 pub struct Mood {
-    /// How long each answer takes.
-    pub slow: Duration,
     /// No question with this in its address is answered until this is over. It counts as asked.
     pub holds: Option<String>,
+    /// The same of everything that is to change something alone.
+    pub holds_writes: bool,
     /// Whether it takes the key and the token no more.
     pub refuses: bool,
     /// Whether it cannot answer.
@@ -707,11 +707,10 @@ fn http_date(seconds: i64) -> String {
 const NESTED: [(&str, &str); 2] = [("customFieldItems", "true"), ("stickers", "true")];
 
 fn said(there: &Mutex<There>, asked: &Asked) -> Said {
-    let slow = there.lock().unwrap().mood.slow;
-    std::thread::sleep(slow);
     let is_held = |mood: &Mood| {
         let holds = mood.holds.as_ref();
         holds.is_some_and(|what| asked.target().contains(what))
+            || mood.holds_writes && !asked.named().starts_with("GET ")
             || mood.holds_files && asked.target().contains("/download/")
     };
     while is_held(&there.lock().unwrap().mood) {

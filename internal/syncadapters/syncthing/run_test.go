@@ -1708,7 +1708,12 @@ func TestAttachFailures(t *testing.T) {
 				script = fakeSyncthing(t, tc.mode)
 			}
 			d := testDeps(srv, script)
-			d.StartWait = time.Second
+			d.StartWait = hangCatcher
+			if tc.mode == "noconfig" {
+				// This one never says where it listens and never ends, so that the
+				// time is over is all that can happen, on any machine.
+				d.StartWait = time.Second
+			}
 			o := invoke(t, d, "attach", map[string]any{"state_dir": stateDir, "session_id": "s1"})
 			if o.exit != 9 || o.env.Error.Code != "unavailable" || o.env.Error.Details["reason"] != tc.reason {
 				t.Fatalf("exit %d, stdout %q, want unavailable/%s", o.exit, o.stdout, tc.reason)

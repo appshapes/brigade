@@ -112,6 +112,11 @@ impl<T: AtTool> Site<T> {
         assert!(written.await.is_ok_and(|is| is));
     }
 
+    /// So much time goes by that a file from a clock that is [`A_LITTLE`] ahead goes, and hardly more: one that waits longer stays.
+    fn is_past_it(&self) {
+        self.goes_by(Duration::from_secs(A_LITTLE.unsigned_abs() + 2));
+    }
+
     async fn removes(&self, number: i64, id: &str) {
         let item = self.item(number).await["id"].clone();
         self.files_act(json!({"do": "files", "id": item, "remove": [id]}))
@@ -224,46 +229,50 @@ async fn an_answer_that_is_lost_sends_nothing_twice<T: AtTool>() {
 /// before the rest go on.
 #[tokio::test]
 async fn one_that_is_removed_while_others_go_does_not_go() {
-    let site = that_gives("gives-meanwhile").await;
-    let old = site.adds_a_file(12, "old.txt", b"there already").await;
-    site.all_is_there().await;
-    for name in ["one.txt", "two.txt", "three.txt"] {
-        site.adds_a_file(41, name, name.as_bytes()).await;
-    }
-    let item = site.item(41).await;
-    let two = item["files"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|file| file["name"] == "two.txt");
-    let two = two.unwrap()["id"].as_str().unwrap().to_owned();
-    // Trello has the first of them wait.
-    site.there(|there, _| there.mood.busy_writes = (1, 1));
-    let removes = async {
-        while site.sent() < 2 {
-            tokio::time::sleep(Duration::from_millis(5)).await;
+    in_a_pause(async |seconds| {
+        let site = that_gives(&format!("gives-meanwhile-{seconds}")).await;
+        let old = site.adds_a_file(12, "old.txt", b"there already").await;
+        site.all_is_there().await;
+        for name in ["one.txt", "two.txt", "three.txt"] {
+            site.adds_a_file(41, name, name.as_bytes()).await;
         }
-        site.removes(41, &two).await;
-        site.removes(12, &old).await;
-    };
-    tokio::join!(site.looks(false), removes);
-    site.all_is_there().await;
-    assert_eq!(site.hang_names(41).len(), 2);
-    assert!(!site.hang_names(41).contains(&"two.txt".to_owned()));
-    assert_eq!(site.hang_names(12), [""; 0]);
-    let asked = site.at.stand_in.asked();
-    let named: Vec<String> = { asked.iter() }
-        .map(crate::gateway::standin::Asked::named)
-        .filter(|named| named.contains("/attachments") && !named.starts_with("GET "))
-        .collect();
-    let off = named
-        .iter()
-        .position(|named| named.starts_with("DELETE "))
-        .unwrap();
-    assert!(
-        off + 1 < named.len(),
-        "the removal comes before the last file: {named:?}"
-    );
+        let item = site.item(41).await;
+        let two = item["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|file| file["name"] == "two.txt");
+        let two = two.unwrap()["id"].as_str().unwrap().to_owned();
+        // Trello has the first of them wait. Whether what follows was done in that pause is measured, and not read from what came of it.
+        site.there(|there, _| there.mood.busy_writes = (1, seconds));
+        let from = Instant::now();
+        let removes = async {
+            until(|| site.sent() >= 2).await;
+            site.removes(41, &two).await;
+            site.removes(12, &old).await;
+            from.elapsed() < Duration::from_secs(seconds)
+        };
+        if !tokio::join!(site.looks(false), removes).1 {
+            return false;
+        }
+        site.all_is_there().await;
+        assert_eq!(site.hang_names(41).len(), 2);
+        assert!(!site.hang_names(41).contains(&"two.txt".to_owned()));
+        assert_eq!(site.hang_names(12), [""; 0]);
+        // That it is not there in the end is not enough: it would be taken off again.
+        let asked = site.at.stand_in.asked();
+        let named: Vec<String> = { asked.iter() }
+            .map(crate::gateway::standin::Asked::named)
+            .filter(|named| named.contains("/attachments") && !named.starts_with("GET "))
+            .collect();
+        let methods: Vec<&str> = { named.iter() }
+            .map(|named| named.split(' ').next().unwrap())
+            .collect();
+        // The one that was there, the first, and after the pause the removal, the first again and the third.
+        assert_eq!(methods, ["POST", "POST", "DELETE", "POST", "POST"], "{named:?}");
+        true
+    })
+    .await;
 }
 
 /// The upload arrived, its answer was lost, and somebody removed the file here before anybody knew: it goes off its card all the same.
@@ -396,11 +405,14 @@ async fn a_file_on_its_way_at_a_stop_does_not_go_twice() {
     assert!(file_of(&site, 41, &id).await.get("went").is_some());
 }
 
+/// How far ahead a clock is that is a little wrong, in seconds: no machine is so slow that this is over before a test has it go by.
+const A_LITTLE: i64 = 4 * 60;
+
 /// A machine whose clock is ahead adds a file. It goes once the server's clock is there too, so that a lost answer sends nothing twice. For
 /// one of a clock that is far ahead no text waits.
 #[tokio::test]
 async fn a_file_from_a_clock_that_is_ahead_waits_for_it() {
-    for (nth, ahead) in [3, 6 * 60].into_iter().enumerate() {
+    for (nth, ahead) in [A_LITTLE, 10 * 60].into_iter().enumerate() {
         let site = that_gives(&format!("gives-ahead-{nth}")).await;
         let id = site.sends("quay.png", &picture(50));
         site.adds_ahead(41, &id, "quay.png", ahead).await;
@@ -411,9 +423,9 @@ async fn a_file_from_a_clock_that_is_ahead_waits_for_it() {
         assert_eq!(site.sent(), 0);
         let card = site.there(|there, board| there.numbered(board, 41));
         let given = site.given().items.get(&41).map(|item| item.going);
-        if ahead == 3 {
+        if ahead == A_LITTLE {
             assert_eq!((given, site.own_notes(&card).len()), (Some(1), 0));
-            tokio::time::sleep(Duration::from_millis(4100)).await;
+            site.is_past_it();
             site.all_is_there().await;
             assert_eq!(site.hang_names(41), ["quay.png"]);
         } else {
@@ -432,7 +444,7 @@ async fn a_file_that_was_here_before_the_yes_stays_here_whatever_its_date() {
         site.sends("tides.txt", b"high at noon"),
         site.sends("quay.txt", b"ours"),
     );
-    site.adds_ahead(41, &before, "tides.txt", 3).await;
+    site.adds_ahead(41, &before, "tides.txt", A_LITTLE).await;
     let of = (site.rig.team_ref.as_str(), "trello");
     let notes = site
         .rig
@@ -440,9 +452,10 @@ async fn a_file_that_was_here_before_the_yes_stays_here_whatever_its_date() {
         .notes_ahead(site.engine(), Some(DANA.to_owned()), of);
     notes.await.unwrap();
     site.says(FilesSay::Both).await;
-    site.adds_ahead(41, &after, "quay.txt", 3).await;
+    site.adds_ahead(41, &after, "quay.txt", A_LITTLE).await;
     site.all_is_there().await;
-    tokio::time::sleep(Duration::from_millis(4100)).await;
+    assert_eq!(site.sent(), 0);
+    site.is_past_it();
     site.all_is_there().await;
     assert_eq!(
         (site.sent(), site.hang_names(41)),
@@ -456,8 +469,9 @@ async fn a_file_that_was_here_before_the_yes_stays_here_whatever_its_date() {
 async fn a_yes_said_again_lets_a_waiting_file_go() {
     let site = that_gives("gives-again").await;
     let id = site.sends("quay.txt", b"ours");
-    site.adds_ahead(41, &id, "quay.txt", 3).await;
+    site.adds_ahead(41, &id, "quay.txt", A_LITTLE).await;
     site.all_is_there().await;
+    assert_eq!(site.sent(), 0);
     let of = (site.rig.team_ref.as_str(), "trello");
     let notes = site
         .rig
@@ -465,7 +479,7 @@ async fn a_yes_said_again_lets_a_waiting_file_go() {
         .notes_ahead(site.engine(), Some(DANA.to_owned()), of);
     notes.await.unwrap();
     site.says(FilesSay::Both).await;
-    tokio::time::sleep(Duration::from_millis(4100)).await;
+    site.is_past_it();
     site.all_is_there().await;
     assert_eq!(site.hang_names(41), ["quay.txt"]);
 }
@@ -911,36 +925,45 @@ async fn a_text_goes_once_files_go_no_more() {
 /// An owner who takes the yes back while files are on their way stops them, and a board that is paused keeps them until it goes on.
 #[tokio::test]
 async fn an_owner_stops_them_on_the_way() {
-    let site = that_gives("gives-stops").await;
-    let pause = async |is_paused| {
-        site.owner(|browser, team, tool, board| ConnectionAsk::Pause(browser, team, tool, board, is_paused))
+    in_a_pause(async |seconds| {
+        let site = that_gives(&format!("gives-stops-{seconds}")).await;
+        let pause = async |is_paused| {
+            site.owner(|browser, team, tool, board| {
+                ConnectionAsk::Pause(browser, team, tool, board, is_paused)
+            })
             .await;
-    };
-    pause(true).await;
-    site.adds_a_file(41, "quay.txt", b"one").await;
-    site.all_is_there().await;
-    assert_eq!(site.sent(), 0);
-    pause(false).await;
-    site.after(1).await;
-    assert_eq!(site.sent(), 1);
-    // Trello has them wait, and while they do the owner takes it back.
-    site.there(|there, _| there.mood.busy_writes = (1, 1));
-    site.adds_a_file(41, "pier.txt", b"two").await;
-    let stops = async {
-        while site.sent() < 2 {
-            tokio::time::sleep(Duration::from_millis(5)).await;
+        };
+        pause(true).await;
+        site.adds_a_file(41, "quay.txt", b"one").await;
+        site.all_is_there().await;
+        assert_eq!(site.sent(), 0);
+        pause(false).await;
+        site.after(1).await;
+        assert_eq!(site.sent(), 1);
+        // Trello has them wait, and while they do the owner takes it back. Whether that was in the pause is measured, and not read from what
+        // came of it.
+        site.adds_a_file(41, "pier.txt", b"two").await;
+        site.there(|there, _| there.mood.busy_writes = (1, seconds));
+        let from = Instant::now();
+        let stops = async {
+            until(|| site.sent() >= 2).await;
+            site.owner(|browser, team, tool, board| {
+                ConnectionAsk::WriteBack(browser, team, tool, board, (false, false), None)
+            })
+            .await;
+            from.elapsed() < Duration::from_secs(seconds)
+        };
+        if !tokio::join!(site.all_is_there(), stops).1 {
+            return false;
         }
-        site.owner(|browser, team, tool, board| {
-            ConnectionAsk::WriteBack(browser, team, tool, board, (false, false), None)
-        })
-        .await;
-    };
-    tokio::join!(site.all_is_there(), stops);
-    site.after(61).await;
-    assert_eq!(
-        (site.sent(), site.hang_names(41)),
-        (2, vec!["quay.txt".to_owned()])
-    );
+        site.after(61).await;
+        assert_eq!(
+            (site.sent(), site.hang_names(41)),
+            (2, vec!["quay.txt".to_owned()])
+        );
+        true
+    })
+    .await;
 }
 
 /// A file can be long in coming from where it is kept, as from a bucket, or has to wait for one of the team's places. What an owner says
@@ -954,9 +977,10 @@ async fn what_is_said_while_a_file_is_fetched_holds_for_it() {
         let turns = site.with.store.as_ref().unwrap().turns_of(&site.rig.team_ref);
         let all = u32::try_from(crate::app::filed::OF_A_TEAM).unwrap();
         let taken = turns.acquire_many(all).await.unwrap();
+        // The store has the places, and so does the test; whoever waits for one has them too.
+        let has = Arc::strong_count(&turns);
         let says = async {
-            // By then it waits for its bytes.
-            tokio::time::sleep(Duration::from_millis(1500)).await;
+            until(|| Arc::strong_count(&turns) > has).await;
             match what {
                 "removed" => site.removes(41, &id).await,
                 "moved" => {
