@@ -26,7 +26,7 @@ use brigade_connect::source::{Label, Source};
 use brigade_connect::trello::writes::Write;
 use brigade_connect::trello::{TRELLO, places, way, writes};
 use brigade_connect::{Answers, Following, Shown, arrive_among, follow};
-use brigade_core::connections::{BETWEEN_TWO, Cut, Found};
+use brigade_core::connections::{BETWEEN_TWO, Cut, Found, Named};
 use brigade_core::people::{Known, instant};
 use brigade_core::time::Timestamp;
 use tokio::sync::{Notify, SemaphorePermit, watch};
@@ -241,6 +241,8 @@ pub struct Follower {
     /// Those of them at which more was changed here meanwhile, or can have been.
     again: Mutex<HashSet<Of>>,
     called: Mutex<Called>,
+    /// The boards of each workspace that a team follows as a whole, as the engine was told of them last: by team and connection.
+    later: Mutex<HashMap<(String, String), Vec<Named>>>,
     /// Somebody waits for a look, as after a pause.
     is_waited_for: AtomicBool,
     /// What is changed here goes to a board somewhere, so what the teams write is of interest.
@@ -441,6 +443,30 @@ impl Follower {
         }
     }
 
+    /// Tells of the boards that a workspace has now where a team follows the whole of it. Nothing of them but their names is read.
+    async fn sees_later_boards(&self, with: &With, all: &[AtWork]) {
+        let mut seen = BTreeSet::new();
+        for work in all {
+            let of = (work.team_ref.clone(), work.connection.clone());
+            let Some(added) = work.whole.as_ref().filter(|_| seen.insert(of.clone())) else {
+                continue;
+            };
+            let Some(boards) = with.trello.open_in(&work.workspace) else {
+                continue;
+            };
+            if held(&self.later).get(&of) == Some(&boards) {
+                continue;
+            }
+            if !with.trello.is_in_since(&work.workspace, added).await {
+                continue;
+            }
+            let sees = ConnectionAsk::Sees(of.0.clone(), of.1.clone(), boards.clone());
+            if with.engine.connection(sees).await.is_ok() {
+                held(&self.later).insert(of, boards);
+            }
+        }
+    }
+
     /// Asks after all boards, or after those that were heard of, and goes to look at those that changed.
     async fn pass(
         self: &Arc<Self>,
@@ -480,7 +506,12 @@ impl Follower {
         let pulses = match asks {
             false => None,
             true => match with.trello.pulses().await {
-                Ok(pulses) => Some(pulses),
+                Ok(pulses) => {
+                    if is_minute {
+                        self.sees_later_boards(with, &all).await;
+                    }
+                    Some(pulses)
+                }
                 Err(trouble) => {
                     for work in all.iter().filter(|work| work.followed.cut.is_none()) {
                         self.at(with, work, |its| its.stopped(Held::By(trouble)));
@@ -1621,12 +1652,17 @@ mod tests {
                 team_ref: &rig.team_ref,
                 team_name: "ops",
                 is_alone: true,
+                follows: None,
             };
             trello.look_for(of, false, "").await.unwrap();
-            let looked = trello.look(of, &board, Duration::from_secs(60)).await.unwrap();
-            let Looked::Read(reading) = looked else {
+            let looked = trello
+                .look(of, std::slice::from_ref(&board), Duration::from_secs(60))
+                .await
+                .unwrap();
+            let Looked::Read(together) = looked else {
                 panic!("it is still being read")
             };
+            let reading = together.only();
             rig.brings_it(reading).await;
             assert_eq!(rig.works(&board, &Nothing).await, None);
             let with = With {
@@ -1732,7 +1768,12 @@ mod tests {
             let stands = self
                 .follower
                 .stand(&self.rig.team_ref, Some(&self.with.disk.asking));
-            self.asks(Question::Followed(HashMap::new(), stands)).await
+            self.asks(Question::Followed(
+                HashMap::new(),
+                stands,
+                crate::trello::workspaces::There::default(),
+            ))
+            .await
         }
 
         /// How the board stands, as the page has it.
@@ -2136,6 +2177,7 @@ mod tests {
             team_ref: &site.rig.team_ref,
             team_name: "ops",
             is_alone,
+            follows: None,
         };
         let work = site.rig.engine.here().await.unwrap().remove(0);
         let had = (work.workspace.as_str(), work.followed.added.as_str());
@@ -2778,6 +2820,7 @@ mod tests {
             team_ref: &site.rig.team_ref,
             team_name: "ops",
             is_alone: true,
+            follows: None,
         };
         let work = site.rig.engine.here().await.unwrap().remove(0);
         let had = (work.workspace.as_str(), work.followed.added.as_str());
@@ -2877,6 +2920,7 @@ mod tests {
             team_ref: &site.rig.team_ref,
             team_name: "ops",
             is_alone: false,
+            follows: None,
         };
         let had = (work.workspace.as_str(), work.followed.added.as_str());
         let refused = site
@@ -3260,6 +3304,7 @@ mod tests {
             team_ref: &site.rig.team_ref,
             team_name: "ops",
             is_alone: false,
+            follows: None,
         };
         let trello = &site.with.trello;
         trello.look_for(of, true, "").await.unwrap();
@@ -3292,6 +3337,7 @@ mod tests {
             team_ref: &site.rig.team_ref,
             team_name: "ops",
             is_alone: false,
+            follows: None,
         };
         let trello = &site.with.trello;
         trello.look_for(of, true, "").await.unwrap();
@@ -3328,6 +3374,7 @@ mod tests {
             team_ref: &site.rig.team_ref,
             team_name: "ops",
             is_alone: true,
+            follows: None,
         };
         let work = site.rig.engine.here().await.unwrap().remove(0);
         let had = (work.workspace.as_str(), work.followed.added.as_str());
@@ -3370,17 +3417,19 @@ mod tests {
             team_ref: &site.rig.team_ref,
             team_name: "ops",
             is_alone: true,
+            follows: None,
         };
         site.with.trello.look_for(of, false, "").await.unwrap();
         let looked = site
             .with
             .trello
-            .look(of, &other, Duration::from_secs(60))
+            .look(of, std::slice::from_ref(&other), Duration::from_secs(60))
             .await
             .unwrap();
-        let Looked::Read(reading) = looked else {
+        let Looked::Read(together) = looked else {
             panic!("it is still being read")
         };
+        let reading = together.only();
         site.rig.brings_it(reading).await;
         assert_eq!(site.rig.works(&other, &Nothing).await, None);
         let pause = ConnectionAsk::Pause(
@@ -3453,17 +3502,19 @@ mod tests {
             team_ref: &site.rig.team_ref,
             team_name: "ops",
             is_alone: true,
+            follows: None,
         };
         site.with.trello.look_for(of, false, "").await.unwrap();
         let looked = site
             .with
             .trello
-            .look(of, &other, Duration::from_secs(60))
+            .look(of, std::slice::from_ref(&other), Duration::from_secs(60))
             .await
             .unwrap();
-        let Looked::Read(reading) = looked else {
+        let Looked::Read(together) = looked else {
             panic!("it is still being read")
         };
+        let reading = together.only();
         site.rig.brings_it(reading).await;
         assert_eq!(site.rig.works(&other, &Nothing).await, None);
         site.after(1).await;
@@ -3774,13 +3825,18 @@ mod tests {
             team_ref: &site.rig.team_ref,
             team_name: "ops",
             is_alone: true,
+            follows: None,
         };
         goes_by(&site.with.trello, Duration::from_secs(60));
         site.with.trello.look_for(of, false, "").await.unwrap();
-        let look = site.with.trello.look(of, &site.board, Duration::from_secs(60));
-        let Looked::Read(reading) = look.await.unwrap() else {
+        let look = site
+            .with
+            .trello
+            .look(of, std::slice::from_ref(&site.board), Duration::from_secs(60));
+        let Looked::Read(together) = look.await.unwrap() else {
             panic!("it is still being read")
         };
+        let reading = together.only();
         site.rig.brings_it(reading).await;
         assert_eq!(site.rig.works(&site.board, &Nothing).await, None);
         site.starts_again();

@@ -31,6 +31,7 @@ fn asking(team_ref: &'static str, is_alone: bool) -> Asking<'static> {
         team_ref,
         team_name: "Strait Ferries, Ltd",
         is_alone,
+        follows: None,
     }
 }
 
@@ -51,8 +52,8 @@ fn names(way: &Value) -> Vec<&str> {
 }
 
 async fn read_of(trello: &Arc<Trello>, of: Asking<'_>, board: &str) -> Arc<Reading> {
-    match trello.look(of, board, WAITS).await.unwrap() {
-        Looked::Read(reading) => reading,
+    match trello.look(of, &[board.to_owned()], WAITS).await.unwrap() {
+        Looked::Read(mut together) => together.readings.remove(0),
         Looked::Still(cards) => panic!("still reading, {cards} cards"),
     }
 }
@@ -101,7 +102,9 @@ async fn in_a_workspace_the_boards_are_there_that_everybody_in_it_can_see() {
         ),
         (Some("Strait Ferries"), Some("Kim Ortiz"), &json!(2), &Value::Null)
     );
-    assert!(message(trello.look(ferry, &private, WAITS).await).contains("does not see"));
+    assert!(
+        message(trello.look(ferry, std::slice::from_ref(&private), WAITS).await).contains("does not see")
+    );
     assert_eq!(at.count(&private), 0, "nothing is asked of it");
 
     // It is read and followed for as long as the account is in the workspace.
@@ -322,7 +325,7 @@ async fn a_board_shows_up_with_who_added_the_account_and_none_that_nobody_added_
     // To the second.
     assert_eq!(board["at"].as_str().unwrap()[..19], added[..19]);
     assert!(
-        matches!(trello.look(ferry, &own, WAITS).await, Err(error) if error.message.contains("does not see"))
+        matches!(trello.look(ferry, std::slice::from_ref(&own), WAITS).await, Err(error) if error.message.contains("does not see"))
     );
 
     // It is asked no more often than Trello allows, however many pages are open.
@@ -363,7 +366,7 @@ async fn where_several_teams_have_it_a_word_shows_whose_the_board_is() {
         trello.reading(ferry, &reading.id).is_none(),
         "what was read is not shown any more either"
     );
-    assert!(message(trello.look(ferry, &board, WAITS).await).contains("does not see"));
+    assert!(message(trello.look(ferry, std::slice::from_ref(&board), WAITS).await).contains("does not see"));
     let word = first["word"].as_str().unwrap().to_owned();
     assert!(
         word.starts_with("strait-ferries-l-") && word.len() == 21,
@@ -418,7 +421,9 @@ async fn where_several_teams_have_it_a_word_shows_whose_the_board_is() {
         BTreeSet::from(["harbour-7Q2K", word.to_lowercase().as_str()])
     );
     assert!(trello.reading(harbour, &reading.id).is_none());
-    assert!(message(trello.look(harbour, &board, WAITS).await).contains("does not see"));
+    assert!(
+        message(trello.look(harbour, std::slice::from_ref(&board), WAITS).await).contains("does not see")
+    );
 
     // Another board has a word of its own, and one board can be two teams'.
     let next = way_in(&trello, ferry, true, "").await["word"]
@@ -469,7 +474,7 @@ async fn a_board_stays_its_teams_when_that_is_gone_and_when_a_person_has_another
     let alone = asking("ferry", true);
     let next = at.with(|there| there.add("no-work", "Quays and signs", KIM));
     assert_eq!(names(&way(&trello, alone).await), ["Quays and signs"]);
-    assert!(message(trello.look(alone, &board, WAITS).await).contains("does not see"));
+    assert!(message(trello.look(alone, std::slice::from_ref(&board), WAITS).await).contains("does not see"));
     read_of(&trello, alone, &next).await;
     assert_eq!(names(&way(&trello, ferry).await), [""; 0]);
 
@@ -535,16 +540,18 @@ async fn whoever_asks_while_it_is_asked_waits_for_the_same_answer() {
         there.mood.slow = Duration::from_millis(100);
         there.add("ferry-app", "Ferry app", KIM)
     });
-    let (first, second) = tokio::join!(trello.look(ferry, &board, WAITS), async {
+    let (first, second) = tokio::join!(trello.look(ferry, std::slice::from_ref(&board), WAITS), async {
         tokio::time::sleep(Duration::from_millis(50)).await;
-        trello.look(ferry, &board, WAITS).await
+        trello.look(ferry, std::slice::from_ref(&board), WAITS).await
     });
     assert!(matches!(first.unwrap(), Looked::Read(_)));
     assert!(matches!(second.unwrap(), Looked::Read(_)));
     assert_eq!(at.count(&format!("boards/{board}/cards/visible")), 1);
 
     // One that came while nobody waited is there for whoever asks next.
-    let looked = trello.look(ferry, &board, Duration::from_millis(10)).await;
+    let looked = trello
+        .look(ferry, std::slice::from_ref(&board), Duration::from_millis(10))
+        .await;
     assert!(matches!(looked.unwrap(), Looked::Still(_)));
     let coming = || trello.state().coming.values().next().cloned();
     if let Some(mut coming) = coming() {
@@ -658,7 +665,10 @@ async fn a_large_board_comes_in_pages_and_in_smaller_ones_where_an_answer_is_too
         "one that was too long, and then 250 at once"
     );
     at.with(|there| there.longest = Some(1));
-    assert!(message(trello.look(ferry, &board, WAITS).await).contains("larger than Brigade can read"));
+    assert!(
+        message(trello.look(ferry, std::slice::from_ref(&board), WAITS).await)
+            .contains("larger than Brigade can read")
+    );
 }
 
 #[tokio::test]
@@ -715,7 +725,10 @@ async fn a_trello_that_does_not_answer_well_is_said_in_words_and_holds_nobody_up
         (trouble(&refused), names(&refused).len()),
         ("refused".to_owned(), 0)
     );
-    assert!(message(trello.look(ferry, &board, WAITS).await).contains("does not let Brigade in"));
+    assert!(
+        message(trello.look(ferry, std::slice::from_ref(&board), WAITS).await)
+            .contains("does not let Brigade in")
+    );
 
     // One that is lost, and one that is too much, are asked again.
     mood(Mood {
@@ -739,7 +752,9 @@ async fn a_trello_that_does_not_answer_well_is_said_in_words_and_holds_nobody_up
         ("down".to_owned(), vec!["Ferry app"]),
         "what was seen stays"
     );
-    assert!(message(trello.look(ferry, &board, WAITS).await).contains("does not answer"));
+    assert!(
+        message(trello.look(ferry, std::slice::from_ref(&board), WAITS).await).contains("does not answer")
+    );
 
     // A slow one is not waited for, and a reading goes on beside whoever asked for it.
     mood(Mood {
@@ -749,7 +764,7 @@ async fn a_trello_that_does_not_answer_well_is_said_in_words_and_holds_nobody_up
     let questions = at.count(&format!("boards/{board}/cards/visible"));
     let from = Instant::now();
     let looked = trello
-        .look(ferry, &board, Duration::from_millis(100))
+        .look(ferry, std::slice::from_ref(&board), Duration::from_millis(100))
         .await
         .unwrap();
     assert!(matches!(looked, Looked::Still(0)));
@@ -765,7 +780,7 @@ async fn a_trello_that_does_not_answer_well_is_said_in_words_and_holds_nobody_up
     // The account was taken off, and nobody has asked for the boards since.
     mood(Mood::default());
     at.with(|there| there.boards.clear());
-    assert!(message(trello.look(ferry, &board, WAITS).await).contains("does not see"));
+    assert!(message(trello.look(ferry, std::slice::from_ref(&board), WAITS).await).contains("does not see"));
     way(&trello, ferry).await;
     assert!(
         trello.reading(ferry, &reading.id).is_none(),
@@ -787,7 +802,7 @@ async fn an_answer_that_is_none_of_trellos_stops_at_its_question() {
     at.with(|there| there.boards.get_mut(&board).unwrap()["lists"] = json!([]));
     way(&trello, ferry).await;
     at.with(|there| there.boards.get_mut(&board).unwrap()["labels"] = json!("none"));
-    assert!(message(trello.look(ferry, &board, WAITS).await).contains("cannot read"));
+    assert!(message(trello.look(ferry, std::slice::from_ref(&board), WAITS).await).contains("cannot read"));
 }
 
 #[tokio::test]

@@ -3,21 +3,41 @@
 //! Trello tells of those only when it is asked for each workspace by itself. One that does not answer keeps what was seen of it
 //! last, so no board seems to be gone for that.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use brigade_connect::trello::asks;
 use brigade_connect::trello::way::{self, Readers, Seen, Workspace};
+use brigade_core::connections::{Named, Whole};
+use serde_json::{Value, json};
 use tokio::time::Instant;
 
 use super::calls::Trouble;
 use super::looks::Pulse;
 use super::{Added, Asking, Known, LOOKED_AT_ONCE, State, Trello};
 
+/// What a page is told of the boards there beside what the team's own record says.
+#[derive(Clone, Default)]
+pub struct There {
+    /// Those on which the account can change nothing.
+    pub only_reads: BTreeSet<String>,
+    /// The address of each workspace that it is in, by its id.
+    pub links: BTreeMap<String, String>,
+}
+
 /// A workspace with its boards, as they were seen last.
 pub(super) struct Place {
     pub is: Workspace,
-    boards: Vec<Seen>,
+    /// None before it answered.
+    boards: Option<Vec<Seen>>,
     asked: Option<Instant>,
+}
+
+fn named(board: &Seen) -> Named {
+    Named {
+        id: board.id.clone(),
+        name: board.name.clone(),
+        link: board.link.clone(),
+    }
 }
 
 impl State {
@@ -39,7 +59,7 @@ impl State {
     /// Takes in which boards there are in a workspace.
     fn take_of(&mut self, workspace: &str, boards: Vec<Seen>) {
         if let Some(place) = self.workspaces.get_mut(workspace) {
-            place.boards = boards;
+            place.boards = Some(boards);
         }
         self.see();
     }
@@ -52,6 +72,7 @@ impl State {
             let there = place
                 .boards
                 .iter()
+                .flatten()
                 .filter(|board| board.workspace == *id && board.readers != Readers::Nobody);
             all.extend(there.map(|board| (board.id.as_str(), board)));
         }
@@ -110,10 +131,47 @@ impl State {
         let id = &board.workspace;
         let shown = self.shown.get(id).into_iter().flatten();
         let mut shown = shown.filter(|one| one.team_ref == of.team_ref);
-        let is_theirs = shown.any(|one| board.readers != Readers::Nobody || board.members.contains(&one.who));
-        let is_nobodys =
-            || board.readers != Readers::Nobody && self.is_nobodys(&board.id) && self.is_nobodys(id);
+        let is_open = board.readers != Readers::Nobody;
+        let is_theirs = is_open && self.is_followed(id, of)
+            || shown.any(|one| is_open || board.members.contains(&one.who));
+        let is_nobodys = || is_open && self.is_nobodys(&board.id) && self.is_nobodys(id);
         (self.was_added(id) && (is_theirs || of.is_alone && is_nobodys())).then_some(place)
+    }
+
+    /// The open boards of a workspace that is the team's, as it sees them now; none where it is not.
+    fn boards_for(&self, workspace: &str, of: Asking<'_>) -> Option<Vec<Named>> {
+        let its = { self.boards.iter() }.filter(|board| board.workspace == workspace);
+        let all: Vec<&Seen> = its.filter(|board| self.may_see(board, of)).collect();
+        all.iter().find(|board| self.workspace_of(board, of).is_some())?;
+        Some(all.into_iter().map(named).collect())
+    }
+
+    /// Of the boards that the team follows: who can read each of them there, and whether the account only reads it.
+    pub(super) fn here(&self, of: Asking<'_>) -> Vec<Value> {
+        let all = of.follows.map(|follows| follows.boards);
+        let its = { self.boards.iter() }.filter(|board| all.is_some_and(|all| all.contains(&board.id)));
+        its.map(|board| {
+            let place = self.workspaces.get(&board.workspace);
+            let mut one = json!({"id": board.id, "readers": match (board.readers, place) {
+                (Readers::Anybody, _) => json!("anybody"),
+                (Readers::Workspace, Some(place)) => json!({"workspace": place.is.members}),
+                (Readers::Workspace, None) => json!("workspace"),
+                (Readers::Nobody, _) => json!({"board": board.members.len()}),
+            }});
+            if !board.can_change {
+                one["only_reads"] = json!(true);
+            }
+            one
+        })
+        .collect()
+    }
+
+    /// Whether the team follows that workspace as a whole, and the account is in it since: whose it is was shown when an owner
+    /// brought it.
+    fn is_followed(&self, id: &str, of: Asking<'_>) -> bool {
+        let since = self.known.get(id).map(|known| super::since(&known.added));
+        let whole = of.follows.and_then(|follows| follows.whole);
+        whole.is_some_and(|(workspace, added)| workspace == id && since.is_some_and(|since| since == added))
     }
 
     /// Whether somebody else added the account to this board or workspace, as far as Trello says.
@@ -140,6 +198,80 @@ impl State {
 }
 
 impl Trello {
+    /// A workspace that is the team's, with its open boards: none where it is not, and where Trello did not say which there are.
+    #[must_use]
+    pub fn followed_whole(&self, workspace: &str, of: Asking<'_>) -> Option<Whole> {
+        let state = self.state();
+        Some(Whole {
+            boards: state.boards_for(workspace, of)?,
+            added: super::since(&state.known.get(workspace)?.added),
+        })
+    }
+
+    #[must_use]
+    pub fn there(&self) -> There {
+        let state = self.state();
+        let only_reads = state.boards.iter().filter(|board| !board.can_change);
+        let links = state.workspaces.iter();
+        There {
+            only_reads: only_reads.map(|board| board.id.clone()).collect(),
+            links: links
+                .map(|(id, place)| (id.clone(), place.is.link.clone()))
+                .collect(),
+        }
+    }
+
+    /// The open boards that everybody in a workspace can see, as it said last: none where it has not said, or where the account is
+    /// in it no more.
+    #[must_use]
+    pub fn open_in(&self, workspace: &str) -> Option<Vec<Named>> {
+        let state = self.state();
+        state.workspaces.get(workspace)?.boards.as_ref()?;
+        let its = { state.boards.iter() }.filter(|board| {
+            board.workspace == workspace && !board.is_own && board.readers != Readers::Nobody
+        });
+        Some(its.map(named).collect())
+    }
+
+    /// Whether Trello says that the account is in a workspace still since `added`, and was not taken out of it between.
+    pub async fn is_in_since(&self, workspace: &str, added: &str) -> bool {
+        let asked = async {
+            let account = self.own().await?.id;
+            self.added_to(workspace, &account).await
+        };
+        match asked.await {
+            Ok(way) => super::since(&way) == added,
+            Err(Trouble::Gone) => false,
+            Err(trouble) => {
+                self.say(trouble);
+                false
+            }
+        }
+    }
+
+    /// Asks how the account came into the workspace that the team follows as a whole, where that is not known.
+    pub(super) async fn knows_whole(&self, of: Asking<'_>) {
+        let Some((workspace, _)) = of.follows.and_then(|follows| follows.whole) else {
+            return;
+        };
+        let is_known = |state: &State| {
+            let known = state.known.get(workspace);
+            known.is_some_and(|known| Instant::now() < known.at + super::FRESH)
+        };
+        if is_known(&self.state()) {
+            return;
+        }
+        let added = async {
+            let account = self.own().await?.id;
+            self.added_to(workspace, &account).await
+        };
+        match added.await {
+            Ok(added) => self.state().learn(workspace, added, Instant::now()),
+            Err(Trouble::Gone) => {}
+            Err(trouble) => self.say(trouble),
+        }
+    }
+
     /// Asks for the boards of the account, and takes in what there is.
     pub(super) async fn ask_for_boards(&self) -> Result<(), Trouble> {
         let account = self.own().await?.id;

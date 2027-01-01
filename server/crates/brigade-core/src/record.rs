@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::access::{Account, Link};
 use crate::board::Change;
-use crate::connections::Follows;
+use crate::connections::{Follows, Others};
 use crate::owners::Word;
 use crate::people::{Person, Tie};
 use crate::picture::Picture;
@@ -580,6 +580,9 @@ pub enum Event {
         /// How far the server is with a board of another tool, when that is what changed. The server says so itself as well.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         follows: Option<Box<Follows>>,
+        /// The boards beside those that it does not follow, when they changed.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        others: Option<Box<Others>>,
     },
     /// A person put a star at a place among their others, or took it away. Nobody else is shown it.
     #[serde(rename = "person.starred")]
@@ -1012,6 +1015,7 @@ mod tests {
                 picture,
                 trial,
                 follows: None,
+                others: None,
             };
             String::from_utf8(Record::new(Timestamp(5), event).encode()).unwrap()
         };
@@ -1052,6 +1056,7 @@ mod tests {
                 picture: None,
                 trial: None,
                 follows: None,
+                others: None,
             }
         );
     }

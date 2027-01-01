@@ -649,12 +649,16 @@ impl Run {
                 team_ref: &team_ref,
                 team_name: "ops",
                 is_alone: true,
+                follows: None,
             };
             trello.look_for(of, false, "").await.unwrap();
-            let look = trello.look(of, &id, Duration::from_secs(60)).await;
-            let Ok(Looked::Read(reading)) = look else {
+            let look = trello
+                .look(of, std::slice::from_ref(&id), Duration::from_secs(60))
+                .await;
+            let Ok(Looked::Read(together)) = look else {
                 panic!("{name} is not read")
             };
+            let reading = together.only();
             self.site.rig.brings_it(reading).await;
             let left = if self.older() {
                 self.site.rig.works(&id, &Nothing).await

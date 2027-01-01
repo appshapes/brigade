@@ -31,7 +31,7 @@ use brigade_board::time::Instant as Moment;
 use brigade_connect::source::Source;
 use brigade_connect::{Answers, Awaited};
 use brigade_core::access::{Act, BROWSER_SECONDS, Invitation, Pictures, SignIn};
-use brigade_core::connections::FilesSay;
+use brigade_core::connections::{FilesSay, MOST_BOARDS};
 use brigade_core::error::PROTOCOL_VERSION;
 use brigade_core::hash::sha256_hex;
 use brigade_core::json::Document;
@@ -71,7 +71,7 @@ use crate::note::{note, now};
 use crate::outbound::Outbound;
 use crate::store::Store;
 use crate::trello::hooks;
-use crate::trello::{Asking, Looked, Reading, Trello, not_seen};
+use crate::trello::{Asking, Follows, Looked, Reading, Together, Trello, not_seen};
 
 /// The cookie of a browser that is signed in.
 const BROWSER_COOKIE: &str = "__Host-brigade";
@@ -170,6 +170,7 @@ fn of_a_board(name: &str) -> bool {
             | "bring"
             | "bring-archived"
             | "let-go"
+            | "leave-there"
             | "pause"
             | "take-back"
             | "write-back"
@@ -610,6 +611,9 @@ struct WayIn<'a> {
     is_alone: bool,
     /// Whether files are on for the team.
     has_files: bool,
+    /// The boards that it follows, and where it is a whole workspace, that one and since when the account is in it.
+    boards: BTreeSet<String>,
+    whole: Option<(String, String)>,
 }
 
 impl WayIn<'_> {
@@ -618,6 +622,10 @@ impl WayIn<'_> {
             team_ref: &self.team_ref,
             team_name: &self.team_name,
             is_alone: self.is_alone,
+            follows: Some(Follows {
+                boards: &self.boards,
+                whole: { self.whole.as_ref() }.map(|(of, added)| (of.as_str(), added.as_str())),
+            }),
         }
     }
 }
@@ -1106,6 +1114,14 @@ impl App {
             team_name,
             is_alone: of["is_only"] == true,
             has_files: of["has_files"] == true,
+            boards: { of["boards"].as_array().into_iter() }
+                .flatten()
+                .filter_map(|id| id.as_str().map(str::to_owned))
+                .collect(),
+            whole: of["whole"]["workspace"].as_str().map(|workspace| {
+                let added = of["whole"]["added"].as_str().unwrap_or_default();
+                (workspace.to_owned(), added.to_owned())
+            }),
         })
     }
 
@@ -1150,14 +1166,20 @@ impl App {
             };
             let way_in = self.trello_of(engine, &team_ref, headers).await?;
             let (trello, of) = (way_in.trello, way_in.asking());
-            let had = |id: &str| {
-                trello.reading(of, id).ok_or_else(|| {
+            let many = |name: &str| -> Result<Option<Vec<String>>, Error> {
+                let has = asked.0.present(name);
+                has.then(|| asked.0.required_shape(name, "a list of ids"))
+                    .transpose()
+            };
+            let had = |ids: &[String]| {
+                trello.together(of, ids).ok_or_else(|| {
                     Error::conflict(
                         "Brigade does not have what it read of that board any more. Look at it again.",
                         "read_again",
                     )
                 })
             };
+            let readings = many("readings")?;
             if name == "bring" {
                 // Where the lists go as the page shows it. One that is older than this says only what was chosen.
                 if asked.0.present("shown") {
@@ -1166,26 +1188,49 @@ impl App {
                         .required_shape("shown", "where the lists go, as `look` said")?;
                     answers.shown = Some(shown);
                 }
-                let reading = had(&asked.must("reading")?)?;
-                let brought = (Arc::clone(&reading), answers);
+                let readings = readings.ok_or_else(|| Error::required("readings"))?;
+                let together = had(&readings)?;
+                // Of a whole workspace its other boards are left there.
+                let whole = asked.text("workspace")?.map(|id| {
+                    let is_of_it = together.source.boards.iter().all(|board| board.workspace == id);
+                    let whole = trello.followed_whole(&id, of).filter(|_| is_of_it);
+                    whole.ok_or_else(not_seen)
+                });
+                let readings = together.readings.clone();
+                let brought = (together, answers, whole.transpose()?);
                 let brings = self.folds.bring(engine, browser, &team_ref, brought);
-                let board = reading.board.clone();
-                let of = (team_ref.clone(), board.clone());
-                self.arrivals.bring(of, reading, brings).await?;
+                self.arrivals.bring(&readings, brings).await?;
                 // The owner can have said of somebody that they are somebody else than on the boards that are here already.
                 self.rights.look(&team_ref);
-                return Ok(json!({"board": board}).to_string());
+                let boards: Vec<&str> = readings.iter().map(|one| one.board.as_str()).collect();
+                return Ok(json!({"boards": boards}).to_string());
             }
-            let reading = match asked.text("reading")? {
-                Some(id) => had(&id)?,
-                None => match trello.look(of, &asked.must("board")?, READING_WAITS).await? {
-                    // It can have taken a while: whether they may see it is asked once more.
-                    Looked::Read(reading) => {
-                        let now = self.trello_of(engine, &team_ref, headers).await?;
-                        trello.reading(now.asking(), &reading.id).ok_or_else(not_seen)?
+            let together = match readings {
+                Some(ids) => had(&ids)?,
+                None => {
+                    let boards = many("boards")?.unwrap_or_default();
+                    if boards.is_empty() || boards.len() > MOST_BOARDS {
+                        return Err(Error::refused_value(
+                            "boards",
+                            "at least one board, and at most 100",
+                        ));
                     }
-                    Looked::Still(cards) => return Ok(json!({"still_reading": {"cards": cards}}).to_string()),
-                },
+                    match trello.look(of, &boards, READING_WAITS).await? {
+                        // It can have taken a while: whether they may see them is asked once more.
+                        Looked::Read(read) => {
+                            let now = self.trello_of(engine, &team_ref, headers).await?;
+                            let ids: Vec<String> = read.readings.iter().map(|one| one.id.clone()).collect();
+                            let seen = trello.together(now.asking(), &ids).ok_or_else(not_seen)?;
+                            Together {
+                                unread: read.unread,
+                                ..seen
+                            }
+                        }
+                        Looked::Still(cards) => {
+                            return Ok(json!({"still_reading": {"cards": cards}}).to_string());
+                        }
+                    }
+                }
             };
             // On a server that keeps no files nothing is said of them but that they stay there.
             let files = match self.store.clone() {
@@ -1201,7 +1246,7 @@ impl App {
             };
             return self
                 .folds
-                .look(engine, browser, &team_ref, (reading, files), answers)
+                .look(engine, browser, &team_ref, (together, files), answers)
                 .await;
         }
         if name == "bring-archived" {
@@ -1223,6 +1268,11 @@ impl App {
             let let_go = engine.connection(of).await?;
             self.arrivals.look();
             return Ok(let_go.to_string());
+        }
+        if name == "leave-there" {
+            let boards: BTreeSet<String> = asked.0.required_shape("boards", "a list of the ids of boards")?;
+            let of = ConnectionAsk::Leave(browser, team_ref, TRELLO.name, boards);
+            return Ok(engine.connection(of).await?.to_string());
         }
         if name == "pause" {
             let is_paused = asked.0.required_shape::<bool>("is_paused", "true or false")?;
@@ -1326,6 +1376,9 @@ impl App {
                 Question::Followed(
                     self.arrivals.stand(&team_ref),
                     self.follower.stand(&team_ref, asking),
+                    { self.trello.as_ref() }
+                        .map(|trello| trello.there())
+                        .unwrap_or_default(),
                 )
             }
             "written" => stretch(&asked.must("from")?, &asked.must("until")?)?,

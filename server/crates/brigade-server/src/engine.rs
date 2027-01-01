@@ -27,7 +27,7 @@ use brigade_connect::arrive::Numbered;
 use brigade_connect::right::KnownAs;
 use brigade_core::access::{self, Act, Reader, SignIn};
 use brigade_core::board::{BoardRequest, Change};
-use brigade_core::connections::{self, Bringing, Connection, FilesSay, Followed, Found, Stage, Told};
+use brigade_core::connections::{self, Bringing, Connection, FilesSay, Followed, Found, Named, Stage, Told};
 use brigade_core::hash::hex;
 use brigade_core::people::{self, Carries, Gateways, Known, Seen};
 use brigade_core::record::LONGEST_ENCODED_BYTES;
@@ -170,6 +170,10 @@ pub enum ConnectionAsk {
     IsHere(Option<String>, String, &'static str, String, String),
     /// Who is on it there now.
     Meet(String, String, String, Vec<Known>),
+    /// Leave boards there that wait for an owner: the browser, the team, the tool and the boards.
+    Leave(Option<String>, String, &'static str, BTreeSet<String>),
+    /// The open boards of a workspace that is followed whole: the team, the connection and the boards.
+    Sees(String, String, Vec<Named>),
 }
 
 /// Changes that come from another tool, made of the board as it stood at one position.
@@ -207,6 +211,8 @@ pub struct AtWork {
     pub followed: Followed,
     /// Whether the cards of another board of the team keep their numbers.
     pub is_beside: bool,
+    /// Where the team follows the whole workspace, since when the account is in it.
+    pub whole: Option<String>,
     /// From when until when the server's account wrote to it for another team.
     pub for_others: Vec<(Timestamp, Option<Timestamp>)>,
 }
@@ -1341,6 +1347,12 @@ impl Engine {
                 now,
                 entropy,
             )),
+            ConnectionAsk::Leave(browser, team_ref, tool, boards) => {
+                connections::leave(state, browser.as_deref(), (team_ref, tool), boards, now)
+            }
+            ConnectionAsk::Sees(team_ref, connection, boards) => {
+                Ok(connections::sees(state, (team_ref, connection), boards, now))
+            }
         }
     }
 
@@ -1420,6 +1432,7 @@ impl Engine {
                             stands_at: self.stands(&team.team_ref).map(|(_, position)| position),
                             followed: followed.clone(),
                             is_beside: !connection.is_all_anew(),
+                            whole: connection.whole.clone(),
                             for_others: connections::written_for_others(
                                 &self.state,
                                 &team.team_ref,
@@ -1459,10 +1472,17 @@ impl Engine {
         {
             return Err(Error::not_on());
         }
+        let mut its = team.and_then(connected);
+        // That there is another board there, and what it is called, is for the owners alone until one of them brings it.
+        if let Some(its) = &mut its
+            && !team.is_some_and(|team| team.is_owner_person(&reader.person_id))
+        {
+            its.others.clear();
+        }
         Ok(Board {
             sentences: team.map(|team| team.sentences(now)).unwrap_or_default(),
             gone: team.map(Team::gone).unwrap_or_default(),
-            connected: team.and_then(connected),
+            connected: its,
             told: team.map(|team| team.told.clone()).unwrap_or_default(),
             known: KnownAs::new(),
             owns: (false, false),

@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use brigade_board::people::PersonElsewhere;
 use brigade_core::access::Act;
 use brigade_core::connections::{
-    self, BETWEEN_TWO, Bringing, Cut, FilesCome, FilesSay, Followed, Found, Happened, Since, Stage, bring,
-    done, let_go,
+    self, BETWEEN_TWO, Bringing, Brought, Cut, FilesCome, FilesSay, Followed, Found, Happened, Named, Since,
+    Stage, bring, done, let_go,
 };
 use brigade_core::people::Known;
 use brigade_core::trials::{FILES, For, TRELLO};
@@ -40,6 +40,20 @@ fn is(account: &str) -> String {
     format!("browser of {account}")
 }
 
+fn brought(board: &str) -> Brought {
+    Brought {
+        board: board.to_owned(),
+        name: "Ferry app".to_owned(),
+        link: "https://trello.com/b/1".to_owned(),
+        goes: goes("next"),
+        made: BTreeMap::from([("next".to_owned(), "Next up".to_owned())]),
+        instead: true,
+        empty: ["attic".to_owned()].into(),
+        words: ["word".to_owned()].into(),
+        added: "2026-12-30T08:00:00Z".to_owned(),
+    }
+}
+
 impl Rig {
     /// A team whose owner is signed in and has turned the feature on for everybody.
     fn with_trello() -> (Self, Member, Member) {
@@ -63,15 +77,8 @@ impl Rig {
             tool: "trello",
             workspace: "w1".to_owned(),
             workspace_name: HARBOUR.to_owned(),
-            board: board.to_owned(),
-            name: "Ferry app".to_owned(),
-            link: "https://trello.com/b/1".to_owned(),
-            goes: goes("next"),
-            made: BTreeMap::from([("next".to_owned(), "Next up".to_owned())]),
-            instead: true,
-            empty: ["attic".to_owned()].into(),
-            words: ["word".to_owned()].into(),
-            added: "2026-12-30T08:00:00Z".to_owned(),
+            boards: vec![brought(board)],
+            whole: None,
             above: 12,
             files: None,
             people,
@@ -99,8 +106,8 @@ impl Rig {
 
     /// Lets go of the board, and brings it once more when that is done.
     fn brings_anew(&mut self, bringing: &Bringing) -> Value {
-        self.lets_go("dana", &bringing.board).unwrap();
-        self.is_done(&bringing.board, Stage::Leaving, BTreeMap::new());
+        self.lets_go("dana", &bringing.boards[0].board).unwrap();
+        self.is_done(&bringing.boards[0].board, Stage::Leaving, BTreeMap::new());
         self.brings("dana", bringing).unwrap()["people"].clone()
     }
 
@@ -277,6 +284,86 @@ fn a_team_follows_one_workspace_until_the_last_board_of_it_is_gone() {
             .workspace,
         "w2"
     );
+    rig.done();
+}
+
+/// An owner brings a workspace by one press. What they left there is not asked of them again, and a board that is made later waits for one
+/// of them, by its name alone, until they bring it or leave it there.
+#[test]
+fn of_a_whole_workspace_a_later_board_waits_for_an_owner() {
+    let (mut rig, _, sam) = Rig::with_trello();
+    rig.lets_in(&sam, "kim");
+    let at = |id: &str| Named {
+        id: id.to_owned(),
+        name: format!("Board {id}"),
+        link: String::new(),
+    };
+    let sees = |rig: &mut Rig, ids: &[&str]| {
+        let (now, team) = (rig.now(), rig.team.clone());
+        let there: Vec<Named> = ids.iter().map(|id| at(id)).collect();
+        let entries = rig.log.len();
+        let outcome = connections::sees(&mut rig.state, (&team, CONNECTION), &there, now);
+        rig.took(outcome);
+        rig.log.len() - entries
+    };
+    let wait = |rig: &Rig| -> Vec<(String, bool)> {
+        let had = &rig.state.teams[&rig.team].connections[CONNECTION];
+        let others = had.others.iter();
+        others.map(|(id, one)| (id.clone(), one.left.is_none())).collect()
+    };
+    let of = |id: &str, waits: bool| (id.to_owned(), waits);
+
+    // One board alone is no workspace: nobody is told of another.
+    let mut first = rig.bringing("b1", Vec::new());
+    rig.brings("dana", &first).unwrap();
+    rig.is_done("b1", Stage::Arriving, goes("next"));
+    assert!(!rig.its().anew);
+    assert_eq!(sees(&mut rig, &["b1", "b2"]), 0);
+    rig.lets_go("dana", "b1").unwrap();
+    rig.is_done("b1", Stage::Leaving, BTreeMap::new());
+
+    first.boards.push(brought("b2"));
+    first.whole = Some(connections::Whole {
+        added: "2026-12-30T07:00:00Z".to_owned(),
+        boards: vec![at("b1"), at("b2"), at("b3")],
+    });
+    rig.brings("dana", &first).unwrap();
+    assert_eq!(wait(&rig), [of("b3", false)]);
+    for board in ["b1", "b2"] {
+        let had = &rig.state.teams[&rig.team].connections[CONNECTION].boards[board];
+        assert!(had.anew && had.together, "{board}");
+        rig.is_done(board, Stage::Arriving, goes("next"));
+    }
+    let told = &rig.state.teams[&rig.team].told;
+    let with = |board: &str| told[board].with.clone().unwrap();
+    assert_eq!((with("b1"), with("b1").workspace.as_str()), (with("b2"), HARBOUR));
+
+    // A new one waits, a name is followed, and nothing is written where nothing is another.
+    assert_eq!(sees(&mut rig, &["b1", "b2", "b3"]), 0);
+    assert_eq!(sees(&mut rig, &["b1", "b2", "b3", "b4", "b5"]), 1);
+    assert_eq!(sees(&mut rig, &["b1", "b2", "b3", "b4", "b5"]), 0);
+    assert_eq!(wait(&rig), [of("b3", false), of("b4", true), of("b5", true)]);
+
+    // An owner leaves one there and brings the other.
+    let leave = |rig: &mut Rig, who: &str| {
+        let (now, team) = (rig.now(), rig.team.clone());
+        let boards = ["b4".to_owned(), "b9".to_owned()].into();
+        let left = connections::leave(&mut rig.state, Some(&is(who)), (&team, "trello"), &boards, now);
+        left.map(|outcome| rig.took(outcome))
+    };
+    assert_eq!(reason(&leave(&mut rig, "kim").unwrap_err()), "not_owner");
+    leave(&mut rig, "dana").unwrap();
+    rig.brings("dana", &rig.bringing("b5", Vec::new())).unwrap();
+    assert_eq!(wait(&rig), [of("b3", false), of("b4", false)]);
+
+    // One that was closed there and is opened again is a new one. One that was let go of is not.
+    sees(&mut rig, &["b1", "b2", "b4"]);
+    sees(&mut rig, &["b1", "b2", "b3", "b4"]);
+    assert_eq!(wait(&rig), [of("b3", true), of("b4", false)]);
+    rig.lets_go("dana", "b2").unwrap();
+    rig.is_done("b2", Stage::Leaving, BTreeMap::new());
+    sees(&mut rig, &["b1", "b2", "b3", "b4"]);
+    assert_eq!(wait(&rig), [of("b2", false), of("b3", true), of("b4", false)]);
     rig.done();
 }
 

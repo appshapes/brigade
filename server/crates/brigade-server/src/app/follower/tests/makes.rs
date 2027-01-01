@@ -130,7 +130,13 @@ impl Site {
             at.seconds += seconds;
             its.or_default().asked = Some(at);
         }
-        let all = self.asks(Question::Followed(HashMap::new(), stands)).await;
+        let all = self
+            .asks(Question::Followed(
+                HashMap::new(),
+                stands,
+                crate::trello::workspaces::There::default(),
+            ))
+            .await;
         all["boards"].as_array().unwrap().clone()
     }
 
@@ -163,13 +169,16 @@ impl Site {
             team_ref: &self.rig.team_ref,
             team_name: "ops",
             is_alone: true,
+            follows: None,
         };
         goes_by(&self.with.trello, Duration::from_secs(60));
         self.with.trello.look_for(of, false, "").await.unwrap();
-        let look = self.with.trello.look(of, board, Duration::from_secs(60));
-        let Looked::Read(reading) = look.await.unwrap() else {
+        let boards = [board.to_owned()];
+        let look = self.with.trello.look(of, &boards, Duration::from_secs(60));
+        let Looked::Read(together) = look.await.unwrap() else {
             panic!("it is still being read")
         };
+        let reading = together.only();
         self.rig.brings_it(reading).await;
         assert_eq!(self.rig.works(board, &self.remembers()).await, None);
     }
@@ -2118,12 +2127,18 @@ async fn a_board_that_is_brought_meanwhile_brings_no_card_of_ours_as_new() {
         team_ref: &site.rig.team_ref,
         team_name: "ops",
         is_alone: true,
+        follows: None,
     };
     site.with.trello.look_for(of, false, "").await.unwrap();
-    let look = site.with.trello.look(of, &other, Duration::from_secs(60)).await;
-    let Looked::Read(reading) = look.unwrap() else {
+    let look = site
+        .with
+        .trello
+        .look(of, std::slice::from_ref(&other), Duration::from_secs(60))
+        .await;
+    let Looked::Read(together) = look.unwrap() else {
         panic!("it is still being read")
     };
+    let reading = together.only();
     site.rig.brings_it(reading).await;
     assert_eq!(site.rig.works(&other, &site.remembers()).await, None);
     for _ in 0..4 {

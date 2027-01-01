@@ -1006,7 +1006,13 @@ async fn trello_comes_and_goes() {
         }
         its.came = came.map(|came| (came, 0));
         its.asked = Some(at(minute * 60 + 59));
-        let all = site.asks(Question::Followed(HashMap::new(), stands)).await;
+        let all = site
+            .asks(Question::Followed(
+                HashMap::new(),
+                stands,
+                crate::trello::workspaces::There::default(),
+            ))
+            .await;
         let mut stays = all["boards"][0]["stays"].as_array().into_iter().flatten();
         let is_said = stays.any(|one| one["number"] == item["number"]);
         assert!(is_said || minute < 5, "minute {minute}");

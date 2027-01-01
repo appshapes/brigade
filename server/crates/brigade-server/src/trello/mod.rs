@@ -20,7 +20,7 @@ pub mod check;
 pub mod hooks;
 pub mod looks;
 mod reading;
-mod workspaces;
+pub mod workspaces;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -71,9 +71,14 @@ const LOOKED_AT_OF_A_WORD: usize = 2;
 /// How long a reading is kept after it was last looked at.
 pub const KEPT: Duration = Duration::from_secs(15 * 60);
 
-/// How many readings are kept, and how many of one team.
+/// How many readings are kept, and how many of one team; and more of them as long as they have no more cards than this together.
 const MOST_KEPT: usize = 8;
 const MOST_OF_A_TEAM: usize = 2;
+const MOST_CARDS_KEPT: usize = 60_000;
+const MOST_CARDS_OF_A_TEAM: usize = 24_000;
+
+/// How many cards are read of boards that are looked at together, before the next of them is read no more. Fewer than that come.
+const MOST_LOOKED_AT: usize = 12_000;
 
 /// How many boards are read at once.
 const READ_AT_ONCE: usize = 2;
@@ -165,6 +170,62 @@ pub struct Reading {
     pub words: BTreeSet<String>,
 }
 
+impl Reading {
+    fn cards(&self) -> usize {
+        self.source.boards.iter().map(|board| board.cards.len()).sum()
+    }
+}
+
+/// Boards that are looked at together, each as it was read.
+#[derive(Clone)]
+pub struct Together {
+    pub source: Arc<Source>,
+    /// In the order in which the boards were made there, which is the order in which they come.
+    pub readings: Vec<Arc<Reading>>,
+    /// Those that there was no room for, or that could not be read: the id and the name of each.
+    pub unread: Vec<(String, String)>,
+}
+
+impl Together {
+    /// None of no board at all.
+    #[must_use]
+    pub fn of(mut readings: Vec<Arc<Reading>>, unread: Vec<(String, String)>) -> Option<Self> {
+        readings.sort_by(|a, b| a.board.cmp(&b.board));
+        readings.dedup_by(|a, b| a.board == b.board);
+        let source = match &readings[..] {
+            [] => return None,
+            [one] => Arc::clone(&one.source),
+            [first, ..] => Arc::new(Source {
+                tool: first.source.tool,
+                boards: { readings.iter() }
+                    .flat_map(|one| one.source.boards.iter().cloned())
+                    .collect(),
+            }),
+        };
+        Some(Self {
+            source,
+            readings,
+            unread,
+        })
+    }
+
+    /// The one board that was looked at.
+    #[cfg(test)]
+    pub fn only(&self) -> Arc<Reading> {
+        let [one] = &self.readings[..] else {
+            panic!("{} boards", self.readings.len())
+        };
+        Arc::clone(one)
+    }
+
+    /// When the last of them was read.
+    #[must_use]
+    pub fn read_at(&self) -> Moment {
+        let all = self.readings.iter().map(|one| one.read_at);
+        all.max_by_key(|at| (at.seconds, at.nanos)).unwrap_or_default()
+    }
+}
+
 /// The team that asks.
 #[derive(Clone, Copy)]
 pub struct Asking<'a> {
@@ -172,11 +233,20 @@ pub struct Asking<'a> {
     pub team_name: &'a str,
     /// Whether every board that somebody added the account to is offered to it: there is no other whose it could be.
     pub is_alone: bool,
+    /// What it follows already: that it is the team's was shown when an owner brought it.
+    pub follows: Option<Follows<'a>>,
+}
+
+#[derive(Clone, Copy)]
+pub struct Follows<'a> {
+    pub boards: &'a BTreeSet<String>,
+    /// The workspace, where it is the whole of it, and since when the account was in it then.
+    pub whole: Option<(&'a str, &'a str)>,
 }
 
 /// What became of the wish to look at a board.
 pub enum Looked {
-    Read(Arc<Reading>),
+    Read(Together),
     /// It takes longer: so many cards are read.
     Still(usize),
 }
@@ -235,13 +305,16 @@ impl State {
             is_given: false,
         });
         self.readings.sort_by_key(|one| std::cmp::Reverse(one.touched));
-        let mut of_team = 0;
+        let (mut of_team, mut of_all) = ((0, 0), (0, 0));
         self.readings.retain(|one| {
             let is_theirs = one.reading.team_ref == reading.team_ref;
-            of_team += usize::from(is_theirs);
-            !is_theirs || of_team <= MOST_OF_A_TEAM
+            let counts = |(count, cards): &mut (usize, usize), (most, most_cards): (usize, usize)| {
+                (*count, *cards) = (*count + 1, *cards + one.reading.cards());
+                *count <= most || *cards <= most_cards
+            };
+            (!is_theirs || counts(&mut of_team, (MOST_OF_A_TEAM, MOST_CARDS_OF_A_TEAM)))
+                && counts(&mut of_all, (MOST_KEPT, MOST_CARDS_KEPT))
         });
-        self.readings.truncate(MOST_KEPT);
     }
 }
 
@@ -345,6 +418,7 @@ impl Trello {
             }
         }
         self.seen_lately(of.is_alone, PAGE_WAITS).await;
+        let _ = tokio::time::timeout(PAGE_WAITS, self.knows_whole(of)).await;
         Ok(())
     }
 
@@ -370,9 +444,6 @@ impl Trello {
                 let mut one = json!({"id": board.id, "name": board.name});
                 if !board.workspace_name.is_empty() {
                     one["workspace"] = json!(board.workspace_name);
-                }
-                if !board.can_change {
-                    one["only_reads"] = json!(true);
                 }
                 let whole = state.workspace_of(board, of);
                 if let Some(place) = whole {
@@ -408,6 +479,10 @@ impl Trello {
         let mut way = json!({"mail_address": self.mail_address, "is_alone": of.is_alone, "boards": boards});
         if !workspaces.is_empty() {
             way["workspaces"] = json!(workspaces);
+        }
+        let here = state.here(of);
+        if !here.is_empty() {
+            way["here"] = json!(here);
         }
         if let Some(word) = state.words.get(of.team_ref) {
             way["word"] = json!(word.word);
@@ -669,18 +744,19 @@ impl Trello {
         None
     }
 
-    /// Reads a board for the team that it is there for, or goes on with what is being read of it already. After `most` it says
-    /// how far it is, and reads on.
+    /// Reads boards for the team that they are there for, one after another, or goes on with what is being read of them already. After
+    /// `most` it says how far it is, and reads on.
     ///
     /// # Errors
-    /// A board that this team does not see, and what Trello did not answer.
+    /// A board that this team does not see, and what Trello did not answer. Of several, those that are too large are left out instead.
     pub async fn look(
         self: &Arc<Self>,
         of: Asking<'_>,
-        board: &str,
+        boards: &[String],
         most: Duration,
     ) -> Result<Looked, Error> {
-        // What is known of the board may be from before somebody took it away.
+        let ends = Instant::now() + most;
+        // What is known of the boards may be from before somebody took one away.
         let is_old = self
             .state()
             .seen
@@ -688,26 +764,58 @@ impl Trello {
         if is_old {
             self.seen_lately(of.is_alone, most).await;
         }
-        if let Some(reading) = self.waiting(of, board) {
-            return Ok(Looked::Read(reading));
-        }
-        let mut coming = self.coming(of, board)?;
-        let _ = tokio::time::timeout(most, coming.done.wait_for(Option::is_some)).await;
-        let done = coming.done.borrow().clone();
-        match done {
-            None => Ok(Looked::Still(coming.cards.load(Ordering::Relaxed))),
-            Some(Ok(reading)) => {
-                let mut state = self.state();
-                let kept = state.readings.iter_mut().find(|one| one.reading.id == reading.id);
-                kept.into_iter().for_each(|one| one.is_given = true);
-                Ok(Looked::Read(reading))
+        let _ = tokio::time::timeout_at(ends, self.knows_whole(of)).await;
+        // An id begins with the second in which its board was made.
+        let boards: BTreeSet<&String> = boards.iter().collect();
+        let (is_one, mut cards) = (boards.len() == 1, 0);
+        let (mut read, mut unread) = (Vec::new(), Vec::new());
+        for board in boards {
+            let leave = |unread: &mut Vec<_>| {
+                let name = self.state().board(board, of).map(|board| board.name.clone());
+                unread.push((board.clone(), name.unwrap_or_default()));
+            };
+            if cards >= MOST_LOOKED_AT {
+                leave(&mut unread);
+                continue;
             }
-            Some(Err(Trouble::Gone)) => Err(not_seen()),
-            Some(Err(trouble)) => Err(trouble.error()),
+            let reading = match self.waiting(of, board) {
+                Some(reading) => reading,
+                None => {
+                    let mut coming = self.coming(of, board)?;
+                    let _ = tokio::time::timeout_at(ends, coming.done.wait_for(Option::is_some)).await;
+                    let done = coming.done.borrow().clone();
+                    match done {
+                        None => return Ok(Looked::Still(cards + coming.cards.load(Ordering::Relaxed))),
+                        Some(Ok(reading)) => reading,
+                        Some(Err(Trouble::TooLarge | Trouble::Unread)) if !is_one => {
+                            leave(&mut unread);
+                            continue;
+                        }
+                        Some(Err(Trouble::Gone)) => return Err(not_seen()),
+                        Some(Err(trouble)) => return Err(trouble.error()),
+                    }
+                }
+            };
+            cards += reading.cards();
+            read.push(reading);
         }
+        {
+            let mut state = self.state();
+            let is_it = |kept: &&mut Kept| read.iter().any(|one| one.id == kept.reading.id);
+            state
+                .readings
+                .iter_mut()
+                .filter(is_it)
+                .for_each(|one| one.is_given = true);
+        }
+        let together = Together::of(read, unread);
+        together
+            .map(Looked::Read)
+            .ok_or_else(|| Trouble::TooLarge.error())
     }
 
-    /// What was read a moment ago, after the page was told that it takes longer and before it asked again.
+    /// What was read a moment ago, after the page was told that it takes longer and before it asked again: it waits for the page for as
+    /// long as that asks.
     fn waiting(&self, of: Asking<'_>, board: &str) -> Option<Arc<Reading>> {
         let (mut state, now) = (self.state(), Instant::now());
         state.board(board, of)?;
@@ -715,7 +823,7 @@ impl Trello {
             let is_theirs = one.reading.team_ref == of.team_ref && one.reading.board == board;
             is_theirs && !one.is_given && now < one.touched + FRESH
         })?;
-        kept.is_given = true;
+        kept.touched = now;
         Some(Arc::clone(&kept.reading))
     }
 
@@ -848,7 +956,13 @@ impl Trello {
     /// What was read for this team, as long as the server has it: each look at it keeps it for as long again. None for one that
     /// is another team's, and for a board that is not this team's any more.
     #[must_use]
-    pub fn reading(&self, of: Asking<'_>, id: &str) -> Option<Arc<Reading>> {
+    pub fn together(&self, of: Asking<'_>, ids: &[String]) -> Option<Together> {
+        let all: Option<Vec<_>> = ids.iter().map(|id| self.reading(of, id)).collect();
+        Together::of(all?, Vec::new())
+    }
+
+    /// The same of one.
+    fn reading(&self, of: Asking<'_>, id: &str) -> Option<Arc<Reading>> {
         let (mut state, now) = (self.state(), Instant::now());
         state.forget(now);
         let nth = state
