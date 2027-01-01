@@ -126,9 +126,6 @@ pub struct Gives {
     not_ours: BTreeSet<String>,
     /// When this began, by both clocks. A server that was stopped right before can have left a file on its way there.
     began: Option<(Moment, Instant)>,
-    /// How many seconds a test had go by.
-    #[cfg(test)]
-    went_by: i64,
 }
 
 impl Gives {
@@ -141,15 +138,6 @@ impl Gives {
         self.refused.values_mut().for_each(back);
         self.too_large.iter_mut().for_each(|(_, at)| back(at));
         self.began.iter_mut().for_each(|(_, at)| back(at));
-        self.went_by += i64::try_from(time.as_secs()).unwrap();
-    }
-
-    /// What time it is, in seconds, by this machine's clock.
-    fn here(&self) -> i64 {
-        let here = instant(now()).seconds;
-        #[cfg(test)]
-        let here = here + self.went_by;
-        here
     }
 
     fn is_due(&self, stood: Stood) -> bool {
@@ -183,7 +171,7 @@ impl Gives {
     /// for which none waits is the answer.
     pub(super) fn lets_arrive(&mut self, all: &[(String, Moment)], before: &BTreeSet<String>) -> bool {
         let mut is_new = false;
-        let here = self.here();
+        let here = instant(now()).seconds;
         for (id, at) in all {
             let ahead = Duration::from_secs(u64::try_from(at.seconds - here).unwrap_or_default());
             let is_before = before.contains(id);

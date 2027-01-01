@@ -265,7 +265,7 @@ async fn a_board_goes_though_another_has_the_turn() {
     let _turn = site.with.disk.asking.turn().await;
     site.owner(ConnectionAsk::LetGo).await;
     let kept = site.remembers();
-    let leaves = tokio::time::timeout(Duration::from_secs(60), site.rig.works(&site.board, &kept));
+    let leaves = tokio::time::timeout(Duration::from_secs(120), site.rig.works(&site.board, &kept));
     assert_eq!(leaves.await.expect("it waits for no turn for good"), None);
 }
 

@@ -112,9 +112,9 @@ impl<T: AtTool> Site<T> {
         assert!(written.await.is_ok_and(|is| is));
     }
 
-    /// The server's clock is past the date of a file from a clock that is [`A_LITTLE`] ahead.
+    /// So much time goes by that a file from a clock that is [`A_LITTLE`] ahead goes, and hardly more: one that waits longer stays.
     fn is_past_it(&self) {
-        self.goes_by(Duration::from_secs(5 * 60));
+        self.goes_by(Duration::from_secs(A_LITTLE.unsigned_abs() + 2));
     }
 
     async fn removes(&self, number: i64, id: &str) {
@@ -243,7 +243,7 @@ async fn one_that_is_removed_while_others_go_does_not_go() {
             .iter()
             .find(|file| file["name"] == "two.txt");
         let two = two.unwrap()["id"].as_str().unwrap().to_owned();
-        // Trello has the first of them wait.
+        // Trello has the first of them wait. Whether what follows was done in that pause is measured, and not read from what came of it.
         site.there(|there, _| there.mood.busy_writes = (1, seconds));
         let from = Instant::now();
         let removes = async {
@@ -414,7 +414,7 @@ const A_LITTLE: i64 = 4 * 60;
 /// one of a clock that is far ahead no text waits.
 #[tokio::test]
 async fn a_file_from_a_clock_that_is_ahead_waits_for_it() {
-    for (nth, ahead) in [A_LITTLE, 6 * 60].into_iter().enumerate() {
+    for (nth, ahead) in [A_LITTLE, 10 * 60].into_iter().enumerate() {
         let site = that_gives(&format!("gives-ahead-{nth}")).await;
         let id = site.sends("quay.png", &picture(50));
         site.adds_ahead(41, &id, "quay.png", ahead).await;
@@ -942,7 +942,8 @@ async fn an_owner_stops_them_on_the_way() {
         pause(false).await;
         site.after(1).await;
         assert_eq!(site.sent(), 1);
-        // Trello has them wait, and while they do the owner takes it back.
+        // Trello has them wait, and while they do the owner takes it back. Whether that was in the pause is measured, and not read from what
+        // came of it.
         site.adds_a_file(41, "pier.txt", b"two").await;
         site.there(|there, _| there.mood.busy_writes = (1, seconds));
         let from = Instant::now();

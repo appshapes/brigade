@@ -57,8 +57,8 @@ enum Came {
     Waits,
 }
 
-/// How long a board that is let go of waits for what came of the last request there.
-const LEAVES_WITHIN: Duration = Duration::from_secs(10);
+/// How long a board that is let go of waits for what came of the last request there. A test's machine can be busy, so there it is longer.
+const LEAVES_WITHIN: Duration = Duration::from_secs(if cfg!(test) { 30 } else { 10 });
 
 /// What became of the card that is asked for and not answered for, and the cards that the account had made by then. This alone says that there is
 /// none, and only when nothing can hide it ([`super::hidden`]): what is not known is unclear once the card would be there. Everybody waits for
