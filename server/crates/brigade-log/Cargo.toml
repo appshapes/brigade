@@ -14,11 +14,11 @@ workspace = true
 [features]
 # The Cavalry feed. Cavalry runs on Linux and macOS; a build without it has the file log alone.
 default = ["cavalry"]
-cavalry = ["dep:cavalry", "dep:cavalry-log", "dep:nix"]
+cavalry = ["dep:cavalry", "dep:cavalry-log"]
 
 [dependencies]
-# The room of the driver directory's file system, read before the driver starts.
-nix = { workspace = true, optional = true }
+# The room of the driver directory's file system, read before the driver starts, and the plain `fsync` of `disk`.
+nix.workspace = true
 ring.workspace = true
 # Cavalry is a git dependency pinned to one commit until its first release (0.1.0). Nothing in it is frozen
 # before then. A new rev has to open in place the directory the rev before it wrote: `tests/stored.rs` of

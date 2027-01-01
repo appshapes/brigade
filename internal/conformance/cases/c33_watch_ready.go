@@ -28,9 +28,10 @@ func runC33(t *conformance.T) {
 	_, sb := t.Register(b, nameFor(t, "C-33", "watched"), nil)
 	w := t.Watch(b, sb)
 
-	ev, ok := w.Next(t.PushDeadline())
+	limit := t.PushDeadline()
+	ev, ok := w.Next(limit)
 	if !ok {
-		t.Fatalf("message watch: no event within %s; want `ready` first (4.4.9)", t.PushDeadline())
+		t.Fatalf("message watch: no event within %s; want `ready` first (4.4.9)", limit)
 	}
 	if ev.Kind != protocol.EventReady {
 		t.Fatalf("message watch: first event is `%s`, want `ready` (4.4.9)", ev.Kind)
@@ -60,7 +61,7 @@ func runC33(t *conformance.T) {
 
 	w.ExpectNone(time.Second)
 	w.CloseStdin()
-	limit := t.Limit(watchExitDeadline)
+	limit = t.Limit(watchExitDeadline)
 	exit, exited := w.Wait(limit)
 	if !exited {
 		t.Errorf("message watch: still running %s after stdin EOF (4.4.9)", limit)

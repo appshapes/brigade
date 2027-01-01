@@ -37,7 +37,7 @@ use brigade_core::{
     Entropy, Entry, Error, JoinFailures, Outcome, Request, State, Timestamp, answer, board, close_move,
     import_team, open_move, remove_team, set_owner, take_back,
 };
-use brigade_log::{FileLog, KEY_BYTES, Log, LogError, Position, Sealer};
+use brigade_log::{FileLog, KEY_BYTES, Log, LogError, Position, Sealer, disk};
 use hyper::body::Bytes;
 use ring::rand::{SecureRandom, SystemRandom};
 use serde_json::Value;
@@ -926,11 +926,11 @@ fn record_key(data: &Path) -> Result<[u8; KEY_BYTES], String> {
                 .map_err(failed)?;
             file.write_all(format!("{}\n", hex(&key)).as_bytes())
                 .map_err(failed)?;
-            file.sync_all().map_err(failed)?;
+            disk::sync_all(&file).map_err(failed)?;
             drop(file);
             fs::rename(&unfinished, &path).map_err(failed)?;
             File::open(data)
-                .and_then(|directory| directory.sync_all())
+                .and_then(|directory| disk::sync_all(&directory))
                 .map_err(failed)?;
             Ok(key)
         }

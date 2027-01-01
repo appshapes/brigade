@@ -133,7 +133,8 @@ impl Server {
             .stderr(stderr)
             .spawn()
             .unwrap();
-        let deadline = Instant::now() + Duration::from_secs(30);
+        // Ends a hang alone: a start writes to the disk, which others on the machine can keep busy for long.
+        let deadline = Instant::now() + Duration::from_secs(120);
         loop {
             if let Ok(url) = std::fs::read_to_string(&address)
                 && url.ends_with('\n')

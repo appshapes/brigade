@@ -34,8 +34,9 @@ func runC34(t *conformance.T) {
 
 	w := t.Watch(a, watched)
 	w.Expect(protocol.EventReady, t.PushDeadline())
-	if missing := collectMessageIDs(w, want, t.PushDeadline()); len(missing) > 0 {
-		t.Errorf("message watch: %d of 3 messages sent before the watch were not emitted within %s (4.5.2 catch-up)", len(missing), t.PushDeadline())
+	limit := t.PushDeadline()
+	if missing := collectMessageIDs(w, want, limit); len(missing) > 0 {
+		t.Errorf("message watch: %d of 3 messages sent before the watch were not emitted within %s (4.5.2 catch-up)", len(missing), limit)
 	}
 }
 

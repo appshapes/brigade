@@ -14,6 +14,7 @@
 //! The trait has `append` and `read_from`. A standby's `follow` comes with the standby (the plan's phase 4):
 //! its request travels over HTTP between servers and names a session, so its shape is that phase's to fix.
 
+pub mod disk;
 mod file;
 mod seal;
 

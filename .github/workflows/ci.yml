@@ -457,7 +457,10 @@ jobs:
       - uses: taiki-e/install-action@v2
         with: {tool: cargo-deny@0.20.2}   # the version server/deny.toml was written against
       - run: make server-deps-check
-      - run: make server-test
+      # `conformance_limits=0s` (ADR 0142): the suite holds the built server to the protocol's own limits here, and gives
+      # a watch a minute on a developer's machine. `go_server_timeout=5m`: the bound that the sum above counts with; a
+      # developer's machine has 15m.
+      - run: make server-test conformance_limits=0s go_server_timeout=5m
       # A customer's server and its members' plugins are updated at different times (work item 741). Each step prints
       # the two versions it ran, and a red one names them.
       - name: This commit's plugin on the last released server, and that server on what this commit's leaves

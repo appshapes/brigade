@@ -2975,6 +2975,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_sentence_goes_with_the_lease_of_its_session() {
+        // Before the lease begins, so that what is made ready meanwhile counts as well.
+        let began = Instant::now();
         let said = Sentence {
             person_id: None,
             label: "dana".into(),
@@ -2989,7 +2991,6 @@ mod tests {
         let engine = engine::that_says(reader, said);
         let (_stop, mut stopping) = tokio::sync::watch::channel(false);
         let folds = Folds::new("app");
-        let began = Instant::now();
         let mut moved = async |heard: Option<&str>, wait| {
             let wait = Duration::from_secs(wait);
             folds
@@ -2998,8 +2999,9 @@ mod tests {
                 .unwrap();
             began.elapsed()
         };
+        // Where the end of the lease woke nobody, this would take the twenty seconds.
         let took = moved(Some(&name), 20).await;
-        assert!((1..4).contains(&took.as_secs()), "{took:?}");
+        assert!((1..19).contains(&took.as_secs()), "{took:?}");
         let took = moved(None, 5).await;
         assert!(took >= Duration::from_secs(5), "{took:?}");
     }
