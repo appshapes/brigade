@@ -69,7 +69,10 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
       assert.equal(await none.count(), 1, "whoever leaves the field is told at once");
       await key.fill("");
       await none.waitFor({ state: "detached" });
+      // What is seen of FERRY may be from before: this one has been asked for when its answer is there.
+      const answered = page.waitForResponse((answer) => answer.url().endsWith("/app/api/from-jira") && answer.request().postDataJSON().key === "FERRY-41");
       await key.fill("FERRY-41");
+      await (await answered).finished();
       await dialog(page).getByText("No code in FERRY yet, seen 4 seconds ago.").waitFor();
       // Whoever closes it and comes back finds it as it was.
       await dialog(page).getByRole("button", { name: "Close" }).click();
@@ -173,7 +176,7 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
       await its.getByRole("button", { name: "Bring it here" }).click();
       await page.waitForURL(/\/board$/);
       const { tool, readings, answers: last } = spaceAsks.at(-1) as BringAsk;
-      assert.deepEqual([tool, readings, Object.keys(last!)], ["jira", ["reading 2"], ["people"]]);
+      assert.deepEqual([tool, readings, Object.keys(last!)], ["jira", ["reading 2"], ["people", "files"]]);
     } finally {
       await on.end();
     }

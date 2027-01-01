@@ -3,10 +3,13 @@
 use brigade_board::Board;
 use brigade_board::releases::Release;
 use brigade_connect::jira::Settled;
-use brigade_connect::source::{To, Wants, Way, Ways, When};
+use brigade_connect::source::{Attached, NotHere, To, Wants, Way, Ways, When};
 use brigade_core::access::Act;
-use brigade_core::trials::{For, JIRA as TRIAL};
+use brigade_core::connections::FilesSay;
+use brigade_core::trials::{FILES, For, JIRA as TRIAL};
 
+use super::super::files::One;
+use super::files::{names, picture, store_of};
 use super::*;
 use crate::app::arrivals::{Arrivals, is_cut};
 use crate::engine::AppAsk;
@@ -1199,4 +1202,438 @@ async fn an_epic_comes_out_here_once_it_is_done_there() {
     let after = space.cursor().await;
     space.after(61).await;
     assert_eq!(space.cursor().await, after);
+}
+
+/// The one file of QUAY-4 that a test speaks of is `tunnel.png`, whose id there is 1.
+impl Space {
+    /// A space that is here on a server that keeps files, for a team that has them on and whose owner had them come.
+    async fn with_files(name: &str) -> Self {
+        let mut space = Self::new(name).await;
+        space.has_files_come().await;
+        space
+    }
+
+    async fn has_files_come(&mut self) {
+        let space = self;
+        space.with.store = Some(store_of(&space.rig, 10_000_000));
+        let act = Act::Trial(
+            space.rig.team_ref.clone(),
+            FILES.name.to_owned(),
+            Some(For::Everybody),
+            BTreeSet::new(),
+        );
+        let browser = Some(DANA.to_owned());
+        space.rig.engine.app(AppAsk::Act { browser, act }).await.unwrap();
+        space.at.with(|there| {
+            there.files = [
+                ("content 1", picture(2_048 - 24)),
+                ("content 6", vec![b'7'; 5_120]),
+            ]
+            .map(|(name, bytes)| (name.to_owned(), bytes))
+            .into();
+        });
+        space
+            .owner(|browser, team, tool, id| {
+                ConnectionAsk::Files(browser, team, tool, id, FilesSay::Come(true))
+            })
+            .await;
+        space.after(61).await;
+    }
+
+    fn has(&self, id: &str) -> bool {
+        let store = self.with.store.as_ref().unwrap();
+        store.give(self.team(), id, false).is_ok()
+    }
+
+    /// The id here of the file that has that id there, and whether it is on its work item.
+    async fn file(&self, there: &str) -> Option<String> {
+        let item = self.item(4).await;
+        let mut files = item["files"].as_array().into_iter().flatten();
+        let file = files.find(|file| file["there"] == there)?;
+        Some(file["id"].as_str().unwrap().to_owned())
+    }
+
+    /// Somebody writes a comment that only some may read, and it names that file.
+    fn names_for_some(&self, name: &str, how: Value) {
+        self.at.edit(0, "QUAY-4", |fields| {
+            let comment = &mut fields["comment"];
+            let who = comment["comments"][0]["author"].clone();
+            let picture = json!({"type": "media", "attrs": {"id": "0f", "alt": name}});
+            let mut note = json!({"id": "499", "author": who, "body": {"type": "doc", "content": [picture]},
+                "created": "2026-12-28T09:00:00.000+0100", "updated": "2026-12-28T09:00:00.000+0100"});
+            for (key, value) in how.as_object().unwrap() {
+                note[key] = value.clone();
+            }
+            comment["comments"].as_array_mut().unwrap().push(note);
+            comment["total"] = json!(comment["total"].as_u64().unwrap() + 1);
+        });
+    }
+}
+
+/// The files of a person with an active account come, and nobody is told the name of one that stays.
+#[tokio::test]
+async fn files_come_from_a_space_and_what_only_some_may_read_stays() {
+    let space = Space::with_files("files").await;
+    let item = space.item(4).await;
+    assert_eq!(names(&item), ["tunnel.png", "Timetable [spring].pdf"]);
+    let file = &item["files"][0];
+    assert_eq!(
+        (&file["size"], &file["wide"]),
+        (&json!(2_048), &json!(600)),
+        "{file}"
+    );
+    assert!(file["by"].as_str().unwrap().starts_with("Kim Ortiz"), "{file}");
+    assert!(!item.to_string().contains("MARK"), "{item}");
+    assert!(!space.stands().await.to_string().contains("MARK"));
+    let (asked, cursor) = (space.at.count("attachment"), space.cursor().await);
+    assert_eq!(asked, 2, "no other file is asked for");
+    space.after(61).await;
+    assert_eq!(
+        (space.at.count("attachment"), space.cursor().await),
+        (asked, cursor)
+    );
+}
+
+/// Somebody writes by hand that a file is gone in Jira, which is there still: it comes again with the next look, as another file. Where they
+/// removed it first, it does not, as nothing does that somebody removed here.
+#[tokio::test]
+async fn a_file_that_somebody_says_is_gone_by_hand_comes_again() {
+    let mut space = Space::with_files("files-forged").await;
+    let item = space.item(4).await["id"].as_str().unwrap().to_owned();
+    let mut seq = 900;
+    for (is_removed_first, comes_again) in [(false, true), (true, false)] {
+        let id = space.file("1").await.unwrap();
+        let mut says = vec![json!({"id": id, "gone": true, "for_good": true})];
+        if is_removed_first {
+            says.insert(0, json!({"id": id, "gone": true}));
+        }
+        for file in says {
+            // Behind what the server wrote meanwhile.
+            seq += 10;
+            let at = now().rfc3339();
+            let content = json!({"v": 1, "item": item, "seq": seq, "at": at, "by": "sam", "files": [file], "theirs": {"tool": "jira"}});
+            let path = format!("items/{item}/{seq:09}-1767225600000-{seq:08x}.json");
+            let file = brigade_board::write::File {
+                path,
+                bytes: content.to_string().into_bytes(),
+            };
+            space.rig.pushes(|_, _| file).await;
+        }
+        assert!(space.file("1").await.is_none());
+        space.after(61).await;
+        let again = space.file("1").await;
+        assert_eq!(again.is_some(), comes_again, "removed first: {is_removed_first}");
+        assert_ne!(again, Some(id));
+    }
+}
+
+/// Whether it was deleted there or only some may see it now looks the same from here, so neither can be put back. It comes anew, as another
+/// file, once it is there for everybody.
+#[tokio::test]
+async fn what_is_gone_in_jira_is_deleted_here_at_once_and_can_come_anew() {
+    for (nth, how) in [
+        json!({"visibility": {"type": "role", "value": "Administrators", "identifier": "10002"}}),
+        json!({"jsdPublic": false}),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let space = Space::with_files(&format!("files-for-some-{nth}")).await;
+        let first = space.file("1").await.unwrap();
+        assert!(space.has(&first));
+        space.names_for_some("tunnel.png", how);
+        space.after(1).await;
+        let item = space.item(4).await;
+        assert_eq!(names(&item), ["Timetable [spring].pdf"]);
+        assert!(!space.has(&first), "its bytes went at once");
+        let history = item["history"].to_string();
+        assert!(!history.contains("tunnel.png"), "{history}");
+        assert!(
+            history.contains("deleted a file, or let only some read it"),
+            "{history}"
+        );
+
+        // Nobody puts it back.
+        let act = json!({"do": "files", "id": item["id"], "back": [first]});
+        let browser = Some(DANA.to_owned());
+        let id = "6f1d2c3b-4a59-4687-9786-aaaaaaaaaaaa";
+        let act = (serde_json::from_value(act).unwrap(), None);
+        let team = (space.team(), id);
+        assert!(
+            space
+                .rig
+                .folds
+                .act(&space.rig.engine, browser, team, act)
+                .await
+                .is_err()
+        );
+        space.after(61).await;
+        assert_eq!(names(&space.item(4).await), ["Timetable [spring].pdf"]);
+
+        space.at.edit(0, "QUAY-4", |fields| {
+            let notes = fields["comment"]["comments"].as_array_mut().unwrap();
+            notes.retain(|note| note["id"] != "499");
+            fields["comment"]["total"] = json!(10);
+        });
+        space.after(1).await;
+        let second = space.file("1").await.unwrap();
+        assert_ne!(first, second);
+        assert!(space.has(&second) && !space.has(&first));
+        // And again.
+        space.at.edit(0, "QUAY-4", |fields| {
+            fields["attachment"]
+                .as_array_mut()
+                .unwrap()
+                .retain(|file| file["id"] != "1");
+        });
+        space.after(1).await;
+        assert!(space.file("1").await.is_none() && !space.has(&second));
+    }
+}
+
+/// One that somebody here had removed goes for good as well once it is gone there, and does not come again.
+#[tokio::test]
+async fn what_was_removed_here_goes_for_good_too_and_does_not_come_again() {
+    let space = Space::with_files("files-removed").await;
+    let id = space.file("1").await.unwrap();
+    let item = space.item(4).await["id"].clone();
+    space
+        .acts(json!({"do": "files", "id": item, "remove": [id]}))
+        .await;
+    space.after(1).await;
+    assert!(space.has(&id), "somebody can put it back");
+    let mut had = Value::Null;
+    space.at.edit(0, "QUAY-4", |fields| {
+        had = fields["attachment"][0].clone();
+        fields["attachment"].as_array_mut().unwrap().remove(0);
+    });
+    space.after(1).await;
+    assert!(!space.has(&id));
+    space.at.edit(0, "QUAY-4", |fields| {
+        fields["attachment"].as_array_mut().unwrap().insert(0, had);
+    });
+    space.after(1).await;
+    assert!(space.file("1").await.is_none());
+}
+
+/// A file whose writer's account was closed since it came stays here, and one that had not come by then stays there.
+#[tokio::test]
+async fn an_account_that_is_closed_between_two_looks_takes_nothing_away() {
+    let space = Space::with_files("files-closed").await;
+    let hung = |space: &Space| {
+        let trello = Arc::clone(&space.with.trello);
+        let board = space.id.clone();
+        let engine = space.with.clone();
+        async move {
+            let all = engine.here().await.unwrap();
+            let work = all.into_iter().find(|work| work.board == board).unwrap();
+            crate::tool::There::attachments(&*trello, &work, "1004104")
+                .await
+                .unwrap()
+                .0
+        }
+    };
+    let ids = |hung: &brigade_connect::trello::Hung| -> Vec<String> {
+        hung.all.iter().map(|one| one.id.clone()).collect()
+    };
+    let before = hung(&space).await;
+    assert_eq!(
+        (ids(&before), before.told.len()),
+        (vec!["1".to_owned(), "6".to_owned()], 4)
+    );
+    assert!(before.is_open && before.board == space.id);
+    space.at.edit(0, "QUAY-4", |fields| {
+        let mut all = fields["attachment"].as_array().unwrap().clone();
+        for file in &mut all {
+            if file["author"]["accountId"] == "account-kim" {
+                file["author"]["active"] = json!(false);
+            }
+        }
+        let mut new = all[0].clone();
+        new["id"] = json!("70");
+        new["filename"] = json!("new.png");
+        all.push(new);
+        fields["attachment"] = json!(all);
+    });
+    let after = hung(&space).await;
+    assert_eq!(ids(&after), ["6"]);
+    assert!(after.told.contains(&("1".to_owned(), NotHere::NoActivePerson)));
+    assert!(after.told.contains(&("2".to_owned(), NotHere::ForSome)));
+    space.after(1).await;
+    assert_eq!(
+        names(&space.item(4).await),
+        ["tunnel.png", "Timetable [spring].pdf"]
+    );
+    assert_eq!(space.at.count("content/70"), 0);
+}
+
+/// An answer that names another address in place of the bytes is no file: nobody asks there, and nothing is here.
+#[tokio::test]
+async fn an_answer_that_sends_on_is_not_followed() {
+    let space = Space::with_files("files-sent-on").await;
+    let to = format!("{}/elsewhere", space.at.stand_in.url);
+    space.at.with(|there| there.sends_on = Some(to));
+    space.at.edit(0, "QUAY-4", |fields| {
+        let mut new = fields["attachment"][0].clone();
+        new["id"] = json!("70");
+        new["filename"] = json!("new.png");
+        fields["attachment"].as_array_mut().unwrap().push(new);
+    });
+    space.after(1).await;
+    assert_eq!(space.at.count("content/70"), 1);
+    assert_eq!(space.at.count("elsewhere"), 0);
+    assert!(space.file("70").await.is_none());
+}
+
+/// One that is less than a minute old waits, because the comment that says for whom it is comes after it.
+#[tokio::test]
+async fn a_file_is_judged_once_it_is_a_minute_old() {
+    let space = Space::with_files("files-young").await;
+    let young = crate::gateway::jira::now_there();
+    space.at.edit(0, "QUAY-4", |fields| {
+        let mut new = fields["attachment"][0].clone();
+        new["id"] = json!("70");
+        new["filename"] = json!("new.png");
+        new["created"] = json!(young);
+        fields["attachment"].as_array_mut().unwrap().push(new);
+    });
+    space.at.with(|there| {
+        there.files.insert("content 70".to_owned(), picture(2_048 - 24));
+    });
+    space.after(1).await;
+    assert!(space.file("70").await.is_none());
+    assert!(!space.stands().await.to_string().contains("new.png"));
+    // No time went by at Jira but what the test says: it is a minute older.
+    space.at.with(|there| there.ahead = 61);
+    for _ in 0..4 {
+        space.after(1).await;
+    }
+    assert!(space.file("70").await.is_some());
+}
+
+/// A large picture has the smaller version beside it that Jira makes, and one of which there is none comes without.
+#[tokio::test]
+async fn a_large_picture_has_a_smaller_one_beside_it() {
+    let space = Space::with_files("files-small").await;
+    let (large, small) = (picture(400_000), picture(2_000));
+    space.at.with(|there| {
+        for id in ["70", "71"] {
+            there.files.insert(format!("content {id}"), large.clone());
+        }
+        there.files.insert("thumbnail 70".to_owned(), small.clone());
+    });
+    space.at.edit(0, "QUAY-4", |fields| {
+        for id in ["70", "71"] {
+            let mut new = fields["attachment"][0].clone();
+            (new["id"], new["filename"]) = (json!(id), json!(format!("{id}.png")));
+            new["size"] = json!(large.len());
+            fields["attachment"].as_array_mut().unwrap().push(new);
+        }
+    });
+    space.after(1).await;
+    let (with, without) = (space.file("70").await.unwrap(), space.file("71").await.unwrap());
+    let store = space.with.store.as_ref().unwrap();
+    assert_eq!(
+        store.give(space.team(), &with, true).unwrap().size,
+        small.len() as u64
+    );
+    assert!(store.give(space.team(), &without, true).is_err());
+}
+
+/// Work that only some may read there now, or that is not there any more, takes its files with it from here. Its texts stay.
+#[tokio::test]
+async fn the_files_of_work_that_is_hidden_or_deleted_go_for_good() {
+    for how in ["hidden", "deleted", "moved"] {
+        let space = Space::with_files(&format!("files-{how}")).await;
+        let (one, other) = (space.file("1").await.unwrap(), space.file("6").await.unwrap());
+        let text = space.item(4).await["description"].clone();
+        match how {
+            "hidden" => space.at.edit(0, "QUAY-4", |fields| {
+                fields["security"] = json!({"id": "1", "name": "Secret"});
+            }),
+            "deleted" => space.at.deletes(0, "QUAY-4"),
+            _ => space.at.moves_away(0, "QUAY-4", (1, "PIER-90")),
+        }
+        space.after(1).await;
+        space.after(61).await;
+        let stays = how == "moved";
+        let item = space.item(4).await;
+        assert_eq!(item["description"], text, "{how}");
+        for id in [one, other] {
+            assert_eq!(space.has(&id), stays, "{how}");
+        }
+        assert_eq!(names(&item).len(), if stays { 2 } else { 0 }, "{how}: {item}");
+        // Its text has the name still.
+        assert_eq!(item["history"].to_string().contains("tunnel.png"), stays, "{how}");
+        let cursor = space.cursor().await;
+        space.after(61).await;
+        assert_eq!(space.cursor().await, cursor, "{how}");
+    }
+}
+
+/// What was read and then lost, because a question after it was not answered, is read again: nobody waits a day for it.
+#[tokio::test]
+async fn a_first_look_that_is_lost_is_had_again() {
+    let mut space = Space::with_files("files-lost").await;
+    let first = space.file("1").await.unwrap();
+    // The server is started again.
+    space.with.trello = Arc::new(Jira::new(setting(&space.at)));
+    space.follower = Arc::default();
+    space.at.deletes(0, "QUAY-5");
+    space.at.with(|there| there.down_for = Some("1004105"));
+    space.looks().await;
+    assert!(!space.stands().await["held"].is_null());
+    space.at.with(|there| there.down_for = None);
+    space.names_for_some("tunnel.png", json!({"jsdPublic": false}));
+    space.after(3).await;
+    space.after(3).await;
+    assert!(space.file("1").await.is_none() && !space.has(&first));
+}
+
+/// While nobody can say which files hang on a work item, it says how many more there are, and none goes.
+#[tokio::test]
+async fn work_whose_files_are_not_known_now_keeps_those_that_are_here() {
+    let space = Space::with_files("files-unknown").await;
+    let before = space.item(4).await["elsewhere"]["files"].clone();
+    space.at.with(|there| there.ahead = 1);
+    space.at.edit(0, "QUAY-4", |fields| {
+        // One that Jira does not have in the older form.
+        let notes = fields["comment"]["comments"].as_array_mut().unwrap();
+        let mut note = notes[0].clone();
+        note["id"] = json!("498");
+        note["jsdPublic"] = json!(false);
+        note["unread"] = json!(true);
+        notes.push(note);
+        fields["comment"]["total"] = json!(fields["comment"]["total"].as_u64().unwrap() + 1);
+    });
+    space.after(1).await;
+    let item = space.item(4).await;
+    assert_eq!(names(&item), ["tunnel.png", "Timetable [spring].pdf"]);
+    assert_eq!(item["elsewhere"]["files"], before);
+}
+
+/// One of which a look said while its bytes came that only some may see it now, or that it is gone, is put nowhere.
+#[tokio::test]
+async fn a_file_that_is_closed_while_it_is_fetched_does_not_come() {
+    let space = Space::with_files("files-closed-on-the-way").await;
+    space.at.with(|there| {
+        there.files.insert("content 70".to_owned(), picture(2_048 - 24));
+    });
+    let all = space.with.here().await.unwrap();
+    let work = all.into_iter().find(|work| work.board == space.id).unwrap();
+    let (hung, _) = crate::tool::There::attachments(&*space.with.trello, &work, "1004104")
+        .await
+        .unwrap();
+    let one = Attached {
+        id: "70".to_owned(),
+        name: "new.png".to_owned(),
+        ..hung.all[0].clone()
+    };
+    let (store, when) = (space.with.store.as_ref().unwrap(), (one.at, 1_000_000));
+    let brought = space
+        .follower
+        .brings(&space.with, &work, store, ("1004104", &one), when);
+    assert!(matches!(brought.await, Ok(One::Other)));
+    assert_eq!(space.at.count("content/70"), 1);
+    assert!(space.file("70").await.is_none());
 }

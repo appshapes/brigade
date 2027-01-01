@@ -39,6 +39,10 @@ fn post(path: &str, body: &Value) -> Ask {
     }
 }
 
+/// The kinds of space that come, as each question for one names them. In a service space a company's customers write, so it does not come, and looks
+/// like a space that is not there.
+const KINDS: &str = "typeKey=software,business";
+
 /// The space that was named with its name and its description, where the account can open it. Jira finds none for a key in small letters.
 #[must_use]
 pub fn named(named: &Named) -> Ask {
@@ -46,7 +50,9 @@ pub fn named(named: &Named) -> Ask {
         Named::Key(key) => format!("keys={key}"),
         Named::Space(id) => format!("id={id}"),
     };
-    get(format!("/rest/api/3/project/search?{one}&expand=description"))
+    get(format!(
+        "/rest/api/3/project/search?{one}&{KINDS}&expand=description"
+    ))
 }
 
 /// Whether the account has the rights of an admin in that space, and those that it takes to change work in it.
@@ -60,14 +66,16 @@ pub fn rights(space: Id) -> Ask {
 /// The space with the number of its issues, where the account can open it.
 #[must_use]
 pub fn space(id: Id) -> Ask {
-    get(format!("/rest/api/3/project/search?id={id}&expand=insight"))
+    get(format!(
+        "/rest/api/3/project/search?id={id}&{KINDS}&expand=insight"
+    ))
 }
 
 /// These spaces, [`MOST_SPACES`] of them at the most, as [`space`] asks for one: those of them that the account can open.
 #[must_use]
 pub fn spaces(ids: &[Id]) -> Ask {
     let ids: String = ids.iter().map(|id| format!("id={id}&")).collect();
-    get(format!("/rest/api/3/project/search?{ids}expand=insight"))
+    get(format!("/rest/api/3/project/search?{ids}{KINDS}&expand=insight"))
 }
 
 /// The statuses that each of its types can have.
@@ -180,6 +188,31 @@ pub fn comments(issue: Id, from: usize) -> Ask {
     ))
 }
 
+/// The same in Jira's older form, in which a text has the names of the files that it shows.
+#[must_use]
+pub fn named_in(issue: Id, from: usize) -> Ask {
+    get(format!(
+        "/rest/api/2/issue/{issue}/comment?orderBy=created&maxResults=100&startAt={from}"
+    ))
+}
+
+/// The bytes of a file, by its id. Jira gives them itself then, and not the address of another host.
+#[must_use]
+pub fn file(id: Id) -> String {
+    format!("/rest/api/3/attachment/content/{id}?redirect=false")
+}
+
+/// How wide and how high a smaller version of a picture is at most.
+const SMALL: u32 = 640;
+
+/// The bytes of the smaller version that Jira makes of a picture, and nothing where it made none.
+#[must_use]
+pub fn small_file(id: Id) -> String {
+    format!(
+        "/rest/api/3/attachment/thumbnail/{id}?redirect=false&fallbackToDefault=false&width={SMALL}&height={SMALL}"
+    )
+}
+
 members!(Spaces { values: Vec<Box<RawValue>> });
 members!(Counted {
     insight: super::Insight
@@ -198,8 +231,29 @@ members!(Of {
     id: String,
     fields: OfFields
 });
-members!(OfFields { notes = "comment": Notes });
-members!(Notes { comments: Vec<IgnoredAny>, total: usize });
+members!(OfFields { notes = "comment": Notes, files = "attachment": Vec<IgnoredAny> });
+members!(Notes { comments: Vec<Note>, total: usize });
+members!(Note { some = "visibility": Option<IgnoredAny>, is_public = "jsdPublic": Option<bool> });
+
+impl Notes {
+    fn has_one_for_some(&self) -> bool {
+        let is_for_some = |one: &Note| one.some.is_some() || one.is_public == Some(false);
+        self.comments.iter().any(is_for_some)
+    }
+}
+
+/// An issue that came.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Came {
+    pub id: Id,
+    /// How many of its comments did not come with it.
+    pub older: usize,
+    /// How many it has.
+    pub total: usize,
+    pub has_files: bool,
+    /// Whether one of the comments that came is for some only.
+    pub has_one_for_some: bool,
+}
 
 /// The text of the one space that was asked for, and how many issues it has; none where there is none for the account. The outer one is
 /// none for what is no answer of Jira's, here and below.
@@ -254,17 +308,19 @@ pub fn of_rows(text: &str) -> Option<(usize, Option<String>)> {
     Some((of.issues.len(), of.next.filter(|_| !of.is_last)))
 }
 
-/// The issues that came, each with how many of its comments did not come with it, and how many Jira says it cannot give now. Of one that is
-/// not there it says nothing.
+/// The issues that came, and how many Jira says it cannot give now. Of one that is not there it says nothing.
 #[must_use]
-pub fn of_issues(text: &str) -> Option<(Vec<(Id, usize)>, usize)> {
+pub fn of_issues(text: &str) -> Option<(Vec<Came>, usize)> {
     let of: Whole = serde_json::from_str(text).ok()?;
     let one = |one: &Of| {
         let notes = &one.fields.notes;
-        Some((
-            one.id.parse().ok()?,
-            notes.total.saturating_sub(notes.comments.len()),
-        ))
+        Some(Came {
+            id: one.id.parse().ok()?,
+            older: notes.total.saturating_sub(notes.comments.len()),
+            total: notes.total,
+            has_files: !one.fields.files.is_empty(),
+            has_one_for_some: notes.has_one_for_some(),
+        })
     };
     Some((of.issues.iter().map(one).collect::<Option<_>>()?, of.errors.len()))
 }
@@ -287,10 +343,24 @@ pub fn of_going(text: &str, space: Id) -> Option<Vec<Id>> {
         .collect()
 }
 
-/// How many comments are on a page.
+/// A page of comments.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Comments {
+    pub count: usize,
+    /// How many the issue has.
+    pub total: usize,
+    /// Whether one of these is for some only.
+    pub has_one_for_some: bool,
+}
+
 #[must_use]
-pub fn of_comments(text: &str) -> Option<usize> {
-    Some(serde_json::from_str::<Notes>(text).ok()?.comments.len())
+pub fn of_comments(text: &str) -> Option<Comments> {
+    let of: Notes = serde_json::from_str(text).ok()?;
+    Some(Comments {
+        count: of.comments.len(),
+        total: of.total,
+        has_one_for_some: of.has_one_for_some(),
+    })
 }
 
 #[cfg(test)]
@@ -303,7 +373,7 @@ mod tests {
         assert_eq!(
             (ask.path.as_str(), ask.body),
             (
-                "/rest/api/3/project/search?id=10001&id=10002&expand=insight",
+                "/rest/api/3/project/search?id=10001&id=10002&typeKey=software,business&expand=insight",
                 None
             )
         );

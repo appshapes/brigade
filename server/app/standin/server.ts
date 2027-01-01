@@ -10,7 +10,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
-import type { Act, ActAnswer, BoardAtTrello, BoardFollowed, BoardTold, CameIn, CopiesHere, DoorRequests, FilesCome, FollowedAnswer, FromJiraAnswer, FromTrelloAnswer, Held, Invitation, LinkAnswer, LookAnswer, LookAnswers, MayWriteAnswer, MeAnswer, Once, OwnerSince, OwnerTold, OwnerWaits, PeopleAnswer, Person, Refusal, Requests, ShownLists, StayThere, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
+import type { Act, ActAnswer, BoardAtTrello, BoardFollowed, BoardTold, CameIn, CopiesHere, DoorRequests, FilesCome, FollowedAnswer, FromJiraAnswer, FromTrelloAnswer, HangsThere, Held, Invitation, LinkAnswer, LookAnswer, LookAnswers, MayWriteAnswer, MeAnswer, Once, OwnerSince, OwnerTold, OwnerWaits, PeopleAnswer, Person, Refusal, Requests, ShownLists, StayThere, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
 import { build, type Built } from "../build.ts";
 import { Board, checked, oneLine, Refused, refuse } from "./board.ts";
 import { berths } from "./berths.ts";
@@ -70,6 +70,8 @@ interface Switches {
   jira?: (Omit<Partial<FromJiraAnswer>, "key"> & { key?: string | undefined; /** Why nothing can be changed there. */ may_write?: MayWriteAnswer["bar"] }) | undefined;
   /** How that space would look here, and what was asked for of it, one after the other. */
   spaceLook?: SpaceName;
+  /** What hangs on its work items, in place of what hangs there in the example. */
+  hangs?: HangsThere["files"];
   /** What becomes of the work items here that somebody copied from that space before; and what was ticked each time they were looked at again. */
   copies?: CopiesHere;
   copiesAsked: string[][];
@@ -218,6 +220,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     readings.set(its, dropped);
     if (dropped) for (const end of look.beside.there!.ends) end.is_dropped = dropped.includes(end.id);
     look.beside.there!.administers = !!switches.jira!.administers;
+    if (switches.hangs) look.beside.hangs = { files: switches.hangs };
     if (switches.copies) {
       const { differ, ...copies } = switches.copies;
       for (const one of look.beside.boards) if (one.comes) one.known = (one.known ?? 0) + copies.open;
@@ -319,7 +322,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       if (another) switches.jira = { code: "ferry-4M7X" }, key = undefined;
       // One that is here is asked for by its id, and the answer names no key.
       else if (back) key = undefined;
-      else if (key !== switches.jira.key) switches.jira.key = key?.toUpperCase();
+      else if (key !== switches.jira.key) switches.jira.key = key?.trim().match(/^[a-z][a-z0-9_]+(?=-|$)/i)?.[0].toUpperCase();
       const { space, administers, code = "ferry-7Q2K", key: now, may_write: _, ...others } = switches.jira;
       const there = { site: "strait-ferries.example", account: { name: "Brigade", address: "brigade-4k2m9x7qpd@serviceaccount.example" } };
       return space ? { ...there, space, ...(administers && { administers }) } : { ...there, code, ...(back ? { for_seconds: 0, seen_seconds: 4 } : now && { key: now, for_seconds: 0, seen_seconds: 4 }), ...others };
@@ -368,8 +371,9 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       switches.stands = is_paused ? { ...others, paused: { by: you(board).id, since: new Date().toISOString() } } : others;
       return { paused: is_paused };
     },
-    "files-come": ({ says }, board) => {
-      ownersTrello(board);
+    "files-come": ({ says, tool }, board) => {
+      if (tool === "jira") ownersJira(board);
+      else ownersTrello(board);
       const { files } = switches.stands;
       if (!files) return refuse("conflict", "not_followed", "No board of that name comes here.");
       const now = Date.now();
@@ -384,7 +388,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
           ...(switches.stands.writes && (says === "no" ? { stays: of } : { goes: says === "both" || says === "go" ? { ...of, ...act } : of })),
         };
       }
-      return { board: THERE.id };
+      return { board: thereOf(board).id };
     },
     "may-write": (asks, board) => {
       ownersOf(board, asks);

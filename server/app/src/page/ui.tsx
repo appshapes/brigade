@@ -230,7 +230,11 @@ export function useView(): View {
 export function useWords(inAddress: string, put: (words: string) => void): [words: string, type: (words: string) => void] {
   const [words, setWords] = useState(inAddress);
   const typed = useRef<string[]>([]);
+  const last = useRef(inAddress);
   useEffect(() => {
+    // The first one is there from the start: somebody may have typed before this runs.
+    if (last.current === inAddress) return;
+    last.current = inAddress;
     const at = typed.current.indexOf(inAddress);
     if (at < 0) setWords(inAddress);
     typed.current = typed.current.slice(at + 1);

@@ -14,9 +14,9 @@ use serde::{Deserialize, Deserializer};
 use crate::back::Field;
 use crate::made::{Made, Told};
 use crate::source::{
-    Attached, Checklist, Commenters, Deed, Does, Given, Gone, Is, Kept, Label, Row, Smaller, Source,
-    SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson, Stands, Takes, Tick, Tool, Uses, Was,
-    Writers,
+    Attached, Checklist, Commenters, Deed, Does, Given, Gone, GoneFiles, Is, Kept, Label, NotHere, Row,
+    Smaller, Source, SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson, Stands, Takes, Tick,
+    Tool, Uses, Was, Writers,
 };
 
 /// The longest text that a card or a comment takes, in characters.
@@ -48,6 +48,7 @@ pub const TRELLO: Tool = Tool {
     writers: Writers::OnTheBoard,
     was: Was::TheText,
     ended: ARCHIVED,
+    gone_files: GoneFiles::CanComeBack,
 };
 
 /// How a card stands, by the two switches that Trello has for it: whether it is archived, and whether it is marked as complete.
@@ -264,7 +265,7 @@ pub fn smaller(answer: &str) -> Option<Vec<Smaller>> {
     let good = all.filter(|small| asks::is_id(&small.id) && small.bytes > 0);
     let good = good.map(|small| Smaller {
         id: small.id,
-        size: small.bytes,
+        size: Some(small.bytes),
     });
     Some(good.collect())
 }
@@ -276,6 +277,8 @@ pub struct Hung {
     pub board: String,
     pub is_open: bool,
     pub all: Vec<Attached>,
+    /// The files that stay because the tool says so, by their ids. None of them is among `all`.
+    pub told: Vec<(String, NotHere)>,
 }
 
 /// What hangs on one card, as [`asks::attachments`] has it; none where the answer is not to be read.
@@ -294,6 +297,7 @@ pub fn attachments(answer: &str, account: &str) -> Option<Hung> {
         board: card.board,
         is_open: !card.closed,
         all: good.map(|one| attached(one, account)).collect(),
+        told: Vec::new(),
     })
 }
 

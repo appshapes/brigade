@@ -55,6 +55,9 @@ struct Its {
     has_versions: bool,
     /// When it was read whole.
     whole: Option<Instant>,
+    /// Whether somebody asked since for what was changed alone, and so has all that was read then. Else it can be lost: what goes wrong after it
+    /// has the one who asked begin anew.
+    is_taken: bool,
     /// When the rows of all its issues were read, how often that was, and how often as it was said last.
     rows: Option<Instant>,
     nth: u64,
@@ -216,7 +219,8 @@ impl Jira {
             its.has_versions = of.followed.space.as_ref().is_some_and(|space| space.versions);
             // Nobody else looks at it meanwhile, and after an error that leaves it half read it is read whole. After a break the search has
             // what was changed since, however long it was.
-            let is_known = its.whole.is_some_and(|at| at.elapsed() < WHOLE_EVERY);
+            its.is_taken |= what != What::Whole;
+            let is_known = its.is_taken && its.whole.is_some_and(|at| at.elapsed() < WHOLE_EVERY);
             its.kept.take().filter(|_| what != What::Whole || is_known)
         };
         let is_whole = had.is_none();
@@ -275,7 +279,7 @@ impl Jira {
                 (its.rows, its.nth) = (Some(Instant::now()), its.said);
             }
             if is_whole {
-                its.whole = its.rows;
+                (its.whole, its.is_taken) = (its.rows, false);
             }
         }
         let space = SourceBoard {
@@ -485,28 +489,54 @@ impl There for Jira {
         None
     }
 
-    async fn attachments(&self, _: &str) -> Result<(Hung, String), Trouble> {
-        Err(Trouble::NotTaken)
+    async fn attachments(&self, of: &AtWork, issue: &str) -> Result<(Hung, String), Trouble> {
+        let space: Id = of.board.parse().map_err(|_| Trouble::Gone)?;
+        let account = self.calls.own().await?.id;
+        let how = (&settled(of, None), instant(now()));
+        let hung = match reading::files(&self.calls, space, issue, how).await {
+            // Which files hang there is not known now, and that there are none would have those go that are here.
+            Ok((hangs, _)) if !hangs.is_known() => return Err(Trouble::Down),
+            Ok((hangs, is_open)) => Hung {
+                board: of.board.clone(),
+                is_open,
+                all: hangs.all,
+                told: hangs.told,
+            },
+            // It is in no space that is known: the next look says what became of it.
+            Err(Trouble::Gone) => Hung::default(),
+            Err(trouble) => return Err(trouble),
+        };
+        Ok((hung, account))
     }
 
     async fn gives(&self, _: &str, _: (&str, &str), _: Going) -> Result<Attached, Trouble> {
         Err(Trouble::NotTaken)
     }
 
-    async fn smaller(&self, _: &str, _: &str) -> Result<Vec<Smaller>, Trouble> {
-        Ok(Vec::new())
+    /// Jira makes one of each picture that it can read, and says nothing of it before.
+    async fn smaller(&self, _: &str, file: &str) -> Result<Vec<Smaller>, Trouble> {
+        Ok(vec![Smaller {
+            id: file.to_owned(),
+            size: None,
+        }])
     }
 
-    fn file(_: &str, _: &str, _: Option<&str>) -> Option<String> {
-        None
+    fn file(_: &str, file: &str, small: Option<&str>) -> Option<String> {
+        let id = file.parse().ok()?;
+        Some(small.map_or_else(|| asks::file(id), |_| asks::small_file(id)))
     }
 
     fn takes_off(_: &str, _: &str) -> Option<Write> {
         None
     }
 
-    async fn fetch<F: Takes>(&self, _: &str, _: u64, _: &mut F) -> Result<Result<(), F::Refused>, Trouble> {
-        Err(Trouble::NotTaken)
+    async fn fetch<F: Takes>(
+        &self,
+        asks: &str,
+        most: u64,
+        to: &mut F,
+    ) -> Result<Result<(), F::Refused>, Trouble> {
+        self.calls.fetch(asks, most, to).await
     }
 
     async fn is_called_for(&self, _: &BTreeSet<String>) -> Result<(), Trouble> {

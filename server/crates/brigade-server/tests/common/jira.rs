@@ -43,6 +43,8 @@ pub struct Space {
     issues: Vec<Value>,
     /// All comments of an issue, by its id, where not all come with it: the oldest first.
     comments: BTreeMap<String, Vec<Value>>,
+    /// The text of a comment in the older form, by its id, where that is not its words alone.
+    older: BTreeMap<String, Value>,
     /// The issues that somebody changed since the test began, each with when.
     changed: BTreeMap<String, Instant>,
     /// The steps that are open from where an issue stands, by its id, each with what its form asks for.
@@ -71,6 +73,14 @@ pub struct There {
     pub missing: Option<&'static str>,
     /// The same for 503.
     pub down: Option<&'static str>,
+    /// The same for a question after this issue alone.
+    pub down_for: Option<&'static str>,
+    /// By how many seconds it is later there than here.
+    pub ahead: i64,
+    /// The bytes of the files, by `content` or `thumbnail` and their ids.
+    pub files: BTreeMap<String, Vec<u8>>,
+    /// An address that is given in place of a file's bytes.
+    pub sends_on: Option<String>,
     /// The issues that are left out of the next answer that they would be in.
     pub left_out: Vec<&'static str>,
     /// Whether the secret is not taken any more.
@@ -89,6 +99,8 @@ pub struct There {
     pub holds: bool,
     /// How many of the next counts of a space are one too many.
     pub too_many: usize,
+    /// The same for the pages of an issue's comments.
+    pub too_many_notes: usize,
 }
 
 pub struct Jira {
@@ -111,9 +123,12 @@ impl Space {
                 .collect()
         };
         let issues = all("issues", "issues");
-        let mut comments = BTreeMap::new();
+        let (mut comments, mut older) = (BTreeMap::new(), BTreeMap::new());
         for issue in &issues {
             let number = issue["key"].as_str().unwrap().rsplit_once('-').unwrap().1;
+            for note in all(&format!("named-{number}"), "comments") {
+                older.insert(note["id"].as_str().unwrap().to_owned(), note["body"].clone());
+            }
             let mut notes = all(&format!("comments-{number}"), "comments");
             if notes.is_empty() {
                 continue;
@@ -130,6 +145,7 @@ impl Space {
             versions: all("versions", "values"),
             issues,
             comments,
+            older,
             changed: BTreeMap::new(),
             steps: BTreeMap::new(),
             times: 0,
@@ -166,9 +182,46 @@ impl Space {
         insight["lastIssueUpdateTime"] = format!("2026-12-29T15:12:09.{:03}+0000", self.times).into();
     }
 
+    /// All comments of one of its issues.
+    fn notes(&self, id: &str) -> Option<Vec<Value>> {
+        let issue = self.issues.iter().find(|issue| issue["id"] == id)?;
+        let with_it = issue["fields"]["comment"]["comments"].as_array()?;
+        let mut all = self.comments.get(id).cloned().unwrap_or_default();
+        let had: Vec<Value> = all.iter().map(|note| note["id"].clone()).collect();
+        all.extend(with_it.iter().filter(|note| !had.contains(&note["id"])).cloned());
+        Some(all)
+    }
+
+    /// The same in the older form, in which a picture or a file stands by its name.
+    fn notes_named(&self, id: &str) -> Option<Vec<Value>> {
+        let mut notes = self.notes(id)?;
+        for note in &mut notes {
+            let older = self.older.get(note["id"].as_str().unwrap());
+            note["body"] = older.cloned().unwrap_or_else(|| json!(words_of(&note["body"])));
+            if note["unread"] == true {
+                note["body"] = Value::Null;
+            }
+        }
+        Some(notes)
+    }
+
     pub fn id(&self) -> u64 {
         self.about["id"].as_str().unwrap().parse().unwrap()
     }
+}
+
+/// The words of a text, and the names of its pictures.
+fn words_of(body: &Value) -> String {
+    let own = body["text"].as_str().map(str::to_owned);
+    let name = body["attrs"]["alt"]
+        .as_str()
+        .map(|name| format!("!{name}|width=40!"));
+    let inner = body["content"].as_array().into_iter().flatten().map(words_of);
+    own.into_iter()
+        .chain(name)
+        .chain(inner)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// The value of a member of the query.
@@ -176,6 +229,12 @@ fn of_query<'a>(asked: &'a Asked, name: &str) -> Option<&'a str> {
     let (_, query) = asked.target().split_once('?')?;
     let mut members = query.split('&').filter_map(|member| member.split_once('='));
     members.find(|(is, _)| *is == name).map(|(_, value)| value)
+}
+
+/// Whether a space is of a kind that was asked for.
+fn is_of_kind(asked: &Asked, about: &Value) -> bool {
+    let mut kinds = of_query(asked, "typeKey").unwrap().split(',');
+    kinds.any(|kind| about["projectTypeKey"] == kind)
 }
 
 /// A page of a list that is asked for with `startAt`.
@@ -192,13 +251,25 @@ fn page(asked: &Asked, all: &[Value], of: &str) -> Said {
 }
 
 /// Now, as Jira writes it.
-fn now_there() -> String {
+pub fn now_there() -> String {
     written(now())
 }
 
 fn now() -> i64 {
     let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
     i64::try_from(since.as_secs()).unwrap()
+}
+
+/// A time as HTTP writes it.
+fn date(seconds: i64) -> String {
+    let text = Moment { seconds, nanos: 0 }.rfc3339();
+    let (day, time) = text.split_once('T').unwrap();
+    let parts: Vec<&str> = day.split('-').collect();
+    let months = "JanFebMarAprMayJunJulAugSepOctNovDec";
+    let month = (parts[1].parse::<usize>().unwrap() - 1) * 3;
+    // Nobody reads the day of the week.
+    let month = &months[month..month + 3];
+    format!("Fri, {} {month} {} {} GMT", parts[2], parts[0], &time[..8])
 }
 
 /// A moment, as Jira writes it.
@@ -300,9 +371,10 @@ impl There {
             _ => {}
         }
         let (method, path) = named.split_once(' ').unwrap();
-        let path = path
-            .strip_prefix(&format!("/ex/jira/{SITE}/rest/api/3/"))
-            .unwrap();
+        let path = path.strip_prefix(&format!("/ex/jira/{SITE}/rest/api/")).unwrap();
+        let (is_older, path) = path
+            .strip_prefix("2/")
+            .map_or_else(|| (false, path.strip_prefix("3/").unwrap()), |path| (true, path));
         // The plan of the site takes a right that an id of ours does not have, and a real Jira refused it with this.
         let is_closed = path == "instance/license" || self.closed.is_some_and(|part| path.contains(part));
         if is_closed || asked.header("authorization") != Some(&format!("Bearer {}", self.pass())) {
@@ -338,7 +410,8 @@ impl There {
                     Some(key) => space.about["key"] == key,
                     None => space.about["id"] == id.unwrap(),
                 };
-                let found = self.spaces.iter().filter(|space| !space.is_shut).find(is);
+                let mut open = self.spaces.iter().filter(|space| !space.is_shut);
+                let found = open.find(|space| is(space) && is_of_kind(asked, &space.about));
                 let found = found.map(|space| {
                     let mut about = space.about.clone();
                     about.as_object_mut().unwrap().remove("insight");
@@ -371,6 +444,7 @@ impl There {
                 );
                 let mut found: Vec<Value> = { ids.iter() }
                     .filter_map(|id| Some(self.space(id)?.about.clone()))
+                    .filter(|about| is_of_kind(asked, about))
                     .collect();
                 if self.too_many > 0 {
                     self.too_many -= 1;
@@ -398,12 +472,40 @@ impl There {
                 page(asked, &versions, "values")
             }
             ("POST", ["search", "jql"]) => self.rows(&asked.json()),
+            ("POST", ["issue", "bulkfetch"])
+                if { self.down_for }.is_some_and(|id| asked.json()["issueIdsOrKeys"] == json!([id])) =>
+            {
+                Said::json(503, &json!({}))
+            }
             ("POST", ["issue", "bulkfetch"]) => self.whole(&asked.json()),
             ("GET", ["issue", id]) => self.by_itself(id, asked),
             ("GET", ["issue", id, "comment"]) => {
                 assert_eq!(of_query(asked, "orderBy"), Some("created"));
-                let mut all = self.spaces.iter().filter_map(|space| space.comments.get(*id));
-                page(asked, all.next().unwrap(), "comments")
+                let notes = |space: &Space| match is_older {
+                    true => space.notes_named(id),
+                    false => space.notes(id),
+                };
+                let mut all = self.spaces.iter().filter_map(notes);
+                let all = all.next().unwrap();
+                if let Some(left) = self.too_many_notes.checked_sub(1) {
+                    self.too_many_notes = left;
+                    return Said::json(
+                        200,
+                        &json!({"comments": &all[1..], "total": all.len() - 1, "startAt": 0}),
+                    );
+                }
+                page(asked, &all, "comments")
+            }
+            ("GET", ["attachment", kind @ ("content" | "thumbnail"), id]) => {
+                assert_eq!(of_query(asked, "redirect"), Some("false"));
+                if let Some(to) = &self.sends_on {
+                    return Said::json(303, &json!({})).with("location", to);
+                }
+                let name = format!("{kind} {id}");
+                match self.files.get(&name) {
+                    Some(bytes) => Said::bytes(bytes),
+                    None => Said::json(404, &json!({"errorMessages": ["The attachment was not found."]})),
+                }
             }
             _ => panic!("this is not to be asked: {named}"),
         }
@@ -580,7 +682,11 @@ impl Jira {
         let its = Arc::clone(&there);
         let stand_in = StandIn::start(move |asked| {
             // It is done by then, and the answer is late.
-            let said = its.lock().unwrap().answer(asked);
+            let said = {
+                let mut its = its.lock().unwrap();
+                let at = date(now() + its.ahead);
+                its.answer(asked).with("date", &at)
+            };
             let is_told = asked.named().starts_with("POST ")
                 && !asked.target().contains("bulkfetch")
                 && asked.target().contains("/issue/");
@@ -762,6 +868,11 @@ impl Jira {
     /// The account cannot open the nth space any more, or can again.
     pub fn shuts(&self, nth: usize, is_shut: bool) {
         self.with(|there| there.spaces[nth].is_shut = is_shut);
+    }
+
+    /// Of which kind the nth space is, in Jira's word.
+    pub fn is_a(&self, nth: usize, kind: &str) {
+        self.with(|there| there.spaces[nth].about["projectTypeKey"] = json!(kind));
     }
 
     /// The id of the nth space.

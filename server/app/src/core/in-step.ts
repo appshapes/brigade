@@ -3,9 +3,9 @@
 
 import type { ApartFrom, BoardFollowed, CameIn, Event, FilesCome, FollowedAnswer, ItemWhole, LeftThere, Person, StaysHere, Theirs } from "../shapes.ts";
 import { inTool, isTheTools, ofTheTool, signsInAs, startInTool } from "./elsewhere.ts";
-import { filesStay } from "./files-come.ts";
+import { filesStay, staying } from "./files-come.ts";
 import { ago } from "./from-trello.ts";
-import { count, differences, quoted, tellsOf, TRELLO, type Tells } from "./look.ts";
+import { byNobody, count, differences, quoted, tellsOf, TRELLO, type Tells } from "./look.ts";
 import { forSome } from "./differs.ts";
 import { dayOf, listed } from "./project.ts";
 import { nearDay } from "./sayings.ts";
@@ -380,12 +380,17 @@ export function stayed(left: readonly LeftThere[], files?: FilesCome, board: Pic
     adds(card, title, says, why === "password");
   }
   for (const { number, ...at } of (files?.is === "no" ? undefined : files?.items) ?? []) {
-    const says = filesStay(at, files!.most);
+    const says = filesStay(at, files!.most, t);
     if (says) adds(number, "", says, false);
   }
   // What only some may read there stands in one line with the work items of which that is so.
-  const closed = board.space && forSome(left, board.space);
-  const reasons = [...new Set(others.map(({ why }) => why))].filter((why) => !(closed && why === "comments_for_some"));
+  // The files of which that is so are counted with them, and so are those of closed accounts.
+  const hung = files && files.is !== "no" ? staying((files.items ?? []).flatMap(({ stay = [] }) => stay)) : undefined;
+  const closed = board.space && forSome(left, board.space, hung);
+  const notes = others.reduce((n, { why, count }) => (why === "comments_no_person" ? n + count : n), 0);
+  const nobodys = hung && hung.noPerson > 0 ? byNobody(notes, hung.noPerson) : undefined;
+  const reasons = [...new Set(others.map(({ why }) => why))].filter((why) => !(closed && why === "comments_for_some") && !(nobodys && why === "comments_no_person"));
   const rest = reasons.flatMap((why) => differences({ tool: t.tool, boards: [], left: others.filter((one) => one.why === why) }).map(({ what, then }) => ({ key: what, title: what.replace(/[.,:]$/, ""), says: words[why] ?? sentenceOf(then) })));
+  if (nobodys) rest.push({ key: nobodys.what, title: nobodys.what, says: `They ${nobodys.then}`.replace(/^They stays/, "It stays") });
   return [...[...cards.values()].sort((a, b) => a.card - b.card), ...rest, ...(closed ? [{ key: closed.what, title: closed.what, says: `${t.tool} shows ${closed.is === 1 ? "it only to some people, so it does not come" : "them only to some people, so none of them comes"} here.` }] : [])];
 }

@@ -390,15 +390,17 @@ fn the_largest_smaller_version_that_fits_stands_for_a_picture() {
     let of = |all: &[u64]| -> Vec<Smaller> {
         let all = all.iter().map(|size| Smaller {
             id: size.to_string(),
-            size: *size,
+            size: Some(*size),
         });
         all.collect()
     };
     assert_eq!(
-        small(&of(&[20, 180, 300]), 200).map(|small| small.size),
+        small(&of(&[20, 180, 300]), 200).and_then(|small| small.size),
         Some(180)
     );
     assert_eq!(small(&of(&[300]), 200), None);
+    let unsaid = [Smaller::default()];
+    assert_eq!(small(&unsaid, 200), Some(&unsaid[0]));
 }
 
 /// A file of which the tool does not say how large it is would come as an empty one, and a work item at its cap takes none and gives

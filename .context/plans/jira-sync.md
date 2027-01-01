@@ -88,7 +88,7 @@ The same three parts, the same kind of connection, the same switch for a feature
 [read]. The other ways need the right to make issues or to administer Jira [read].
 
 **Which kinds of space.** Jira has four: software, business, service, and product discovery [read]. The first version takes **software and business**. In a service space, customers of the company
-write issues and comments, and some of its comments are for the company's own people alone. That is another question of whose text comes in, and it is not answered here. The look says why such a space is not offered.
+write issues and comments, and some of its comments are for the company's own people alone. That is another question of whose text comes in, and it is not answered here. Since work item 903 each question for a space names the two kinds (`typeKey=software,business`), so a space of another kind looks like one that is not there; until then, in 0.78.0, no code held this [tried on 2027-01-01 with software spaces: the site has none of another kind].
 
 **Not in the first version: an issue that comes as its title and link alone.** An issue that not everybody may read gets a security level at Jira, and stays there. A team that needs such an issue on its board all the same, without its text, would bring this back.
 

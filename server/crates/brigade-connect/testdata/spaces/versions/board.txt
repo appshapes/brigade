@@ -42,7 +42,11 @@ QUAY-4 The boarding pass opens without a signal
     |
     | Ask @Tomas Reed first.
     | (something of this text stays at Jira)
+    file: tunnel.png by account-kim
+    file: Timetable [spring].pdf by account-mira
     Mira Lund, on Jira: It works on my phone now.
+
+tunnel.png
     Kim Ortiz, on Jira: The last one of ten.
 
 == In review (Some(InProgress))
@@ -102,6 +106,10 @@ In the project Quay app:
 - will not come out: ["10060"]
 
 What stays:
+- the file 2 of 1004104: ForSome
+- the file 3 of 1004104: ForSome
+- the file 4 of 1004104: NoActivePerson
+- the file 5 of 1004104: NoActivePerson
 - ForSome(3)
 - Hidden(2)
 - Finished(3)

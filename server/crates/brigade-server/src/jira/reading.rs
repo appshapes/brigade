@@ -6,15 +6,21 @@ use std::time::Duration;
 
 use brigade_board::time::Instant as Moment;
 use brigade_connect::apart::apart;
-use brigade_connect::jira::asks::{self, Ask, Id, MOST_ISSUES};
+use brigade_connect::attached::Hangs;
+use brigade_connect::jira::asks::{self, Ask, Came, Id, MOST_ISSUES};
 use brigade_connect::jira::{Answered, Kept, Settled, Wanted};
 use brigade_connect::source::{Gone, SourceBoard};
+
+use tokio::time::Instant;
 
 use super::calls::Calls;
 use crate::trello::Trouble;
 
 /// The longest that a space is read.
 const MOST_TIME: Duration = Duration::from_secs(5 * 60);
+
+/// How long it is asked at most what the comments for some say. The files of an issue that it is not asked of any more wait for the next look.
+const NAMED_FOR: Duration = Duration::from_secs(60);
 
 /// The most of one space that is held while it is read, in bytes.
 const MOST_BYTES: usize = 64 << 20;
@@ -39,6 +45,10 @@ pub struct Whole {
     /// Beside the id of the issue that they are of.
     comments: Vec<(String, String)>,
     forms: Vec<String>,
+    /// The same in the older form, of the issues that have a file and a comment for some only.
+    named: Vec<(String, String)>,
+    /// What time it was there, once its first answers were here.
+    now: Option<Moment>,
 }
 
 impl Whole {
@@ -47,9 +57,10 @@ impl Whole {
         fn texts(of: &[String]) -> Vec<&str> {
             of.iter().map(String::as_str).collect()
         }
-        let comments: Vec<(&str, &str)> = { self.comments.iter() }
-            .map(|(issue, text)| (issue.as_str(), text.as_str()))
-            .collect();
+        fn beside(of: &[(String, String)]) -> Vec<(&str, &str)> {
+            let of = of.iter();
+            of.map(|(issue, text)| (issue.as_str(), text.as_str())).collect()
+        }
         let answered = Answered {
             site: &self.site,
             space: &self.space,
@@ -57,7 +68,9 @@ impl Whole {
             versions: &texts(&self.versions),
             rows: &texts(&self.rows),
             issues: &texts(&self.issues),
-            comments: &comments,
+            comments: &beside(&self.comments),
+            named: &beside(&self.named),
+            now: self.now,
             forms: &texts(&self.forms),
         };
         apart(|| read(&answered)).flatten().ok_or(Trouble::Unread)
@@ -79,6 +92,8 @@ struct Reads<'a> {
     space: Id,
     /// How many bytes may still come.
     room: usize,
+    /// Until when comments are read for the names of files; none where no file of what is read comes.
+    names_until: Option<Instant>,
 }
 
 impl Reads<'_> {
@@ -166,13 +181,29 @@ impl Reads<'_> {
                     return Err(Trouble::Down);
                 }
                 waiting.drain(..some.len());
-                let had: BTreeSet<Id> = came.iter().map(|(id, _)| *id).collect();
+                let had: BTreeSet<Id> = came.iter().map(|one| one.id).collect();
                 missing.extend(some.iter().filter(|id| !had.contains(id)));
                 whole.issues.push(text);
-                for (issue, older) in came {
-                    self.comments(issue, older, whole).await?;
+                let mut is_whole = had.len();
+                for one in came {
+                    let Some(has_one_for_some) = self.comments(one, whole).await? else {
+                        // The issue is read again, with all that is beside it.
+                        if is_again {
+                            return Err(Trouble::Down);
+                        }
+                        let id = one.id.to_string();
+                        whole.comments.retain(|(issue, _)| *issue != id);
+                        missing.push(one.id);
+                        is_whole -= 1;
+                        continue;
+                    };
+                    let is_time = self.names_until.is_some_and(|until| Instant::now() < until);
+                    // After the list of its files, so that no comment is missing which names one of them.
+                    if is_time && one.has_files && (one.has_one_for_some || has_one_for_some) {
+                        self.named(one.id, whole).await?;
+                    }
                 }
-                count.fetch_add(had.len(), Ordering::Relaxed);
+                count.fetch_add(is_whole, Ordering::Relaxed);
             }
             waiting = missing;
         }
@@ -200,19 +231,43 @@ impl Reads<'_> {
         Ok(())
     }
 
-    /// The oldest so many comments of an issue.
-    async fn comments(&mut self, issue: Id, older: usize, whole: &mut Whole) -> Result<(), Trouble> {
-        let mut from = 0;
-        while from < older {
-            let ask = asks::comments(issue, from);
-            let (text, had) = self.read(&ask, asks::of_comments).await?;
-            whole.comments.push((issue.to_string(), text));
-            if had == 0 {
+    /// The comments of an issue that did not come with it, and whether one of them is for some only. None where it had another number of them
+    /// meanwhile: one that was deleted moves the next page, and the one that is passed over can be for some only.
+    async fn comments(&mut self, one: Came, whole: &mut Whole) -> Result<Option<bool>, Trouble> {
+        let (mut from, mut has_one_for_some) = (0, false);
+        while from < one.older {
+            let ask = asks::comments(one.id, from);
+            let (text, page) = self.read(&ask, asks::of_comments).await?;
+            if page.total != one.total {
+                return Ok(None);
+            }
+            whole.comments.push((one.id.to_string(), text));
+            has_one_for_some |= page.has_one_for_some;
+            if page.count == 0 {
                 break;
             }
-            from += had;
+            from += page.count;
         }
-        Ok(())
+        Ok(Some(has_one_for_some))
+    }
+
+    /// All comments of an issue in the older form. None of them counts where it had another number of them meanwhile.
+    async fn named(&mut self, issue: Id, whole: &mut Whole) -> Result<(), Trouble> {
+        let (mut from, mut total) = (0, None);
+        loop {
+            let ask = asks::named_in(issue, from);
+            let (text, page) = self.read(&ask, asks::of_comments).await?;
+            if *total.get_or_insert(page.total) != page.total {
+                let id = issue.to_string();
+                whole.named.retain(|(issue, _)| *issue != id);
+                return Ok(());
+            }
+            whole.named.push((issue.to_string(), text));
+            from += page.count;
+            if page.count == 0 || from >= page.total {
+                return Ok(());
+            }
+        }
     }
 
     async fn whole(&mut self, settled: &Settled, at: Moment, count: &AtomicUsize) -> Result<Whole, Trouble> {
@@ -248,6 +303,7 @@ impl Reads<'_> {
             space,
             statuses,
             versions: self.versions(asks::versions).await?,
+            now: self.calls.time_there(),
             ..Whole::default()
         };
         Ok((whole, count))
@@ -334,6 +390,7 @@ impl Reads<'_> {
         let mut whole = Whole {
             site: self.calls.site(),
             account: self.calls.own().await?.id,
+            now: self.calls.time_there(),
             ..Whole::default()
         };
         match are_going {
@@ -406,6 +463,7 @@ fn reads(calls: &Calls, space: Id) -> Reads<'_> {
         calls,
         space,
         room: MOST_BYTES,
+        names_until: Some(Instant::now() + NAMED_FOR),
     }
 }
 
@@ -442,7 +500,47 @@ pub async fn finished(
     how: (&Settled, Moment),
 ) -> Result<(SourceBoard, Vec<Gone>), Trouble> {
     let mut reads = reads(calls, space);
+    // What was finished brings none.
+    reads.names_until = None;
     let read = reads.finished(kept, issues, how);
+    tokio::time::timeout(MOST_TIME, read)
+        .await
+        .unwrap_or(Err(Trouble::Late))
+}
+
+/// Reads the files of one issue. Beside them, whether the issue is open there.
+///
+/// # Errors
+/// As [`again`]'s: `Gone` where the issue is not in the space any more.
+pub async fn files(
+    calls: &Calls,
+    space: Id,
+    issue: &str,
+    (settled, at): (&Settled, Moment),
+) -> Result<(Hangs, bool), Trouble> {
+    let mut reads = reads(calls, space);
+    let read = async {
+        let (mut whole, _) = reads.begun().await?;
+        let issue = [issue.to_owned()];
+        reads
+            .issues(&issue, asks::cards, &mut whole, &AtomicUsize::new(0))
+            .await?;
+        // What stands in it is its own row too.
+        whole.rows = whole.issues.clone();
+        let settled = Settled {
+            past: None,
+            ..settled.clone()
+        };
+        let (open, _) = whole.space(&settled, at)?;
+        let (board, is_open) = if open.cards.is_empty() {
+            let past = Some(issue.iter().cloned().collect());
+            (whole.space(&Settled { past, ..settled }, at)?.0, false)
+        } else {
+            (open, true)
+        };
+        let hangs = Hangs::on(&board, |_| true).remove(&issue[0]);
+        Ok((hangs.ok_or(Trouble::Gone)?, is_open))
+    };
     tokio::time::timeout(MOST_TIME, read)
         .await
         .unwrap_or(Err(Trouble::Late))
@@ -475,6 +573,9 @@ pub async fn whole(
     count: &AtomicUsize,
 ) -> Result<Whole, Trouble> {
     let mut reads = reads(calls, space);
+    if settled.past.is_some() {
+        reads.names_until = None;
+    }
     let read = tokio::time::timeout(MOST_TIME, reads.whole(settled, at, count));
     read.await.unwrap_or(Err(Trouble::Late))
 }

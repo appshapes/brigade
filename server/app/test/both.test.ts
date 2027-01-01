@@ -163,10 +163,12 @@ describe("two texts of one thing", () => {
     await over.getByRole("button", { name: "Write one from both" }).click();
     assert.equal(await over.getByRole("button", { name: /^Keep the/ }).count(), 0, "no other button takes what is written with it");
     await over.getByRole("textbox").fill("Mine, from both");
-    // The page hears of nothing from here on: what it had asked for before is answered with the tag.
+    // The page hears of nothing from here on: what it had asked for before is answered with the tag, and it reads the whole work item once more for that.
     await page.route("**/app/api/changes", () => {});
+    const isRead = page.waitForResponse("**/app/api/item");
     elsewhere(on.board(), { do: "tag", id: item.id, add: ["heard"], remove: [] });
     await page.getByText("heard", { exact: true }).first().waitFor({ state: "attached" });
+    await (await isRead).finished();
     settles(item.id, "title", "What Sam calls it");
     await over.getByRole("textbox").press(send);
     await page.getByRole("alert").getByText("Somebody wrote another one meanwhile, or settled them first.").waitFor();

@@ -126,7 +126,7 @@ impl There for Trello {
         self.answered()
     }
 
-    async fn attachments(&self, card: &str) -> Result<(Hung, String), Trouble> {
+    async fn attachments(&self, _: &AtWork, card: &str) -> Result<(Hung, String), Trouble> {
         self.attachments(card).await
     }
 

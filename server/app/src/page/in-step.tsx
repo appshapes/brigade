@@ -332,7 +332,7 @@ export function ItsWork({ boards, came: all = [], isYours, isOne }: { boards: re
       {(stays.length > 0 || archived.length > 0 || copied.length > 0) && (
         <Its name="What did not come" count={stays.length + archived.length + copied.length}>
           <Some of={stays} last={[...copied.map((its) => <CopiesRow key={`copies ${its.id}`} board={its} see={() => setSeen(its.id)} />), ...archived.map((its) => <Archived key={its.id} board={its} isYours={isYours} isOne={isOne} />)]}>{({ key, board, card, title, says, isPassword }) => <Row key={key} id={card === undefined ? undefined : byNumber.get(card)?.id} number={card === undefined ? undefined : numbered(byNumber.get(card) ?? { number: card })} title={title || byNumber.get(card!)?.title || ""} says={`${on(board)}${says}`} mark={<Icon is={isPassword ? "lock" : "page"} />} />}</Some>
-          {boards.some(({ tool }) => tool === "jira") && <p className="quiet small">Comments that Jira does not show to Brigade do not come here either, and we cannot count them.</p>}
+          {boards.some(({ tool }) => tool === "jira") && <p className="quiet small">Comments{boards.some(({ files }) => files && files.is !== "no") && " and files"} that Jira does not show to Brigade do not come here either, and we cannot count them.</p>}
         </Its>
       )}
     </>

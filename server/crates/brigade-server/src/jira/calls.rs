@@ -1,9 +1,10 @@
 //! The sign-in at Atlassian, and one question to Jira with its answer.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
+use brigade_board::time::Instant as Moment;
 use brigade_connect::apart::apart;
 use brigade_connect::jira::asks::{Ask, Id};
 use brigade_connect::jira::way::{self, Own, Pass, READS_PEOPLE, READS_WORK, WRITES_WORK, Wrong};
@@ -17,7 +18,7 @@ use super::Setting;
 use crate::app::provider::form;
 use crate::gateway::refusals::Refusals;
 use crate::note::{note, now};
-use crate::outbound::{Lost, Outbound, Reply};
+use crate::outbound::{Lost, Outbound, Reply, Takes};
 use crate::tool::NotDone;
 use crate::trello::Trouble;
 
@@ -162,7 +163,11 @@ pub async fn sign_in(outbound: &Outbound, setting: &Setting) -> Result<Signed, N
 /// The line of the log for what Jira did not take: which question, with no key and no id in it, and what it answered.
 pub fn refusal(path: &str, status: u16) -> String {
     let path = path.split('?').next().unwrap_or_default();
-    let parts = path.trim_start_matches("/rest/api/3/").split('/');
+    let path = path.trim_start_matches("/rest/api/");
+    let parts = path
+        .trim_start_matches(['2', '3'])
+        .trim_start_matches('/')
+        .split('/');
     let parts = parts.map(|part| if part.parse::<Id>().is_ok() { "…" } else { part });
     let question = parts.collect::<Vec<_>>().join("/");
     format!("Jira answers {status} when this server asks for {question}")
@@ -194,6 +199,8 @@ pub struct Calls {
     held: std::sync::Mutex<Option<Instant>>,
     /// From when on Jira may be told something again.
     tells: std::sync::Mutex<Option<Instant>>,
+    /// What time it was there by the last answer that said so, and when that came.
+    there: std::sync::Mutex<Option<(Moment, Instant)>>,
     /// The most of one answer that is read, in bytes.
     pub most: usize,
     /// Keeps the log from filling with one line.
@@ -210,6 +217,7 @@ impl Calls {
             signed: Mutex::default(),
             held: std::sync::Mutex::default(),
             tells: std::sync::Mutex::default(),
+            there: std::sync::Mutex::default(),
             most: MOST_BYTES,
             refusals: Refusals::default(),
             only_reads: AtomicBool::default(),
@@ -285,8 +293,17 @@ impl Calls {
         *held(&self.held)
     }
 
-    /// Jira said that it was too much, and when it is not.
-    fn is_held(&self, reply: &Reply) {
+    /// What time it is there, once an answer said it.
+    pub fn time_there(&self) -> Option<Moment> {
+        let said = *self.there.lock().unwrap_or_else(PoisonError::into_inner);
+        said.map(|(at, came)| Moment {
+            seconds: at.seconds + i64::try_from(came.elapsed().as_secs()).unwrap_or(0),
+            ..at
+        })
+    }
+
+    /// Nothing is asked for as long as that answer wants.
+    fn holds(&self, reply: &Reply) {
         let said = reply
             .header("retry-after")
             .and_then(|text| text.trim().parse().ok());
@@ -322,8 +339,12 @@ impl Calls {
             headers,
             body: body.cloned(),
         };
-        let sent = self.outbound.request_up_to(&request, self.most).await;
-        sent.map_err(|none| none.lost)
+        let reply = self.outbound.request_up_to(&request, self.most).await;
+        let reply = reply.map_err(|none| none.lost)?;
+        if let Some(at) = reply.date() {
+            *self.there.lock().unwrap_or_else(PoisonError::into_inner) = Some((at, Instant::now()));
+        }
+        Ok(reply)
     }
 
     /// Asks, and asks again after the pause that Jira wants, or once more when the answer was lost on its way or the pass was not taken: a
@@ -353,7 +374,7 @@ impl Calls {
                     is_new = true;
                 }
                 429 => {
-                    self.is_held(&reply);
+                    self.holds(&reply);
                     tries += 1;
                     if tries == TRIES {
                         return Err(Trouble::Busy);
@@ -405,7 +426,7 @@ impl Calls {
                     is_new = true;
                 }
                 429 => {
-                    self.is_held(&reply);
+                    self.holds(&reply);
                     return Err(Trouble::Busy.into());
                 }
                 status @ 400..500 => {
@@ -417,6 +438,54 @@ impl Calls {
                     });
                 }
                 _ => return Err(Trouble::Down.into()),
+            }
+        }
+    }
+
+    /// Fetches the bytes of a file, and hands them on as they come: at most `most` of them. It is asked once, and never at an address that an
+    /// answer names: whatever sends on is no file.
+    pub async fn fetch<T: Takes>(
+        &self,
+        path: &str,
+        most: u64,
+        to: &mut T,
+    ) -> Result<Result<(), T::Refused>, Trouble> {
+        self.turn().await?;
+        let mut signed = self.signed(None).await?;
+        let mut is_new = false;
+        loop {
+            let request = HttpRequest {
+                method: "GET",
+                url: at(
+                    &self.setting,
+                    way::AT,
+                    &format!("{}{path}", way::at(&signed.site)),
+                ),
+                headers: vec![("Authorization", format!("Bearer {}", signed.pass.pass))],
+                body: None,
+            };
+            let reply = match self.outbound.fetch(&request, most, to).await {
+                Ok(Ok(reply)) => reply,
+                Ok(Err(refused)) => return Ok(Err(refused)),
+                Err(none) if none.lost == Lost::Late => return Err(Trouble::Late),
+                Err(_) => return Err(Trouble::Down),
+            };
+            match reply.status {
+                200 => return Ok(Ok(())),
+                // No byte of it was handed on.
+                401 if !is_new => {
+                    signed = self.signed(Some(&signed)).await?;
+                    is_new = true;
+                }
+                429 => {
+                    self.holds(&reply);
+                    return Err(Trouble::Busy);
+                }
+                status @ 300..500 => {
+                    self.log(&refusal(path, status));
+                    return Err(Trouble::NotTaken);
+                }
+                _ => return Err(Trouble::Down),
             }
         }
     }

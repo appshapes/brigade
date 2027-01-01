@@ -10,6 +10,37 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 From 0.74.0 on a release is the plugin, the Brigade server and the board's app under one number, and its section has a part for the plugin and one for the server and its app. The
 server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGELOG.md).
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing, unless your team brings its space from Jira and has **Files** on: then update the plugin before the files come. An older one still shows the name of a file that is gone in Jira.
+- **Team Admin:** if your team has **Files** on and brings its space from Jira, the space's files come too, a day after you or another owner saw the notice on Home. Press **Leave them in Jira** there if they are to stay. Have the members update their plugin before that: an older one still shows the name of a file that is gone in Jira
+  ([Its files](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md#its-files)).
+  If your team brought a service space (Jira Service Management) or a product discovery space with 0.78.0, let go of it on the page **Jira** after the server's update. From the update on nothing more comes from it, and it cannot be brought back. What came stays on your board
+  ([A space from Jira](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md#a-space-from-jira)).
+- **Project Owner:** nothing for the update. If you go back to 0.78.0 later: while it runs, a file that is deleted in Jira, or closed to some there, stays open here to the whole team, and the names of files that went before are shown again. The next update puts both right
+  ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
+
+### Plugin
+
+#### Changed
+
+- **A session no longer shows a file that is gone in Jira** (work item 840, ADR 0155), neither among the work item's files nor by its name in the history, which says "deleted a file, or let only some read it". A text that names the file keeps the name. No command puts such a file back.
+
+### Server and app
+
+#### Added
+
+- **The files of a space in Jira come too** (work item 840, [ADR 0155](docs/decisions/0155-delete-a-file-that-is-gone-in-jira-and-do-not-offer-it-back.md)), where a team has **Files** on. They stand on their work items a day after an owner saw the notice, or at once with **Bring them now**. A file that only some may read in Jira stays there, and so does one that a program or a closed account attached; the page and the work item say how many. When a file is deleted in Jira, or only some may read it now, it goes from here too and nobody can put it back: Brigade cannot tell which of the two it was. So do all files of a work item that is deleted there or that only some may read now
+  ([Its files](docs/team-admin/configure/features-in-trial.md#its-files)). The files of finished work that has left the board's lists stay.
+
+#### Fixed
+
+- **What you type in a field the moment it appears stays there** (work item 827): the name of a list on the page Lists went back to the old one, and the words of a search left the box while the page's address kept them, when the first letters came before the page had quite finished.
+- **Only a software space or a business space of Jira can be brought** (work item 903). 0.78.0 also let an owner of a team bring a service space or a product discovery space, which are not meant to come. From a service space came its issues, also those that customers wrote, and the comments of people with an active account. Comments of customers, and those that Jira marks as internal, stayed there. Brigade now asks Jira for the two kinds only, so a space of another kind looks like one that is not there
+  ([A space from Jira](docs/team-admin/configure/features-in-trial.md#a-space-from-jira)).
+
 ## [0.78.0] — 2027-01-01
 
 **Who must act**

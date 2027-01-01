@@ -203,6 +203,28 @@ async fn the_list_of_those_that_wait_is_as_jira_has_them() {
     assert!(!space.by_keys().await.contains_key("QUAY-12"));
 }
 
+/// The files of an issue come onto its copy. Where it is not clear which the copy is, they stay there with the issue, and nobody is told of them.
+#[tokio::test]
+async fn files_come_onto_a_copy_that_is_tied_and_onto_no_other() {
+    let (mut space, reading) = Space::copied("copies-files").await;
+    space.at.edit(0, "QUAY-5", |fields| {
+        fields["attachment"] = json!([{"id": "77", "filename": "unclear.pdf", "size": 9, "mimeType": "application/pdf",
+            "created": "2026-12-20T09:00:00.000+0100",
+            "author": {"accountId": "account-kim", "accountType": "atlassian", "active": true, "displayName": "Kim Ortiz"}}]);
+    });
+    space.brings_with(reading, &[]).await;
+    assert_eq!(space.rig.works(&space.id, &space.served()).await, None);
+    space.looks().await;
+    space.has_files_come().await;
+    let tied = space.item(101).await;
+    assert_eq!(names(&tied), ["tunnel.png", "Timetable [spring].pdf"]);
+    assert_eq!(space.item(102).await["files"], Value::Null);
+    assert_eq!(space.at.count("attachment/content/77"), 0);
+    let stands = space.stands().await;
+    assert_eq!(stands["files"]["files"], 2, "{stands}");
+    assert!(!stands.to_string().contains("unclear.pdf"), "{stands}");
+}
+
 /// A copy is in the release that its issue is in, and goes out with it. One that the team has in a project of its own stays there.
 #[tokio::test]
 async fn a_copy_is_in_the_release_of_its_issue() {
