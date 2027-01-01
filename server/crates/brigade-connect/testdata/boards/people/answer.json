@@ -358,6 +358,7 @@
       "id": "aaaaaaaaaaaaaaaaaaaa0002",
       "name": "Kim Ortiz",
       "person_id": "00000000000000c1",
+      "shown": "Kim Ortiz",
       "username": "kim-ortiz"
     },
     {
@@ -365,6 +366,7 @@
       "id": "aaaaaaaaaaaaaaaaaaaa0003",
       "name": "Dana Reed (dana-r)",
       "person_id": "d94781ec81da2726",
+      "shown": "Dana Reed",
       "username": "dana-r"
     },
     {
@@ -372,6 +374,7 @@
       "id": "aaaaaaaaaaaaaaaaaaaa0004",
       "name": "Dana Reed (reed.d)",
       "person_id": "4ff6732fdafea2bb",
+      "shown": "Dana Reed",
       "username": "reed.d"
     },
     {
@@ -379,6 +382,7 @@
       "id": "aaaaaaaaaaaaaaaaaaaa0005",
       "name": "Sam Okafor (Trello)",
       "person_id": "f5df640a5a124e8f",
+      "shown": "Sam Okafor",
       "username": "sam.okafor"
     },
     {
@@ -386,6 +390,7 @@
       "id": "aaaaaaaaaaaaaaaaaaaa0006",
       "name": "jonas-b",
       "person_id": "da82bbd056628ddc",
+      "shown": "jonas-b",
       "username": "jonas-b"
     }
   ]

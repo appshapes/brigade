@@ -25,10 +25,13 @@ const Is = ({ name, children }: { name: string; children: ReactNode }) => (
 
 /** The others on the card, beside whoever it is assigned to. It is read here, and changed there. */
 export function AlsoOnIt({ of, assignee }: { of: Elsewhere; assignee: string | undefined }) {
-  const { people } = useShown();
+  const shown = useShown();
   // Two persons who became one are the later one.
-  const now = (person: string) => people.find(({ id, former_ids }) => id === person || former_ids?.includes(person))?.id ?? person;
-  const others = (of.people ?? []).filter(({ person_id }) => !person_id || !assignee || now(person_id) !== now(assignee));
+  const known = (person: string) => shown.people.find(({ id, former_ids }) => id === person || former_ids?.includes(person));
+  const now = (person: string) => known(person)?.id ?? person;
+  // Whom the team knows has the name of today, as whoever it is assigned to does; the card's is only for somebody else.
+  const others = (of.people ?? []).filter(({ person_id }) => !person_id || !assignee || now(person_id) !== now(assignee))
+    .map((one) => ({ ...one, name: (one.person_id && called(shown, known(one.person_id)?.name)) || one.name }));
   if (others.length === 0) return null;
   return (
     <Is name="And on it">

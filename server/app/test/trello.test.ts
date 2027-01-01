@@ -164,12 +164,14 @@ test("people are called by their first names, and by the whole where two would b
     same: "Dana and Sam have the same names here and there. Change it if it is somebody else.",
     others: "Jonas and Mira come along as people of the board. They cannot open it until you invite them.",
   });
-  const person = (name: string, here: boolean): PersonThere => ({ id: name, name, username: "", person_id: name, here, ...(here && { guessed: true as const }) });
+  const person = (name: string, here: boolean): PersonThere => ({ id: name, name, shown: name, username: "", person_id: name, here, ...(here && { guessed: true as const }) });
   const who = (...people: PersonThere[]) => whoIsWho({ ...empty.beside, people }, you, false);
   assert.deepEqual(who(person("Dana Reed", true), person("Dana Holt", false)), {
     same: "Dana Reed has the same name here and there. Change it if it is somebody else.",
     others: "Dana Holt comes along as a person of the board. They cannot open it until they are invited.",
   });
+  assert.equal(who({ ...person("Mira Lund", false), id: "1", username: "miralund" }, { ...person("Mira Lund", false), id: "2", username: "mira.lund" }).others,
+    "Mira Lund (miralund) and Mira Lund (mira.lund) come along as people of the board. They cannot open it until they are invited.");
   assert.match(who(...["A", "B", "C", "D"].map((name) => person(name, true))).same!, /^4 people have the same names/);
   assert.deepEqual([hueOf("green"), hueOf("green_dark"), hueOf("black")], [150, 150, undefined]);
 });
@@ -220,6 +222,31 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
     await its(page).getByRole("heading", { level: 2 }).waitFor();
     return { on, page };
   }
+
+  test("two of one name there are told apart before their board is brought", async () => {
+    const on = await owned();
+    try {
+      await on.page.route("**/look", async (route) => {
+        const response = await route.fetch();
+        const said = (await response.json()) as { result: LookAnswer };
+        const alike = said.result.beside.people.filter(({ name }) => ["Mira Lund", "Jonas Beck"].includes(name));
+        // One of them is somebody of the team, who has the name alone here.
+        Object.assign(alike[0]!, { name: "Mira Lund", shown: "Mira Lund", username: "miralund", here: true, person_id: on.board().people[0]!.id });
+        Object.assign(alike[1]!, { name: "Mira Lund (mira.lund)", shown: "Mira Lund", username: "mira.lund" });
+        await route.fulfill({ response, json: said });
+      });
+      const page = await on.open(`trello?board=${THERE.id}`);
+      for (const username of ["miralund", "mira.lund"]) {
+        const row = its(page).getByRole("listitem").filter({ hasText: `Mira Lund, @${username}` });
+        await row.getByRole("button", { name: `Who Mira Lund (${username}) is` }).waitFor();
+      }
+      await its(page).getByText(/^Mira Lund \(mira\.lund\) comes along/).waitFor();
+      // Whoever shares the name with nobody has it alone.
+      await its(page).getByRole("button", { name: "Who Kim Ortiz is" }).waitFor();
+    } finally {
+      await on.end();
+    }
+  });
 
   test("that who somebody is can be changed later is said, whoever they are", async () => {
     const { on, page } = await start();

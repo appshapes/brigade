@@ -10,12 +10,13 @@ use brigade_board::change::{
 };
 use brigade_board::elsewhere::{
     ARCHIVED, Added, Elsewhere, LET_GO, MAX_NAME, OnCard, PersonElsewhere, STANDS_OPEN, Theirs,
-    Tick as Ticked, TickList,
+    Tick as Ticked, TickList, with_behind,
 };
 use brigade_board::item::Item;
 use brigade_board::lists::List;
 use brigade_board::people::{Person, same_member};
 use brigade_board::place::InRow;
+pub(crate) use brigade_board::text::cut_at_a_word;
 use brigade_board::text::{block, line, lower, same_without_case};
 use brigade_board::time::Instant;
 use brigade_board::write::{Author, File, Refused};
@@ -116,8 +117,11 @@ fn none(count: &usize) -> bool {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct PersonComes {
     pub id: String,
+    /// The name they have here, which tells them from everybody else.
     pub name: String,
     pub username: String,
+    /// The name they are shown by there, and nothing behind it.
+    pub shown: String,
     /// Whose work theirs is: a person of the team, or a new one.
     pub person_id: String,
     /// Whether they are a person of the team, and whether that is a guess by the name.
@@ -294,16 +298,6 @@ pub(crate) struct Settled {
     pub since: Option<Instant>,
     /// Whether they are archived cards, for which whoever asks for them has seen that there is room.
     pub is_past: bool,
-}
-
-/// The beginning of a text of at most `most` characters, cut between two words where one ends in its last half.
-pub(crate) fn cut_at_a_word(text: &str, most: usize) -> String {
-    if text.chars().count() <= most {
-        return text.to_owned();
-    }
-    let kept: String = text.chars().take(most.saturating_sub(1)).collect();
-    let at = kept.rfind(char::is_whitespace).filter(|at| *at * 2 > kept.len());
-    format!("{}…", kept[..at.unwrap_or(kept.len())].trim_end())
 }
 
 /// Bytes that are the same for one thing of one connection, and others for any other.
@@ -835,6 +829,7 @@ impl Arriving<'_> {
                     id: person.id.clone(),
                     name: known.name.clone(),
                     username: name_of(&person.username, MAX_LABEL, ""),
+                    shown: name.clone(),
                     here: !known.not_here,
                     person_id: known.id.clone(),
                     guessed: false,
@@ -843,7 +838,13 @@ impl Arriving<'_> {
                 });
                 continue;
             }
-            let mut same = self.here.people.iter().filter(|(_, had)| same_member(had, name));
+            // Whoever is somebody else there is not them, whatever they are called.
+            let is_another = |id: &str| {
+                let had = self.here.board.people.now(id);
+                had.is_some_and(|had| had.elsewhere.iter().any(|of| of.tool == tool))
+            };
+            let mut same =
+                { self.here.people.iter() }.filter(|(id, had)| same_member(had, name) && !is_another(id));
             let guess = same.next().filter(|_| same.next().is_none() && alike(name) == 1);
             let (person_id, guessed) = match said {
                 Some(id) if is_here(id) => (Some(id.as_str()), false),
@@ -854,6 +855,7 @@ impl Arriving<'_> {
                 id: person.id.clone(),
                 name: name.clone(),
                 username: name_of(&person.username, MAX_LABEL, ""),
+                shown: name.clone(),
                 here: person_id.is_some(),
                 person_id: person_id.map_or_else(
                     || id_of(self.here.connection, "person", &person.id),
@@ -867,29 +869,32 @@ impl Arriving<'_> {
                 is_known: false,
             });
         }
-        // Two people of one name are told apart, and nobody new has the name of somebody who is here.
-        for person in people.iter_mut().filter(|person| person.is_new()) {
-            let is_taken = self
-                .here
-                .board
-                .people
-                .everyone()
-                .any(|had| same_member(&had.name, &person.name))
-                || self
-                    .here
-                    .people
-                    .iter()
-                    .any(|(_, had)| same_member(had, &person.name));
-            let behind = if alike(&person.name) > 1 && !person.username.is_empty() {
+        // Two people of one name are told apart, and nobody new has the name of somebody who is here. It is what `told_apart` of
+        // `brigade-core` makes of them once they are here, as far as the names on the board say it: only the server's own list has
+        // who waits under a name, or had it before.
+        let tool = self.source.tool.key;
+        for person in people.iter_mut().filter(|person| !person.here) {
+            let mut others = everyone.iter().filter(|had| had.id != person.person_id);
+            let is_named = |had: &Person| same_member(&had.name, &person.shown);
+            let is_alike_there = alike(&person.shown) > 1
+                || others.clone().any(|had| {
+                    let mut there = had.elsewhere.iter().filter(|of| of.tool == tool);
+                    there.any(|of| is_named(had) || same_member(&of.shown, &person.shown))
+                });
+            let is_given = everyone
+                .iter()
+                .any(|had| had.id == person.person_id && had.named.is_some());
+            let mut team = self.here.people.iter();
+            let is_taken =
+                others.any(|had| is_named(had)) || team.any(|(_, had)| same_member(had, &person.shown));
+            let behind = if is_alike_there && !person.username.is_empty() && !is_given {
                 person.username.as_str()
-            } else if is_taken {
+            } else if person.is_new() && (is_taken || is_alike_there) {
                 self.source.tool.name
             } else {
                 continue;
             };
-            let behind = format!(" ({behind})");
-            let room = MAX_LABEL.saturating_sub(behind.chars().count());
-            person.name = clean_label(&format!("{}{behind}", cut_at_a_word(&person.name, room)));
+            person.name = with_behind(&person.shown, behind);
         }
         self.few_people(coming, people)
     }

@@ -1520,7 +1520,9 @@ dialog .to-do .its-change { margin: 8px 0 0; overflow-wrap: anywhere; }
 .look > footer .first[aria-disabled="true"], .look > footer .first[aria-disabled="true"]:hover { background: var(--chosen); color: var(--quiet); cursor: default; }
 .look > footer p { flex-basis: 100%; margin: 0; text-wrap: balance; }
 .who-is-who li { display: flex; align-items: center; gap: 9px; min-height: 34px; }
-.who-is-who li > .cut { flex: 1; }
+.who-is-who li > .cut, .who-there { flex: 1; }
+/* What tells two of one name apart is at its end, so nothing of it is cut. */
+.who-there { min-width: 0; overflow-wrap: anywhere; }
 .who-is-who button { max-width: 60%; }
 .who-is-who + p { margin-top: 6px; }
 .who-is-who + p:not(:empty) + p { margin-top: 10px; }

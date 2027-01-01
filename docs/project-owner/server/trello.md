@@ -7,16 +7,6 @@ You set the account up once.
 This is in trial. Brigade reads the board, shows the team's owners how it would stand here, brings it when one of them presses, and keeps it in step with Trello from then on. It changes no card on Trello before one of them lets it, for that one board.
 It needs the board's app with its sign-in ([Let people sign in to the board](sign-in.md)).
 
-## What you agree to
-
-Whoever registers an app at Trello agrees to [Atlassian's Developer Terms](https://developer.atlassian.com/platform/marketplace/atlassian-developer-terms/).
-Each organization that runs a Brigade server registers its own app, so you agree for yours. Read section 6(f) before you do. It says that a developer does not
-
-> use the Atlassian Platform to build a competitive product or offering … except as expressly authorized by Atlassian in writing
-
-The Brigade Board can be read as such a product. We asked Atlassian for no permission and know of none. The terms also let Atlassian end an app's access, and they ask for the
-users' consent and for a privacy policy (sections 9.2 and 9.5). If the access ends, Brigade reads nothing more there.
-
 ## Make the account and its key
 
 1. **Make a Trello account for Brigade**, with a mail address that you hold and a name that people will know on their board, `Brigade` for one. That address is what the
