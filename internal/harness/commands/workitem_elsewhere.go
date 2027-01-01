@@ -43,6 +43,37 @@ func askable(board *workitem.Board, m workitem.Member, field string) error {
 	}
 }
 
+// oneOfAlike refuses a name that nobody here has alone, though people of
+// another tool do: taken as it is, it would be written with nobody to it, and
+// it never means one of them.
+func oneOfAlike(board *workitem.Board, word, field string) error {
+	alike := board.AlikeThere(word)
+	if len(alike) == 0 {
+		return nil
+	}
+	var names []string
+	for i, who := range alike {
+		if i == mostAlike {
+			names = append(names, itoa(len(alike)-i)+" more, whom brigade board people prints")
+			break
+		}
+		names = append(names, strconv.Quote(labelLine(who.Name)))
+	}
+	message := strconv.Quote(labelLine(word)) + " alone names nobody on this board. "
+	if len(alike) == 1 {
+		message += "Whoever has that name on " + toolOf(alike[0]) + " is " + names[0] + " here: name them so"
+	} else {
+		message += itoa(len(alike)) + " people have that name on " + toolOf(alike[0]) + ". Name the one you mean: " + strings.Join(names, " or ")
+	}
+	return &protocol.Error{
+		Code: protocol.CodeInvalidInput, Message: message + ". Nothing was changed",
+		Details: map[string]string{"field": field, "reason": ReasonManyMembers},
+	}
+}
+
+// mostAlike is how many people of one name a refusal names.
+const mostAlike = 5
+
 // elsewhereLines is where a work item comes from, for `show`. Whoever it is
 // assigned to has a line of their own, so they are not named on the card again.
 func elsewhereLines(board *workitem.Board, cards workitem.Cards, it *workitem.Item) []string {

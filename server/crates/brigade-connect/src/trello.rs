@@ -12,8 +12,9 @@ use serde::{Deserialize, Deserializer};
 
 use crate::made::{Made, Told};
 use crate::source::{
-    Attached, Checklist, Commenters, Deed, Does, Gone, Is, Kept, Label, Row, Smaller, Source, SourceBoard,
-    SourceCard, SourceList, SourceNote, SourcePerson, Stands, Takes, Tick, Tool, Uses,
+    Attached, Checklist, Commenters, Deed, Does, Given, Gone, Is, Kept, Label, Row, Smaller, Source,
+    SourceBoard, SourceCard, SourceList, SourceNote, SourcePerson, Stands, Takes, Tick, Tool, Uses, Was,
+    Writers,
 };
 
 /// The longest text that a card or a comment takes, in characters.
@@ -28,9 +29,12 @@ pub const TRELLO: Tool = Tool {
         comment: Some(MOST),
         // Its texts are the Markdown that comes here.
         is_text_ours_to_write: true,
+        people: Given::Several,
         shows: asks::shows,
         with_names: asks::with_names,
     },
+    writers: Writers::OnTheBoard,
+    was: Was::TheText,
 };
 
 /// How a card stands, by the two switches that Trello has for it: whether it is archived, and whether it is marked as complete.
@@ -340,6 +344,7 @@ impl From<Member> for SourcePerson {
             id: member.id,
             name: member.name,
             username: member.username,
+            ..Self::default()
         }
     }
 }
@@ -483,6 +488,7 @@ pub fn rows(text: &str) -> Option<Vec<Row>> {
         // Trello's are greater than nothing, and of two such numbers the greater one has the greater bits.
         order: card.pos.to_bits(),
         active: card.active,
+        ..Row::default()
     };
     Some(
         all.into_iter()
@@ -619,7 +625,14 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
     }
     let is_there: BTreeSet<&str> = of.cards.iter().map(|card| card.id.as_str()).collect();
     gone.retain(|card, _| !is_there.contains(card.as_str()));
-    let gone = gone.into_iter().map(|(card, to)| Gone { card, to }).collect();
+    let gone = gone
+        .into_iter()
+        .map(|(card, to)| Gone {
+            card,
+            to,
+            ..Gone::default()
+        })
+        .collect();
     let cards = of.cards.into_iter().map(|card| SourceCard {
         is: kind(&card),
         number: card.number,
@@ -653,6 +666,7 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
         made_by: makers.remove(&card.id),
         is_own: own.contains(&card.id),
         id: card.id,
+        ..SourceCard::default()
     });
     let cards: Vec<SourceCard> = cards.collect();
     // A list that has our word for its name shows whose the board is. With a card that is open somebody works in it: then it is one of theirs.
@@ -692,6 +706,7 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
                 id: list.id,
                 name: list.name,
                 is_archived: list.closed,
+                ..SourceList::default()
             })
             .collect(),
         people,
@@ -700,6 +715,7 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
         uses,
         gone,
         deeds,
+        ..SourceBoard::default()
     }
 }
 

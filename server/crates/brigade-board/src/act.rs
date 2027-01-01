@@ -926,13 +926,12 @@ impl Board {
         }
     }
 
-    /// What a release comes out with: the work that names it, each with the change after which it stands as done.
+    /// What a release comes out with: the work that names it, or that is in it because its roadmap item is, each with the
+    /// change after which it stands as done.
     fn finished(&self, release: &Release) -> Result<std::collections::BTreeMap<String, String>, Refusal> {
         let mut carried = std::collections::BTreeMap::new();
-        for item in self
-            .items()
-            .filter(|item| item.releases.contains(&release.record.id))
-        {
+        let contents = self.contents();
+        for item in contents.within(&release.record.id) {
             let by = self.done_by(item);
             if by.is_empty() {
                 return no(Reason::Unfinished, "release");

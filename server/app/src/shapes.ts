@@ -419,6 +419,15 @@ export interface Item {
   serves?: RequirementId[];
   breaks?: RequirementId[];
   releases?: ReleaseId[];
+  /** How it is in each release that it names. The text is empty for one that was dropped. */
+  in_releases?: Record<ReleaseId, InRelease | "">;
+  /** The releases that carried it and that it does not name: it went out with its roadmap item, or lost their names. */
+  carried_by?: ReleaseId[];
+  /**
+   * The releases that it is in because its roadmap item is, while it names none of its own that counts, and how: `planned`
+   * for one still to come, and `unsaid` for one that came out while nobody said whether it was in it.
+   */
+  with_roadmap?: Record<ReleaseId, "planned" | "unsaid">;
   /** It is done, and out in every release it was to go out in: the lists leave it out, as they do what ended. */
   shipped?: true;
   /** Who wrote the last of them with their own hand. Absent when a session wrote it. */
@@ -557,11 +566,10 @@ export interface ItemWhole extends Omit<Item, "files" | "comments" | "commented"
   files_gone?: BoardFile[];
   comments: Comment[];
   history: Event[];
-  /** How it is in each release that it names. The text is empty for one that was dropped. */
-  in_releases?: Record<ReleaseId, "planned" | "carried" | "without" | "unsaid" | "earlier" | "">;
-  /** The releases that carried it and that it names no more. */
-  carried_by?: ReleaseId[];
 }
+
+/** How an item is in a release: to go out in it, out with it, out without it, out while nobody said which, or out with it before it was opened again. */
+export type InRelease = "planned" | "carried" | "without" | "unsaid" | "earlier";
 
 // A project and its PRD
 
@@ -698,8 +706,21 @@ export interface Release extends ReleaseName {
   /** Those of the ones it carried that were opened again since. */
   again?: Work[];
   planned?: Work[];
+  /** The roadmap items of what is to go out in it, or of what it carried once it is out, in their order. */
+  roadmap?: ReleaseGoal[];
   /** What they say is asked for with `release`. */
   has_notes?: true;
+}
+
+/** A roadmap item as a release has it, with its work items there, and how much more of its work is still to go out and is not in this release. */
+export interface ReleaseGoal {
+  id: ItemId;
+  number: number;
+  title: string;
+  work?: ItemId[];
+  more?: number;
+  /** Of how much of its work nobody has said whether it was in this release. */
+  unsaid?: number;
 }
 
 export interface Project extends Texts {
@@ -1567,8 +1588,11 @@ export interface ListThere {
 }
 export interface PersonThere {
   id: string;
+  /** The name they have here, which tells them from everybody else: with what stands behind it, where somebody else has it too. */
   name: string;
   username: string;
+  /** The name they are shown by there, and nothing behind it. */
+  shown: string;
   /** Whose work theirs is: somebody of the team when `here`, and otherwise a person of the board who comes along. */
   person_id: PersonId;
   here: boolean;

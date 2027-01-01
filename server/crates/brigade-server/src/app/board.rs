@@ -1238,9 +1238,10 @@ impl Looking {
                 tool: arrival.tool.key.to_owned(),
                 id: person.id.clone(),
                 name: person.username.clone(),
-                shown: person.name.clone(),
+                shown: person.shown.clone(),
             },
-            name: person.name.clone(),
+            // The team tells them apart itself, now and whenever somebody else comes.
+            name: person.shown.clone(),
             is: match (person.here, person.is_known) {
                 (true, _) => Some(person.person_id.clone()),
                 (false, true) => None,

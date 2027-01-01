@@ -10,6 +10,7 @@ import { Invites } from "./elsewhere.tsx";
 import { Its, useAct } from "./in-step.tsx";
 import { called, Face } from "./looks.tsx";
 import { useShown, useTeam } from "./team.tsx";
+import { peopleOf } from "./waiting.tsx";
 
 const NOBODY = "";
 /** The place of somebody there on the page, which an address can lead to. */
@@ -44,7 +45,7 @@ export function WhoIsWho({ isYours, canChange }: { isYours: boolean; canChange: 
     could.current = canChange;
   }, [canChange, asks]);
   if (!isAny) return null;
-  const team = shown.people.filter(({ id, not_here }) => !not_here && !shown.gone.includes(id));
+  const team = peopleOf(shown).filter(({ key }) => !shown.people.some(({ id, not_here }) => id === key && not_here));
   // Also of somebody who is in the team no more.
   const nameOf = (id: PersonId) => called(shown, shown.people.find((one) => one.id === id)?.name) ?? "somebody";
   const change = (of: OneThere, to: PersonId) => {
@@ -53,7 +54,7 @@ export function WhoIsWho({ isYours, canChange }: { isYours: boolean; canChange: 
     void run(async () => {
       try {
         await ask("who-is", { team_ref, member: of.id, person_id: to }, AbortSignal.timeout(LOADS));
-        setDone(`${of.name} on Trello ${to === NOBODY ? "is not in the team" : `is ${to === shown.you ? "you" : nameOf(to)}`} now.`);
+        setDone(`${of.who} on Trello ${to === NOBODY ? "is not in the team" : `is ${to === shown.you ? "you" : nameOf(to)}`} now.`);
       } finally {
         // The board's own people say it from here on, or that nothing was changed.
         setSaid(({ [of.id]: _, ...others }) => others);
@@ -64,21 +65,21 @@ export function WhoIsWho({ isYours, canChange }: { isYours: boolean; canChange: 
     <Its name="Who is who">
       <ul className="who-is-who">
         {theirs.map((one) => {
-          const { id, name, also, person } = one;
+          const { id, name, also, who, person } = one;
           const is = said[id] ?? (person.not_here ? NOBODY : person.id);
           const words = is === NOBODY ? <span className="quiet">not in the team</span> : <span className="cut">is {is === shown.you ? "you" : nameOf(is)}</span>;
           return (
             <li key={id} id={placeOfThere(id)} tabIndex={-1} onFocus={() => (at.current = id)}>
               <Face name={name} id={person.id} />
-              <span className="cut" title={also ? `${name}, ${also}` : name}>{name}{also && <span className="quiet">, {also}</span>}</span>
+              <span className="who-there">{name}{also && <span className="quiet">, {also}</span>}</span>
               {!canChange ? <span className="cut">{words}</span> : (
-                <Choose name={`Who ${name} is`} is={words}>
+                <Choose name={`Who ${who} is`} is={words}>
                   {(at, close) => (
                     <Pick
-                      label={`Who ${name} is`} hint="Find somebody…" at={at} close={close} chosen={is}
+                      label={`Who ${who} is`} hint="Find somebody…" at={at} close={close} chosen={is}
                       options={[
                         { key: NOBODY, name: "Not in the team" },
-                        ...team.map((of) => ({ key: of.id, name: called(shown, of.name), mark: <Face name={of.name} id={of.id} />, ...(of.id === shown.you && { hint: "you" }) })),
+                        ...team,
                       ]}
                       pick={(to) => to !== is && !isSent && setAsks({ of: one, to })}
                     />
@@ -97,7 +98,7 @@ export function WhoIsWho({ isYours, canChange }: { isYours: boolean; canChange: 
 }
 
 /** Asks before anything changes, with what it changes. Whoever was nobody of the team is one with the other for good, as on the page People. */
-function Sure({ of: { id, name, person }, to, nameOf, close, yes }: { of: OneThere; to: PersonId; nameOf: (id: PersonId) => string; close: () => void; yes: () => void }) {
+function Sure({ of: { id, who: name, person }, to, nameOf, close, yes }: { of: OneThere; to: PersonId; nameOf: (id: PersonId) => string; close: () => void; yes: () => void }) {
   const { store: { team_ref } } = useTeam();
   const shown = useShown();
   const [goes, setGoes] = useState<number>();

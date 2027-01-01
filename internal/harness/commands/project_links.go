@@ -280,7 +280,7 @@ func (c *boardCall) satisfies(it *workitem.Item) *workItemSatisfies {
 		}
 	}
 	p := c.board.ProjectOf(it)
-	if len(it.Releases) == 0 && p == nil && it.Project == "" && (above == nil || above.Project == "") && len(serves)+len(it.Breaks) == 0 {
+	if len(it.Releases)+len(c.board.WithRoadmap(it)) == 0 && p == nil && it.Project == "" && (above == nil || above.Project == "") && len(serves)+len(it.Breaks) == 0 {
 		return nil
 	}
 	if p != nil {

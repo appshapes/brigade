@@ -247,6 +247,47 @@ export function releaseOf({ projects = [] }: Pick<Shown, "projects">, id: string
 }
 
 /**
+ * The releases that an item is in, and by what: by `its own` name, `with` its roadmap item, which nobody writes on it, or because one
+ * `carried` it that it does not name. `isAsked` when it is out and nobody has said whether it was in it. Nothing where there is no
+ * release to say. A name of its own that a release carried before the item was opened again counts no more once its roadmap item is in another.
+ */
+export interface GoesOut {
+  releases: ReleaseName[];
+  by: "own" | "roadmap" | "carried";
+  isAsked: boolean;
+}
+
+/** The releases still to come of the project that an item is in, the next one first. */
+export const toCome = ({ projects }: Pick<Shown, "projects">, item: Pick<Item, "in_project">): ReleaseName[] =>
+  projects?.find(({ id }) => id === item.in_project)?.releases?.filter(({ dropped, published }) => !dropped && !published) ?? [];
+
+/** Whether an item can go out: what is put off, dropped, or ended with nobody saying how goes out in nothing. */
+export const canGoOut = ({ stands }: Pick<Item, "stands">): boolean => stands === "lists" || stands === "done";
+
+export function goesOutIn(shown: Pick<Shown, "byId" | "projects">, item: Item): GoesOut | undefined {
+  const named = (ids: readonly string[] = []) => ids.flatMap((id) => releaseOf(shown, id) ?? []).filter(({ dropped }) => !dropped);
+  const all = named(item.releases);
+  const how = (id: string) => item.in_releases?.[id];
+  const counts = all.filter(({ id }) => how(id) !== "earlier");
+  // One that came out without it is left out while another is still to come. After that it is why the item is still on the lists.
+  const without = counts.filter(({ id }) => how(id) === "without");
+  const own = without.length === 0 ? counts : counts.some(({ published }) => !published) ? counts.filter((one) => !without.includes(one)) : without;
+  if (own.length > 0) return { releases: own, by: "own", isAsked: own.length === 1 && !!own[0]!.published && how(own[0]!.id) === "unsaid" };
+  const carried = item.shipped ? named(item.carried_by) : [];
+  if (carried.length > 0) return { releases: carried, by: "carried", isAsked: false };
+  const over = above(shown, item);
+  const said = item.with_roadmap ?? {};
+  const ofItsProject = item.project && new Set(shown.projects?.find(({ id }) => id === item.project)?.releases?.map(({ id }) => id));
+  // What somebody just did is here before the server has said what follows; what was closed is as the server says.
+  const follows = canGoOut(item) && over && canGoOut(over) && !item.shipped
+    ? named(over.releases).filter(({ id, published }) => (published ? said[id] === "unsaid" : hasEnded(item) ? said[id] === "planned" : !ofItsProject || ofItsProject.has(id)))
+    : [];
+  if (follows.length > 0) return { releases: follows, by: "roadmap", isAsked: follows.length === 1 && !!follows[0]!.published };
+  if (all.length > 0) return { releases: all, by: "own", isAsked: false };
+  return shown.projects?.find(({ id }) => id === item.in_project)?.releases?.some(({ dropped }) => !dropped) ? { releases: [], by: "own", isAsked: false } : undefined;
+}
+
+/**
  * All that is written of what an item waits on, with one wait more. What is over for now stays written, because it is back once
  * that is opened again, and goes only where there is no room.
  */

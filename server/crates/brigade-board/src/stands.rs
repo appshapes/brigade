@@ -158,8 +158,13 @@ impl Item {
     /// Whether somebody said that it ended.
     #[must_use]
     pub fn ended(&self) -> bool {
-        [DONE, DROPPED, ENDED].contains(&self.state.as_str())
+        is_end(&self.state)
     }
+}
+
+/// Whether a state says that something ended, however it did.
+pub(crate) fn is_end(state: &str) -> bool {
+    [DONE, DROPPED, ENDED].contains(&state)
 }
 
 impl Board {

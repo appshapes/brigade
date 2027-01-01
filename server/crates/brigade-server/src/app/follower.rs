@@ -131,8 +131,9 @@ struct Its {
     whole: Option<Instant>,
     /// The labels that its cards had when it was read whole, and those that were read since.
     labels: Vec<Label>,
-    /// Who was made known on the team's board.
-    met: BTreeSet<(String, String)>,
+    /// Who was made known on the team's board, by their ids there, and as what: the name that they are shown by, and the one that
+    /// they sign in with.
+    met: BTreeMap<String, (String, String)>,
     /// Until when it is left alone, how often it was, and when it first was not answered for.
     until: Option<Instant>,
     times: u32,
@@ -1252,14 +1253,18 @@ impl Follower {
             name: person.name.clone(),
             is: None,
         });
-        let is = |known: &Known| (known.elsewhere.id.clone(), known.name.clone());
+        let is = |known: &Known| {
+            let there = &known.elsewhere;
+            (there.id.clone(), (known.name.clone(), there.name.clone()))
+        };
         let known: Vec<Known> = self.at(with, work, |its| {
-            known.filter(|known| !its.met.contains(&is(known))).collect()
+            let is_met = |(id, is): (String, _)| its.met.get(&id) == Some(&is);
+            known.filter(|known| !is_met(is(known))).collect()
         });
         if known.is_empty() {
             return Ok(());
         }
-        let met: Vec<(String, String)> = known.iter().map(is).collect();
+        let met: Vec<_> = known.iter().map(is).collect();
         let (team, connection, board) = (work.team_ref.clone(), work.connection.clone(), work.board.clone());
         let meet = ConnectionAsk::Meet(team, connection, board, known);
         with.engine.connection(meet).await?;
@@ -1938,6 +1943,93 @@ mod tests {
         site.follower.heard("6b3444be92b17fd20739d7ff", None);
         site.looks(false).await;
         assert_eq!(site.at.stand_in.asked().len(), asked);
+    }
+
+    /// Two of one name there are told apart by what they sign in with, whichever of them comes later and whatever is read again.
+    /// Once there is one of the name, that one has it alone.
+    #[tokio::test]
+    async fn two_of_one_name_there_are_told_apart_for_good() {
+        async fn kims(site: &Site) -> Vec<String> {
+            let board = site.asks(Question::Board).await;
+            let people = board["people"].as_array().unwrap().iter();
+            let names = people.map(|one| one["name"].as_str().unwrap().to_owned());
+            let kims: BTreeSet<String> = names.filter(|name| name.to_lowercase().contains("kim")).collect();
+            kims.into_iter().collect()
+        }
+        let becomes = |site: &Site, was: &str, name: &str, username: &str| {
+            site.there(|there, board| {
+                let all = there.boards.get_mut(board).unwrap()["members"]
+                    .as_array_mut()
+                    .unwrap();
+                let one = all.iter_mut().find(|one| one["username"] == was).unwrap();
+                (one["fullName"], one["username"]) = (json!(name), json!(username));
+            });
+        };
+        let both = ["Kim Ortiz (kim-ortiz)", "Kim Ortiz (sam.okafor)"];
+        // They are there when the board is brought.
+        let mut site = Site::with_board("alike", |there| {
+            let board = there.add("ferry-app", "Ferry app", KIM);
+            let all = there.boards.get_mut(&board).unwrap()["members"]
+                .as_array_mut()
+                .unwrap();
+            let sam = all
+                .iter_mut()
+                .find(|one| one["username"] == "sam.okafor")
+                .unwrap();
+            sam["fullName"] = json!("Kim Ortiz");
+            board
+        })
+        .await;
+        assert_eq!(kims(&site).await, both);
+        site.looks(true).await;
+        assert_eq!(kims(&site).await, both);
+        let cursor = site.cursor().await;
+        site.after(60).await;
+        assert_eq!(kims(&site).await, both);
+        site.starts_again();
+        site.looks(true).await;
+        assert_eq!(kims(&site).await, both);
+        assert_eq!(site.cursor().await, cursor, "nothing was written over it again");
+        // Whichever of them somebody picks here is on the card there.
+        site.writes_back().await;
+        let card = site.there(|there, board| there.numbered(board, 41));
+        for (name, username) in both.iter().zip(["kim-ortiz", "sam.okafor"]) {
+            let people = site.asks(Question::Board).await["people"].clone();
+            let mut all = people.as_array().unwrap().iter();
+            let person = all.find(|one| one["name"] == *name).unwrap()["id"].clone();
+            let item = site.item(41).await["id"].clone();
+            site.acts(json!({"do": "assign", "id": item, "to": {"person_id": person}}))
+                .await;
+            site.looks(false).await;
+            assert_eq!(site.item(41).await["assignee"], *name);
+            let member = site.there(|there, board| {
+                let mut all = there.boards[board]["members"].as_array().unwrap().iter();
+                all.find(|one| one["username"] == username).unwrap()["id"].clone()
+            });
+            assert_eq!(site.card(&card)["idMembers"], json!([member]), "{name}");
+        }
+        // The username alone changes there.
+        becomes(&site, "sam.okafor", "Kim Ortiz", "samnew");
+        site.after(60).await;
+        assert_eq!(kims(&site).await, ["Kim Ortiz (kim-ortiz)", "Kim Ortiz (samnew)"]);
+        // And back again.
+        becomes(&site, "samnew", "Kim Ortiz", "sam.okafor");
+        site.after(60).await;
+        assert_eq!(kims(&site).await, both);
+        becomes(&site, "sam.okafor", "Sam Okafor", "samnew");
+        site.after(60).await;
+        assert_eq!(kims(&site).await, ["Kim Ortiz"]);
+
+        // The second one of the name comes later.
+        let site = Site::new("alike-later").await;
+        site.looks(true).await;
+        assert_eq!(kims(&site).await, ["Kim Ortiz"]);
+        becomes(&site, "sam.okafor", "KIM ORTIZ", "sam.okafor");
+        site.after(60).await;
+        assert_eq!(
+            kims(&site).await,
+            ["KIM ORTIZ (sam.okafor)", "Kim Ortiz (kim-ortiz)"]
+        );
     }
 
     /// What moves no time there is so here within the hour.

@@ -524,7 +524,7 @@ impl Trello {
             if !its.gone.iter().any(|gone| gone.card == *card) {
                 its.gone.push(Gone {
                     card: card.clone(),
-                    to: None,
+                    ..Gone::default()
                 });
             }
         }
@@ -581,8 +581,11 @@ impl Trello {
             .retain(|card| !(asked.contains(&card.id) && (card.is_in_part || is_ended(&card.id))));
         its.cards.extend(ended);
         its.gone.append(&mut more.gone);
-        its.gone
-            .extend(read.gone.into_iter().map(|card| Gone { card, to: None }));
+        let gone = |card| Gone {
+            card,
+            ..Gone::default()
+        };
+        its.gone.extend(read.gone.into_iter().map(gone));
         Ok(())
     }
 
@@ -688,7 +691,9 @@ fn take_rows(board: &mut SourceBoard, rows: &mut Rows) {
             id: card.id.clone(),
             list: card.list.clone(),
             order: card.order,
+            rank: card.rank.clone(),
             active: card.active.clone(),
+            stands_since: card.stands_since,
         };
         rows.insert(card.id.clone(), row);
     }
