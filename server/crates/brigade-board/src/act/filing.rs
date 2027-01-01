@@ -80,7 +80,11 @@ pub(super) fn new(files: &[NewFile], item: Option<&Item>) -> Result<Vec<FileFiel
         if file.is.id != file.id || !valid_print(&file.is.print) {
             return no(Reason::NoSuchFile, "add");
         }
-        if item.is_some_and(|item| is_in(&item.files_gone)) {
+        let had = item.and_then(|item| item.files_gone.iter().find(|had| had.id == file.id));
+        if had.is_some_and(|had| had.for_good) {
+            return no(Reason::NoSuchFile, "add");
+        }
+        if had.is_some() {
             out.push(said(&file.id, false));
             continue;
         }
@@ -150,7 +154,7 @@ pub(super) fn change(
             if out.iter().any(|had| had.id == *id) || to.iter().any(|file| file.id == *id) {
                 continue;
             }
-            if !from.iter().any(|file| file.id == *id) {
+            if !from.iter().any(|file| file.id == *id && !file.for_good) {
                 return no(Reason::NoSuchFile, field);
             }
             out.push(said(id, is_gone));

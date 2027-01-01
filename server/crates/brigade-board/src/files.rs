@@ -5,7 +5,7 @@
 //! A file's bytes never change, so what the first change that adds it says of it holds, and a second one that adds the same
 //! says nothing.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
@@ -65,6 +65,10 @@ pub struct FileFields {
     pub there: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gone: Option<bool>,
+    /// Beside a `gone` that is true: the file is gone in the tool that it came from, or only some may read it there, so nothing here
+    /// puts it back (ADR 0155). Whoever knows nothing of it reads `gone` alone.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub for_good: bool,
     /// The id that the tool gave it when it was put on the card there, and empty once it is there no more. The server says it, of a
     /// file that the item has.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -104,6 +108,12 @@ pub struct File {
     /// When it was taken away, for one that is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gone_at: Option<Instant>,
+    /// Of one that is gone, that nothing puts it back. Its name is told no more.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub for_good: bool,
+    /// Of one that is gone for good, that somebody here had removed it before.
+    #[serde(skip)]
+    pub was_removed: bool,
 }
 
 /// The name a file goes by: on one line, and nothing of a path.
@@ -148,6 +158,7 @@ impl FileFields {
             small: members.get("small")?.unwrap_or_default(),
             there: members.text("there")?,
             gone: members.get("gone")?,
+            for_good: members.get("for_good")?.unwrap_or_default(),
             went: members.get("went")?,
         })
     }
@@ -165,12 +176,14 @@ impl FileFields {
                 out.push(Self {
                     id: file.id,
                     gone: file.gone,
+                    for_good: file.for_good && file.gone == Some(true),
                     went: file.went.filter(|id| id.is_empty() || valid_elsewhere_id(id)),
                     ..Self::default()
                 });
                 continue;
             }
             file.name = file_name(&file.name);
+            file.for_good = false;
             file.size = file.size.clamp(0, MAX_FILE_SIZE);
             if !valid_kind(&file.kind) {
                 file.kind.clear();
@@ -230,14 +243,62 @@ impl Board {
     }
 }
 
+fn is_of_jira(theirs: Option<&Theirs>) -> bool {
+    theirs.is_some_and(|theirs| theirs.tool == "jira")
+}
+
+/// The files of an item that are gone for good after all of its changes. Only Jira can say so, and of its own files alone: one from another
+/// tool can be put back, whatever somebody wrote by hand.
+pub(crate) fn gone_for_good(changes: &[&Change]) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    let says_any = |change: &&Change| {
+        is_of_jira(change.theirs.as_ref()) && change.files.iter().any(|file| file.for_good)
+    };
+    if !changes.iter().any(says_any) {
+        return out;
+    }
+    let mut is_theirs = BTreeMap::new();
+    for change in changes {
+        let theirs = is_of_jira(change.theirs.as_ref());
+        for file in &change.files {
+            if file.gone.is_none() && file.went.is_none() {
+                is_theirs.entry(file.id.as_str()).or_insert(theirs);
+            }
+            if file.for_good && theirs && is_theirs.get(file.id.as_str()) == Some(&true) {
+                out.insert(file.id.clone());
+            }
+        }
+    }
+    out
+}
+
 impl Item {
-    /// Does to the item's files what a change says, and says what that changed, and of which files.
-    pub(crate) fn keep_files(&mut self, change: &Change, by: &Who) -> (Vec<String>, Vec<String>) {
+    /// Does to the item's files what a change says, and says what that changed, and of which files. Those of `lost` are gone for good
+    /// in the end, so no line names them, also none from before that.
+    pub(crate) fn keep_files(
+        &mut self,
+        change: &Change,
+        by: &Who,
+        lost: &BTreeSet<String>,
+    ) -> (Vec<String>, Vec<String>) {
         let (mut what, mut of) = (Vec::new(), Vec::new());
+        let mut now_lost = 0;
         for file in &change.files {
             let had = self.all_files.iter().position(|had| had.id == file.id);
             if let (Some(at), Some(went), Some(_)) = (had, &file.went, &change.theirs) {
                 self.all_files[at].went.clone_from(went);
+            }
+            if let Some(had) = had.map(|at| &mut self.all_files[at]) {
+                if had.for_good {
+                    continue;
+                }
+                if file.for_good && is_of_jira(change.theirs.as_ref()) && is_of_jira(had.theirs.as_ref()) {
+                    (had.for_good, had.was_removed) = (true, had.gone_at.is_some());
+                    had.gone_at.get_or_insert(change.at);
+                    now_lost += 1;
+                    of.push(file.id.clone());
+                    continue;
+                }
             }
             let (done, at) = match (file.gone, had) {
                 (None, None) if file.went.is_none() && self.all_files.len() < MAX_FILES_READ => {
@@ -258,6 +319,8 @@ impl Item {
                         session: change.session.clone(),
                         theirs: change.theirs.clone(),
                         gone_at: None,
+                        for_good: false,
+                        was_removed: false,
                     });
                     ("added", self.all_files.len() - 1)
                 }
@@ -269,22 +332,34 @@ impl Item {
             };
             // What follows after "; " in a line of the history is another thing that was done.
             if what.len() < MAX_FILES_NAMED {
-                let name = cut(self.all_files[at].name.clone(), MAX_FILE_NAME_NAMED);
-                what.push(format!("{done} {}", name.replace(';', ",")));
+                let name = if lost.contains(&file.id) {
+                    "a file".to_owned()
+                } else {
+                    cut(self.all_files[at].name.clone(), MAX_FILE_NAME_NAMED).replace(';', ",")
+                };
+                what.push(format!("{done} {name}"));
             }
             of.push(file.id.clone());
         }
-        match of.len() - what.len() {
+        match of.len() - now_lost - what.len() {
             0 => {}
             1 => what.push("and 1 more file".to_owned()),
             more => what.push(format!("and {more} more files")),
+        }
+        match now_lost {
+            0 => {}
+            1 => what.push("deleted a file, or let only some read it".to_owned()),
+            some => what.push(format!("deleted {some} files, or let only some read them")),
         }
         (what, of)
     }
 
     /// Sets which files the item has, and which it had: the one that was taken away last is the first of those.
     pub(crate) fn tell_files(&mut self) {
-        let all = std::mem::take(&mut self.all_files);
+        let mut all = std::mem::take(&mut self.all_files);
+        for file in all.iter_mut().filter(|file| file.for_good) {
+            NO_NAME.clone_into(&mut file.name);
+        }
         (self.files_gone, self.files) = all.into_iter().partition(|file| file.gone_at.is_some());
         self.files_gone
             .sort_by_key(|file| std::cmp::Reverse(file.gone_at));

@@ -1,0 +1,438 @@
+{
+  "rule": "A file that is gone in Jira, or that only some may read there now, is gone here for good: nothing puts it back, and no line of the history names it, also none from before. Only a change of Jira can say so, and only of a file that came from there; of one from another tool, or that was added here, it says that it is removed. Whoever removed it here before did so all the same (work item 840, ADR 0155).",
+  "files": [
+    {
+      "path": "people/00000000000000a1/000000001-1796083200000-00000001.json",
+      "text": "{\"v\": 1, \"item\": \"00000000000000a1\", \"seq\": 1, \"at\": \"2026-12-01T00:00:00Z\", \"person\": {\"name\": \"Dana Whitfield\", \"labels\": [{\"label\": \"dana@example.com\"}]}}"
+    },
+    {
+      "path": "items/0000000000000001/000000001-1796083260000-00000002.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 1, \"at\": \"2026-12-01T00:01:00Z\", \"set\": {\"number\": 41, \"title\": \"The boarding pass does not open\", \"list\": \"doing\"}, \"files\": [{\"id\": \"00000000000000f1\", \"name\": \"notes.md\", \"size\": 100, \"print\": \"sha256:1111111111111111111111111111111111111111111111111111111111111111\"}], \"by\": \"dana@example.com\", \"by_id\": \"00000000000000a1\", \"session\": \"worker\"}"
+    },
+    {
+      "path": "items/0000000000000001/000000002-1796083320000-00000003.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 2, \"at\": \"2026-12-01T00:02:00Z\", \"files\": [{\"id\": \"00000000000000f2\", \"name\": \"salaries.pdf\", \"size\": 200, \"print\": \"sha256:2222222222222222222222222222222222222222222222222222222222222222\", \"there\": \"20001\"}, {\"id\": \"00000000000000f3\", \"name\": \"screen.png\", \"size\": 300, \"print\": \"sha256:3333333333333333333333333333333333333333333333333333333333333333\", \"there\": \"20002\", \"kind\": \"image/png\"}, {\"id\": \"00000000000000f4\", \"name\": \"plan.pdf\", \"size\": 400, \"print\": \"sha256:4444444444444444444444444444444444444444444444444444444444444444\", \"there\": \"20003\"}], \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"70f0:mira\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000003-1796083380000-00000004.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 3, \"at\": \"2026-12-01T00:03:00Z\", \"files\": [{\"id\": \"00000000000000f5\", \"name\": \"list.csv\", \"size\": 500, \"print\": \"sha256:5555555555555555555555555555555555555555555555555555555555555555\", \"there\": \"20004\"}, {\"id\": \"00000000000000f6\", \"name\": \"names.csv\", \"size\": 600, \"print\": \"sha256:6666666666666666666666666666666666666666666666666666666666666666\", \"there\": \"20005\"}], \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"70f0:mira\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000004-1796083440000-00000005.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 4, \"at\": \"2026-12-01T00:04:00Z\", \"files\": [{\"id\": \"00000000000000f5\", \"gone\": true}], \"by\": \"dana@example.com\", \"by_id\": \"00000000000000a1\", \"session\": \"worker\"}"
+    },
+    {
+      "path": "items/0000000000000001/000000005-1796083500000-00000006.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 5, \"at\": \"2026-12-01T00:05:00Z\", \"files\": [{\"id\": \"00000000000000f2\", \"gone\": true, \"for_good\": true}], \"by\": \"Somebody, on Jira\", \"theirs\": {\"tool\": \"jira\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000006-1796083560000-00000007.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 6, \"at\": \"2026-12-01T00:06:00Z\", \"files\": [{\"id\": \"00000000000000f2\", \"gone\": false}], \"by\": \"dana@example.com\", \"by_id\": \"00000000000000a1\", \"session\": \"worker\"}"
+    },
+    {
+      "path": "items/0000000000000001/000000007-1796083620000-00000008.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 7, \"at\": \"2026-12-01T00:07:00Z\", \"files\": [{\"id\": \"00000000000000f5\", \"gone\": true, \"for_good\": true}, {\"id\": \"00000000000000f6\", \"gone\": true, \"for_good\": true}], \"by\": \"Somebody, on Jira\", \"theirs\": {\"tool\": \"jira\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000008-1796083680000-00000009.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 8, \"at\": \"2026-12-01T00:08:00Z\", \"files\": [{\"id\": \"00000000000000f3\", \"gone\": true, \"for_good\": true}], \"by\": \"dana@example.com\", \"by_id\": \"00000000000000a1\", \"session\": \"worker\"}"
+    },
+    {
+      "path": "items/0000000000000001/000000009-1796083740000-0000000a.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 9, \"at\": \"2026-12-01T00:09:00Z\", \"files\": [{\"id\": \"00000000000000f3\", \"gone\": false}], \"by\": \"dana@example.com\", \"by_id\": \"00000000000000a1\", \"session\": \"worker\"}"
+    },
+    {
+      "path": "items/0000000000000001/000000010-1796083800000-0000000b.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 10, \"at\": \"2026-12-01T00:10:00Z\", \"files\": [{\"id\": \"00000000000000f1\", \"gone\": true, \"for_good\": true}], \"by\": \"Somebody, on Jira\", \"theirs\": {\"tool\": \"jira\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000011-1796083860000-0000000c.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 11, \"at\": \"2026-12-01T00:11:00Z\", \"files\": [{\"id\": \"00000000000000f1\", \"gone\": false}], \"by\": \"dana@example.com\", \"by_id\": \"00000000000000a1\", \"session\": \"worker\"}"
+    },
+    {
+      "path": "items/0000000000000001/000000012-1796083920000-0000000d.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 12, \"at\": \"2026-12-01T00:12:00Z\", \"files\": [{\"id\": \"00000000000000f7\", \"name\": \"salaries.pdf\", \"size\": 700, \"print\": \"sha256:7777777777777777777777777777777777777777777777777777777777777777\", \"there\": \"20001\"}, {\"id\": \"00000000000000f4\", \"gone\": true}, {\"id\": \"00000000000000f6\", \"gone\": false, \"for_good\": true}, {\"id\": \"00000000000000f3\", \"gone\": false, \"for_good\": true}], \"by\": \"Mira Lund, on Jira\", \"theirs\": {\"tool\": \"jira\", \"by\": \"70f0:mira\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000013-1796083980000-0000000e.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 13, \"at\": \"2026-12-01T00:13:00Z\", \"files\": [{\"id\": \"00000000000000f7\", \"gone\": true, \"for_good\": true}, {\"id\": \"00000000000000f2\", \"gone\": true, \"for_good\": true}], \"by\": \"Somebody, on Jira\", \"theirs\": {\"tool\": \"jira\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000014-1796084040000-0000000f.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 14, \"at\": \"2026-12-01T00:14:00Z\", \"files\": [{\"id\": \"00000000000000f8\", \"name\": \"map.png\", \"size\": 800, \"print\": \"sha256:8888888888888888888888888888888888888888888888888888888888888888\", \"there\": \"c8\"}, {\"id\": \"00000000000000f9\", \"name\": \"route.txt\", \"size\": 900, \"print\": \"sha256:9999999999999999999999999999999999999999999999999999999999999999\", \"there\": \"c9\"}], \"by\": \"Mira Lund, on Trello\", \"theirs\": {\"tool\": \"trello\", \"by\": \"70f0:mira\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000015-1796084100000-00000010.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 15, \"at\": \"2026-12-01T00:15:00Z\", \"files\": [{\"id\": \"00000000000000f8\", \"gone\": true, \"for_good\": true}, {\"id\": \"00000000000000f4\", \"gone\": true, \"for_good\": true}], \"by\": \"Mira Lund, on Trello\", \"theirs\": {\"tool\": \"trello\", \"by\": \"70f0:mira\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000016-1796084160000-00000011.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 16, \"at\": \"2026-12-01T00:16:00Z\", \"files\": [{\"id\": \"00000000000000f9\", \"gone\": true, \"for_good\": true}], \"by\": \"Somebody, on Jira\", \"theirs\": {\"tool\": \"jira\"}}"
+    },
+    {
+      "path": "items/0000000000000001/000000017-1796084220000-00000012.json",
+      "text": "{\"v\": 1, \"item\": \"0000000000000001\", \"seq\": 17, \"at\": \"2026-12-01T00:17:00Z\", \"files\": [{\"id\": \"00000000000000f8\", \"gone\": false}, {\"id\": \"00000000000000f9\", \"gone\": false}], \"by\": \"dana@example.com\", \"by_id\": \"00000000000000a1\", \"session\": \"worker\"}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "items": [
+      {
+        "id": "0000000000000001",
+        "number": 41,
+        "title": "The boarding pass does not open",
+        "title_version": "00000002",
+        "list": "doing",
+        "list_name": "Doing",
+        "tags": [],
+        "state": "open",
+        "files": [
+          {
+            "id": "00000000000000f1",
+            "name": "notes.md",
+            "size": 100,
+            "print": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker"
+          },
+          {
+            "id": "00000000000000f3",
+            "name": "screen.png",
+            "size": 300,
+            "kind": "image/png",
+            "print": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+            "there": "20002",
+            "at": "2026-12-01T00:02:00Z",
+            "by": "Mira Lund, on Jira",
+            "theirs": {
+              "tool": "jira",
+              "by": "70f0:mira"
+            }
+          },
+          {
+            "id": "00000000000000f8",
+            "name": "map.png",
+            "size": 800,
+            "print": "sha256:8888888888888888888888888888888888888888888888888888888888888888",
+            "there": "c8",
+            "at": "2026-12-01T00:14:00Z",
+            "by": "Mira Lund, on Trello",
+            "theirs": {
+              "tool": "trello",
+              "by": "70f0:mira"
+            }
+          },
+          {
+            "id": "00000000000000f9",
+            "name": "route.txt",
+            "size": 900,
+            "print": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+            "there": "c9",
+            "at": "2026-12-01T00:14:00Z",
+            "by": "Mira Lund, on Trello",
+            "theirs": {
+              "tool": "trello",
+              "by": "70f0:mira"
+            }
+          }
+        ],
+        "files_gone": [
+          {
+            "id": "00000000000000f7",
+            "name": "file",
+            "size": 700,
+            "print": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+            "there": "20001",
+            "at": "2026-12-01T00:12:00Z",
+            "by": "Mira Lund, on Jira",
+            "theirs": {
+              "tool": "jira",
+              "by": "70f0:mira"
+            },
+            "gone_at": "2026-12-01T00:13:00Z",
+            "for_good": true
+          },
+          {
+            "id": "00000000000000f4",
+            "name": "plan.pdf",
+            "size": 400,
+            "print": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+            "there": "20003",
+            "at": "2026-12-01T00:02:00Z",
+            "by": "Mira Lund, on Jira",
+            "theirs": {
+              "tool": "jira",
+              "by": "70f0:mira"
+            },
+            "gone_at": "2026-12-01T00:12:00Z"
+          },
+          {
+            "id": "00000000000000f6",
+            "name": "file",
+            "size": 600,
+            "print": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+            "there": "20005",
+            "at": "2026-12-01T00:03:00Z",
+            "by": "Mira Lund, on Jira",
+            "theirs": {
+              "tool": "jira",
+              "by": "70f0:mira"
+            },
+            "gone_at": "2026-12-01T00:07:00Z",
+            "for_good": true
+          },
+          {
+            "id": "00000000000000f2",
+            "name": "file",
+            "size": 200,
+            "print": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+            "there": "20001",
+            "at": "2026-12-01T00:02:00Z",
+            "by": "Mira Lund, on Jira",
+            "theirs": {
+              "tool": "jira",
+              "by": "70f0:mira"
+            },
+            "gone_at": "2026-12-01T00:05:00Z",
+            "for_good": true
+          },
+          {
+            "id": "00000000000000f5",
+            "name": "file",
+            "size": 500,
+            "print": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+            "there": "20004",
+            "at": "2026-12-01T00:03:00Z",
+            "by": "Mira Lund, on Jira",
+            "theirs": {
+              "tool": "jira",
+              "by": "70f0:mira"
+            },
+            "gone_at": "2026-12-01T00:04:00Z",
+            "for_good": true
+          }
+        ],
+        "created_at": "2026-12-01T00:01:00Z",
+        "created_by": "Dana Whitfield",
+        "created_by_id": "00000000000000a1",
+        "updated_at": "2026-12-01T00:17:00Z",
+        "comments": [],
+        "history": [
+          {
+            "at": "2026-12-01T00:01:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker",
+            "what": "created in Doing; added notes.md",
+            "files": [
+              "00000000000000f1"
+            ]
+          },
+          {
+            "at": "2026-12-01T00:02:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "added a file; added screen.png; added plan.pdf",
+            "theirs": {
+              "tool": "jira",
+              "by": "70f0:mira"
+            },
+            "files": [
+              "00000000000000f2",
+              "00000000000000f3",
+              "00000000000000f4"
+            ]
+          },
+          {
+            "at": "2026-12-01T00:03:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "added a file; added a file",
+            "theirs": {
+              "tool": "jira",
+              "by": "70f0:mira"
+            },
+            "files": [
+              "00000000000000f5",
+              "00000000000000f6"
+            ]
+          },
+          {
+            "at": "2026-12-01T00:04:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker",
+            "what": "removed a file",
+            "files": [
+              "00000000000000f5"
+            ]
+          },
+          {
+            "at": "2026-12-01T00:05:00Z",
+            "by": "Somebody, on Jira",
+            "what": "deleted a file, or let only some read it",
+            "theirs": {
+              "tool": "jira"
+            },
+            "files": [
+              "00000000000000f2"
+            ]
+          },
+          {
+            "at": "2026-12-01T00:07:00Z",
+            "by": "Somebody, on Jira",
+            "what": "deleted 2 files, or let only some read them",
+            "theirs": {
+              "tool": "jira"
+            },
+            "files": [
+              "00000000000000f5",
+              "00000000000000f6"
+            ]
+          },
+          {
+            "at": "2026-12-01T00:08:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker",
+            "what": "removed screen.png",
+            "files": [
+              "00000000000000f3"
+            ]
+          },
+          {
+            "at": "2026-12-01T00:09:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker",
+            "what": "put back screen.png",
+            "files": [
+              "00000000000000f3"
+            ]
+          },
+          {
+            "at": "2026-12-01T00:10:00Z",
+            "by": "Somebody, on Jira",
+            "what": "removed notes.md",
+            "theirs": {
+              "tool": "jira"
+            },
+            "files": [
+              "00000000000000f1"
+            ]
+          },
+          {
+            "at": "2026-12-01T00:11:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker",
+            "what": "put back notes.md",
+            "files": [
+              "00000000000000f1"
+            ]
+          },
+          {
+            "at": "2026-12-01T00:12:00Z",
+            "by": "Mira Lund, on Jira",
+            "what": "added a file; removed plan.pdf",
+            "theirs": {
+              "tool": "jira",
+              "by": "70f0:mira"
+            },
+            "files": [
+              "00000000000000f7",
+              "00000000000000f4"
+            ]
+          },
+          {
+            "at": "2026-12-01T00:13:00Z",
+            "by": "Somebody, on Jira",
+            "what": "deleted a file, or let only some read it",
+            "theirs": {
+              "tool": "jira"
+            },
+            "files": [
+              "00000000000000f7"
+            ]
+          },
+          {
+            "at": "2026-12-01T00:14:00Z",
+            "by": "Mira Lund, on Trello",
+            "what": "added map.png; added route.txt",
+            "theirs": {
+              "tool": "trello",
+              "by": "70f0:mira"
+            },
+            "files": [
+              "00000000000000f8",
+              "00000000000000f9"
+            ]
+          },
+          {
+            "at": "2026-12-01T00:15:00Z",
+            "by": "Mira Lund, on Trello",
+            "what": "removed map.png",
+            "theirs": {
+              "tool": "trello",
+              "by": "70f0:mira"
+            },
+            "files": [
+              "00000000000000f8"
+            ]
+          },
+          {
+            "at": "2026-12-01T00:16:00Z",
+            "by": "Somebody, on Jira",
+            "what": "removed route.txt",
+            "theirs": {
+              "tool": "jira"
+            },
+            "files": [
+              "00000000000000f9"
+            ]
+          },
+          {
+            "at": "2026-12-01T00:17:00Z",
+            "by": "Dana Whitfield",
+            "by_id": "00000000000000a1",
+            "session": "worker",
+            "what": "put back map.png; put back route.txt",
+            "files": [
+              "00000000000000f8",
+              "00000000000000f9"
+            ]
+          }
+        ],
+        "stands": "lists",
+        "in_progress": true
+      }
+    ],
+    "skipped": 0,
+    "next_number": 42,
+    "finished_list": "done",
+    "people": [
+      {
+        "id": "00000000000000a1",
+        "name": "Dana Whitfield",
+        "labels": [
+          {
+            "label": "dana@example.com"
+          }
+        ]
+      }
+    ]
+  }
+}

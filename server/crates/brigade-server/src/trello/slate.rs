@@ -35,6 +35,7 @@ pub const SLATE: Tool = Tool {
     writers: Writers::AsTold,
     was: Was::PartOfIt,
     ended: TRELLO.ended,
+    gone_files: TRELLO.gone_files,
 };
 
 /// How many seconds before a look its own search was complete.
@@ -379,10 +380,16 @@ impl There for Slate {
         There::answered(&*self.trello)
     }
 
-    async fn attachments(&self, card: &str) -> Result<(Hung, String), Trouble> {
-        let (mut hung, account) = There::attachments(&*self.trello, card).await?;
+    async fn attachments(&self, of: &AtWork, card: &str) -> Result<(Hung, String), Trouble> {
+        let (mut hung, account) = There::attachments(&*self.trello, of, card).await?;
         let says = self.says();
-        hung.all.retain(|one| !says.stays.contains_key(&one.id));
+        hung.all.retain(|one| match says.stays.get(&one.id) {
+            Some(why) => {
+                hung.told.push((one.id.clone(), *why));
+                false
+            }
+            None => true,
+        });
         Ok((hung, account))
     }
 

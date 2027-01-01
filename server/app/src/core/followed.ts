@@ -45,7 +45,7 @@ export function notHeard(team_ref: string, why: string): void {
 export const toolOf = (answer: Pick<FollowedAnswer, "boards"> | undefined): "trello" | "jira" => (answer?.boards[0]?.tool === "jira" ? "jira" : "trello");
 
 /** What an act on a board that is here says of which it is. */
-export const askOf = (team_ref: string, { id, tool }: Pick<BoardFollowed, "id" | "tool">): OfBoard => ({ team_ref, board: id, ...(tool === "jira" && { tool: "jira" }) });
+export const askOf = (team_ref: string, { id, tool }: { id: string; tool?: BoardFollowed["tool"] | undefined }): OfBoard => ({ team_ref, board: id, ...(tool === "jira" && { tool: "jira" }) });
 
 /** What whoever brought a board in this tab is told once it is all here: how many of its cards are archived there, by the team and the board. */
 const brought = new Map<string, { archived: number }>();

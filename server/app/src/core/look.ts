@@ -111,7 +111,7 @@ const WORDS: Record<LeftThere["why"], (all: LeftThere[], sum: number, t: Tells) 
   },
   old_comments: (all, sum, t) => ({ what: `${many(sum, "old comment")}.`, then: `${some(all.map((one) => first(one, t)), `${t.card}s`)} ${all.length === 1 ? "has" : "have"} very many. The newest come, and the others stay ${t.at}.` }),
   missing_comments: (all, sum, t) => ({ what: `${many(sum, "comment")} did not come.`, then: `${t.tool} counts ${sum === 1 ? "it" : "them"} on ${some(all.map((one) => nth(one, t)), `${t.card}s`)} and does not hand ${sum === 1 ? "it" : "them"} out.` }),
-  comments_no_person: (_, sum) => ({ what: sum === 1 ? "One comment by a program or a closed account" : `${count(sum)} comments by programs and closed accounts`, then: `${sum === 1 ? "stays" : "stay"} in Jira. A comment comes here when it is by a person with an active account.` }),
+  comments_no_person: (_, sum) => byNobody(sum, 0),
   comments_for_some: (_, sum) => ({ what: `${many(sum, "comment")} that only some may read`, then: `${sum === 1 ? "stays" : "stay"} in Jira.` }),
   own_comments: (_, sum, t) => ({ what: `${many(sum, "comment")} that Brigade wrote there.`, then: `${sum === 1 ? "It stays" : "They stay"} ${t.at}.` }),
   archived_cards: (all, sum, t) => ({ what: `${many(sum, "archived card")}.`, then: `${sum === 1 ? "It stays" : "They stay"} ${t.at}. Once ${new Set(all.map(({ board }) => board)).size === 1 ? "the board is" : "the boards are"} here, you can bring ${sum === 1 ? "it" : "them"} too.` }),
@@ -120,6 +120,14 @@ const WORDS: Record<LeftThere["why"], (all: LeftThere[], sum: number, t: Tells) 
   links: (_, sum, t) => ({ what: `${many(sum, "card that is only a link", "cards that are only a link")}.`, then: `${sum === 1 ? "It stays" : "They stay"} ${t.at}.` }),
   templates: (_, sum, t) => ({ what: `${many(sum, "template")} for new cards.`, then: `${sum === 1 ? "It stays" : "They stay"} ${t.at}.` }),
 };
+/** What stays in Jira because no person with an active account wrote or attached it: the comments and the files in one line. */
+export function byNobody(notes: number, files: number): Said {
+  const all = [[notes, "comment"], [files, "file"]] as const;
+  const some = all.filter(([n]) => n > 0);
+  const isOne = notes + files === 1;
+  const what = some.map(([n, one], nth) => (n === 1 ? `${nth === 0 ? "One" : "one"} ${one}` : `${count(n)} ${one}s`)).join(" and ");
+  return { what: `${what} by ${isOne ? "a program or a closed account" : "programs and closed accounts"}`, then: `${isOne ? "stays" : "stay"} in Jira. A ${some.map(([, one]) => one).join(" or a ")} comes here when it is by a person with an active account.` };
+}
 /** Which card it is, where that is one. */
 function onCards(all: readonly LeftThere[], sum: number, t: Tells): string {
   return sum === 1 && all[0]?.card !== undefined ? `on ${nth(all[0], t)} ` : "";

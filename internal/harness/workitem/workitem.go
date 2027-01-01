@@ -862,6 +862,7 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 	it.CreatedBy, it.CreatedByID = b.writer(changes[0])
 	it.CreatedTheirs = changes[0].Theirs
 	var titles, descriptions versions
+	lost := goneForGood(changes)
 	for i, c := range changes {
 		it.seq = max(it.seq, c.Seq)
 		by, byID := b.writer(c)
@@ -921,7 +922,7 @@ func (b *Board) fold(id string, changes []*Change) *Item {
 				what = append(what, "assigned to "+it.Assignee)
 			}
 		}
-		filed, files := it.keepFiles(c, by, byID)
+		filed, files := it.keepFiles(c, by, byID, lost)
 		what = append(what, filed...)
 		if said, done := it.theirs(c); done {
 			if said != "" {

@@ -155,6 +155,9 @@ func (f *fileCall) run(verb, named string, res *workItemResult) ([]string, error
 	if is == gone {
 		return []string{"unchanged: " + strconv.Quote(name) + on + " is as asked already"}, nil
 	}
+	if !gone && file.ForGood {
+		return nil, goneForGood(file)
+	}
 	if !gone && f.inv.Deps.now().Sub(file.GoneAt) > keptGone {
 		return nil, &protocol.Error{Code: protocol.CodeConflict, Message: "that file was removed more than 30 days ago, and is deleted: nothing was changed", Details: map[string]string{"field": "file", "reason": ReasonFileGone}}
 	}
@@ -192,11 +195,19 @@ func (f *fileCall) named(verb, name string) (*workitem.File, error) {
 	}
 	msg := "work item " + itoa(f.it.Number) + " has no file of that name or id; brigade work-item show " + itoa(f.it.Number) + " lists them"
 	details := map[string]string{"field": "file", "reason": protocol.ReasonNoSuchFile}
-	if n := len(workitem.FilesNamed(other, name)); n > 0 {
-		details[detailFound] = itoa(n)
+	if had := workitem.FilesNamed(other, name); len(had) > 0 {
+		if !slices.ContainsFunc(had, func(f workitem.File) bool { return !f.ForGood }) {
+			return nil, goneForGood(&had[0])
+		}
+		details[detailFound] = itoa(len(had))
 		msg = "that file was removed from work item " + itoa(f.it.Number) + "; for 30 days brigade work-item file restore puts it back"
 	}
 	return nil, &protocol.Error{Code: protocol.CodeNotFound, Message: msg, Details: details}
+}
+
+// goneForGood is what is said of a file that the tool it came from took away.
+func goneForGood(file *workitem.File) error {
+	return &protocol.Error{Code: protocol.CodeConflict, Message: "that file is gone " + workitem.InTool(file.Theirs.Tool) + ", or only some may read it there: nothing puts it back here, and nothing was changed", Details: map[string]string{"field": "file", "reason": ReasonFileGone}}
 }
 
 // add gives the server the file, and then says on the board that the work
@@ -544,11 +555,22 @@ func fileLines(board *workitem.Board, it *workitem.Item) []string {
 		}
 		out = append(out, line)
 	}
-	if gone := len(it.FilesGone); gone > 0 && len(it.Files) == 0 {
+	if len(it.FilesGone) > 0 && len(it.Files) == 0 {
 		out = append(out, "")
 	}
-	if gone := len(it.FilesGone); gone > 0 {
-		out = append(out, "removed files: "+itoa(gone)+", the last "+strconv.Quote(workItemText(it.FilesGone[0].Name))+", id "+it.FilesGone[0].ID+" (file restore puts one back for 30 days)")
+	var back, lost []workitem.File
+	for _, f := range it.FilesGone {
+		if f.ForGood {
+			lost = append(lost, f)
+		} else {
+			back = append(back, f)
+		}
+	}
+	if len(back) > 0 {
+		out = append(out, "removed files: "+itoa(len(back))+", the last "+strconv.Quote(workItemText(back[0].Name))+", id "+back[0].ID+" (file restore puts one back for 30 days)")
+	}
+	if len(lost) > 0 {
+		out = append(out, "files that are gone "+workitem.InTool(lost[0].Theirs.Tool)+", or that only some may read there: "+itoa(len(lost))+" (nothing puts them back)")
 	}
 	return out
 }
