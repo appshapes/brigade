@@ -314,6 +314,7 @@ async fn a_space_is_read_for_the_team_whose_code_it_had_and_for_no_other() {
         Ok(Looked::Read(reading)) => reading,
         _ => panic!("it is read within a moment"),
     };
+    at.rename_status(0, "10104", "Out, password: Kv7hunter");
     let reading = read(as_named()).await;
     assert_eq!((&*reading.team_ref, &reading.board), ("ferry", &quay));
     let space = &reading.source.boards[0];
@@ -334,6 +335,7 @@ async fn a_space_is_read_for_the_team_whose_code_it_had_and_for_no_other() {
     };
     let ends = ended(&there);
     assert_eq!(ends, [("10104".to_owned(), false), ("10105".to_owned(), true)]);
+    assert_eq!(there["ends"][0]["name"], "Out, password: [password left out]");
     let none = Settled {
         dropped: Some(BTreeSet::new()),
         ..Settled::default()

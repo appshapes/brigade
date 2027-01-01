@@ -319,6 +319,19 @@ impl Jira {
         self.with(|there| there.spaces[nth].about["description"] = json!(text));
     }
 
+    /// Somebody gives a status of the nth space another name.
+    pub fn rename_status(&self, nth: usize, id: &str, name: &str) {
+        self.with(|there| {
+            let space = &mut there.spaces[nth];
+            let types = space.statuses.as_array_mut().unwrap().iter_mut();
+            let statuses = types.flat_map(|one| one["statuses"].as_array_mut().unwrap());
+            let on_issues = { space.issues.iter_mut() }.map(|issue| &mut issue["fields"]["status"]);
+            for status in statuses.chain(on_issues).filter(|status| status["id"] == id) {
+                status["name"] = json!(name);
+            }
+        });
+    }
+
     /// The id of the nth space.
     pub fn id(&self, nth: usize) -> u64 {
         self.with(|there| there.spaces[nth].id())

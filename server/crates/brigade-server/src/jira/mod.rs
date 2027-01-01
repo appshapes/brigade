@@ -26,6 +26,7 @@ use brigade_connect::jira::differs::differs;
 use brigade_connect::jira::way::{self, Own, Shown};
 use brigade_connect::jira::{JIRA, Settled};
 use brigade_connect::source::{ReleasesAre, Source, SourceBoard};
+use brigade_connect::withheld::looked_through;
 use brigade_core::Error;
 use brigade_core::people::instant;
 use ring::rand::{SecureRandom, SystemRandom};
@@ -341,16 +342,20 @@ impl Jira {
             workspace_name: self.site.clone(),
             ..space.await.map_err(|_| Trouble::Unread)??
         };
+        let source = Source {
+            tool: JIRA,
+            boards: vec![space],
+        };
+        // The owner's page has names of the source itself, which no arrival looked through yet.
+        let source = tokio::task::spawn_blocking(move || looked_through(&source).unwrap_or(source));
+        let source = source.await.map_err(|_| Trouble::Unread)?;
         let mut name = [0_u8; 16];
         SystemRandom::new().fill(&mut name).map_err(|_| Trouble::Down)?;
         Ok(Arc::new(Reading {
             id: name.iter().map(|byte| format!("{byte:02x}")).collect(),
             team_ref,
             board: id.to_string(),
-            source: Arc::new(Source {
-                tool: JIRA,
-                boards: vec![space],
-            }),
+            source: Arc::new(source),
             read_at,
             added: String::new(),
             words: BTreeSet::new(),
