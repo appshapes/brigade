@@ -211,6 +211,38 @@ for (const browser of BROWSERS) {
     assert.ok(Math.abs((await row.boundingBox())!.y - before) < 2, `the row stands where it stood: ${before}, now ${(await row.boundingBox())!.y}`);
   });
 
+  for (const [name, address, list, one] of [["a list", "board?as=list", ".rows", ".line"], ["a column of the board", "board", ".cards", ".card"]] as const) {
+    withEachLetters(each, `${name} stays where it is when one of it is opened before it has heard of its last scroll`, async (session, todo) => {
+      const { page } = session;
+      await page.setViewportSize({ width: 900, height: 700 });
+      // A machine that is slow to draw tells of a scroll late: here not at all, once it is asked to.
+      await page.addInitScript(() => {
+        const add = Element.prototype.addEventListener;
+        Element.prototype.addEventListener = function (this: Element, kind: string, hears: never, options: never) {
+          if (kind !== "scroll" || !this.matches(".rows, .cards")) return add.call(this, kind, hears, options);
+          return add.call(this, kind, ((event: Event) => "isLate" in window || (hears as (event: Event) => void)(event)) as never, options);
+        } as never;
+      });
+      await session.open(address);
+      const { id } = todo.at(-3)!;
+      const row = page.locator(`${one}[data-id="${id}"]`);
+      const box = page.locator(list).first();
+      await until(async () => (await box.evaluate((box) => void (box.scrollTop += 100)), await row.isVisible() && (await row.boundingBox())!.y < 500), "one far down");
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const was = await box.evaluate((box) => box.scrollTop);
+      const at = await box.evaluate((box) => (Object.assign(window, { isLate: true }), (box.scrollTop += 60)));
+      assert.equal(at, was + 60, "there is room for one more step");
+      const before = (await row.boundingBox())!.y;
+      await row.click();
+      await panel(page).waitFor();
+      await until(async () => !(await page.locator(".board").isVisible()), "the work item alone");
+      await page.keyboard.press("Escape");
+      await until(() => row.isVisible(), `${name} again`);
+      await until(() => page.evaluate((id) => (document.activeElement as HTMLElement).dataset.id === id, id), "the focus on the one that was open");
+      assert.deepEqual([await box.evaluate((box) => box.scrollTop), (await row.boundingBox())!.y], [at, before], "where it stands, and the one that was open");
+    });
+  }
+
   withEachLetters(each, "a row that is dragged, and one on its way, looks as it did in its list", async (session, todo) => {
     todo.forEach((item, nth) => Object.assign(item, { title: TITLES[nth % 4], tags: TAGS[nth % 4] }));
     const { page } = session;
@@ -239,6 +271,8 @@ for (const browser of BROWSERS) {
       await page.mouse.move(box.x + 210, box.y + 90, { steps: 4 });
       const held = page.locator(".ghost");
       await held.waitFor();
+      // Drawn as held as well, a moment after: one that was not yet has no way back to go.
+      await page.locator("li[data-held]").waitFor();
       assert.deepEqual(await seen(held), is, `at ${width}: the one under the pointer`);
       await page.keyboard.press("Escape");
       await page.mouse.up();

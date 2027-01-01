@@ -36,6 +36,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 #### Fixed
 
 - **What you type in a field the moment it appears stays there** (work item 827): the name of a list on the page Lists went back to the old one, and the words of a search left the box while the page's address kept them, when the first letters came before the page had quite finished.
+- **A list stays where it is when you open something in it right after scrolling** (work item 827), and so does a column of the board. On a machine that is slow to draw, it went back by the last step of the scroll.
 
 ## [0.78.0] — 2027-01-01
 
