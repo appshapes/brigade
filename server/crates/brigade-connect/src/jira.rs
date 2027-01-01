@@ -297,7 +297,8 @@ impl Version {
 }
 
 impl Account {
-    /// Whether what it wrote comes here, and whether it comes along: customers, programs and accounts that are closed have none of it.
+    /// Whether what it wrote comes here, and whether it comes along: customers, programs and accounts that are closed have none of it. Who
+    /// comes along has a name there as well.
     fn is_active_person(&self) -> bool {
         self.active && self.is == "atlassian"
     }
@@ -534,6 +535,9 @@ impl Begun {
         for (nth, text) in answered.versions.iter().enumerate() {
             versions.extend(page::<Versions>(text, Part::Versions(nth))?.values);
         }
+        // One can be on two pages when somebody orders them between the two answers.
+        let mut seen = BTreeSet::new();
+        versions.retain(|version: &Version| seen.insert(version.id.clone()));
         let mut rows = Vec::new();
         for (nth, text) in answered.rows.iter().enumerate() {
             rows.extend(page::<IssuePage>(text, Part::Rows(nth))?.issues);

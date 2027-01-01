@@ -91,3 +91,14 @@ test("a space with one hidden issue says up to 1, and one with both says both", 
   assert.deepEqual(hides(await ofServer("one-hidden")), [`Up to 1 work item that only some may read stays in Jira.${rest}`]);
   assert.match(hides(await ofServer("versions")).join(), /up to 5 work items that only some may read stay in Jira\./i);
 });
+
+test("what any tool can leave behind is said in Jira's words too", async () => {
+  const said = await ofServer("versions");
+  for (const line of [
+    "One work item of Tomas Reed is nobody’s here, because that person does not come along.",
+    "2 labels too many. QUAY-6 has more than a work item can. They stay in Jira.",
+    "Files stay in Jira. A work item that has some says so, with a link.",
+    "One comment that Brigade wrote there. It stays in Jira.",
+  ]) assert.ok(said.includes(line), line);
+  assert.deepEqual(said.filter((line) => /\bcards?\b|on Jira/i.test(line)), []);
+});

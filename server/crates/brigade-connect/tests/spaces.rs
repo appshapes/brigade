@@ -673,6 +673,15 @@ fn of_a_comment_that_is_read_twice_the_newer_one_holds() {
     assert!({ space.stays.iter() }.any(|stays| stays.id == id && stays.why == NotHere::ForSome));
 }
 
+/// Somebody can put them in another order between two pages.
+#[test]
+fn a_version_that_stands_on_two_pages_is_one_release() {
+    let mut texts = Texts::of("versions");
+    let once = texts.read().unwrap();
+    texts.versions.push(texts.versions[0].clone());
+    assert_eq!(texts.read().unwrap().releases, once.releases);
+}
+
 #[test]
 fn a_comment_that_stays_has_its_reason_and_counts_as_there() {
     let space = Texts::of("versions").read().unwrap();
