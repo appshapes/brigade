@@ -9,8 +9,8 @@ use brigade_board::change::{
     MAX_TITLE, clean_label,
 };
 use brigade_board::elsewhere::{
-    ARCHIVED, Added, AddedLine, Elsewhere, LET_GO, MAX_LINES, MAX_NAME, OnCard, PersonElsewhere, STANDS_OPEN,
-    Theirs, Tick as Ticked, TickList, in_tool, nth_there, numbered_there, with_behind,
+    ARCHIVED, Added, AddedLine, Elsewhere, LET_GO, MAX_LINES, MAX_NAME, OnCard, PersonElsewhere, STANDS_DONE,
+    STANDS_OPEN, Theirs, Tick as Ticked, TickList, in_tool, nth_there, numbered_there, with_behind,
 };
 use brigade_board::item::Item;
 use brigade_board::lists::List;
@@ -665,7 +665,10 @@ pub(crate) fn known_cards(tool: Tool, board: &Board) -> BTreeMap<&str, &Item> {
 pub(crate) fn going_on(known: &BTreeMap<&str, &Item>) -> usize {
     let has_ended = |item: &&&Item| {
         let from = item.elsewhere.as_ref();
-        from.is_some_and(|from| from.stands == ARCHIVED || from.stands == LET_GO && !goes_on(&item.state))
+        from.is_some_and(|from| {
+            [ARCHIVED, STANDS_DONE].contains(&from.stands.as_str())
+                || from.stands == LET_GO && !goes_on(&item.state)
+        })
     };
     known.values().filter(|item| !has_ended(item)).count()
 }

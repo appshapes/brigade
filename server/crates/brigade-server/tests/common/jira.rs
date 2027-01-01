@@ -430,6 +430,16 @@ impl Jira {
         });
     }
 
+    /// So many days go by since an issue was finished. Nothing there says that they did.
+    pub fn is_finished_since(&self, nth: usize, key: &str, days: i64) {
+        self.with(|there| {
+            let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+            let seconds = i64::try_from(since.as_secs()).unwrap() - days * 86_400;
+            let at = Moment { seconds, nanos: 0 }.rfc3339().replace('Z', ".000+0000");
+            there.spaces[nth].issue(key)["fields"]["statuscategorychangedate"] = json!(at);
+        });
+    }
+
     /// Somebody makes an issue as another one is, under the next key.
     pub fn makes(&self, nth: usize, like: &str, title: &str) -> String {
         self.with(|there| {

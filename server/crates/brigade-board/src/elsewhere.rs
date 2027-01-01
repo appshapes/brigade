@@ -796,7 +796,7 @@ impl Item {
             said.assignee_id = from.given(people);
             // A card that left the boards that are followed is on none, also when it comes back to the one it was on.
             let on = match from.stands.as_str() {
-                STANDS_OPEN | ARCHIVED => (from.connection.clone(), from.board_id.clone()),
+                STANDS_OPEN | ARCHIVED | STANDS_DONE => (from.connection.clone(), from.board_id.clone()),
                 _ => Default::default(),
             };
             if said.on != on {
@@ -836,8 +836,8 @@ impl Item {
         now.people.iter().filter_map(of).collect()
     }
 
-    /// Sets what the item is in another tool, and says what that changed.
-    pub(crate) fn set_elsewhere(&mut self, now: &Elsewhere) -> Vec<String> {
+    /// Sets what the item is in another tool, and says what that changed. `is_said`: whether the change says by itself how the work stands now.
+    pub(crate) fn set_elsewhere(&mut self, now: &Elsewhere, is_said: bool) -> Vec<String> {
         let on = in_tool(&now.tool);
         let Some(was) = self.elsewhere.replace(now.clone()) else {
             return vec![format!("joined to its card {on}")];
@@ -856,6 +856,8 @@ impl Item {
                 (STANDS_OPEN, _) => what.push(format!("is open again {on}")),
                 (MOVED, _) => what.push(format!("moved to a board that is not followed {on}")),
                 (_, FOR_SOME) => what.push(format!("is shown only to some people {on}")),
+                (STANDS_DONE, _) if is_said => {}
+                (STANDS_DONE, _) => what.push(format!("finished {on}")),
                 (_, UNREADABLE) => what.push(format!("cannot be read {on} any more")),
                 (stands, _) => what.push(format!("{stands} {on}")),
             }

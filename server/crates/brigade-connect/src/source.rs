@@ -12,6 +12,8 @@ pub struct Tool {
     pub takes: Takes,
     pub writers: Writers,
     pub was: Was,
+    /// How a card stands that ended there ([`brigade_board::elsewhere::Elsewhere::stands`]).
+    pub ended: &'static str,
 }
 
 impl PartialEq for Tool {

@@ -467,8 +467,8 @@ func (c *Change) sanitizeTheirs() {
 }
 
 // fromElsewhere sets what the item is in another tool, and says what that
-// changed.
-func (it *Item) fromElsewhere(e *Elsewhere) []string {
+// changed. isSaid: whether the change says by itself how the work stands now.
+func (it *Item) fromElsewhere(e *Elsewhere, isSaid bool) []string {
 	if e == nil {
 		return nil
 	}
@@ -491,6 +491,9 @@ func (it *Item) fromElsewhere(e *Elsewhere) []string {
 		case e.Stands == ElsewhereOpen && isBack:
 		case e.Stands == ElsewhereOpen:
 			what = append(what, "is open again"+on)
+		case e.Stands == ElsewhereDone && isSaid:
+		case e.Stands == ElsewhereDone:
+			what = append(what, "finished"+on)
 		case e.Stands == ElsewhereMoved:
 			what = append(what, "moved to a board that is not followed"+on)
 		case e.Gone == GoneForSome:

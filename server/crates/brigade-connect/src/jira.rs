@@ -9,6 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use brigade_board::elsewhere::STANDS_DONE;
 use brigade_board::text::{line, same_without_case};
 use brigade_board::time::Instant;
 use serde::Deserialize;
@@ -57,6 +58,7 @@ pub const JIRA: Tool = Tool {
     writers: Writers::AsTold,
     // Its history has the whole text, in Jira's older form of one.
     was: Was::AnotherForm,
+    ended: STANDS_DONE,
 };
 
 /// How long finished work stays on the lists.

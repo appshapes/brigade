@@ -173,6 +173,22 @@ impl Space {
         self.asks(Question::Followed(all, stands, now)).await["boards"][0].clone()
     }
 
+    /// Somebody does something on the board here.
+    async fn acts(&self, act: Value) {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let id = format!(
+            "6f1d2c3b-4a59-4687-9786-{:012x}",
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        );
+        let act = (serde_json::from_value(act).unwrap(), None);
+        let browser = Some(DANA.to_owned());
+        let done = self
+            .rig
+            .folds
+            .act(&self.rig.engine, browser, (self.team(), &id), act);
+        done.await.unwrap();
+    }
+
     /// The owner says something of the space.
     async fn owner(&self, ask: impl FnOnce(Option<String>, String, &'static str, String) -> ConnectionAsk) {
         let browser = Some(DANA.to_owned());
@@ -235,6 +251,125 @@ async fn what_changes_there_changes_here_within_a_minute() {
     space.after(61).await;
     space.after(25 * 60).await;
     assert_eq!(space.cursor().await, after);
+}
+
+/// So is what stands beside its text. One that was given a security level leaves as one that only some may see, and what it says since is not
+/// asked for.
+#[tokio::test]
+async fn what_stands_beside_the_text_changes_too() {
+    let space = Space::new("beside").await;
+    space.looks().await;
+    space.at.edit(0, "QUAY-5", |fields| {
+        fields["duedate"] = json!("2027-03-01");
+        fields["priority"]["name"] = json!("Highest");
+        let who = json!({"accountId": "account-mira", "accountType": "atlassian", "active": true, "displayName": "Mira Lund"});
+        let note = json!({"id": "990", "author": who, "body": null, "created": fields["created"], "updated": fields["created"]});
+        fields["assignee"] = who;
+        fields["comment"] = json!({"total": 1, "comments": [note]});
+    });
+    space.at.edit(0, "QUAY-6", |fields| {
+        fields["security"] = json!({"id": "7", "name": "Some"});
+        fields["summary"] = json!("The secret name");
+    });
+    space.after(1).await;
+    let item = space.item(5).await;
+    assert_eq!(
+        item["elsewhere"]["added"]["due"], "2027-03-01T10:00:00Z",
+        "{item}"
+    );
+    assert_eq!(item["elsewhere"]["people"][0]["id"], "account-mira");
+    assert!(item["elsewhere"]["added"].to_string().contains("Highest"));
+    assert_eq!(item["comments"].as_array().unwrap().len(), 1, "{item}");
+    let item = space.item(6).await;
+    let is = (&item["elsewhere"]["stands"], &item["elsewhere"]["gone"]);
+    assert_eq!(is, (&json!("deleted"), &json!("for some")), "{item}");
+    assert!(!item.to_string().contains("secret"), "{item}");
+}
+
+/// What is not going to be done ends here at once, as dropped. What is finished stands in the list for it, and ends as done once its days are
+/// over, though nothing there says so. An issue that is taken up again there is open here again, whoever had ended it here.
+#[tokio::test]
+async fn what_ends_there_ends_here() {
+    let space = Space::new("ends").await;
+    space.looks().await;
+    let how = |item: &Value| {
+        let what = item["history"].as_array().unwrap().last().unwrap()["what"].clone();
+        (item["state"].clone(), item["elsewhere"]["stands"].clone(), what)
+    };
+    space.at.moves(0, "QUAY-4", "Not going to happen");
+    space.at.moves(0, "QUAY-5", "Shipped");
+    space.after(1).await;
+    let (four, five) = (space.item(4).await, space.item(5).await);
+    assert_eq!(
+        how(&four),
+        (json!("dropped"), json!("done"), json!("ended: dropped"))
+    );
+    assert_eq!((&five["state"], &five["list"]), (&json!("open"), &json!("done")));
+
+    space.at.is_finished_since(0, "QUAY-5", 15);
+    space.after(1).await;
+    assert_eq!(space.item(5).await["state"], "open", "nobody was told of it");
+    space.after(61).await;
+    let five = space.item(5).await;
+    assert_eq!(how(&five), (json!("done"), json!("done"), json!("ended: done")));
+    let still = space.cursor().await;
+    space.after(61).await;
+    assert_eq!(space.cursor().await, still);
+
+    for key in ["QUAY-4", "QUAY-5"] {
+        space.at.moves(0, key, "In review");
+    }
+    space.after(1).await;
+    for number in [4, 5] {
+        let item = space.item(number).await;
+        let is = (
+            &item["state"],
+            &item["elsewhere"]["stands"],
+            &item["elsewhere"]["list"],
+        );
+        assert_eq!(
+            is,
+            (&json!("open"), &json!("open"), &json!("In review")),
+            "{item}"
+        );
+    }
+}
+
+/// What somebody here said of finished work since holds: one that they took up again is not ended by its days there. One that they ended is open
+/// again once it goes on there.
+#[tokio::test]
+async fn what_was_said_here_of_finished_work_holds() {
+    let space = Space::new("said").await;
+    space.looks().await;
+    let id = async |number: i64| space.item(number).await["id"].clone();
+    for key in ["QUAY-4", "QUAY-5"] {
+        space.at.moves(0, key, "Shipped");
+        space.at.is_finished_since(0, key, 1);
+    }
+    space.after(1).await;
+    space
+        .acts(json!({"do": "state", "id": id(4).await, "is": "done"}))
+        .await;
+    space
+        .acts(json!({"do": "move", "id": id(5).await, "list": "doing"}))
+        .await;
+    for key in ["QUAY-4", "QUAY-5"] {
+        space.at.is_finished_since(0, key, 15);
+    }
+    space.after(61).await;
+    let five = space.item(5).await;
+    let is = (&five["state"], &five["list"], &five["elsewhere"]["stands"]);
+    assert_eq!(is, (&json!("open"), &json!("doing"), &json!("done")), "{five}");
+
+    tokio::time::sleep(Duration::from_millis(1_100)).await;
+    space.at.moves(0, "QUAY-4", "In review");
+    space.after(1).await;
+    let four = space.item(4).await;
+    assert_eq!(
+        (&four["state"], &four["list"]),
+        (&json!("open"), &json!("in-review")),
+        "{four}"
+    );
 }
 
 /// The network goes and comes back: nothing is lost, and nothing comes twice. The same holds over a start.

@@ -31,6 +31,7 @@ const SLATE: Tool = Tool {
     takes: TRELLO.takes,
     writers: Writers::AsTold,
     was: Was::PartOfIt,
+    ended: TRELLO.ended,
 };
 
 const MOST: u64 = 25_000_000;

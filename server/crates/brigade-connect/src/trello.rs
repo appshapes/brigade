@@ -7,6 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use brigade_board::elsewhere::ARCHIVED;
 use brigade_board::time::Instant;
 use serde::{Deserialize, Deserializer};
 
@@ -35,6 +36,7 @@ pub const TRELLO: Tool = Tool {
     },
     writers: Writers::OnTheBoard,
     was: Was::TheText,
+    ended: ARCHIVED,
 };
 
 /// How a card stands, by the two switches that Trello has for it: whether it is archived, and whether it is marked as complete.

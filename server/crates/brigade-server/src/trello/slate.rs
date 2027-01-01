@@ -34,6 +34,7 @@ pub const SLATE: Tool = Tool {
     takes: TRELLO.takes,
     writers: Writers::AsTold,
     was: Was::PartOfIt,
+    ended: TRELLO.ended,
 };
 
 /// How many seconds before a look its own search was complete.
