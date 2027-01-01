@@ -3,6 +3,8 @@
 A team that works in Jira can have its space on the Brigade Board. A *space* is what Jira called a project before. For that your server gets an
 account of its own at Jira, one for the whole server and for one Jira site. You set it up once. It needs the board's app with its sign-in ([Let people sign in to the board](sign-in.md)).
 
+This is in trial. Brigade changes nothing in Jira.
+
 It can take two people:
 
 - **whoever runs your Jira**, the organization admin at Atlassian. Only they can make the account, which is a *service account*: an account at Atlassian for a program, not for a person;
@@ -60,11 +62,30 @@ brigade-server --check-jira --app-config /etc/brigade-server/app.json
 
 It says whose the id and the secret are, for which Jira, whether they may write, and by which address people let Brigade into a private space. It reads nothing of a space, and never prints the secret. The server may run meanwhile.
 
-The server has to reach three places over HTTPS: your site, `auth.atlassian.com` and `api.atlassian.com`.
+The server has to reach three places over HTTPS: your site, `auth.atlassian.com` and `api.atlassian.com`. From then on an owner of each team finds **Jira** under **In trial** on the page **People**.
+
+## Whose space it is
+
+All teams use the one account, and it can open spaces that nobody gave it. So an owner shows that a space is theirs, also on a server with one team:
+
+1. The owner types the space's key in the app, such as `FERRY`, and is given a code, such as `ferry-7Q2K`. It is good for an hour, or until the server is started again. A page that is open gives another then, and says so.
+2. An admin of the space puts the code into the space's description in Jira.
+3. The server asks Jira for the description of that one space every five seconds while the page is open. Once the code is there, the space is that team's to bring, and the code can be taken out again.
+
+Until then the app says of every key the same, whether there is no such space, Brigade may not open it or the code is missing. So nobody can learn from it which spaces your company has.
+
+**On a Free site everybody who uses the Jira can change every description.** There the code shows that one of them put it there, and not that they look after the space. The app says so to the owner.
 
 ## When something is wrong
 
-`--check-jira` then ends with the status 1.
+| The app says | What it is |
+| --- | --- |
+| No code in FERRY | The key is another, Brigade may not open the space, or the description has no code. Brigade sees only that it finds none. An admin of the space looks there |
+| Jira does not let Brigade in | The id or the secret is not right, or was revoked. The server asks again once a minute, its log says so, and `--check-jira` says more |
+| Jira does not answer | It is down or slow, or your server does not reach it. The page goes on asking |
+| Jira asks Brigade to wait | It was asked more often than it allows. The server waits as long as Jira says |
+
+`--check-jira` ends with the status 1 when something is wrong.
 
 | It says | What to do |
 | --- | --- |
