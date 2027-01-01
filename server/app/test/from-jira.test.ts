@@ -136,7 +136,10 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
       // Another word on what ends work brings other work, so the space is read anew, and what was said before stays said.
       const { spaceAsks } = switches;
       const ends = its.locator("section", { has: page.getByRole("heading", { name: "What ends in Jira" }) }).getByRole("listitem");
-      assert.deepEqual(await textOf(ends), ["Shipped What Shipped is here: is done here", "Not going to happen What Not going to happen is here: is dropped here"]);
+      // By their names: the text of parts that stand apart comes with blanks between them in one browser and without in another.
+      await ends.first().getByRole("button", { name: "What Shipped is here: is done here", exact: true }).waitFor();
+      await ends.last().getByRole("button", { name: "What Not going to happen is here: is dropped here", exact: true }).waitFor();
+      assert.equal(await ends.count(), 2);
       await its.getByRole("button", { name: /^Who Mira Lund \(Jira 1\) is/ }).click();
       await dialog(page).getByRole("option", { name: "Dana Whitfield" }).click();
       await its.getByRole("button", { name: "Who Mira Lund (Jira 1) is: is Dana Whitfield" }).waitFor();
@@ -146,8 +149,9 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
       const held = new Promise<void>((then) => (go = then));
       await page.route(/\/look$/, (route) => held.then(() => route.continue()));
       await ends.last().getByRole("button").click();
-      assert.deepEqual(await textOf(dialog(page).getByRole("option")), ["Done here stands in Shipped first", "Dropped here is off the lists at once now"]);
-      await dialog(page).getByRole("option", { name: "Done here" }).click();
+      await dialog(page).getByRole("option", { name: "Dropped here is off the lists at once now", exact: true }).waitFor();
+      assert.equal(await dialog(page).getByRole("option").count(), 2);
+      await dialog(page).getByRole("option", { name: "Done here stands in Shipped first", exact: true }).click();
       await its.getByText("Reading the space in Jira again. What comes here can change.").waitFor();
       go();
       await ends.last().getByText("is done here").waitFor();
