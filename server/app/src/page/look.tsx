@@ -586,7 +586,7 @@ function Beside({ failed, isAsking, isRead, isSent = false, bring, whole, ...pan
 function ReadThen({ there: { administers }, readers, team }: { there: SpaceLooked; readers: number; team: string }) {
   return (
     <>
-      {administers && <p><b>Brigade has the rights of an admin in this space, and on Jira's Free plan everybody has them.</b> So we cannot tell whether you look after this one. Bring it only if it is yours to share with {team}.</p>}
+      {administers && <p><b>Brigade has the rights of an admin in this space, and on Jira’s Free plan everybody has them.</b> So we cannot tell whether you look after this one. Bring it only if it is yours to share with {team}.</p>}
       <p>{whoReads(readers, team)} What is deleted in Jira later stays here.</p>
       <p>Your coding sessions read what is written in Jira. Whoever can write in that space writes for them too. A work item comes no matter who made it, even a program.</p>
       <p>Brigade looks for a password by the word before it, as in “password: …”. One that it does not find comes with its text.</p>

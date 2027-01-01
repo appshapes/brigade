@@ -2718,10 +2718,11 @@ fn a_space_of_jira_is_brought_and_let_go_of() {
     let is = until(&mut kim, &world, "it is read", &|one| one["read"].is_string());
     let one = &is["boards"][0];
     assert_eq!(
-        (&is["workspace"], &one["tool"], &one["cards"]),
+        (&is["workspace"], &one["tool"], &one["name"], &one["cards"]),
         (
             &json!("strait-ferries.example"),
             &json!("jira"),
+            &json!("Quay app"),
             &json!(shown.len())
         )
     );

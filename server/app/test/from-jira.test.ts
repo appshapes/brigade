@@ -92,7 +92,7 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
       switches.jira.administers = true;
       const warns = dialog(page).getByRole("paragraph").filter({ hasText: "the rights of an admin" });
       await warns.waitFor();
-      assert.deepEqual(await textOf(warns), ["Brigade has the rights of an admin in this space, and on Jira's Free plan everybody has them. On that plan the code shows only that somebody who uses this Jira put it there, and not that they look after the space. Bring it only if it is yours to share with harbour."]);
+      assert.deepEqual(await textOf(warns), ["Brigade has the rights of an admin in this space, and on Jira’s Free plan everybody has them. On that plan the code shows only that somebody who uses this Jira put it there, and not that they look after the space. Bring it only if it is yours to share with harbour."]);
       await dialog(page).getByRole("button", { name: "It is another space" }).click();
       await dialog(page).locator("code", { hasText: "ferry-4M7X" }).waitFor();
       assert.equal(await key.inputValue(), "");
@@ -209,7 +209,7 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
     try {
       await page.getByText("7 work items and 2 epics. None of them is here yet.").waitFor();
       const readers = await textOf(its.locator("section", { has: page.getByRole("heading", { name: "Who can read it then" }) }).getByRole("paragraph"));
-      assert.match(readers[0]!, /^Brigade has the rights of an admin in this space, and on Jira's Free plan everybody has them\. So we cannot tell whether you look after this one\. Bring it only if it is yours to share with harbour\.$/);
+      assert.match(readers[0]!, /^Brigade has the rights of an admin in this space, and on Jira’s Free plan everybody has them\. So we cannot tell whether you look after this one\. Bring it only if it is yours to share with harbour\.$/);
       assert.match(readers[1]!, /^All \d+ people in harbour and their coding sessions, and a copy lies on their computers\. What is deleted in Jira later stays here\.$/);
       assert.equal(await its.getByText("Brigade may only read there.").count(), 0);
     } finally {
