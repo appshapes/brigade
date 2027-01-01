@@ -15,14 +15,36 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 **Who must act**
 
 - **Team Member:** nothing, unless your team brings its space from Jira and has **Files** on: then update the plugin before the files come. An older one still shows the name of a file that is gone in Jira.
+- **Team Admin:** if your team has **Files** on and brings its space from Jira, the space's files come too, a day after you or another owner saw the notice on Home. Press **Leave them in Jira** there if they are to stay. Have the members update their plugin before that: an older one still shows the name of a file that is gone in Jira
+  ([Its files](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md#its-files)).
+- **Project Owner:** nothing.
+
+### Plugin
+
+#### Changed
+
+- **A session no longer shows a file that is gone in Jira** (work item 840, ADR 0155), neither among the work item's files nor by its name in the history, which says "deleted a file, or let only some read it". A text that names the file keeps the name. No command puts such a file back.
+
+### Server and app
+
+#### Added
+
+- **The files of a space in Jira come too** (work item 840, [ADR 0155](docs/decisions/0155-delete-a-file-that-is-gone-in-jira-and-do-not-offer-it-back.md)), where a team has **Files** on. They stand on their work items a day after an owner saw the notice, or at once with **Bring them now**. A file that only some may read in Jira stays there, and so does one that a program or a closed account attached; the page and the work item say how many. When a file is deleted in Jira, or only some may read it now, it goes from here too and nobody can put it back: Brigade cannot tell which of the two it was. So do all files of a work item that is deleted there or that only some may read now
+  ([Its files](docs/team-admin/configure/features-in-trial.md#its-files)). The files of finished work that has left the board's lists stay.
+
+## [0.78.0] — 2027-01-01
+
+**Who must act**
+
+- **Team Member:** nothing.
 - **Team Admin:** if your team has a mail, Slack or Microsoft Teams gateway of its Brigade server, open **People** once after the server's update to 0.78.0. It asks "Is “mail gateway” the gateway Email?", for each gateway. Press **Yes**, and the gateway's old work reads as the gateway's; press **No, name them…** if that was somebody's computer, and give them their name. Until then both stand in the list, and nothing else changes. If you had given the gateway a name yourself, you are not asked: the old one keeps that name, beside `Email`. Take the name away from it with **Edit…**, press **Yes**, and give the name to the gateway
   ([The gateways in the list](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md#the-gateways-in-the-list)).
   If your team lets files go to a board on Trello: from the update on, a work item that gets its card there takes all its files along, and everybody who can read that board can open them. Before, its files from before stayed here. Where new work goes there by itself, nobody is asked for each one. To keep a file here, remove it before the work item goes there, or keep the work item here
   ([Put new work on Trello](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md#put-new-work-on-trello)).
   Your releases may get more work, with nothing to do for it: where a roadmap item of yours names a release, the work under it is in that release from the update on, though nobody wrote it on the work: its finished work leaves the lists when the release is published. To keep a work item out of it, give it a release of its own ([Keep its releases](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/projects.md#keep-its-releases)).
-  If your team has **Files** on and brings its space from Jira, the space's files come too, a day after you or another owner saw the notice on Home. Press **Leave them in Jira** there if they are to stay. Have the members update their plugin before that: an older one still shows the name of a file that is gone in Jira
-  ([Its files](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md#its-files)).
 - **Project Owner:** nothing before the update. Going back to 0.77.0 afterwards loses the lines that say what somebody does, and they have to be written again.
+  Where the app's file of your server has a part `jira`, going back asks more of you. Take that part out before you go back, or 0.77.0 does not start. And do not update to 0.78.0 a second time after that: wait for the release after it. 0.78.0 would read each team's space from Jira in another way than its owner chose, and change the team's board by itself
+  ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
 
 ### Plugin
 
@@ -34,7 +56,6 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 - **`brigade work-item list --onto <board>` shows the work of one Trello board** (work item 764), and `--onto none` what is only here ([Work that comes from Trello](docs/team-member/use/work-items.md#work-that-comes-from-trello)).
 - **A session reads the whole key and the lines of work from a tool that has them** (work item 832, ADR 0143), such as `FERRY-41`, and which version or epic a release is there. Work that was finished there and is dropped here reads `finished there`, with that tool's own word for it where there is one. Such work comes from Jira (below, under "Server and app").
-- **A session no longer shows a file that is gone in Jira** (work item 840, ADR 0155), neither among the work item's files nor by its name in the history, which says "deleted a file, or let only some read it". A text that names the file keeps the name. No command puts such a file back.
 
 #### Changed
 
@@ -69,8 +90,6 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   ([A whole workspace](docs/team-admin/configure/features-in-trial.md#a-whole-workspace)).
 - **A team can bring its space from Jira, and its board follows it** (work items 833, 834 and 835, [ADR 0148](docs/decisions/0148-let-brigade-into-a-space-of-jira-by-a-code-in-its-description.md), [ADR 0150](docs/decisions/0150-take-the-code-of-a-space-of-jira-from-its-name-too.md), [ADR 0154](docs/decisions/0154-wait-for-an-owner-once-a-space-of-jira-could-not-be-opened.md)), in trial, where whoever runs the server gave it an account at Atlassian. An owner types the space's key and puts a code into its description or behind its name in Jira, looks at how the space would stand here, and one press brings it: its work items with their keys, comments and people, and its versions or epics as releases. What only some may read in Jira stays there, and the page **Jira** says how much did not come, and why. Where Brigade's account has the rights of an admin in a space, as everybody has on Jira's Free plan, the page warns the owner before they bring it. Work that was finished before comes by a second press. From then on what changes in Jira changes here, mostly within a minute: work that is added, moved, changed, finished, commented on or deleted, and a version or an epic that comes out or is taken back. **Home** has one line for a release that is not out any more, also where it was taken back here. What is changed here stays here, and the page lists it. When Brigade cannot open the space any more, everything stays as it is until an owner brings the space back with a new code. Brigade changes nothing in Jira. A team follows Trello or Jira, and not both
   ([A space from Jira](docs/team-admin/configure/features-in-trial.md#a-space-from-jira)). For whoever runs a server: an id and a secret that may only read, three hosts that the server has to reach, and `--check-jira`, which says whether all of it is right ([Let teams bring their space from Jira](docs/project-owner/server/jira.md)).
-- **The files of a space in Jira come too** (work item 840, [ADR 0155](docs/decisions/0155-delete-a-file-that-is-gone-in-jira-and-do-not-offer-it-back.md)), where a team has **Files** on. They stand on their work items a day after an owner saw the notice, or at once with **Bring them now**. A file that only some may read in Jira stays there, and so does one that a program or a closed account attached; the page and the work item say how many. When a file is deleted in Jira, or only some may read it now, it goes from here too and nobody can put it back: Brigade cannot tell which of the two it was. So do all files of a work item that is deleted there or that only some may read now
-  ([Its files](docs/team-admin/configure/features-in-trial.md#its-files)). The files of finished work that has left the board's lists stay.
 - **Work items that a script copied from a space of Jira do not come twice** (work item 836, [ADR 0156](docs/decisions/0156-tie-a-copy-from-before-a-space-of-jira-by-the-key-at-the-front-of-its-title.md)). Before an owner brings the space, the look says how many copies are on the board, known by the key at the front of their titles, and what becomes of them: they follow Jira from then on, and keep their number, comments and tags. It names those that are not clear, which stay in Jira: the owner ticks a copy with another title that is the same work, there or later on the page **Jira**
   ([Copies that are here already](docs/team-admin/configure/features-in-trial.md#copies-that-are-here-already)).
 - **A release's page shows its roadmap items** (work item 819), each with its work, how far that is, and how much more of it is not in the release. A work item and a roadmap item say which release they go out in, and one press, or `Shift+O`, changes it. The roadmap has the release behind the project's name ([What a release carried](docs/team-member/use/board-in-a-browser.md)).

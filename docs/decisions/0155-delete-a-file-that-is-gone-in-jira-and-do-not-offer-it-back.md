@@ -53,4 +53,4 @@ We look at this again if Jira begins to say of a file who may read it.
 
 ## References
 
-Work item 840 of roadmap item 754, with the leader's decisions of 2027-01-01 on it and the owner's on finished work (`a8da1c90`); [Security, section 23](../security.md#23-the-board-in-a-browser); [A space from Jira](../team-admin/configure/features-in-trial.md#its-files).
+Work item 840 of roadmap item 754, with the leader's decisions of 2027-01-01 on it the owner's on finished work (`a8da1c90`), and the owner's that no file of Jira is put back and that the risk of a change written by hand is accepted (`bc0ac0ed`); [Security, section 23](../security.md#23-the-board-in-a-browser); [A space from Jira](../team-admin/configure/features-in-trial.md#its-files).
