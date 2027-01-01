@@ -109,6 +109,7 @@ func TestAHiddenRefuseIsShown(t *testing.T) {
 		readyLine(t), messageLine(t, fakeMessage("m1", "sender-a", "hello"), 0),
 	}})
 	writeTranscript(t, path, modelAttachment("claude-opus-5-6"))
+	looked := countLooks(&deps)
 	r := fx.start(deps)
 	fx.sock.WaitFrames(1, waitShort)
 	fx.waitLog("injection reported", map[string]any{"message_id": "m1", "outcome": "handed_over"})
@@ -129,7 +130,7 @@ func TestAHiddenRefuseIsShown(t *testing.T) {
 	// Its user lets them through and goes on: the message goes out again and is
 	// read.
 	appendTranscript(t, path, assistantUsage("claude-opus-5-6", 1, 2, 3))
-	time.Sleep(200 * time.Millisecond)
+	looked.settle(t, r, watch.LookRecord)
 	skip(15 * time.Second)
 	fx.waitLog("the session's record says nothing of a message handed over; it is handed over again", nil)
 	skip(2 * time.Minute)
@@ -177,6 +178,7 @@ func TestASessionThatKeepsNoRecordIsAcknowledgedAsBefore(t *testing.T) {
 		readyLine(t), messageLine(t, fakeMessage("m1", "sender-a", "hello"), 0),
 	}})
 	fx.writeRegistry("receiver", "idle", fx.sock.Path())
+	looked := countLooks(&deps)
 	r := fx.start(deps)
 	fx.sock.WaitFrames(1, waitShort)
 	time.Sleep(200 * time.Millisecond)
@@ -193,7 +195,7 @@ func TestASessionThatKeepsNoRecordIsAcknowledgedAsBefore(t *testing.T) {
 	// The message is there for longer than one that leaves a trace, and the
 	// missing record is not yet: that is no refusal, not for a moment.
 	skip(6 * time.Second)
-	time.Sleep(200 * time.Millisecond)
+	looked.settle(t, r, watch.LookRecord)
 	skip(5 * time.Second)
 	fx.waitLog("ack sent", nil)
 	if n := fx.logCount("what Claude Code does with team messages changed", nil); n != 0 {
@@ -212,11 +214,13 @@ func TestALateLineStopsTheSecondPost(t *testing.T) {
 		readyLine(t), messageLine(t, fakeMessage("m1", "sender-a", "hello"), 0),
 	}})
 	writeTranscript(t, path, modelAttachment("claude-opus-5-6"))
+	looked := countLooks(&deps)
 	r := fx.start(deps)
 	fx.sock.WaitFrames(1, waitShort)
-	time.Sleep(200 * time.Millisecond)
+	fx.waitLog("injection reported", map[string]any{"message_id": "m1", "outcome": "handed_over"})
+	looked.settle(t, r, watch.LookRecord)
 	appendTranscript(t, path, assistantUsage("claude-opus-5-6", 1, 2, 3))
-	time.Sleep(200 * time.Millisecond)
+	looked.settle(t, r, watch.LookRecord)
 	skip(15 * time.Second)
 	fx.waitLog("the session's record says nothing of a message handed over; it is handed over again", nil)
 	appendTranscript(t, path, recordLine(t, "queued"), recordLine(t, "read"))

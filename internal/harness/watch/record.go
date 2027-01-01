@@ -61,6 +61,7 @@ func (w *watcher) recordLoop(ctx context.Context) {
 		}
 		// A pause may have ended, or a place become free.
 		w.injector.kickNow()
+		w.looked(LookRecord)
 	}
 }
 

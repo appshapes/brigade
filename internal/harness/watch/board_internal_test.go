@@ -16,6 +16,9 @@ import (
 	"github.com/appshapes/brigade/internal/testutil"
 )
 
+// hangs ends a wait for what has to come: no claim of how fast it comes.
+const hangs = 30 * time.Second
+
 // A boardOnServer is a team's board as a server keeps it: its cursor is the
 // count of what was read.
 type boardOnServer struct {
@@ -120,14 +123,14 @@ func (c *boardCase) follows(want string) {
 		if got != want {
 			c.t.Fatalf("the child follows from %q, want %q", got, want)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(hangs):
 		c.t.Fatalf("the child is never told to follow from %q", want)
 	}
 }
 
 func (c *boardCase) has(want ...int) {
 	c.t.Helper()
-	testutil.Eventually(c.t, 10*time.Second, 5*time.Millisecond, func() bool {
+	testutil.Eventually(c.t, hangs, 5*time.Millisecond, func() bool {
 		found, _ := filepath.Glob(filepath.Join(c.place.Folder, "lists", "*.json"))
 		if len(found) != len(want) {
 			return false
@@ -191,7 +194,7 @@ func TestACommandsWordIsActedOnAtOnce(t *testing.T) {
 	if err := c.place.Wake(); err != nil {
 		t.Fatal(err)
 	}
-	testutil.Eventually(t, 10*time.Second, 5*time.Millisecond, func() bool { _, n := server.counts(); return n == 1 })
+	testutil.Eventually(t, hangs, 5*time.Millisecond, func() bool { _, n := server.counts(); return n == 1 })
 }
 
 // TestAnotherWatcherTakesOver: of two watchers of one machine one asks the
@@ -213,7 +216,7 @@ func TestAnotherWatcherTakesOver(t *testing.T) {
 	first.end()
 	// Again and again, as a heartbeat does: a child this process is just
 	// forking for another test may still hold the lock's descriptor.
-	testutil.Eventually(t, 10*time.Second, 5*time.Millisecond, func() bool {
+	testutil.Eventually(t, hangs, 5*time.Millisecond, func() bool {
 		second.b.due()
 		return len(second.s.boardReq) == 1
 	})
@@ -231,7 +234,7 @@ func TestABoardThatCouldNotBeReadIsReadAtTheNextHeartbeat(t *testing.T) {
 	server.files = []protocol.BoardChange{{Path: boardRel(1), Content: "1"}}
 	c := newBoardCase(t, boardPlace(t), server, true)
 	c.b.tell(boardTask{ready: c.s})
-	testutil.Eventually(t, 10*time.Second, 5*time.Millisecond, func() bool { n, _ := server.counts(); return n == 1 })
+	testutil.Eventually(t, hangs, 5*time.Millisecond, func() bool { n, _ := server.counts(); return n == 1 })
 	server.fail(nil)
 	c.b.due()
 	c.follows("1")
@@ -239,7 +242,7 @@ func TestABoardThatCouldNotBeReadIsReadAtTheNextHeartbeat(t *testing.T) {
 
 	server.fail(&protocol.Error{Code: protocol.CodeConfig, Message: "none", Details: map[string]string{"reason": protocol.ReasonServerLacksBoard}})
 	c.b.tell(boardTask{event: &protocol.WatchBoard{Cursor: "1", More: true}})
-	testutil.Eventually(t, 10*time.Second, 5*time.Millisecond, func() bool { n, _ := server.counts(); return n == 3 })
+	testutil.Eventually(t, hangs, 5*time.Millisecond, func() bool { n, _ := server.counts(); return n == 3 })
 	c.b.due()
 	c.b.tell(boardTask{ready: c.s})
 	time.Sleep(50 * time.Millisecond)
@@ -284,7 +287,7 @@ func TestNothingIsWrittenPastAnAnswerThatWasNot(t *testing.T) {
 // takesTheLock fails the test unless the lock is free in a while.
 func (c *boardCase) takesTheLock() {
 	c.t.Helper()
-	testutil.Eventually(c.t, 10*time.Second, 5*time.Millisecond, func() bool {
+	testutil.Eventually(c.t, hangs, 5*time.Millisecond, func() bool {
 		x, err := boardexchange.Take(c.place, c.server, slog.New(slog.DiscardHandler))
 		if err != nil {
 			return false
@@ -309,7 +312,7 @@ func TestTheLockIsFreeWhileNoChildFollows(t *testing.T) {
 	c.takesTheLock()
 	c.s = newSession(nil, func() {}, true, false, nil)
 	c.b.tell(boardTask{ready: c.s})
-	testutil.Eventually(t, 10*time.Second, 5*time.Millisecond, func() bool {
+	testutil.Eventually(t, hangs, 5*time.Millisecond, func() bool {
 		c.b.due()
 		return len(c.s.boardReq) == 1
 	})
@@ -325,7 +328,7 @@ func TestAnAdapterWithoutStdinCommandsIsReadAtEachHeartbeat(t *testing.T) {
 	server := &boardOnServer{}
 	c := newBoardCase(t, boardPlace(t), server, false)
 	c.b.tell(boardTask{ready: c.s})
-	testutil.Eventually(t, 10*time.Second, 5*time.Millisecond, func() bool { n, _ := server.counts(); return n >= 1 })
+	testutil.Eventually(t, hangs, 5*time.Millisecond, func() bool { n, _ := server.counts(); return n >= 1 })
 	server.add(1)
 	c.b.due()
 	c.has(1)

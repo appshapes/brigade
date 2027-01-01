@@ -50,7 +50,7 @@ func TestCodexFooterReadsOnlyTheSelectedResource(t *testing.T) {
 		if v.ID != id || v.Workspace.Cwd != dir {
 			t.Fatal("wrong scope")
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("no attach")
 	}
 	_ = w.Close()
