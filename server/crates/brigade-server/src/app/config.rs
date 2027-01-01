@@ -25,12 +25,18 @@
 //!     "api_key_file": "/etc/brigade/trello-api-key",
 //!     "token_file": "/etc/brigade/trello-token",
 //!     "api_secret_file": "/etc/brigade/trello-api-secret"
+//!   },
+//!   "jira": {
+//!     "site": "strait-ferries.atlassian.net",
+//!     "client_id": "…",
+//!     "client_secret_file": "/etc/brigade/jira-client-secret"
 //!   }
 //! }
 //! ```
 //!
 //! `trello` is the server's own account at Trello, for a server whose teams may bring a board from there. On a
 //! server with more than one team each has to show which board is its own, and nothing in this file changes that.
+//! `jira` is the same at the one Jira that the server works with.
 //!
 //! What is said of a file that is refused names the member that is wrong and never repeats a value.
 
@@ -45,6 +51,7 @@ use serde::de::{Deserializer, IgnoredAny};
 
 use super::provider::{Kind, Provider};
 use crate::gateway::config::{Secret, secret, unread};
+use crate::jira;
 use crate::note::note;
 use crate::outbound::is_loopback;
 use crate::trello::Setting;
@@ -55,6 +62,7 @@ struct File {
     address: String,
     providers: Vec<ProviderFile>,
     trello: Option<TrelloFile>,
+    jira: Option<JiraFile>,
 }
 
 /// The server's own account at Trello.
@@ -71,6 +79,18 @@ struct TrelloFile {
     #[serde(default, deserialize_with = "is_there")]
     offer_every_board: bool,
     /// Where a stand-in for Trello is, on this machine: for a test.
+    stand_in: Option<String>,
+}
+
+/// The server's own account at Jira.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct JiraFile {
+    /// Where people open it.
+    site: String,
+    client_id: String,
+    client_secret_file: PathBuf,
+    /// Where a stand-in for Jira is, on this machine: for a test.
     stand_in: Option<String>,
 }
 
@@ -101,6 +121,8 @@ pub struct Config {
     pub providers: Vec<Provider>,
     /// The server's own account at Trello.
     pub trello: Option<Setting>,
+    /// The server's own account at Jira.
+    pub jira: Option<jira::Setting>,
 }
 
 /// An address with nothing after its host and port, as a browser writes one: that is what it says a request is from. Plain HTTP is this machine's
@@ -166,6 +188,31 @@ fn trello(of: TrelloFile, address: &str) -> Result<Setting, String> {
         },
         address: address.to_owned(),
         at: at.transpose()?.unwrap_or_else(|| asks::AT.to_owned()),
+    })
+}
+
+/// The server's account at Jira, or what is wrong with it.
+fn jira(of: JiraFile) -> Result<jira::Setting, String> {
+    // Also as somebody copies it from a browser.
+    let site = of.site.trim().to_lowercase();
+    let site = site.strip_prefix("https://").unwrap_or(&site);
+    let site = site.split(['/', '?', '#']).next().unwrap_or_default();
+    let is_of_a_host = |byte: u8| byte.is_ascii_alphanumeric() || b"-.".contains(&byte);
+    if !site.contains('.') || !site.bytes().all(is_of_a_host) {
+        return Err(
+            "jira.site is the address that people open Jira at, as strait-ferries.atlassian.net".to_owned(),
+        );
+    }
+    let client_id = of.client_id.trim().to_owned();
+    if client_id.is_empty() {
+        return Err("jira.client_id is empty".to_owned());
+    }
+    let at = of.stand_in.as_deref();
+    Ok(jira::Setting {
+        site: site.to_owned(),
+        client_id,
+        client_secret: secret(&of.client_secret_file, "jira.client_secret_file", "client secret")?,
+        at: at.map(|text| stand_in(text, "jira.stand_in")).transpose()?,
     })
 }
 
@@ -268,10 +315,12 @@ pub fn read(path: &Path) -> Result<Config, String> {
         ));
     }
     let trello = file.trello.map(|of| trello(of, &address)).transpose();
+    let jira = file.jira.map(jira).transpose();
     Ok(Config {
         address,
         providers,
         trello: trello.map_err(|why| refused(&why))?,
+        jira: jira.map_err(|why| refused(&why))?,
     })
 }
 
@@ -401,6 +450,29 @@ mod tests {
             let config =
                 of("https://b.example", google).replacen('{', &format!(r#"{{"trello": {more}, "#), 1);
             let said = refused("trello", &config);
+            assert!(said.contains(why) && said.is_empty() == why.is_empty(), "{said}");
+        }
+        let jira = |site: &str, id: &str, file: &str| json!({"site": site, "client_id": id, "client_secret_file": format!("DIR/{file}")});
+        for (of_jira, why) in [
+            (jira(" https://Quay.Atlassian.net/jira?a", "a", "secret"), ""),
+            (
+                jira("https://user@MUST-NOT-LEAK.example", "a", "secret"),
+                "jira.site is",
+            ),
+            (jira("MUST-NOT-LEAK", "a", "secret"), "jira.site is"),
+            (jira("quay.example", " ", "secret"), "jira.client_id is empty"),
+            (
+                jira("quay.example", "a", "MUST-NOT-LEAK"),
+                "jira.client_secret_file could not be read",
+            ),
+            (
+                jira("quay.example", "a", "empty"),
+                "jira.client_secret_file names holds no client secret",
+            ),
+        ] {
+            let config =
+                of("https://b.example", google).replacen('{', &format!(r#"{{"jira": {of_jira}, "#), 1);
+            let said = refused("jira", &config);
             assert!(said.contains(why) && said.is_empty() == why.is_empty(), "{said}");
         }
     }

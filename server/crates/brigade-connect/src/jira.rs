@@ -32,6 +32,7 @@ macro_rules! members {
 
 pub mod names;
 pub mod text;
+pub mod way;
 
 pub const JIRA: Tool = Tool {
     key: "jira",

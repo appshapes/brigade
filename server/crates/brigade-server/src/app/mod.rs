@@ -16,7 +16,7 @@ pub mod filed;
 mod files;
 mod follower;
 mod kept;
-mod provider;
+pub mod provider;
 mod right;
 mod words;
 
@@ -1816,6 +1816,7 @@ mod tests {
             address: "https://b.example".into(),
             providers: Vec::new(),
             trello: None,
+            jira: None,
         };
         let app = App::new(config, None).unwrap();
         let tried = |ends_at: Timestamp| {
@@ -1930,6 +1931,7 @@ mod tests {
             address: "https://b.example".into(),
             providers: vec![provider],
             trello: None,
+            jira: None,
         };
         let app = App::new(config, None).unwrap();
         assert!(app.warnings(Timestamp(69 * DAY)).is_empty());
