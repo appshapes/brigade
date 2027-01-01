@@ -296,7 +296,7 @@ fn labelled(text: &str) -> Vec<Range<usize>> {
         .collect();
     let of = Lines { text, all: &lines };
     let mut cuts = Vec::new();
-    let mut read = [0; 3];
+    let mut read = Read::default();
     for (nth, line) in lines.iter().enumerate() {
         let mut from = line.start;
         let mut odd = None;
@@ -673,9 +673,13 @@ fn points_on(rest: &str) -> bool {
         || words(near(rest, 256)).any(|word| ON.contains(&lower(bare(&rest[word])).as_str()))
 }
 
-/// The line before which every list and block was read already, by how sure the word above it made that one is there: a label in a list
-/// or a block does not read the rest again, and one that is surer does.
-type Read = [usize; 3];
+/// The line before which every list and every block was read already, by how sure the word above it made that one is there: a label in a
+/// list does not read the rest of it again, and one that is surer does. A list says nothing of a block, which is read in another way.
+#[derive(Default)]
+struct Read {
+    lists: [usize; 3],
+    blocks: [usize; 2],
+}
 
 /// How many lines of a list, a block or a table are read under one label.
 const MOST_LINES: usize = 100;
@@ -811,7 +815,7 @@ impl Lines<'_> {
             words(its).nth(1).is_none() || words(its).any(|word| is_odd(&its[word]))
         };
         let is_list = marker(&text[at..all[0].end]) > 0;
-        let read = &mut read[usize::from(label == Label::Password) + usize::from(is_sure)];
+        let read = &mut read.lists[usize::from(label == Label::Password) + usize::from(is_sure)];
         let mut found = Vec::new();
         let (mut is_after_empty, mut is_after_cut) = (first > above, false);
         for (nth, line) in all.iter().enumerate().take(MOST_LINES) {
@@ -906,8 +910,8 @@ impl Lines<'_> {
     fn fenced(&self, (first, read): (usize, &mut Read), label: Label) -> Vec<Range<usize>> {
         let text = self.text;
         let is_sure = label == Label::Password;
-        let read = &mut read[if is_sure { 2 } else { 0 }];
-        let from = first.max(*read).min(self.all.len());
+        let its = usize::from(is_sure);
+        let from = first.max(read.blocks[its]).min(self.all.len());
         let most = if is_sure { usize::MAX } else { MOST_LINES };
         let line = self.all[first - 1].clone();
         let (marks, behind) = marks(&text[line.clone()]);
@@ -915,7 +919,8 @@ impl Lines<'_> {
         let inside: Vec<Range<usize>> = { inside.take_while(|line| !closes(&text[(*line).clone()], marks)) }
             .cloned()
             .collect();
-        *read = from + inside.len();
+        let end = from + inside.len();
+        read.blocks[its] = end;
         let inside = inside
             .into_iter()
             .filter(|line| !text[line.clone()].trim().is_empty());
@@ -930,7 +935,13 @@ impl Lines<'_> {
             let first = inside.next();
             let last = inside.next_back().or_else(|| first.clone());
             let all = first.zip(last).map(|(first, last)| first.start..last.end);
-            return behind.into_iter().chain(all).collect();
+            // With nothing else in the block that word can also be a language that is not known here, and the answer comes below.
+            let below = if is_alone {
+                self.below((end + 1, read), (label, Under::OneWord))
+            } else {
+                Vec::new()
+            };
+            return behind.into_iter().chain(all).chain(below).collect();
         }
         let inside = inside.map(|line| {
             let at = line.start + of(&text[line.clone()], |c| is_blank(c) || c == '>');
@@ -1055,9 +1066,9 @@ fn is_language(word: &str) -> bool {
     word.chars().all(char::is_alphabetic) || is_known_language(word)
 }
 
-/// Those with a sign or a digit in their names.
+/// Those with a sign or a digit in their names, and the usual ones: a block of theirs with nothing in it has no password behind its marks.
 fn is_known_language(word: &str) -> bool {
-    const KNOWN: [&str; 11] = [
+    const KNOWN: [&str; 32] = [
         "c++",
         "c#",
         "f#",
@@ -1069,6 +1080,27 @@ fn is_known_language(word: &str) -> bool {
         "asp.net",
         "vb.net",
         "python3",
+        "bash",
+        "console",
+        "css",
+        "go",
+        "html",
+        "ini",
+        "java",
+        "javascript",
+        "js",
+        "json",
+        "php",
+        "plaintext",
+        "python",
+        "ruby",
+        "rust",
+        "sh",
+        "shell",
+        "sql",
+        "text",
+        "xml",
+        "yaml",
     ];
     KNOWN.contains(&lower(word).as_str())
 }
@@ -1572,8 +1604,15 @@ pub(crate) mod tests {
             // One with nothing in it answers nothing.
             "Password:\n```\n```\nhorse",
             "Password: ```c++\n\n```\n\nhorse",
-            // What was read for a label that is less sure is read again for one that is.
+            "Password: ```sh\n```\nhorse",
+            "Password:\n```sh\n```\ncorrect horse battery staple",
+            // With nothing in it and a word behind its marks, either can be the answer.
+            "Password:\n```ssh-config\n```\nhunter2",
+            "Token:\n- Password: ```zig\n```\nhunter2 is the one",
+            // What was read for a label that is less sure is read again for one that is, and a block that a list ran into too.
             "Token: ````\nPassword:\n1. horse",
+            "Password:\n- one\nPassword: ```\ncorrect horse battery staple\n```",
+            "Token: ```\nToken:\n- shop: hunter2harbour\n```",
             "| Who | Password |\n| --- | --- |\n| Mira\\|Tomas | hunter2 |",
             "| Who | Password |\n| --- | --- |\n| Mira | ab\\|hunter2 |",
             "| Who | Password |\n| --- | --- |\n| `a\\\\|b` | hunter2 |",
@@ -1582,6 +1621,18 @@ pub(crate) mod tests {
             let left = clean(text).text;
             let is_gone = !left.contains("hunter2") && !left.contains("horse");
             assert!(is_gone, "{text:?} left {left:?}");
+        }
+    }
+
+    /// What still comes with its text. Whoever closes one of these takes it out of here.
+    #[test]
+    fn a_known_gap_is_a_list_that_goes_on_behind_another_line_and_a_block_of_tildes() {
+        for (text, left) in [
+            ("Password:\n- horse\nthat is it\n- hunter2", "hunter2"),
+            ("Token:\n- Password:\n- horse\nthat is it\n- hunter2", "hunter2"),
+            ("Password:\n~~~js\ncorrect horse battery staple\n~~~", "staple"),
+        ] {
+            assert!(clean(text).text.contains(left), "{text:?} goes now");
         }
     }
 
