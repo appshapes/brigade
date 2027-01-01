@@ -248,24 +248,33 @@ export function hold({ server: { switches } }: Session): () => void {
 /**
  * Runs in the page: nothing is asked there because time went by. On a slow machine it goes by within a step of a test, and the app's second
  * try would hide that its first one is broken. Out go the looks at set times of 5 seconds and more, a wait of 10 and more, and the end of a
- * request after 20 and more. What stays is a wait that begins while the last thing the page was told is a refusal, or that there is no
- * answer: to try that again is the page's way on. So does the page that counts down to its next try. A test that is about the time stops the
- * page's clock (`stopsTheClock`), which puts the looks and the waits back.
+ * request after 20 and more. What stays is one wait for each request that was refused or had no answer, until that one is answered: to try
+ * it again is the page's way on. A press that had no answer and is not tried again so lets one later look through. What stays too is the page
+ * that counts down to its next try. A test that is about the time stops the page's clock (`stopsTheClock`), which puts the looks and the waits
+ * back.
  */
 function withoutTime(): void {
   const [every, later, ends, asks] = [window.setInterval, window.setTimeout, AbortSignal.timeout, window.fetch];
-  let isRefused = false;
+  const refused = new Set<string>();
   // These two are no try again: a text that is kept after a pause, and a wait for changes that is ended when it is silent.
   const never = [30_000, 35_000];
+  const isTry = (after: number) => {
+    const [one] = refused;
+    return !never.includes(after) && one !== undefined && refused.delete(one);
+  };
   Object.assign(window, {
     setInterval: (then: () => void, each = 0, ...rest: []) => (each >= 5000 ? 0 : every(then, each, ...rest)),
-    setTimeout: (then: () => void, after = 0, ...rest: []) => (after >= 10_000 && (!isRefused || never.includes(after)) ? 0 : later(then, after, ...rest)),
+    setTimeout: (then: () => void, after = 0, ...rest: []) => (after >= 10_000 && !isTry(after) ? 0 : later(then, after, ...rest)),
     fetch: async (...given: Parameters<typeof fetch>) => {
+      const { pathname } = new URL(given[0] instanceof Request ? given[0].url : given[0], location.href);
+      if (!pathname.startsWith("/app/api/")) return asks.apply(window, given);
       // What the page itself broke off was not refused.
-      const failed = (error: Error) => void (error.name !== "AbortError" && (isRefused = true));
+      const failed = (error: Error) => void (error.name !== "AbortError" && refused.add(pathname));
       const answer = await asks.apply(window, given).catch((error: Error) => (failed(error), Promise.reject(error)));
-      if (!new URL(answer.url).pathname.startsWith("/app/api/")) return answer;
-      await answer.clone().json().then(({ ok }: { ok: boolean }) => void (isRefused = !ok), failed);
+      type Says = { ok: boolean; error?: { retryable: boolean } };
+      // An act that the board does not take is over. Others are asked again, whatever the answer says of that.
+      const isOver = ({ ok, error }: Says) => ok || (pathname === "/app/api/act" && !error?.retryable);
+      await answer.clone().json().then((says: Says) => void refused[isOver(says) ? "delete" : "add"](pathname), failed);
       return answer;
     },
   });
