@@ -43,7 +43,7 @@ So when a file that is here is no longer in the list, either somebody deleted it
 
 Whoever deletes a file in Jira by mistake cannot get it back from here. Somebody in the team can have opened it before, and has a copy then. The file's name stays in the board's files on every member's machine, where a plugin from before this change still shows it, and the operator's copies of the server keep the file for as long as they are kept.
 
-A change that somebody writes by hand can pass for one of Jira's, and take a file of Jira's from here for good. Every member can take a file off a work item already; what is new is that nobody can put it back. The original is in Jira. The server keeps the bytes while another work item names the file's id, so a change by hand can also keep a file open here that is gone in Jira.
+A change that somebody writes by hand can pass for one of Jira's, and mark a file of Jira's as gone for good. Every member can take a file off a work item already; what is new is that nobody can put it back. While the file is open to everybody in Jira and its work is on the board's lists, it comes again by itself as a new file. It does not where the change had removed it first, or where the work is finished and has left the lists. The original is in Jira in any case. The server keeps the bytes while another work item names the file's id, so a change by hand can also keep a file open here that is gone in Jira.
 
 A file of finished work can be open here to the whole team after Jira has closed it to some. Whoever wants it gone removes it here too.
 

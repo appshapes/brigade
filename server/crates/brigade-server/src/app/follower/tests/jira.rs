@@ -1146,6 +1146,39 @@ async fn files_come_from_a_space_and_what_only_some_may_read_stays() {
     );
 }
 
+/// Somebody writes by hand that a file is gone in Jira, which is there still: it comes again with the next look, as another file. Where they
+/// removed it first, it does not, as nothing does that somebody removed here.
+#[tokio::test]
+async fn a_file_that_somebody_says_is_gone_by_hand_comes_again() {
+    let mut space = Space::with_files("files-forged").await;
+    let item = space.item(4).await["id"].as_str().unwrap().to_owned();
+    let mut seq = 900;
+    for (is_removed_first, comes_again) in [(false, true), (true, false)] {
+        let id = space.file("1").await.unwrap();
+        let mut says = vec![json!({"id": id, "gone": true, "for_good": true})];
+        if is_removed_first {
+            says.insert(0, json!({"id": id, "gone": true}));
+        }
+        for file in says {
+            // Behind what the server wrote meanwhile.
+            seq += 10;
+            let at = now().rfc3339();
+            let content = json!({"v": 1, "item": item, "seq": seq, "at": at, "by": "sam", "files": [file], "theirs": {"tool": "jira"}});
+            let path = format!("items/{item}/{seq:09}-1767225600000-{seq:08x}.json");
+            let file = brigade_board::write::File {
+                path,
+                bytes: content.to_string().into_bytes(),
+            };
+            space.rig.pushes(|_, _| file).await;
+        }
+        assert!(space.file("1").await.is_none());
+        space.after(61).await;
+        let again = space.file("1").await;
+        assert_eq!(again.is_some(), comes_again, "removed first: {is_removed_first}");
+        assert_ne!(again, Some(id));
+    }
+}
+
 /// Whether it was deleted there or only some may see it now looks the same from here, so neither can be put back. It comes anew, as another
 /// file, once it is there for everybody.
 #[tokio::test]
