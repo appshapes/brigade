@@ -6,7 +6,7 @@ on, and is done in the app and nowhere else: there is no command for it.
 
 1. Open **People** in the app. **In trial**, at the foot of the page, has each part with a sentence that says what it shows. When no part is in trial,
    nothing stands there.
-2. Press **Chosen people**, tick who is to have it, and press **Done**. You are ticked already the first time. Or press **Everybody**. A part that does something for the whole team, such as Trello or Files, has **Everybody** alone.
+2. Press **Chosen people**, tick who is to have it, and press **Done**. You are ticked already the first time. Or press **Everybody**. A part that does something for the whole team, such as Trello, Jira or Files, has **Everybody** alone.
 3. **Off** takes it away from everybody again. Nothing that is on the board is deleted.
 
 A page that somebody has open follows when it is loaded again, or when they come back to it.
@@ -17,6 +17,7 @@ A page that somebody has open follows when it is loaded again, or when they come
 | --- | --- |
 | Timeline, from 0.75.0 on | A page that shows which work items were written on along a day, and who wrote what when you point at a mark ([The timeline](../../team-member/use/board-in-a-browser.md#the-timeline-in-trial)). |
 | Trello, from 0.76.0 on | You bring a board of yours on Trello here, with its cards, comments, people and files, and see before how it will look ([below](#a-board-from-trello)). It is there when whoever runs the server has given it an account at Trello, and only an owner of the team can look and bring. |
+| Jira, from 0.78.0 on | You bring a space of yours in Jira here, with its work items, comments and people, and see before how it will look ([below](#a-space-from-jira)). It is there when whoever runs the server has given it an account at Jira, and only an owner of the team can look and bring. A team follows Trello or Jira, and not both. |
 | Files, from 0.77.0 on | Pictures and other files stand on a work item, and everybody in the team can add, open and remove them ([Files](../../team-member/use/board-in-a-browser.md#files-in-trial)). It has **Everybody** alone, and is there unless whoever runs the server turned files off. Have the members [update their plugin](../../team-member/update/README.md) to 0.77.0 first: a session on an older one sees no files, and may say that nothing was attached. |
 
 The timeline shows what every member can read on the board already, in a new form. That form makes it easy to see at which hours something was written, so tell your team before you turn it on.
@@ -163,6 +164,49 @@ Turning Trello off here lets go of nothing. The work items stay as well, and a b
 **Take the board back** by removing Brigade from it on Trello. Turning the part off here leaves Brigade on your board. It reads nothing of it then.
 
 When nothing shows up for five minutes, your company may let only its own people onto its boards. Ask an admin of your Trello workspace to let Brigade in.
+
+## A space from Jira
+
+A *space* is what Jira called a project before. You see yours as it would stand here before one press brings it. Brigade changes nothing in Jira.
+
+1. Turn **Jira** on under **In trial**, for everybody.
+2. Press **Bring it from Jira**. It is on Home while your board is empty, and on **Lists** always.
+3. Type the space's key, the letters in front of each number: in FERRY-41, it is FERRY.
+4. Let Brigade into the space in Jira, by the address that you are shown, as you would a colleague: **Space settings**, then **Access** or **People**. A role that can only read is enough. If everybody on your Jira can open the space, there is nothing to do.
+5. Put the code that you are shown into the space's description: **Space settings**, then **Details**. It shows that the space is yours. An admin of the space can do that, or one of the whole Jira. The code is good for an hour, and the page gives you another when it ends.
+6. The space shows up by itself a few seconds later. You can take the code out again. Press **See how it looks here**.
+
+While the code is not found, the page says the same of every key: that it found no code there. The key can be another, Brigade may not be let in yet, or the description has no code. Brigade cannot tell you which, because nobody is to learn here which spaces your company has.
+
+**On a Free site of Jira everybody can change every space.** The code shows there that somebody who uses that Jira put it in, and not that they look after the space. The page says so.
+
+You see your work items in the lists they would stand in, and beside them what you can still say:
+
+- **Who is who.** Choose who of the team somebody in Jira is. Of two people with one name, the page says which work they have. Programs, and people whose name Jira does not show, are not in the list. What they made comes, and what they have is nobody's here.
+- **What ends in Jira.** For each status that ends work there, say whether it is done or dropped here.
+- **What is different here,** line by line: what comes in another form, and what stays in Jira, with how many.
+
+What was read is kept in the server's memory for a quarter of an hour after your last look, and nowhere else. Nobody else in the team sees any of it yet.
+
+**What comes, and what stays in Jira:**
+
+| In Jira | Here |
+| --- | --- |
+| A work item that is open, a subtask too | A work item that keeps its key, such as FERRY-41. Its type is a tag. Work that is made here is numbered from 10001 on |
+| One that is finished | It comes while its version or its epic is not out, and without one for 14 days. What ended before stays in Jira |
+| A version | A release, with its work. An epic's name is then a tag on its work |
+| An epic, in a space with no versions | A release, with its work |
+| A work item above the epics, such as an initiative | It stays in Jira |
+| A work item or a comment that only some may read | It stays in Jira, and the page says how many there are |
+| A comment by a program or by a closed account | It stays in Jira, and the page says how many there are |
+| Colours, panels and layouts in a text | The text comes without them |
+| What looks like a password in a text | It stays in Jira, and the page names the work item |
+| Files | They stay in Jira. A work item that has some says so, with a link |
+| Sprints, estimates, components and other fields | They stay in Jira |
+
+**A space that is very large is refused:** "This space is larger than Brigade can read in one go. Finished work counts too."
+
+When the page says that Jira does not let Brigade in, or does not answer, it goes on asking by itself. Ask whoever runs your server when it stays so ([When something is wrong](../../project-owner/server/jira.md#when-something-is-wrong)).
 
 ## Who has it
 
