@@ -1335,12 +1335,7 @@ impl App {
         let tool = asked.tool()?;
         let is_jira = tool == AT_JIRA;
         // Nothing goes there yet, and no file comes from there.
-        if is_jira
-            && matches!(
-                name,
-                "write-back" | "new-work" | "files-come" | "take-back" | "leave-there"
-            )
-        {
+        if is_jira && matches!(name, "write-back" | "new-work" | "files-come" | "leave-there") {
             return Err(Error::not_on());
         }
         if name == "look" && is_jira {

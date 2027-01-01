@@ -65,6 +65,9 @@ pub trait There: Send + Sync + 'static {
     /// How many seconds before the last look what was done there is asked for again: the clocks there and here are not one.
     const OVERLAP: i64;
 
+    /// Whether nothing but the minute's question tells that a board was closed to the account and is open again. Then it is asked for in a pause too.
+    const TELLS_NO_BREAK: bool = false;
+
     /// The largest files that it takes, the smallest first, where it is one thing on one board and another on the next.
     const LARGEST: &'static [u64];
 

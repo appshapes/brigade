@@ -498,6 +498,18 @@ impl Follower {
         }
     }
 
+    /// Writes down which of the boards that are paused cannot be read, or can again: else they would go on as if nothing had been.
+    async fn sees_breaks<T: There>(
+        &self,
+        with: &With<T>,
+        paused: &[AtWork],
+        pulses: &BTreeMap<String, Pulse>,
+    ) {
+        for work in paused.iter().filter(|_| T::TELLS_NO_BREAK) {
+            self.may_be_read(with, work, pulses.get(&work.board)).await;
+        }
+    }
+
     /// Asks after all boards, or after those that were heard of, and goes to look at those that changed.
     async fn pass<T: There>(
         self: &Arc<Self>,
@@ -530,9 +542,10 @@ impl Follower {
         }
         if all.is_empty() {
             // A pause is of the boards that are read: what else there is in their workspace is told of all the same.
-            if is_minute && paused.iter().any(|work| work.whole.is_some()) {
+            if is_minute && { paused.iter() }.any(|work| T::TELLS_NO_BREAK || work.whole.is_some()) {
                 let boards = paused.iter().map(|work| work.board.clone()).collect();
-                if with.trello.pulses(&boards).await.is_ok() {
+                if let Ok(pulses) = with.trello.pulses(&boards).await {
+                    self.sees_breaks(with, &paused, &pulses).await;
                     self.sees_later_boards(with, &Vec::from_iter(&paused)).await;
                 }
             }
@@ -541,11 +554,13 @@ impl Follower {
         let is_new = |work: &AtWork| !held(&self.its).contains_key(&of(work));
         // One that has just come, or goes on again, is asked after at once.
         let asks = is_minute || all.iter().any(|work| is_new(work) && work.followed.cut.is_none());
-        let followed = all.iter().map(|work| work.board.clone()).collect();
+        let also = { paused.iter() }.filter(|_| T::TELLS_NO_BREAK);
+        let followed = all.iter().chain(also).map(|work| work.board.clone()).collect();
         let pulses = match asks {
             false => None,
             true => match with.trello.pulses(&followed).await {
                 Ok(pulses) => {
+                    self.sees_breaks(with, &paused, &pulses).await;
                     if is_minute {
                         self.sees_later_boards(with, &Vec::from_iter(all.iter().chain(&paused)))
                             .await;

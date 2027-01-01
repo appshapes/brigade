@@ -2784,7 +2784,6 @@ fn a_space_of_jira_is_brought_and_let_go_of() {
         ("write-back", json!({"is_on": true})),
         ("new-work", json!({"is_on": true})),
         ("files-come", json!({"is_on": true})),
-        ("take-back", json!({})),
     ] {
         assert_eq!(dana.ask(&world, name, with(more)).0, 404, "{name}");
     }
@@ -2796,6 +2795,59 @@ fn a_space_of_jira_is_brought_and_let_go_of() {
     dana.ok(&world, "bring", press(&again));
     followed(&mut dana, &world);
     assert_eq!(kim.ok(&world, "board", asked.clone())["cursor"], before);
+
+    // Brigade is put out of the space and let in again: it goes on once an owner has put a new code there, and by nothing else. Whoever goes on
+    // after a pause has it looked at, here in the place of the minute.
+    let looks = |owner: &mut Browser, world: &World| {
+        for is_paused in [true, false] {
+            owner.ok(world, "pause", with(json!({"is_paused": is_paused})));
+        }
+    };
+    let is_cut = |what: &'static str| move |one: &Value| one["cut"]["is"] == what;
+    jira.shuts(0, true);
+    looks(&mut dana, &world);
+    until(&mut kim, &world, "it is shut", &is_cut("taken_off"));
+    jira.moves(0, "QUAY-4", "In review");
+    jira.shuts(0, false);
+    looks(&mut dana, &world);
+    until(&mut kim, &world, "it is open again", &is_cut("added_again"));
+    let back = with(json!({}));
+    let named = |space: &str| json!({"team_ref": world.team, "space": space});
+    assert_eq!(kim.ask(&world, "take-back", back.clone()).0, 403);
+    assert_eq!(kim.ask(&world, "from-jira", named(&space)).0, 403);
+    assert_eq!(dana.ask(&world, "take-back", back.clone()).0, 409);
+    let said = dana.ok(&world, "from-jira", named(&space));
+    let other = dana.ok(&world, "from-jira", named("4711"));
+    // When Jira answered last is the same for both, as soon as it was asked for each.
+    let words = |said: &Value| {
+        let words = said.as_object().unwrap().keys().cloned();
+        words.filter(|word| word != "seen_seconds").collect::<Vec<_>>()
+    };
+    assert_eq!(
+        words(&said),
+        words(&other),
+        "it does not say which spaces there are"
+    );
+    jira.rename(0, &format!("Quay app {}", said["code"].as_str().unwrap()));
+    let since = Instant::now();
+    while dana.ok(&world, "from-jira", named(&space))["space"]["id"] != json!(space) {
+        assert!(since.elapsed() < Duration::from_secs(30), "the code is seen");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert_eq!(dana.ok(&world, "take-back", back), json!({"is": "here"}));
+    let is = until(&mut kim, &world, "it goes on", &|one| one["cut"].is_null());
+    assert_eq!(is["boards"][0]["name"], "Quay app", "{is}");
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        let all = kim.ok(&world, "board", asked.clone());
+        let mut items = all["items"].as_array().unwrap().iter();
+        if items.any(|item| item["number"] == 4 && item["list"] == "in-review") {
+            break;
+        }
+        assert!(Instant::now() < deadline, "what changed meanwhile comes: {all}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let whole = rows(&mut kim, &world).0;
 
     let kims = kim.me(&world)["teams"][0]["person_id"].clone();
     let who = with(json!({"member": "account-mira-2"}));

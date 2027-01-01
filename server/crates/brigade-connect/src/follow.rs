@@ -298,7 +298,15 @@ fn print(
         to.text(&card.title);
         to.text(&card.text);
     });
-    parts[Part::List as usize] = hashed(Part::List, &|to| to.text(&card.list));
+    // What a tool does not hand over is in no print, so that one from before is as it was.
+    parts[Part::List as usize] = hashed(Part::List, &|to| {
+        to.text(&card.list);
+        for word in [&card.stands_as, &card.ended_as] {
+            if !word.is_empty() {
+                to.text(word);
+            }
+        }
+    });
     parts[Part::Order as usize] = hashed(Part::Order, &|to| {
         to.text(&card.list);
         to.number(card.order);
@@ -345,6 +353,10 @@ fn print(
             }
         }
         to.text(&card.title);
+        if !(card.key.is_empty() && card.lines.is_empty()) {
+            to.text(&card.key);
+            to.text(&format!("{:?}", card.lines));
+        }
     });
     parts[Part::Notes as usize] = hashed(Part::Notes, &|to| {
         to.number(card.comments as u64);
@@ -584,6 +596,7 @@ impl From {
                 (into.files, into.comments_left) = (now.files, now.comments_left);
                 into.links.clone_from(&now.links);
                 (into.number, into.link) = (now.number, now.link.clone());
+                into.key.clone_from(&now.key);
             }
             Self::Stands => {
                 into.stands.clone_from(&now.stands);

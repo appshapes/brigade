@@ -334,7 +334,48 @@ async fn a_space_that_was_shut_waits_for_its_owner_and_another_code() {
     assert_eq!(space.numbers().await, [4, 5, 6, 7, 12, 13, 15]);
 }
 
-/// The same of one that is on its way: it does not go on by itself, also after a start. Its owner lets go of it and brings it again.
+/// The same where it was shut and opened again in a pause, in which no issue of it is asked for.
+#[tokio::test]
+async fn a_space_that_was_shut_in_a_pause_waits_too() {
+    let space = Space::new("pause").await;
+    space.looks().await;
+    let pauses = async |is_paused| {
+        let asks = |browser, team, tool, space| ConnectionAsk::Pause(browser, team, tool, space, is_paused);
+        space.owner(asks).await;
+    };
+    pauses(true).await;
+    space.at.moves(0, "QUAY-4", "In review");
+    let asked = space.at.count("search/jql");
+    space.after(61).await;
+    assert_eq!(space.stands().await["cut"], Value::Null);
+    space.at.shuts(0, true);
+    space.after(1).await;
+    space.at.shuts(0, false);
+    space.after(1).await;
+    pauses(false).await;
+    space.after(1).await;
+    assert_eq!(space.stands().await["cut"]["is"], "added_again");
+    assert_eq!(space.at.count("search/jql"), asked);
+    assert_eq!(space.item(4).await["elsewhere"]["list"], "Under way");
+}
+
+/// A link that somebody makes there is here with the key of the other issue and never with its title, which Jira sends also where that one is
+/// in a space that nobody brought.
+#[tokio::test]
+async fn another_issue_is_named_by_its_key_alone() {
+    let space = Space::new("linked").await;
+    space.looks().await;
+    for (id, key) in [("1004108", "QUAY-8"), ("77", "PIER-78")] {
+        let other = json!({"id": id, "key": key, "fields": {"summary": "Fold the secret pass"}});
+        let link = json!([{"type": {"inward": "is blocked by", "outward": "blocks"}, "outwardIssue": other}]);
+        space.at.edit(0, "QUAY-4", |fields| fields["issuelinks"] = link);
+        space.after(1).await;
+        let item = space.item(4).await.to_string();
+        assert!(item.contains(key) && !item.contains("the secret pass"), "{item}");
+    }
+}
+
+/// The same of a space that is shut on its way: it does not go on by itself, also after a start. Its owner lets go of it and brings it again.
 #[tokio::test]
 async fn a_space_that_is_shut_on_its_way_waits_too() {
     let space = Space::pressed_for("shut-on-its-way").await;

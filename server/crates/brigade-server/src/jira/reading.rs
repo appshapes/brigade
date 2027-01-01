@@ -255,10 +255,9 @@ impl Reads<'_> {
         let (mut whole, _) = self.begun().await?;
         let space = self.space;
         whole.rows = self.rows(|next| asks::changed(space, minutes, next)).await?;
-        let had = kept.unseen();
         whole.read(|answered| kept.takes(answered, false).ok())?;
         // One that came in the same minute is counted, and one that is no more is known still.
-        let are_all = are_all(kept.unseen() < had);
+        let are_all = are_all(kept.misses());
         if are_all {
             whole.rows = self.rows(|next| asks::rows(space, next)).await?;
             whole.read(|answered| kept.takes(answered, true).ok())?;
@@ -298,10 +297,16 @@ impl Reads<'_> {
             .filter(|issue| !kept.has(issue))
             .cloned()
             .collect();
-        let ids: Result<Vec<Id>, _> = elsewhere.iter().map(|id| id.parse()).collect();
+        let gone = self.went(kept, &elsewhere).await?;
+        Ok((space, gone))
+    }
+
+    /// Where issues are now, and which of them are not in the space any more.
+    async fn went(&mut self, kept: &mut Kept, issues: &[String]) -> Result<Vec<Gone>, Trouble> {
+        let ids: Result<Vec<Id>, _> = issues.iter().map(|id| id.parse()).collect();
         let mut gone = Vec::new();
         for (some, of) in
-            { elsewhere.chunks(MOST_ISSUES) }.zip(ids.map_err(|_| Trouble::Unread)?.chunks(MOST_ISSUES))
+            { issues.chunks(MOST_ISSUES) }.zip(ids.map_err(|_| Trouble::Unread)?.chunks(MOST_ISSUES))
         {
             let (text, (_, cannot)) = self.read(&asks::rows_of(of), asks::of_issues).await?;
             // Those that Jira could not give for now are not gone.
@@ -311,7 +316,7 @@ impl Reads<'_> {
             let went = apart(|| kept.went(some, &text).ok()).flatten();
             gone.extend(went.ok_or(Trouble::Unread)?);
         }
-        Ok((space, gone))
+        Ok(gone)
     }
 }
 

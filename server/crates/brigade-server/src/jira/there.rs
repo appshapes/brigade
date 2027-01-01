@@ -51,13 +51,12 @@ struct Its {
     rows: Option<Instant>,
     nth: u64,
     said: u64,
-    /// Whether one of its issues is missing, and the rows were read too lately to say which.
-    misses: bool,
 }
 
 impl Its {
-    fn is_due(&self, least: Duration) -> bool {
-        let every = if self.misses { least } else { least.max(ROWS_EVERY) };
+    /// `misses`: one of its issues is missing, and only the rows say which.
+    fn is_due(&self, least: Duration, misses: bool) -> bool {
+        let every = if misses { least } else { least.max(ROWS_EVERY) };
         self.rows.is_none_or(|at| at.elapsed() >= every)
     }
 }
@@ -178,7 +177,8 @@ impl Jira {
         let pulses = beats.into_iter().map(|beat| {
             let mut nth = 0;
             for its in { its.iter_mut() }.filter(|((_, space), _)| *space == beat.id) {
-                its.1.said = its.1.nth + u64::from(its.1.is_due(least));
+                let misses = its.1.kept.as_ref().is_some_and(Kept::misses);
+                its.1.said = its.1.nth + u64::from(its.1.is_due(least, misses));
                 nth += its.1.said;
             }
             let had = known.entry(beat.id).or_default();
@@ -229,9 +229,7 @@ impl Jira {
                 let are_all = |misses: bool| {
                     let mut all = self.spaces();
                     let least = all.least();
-                    let its = all.its.entry(key.clone()).or_default();
-                    its.misses |= misses;
-                    its.is_due(least)
+                    all.its.entry(key.clone()).or_default().is_due(least, misses)
                 };
                 let read =
                     reading::again(&self.calls, id, &mut kept, (minutes, are_all), (&settled, at)).await;
@@ -252,7 +250,7 @@ impl Jira {
             its.total = kept.total();
             its.kept = Some(kept);
             if are_all {
-                (its.rows, its.nth, its.misses) = (Some(Instant::now()), its.said, false);
+                (its.rows, its.nth) = (Some(Instant::now()), its.said);
             }
         }
         let space = SourceBoard {
@@ -278,6 +276,7 @@ impl Jira {
 impl There for Jira {
     const TOOL: Tool = JIRA;
     const OVERLAP: i64 = 5 * 60;
+    const TELLS_NO_BREAK: bool = true;
     const LARGEST: &'static [u64] = &[];
 
     type Requests<'a> = Nothing;

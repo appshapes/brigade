@@ -531,6 +531,8 @@ pub struct Kept {
     issues: BTreeMap<String, Issue>,
     /// The rank of each that was read as it is now. Any other one is read before something is said of it.
     read: BTreeMap<String, String>,
+    /// How many more issues Jira counted than it gave, when it gave all.
+    hidden: i64,
 }
 
 impl Kept {
@@ -556,13 +558,16 @@ impl Kept {
                 }
             }
         }
-        Ok(Self {
+        let mut kept = Self {
             space,
             types,
             versions,
             issues,
             read: BTreeMap::new(),
-        })
+            hidden: 0,
+        };
+        kept.hidden = kept.unseen();
+        Ok(kept)
     }
 
     /// Takes in what Jira answers now. `are_all`: the rows are those of all its issues, and one that is in none of them is not there any
@@ -576,6 +581,7 @@ impl Kept {
         if are_all {
             self.issues.retain(|id, _| now.issues.contains_key(id));
             self.read.retain(|id, _| now.issues.contains_key(id));
+            self.hidden = now.hidden;
         }
         for (id, row) in now.issues {
             if !are_all || self.issues.get(&id).is_none_or(|had| !had.stands_as(&row)) {
@@ -600,9 +606,13 @@ impl Kept {
         self.space.insight.total
     }
 
-    /// How many more issues Jira counts than are known. It falls when one is not there any more.
+    /// Whether one of the issues that are known is not there any more, by how many Jira counts.
     #[must_use]
-    pub fn unseen(&self) -> i64 {
+    pub fn misses(&self) -> bool {
+        self.unseen() < self.hidden
+    }
+
+    fn unseen(&self) -> i64 {
         let count = |of: usize| i64::try_from(of).unwrap_or(i64::MAX);
         count(self.total()) - count(self.issues.len())
     }
