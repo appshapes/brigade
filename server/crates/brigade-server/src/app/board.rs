@@ -1328,7 +1328,7 @@ impl Looking {
         (team_ref, build): (&str, &str),
         (source, answers, read_at): (&Source, &Answers, Moment),
         files: FilesThere,
-        there: Option<Value>,
+        mut there: Option<Value>,
     ) -> Result<String, Error> {
         let (people, connection) = (self.people(), connection_to(team_ref, source));
         let arrival = arrive(
@@ -1371,6 +1371,11 @@ impl Looking {
         then.take(&self.stand, &[])?;
         then.rows.retain(|id, _| comes.contains(id));
         let whole = then.whole(team_ref, &self.asked.reader, build, Beside::of(&self.asked))?;
+        // Whoever has a project of that name already sees what this one is called before they say yes.
+        let another = arrival.projects.iter().find(|project| project.is_another);
+        if let (Some(there), Some(project)) = (&mut there, another) {
+            there["project"] = json!(project.name);
+        }
         let beside = text(&LookBeside {
             tool: arrival.tool.name,
             boards: &arrival.boards,

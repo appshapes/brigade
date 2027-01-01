@@ -355,7 +355,7 @@ function Drawing({ shown, entries, along, opens }: Shows) {
                   <ItemMark shown={shown} item={item} /><span className="number">{numbered(item)}</span><span className="cut">{item.title}</span>
                 </a>
               ) : (
-                <span className="its-name"><span className="cut">{session ?? (theirs ? startInTool(theirs.tool) : "In the app")} <span className="quiet">{by ? (theirs ? nameThere(by, theirs) : signed(shown, by, by_id, called(shown, by))) : "Somebody"}</span></span></span>
+                <span className="its-name"><span className="cut">{session ?? (theirs ? startInTool(theirs.tool) : "In the app")} <span className="quiet">{by ? (theirs ? nameThere(by, theirs, shown.people) : signed(shown, by, by_id, called(shown, by))) : "Somebody"}</span></span></span>
               )}
               <div className="its-line">
                 {lines.map((at) => <i key={at} style={{ "--at": at } as CSSProperties} />)}

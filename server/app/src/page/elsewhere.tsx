@@ -1,7 +1,7 @@
 // What a work item says of the card that it comes from in another tool, such as Trello, and what is said of whoever is known from there alone.
 
 import { useNavigate } from "@tanstack/react-router";
-import { useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useContext, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { andOf, cameWith, cardWords, dueWords, hasWayThere, inTool, markedThere, numbered, rowsOf, toolName } from "../core/elsewhere.ts";
 import { becomes, goingTo, readBy, takesNew } from "../core/goes-there.ts";
 import { allStays, isAsked, isUnclear, staysSaid, type Has } from "../core/in-step.ts";
@@ -10,7 +10,7 @@ import type { AddedLine, BoardFollowed, Elsewhere, Event, Item, ItemWhole, Stays
 import { Pick, type At, type Option } from "./dialog.tsx";
 import { useFollowed } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
-import { called, Face } from "./looks.tsx";
+import { called, Face, PeopleContext } from "./looks.tsx";
 import { useOwns } from "./owners.tsx";
 import { useShown, useTeam, When } from "./team.tsx";
 import { useFollows } from "./timeline.tsx";
@@ -96,7 +96,7 @@ const cutAt = (address: string): string => (address.length > 60 ? `${address.sli
 
 /** Somebody marked it as complete there, and here it stands on the lists: whoever reads it says whether it is done here too. */
 export function MarkedThere({ of, history, yes }: { of: Elsewhere; history: readonly Event[]; yes: (event: MouseEvent) => void }) {
-  const marked = markedThere(of, history);
+  const marked = markedThere(of, history, useContext(PeopleContext));
   if (!marked) return null;
   const { who, at } = marked;
   const on = inTool(of.tool);

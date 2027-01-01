@@ -1732,6 +1732,8 @@ export interface SpaceLooked extends SpaceThere {
   is_everybodys: boolean;
   /** Whether Brigade may change nothing in that space. */
   only_reads: boolean;
+  /** What its project is called here, where that is not as the space: a project here has that name already. */
+  project?: string;
 }
 export interface EndThere {
   id: string;

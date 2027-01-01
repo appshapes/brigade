@@ -2645,7 +2645,13 @@ fn a_space_of_jira_is_brought_and_let_go_of() {
             .extend(more.as_object().unwrap().clone());
         of
     };
+    // Where the team has a project of that name, the owner sees what the space's is called before they bring it.
+    let first = &dana.ok(&world, "look", of.clone())["beside"];
+    assert!(first["there"].get("project").is_none());
+    let adds = json!({"do": "add-project", "name": first["boards"][0]["name"]});
+    dana.ok(&world, "act", act(&world, 1, adds));
     let look = dana.ok(&world, "look", of.clone());
+    assert_eq!(look["beside"]["there"]["project"], "Quay app (Jira)");
     let press = |look: &Value| json!({"team_ref": of["team_ref"], "tool": "jira", "reading": look["reading"], "shown": look["beside"]["shown"]});
     for (name, asks) in [("bring", &press(&look)), ("let-go", &of)] {
         assert_eq!(kim.ask(&world, name, asks.clone()).0, 403, "{name}");
@@ -2675,6 +2681,13 @@ fn a_space_of_jira_is_brought_and_let_go_of() {
     assert_eq!(
         rows(&mut kim, &world),
         (shown.clone(), look["board"]["lists"].clone())
+    );
+    let all = kim.ok(&world, "board", asked.clone());
+    let projects = all["projects"].as_array().unwrap().iter();
+    let projects: BTreeSet<_> = projects.map(|project| text(project, "name")).collect();
+    assert_eq!(
+        projects,
+        ["Quay app", "Quay app (Jira)"].map(str::to_owned).into()
     );
 
     // What the page says is so again after a start, with nobody pressing for it.

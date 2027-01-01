@@ -96,6 +96,14 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       await page.locator(".told").getByRole("button", { name: "Put this away" }).click();
       assert.equal(on.board().held.size, had + 7);
 
+      // Whoever wrote a comment there is the one of two with that name whom the number says, in their own colour.
+      const wrote = [...on.board().held.values()].map(({ whole }) => whole).find(({ elsewhere, comments }) => elsewhere?.tool === "jira" && comments.length > 0)!;
+      await on.open(`board/${wrote.id}`);
+      const note = page.locator(".beside").getByRole("listitem").filter({ hasText: "The comment number 1." });
+      await note.getByText("Mira Lund (Jira 1)", { exact: true }).waitFor();
+      await note.getByText("on Jira", { exact: true }).waitFor();
+      assert.deepEqual([await note.locator(".face").count(), await note.locator(".unsure-of").count()], [1, 0]);
+
       // What only some may read is said to everybody in the team, with what no account can count.
       const [one, other] = ["Mira Lund (Jira 1)", "Mira Lund (Jira 2)"].map((shown) => on.board().people.flatMap(({ elsewhere = [] }) => elsewhere).find((there) => there.shown === shown)!.id) as [string, string];
       const has = { [one]: { key: "FERRY-41", cards: 6 }, [other]: { key: "", cards: 0 } };

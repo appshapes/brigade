@@ -289,7 +289,7 @@ export function ItsWork({ board: its, came: all = [], isYours, isOne }: { board:
       )}
       {came.length > 0 && (
         <Its name="What came">
-          <Some of={came}>{(one) => <Row key={`${one.id} ${one.at} ${one.what}`} {...one} says={`${nameThere(one.by, one.theirs) || "Somebody"} ${cameSaid(one)}`} mark={<Writer shown={shown} name={one.by} id={undefined} theirs={one.theirs} />} end={<When at={one.at} />} />}</Some>
+          <Some of={came}>{(one) => <Row key={`${one.id} ${one.at} ${one.what}`} {...one} says={`${nameThere(one.by, one.theirs, shown.people) || "Somebody"} ${cameSaid(one)}`} mark={<Writer shown={shown} name={one.by} id={undefined} theirs={one.theirs} />} end={<When at={one.at} />} />}</Some>
         </Its>
       )}
       {(stays.length > 0 || isArchived(its)) && (

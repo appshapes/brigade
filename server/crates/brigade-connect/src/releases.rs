@@ -23,6 +23,8 @@ pub struct ProjectComes {
     /// The id of its board there.
     pub board: String,
     pub name: String,
+    /// Whether that is another than the board's own, because a project here has that one or none can have it.
+    pub is_another: bool,
 }
 
 /// A release that is new here.
@@ -57,9 +59,11 @@ pub(crate) fn come(
                 here.board.projects_named(name).is_empty()
                     && !new.any(|one| same_without_case(&one.name, name))
             };
-            let name = project_name(&board.name, tool, is_free);
+            let own = name_of(&board.name, MAX_PROJECT_NAME, tool.name);
+            let name = project_name(&own, tool, is_free);
             projects.push(ProjectComes {
                 board: board.id.clone(),
+                is_another: name != own,
                 name,
             });
         }
@@ -82,10 +86,9 @@ pub(crate) fn come(
 }
 
 /// The name that the project of a board has here: the board's, and with the tool behind it where that is taken.
-fn project_name(raw: &str, tool: Tool, is_free: impl Fn(&str) -> bool) -> String {
-    let name = name_of(raw, MAX_PROJECT_NAME, tool.name);
-    if !valid_id(&name) && !same_without_case(&name, "none") && is_free(&name) {
-        return name;
+fn project_name(name: &str, tool: Tool, is_free: impl Fn(&str) -> bool) -> String {
+    if !valid_id(name) && !same_without_case(name, "none") && is_free(name) {
+        return name.to_owned();
     }
     let behind = |nth: usize| {
         let behind = match nth {
@@ -93,7 +96,7 @@ fn project_name(raw: &str, tool: Tool, is_free: impl Fn(&str) -> bool) -> String
             nth => format!(" ({} {nth})", tool.name),
         };
         let room = MAX_PROJECT_NAME - behind.chars().count();
-        format!("{}{behind}", cut_at_a_word(&name, room))
+        format!("{}{behind}", cut_at_a_word(name, room))
     };
     (1..).map(behind).find(|name| is_free(name)).unwrap_or_default()
 }

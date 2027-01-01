@@ -37,10 +37,12 @@ export function rowsOf({ added }: Elsewhere): { name: string; all: AddedLine[] }
   return [...rows].map(([name, all]) => ({ name, all }));
 }
 
-/** Whoever wrote something there, by the name they have there. The file says beside it where that was, and here a word of its own does. */
-export function nameThere(name: string | undefined, { tool }: Theirs): string | undefined {
+/** Whoever wrote something there, by the name they have there. The file says beside it where that was, and here a word of its own does. Of several of `people` who are shown by one name there, each has the number that we gave them behind it. */
+export function nameThere(name: string | undefined, { tool, by }: Theirs, people: readonly Person[] = []): string | undefined {
   const end = `, on ${toolName(tool)}`;
-  return name?.endsWith(end) ? name.slice(0, -end.length) : name;
+  const itself = name?.endsWith(end) ? name.slice(0, -end.length) : name;
+  const its = by && people.flatMap(({ elsewhere = [] }) => elsewhere).find((one) => one.tool === tool && one.id === by)?.name;
+  return itself && its && !signsInAs({ tool, name: its }) ? `${itself} (${its})` : itself;
 }
 
 /** Which of the team's people that is, for the colour of their face and nothing more: what the file says of it proves nothing. */
@@ -81,11 +83,11 @@ export function cardWords(of: Elsewhere, list: string | undefined, history: read
 export const hasWayThere = ({ stands, gone }: Pick<Elsewhere, "stands" | "gone">): boolean => stands !== "deleted" || gone === "for some";
 
 /** Who marked a card as complete that stands open, and when. Of one that came with the mark nobody knows either. */
-export function markedThere({ tool, stands, added }: Elsewhere, history: readonly Event[]): { who?: string; at?: string } | undefined {
+export function markedThere({ tool, stands, added }: Elsewhere, history: readonly Event[], people?: readonly Person[]): { who?: string; at?: string } | undefined {
   if (stands !== "open" || !added?.complete) return undefined;
   const one = history.findLast(({ what }) => what.split("; ").includes(`marked complete ${inTool(tool)}`));
   if (!one) return {};
-  const who = one.theirs && nameThere(one.by, one.theirs);
+  const who = one.theirs && nameThere(one.by, one.theirs, people);
   return { ...(who && { who }), at: one.at };
 }
 

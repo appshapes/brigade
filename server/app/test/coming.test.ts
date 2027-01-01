@@ -103,7 +103,7 @@ test("what another tool says too stands in lines, and how it ended there beside 
   const first = `Written in Jira: The winter timetable, whole, ${link}`;
   assert.deepEqual([`${first}\n\nIt is colder.`, first, `${first} again\n\nIt is colder.`, `It is colder.\n\n${first}`].map((text) => textOf(cut, "The winter…", text)), ["It is colder.", "", `${first} again\n\nIt is colder.`, `It is colder.\n\n${first}`]);
   assert.equal(textOf(whole, "1.7", "Written in Jira: 1.7\n\nIt is colder."), "It is colder.");
-  assert.equal(textOf(whole, "1.7", "Written in Jira: 1.7\nPlanned in Jira for January 20, 2027.\n\nIt is colder."), "Planned in Jira for January 20, 2027.\n\nIt is colder.");
+  assert.equal(textOf(whole, "1.7", "Written in Jira: 1.7\nPlanned in Jira for some day.\n\nIt is colder."), "Planned in Jira for some day.\n\nIt is colder.");
 });
 
 /** Lantern with these releases, and work of the stand-in in the first of them. */

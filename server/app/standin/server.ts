@@ -241,7 +241,7 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
     const left = look.board.items.filter(({ id }) => !board.held.has(id));
     one.of = look.board.items.length;
     if (one.cards === 0) board.took({ lists: look.board.lists, people: peopleOf(look) });
-    if (cards > 0) board.took({ items: left.slice(0, cards).map((item) => wholeOf(item, there)) });
+    if (cards > 0) board.took({ items: left.slice(0, cards).map((item) => wholeOf(item, there, look.beside.people)) });
     one.cards = look.board.items.filter(({ id }) => board.held.has(id)).length;
     if (one.cards === one.of) return (isFollowed(board).told = tells(board, "arriving", one.cards)), delete one.of, void (one.is = "here");
     setTimeout(comes, every, board, look).unref();

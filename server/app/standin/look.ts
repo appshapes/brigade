@@ -75,9 +75,10 @@ export const peopleOf = ({ beside }: LookAnswer): Person[] =>
   beside.people.map(({ id, name, username, person_id, here }) => ({ id: person_id, elsewhere: [{ tool: beside.there ? "jira" : "trello", id, name: username, shown: name }], ...(!here && { name, not_here: true as const }) }) as Person);
 
 /** A work item of the example as the board has it once it came. Its comments are old, and no news to anybody. */
-export function wholeOf({ comments, commented: _, old_comments: __, as_it_came: ______, given: ___, notes: ____, answered_by: _____, files: _______, ...item }: Item, { id: board_id, name, tool }: Followed): Whole {
+export function wholeOf({ comments, commented: _, old_comments: __, as_it_came: ______, given: ___, notes: ____, answered_by: _____, files: _______, ...item }: Item, { id: board_id, name, tool }: Followed, people: LookAnswer["beside"]["people"]): Whole {
   const by = tool === "jira" ? "Mira Lund, on Jira" : "Mira Lund, on Trello";
-  const theirs = { tool, old: true as const };
+  const one = people.find(({ username }) => username === "Jira 1");
+  const theirs = { tool, old: true as const, ...(one && { by: one.id }) };
   return {
     ...item, created_by: by, created_theirs: theirs,
     elsewhere: { tool, id: item.id, number: item.number, board_id, board: name, stands: "open", link: tool === "jira" ? "https://strait-ferries.example/browse/FERRY-41" : "https://trello.com/c/MadeUp" },

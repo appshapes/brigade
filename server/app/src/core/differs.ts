@@ -1,6 +1,6 @@
 // What is different here of a Jira space that comes (work item 833), line by line as the look before it has them. The server says numbers.
 
-import type { LeftThere, LookAnswer, SpaceThere } from "../shapes.ts";
+import type { LeftThere, LookAnswer, SpaceLooked, SpaceThere } from "../shapes.ts";
 import { count, differences, many, quoted, type Said } from "./look.ts";
 import { listed } from "./project.ts";
 
@@ -18,21 +18,22 @@ export function forSome(left: readonly LeftThere[], { for_some, hidden }: Pick<S
 }
 
 /** `done`: the name of the list here for what is finished. */
-export function differs(there: SpaceThere & { only_reads?: boolean }, { boards, left, numbers_from: from }: Pick<LookAnswer["beside"], "boards" | "left" | "numbers_from">, done: string): Said[] {
+export function differs(there: SpaceThere & Partial<Pick<SpaceLooked, "only_reads" | "project">>, { boards, left, numbers_from: from }: Pick<LookAnswer["beside"], "boards" | "left" | "numbers_from">, done: string): Said[] {
   const said: Said[] = [];
   const says = (what: string, then: string) => said.push({ what, then });
   const isVersions = there.releases_are === "versions";
 
   if (there.key) says("The keys stay.", `${there.key} is called that here too.${from === undefined ? "" : ` Work that is made here is numbered from ${from} on.`}`);
 
-  const project = "This space has a project of its own here.";
+  const its = `has a project of its own here${there.project ? `, called ${quoted(there.project)}` : ""}.`;
+  const project = `This space ${its}`;
   const noWork = (n: number) => `${n === 1 ? "has" : "have"} no open work and ${n === 1 ? "stays" : "stay"} in Jira.`;
   if (there.releases > 0) {
     const others = there.epics > 0 ? ` ${there.epics === 1 ? "One" : count(there.epics)} more ${noWork(there.epics)}` : "";
     const then = there.releases === 1 ? "comes as a release, with its work." : "come as releases, each with its work.";
     says(many(there.releases, isVersions ? "version" : "epic"), `${then}${isVersions ? " The name of an epic stays on its work as a tag." : others} ${project}`);
   } else if (there.epics > 0) says(many(there.epics, "epic"), `${noWork(there.epics)} ${project}`);
-  else says("This space", "has a project of its own here.");
+  else says("This space", its);
 
   if (there.above > 0) says(`${many(there.above, "work item")} above the epics,`, `of the type${there.above_types.length === 1 ? "" : "s"} ${listed(there.above_types.map(quoted))}, ${there.above === 1 ? "stays" : "stay"} in Jira.`);
   if (there.subtasks > 0) says(many(there.subtasks, "subtask"), there.subtasks === 1 ? "comes as a work item, and says what it is part of." : "come as work items, and each says what it is part of.");
