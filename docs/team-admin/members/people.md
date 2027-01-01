@@ -111,7 +111,7 @@ brigade board name me 'Alice Moreau'         # your own, for every member
 brigade board name 484045be ''               # the label again
 ```
 
-In the app it is `Name…` beside a person under `People`, and `Your name in <team>…` in the menu at your own name.
+In the app it is `Edit…` beside a person under `People`, and `Your name in <team>…` in the menu at your own name.
 
 - The name is shown everywhere on the board at once, in what they did before too: on cards, comments, Home and the filters, and in what `brigade work-item` prints.
 - **The label stays what it is.** Teammates message and find the person by it, and `brigade work-item assign --to` takes the label, or the name where it is one person's alone.
@@ -120,6 +120,47 @@ In the app it is `Name…` beside a person under `People`, and `Your name in <te
 - A name that somebody else on the board has or goes by, or did, is refused (`conflict`, `name_taken`), and so is `bob` where a colleague is `bob@example.com`. Where two have such an address, you can give it to one of them.
 - Somebody who joins later with a label that is a person's given name waits for your word, as with a label. On a server newer than 0.17.0 so does one who joins with a name that somebody had before, or was only invited by, also as the part of their address before the at sign: whoever you invited as Max comes back as `max@example.com` when they install Brigade. They go on waiting when that name is given up, until you say who they are.
   Where the name is one from before, the line says so. When they are somebody new, `No, somebody new` or `brigade board part <installation>` gives them the name.
+
+## Say what somebody does
+
+Under the name on the page `People` there can be a line that says what a person does in the team. Everybody can write their own, and an owner of the team anybody's. It has 80 characters at most, and stands on that page alone.
+In the app it is the second field behind `Edit…`. In a session or a terminal, with the words on stdin:
+
+```sh
+printf 'Runs the booking pages' | brigade board describe me
+printf 'Harbour offices and timetables' | brigade board describe 484045be   # anybody's, for an owner of the team
+brigade board describe 484045be --clear                                      # no line any more
+```
+
+`brigade board people` prints it for an owner. It needs a server and a plugin from 0.78.0 on.
+
+## The gateways in the list
+
+The [gateways](../../project-owner/server/gateways.md) that the team's server runs stand after the people, as `Email`, `Slack` and `Microsoft Teams`, each with a line that says what it carries. They are no people: none is offered where you
+choose an owner, whose work something is or who is asked, and none waits for your word. None can be joined with a person, parted from its computer, made an owner, given the team or invited (`is_a_gateway`). An owner can give one another name or another line with `Edit…`, and an empty field gives back what it had.
+When the server's operator turns one off, or you put it out of the team, it goes from the list, and what it wrote keeps its name. In the roster and in messages it stays `mail-gateway`, `slack-gateway` or `teams-gateway`.
+
+In `brigade board people` each has `(gateway)` before its line. A gateway of a Supabase project, and the webhook gateway, are in the list as members, because the server does not run them. A server before 0.78.0 lists its own so too.
+
+**If a gateway was joined with a person** on an older server, by `The same as…` or `brigade board join`, the update to 0.78.0 sets the two apart. `People` and `brigade board people` tell you for a month who stands alone again.
+The person keeps their accounts, their computers, an owner's place and everything that was done as that one person. Look at two things:
+
+- **The name.** If you had joined the person into the gateway, and not the gateway into the person, they are called `mail gateway` as before the update. Give them their own with `Edit…`. A name that you had given the two can be missing: give it again.
+- **What the gateway wrote** while they were joined stays the person's, and so does what it wrote before, if they had been joined since. Nothing says any more which of the two it was.
+
+**If the list still has somebody called `mail gateway`, `slack gateway` or `Microsoft Teams gateway`** beside the gateway itself, that is most likely what the gateway was before the update to 0.78.0, before it joined the team anew, or on the server that your team came from. The server does not decide it by itself, because a colleague's computer can have had that name too, and then the work is your colleague's.
+So `People` asks you under **These wait for your word**: Is “mail gateway” the gateway Email? Look at what it did.
+
+- **`Yes`**: its work reads as the gateway's, and it leaves the list. This cannot be undone.
+- **`No, name them…`**: give them their name. You are asked no more while they have it. With an empty name the question is there again. That is also the way when you had named the old gateway yourself: take its name away, press `Yes`, and give the gateway that name.
+
+In a session or a terminal `brigade board people` shows the command for a yes:
+
+```sh
+brigade board join <the old one's> <the gateway's>
+```
+
+Everybody else is refused with `is_a_gateway`: whoever has a computer in the team, an account or an invitation, another label or a name that you gave them. While the old member still has its computer in the team, [put that out first](revoke-a-member.md).
 
 ## People who came with Trello
 
@@ -145,6 +186,8 @@ costs, and has the rule that makes Claude Code ask you each time. `--json` gives
 | --- | --- |
 | `unauthorized` | you do not own the team, which is all a server says to anyone who does not. `name me` and `open` are every member's |
 | `config`, `server_lacks_board_name` | the server knows people and is older than names: its operator updates it |
+| `conflict`, `is_a_gateway` | one of the two is a gateway of the server and no person ([The gateways in the list](#the-gateways-in-the-list)) |
+| `config`, `server_lacks_board_describe` | the server is older than 0.78.0 and keeps no such line: its operator updates it |
 | `config`, `server_lacks_board_people` | the team is on another backend, or on a server that does not know people yet |
 | `invalid_input` | the word names no line, person or installation, or more than one: use more of the id |
 | `usage` | the words are none of the command's |

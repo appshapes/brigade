@@ -873,6 +873,13 @@ impl State {
         }
     }
 
+    /// Applies one more record of the entry that was made last, before it is in the log.
+    pub fn go_on(&mut self, entry: &mut Entry, record: Record) {
+        debug_assert_eq!(entry.sequence, self.entries);
+        self.apply(&record);
+        entry.records.push(record);
+    }
+
     /// Applies the next entry of the log: the records one request made.
     ///
     /// # Errors

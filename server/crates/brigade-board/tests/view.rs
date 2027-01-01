@@ -1042,3 +1042,32 @@ fn a_project_counts_what_awaits_a_release() {
     ));
     assert_eq!(row(&dropped), [2, 1, 5, 1]);
 }
+
+#[test]
+fn what_a_gateway_is_called_by_itself_is_nobodys_label() {
+    let id = "00000000000000a1";
+    let person = json!({"name": "Slack", "gateway": {"kind": "slack", "name": "Slack"}});
+    let of = |id: &str, person: &Value| {
+        let file = json!({"v": 1, "item": id, "seq": 1, "at": "2026-01-01T00:00:00Z", "person": person});
+        (
+            format!("people/{id}/000000001-1767225600000-00000001.json"),
+            file.to_string(),
+        )
+    };
+    let read = |files: &[(String, String)]| {
+        Board::of({ files.iter() }.map(|(path, file)| (path.as_str(), file.as_bytes())))
+    };
+    let board = read(&[of(id, &person)]);
+    let gateway = board.people.now(id).unwrap();
+    assert_eq!(gateway.name, "Slack");
+    assert!(!gateway.goes_by("Slack"));
+    let called = |board: &Board| -> Vec<String> {
+        let found = board.people.called("slack");
+        found.iter().map(|who| who.id.clone()).collect()
+    };
+    assert_eq!(called(&board), [id]);
+    // Somebody who has that name is who it means.
+    let lee = json!({"name": "Slack", "named": {"label": "lee"}, "labels": [{"label": "lee"}]});
+    let board = read(&[of(id, &person), of("00000000000000b2", &lee)]);
+    assert_eq!(called(&board), ["00000000000000b2"]);
+}

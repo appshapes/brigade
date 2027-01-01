@@ -316,7 +316,7 @@ runner has no board. A `make release-pin` run again after the pin is already on 
 - **`publish` is refused (`unfinished`)** while a work item in the release is not done, or a roadmap item in it has not ended. Finish it, or ask the owner
   where it goes, and move it. `--unfinished <next>` moves every such work item at once.
 - **A roadmap item in the release brings all the finished work under it**, also what landed after the tag or ships nothing
-  ([ADR 0140](../../decisions/0140-take-the-work-under-a-roadmap-item-into-its-release.md)). `release show` prints that work under it: hold each against the tag before
+  ([ADR 0141](../../decisions/0141-take-the-work-under-a-roadmap-item-into-its-release.md)). `release show` prints that work under it: hold each against the tag before
   `publish`, and put one that the tag does not have into the next release.
 - **A release that is out** takes a forgotten work item with `brigade release carried`, once that is in Done. One that
   it did not carry needs two commands: `brigade release carried Brigade <v> <n> --not`, and

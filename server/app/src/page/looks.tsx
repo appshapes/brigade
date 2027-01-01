@@ -87,6 +87,8 @@ export function Writer({ shown, name, id, theirs }: { shown: Shown; name: string
 export function Face({ name, id, isUnsure = false }: { name: string | undefined; id?: string | undefined; isUnsure?: boolean }) {
   const people = useContext(PeopleContext);
   if (!name) return <span className="face nobody" aria-hidden="true" />;
+  const gateway = people.find((one) => one.id === id)?.gateway;
+  if (gateway) return <span className="face gate" aria-hidden="true"><Icon is={gateway.kind === "email" ? "mail" : "comment"} /></span>;
   // What is in brackets behind a name is a label, and no name.
   const itself = name.replace(/@.*/, "").replace(/\s*\(.*/, "") || name;
   const letters = itself.split(/[\s._-]+/).filter(Boolean);

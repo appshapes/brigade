@@ -116,6 +116,8 @@ kbd {
   display: inline-grid; flex: none; place-items: center; width: 20px; height: 20px; border-radius: 50%;
   background: oklch(0.5 0.1 var(--hue)); color: var(--on-face); font-size: var(--tiny); font-weight: var(--strong); line-height: 1; letter-spacing: 0;
 }
+.face.gate { background: var(--chosen); color: var(--quiet); }
+.face.gate > .icon { width: 13px; height: 13px; }
 .face.nobody { border: 1.5px dashed var(--faint); background: none; }
 .face.unsure-of { border: 1.5px dashed var(--quiet); background: none; color: var(--quiet); }
 /* It is one word to whoever reads, and stands whole where the line is cut: the name gives way. */
@@ -527,6 +529,7 @@ dialog.picker .refused { flex: none; margin: 10px 10px 0; }
 /* With more in it than the window has room for, what it is sent with is scrolled to. */
 dialog.picker .inside > :is(.what-for, .mark-it) { min-height: 0; overflow-y: auto; }
 .what-for input { width: 100%; }
+.what-for textarea { min-height: var(--control); padding-block: calc((var(--control) - 1.5em) / 2 - 1px); }
 .what-for button { justify-self: end; }
 /* What sessions say of it: words of others, set apart from the work item's own. */
 .at-work { padding: 4px 12px; border-radius: var(--round-card); background: var(--sunk); }
@@ -837,6 +840,10 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
 .settings li > span:not(.space, .face, .quiet) { min-width: 0; max-width: 70%; overflow-wrap: anywhere; }
 /* A person's sessions beside the name, and below the line what each says. */
 .folks li > .face + span { flex: none; width: 42%; }
+.folks .they-do { color: var(--text); }
+/* A gateway has no sessions beside it, so its words have that room. */
+.folks li.gate > .face + span { flex: 1 1 0; width: auto; max-width: none; }
+.folks li.gate > .space { flex: none; }
 .settings li > span.folds-it { margin-left: -8px; }
 .settings .folds-it > button { display: inline-flex; font-weight: inherit; }
 .settings li > .its-sessions { flex: none; order: 1; width: calc(100% - 28px); margin: 0 0 4px 28px; padding: 0 12px; list-style: none; border-radius: var(--round-card); background: var(--sunk); }
@@ -855,7 +862,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .settings:not(.folks) li > span:not(.named, .space, .face, .quiet) { flex: 1 1 0; max-width: none; }
   .settings:not(.folks) li:has(> span:not(.named, .space, .face, .quiet)):not(:has(> .space ~ button ~ button)) > .space { flex: none; }
   /* For the team's owner a person's one button stands on that line as well, and what the sessions say before it, as the keys reach it. */
-  .own.folks li:has(> .space ~ button) > .space { flex: 1 0 100%; }
+  .own.folks li:not(.gate):has(> .space ~ button) > .space { flex: 1 0 100%; }
   .own.folks li:has(> .space ~ button) > :is(.folds-it, .its-sessions) { order: 0; }
   /* On a phone the sessions stand under the name. */
   @media (min-width: 761px) {
@@ -1173,7 +1180,7 @@ progress::-moz-progress-bar { border-radius: var(--pill); background: var(--good
   .folks li > .face + span { flex: 1; width: auto; max-width: none; }
   .folks li > .space { flex: none; }
   .folks > li > button + button { margin-left: -2px; }
-  .own.folks li:has(> .space ~ button) > .space { flex: 1 0 100%; }
+  .own.folks li:not(.gate):has(> .space ~ button) > .space { flex: 1 0 100%; }
   .own.folks li:has(> .space ~ button) > :is(.folds-it, .its-sessions) { order: 0; }
   .its-sessions .many a { display: inline-block; margin: 0 -3px; padding: 9px 3px; }
   .settings li > span.folds-it { flex: none; order: 1; width: calc(100% - 20px); max-width: none; margin: -8px 0 0 20px; }

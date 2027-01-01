@@ -57,6 +57,7 @@ func capabilities() []string {
 		protocol.CapabilityBoardExchange,
 		protocol.CapabilityBoardPeople,
 		protocol.CapabilityBoardOwners,
+		protocol.CapabilityBoardDescribe,
 		protocol.CapabilityBoardApp,
 		protocol.CapabilityBoardFiles,
 		"message.receive",

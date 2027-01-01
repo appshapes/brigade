@@ -10,6 +10,38 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 From 0.74.0 on a release is the plugin, the Brigade server and the board's app under one number, and its section has a part for the plugin and one for the server and its app. The
 server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGELOG.md).
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing.
+- **Team Admin:** if your team has a mail, Slack or Microsoft Teams gateway of its Brigade server, open **People** once after the server's update to 0.78.0. It asks "Is “mail gateway” the gateway Email?", for each gateway. Press **Yes**, and the gateway's old work reads as the gateway's; press **No, name them…** if that was somebody's computer, and give them their name. Until then both stand in the list, and nothing else changes. If you had given the gateway a name yourself, you are not asked: the old one keeps that name, beside `Email`. Take the name away from it with **Edit…**, press **Yes**, and give the name to the gateway
+  ([The gateways in the list](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md#the-gateways-in-the-list)).
+- **Project Owner:** nothing before the update. Going back to 0.77.0 afterwards loses the lines that say what somebody does, and they have to be written again.
+
+### Plugin
+
+#### Added
+
+- **`brigade board describe` says in one line what somebody does** (work item 796, ADR 0139): `describe me` for every member, `describe <person>` for an owner, with the words on stdin or `--clear`. `brigade board people` prints the lines, and says which of the people are gateways of the server. It needs a Brigade server from 0.78.0 on
+  ([Say what somebody does](docs/team-admin/members/people.md#say-what-somebody-does)). For whoever writes an adapter or a server: the capability `board.describe`, one command and one path, which both may leave out
+  ([BAP/1, 4.4.12](docs/protocol-v1.md#4412-the-people-of-a-board), [The REST backend, section 3e](docs/backend-rest-v1.md#3e-the-people-of-a-teams-board)).
+
+### Server and app
+
+#### Added
+
+- **People says what somebody does, and what a gateway is** (work item 796, ADR 0139). Everybody can write a line about themselves, and an owner one about anybody: `Name…` is now `Edit…` and has both fields. The server's own gateways stand after the people as Email, Slack and Microsoft Teams, with a line on what each carries, and are offered nowhere that a person is chosen
+  ([The gateways in the list](docs/team-admin/members/people.md#the-gateways-in-the-list)).
+  A gateway can no longer be joined with a person, parted, made an owner, given the team or invited: the server refuses it with `is_a_gateway`. What a gateway was before the update stays in the list as `mail gateway`, `slack gateway` or `Microsoft Teams gateway`, with its old work, until an owner says under `People` that it was the gateway. One that an owner had joined with a person by mistake is set apart at the update, and `People` and `brigade board people` tell an owner who stands alone again: look whether the name of that person is right then
+  ([A gateway that was joined with a person](docs/team-admin/members/people.md#the-gateways-in-the-list)).
+  Going back to 0.77.0 loses the lines, and they have to be written again.
+
+#### Fixed
+
+- **A card that goes to Trello beside one that still waits to be moved there gets a place of its own** (work item 793). It could get the same one, and Trello then showed the two in
+  either order.
+
 ## [0.77.0] — 2026-12-31
 
 **Who must act**

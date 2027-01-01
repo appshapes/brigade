@@ -88,6 +88,23 @@
         "since"
       ]
     },
+    "BoardApart": {
+      "properties": {
+        "person_id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "named": {
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "required": [
+        "name"
+      ]
+    },
     "BoardChange": {
       "properties": {
         "path": {
@@ -223,6 +240,49 @@
         "confirmed"
       ]
     },
+    "BoardDescribe": {
+      "properties": {
+        "person_id": {
+          "type": "string"
+        },
+        "says": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object",
+      "required": [
+        "says"
+      ]
+    },
+    "BoardDescribeResult": {
+      "properties": {
+        "team_ref": {
+          "type": "string"
+        },
+        "person_id": {
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        },
+        "changed": {
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "required": [
+        "team_ref",
+        "person_id",
+        "changed"
+      ]
+    },
     "BoardFile": {
       "properties": {
         "id": {
@@ -251,6 +311,61 @@
       "required": [
         "id",
         "print"
+      ]
+    },
+    "BoardGateway": {
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        },
+        "ended": {
+          "type": "boolean"
+        },
+        "before": {
+          "items": {
+            "$ref": "#/$defs/BoardInviter"
+          },
+          "type": "array"
+        },
+        "apart": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoardGatewayApart"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object",
+      "required": [
+        "kind"
+      ]
+    },
+    "BoardGatewayApart": {
+      "properties": {
+        "people": {
+          "items": {
+            "$ref": "#/$defs/BoardApart"
+          },
+          "type": "array"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "type": "object",
+      "required": [
+        "people",
+        "at"
       ]
     },
     "BoardInstallation": {
@@ -741,6 +856,19 @@
           "anyOf": [
             {
               "$ref": "#/$defs/BoardNamed"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "says": {
+          "type": "string"
+        },
+        "gateway": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoardGateway"
             },
             {
               "type": "null"

@@ -78,6 +78,7 @@ impl Rig {
             caller: hash.as_deref(),
             may_create: self.may_create,
             may_own: self.may_own,
+            carries: None,
             app: Some("https://brigade.example.com"),
             keeps_files: false,
             path,
@@ -4702,6 +4703,7 @@ enum Asks {
     BoardPart,
     BoardOwner,
     BoardName,
+    BoardDescribe,
     BoardOpen,
     BoardInvite,
     BoardWithdraw,
@@ -4738,6 +4740,7 @@ fn asks(command: &Command) -> Asks {
         Command::BoardPart { .. } => Asks::BoardPart,
         Command::BoardOwner { .. } => Asks::BoardOwner,
         Command::BoardName(..) => Asks::BoardName,
+        Command::BoardDescribe(..) => Asks::BoardDescribe,
         Command::BoardOpen(_) => Asks::BoardOpen,
         Command::BoardInvite(..) => Asks::BoardInvite,
         Command::BoardWithdraw { .. } => Asks::BoardWithdraw,
@@ -4789,7 +4792,7 @@ fn every_request_the_server_reads_ends_the_key_of_the_owner_that_asks_it_or_leav
     // and is refused.
     use Leaves::{ARecord, ARefusal, Nothing};
     let secret = secret_of(ELSEWHERE, "kept-from-the-other-backend");
-    let requests: [OwnersAsk; 44] = [
+    let requests: [OwnersAsk; 45] = [
         (
             "/v1/team/create",
             |_, _, _, _| json!({"team_name": "second"}),
@@ -4985,6 +4988,12 @@ fn every_request_the_server_reads_ends_the_key_of_the_owner_that_asks_it_or_leav
         (
             "/v1/board/name",
             |_, _, _, _| json!({"team_ref": ELSEWHERE, "person_id": "00000000000000bb", "name": "Dana"}),
+            ARefusal,
+            false,
+        ),
+        (
+            "/v1/board/describe",
+            |_, _, _, _| json!({"team_ref": ELSEWHERE, "person_id": "00000000000000bb", "says": "The app"}),
             ARefusal,
             false,
         ),

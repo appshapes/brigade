@@ -795,7 +795,7 @@ function First({ shown, children }: { shown: Shown; children: ReactNode }) {
   // Whoever has read this has been welcomed, whoever puts the first one there.
   const [isAway, putAway] = useOnce("welcome");
   useEffect(() => void (isAway || store.position < 0 || putAway()));
-  const isAlone = shown.people.length === 1;
+  const isAlone = shown.people.filter(({ gateway }) => !gateway).length === 1;
   return (
     <div className="page first-time">
       {children}
