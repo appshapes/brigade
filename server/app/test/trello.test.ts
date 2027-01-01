@@ -12,7 +12,7 @@ import type { LookName } from "../standin/look.ts";
 import { happened } from "../src/core/followed.ts";
 import { ago, noBoardYet, troubleSaid } from "../src/core/from-trello.ts";
 import { elsewhere, TEAMS, THERE } from "../standin/server.ts";
-import { BROWSERS, card, dialog, KINDS, Session, until } from "./browser.ts";
+import { BROWSERS, card, dialog, KINDS, Session, stopsTheClock, until } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
 
 const examples = JSON.parse(await readFile(join(import.meta.dirname, "../examples/look.json"), "utf8")) as { answers: { result: LookAnswer } }[];
@@ -735,7 +735,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
       Object.assign(server.switches.brings, { cards: 0, every: 20 });
       await comes(page);
       await page.waitForURL(/\/board$/);
-      await page.clock.install();
+      await stopsTheClock(page);
       await page.reload();
       await page.locator(".state-bar").getByText("Ferry app is on its way from Trello.").waitFor();
       const asked = () => server.asked.get("followed")!;
@@ -1112,7 +1112,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
     const on = await owned();
     try {
       const page = await on.open("lists");
-      await page.clock.install();
+      await stopsTheClock(page);
       await page.getByRole("button", { name: "Bring it from Trello" }).click();
       await dialog(page).getByRole("button", { name: /^See how it looks here/ }).click();
       await its(page).getByRole("heading", { level: 2 }).waitFor();

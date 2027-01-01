@@ -247,18 +247,47 @@ export function hold({ server: { switches } }: Session): () => void {
 
 /**
  * Runs in the page: nothing is asked there because time went by. On a slow machine it goes by within a step of a test, and the app's second
- * try would hide that its first one is broken. Out go the looks at set times of 5 seconds and more, a wait of 30 and more, and the end of a
- * request after 20 and more; what comes within a second or two stays. A test that is about the time sets the page's clock itself
- * (`page.clock`), which puts the looks and the waits back.
+ * try would hide that its first one is broken. Out go the looks at set times of 5 seconds and more, a wait of 10 and more, and the end of a
+ * request after 20 and more. What stays is a try again of what was refused or had no answer, until it has one: that one is the page's first
+ * way on. So does the page that counts down to its next try. A test that is about the time stops the page's clock (`stopsTheClock`), which puts the looks and the waits back.
  */
 function withoutTime(): void {
-  const [every, later, ends] = [window.setInterval, window.setTimeout, AbortSignal.timeout];
+  const [every, later, ends, asks] = [window.setInterval, window.setTimeout, AbortSignal.timeout, window.fetch];
+  const refused = new Set<string>();
   Object.assign(window, {
     setInterval: (then: () => void, each = 0, ...rest: []) => (each >= 5000 ? 0 : every(then, each, ...rest)),
-    setTimeout: (then: () => void, after = 0, ...rest: []) => (after >= 30_000 ? 0 : later(then, after, ...rest)),
+    setTimeout: (then: () => void, after = 0, ...rest: []) => (after >= 10_000 && refused.size === 0 ? 0 : later(then, after, ...rest)),
+    fetch: async (...given: Parameters<typeof fetch>) => {
+      const { pathname } = new URL(given[0] instanceof Request ? given[0].url : given[0], location.href);
+      try {
+        const answer = await asks.apply(window, given);
+        if (!pathname.startsWith("/app/api/")) return answer;
+        // What the board does not take is answered, and nothing tries it again.
+        const says = (await answer.clone().json().catch(() => undefined)) as { ok: boolean; error?: { retryable: boolean } } | undefined;
+        refused[says && (says.ok || !says.error?.retryable) ? "delete" : "add"](pathname);
+        return answer;
+      } catch (error) {
+        // What the page itself broke off was not refused.
+        if ((error as Error).name !== "AbortError") refused.add(pathname);
+        throw error;
+      }
+    },
   });
   AbortSignal.timeout = (after) => (after >= 20_000 ? new AbortController().signal : ends.call(AbortSignal, after));
 }
+
+/**
+ * From now on the time of this page's context goes on only as the test says (`page.clock.runFor`). A clock that is set and goes on by itself
+ * would bring back what `withoutTime` takes out, and a wait of a minute would see it.
+ */
+export async function stopsTheClock(page: Page): Promise<void> {
+  // It is set a minute back first: the clock goes on until it is stopped, and cannot be stopped at a time that is over by then.
+  await page.clock.install({ time: Date.now() - 60_000 });
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+}
+
+/** The page of a tool looks again every ten seconds at how its board is. This goes past the next look, on a page whose clock `stopsTheClock`. */
+export const looksAgain = (page: Page): Promise<void> => page.clock.runFor(11_000);
 
 /** Waits until it is so, and says what never was. */
 export async function until(isSo: () => boolean | Promise<boolean>, what: string): Promise<void> {

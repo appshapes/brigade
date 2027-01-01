@@ -1168,7 +1168,11 @@ describe("every act with the keyboard alone", () => {
     await page.keyboard.press("i");
     await until(() => acts() === 1, "the first key's act");
     // What scrolls soon after the wheel is the person's, and a busy machine can take longer than that to scroll.
-    await page.clock.setFixedTime(new Date());
+    await page.evaluate(() => {
+      const now = Date.now();
+      globalThis.Date = new Proxy(Date, { get: (real, name) => (name === "now" ? () => now : Reflect.get(real, name)) });
+      if (Date.now() !== now) throw new Error("the date goes on");
+    });
     await page.mouse.wheel(0, 400);
     await until(async () => ![a, b, undefined].includes(await pointed(page)), "another card under the pointer");
     await rests(column(page, "todo").locator(".cards"));

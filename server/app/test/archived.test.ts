@@ -8,7 +8,7 @@ import { heardFollowed, isBringingArchived, isNotBringingArchived, LATER, nextIn
 import { Failed } from "../src/core/ask.ts";
 import type { ArchivedCards, BoardFollowed, FollowedAnswer } from "../src/shapes.ts";
 import { TEAMS, THERE } from "../standin/server.ts";
-import { BROWSERS, dialog, KINDS, Session } from "./browser.ts";
+import { BROWSERS, dialog, KINDS, looksAgain, Session, stopsTheClock } from "./browser.ts";
 
 const board = (archived?: ArchivedCards, more: Partial<BoardFollowed> = {}): BoardFollowed =>
   ({ id: "b", name: "Ferry app", link: "", by: "p", since: "2026-12-30T10:00:00Z", is: "here", cards: 22, ...(archived && { archived }), ...more });
@@ -151,11 +151,13 @@ for (const name of BROWSERS) describe(`the archived cards of a Trello board, in 
       await line(page).getByText("An owner of the team can bring them.").waitFor();
       assert.equal(await line(page).getByRole("button").count(), 0);
       on.server.switches.owns = true;
+      await stopsTheClock(page);
       await on.open("trello");
       await asks(page).click();
       await dialog(page).waitFor();
-      // Somebody pauses it in another tab: the question goes with the button.
+      // Somebody pauses it in another tab, which this page hears at its next look: the question goes with the button.
       on.server.switches.stands = { ...on.server.switches.stands, paused: { by: on.board().people[0]!.id, since: new Date().toISOString() } };
+      await looksAgain(page);
       await dialog(page).waitFor({ state: "detached" });
       assert.equal(await line(page).getByRole("button").count(), 0);
     } finally {
