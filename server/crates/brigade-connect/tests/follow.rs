@@ -16,7 +16,9 @@ use brigade_connect::arrive::Here;
 use brigade_connect::follow::{Following, Prints, board_then, came_in, follow};
 use brigade_connect::past::{Of, archived_here, archived_there, past, room_for_archived};
 use brigade_connect::right::put_right;
-use brigade_connect::source::{Checklist, Does, Gone, Source, SourceBoard, SourceCard, SourceList, Tick};
+use brigade_connect::source::{
+    Checklist, Does, Gone, How, Source, SourceBoard, SourceCard, SourceList, Tick,
+};
 use brigade_connect::trello::{TRELLO, stands};
 use brigade_connect::{Answers, Awaited, Changes, arrive, let_go};
 
@@ -586,7 +588,10 @@ fn a_card_ends_only_where_the_tool_says_that_it_is_gone() {
 /// Of a card that the tool shows to some people alone now, or that cannot be read any more (work item 832).
 #[test]
 fn a_card_that_can_be_read_again_is_seen_again() {
-    for gone in [FOR_SOME, UNREADABLE] {
+    for (how, gone, state) in [
+        (How::ForSome, FOR_SOME, "open"),
+        (How::Unreadable, UNREADABLE, "ended"),
+    ] {
         let mut both = Both::new();
         both.minute = 5;
         both.sets(2, title("We work on it"));
@@ -598,17 +603,12 @@ fn a_card_that_can_be_read_again_is_seen_again() {
             .into_iter()
             .map(|card| Gone {
                 card: card.to_owned(),
-                ..Gone::default()
+                to: None,
+                how,
             })
             .collect();
         both.minute += 1;
-        let mut changes = both.look();
-        for file in &mut changes.files {
-            let says = format!(r#""stands":"deleted","gone":"{gone}""#);
-            let text = String::from_utf8(std::mem::take(&mut file.bytes)).unwrap();
-            file.bytes = text.replace(r#""stands":"deleted""#, &says).into_bytes();
-        }
-        both.takes(&changes);
+        both.looks();
         let is = |both: &Both, nth: usize| {
             let item = both.item(nth);
             let from = item.elsewhere.as_ref().unwrap();
@@ -616,7 +616,8 @@ fn a_card_that_can_be_read_again_is_seen_again() {
         };
         let as_is =
             |state: &str, stands: &str, gone: &str| (state.to_owned(), stands.to_owned(), gone.to_owned());
-        assert_eq!(is(&both, 1), as_is("ended", "deleted", gone));
+        // Who sees it there can work on it still, and nothing says so of one that cannot be read.
+        assert_eq!(is(&both, 1), as_is(state, "deleted", gone));
         assert_eq!(
             is(&both, 2),
             as_is("open", "deleted", gone),
@@ -640,6 +641,38 @@ fn a_card_that_can_be_read_again_is_seen_again() {
         }
         both.is_in_step();
     }
+}
+
+/// The way in which it went can be another one later: what was shown to some alone is deleted after all, and then its work item ends. A
+/// card that was moved to a board that the tool does not name is no deleted one.
+#[test]
+fn a_card_that_went_one_way_can_go_another() {
+    let mut both = Both::new();
+    let cards = both.there.cards.len();
+    both.there
+        .cards
+        .retain(|card| card.id != "card1" && card.id != "card3");
+    assert_eq!(both.there.cards.len() + 2, cards);
+    let went = |nth: usize, how: How| Gone {
+        card: format!("card{nth}"),
+        to: None,
+        how,
+    };
+    let is = |both: &Both, nth: usize| {
+        let item = both.item(nth);
+        let from = item.elsewhere.as_ref().unwrap();
+        [&item.state, &from.stands, &from.gone].map(String::clone)
+    };
+    both.there.gone = vec![went(1, How::ForSome), went(3, How::Moved)];
+    both.looks();
+    assert_eq!(is(&both, 1), ["open", "deleted", "for some"]);
+    assert_eq!(is(&both, 3), ["ended", "moved", ""]);
+    both.is_in_step();
+    both.there.gone = vec![went(1, How::AsSaid)];
+    both.minute += 1;
+    both.looks();
+    assert_eq!(is(&both, 1), ["ended", "deleted", ""]);
+    both.is_in_step();
 }
 
 #[test]
