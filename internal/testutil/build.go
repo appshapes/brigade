@@ -8,6 +8,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/appshapes/brigade/internal/limits"
 )
 
 // VersionLDFlagTarget is the linker symbol the release stamps the version
@@ -31,7 +33,8 @@ func exeSuffix() string {
 // pkg is a package pattern relative to the repository root, for example
 // "./cmd/brigade". The build uses the release flags — -trimpath and
 // CGO_ENABLED=0 — so that the artefact under test is the artefact that
-// ships (plan 9.4).
+// ships (plan 9.4), but for the tag this test was itself built with: the
+// longer limits of internal/limits, which `make test` sets (ADR 0149).
 //
 // -race is never passed: the race detector needs cgo and CGO_ENABLED=0
 // turns it off, which is exactly the combination plan 7.3 forbids. The test
@@ -54,7 +57,7 @@ func Build(tb testing.TB, pkg string) string {
 func BuildStamped(tb testing.TB, pkg, version string) string {
 	tb.Helper()
 	out := filepath.Join(tb.TempDir(), path.Base(pkg)+exeSuffix())
-	args := []string{"build", "-trimpath", "-o", out}
+	args := []string{"build", "-trimpath", "-tags", limits.Tag, "-o", out}
 	// Coverage across the process boundary (plan 9.4). BRIGADE_COVER=1
 	// instruments the child so that a `go tool covdata` run over GOCOVERDIR
 	// sees what the tests drove through the real binary rather than only

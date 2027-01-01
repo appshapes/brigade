@@ -15,6 +15,7 @@ import (
 	"github.com/appshapes/brigade/internal/harness/inbound"
 	"github.com/appshapes/brigade/internal/harness/sessionmap"
 	"github.com/appshapes/brigade/internal/harness/watchstate"
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/procutil"
 	"github.com/appshapes/brigade/internal/protocol"
 )
@@ -89,7 +90,7 @@ type whoamiServer struct {
 // serverBudget is how long whoami waits for the team's server: long enough
 // for one far away, short enough for a command that answers from this
 // machine's files when the server is down.
-const serverBudget = 3 * time.Second
+const serverBudget = 3 * limits.Times * time.Second
 
 // The watcher words of whoamiDelivery.
 const (

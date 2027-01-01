@@ -285,7 +285,7 @@ func TestProofCrashResumeTimingConstantsMatchTheSources(t *testing.T) {
 	// budget_watcher_exit is a hang catcher on the CLOSE path, so it must exceed one full liveness tick plus
 	// the death close budget; below that sum a healthy run would time out.
 	poll := crashResumeSourceInt(t, "internal/harness/watch/watch.go", `DefaultPollInterval\s*=\s*([0-9]+) \* time\.Second`)
-	death := crashResumeSourceInt(t, "internal/harness/watch/watch.go", `DefaultCloseWaitDeath\s*=\s*([0-9]+) \* time\.Second`)
+	death := crashResumeSourceInt(t, "internal/harness/watch/watch.go", `DefaultCloseWaitDeath\s*=\s*([0-9]+) \* limits\.Times \* time\.Second`)
 	if got := crashResumeShellInt(t, "budget_watcher_exit"); got <= poll+death {
 		t.Errorf("budget_watcher_exit = %ds but one liveness tick (%ds) plus the death close budget (%ds) is %ds: a healthy close would time out",
 			got, poll, death, poll+death)

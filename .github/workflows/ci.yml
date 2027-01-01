@@ -95,7 +95,8 @@ jobs:
     # and 25 is twice the whole job with a save, which leaves room for a cold cache. On Blacksmith's runner it
     # was 15, from 0.3 + 4.4 + 5 + 1 = 10.7 (the drill of 2026-11-22, run 45021004506, a test that sleeps an hour
     # in `scripts/ci`, failed the job 6 min 21 s in, with the test named). Raise the timeout, or let the step
-    # grow, and this goes up with it.
+    # grow, and this goes up with it. The job's last step runs one more Go test, under 5m (work item 827): it began
+    # no later than 9.3 minutes in on that run, so a hang there ends by 9.3 + 5 + 1 = 15.3, before the save.
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
@@ -185,9 +186,12 @@ jobs:
       - uses: denoland/setup-deno@v2
         with: {deno-version: v2.6.2}
       - run: make functions-check deno=deno
+      # What the tests build has longer limits and a plain flush (ADR 0149). This one test runs the program as it
+      # ships: with no tag, `internal/testutil` builds it with none.
+      - run: go test -count=1 -timeout 5m -run '^TestSessionLifecycleThroughTheRealBinary$' ./internal/harness/e2e/
 
-  # golangci-lint for darwin, linux and windows, then once per mutant tag, and the plain gofmt check: seven
-  # golangci-lint runs that share nothing with the tests, so they are a job beside `fast` rather than a minute
+  # golangci-lint for darwin, linux and windows, then once per mutant tag and three times for the tests' limits, and the plain
+  # gofmt check: ten golangci-lint runs that share nothing with the tests, so they are a job beside `fast` rather than a minute
   # inside it (card 245; 60 s to 84 s as a step of `fast` on runs 42871717045, 42864136414 and 42854679565).
   lint:
     runs-on: ubuntu-24.04

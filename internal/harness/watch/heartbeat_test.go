@@ -205,6 +205,7 @@ func TestHeartbeatCarriesTranscriptFacts(t *testing.T) {
 func TestOneShotHeartbeatCarriesTranscriptFacts(t *testing.T) {
 	t.Parallel()
 	fx := newFixture(t, fixtureOptions{sink: true})
+	fx.childHearsNoClose()
 	now := time.Now().UTC().Format(time.RFC3339)
 	fx.useFake(fakeadapter.Script{
 		Describe: fakeadapter.DescribeJSON("1", "message.receive", "session.inbound", "session.model", "session.context_used_tokens"),

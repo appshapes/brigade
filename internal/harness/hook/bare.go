@@ -9,6 +9,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/appshapes/brigade/internal/adapterkit"
+	"github.com/appshapes/brigade/internal/limits"
 )
 
 // bareCallWait is how long a `brigade` with no arguments waits for a
@@ -17,7 +18,7 @@ import (
 // stdin that nobody writes to, which must not hold the usage error back
 // for good. It stays under the shortest timeout the hooks have, five
 // seconds, with room for the launcher.
-const bareCallWait = 3 * time.Second
+const bareCallWait = 3 * limits.Times * time.Second
 
 // maxBareDocument bounds what is read of stdin to find a hook's event.
 // It is far above maxStdinBytes on purpose: `hook prompt` exits 0 on a

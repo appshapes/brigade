@@ -99,7 +99,7 @@ func (r *run) runGrok() int {
 		budget = r.deps.GrokStartBudget
 	}
 	if r.args.sub == SubSessionEnd {
-		budget = 500 * time.Millisecond
+		budget = grokEndBudget
 	}
 	r.grokDeadline = time.Now().Add(budget)
 	release, err := r.lockGrokHook()

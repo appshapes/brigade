@@ -471,6 +471,7 @@ func TestWatchStateFollowsTheConnection(t *testing.T) {
 func TestWatchStateBeforeTheFirstChildIsReady(t *testing.T) {
 	t.Parallel()
 	fx := newFixture(t, fixtureOptions{sink: true})
+	fx.childHearsNoClose()
 	late := readyLine(t)
 	late.DelayMS = 600_000
 	fx.useFake(fakeadapter.Script{Watch: &fakeadapter.WatchScript{Lines: []fakeadapter.WatchLine{late}}})

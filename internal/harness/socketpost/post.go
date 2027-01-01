@@ -34,6 +34,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
@@ -50,9 +51,9 @@ const (
 // The deadlines of 6.7: connect and write are each bounded at 5 s.
 const (
 	// DefaultDialTimeout bounds the connect.
-	DefaultDialTimeout = 5 * time.Second
+	DefaultDialTimeout = 5 * limits.Times * time.Second
 	// DefaultWriteTimeout bounds the two writes together.
-	DefaultWriteTimeout = 5 * time.Second
+	DefaultWriteTimeout = 5 * limits.Times * time.Second
 )
 
 // Network is the address family of the inbox socket on macOS and Linux;

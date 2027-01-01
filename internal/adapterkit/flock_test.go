@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/appshapes/brigade/internal/adapterkit"
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
@@ -382,8 +383,10 @@ func TestFlockTimeoutBoundBetweenTwoProcesses(t *testing.T) {
 	}()
 	waitForFile(t, ready, "holder ready")
 
+	// The bound as it ships, in a program with longer limits too: this test waits it out.
+	const bound = adapterkit.DefaultLockTimeout / limits.Times
 	start := time.Now()
-	_, err := adapterkit.LockFile(lock, adapterkit.DefaultLockTimeout)
+	_, err := adapterkit.LockFile(lock, bound)
 	elapsed := time.Since(start)
 	perr := asProtocol(t, err)
 	if perr.Code != protocol.CodeUnavailable {
@@ -395,8 +398,8 @@ func TestFlockTimeoutBoundBetweenTwoProcesses(t *testing.T) {
 	if perr.Details["reason"] != "lock_timeout" {
 		t.Fatalf("details = %v, want reason=lock_timeout", perr.Details)
 	}
-	if elapsed < adapterkit.DefaultLockTimeout {
-		t.Fatalf("bound fired after %v, before its %v", elapsed, adapterkit.DefaultLockTimeout)
+	if elapsed < bound {
+		t.Fatalf("bound fired after %v, before its %v", elapsed, bound)
 	}
 	t.Logf("10s bound fired after %v against a holder in another process", elapsed)
 

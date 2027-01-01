@@ -15,6 +15,7 @@ import (
 	"github.com/appshapes/brigade/internal/harness/backoff"
 	"github.com/appshapes/brigade/internal/harness/sessionmap"
 	"github.com/appshapes/brigade/internal/harness/watch"
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/protocol"
 	"github.com/appshapes/brigade/internal/testutil"
 	"github.com/appshapes/brigade/internal/testutil/fakeadapter"
@@ -252,7 +253,7 @@ func TestRealDepsAreTheDocumentedDefaults(t *testing.T) {
 	if d.HeartbeatInterval != 0 || d.LeaseSeconds != 0 || d.SyncListInterval != 0 {
 		t.Errorf("heartbeat %s, lease %d, roster %s: want all three left to the map", d.HeartbeatInterval, d.LeaseSeconds, d.SyncListInterval)
 	}
-	if d.PollInterval != 2*time.Second || d.ReadyTimeout != 10*time.Second {
+	if d.PollInterval != 2*time.Second || d.ReadyTimeout != 10*limits.Times*time.Second {
 		t.Errorf("intervals: %+v", d)
 	}
 	if watch.DefaultHeartbeatInterval != 30*time.Second || watch.DefaultLeaseSeconds != 90 ||
@@ -265,7 +266,7 @@ func TestRealDepsAreTheDocumentedDefaults(t *testing.T) {
 	if d.SyncInterval != time.Minute || watch.DefaultSyncListInterval != 15*time.Second {
 		t.Errorf("sync: apply every %s, roster every %s by default; want 1m and 15s", d.SyncInterval, watch.DefaultSyncListInterval)
 	}
-	if d.CloseWaitClean != time.Second || d.CloseWaitDeath != 3*time.Second || d.ReplaceWait != 2*time.Second {
+	if d.CloseWaitClean != limits.Times*time.Second || d.CloseWaitDeath != 3*limits.Times*time.Second || d.ReplaceWait != 2*limits.Times*time.Second {
 		t.Errorf("budgets: %+v", d)
 	}
 	if d.GiveUpFailures != 10 || d.GiveUpWindow != 5*time.Minute || d.LogRotateBytes != 5_000_000 {

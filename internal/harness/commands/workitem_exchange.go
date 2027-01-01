@@ -13,6 +13,7 @@ import (
 	"github.com/appshapes/brigade/internal/harness/teamfile"
 	"github.com/appshapes/brigade/internal/harness/teamstore"
 	"github.com/appshapes/brigade/internal/harness/workitem"
+	"github.com/appshapes/brigade/internal/limits"
 	"github.com/appshapes/brigade/internal/protocol"
 )
 
@@ -20,11 +21,11 @@ import (
 // server, its reading and its push together (work item 584). Past it the
 // command ends as it does without a server: with its change made, which the
 // watcher, or the next command, sends.
-const boardBudget = 2 * time.Second
+const boardBudget = 2 * limits.Times * time.Second
 
 // boardReserve is the part of it that the reading leaves for the push of
 // what the command writes, so that a slow line holds up neither for good.
-const boardReserve = 700 * time.Millisecond
+const boardReserve = 700 * limits.Times * time.Millisecond
 
 // boardDeepEvery is how often a command on a machine with no watcher reads
 // every file of the board against what the server has: a file that a crash
