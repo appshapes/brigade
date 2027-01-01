@@ -167,8 +167,8 @@ test("whoever goes by another name there has it behind their own", () => {
   assert.deepEqual([who("dana", "danawhitfield"), who("Mira Lund", "miralund"), who("Mira Lund", "mira_lund7"), who("Sam 2", "sam2")], ["@danawhitfield", undefined, undefined, undefined]);
   assert.equal(alsoThere({ name: "Kim" }, "trello"), undefined);
   // The number that tells two of one name apart is nobody's way to sign in.
-  const two = allThere(["1", "2"].map((id) => ({ id, name: `Mira Lund (Jira ${id})`, labels: [], not_here: true as const, elsewhere: [{ tool: "jira", id, name: `Jira ${id}`, shown: `Mira Lund (Jira ${id})` }] })), "jira");
-  assert.deepEqual(two.map(({ also, who }) => [also, who]), [[undefined, "Mira Lund (Jira 1)"], [undefined, "Mira Lund (Jira 2)"]]);
+  const two = allThere(["1", "2"].map((id) => ({ id, name: `Mira Lund (Jira ${id})`, labels: [], not_here: true as const, elsewhere: [{ tool: "jira", id, name: `Jira ${id}`, shown: "Mira Lund" }] })), "jira");
+  assert.deepEqual(two.map(({ name, also, who }) => [name, also, who]), [1, 2].map((nth) => [`Mira Lund (Jira ${nth})`, undefined, `Mira Lund (Jira ${nth})`]));
 });
 
 test("of two who are shown by one name there each has what they sign in with, also where that says no more", () => {

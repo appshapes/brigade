@@ -108,7 +108,7 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       assert.deepEqual([await note.locator(".face").count(), await note.locator(".unsure-of").count()], [1, 0]);
 
       // What only some may read is said to everybody in the team, with what no account can count.
-      const [one, other] = ["Mira Lund (Jira 1)", "Mira Lund (Jira 2)"].map((shown) => on.board().people.flatMap(({ elsewhere = [] }) => elsewhere).find((there) => there.shown === shown)!.id) as [string, string];
+      const [one, other] = ["Jira 1", "Jira 2"].map((name) => on.board().people.flatMap(({ elsewhere = [] }) => elsewhere).find((there) => there.name === name)!.id) as [string, string];
       const has = { [one]: { key: "FERRY-41", cards: 6 }, [other]: { key: "", cards: 0 } };
       switches.stands = { space: { key: "FERRY-41", for_some: 1, hidden: 3, has }, left: [{ why: "comments_for_some", board: "Ferry app", count: 9 }], archived: { here: 0, there: 12, can_come: 12 } };
       await side(page).click();

@@ -130,8 +130,12 @@ export function allThere(people: readonly Person[], tool: string): OneThere[] {
     const name = one.shown || (person.not_here ? person.name : one.name || person.name);
     return { id: one.id, name, username: one.name, also: alsoThere({ name, elsewhere: [one] }, tool), who: name, person };
   }));
-  // Of two of one name each has what they sign in with, also where that says no more than the name.
-  for (const one of all) if (one.username && isShared(one.name, all)) [one.also, one.who] = [signsInAs({ tool, name: one.username }) ? `@${one.username}` : one.username, `${one.name} (${one.username})`];
+  // Of two of one name each has what they sign in with, also where that says no more than the name. A number of ours is a part of the name.
+  for (const one of all.filter(({ name, username }) => username && isShared(name, all))) {
+    one.who = `${one.name} (${one.username})`;
+    if (signsInAs({ tool, name: one.username! })) one.also = `@${one.username}`;
+    else one.name = one.who;
+  }
   return all.sort((a, b) => Number(!!a.person.not_here) - Number(!!b.person.not_here) || a.name.localeCompare(b.name));
 }
 
