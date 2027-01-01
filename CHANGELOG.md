@@ -10,7 +10,7 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 From 0.74.0 on a release is the plugin, the Brigade server and the board's app under one number, and its section has a part for the plugin and one for the server and its app. The
 server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGELOG.md).
 
-## [Unreleased]
+## [0.78.0] — 2027-01-01
 
 **Who must act**
 
@@ -21,6 +21,8 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   ([Put new work on Trello](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md#put-new-work-on-trello)).
   Your releases may get more work, with nothing to do for it: where a roadmap item of yours names a release, the work under it is in that release from the update on, though nobody wrote it on the work: its finished work leaves the lists when the release is published. To keep a work item out of it, give it a release of its own ([Keep its releases](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/projects.md#keep-its-releases)).
 - **Project Owner:** nothing before the update. Going back to 0.77.0 afterwards loses the lines that say what somebody does, and they have to be written again.
+  Where the app's file of your server has a part `jira`, going back asks more of you. Take that part out before you go back, or 0.77.0 does not start. And do not update to 0.78.0 a second time after that: wait for the release after it. 0.78.0 would read each team's space from Jira in another way than its owner chose, and change the team's board by itself
+  ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
 
 ### Plugin
 
