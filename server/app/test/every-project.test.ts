@@ -36,6 +36,17 @@ for (const browser of BROWSERS) {
       await opened.close();
     });
 
+  each("a project of which a work item is in progress under no roadmap item does not say that nothing is", async (session, page) => {
+    const none = [...session.board().held.values()].map(({ whole }) => whole);
+    for (const whole of none) if (whole.in_project === PIER) delete whole.in_project, delete whole.project;
+    const [one] = none.filter(({ kind, state, roadmap }) => !kind && state === "open" && !roadmap);
+    Object.assign(one!, { project: PIER, in_project: PIER, list: "todo", stands: "lists" });
+    await session.open("projects");
+    await stands(page, "Pier").getByText("Nothing is in progress").waitFor();
+    session.board().act("sam takes it", { do: "move", id: one!.id, list: "doing" }, SAM);
+    await until(async () => !(await stands(page, "Pier").innerText()).includes("Nothing is in progress"), "no word of it");
+  });
+
   each("the side bar leads to every project, each with how it stands, and each leads to its page", async (session, page) => {
     await session.open("board");
     const heading = page.getByRole("navigation", { name: "The board" }).getByRole("link", { name: "Projects", exact: true });

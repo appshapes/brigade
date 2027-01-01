@@ -7,7 +7,7 @@ import { answerTo, asksOf, follow, grouped, headOf, isOfProject, linesOf, others
 import { ofProject, onProject } from "../core/named.ts";
 import { dayOf, isToAnswer, labelOf, listed, nextOf, released, releaseName, releasesOf, requirementOf, standingOf, type Standing } from "../core/project.ts";
 import type { Shown } from "../core/store.ts";
-import { roadmapOf } from "../core/view.ts";
+import { isInProgress, roadmapOf } from "../core/view.ts";
 import { useRows } from "./aim.ts";
 import { Empty, isPlain } from "./bar.tsx";
 import { atOf } from "./dialog.tsx";
@@ -101,10 +101,12 @@ function Stands({ shown, row }: { shown: Shown; row: ProjectRow }) {
   const { last } = released({ releases: row.releases ?? [] });
   const next = nextOf(row.releases ?? []);
   const [now, ...others] = roadmapOf(shown).parts.now.filter(({ in_project }) => in_project === row.id);
+  // Work that is under no roadmap item is in progress as well.
+  const isAtWork = shown.items.some((item) => item.in_project === row.id && isInProgress(shown, item));
   const about: ReactNode[] = [
     last.length > 0 ? `Released: ${listed(last.map(releaseName))}` : "No release yet",
     ...(typeof next === "number" ? [`Next: ${next} releases`] : next.length > 0 ? [`Next: ${listed(next.map(releaseName))}`] : []),
-    now ? <>Now: {numbered(now)} <span className="of-now" data-title={now.title}><span>{now.title}</span></span>{others.length > 0 && ` and\u00a0${others.length}\u00a0more`}</> : "Nothing is in progress",
+    ...(now ? [<>Now: {numbered(now)} <span className="of-now" data-title={now.title}><span>{now.title}</span></span>{others.length > 0 && ` and\u00a0${others.length}\u00a0more`}</>] : isAtWork ? [] : ["Nothing is in progress"]),
   ];
   return (
     <li>

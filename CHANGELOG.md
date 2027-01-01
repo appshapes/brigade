@@ -52,6 +52,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 - **Two people who have one name on Trello are told apart** (work item 813), wherever you pick somebody: each has the username behind the name, `Kim Ortiz (kim-ortiz)`. After the first look at the board both read `Kim Ortiz (Trello)`, and where changes go to Trello
   the card went to whichever of them you had picked. "Who is who" on the page **Trello** and its question name the username too, and "And on it" at a work item shows the name that somebody has here today
   ([Work that comes from Trello](docs/team-member/use/work-items.md#work-that-comes-from-trello)).
+- **The page Projects no longer says `Nothing is in progress` while somebody works on the project** (work item 832). It looked at roadmap items alone, and passed over a work item that is under none.
 - **A card that goes to Trello beside one that still waits to be moved there gets a place of its own** (work item 793). It could get the same one, and Trello then showed the two in
   either order.
 
