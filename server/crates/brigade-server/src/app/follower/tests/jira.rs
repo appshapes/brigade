@@ -803,7 +803,8 @@ async fn a_version_comes_out_here_as_it_does_there() {
     // It was not out after all. The one of the two that was finished long ago does not come back.
     space.at.version(0, "Spring", is_out(false));
     space.after(1).await;
-    assert!(!space.release("10080").await.0.is_out());
+    let (release, within) = space.release("10080").await;
+    assert_eq!((release.is_out(), within), (false, vec![4, 6, 7]));
     assert_eq!(space.numbers().await, [4, 5, 7, 12, 13, 15]);
     let after = space.cursor().await;
     space.after(61).await;
@@ -827,6 +828,122 @@ async fn a_version_comes_out_here_as_it_does_there() {
     assert!(!space.release("10090").await.0.dropped);
     // No time there says that an issue names one less: the rows of all do.
     space.after(61).await;
+    let after = space.cursor().await;
+    space.after(61).await;
+    assert_eq!(space.cursor().await, after);
+}
+
+/// Work that somebody here put into another release than it has there, or into none, is said on the page until both have it in the same one.
+/// Of work that has none there it is not said.
+#[tokio::test]
+async fn work_that_is_in_another_release_here_is_told_of() {
+    let space = Space::new("other-release").await;
+    space.looks().await;
+    let apart = async || {
+        let all = space.stands().await["apart"].clone();
+        let all = all.as_array().into_iter().flatten();
+        all.map(|one| (one["number"].as_i64().unwrap(), one["what"].clone()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(apart().await, []);
+    let (spring, february) = (space.release("10080").await, space.release("10090").await);
+    assert_eq!((&spring.1, &february.1), (&vec![4, 6], &vec![12]));
+    let id = |release: &(Release, Vec<i64>)| json!([release.0.record.id]);
+    for (number, add, remove) in [
+        (6, id(&february), id(&spring)),
+        (12, json!([]), id(&february)),
+        (5, id(&spring), json!([])),
+    ] {
+        let item = space.item(number).await;
+        assert_eq!(item["releases"] == Value::Null, number == 5, "{item}");
+        let act = json!({"do": "releases", "id": item["id"], "add": add, "remove": remove});
+        space.acts(act).await;
+    }
+    assert_eq!(
+        apart().await,
+        [(6, json!(["release"])), (12, json!(["no_release"]))]
+    );
+
+    // There it goes to the same one.
+    let of = |id: &str| json!([{"id": id, "name": "any", "released": false, "archived": false}]);
+    space
+        .at
+        .edit(0, "QUAY-6", |fields| fields["fixVersions"] = of("10090"));
+    space.after(1).await;
+    assert_eq!(apart().await, [(12, json!(["no_release"]))]);
+    assert_eq!(space.release("10090").await.1, [6]);
+
+    // What was taken out of one here is not put back into it with the rest: 6 is done and goes out with it, 12 is in it there alone.
+    for is_out in [true, false] {
+        space
+            .at
+            .version(0, "2027-02-01", |version| version["released"] = json!(is_out));
+        space.after(1).await;
+        let (release, within) = space.release("10090").await;
+        assert_eq!((release.is_out(), within), (is_out, vec![6]));
+    }
+}
+
+/// A release that an issue got there comes with whatever else was done to it in that minute, and the next one that it gets leaves alone what
+/// somebody here did with the others.
+#[tokio::test]
+async fn a_release_comes_beside_every_other_change() {
+    let space = Space::new("beside-release").await;
+    space.looks().await;
+    let of = |ids: &[&str]| -> Value {
+        let one = |id: &&str| json!({"id": id, "name": "any", "released": false, "archived": false});
+        ids.iter().map(one).collect()
+    };
+    space.at.edit(0, "QUAY-4", |fields| {
+        fields["fixVersions"] = of(&["10090"]);
+        fields["summary"] = json!("Show the tides");
+    });
+    space.at.moves(0, "QUAY-5", "In review");
+    space
+        .at
+        .edit(0, "QUAY-5", |fields| fields["fixVersions"] = of(&["10090"]));
+    space.after(1).await;
+    assert_eq!(space.item(4).await["title"], "Show the tides");
+    assert_eq!(space.release("10090").await.1, [4, 5, 12]);
+    assert_eq!(space.release("10080").await.1, [6]);
+
+    let id = async |id: &str| json!([space.release(id).await.0.record.id]);
+    let act = json!({"do": "releases", "id": space.item(4).await["id"], "add": id("10080").await, "remove": id("10090").await});
+    space.acts(act).await;
+    space.at.edit(0, "QUAY-4", |fields| {
+        fields["fixVersions"] = of(&["10090", "10201"])
+    });
+    space.after(1).await;
+    let (of_1_8, of_february, of_harbour) = (
+        space.release("10080").await.1,
+        space.release("10090").await.1,
+        space.release("10201").await.1,
+    );
+    assert_eq!((of_1_8, of_february), (vec![4, 6], vec![5, 12]));
+    assert!(of_harbour.contains(&4), "{of_harbour:?}");
+    let after = space.cursor().await;
+    space.after(61).await;
+    assert_eq!(space.cursor().await, after);
+}
+
+/// Work goes with the epic above it, also where nobody touched the work itself: a sub-task with its story, and what is finished once its epic has
+/// open work and is a release for that.
+#[tokio::test]
+async fn work_goes_with_its_epic() {
+    let space = Space::of("with-epic", "PIER").await;
+    space.looks().await;
+    assert_eq!(space.release("1005102").await.1, [9]);
+    let under = |id: &str| json!({"id": id, "key": "any"});
+    space
+        .at
+        .edit(0, "PIER-6", |fields| fields["parent"] = under("1005102"));
+    space
+        .at
+        .edit(0, "PIER-13", |fields| fields["parent"] = under("1005103"));
+    space.after(1).await;
+    assert_eq!(space.release("1005102").await.1, [6, 7, 9]);
+    assert_eq!(space.release("1005101").await.1, [8]);
+    assert_eq!(space.release("1005103").await.1, [10, 13]);
     let after = space.cursor().await;
     space.after(61).await;
     assert_eq!(space.cursor().await, after);

@@ -5,7 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use brigade_board::Board;
 use brigade_board::change::{Fields, valid_id};
-use brigade_board::elsewhere::{AddedLine, EPIC, MAX_LINE, ReleaseElsewhere, VERSION, in_tool};
+use brigade_board::elsewhere::{
+    ARCHIVED, AddedLine, EPIC, MAX_LINE, ReleaseElsewhere, STANDS_DONE, STANDS_OPEN, VERSION, in_tool,
+};
 use brigade_board::item::Item;
 use brigade_board::marks::MAX_RELEASES_NAMED;
 use brigade_board::projects::{Links, MAX_PROJECT_NAME};
@@ -15,7 +17,7 @@ use brigade_board::time::Instant;
 use brigade_board::write::{File, Refused};
 
 use crate::apart::apart;
-use crate::arrive::{Arrival, CardComes, Here, cut_at_a_word, id_of, name_of};
+use crate::arrive::{Arrival, CardComes, Here, cut_at_a_word, id_of, known_cards, name_of};
 use crate::follow::board_then;
 use crate::source::{ReleasesAre, SourceBoard, SourceCard, SourceRelease, Tool};
 use crate::withheld::clean_under;
@@ -275,20 +277,61 @@ impl ReleasesHere {
     }
 }
 
-/// Which releases a work item is put into and taken out of, where its card names others than it did; none where it is in them already. One
-/// that somebody here gave it stays, and so does one that is out.
-pub(crate) fn turned(item: &Item, (card, raw): (&CardComes, &SourceCard), here: &Here<'_>) -> Option<Links> {
-    let named = card.fields.releases.iter().flat_map(|links| &links.add);
-    let is_dropped = |id: &&String| {
-        let release = here.board.release(id).filter(|one| !one.is_out() && !one.dropped);
-        let from = release.and_then(|one| one.elsewhere.as_ref());
-        from.is_some_and(|from| from.connection == here.connection && !raw.releases.contains(&from.id))
-    };
-    let links = Links {
-        add: named.filter(|id| !item.releases.contains(id)).cloned().collect(),
-        drop: item.releases.iter().filter(is_dropped).cloned().collect(),
-    };
-    (links != Links::default()).then_some(links)
+/// Puts each work item into the releases that its card is in by now, and takes it out of those that it left there, by what the tool said of it
+/// last: what somebody here did with a release stays. What is not done is not put into one that is out, and what was carried by one stays in it.
+fn turned(
+    board: &SourceBoard,
+    arrival: &Arrival,
+    here: &Here<'_>,
+    then: &Board,
+) -> Result<Vec<File>, Refused> {
+    let all = || board.releases.iter().flatten();
+    let id = |one: &str| id_of(here.connection, is(board), one);
+    let mut named: BTreeMap<&str, Vec<(String, bool)>> = BTreeMap::new();
+    for one in all() {
+        let of = id(&one.id);
+        let Some(release) = then.release(&of) else {
+            continue;
+        };
+        for card in &one.cards {
+            let its = named.entry(card).or_default();
+            // One that is out on both sides takes nothing in any more.
+            its.push((of.clone(), !(one.is_out && release.is_out())));
+        }
+    }
+    let goes: BTreeSet<String> = { all().map(|one| &one.id).chain(&board.releases_gone) }
+        .map(|one| id(one))
+        .filter(|one| then.release(one).is_some_and(|release| !release.is_out()))
+        .collect();
+    let out: BTreeSet<String> = { all().filter(|one| one.is_out) }
+        .map(|one| id(&one.id))
+        .collect();
+    let known = known_cards(arrival.tool, then);
+    let its = known.iter().filter(|(_, item)| {
+        item.elsewhere.as_ref().is_some_and(|from| {
+            let stands = [STANDS_OPEN, STANDS_DONE, ARCHIVED].contains(&from.stands.as_str());
+            stands && from.connection == here.connection && from.board_id == board.id
+        })
+    });
+    let turns = its.filter_map(|(card, item)| {
+        let (named, said) = (
+            named.get(card).map_or(&[][..], Vec::as_slice),
+            &item.said.releases,
+        );
+        let is_left = |one: &&String| goes.contains(*one) && !named.iter().any(|(its, _)| its == *one);
+        let drop: Vec<String> = said.iter().filter(is_left).cloned().collect();
+        let stays = item.releases.iter().filter(|one| !drop.contains(one)).count();
+        let is_new = |(one, takes): &&(String, bool)| {
+            *takes && !said.contains(one) && (!out.contains(one) || !then.done_by(item).is_empty())
+        };
+        let new = named.iter().filter(is_new).map(|(one, _)| one.clone());
+        let links = Links {
+            add: new.take(MAX_RELEASES_NAMED.saturating_sub(stays)).collect(),
+            drop,
+        };
+        (links != Links::default()).then_some((*item, links))
+    });
+    write(turns, arrival)
 }
 
 /// The changes of the releases that are here already: another name, another text, out, not out after all, and one that will not come out.
@@ -313,7 +356,8 @@ pub(crate) fn turn(
     let known: Vec<String> = { then.releases().into_iter().filter(its) }
         .map(|one| one.record.id.clone())
         .collect();
-    let mut files = Vec::new();
+    let mut files = turned(board, arrival, here, &then)?;
+    then = board_then(&then, &files);
     for id in known {
         let Some((release, from)) =
             { then.release(&id) }.and_then(|one| Some((one, one.elsewhere.as_ref()?)))
@@ -445,19 +489,36 @@ fn comes_out(
     if goes != ReleaseFields::default() {
         files = said(&then, id, goes, arrival)?.0;
     }
-    let at = arrival.read_at;
-    for item in left
-        .into_iter()
-        .filter(|item| item.releases.iter().any(|one| one == id))
-    {
+    let goes = |item| {
+        let links = Links {
+            add: Vec::new(),
+            drop: vec![id.to_owned()],
+        };
+        (item, links)
+    };
+    let left = { left.into_iter() }.filter(|item| item.releases.iter().any(|one| one == id));
+    files.extend(write(left.map(goes), arrival)?);
+    let (more, after) = said(&board_then(&then, &files), id, set, arrival)?;
+    files.extend(more);
+    Ok((files, after))
+}
+
+/// Puts each of these into releases, and takes it out of others. One that takes no more changes stays as it is.
+fn write<'a>(
+    turns: impl Iterator<Item = (&'a Item, Links)>,
+    arrival: &Arrival,
+) -> Result<Vec<File>, Refused> {
+    let (mut files, at) = (Vec::new(), arrival.read_at);
+    for (item, links) in turns {
+        let ids: Vec<&str> = { links.add.iter() }
+            .chain(&links.drop)
+            .map(String::as_str)
+            .collect();
+        let of = format!("{}:{}:{}", item.id, ids.join(" "), item.changes());
         let set = Fields {
-            releases: Some(Links {
-                add: Vec::new(),
-                drop: vec![id.to_owned()],
-            }),
+            releases: Some(links),
             ..Fields::default()
         };
-        let of = format!("{}:{id}:{}", item.id, item.changes());
         let file = arrival.write(("", ""), at, ("change", &of), |who| {
             who.change_there(item, 0, set, arrival.theirs("", "", at))
         });
@@ -467,9 +528,7 @@ fn comes_out(
             Err(refused) => return Err(refused),
         }
     }
-    let (more, after) = said(&board_then(&then, &files), id, set, arrival)?;
-    files.extend(more);
-    Ok((files, after))
+    Ok(files)
 }
 
 fn front(one: &SourceRelease) -> &str {

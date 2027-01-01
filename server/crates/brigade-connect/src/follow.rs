@@ -54,14 +54,9 @@ pub enum Part {
     /// Its checklists, its date, that it is complete, and how many files it has.
     Added,
     Notes,
-    /// The releases that it names.
-    Releases,
 }
 
-const PARTS: usize = 9;
-
-/// How many of them each print has. One from before the others has none of those, and that is the print of a card without them.
-const PARTS_OF_ALL: usize = 8;
+const PARTS: usize = 8;
 
 /// What tells whether a card is as it was, and nothing of what it says: a keyed hash of each of its fields, as the tool gave it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,9 +75,7 @@ impl Print {
 
 impl Serialize for Print {
     fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
-        let (of_all, more) = self.parts.split_at(PARTS_OF_ALL);
-        let more = more.iter().filter(|part| **part != 0);
-        let all = of_all.iter().chain([&self.beside]).chain(more);
+        let all = self.parts.iter().chain([&self.beside]);
         let text: String = all.map(|part| format!("{part:016x}")).collect();
         to.serialize_str(&text)
     }
@@ -92,12 +85,8 @@ impl<'de> Deserialize<'de> for Print {
     fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
         let text = String::deserialize(from)?;
         let (mut parts, mut beside) = ([0; PARTS], 0);
-        let (of_all, more) = parts.split_at_mut(PARTS_OF_ALL);
-        for (at, part) in of_all.iter_mut().chain([&mut beside]).chain(more).enumerate() {
+        for (at, part) in parts.iter_mut().chain([&mut beside]).enumerate() {
             let digits = text.get(at * 16..(at + 1) * 16);
-            if at > PARTS_OF_ALL && digits.is_none() {
-                break;
-            }
             let read = digits.and_then(|digits| u64::from_str_radix(digits, 16).ok());
             *part = read.ok_or_else(|| serde::de::Error::custom("no print of a card"))?;
         }
@@ -384,11 +373,6 @@ fn print(
             });
         }
     });
-    if !card.releases.is_empty() {
-        parts[Part::Releases as usize] = hashed(Part::Releases, &|to| {
-            card.releases.iter().for_each(|release| to.text(release));
-        });
-    }
     Print { parts, beside }
 }
 
@@ -1557,13 +1541,6 @@ impl<'a> Look<'a> {
             };
             step(&[], set, &[From::Tags]);
         }
-        if is_changed(of, Part::Releases, false) {
-            let set = Fields {
-                releases: releases::turned(item, (card, raw), self.here),
-                ..Fields::default()
-            };
-            step(&[], set, &[]);
-        }
         let mut then = was.clone();
         From::Added.take(from, &mut then);
         // How many comments stayed there goes with the comments.
@@ -2009,6 +1986,9 @@ pub enum Differs {
     Title,
     Text,
     Person,
+    /// It is in a release there, and in another here.
+    Release,
+    NoRelease,
 }
 
 /// A work item that is another here than on its card.
@@ -2033,6 +2013,10 @@ pub fn differs(item: &Item) -> Option<Apart<'_>> {
         .filter(|from| from.stands == STANDS_OPEN)?;
     let said = &item.said;
     let is_open = goes_on(&item.state);
+    // Work that the tool has in no release can be in any here.
+    let of = |ids: &[String]| ids.iter().cloned().collect::<BTreeSet<_>>();
+    let is_turned = !said.releases.is_empty() && of(&said.releases) != of(&item.releases);
+    let is_in_none = item.releases.is_empty();
     let what = [
         (
             is_open && !said.list.is_empty() && said.list != item.list,
@@ -2042,6 +2026,8 @@ pub fn differs(item: &Item) -> Option<Apart<'_>> {
         (!said.title.is(&item.title), Differs::Title),
         (!said.description.is(&item.description), Differs::Text),
         (said.assignee_id != item.assignee_id, Differs::Person),
+        (is_turned && !is_in_none, Differs::Release),
+        (is_turned && is_in_none, Differs::NoRelease),
     ];
     let what: Vec<Differs> = what
         .into_iter()

@@ -1013,7 +1013,13 @@ impl Kept {
         let more_fields = more_fields.len();
 
         let here = settled.here.that_are(out);
-        let (releases, mut releases_gone) = releases(space, versions, &comes, &all, (&lists.ends, out, here));
+        let (releases, mut releases_gone) = releases(
+            space,
+            versions,
+            &comes,
+            (&all, &readable),
+            (&lists.ends, out, here),
+        );
         // One that only some may read by now, or that is no epic any more, is none for us either.
         let is_gone = |id: &&String| {
             let is_none = |row: &Issue| row.fields.level.is_some() || row.fields.is.level != 1;
@@ -1301,14 +1307,28 @@ fn lines(issue: &Issue, all: &Issues<'_>, account: &str) -> Vec<Line> {
 }
 
 /// What comes out there: each version, or each epic that is out or has work that goes on. Beside it the ids of those that never will.
+/// `readable` are all issues that are not for some alone, also those that were not read yet.
 fn releases(
     space: &Project,
     versions: &[Version],
     comes: &[&Issue],
-    all: &Issues<'_>,
+    (all, readable): (&Issues<'_>, &Issues<'_>),
     (ends, out, here): (&[End], ReleasesAre, &OfOneKind),
 ) -> (Vec<SourceRelease>, Vec<String>) {
     let day = |day: &String| Some(day.clone()).filter(|day| !day.is_empty());
+    // All that is in each, also what ended there long ago.
+    let mut within: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    for issue in readable.all.values().filter(|issue| issue.fields.is.level < 1) {
+        let epic = readable.epic(issue).map(|epic| epic.id.as_str());
+        let its: Vec<&str> = match out {
+            ReleasesAre::Versions => issue.fields.versions.iter().map(|one| one.id.as_str()).collect(),
+            ReleasesAre::Epics => epic.into_iter().collect(),
+        };
+        for one in its {
+            within.entry(one).or_default().push(issue.id.clone());
+        }
+    }
+    let cards = |id: &String| within.get(id.as_str()).cloned().unwrap_or_default();
     if out == ReleasesAre::Versions {
         let (gone, versions): (Vec<&Version>, Vec<&Version>) =
             versions.iter().partition(|one| one.archived && !one.released);
@@ -1322,6 +1342,7 @@ fn releases(
                 .then(|| format!("{}/projects/{}/versions/{}", all.site, space.key, version.id)),
             day: day(&version.day),
             is_out: version.released,
+            cards: cards(&version.id),
         };
         let gone = gone.into_iter().map(|one| one.id.clone()).collect();
         return (versions.into_iter().map(release).collect(), gone);
@@ -1346,6 +1367,7 @@ fn releases(
         link: Some(all.link(&epic.key)),
         day: day(&epic.fields.due),
         is_out: epic.fields.status.is_done(),
+        cards: cards(&epic.id),
     };
     let gone = gone.into_iter().map(|one| one.id.clone()).collect();
     (epics.into_iter().map(release).collect(), gone)
