@@ -87,7 +87,8 @@ checkout of the team, or ask your session to: "open the board's app", or `/briga
   can send it. A line at the top of the page says how many changes there are, and goes to them.
 - **What a release carried**: press its name on the project's page, at the top (`Released: 0.73.0. Next: 0.74.0.`), under `What changed`, or
   where the page asks whether something is so since it came out. It opens beside the page and says the day it came out, what its
-  [notes](projects.md#keep-its-releases) say, each work item it carried, or is to go out with it, and which release came before. It has an address of its own, which you can send.
+  [notes](projects.md#keep-its-releases) say, each work item it carried, or is to go out with it, by the roadmap item it is under, and which release came before. Under a roadmap item it also says how many more
+  of its work items are not in this release. It has an address of its own, which you can send.
 - **What waits for an answer** is asked under its requirement: whether it is still so after work on it was dropped or its words were
   changed, whether it holds now that the work that serves it is done, and whether what was said for a release is so now that it is
   out. When several were said for one release, one answer above the requirements confirms them all.
@@ -169,6 +170,8 @@ there is dragged by all of it, and on a phone by its handle.
   the page says why. Escape lets go. On a tablet the boxes are always seen; a phone has none.
 - **Closing asks how it ended**: done, or dropped. `x` asks it, and 1 or 2 answers. `l` puts work off until later and takes
   it up again, and so does moving it to a list ([Say how it ended, or put it off](work-items.md#say-how-it-ended-or-put-it-off)).
+- **`Shift+O` says which release it goes out in**, in a project that has releases. Work under a roadmap item goes out in that one's release, and says so: `1.5, as its roadmap item`. Pick
+  another for a work item that goes out by itself, or `None of its own` to let it follow again ([Keep its releases](projects.md#keep-its-releases)).
 - **`w` says what it waits on**: a work item, by its number or its words, or a person, with a few words that say what for. It is
   then on that person's Home, marked as new, as is a work item that you assign to them. Nothing of it is sent to Slack, Microsoft Teams or mail.
 - **Answer a question that asks you** where it stands above the description of its work item, or from Home with `Answer`. Choose one of its

@@ -2121,6 +2121,7 @@
       "id": "aaaaaaaaaaaaaaaaaaaaaa02",
       "name": "Kim Ortiz",
       "person_id": "00000000000000c1",
+      "shown": "Kim Ortiz",
       "username": "kim-ortiz"
     },
     {
@@ -2129,6 +2130,7 @@
       "id": "aaaaaaaaaaaaaaaaaaaaaa03",
       "name": "Dana Whitfield",
       "person_id": "00000000000000c3",
+      "shown": "Dana Whitfield",
       "username": "danaw"
     },
     {
@@ -2137,6 +2139,7 @@
       "id": "aaaaaaaaaaaaaaaaaaaaaa04",
       "name": "Sam Okafor",
       "person_id": "00000000000000c5",
+      "shown": "Sam Okafor",
       "username": "sam.okafor"
     },
     {
@@ -2144,6 +2147,7 @@
       "id": "aaaaaaaaaaaaaaaaaaaaaa05",
       "name": "Jonas Beck",
       "person_id": "af12a68e785abc45",
+      "shown": "Jonas Beck",
       "username": "jonas-b"
     },
     {
@@ -2151,6 +2155,7 @@
       "id": "aaaaaaaaaaaaaaaaaaaaaa06",
       "name": "Mira Lund",
       "person_id": "297cb2544b69a383",
+      "shown": "Mira Lund",
       "username": "miralund"
     }
   ]

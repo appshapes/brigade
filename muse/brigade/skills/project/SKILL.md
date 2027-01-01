@@ -72,7 +72,7 @@ brigade work-item serves 41 Lantern R17 R18       # work item 41 is for these; -
 brigade work-item breaks 41 Lantern R17           # 41 is a fault: while it is open, R17 is in doubt
 brigade release Lantern                           # its releases, each with the work it carried or is to carry
 brigade release add Lantern 1.4                   # one to come; --published <day> for one that is out already
-brigade work-item release 41 Lantern 1.4          # 41 is to go out in it; --not takes it out
+brigade work-item release 41 Lantern 1.4          # 41 is to go out in it, and of a roadmap item the work under it; --not takes it out
 brigade release publish Lantern 1.4               # it is out: names the finished work it carries, which leaves the lists
 brigade release notes Lantern 1.4 <<'EOF'         # what people read of it in the board's app, the whole of it; --none removes it
 **Who must act:** <who, and what they do, or nobody>
@@ -145,8 +145,9 @@ product is to do, or not to do, write it down in their words, with what you had 
 `publish` writes on the board that a release came out. **It releases nothing**: no tag, no build, no package. Run it when your
 user tells you that the release is out: when that is what the message is for. A release that they mention on the way to something
 else ("since we shipped 1.5 the tests are slower") is no word to publish it: do what they asked, and at most say that the board
-has it as not out. It is refused while work that names the release is not done (`unfinished`, with which): ask
-your user whether that goes in the next one (`--unfinished <release>`) or in none (`--unfinished none`). Then it lists what was
+has it as not out. It is refused while work that names the release is not done, a roadmap item in it has not ended, or work under one that has is not done (`unfinished`, with which): ask
+your user whether the roadmap item has ended (then `brigade work-item close <number> done`), and whether what goes on is for the next one (`--unfinished <release>`) or for none (`--unfinished none`).
+Work under a roadmap item goes out in the roadmap item's release unless it names one of its own, so put a goal in a release once and not each of its work items. Then it lists what was
 said ahead of the release: ask your user, or whoever knows, whether each is so now, and `confirm` what they say is so, never your own
 reading: that the release is out, or its work done, does not show it. Finished work that a release carried is off the lists; nobody closes it by hand.
 

@@ -14,6 +14,7 @@ import type { Column } from "../core/view.ts";
 import type { ListThere, LookAnswer, LookAnswers, PersonThere } from "../shapes.ts";
 import { Empty, isPlain } from "./bar.tsx";
 import { About, ListName, useLong, useMore } from "./board.tsx";
+import { isShared } from "../core/in-step.ts";
 import { Choose, Pick } from "./dialog.tsx";
 import { Icon } from "./icons.tsx";
 import { called, ColoursContext, Face, ListMark, PeopleContext } from "./looks.tsx";
@@ -23,6 +24,7 @@ import { useFollowed, useFromTrello } from "./from-trello.tsx";
 import { FollowedPage, looksForFollowed, useToBoard } from "./followed.tsx";
 import { NotOn, useTrial } from "./timeline.tsx";
 import { useQuery, useUi, useWhere } from "./ui.tsx";
+import { peopleOf } from "./waiting.tsx";
 
 export function LookPage(): ReactNode {
   const { team } = useWhere();
@@ -333,7 +335,7 @@ function Beside({ failed, isAsking, isSent = false, bring, ...panel }: Panel & {
           <section>
             <h3>Who is who</h3>
             {who.same && <p className="quiet small">{who.same}</p>}
-            <ul className="who-is-who">{beside.people.map((person) => <PersonRow key={person.id} of={person} {...panel} />)}</ul>
+            <ul className="who-is-who">{beside.people.map((person) => <PersonRow key={person.id} of={person} isOneOfTwo={isShared(person.shown, beside.people.map(({ shown }) => ({ name: shown })))} {...panel} />)}</ul>
             {beside.people.flatMap(({ id, joins, person_id }) => {
               const into = now.people.find((one) => one.id === person_id)?.name;
               return joins && into ? <p key={id} className="small">With “Bring it here”, everything {joins} did and is assigned to goes to {person_id === board.you ? "you" : called(now, into)}. This cannot be undone.</p> : [];
@@ -401,22 +403,25 @@ function ListRow({ of, look, shown, answers, say }: Panel & { of: ListThere }) {
 }
 
 const NOBODY = "";
-function PersonRow({ of, look: { board }, say }: Panel & { of: PersonThere }) {
+/** `isOneOfTwo`: somebody else in the list has the name too. */
+function PersonRow({ of, isOneOfTwo, look: { board }, say }: Panel & { of: PersonThere; isOneOfTwo: boolean }) {
   const now = useShown();
   const people = now.people.filter(({ id }) => !now.gone.includes(id));
   const here = of.here ? people.find(({ id }) => id === of.person_id) : undefined;
   const is = !of.here ? <span className="quiet">not in the team</span> : <span className="cut">is {of.person_id === board.you ? "you" : (called(now, here?.name) ?? "somebody of the team")}</span>;
+  const isToSay = isOneOfTwo && of.username !== "";
+  const who = isToSay ? `${of.shown} (${of.username})` : of.shown;
   return (
     <li>
-      <Face name={of.name} id={of.person_id} />
-      <span className="cut" title={of.username ? `${of.name}, ${of.username}` : of.name}>{of.name}</span>
-      <Choose name={`Who ${of.name} is`} is={is}>
+      <Face name={of.shown} id={of.person_id} />
+      <span className="who-there" title={of.username ? `${of.shown}, ${of.username}` : of.shown}>{of.shown}{isToSay && <span className="quiet">, @{of.username}</span>}</span>
+      <Choose name={`Who ${who} is`} is={is}>
         {(at, close) => (
           <Pick
-            label={`Who ${of.name} is`} hint="Find somebody…" at={at} close={close} chosen={of.here ? of.person_id : NOBODY}
+            label={`Who ${who} is`} hint="Find somebody…" at={at} close={close} chosen={of.here ? of.person_id : NOBODY}
             options={[
               { key: NOBODY, name: "Not in the team" },
-              ...people.map(({ id, name }) => ({ key: id, name: called(now, name) ?? name, mark: <Face name={name} id={id} />, ...(id === board.you && { hint: "you" }) })),
+              ...peopleOf(now),
             ]}
             pick={(id) => say((was) => ({ ...was, people: { ...was.people, [of.id]: id } }))}
           />

@@ -227,6 +227,12 @@ func Decision(inv Invocation, opts DecisionOptions) error {
 	if rosterErr == nil {
 		sessions = list.Sessions
 	}
+	// Two people of another tool have that name, and nobody of the team does.
+	if !slices.ContainsFunc(sessions, func(s protocol.SessionRecord) bool { return workitem.SameMember(s.HumanLabel, to) }) && sub == nil {
+		if err := inv.oneOfAlikeOn(m, to); err != nil {
+			return err
+		}
+	}
 	// Card 236: an ask for this session's own user is held — asked in the
 	// conversation, sent by the watcher only after their wait.
 	wait := inv.holdFor(t, sub, to, d.Member, sessions)
@@ -283,6 +289,18 @@ func (inv Invocation) askedOf(m *sessionmap.ByPID, word string) (string, error) 
 		return "", err
 	}
 	return board.LabelFor(word), nil
+}
+
+// oneOfAlikeOn is oneOfAlike on the session's board, as it is on this machine.
+func (inv Invocation) oneOfAlikeOn(m *sessionmap.ByPID, word string) error {
+	if m.BoardFolder == "" {
+		return nil
+	}
+	board, err := workitem.Read(m.BoardFolder)
+	if err != nil {
+		return nil //nolint:nilerr // askedOf has said it, and the ask goes on by the word alone
+	}
+	return oneOfAlike(board, word, "to")
 }
 
 // decisionOptions parses `--options "a | b | c"`: split on `|`, each

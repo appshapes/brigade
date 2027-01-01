@@ -16,7 +16,7 @@ use crate::item::{Comment, Item};
 use crate::json::{Malformed, Members};
 use crate::people::People;
 use crate::place::Place;
-use crate::text::{cut, line};
+use crate::text::{cut, cut_at_a_word, line};
 use crate::time::Instant;
 
 /// How the card of a work item stands in the tool it is from; the last is one that the board follows no more.
@@ -250,6 +250,15 @@ pub struct PersonElsewhere {
 #[allow(clippy::trivially_copy_pass_by_ref)]
 fn is_zero(number: &i64) -> bool {
     *number == 0
+}
+
+/// The name of somebody who is known from another tool with what tells them from everybody else of that name behind it: the name
+/// they sign in with there, or the tool. It is the name that is cut where there is no room for both.
+#[must_use]
+pub fn with_behind(name: &str, behind: &str) -> String {
+    let behind = format!(" ({behind})");
+    let room = MAX_LABEL.saturating_sub(behind.chars().count());
+    clean_label(&format!("{}{behind}", cut_at_a_word(name, room)))
 }
 
 /// A tool's name for people.

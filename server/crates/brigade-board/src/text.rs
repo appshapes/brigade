@@ -216,6 +216,17 @@ pub fn carries_credential(text: &str) -> bool {
         || after(text, "sb_secret_", not_space)
 }
 
+/// The beginning of a text of at most `most` characters, cut between two words where one ends in its last half.
+#[must_use]
+pub fn cut_at_a_word(text: &str, most: usize) -> String {
+    if text.chars().count() <= most {
+        return text.to_owned();
+    }
+    let kept: String = text.chars().take(most.saturating_sub(1)).collect();
+    let at = kept.rfind(char::is_whitespace).filter(|at| *at * 2 > kept.len());
+    format!("{}…", kept[..at.unwrap_or(kept.len())].trim_end())
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;

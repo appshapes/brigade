@@ -29,8 +29,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use brigade_board::change::{Change as Read, MAX_LABEL, MAX_SEQ, VERSION, clean_label, valid_id};
-use brigade_board::elsewhere::{MAX_TOOLS_OF_PERSON, tool_name};
+use brigade_board::change::{Change as Read, MAX_SEQ, VERSION, clean_label, valid_id};
+use brigade_board::elsewhere::{MAX_TOOLS_OF_PERSON, tool_name, with_behind};
 use brigade_board::people as board;
 use brigade_board::text::{carries_credential, line, without_case};
 use brigade_board::time::Instant;
@@ -252,6 +252,9 @@ pub struct Person {
     /// first installation or account that is theirs, whichever way that comes.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub not_here: bool,
+    /// The name in their last file on the board, where something behind it tells them from others of that name.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub apart: String,
     /// What they or an owner wrote of what they do.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub says: Option<Called>,
@@ -788,7 +791,13 @@ impl<'a> Work<'a> {
             people: team.people.clone(),
             written: persons
                 .iter()
-                .map(|(id, person)| (id.clone(), person.shown()))
+                .map(|(id, person)| {
+                    let mut written = person.shown();
+                    if !person.apart.is_empty() {
+                        written.name.clone_from(&person.apart);
+                    }
+                    (id.clone(), written)
+                })
                 .collect(),
             again: BTreeSet::new(),
             is_beyond: false,
@@ -798,11 +807,6 @@ impl<'a> Work<'a> {
             now,
         };
         persons.keys().for_each(|id| work.names(id));
-        for (id, name) in work.told_apart() {
-            if let Some(person) = work.written.get_mut(&id) {
-                person.name = name;
-            }
-        }
         work
     }
 
@@ -1829,11 +1833,21 @@ impl<'a> Work<'a> {
         if later || person.name.is_empty() {
             // What told them apart from another of the name there is no part of it.
             let from = brought.elsewhere.first().filter(|_| brought.not_here);
-            let ending = from.map(|from| format!(" ({})", tool_name(&from.tool)));
-            let ending = ending.filter(|end| from.is_none_or(|from| !from.name.ends_with(end)));
             let plain = |name: &str| {
-                let ending = ending.as_deref().unwrap_or_default();
-                name.strip_suffix(ending).unwrap_or(name).to_owned()
+                let Some(from) = from.filter(|from| from.shown != name && !from.name.ends_with(name)) else {
+                    return name.to_owned();
+                };
+                let behind = [from.name.as_str(), tool_name(&from.tool)];
+                if !from.shown.is_empty()
+                    && behind
+                        .iter()
+                        .any(|behind| with_behind(&from.shown, behind) == name)
+                {
+                    return from.shown.clone();
+                }
+                let mut plain = behind.iter().filter(|behind| !behind.is_empty());
+                let plain = plain.find_map(|behind| name.strip_suffix(&format!(" ({behind})")));
+                plain.unwrap_or(name).to_owned()
             };
             let called = brought.named.as_ref().map(|named| Called {
                 name: plain(&brought.name),
@@ -2092,6 +2106,7 @@ impl<'a> Work<'a> {
                 None
             } else {
                 person.sequence += 1;
+                person.apart = of_two.get(id).cloned().unwrap_or_default();
                 Some(file(id, person.sequence, shown, self.now, entropy))
             };
             if before.persons.get(id) != Some(person) {
@@ -2304,10 +2319,18 @@ impl<'a> Work<'a> {
         }
     }
 
-    /// The names of those who are not here yet and whose name means somebody else of the team too: each is shown with the
-    /// tool they are known from, until the owner says whether the two are one.
+    /// The names of those who are not here yet and whose name means somebody else too. Where the other is known from the same
+    /// tool as well, each has the name they sign in with there behind it, which is one person's alone; else the tool, until the
+    /// owner says whether the two are one.
     fn told_apart(&self) -> BTreeMap<String, String> {
         let mut names = BTreeMap::new();
+        let mut there: BTreeMap<(&str, String), BTreeSet<&str>> = BTreeMap::new();
+        for (id, person) in &self.people.persons {
+            for of in &person.elsewhere {
+                let of = (of.tool.as_str(), without_case(&of.shown));
+                there.entry(of).or_default().insert(self.people.now(id));
+            }
+        }
         for (id, person) in self.people.persons.iter().filter(|(_, person)| person.not_here) {
             let name = person.shown_name();
             let Some(from) = person.elsewhere.first() else {
@@ -2322,11 +2345,19 @@ impl<'a> Work<'a> {
                 .keys()
                 .filter(|of| !self.people.ties.contains_key(*of));
             let is_awaited = waiting.any(|of| self.installations.get(of).is_some_and(|of| of.key == key));
-            if is_awaited || self.can_mean(&key).iter().any(|of| of != id) {
-                let ending = format!(" ({})", tool_name(&from.tool));
-                let room = MAX_LABEL.saturating_sub(ending.chars().count());
-                let name: String = name.chars().take(room).collect();
-                names.insert(id.clone(), format!("{}{ending}", name.trim_end()));
+            let can_mean = self.can_mean(&key);
+            let mut others = can_mean.iter().filter(|of| *of != id);
+            let is_from_there = |of: &str| {
+                let mut elsewhere = self.people.persons[of].elsewhere.iter();
+                elsewhere.any(|of| of.tool == from.tool)
+            };
+            let alike = there.get(&(from.tool.as_str(), key));
+            let is_alike_there = alike.is_some_and(|alike| alike.iter().any(|of| of != id))
+                || others.clone().any(|of| is_from_there(of));
+            if is_alike_there && !from.name.is_empty() {
+                names.insert(id.clone(), with_behind(name, &from.name));
+            } else if is_alike_there || is_awaited || others.next().is_some() {
+                names.insert(id.clone(), with_behind(name, tool_name(&from.tool)));
             }
         }
         names

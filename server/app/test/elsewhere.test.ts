@@ -67,6 +67,15 @@ for (const browser of BROWSERS) {
     await page.keyboard.press(key);
   };
 
+  each("whoever is on the card beside has the name that they have here today, and somebody the team does not know the card's", async (_, page) => {
+    assert.match(await fact(page, "And on it"), /Kim Ortiz \(kim-ortiz\) ?, \S*\s?Rosa Vint$/);
+  }, {
+    before: (whole, session) => {
+      session.board().people.find(({ id }) => id === KIM)!.name = "Kim Ortiz (kim-ortiz)";
+      whole.elsewhere!.people!.push({ id: there("a09"), name: "Rosa Vint" });
+    },
+  });
+
   inEachZone(each, "a work item says which card it is from, who else is on that, and what it says beside the description", async (session, page, id) => {
     assert.match(await fact(page, "Assigned to"), /Mira Lund, on Trello$/);
     assert.match(await fact(page, "And on it"), /^And on it: \S*\s?Kim Ortiz$/, "and not whoever it is assigned to again");

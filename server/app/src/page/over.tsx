@@ -7,8 +7,8 @@ import { ask, sentence } from "../core/ask.ts";
 import { oneLine, TEXTS, without, type Act, type ActOn } from "../core/acts.ts";
 import { readBy, takesNew, usualOf } from "../core/goes-there.ts";
 import { ofProject, ofRequirement, onProject } from "../core/named.ts";
-import { standingOf, underHeadings } from "../core/project.ts";
-import { chosenOf, hasEnded, hasWords, isAsked, isByItsList, isOff, isUrgent, isWork, marked, NOBODY, NONE, onBoard, personNow, tally, waitsOf, withWait, type Many } from "../core/view.ts";
+import { releaseName, standingOf, underHeadings } from "../core/project.ts";
+import { above, canGoOut, chosenOf, hasEnded, hasWords, isAsked, isByItsList, isOff, isUrgent, isWork, marked, NOBODY, NONE, onBoard, personNow, releaseOf, tally, toCome, waitsOf, withWait, type Many } from "../core/view.ts";
 import { BY, Display } from "./bar.tsx";
 import { BesideDialog, EarlierTexts } from "./beside.tsx";
 import { Keys, type Command } from "./commands.tsx";
@@ -70,6 +70,7 @@ export function Over({ commands }: { commands: () => Command[] }) {
     case "mark":
       return <MarkDialog {...over} close={close} />;
     case "project":
+    case "release":
     case "serves":
     case "breaks":
       return <Projects key={over.is} {...over} close={close} />;
@@ -200,8 +201,8 @@ function OfSeveral(of: { what: DeedOf; at?: At | undefined; close: () => void })
   return <Several {...of} options={{ ...options, ends: [...ENDS, LATER], none: { key: NONE, name: "Nobody", mark: <Face name={undefined} /> }, open: { key: "open", name: "Open again", also: "reopen take up", mark: <Icon is="board" />, hint: "it is work now" } }} />;
 }
 
-/** The project that an item is in, or the requirements that it serves or breaks. */
-function Projects({ is, id: asked, at, close }: { is: "project" | "serves" | "breaks"; id: string; at?: At | undefined; close: () => void }) {
+/** The project that an item is in, the release that it goes out in, or the requirements that it serves or breaks. */
+function Projects({ is, id: asked, at, close }: { is: "project" | "release" | "serves" | "breaks"; id: string; at?: At | undefined; close: () => void }) {
   const { act, store } = useTeam();
   const shown = useShown();
   const id = store.now(asked);
@@ -216,6 +217,28 @@ function Projects({ is, id: asked, at, close }: { is: "project" | "serves" | "br
         {...common} label={`The project of ${name}`} hint="Which project is it of?" keys={<Keys keys="o" />} digits chosen={item.project ?? NONE}
         options={[...(shown.projects ?? []).map(({ id, name }): Option => ({ key: id, name, mark: <Icon is="page" /> })), { key: NONE, name: item.kind ? "None" : "None of its own", ...(item.kind ? {} : { hint: "it is in its roadmap item's" }) }]}
         pick={(key) => key !== (item.project ?? NONE) && act({ do: "in-project", id, project: key === NONE ? null : ofProject(key) })}
+      />
+    );
+  }
+  if (is === "release") {
+    // One that is out keeps it, but for one that came out without it: as long as that is named, the work stays on the lists. Of those
+    // to come it takes the place of every one that is named.
+    const own = (item.releases ?? []).flatMap((id) => releaseOf(shown, id) ?? [])
+      .filter(({ id, published, dropped }) => !dropped && (!published || item.in_releases?.[id] === "without")).map(({ id }) => id);
+    const goes = canGoOut(item);
+    const all = goes ? toCome(shown, item) : [];
+    const now = all.filter(({ id }) => own.includes(id));
+    const over = above(shown, item);
+    const isWithIt = goes && !!over && all.some(({ id }) => over.releases?.includes(id));
+    const none: Option = { key: NONE, name: item.kind || !goes ? "None" : "None of its own", ...(isWithIt ? { hint: "as its roadmap item" } : !goes && { hint: "it is no work now" }) };
+    return (
+      <Pick
+        {...common} label={`The release of ${name}`} hint="Which release does it go out in?" keys={<Keys keys="Shift+O" />} digits chosen={own.length === 0 ? NONE : now.length === 1 ? now[0]!.id : undefined}
+        options={[...all.map((one): Option => ({ key: one.id, name: releaseName(one), mark: <Icon is="waits" /> })), none]}
+        pick={(key) => {
+          const [add, remove] = [key === NONE || own.includes(key) ? [] : [key], own.filter((id) => id !== key)];
+          if (add.length + remove.length > 0) act({ do: "releases", id, add, remove });
+        }}
       />
     );
   }

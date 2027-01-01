@@ -13,10 +13,10 @@ use crate::change::{Change, valid_id};
 use crate::item::Item;
 use crate::json::{Malformed, Members};
 use crate::lists::{List, by_key};
-use crate::marks::{MAX_RELEASES_NAMED, Said, end_of, valid_day};
+use crate::marks::{Footing, MAX_RELEASES_NAMED, Said, end_of, valid_day};
 use crate::people::{People, Who};
 use crate::projects::{Record, Text, Written, first, named, one_line, record, whole};
-use crate::stands::DONE;
+use crate::stands::{DONE, ON_THE_LISTS, is_end};
 use crate::text::same_without_case;
 use crate::time::Instant;
 use crate::versions::{clean_versions, valid_version};
@@ -280,6 +280,12 @@ impl Release {
         self.is_out().then_some(self.at)
     }
 
+    /// Whether what was so at that moment was so when the release came out. That is said in whole seconds, so what was done
+    /// in its second counts.
+    fn out_by(&self, at: Instant) -> bool {
+        at.seconds <= self.at.seconds
+    }
+
     /// Who said last that it does not carry the item; none when it says otherwise or nothing.
     pub(crate) fn without(&self, item: &str) -> Option<&Said> {
         let says = self.says.get(item).filter(|(version, _)| version.is_empty());
@@ -309,6 +315,73 @@ impl Release {
             .cmp(&(&other.project, &other.line, key(other)))
             .then_with(|| first(&self.record, &other.record))
     }
+}
+
+/// What is in each release of a board ([`Board::contents`]).
+#[derive(Debug)]
+pub struct Contents<'a> {
+    board: &'a Board,
+    /// What names each release and what is in it because its roadmap item is, by number.
+    within: BTreeMap<&'a str, Vec<&'a Item>>,
+    /// The work of each roadmap item that can still go out in a release.
+    left: BTreeMap<&'a str, Vec<&'a Item>>,
+    /// The roadmap items in the order of the roadmap, and after them those that ended, by number.
+    roadmap: Vec<&'a Item>,
+}
+
+impl<'a> Contents<'a> {
+    /// Everything that is in the release: what names it, and the work that is in it because its roadmap item is.
+    /// [`Board::in_release`] says how.
+    #[must_use]
+    pub fn within(&self, release: &str) -> &[&'a Item] {
+        self.within.get(release).map_or(&[], Vec::as_slice)
+    }
+
+    /// What is to go out in the release, and what it carried once it is out.
+    #[must_use]
+    pub fn goes_out(&self, release: &Release) -> Vec<&'a Item> {
+        if release.is_out() {
+            return self.board.carried(release).0;
+        }
+        let id = release.record.id.as_str();
+        let all = self.within(id).iter().copied();
+        all.filter(|item| self.board.in_release(item, id) == PLANNED)
+            .collect()
+    }
+
+    /// The roadmap items of what [`Contents::goes_out`] has, which are those in it and those with work in it. With each,
+    /// how much more of its work is still to go out and is not in this release, and of how much nobody has said whether it was
+    /// in it.
+    #[must_use]
+    pub fn goals(&self, release: &Release) -> Vec<(&'a Item, usize, usize)> {
+        let (id, all) = (release.record.id.as_str(), self.goes_out(release));
+        let of = |item: &Item| {
+            if item.is_roadmap() {
+                item.id.clone()
+            } else {
+                item.roadmap.clone()
+            }
+        };
+        let of: BTreeSet<String> = all.iter().map(|item| of(item)).collect();
+        let held: BTreeSet<&str> = all.iter().map(|item| item.id.as_str()).collect();
+        let is_asked = |item: &Item| {
+            self.board.in_release(item, id) == NOT_SAID && self.within(id).iter().any(|one| one.id == item.id)
+        };
+        let goal = |above: &'a Item| {
+            let left = self.left.get(above.id.as_str()).into_iter().flatten();
+            let left = left.filter(|item| !held.contains(item.id.as_str()));
+            let (asked, more): (Vec<&Item>, Vec<&Item>) = left.partition(|item| is_asked(item));
+            (above, more.len(), asked.len())
+        };
+        let goals = self.roadmap.iter().filter(|above| of.contains(&above.id));
+        goals.map(|above| goal(above)).collect()
+    }
+}
+
+/// When the item was closed, for one that is. Whoever says later how it ended does not close it anew.
+fn closed_at(item: &Item) -> Option<Instant> {
+    let since = item.trail.iter().rev().take_while(|had| is_end(&had.state));
+    since.last().map(|had| had.said.at)
 }
 
 impl Board {
@@ -387,11 +460,99 @@ impl Board {
     /// The version of the change after which the item stands as done; empty for one that does not.
     #[must_use]
     pub fn done_by<'a>(&self, item: &'a Item) -> &'a str {
+        self.done(item).map_or("", |had| &had.version)
+    }
+
+    /// The step after which the item stands as done; none for one that does not.
+    fn done<'a>(&self, item: &'a Item) -> Option<&'a Footing> {
         if self.stands(item) != DONE {
-            return "";
+            return None;
         }
         let done = item.trail.iter().rev().take_while(|had| self.stood(had) == DONE);
-        done.last().map_or("", |had| &had.version)
+        done.last()
+    }
+
+    /// The releases that a work item is in because its roadmap item names them and it names none of its own that counts
+    /// (work item 819). Nobody writes it on the item: it follows its roadmap item for as long as it is under it. They are
+    /// those still to come, and those that came out with the roadmap item when the item was done while nobody has said
+    /// whether they carried it, as a Brigade from before this one leaves it. [`Board::in_release`] says which.
+    #[must_use]
+    pub fn with_roadmap(&self, item: &Item) -> Vec<&str> {
+        let Some(above) = self.roadmap_of(item).filter(|above| !above.releases.is_empty()) else {
+            return Vec::new();
+        };
+        if !self.goes_out(above) || !self.goes_out(item) || self.shipped(item) {
+            return Vec::new();
+        }
+        let counts = |id: &String| !["", EARLIER].contains(&self.in_release(item, id));
+        if item.releases.iter().any(counts) {
+            return Vec::new();
+        }
+        let done = self.done(item).map(|had| had.said.at);
+        let is_in = |id: &&str| {
+            let Some(release) = self.release(id) else {
+                return true;
+            };
+            if !item.project.is_empty() && item.project != release.project {
+                return false;
+            }
+            match self.in_release(item, id) {
+                // What somebody closed before the last release came out was over then.
+                PLANNED => !(item.ended() && closed_at(item).is_some_and(|at| self.out_since(release, at))),
+                NOT_SAID => {
+                    let carried =
+                        { release.says.get(&above.id) }.is_some_and(|(version, _)| !version.is_empty());
+                    carried && !item.ended() && done.is_some_and(|at| release.out_by(at))
+                }
+                _ => false,
+            }
+        };
+        above.releases.iter().map(String::as_str).filter(is_in).collect()
+    }
+
+    /// Whether the item is one that can go out: on the lists or done, and not put off, dropped, or ended with nobody saying
+    /// how.
+    fn goes_out(&self, item: &Item) -> bool {
+        [ON_THE_LISTS, DONE].contains(&self.stands(item))
+    }
+
+    /// Whether another release of its line came out after that moment, or in its second.
+    fn out_since(&self, release: &Release, at: Instant) -> bool {
+        self.release_files.held().any(|one| {
+            one.project == release.project
+                && one.line == release.line
+                && one.is_out()
+                && !one.dropped
+                && one.out_by(at)
+        })
+    }
+
+    /// What is in every release, read once for all of them.
+    #[must_use]
+    pub fn contents(&self) -> Contents<'_> {
+        let mut contents = Contents {
+            board: self,
+            within: BTreeMap::new(),
+            left: BTreeMap::new(),
+            roadmap: self.roadmap(),
+        };
+        let items = self.by_number();
+        for item in &items {
+            let with_roadmap = self.with_roadmap(item);
+            for id in item.releases.iter().map(String::as_str).chain(with_roadmap) {
+                let all = contents.within.entry(id).or_default();
+                // One that carried it before it was opened again can be named by both.
+                if all.last().is_none_or(|last| last.id != item.id) {
+                    all.push(item);
+                }
+            }
+            if !item.is_roadmap() && self.goes_out(item) && !self.off_board(item) {
+                contents.left.entry(&item.roadmap).or_default().push(item);
+            }
+        }
+        let ended = items.into_iter().filter(|item| item.is_roadmap() && item.ended());
+        contents.roadmap.extend(ended);
+        contents
     }
 
     /// The releases that came out with the item as it is done now and that it does not name: two people published one

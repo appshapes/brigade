@@ -1087,6 +1087,59 @@ fn a_card_that_went_to_a_followed_board_is_asked_for_once() {
     );
 }
 
+/// Before a board is brought, two of one name there read as they will once they are here: whoever is here already too.
+#[test]
+fn two_of_one_name_read_apart_before_a_board_is_brought() {
+    // Who comes by their name there, and what each reads as; `kim` is known here already where that is said.
+    for (known, coming, read) in [
+        (
+            None,
+            vec![("kim", "Kim Ortiz"), ("lee", "kim ortiz"), ("sam", "Sam Reyes")],
+            vec!["Kim Ortiz (kim)", "kim ortiz (lee)", "Sam Reyes"],
+        ),
+        // The other one is on a board that is here, and on none that comes.
+        (Some(true), vec![("lee", "Kim Ortiz")], vec!["Kim Ortiz (lee)"]),
+        (
+            Some(true),
+            vec![("kim", "Kim Ortiz"), ("lee", "Kim Ortiz")],
+            vec!["Kim Ortiz (kim)", "Kim Ortiz (lee)"],
+        ),
+        // The one of the team keeps the name.
+        (
+            Some(false),
+            vec![("kim", "Kim Ortiz"), ("lee", "Kim Ortiz")],
+            vec!["Kim Ortiz", "Kim Ortiz (lee)"],
+        ),
+    ] {
+        let mut both = Both::new();
+        both.here = brigade_board::Board::default();
+        if let Some(not_here) = known {
+            let text = format!(
+                r#"{{"v":1,"item":"00000000000000c3","seq":1,"at":"2026-12-31T00:00:00Z","person":{{"name":"Kim Ortiz","not_here":{not_here},"elsewhere":[{{"tool":"trello","id":"kim","name":"kim","shown":"Kim Ortiz"}}]}}}}"#
+            );
+            let path = "people/00000000000000c3/000000001-1798700000000-000000c3.json";
+            both.here.put([(path, text.as_bytes())]);
+        }
+        both.there.people = coming.iter().map(|(id, name)| person(id, name)).collect();
+        let source = both.source();
+        let here = brigade_connect::arrive::Here {
+            board: &both.here,
+            people: if known.is_some() {
+                &[("00000000000000c3", "Kim Ortiz")]
+            } else {
+                &[]
+            },
+            known: None,
+            connection: CONNECTION,
+            read_at: at(0),
+            keeps: true,
+        };
+        let arrival = brigade_connect::arrive(&source, &here, &brigade_connect::Answers::default());
+        let names: Vec<&str> = arrival.people.iter().map(|one| one.name.as_str()).collect();
+        assert_eq!(names, read, "{known:?}");
+    }
+}
+
 /// Whoever is known from there is matched with somebody here, the work item is given to another, and a second person comes there.
 #[test]
 fn a_second_person_there_after_the_first_was_matched_with_somebody_here() {

@@ -14194,6 +14194,7 @@
       "id": "aaaaaaaaaaaaaaaaaaaaaa02",
       "name": "Kim Ortiz",
       "person_id": "74b01c1a86c8c7b6",
+      "shown": "Kim Ortiz",
       "username": "kim-ortiz"
     },
     {
@@ -14201,6 +14202,7 @@
       "id": "aaaaaaaaaaaaaaaaaaaaaa03",
       "name": "Dana Whitfield",
       "person_id": "97651a34cb96aabf",
+      "shown": "Dana Whitfield",
       "username": "danaw"
     },
     {
@@ -14208,6 +14210,7 @@
       "id": "aaaaaaaaaaaaaaaaaaaaaa04",
       "name": "Sam Okafor",
       "person_id": "96ecdd28d5945b08",
+      "shown": "Sam Okafor",
       "username": "sam.okafor"
     },
     {
@@ -14215,6 +14218,7 @@
       "id": "aaaaaaaaaaaaaaaaaaaaaa05",
       "name": "Jonas Beck",
       "person_id": "af12a68e785abc45",
+      "shown": "Jonas Beck",
       "username": "jonas-b"
     },
     {
@@ -14222,6 +14226,7 @@
       "id": "aaaaaaaaaaaaaaaaaaaaaa06",
       "name": "Mira Lund",
       "person_id": "297cb2544b69a383",
+      "shown": "Mira Lund",
       "username": "miralund"
     },
     {
@@ -14229,6 +14234,7 @@
       "id": "aaaaaaaaaaaaaaaaaaaaaa07",
       "name": "Noor Haddad",
       "person_id": "280d6f2a799fd6e9",
+      "shown": "Noor Haddad",
       "username": "noorh"
     }
   ]
