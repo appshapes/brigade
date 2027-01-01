@@ -270,6 +270,15 @@ Take the options that begin with `--files`, `--file-bytes`, `--team-files-bytes`
 
 From 0.78.0: the lines that say what somebody does (`brigade board describe`) are lost by going back to 0.77.0 or 0.76.0, and have to be written again after the next update. Both list the server's own gateways as people, by the names Email, Slack and Microsoft Teams. The next update knows them again, and sets one apart that somebody joined with a person meanwhile.
 
+From 0.78.0 too: a team can bring its space from Jira ([Let teams bring their space from Jira](jira.md)). Where the app's file has a part `jira`, do this:
+
+1. **Take `jira` out of the app's file before you go back.** 0.77.0 does not start with it, and says that a member there "is not one this server knows". Without it 0.77.0 starts on the directory, and every work item that came from Jira stays as it was. It is not in step with Jira meanwhile.
+2. **Do not update to 0.78.0 again after that. Wait for the release after it.** How each team's space is read, such as whether its versions or its epics are the releases, is lost once 0.77.0 has run. 0.78.0 would read the space in the way that it takes when nobody chose, and the team's board would change by itself within a minute. In a try an epic came as a new release and work moved into it, work that was dropped in Jira came as finished, and finished work was closed.
+
+A server whose app's file has no part `jira` is not touched by this.
+
+From 0.78.0, too: a team can bring a whole Trello workspace ([A whole workspace](../../team-admin/configure/features-in-trial.md#a-whole-workspace)). 0.77.0 keeps its work items, and does not read a board that Brigade is not on itself. After the next update its boards are in step again. **That the whole workspace is followed is lost**: a board that somebody makes there later is not told of on Home any more.
+
 ## Update it with the script
 
 `scripts/server-update.sh`, in a clone of the repository, does the update above and goes back by itself when the new
@@ -387,6 +396,10 @@ Only what asks something of somebody is here. The [changelog](https://github.com
 | 0.77.0 | you | Before a team turns **Files** on, change your nightly copy: leave the folder `files` out of it and copy that beside it ([Back it up](#back-it-up)). With files in it, the server is down longer for each copy, and every copy holds every file again |
 | 0.77.0 | you, where the server has an account at Trello | That account is for this one server, and nobody makes cards on Trello with it ([A board from Trello](trello.md)) |
 | 0.77.0 | a team's owner | Before you turn **Files** on, have the members update their plugin to 0.77.0: a session on an older one sees no files, and may say that nothing was attached ([Try a new part of the app first](../../team-admin/configure/features-in-trial.md)) |
+| 0.78.0 | you, where the app's file has a part `jira` by then | Nothing for the update. If you go back to 0.77.0, take `jira` out of the file first, and do not update to 0.78.0 again after that, but to the release after it ([Update it](#update-it)) |
+| 0.78.0 | a team's owner, where the server has a mail, Slack or Microsoft Teams gateway | Open **People** once after the update, and say for each gateway whether the old one in the list was it ([The gateways in the list](../../team-admin/members/people.md#the-gateways-in-the-list)) |
+| 0.78.0 | a team's owner who lets files go to a board on Trello | A work item that gets its card there takes all its files along, also those from before. To keep a file here, remove it before, or keep the work item here ([Put new work on Trello](../../team-admin/configure/features-in-trial.md#put-new-work-on-trello)) |
+| 0.78.0 | a team's owner, where a roadmap item names a release | The work under it is in that release from then on, and its finished work leaves the lists when the release is published. To keep a work item out of it, give it a release of its own ([Keep its releases](../../team-member/use/projects.md#keep-its-releases)) |
 
 | If a member's plugin is older than | In | What |
 | --- | --- | --- |
