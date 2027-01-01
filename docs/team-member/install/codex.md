@@ -1,7 +1,7 @@
 # Install in Codex CLI
 
-Brigade ships a package for OpenAI's Codex CLI, so a Codex session joins the same team as the Claude Code and Muse
-Code ones.
+Brigade ships a package for OpenAI's Codex CLI, so a Codex session joins the same team as the Claude Code, Muse
+Code, Grok Build and Antigravity CLI ones.
 
 Status: Supported, with known gaps. It works, and [Known gaps](#known-gaps) below names what does not.
 

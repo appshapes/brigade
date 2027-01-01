@@ -1,7 +1,7 @@
 # Install in Muse Code
 
-Brigade ships a package for Meta's Muse Code, so a Muse session joins the same team as the Claude Code and Codex
-CLI ones. Muse installs it from this repository's marketplace catalog, from inside a session or from a terminal.
+Brigade ships a package for Meta's Muse Code, so a Muse session joins the same team as the Claude Code, Codex
+CLI, Grok Build and Antigravity CLI ones. Muse installs it from this repository's marketplace catalog, from inside a session or from a terminal.
 
 Status: In trial. It may not work for you yet; [In trial](#in-trial) below says what is and is not proven.
 

@@ -77,7 +77,7 @@
   over each file's path, a zero byte, its bytes and 0xFF, in byte order of the paths; its tests pin the digests
   Muse reported). `make muse-digest` (`go run ./cmd/brigade-muse-digest write`) rewrites the catalog after any
   change under `muse/brigade/`, `make release` rewrites it in step 4, and `make muse-plugin-check`, `make test`
-  and `release.yml`'s guard verify it on every machine, so **no machine needs Muse Code**, the release machine
+  and `release-build.yml`'s `plugin` job verify it on every machine, so **no machine needs Muse Code**, the release machine
   included (the owner ruling of 2026-10-17 put Muse there "for now"; card 114's done criterion ended that). Where `muse` is on PATH, `make test` also has Muse
   install the package from the catalog in a throwaway root: the cross-check that the reproduction still is what
   Muse computes. Every file under `muse/brigade/` counts, an ignored `.DS_Store` included, so
@@ -116,7 +116,7 @@
   `docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:v0.9.0 -s sh <file>` as well as the local one, and
   re-pin this sentence and `scripts/ci/README.md`'s copy whenever the inventory step prints a different version.
 - **The documentation gate** (`make docs-check`, card 110) runs inside `make test`, in CI's `fast` job, as a
-  precondition of `scripts/release-prep.sh` and as a guard step of `release.yml`. The rules are in
+  precondition of `scripts/release-prep.sh` and in `release-build.yml`'s `plugin` job, which `release.yml` runs. The rules are in
   [documentation.md](documentation.md). A release with no `## [<version>]` changelog section does not leave
   the developer's machine.
 - **Local development.** `make plugin-dev` writes the dev-binary pointer and starts Claude Code with the local

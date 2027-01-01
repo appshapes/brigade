@@ -92,5 +92,5 @@ The documentation is one tree for humans and one for agents (card 110, `.context
   or flags), run `make docs-generate`; a new command also needs a persona's page that names it. When you add a plugin option,
   document it in `options.md`. When you add a page, name it from a `Details:` line. When you add a harness, add
   the registry entry and the six pages. When a procedure changes, change the leaf and the TL;DR together, and
-  the three setup copies (`scripts/ci/setup_docs_test.go` joins the commands across them). When a change needs
+  the setup copies (`scripts/ci/setup_docs_test.go` names them and joins the commands across them). When a change needs
   an ADR, write it in the same change and list it in the index.

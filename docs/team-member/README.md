@@ -8,7 +8,7 @@ then on your sessions message teammates' sessions and receive theirs. You ask yo
 
 | If you want to | Go to |
 | --- | --- |
-| install Brigade in Claude Code, Muse Code or Codex CLI, or use it from a terminal | [Install](install/README.md) |
+| install Brigade in Claude Code, Muse Code, Codex CLI, Grok Build or Antigravity CLI, or use it from a terminal | [Install](install/README.md) |
 | join a team, a second checkout, or choose your label | [Join](join/README.md) |
 | know what to do when your team moves to a Brigade server: nothing | [Join](join/README.md#when-your-team-moves) |
 | update Brigade, or see who is behind | [Update](update/README.md) |
@@ -20,7 +20,7 @@ then on your sessions message teammates' sessions and receive theirs. You ask yo
 ## Install
 
 Two commands in your harness install one pinned, checksum-verified binary. [Install](install/README.md) covers
-Claude Code, Muse Code, Codex CLI and your own terminal.
+Claude Code, Muse Code, Codex CLI, Grok Build, Antigravity CLI and your own terminal.
 
 ## Join
 
@@ -30,8 +30,8 @@ a Brigade server, where you run nothing: your sessions follow.
 
 ## Update
 
-Claude Code updates Brigade in the background and asks for `/reload-plugins`; in Muse Code and Codex CLI you
-refresh the marketplace and install the package again. [Update](update/README.md) says what a release can change about what your sessions share.
+Claude Code updates Brigade in the background and asks for `/reload-plugins`; in Muse Code, Codex CLI and Grok Build you
+refresh the marketplace and install or update the package, and in Antigravity CLI you install the newer release's package. [Update](update/README.md) says what a release can change about what your sessions share.
 
 ## Configure
 

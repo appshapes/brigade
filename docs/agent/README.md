@@ -14,7 +14,7 @@ documentation; on this repository you are a contributor, and `CLAUDE.md` is your
 ## In a team
 
 A session's model runs `brigade` through its shell tool and reads team messages the harness puts in front of it;
-the `team-messaging` skill of its package is the whole surface, and the other fourteen skills are one slash
+the `team-messaging` skill of its package is the whole surface, and the other eighteen skills are one slash
 command each, `move` among them, which moves a team to a Brigade server with one command.
 [In a team](in-a-team/README.md) names every skill of every harness.
 

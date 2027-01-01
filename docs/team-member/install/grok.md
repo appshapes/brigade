@@ -1,7 +1,7 @@
 # Install in Grok Build
 
 Brigade has shipped a package for xAI's Grok Build since 0.35.0 (2026-10-19): a direct TUI launched with
-`grok --no-leader` joins the same team as the Claude Code, Muse Code and Codex CLI sessions, and takes its
+`grok --no-leader` joins the same team as the Claude Code, Muse Code, Codex CLI and Antigravity CLI sessions, and takes its
 messages through a persistent native monitor.
 
 Status: Supported, with known gaps. It works, and [Known gaps](#known-gaps) below names what does not.

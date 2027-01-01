@@ -91,7 +91,7 @@ with the rule's message: add the column, or, when it is more than a value, add a
 
 ## Trying an unreleased package
 
-The two pinned catalogs fetch the package from GitHub at the last release's commit, from a clone too. To run
+The three pinned catalogs fetch the package from GitHub at the last release's commit, from a clone too. To run
 what the working tree has:
 
 - **Grok Build**: `grok plugin install ./grok/brigade --trust` installs the directory itself, with no

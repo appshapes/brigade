@@ -7,14 +7,15 @@ and its runtime dependencies, and a `| Type | Name | Notes |` table of the GitHu
 Two adaptations of that shape, both deliberate:
 
 - **It lives beside the scripts themselves, rather than under `.github/`.** Brigade's CI scripts are not
-  workflow-only: of the thirty-one shell scripts, fifteen are named by a `make` recipe, ten are reached from
+  workflow-only: of the forty-one shell scripts, fifteen are named by a `make` recipe, fourteen are reached from
   a workflow, or from a script a workflow runs, without a target of their own, one (`release-ci-check.sh`) is
-  run only by other scripts, on both sides, and the remaining five are run by nothing: two by hand and three
-  retired, of which the tests still run one subcommand each. Moving them would break the package check's
+  run only by other scripts, on both sides, three (`release-build-check.sh`, `release-sides.sh` and
+  `server-update-machine.sh`) only by another script, and the remaining eight are run by nothing: five by hand and
+  three retired, of which the tests still run one subcommand each. Moving them would break the package check's
   shellcheck of `scripts/ci/*.sh` and `scripts/*.sh`, the `make` recipes that name them by path, the workflows'
   steps, and the Go drift tests that open them by path.
 - **It also carries the workflow table** that the house keeps in `thinktech-app/.github/workflows/README.md`,
-  rather than a second index over there. Ten of Brigade's fourteen workflows name a script of these two
+  rather than a second index over there. Twelve of Brigade's fifteen workflows name a script of these two
   directories, and two indexes of the same thing drift. `thinktech-php` keeps its own workflow table out of its
   own workflow directory for the same reason.
 
@@ -38,7 +39,7 @@ workflows renumber on every edit, and a `grep` for a target name or a step name 
 | `.github/workflows/release-notes.yml` | `workflow_dispatch` only — from `release.yml` after the publish, or by hand with `-f tag=v…` (the `release: published` and `workflow_call` triggers are gone: the job token raises no `release` event, and a call from the tag-push workflow ran the action under `push`, which it refuses, run 34537045037) | Drafts the published release's notes from `CHANGELOG.md` and the log with one agent, in an order said once for its four prompts (the changelog's "who must act" lines right after the first line), refuses anything that does not exist and notes without those lines with `release-notes-lint.sh`, has a second agent review the draft against the sources, allows one fix cycle whose review is bounded to the first review's findings and the lines the fix changed, and only then publishes the notes and opens the "run `/brigade:update`" announcement — both from shell steps, idempotently. The announcement step, `announce-release.sh`, also closes the announcements of the releases before it. Two jobs (work item 438, ADR 0033): `notes` runs the agents, the lint and the gate under `contents: read`, each agent handed the job's own token; `publish` runs no agent, starts only when `notes` ended green, takes its artifact and makes the two writes. With `-f dry_run=true` a run goes through both and publishes and announces nothing. |
 | `.github/workflows/send-release-notes.yml` | weekly cron (`23 14 * * 1` UTC) and `workflow_dispatch` (`audience` = `preview` or `recipients`, `from` = the first tag to cover, `draft_run` = an earlier run whose approved draft is sent as it is) | Emails a list of recipients what changed in the releases published since the last email (card 43). `send-release-notes.sh` decides which releases and reads the list; one agent drafts from the changelog and the published notes, `release-notes-lint.sh` in its `email` kind and a second agent gate the draft with one fix cycle, the second review bounded to the first review's findings and the lines the fix changed, and a mail step sends it with every reader as `bcc`. A run by hand is a preview unless it says `audience=recipients`. With `draft_run` no agent runs: what was previewed is what is sent. Without the mail configuration the scheduled run is a green no-op. The job is read-only and each agent is handed its token (work item 438, ADR 0033). |
 | `.github/workflows/update-dependencies.yml` | monthly cron (`29 11 1 * *` UTC), `workflow_dispatch` | A scheduled job, the same three jobs: `go.mod`, `tools.mod` and, when `golang.org/x/sys` moves, the rebuilt Windows launcher by the writer (`developer.md`, dependency-update mode), with the update's own entry in `CHANGELOG.md` under `## [Unreleased]` (work item 439); the action pins reported, not edited, in the writer's report, which is the pull request's body; the owner moves them on master directly. The gate is `make typecheck tidy-check lint build test deps-check plugin-check launcher-check`; its pull request `435: …` merges when the required checks are green. |
-| `.github/workflows/deploy-development.yml` | `workflow_run` of `ci.yml` (completed, on `master`) and `workflow_dispatch` | The development server follows `master` (work item 737, ADR 0111). Three jobs, all through `deploy-development.sh`: `pick` (the newest commit of `master` whose run of `ci.yml` for a push is green, and nothing when the registry has it), `build` (the server for linux/amd64 on Debian 12, which calls itself `<version>-dev+<commit>`; no write permission, because it runs the code of every crate) and `deploy` (`packages: write`: the tag `development` of `ghcr.io/appshapes/brigade-server`, then the server's page `/build` until it names the build). The server's machine takes the build from the registry by itself; the workflow has no key, no role and no `id-token`. Red for a build that does not compile or that the server went back from; a registry or a server that does not answer is a warning. |
+| `.github/workflows/deploy-development.yml` | `workflow_run` of `ci.yml` (completed, on `master`) and `workflow_dispatch` | The development server follows `master` (work item 737, ADR 0111). Three jobs, `pick` and `deploy` through `deploy-development.sh`: `pick` (the newest commit of `master` whose run of `ci.yml` for a push is green, and nothing when the registry has it), `build` (the server for linux/amd64 on Debian 12, which calls itself `<version>-dev+<commit>`; no write permission, because it runs the code of every crate) and `deploy` (`packages: write`: the tag `development` of `ghcr.io/appshapes/brigade-server`, then the server's page `/build` until it names the build). The server's machine takes the build from the registry by itself; the workflow has no key, no role and no `id-token`. Red for a build that does not compile or that the server went back from; a registry or a server that does not answer is a warning. |
 | `.github/workflows/experiment-windows-hooks.yml` | `workflow_dispatch` only | The experiment the native Windows plan rested on (card 133), kept as its record and never run on a push: one job, `probe`, on a Windows runner, which copies `plugin/` as it ships, puts the probe program of `scripts/experiments/windows-hook-probe` beside the bootstrap as `bin/brigade.exe`, runs one headless Claude Code session and reads the probe's log. It runs no script of these two directories. Report: [E11](../../docs/experiments/E11-windows-hook-resolution.md). |
 
 ## Index
@@ -64,9 +65,10 @@ workflows renumber on every edit, and a `grep` for a target name or a step name 
 | `scripts/gateway-senders.sh` | `make gateway-senders`: who may write to a team's mail gateway ([mail senders](../../docs/project-owner/configure/mail-senders.md)) |
 | `scripts/mail-connector-check.sh` | `make mail-connector-check`: a mail connector's send endpoint, checked from the outside against `docs/mail-connectors.md` |
 | `scripts/slack-gateway-install.sh` | `make slack-gateway-install`: the hosted Slack gateway of a team's Supabase project, in two runs ([the Slack gateway](../../docs/project-owner/configure/slack-gateway.md)) |
+| `scripts/app-test-linux.sh` | `make server-app-test-linux`: the board's app's tests with the letters that CI has, in a Linux container (work item 776); needs Docker |
 | `cmd/brigade-muse-digest` (`go run`) | `make muse-digest` (`write`); `scripts/release-prep.sh`'s precondition (`check`) and step 4 (`write`); `make muse-plugin-check`'s second step and `release-build.yml` (`check`) |
 | `cmd/brigade-skills` (Go, not a script; work item 393) | `make skills-generate` writes the five packages' skills from their one source each under `skills/`; `make skills-check` fails on a stale copy → `ci.yml`'s `fast` job, and `make test` repeats it (`internal/skillgen`). [Change a skill](../../docs/developer/change/skills.md) |
-| `cmd/brigade-packages` (Go, not a script; work item 382) | `make plugin-check`, `make muse-plugin-check`, `make codex-plugin-check`, `make grok-plugin-check` and `make antigravity-plugin-check`, each `go run ./cmd/brigade-packages check <harness id>` → `ci.yml`'s `fast` job; `scripts/release-prep.sh` runs Grok Build's and Antigravity CLI's. The Muse target then runs `brigade-muse-digest check`, which verifies the Muse catalog's digest on every machine (card 114). Until work item 382 these were four shell scripts here, `plugin-check.sh`, `muse-plugin-check.sh`, `codex-plugin-check.sh` and `grok-plugin-check.sh`. `brigade-packages pin` says which release the Codex CLI and Grok Build packages are pinned to (`scripts/release-prep.sh` prints it when it starts), and `brigade-packages pin <commit>` writes a release's commit into the two marketplace files: `scripts/release-pin.sh` alone runs that (work item 424) |
+| `cmd/brigade-packages` (Go, not a script; work item 382) | `make plugin-check`, `make muse-plugin-check`, `make codex-plugin-check`, `make grok-plugin-check` and `make antigravity-plugin-check`, each `go run ./cmd/brigade-packages check <harness id>` → `ci.yml`'s `fast` job; `scripts/release-prep.sh` runs Grok Build's and Antigravity CLI's. The Muse target then runs `brigade-muse-digest check`, which verifies the Muse catalog's digest on every machine (card 114). Until work item 382 these were four shell scripts here, `plugin-check.sh`, `muse-plugin-check.sh`, `codex-plugin-check.sh` and `grok-plugin-check.sh`. `brigade-packages pin` says which release the Claude Code, Codex CLI and Grok Build packages are pinned to (`scripts/release-prep.sh` prints it when it starts), and `brigade-packages pin <commit>` writes a release's commit into the three marketplace files: `scripts/release-pin.sh` alone runs that (work item 424) |
 | `scripts/ci/no-secrets.sh` | `make plugin-check` → `ci.yml`'s `fast` job |
 | `scripts/ci/checksums-check.sh` | `make checksums-check` → `ci.yml`'s `fast` job |
 | `scripts/ci/versions-apart.sh` | `make versions-apart-plugin`, `make versions-apart-oldest` and `make versions-apart-server` → `ci.yml`'s `server` job |
@@ -124,7 +126,7 @@ Names only. No value of any of these appears in this repository, and none may be
 | Secret | `RELEASE_NOTES_RECIPIENTS` | The list of recipients, kept by hand: addresses separated by commas, blanks or line ends, `#` starts a comment. **A secret, never a variable and never a file**: a variable is printed unmasked, and this repository and its run logs are public. GitHub never shows a secret again, so whoever changes the list sets it whole. |
 | Secret | `RELEASE_NOTES_PREVIEW_ADDRESS` | Optional. Where a preview run's email goes; `SMTP_FROM_ADDRESS` when unset. A secret for the same reason. |
 | Token | `GITHUB_TOKEN` / `GH_TOKEN` | The job token GitHub mints per run, never a stored secret. `ci.yml` passes it to `make checksums-check` for rule (c)'s release fallback; `release.yml`'s `publish` makes the release and pushes the image with it. |
-| Ruleset | `master-pr-checks` | On `refs/heads/master`: the required status checks, named by `ci.yml` job: `fast`, `lint`, `supabase`, `e2e` and `server` (the first four since card 245, 2026-11-10, `fast`, `macos`, `reproducibility` and `supabase` before it; `server` since the first server release, work item 89, the plan's ruling 5; read from the ruleset on 2026-11-22, work item 397). `windows` is not required. It is what `auto-merge.yml`'s `--auto` waits for. A required name that no job reports blocks every pull request, and a job the ruleset does not name gates nothing, so change `ci.yml`'s job names and this ruleset together (`gh api repos/<owner>/<repo>/rulesets`). |
+| Ruleset | `master-pr-checks` | On `refs/heads/master`: the required status checks, named by `ci.yml` job: `fast`, `lint`, `supabase`, `e2e` and `server` (the first four since card 245, 2026-11-10, `fast`, `macos`, `reproducibility` and `supabase` before it; `server` since the first server release, work item 89, the plan's ruling 5; read from the ruleset on 2026-11-22, work item 397). `windows` is not required. It is what `auto-merge.sh` waits for on the approved commit. A required name that no job reports blocks every pull request, and a job the ruleset does not name gates nothing, so change `ci.yml`'s job names and this ruleset together (`gh api repos/<owner>/<repo>/rulesets`). |
 | Setting | Fork pull request approval policy: `first_time_contributors_new_to_github` | Actions → General → "Approval for running fork pull request workflows from contributors", at the repository and the organization (`gh api …/actions/permissions/fork-pr-contributor-approval`), set 2026-09-16 (card 22, item 2; P14-2). The policy exists only on public repositories and gates the *actor* of the pull request event, and the fixer's push never earns a merged commit under its own login (every merge is a squash authored by the owner), so under GitHub's default `first_time_contributors` every fixer push held `ci` and `review pr` at `action_required` until a human approved them (runs 34619166858, 34778601684). **Measured 2026-09-17 (PR #22, push `e849247`, login `github-actions[bot]`): the bot is held under this policy too**, so the setting is not the lever; it stays because it gates nothing the loop needs. Since 2026-09-19 `claude.yml`'s `approve-fixer-runs` job approves the held runs itself with `GH_ACTIONS_TOKEN` (P14-2). |
 
 **The Supabase secret key, the service-role key and the Supabase personal access token are never a variable or a
@@ -236,7 +238,8 @@ run without one, on a dirty tree, refuses any branch but `master` unless `branch
 rewrite a published tag, because `plugin/bin/checksums.txt` is a compatibility surface for every plugin installed
 from that commit.
 
-Needs `git`, the Go toolchain named by `go.mod` and `bin/goreleaser` (`make setup-goreleaser`, which needs `gh`).
+Needs `git`, the Go toolchain named by `go.mod`, `bin/goreleaser` (`make setup-goreleaser`, which needs `gh`) and
+`bin/golangci-lint` (`make setup-lint`: step 4's `make push` lints).
 When the tree carries the Muse Code package, step 4 runs `go run ./cmd/brigade-muse-digest write`, which computes
 the package digest of `muse/brigade/` as Muse does (`internal/musedigest`, card 114) and writes it into
 `marketplace.json`, the catalog `muse plugins marketplace add brigade appshapes/brigade` reads (card 115). Muse
@@ -254,14 +257,14 @@ version=X.Y.Z work_item=<n>` runs the step by itself: it ends at once where `ori
 finishes a run that stopped with the three files written or with the commit made and not pushed. A pre-release moves nothing.
 
 `DRY_RUN=1` is the rehearsal form, and it is **not** side-effect free: steps 1-3 run for real — step 1 rewrites
-`plugin/bin/VERSION` and `plugin/.claude-plugin/plugin.json` — and only steps 4 to 6 are printed instead of run.
-Rehearse on a throwaway branch and restore `plugin/` afterwards:
+`plugin/bin/VERSION`, the five manifests and the server's `VERSION`, `Cargo.toml` and `Cargo.lock` — and only
+steps 4 to 6 are printed instead of run. Rehearse on a throwaway branch and restore the tree afterwards:
 
 ```sh
 git switch -c rehearsal/local
-DRY_RUN=1 scripts/release-prep.sh 0.0.1-rc2 rehearsal/local
-git checkout -- plugin/ && git switch master && git branch -D rehearsal/local
-make checksums-check          # must be green again, with VERSION back at 0.0.0
+DRY_RUN=1 work_item=<n> scripts/release-prep.sh 0.0.1-rc2 rehearsal/local
+git checkout -- . && git switch master && git branch -D rehearsal/local
+make checksums-check          # must be green again, with VERSION back at what master pins
 ```
 
 ## The package check: `internal/packagecheck`, `cmd/brigade-packages`
@@ -290,7 +293,8 @@ bootstrap under `sh`, `bash` and `zsh`, and `shellcheck -s sh` over `plugin/bin/
 `scripts/*.sh`. It exits on the first failure and prints one `ok:` line per check.
 
 Invoked by `make plugin-check` (which then runs `no-secrets.sh`) → `ci.yml`'s `fast` job. `make test` runs the
-same check on the real repository on a developer's machine, and leaves it to that step where `CI` is set.
+same check on the real repository on a developer's machine, and leaves it to that step where
+`BRIGADE_PACKAGE_CHECKS_FOLLOW` is set, as the `fast` job sets it (`package_check_test.go`).
 
 Needs `shellcheck` for check 9. Without it the check warns and skips locally, but **dies** when `CI` is set — the
 Ubuntu runner preinstalls it, so a missing shellcheck there is a real failure. CI's runner (GitHub's
@@ -340,12 +344,12 @@ Makefile of the plugin's side:
   the server in `<file>`.
 
 It says which two versions it ran, and `FAILED:` with the same two when a test fails. A test of something that no
-released server has yet calls `needsServer(t, "<the version that brings it>")` (`internal/harness/e2e/rest_test.go`): the
+released server has yet calls `needsServer(t, "<the version that brings it>")` (`internal/harness/e2e/needs_server_test.go`): the
 first form leaves it out and says so on a server from before that version. The second form leaves nothing out.
 
 Invoked by `make versions-apart-plugin`, `make versions-apart-oldest` (the oldest server that is promised to work, ADR
 0112) and `make versions-apart-server` → three steps of `ci.yml`'s `server` job, with the
-job's token in `GH_TOKEN`. Needs `git`, `go`, `gh` and `sha256sum` or `shasum`. It runs on Linux and on a Mac, for whose
+job's token in `GH_TOKEN`. Needs `git`, `go`, `cargo`, `gh` and `sha256sum` or `shasum`. It runs on Linux and on a Mac, for whose
 processors servers are released.
 
 ## `scripts/ci/advisor-lints.sql`
@@ -578,7 +582,7 @@ the list. `send_release_notes_test.go` runs every mode against a fake API, `fini
 by the test; the renderer's own tests are `internal/releaseemail`.
 
 The pictures a draft may name are the files of `docs/email/`, made at release time by the rules of
-[`docs/email/README.md`](../docs/email/README.md): `make email-picture version=<x.y.z> slug=<slug>` captures one,
+[`docs/email/README.md`](../../docs/email/README.md): `make email-picture version=<x.y.z> slug=<slug>` captures one,
 the change's CHANGELOG entry names it, and `brigade-release-email -images` (`make email-pictures-check`, and
 `make test` through the renderer's tests) checks the name, the size and that every picture and every picture
 line point at each other.
@@ -725,7 +729,7 @@ One file per thing they guard; the mapping is the house's rule (a test file per 
 | `fixtures_test.go` | The ignore rules around the fixture trees, and that no compiled Python is tracked. |
 | `muse_plugin_check_test.go` | The Muse Code package check (card 88; `internal/packagecheck`): the Muse Code package's allowlist, native manifest, one wrapper per hook and assets equal to `plugin/bin`'s, a package file git does not track (card 114), and (card 115) the marketplace catalog's shape and version, each proved able to fail. |
 | `muse_digest_test.go` | The Muse catalog's digest (cards 115, 114): the committed `marketplace.json` is what `make muse-digest` writes, the package digest of `muse/brigade/` and its version (`internal/musedigest`, whose own tests pin the digests Muse reported); the Makefile, `release-prep.sh` and `release-build.yml` still write and verify it and never ask for Muse; and where `muse` is on PATH, Muse installs the package from the catalog in a throwaway root. |
-| `skill_description_test.go` | The description limit of work item 306 (ADR 0025): each of the four package checks passes a skill whose description is 1,024 characters as a loader reads it, written as a folded scalar, and fails one of 1,025, naming the file and the length |
+| `skill_description_test.go` | The description limit of work item 306 (ADR 0025): the package checks of Claude Code, Muse Code and Codex CLI each pass a skill whose description is 1,024 characters as a loader reads it, written as a folded scalar, and fails one of 1,025, naming the file and the length |
 | `codex_plugin_check_test.go` | The Codex CLI package check (card 107; `internal/packagecheck`): the Codex CLI package's allowlist, native manifest, the three exact hook commands, the marketplace file and assets equal to `plugin/bin`'s, each proved able to fail; the manifest, `hooks/hooks.json` and `.agents/plugins/marketplace.json` parsed as JSON. |
 | `setup_docs_test.go` | The setup copies join: the invocation forms of create, join, leave and reset must read the same in both setup skills and the member's and admin's pages (`docs/team-admin/create/create-the-team.md`, `docs/team-member/join/muse-code.md`, `docs/team-member/join/codex.md`, `docs/team-member/leave/leave-the-team.md`). |
 | `docs_check_test.go` | The documentation gate of card 110 (`internal/docscheck`, `make docs-check`): green on the repository, and every rule proved able to fail against a copy of the tree with one violation planted — the README shape, a three-sentence persona section, a missing `Details:` line, an orphan leaf, a broken link and anchor, an unreachable page, an unindexed experiment, a harness without its pages, an unregistered package, an unlisted skill, an unimported rule file, an undocumented option, a stale make-target page, a stale command page, a command named on no page (card 112), a pinned version with no changelog section, and for the ADRs (work item 309): a bad name, a reused number, a title line of another number, a Proposed or missing Status, a superseding ADR that does not exist, no Decision section, one missing from the index, one the index links outside its list, an index with no list section, a misspelt Corrected entry, one outside the header, no index. The copy is never a repository: a worktree's `.git` file is left out. |
@@ -755,7 +759,8 @@ neither opened by a test nor shellchecked as a file.
 ## Fixtures
 
 Three fixture trees live under `scripts/ci/testdata/`, one per proof script, named after the script it belongs to
-(`testdata/proof-<name>/` ↔ `scripts/proof-<name>.sh`). Every case directory is lowercase-hyphenated and
+(`testdata/proof-<name>/` ↔ `scripts/proof-<name>.sh`); beside them, `testdata/msteams/` holds the Teams app
+manifest's schema that `msteams_manifest_test.go` reads. Every case directory is lowercase-hyphenated and
 topic-first, and **a case-directory name is the fixture's identity**: it is the key in the matching test's
 mutation table, the tree root is pinned by a Go constant in that test, and `.gitignore`'s
 `!scripts/ci/testdata/**/*.log` negation is keyed to the path. Renaming one is a defect, not a tidy-up.
@@ -799,7 +804,7 @@ files on disk while CI failed on a clean checkout that never had them (run `3391
 
 ### Grok monitor package (card 120)
 
-`make grok-plugin-check` is strict: native manifest/catalog, four exact exec hook commands, fifteen reachable
+`make grok-plugin-check` is strict: native manifest/catalog, four exact exec hook commands, nineteen reachable
 skills, no symlinks/stray files and all three bin assets equal to `plugin/bin`. Mutation tests exercise source
 checks; `--source` is a diagnostic subset and never CI/release readiness. Canonical VERSION/checksum copies
 are existing release-produced assets; only the normal release sequence changes their contents. The package's

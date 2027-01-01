@@ -1,7 +1,7 @@
 # Use brigade in a terminal
 
-Inside a session the harness finds `brigade`. Your own terminal does not, and three commands run only there:
-`brigade team revoke-member`, `brigade team transfer` and `brigade inbox release`. Inside a session each refuses with
+Inside a session the harness finds `brigade`. Your own terminal does not, and four commands run only there:
+`brigade team revoke-member`, `brigade team transfer`, `brigade team owner` and `brigade inbox release`. Inside a session each refuses with
 `usage` (exit 2).
 
 ## The path
