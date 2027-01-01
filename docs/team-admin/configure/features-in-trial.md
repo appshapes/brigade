@@ -188,14 +188,16 @@ You see your work items in the lists they would stand in, and beside them what y
 
 What was read is kept in the server's memory for a quarter of an hour after your last look, and nowhere else. Nobody else in the team sees any of it yet.
 
+7. Press **Bring it here**. The work items come into the lists that you were shown. You can close the page: everybody in the team sees how many are here already, and a server that is started again in the middle goes on.
+
 **What comes, and what stays in Jira:**
 
 | In Jira | Here |
 | --- | --- |
 | A work item that is open, a subtask too | A work item that keeps its key, such as FERRY-41. Its type is a tag. Work that is made here is numbered from 10001 on |
-| One that is finished | It comes while its version is not out. With no version to wait for, it comes when it was finished in the last 14 days. What ended before stays in Jira |
-| A version | A release, with its work. An epic's name is then a tag on its work |
-| An epic, in a space with no versions | A release, with its work |
+| One that is finished | It comes while its version is not out. With no version to wait for, it comes when it was finished in the last 14 days. What ended before stays in Jira until you [bring it too](#once-the-space-is-here) |
+| A version | A release, with its work. An epic's name is then a tag on its work. The release's text says from which version it is, and for which day that is planned in Jira |
+| An epic, in a space with no versions | A release, with its work, in the same way |
 | A work item above the epics, such as an initiative | It stays in Jira |
 | A work item or a comment that only some may read | It stays in Jira, and the page says how many there are |
 | A comment by a program or by a closed account | It stays in Jira, and the page says how many there are |
@@ -207,6 +209,17 @@ What was read is kept in the server's memory for a quarter of an hour after your
 **A space that is very large is refused:** "This space is larger than Brigade can read in one go. Finished work counts too."
 
 When the page says that Jira does not let Brigade in, or does not answer, it goes on asking by itself. Ask whoever runs your server when it stays so ([When something is wrong](../../project-owner/server/jira.md#when-something-is-wrong)).
+
+### Once the space is here
+
+The page **Jira**, under **The team**, tells everybody in the team how many work items are from the space, **what did not come**, by its reason and with how many, and **who is who**. An owner of the team can do more there:
+
+- **Put right who somebody is.** Choose the right person beside the name, or **Not in the team**. You see first how many work items go along.
+- **Bring the finished work too,** with **Bring them too…**. You see first how many come. Each comes with its text and its comments, as work that has ended, and the lists of open work stay as they are. Everybody finds it by search and on the board under **Ended**. It cannot be undone.
+- **Pause** it, and **Go on** later.
+- **Let go of it…** All work items stay here, with their comments and their keys, and nothing in Jira changes. Brigade reads nothing more in that space. It can still open it, until somebody takes that away in Jira.
+
+**When Brigade cannot open the space any more,** the page says so, and not why, because Jira does not say it. Let Brigade into the space again, let go of it here, and bring it once more. What is here already is found again and does not come twice.
 
 ## Who has it
 

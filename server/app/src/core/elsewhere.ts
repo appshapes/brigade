@@ -19,8 +19,8 @@ export const releaseThere = ({ is, key }: ReleaseElsewhere, name: string, of: st
 
 /** What a release's text says beside where it comes from: the server writes that as the first line, for a reader that shows nothing else of it. `name`: that of the release here. */
 export function textOf({ tool, name: whole, link }: ReleaseElsewhere, name: string, text: string): string {
-  const first = `Written ${inTool(tool)}: ${whole ?? name}${link ? `, ${link}` : ""}`;
-  return text === first ? "" : text.startsWith(`${first}\n\n`) ? text.slice(first.length + 2) : text;
+  const [first, ...others] = text.split("\n");
+  return first === `Written ${inTool(tool)}: ${whole ?? name}${link ? `, ${link}` : ""}` ? others.join("\n").trimStart() : text;
 }
 
 /** The tool's own word for how something ended, which stands with how it stands there. */

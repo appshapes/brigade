@@ -373,7 +373,7 @@ fn what_has_no_room_or_no_free_name_here_is_said_all_the_same() {
         let without_link = releases.iter().find(|one| one.name == "Harbour 9").unwrap();
         assert_eq!(
             without_link.notes.text,
-            "Written in Jira: Harbour 9\n\nBoarding works in the tunnel."
+            "Written in Jira: Harbour 9\nPlanned in Jira for January 15, 2027.\n\nBoarding works in the tunnel."
         );
     }
 }
