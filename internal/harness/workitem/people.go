@@ -22,6 +22,7 @@ package workitem
 import (
 	"cmp"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"time"
 
@@ -37,6 +38,9 @@ const (
 	MaxPeople       = 1000
 	MaxPersonLabels = 32
 )
+
+// MaxSays caps what is said of a person, in characters.
+const MaxSays = protocol.MaxPersonSaysRunes
 
 // A Person is one person as its latest change states it.
 type Person struct {
@@ -59,6 +63,34 @@ type Person struct {
 	// given work and can be asked nothing (elsewhere.go).
 	Elsewhere []PersonElsewhere `json:"elsewhere,omitzero"`
 	NotHere   bool              `json:"not_here,omitzero"`
+	// Says is what they or an owner of the team wrote of what they do.
+	Says string `json:"says,omitzero"`
+	// Gateway is there for one that is no person: a gateway of the server's
+	// own, which the server alone says.
+	Gateway *PersonGateway `json:"gateway,omitzero"`
+}
+
+// A PersonGateway is what a gateway carries, and what it is called and said
+// to be where nobody gave it a name or described it. Ended is there for one
+// that the server has no more.
+type PersonGateway struct {
+	Kind  string `json:"kind"`
+	Name  string `json:"name,omitzero"`
+	Says  string `json:"says,omitzero"`
+	Ended bool   `json:"ended,omitzero"`
+}
+
+// gatewayKind is the form of what a gateway carries. A server to come may
+// have others than these: email, slack and msteams.
+var gatewayKind = regexp.MustCompile(`^[a-z]{1,32}$`)
+
+// ShownSays is what is said of them: what somebody wrote, or what a gateway
+// is.
+func (p *Person) ShownSays() string {
+	if p.Says == "" && p.Gateway != nil && !p.Gateway.Ended {
+		return p.Gateway.Says
+	}
+	return p.Says
 }
 
 // A PersonNamed says that the name of a person was given to them: the label
@@ -105,6 +137,14 @@ func (p *Person) sanitize() {
 		p.Into = ""
 	}
 	p.Elsewhere = cleanPersonElsewhere(p.Elsewhere)
+	p.Says = protocol.TruncateRunes(Line(p.Says), MaxSays)
+	if g := p.Gateway; g != nil {
+		if gatewayKind.MatchString(g.Kind) {
+			g.Name, g.Says = protocol.SanitizeLabel(Line(g.Name)), protocol.TruncateRunes(Line(g.Says), MaxSays)
+		} else {
+			p.Gateway = nil
+		}
+	}
 	if p.Named != nil {
 		p.Named.Label, p.Named.ByID = protocol.SanitizeLabel(Line(p.Named.Label)), personID(p.Named.ByID)
 	}
@@ -272,25 +312,35 @@ func (p *people) list() []*Person {
 
 // Called is the ids of the people whom a word that somebody typed stands for
 // now: those shown by it, a name they were given included, and those who go by
-// it.
+// it. What a gateway is called by itself stands for it only where nobody else
+// has that name.
 func (b *Board) Called(word string) []string {
-	return b.which(func(who *Person) bool {
-		return SameMember(who.Name, word) || SameMember(who.Label(), word) || who.goesBy(word)
-	})
+	is := func(who *Person) bool { return who.Gateway == nil && SameMember(who.Label(), word) || who.goesBy(word) }
+	isShown := func(who *Person) bool { return SameMember(who.Name, word) }
+	ids := b.which(func(who *Person) bool { return is(who) || isShown(who) && (who.Gateway == nil || who.Named != nil) })
+	if len(ids) == 0 {
+		ids = b.which(isShown)
+	}
+	return ids
 }
 
 // GoBy is the ids of the people who go by that label now. A name that somebody
 // was given is none: whoever joins with it as a label is not that person. Nor
-// is the name of one who is known from another tool alone, and has no label.
+// is the name of one who is known from another tool alone, or of a gateway,
+// neither of whom has a label.
 func (b *Board) GoBy(label string) []string {
-	return b.which(func(who *Person) bool { return !who.NotHere && SameMember(who.Label(), label) || who.goesBy(label) })
+	return b.which(func(who *Person) bool {
+		return !who.NotHere && who.Gateway == nil && SameMember(who.Label(), label) || who.goesBy(label)
+	})
 }
 
 // LabelFor is the label of the one person who was given that name, where
 // nobody goes by it as a label, and else the word itself.
 func (b *Board) LabelFor(word string) string {
 	if ids := b.Called(word); len(ids) == 1 && len(b.GoBy(word)) == 0 {
-		return b.Person(ids[0]).Label()
+		if who := b.Person(ids[0]); who.Gateway == nil {
+			return who.Label()
+		}
 	}
 	return word
 }

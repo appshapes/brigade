@@ -1,4 +1,4 @@
-# 0139. Try another connection when none came, and never a request that was sent
+# 0140. Try another connection when none came, and never a request that was sent
 
 - **Status:** Accepted
 - **Date:** 2026-12-31

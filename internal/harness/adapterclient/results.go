@@ -149,6 +149,11 @@ func (c *Client) BoardName(ctx context.Context, req *protocol.BoardName) (*proto
 	return boardCall(ctx, c, "name", req, &protocol.BoardNameResult{})
 }
 
+// BoardDescribe runs `board describe`.
+func (c *Client) BoardDescribe(ctx context.Context, req *protocol.BoardDescribe) (*protocol.BoardDescribeResult, error) {
+	return boardCall(ctx, c, "describe", req, &protocol.BoardDescribeResult{})
+}
+
 // BoardPart runs `board part`.
 func (c *Client) BoardPart(ctx context.Context, req *protocol.BoardPart) (*protocol.BoardPartResult, error) {
 	return boardCall(ctx, c, "part", req, &protocol.BoardPartResult{})

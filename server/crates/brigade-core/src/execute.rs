@@ -44,7 +44,7 @@ use serde_json::{Map, Value, json};
 
 use crate::access::{self, Account, LetIn, Maker};
 use crate::attempts::JoinFailures;
-use crate::board::{BEGINNING, Mark, pack};
+use crate::board::{self, BEGINNING, Mark, pack};
 use crate::error::Error;
 use crate::hash::{Entropy, new_credential, new_ref, same, sha256_hex};
 use crate::json::Document;
@@ -64,13 +64,14 @@ use crate::wire::{
 
 /// What this server carries beyond the contract's required surface, as `/v1/info` and the answer to a
 /// registration name it: the endpoints of the contract's sections 3a, 3b, 3c, 3d and 3e.
-const CAPABILITIES: [&str; 6] = [
+const CAPABILITIES: [&str; 7] = [
     "team.admin",
     "team.take_in",
     "team.move",
     "board.exchange",
     "board.people",
     "board.owners",
+    "board.describe",
 ];
 
 /// What a server carries beyond the required surface: with an address for its app, people sign in to it there (section
@@ -99,6 +100,8 @@ pub struct Request<'a> {
     /// itself (section 3b). A member's request over HTTP may; a gateway, which joins inside the server,
     /// never does.
     pub may_own: bool,
+    /// What the gateway carries whose own join this is. No request from outside says it.
+    pub carries: Option<people::Carries>,
     /// The address of the server's app, where the operator set up who signs in to it.
     pub app: Option<&'a str>,
     /// Whether the server keeps the files of work items.
@@ -192,6 +195,16 @@ pub fn answer(
         now,
         entropy,
     )?;
+    if let (Some(carries), Command::TeamJoin(asked)) = (request.carries, &command) {
+        outcome = as_gateway(
+            state,
+            asked.join_secret.team_ref(),
+            outcome,
+            carries,
+            now,
+            entropy,
+        );
+    }
     if let Some(app) = request.app {
         access::say_link(&mut outcome.result, app);
         match command {
@@ -222,10 +235,16 @@ pub fn execute(
     match command {
         Command::TeamCreate(request) => team_create(state, caller, request, now, entropy),
         Command::TeamJoin(request) => team_join(state, failures, caller, may_own, request, now, entropy),
-        Command::TeamLeave(team_ref) => team_leave(state, caller, team_ref, now),
+        Command::TeamLeave(team_ref) => {
+            let left = team_leave(state, caller, team_ref, now)?;
+            Ok(without_gateways(state, team_ref, left, now, entropy))
+        }
         Command::TeamMembers(team_ref) => team_members(state, caller, team_ref, now),
         Command::TeamRotateSecret(team_ref) => team_rotate_secret(state, caller, team_ref, now, entropy),
-        Command::TeamRevokeMember(request) => team_revoke_member(state, caller, request, now),
+        Command::TeamRevokeMember(request) => {
+            let revoked = team_revoke_member(state, caller, request, now)?;
+            Ok(without_gateways(state, &request.team_ref, revoked, now, entropy))
+        }
         Command::TeamTransfer(request) => team_transfer(state, caller, request, now),
         Command::TeamTakeIn(request) => team_take_in(state, failures, caller, may_own, request, now, entropy),
         Command::TeamOpenMove(request) => team_open_move(state, caller, request, now, entropy),
@@ -247,16 +266,15 @@ pub fn execute(
             owned_team(state, team_ref, &owner)?;
             owners::set(state, team_ref, &Maker::Installation(owner), asked, now)
         }
-        Command::BoardName(team_ref, asked) => {
-            let principal_ref = member_of(state, caller, team_ref)?;
-            access::name(
-                state,
-                team_ref,
-                &Maker::Installation(principal_ref),
-                asked,
-                now,
-                entropy,
-            )
+        Command::BoardName(team_ref, asked) | Command::BoardDescribe(team_ref, asked) => {
+            let by = Maker::Installation(member_of(state, caller, team_ref)?);
+            let mut outcome = access::name(state, team_ref, &by, asked, now, entropy)?;
+            // Each answers what it is of, and the app, which may ask for both, is told both.
+            let other = if asked.name.is_some() { "says" } else { "name" };
+            if let Value::Object(result) = &mut outcome.result {
+                result.remove(other);
+            }
+            Ok(outcome)
         }
         Command::BoardOpen(team_ref) => {
             let principal_ref = member_of(state, caller, team_ref)?;
@@ -275,7 +293,8 @@ pub fn execute(
         }
         Command::BoardRemove { team_ref, person_id } => {
             let maker = Maker::Installation(member_of(state, caller, team_ref)?);
-            access::remove(state, team_ref, &maker, person_id, now)
+            let removed = access::remove(state, team_ref, &maker, person_id, now)?;
+            Ok(without_gateways(state, team_ref, removed, now, entropy))
         }
         Command::SessionRegister(request) => session_register(state, caller, request, now, entropy),
         Command::SessionHeartbeat(request) => session_heartbeat(state, caller, request, now),
@@ -359,6 +378,9 @@ pub fn set_owner(
     let team = state.teams.get(team_ref).ok_or_else(Error::no_such_team)?;
     if !team.active(principal_ref) {
         return Err(not_an_active_member());
+    }
+    if people::is_gateways(team, principal_ref) {
+        return Err(people::is_a_gateway());
     }
     let changed = team.owner() != Some(principal_ref) || !team.owners.persons.is_empty();
     let were = team.owner_names();
@@ -1047,7 +1069,12 @@ fn join(
     let label = request.human_label.clone();
     let relabelled = !label.is_empty() && label != state.teams[&team_ref].label(&principal_ref);
     let entry = commit(state, now, events);
-    let more = arrive(state, &team_ref, &principal_ref, relabelled, now, entropy);
+    // A gateway is nobody whom its label could make: the server says which one it is, right after it joined.
+    let more = if may_own {
+        arrive(state, &team_ref, &principal_ref, relabelled, now, entropy)
+    } else {
+        Vec::new()
+    };
     let mut result = Map::new();
     result.insert("team_ref".into(), json!(team_ref));
     result.insert("team_name".into(), json!(team_name));
@@ -1293,6 +1320,45 @@ fn team_moved(state: &State, caller: Option<&str>, request: &TeamMoved) -> Resul
     Ok(Outcome::read(moved_result(team, request.with_ticket)))
 }
 
+/// Says of a gateway that joined that it is one, in the entry of the join: there is no moment at which it is a member and may be anybody.
+fn as_gateway(
+    state: &mut State,
+    team_ref: &str,
+    mut outcome: Outcome,
+    carries: people::Carries,
+    now: Timestamp,
+    entropy: &mut dyn Entropy,
+) -> Outcome {
+    let principal_ref = outcome.result["principal_ref"].as_str().unwrap_or_default();
+    let said = people::Gateways {
+        running: BTreeMap::from([(principal_ref.to_owned(), carries)]),
+        ..people::Gateways::default()
+    };
+    let team = state.teams.get(team_ref);
+    let events = team.map(|team| people::gateways(team, &said, now, entropy));
+    let events = events.unwrap_or_default();
+    match &mut outcome.entry {
+        Some(entry) => outcome.more.extend(board::go_on(state, entry, events, now)),
+        None => outcome.more.extend(pack(state, events, now)),
+    }
+    outcome
+}
+
+/// Says of a gateway that was put out of the team that it is there no more.
+fn without_gateways(
+    state: &mut State,
+    team_ref: &str,
+    mut outcome: Outcome,
+    now: Timestamp,
+    entropy: &mut dyn Entropy,
+) -> Outcome {
+    if outcome.entry.is_some() {
+        let over = access::gateways(state, team_ref, &people::Gateways::default(), now, entropy);
+        outcome.more.extend(over.entry.into_iter().chain(over.more));
+    }
+    outcome
+}
+
 fn team_leave(
     state: &mut State,
     caller: Option<&str>,
@@ -1529,6 +1595,9 @@ fn team_transfer(
     let team = owned_team(state, &request.team_ref, &owner)?;
     if !team.active(&request.principal_ref) {
         return Err(not_an_active_member());
+    }
+    if people::is_gateways(team, &request.principal_ref) {
+        return Err(people::is_a_gateway());
     }
     // The owner naming itself is accepted and changes nothing. The owner it was stays a member, and its
     // next administration request is refused as any member's is. The other owners stay owners.

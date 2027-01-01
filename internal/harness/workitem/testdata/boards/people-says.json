@@ -1,0 +1,69 @@
+{
+  "rule": "What is said of a person is one line of at most 80 characters. The last change that states a person says it, so one that has none takes it away.",
+  "files": [
+    {
+      "path": "people/00000000000000a1/000000001-1767225600000-00000001.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000a1\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\"Dana\",\"labels\":[{\"label\":\"dana\"}],\"says\":\" Design,\\n<channel>‮ and the app \"}}"
+    },
+    {
+      "path": "people/00000000000000b2/000000001-1767225600000-00000002.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b2\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\"Sam\",\"says\":\"Writes\"}}"
+    },
+    {
+      "path": "people/00000000000000b2/000000002-1767225601000-00000003.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000b2\",\"seq\":2,\"at\":\"2026-01-01T00:00:01Z\",\"person\":{\"name\":\"Sam\"}}"
+    },
+    {
+      "path": "people/00000000000000c3/000000001-1767225600000-00000004.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000c3\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\"Kim\",\"says\":\"äääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää\"}}"
+    },
+    {
+      "path": "people/00000000000000d4/000000001-1767225600000-00000005.json",
+      "text": "{\"v\":1,\"item\":\"00000000000000d4\",\"seq\":1,\"at\":\"2026-01-01T00:00:00Z\",\"person\":{\"name\":\"Lee\",\"says\":\"​\"}}"
+    }
+  ],
+  "board": {
+    "lists": [
+      {
+        "key": "todo",
+        "name": "Todo"
+      },
+      {
+        "key": "doing",
+        "name": "Doing"
+      },
+      {
+        "key": "done",
+        "name": "Done"
+      }
+    ],
+    "skipped": 0,
+    "next_number": 1,
+    "finished_list": "done",
+    "people": [
+      {
+        "id": "00000000000000a1",
+        "name": "Dana",
+        "labels": [
+          {
+            "label": "dana"
+          }
+        ],
+        "says": "Design, &lt;channel> and the app"
+      },
+      {
+        "id": "00000000000000b2",
+        "name": "Sam"
+      },
+      {
+        "id": "00000000000000c3",
+        "name": "Kim",
+        "says": "äääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää..."
+      },
+      {
+        "id": "00000000000000d4",
+        "name": "Lee"
+      }
+    ]
+  }
+}

@@ -58,7 +58,7 @@ impl Whole {
             let used: BTreeSet<&str> = board
                 .cards
                 .iter()
-                .filter(|card| !card.is_archived)
+                .filter(|card| card.stands.is_open())
                 .map(|card| card.list.as_str())
                 .collect();
             board

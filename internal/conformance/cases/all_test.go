@@ -16,8 +16,9 @@ import (
 // (the three commands that take a team in and open and close its move,
 // work item 328), C-56 and C-57 (the team's board, work item 584), C-58
 // (its people, work item 585), C-59 (who opens it in a browser, work item
-// 586), C-60 (its several owners, work item 773) and C-61 (the files of its
-// work items, work item 785), all added after the plan: 63 ids in id order, each once.
+// 586), C-60 (its several owners, work item 773), C-61 (the files of its
+// work items, work item 785) and C-62 (what is said of a person, work item
+// 796), all added after the plan: 64 ids in id order, each once.
 var wantIDs = []string{
 	"C-01", "C-02", "C-03", "C-03b", "C-04", "C-05", "C-06", "C-07", "C-08",
 	"C-10", "C-11", "C-12", "C-13", "C-14", "C-15", "C-16", "C-17", "C-18", "C-19", "C-19b",
@@ -25,7 +26,7 @@ var wantIDs = []string{
 	"C-30", "C-31", "C-32", "C-33", "C-34", "C-35", "C-36", "C-37", "C-38", "C-39",
 	"C-40", "C-41", "C-42", "C-43", "C-44", "C-45", "C-46", "C-47", "C-48", "C-49",
 	"C-50", "C-51", "C-52", "C-53", "C-54", "C-55", "C-56", "C-57", "C-58", "C-59",
-	"C-60", "C-61",
+	"C-60", "C-61", "C-62",
 }
 
 func TestAllIsThePlanListInOrder(t *testing.T) {
@@ -38,8 +39,8 @@ func TestAllIsThePlanListInOrder(t *testing.T) {
 	if !slices.Equal(got, wantIDs) {
 		t.Fatalf("All() ids:\n got %v\nwant %v", got, wantIDs)
 	}
-	if len(all) != 63 {
-		t.Fatalf("%d cases, want 63", len(all))
+	if len(all) != 64 {
+		t.Fatalf("%d cases, want 64", len(all))
 	}
 }
 

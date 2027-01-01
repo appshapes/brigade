@@ -11,6 +11,8 @@ use brigade_core::{Code, Error};
 use hyper::body::Bytes;
 use serde_json::{Value, json};
 
+use super::presence::label;
+use super::state::Kind;
 use crate::engine::Client;
 
 /// What a gateway's session says of itself when it registers and at every heartbeat.
@@ -59,18 +61,12 @@ pub async fn join(
     engine: &Client,
     credential: Option<&str>,
     join_secret: &str,
-    human_label: &str,
+    kind: Kind,
 ) -> Result<Joined, Error> {
-    let body = json!({"join_secret": join_secret, "human_label": human_label});
+    let body = json!({"join_secret": join_secret, "human_label": label(kind)});
     let caller = credential.map(sha256_hex);
     let result = engine
-        .ask(
-            caller,
-            false,
-            false,
-            "/v1/team/join",
-            Bytes::from(body.to_string()),
-        )
+        .join_as(caller, kind.into(), Bytes::from(body.to_string()))
         .await?;
     Ok(Joined {
         team_ref: text(&result, "team_ref"),

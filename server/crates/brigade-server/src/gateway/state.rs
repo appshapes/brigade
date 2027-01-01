@@ -16,6 +16,7 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 use brigade_core::Timestamp;
+use brigade_core::people::Carries;
 use brigade_gateway::msteams as rules;
 use brigade_gateway::providers::msteams::{ChannelKind, Listed};
 use serde::{Deserialize, Serialize};
@@ -42,6 +43,16 @@ pub enum Kind {
     Slack,
     /// The Microsoft Teams gateway. Its rows are never in `state.json` ([`Store::open_named`]).
     MsTeams,
+}
+
+impl From<Kind> for Carries {
+    fn from(kind: Kind) -> Self {
+        match kind {
+            Kind::Email => Self::Email,
+            Kind::Slack => Self::Slack,
+            Kind::MsTeams => Self::MsTeams,
+        }
+    }
 }
 
 /// Which way a carried message went.

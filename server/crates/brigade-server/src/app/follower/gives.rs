@@ -589,7 +589,7 @@ impl Follower {
             active: Moment::default(),
         };
         let mut since = goes(with, work);
-        since.files = since.files.filter(|_| due.is_open && !there.is_archived);
+        since.files = since.files.filter(|_| due.is_open && there.is_open);
         let (of, connection, its) = (card.clone(), work.connection.clone(), hangs.clone());
         let judged = with_board(with, work, move |here| {
             let item = items(&here.board, (TRELLO, &connection)).remove(of.as_str());
@@ -818,7 +818,7 @@ impl Follower {
             tries += 1;
             // Somebody there can have moved or archived the card since it was read. Nobody said yes to another board.
             match with.trello.attachments(card).await {
-                Ok((there, _)) if there.board == work.board && !there.is_archived => {}
+                Ok((there, _)) if there.board == work.board && there.is_open => {}
                 Ok(_) => {
                     self.at(with, work, |its| its.gives.is_new = true);
                     return Ok(One::Not);

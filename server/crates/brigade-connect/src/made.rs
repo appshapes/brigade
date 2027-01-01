@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::arrive::{tags_each, write_as};
 use crate::back::{
-    Back, Field, MOST_THERE, Marker, Row, Stayed, Stays, Went, is_person, lists_for, person_there, place_in,
+    Back, Field, InList, Marker, Row, Stayed, Stays, Went, is_person, lists_for, person_there, place_in,
     set_at, with_files,
 };
 pub use crate::follow::CLOCKS;
@@ -230,13 +230,13 @@ pub fn settled(
 pub type WhyNot = (Stays, Option<Field>);
 
 /// A card to be made.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct NewCard {
     pub title: String,
     pub text: String,
     /// The id of its list there, and where in it.
     pub list: String,
-    pub place: f64,
+    pub place: InList,
     pub people: Vec<String>,
     pub labels: Vec<String>,
 }
@@ -407,7 +407,7 @@ pub fn new_card(
     (back, new_work): (&Back<'_>, Option<Instant>),
     (there, labels): (&SourceBoard, &[(String, Label)]),
     id: &str,
-    placed: &[(String, String, f64)],
+    placed: &[(String, String, InList)],
 ) -> Option<Result<(NewCard, Making), WhyNot>> {
     let item = board.item(id).filter(|item| is_due(item, back, new_work))?;
     if !item.takes_more(ROOM) {
@@ -415,7 +415,8 @@ pub fn new_card(
     }
     // A file of ours is named there, as in every text that goes.
     let ours = with_files(&item.description, |_| None);
-    let is_too_long = |text: &str| text.chars().count() > MOST_THERE;
+    let takes = back.tool.takes;
+    let is_too_long = |text: &str, most: usize| text.chars().count() > most;
     let stays = [
         (clean(&item.title).is_held, Stays::Password, Field::Title),
         (
@@ -423,8 +424,12 @@ pub fn new_card(
             Stays::Password,
             Field::Text,
         ),
-        (is_too_long(&item.title), Stays::TooLong, Field::Title),
-        (is_too_long(&ours), Stays::TooLong, Field::Text),
+        (
+            is_too_long(&item.title, takes.title),
+            Stays::TooLong,
+            Field::Title,
+        ),
+        (is_too_long(&ours, takes.text), Stays::TooLong, Field::Text),
     ];
     if let Some((_, why, field)) = stays.into_iter().find(|(is, ..)| *is) {
         return Some(Err((why, Some(field))));
@@ -438,7 +443,7 @@ pub fn new_card(
     let row = Row {
         moving: BTreeSet::new(),
         placed: { placed.iter() }
-            .map(|(id, list, at)| (id.as_str(), list.clone(), *at))
+            .map(|(id, list, at)| (id.as_str(), list.clone(), at.clone()))
             .collect(),
     };
     let given = { !item.unassigned() }.then(|| board.people.now(&item.assignee_id));
