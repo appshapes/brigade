@@ -475,7 +475,8 @@ fn a_comment_that_stays_has_its_reason_and_counts_as_there() {
     }
 }
 
-/// Of what only some may read, and of what was finished long ago, no text leaves Jira.
+/// Of an issue that only some may read, and of a card that was finished long ago, the row is read, which has its title, and nothing of it is
+/// kept. Its text and its comments are not asked for.
 #[test]
 fn only_what_comes_is_read_whole() {
     let texts = Texts::of("versions");
