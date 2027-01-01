@@ -204,7 +204,7 @@ function Here({ board, answer, lets, end, isLast }: { board: BoardFollowed; /** 
     <section className="followed" aria-label={board.name}>
       <ItsState board={board} answer={answer} isYours={isYours} lets={lets} />
       <ItsWork board={board} came={answer.came} isYours={isYours} isOne={answer.boards.filter(({ is }) => is === "here").length === 1} />
-      {isLast && <WhoIsWho tool={toolOf(answer)} isYours={isYours} canChange={isYours && answer.boards.every(({ is }) => is === "here")} />}
+      {isLast && <WhoIsWho tool={toolOf(answer)} has={board.space?.has} isYours={isYours} canChange={isYours && answer.boards.every(({ is }) => is === "here")} />}
       <FilesThere board={board} isYours={isYours} />
       {board.tool === "jira" ? <StaysHere at={t.at} /> : <Changes board={board} isYours={isYours} others={answer.boards.filter((one) => one !== board)} />}
       <p className="quiet small">{end}{numbers && <> {numbers}</>}</p>

@@ -21,7 +21,7 @@ export function archivedSaid(board: BoardFollowed, isYours: boolean, isOne = tru
     const rest = paused || isCut(board) ? `The rest comes once ${name} goes on.`
       : stops ? (stops.isStopped && !stops.isForOperator ? stops.is : `${stops.is} ${stops.then}`)
       : `The rest comes by itself${isYours ? ", also when you close this page" : ""}.`;
-    return { title: `${cards(comes.of)}${of} ${comes.of === 1 ? "is on its way" : "are on their way"}`, says: `${far} ${rest}`, isMoving: true };
+    return { title: `${t !== TRELLO && comes.of === 1 ? `One ${t.old}` : cards(comes.of)}${of} ${comes.of === 1 ? "is on its way" : "are on their way"}`, says: `${far} ${rest}`, isMoving: true };
   }
   const [theyWere, stay, them, these] = there === 1 ? ["It was", "stays", "it", "This one stays"] : ["They were", "stay", "them", "These stay"];
   const title = `${cards(there)}${of}`;

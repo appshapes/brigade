@@ -1375,7 +1375,7 @@ export interface BoardFollowed {
   /** The cards that were archived there before it came, or what was finished in a space by then, where it has any: how many of them are here, how many are not, and how many of those can come. */
   archived?: ArchivedCards;
   /** Of a space of Jira: the key of one of its issues, how many of them only some may read, and up to how many more Jira does not show. */
-  space?: Pick<SpaceThere, "key" | "for_some" | "hidden">;
+  space?: Pick<SpaceThere, "key" | "for_some" | "hidden"> & { /** What each of several people of one name there has of it here, by their id there. */ has?: SpaceLooked["has"] };
   /** What is another here than there, the first hundred, and how many there are. */
   apart?: ApartFrom[];
   apart_count?: number;

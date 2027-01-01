@@ -90,7 +90,8 @@ const many = (n: number, one: string): string => (n === 1 ? `one ${one}` : `${co
 /** A board is here. */
 export function arrived({ name, cards, tool }: Pick<BoardFollowed, "name" | "cards" | "tool">, archived: number): string {
   const { card, old, at } = tellsOf({ tool });
-  const rest = archived === 0 ? "" : archived === 1 ? ` Its one ${old} is ${at} still.` : ` Its ${count(archived)} ${old}s are ${at} still.`;
+  // Of a space, what was finished lately has come: what is there still is not all of what it finished.
+  const rest = archived === 0 ? "" : tool === "jira" ? ` ${archived === 1 ? `One ${old} is` : `${count(archived)} ${old}s are`} ${at} still.` : archived === 1 ? ` Its one ${old} is ${at} still.` : ` Its ${count(archived)} ${old}s are ${at} still.`;
   return `${name} is here, with ${many(cards, card)}.${rest}`;
 }
 

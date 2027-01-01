@@ -4,8 +4,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ask, LOADS, sentence } from "../core/ask.ts";
 import { allThere, goesSaid, type OneThere } from "../core/in-step.ts";
-import { tellsOf, type Tells } from "../core/look.ts";
-import type { PersonId } from "../shapes.ts";
+import { count, tellsOf, type Tells } from "../core/look.ts";
+import type { PersonId, SpaceLooked } from "../shapes.ts";
 import { Choose, Dialog, Pick } from "./dialog.tsx";
 import { Invites } from "./elsewhere.tsx";
 import { Its, useAct } from "./in-step.tsx";
@@ -17,8 +17,13 @@ const NOBODY = "";
 /** The place of somebody there on the page, which an address can lead to. */
 export const placeOfThere = (member: string): string => `there-${member}`;
 
+/** What somebody has who shares their name with another there: it tells the two apart. */
+export const HasWork = ({ of }: { of: SpaceLooked["has"][string] | undefined }) => (
+  <span className="its-work quiet small">has {of?.cards ? `${of.key}${of.cards > 1 ? ` and ${count(of.cards - 1)} more` : ""}` : "no work item here"}</span>
+);
+
 /** `canChange`: whoever looks is an owner of the team, and no board is on its way or being let go of. */
-export function WhoIsWho({ tool, isYours, canChange }: { tool: "trello" | "jira"; isYours: boolean; canChange: boolean }) {
+export function WhoIsWho({ tool, has = {}, isYours, canChange }: { tool: "trello" | "jira"; has?: SpaceLooked["has"] | undefined; isYours: boolean; canChange: boolean }) {
   const t = tellsOf({ tool });
   const shown = useShown();
   const [asks, setAsks] = useState<{ of: OneThere; to: PersonId }>();
@@ -73,7 +78,7 @@ export function WhoIsWho({ tool, isYours, canChange }: { tool: "trello" | "jira"
           return (
             <li key={id} id={placeOfThere(id)} tabIndex={-1} onFocus={() => (at.current = id)}>
               <Face name={name} id={person.id} />
-              <span className="who-there">{name}{also && <span className="quiet">, {also}</span>}</span>
+              <span className="who-there">{name}{also && <span className="quiet">, {also}</span>}{has[id] && <HasWork of={has[id]} />}</span>
               {!canChange ? <span className="cut">{words}</span> : (
                 <Choose name={`Who ${who} is`} is={words}>
                   {(at, close) => (

@@ -247,14 +247,14 @@ export const wordsThere = (what: string, { tool }: Pick<Theirs, "tool">): string
 
 const ACTS: Record<string, string> = {
   created: "added it", retitled: "changed the title", "description changed": "changed the description", unassigned: "took the assignment off", "tags removed": "took the tags off",
-  "is open again": "opened it again", reopened: "opened it again", "comment changed": "changed a comment", "comment deleted": "deleted a comment", changed: "changed the card", closed: "ended it",
+  "is open again": "opened it again", reopened: "opened it again", "comment changed": "changed a comment", "comment deleted": "deleted a comment", closed: "ended it",
 };
 /** What somebody did there, after their name: "commented", "moved it to Review and archived it". */
 export function cameSaid({ what, theirs }: Pick<CameIn, "what" | "theirs">): string {
   const all = wordsThere(what, theirs).split("; ");
   // The card's end there and the work item's here are one thing that happened.
   const some = all.filter((one) => !(all.length > 1 && (one === "closed" || one.startsWith("ended: ")) && all.some((other) => other === "archived" || other === "deleted")));
-  const words = some.map((one) => ACTS[one] ?? one.replace(/^created in /, "added it to ").replace(/^ended: .*/, "ended it").replace(/^moved to /, "moved it to ").replace(/^assigned to /, "assigned it to ").replace(/^tagged /, "tagged it ").replace(/^placed in .*/, "gave it another place").replace(/^(archived|deleted)$/, "$1 it").replace(/^followed no more$/, "let go of it"));
+  const words = some.map((one) => (one === "changed" ? `changed the ${tellsOf(theirs).card}` : ACTS[one]) ?? one.replace(/^created in /, "added it to ").replace(/^ended: .*/, "ended it").replace(/^moved to /, "moved it to ").replace(/^assigned to /, "assigned it to ").replace(/^tagged /, "tagged it ").replace(/^placed in .*/, "gave it another place").replace(/^(archived|deleted)$/, "$1 it").replace(/^followed no more$/, "let go of it"));
   // Two words of the board can be one thing that somebody did, and that a text is settled is the board's own affair.
   return listed([...new Set(words)].filter((one, _, all) => all.length === 1 || !/^(title|description) settled$/.test(one)));
 }

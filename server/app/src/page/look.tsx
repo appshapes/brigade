@@ -23,6 +23,7 @@ import { useOwns } from "./owners.tsx";
 import { looksAgain, useShown, useTeam } from "./team.tsx";
 import { useFollowed, useFrom } from "./from-trello.tsx";
 import { FollowedPage, looksForFollowed, useToBoard } from "./followed.tsx";
+import { HasWork } from "./who-is.tsx";
 import { NotOn, useTrial } from "./timeline.tsx";
 import { useQuery, useUi, useWhere } from "./ui.tsx";
 import { peopleOf } from "./waiting.tsx";
@@ -481,7 +482,7 @@ function PersonRow({ of, isOneOfTwo, look: { board, beside }, say }: Panel & { o
   return (
     <li>
       <Face name={of.shown} id={of.person_id} />
-      <span className="who-there" title={of.username ? `${of.shown}, ${of.username}` : of.shown}>{of.shown}{isToSay && <span className="quiet">{beside.there ? ` (${of.username})` : `, @${of.username}`}</span>}{isOneOfTwo && beside.there && <span className="its-work quiet small">has {has ? `${has.key}${has.cards > 1 ? ` and ${count(has.cards - 1)} more` : ""}` : "no work item here"}</span>}</span>
+      <span className="who-there" title={of.username ? `${of.shown}, ${of.username}` : of.shown}>{of.shown}{isToSay && <span className="quiet">{beside.there ? ` (${of.username})` : `, @${of.username}`}</span>}{isOneOfTwo && beside.there && <HasWork of={has} />}</span>
       <Choose name={`Who ${who} is`} is={is}>
         {(at, close) => (
           <Pick

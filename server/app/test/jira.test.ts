@@ -5,7 +5,7 @@ import { after, before, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { archivedAsked, archivedSaid, ofArchived } from "../src/core/archived.ts";
 import { arrived, happened, howFar, stopsBy, toolOf } from "../src/core/followed.ts";
-import { apartName, apartSaid, barSaid, goesSaid, numbersSaid, standsOf, stayed } from "../src/core/in-step.ts";
+import { apartName, apartSaid, barSaid, cameSaid, goesSaid, numbersSaid, standsOf, stayed } from "../src/core/in-step.ts";
 import { tellsOf } from "../src/core/look.ts";
 import type { ApartFrom, BoardFollowed, LeftThere } from "../src/shapes.ts";
 import { TEAMS } from "../standin/server.ts";
@@ -35,11 +35,22 @@ test("no sentence about a space of Jira speaks of Trello, of a card or of an arc
     ...[0, 1, 12].map((n) => arrived(space(), n)), howFar(space({ of: 30 })), ...["came", "came_again", "archived", "let_go"].map((is) => happened({ is, items: 3, tool: "jira" })),
     apartName([apart(["list"])], t), apartName([apart(["text"])], t), apartSaid(apart(["list"]), t), apartSaid(apart(["ended"], { there: "" }), t),
     goesSaid(3, "Mira Lund", "Sam", undefined, false, false, t), goesSaid(3, "Mira Lund", "Sam", "Dana", false, false, t),
+    ...["changed on Jira", "created in To do", "moved to Review", "commented", "ended: done"].map((what) => cameSaid({ what, theirs: { tool: "jira" } })),
     numbersSaid([10_001], true, t), numbersSaid([10_001], false, t), numbersSaid([10_001, 20_001], true, t),
     ...[...reasons.map((why) => left(why, { card: 41, title: "Show the departures", name: "Kim Ortiz" })), ...ofAll.map((why) => left(why, { name: "Kim Ortiz" }))].map((one) => stayed([one], undefined, space()).map(({ title, says }) => [title, says])),
   ].flat(3).filter((one) => typeof one === "string");
   assert.ok(said.length > 120, `${said.length} sentences`);
   for (const one of said) assert.doesNotMatch(one, /Trello|\bcards?\b|archive|on Jira|undefined/i);
+});
+
+test("what is finished there still is said without a word that it is all of it, and of one in its own words", () => {
+  const came = (finished: number) => arrived({ name: "Ferry app", cards: 7, tool: "jira" }, finished);
+  assert.equal(came(0), "Ferry app is here, with 7 work items.");
+  assert.equal(came(1), "Ferry app is here, with 7 work items. One finished work item is in Jira still.");
+  assert.equal(came(3), "Ferry app is here, with 7 work items. 3 finished work items are in Jira still.");
+  const comes = (of: number) => archivedSaid(space({ archived: { here: 0, there: of, can_come: of, comes: { cards: 0, of } } }), true).title;
+  assert.deepEqual([comes(1), comes(12)], ["One finished work item is on its way", "12 finished work items are on their way"]);
+  assert.equal(happened({ is: "archived", items: 12, tool: "jira" }), "brought its finished work too · 12 work items");
 });
 
 test("a board with no tool is one of Trello, and so is a team that follows nothing", () => {
@@ -81,12 +92,14 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       const bar = page.locator(".state-bar").filter({ hasText: "Ferry app is on its way from Jira." });
       await bar.getByText("4 of 7 work items are here.").waitFor();
       switches.brings.stopsAt = undefined;
-      await page.locator(".told").getByText("Ferry app is here, with 7 work items. Its 3 finished work items are in Jira still.").waitFor();
+      await page.locator(".told").getByText("Ferry app is here, with 7 work items. 3 finished work items are in Jira still.").waitFor();
       await page.locator(".told").getByRole("button", { name: "Put this away" }).click();
       assert.equal(on.board().held.size, had + 7);
 
       // What only some may read is said to everybody in the team, with what no account can count.
-      switches.stands = { space: { key: "FERRY-41", for_some: 1, hidden: 3 }, left: [{ why: "comments_for_some", board: "Ferry app", count: 9 }], archived: { here: 0, there: 12, can_come: 12 } };
+      const [one, other] = ["Mira Lund (Jira 1)", "Mira Lund (Jira 2)"].map((shown) => on.board().people.flatMap(({ elsewhere = [] }) => elsewhere).find((there) => there.shown === shown)!.id) as [string, string];
+      const has = { [one]: { key: "FERRY-41", cards: 6 }, [other]: { key: "", cards: 0 } };
+      switches.stands = { space: { key: "FERRY-41", for_some: 1, hidden: 3, has }, left: [{ why: "comments_for_some", board: "Ferry app", count: 9 }], archived: { here: 0, there: 12, can_come: 12 } };
       await side(page).click();
       await page.waitForURL(/\/jira$/);
       await its.getByRole("heading", { name: "Ferry app is in step" }).waitFor();
@@ -95,7 +108,11 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       await its.getByText("9 comments and up to 4 work items that only some may read").waitFor();
       await its.getByText("Comments that Jira does not show to Brigade do not come here either, and we cannot count them.").waitFor();
       await its.getByText("A work item that is moved or commented on here keeps its place in Jira.").waitFor();
-      await its.getByRole("heading", { name: "Who is who" }).waitFor();
+      // Of two people of one name each has the line that tells them apart, and nobody else has one.
+      const rows = its.locator(".who-is-who").getByRole("listitem");
+      await rows.filter({ hasText: "Mira Lund (Jira 1)" }).getByText("has FERRY-41 and 5 more", { exact: true }).waitFor();
+      await rows.filter({ hasText: "Mira Lund (Jira 2)" }).getByText("has no work item here", { exact: true }).waitFor();
+      assert.equal(await rows.getByText(/^has /).count(), 2);
       assert.doesNotMatch((await its.innerText()).replaceAll("Somebody on Jira", ""), /Trello|\bcards?\b|archive|on Jira/i);
 
       // The second press, for what was finished by then.
