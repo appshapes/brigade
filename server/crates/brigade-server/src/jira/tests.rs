@@ -335,8 +335,8 @@ async fn a_space_is_read_for_the_team_whose_code_it_had_and_for_no_other() {
     let ends = ended(&there);
     assert_eq!(ends, [("10104".to_owned(), false), ("10105".to_owned(), true)]);
     let none = Settled {
-        out: None,
         dropped: Some(BTreeSet::new()),
+        ..Settled::default()
     };
     let other = read(none).await;
     assert_ne!(other.id, reading.id);

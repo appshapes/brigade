@@ -142,6 +142,8 @@ pub struct Settled {
     pub out: Option<ReleasesAre>,
     /// The ids of the statuses that end work which is not going to be done. None: as their names say.
     pub dropped: Option<BTreeSet<String>>,
+    /// Instead of what comes with the space, what was finished by then: all of it in part, and these whole, by their ids.
+    pub past: Option<BTreeSet<String>>,
 }
 
 /// How a status begins that ends work which is not going to be done. It is a proposal: the owner sees it before the space comes.
@@ -573,15 +575,18 @@ impl Project {
 
 /// Whether more of an issue is read than its row: of one that comes, and of an epic, which can be a release.
 fn is_read(
-    fields: &Fields,
-    out: ReleasesAre,
+    issue: &Issue,
+    (out, past): (ReleasesAre, Option<&BTreeSet<String>>),
     versions: &BTreeMap<&str, &Version>,
     ends: &[End],
     at: Instant,
 ) -> bool {
-    let comes = || match fields.is.level {
-        1 => true,
-        level => level < 1 && stands(fields, out, versions, ends, at).is_open(),
+    let fields = &issue.fields;
+    let is_open = || stands(fields, out, versions, ends, at).is_open();
+    let comes = || match (fields.is.level, past) {
+        (1, _) => true,
+        (level, None) => level < 1 && is_open(),
+        (level, Some(whole)) => level < 1 && whole.contains(&issue.id) && !is_open(),
     };
     fields.level.is_none() && comes()
 }
@@ -597,7 +602,8 @@ pub fn wanted(answered: &Answered<'_>, settled: &Settled, at: Instant) -> Result
         .collect();
     let out = begun.out(settled);
     let ends = lists(&begun.types, &begun.rows, settled, out).ends;
-    let those = { begun.rows.iter() }.filter(|row| is_read(&row.fields, out, &versions, &ends, at));
+    let how = (out, settled.past.as_ref());
+    let those = { begun.rows.iter() }.filter(|row| is_read(row, how, &versions, &ends, at));
     let (epics, cards): (Vec<&Issue>, Vec<&Issue>) = those.partition(|row| row.fields.is.level == 1);
     let ids = |of: Vec<&Issue>| of.into_iter().map(|row| row.id.clone()).collect();
     Ok(Wanted {
@@ -648,8 +654,8 @@ pub fn read(
     let by_id: BTreeMap<&str, &Version> = versions.iter().map(|one| (one.id.as_str(), one)).collect();
     let lists = lists(&types, &issues, settled, out);
     // One that is not there any more when it was to be read whole.
-    issues
-        .retain(|issue| own.contains_key(&issue.id) || !is_read(&issue.fields, out, &by_id, &lists.ends, at));
+    let how = (out, settled.past.as_ref());
+    issues.retain(|issue| own.contains_key(&issue.id) || !is_read(issue, how, &by_id, &lists.ends, at));
 
     let own: BTreeMap<&str, _> = { issues.iter() }
         .filter_map(|issue| Some((issue.id.as_str(), own_fields(own.get(&issue.id)?))))
@@ -705,6 +711,11 @@ pub fn read(
         ),
     ];
     let behind = behind.into_iter().filter(|(count, _)| *count > 0);
+
+    let comes = match settled.past {
+        None => comes,
+        Some(_) => finished,
+    };
 
     // Whose texts come, and which.
     let mut said: BTreeMap<&str, Vec<&Note>> = BTreeMap::new();
@@ -794,6 +805,7 @@ pub fn read(
                 colour: String::new(),
             });
             let is_another = |word: &String| !same_without_case(word, &fields.status.name);
+            let stands = stands(fields, out, &by_id, &lists.ends, at);
             SourceCard {
                 id: issue.id.clone(),
                 number: number_of(&issue.key),
@@ -815,9 +827,13 @@ pub fn read(
                 // The rank alone says it.
                 order: 0,
                 rank: rank(issue).unwrap_or_default().to_owned(),
-                stands: Stands::Open,
-                is_in_part: false,
-                active: fields.updated.clone(),
+                stands,
+                is_in_part: !own.contains_key(issue.id.as_str()),
+                active: match (&settled.past, instant(&fields.since)) {
+                    // It ended then, whatever was written on it since.
+                    (Some(_), Some(since)) => since.rfc3339(),
+                    _ => fields.updated.clone(),
+                },
                 people: Some(&fields.assignee)
                     .filter(is_person)
                     .map(|one| one.id.clone())
@@ -837,6 +853,8 @@ pub fn read(
                 tags,
                 lines: lines(issue, &all, account),
                 releases: match out {
+                    // What is not going to be done goes out in none.
+                    _ if stands == Stands::Dropped => Vec::new(),
                     ReleasesAre::Epics => epic.iter().map(|epic| epic.id.clone()).collect(),
                     ReleasesAre::Versions => fields.versions.iter().map(|one| one.id.clone()).collect(),
                 },

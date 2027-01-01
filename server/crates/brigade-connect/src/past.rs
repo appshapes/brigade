@@ -7,7 +7,7 @@ use brigade_board::Board;
 use brigade_board::change::{Fields, MAX_ITEMS};
 use brigade_board::elsewhere::{ARCHIVED, Elsewhere};
 use brigade_board::item::Item;
-use brigade_board::stands::DONE;
+use brigade_board::stands::{DONE, DROPPED};
 use brigade_board::time::Instant;
 use brigade_board::write::{File, Refused};
 
@@ -188,14 +188,15 @@ pub fn past(
         // complete and archive it in one step, from whatever list it is in (work item 778).
         let there = board.cards.iter().find(|card| card.id == id);
         let list = there.and_then(|card| goes.get(&card.list));
-        let is_done = match there.map(|card| card.stands_in(&open)) {
-            Some(Stands::Done) => true,
-            Some(Stands::Dropped) => false,
-            _ => finished == Some(draft.list.as_str()) && list.map(String::as_str) == finished,
+        let state = match there.map(|card| card.stands_in(&open)) {
+            Some(Stands::Done) => Some(DONE),
+            Some(Stands::Dropped) => Some(DROPPED),
+            _ => (finished == Some(draft.list.as_str()) && list.map(String::as_str) == finished)
+                .then_some(DONE),
         };
         let set = Fields {
-            state: is_done.then(|| DONE.to_owned()),
-            closed: (!is_done).then_some(true),
+            state: state.map(str::to_owned),
+            closed: state.is_none().then_some(true),
             elsewhere: Some(Elsewhere {
                 stands: ARCHIVED.to_owned(),
                 ..card.elsewhere.clone()

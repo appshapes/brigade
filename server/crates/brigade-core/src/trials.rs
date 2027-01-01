@@ -84,6 +84,11 @@ pub fn named(name: &str) -> Result<&'static Trial, Error> {
         .ok_or_else(|| Error::refused_value("name", "a feature that is in trial"))
 }
 
+/// What an owner turns on for their team to have that tool. One with no switch of its own goes with Trello's.
+pub(crate) fn of_tool(tool: &str) -> &'static Trial {
+    if tool == JIRA.name { &JIRA } else { &TRELLO }
+}
+
 impl Team {
     /// Whether somebody is in the team now: not removed, and there with an account or an installation.
     fn has_person(&self, person_id: &str) -> bool {

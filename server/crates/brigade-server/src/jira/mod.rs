@@ -25,7 +25,7 @@ use brigade_connect::jira::asks::{self, Id};
 use brigade_connect::jira::differs::differs;
 use brigade_connect::jira::way::{self, Own, Shown};
 use brigade_connect::jira::{JIRA, Settled};
-use brigade_connect::source::{Source, SourceBoard};
+use brigade_connect::source::{ReleasesAre, Source, SourceBoard};
 use brigade_core::Error;
 use brigade_core::people::instant;
 use ring::rand::{SecureRandom, SystemRandom};
@@ -33,6 +33,7 @@ use serde_json::{Value, json};
 use tokio::time::Instant;
 
 use self::calls::Calls;
+use crate::engine::AtWork;
 use crate::gateway::config::Secret;
 use crate::gateway::refusals::Refusals;
 use crate::note::{note, now};
@@ -335,7 +336,11 @@ impl Jira {
         let read_at = instant(now());
         let whole = reading::whole(&self.calls, id, &settled, read_at, cards).await?;
         let space = tokio::task::spawn_blocking(move || whole.space(&settled, read_at));
-        let space = space.await.map_err(|_| Trouble::Unread)??;
+        let space = SourceBoard {
+            workspace: self.calls.id_of_site().await?,
+            workspace_name: self.site.clone(),
+            ..space.await.map_err(|_| Trouble::Unread)??
+        };
         let mut name = [0_u8; 16];
         SystemRandom::new().fill(&mut name).map_err(|_| Trouble::Down)?;
         Ok(Arc::new(Reading {
@@ -350,6 +355,32 @@ impl Jira {
             added: String::new(),
             words: BTreeSet::new(),
         }))
+    }
+
+    /// Reads a space that a team follows already, as its owner settled it: that it is the team's was shown when it was brought.
+    ///
+    /// # Errors
+    /// What Jira did not answer, and a space that is not there any more, or not on the site it was brought from.
+    pub async fn read_on(&self, of: &AtWork) -> Result<Arc<Reading>, Trouble> {
+        let id: Id = of.board.parse().map_err(|_| Trouble::Gone)?;
+        let its = of.followed.space.clone().unwrap_or_default();
+        let settled = Settled {
+            out: Some(match its.versions {
+                true => ReleasesAre::Versions,
+                false => ReleasesAre::Epics,
+            }),
+            dropped: Some(its.dropped),
+            past: None,
+        };
+        let read = match self.calls.id_of_site().await {
+            Ok(site) if site != of.workspace => Err(Trouble::Gone),
+            Ok(_) => {
+                self.read(of.team_ref.clone(), id, settled, &AtomicUsize::new(0))
+                    .await
+            }
+            Err(trouble) => Err(trouble),
+        };
+        read.inspect_err(|trouble| self.say(*trouble))
     }
 
     /// What was read for this team, as long as it is kept and the space is the team's.

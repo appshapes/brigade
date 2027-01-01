@@ -180,6 +180,11 @@ impl Calls {
         format!("https://{}", self.setting.site)
     }
 
+    /// The id of the site, which stays when it gets another address.
+    pub async fn id_of_site(&self) -> Result<String, Trouble> {
+        Ok(self.signed(None).await?.site.clone())
+    }
+
     /// What opens the site now. `but` was not taken: then another one, unless somebody got one meanwhile.
     async fn signed(&self, but: Option<&Arc<Signed>>) -> Result<Arc<Signed>, Trouble> {
         let mut signed = self.signed.lock().await;

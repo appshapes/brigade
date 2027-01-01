@@ -17,7 +17,7 @@ use crate::people::{Known, known_elsewhere};
 use crate::record::{Event, Setting};
 use crate::state::{State, Team};
 use crate::time::Timestamp;
-use crate::trials::{FILES, TRELLO};
+use crate::trials::{FILES, of_tool};
 
 /// How many boards there one team follows.
 pub const MOST_BOARDS: usize = 100;
@@ -165,6 +165,20 @@ pub struct Followed {
     /// later: a machine's clock was ahead. They stay here.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub before: BTreeSet<String>,
+    /// Of a space of Jira: how it was read when its owner brought it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub space: Option<Space>,
+}
+
+/// How a space of Jira is read for a team: as its owner saw it, whatever was added there since.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Space {
+    /// Whether its versions are the releases; else its epics are.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub versions: bool,
+    /// The ids of the statuses that end work which is not going to be done.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub dropped: BTreeSet<String>,
 }
 
 /// How many of those a board has at most.
@@ -363,6 +377,7 @@ pub struct Bringing {
     pub above: i64,
     /// Whether the files on its open cards come too; none where that was not asked.
     pub files: Option<bool>,
+    pub space: Option<Space>,
     /// The people who come with it.
     pub people: Vec<Known>,
 }
@@ -468,12 +483,12 @@ impl Team {
 fn owner<'a>(
     state: &'a State,
     browser: Option<&str>,
-    team_ref: &str,
+    (team_ref, tool): (&str, &str),
     now: Timestamp,
 ) -> Result<(&'a Team, String), Error> {
     let person_id = crate::access::owner(state, browser, team_ref, now)?;
     let team = &state.teams[team_ref];
-    if team.is_on(&TRELLO, &person_id) {
+    if team.is_on(of_tool(tool), &person_id) {
         Ok((team, person_id))
     } else {
         Err(Error::not_on())
@@ -485,8 +500,8 @@ fn owner<'a>(
 /// nothing.
 ///
 /// # Errors
-/// `not_member`, `not_owner` or `not_on` for whoever may not; `conflict` for a board of another workspace than the one that is
-/// connected, for one that is being let go of, and for more boards than a team follows.
+/// `not_member`, `not_owner` or `not_on` for whoever may not; `conflict` while the team follows another tool, for a board of another
+/// workspace than the one that is connected, for one that is being let go of, and for more boards than a team follows.
 pub fn bring(
     state: &mut State,
     browser: Option<&str>,
@@ -494,7 +509,16 @@ pub fn bring(
     now: Timestamp,
     entropy: &mut dyn Entropy,
 ) -> Result<Outcome, Error> {
-    let (team, by) = owner(state, browser, &bringing.team_ref, now)?;
+    let (team, by) = owner(state, browser, (&bringing.team_ref, bringing.tool), now)?;
+    if let Some(other) = { team.connections.values() }.find(|one| one.tool != bringing.tool) {
+        let (this, other) = (of_tool(bringing.tool).title, of_tool(&other.tool).title);
+        return Err(Error::conflict(
+            &format!(
+                "{this} cannot come here as well. A team can follow only one tool, and yours follows {other}."
+            ),
+            "another_tool",
+        ));
+    }
     if let Some((id, had)) = team.connected(bringing.tool) {
         if id != bringing.connection {
             let name = if had.workspace_name.is_empty() {
@@ -572,6 +596,7 @@ pub fn bring(
                 },
                 gives: None,
                 before: BTreeSet::new(),
+                space: bringing.space.clone(),
             }),
             told: None,
         })),
@@ -595,7 +620,7 @@ pub fn let_go(
     (team_ref, tool, board): (&str, &str, &str),
     now: Timestamp,
 ) -> Result<Outcome, Error> {
-    let (team, by) = owner(state, browser, team_ref, now)?;
+    let (team, by) = owner(state, browser, (team_ref, tool), now)?;
     let connection = team.connected(tool).map(|(id, _)| id.to_owned());
     let event = connection.and_then(|connection| {
         let followed = team
@@ -629,7 +654,7 @@ pub fn pause(
     is_paused: bool,
     now: Timestamp,
 ) -> Result<Outcome, Error> {
-    let (team, by) = owner(state, browser, team_ref, now)?;
+    let (team, by) = owner(state, browser, (team_ref, tool), now)?;
     let event = team.connected(tool).and_then(|(connection, had)| {
         let followed = had.boards.get(board).filter(|board| board.is == Stage::Here)?;
         if followed.paused.is_some() == is_paused {
@@ -744,7 +769,7 @@ pub fn write_back(
     (is_on, with_files): (bool, bool),
     now: Timestamp,
 ) -> Result<Outcome, Error> {
-    let (team, by) = owner(state, browser, team_ref, now)?;
+    let (team, by) = owner(state, browser, (team_ref, tool), now)?;
     let had = team.connected(tool).and_then(|(connection, had)| {
         let followed = had.boards.get(board).filter(|board| board.is == Stage::Here)?;
         Some((connection, followed))
@@ -791,7 +816,7 @@ pub fn new_work(
     is_on: bool,
     now: Timestamp,
 ) -> Result<Outcome, Error> {
-    let (team, by) = owner(state, browser, team_ref, now)?;
+    let (team, by) = owner(state, browser, (team_ref, tool), now)?;
     let had = team.connected(tool).and_then(|(connection, had)| {
         let followed = had.boards.get(board).filter(|board| board.is == Stage::Here)?;
         Some((connection, followed))
@@ -845,7 +870,7 @@ pub fn were_before(
     ahead: &BTreeSet<String>,
     now: Timestamp,
 ) -> Result<Outcome, Error> {
-    let (team, _) = owner(state, browser, team_ref, now)?;
+    let (team, _) = owner(state, browser, (team_ref, tool), now)?;
     if ahead.len() > MOST_BEFORE {
         return Err(Error::conflict(
             "More than 1,000 files on this team's board say that they were added later than now. Look at the clocks of the \
@@ -881,7 +906,7 @@ pub fn files_come(
     says: FilesSay,
     now: Timestamp,
 ) -> Result<Outcome, Error> {
-    let (team, by) = owner(state, browser, team_ref, now)?;
+    let (team, by) = owner(state, browser, (team_ref, tool), now)?;
     let followed = team.connected(tool).and_then(|(connection, had)| {
         let followed = had.boards.get(board).filter(|board| board.is != Stage::Leaving)?;
         Some((connection, followed))
@@ -933,7 +958,7 @@ pub fn bring_past(
     (had, of): (usize, usize),
     now: Timestamp,
 ) -> Result<Outcome, Error> {
-    let (team, by) = owner(state, browser, team_ref, now)?;
+    let (team, by) = owner(state, browser, (team_ref, tool), now)?;
     let followed = team.connected(tool).and_then(|(connection, had)| {
         let followed = had.boards.get(board).filter(|board| board.is == Stage::Here)?;
         Some((connection, followed))
@@ -1020,7 +1045,7 @@ pub fn take_again(
     added: &str,
     now: Timestamp,
 ) -> Result<Outcome, Error> {
-    let (team, _) = owner(state, browser, team_ref, now)?;
+    let (team, _) = owner(state, browser, (team_ref, tool), now)?;
     let had = team.connected(tool).and_then(|(connection, had)| {
         let followed = had.boards.get(board).filter(|board| board.is == Stage::Here)?;
         Some((connection, followed))
@@ -1067,7 +1092,7 @@ pub fn is_here(
     now: Timestamp,
     entropy: &mut dyn Entropy,
 ) -> Result<Outcome, Error> {
-    let (team, _) = owner(state, browser, team_ref, now)?;
+    let (team, _) = owner(state, browser, (team_ref, tool), now)?;
     let boards = team.connected(tool).map(|(_, had)| &had.boards);
     let mut stages = boards
         .into_iter()

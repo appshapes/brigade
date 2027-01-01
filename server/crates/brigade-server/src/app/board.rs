@@ -36,15 +36,15 @@ use brigade_connect::follow::{Apart, CameIn, came_in, differs};
 use brigade_connect::made::{QUIET_AT_MOST, Silent, silent};
 use brigade_connect::past::{MOST_ARCHIVED, Of as Past, archived_here, missing, room_for_archived};
 use brigade_connect::right::{KnownAs, goes_with, put_right};
-use brigade_connect::source::{Source, Tool};
+use brigade_connect::source::{ReleasesAre, Source, SourceBoard, Tool};
 use brigade_connect::{Answers, Shown, arrive, connection_of, numbers};
 use brigade_core::access::Reader;
 use brigade_core::board::Change;
-use brigade_core::connections::{Bringing, Connection, Followed, Stage, Told};
+use brigade_core::connections::{Bringing, Connection, Followed, Space, Stage, Told};
 use brigade_core::limits::{MAX_BOARD_CHANGES, MAX_CHANGE_BYTES};
 use brigade_core::people::{Carries, Known, gateway_of, instant};
 use brigade_core::state::Sentence;
-use brigade_core::trials::{FILES, TIMELINE, TRELLO, Trial};
+use brigade_core::trials::{FILES, TIMELINE, Trial};
 use brigade_core::{Code, Error};
 use ring::digest::{SHA256, digest};
 use serde::Serialize;
@@ -1274,6 +1274,7 @@ impl Looking {
             added: reading.added.clone(),
             above: numbers::above(&self.board),
             files: answers.files,
+            space: there.and_then(space_of),
             people: known.collect(),
         })
     }
@@ -1756,18 +1757,18 @@ impl Folds {
             Question::Changes(after, _) => Some(after.clone()),
             _ => None,
         };
-        let trial = match question {
-            Question::Written(..) => Some(&TIMELINE),
-            Question::Followed(..) => Some(&TRELLO),
-            Question::File(_) => Some(&FILES),
-            _ => None,
+        let trials = match question {
+            Question::Written(..) => vec![&TIMELINE],
+            Question::Followed(..) => tool::switches(),
+            Question::File(_) => vec![&FILES],
+            _ => Vec::new(),
         };
         let ask = BoardAsk {
             browser,
             team_ref: team_ref.to_owned(),
             after,
             folded: None,
-            trial,
+            trials,
         };
         // Before a fold is made or kept for anybody.
         stand_of(&engine.board(ask.clone()).await?)?;
@@ -1850,7 +1851,7 @@ impl Folds {
             team_ref: team_ref.to_owned(),
             after: None,
             folded: None,
-            trial: Some(trial),
+            trials: vec![trial],
         };
         // Before a fold is made or kept for anybody.
         stand_of(&engine.board(ask.clone()).await?)?;
@@ -1887,19 +1888,19 @@ impl Folds {
         engine: &Client,
         browser: Option<String>,
         team_ref: &str,
-        member: String,
+        (tool, member): (Tool, String),
     ) -> Result<String, Error> {
         let ask = BoardAsk {
             browser,
             team_ref: team_ref.to_owned(),
             after: None,
             folded: None,
-            trial: Some(&TRELLO),
+            trials: tool::switch(tool).into_iter().collect(),
         };
         stand_of(&engine.board(ask.clone()).await?)?;
         let fold = self.fold(team_ref).lock_owned().await;
         let counted = self.with(engine, fold, ask, move |fold, _, _| {
-            Ok(goes_with(&fold.board, brigade_connect::trello::TRELLO, &member))
+            Ok(goes_with(&fold.board, tool, &member))
         });
         Ok(json!({"goes": counted.await?.1}).to_string())
     }
@@ -1914,7 +1915,7 @@ impl Folds {
         engine: &Client,
         browser: Option<String>,
         team_ref: &str,
-        (board, cards): (String, usize),
+        (tool, board, cards): (Tool, String, usize),
         there: Arc<Vec<String>>,
     ) -> Result<String, Error> {
         let ask = BoardAsk {
@@ -1922,7 +1923,7 @@ impl Folds {
             team_ref: team_ref.to_owned(),
             after: None,
             folded: None,
-            trial: Some(&TRELLO),
+            trials: tool::switch(tool).into_iter().collect(),
         };
         stand_of(&engine.board(ask.clone()).await?)?;
         let fold = self.fold(team_ref).lock_owned().await;
@@ -1932,7 +1933,6 @@ impl Folds {
             let mut its = boards.filter(|(one, _)| **one == id);
             let its = its.next().and_then(|its| {
                 let comes = its.1.past_that_comes().is_some();
-                let tool = tool_of(asked.connected.as_ref());
                 let past = its_past(&fold.board, tool, (its.0, its.1), &there, Stands::default())?;
                 let number = |name: &str| {
                     past[name]
@@ -1952,7 +1952,7 @@ impl Folds {
                 "other_number",
             ));
         }
-        let bring = ConnectionAsk::Past(browser, team_ref.to_owned(), TRELLO.name, board, (had, cards));
+        let bring = ConnectionAsk::Past(browser, team_ref.to_owned(), tool.key, board, (had, cards));
         Ok(engine.connection(bring).await?.to_string())
     }
 
@@ -1968,12 +1968,13 @@ impl Folds {
         team_ref: &str,
         (reading, answers): (Arc<Reading>, Answers),
     ) -> Result<bool, Error> {
+        let tool = reading.source.tool;
         let ask = BoardAsk {
             browser: browser.clone(),
             team_ref: team_ref.to_owned(),
             after: None,
             folded: None,
-            trial: Some(&TRELLO),
+            trials: tool::switch(tool).into_iter().collect(),
         };
         stand_of(&engine.board(ask.clone()).await?)?;
         let fold = self.fold(team_ref).lock_owned().await;
@@ -2121,7 +2122,7 @@ impl Folds {
             team_ref: team_ref.to_owned(),
             after: None,
             folded: None,
-            trial: of_files.then_some(&FILES),
+            trials: of_files.then_some(&FILES).into_iter().collect(),
         };
         stand_of(&engine.board(ask.clone()).await?)?;
         let missing = Arc::new(say_files(&mut act, team_ref, store).await?);
@@ -2188,7 +2189,7 @@ impl Folds {
                 team_ref: team_ref.to_owned(),
                 after: Some(after.to_owned()),
                 folded: None,
-                trial: None,
+                trials: Vec::new(),
             };
             let board = engine.board(ask).await?;
             let stand = stand_of(&board)?;
@@ -2322,6 +2323,15 @@ fn steps(files: Vec<File>) -> Vec<Vec<Change>> {
 fn connection_to(team_ref: &str, source: &Source) -> String {
     let workspace = source.boards.first().map(|board| board.workspace.as_str());
     connection_of(team_ref, source.tool, workspace.unwrap_or_default())
+}
+
+/// How a space of Jira was read, so that it is read so again; none of a board of another tool.
+fn space_of(there: &SourceBoard) -> Option<Space> {
+    let dropped = there.ends.iter().filter(|end| end.is_dropped);
+    Some(Space {
+        versions: there.releases_are? == ReleasesAre::Versions,
+        dropped: dropped.map(|end| end.id.clone()).collect(),
+    })
 }
 
 fn stand_of(board: &engine::Board) -> Result<&Stand, Error> {

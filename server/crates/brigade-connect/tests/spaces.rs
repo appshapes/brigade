@@ -13,12 +13,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use brigade_board::Board;
+use brigade_board::item::Item;
 use brigade_board::time::Instant;
 use brigade_connect::arrive::Here;
 use brigade_connect::back::Went;
-use brigade_connect::follow::{Awaited, Following, Prints, follow};
+use brigade_connect::follow::{Awaited, Following, Prints, board_then, follow};
 use brigade_connect::jira::differs::differs;
 use brigade_connect::jira::{Answered, EPIC, JIRA, Part, ROW, Settled, Unreadable, Wanted, read, wanted};
+use brigade_connect::past::{Of, archived_here, archived_there, past};
 use brigade_connect::source::{
     Behind, Line, NotHere, Other, ReleasesAre, Source, SourceBoard, SourceCard, SourcePerson, SourceRelease,
     Ways,
@@ -76,6 +78,7 @@ impl Texts {
             settled: Settled {
                 out: None,
                 dropped: Some(dropped.map(|id| id.as_str().unwrap().to_owned()).collect()),
+                past: None,
             },
         }
     }
@@ -513,6 +516,56 @@ fn finished_work_is_off_the_lists_after_two_weeks_and_once_it_is_out() {
     ] {
         assert_eq!(is_shown(number, since, out), shown, "{number} {since} {out:?}");
     }
+}
+
+/// What was finished there by then comes when the owner says so: each as it ended, on the day when it did, and into no release that is out.
+#[test]
+fn what_was_finished_before_the_space_came_comes_later_as_ended_work() {
+    let since = json!("2026-12-15T10:00:00.000+0100");
+    let mut texts =
+        Texts::of("versions").with(10, |fields| fields["statuscategorychangedate"] = since.clone());
+    let (comes, here) = arrival(&texts.read().unwrap());
+    texts.settled.past = Some(BTreeSet::new());
+    let listed = texts.read().unwrap();
+    assert!({ listed.cards.iter() }.all(|card| card.is_in_part && card.title.is_empty()));
+    let finished = archived_there(&listed, JIRA, &here);
+    assert_eq!(finished, ["1004111", "1004110", "1004108"], "the latest first");
+
+    texts.settled.past = Some(finished.into_iter().collect());
+    let source = Source {
+        tool: JIRA,
+        boards: vec![texts.read().unwrap()],
+    };
+    let before = Here {
+        board: &here,
+        people: &[],
+        known: None,
+        connection: "00000000000000ee",
+        read_at: read_at(),
+        keeps: true,
+    };
+    let files = past(&source, &before, &comes.shown().goes, read_at()).unwrap();
+    let then = board_then(&here, &files);
+    let of = Of {
+        tool: JIRA,
+        board: &source.boards[0].id,
+        since: read_at(),
+    };
+    assert_eq!(archived_here(&then, of), 3);
+    let ended = |key: &str| {
+        let mut all = then.items();
+        let is = |item: &&Item| item.elsewhere.as_ref().is_some_and(|from| from.key == key);
+        let item = all.find(is).unwrap();
+        assert!(!item.title.is_empty() && item.releases.is_empty());
+        (item.state.clone(), item.said.state_at.unwrap().rfc3339())
+    };
+    let was = ("done".to_owned(), "2026-12-15T09:00:00Z".to_owned());
+    assert_eq!(ended("QUAY-10"), was);
+    assert_eq!(
+        (ended("QUAY-8").0, ended("QUAY-11").0),
+        ("done".to_owned(), "dropped".to_owned())
+    );
+    assert!(archived_there(&source.boards[0], JIRA, &then).is_empty());
 }
 
 #[test]

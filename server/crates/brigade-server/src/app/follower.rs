@@ -3161,7 +3161,7 @@ mod tests {
         async fn brings_the_archived(&self, cards: usize) -> Result<(), Error> {
             let there = self.follower.stand(&self.rig.team_ref, None);
             let there = Arc::clone(&there[&self.board].archived);
-            let (browser, of) = (Some(DANA.to_owned()), (self.board.clone(), cards));
+            let (browser, of) = (Some(DANA.to_owned()), (Trello::TOOL, self.board.clone(), cards));
             let folds = &self.rig.folds;
             let brings = folds.bring_past(self.engine(), browser, &self.rig.team_ref, of, there);
             brings.await.map(drop)
@@ -4077,7 +4077,7 @@ mod tests {
             is
         };
         let goes = async || {
-            let (browser, member) = (Some(DANA.to_owned()), KIM.to_owned());
+            let (browser, member) = (Some(DANA.to_owned()), (Trello::TOOL, KIM.to_owned()));
             let folds = &site.rig.folds;
             let goes = folds.goes_with(site.engine(), browser, &site.rig.team_ref, member);
             serde_json::from_str::<Value>(&goes.await.unwrap()).unwrap()["goes"].clone()
