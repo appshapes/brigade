@@ -15,12 +15,28 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 **Who must act**
 
 - **Team Member:** nothing.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Server and app
+
+#### Fixed
+
+- **What you type in a field the moment it appears stays there** (work item 827): the name of a list on the page Lists went back to the old one, and the words of a search left the box while the page's address kept them, when the first letters came before the page had quite finished.
+
+## [0.78.0] — 2027-01-01
+
+**Who must act**
+
+- **Team Member:** nothing.
 - **Team Admin:** if your team has a mail, Slack or Microsoft Teams gateway of its Brigade server, open **People** once after the server's update to 0.78.0. It asks "Is “mail gateway” the gateway Email?", for each gateway. Press **Yes**, and the gateway's old work reads as the gateway's; press **No, name them…** if that was somebody's computer, and give them their name. Until then both stand in the list, and nothing else changes. If you had given the gateway a name yourself, you are not asked: the old one keeps that name, beside `Email`. Take the name away from it with **Edit…**, press **Yes**, and give the name to the gateway
   ([The gateways in the list](https://github.com/appshapes/brigade/blob/master/docs/team-admin/members/people.md#the-gateways-in-the-list)).
   If your team lets files go to a board on Trello: from the update on, a work item that gets its card there takes all its files along, and everybody who can read that board can open them. Before, its files from before stayed here. Where new work goes there by itself, nobody is asked for each one. To keep a file here, remove it before the work item goes there, or keep the work item here
   ([Put new work on Trello](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md#put-new-work-on-trello)).
   Your releases may get more work, with nothing to do for it: where a roadmap item of yours names a release, the work under it is in that release from the update on, though nobody wrote it on the work: its finished work leaves the lists when the release is published. To keep a work item out of it, give it a release of its own ([Keep its releases](https://github.com/appshapes/brigade/blob/master/docs/team-member/use/projects.md#keep-its-releases)).
 - **Project Owner:** nothing before the update. Going back to 0.77.0 afterwards loses the lines that say what somebody does, and they have to be written again.
+  Where the app's file of your server has a part `jira`, going back asks more of you. Take that part out before you go back, or 0.77.0 does not start. And do not update to 0.78.0 a second time after that: wait for the release after it. 0.78.0 would read each team's space from Jira in another way than its owner chose, and change the team's board by itself
+  ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
 
 ### Plugin
 
