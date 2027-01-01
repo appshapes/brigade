@@ -1212,6 +1212,29 @@ describe("the shell", () => {
     assert.equal(await page.getByLabel("The name of the list Soon").inputValue(), "Soon");
   });
 
+  test("what is typed in a field the moment it is drawn stays there: the words of a search", async () => {
+    await on.page.addInitScript(() => {
+      new MutationObserver((_, me) => {
+        const box = document.querySelector<HTMLInputElement>(".search input");
+        if (!box) return;
+        me.disconnect();
+        box.focus();
+        document.execCommand("insertText", false, "cust");
+      }).observe(document, { childList: true, subtree: true });
+    });
+    const page = await on.open("search");
+    const box = page.locator(".search input");
+    await until(() => page.url().endsWith("?words=cust"), "the words in the address");
+    assert.equal(await box.inputValue(), "cust");
+    await page.keyboard.type("omer");
+    await until(() => page.url().endsWith("?words=customer"), "all of the word in the address");
+    assert.equal(await box.inputValue(), "customer");
+    await page.locator(".hits [data-id]").first().waitFor();
+    // Words that come with the address take their place, as before.
+    await page.evaluate(() => (history.pushState(history.state, "", "?words=invoice"), dispatchEvent(new PopStateEvent("popstate"))));
+    await until(async () => (await box.inputValue()) === "invoice", "the words of the address");
+  });
+
   withEachLetters(test, "the longest name of a list leaves the title its room in a search", async () => {
     const page = await on.open("lists");
     const name = "What waits until a customer has said which of the two it is to be".slice(0, 64);
