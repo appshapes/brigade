@@ -464,9 +464,9 @@ impl Outbound {
             .unwrap_or(&host)
             .to_owned();
         let port = uri.port_u16().unwrap_or(if secure { 443 } else { 80 });
-        // A stand-in of this process is asked without a port, which its file explains.
+        // A stand-in of this process is asked over a pair of sockets, not over TCP: its file says why.
         #[cfg(test)]
-        if let Some(stream) = crate::gateway::standin::reached(port).filter(|_| !secure) {
+        if !secure && let Some(stream) = crate::gateway::standin::reached(&address, port) {
             stream.set_nonblocking(true).unwrap();
             open();
             let stream = tokio::net::UnixStream::from_std(stream).unwrap();

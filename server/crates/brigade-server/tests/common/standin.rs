@@ -5,9 +5,9 @@
 //! these where the configuration's `api` points. The tests beside the code and the tests of the running
 //! server share this one file.
 //!
-//! The tests beside the code reach it with [`reached`], over a pair of sockets that takes no port. They ask tens of thousands of
-//! requests in a minute, each with a connection of its own, and a connection that was closed holds its port for half a minute: a
-//! machine has some 16,000 of them, and with none left every other test on it that wants one fails.
+//! The tests beside the code reach it with [`reached`], over a pair of sockets and not over TCP. They make thousands of requests in
+//! a minute, each on a connection of its own, and a TCP connection that was closed holds its port for half a minute: a Mac has some
+//! 16,000 of them, and with none left every other test on it that wants one fails (work item 842).
 
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
@@ -122,16 +122,35 @@ impl Said {
 type Serves = Arc<dyn Fn(&mut dyn Both) + Send + Sync>;
 
 /// What a stand-in reads from and writes to.
-trait Both: Read + Write {}
+pub trait Both: Read + Write {}
 
 impl<Io: Read + Write> Both for Io {}
 
 /// The stand-ins of this process, by their ports. None leaves: a stand-in is asked until the process ends.
 static HERE: Mutex<BTreeMap<u16, Serves>> = Mutex::new(BTreeMap::new());
 
-/// A connection to this process's stand-in at `port`, if there is one.
+/// Listens at a port of its own, answers each connection with `serves`, and says where: `http://127.0.0.1:<port>`.
+pub fn listens(serves: impl Fn(&mut dyn Both) + Send + Sync + 'static) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = listener.local_addr().unwrap();
+    let serves: Serves = Arc::new(serves);
+    HERE.lock().unwrap().insert(at.port(), Arc::clone(&serves));
+    // The thread ends with the test's process: a stand-in is asked until then.
+    std::thread::spawn(move || {
+        for mut stream in listener.incoming().flatten() {
+            let serves = Arc::clone(&serves);
+            std::thread::spawn(move || serves(&mut stream));
+        }
+    });
+    format!("http://{at}")
+}
+
+/// A connection to the stand-in of this process at that address, if there is one.
 #[allow(dead_code, reason = "the tests of the running server are another process")]
-pub fn reached(port: u16) -> Option<UnixStream> {
+pub fn reached(address: &str, port: u16) -> Option<UnixStream> {
+    if address != "127.0.0.1" {
+        return None;
+    }
     let serves = Arc::clone(HERE.lock().unwrap().get(&port)?);
     let (ours, mut theirs) = UnixStream::pair().unwrap();
     std::thread::spawn(move || serves(&mut theirs));
@@ -148,25 +167,13 @@ pub struct StandIn {
 impl StandIn {
     /// Starts a stand-in that answers every request with what `answer` says for it.
     pub fn start(answer: impl Fn(&Asked) -> Said + Send + Sync + 'static) -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://{}", listener.local_addr().unwrap());
         let asked = Arc::new(Mutex::new(Vec::new()));
         let kept = Arc::clone(&asked);
-        let serves: Serves = Arc::new(move |stream| {
+        let url = listens(move |stream| {
             let Some(request) = read(stream) else { return };
             // Kept before it is answered: a test may look for a request that is still waiting.
             kept.lock().unwrap().push(request.clone());
             write(stream, &answer(&request));
-        });
-        HERE.lock()
-            .unwrap()
-            .insert(listener.local_addr().unwrap().port(), Arc::clone(&serves));
-        // The thread ends with the test's process: a stand-in is asked until then.
-        std::thread::spawn(move || {
-            for mut stream in listener.incoming().flatten() {
-                let serves = Arc::clone(&serves);
-                std::thread::spawn(move || serves(&mut stream));
-            }
         });
         Self { url, asked }
     }
