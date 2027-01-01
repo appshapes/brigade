@@ -14,6 +14,7 @@ import { TEAMS } from "../standin/server.ts";
 import { WholeThere } from "../standin/whole.ts";
 import { BROWSERS, dialog, KINDS, pick, Session, until } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
+import { inEachZone } from "./when.ts";
 
 const NOW = Date.parse("2027-01-01T12:00:00Z");
 const before_ = (minutes: number): string => new Date(NOW - minutes * 60_000).toISOString();
@@ -43,22 +44,22 @@ test("how several boards stand is one sentence, by what somebody has to see to f
   assert.equal(title({}, {}, { writes: { by: "kim", since: before_(60), bar: "board_only_reads" } }), "Changes to Crew rota wait");
 });
 
-test("a line of a board says what is so of it, and what whoever looks can do", () => {
+inEachZone(test, "a line of a board says what is so of it, and what whoever looks can do", () => {
   const rows = (its: FollowedAnswer, isYours = true) => stand(its, isYours).rows.map(({ name, says, is, act }) => [name, says, is, act ?? ""].join(" | "));
   const made = (minutes: number, nth: number) => `${Math.floor((NOW - minutes * 60_000) / 1000).toString(16)}00000000000000${nth.toString().padStart(2, "0")}`;
   const others = [
     { id: made(40, 7), name: "Winter timetable", link: "", since: before_(39) },
     { id: made(60_000, 8), name: "Harbour office", link: "", since: before_(39) },
-    { id: made(60_000, 9), name: "Budget", link: "", since: before_(5000), left: { by: "kim", since: "2026-12-28T09:00:00Z" } },
-    { id: made(60_000, 10), name: "Shop", link: "", since: before_(5000), left: { by: "dana", since: "2026-12-28T09:00:00Z" }, stayed: 4 },
+    { id: made(60_000, 9), name: "Budget", link: "", since: before_(5000), left: { by: "kim", since: "2025-12-28T09:00:00Z" } },
+    { id: made(60_000, 10), name: "Shop", link: "", since: before_(5000), left: { by: "dana", since: "2025-12-28T09:00:00Z" }, stayed: 4 },
   ];
   const said = rows(answer([board(0, { writes: { by: "kim", since: before_(60) } }), board(1), board(2, { cut: { is: "taken_off", since: before_(30) } } as Partial<BoardFollowed>)], { others }));
   assert.match(said[0]!, /^Winter timetable \| New there since .+\. It waits for your yes, and no card of it is here yet\. \| waits \| says$/);
   assert.match(said[1]!, /^Harbour office \| Open to Brigade since .+\. It waits for your yes/);
   assert.match(said[2]!, /^Crew rota \| Brigade cannot see it any more since .+ Somebody took Brigade off, or made the board private\. \| stopped \| back$/);
   assert.deepEqual(said.slice(3, 5), ["Ferry app | 22 cards. Changes made here go there too. | here | ", "Quays and signs | 4 cards. Changes made here stay here. | here | "]);
-  assert.match(said[5]!, /^Budget \| Left on Trello by you on December 28, 2026\. Nothing of it is here\. \| left \| look$/);
-  assert.match(said[6]!, /^Shop \| Dana let go of it on December 28, 2026\. Its 4 work items stay here\. \| left \| look$/);
+  assert.match(said[5]!, /^Budget \| Left on Trello by you on December 28, 2025\. Nothing of it is here\. \| left \| look$/);
+  assert.match(said[6]!, /^Shop \| Dana let go of it on December 28, 2025\. Its 4 work items stay here\. \| left \| look$/);
   // One that waits goes on by its own line where the page's first sentence is about another.
   const waits = [board(0), board(1, { paused: { by: "kim", since: before_(20) } }), board(2, { cut: { is: "taken_off", since: before_(30) } } as Partial<BoardFollowed>)];
   assert.match(rows(answer(waits))[1]!, /^Quays and signs \| 4 cards\. You paused it .+ \| waits \| go on$/);

@@ -22,8 +22,8 @@ func putThere(t *testing.T, folder, id, number, board, boardID, stands string) {
 	}
 }
 
-func (f *fixture) ontoRefused(opts WorkItemOptions, stdin string, args ...string) error {
-	return WorkItem(f.inv(f.sessionEnv(), stdin, args...), opts)
+func (f *fixture) ontoRefused(opts WorkItemOptions, args ...string) error {
+	return WorkItem(f.inv(f.sessionEnv(), "", args...), opts)
 }
 
 // TestWorkItemOnto says that work goes on a board in another tool too, or
@@ -35,7 +35,7 @@ func TestWorkItemOnto(t *testing.T) {
 	none := "none"
 
 	// With no board there, only the word to stay here is one.
-	err := f.ontoRefused(WorkItemOptions{}, "", "onto", "1", "Ferry app")
+	err := f.ontoRefused(WorkItemOptions{}, "onto", "1", "Ferry app")
 	if reasonOf(err) != ReasonNoSuchBoard {
 		t.Errorf("without a board there: %v", err)
 	}
@@ -85,12 +85,12 @@ func TestWorkItemOnto(t *testing.T) {
 		{"onto|1|Ferry|app", "", "names one work item"},
 		{"onto", "", "names one work item"},
 	} {
-		err := f.ontoRefused(WorkItemOptions{}, "", strings.Split(step.args, "|")...)
+		err := f.ontoRefused(WorkItemOptions{}, strings.Split(step.args, "|")...)
 		if err == nil || reasonOf(err) != step.reason || !strings.Contains(err.Error(), step.says) {
 			t.Errorf("%s = %v, want %q in it", step.args, err, step.says)
 		}
 	}
-	if err := f.ontoRefused(WorkItemOptions{Onto: &none}, "", "show", "1"); err == nil || !strings.Contains(err.Error(), "takes no --onto") {
+	if err := f.ontoRefused(WorkItemOptions{Onto: &none}, "show", "1"); err == nil || !strings.Contains(err.Error(), "takes no --onto") {
 		t.Errorf("show --onto = %v", err)
 	}
 }
@@ -103,7 +103,7 @@ func TestWorkItemListOfABoardThere(t *testing.T) {
 	f.workItem(t, WorkItemOptions{}, "One\n", "add")
 	name, none := "ferry APP", "none"
 
-	err := f.ontoRefused(WorkItemOptions{Onto: &name}, "", "list")
+	err := f.ontoRefused(WorkItemOptions{Onto: &name}, "list")
 	if reasonOf(err) != ReasonNoSuchBoard || !strings.Contains(err.Error(), "and none is from any") {
 		t.Errorf("without a board there: %v", err)
 	}
@@ -125,7 +125,7 @@ func TestWorkItemListOfABoardThere(t *testing.T) {
 	}
 
 	wrong := "Crew rota"
-	err = f.ontoRefused(WorkItemOptions{Onto: &wrong}, "", "list")
+	err = f.ontoRefused(WorkItemOptions{Onto: &wrong}, "list")
 	if reasonOf(err) != ReasonNoSuchBoard || !strings.Contains(err.Error(), "there is work from Ferry app, Let go of, Quays, quays") {
 		t.Errorf("a board that is not there: %v", err)
 	}

@@ -245,8 +245,11 @@ export async function atTrello(): Promise<{ config: object; close: () => Promise
   const server = createServer((asked, answer) => {
     const { pathname, searchParams } = new URL(asked.url!, "http://trello");
     const said: Record<string, unknown> = {
-      "/1/members/me": { id: ACCOUNT, username: "brigadesync", fullName: "Brigade (sync)" },
-      "/1/members/me/boards": [{ ...board, cards: undefined, idMemberCreator: "aaaaaaaaaaaaaaaaaaaaaa02" }],
+      // The server asks who it is, and for its boards and its workspaces, at one address.
+      "/1/members/me": {
+        id: ACCOUNT, username: "brigadesync", fullName: "Brigade (sync)",
+        boards: [{ ...board, cards: undefined, idMemberCreator: "aaaaaaaaaaaaaaaaaaaaaa02" }], organizations: [],
+      },
       [`/1/boards/${board.id}`]: { ...board, cards: undefined, checklists: undefined },
       [`/1/boards/${board.id}/cards/visible`]: inCard.filter(({ closed }: { closed: boolean }) => !closed),
       [`/1/boards/${board.id}/cards/all`]: board.cards,

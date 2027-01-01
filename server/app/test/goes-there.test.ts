@@ -125,16 +125,18 @@ for (const name of BROWSERS) describe(`work that goes on a board of Trello too, 
     }
   });
 
-  test("another board gives the switch up, and the question says so", async () => {
+  test("with two boards new work goes to one of them, and the question says which gives it up", async () => {
     const { on, page } = await start();
     try {
       const quays = { ...board({ id: "6b3444be92b17fd20739d7cb", name: "Quays" }), new_work: { by: "somebody", since: long } };
       on.server.switches.stands = { writes };
       on.server.switches.others = [quays];
       await on.open("trello");
-      const part = its(page).getByRole("region", { name: "Changes made here" }).first();
-      await part.getByText("New work goes to Quays now. Turn this on, and it goes to Ferry app instead.").waitFor();
-      await part.getByRole("switch").click();
+      const goes = its(page).getByRole("region", { name: "Changes made here" }).getByRole("button", { name: /^Where new work goes/ });
+      await goes.getByText("goes to Quays").waitFor();
+      await goes.click();
+      await page.getByRole("option", { name: "Goes to Ferry app" }).click();
+      await dialog(page).getByRole("heading", { name: "Let new work go to Ferry app too?" }).waitFor();
       await dialog(page).getByText("and what is written on it later. It no longer goes to Quays.").waitFor();
     } finally {
       await on.end();
