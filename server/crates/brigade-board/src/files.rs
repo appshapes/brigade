@@ -243,6 +243,15 @@ impl Board {
     }
 }
 
+/// The ids of the files that the change under that path says are gone for good, as a board reads it. Only a server writes that.
+#[must_use]
+pub fn said_gone_for_good(path: &str, content: &str) -> Vec<String> {
+    let item = path.strip_prefix("items/").and_then(|path| path.split_once('/'));
+    let change = item.and_then(|(id, name)| Change::read(id, name, content.as_bytes()));
+    let files = change.into_iter().flat_map(|change| change.files);
+    files.filter(|file| file.for_good).map(|file| file.id).collect()
+}
+
 fn is_of_jira(theirs: Option<&Theirs>) -> bool {
     theirs.is_some_and(|theirs| theirs.tool == "jira")
 }

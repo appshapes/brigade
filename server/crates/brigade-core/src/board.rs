@@ -100,6 +100,9 @@ pub fn refusal(change: &Change) -> Option<&'static str> {
     }
 }
 
+/// Why a server takes a change no more that says of a file it has that it is gone for good: only the server says that of one (ADR 0158).
+pub const NOT_YOURS: &str = "not_yours";
+
 /// How far a board goes: how many changes it has, and one hash over all their paths and contents in order.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Mark {

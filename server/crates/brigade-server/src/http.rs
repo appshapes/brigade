@@ -32,7 +32,7 @@ use tokio::sync::{Semaphore, SemaphorePermit, watch};
 use tokio::time::Instant;
 use tokio_rustls::TlsAcceptor;
 
-use crate::app::filed::Answered;
+use crate::app::filed::{Answered, with_marks};
 use crate::app::{self, App};
 use crate::engine::Client;
 use crate::gateway::Gateways;
@@ -313,6 +313,9 @@ async fn answer(shared: &Shared, request: Request<Incoming>) -> Result<Value, Er
     // What has changed up to here is seen by the question below; only a later change is waited for.
     changes.borrow_and_update();
     let mut result = ask().await?;
+    if path == board::PUSH_PATH {
+        return with_marks(shared.app.as_deref(), &shared.engine, caller, &body, result).await;
+    }
     if !(path == RECEIVE_PATH || path == board::CHANGES_PATH) || !empty(&result) {
         return Ok(result);
     }

@@ -4002,6 +4002,50 @@ fn a_file_of_a_space_comes_with_it_and_goes_with_it() {
     assert_eq!(page.status, 200);
     is_held(&page);
 
+    // Nobody else says that it is gone for good: a change that does is refused, however long it is, and what comes with it is taken.
+    let by_hand = |seq: u32, files: Value, description: &str| {
+        let content = json!({"v": 1, "item": id, "seq": seq, "at": "2027-01-01T00:00:00Z", "by": "kim", "files": files,
+            "theirs": {"tool": "jira"}, "set": {"description": description}});
+        json!({"path": format!("items/{id}/{seq:09}-1767225600000-0000000a.json"), "content": content.to_string()})
+    };
+    let gone = |id: &Value| json!([{"id": id, "gone": true, "for_good": true}]);
+    let (short, long) = (
+        by_hand(900, gone(&file["id"]), ""),
+        by_hand(901, gone(&file["id"]), &"a ".repeat(100_000)),
+    );
+    let removed = by_hand(
+        902,
+        json!([{"id": file["id"], "gone": true}]),
+        "As somebody wrote it",
+    );
+    let after = by_hand(903, gone(&file["id"]), "");
+    let pushes = |changes: Value| world.member("push", json!({"changes": changes}));
+    let said = pushes(json!([short, removed, long, after]));
+    assert_eq!(said["accepted"], json!([removed["path"]]), "{said}");
+    let refused = [&short, &long, &after].map(|one| json!({"path": one["path"], "reason": "not_yours"}));
+    assert_eq!(said["refused"], json!(refused), "{said}");
+    let item = until(&mut kim, "it is taken off", &|files| files[0].is_null());
+    assert_eq!(item["files_gone"][0]["for_good"], Value::Null, "{item}");
+    let back = json!({"do": "files", "id": id, "back": [file["id"]]});
+    kim.ok(&world, "act", act(&world, 7, back));
+    until(&mut kim, "it is back", &|files| files[0]["id"] == file["id"]);
+    assert_eq!(kim.get(&world, &world.file_at(file)).status, 200);
+
+    // A file that is not here was marked by the server that the team came from, whoever brings that change.
+    let named = json!([{"id": "00000000000000aa", "name": "from-before.txt", "size": 9, "print": file["print"], "there": "77"}]);
+    let (named, marked) = (
+        by_hand(904, named, ""),
+        by_hand(905, gone(&json!("00000000000000aa")), ""),
+    );
+    assert_eq!(
+        pushes(json!([named, marked]))["accepted"],
+        json!([named["path"], marked["path"]])
+    );
+    assert_eq!(pushes(json!([marked]))["known"], json!([marked["path"]]));
+    let item = until(&mut kim, "the other is gone", &|files| files[1].is_null());
+    assert_eq!(item["files_gone"][0]["for_good"], true, "{item}");
+    assert!(!item["history"].to_string().contains("from-before"), "{item}");
+
     jira.edit(0, "QUAY-4", |fields| fields["attachment"] = json!([]));
     // Whoever has it go on has it be looked at now, and not within a minute.
     for is_paused in [true, false] {
