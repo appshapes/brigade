@@ -102,14 +102,14 @@ export function standsOf(board: BoardFollowed, answer: Pick<FollowedAnswer, "now
   return { is: "in step", title: `${name} is in step`, says: `Read from ${t.tool} ${ago(at - Date.parse(read))}.${after || last}` };
 }
 
-/** The one line for an owner of the team over whatever page they are on. */
-export function barSaid(board: BoardFollowed, at: number): [what: string, then: string] {
+/** The one line for an owner of the team over whatever page they are on. Of a board of a workspace nobody knows whether Brigade was taken off it or it was made private. */
+export function barSaid(board: BoardFollowed, at: number, isWhole = false): [what: string, then: string] {
   const { name, cut } = board;
   const t = tellsOf(board);
   const orLetGo = `Bring it back, or let go of the ${t.board} here.`;
   switch (cut?.is) {
-    case "taken_off": return [`Brigade was taken off ${name} on Trello ${whenIt(cut.since, at)}.`, orLetGo];
-    case "added_again": return [`Brigade was taken off ${name} on Trello and added again.`, orLetGo];
+    case "taken_off": return [isWhole ? `Brigade cannot see ${name} on Trello any more since ${sinceIt(cut.since, at)}.` : `Brigade was taken off ${name} on Trello ${whenIt(cut.since, at)}.`, orLetGo];
+    case "added_again": return [isWhole ? `Brigade can see ${name} on Trello again.` : `Brigade was taken off ${name} on Trello and added again.`, orLetGo];
     case "moved_away": return [`${name} was moved to another workspace on Trello ${whenIt(cut.since, at)}.`, orLetGo];
     case "moved_back": return [`${name} is in its workspace on Trello again.`, orLetGo];
     case "closed": return [`${name} was closed on Trello ${whenIt(cut.since, at)}.`, "Nothing more comes from it until it is opened there again."];

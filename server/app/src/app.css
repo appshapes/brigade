@@ -1450,6 +1450,7 @@ dialog .inside:has(> .in-parts) { padding: 0; overflow: hidden; }
 ol.to-do { display: grid; gap: 14px; margin: 0; padding-left: 20px; list-style: decimal; }
 dialog .to-do p { margin-bottom: 6px; }
 dialog .to-do .its-change { margin: 8px 0 0; overflow-wrap: anywhere; }
+dialog .to-do .or-else { margin: 8px 0 0; }
 /* Nine letters and more: most keys have fewer. */
 input.its-key { width: 9rem; text-transform: uppercase; }
 .to-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

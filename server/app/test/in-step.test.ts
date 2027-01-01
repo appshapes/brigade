@@ -111,6 +111,9 @@ inEachZone(test, "one that is not read any more says why, and what is to be done
   const ago = here({ cut: { is: "taken_off", since: before_(60 * 24 * 9) } });
   assert.match(standsOf(ago, answer, NOW).title, /^Brigade was taken off Ferry app on December 21(, 2026)?$/);
   assert.match(barSaid(ago, NOW)[0], /on December 21(, 2026)?\.$/);
+  // A board of a workspace can have been made private as well, which Trello does not tell apart.
+  assert.match(barSaid(ago, NOW, true)[0], /^Brigade cannot see Ferry app on Trello any more since December 21(, 2026)?\.$/);
+  assert.equal(barSaid({ ...ago, cut: { ...ago.cut!, is: "added_again" } }, NOW, true)[0], "Brigade can see Ferry app on Trello again.");
   const paused = of({ paused: { by: "c1", since: before_(3) }, cut: { is: "taken_off", since: before_(1) } });
   assert.match(`${paused.title}. ${paused.says}`, /^Ferry app is paused\. You paused it today, 2:27/);
 });
