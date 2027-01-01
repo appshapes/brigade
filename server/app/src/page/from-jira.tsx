@@ -29,7 +29,7 @@ interface Seen {
   isNew?: boolean;
 }
 
-export function FromJira({ close, back }: { close: () => void; /** The one that is here and comes back. */ back?: Pick<BoardFollowed, "id" | "name"> | undefined }) {
+export function FromJira({ close, back }: { close: () => void; /** The one that is here and comes back. */ back?: Pick<BoardFollowed, "id" | "name" | "paused"> | undefined }) {
   const { store: { team_ref } } = useTeam();
   const { team_name } = useShown();
   const now = useNow();
@@ -113,7 +113,7 @@ export function FromJira({ close, back }: { close: () => void; /** The one that 
       {space && (
         <ul className="its-boards">
           <li>
-            <span><b>{space.name},</b> {space.key}<br /><span className="quiet small">We saw your code in its {space.in_name ? "name" : "description"}, and you can take it out now. {back ? "What changed there meanwhile comes once you bring it back." : "Nothing comes here before you bring it."}</span></span>
+            <span><b>{space.name},</b> {space.key}<br /><span className="quiet small">We saw your code in its {space.in_name ? "name" : "description"}, and you can take it out now. {back ? `${back.paused ? "The space is paused here as well. " : ""}What changed there meanwhile comes once you bring it back${back.paused ? " and press “Go on”" : ""}.` : "Nothing comes here before you bring it."}</span></span>
             {back
               ? <button type="button" className="first" aria-disabled={brings.isSent} onClick={() => void brings.run(() => ask("take-back", askOf(team_ref, { id: back.id, tool: "jira" }), AbortSignal.timeout(LOADS)))}>Bring it back</button>
               : <button type="button" className="first" aria-label={`See how it looks here: ${space.name}`} onClick={() => take(space.id)}>See how it looks here</button>}
