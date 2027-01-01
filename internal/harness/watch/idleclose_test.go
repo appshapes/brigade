@@ -12,6 +12,7 @@ import (
 	"github.com/appshapes/brigade/internal/harness/registry"
 	"github.com/appshapes/brigade/internal/harness/sessionmap"
 	"github.com/appshapes/brigade/internal/harness/watch"
+	"github.com/appshapes/brigade/internal/testutil"
 	"github.com/appshapes/brigade/internal/testutil/fakeregistry"
 )
 
@@ -41,9 +42,37 @@ func (c *testClock) advance(d time.Duration) {
 // hoursPtr is the shape IdleCloseHours takes.
 func hoursPtr(n int) *int { return &n }
 
-// settle waits a few liveness ticks, so the watcher has read the clock,
-// the transcript and the registry since the test last changed one.
-func settle(d watch.Deps) { time.Sleep(8 * d.PollInterval) }
+// looks counts the looks of a watcher, by their kind.
+type looks struct {
+	mu sync.Mutex
+	n  map[string]int
+}
+
+// countLooks has d tell the looks that are made with it.
+func countLooks(d *watch.Deps) *looks {
+	l := &looks{n: map[string]int{}}
+	d.Looked = func(look string) {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		l.n[look]++
+	}
+	return l
+}
+
+func (l *looks) count(look string) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.n[look]
+}
+
+// settle waits until the watcher has looked at all that the test changed
+// before: two looks have to end, because the first may have begun earlier.
+// A watcher that has ended looks no more, which the caller then notices.
+func (l *looks) settle(t *testing.T, r *running, look string) {
+	t.Helper()
+	before := l.count(look)
+	testutil.Eventually(t, waitShort, pollEvery, func() bool { return r.exited() || l.count(look) >= before+2 })
+}
 
 const idleClosing = "no activity for the team's idle close; closing the session"
 
@@ -97,13 +126,14 @@ func TestIdleCloseEndsAVSCodeSession(t *testing.T) {
 	clock := &testClock{}
 	d := fx.deps()
 	d.Clock = clock.now
+	looked := countLooks(&d)
 	r := fx.start(d)
 	fx.waitLog("watch ready", nil)
 	if !fx.logHas("idle close armed", nil) {
 		t.Fatalf("the idle close was not armed: %v", fx.logLines())
 	}
 	clock.advance(59 * time.Minute)
-	settle(d)
+	looked.settle(t, r, watch.LookLive)
 	if r.exited() || fx.logHas(idleClosing, nil) {
 		t.Fatalf("closed a minute short of the threshold: %v", fx.logLines())
 	}
@@ -145,13 +175,14 @@ func TestIdleCloseNeverTouchesOtherHostsOrAnOffTeam(t *testing.T) {
 			clock := &testClock{}
 			d := fx.deps()
 			d.Clock = clock.now
+			looked := countLooks(&d)
 			r := fx.start(d)
 			fx.waitLog("watch ready", nil)
 			if fx.logHas("idle close armed", nil) {
 				t.Fatalf("the idle close was armed: %v", fx.logLines())
 			}
 			clock.advance(24 * time.Hour)
-			settle(d)
+			looked.settle(t, r, watch.LookLive)
 			if r.exited() || fx.logHas(idleClosing, nil) {
 				t.Fatalf("the watcher closed the session: %v", fx.logLines())
 			}
@@ -184,16 +215,17 @@ func TestIdleCloseResetsOnActivity(t *testing.T) {
 	clock := &testClock{}
 	d := fx.deps()
 	d.Clock = clock.now
+	looked := countLooks(&d)
 	r := fx.start(d)
 	fx.waitLog("watch ready", nil)
-	settle(d) // the first look at the transcript is the baseline
+	looked.settle(t, r, watch.LookLive) // the first look at the transcript is the baseline
 
 	clock.advance(50 * time.Minute)
-	settle(d)
+	looked.settle(t, r, watch.LookLive)
 	writeTranscriptLine(t, transcript) // the person prompted
-	settle(d)
+	looked.settle(t, r, watch.LookLive)
 	clock.advance(50 * time.Minute) // 100 min since the start, 50 since the prompt
-	settle(d)
+	looked.settle(t, r, watch.LookLive)
 	if r.exited() || fx.logHas(idleClosing, nil) {
 		t.Fatalf("closed although the transcript moved 50 minutes ago: %v", fx.logLines())
 	}
@@ -201,7 +233,7 @@ func TestIdleCloseResetsOnActivity(t *testing.T) {
 	writeRegistryEntry(t, fx, "busy")
 	fx.waitLog("activity changed", map[string]any{"activity": "busy"})
 	clock.advance(3 * time.Hour) // busy on every tick: the clock never runs
-	settle(d)
+	looked.settle(t, r, watch.LookLive)
 	if r.exited() || fx.logHas(idleClosing, nil) {
 		t.Fatalf("closed while the registry said busy: %v", fx.logLines())
 	}
@@ -209,7 +241,7 @@ func TestIdleCloseResetsOnActivity(t *testing.T) {
 	writeRegistryEntry(t, fx, "idle")
 	fx.waitLog("activity changed", map[string]any{"activity": "idle"})
 	clock.advance(59 * time.Minute)
-	settle(d)
+	looked.settle(t, r, watch.LookLive)
 	if r.exited() || fx.logHas(idleClosing, nil) {
 		t.Fatalf("closed 59 minutes after the last busy tick: %v", fx.logLines())
 	}

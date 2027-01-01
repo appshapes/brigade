@@ -243,7 +243,6 @@ func TestWhatIsMissingBesideAWatcher(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t)
-			f.boardBudget = 5 * time.Second
 			place := f.withServedBoard(t)
 			f.rec.on("board changes", changesDoc(t, "1", false, first))
 			f.workItem(t, WorkItemOptions{}, "", "list")

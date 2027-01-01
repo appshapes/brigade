@@ -171,6 +171,18 @@ func (w *watcher) checkLiveness() string {
 	return w.checkIdle()
 }
 
+// The looks that Deps.Looked is told of.
+const (
+	LookLive   = "live"
+	LookRecord = "record"
+)
+
+func (w *watcher) looked(look string) {
+	if w.deps.Looked != nil {
+		w.deps.Looked(look)
+	}
+}
+
 // refreshMap re-reads the by-pid map: gone → "map_gone"; another session
 // or profile → "map_mismatch"; otherwise the inbound policy, the frame
 // instruction, the name and the transcript path are applied. Any other

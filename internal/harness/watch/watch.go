@@ -188,6 +188,12 @@ type Deps struct {
 	Signals []os.Signal
 	// Stop ends the watcher exactly as a signal would; nil in production.
 	Stop <-chan struct{}
+	// Looked is called at the end of each look of the two loops whose looks a
+	// test has to wait for: LookLive, at the host process, the map, the
+	// transcript's time and the registry, and LookRecord, at the session's
+	// record. nil in production: nothing but a test's code can set it, no
+	// option, variable, file or flag.
+	Looked func(look string)
 	// Writers counts the live state-directory writers (writers.go), for a
 	// test that asserts the exit ordering: it is zero the instant Run
 	// returns. nil in production, which counts nothing.

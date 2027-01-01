@@ -299,7 +299,7 @@ pub struct Store {
     /// Whether the shelf has that yet: not while S3 is away.
     is_told: AtomicBool,
     /// Held as long as the server uses the folder.
-    _lock: File,
+    _lock: Held,
     place_at: PathBuf,
     place: Place,
     is_used: AtomicBool,
@@ -326,8 +326,18 @@ fn read<T: DeserializeOwned>(path: &Path) -> Option<T> {
     serde_json::from_slice(&fs::read(path).ok()?).ok()
 }
 
+/// A lock that ends with this. It is let go by name: a process that is being started has a copy of every open file until
+/// it runs its own program, and a lock that is only closed lasts as long as the last copy.
+struct Held(File);
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
 /// Two servers on one folder would each delete what the other's work items have.
-fn lock(root: &Path) -> Result<File, String> {
+fn lock(root: &Path) -> Result<Held, String> {
     let failed = |error: std::io::Error| format!("{} could not be used for files: {error}", root.display());
     let file = OpenOptions::new()
         .write(true)
@@ -336,10 +346,8 @@ fn lock(root: &Path) -> Result<File, String> {
         .mode(0o600)
         .open(root.join(LOCK));
     let file = file.map_err(failed)?;
-    #[cfg(test)]
-    brigade_scratch::starts_are_over();
     match file.try_lock() {
-        Ok(()) => Ok(file),
+        Ok(()) => Ok(Held(file)),
         Err(TryLockError::WouldBlock) => Err(format!(
             "another server keeps its files in {}: each server has a folder of its own",
             root.display()
@@ -2050,6 +2058,18 @@ mod tests {
         fs::remove_file(data.join(PLACE)).unwrap();
         let fourth = on(&data.join("fourth")).unwrap();
         assert!(fourth.give("team", &file.id, false).is_err());
+    }
+
+    /// A process that is being started beside it has such a copy, until it runs its own program.
+    #[test]
+    fn a_store_that_ends_is_free_though_a_copy_of_its_open_lock_is_left() {
+        let data = scratch("let-go");
+        let store = Store::open(&data, &setting(Most::DEFAULT)).unwrap();
+        let copy = store._lock.0.try_clone().unwrap();
+        assert!(Store::open(&data, &setting(Most::DEFAULT)).is_err());
+        drop(store);
+        assert!(Store::open(&data, &setting(Most::DEFAULT)).is_ok());
+        drop(copy);
     }
 
     #[test]
