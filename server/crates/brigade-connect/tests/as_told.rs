@@ -700,6 +700,11 @@ fn what_stays_says_which_way_it_did_not_go() {
         (one.why, one.way, one.kind)
     };
     assert_eq!(of(&both), (Stay::NotNamed, between(None), None));
+    both.there.to_name = vec![To::Done];
+    assert_eq!(of(&both), (Stay::NotNamed, between(None), None));
+    both.there.to_name = vec![To::Done, To::Dropped];
+    assert_eq!(of(&both), (Stay::DroppedAgain, between(None), None));
+    both.there.to_name.clear();
     both.there.dropped_as = Some("Rejected".to_owned());
     assert_eq!(of(&both), (Stay::NoWay, between(Some("Rejected")), None));
     both.card(11).kind = "Bug".to_owned();

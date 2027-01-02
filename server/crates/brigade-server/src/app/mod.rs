@@ -1304,12 +1304,15 @@ impl App {
         let space = asked.must("board")?;
         // Nobody finds out what the account may do in a space that is not here.
         let all = engine.here().await?;
-        if !{ all.iter() }.any(|work| work.team_ref == team_ref && work.tool == tool && work.board == space) {
+        let mut all = all.into_iter();
+        let Some(work) =
+            all.find(|work| work.team_ref == team_ref && work.tool == tool && work.board == space)
+        else {
             return Err(Error::conflict(
                 "This team does not follow that space any more. Bring it again.",
                 "not_followed",
             ));
-        }
+        };
         let trouble = |trouble: Trouble| Error::unavailable(&trouble.message(AT_JIRA));
         if name == "may-write" {
             return Ok(jira.may_write(&space).await.map_err(trouble)?.to_string());
@@ -1349,7 +1352,15 @@ impl App {
             new_as: jira.proposes(&space).await.unwrap_or_default(),
         };
         let its = self.stand(&team_ref).remove(&space).unwrap_or_default();
-        let is_there = |id: &String| its.ends.iter().any(|end| end.id == *id);
+        // Both go together, and an owner who has to name both again does one after the other: the other one is as it was then, also when it is
+        // gone there. Where nobody knows either any more, the one for dropped work is empty until it is named.
+        let had = work.followed.space.filter(|_| work.followed.writes.is_some());
+        let had = had.map(|had| match had.done_to {
+            None => [None, Some(String::new())],
+            done => [done, had.dropped_to],
+        });
+        let is_had = |id: &String| had.iter().flatten().flatten().any(|had| had == id);
+        let is_there = |id: &String| its.ends.iter().any(|end| end.id == *id) || is_had(id);
         if !([&ends.done].into_iter().chain(&ends.dropped)).all(is_there) {
             return Err(Error::refused_value(
                 "done_to",

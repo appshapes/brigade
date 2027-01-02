@@ -197,6 +197,7 @@ pub struct Space {
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub dropped: BTreeSet<String>,
     /// The ids of the statuses that work goes to there when it ends here, as done and as dropped. None: it stays as it is there.
+    /// One that is not there any more, and an empty one, is to be named again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub done_to: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -213,7 +214,7 @@ pub struct Space {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EndsGoTo {
     pub done: String,
-    /// None: what is dropped stays as it is there.
+    /// None: what is dropped stays as it is there. Empty: its owner has to name it still.
     pub dropped: Option<String>,
     /// The id of the type that new work gets there, where the owner said none yet.
     pub new_as: Option<String>,
@@ -1120,7 +1121,7 @@ pub fn write_back(
     let mut space = followed.space.clone();
     if let Some(space) = space.as_mut().filter(|_| is_on) {
         let is_so = |ends: &&EndsGoTo| {
-            let is_dropped = |id: &String| space.dropped.contains(id);
+            let is_dropped = |id: &String| id.is_empty() || space.dropped.contains(id);
             !is_dropped(&ends.done) && ends.dropped.as_ref().is_none_or(is_dropped)
         };
         let ends = ends.filter(is_so);
