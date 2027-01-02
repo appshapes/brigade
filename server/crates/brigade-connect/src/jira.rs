@@ -534,9 +534,11 @@ fn lists(types: &[Type], issues: &[&Issue], settled: &Settled, out: ReleasesAre)
             .iter()
             .filter(|one| !has(one))
             .map(|one| one.name.clone());
-        end.lacks = { all.iter().any(|status| ends_as(status, &end.name)) }.then(|| lacks.collect());
+        // What was finished long ago can still be kept with a status that is gone there: no work can go to that one.
+        end.lacks = of_cards.iter().any(|one| has(&one)).then(|| lacks.collect());
     }
-    let mut named = lists.ends.iter().filter(|end| end.lacks.is_some());
+    let is_cards = |end: &&End| all.iter().any(|status| ends_as(status, &end.name));
+    let mut named = lists.ends.iter().filter(is_cards);
     let first = named.clone().next();
     if let Some(name) = { named.find(|end| !end.is_dropped) }
         .or(first)
