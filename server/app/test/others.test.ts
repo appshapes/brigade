@@ -1174,7 +1174,8 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     for (const tab of [page, second, third]) {
       await tab.getByRole("heading", { name: "You are signed out" }).waitFor();
       await nothingStored(tab);
-      assert.equal(await tab.locator(".kept-card").count(), 0);
+      // The server can refuse a tab a moment before the other one tells it who signed out: until then it shows its person their texts.
+      await tab.locator(".kept-card").waitFor({ state: "detached" });
     }
     on.server.switches.signedOut = false;
     await second.evaluate(() => dispatchEvent(new Event("focus")));

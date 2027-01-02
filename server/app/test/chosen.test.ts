@@ -195,6 +195,7 @@ describe("choosing", () => {
     await chosen(page, 0);
   });
 
+  // Firefox makes no phone of a window: it knows of no finger there.
   if (BROWSERS[0] !== "firefox") {
     withEachLetters(test, "a finger has every box at rest, with more room to press it that does not reach the face", async () => {
       const page = await on.another({ viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true });
