@@ -6,7 +6,8 @@ import { createRequire } from "node:module";
 import { after, before, beforeEach, describe, test } from "node:test";
 import type { Page } from "playwright-core";
 import type { Refusal } from "../src/shapes.ts";
-import { BROWSERS, KINDS, Session } from "./browser.ts";
+import { TEAMS } from "../standin/server.ts";
+import { BROWSERS, KINDS, Session, until } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
 
 const ends_at = "2027-01-01T17:00:00Z";
@@ -280,6 +281,70 @@ for (const name of BROWSERS) {
       assert.equal(request.headers()["brigade-account"], undefined, "it is not asked as the one who left");
       await page.getByRole("heading", { name: "The provider" }).waitFor();
     });
+
+    const THOUGHT = "Half a thought";
+    const keeps = (page: Page) => page.evaluate((text) => Object.values(localStorage).some((kept) => String(kept).includes(text)), THOUGHT);
+    /** A page of somebody who has written on the board and not sent it, where they sign out. */
+    const wrote = async (): Promise<Page> => {
+      const page = await on.another();
+      on.server.switches.signedOut = false;
+      await on.open(`board/${on.some(({ list }) => list === "todo").id}`, TEAMS.ours, page);
+      await page.locator(".beside").getByPlaceholder("Comment").fill(THOUGHT);
+      await until(() => keeps(page), "the text is kept");
+      await go(page, "sign-in");
+      return page;
+    };
+
+    test("whoever signs out here is signed out when the answer is lost, and what they wrote on the board is gone", async () => {
+      const page = await wrote();
+      await page.route("**/app/api/sign-out", async (route) => (await route.fetch(), await route.abort()));
+      await page.getByRole("button", { name: "Sign out", exact: true }).click();
+      await page.getByRole("heading", { name: "Sign in to your team’s board" }).waitFor();
+      assert.equal(await keeps(page), false);
+    });
+
+    test("nobody knows whether they are signed out until the server says it, and then what they wrote is gone, also by way of an invitation", async () => {
+      const page = await wrote();
+      await page.route("**/app/api/sign-out", async (route) => (await route.fetch(), await route.abort()));
+      await page.route("**/app/api/me", (route) => route.abort());
+      await page.getByRole("button", { name: "Sign out", exact: true }).click();
+      await page.getByText("The server could not be reached.").waitFor();
+      // A minute and more after that they look at something that the server tells anybody.
+      await page.evaluate(() => localStorage.setItem("brigade-leaving", localStorage.getItem("brigade-leaving")!.replace(/^\d+/, (at) => String(Number(at) - 120_000))));
+      await page.getByRole("button", { name: "Add another account" }).click();
+      await page.getByRole("button", { name: "Sign in with Google" }).waitFor();
+      assert.ok(await keeps(page), "what anybody is told says nothing of who is signed in");
+      await page.unrouteAll();
+      await go(page, "join#invited");
+      assert.equal(await keeps(page), false);
+      assert.equal(await page.evaluate(() => localStorage.getItem("brigade-leaving")), null);
+    });
+
+    test("whoever signs out everywhere where they are signed out already is not told that it was done", async () => {
+      const page = await wrote();
+      on.server.switches.signedOut = true;
+      await page.getByRole("button", { name: "Sign out everywhere" }).click();
+      await page.getByText("Sign in to go on.").waitFor();
+      assert.equal(await page.getByRole("heading", { name: "Sign in to your team’s board" }).count(), 0);
+      assert.equal(await keeps(page), false);
+      // Nor when the press did not arrive, which looks the same from here as an answer that was lost.
+      await page.route("**/app/api/sign-out", (route) => route.abort());
+      await page.getByRole("button", { name: "Sign out everywhere" }).click();
+      await page.getByText("You are signed out here. Nobody knows whether you are everywhere else: sign in, and press it once more.").waitFor();
+    });
+
+    test("whoever the server could not sign out, and is signed in still, keeps what they wrote, also when the sign-in runs out after that", async () => {
+      const page = await wrote();
+      const broke = { ok: false, protocol_version: "1", error: { code: "internal", message: "Something broke.", retryable: false } };
+      await page.route("**/app/api/sign-out", (route) => route.fulfill({ status: 400, json: broke }));
+      await page.getByRole("button", { name: "Sign out", exact: true }).click();
+      await page.getByText("Something broke.").waitFor();
+      on.server.switches.signedOut = true;
+      await go(page, "sign-in");
+      await page.getByRole("heading", { name: "Sign in to your team’s board" }).waitFor();
+      assert.ok(await keeps(page));
+    });
+
 
     test("whoever chose the dark in the app has these pages dark as well", async () => {
       const page = await on.another({ colorScheme: "light" });

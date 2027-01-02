@@ -1,6 +1,7 @@
 // One request to the server.
 
-import type { DoorRequests, Envelope, Refusal, Requests } from "../shapes.ts";
+import type { DoorRequests, Envelope, MeAnswer, Refusal, Requests } from "../shapes.ts";
+import { isGone, isHere, isRefused, isSettled, leaves, ON_ITS_WAY } from "./leaving.ts";
 
 /** A request that was not done: the server's refusal, or no answer at all. */
 export class Failed extends Error {
@@ -73,6 +74,7 @@ export async function ask<Name extends keyof All>(
   keepalive = false,
 ): Promise<All[Name]["answers"]> {
   let answer: Envelope<All[Name]["answers"]>;
+  const [asked, by] = [Date.now(), account];
   try {
     const response = await fetch(`/app/api/${name}`, {
       method: "POST",
@@ -90,10 +92,42 @@ export async function ask<Name extends keyof All>(
     await ownTask();
   }
   if (!answer.ok) {
-    if (answer.error.code === "unauthenticated" && name !== "me") for (const heard of refusals) heard();
+    if (answer.error.code === "unauthenticated") {
+      if (name === "me") isHere(undefined, asked);
+      else {
+        if (by !== undefined) isRefused(by);
+        for (const heard of refusals) heard();
+      }
+    }
     throw new Failed(answer.error);
   }
+  if (name === "me") isHere((answer.result as MeAnswer).account.id, asked);
+  // These two a page asks for as long as it is open. Some others are answered whoever is signed in.
+  else if (by !== undefined && (name === "board" || name === "changes")) isHere(by, asked);
   return answer.result;
+}
+
+/**
+ * Signs this page's person out, and lets go of what they wrote here and did not send, in every tab. It comes back once they are signed
+ * out, also when the answer that says so was lost. It throws when they are not, and when nobody knows. Whoever was signed out here before
+ * is refused: their texts go, and elsewhere nothing was done.
+ */
+export async function signsOut(everywhere: boolean): Promise<void> {
+  const id = account;
+  if (id !== undefined) leaves(id);
+  try {
+    // Whoever closes the tab right after the press is signed out all the same.
+    await ask("sign-out", { everywhere }, AbortSignal.timeout(ON_ITS_WAY), true);
+  } catch (error) {
+    const isNobody = (error: unknown) => error instanceof Failed && error.code === "unauthenticated";
+    const isRefusal = isNobody(error);
+    const isOver = isRefusal || (await ask("me", {}, AbortSignal.timeout(20_000)).then(() => (id !== undefined && isSettled(id), false), isNobody));
+    if (isOver && id !== undefined) isGone(id);
+    // They may have been signed out here before they pressed, and then nothing was done elsewhere.
+    if (isOver && !isRefusal && everywhere) throw new Error("You are signed out here. Nobody knows whether you are everywhere else: sign in, and press it once more.");
+    if (isRefusal || !isOver) throw error;
+  }
+  if (id !== undefined) isGone(id);
 }
 
 /**

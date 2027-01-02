@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type MouseEvent, type RefObject, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { ask, sentence } from "../core/ask.ts";
+import { sentence, signsOut } from "../core/ask.ts";
 import { isOwner } from "../core/owners.ts";
 import { starsOf } from "../core/stars.ts";
 import { asStar, written } from "../core/view.ts";
@@ -189,7 +189,7 @@ export function Account({ at, close }: { at?: At | undefined; close: () => void 
         setWarned(true);
         return setError("What you wrote last is not on the board. Look at it first: when you sign out now, it is gone.");
       }
-      await ask("sign-out", { everywhere });
+      await signsOut(everywhere);
       leaveNothing();
       location.reload();
     } catch (error) {

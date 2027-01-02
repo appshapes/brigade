@@ -2,7 +2,7 @@
 // not sent.
 
 import { Component, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
-import { ask, Failed } from "../core/ask.ts";
+import { Failed, signsOut } from "../core/ask.ts";
 import { show, type Mine, type Page } from "../door/parts.ts";
 import { answers, failed, stopped, told } from "../door/wrong.ts";
 import { isOnlyHere, isSomebodys, useUnanswered } from "./drafts.ts";
@@ -38,7 +38,7 @@ export function DidNotCome({ error, again, team_ref }: { error: unknown; again: 
 }
 
 export async function signOut(): Promise<void> {
-  await ask("sign-out", { everywhere: false });
+  await signsOut(false);
   leaveNothing();
   location.assign("/app/sign-in");
 }

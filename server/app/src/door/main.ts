@@ -6,8 +6,9 @@
 // `wrong.ts`.
 
 import { keepsNothing } from "../core/keeps.ts";
-import { ask, Failed, isOf } from "../core/ask.ts";
-import { dropOld, letGoOf, textsOf } from "../core/kept.ts";
+import { ask, Failed, isOf, signsOut } from "../core/ask.ts";
+import { dropOld, textsOf } from "../core/kept.ts";
+import { isLeaving } from "../core/leaving.ts";
 import type { LinkAnswer, MeAnswer, SignInAsk } from "../shapes.ts";
 import type { Draws } from "./drawing.ts";
 import { bold, copies, day, deeds, does, made, show, type Page } from "./parts.ts";
@@ -129,10 +130,7 @@ async function signedIn({ account: { id, name, address, provider }, teams, left 
   const called = teams[0]?.name || name || address;
   const news = { "already-in": "You were in that team already. The link you opened still waits for the person it is for.", added: "That account is yours here too now." }[mark];
   const out = (everywhere: boolean) => async () => {
-    await ask("sign-out", { everywhere });
-    // No tab of the board may be open that would hear of it.
-    letGoOf(id);
-    tell("brigade-signed-out");
+    await signsOut(everywhere);
     // What is asked from here on is nobody's.
     isOf((account = undefined));
     await signedOut();
@@ -185,6 +183,8 @@ const isEnded = (is: string): boolean => ["link_used", "link_over", "link_ended"
 /** The page of a link: whose team it is for, and whom to sign in with. */
 async function join(): Promise<void> {
   let of: LinkAnswer;
+  // Somebody pressed "Sign out" and it is not known what came of it. It is found out before anybody signs in here.
+  if (isLeaving()) await ask("me", {}).catch(() => {});
   // One that was here a moment ago, on its way to a provider, is known to the server by the browser's cookie.
   const what: SignInAsk = mark ? { link: mark } : { again: true };
   try {

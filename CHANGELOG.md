@@ -51,6 +51,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 #### Fixed
 
+- **What you wrote and did not send is gone when you sign out, also when the server's answer is lost** (work item 935). The app said "You are signed out" and kept such a text, on the page of another tab and in the browser for up to 30 days. Now it goes in every tab, and at the latest when the app is opened again there, also when you close the tab right after the press. When you turn out to be signed in still, it stays.
 - **Work that is moved to a board on its way goes on** (work item 839). A card that somebody moved on Trello to another board, while your team was just bringing that one, ended here and was opened again a little later. It goes on now, and is the other board's once that is here. The same holds for the spaces of Jira.
 - **What you type in a field the moment it appears stays there** (work item 827): the name of a list on the page Lists went back to the old one, and the words of a search left the box while the page's address kept them, when the first letters came before the page had quite finished.
 - **A list stays where it is when you press an arrow key right after scrolling** (work item 827), or close what you had opened in it, and so does a column of the board. On a machine that is slow to draw, it went back by the last step of the scroll. In Chrome a key that came at once after a list had scrolled by itself could also leave the row with the focus cut off or out of sight.
