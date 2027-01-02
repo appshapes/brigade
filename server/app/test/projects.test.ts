@@ -114,6 +114,36 @@ for (const browser of BROWSERS) {
     await page.getByRole("link", { name: "R1", exact: true }).waitFor();
   }, false);
 
+  each("what was opened from a line that is gone when it is closed gives the focus to the line that is nearest", async (session, page) => {
+    await session.open(AT);
+    // One that leaves the project has no other link on the page, which would come first.
+    const held = () => [...session.board().held.values()].map(({ whole }) => whole);
+    for (const title of ["Night harbour", "Winter berths", "Spring berths"]) {
+      theirs(session, { do: "add", kind: "roadmap", title });
+      theirs(session, { do: "in-project", id: held().find((one) => one.title === title)!.id, project: LANTERN });
+    }
+    const lines = page.locator("ul.goals").filter({ hasText: "Winter berths" }).locator("li > a[data-id]").filter({ hasText: /berths|Night/ });
+    await lines.nth(2).waitFor();
+    const ids = await lines.evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.id!));
+    assert.equal(ids.length, 3);
+    const drops = async (nth: number) => {
+      const link = page.locator(`ul.goals li > a[data-id="${ids[nth]}"]`);
+      await link.focus();
+      await page.keyboard.press("Enter");
+      await panel(page).waitFor();
+      theirs(session, { do: "in-project", id: ids[nth]!, project: null });
+      await page.locator(`.project a[data-id="${ids[nth]}"]`).waitFor({ state: "detached" });
+      await page.keyboard.press("Escape");
+      await panel(page).waitFor({ state: "detached" });
+    };
+    const has = () => page.evaluate(() => (document.activeElement as HTMLElement).dataset.id ?? document.activeElement!.tagName);
+    await drops(0);
+    await until(async () => (await has()) === ids[1], "the line after it");
+    const before = await lines.evaluateAll((all, last) => (all.find((one) => (one as HTMLElement).dataset.id === last)!.closest("li")!.previousElementSibling!.querySelector("a") as HTMLElement).dataset.id, ids[2]);
+    await drops(2);
+    await until(async () => (await has()) === before, "the line before it, where none is after it");
+  });
+
   each("a work item that is closed beside the page gives the focus back to where it was opened", async (session, page) => {
     await session.open(AT);
     const [first, second] = [2, 3].map((nth) => there(session, nth).served_by!.map(({ id }) => id));
@@ -1375,6 +1405,24 @@ for (const browser of BROWSERS) {
     answer(two, "Whoever booked.");
     await row(page, 4).locator("[data-version]").getByText("Whoever booked.").first().waitFor();
     assert.equal(await at(), two);
+  });
+
+  each("a question on a requirement and on a project keeps the focus when somebody else answers it", async (session, page) => {
+    const you = session.board().people[0]!.id;
+    for (const [on, field] of [[`requirements/${requirement(4)}`, "Who may book?"], [`projects/${LANTERN}`, "Who may sail?"]] as const) {
+      theirs(session, { do: "add-decision", in: on, question: field, of: { person_id: you } });
+      await session.open(AT);
+      const one = page.locator(".comment").filter({ hasText: field });
+      const opens = on.startsWith("req") ? row(page, 4).getByRole("button", { name: new RegExp(field.slice(0, -1)) }) : page.getByRole("button", { name: /comment/i }).first();
+      if (!(await one.first().isVisible())) await opens.click();
+      const answer = one.getByRole("button", { name: "Answer it" });
+      await answer.focus();
+      const version = (await one.getAttribute("data-version"))!;
+      theirs(session, { do: "answer-decision", in: on, version, answer: "Anybody." });
+      await answer.waitFor({ state: "detached" });
+      await until(() => page.evaluate((version) => (document.activeElement as HTMLElement).dataset.version === version, version), `the focus on the question of ${on}`);
+      await until(async () => (await page.locator("p.said[role=status]").allTextContents()).join("").includes("answered this question."), "who it was");
+    }
   });
 
   each("a key that is held presses nothing behind the dialog that it closed, and writes nothing in the one that it opened", async (session, page) => {

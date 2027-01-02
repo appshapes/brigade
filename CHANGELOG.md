@@ -10,6 +10,20 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 From 0.74.0 on a release is the plugin, the Brigade server and the board's app under one number, and its section has a part for the plugin and one for the server and its app. The
 server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGELOG.md).
 
+## [Unreleased]
+
+**Who must act**
+
+- **Team Member:** nothing; the plugin did not change, so no update is needed.
+- **Team Admin:** nothing.
+- **Project Owner:** nothing.
+
+### Server and app
+
+#### Fixed
+
+- **The keyboard's focus stays near where it was when its line goes** (work item 937). When you answer a question on Home, or somebody else does, the focus goes to the same line, or else to the next one, and it is seen where it is. A second press of Enter right after that opens nothing there. "Something new for you" takes you to the first line that came. On Home and on a project's page, when you close a work item whose line is gone meanwhile, the focus goes to the line that stood beside it. A screen reader says who answered a question that had your focus, or that it is gone.
+
 ## [0.79.0] — 2027-01-02
 
 **Who must act**

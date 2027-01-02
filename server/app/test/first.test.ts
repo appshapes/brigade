@@ -130,7 +130,7 @@ for (const browser of BROWSERS) {
     await tabTo(page, news);
     await page.keyboard.press("Enter");
     await page.getByRole("region", { name: "Waiting on you" }).getByText("Who may see the list?").waitFor();
-    await isOnMain(page);
+    await until(() => page.evaluate(() => !!document.activeElement?.closest("li")?.textContent?.includes("Who may see the list?")), "the focus on what came");
     // What was begun is there for whoever adds it.
     await page.keyboard.press("c");
     assert.equal(await dialog(page).getByLabel("Title").inputValue(), "Paint the gate");

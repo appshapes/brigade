@@ -6,6 +6,7 @@ import { inShort } from "../core/marks.ts";
 import type { Comment, Given, Item, ItemWhole, AnsweredQuestion, OpenQuestion, OwnerTold, ReleaseName } from "../shapes.ts";
 import { questions, useAsks } from "./asks.ts";
 import { useFocusBack } from "./back.ts";
+import { goesToWhatComes, takes, useStaysNear } from "./focus.ts";
 import { asksYou } from "./decision.tsx";
 import { follow, linesOf, takenIn, type AskedLine } from "../core/asked.ts";
 import { textOf } from "../core/decided.ts";
@@ -32,7 +33,7 @@ import { ByBrigade, called, Face, ItemMark, ListMark, listName, numbered, Title,
 import { useToRelease } from "./release.tsx";
 import { useLastShown, useShown, useTeam, When } from "./team.tsx";
 import { useFollows } from "./timeline.tsx";
-import { useFocusAfter, useOpenItem, useReads, useUi, useWhere } from "./ui.tsx";
+import { useOpenItem, useReads, useUi, useWhere } from "./ui.tsx";
 
 const CHANGED = 10;
 const READS = 10;
@@ -125,9 +126,9 @@ export function HomePage(): ReactNode {
 /** What came while the page is looked at, for whoever wants it now: nothing on the page moves for it. */
 export function News({ late, take }: { late: number; take: () => void }) {
   const takes = () => {
-    take();
     // The button goes with it, and the focus that was on it would be nowhere.
-    requestAnimationFrame(() => document.activeElement === document.body && document.getElementById("main")?.focus({ preventScroll: true }));
+    goesToWhatComes();
+    take();
   };
   return (
     <div className="late" role="status">
@@ -254,8 +255,8 @@ function Waited({ shown, line: { id, words, is }, fresh }: { shown: Shown; line:
 }
 
 /** It goes when somebody else answers, and leaves the focus to its line. */
-function Answer({ words, open }: { words: string; open: () => void }) {
-  return <button ref={useFocusAfter()} type="button" className="end" aria-haspopup="dialog" aria-label={`Answer: ${words}`} onClick={open}>Answer</button>;
+function Answer({ words, open, took }: { words: string; open: () => void; took: (place: HTMLElement | null) => void }) {
+  return <button ref={useStaysNear<HTMLButtonElement>(took)} type="button" className="end" aria-haspopup="dialog" aria-label={`Answer: ${words}`} onClick={open}>Answer</button>;
 }
 
 /** A question that asks them, on whatever it is, and the way to answer it from here. */
@@ -287,7 +288,7 @@ function Question({ shown, line: { id: place, words, is }, version, fresh }: { s
       {fresh && <New />}
     </>
   );
-  const answer = is === "waits" && id !== undefined && <Answer words={words} open={() => (opened(whose, keptBy(place), [version]), ui.setOver({ is: "answer", id, version }))} />;
+  const answer = is === "waits" && id !== undefined && <Answer words={words} took={(place) => takes({ on: id, version, place })} open={() => (opened(whose, keptBy(place), [version]), ui.setOver({ is: "answer", id, version }))} />;
   if (item) return <Row item={item} act={answer} fresh={fresh}>{says}</Row>;
   if (!project) return <li><div className="room">{says}</div></li>;
   const address = `projects/${project}${requirement ? `#${requirement}` : ""}`;
