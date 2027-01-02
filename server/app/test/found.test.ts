@@ -59,6 +59,8 @@ for (const browser of BROWSERS) {
     elsewhere(session.board(), { do: "edit", id: item.id, title: { was: item.title, is: `${titleOf(session, 1)} first` } });
     await session.open("search");
     await page.keyboard.type(text);
+    // What was found for the first letters stands there until all of them are answered, and it is another list.
+    await page.getByRole("status").filter({ hasText: / found$/ }).waitFor();
     await found(page, 1).waitFor();
     await page.locator(`.hits [data-id="${item.id}"]`).waitFor();
     const all = await hits(page).evaluateAll((all) => all.map((one) => one.getAttribute("href")!));

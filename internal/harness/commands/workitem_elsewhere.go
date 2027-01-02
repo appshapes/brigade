@@ -127,6 +127,9 @@ func elsewhereLines(board *workitem.Board, cards workitem.Cards, it *workitem.It
 		line += " (" + e.Link + ")"
 	}
 	out := []string{line}
+	if len(it.FormerKeys) > 0 && e.Key != "" {
+		out = append(out, "was "+andOf(it.FormerKeys)+" "+workitem.InTool(e.Tool)+" before")
+	}
 	assignee := board.Person(it.AssigneeID)
 	names := make([]string, 0, len(e.People))
 	for _, p := range e.People {

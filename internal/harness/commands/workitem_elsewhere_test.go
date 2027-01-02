@@ -4,10 +4,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/appshapes/brigade/internal/harness/state"
 	"github.com/appshapes/brigade/internal/harness/workitem"
 	"github.com/appshapes/brigade/internal/protocol"
 )
@@ -145,6 +147,115 @@ func TestWorkFromAToolWithKeys(t *testing.T) {
 	hasAll(t, f.workItem(t, WorkItemOptions{}, "", "show", "41"), "FERRY-42")
 	put("items", second, 7, moved+`"moved"}}`)
 	hasAll(t, f.workItem(t, WorkItemOptions{}, "", "show", "42"), "PIER-7 of Pier desk, moved there to a space that is not followed", "moved to a space that is not followed in Jira")
+	put("items", second, 8, moved+`"open"}}`)
+	namedByKey(t, f, folder)
+}
+
+// askedByKey (work item 933): a question is put to a person on the work item
+// that a key names, and the ask keeps that one's number.
+func (f *fixture) askedByKey(t *testing.T, folder, was string) {
+	t.Helper()
+	shared := f.withStateFolder(t)
+	m := f.byPID()
+	m.SyncAdapter, m.SyncRoot, m.LabelOption = "syncthing", filepath.Join(f.dirs.Root, "checkout"), "alice@example.com"
+	m.StateFolder, m.BoardFolder = shared, folder
+	f.writeMap(t, m)
+	f.rec.on("session list", okAnswer(rosterWith(false, false)))
+	for key, number := range map[string]int{"QUAY-41": 10041, "ferry-42": 42} {
+		out := f.decision(t, DecisionOptions{To: "dana@example.com", CardKey: key}, "Is the lamp to be mended?\n")
+		id := regexp.MustCompile(`recorded: decision (\S+)`).FindStringSubmatch(out)
+		if len(id) != 2 {
+			t.Fatalf("the ask on %s prints\n%s", key, out)
+		}
+		if d, err := state.ReadDecision(shared, id[1]); err != nil || d.Card != number {
+			t.Errorf("the ask on %s keeps %+v (%v)", key, d, err)
+		}
+		hasAll(t, out, "on the board: "+itoa(number)+" ")
+		if strings.Contains(out, was) != (key == "ferry-42") {
+			t.Errorf("the ask on %s prints\n%s", key, out)
+		}
+	}
+	for key, reason := range map[string]string{"QUAY-99": ReasonNoSuchWorkItem, "lamp": ReasonNotANumber} {
+		if err := Decision(f.inv(f.sessionEnv(), "Is it?\n"), DecisionOptions{To: "dana@example.com", CardKey: key}); err == nil || !isReason(err, reason) {
+			t.Errorf("an ask on %s is refused with %v", key, err)
+		}
+	}
+}
+
+// namedByKey (work item 933): a session names work by its key in Jira, in
+// either case, or by one that it had before it was moved there.
+func namedByKey(t *testing.T, f *fixture, folder string) {
+	t.Helper()
+	do := func(stdin string, args ...string) string {
+		t.Helper()
+		return f.workItem(t, WorkItemOptions{}, stdin, args...)
+	}
+	list := do("", "list")
+	hasAll(t, list, "LIST", "NUMBER  KEY", "10041   QUAY-41", "41      FERRY-41", "1       -  ")
+	if got, want := do("", "show", "QUAY-41"), do("", "show", "10041"); got != want {
+		t.Errorf("show QUAY-41 prints\n%s\nand show 10041\n%s", got, want)
+	}
+	hasAll(t, do("", "show", "quay-41"), "from Jira: QUAY-41 of Quay app")
+	const was = `was FERRY-42: "The timetable aloud" is PIER-7 in Jira now, and 42 here` + "\n"
+	if said := do("", "show", "FERRY-42"); !strings.HasPrefix(said, was) || !strings.Contains(said, "was FERRY-42 in Jira before\n") {
+		t.Errorf("show of an old key prints\n%s", said)
+	}
+	if said := do("", "show", "PIER-7"); strings.HasPrefix(said, "was ") {
+		t.Errorf("show of the key that it has prints\n%s", said)
+	}
+	hasAll(t, do("It is the old lamp.", "comment", "QUAY-41"), "10041")
+	// The other commands that take a work item's number take its key as well.
+	hasAll(t, f.decision(t, DecisionOptions{}, "", "list", "quay-41"), "10041")
+	hasAll(t, f.roadmap(t, RoadmapOptions{}, "A quay at night", "add"), "10042")
+	hasAll(t, f.roadmap(t, RoadmapOptions{}, "", "put", "QUAY-41", "10042"), "10041", "10042")
+	hasAll(t, do("", "move", "QUAY-41", "doing"), `moved: 10041 "The quay has no light" to Doing`)
+	hasAll(t, do("", "waits", "QUAY-41", "FERRY-42", "FERRY-41"), "42", "41")
+	hasAll(t, do("", "place", "QUAY-41", "before", "FERRY-41"), "directly before FERRY-41 in Doing")
+	// Every command says the key of now, wherever the old one was named.
+	if said := do("", "waits", "41", "FERRY-42"); !strings.Contains(said, was) {
+		t.Errorf("waits on an old key prints\n%s", said)
+	}
+	if said := f.roadmap(t, RoadmapOptions{}, "", "put", "FERRY-42", "10042"); !strings.HasPrefix(said, was) {
+		t.Errorf("roadmap put with an old key prints\n%s", said)
+	}
+	hasAll(t, f.decision(t, DecisionOptions{BySession: true}, "question: Which lamp?\nchosen: The new one\nnext: FERRY-42\n", "record", "QUAY-41"), was)
+	// A key that is not here reads like a number that is not, whatever its space.
+	for _, key := range []string{"QUAY-99", "TIDE-4"} {
+		for _, args := range [][]string{{"list", key}, {"record", key}} {
+			err := Decision(f.inv(f.sessionEnv(), "question: Which?\nchosen: This\n", args...), DecisionOptions{BySession: args[0] == "record"})
+			if err == nil || !isReason(err, ReasonNoSuchWorkItem) || !strings.Contains(err.Error(), "the board has no work item "+key+": ") {
+				t.Errorf("%v is refused with %v", args, err)
+			}
+		}
+	}
+	f.askedByKey(t, folder, was)
+	hasAll(t, f.workItem(t, WorkItemOptions{Mine: true}, "", "assign", "QUAY-41", "PIER-7"), "10041", "42")
+	hasAll(t, do("", "close", "QUAY-41", "done"), "10041")
+	hasAll(t, f.workItem(t, WorkItemOptions{Closed: true}, "", "list"), "NUMBER  KEY", "ENDED", "QUAY-41")
+
+	if got, want := andOf([]string{"FERRY-42", "QUAY-3", "PIER-9"}), "FERRY-42, QUAY-3 and PIER-9"; got != want {
+		t.Errorf("several old keys read %q, not %q", got, want)
+	}
+	// Neither a list nor a tag is taken for a key, and a key is no number.
+	for word, isKey := range map[string]bool{"QUAY-41": true, "q-1": true, "A_B2-7": true, "QUAY-0": false, "QUAY-": false, "-41": false, "4-1": false, "41": false, "#41": false} {
+		if ref, err := workItemNamed(word); (err == nil && ref.key != "") != isKey {
+			t.Errorf("%q is read as %+v, %v", word, ref, err)
+		}
+	}
+
+	// One that no work here has is refused as a number is, and nothing says whether Jira has it.
+	refused := func(word string) string {
+		t.Helper()
+		err := WorkItem(f.inv(f.sessionEnv(), "", "show", word), WorkItemOptions{})
+		var said *protocol.Error
+		if !errors.As(err, &said) || said.Code != protocol.CodeNotFound || said.Details["reason"] != ReasonNoSuchWorkItem {
+			t.Fatalf("show %s is refused with %v", word, err)
+		}
+		return strings.ReplaceAll(said.Message, word, "<it>")
+	}
+	if key, number := refused("QUAY-999"), refused("999"); key != number {
+		t.Errorf("a key is refused with %q, and a number with %q", key, number)
+	}
 }
 
 // TestWorkItemNumberedThere (work item 779): a card whose number work here has is

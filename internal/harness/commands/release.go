@@ -152,7 +152,7 @@ func (inv Invocation) releaseAsk(opts ProjectOptions) (*projectAsk, error) {
 			return nil, err
 		}
 		for _, a := range args[2:] {
-			n, err := workItemNumber(a)
+			n, err := workItemNamed(a)
 			if err != nil {
 				return nil, err
 			}
@@ -1050,10 +1050,11 @@ func (c *boardCall) carried(ask *projectAsk, r *workitem.Release) ([]string, err
 	set := workitem.ReleaseFields{Carried: map[string]string{}}
 	var said, unnamed []string
 	for _, n := range ask.numbers {
-		it, err := workItemByNumber(c.board, n)
+		it, err := workItemOf(c.board, n)
 		if err != nil {
 			return nil, err
 		}
+		c.notes = append(c.notes, workItemFormerlyLines(movedKeys(c.board, n), 0)...)
 		in := c.board.InRelease(it, r.ID)
 		if ask.opts.Not {
 			if in == workitem.InWithout || slices.Contains(set.Without, it.ID) {
@@ -1063,7 +1064,7 @@ func (c *boardCall) carried(ask *projectAsk, r *workitem.Release) ([]string, err
 		} else {
 			by := c.board.DoneBy(it)
 			if by == "" {
-				return nil, markRefused("number", ReasonNotDone, itoa(n)+" is not done, so no release carried it; nothing was changed")
+				return nil, markRefused("number", ReasonNotDone, itoa(it.Number)+" is not done, so no release carried it; nothing was changed")
 			}
 			if in == workitem.InCarried && slices.Contains(it.Releases, r.ID) || set.Carried[it.ID] != "" {
 				continue
@@ -1073,7 +1074,7 @@ func (c *boardCall) carried(ask *projectAsk, r *workitem.Release) ([]string, err
 				unnamed = append(unnamed, it.ID)
 			}
 		}
-		said = append(said, itoa(n))
+		said = append(said, itoa(it.Number))
 	}
 	if len(said) == 0 {
 		c.res.Release = c.showsRelease(r)

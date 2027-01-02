@@ -16,7 +16,7 @@ argument-hint: "<number> [<session>…]"
 # Start a work item
 
 `$ARGUMENTS` is what came after the skill's name, `brigade:work-item-start`: typed by the user, or passed by you when they asked in words to start, take or work
-on a work item: its number, then the other sessions of theirs that work on it with this one, when they named
+on a work item: its number, or its key if it is from Jira, then the other sessions of theirs that work on it with this one, when they named
 any. With no number, ask for one and stop. The board is the team's **Brigade
 Board** of work items; its commands and rules are in `brigade:work-item`. One `brigade` command per call.
 

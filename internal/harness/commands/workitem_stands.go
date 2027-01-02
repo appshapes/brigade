@@ -235,7 +235,7 @@ func workItemEndAsked(ask *workItemAsk, board *workitem.Board, it *workitem.Item
 func workItemWaitsAsked(ask *workItemAsk, board *workitem.Board, it *workitem.Item) ([]workitem.Wait, error) {
 	waits := []workitem.Wait{}
 	for _, n := range ask.on {
-		on, err := workItemByNumber(board, n)
+		on, err := workItemOf(board, n)
 		if err != nil {
 			return nil, err
 		}
@@ -508,7 +508,7 @@ func (inv Invocation) readWaits(ask *workItemAsk, args, members []string, secret
 		return nil
 	}
 	for _, a := range args {
-		n, err := workItemNumber(a)
+		n, err := workItemNamed(a)
 		if err != nil {
 			return err
 		}

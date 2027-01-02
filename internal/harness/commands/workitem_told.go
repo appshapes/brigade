@@ -332,14 +332,14 @@ func (inv Invocation) assignment(ask *workItemAsk, board *workitem.Board, it *wo
 func (inv Invocation) assignSeveral(ask *workItemAsk, store workitem.Store, board *workitem.Board, who workitem.Author, res *workItemResult) ([]string, error) {
 	items := make([]*workitem.Item, 0, len(ask.numbers))
 	for _, n := range ask.numbers {
-		it, err := workItemByNumber(board, n)
+		it, err := workItemOf(board, n)
 		if err != nil {
 			return nil, err
 		}
 		if !slices.Contains(items, it) {
 			items = append(items, it)
 		}
-		formerly, more := workItemFormerlyOf(board, it, res.Renumbered)
+		formerly, more := workItemCalled(board, n, it, res.Renumbered)
 		res.Formerly, res.FormerlyMore = append(res.Formerly, formerly...), res.FormerlyMore+more
 	}
 	to := workItemMember(ask, board)
