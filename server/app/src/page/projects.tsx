@@ -16,7 +16,8 @@ import { numbered, whose } from "./looks.tsx";
 import { areConfirmed, Part } from "./project.tsx";
 import { countWords, inFull, Sign } from "./requirement.tsx";
 import { useLastShown, useTeam, When } from "./team.tsx";
-import { useFocusAfter, useReads, useToProject, useUi, useWhere } from "./ui.tsx";
+import { useStaysNear } from "./focus.ts";
+import { useReads, useToProject, useUi, useWhere } from "./ui.tsx";
 
 /** So many of a group are on the page until somebody asks for the others. */
 const FIRST = 6;
@@ -206,7 +207,7 @@ function Answers({ page, line }: { page: Project; line: Line }) {
   const { act } = useTeam();
   const ui = useUi();
   const one = page.requirements.find(({ id }) => id === onProject(line.id)!.requirement)!;
-  const [yes, no] = [useFocusAfter(), useFocusAfter()];
+  const [yes, no] = [useStaysNear<HTMLButtonElement>(), useStaysNear<HTMLButtonElement>()];
   const says = () => {
     const answer = yesTo(page, one, line);
     if (answer) act(answer);

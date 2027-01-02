@@ -17,8 +17,8 @@ const OPTIONS = [{ text: "At noon", why: "One rule for everybody." }, { text: "A
 const send = process.platform === "darwin" ? "Meta+Enter" : "Control+Enter";
 
 for (const browser of BROWSERS) {
-  const each = (name: string, run: (session: Session, page: Page, id: string) => Promise<void>, todo?: string) =>
-    test(`${browser}: ${name}`, { ...(todo && { todo }) }, async () => {
+  const each = (name: string, run: (session: Session, page: Page, id: string) => Promise<void>) =>
+    test(`${browser}: ${name}`, async () => {
       const opened = await KINDS[browser].launch();
       const session = await Session.start({ browser: opened });
       try {
@@ -453,9 +453,7 @@ for (const browser of BROWSERS) {
     await page.getByText("Your answer is there still.").waitFor();
     await line.waitFor();
     assert.equal(await page.getByText("Something new for you").count(), 0);
-    // Somebody else answers while the focus is on the button: it stays with the line. What gave the focus on after the refusal is over by
-    // then: in a late frame it would take it, which is the known fault of the next test.
-    await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
+    // Somebody else answers while the focus is on the button: it stays with the line.
     await open.focus();
     answers(session, id, version, "At midnight", NOOR.name);
     await waits.getByText("asks you no longer").waitFor();
@@ -488,7 +486,83 @@ for (const browser of BROWSERS) {
     await waits.getByText("asks you no longer").waitFor();
     await until(() => page.evaluate(() => document.activeElement !== document.body), "the focus somewhere");
     assert.equal(await page.evaluate(() => document.activeElement?.tagName === "A" && !!document.activeElement.closest("li")), true, "with the line");
-  }, "three places wait for a frame, each for itself, and an older one can take the focus first (work item 827)");
+  });
+
+  /** What has the focus: its tag and the beginning of what it says. */
+  const has = (page: Page) => page.evaluate(() => {
+    const at = document.activeElement!;
+    return at === document.body ? "nothing" : at.id === "main" ? "the page" : `${at.tagName.toLowerCase()}: ${(at.textContent ?? "").replace(/\s+/g, " ").trim()}`;
+  });
+  const heard = (page: Page) => page.locator("p.said[role=status]").allTextContents().then((all) => all.join(""));
+  const WINTER = "And in winter?";
+  const SPRING = "And in spring?";
+
+  each("whoever answers on Home goes on with the line that is nearest, and a key that is pressed twice does nothing to it", async (session, page, id) => {
+    for (const question of [QUESTION, WINTER, SPRING]) asks(session, `items/${id}`, { question });
+    await session.open("home");
+    const waits = page.getByRole("region", { name: "Waiting on you" });
+    const answer = async (question: string) => {
+      await waits.getByRole("button", { name: `Answer: ${question}` }).focus();
+      await page.keyboard.press("Enter");
+      await dialog(page).getByText("At noon").click();
+      await dialog(page).getByRole("button", { name: /^Answer/ }).focus();
+      await page.keyboard.press("Enter");
+      await waits.getByText(question).waitFor({ state: "detached" });
+    };
+    const order = (await waits.locator("li .the-asked").allInnerTexts()).map((line) => [QUESTION, WINTER, SPRING].find((question) => line.includes(question))!);
+    assert.equal(order.filter(Boolean).length, 3);
+    // The next one, and not its button.
+    await answer(order[1]!);
+    await until(async () => (await has(page)).startsWith("a: ") && (await has(page)).includes(order[2]!), "the line after it");
+    await page.keyboard.press("Enter");
+    assert.ok(page.url().endsWith("/home"), "the second press opens nothing");
+    await page.waitForTimeout(450);
+    await page.keyboard.press("Enter");
+    await panel(page).waitFor();
+    await page.keyboard.press("Escape");
+    await panel(page).waitFor({ state: "detached" });
+    // The one before, where none is after it.
+    await answer(order[2]!);
+    await until(async () => (await has(page)).startsWith("a: ") && (await has(page)).includes(order[0]!), "the line before it");
+    // None at all: its list goes with it.
+    await answer(order[0]!);
+    await until(async () => !(await has(page)).includes(order[0]!) && (await has(page)) !== "nothing", "what is there still");
+    assert.equal(await heard(page), "", "nothing is said of what they did themselves");
+  });
+
+  each("whoever hears the page is told who answered what had their focus", async (session, page, id) => {
+    const version = asks(session, `items/${id}`);
+    await session.open("home");
+    const waits = page.getByRole("region", { name: "Waiting on you" });
+    await waits.getByRole("button", { name: `Answer: ${QUESTION}` }).focus();
+    answers(session, id, version, "At midnight", NOOR.name);
+    await until(async () => (await has(page)).startsWith("a: "), "the focus on the line's title");
+    await until(async () => (await heard(page)) === `A session of ${NOOR.name} answered this question.`, "who it was");
+    // Nobody is told when the focus was somewhere else.
+    const other = asks(session, `items/${id}`, { question: WINTER });
+    await page.getByRole("button", { name: "Something new for you" }).click();
+    await until(async () => (await has(page)).startsWith("a: ") && (await has(page)).includes(WINTER), "the first line that came");
+    answers(session, id, other, "At midnight", NOOR.name);
+    await waits.getByText("asks you no longer").waitFor();
+    assert.ok((await has(page)).startsWith("a: "));
+  });
+
+  each("a question on a work item that somebody else answers gives the focus to the next one, and then to the work item", async (session, page, id) => {
+    const first = asks(session, `items/${id}`);
+    const second = asks(session, `items/${id}`, { question: WINTER });
+    await session.open(`board/${id}`);
+    await asked(page).nth(1).waitFor();
+    await asked(page).first().getByRole("radio").first().focus();
+    answers(session, id, first, "At midnight", NOOR.name);
+    await until(async () => (await has(page)) === `h2: ${WINTER}`, "the next question");
+    await until(async () => (await heard(page)) === `A session of ${NOOR.name} answered this question.`, "who it was");
+    await asked(page).getByRole("radio").first().focus();
+    await page.keyboard.press("1");
+    await page.keyboard.press(send);
+    await asked(page).waitFor({ state: "detached" });
+    await until(async () => /beside/.test((await focus(page)) ?? ""), "the focus with the work item");
+    assert.ok(there(session, id).some(({ version }) => version === second));
+  });
 
   each("a key goes to the first of two questions, and to one's own words where those were begun", async (session, page, id) => {
     asks(session, `items/${id}`);

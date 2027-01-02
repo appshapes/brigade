@@ -114,6 +114,36 @@ for (const browser of BROWSERS) {
     await page.getByRole("link", { name: "R1", exact: true }).waitFor();
   }, false);
 
+  each("what was opened from a line that is gone when it is closed gives the focus to the line that is nearest", async (session, page) => {
+    await session.open(AT);
+    // One that leaves the project has no other link on the page, which would come first.
+    const held = () => [...session.board().held.values()].map(({ whole }) => whole);
+    for (const title of ["Night harbour", "Winter berths", "Spring berths"]) {
+      theirs(session, { do: "add", kind: "roadmap", title });
+      theirs(session, { do: "in-project", id: held().find((one) => one.title === title)!.id, project: LANTERN });
+    }
+    const lines = page.locator("ul.goals").filter({ hasText: "Winter berths" }).locator("li > a[data-id]").filter({ hasText: /berths|Night/ });
+    await lines.nth(2).waitFor();
+    const ids = await lines.evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.id!));
+    assert.equal(ids.length, 3);
+    const drops = async (nth: number) => {
+      const link = page.locator(`ul.goals li > a[data-id="${ids[nth]}"]`);
+      await link.focus();
+      await page.keyboard.press("Enter");
+      await panel(page).waitFor();
+      theirs(session, { do: "in-project", id: ids[nth]!, project: null });
+      await page.locator(`.project a[data-id="${ids[nth]}"]`).waitFor({ state: "detached" });
+      await page.keyboard.press("Escape");
+      await panel(page).waitFor({ state: "detached" });
+    };
+    const has = () => page.evaluate(() => (document.activeElement as HTMLElement).dataset.id ?? document.activeElement!.tagName);
+    await drops(0);
+    await until(async () => (await has()) === ids[1], "the line after it");
+    const before = await lines.evaluateAll((all, last) => (all.find((one) => (one as HTMLElement).dataset.id === last)!.closest("li")!.previousElementSibling!.querySelector("a") as HTMLElement).dataset.id, ids[2]);
+    await drops(2);
+    await until(async () => (await has()) === before, "the line before it, where none is after it");
+  });
+
   each("a work item that is closed beside the page gives the focus back to where it was opened", async (session, page) => {
     await session.open(AT);
     const [first, second] = [2, 3].map((nth) => there(session, nth).served_by!.map(({ id }) => id));
