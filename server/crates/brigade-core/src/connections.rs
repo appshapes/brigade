@@ -17,7 +17,7 @@ use crate::people::{Known, known_elsewhere};
 use crate::record::{Event, Setting};
 use crate::state::{State, Team};
 use crate::time::Timestamp;
-use crate::trials::{FILES, of_tool};
+use crate::trials::{FILES, JIRA, of_tool};
 
 /// How many boards there one team follows.
 pub const MOST_BOARDS: usize = 100;
@@ -272,6 +272,26 @@ impl Followed {
     #[must_use]
     pub fn may_give(&self) -> bool {
         self.is == Stage::Here && self.writes.is_some() && !matches!(self.files, FilesCome::No(_))
+    }
+
+    /// Whether nobody knows any more how its owner had this space of Jira read: a server from before spaces could come wrote the state down
+    /// without it. Whoever brings one always says it, so that it is missing says this alone.
+    #[must_use]
+    pub fn has_lost_its_way(&self, tool: &str) -> bool {
+        tool == JIRA.name && self.is != Stage::Leaving && self.space.is_none()
+    }
+
+    /// The same as the server works on it: one that has lost its way is shut, whatever is written down of it.
+    #[must_use]
+    pub fn at_work(&self, tool: &str) -> Self {
+        let mut at_work = self.clone();
+        if self.has_lost_its_way(tool) {
+            at_work.cut = Some(Since {
+                is: Cut::TakenOff,
+                since: self.cut.as_ref().map_or(self.since, |cut| cut.since),
+            });
+        }
+        at_work
     }
 
     /// Whether the server has something to do for it beside keeping it in step.
@@ -1228,7 +1248,7 @@ pub fn bring_past(
             "not_followed",
         ));
     };
-    if followed.paused.is_some() || followed.cut.is_some() {
+    if followed.paused.is_some() || followed.at_work(tool).cut.is_some() {
         return Err(Error::conflict(
             "That board is not read now. Its archived cards can come once it goes on.",
             "not_read",
@@ -1316,6 +1336,12 @@ pub fn take_again(
             "not_followed",
         ));
     };
+    if followed.has_lost_its_way(tool) {
+        return Err(Error::conflict(
+            "Brigade does not know any more how this space is to be read. Let go of it and bring it again.",
+            "way_lost",
+        ));
+    }
     let event = match &followed.cut {
         Some(cut) if cut.is.is_for_the_owner() => {
             let then = Followed {

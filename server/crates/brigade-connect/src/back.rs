@@ -293,6 +293,8 @@ pub struct Way {
     pub are_there: Vec<u64>,
     /// The numbers here of the cards that this is of.
     pub read: BTreeSet<i64>,
+    /// The cards of which the tool did not say where they can go: nothing is known of what stays there.
+    pub untold: BTreeSet<String>,
     /// All that was to go when this was said, by the cards: what is written later is not judged by it.
     pub judged: BTreeMap<String, Marks>,
 }
@@ -774,6 +776,7 @@ pub fn way(board: &Board, back: &Back<'_>, there: &SourceBoard, labels: &[(Strin
         all.goes.extend(its.goes);
         all.stays.extend(its.stays);
         all.are_there.extend(its.are_there);
+        all.untold.extend(its.untold);
     }
     all
 }
@@ -928,7 +931,7 @@ impl One<'_> {
                     asks: self.asks(why),
                     ..Stayed::new(item.number, why, Some(*field))
                 }),
-                Err(None) => {}
+                Err(None) => drop(all.untold.insert(self.card.id.clone())),
             }
         }
         // Those of ours that the card has: what went right before the server was stopped is not remembered.
@@ -1112,7 +1115,8 @@ impl One<'_> {
         let first = to.iter().find_map(|to| ways.iter().find(|way| way.to == *to));
         let asks = first.into_iter().flat_map(|way| &way.wants);
         asks.filter(|one| one.when == when)
-            .map(|one| one.field.clone())
+            // As it was named there: only what comes onto the board was looked through.
+            .map(|one| clean(&one.field).text)
             .collect()
     }
 

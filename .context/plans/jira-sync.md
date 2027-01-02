@@ -88,7 +88,7 @@ The same three parts, the same kind of connection, the same switch for a feature
 [read]. The other ways need the right to make issues or to administer Jira [read].
 
 **Which kinds of space.** Jira has four: software, business, service, and product discovery [read]. The first version takes **software and business**. In a service space, customers of the company
-write issues and comments, and some of its comments are for the company's own people alone. That is another question of whose text comes in, and it is not answered here. The look says why such a space is not offered.
+write issues and comments, and some of its comments are for the company's own people alone. That is another question of whose text comes in, and it is not answered here. Since work item 903 each question for a space names the two kinds (`typeKey=software,business`), so a space of another kind looks like one that is not there; until then, in 0.78.0, no code held this [tried on 2027-01-01 with software spaces: the site has none of another kind].
 
 **Not in the first version: an issue that comes as its title and link alone.** An issue that not everybody may read gets a security level at Jira, and stays there. A team that needs such an issue on its board all the same, without its text, would bring this back.
 
@@ -341,6 +341,8 @@ Two things have to be there first: an id and secret with the rights to write, fr
 
 - **How the server knows its own rights:** the answer that gives the pass has a field `scope` [tried]. No call to Jira is needed.
 - **How it knows what its role allows:** `GET /mypermissions` for the space. That answer looks at the role alone. To an id that may only read it said that the account may edit [tried]. So the server asks both, its own rights first.
+  Of the role it wants three at once: to comment, to move an issue and to edit it. A role that lacks one of them counts as one that may not write, so that an admin is asked for a role once and not twice. To ask for a right that Jira does not know is an error, 400 [tried].
+  To assign somebody and to make an issue each have a right of their own, `ASSIGN_ISSUES` and `CREATE_ISSUES` [tried]. What the page says where one of those is missing is settled with step 9.
 - **The page says what Brigade may do there, and not which role it has.** Our account cannot read the names of the roles [tried]. By the rights that Jira tells us, "Viewer" may write comments and nothing else [tried]. Try 8b has to show that a refusal agrees.
 - **When it could write and cannot any more,** what changes at Jira still comes, and what is changed here waits. The page says which of the two is missing then as well.
 
@@ -570,6 +572,14 @@ when Brigade was let in. For Jira that proof is what the server kept when it fou
 **Jira:** `GET /issue/{id}/transitions` gives the moves that are open to our account from where the issue stands. With each come the status that it leads to and, when asked, the fields of its screen
 [read]. Without the right to move, the list is empty and is no error [read]. `bulkfetch` gives them too, by `expand=transitions`. A step that a condition of the workflow bars for our account is not among them [tried].
 
+**What a form asks for takes a second question.** The bulk answer says of a step that it has a form (`hasScreen`), and never what is on it [tried]. So each issue that has such a step is asked for by itself:
+`GET /issue/{id}?fields=*all,-comment,-worklog&expand=transitions.fields,editmeta`. That one answer has the forms, what the issue has by now, and what can be filled in on it as it is. `editmeta` has only those of the fields that the question names, and never the resolution [tried].
+
+- **A step wants a field** when its form marks it as needed and the issue has nothing there. What can be filled in on the issue is asked for before the step, and everything else only during it.
+- **The second question brings the whole text.** So it is not asked for an issue that the first answer shows with a security level or in another space. When the level came between the two answers, the second one is dropped.
+- **Nothing is known of the ways** when a form could not be read, when Jira did not say whether a step has one or whether a field is needed, or when the issue stood somewhere else in the second answer. The server asks again after a minute, and twice as late each time, up to an hour. It is never taken for a step that asks for nothing, or for an issue that has no way.
+- **A list with no step in it** can also mean that our account may move nothing. So before a work item says that there is no way, the server asks for the rights. Where one is missing, the page says that of the space, and nothing of the work item. Where that question fails, nothing is said, and the space is asked again like after any other question that failed.
+
 **The list does not say all that a step wants.** It has the fields of a form. It does not have what a rule of the workflow wants [tried]. That shows only in the refusal: either "Field Due date is required.", one sentence for each field, or words that somebody at that company wrote.
 
 **Where it fits:** `goes_back` reads up to 20 cards right before it writes to them. The ways come with that reading. A card then says one of three things:
@@ -578,7 +588,7 @@ when Brigade was let in. For Jira that proof is what the server kept when it fou
 | --- | --- | --- |
 | it can go anywhere | Trello | as today |
 | these are its ways, and there can be none | Jira | takes one of them, or the change stays here |
-| its ways are not known | Jira, when they were not read | waits for the next reading |
+| its ways are not known | Jira, when they were not read | asks again after a minute, and later each time |
 
 - **All lists that stand for the one here are looked through.** Today `One::list` takes the list where the card is, or else the first. At Jira the first can have no way while the second has one.
 - **The id of the transition goes with the list** in `Set`, so that the request is the one that was judged.
@@ -705,6 +715,7 @@ The numbers 0.1 and "less than a second" are those of a site with some 50 issues
 | | Try | What came out | It is used in |
 | --- | --- | --- | --- |
 | 12 | **The code in the name** | an admin of the whole Jira put a code behind the name of `TIDE` on its page "Details", which has no field for a description. The next question had the name with the code, and the same key. A name has 80 characters at most | 4.2 |
+| 5 | **Moves, once more**, in `CREW`, with a person's account | the bulk answer says `hasScreen` of a step and never the fields of its form. The question for one issue has them. A form marked the resolution as needed, and Jira took the step without it: 204, and the issue was finished with none. A rule in words of the company's own refuses with 400 and that one sentence, and names no field. An issue that is not there answers 404 | 6, 10.3 |
 | 2 | **The server's questions, as its own account** | the plan of the site is refused with 401, "scope does not match". The rights in a space, the space by its key and by its id, statuses, versions, rows, the bulk reading and comments answer with 200. Two issues whole are 20,385 bytes | 4.2, 5 |
 
 **Still to be tried:**

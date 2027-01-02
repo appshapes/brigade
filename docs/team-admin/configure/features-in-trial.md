@@ -188,6 +188,8 @@ When nothing shows up for five minutes, your company may let only its own people
 
 A *space* is what Jira called a project before. You see yours as it would stand here before one press brings it, and from then on your board follows it. Brigade changes nothing in Jira.
 
+You can bring a software space or a business space. A service space (Jira Service Management) cannot be brought: customers write in it, and some of its comments are for your company's own people alone. A product discovery space cannot be brought either. Brigade 0.78.0 let such a space in. One that is here from then is read no more. **Let go of it** on the page **Jira**: what came of it stays here.
+
 1. Turn **Jira** on under **In trial**, for everybody.
 2. Press **Bring it from Jira**. It is on Home while your board is empty, and on **Lists** always.
 3. Type the space's key, the letters in front of each number: in FERRY-41, it is FERRY.
@@ -195,7 +197,7 @@ A *space* is what Jira called a project before. You see yours as it would stand 
 5. Put the code that you are shown into the space's description or at the end of its name: **Space settings**, then **Details**. It shows that the space is yours. An admin of the space can do that, or one of the whole Jira. The code is good for an hour, and the page gives you another when it ends.
 6. The space shows up by itself a few seconds later. You can take the code out again. Press **See how it looks here**.
 
-While the code is not found, the page says the same of every key: that it found no code there. The key can be another, Brigade may not be let in yet, or the code is in neither place. Brigade cannot tell you which, because nobody is to learn here which spaces your company has.
+While the code is not found, the page says the same of every key: that it found no code there. The key can be another, Brigade may not be let in yet, the code is in neither place, or the space is of a kind that cannot be brought. Brigade cannot tell you which, because nobody is to learn here which spaces your company has.
 
 **On a Free site of Jira everybody can change every space.** The code shows there that somebody who uses that Jira put it in, and not that they look after the space. Jira does not tell Brigade which plan you have. So the page warns you wherever Brigade itself has the rights of an admin in the space. It needs none: on a paid plan, give it a role that can only read.
 
@@ -295,6 +297,8 @@ The page **Jira**, under **The team**, tells everybody in the team how many work
 **When somebody restricts a work item or a comment in Jira later,** nothing more of it comes, and a comment is taken off its work item here. The work item says that it is shown only to some people in Jira, or that it cannot be read there any more, and has the text that came until then. Finished work that has left the lists is not read again, so a comment on it stays here. **What came before cannot be taken back:** it is in the history, on the machine of every member.
 
 **When Brigade cannot open the space any more,** the page says so and since when, and not why, because Jira does not say it. Everything here stays as it is, and can be worked on. Nothing goes on by itself, also when Brigade can open the space again, because whoever closed it may have meant it. Press **Bring it back…**: the window shows how to let Brigade in, and a new code for the space. What changed there meanwhile comes then. Or let go of the space here.
+
+**When the page says that the space is not read any more,** whoever runs your server went back to an older version for a while, and the server lost how the space is read. Everything here stays as it is, and can be worked on. Press **Let go of it…**, and then bring the space again as at first, with a new code. Its work is recognised, and nothing comes twice. In the look you say once more where each list goes, and what is done and what is dropped in Jira.
 
 ## Who has it
 

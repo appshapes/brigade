@@ -17,7 +17,9 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 - **Team Member:** nothing, unless your team brings its space from Jira and has **Files** on: then update the plugin before the files come. An older one still shows the name of a file that is gone in Jira.
 - **Team Admin:** if your team has **Files** on and brings its space from Jira, the space's files come too, a day after you or another owner saw the notice on Home. Press **Leave them in Jira** there if they are to stay. Have the members update their plugin before that: an older one still shows the name of a file that is gone in Jira
   ([Its files](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md#its-files)).
-- **Project Owner:** nothing for the update. If you go back to 0.78.0 later: while it runs, a file that is deleted in Jira, or closed to some there, stays open here to the whole team, and the names of files that went before are shown again. The next update puts both right
+  If your team brought a service space (Jira Service Management) or a product discovery space with 0.78.0, let go of it on the page **Jira** after the server's update. From the update on nothing more comes from it, and it cannot be brought back. What came stays on your board
+  ([A space from Jira](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md#a-space-from-jira)).
+- **Project Owner:** nothing before the update. If you went back from 0.78.0 to 0.77.0 and waited for this release, you can update now, and put the part `jira` back into the app's file. Each team whose space comes from Jira then lets go of it once and brings it again. If you go back to 0.78.0 later: while it runs, a file that is deleted in Jira, or closed to some there, stays open here to the whole team, and the names of files that went before are shown again. The next update puts both right
   ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
 
 ### Plugin
@@ -43,6 +45,10 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 - **What you type in a field the moment it appears stays there** (work item 827): the name of a list on the page Lists went back to the old one, and the words of a search left the box while the page's address kept them, when the first letters came before the page had quite finished.
 - **A list stays where it is when you press an arrow key right after scrolling** (work item 827), or close what you had opened in it, and so does a column of the board. On a machine that is slow to draw, it went back by the last step of the scroll.
+- **Only a software space or a business space of Jira can be brought** (work item 903). 0.78.0 also let an owner of a team bring a service space or a product discovery space, which are not meant to come. From a service space came its issues, also those that customers wrote, and the comments of people with an active account. Comments of customers, and those that Jira marks as internal, stayed there. Brigade now asks Jira for the two kinds only, so a space of another kind looks like one that is not there
+  ([A space from Jira](docs/team-admin/configure/features-in-trial.md#a-space-from-jira)).
+- **A space from Jira is not read once the server has lost how** (work item 895, [ADR 0157](docs/decisions/0157-do-not-read-a-space-of-jira-once-the-server-lost-how.md)). A server that went back to 0.77.0 and was updated again read it in another way than its owner chose, and the board changed by itself. Now everything stays as it is, and the page **Jira** tells the team's owner to let go of the space and bring it again
+  ([A space from Jira](docs/team-admin/configure/features-in-trial.md#a-space-from-jira)).
 
 ## [0.78.0] — 2027-01-01
 
