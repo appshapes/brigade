@@ -261,7 +261,7 @@ A team can have ten spaces here, all of the one Jira that your server works with
 - **All work is on one board.** Lists of one name are one. Each space is a project of its own.
 - **The key says which work item is which.** Each space counts from 1, so there can be a FERRY-13 and a QUAY-13. The first space's work items keep their numbers here, and those of the next ones get others, which you see only where a work item is called by its number.
 - **The board can be filtered by space,** once work of two is here.
-- **The page Jira has a line for each,** with what did not come, its finished work, and **Bring it back…** where Brigade cannot open it any more. The others go on meanwhile. Whether files come you say for each.
+- **The page Jira has a line for each,** with what did not come, its finished work, and **Bring it back…** where Brigade cannot open it any more. The others go on meanwhile. Whether files come, and [whether changes go to Jira](#let-changes-go-to-jira), you say for each.
 - **Pause** stops all of them, and each can go on by itself. **Let go of Jira…** asks which ones.
 
 **A work item that is moved to another of these spaces in Jira** stays the same work item here, with its comments. It gets its new key and goes into that space's project, and you find it by the old key too. Moved to a space that is not here, it ends, and says that it was moved, and not where to.
@@ -346,7 +346,7 @@ When your server's id may only read, the page says so: whoever runs the server [
 
 Once changes go to a space, work that is made here can get a work item there:
 
-- **All new work.** An owner of the team turns on **New work goes there too** on the page **Jira**, and reads who will read it. Whoever adds something can still keep it here. A team has this on for one space or board.
+- **All new work.** An owner of the team turns on **New work goes there too** on the page **Jira**, and reads who will read it. Whoever adds something can still keep it here. A team has this on for one space or board: turning it on for another takes it from the first.
 - **One work item.** Anybody says it while they add it, or later at its line **Jira**: **In Ferry app too**, or **Only here**. In a session it is `brigade work-item onto 10012 'Ferry app'`, or `none`, and `--onto` with `add`.
 
 **New work becomes** one type of work in Jira, which an owner chooses on the page. A type that needs a field that Brigade does not have cannot be chosen, and the list says which field it is.
