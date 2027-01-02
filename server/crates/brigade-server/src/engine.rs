@@ -239,6 +239,8 @@ pub struct AtWork {
     pub followed: Followed,
     /// Whether the cards of another board of the team keep their numbers.
     pub is_beside: bool,
+    /// The other boards that the team follows there or has on their way, by their ids, each with its name.
+    pub others: BTreeMap<String, String>,
     /// Where the team follows the whole workspace, since when the account is in it.
     pub whole: Option<String>,
     /// From when until when the server's account wrote to it for another team.
@@ -1537,6 +1539,10 @@ impl Engine {
                             stands_at: self.stands(&team.team_ref).map(|(_, position)| position),
                             followed,
                             is_beside: !connection.is_all_anew(),
+                            others: { connection.boards.iter() }
+                                .filter(|(other, its)| *other != board && its.is != Stage::Leaving)
+                                .map(|(other, its)| (other.clone(), its.name.clone()))
+                                .collect(),
                             whole: connection.whole.clone(),
                             for_others: connections::written_for_others(
                                 &self.state,

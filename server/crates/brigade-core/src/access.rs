@@ -1644,8 +1644,10 @@ pub fn act(
             if team.trials.get(tool.name) != Some(&For::Everybody) {
                 return Err(Error::not_on());
             }
-            let connected = team.connected(trials::TRELLO.name).map(|(_, had)| had);
+            let connected = team.connected(tool.name).map(|(_, had)| had);
             let boards: Vec<&String> = { connected.iter() }.flat_map(|had| had.boards.keys()).collect();
+            let here = { connected.iter() }.flat_map(|had| &had.boards);
+            let here = here.map(|(id, its)| json!({"id": id, "name": its.name, "link": its.link}));
             let whole = connected.and_then(|had| {
                 let added = had.whole.as_ref()?;
                 Some(json!({"workspace": had.workspace, "added": added}))
@@ -1653,6 +1655,7 @@ pub fn act(
             Ok(Outcome::read(json!({
                 "team_name": team.team_name, "is_only": state.teams.len() == 1,
                 "has_files": team.trials.contains_key(trials::FILES.name), "whole": whole, "boards": boards,
+                "here": Vec::from_iter(here), "most": crate::connections::most_boards(tool.name),
             })))
         }
         Act::Trials(team_ref) => {

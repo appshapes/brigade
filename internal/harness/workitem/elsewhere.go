@@ -59,10 +59,12 @@ const (
 	MaxTicks           = 200
 	MaxTickChars       = 1000
 	MaxPersonElsewhere = 8
-	MaxElsewhereLinks  = 50
-	MaxWebLink         = 2048
-	MaxElsewhereLines  = 50
-	MaxLineChars       = 1000
+	// MaxFormerKeys is how many keys that it had there a work item keeps.
+	MaxFormerKeys     = 20
+	MaxElsewhereLinks = 50
+	MaxWebLink        = 2048
+	MaxElsewhereLines = 50
+	MaxLineChars      = 1000
 )
 
 // An Elsewhere says where a work item comes from: a card, or whatever the
@@ -260,6 +262,14 @@ func InTool(tool string) string {
 	return "on " + ToolName(tool)
 }
 
+// BoardIn is what a tool calls that which its work is on.
+func BoardIn(tool string) string {
+	if tool == "jira" {
+		return "space"
+	}
+	return "board"
+}
+
 // validElsewhereID reports whether id can be another tool's id of something.
 func validElsewhereID(id string) bool {
 	return id != "" && len(id) <= MaxElsewhereID && !strings.ContainsFunc(id, func(c rune) bool {
@@ -329,10 +339,19 @@ func (b *Board) Cards() Cards {
 	return all
 }
 
-// Keyed is the work item that another tool calls by that key: nil for none.
+// Keyed is the work item that another tool calls by that key, or called by it
+// before: nil for none.
 func (b *Board) Keyed(key string) *Item {
+	if key == "" {
+		return nil
+	}
 	for _, it := range b.Items {
-		if key != "" && it.Elsewhere != nil && strings.EqualFold(it.Elsewhere.Key, key) {
+		if it.Elsewhere != nil && strings.EqualFold(it.Elsewhere.Key, key) {
+			return it
+		}
+	}
+	for _, it := range b.Items {
+		if slices.ContainsFunc(it.FormerKeys, func(had string) bool { return strings.EqualFold(had, key) }) {
 			return it
 		}
 	}
@@ -516,7 +535,7 @@ func (it *Item) fromElsewhere(e *Elsewhere, isSaid bool, why string) []string {
 		case e.Stands == ElsewhereDone:
 			what = append(what, "finished"+on)
 		case e.Stands == ElsewhereMoved:
-			what = append(what, "moved to a board that is not followed"+on)
+			what = append(what, "moved to a "+BoardIn(e.Tool)+" that is not followed"+on)
 		case e.Gone == GoneForSome:
 			what = append(what, "is shown only to some people"+on)
 		case e.Gone == GoneUnreadable:
@@ -526,7 +545,13 @@ func (it *Item) fromElsewhere(e *Elsewhere, isSaid bool, why string) []string {
 		}
 	}
 	if was.BoardID != e.BoardID && e.Board != "" && e.Stands == ElsewhereOpen {
-		what = append(what, "moved to the board "+e.Board+on)
+		what = append(what, "moved to the "+BoardIn(e.Tool)+" "+e.Board+on)
+	}
+	if was.Key != e.Key && was.Key != "" && e.Key != "" {
+		what = append(what, "is "+e.Key+on+" now")
+		it.FormerKeys = slices.DeleteFunc(it.FormerKeys, func(had string) bool { return had == e.Key || had == was.Key })
+		it.FormerKeys = append(it.FormerKeys, was.Key)
+		it.FormerKeys = it.FormerKeys[max(0, len(it.FormerKeys)-MaxFormerKeys):]
 	}
 	if was.IsComplete() != e.IsComplete() {
 		if e.IsComplete() {
@@ -624,7 +649,11 @@ func (it *Item) theirs(c *Change) (what string, done bool) {
 	now := *had.Theirs
 	now.Deleted = t.Deleted
 	had.Theirs, had.Text, had.ChangedAt = &now, c.Comment, c.At
-	if t.Deleted {
+	switch {
+	case t.Deleted && t.Tool == "jira":
+		// Jira answers for both as if there were none.
+		return "deleted a comment, or let only some read it", true
+	case t.Deleted:
 		return "comment deleted " + InTool(t.Tool), true
 	}
 	return "comment changed " + InTool(t.Tool), true

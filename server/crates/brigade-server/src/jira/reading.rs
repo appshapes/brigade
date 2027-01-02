@@ -1,6 +1,6 @@
 //! One space, read whole: a row of each of its issues, and then the text of those that come. Read again, it is the rows of what was changed.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
@@ -461,6 +461,7 @@ impl Reads<'_> {
         &mut self,
         kept: &mut Kept,
         issues: &[String],
+        others: &BTreeMap<String, String>,
         how: (&Settled, Moment),
     ) -> Result<(SourceBoard, Vec<Gone>), Trouble> {
         let here: Vec<String> = { issues.iter() }
@@ -472,12 +473,17 @@ impl Reads<'_> {
             .filter(|issue| !kept.has(issue))
             .cloned()
             .collect();
-        let gone = self.went(kept, &elsewhere).await?;
+        let gone = self.went(kept, &elsewhere, others).await?;
         Ok((space, gone))
     }
 
     /// Where issues are now, and which of them are not in the space any more.
-    async fn went(&mut self, kept: &mut Kept, issues: &[String]) -> Result<Vec<Gone>, Trouble> {
+    async fn went(
+        &mut self,
+        kept: &mut Kept,
+        issues: &[String],
+        others: &BTreeMap<String, String>,
+    ) -> Result<Vec<Gone>, Trouble> {
         let ids: Result<Vec<Id>, _> = issues.iter().map(|id| id.parse()).collect();
         let mut gone = Vec::new();
         for (some, of) in
@@ -488,7 +494,7 @@ impl Reads<'_> {
             if cannot > 0 {
                 return Err(Trouble::Down);
             }
-            let went = apart(|| kept.went(some, &text).ok()).flatten();
+            let went = apart(|| kept.went(some, &text, others).ok()).flatten();
             gone.extend(went.ok_or(Trouble::Unread)?);
         }
         Ok(gone)
@@ -537,7 +543,8 @@ pub async fn again(
         .unwrap_or(Err(Trouble::Late))
 }
 
-/// Reads issues that are on no list of a space any more: what was finished of them, and where the others went.
+/// Reads issues that are on no list of a space any more: what was finished of them, and where the rest went. `others` are the team's other
+/// spaces, by their ids.
 ///
 /// # Errors
 /// As [`again`]'s.
@@ -546,12 +553,13 @@ pub async fn finished(
     space: Id,
     kept: &mut Kept,
     issues: &[String],
+    others: &BTreeMap<String, String>,
     how: (&Settled, Moment),
 ) -> Result<(SourceBoard, Vec<Gone>), Trouble> {
     let mut reads = reads(calls, space);
     // What was finished brings none.
     reads.names_until = None;
-    let read = reads.finished(kept, issues, how);
+    let read = reads.finished(kept, issues, others, how);
     tokio::time::timeout(MOST_TIME, read)
         .await
         .unwrap_or(Err(Trouble::Late))

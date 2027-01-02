@@ -106,7 +106,7 @@ func elsewhereLines(board *workitem.Board, cards workitem.Cards, it *workitem.It
 			line += ", marked complete there"
 		}
 	case workitem.ElsewhereMoved:
-		line += ", moved there to a board that is not followed"
+		line += ", moved there to a " + workitem.BoardIn(e.Tool) + " that is not followed"
 	case workitem.ElsewhereLetGo:
 		line += ", followed no more"
 	default:
@@ -275,11 +275,15 @@ func changedElsewhere(one *workitem.Comment) string {
 	if one.Theirs == nil || one.ChangedAt.IsZero() {
 		return ""
 	}
-	at := workitem.InTool(one.Theirs.Tool) + " " + one.ChangedAt.UTC().Format(workItemStamp)
-	if one.Theirs.Deleted {
-		return "deleted " + at
+	in, at := workitem.InTool(one.Theirs.Tool), one.ChangedAt.UTC().Format(workItemStamp)
+	switch {
+	case one.Theirs.Deleted && one.Theirs.Tool == "jira":
+		// Jira answers for both as if there were none.
+		return "deleted " + in + ", or only some may read it there, " + at
+	case one.Theirs.Deleted:
+		return "deleted " + in + " " + at
 	}
-	return "changed " + at
+	return "changed " + in + " " + at
 }
 
 // assignedLine is whom a work item is assigned to, with a word for somebody who

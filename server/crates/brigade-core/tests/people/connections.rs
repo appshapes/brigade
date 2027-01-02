@@ -296,6 +296,40 @@ fn a_team_follows_one_workspace_until_the_last_board_of_it_is_gone() {
     rig.done();
 }
 
+/// A team follows ten spaces of Jira at most, each of which came by a press of its own. One of them that is brought again is none more, and for
+/// one that it lets go of another can come.
+#[test]
+fn a_team_follows_ten_spaces_of_jira_and_no_more() {
+    let (mut rig, ..) = Rig::with_trello();
+    rig.turn_of(&JIRA, true);
+    let space = |rig: &Rig, nth: usize| {
+        let id = (10_041 + nth).to_string();
+        Bringing {
+            tool: "jira",
+            boards: vec![Brought {
+                space: Some(connections::Space::default()),
+                ..brought(&id)
+            }],
+            ..rig.bringing(&id, Vec::new())
+        }
+    };
+    for nth in 0..10 {
+        let one = space(&rig, nth);
+        rig.brings("dana", &one).unwrap();
+    }
+    let (again, more) = (space(&rig, 3), space(&rig, 10));
+    rig.brings("dana", &again).unwrap();
+    let refused = rig.brings("dana", &more).unwrap_err();
+    assert_eq!(reason(&refused), "too_many_boards");
+    assert_eq!(
+        refused.message,
+        "A team can follow 10 spaces of Jira. Let go of one before you bring another."
+    );
+    rig.let_go_of("dana", ("jira", "10041")).unwrap();
+    rig.is_done("10041", Stage::Leaving, BTreeMap::new());
+    rig.brings("dana", &more).unwrap();
+}
+
 /// Each tool has a switch of its own, and a team follows one tool at a time.
 #[test]
 fn a_team_follows_one_tool_and_each_has_its_own_switch() {

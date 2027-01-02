@@ -501,7 +501,7 @@ function PastList({ name }: { name: string }) {
 function cardOf({ shown, open, beside, stop, onFocus, start, chosen, choose, isWide, isOfMany }: Common, item: Item) {
   return {
     under: above(shown, item)?.title, who: called(shown, item.assignee), waits: waitWords(shown, item), ...waitShort(shown, item), address: open.address(item.id), click: open.click, onFocus, start,
-    isOpen: item.id === beside, isStop: item.id === stop, isChosen: chosen.has(item.id), choose, isWide, from: isOfMany ? item.board_there : undefined,
+    isOpen: item.id === beside, isStop: item.id === stop, isChosen: chosen.has(item.id), choose, isWide, from: isOfMany && !item.key ? item.board_there : undefined,
   };
 }
 

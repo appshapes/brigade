@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import type { Browser, Page } from "playwright-core";
+import type { Browser, Locator, Page } from "playwright-core";
 import { archivedAsked, archivedSaid, ofArchived } from "../src/core/archived.ts";
 import { arrived, happened, howFar, stopsBy, toolOf } from "../src/core/followed.ts";
 import { goingOf } from "../src/core/files-go.ts";
@@ -138,6 +138,7 @@ test("who reads what goes to a space is said before it goes, and what it becomes
   const reads = "Everybody who can read Ferry app in Jira reads it too, and that can be your whole company.";
   assert.deepEqual([readBy(one, "todo"), readBy(unnamed, "todo")], [`${reads} It becomes a Task there.`, reads]);
   const of = (comments: number, files: number) => becomes({ list: "todo", number: 10_001, comments, files }, [one]);
+  assert.match(becomes({ list: "todo", number: 10_001, comments: 0, files: 0 }, [one, { ...one, name: "Pier desk" }]), /^Everybody who can read a space in Jira reads what goes there, and that can be your whole company\. It gets its key from Jira then\./);
   const says = "In Ferry app, everybody who can read that space reads it too, and that can be your whole company. It becomes a Task there. It gets its key from Jira then. 10001 goes on finding it.";
   assert.deepEqual([of(0, 0), of(2, 0), of(2, 1)], [says, `${says} Its comments so far stay here.`, `${says} Its file stays here, and its comments so far.`]);
   assert.deepEqual([needsSaid([]), needsSaid(["Severity"]), needsSaid(["Severity", "Team"]), needsSaid(["Severity", "Team", "Area"])], [undefined, "needs “Severity”", "needs “Severity” and “Team”", "needs “Severity” and 2 others"]);
@@ -285,7 +286,7 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       await page.waitForURL(/\/jira$/);
       await on.open("lists");
       await page.getByText("Trello cannot come here as well. A team can follow only one tool, and yours follows Jira.").waitFor();
-      assert.equal(await page.getByRole("button", { name: /^Bring it from/ }).count(), 0);
+      assert.deepEqual(await page.getByRole("button", { name: /^Bring it from/ }).allInnerTexts(), ["Bring it from Jira"], "another space of Jira can come");
 
       await on.open("jira");
       await its.getByRole("button", { name: "Let go of it…" }).click();
@@ -352,6 +353,105 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       await over.getByRole("button", { name: "Bring it back" }).click();
       await its.getByRole("heading", { name: "Ferry app is paused" }).waitFor();
       await its.getByRole("button", { name: "Go on" }).waitFor();
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("a second space comes onto the same board, and each has its own row, its own yes and its own way out", async () => {
+    const { on, page, its } = await start();
+    try {
+      const { switches } = on.server;
+      await page.getByRole("button", { name: "Bring it here" }).click();
+      await page.locator(".told").getByText("Ferry app is here").waitFor();
+      switches.stands = { space: { key: "FERRY-41", for_some: 0, hidden: 0, ends: ENDS } };
+      await on.open("jira");
+
+      // One that is here already is said so, and nothing is asked of Jira for it.
+      switches.jira = {};
+      await its.getByRole("button", { name: "Bring another space…" }).click();
+      const over = page.getByRole("dialog", { name: "Bring another Jira space here" });
+      await over.getByText("ferry-7Q2K", { exact: true }).waitFor();
+      switches.jira = { key: "FERRY" };
+      await over.getByRole("textbox").fill("ferry");
+      await over.getByText("Ferry app is here already. Type the key of another space.").waitFor();
+      assert.equal(await over.getByText(/^No code in /).count(), 0);
+      // The code and the address stay where they stood, and only the key is another.
+      await over.getByText("ferry-7Q2K", { exact: true }).waitFor();
+      await over.getByText("brigade-4k2m9x7qpd@serviceaccount.example", { exact: true }).waitFor();
+      switches.jira = { code: "ferry-4M7X" };
+      await over.getByRole("textbox").fill("PIER");
+      await over.getByText("No code in PIER yet, seen 4 seconds ago.").waitFor();
+      assert.equal(await over.getByText("is here already").count(), 0);
+      switches.jira = { key: "PIER", space: { id: "10042", key: "PIER", name: "Pier desk" } };
+      await over.getByRole("button", { name: "See how it looks here: Pier desk" }).click();
+      const look = page.locator(".look");
+      await look.getByText("This space of strait-ferries.example comes onto the same board as Ferry app. It follows Jira after that: what changes there changes here. Nothing goes back to Pier desk unless you allow it later.", { exact: true }).waitFor();
+      await look.getByText("None of its lists is here yet. Each comes as a new one, unless you choose one that is here.").waitFor();
+      await look.getByText(/is called that here too\. Each space counts from 1, so there can be FERRY-\d+ as well, and the key says which is which\.$/).waitFor();
+      await page.getByRole("button", { name: "Bring it here" }).click();
+      await until(() => switches.others?.length === 1, "it came");
+
+      switches.others![0]!.space!.ends = ENDS;
+      await on.open("jira");
+      await its.getByRole("heading", { name: "Both spaces are in step" }).waitFor();
+      const line = (name: string) => its.getByRole("region", { name: "Spaces", exact: true }).getByRole("listitem").filter({ hasText: name });
+      await line("Pier desk").getByText("4 work items", { exact: true }).waitFor();
+      assert.doesNotMatch((await its.innerText()).replaceAll("Somebody on Jira", ""), /Trello|\bcards?\b|\bboards?\b|on Jira/i);
+
+      // The yes is one space's alone.
+      const part = its.getByRole("region", { name: "Changes made here" });
+      await part.getByRole("button", { name: "Let them go to Jira: Pier desk" }).click();
+      await page.getByRole("dialog", { name: "Let changes go to Pier desk?" }).getByRole("button", { name: "Let them go there" }).click();
+      await part.getByRole("heading", { name: "Changes made here go to Pier desk" }).waitFor();
+      assert.deepEqual([switches.others![0]!.writes?.done_to, switches.stands.writes], ["4", undefined]);
+      await part.getByRole("listitem", { name: "Changes to Ferry app" }).getByText("Changes stay here.", { exact: true }).waitFor();
+      await line("Pier desk").getByText("4 work items. Changes made here go there too.", { exact: true }).waitFor();
+      await line("Ferry app").getByText("7 work items. Changes made here stay here.", { exact: true }).waitFor();
+
+      // One that cannot be opened stands first, and the other goes on.
+      const since = new Date(Date.now() - 5 * 60_000).toISOString();
+      switches.others![0]!.cut = { is: "taken_off", since };
+      await on.open("jira");
+      await its.getByRole("heading", { name: "Pier desk is not in step" }).waitFor();
+      await its.getByText(/^The other space is\./).waitFor();
+      assert.match(await line("Pier desk").innerText(), /Brigade cannot open it any more since .+\. We see only that, and not why\. Its work stays here as it was then\./);
+      await part.getByText("Nothing goes there while Brigade cannot open it, and what is changed here meanwhile stays here. Once it is back, an owner of the team can let changes go there again.").waitFor();
+      await line("Pier desk").getByRole("button", { name: "Bring it back: Pier desk" }).click();
+      await page.getByRole("dialog", { name: "Bring Pier desk back" }).getByRole("button", { name: "Close" }).click();
+
+      // It alone is let go of.
+      await line("Pier desk").getByRole("button", { name: "Let go of it: Pier desk" }).click();
+      await dialog(page).getByText("Brigade reads nothing more in Pier desk. It can still open it, until somebody takes that away in Jira. The other space goes on as before.").waitFor();
+      await dialog(page).getByRole("button", { name: "Let go of Pier desk" }).click();
+      await its.getByRole("heading", { name: "Ferry app is in step" }).waitFor();
+      await its.getByRole("button", { name: "Bring another space…" }).waitFor();
+      assert.deepEqual(switches.others, []);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("where the team has as many spaces as it can, the page and the window say so", async () => {
+    const { on, page, its } = await start();
+    try {
+      const { switches } = on.server;
+      await page.getByRole("button", { name: "Bring it here" }).click();
+      await page.locator(".told").getByText("Ferry app is here").waitFor();
+      switches.others = Array.from({ length: 8 }, (_, nth) => space({ id: `2${nth}`, name: `Pier ${nth}`, read: new Date().toISOString(), space: { key: `PIER${nth}-1`, for_some: 0, hidden: 0 } }));
+      await on.open("jira");
+      // Another owner brings the tenth while the window is open.
+      await its.getByRole("button", { name: "Bring another space…" }).click();
+      switches.jira = {};
+      switches.others.push(space({ id: "29", name: "Pier 9" }));
+      const over = page.getByRole("dialog", { name: "Bring another Jira space here" });
+      await over.getByText("Your team has 10 spaces here, and there is no room for another. Let go of one on the page Jira first.").waitFor();
+      assert.equal(await over.getByRole("textbox").count(), 0);
+      await over.getByRole("button", { name: "Close" }).click();
+      await on.open("jira");
+      await its.getByRole("heading", { name: "All 10 spaces are in step" }).waitFor();
+      await its.getByText("A team can have 10 spaces here at most.").waitFor();
+      assert.equal(await its.getByRole("button", { name: "Bring another space…" }).count(), 0);
     } finally {
       await on.end();
     }
@@ -592,6 +692,71 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       await on.open("jira");
 
       assert.doesNotMatch(await its.innerText(), /Trello|\bcards?\b/);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("of two spaces one alone takes new work, and each says in its own part where it goes", async () => {
+    const { on, page, its } = await start();
+    try {
+      const { switches } = on.server;
+      await page.getByRole("button", { name: "Bring it here" }).click();
+      await page.locator(".told").getByText("Ferry app is here").waitFor();
+      const its_space = (key: string) => ({ key, for_some: 0, hidden: 0, ends: ENDS });
+      const yes = { by: on.board().people[0]!.id, since: "2026-12-31T12:00:00Z", done_to: "4", dropped_to: null, again_hours: 1, new_as: { id: "10001", name: "Task" } };
+      switches.stands = { space: its_space("FERRY-41"), writes: yes, new_work: { by: yes.by, since: yes.since } };
+      const second = space({ id: "10042", name: "Pier desk", space: its_space("PIER-13") });
+      switches.others = [second];
+      await on.open("jira");
+      const part = its.getByRole("region", { name: "Changes made here" });
+      await part.getByRole("button", { name: "Let them go to Jira: Pier desk" }).click();
+      await page.getByText("files that are added here stay here. New work goes to Ferry app as before, unless whoever adds it puts it into Pier desk. You can stop it at any time.").waitFor();
+      await page.getByRole("button", { name: "Not now" }).click();
+
+      switches.others = [{ ...second, writes: { ...yes, lacks: ["assign"] } }];
+      await on.open("jira");
+      const [ferry, pier] = ["Ferry app", "Pier desk"].map((name) => part.getByRole("listitem", { name: `Changes to ${name}` })) as [Locator, Locator];
+      const goes = (one: Locator) => one.getByRole("switch", { name: /^New work goes there too/ });
+      await ferry.getByText("Whoever adds something can still keep it here.").waitFor();
+      await pier.getByText("New work goes to Ferry app now. Turn this on, and it goes to Pier desk instead.").waitFor();
+      await pier.getByText("Brigade may not assign work in Pier desk, so who has it stays here. An admin of the space can let it.").waitFor();
+      assert.equal(await ferry.getByText("may not assign").count(), 0);
+      assert.deepEqual([await goes(part).count(), await part.locator(".new-work").count()], [2, 2], "no row for both beside those of each");
+
+      // Whoever says where something goes reads of both, and not of the first alone.
+      const reads = "Everybody who can read a space in Jira reads what goes there, and that can be your whole company.";
+      await on.open("board");
+      await page.keyboard.press("c");
+      const adds = page.getByRole("dialog");
+      await adds.getByRole("textbox", { name: "Title" }).fill("Paint the quay");
+      await adds.getByRole("button", { name: /^Jira/ }).click();
+      await page.getByRole("option", { name: "In Pier desk too" }).waitFor();
+      await page.getByText(reads, { exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await on.open("jira");
+
+      // The type is that space's alone.
+      await pier.getByRole("button", { name: "What new work becomes" }).click();
+      await page.getByRole("option", { name: "Story" }).click();
+      await pier.getByText("a Story", { exact: true }).waitFor();
+      await ferry.getByText("a Task", { exact: true }).waitFor();
+
+      await until(async () => (await goes(pier).getAttribute("aria-disabled")) !== "true", "it can be turned on");
+      await goes(pier).click();
+      const asks = page.getByRole("dialog", { name: "Let new work go to Pier desk too?" });
+      await asks.getByText("It no longer goes to Ferry app.").waitFor();
+      await asks.getByRole("button", { name: "Let it go there" }).click();
+      await asks.waitFor({ state: "detached" });
+      await ferry.getByText("New work goes to Pier desk now. Turn this on, and it goes to Ferry app instead.").waitFor();
+      assert.deepEqual([await goes(ferry).isChecked(), await goes(pier).isChecked()], [false, true]);
+      assert.deepEqual([switches.stands.new_work, switches.others[0]!.writes?.new_as?.id], [undefined, "10002"]);
+
+      // It can be stopped there, and both keep their yes.
+      await goes(pier).click();
+      await pier.getByText("Whoever adds something can still put it there.").waitFor();
+      assert.deepEqual([switches.others[0]!.new_work, switches.others[0]!.writes?.done_to, switches.stands.writes?.done_to], [undefined, "4", "4"]);
     } finally {
       await on.end();
     }

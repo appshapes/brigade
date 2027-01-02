@@ -99,7 +99,7 @@ export function Story({ on, comments, history, had, isAsked, hasNotes, sought, f
               <>
                 <div className="by"><Writer shown={shown} name={comment.by} id={comment.by_id} theirs={comment.theirs} /><span>{byOf(comment)}{isFor && forOf(comment)}</span> <span className="quiet"><When at={comment.at} />{comment.changed_at && !comment.theirs?.deleted && <>, changed <When at={comment.changed_at} /></>}</span>{note && <PutAwayButton note={note} className="plain put-away" what={comment.by_id === shown.you ? "your note" : `the note of ${called(shown, comment.by) ?? "somebody"}`} />}</div>
                 {comment.theirs?.deleted
-                  ? <p className="quiet">Deleted {inTool(comment.theirs.tool)}{comment.changed_at && <>, <When at={comment.changed_at} /></>}.</p>
+                  ? <p className="quiet">Deleted {inTool(comment.theirs.tool)}{comment.theirs.tool === "jira" && ", or only some may read it there"}{comment.changed_at && <>, <When at={comment.changed_at} /></>}.</p>
                   : <Marks text={textOf(comment, comments, (name, id) => whose(shown, name, id)!)} level={3} />}
               </>
             )}

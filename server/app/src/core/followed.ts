@@ -44,6 +44,10 @@ export function notHeard(team_ref: string, why: string): void {
 /** The tool whose work is here, as a team follows one: Trello where there is none. */
 export const toolOf = (answer: Pick<FollowedAnswer, "boards"> | undefined): "trello" | "jira" => (answer?.boards[0]?.tool === "jira" ? "jira" : "trello");
 
+/** Whether something more of that tool can come: a team follows one tool, and so many spaces of Jira. */
+export const canCome = (tool: "trello" | "jira", answer: Pick<FollowedAnswer, "boards" | "most"> | undefined): boolean =>
+  !answer?.boards.length || (toolOf(answer) === tool && answer.boards.length < (answer.most ?? Infinity));
+
 /** What an act on a board that is here says of which it is. */
 export const askOf = (team_ref: string, { id, tool }: { id: string; tool?: BoardFollowed["tool"] | undefined }): OfBoard => ({ team_ref, board: id, ...(tool === "jira" && { tool: "jira" }) });
 

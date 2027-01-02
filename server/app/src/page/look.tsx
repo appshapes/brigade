@@ -5,7 +5,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { Navigate, useNavigate } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ask, Failed, inTurn, isNotLetIn, LOADS, sentence } from "../core/ask.ts";
-import { differs, howMuch } from "../core/differs.ts";
+import { besideSaid, differs, howMuch } from "../core/differs.ts";
 import { CopiesLooked } from "./copies.tsx";
 import { arriving, canBeNew, count, differences, goals, guessed, isAlone, isMatched, listsOf, numbersOf, rowsOf, sent, shownOf, tellsOf, whoIsWho, type Rows, type Said } from "../core/look.ts";
 import { filesFirst, hangsSaid, linksSaid, staying } from "../core/files-come.ts";
@@ -49,8 +49,8 @@ export function LookPage({ tool }: { tool: Tool }): ReactNode {
   if (followed?.boards.length && toolOf(followed) !== tool) return <Navigate to={`/$team/${toolOf(followed)}`} params={{ team }} search={{}} replace />;
   const of: LookedAt | undefined = typeof board === "string" ? { board } : typeof workspace === "string" ? { workspace } : undefined;
   if (!of) return <FollowedPage tool={tool} />;
-  // One that is here, or on its way, is looked at as it is and not as it would be. Of Jira a team has one space.
-  const isHere = followed?.boards.some(({ id }) => id === board || tool === "jira");
+  // One that is here, or on its way, is looked at as it is and not as it would be.
+  const isHere = followed?.boards.some(({ id }) => id === board);
   if (!on || isHere) return <Navigate to={`/$team/${tool}`} params={{ team }} search={{}} replace />;
   return <Look key={`${team} ${idOf(of)}`} tool={tool} of={of} />;
 }
@@ -471,11 +471,13 @@ function Beside({ failed, isAsking, isRead, isSent = false, bring, again, whole,
   const come = boards.filter(({ comes }) => comes);
   const [from] = come;
   const name = whole?.is.name ?? from?.name ?? tool;
+  // The spaces that this one comes beside.
+  const others = (useFollowed()?.boards ?? []).filter(({ id, is }) => there && is !== "leaving" && !come.some((one) => one.id === id));
   const sum = (of: "known" | "cards") => come.reduce((all, one) => all + (one[of] ?? 0), 0);
   // A copy does not stay as it is: what becomes of those is said by itself.
   const [known, cards] = [sum("known") - (beside.copies?.open ?? 0), sum("cards")];
   // Of several boards those are asked about whose place was guessed: lists of one name are one here, which needs no word.
-  const goTo = isChoosing ? beside.lists : whole ? guessed(beside, answers) : isMatched(beside, answers) ? beside.lists : [];
+  const goTo = isChoosing || others.length > 0 ? beside.lists : whole ? guessed(beside, answers) : isMatched(beside, answers) ? beside.lists : [];
   const isYours = useOwns();
   const who = whoIsWho(beside, board.you, isYours);
   const joined = listsOf(beside, board);
@@ -498,7 +500,7 @@ function Beside({ failed, isAsking, isRead, isSent = false, bring, again, whole,
   const comesLater = isToCome && (first === undefined || comes);
   // Where none is to come, those that stay stand with what is different.
   const stay = hangs.files && !first ? hangsSaid(hangs, t) : [];
-  const different = [...(there ? differs(there, { ...beside, left }, done, isToCome ? staying(hangs.files!.stay ?? []) : undefined) : [...numbersOf(beside, board), ...differences({ ...beside, left }, first ? undefined : links)]), ...stay];
+  const different = [...(there ? differs(there, { ...beside, left }, done, isToCome ? staying(hangs.files!.stay ?? []) : undefined, others.find(({ space }) => space?.key)?.space?.key) : [...numbersOf(beside, board), ...differences({ ...beside, left }, first ? undefined : links)]), ...stay];
   const isBlocked = isAsking || isSent || come.length === 0 || !!whole?.rows.isTooMuch;
   const readers = now.people.filter(({ id, not_here }) => !not_here && !now.gone.includes(id)).length;
   const goes = useRef<HTMLHeadingElement>(null);
@@ -515,7 +517,8 @@ function Beside({ failed, isAsking, isRead, isSent = false, bring, again, whole,
     <aside className="beside look" aria-label="Before it comes">
       <div className="body" aria-busy={isAsking}>
         <h2 className="its-title">Bring {name} here?</h2>
-        {there ? <p>Only this space of {there.site} comes here. It follows Jira after that: what changes there changes here. Nothing goes back to Jira unless you allow it later.</p>
+        {there && others.length > 0 ? <p>{besideSaid(there.site, name, others)}</p>
+          : there ? <p>Only this space of {there.site} comes here. It follows Jira after that: what changes there changes here. Nothing goes back to Jira unless you allow it later.</p>
           : whole ? <p>Its boards come here as one board. It follows {tool} after that. What changes there changes here, and Brigade changes nothing on {tool} unless you allow it later.</p> : <p>{from?.workspace ? `Only this board of the workspace ${from.workspace} comes here.` : "Only this board comes here."} It follows {tool} after that: what changes there changes here, and Brigade changes nothing on {tool}.</p>}
         {known > 0 && <p>{known === cards ? (known === 1 ? `Its one ${card} is` : `All ${count(known)} of its ${card}s are`) : known === 1 ? `One of its ${card}s is` : `${count(known)} of its ${card}s are`} here already, and {known === 1 ? "stays" : "stay"} as {known === 1 ? "it is" : "they are"}.</p>}
         {failed && <p ref={alert} role="alert">{failed.first && <><b>{failed.first}</b> </>}{failed.says}{failed.isRefusal && " Nothing was changed."}</p>}
@@ -534,7 +537,7 @@ function Beside({ failed, isAsking, isRead, isSent = false, bring, again, whole,
         {goTo.length > 0 && (
           <section>
             <h3 ref={goes} tabIndex={-1}>Where each list goes</h3>
-            {whole && !isChoosing && <p className="quiet small">Lists of one name are one here. For the others this is our guess.</p>}
+            {((whole && !isChoosing) || others.length > 0) && <p className="quiet small">{!whole && !isMatched(beside, {}) ? "None of its lists is here yet. Each comes as a new one, unless you choose one that is here." : "Lists of one name are one here. For the others this is our guess."}</p>}
             <ul className="who-is-who">{goTo.map((list) => <ListRow key={list.id} of={list} on={come.length > 1 ? boards.find(({ id }) => id === list.board)?.name : undefined} {...panel} />)}</ul>
           </section>
         )}

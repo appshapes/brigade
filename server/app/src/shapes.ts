@@ -392,6 +392,8 @@ export interface Item {
   number: number;
   /** The numbers it had before, oldest first. */
   former_numbers?: number[];
+  /** The keys that the other tool called it by before the one it has there, where it was moved. */
+  former_keys?: string[];
   /** The number of its card in another tool, where it has another here. */
   number_there?: number;
   /** What the board in another tool is called that its card is on, or was on when that board was let go of. */
@@ -1343,6 +1345,10 @@ export interface FromJiraAnswer {
   space?: { id: string; key: string; name: string; in_name?: true };
   /** Whether Brigade has the rights of an admin in it. Nobody is asked to give it those, and on a Free site everybody has them. */
   administers?: true;
+  /** The space of that key is the team's here already. Nothing but the site is said beside it. */
+  here?: { id: string; name: string };
+  /** The team follows so many spaces, and no other one can come. The same holds. */
+  most?: number;
 }
 /** Of `bring`: boards as `look` showed them, by what was read for each and what was said of them. `shown` is what the look
  * said of where the lists go, word for word: they come so or not at all. `read_again` when the server has one of the readings no more, and
@@ -1380,6 +1386,8 @@ export interface FollowedAnswer {
   /** How many work items came from boards of Trello that were let go of, and how many from spaces of Jira. */
   let_go: number;
   let_go_jira?: number;
+  /** How many spaces of Jira the team can follow, where it follows one. */
+  most?: number;
   /** What happened last to each of the boards that came here or were let go of lately, also when none is followed. */
   told?: BoardTold[];
   /** The address of the workspace there. */

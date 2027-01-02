@@ -30,7 +30,7 @@ use brigade_connect::source::{Behind, End, GoneFiles, Label, Source, SourceBoard
 use brigade_connect::tells::{Ask, Requests, Write};
 use brigade_connect::withheld::looked_through;
 use brigade_connect::{Answers, Following, Shown, arrive_among, follow};
-use brigade_core::connections::{BETWEEN_TWO, Cut, Found};
+use brigade_core::connections::{BETWEEN_TWO, Cut, Found, Stage};
 use brigade_core::people::{Known, instant};
 use brigade_core::time::Timestamp;
 use tokio::sync::{Notify, SemaphorePermit, watch};
@@ -1277,6 +1277,7 @@ impl Follower {
             texts: self.at(with, work, |its| its.kept.went.texts.clone()),
             ..work.clone()
         };
+        let alone = with.trello.alone(work, &what).await;
         let place = with.arrivals.place().await;
         let begun = instant(now());
         let mut kept = self.at(with, work, |its| its.kept.clone());
@@ -1291,6 +1292,7 @@ impl Follower {
         };
         let is_for_all = what == What::Whole;
         let asked = with.trello.look_again(work, since, what).await;
+        drop(alone);
         let cut = match &asked {
             // Taken off and added again it can be another team's by now, so nothing of it is read.
             Ok(None) => Some(Cut::AddedAgain),
@@ -1756,6 +1758,12 @@ async fn write<T: There>(
     let all = with.here().await?;
     let followed = all.into_iter().filter(|one| one.connection == work.connection);
     let followed: BTreeSet<String> = followed.map(|one| one.board).collect();
+    // What goes to one that is on its way goes on there as well, and that one says how once it is here.
+    let coming = { with.engine.at_work().await?.into_iter() }
+        .filter(|one| one.connection == work.connection && one.followed.is == Stage::Arriving);
+    let goes_on_at: BTreeSet<String> = { followed.iter().cloned() }
+        .chain(coming.map(|one| one.board))
+        .collect();
     // Before the board is read: one whose card was found meanwhile is known there then.
     let awaited = follower.awaited(with, work).await?;
     let came = Arc::new(Mutex::new(None));
@@ -1791,7 +1799,7 @@ async fn write<T: There>(
             since,
             prints: &kept.prints,
             key: &key,
-            followed: &followed,
+            followed: &goes_on_at,
             went: &kept.went,
             awaited: &awaited,
             for_others: &for_others,
