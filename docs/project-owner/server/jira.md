@@ -3,7 +3,8 @@
 A team that works in Jira can have its space on the Brigade Board. A *space* is what Jira called a project before. For that your server gets an
 account of its own at Jira, one for the whole server and for one Jira site. You set it up once. It needs the board's app with its sign-in ([Let people sign in to the board](sign-in.md)).
 
-This is in trial. Nothing goes back to Jira yet.
+This is in trial. Nothing goes back to Jira until an owner of a team allows it for a space, and never with an id that may only read.
+
 
 It can take two people:
 
@@ -17,7 +18,8 @@ It can open each space that is open to your whole company, without anybody letti
 
 Whoever runs your Jira can hold it tighter there:
 
-- **Give the id no right to write.** The two rights to read are enough to bring a space here.
+- **Give the id no right to write.** The two rights to read are enough to bring a space here. Then nothing can go back to Jira.
+
 - **Make a space private** that is not for everybody. Then Brigade's account opens it only after an admin of the space let it in.
 
 ## Make the account, its id and its secret
@@ -28,7 +30,8 @@ Whoever runs your Jira does this, at [Atlassian's administration](https://admin.
 1. Open **Directory**, then **Service accounts**, and press **Create a service account**. Call it by a name that people will know in Jira, `Brigade` for one, and give it a role for Jira on your site.
    Atlassian gives it a mail address by itself. By that address people let it into a private space.
 2. On the account's page press **Create credentials** and take **OAuth 2.0**.
-3. Choose the rights `read:jira-work` and `read:jira-user`. **They cannot be changed later.** Another choice needs a new id and secret.
+3. Choose the rights `read:jira-work` and `read:jira-user`, and `write:jira-work` too if teams are to [let changes go to Jira](#let-changes-go-to-jira). **They cannot be changed later.** Another choice needs a new id and secret.
+
 4. Copy the client ID and the client secret. Atlassian shows the secret only this once.
 
 Hand the secret to whoever runs the server as you hand over a password, and never by chat or on a work item.
@@ -80,7 +83,17 @@ Once a space is here, the server asks Jira each minute what was changed in it. A
 
 **On a Free site everybody who uses the Jira can change every space.** There the code shows that one of them put it there, and not that they look after the space. Jira does not tell the server which plan the site is on, so the app warns the owner wherever the account itself has the rights of an admin in the space.
 
+## Let changes go to Jira
+
+An owner of a team can let what is changed here go to their space, each space by itself. They read before that who reads it then, and that Jira sends mail ([what goes there](../../team-admin/configure/features-in-trial.md#let-changes-go-to-jira)). It needs two things:
+
+- **an id that may write**, with `write:jira-work`. `--check-jira` says whether yours may. Where it may not, [give the server another one](#give-it-another-id-and-secret);
+- **a role in the space** with which the account may comment on work items, move them and edit them. An admin of the space gives it. To give somebody work, to put work in another place and to make work items are rights of their own there, and without one of them that part stays here.
+
+Everything in Jira then stands under the account's name, and a comment begins with the name of whoever wrote it. So call the account by a name that people know.
+
 ## When something is wrong
+
 
 | The app says | What it is |
 | --- | --- |

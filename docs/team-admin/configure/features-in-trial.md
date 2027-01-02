@@ -178,7 +178,8 @@ It waits for your press, because whoever took Brigade off may have meant it. Whe
 
 **Let go of it** on the page **Trello**. Every work item stays, with its comments and its number, and each says that it is followed no more. That is no change of theirs: they keep their place in every order, and Home says it once, of the board. Nothing more comes from there. From then on nothing changes on Trello, and Brigade stays on your board there until somebody takes it off.
 You can bring boards of one workspace at a time: let go of what is here before you bring one of another. When a card is being made at that moment and Trello does not say what became of it, you can let go all the same. You read before you press which work item can have a card there then. Whoever wants to put it on a board later is asked first whether it has one.
-Turning Trello off here lets go of nothing. The work items stay as well, and a board that was on its way waits until you turn it on again.
+Turning Trello off here lets go of nothing. The work items stay as well, and a board that was on its way waits until you turn it on again. While it is off, what is changed here waits, and goes there once it is on again. To end that, press **Stop sending changes…**.
+
 
 **Take the board back** by removing Brigade from it on Trello. Turning the part off here leaves Brigade on your board. It reads nothing of it then.
 
@@ -186,20 +187,21 @@ When nothing shows up for five minutes, your company may let only its own people
 
 ## A space from Jira
 
-A *space* is what Jira called a project before. You see yours as it would stand here before one press brings it, and from then on your board follows it. Brigade changes nothing in Jira.
+A *space* is what Jira called a project before. You see yours as it would stand here before one press brings it, and from then on your board follows it. Brigade changes nothing in Jira unless you [allow it later](#let-changes-go-to-jira).
+
 
 You can bring a software space or a business space. A service space (Jira Service Management) cannot be brought: customers write in it, and some of its comments are for your company's own people alone. A product discovery space cannot be brought either. Brigade 0.78.0 let such a space in. One that is here from then is read no more. **Let go of it** on the page **Jira**: what came of it stays here.
 
 1. Turn **Jira** on under **In trial**, for everybody.
 2. Press **Bring it from Jira**. It is on Home while your board is empty, and on **Lists** always.
 3. Type the space's key, the letters in front of each number: in FERRY-41, it is FERRY.
-4. Let Brigade into the space in Jira, by the address that you are shown, as you would a colleague: **Space settings**, then **Access** or **People**. A role that can only read is enough. If everybody on your Jira can open the space, there is nothing to do.
+4. Let Brigade into the space in Jira, by the address that you are shown, as you would a colleague: **Space settings**, then **Access** or **People**. To bring the space, a role that can only read is enough. If everybody on your Jira can open the space, there is nothing to do.
 5. Put the code that you are shown into the space's description or at the end of its name: **Space settings**, then **Details**. It shows that the space is yours. An admin of the space can do that, or one of the whole Jira. The code is good for an hour, and the page gives you another when it ends.
 6. The space shows up by itself a few seconds later. You can take the code out again. Press **See how it looks here**.
 
 While the code is not found, the page says the same of every key: that it found no code there. The key can be another, Brigade may not be let in yet, the code is in neither place, or the space is of a kind that cannot be brought. Brigade cannot tell you which, because nobody is to learn here which spaces your company has.
 
-**On a Free site of Jira everybody can change every space.** The code shows there that somebody who uses that Jira put it in, and not that they look after the space. Jira does not tell Brigade which plan you have. So the page warns you wherever Brigade itself has the rights of an admin in the space. It needs none: on a paid plan, give it a role that can only read.
+**On a Free site of Jira everybody can change every space.** The code shows there that somebody who uses that Jira put it in, and not that they look after the space. Jira does not tell Brigade which plan you have. So the page warns you wherever Brigade itself has the rights of an admin in the space. It needs none: on a paid plan, give it a role that can only read, or one that may change work items where changes are to go to Jira.
 
 You see your work items in the lists they would stand in, and beside them what you can still say:
 
@@ -291,7 +293,7 @@ The page **Jira**, under **The team**, tells everybody in the team how many work
 - **A version that is released in Jira comes out here,** and its finished work leaves the lists with it. In a space with no versions an epic that is done does the same. When Jira takes that back, the release is one to come here again. What was finished more than 14 days before stays ended. Home has one line for each of the two, and it stands for the work that only this changed.
 - **Finished work with no version to wait for** leaves the lists 14 days after it was finished.
 - **A work item that is deleted in Jira,** or that Brigade may not open any more, ends here, unless somebody worked on it here. Jira does not say which of the two it is.
-- **What you do here stays here.** The page lists it under **Changed here and not in Jira**: work in another list, with another title or in another release than there. When somebody changes the same thing in Jira later, theirs holds. Of a title or a description both texts stand, until somebody here says which it is to be.
+- **What you do here stays here,** unless you [let it go to Jira](#let-changes-go-to-jira). The page lists what is otherwise here than there, under **Changed here and not in Jira**: work in another list, with another title or in another release. When somebody changes the same thing in Jira later, theirs holds. Of a title or a description both texts stand, until somebody here says which it is to be.
 - **While Jira does not answer,** the page says since when. Nobody has to do anything: what changed meanwhile comes with the first answer.
 
 **When somebody restricts a work item or a comment in Jira later,** nothing more of it comes, and a comment is taken off its work item here. The work item says that it is shown only to some people in Jira, or that it cannot be read there any more, and has the text that came until then. Finished work that has left the lists is not read again, so a comment on it stays here. **What came before cannot be taken back:** it is in the history, on the machine of every member.
@@ -299,6 +301,49 @@ The page **Jira**, under **The team**, tells everybody in the team how many work
 **When Brigade cannot open the space any more,** the page says so and since when, and not why, because Jira does not say it. Everything here stays as it is, and can be worked on. Nothing goes on by itself, also when Brigade can open the space again, because whoever closed it may have meant it. Press **Bring it back…**: the window shows how to let Brigade in, and a new code for the space. What changed there meanwhile comes then. Or let go of the space here.
 
 **When the page says that the space is not read any more,** whoever runs your server went back to an older version for a while, and the server lost how the space is read. Everything here stays as it is, and can be worked on. Press **Let go of it…**, and then bring the space again as at first, with a new code. Its work is recognised, and nothing comes twice. In the look you say once more where each list goes, and what is done and what is dropped in Jira.
+
+### Let changes go to Jira
+
+On the page **Jira**, under **Changes made here stay here**, an owner of the team presses **Let them go to Jira…**. The window first looks whether Brigade may change work items in the space. Until it may, it gives you its address, for an admin of the space to let it, and goes on by itself. Then you read what your yes means, and say how work ends there. From then on:
+
+| Here | In Jira |
+| --- | --- |
+| The title or the description changes | So does the work item's there |
+| It goes to another list | It takes the step to the status that goes with the list, where there is such a step |
+| It gets another place in its list | It stands behind the same work item there |
+| It is given to somebody, or to nobody | So it is there, where Jira lets them have work in the space |
+| A tag is put on or taken off | So is the label of that name, where the space has it already |
+| Somebody or their session comments | A comment of Brigade's that begins with their name |
+| It ends as done or is dropped | It goes to the status that you chose for that. For what is dropped you can choose none |
+| It is put off | Nothing |
+| It is opened again, and put into a list | It goes back to the status that goes with that list |
+
+- **Everybody who can read the space in Jira reads it,** what coding sessions write among it. That can be your whole company.
+- **Jira mails whoever watches a work item, reported it or has it,** at each change and each comment. Rules that somebody made in Jira can start too.
+- What was changed before your yes stays as it is. Priority, dates, epics and versions stay as they are in Jira, and so do the lines under a description. Files that are added here stay here.
+- It goes within seconds, and later when Jira does not answer: nothing is lost, and what is there already does not go again.
+- **Jira can forbid a change,** or ask for something first. Then it stays here, and the work item and the page **Jira** say why: there is no step to that status, the step asks for a field, or Jira does not let that person have work in the space. Brigade never goes by way of another status, and never fills in a field. It tries again when somebody changes the work item in Jira, and by itself about once an hour.
+- A description goes only when all of the one in Jira could be shown here. Otherwise Jira keeps what it has, and the work item says so. A text with what looks like a password in it stays here too.
+- When somebody changes the title or the description there in the same moment, both texts stand here until somebody here says which it is to be. That one goes to Jira.
+- **Stop sending changes…** ends it at once. What went to Jira stays there.
+- While the space is paused, while Brigade may only read there, or while Jira is off for your team, changes wait. They go when it goes on. To have nothing go after all, press **Stop sending changes…**: on the page **Jira**, or on **People** while Jira is off. When Brigade was taken out of the space and you bring it back, you are asked anew.
+
+When your server's id may only read, the page says so: whoever runs the server [gives it another one](../../project-owner/server/jira.md#let-changes-go-to-jira).
+
+### Put new work in Jira
+
+Once changes go to a space, work that is made here can get a work item there:
+
+- **All new work.** An owner of the team turns on **New work goes there too** on the page **Jira**, and reads who will read it. Whoever adds something can still keep it here. A team has this on for one space or board.
+- **One work item.** Anybody says it while they add it, or later at its line **Jira**: **In Ferry app too**, or **Only here**. In a session it is `brigade work-item onto 10012 'Ferry app'`, or `none`, and `--onto` with `add`.
+
+**New work becomes** one type of work in Jira, which an owner chooses on the page. A type that needs a field that Brigade does not have cannot be chosen, and the list says which field it is.
+
+- The server makes it within seconds, with the title and the description. Who has it, its tags and its status follow. Comments from before stay here, and so do its files.
+- **It gets its key from Jira then,** and is found by the number that it had as well.
+- **When Jira's answer is lost,** the server finds out what became of it. Now and then nothing tells. Then the work item says so, and nothing more is made before somebody looked: one that is there comes here as a work item of its own, and you say **Only here** at this one. If there is none, press **Put it there**.
+- **Once it is there, it stays there.** Turning the switch off, or **Only here**, does not take it back.
+
 
 ## Who has it
 

@@ -134,7 +134,7 @@ for (const name of BROWSERS) describe(`the way in for a space of Jira, in ${name
       const its = page.locator(".look");
       await its.getByRole("heading", { name: "Bring Quay app here?" }).waitFor();
       await page.getByText("7 work items and 10 versions. None of them is here yet.").waitFor();
-      await its.getByText("Only this space of strait-ferries.example comes here. It follows Jira after that: what changes there changes here. Nothing goes back to Jira yet.").waitFor();
+      await its.getByText("Only this space of strait-ferries.example comes here. It follows Jira after that: what changes there changes here. Nothing goes back to Jira unless you allow it later.").waitFor();
       await its.getByText("You can change this later on the page Jira.").waitFor();
       const different = await textOf(its.locator("section", { has: page.getByRole("heading", { name: "What is different here" }) }).getByRole("listitem"));
       assert.ok(different.includes("What is finished stands in Shipped until its version is out, and for 14 days where there is no version to wait for. Then it ends here. What is dropped here ends at once. 3 work items would have ended here by now, and stay in Jira. Once the space is here, you can bring them too."), different.join("\n"));
