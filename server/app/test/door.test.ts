@@ -327,6 +327,22 @@ for (const name of BROWSERS) {
       await page.getByText("Sign in to go on.").waitFor();
       assert.equal(await page.getByRole("heading", { name: "Sign in to your team’s board" }).count(), 0);
       assert.equal(await keeps(page), false);
+      // Nor when the press did not arrive, which looks the same from here as an answer that was lost.
+      await page.route("**/app/api/sign-out", (route) => route.abort());
+      await page.getByRole("button", { name: "Sign out everywhere" }).click();
+      await page.getByText("You are signed out here. Nobody knows whether you are everywhere else: sign in, and press it once more.").waitFor();
+    });
+
+    test("whoever the server could not sign out, and is signed in still, keeps what they wrote, also when the sign-in runs out after that", async () => {
+      const page = await wrote();
+      const broke = { ok: false, protocol_version: "1", error: { code: "internal", message: "Something broke.", retryable: false } };
+      await page.route("**/app/api/sign-out", (route) => route.fulfill({ status: 400, json: broke }));
+      await page.getByRole("button", { name: "Sign out", exact: true }).click();
+      await page.getByText("Something broke.").waitFor();
+      on.server.switches.signedOut = true;
+      await go(page, "sign-in");
+      await page.getByRole("heading", { name: "Sign in to your team’s board" }).waitFor();
+      assert.ok(await keeps(page));
     });
 
 

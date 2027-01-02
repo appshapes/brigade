@@ -109,8 +109,8 @@ export async function ask<Name extends keyof All>(
 
 /**
  * Signs this page's person out, and lets go of what they wrote here and did not send, in every tab. It comes back once they are signed
- * out, also when the answer that says so was lost. It throws when they are not, when nobody knows, and when the server refused: they
- * were signed out here before, so their texts go, and elsewhere nothing was done.
+ * out, also when the answer that says so was lost. It throws when they are not, and when nobody knows. Whoever was signed out here before
+ * is refused: their texts go, and elsewhere nothing was done.
  */
 export async function signsOut(everywhere: boolean): Promise<void> {
   const id = account;
@@ -119,12 +119,13 @@ export async function signsOut(everywhere: boolean): Promise<void> {
     // Whoever closes the tab right after the press is signed out all the same.
     await ask("sign-out", { everywhere }, AbortSignal.timeout(ON_ITS_WAY), true);
   } catch (error) {
-    if (!(error instanceof Failed) || error.code !== unreached.code) throw error;
-    const isOver = await ask("me", {}, AbortSignal.timeout(20_000)).then(
-      () => (id !== undefined && isSettled(id), false),
-      (error: unknown) => error instanceof Failed && error.code === "unauthenticated",
-    );
-    if (!isOver) throw error;
+    const isNobody = (error: unknown) => error instanceof Failed && error.code === "unauthenticated";
+    const isRefusal = isNobody(error);
+    const isOver = isRefusal || (await ask("me", {}, AbortSignal.timeout(20_000)).then(() => (id !== undefined && isSettled(id), false), isNobody));
+    if (isOver && id !== undefined) isGone(id);
+    // They may have been signed out here before they pressed, and then nothing was done elsewhere.
+    if (isOver && !isRefusal && everywhere) throw new Error("You are signed out here. Nobody knows whether you are everywhere else: sign in, and press it once more.");
+    if (isRefusal || !isOver) throw error;
   }
   if (id !== undefined) isGone(id);
 }
