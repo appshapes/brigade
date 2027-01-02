@@ -16,7 +16,9 @@ between the two presses. Whoever turns a tool off in a hurry is the one who need
 - **The end of a yes is taken wherever a yes stands**, from an owner of the team and from nobody else. It does not matter whether the tool is
   on for the team, or whether the operator has taken it off the whole server: the end can only make less go.
 - **Everything else goes on being refused while the tool is off**, a yes among it. So nothing can begin there.
-- **What waited never goes.** Nothing new holds that. No list is kept of what waits (ADR 0131), and only what was written after a yes goes.
+- **What waited does not go, nor by a later yes.** Nothing new holds that. No list is kept of what waits (ADR 0131), and only what was written
+  after a yes goes. Two things are as they were: a work item that somebody puts on the board after a later yes takes its text and its files
+  along (ADRs 0138 and 0151), and a change from a computer whose clock is ahead counts as written at the time that it says.
 - **The switch of the tool, on the page People, says where changes go**: with the tool on, that they wait once it is off, and with it off, that
   they wait now and for which boards. There it has the button. Of several boards the window has a box for each, all of them ticked, because
   whoever presses it has turned off the whole tool.

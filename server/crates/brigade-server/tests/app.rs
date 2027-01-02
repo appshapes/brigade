@@ -4631,4 +4631,22 @@ fn a_file_with_a_date_ahead_of_an_owners_yes_stays_here() {
         hang.sort();
         assert_eq!(hang, went, "round {nth}");
     }
+
+    // With Trello off its page is not there, and the owner reads at the switch how many of them stay there.
+    dana.ok(&world, "trial", trial("trello", "off"));
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        let all = dana.ok(&world, "trials", json!({"team_ref": world.team}));
+        let all = all["trials"].as_array().unwrap();
+        let sends = &all.iter().find(|one| one["name"] == "trello").unwrap()["sends_to"];
+        assert_eq!(
+            (&sends[0]["id"], sends.as_array().unwrap().len()),
+            (&json!(board), 1)
+        );
+        if sends[0]["went"] == 3 {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{sends}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }

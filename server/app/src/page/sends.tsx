@@ -22,8 +22,9 @@ export function SendsThere({ tool, boards, isOn, stops }: { tool: TrialName; boa
   return <><span className="small">{says}</span>{!isOn && <button type="button" data-stops aria-haspopup="dialog" onClick={stops}>Stop sending changes…</button>}</>;
 }
 
-/** The window. `boards` is what was so when it was asked, which stays what is read in it. `ended`: for these it is over. */
-export function EndsIt({ tool, boards, ended, close }: { tool: TrialName; boards: readonly SendsTo[]; ended: (ids: readonly string[]) => void; close: () => void }) {
+/** The window. `boards` is what was so when it was asked, which stays what is read in it. `ended`: for these it is over. `again`: it was refused, or
+ *  its answer was lost, so what the switch says is read again. */
+export function EndsIt({ tool, boards, ended, again, close }: { tool: TrialName; boards: readonly SendsTo[]; ended: (ids: readonly string[]) => void; again: () => void; close: () => void }) {
   const { store: { team_ref } } = useTeam();
   // Whoever presses this has turned all of the tool off.
   const [pressed, setPressed] = useState<readonly string[]>(() => boards.map(({ id }) => id));
@@ -38,6 +39,9 @@ export function EndsIt({ tool, boards, ended, close }: { tool: TrialName; boards
     await ask("write-back", { ...askOf(team_ref, { id, tool: tool === "jira" ? tool : undefined }), is_on: false }, AbortSignal.timeout(LOADS));
     // Where another of them is refused the window stays, and this one is over.
     ended([id]);
+  }).catch((error) => {
+    again();
+    throw error;
   }));
   return (
     <Dialog label={label} close={close}>

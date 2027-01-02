@@ -168,7 +168,7 @@ export function TrialSwitches({ people, nameOf, again }: { people: PeopleAnswer[
           );
         })}
       </ul>
-      {stops && <EndsIt tool={stops.name} boards={stops.boards} ended={ended} close={closes} />}
+      {stops && <EndsIt tool={stops.name} boards={stops.boards} ended={ended} again={() => void readsAgain()} close={closes} />}
       {picks && picked && (
         <PickSome
           label={`Who has ${picked.title}`} hint="Who is to have it?" at={picks.at} close={() => setPicks(undefined)} chosen={chosen}

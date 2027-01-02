@@ -148,6 +148,26 @@ for (const name of BROWSERS) describe(`changes that wait while Trello is off, in
     }
   });
 
+  test("what the server did is said, though its answer was lost", async () => {
+    const { on, page, switches } = await start();
+    try {
+      await press(page, "Off").click();
+      await stop(page).click();
+      await page.route("**/write-back", async (route) => {
+        await route.fetch();
+        await route.abort();
+      });
+      await dialog(page).getByRole("button", { name: "Stop sending them" }).click();
+      await dialog(page).getByRole("alert").waitFor();
+      assert.equal(switches.stands.writes, undefined);
+      await row(page).getByText("What is changed here waits").waitFor({ state: "detached" });
+      await dialog(page).getByRole("button", { name: "Leave it as it is" }).click();
+      await until(() => hasFocus(page, "Off"), "the focus is on the part that is pressed");
+    } finally {
+      await on.end();
+    }
+  });
+
   test("the line names the button that the page of several boards has", async () => {
     const { on, page, switches } = await start();
     try {
