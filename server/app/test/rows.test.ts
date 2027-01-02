@@ -228,7 +228,9 @@ for (const browser of BROWSERS) {
         const [id, next] = [todo.at(-3)!.id, todo.at(-4)!.id];
         const row = page.locator(`${one}[data-id="${id}"]`);
         const box = page.locator(list).first();
-        await until(async () => (await box.evaluate((box) => void (box.scrollTop += 100)), await row.isVisible() && (await row.boundingBox())!.y < 500), "one far down");
+        // Each step is drawn before the next one, or it goes too far.
+        const step = () => box.evaluate((box) => new Promise<void>((done) => ((box.scrollTop += 100), requestAnimationFrame(() => requestAnimationFrame(() => done())))));
+        await until(async () => (await step(), await row.isVisible() && (await row.boundingBox())!.y < 500), "one far down");
         await row.evaluate((row) => (row as HTMLElement).focus({ preventScroll: true }));
         // A while after the last scroll that it heard of it looks where it stands: that has to be over (150 ms, by the same clock).
         await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 200)))));
@@ -250,7 +252,7 @@ for (const browser of BROWSERS) {
         assert.deepEqual([await box.evaluate((box) => box.scrollTop), (await row.boundingBox())!.y], [at, before], "where it stands, and one of it");
       });
     }
-    // Safari puts off what it measures above the window for as long as the wheel turns, and for 150 ms after it.
+    // In Safari the lists put off what they measure above the window for as long as the wheel turns, and for 150 ms after it.
     withEachLetters(each, `${name} does not jump when an arrow is pressed while the wheel still turns`, async (session, todo) => {
       const { page } = session;
       // Low enough that the wheel brings rows that were never measured.
@@ -263,13 +265,17 @@ for (const browser of BROWSERS) {
       await page.locator(`${one}[data-id="${todo.at(-1)!.id}"]`).waitFor();
       const at = (await page.locator(list).first().boundingBox())!;
       await page.mouse.move(at.x + 200, at.y + 200);
-      const end = await page.locator(list).first().evaluate((box) => box.scrollTop);
+      const end = await page.locator(list).first().evaluate(async (box) => {
+        for (let still = 0, was = -1; still < 5; still = box.scrollTop === was ? still + 1 : 0, was = box.scrollTop) await new Promise(requestAnimationFrame);
+        return box.scrollTop;
+      });
       for (let turn = 0; turn < 8; turn++) await page.mouse.wheel(0, -50);
       const [were, pressed] = await page.evaluate(async ([list, one, to]) => {
         // All of the wheel's way, and no longer: what was put off is made good soon after.
         for (let frame = 0; frame < 60 && Math.abs(document.querySelector(list)!.scrollTop - to) > 1; frame++) await new Promise(requestAnimationFrame);
         const box = document.querySelector(list)!.getBoundingClientRect();
-        const rows = [...document.querySelectorAll<HTMLElement>(`${list} ${one}`)];
+        // Those in sight: one above them goes up when it is measured, and nobody sees that.
+        const rows = [...document.querySelectorAll<HTMLElement>(`${list} ${one}`)].filter((row) => row.getBoundingClientRect().top >= box.top && row.getBoundingClientRect().top < box.bottom);
         const middle = rows.find((row) => row.getBoundingClientRect().top > box.top + box.height / 2)!;
         middle.focus({ preventScroll: true });
         return [Object.fromEntries(rows.map((row) => [row.dataset.id!, row.getBoundingClientRect().top])), middle.dataset.id!] as const;
