@@ -259,8 +259,8 @@ for (const name of BROWSERS) describe(`the files on a work item, in ${name}`, ()
       await files(page).getByText("row.png").waitFor({ state: "detached" });
       // The copy goes on: what arrives is there by itself.
       for (const one of [bytes[0]!, bytes[2]!]) board.files.put(one);
-      await page.clock.runFor(31_000);
-      await files(page).getByRole("link", { name: /note\.txt/ }).waitFor();
+      // It looks every half minute, but not while it still reads what the removal changed.
+      await until(async () => (await page.clock.runFor(31_000), await files(page).getByRole("link", { name: /note\.txt/ }).isVisible()), "the file that came");
       await panel(page).locator(".text.description .in-text img").waitFor();
     } finally {
       await on.end();
