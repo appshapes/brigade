@@ -5,7 +5,7 @@ import { test } from "node:test";
 import type { Locator, Page } from "playwright-core";
 import type { DecisionLine, ItemWhole, Project, Requirement } from "../src/shapes.ts";
 import { LANTERN, HARBOUR, requirement, withProjects } from "../standin/made.ts";
-import { BROWSERS, dayWords, dialog, drag, hold, KINDS, panel, pick, saysToo, Session, tabTo, until } from "./browser.ts";
+import { BROWSERS, dayWords, dialog, drag, hold, KINDS, looked, panel, pick, saysToo, Session, tabTo, until } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
 import { TEAMS } from "../standin/server.ts";
 import { hasEnded } from "../src/core/view.ts";
@@ -1985,6 +1985,7 @@ for (const browser of BROWSERS) {
     await session.open("home");
     const part = page.getByRole("region", { name: "What changed", exact: true });
     await part.locator(".lines li").first().waitFor();
+    await looked(page);
     // Another page, and back to Home: what happens between the two is new there.
     await session.open("board");
     const { projects, people } = session.board();
@@ -1994,10 +1995,11 @@ for (const browser of BROWSERS) {
       one.project.releases.push({ id, name });
       projects.back.set(id, { at, by: who.name, by_id: who.id });
     }
+    const kept = await page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([key]) => key.startsWith("brigade-looked "))));
     await session.open("home");
     const other = part.getByRole("link", { name: /4\.2 Quay is not out any more/ });
     await other.getByText(/^dana$/).waitFor();
-    assert.equal(await other.evaluate((a) => a.classList.contains("fresh")), true);
+    assert.equal(await other.evaluate((a) => a.classList.contains("fresh")), true, `new since the last look, which was kept as ${kept}, and it was taken back at ${at}`);
     const yours = part.getByRole("link", { name: /4\.3 Quay is not out any more/ });
     await yours.waitFor();
     assert.equal(await yours.evaluate((a) => a.classList.contains("fresh")), false);

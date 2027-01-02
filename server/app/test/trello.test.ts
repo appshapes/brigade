@@ -12,7 +12,7 @@ import type { LookName } from "../standin/look.ts";
 import { happened } from "../src/core/followed.ts";
 import { ago, noBoardYet, troubleSaid } from "../src/core/from-trello.ts";
 import { elsewhere, TEAMS, THERE } from "../standin/server.ts";
-import { BROWSERS, card, dialog, KINDS, Session, stopsTheClock, until } from "./browser.ts";
+import { BROWSERS, card, dialog, KINDS, looked, Session, stopsTheClock, until } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
 
 const examples = JSON.parse(await readFile(join(import.meta.dirname, "../examples/look.json"), "utf8")) as { answers: { result: LookAnswer } }[];
@@ -396,6 +396,7 @@ for (const name of BROWSERS) describe(`the look at a Trello board, in ${name}`, 
     try {
       await on.open("home");
       await page.getByRole("region", { name: "What changed" }).waitFor();
+      await looked(page);
       on.server.switches.brings.cards = 22;
       await on.open(`trello?board=${THERE.id}`);
       await comes(page);

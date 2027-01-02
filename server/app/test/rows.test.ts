@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Locator, Page } from "playwright-core";
 import type { Whole } from "../standin/board.ts";
-import { BROWSERS, KINDS, panel, saysToo, Session, until } from "./browser.ts";
+import { BROWSERS, dialog, KINDS, panel, saysToo, Session, until } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
 import { inZones } from "./when.ts";
 
@@ -211,6 +211,33 @@ for (const browser of BROWSERS) {
     assert.ok(Math.abs((await row.boundingBox())!.y - before) < 2, `the row stands where it stood: ${before}, now ${(await row.boundingBox())!.y}`);
   });
 
+  withEachLetters(each, "a list stays where it went with a row that was moved, when an arrow is pressed at once", async (session, todo) => {
+    const { page } = session;
+    await session.open("board?as=list");
+    const { id } = todo.sort((a, b) => (a.place < b.place ? -1 : 1))[0]!;
+    await page.locator(`.line[data-id="${id}"]`).focus();
+    await page.keyboard.press("s");
+    await dialog(page).getByRole("combobox").fill("Doing");
+    // The arrow comes from the page itself: by way of the test it would be too late most times.
+    await page.evaluate(() => {
+      const stood: number[] = [];
+      Object.assign(window, { stood });
+      document.addEventListener("scroll", ({ target }) => {
+        if (!(target instanceof Element) || !target.matches(".rows")) return;
+        if (stood.push(target.scrollTop) === 1) setTimeout(() => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true })), 4);
+      }, true);
+    });
+    await page.keyboard.press("Enter");
+    await until(() => page.evaluate((id) => {
+      const at = (document.activeElement as HTMLElement).dataset.id;
+      return at !== undefined && at !== id && (window as never as { stood: number[] }).stood.length > 0;
+    }, id), "the focus on the one above it");
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 300)));
+    const [went, ...then] = await page.evaluate(() => (window as never as { stood: number[] }).stood);
+    assert.ok(went! > 0, "it went with the row");
+    assert.deepEqual(then.filter((at) => at !== went), [], `it went to ${went}, and then somewhere else`);
+  });
+
   for (const [name, address, list, one] of [["a list", "board?as=list", ".rows", ".line"], ["a column of the board", "board", ".cards", ".card"]] as const) {
     for (const then of ["an arrow goes to the next one", "one of it is opened and closed"] as const) {
       withEachLetters(each, `${name} that has not heard of its last scroll stays where it is when ${then}`, async (session, todo) => {
@@ -252,6 +279,15 @@ for (const browser of BROWSERS) {
         assert.deepEqual([await box.evaluate((box) => box.scrollTop), (await row.boundingBox())!.y], [at, before], "where it stands, and one of it");
       });
     }
+    // A browser that holds what is in sight where it is does so on top of what the lists do themselves.
+    each(`${name} is never shifted by the browser itself`, async (session) => {
+      const { page } = session;
+      await session.open(address);
+      const box = page.locator(list).first();
+      await box.waitFor();
+      if (!(await page.evaluate(() => CSS.supports("overflow-anchor", "none")))) return; // A browser that never does.
+      assert.equal(await box.evaluate((box) => getComputedStyle(box).getPropertyValue("overflow-anchor")), "none");
+    });
     // In Safari the lists put off what they measure above the window for as long as the wheel turns, and for 150 ms after it.
     withEachLetters(each, `${name} does not jump when an arrow is pressed while the wheel still turns`, async (session, todo) => {
       const { page } = session;
