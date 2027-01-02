@@ -154,8 +154,8 @@ for (const browser of BROWSERS) {
   });
 
   each("Home names whoever wrote there as the work item does, and has nothing of a comment that was deleted there", async (session, page, id) => {
-    // It was read a moment ago: another browser has seen nothing of it.
-    await page.evaluate(() => localStorage.clear());
+    // It was read a moment ago: another browser has seen nothing of it. The page that reads it may keep that only now, so Home's begins with nothing.
+    await page.addInitScript(() => localStorage.clear());
     await session.open("home");
     const line = page.getByRole("region", { name: "Comments and answers" }).locator(`[data-id="${id}"]`);
     await line.waitFor();
