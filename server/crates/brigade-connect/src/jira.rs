@@ -5,7 +5,8 @@
 //!
 //! What may not be here is dropped where the answer is read, so that nothing behind this module can show it: an issue that only some may
 //! read, but for its number; the text of a comment for some only; a mail address. An issue that is left out can still be named by another
-//! one, which then has its key alone. The history is not read at all: Jira keeps in it what a comment said that somebody deleted.
+//! one, which then has its key alone. The history is asked for by field alone ([`history::OF`]): Jira keeps in it what a comment said that somebody
+//! deleted.
 
 use std::collections::{BTreeMap, BTreeSet};
 

@@ -136,8 +136,8 @@ pub struct There {
     pub gives_to: Option<&'static str>,
     /// So many more searches do not find what the account made.
     pub finds_late: usize,
-    /// What somebody writes into an issue in the moment before the next title or text from here is taken.
-    pub writes_before: Option<Value>,
+    /// What somebody writes into an issue in the moment before the next title or text from here is taken, one after the other.
+    pub writes_before: Vec<Value>,
     /// Whether what it is told to do has no answer for now.
     pub holds: bool,
     /// How many of the next counts of a space are one too many.
@@ -647,7 +647,10 @@ impl There {
             "rank" => RIGHTS[4],
             _ => RIGHTS[3],
         };
-        let before = self.writes_before.take_if(|_| what == "fields");
+        let before = match what {
+            "fields" => std::mem::take(&mut self.writes_before),
+            _ => Vec::new(),
+        };
         let steps = self.steps(&json!({"id": id}));
         let its = self.spaces.iter_mut().filter(|space| !space.is_shut);
         let space = { its }.find(|space| space.issues.iter().any(|issue| issue["id"] == id));
@@ -725,7 +728,7 @@ impl There {
                     into[name] = value.clone();
                 }
             };
-            if let Some(before) = before {
+            for before in before {
                 space.edits(("somebody", id), 0, |into| writes(into, &before));
             }
             space.edits((ACCOUNT, id), 0, |into| writes(into, &asked["fields"]));

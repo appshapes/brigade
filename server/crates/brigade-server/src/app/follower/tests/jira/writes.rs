@@ -437,7 +437,7 @@ async fn work_of_somebody_whom_jira_does_not_know_stays_with_whoever_has_it_ther
 }
 
 /// What somebody wrote at Jira in the moment before ours was taken there stands beside ours, and so does what both sides changed since the last
-/// look, of which nothing goes. What is settled here is settled there.
+/// look, of which nothing goes. What is settled here is settled there. What they had written before that, and took back themselves, does not come.
 #[tokio::test]
 async fn a_text_that_both_sides_changed_stands_twice_until_it_is_settled() {
     let space = Space::writes("both-texts").await;
@@ -446,10 +446,13 @@ async fn a_text_that_both_sides_changed_stands_twice_until_it_is_settled() {
         let fields = space.at.fields(0, "QUAY-5");
         (fields["summary"].clone(), fields["description"].clone())
     };
+    let slip = json!({"description": of("A slip in the text."), "summary": "A slip"});
     let theirs = json!({"description": of("Use blue."), "summary": "The blue rail"});
-    space.at.with(|there| there.writes_before = Some(theirs));
+    space.at.with(|there| there.writes_before = vec![slip, theirs]);
     space.says(5, "The red rail", "Use red.").await;
     space.looks().await;
+    let item = space.item(5).await.to_string();
+    assert!(item.contains("The blue rail") && !item.contains("slip"), "{item}");
     assert_eq!(
         stand().await,
         ["The blue rail", "The red rail", "Use blue.", "Use red."]
@@ -494,7 +497,7 @@ async fn a_text_that_ours_took_the_place_of_is_found_by_a_later_look() {
     for name in ["texts-later", "texts-again"] {
         let mut space = Space::writes(name).await;
         let theirs = json!({"description": of("Use blue."), "summary": "The blue rail"});
-        space.at.with(|there| there.writes_before = Some(theirs));
+        space.at.with(|there| there.writes_before = vec![theirs]);
         for number in [5, 6] {
             space.says(number, "The red rail", "Use red.").await;
         }
