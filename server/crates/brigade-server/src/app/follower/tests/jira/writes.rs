@@ -134,6 +134,18 @@ impl Space {
         tokio::join!(self.looks(), does);
     }
 
+    /// The title and the text that it has here, each with those that stand beside it.
+    async fn texts(&self, number: i64) -> [String; 4] {
+        let item = self.item(number).await;
+        ["title", "title_beside", "description", "description_beside"].map(|name| match &item[name] {
+            Value::Array(beside) => beside
+                .iter()
+                .map(|one| one["text"].as_str().unwrap().to_owned())
+                .collect(),
+            one => one.as_str().unwrap_or_default().to_owned(),
+        })
+    }
+
     async fn stays(&self) -> Value {
         self.stands().await["stays"].clone()
     }
@@ -144,6 +156,12 @@ impl Space {
             .unwrap()
             .to_owned()
     }
+}
+
+/// A text as Jira has it.
+fn of(text: &str) -> Value {
+    let text = json!([{"type": "text", "text": text}]);
+    json!({"type": "doc", "version": 1, "content": [{"type": "paragraph", "content": text}]})
 }
 
 /// Of an issue that only some may read Brigade asks for no text, and it writes nothing there either, also what was said here before it knew.
@@ -370,6 +388,35 @@ async fn a_place_goes_there() {
     assert_eq!(space.told()[5..], ["1004112 11", "1004112 rank"]);
     let is = vec![12, 4, 5, 13, 15];
     assert_eq!((there(), space.order("To do").await), (is.clone(), is));
+
+    // A place that Jira did not take after the move is still to go, and is said until it has.
+    space
+        .at
+        .opens(0, "QUAY-6", &[("11", to_do["id"].as_str().unwrap(), NO_FORM)]);
+    space.puts(6, "To do", "top").await;
+    let refuses = async {
+        space.at.with(|there| {
+            there.refuses = vec![Said::json(400, &json!({"errorMessages": ["Not today."]}))];
+        });
+    };
+    space.looks_while("1004106 11", refuses).await;
+    assert_eq!(space.told()[7..], ["1004106 11", "1004106 rank"]);
+    assert_eq!(space.stays().await[0]["number"], 6);
+    assert_eq!(space.order("To do").await[0], 6);
+    space.after(61).await;
+    space.after(1).await;
+    assert_eq!(space.told()[9..], ["1004106 rank"]);
+    assert_eq!(
+        (space.order("To do").await[0], space.stays().await),
+        (6, Value::Null)
+    );
+    let rank = |key: &str| {
+        let fields = space.at.fields(0, key);
+        fields["customfield_10019"].as_str().unwrap().to_owned()
+    };
+    assert!(rank("QUAY-6") < rank("QUAY-12"));
+    space.after(61).await;
+    assert_eq!(space.told().len(), 10);
 }
 
 /// Somebody of the team of whom nobody knows who they are at Jira: that is said, and nobody is taken off there.
@@ -394,20 +441,7 @@ async fn work_of_somebody_whom_jira_does_not_know_stays_with_whoever_has_it_ther
 #[tokio::test]
 async fn a_text_that_both_sides_changed_stands_twice_until_it_is_settled() {
     let space = Space::writes("both-texts").await;
-    let of = |text: &str| {
-        let text = json!([{"type": "text", "text": text}]);
-        json!({"type": "doc", "version": 1, "content": [{"type": "paragraph", "content": text}]})
-    };
-    let stand = async || {
-        let item = space.item(5).await;
-        ["title", "title_beside", "description", "description_beside"].map(|name| match &item[name] {
-            Value::Array(beside) => beside
-                .iter()
-                .map(|one| one["text"].as_str().unwrap().to_owned())
-                .collect(),
-            one => one.as_str().unwrap_or_default().to_owned(),
-        })
-    };
+    let stand = async || space.texts(5).await;
     let there = || {
         let fields = space.at.fields(0, "QUAY-5");
         (fields["summary"].clone(), fields["description"].clone())
@@ -451,6 +485,44 @@ async fn a_text_that_both_sides_changed_stands_twice_until_it_is_settled() {
         (there(), space.told().len()),
         ((json!("One rail"), of("Use one.")), 3)
     );
+}
+
+/// What somebody wrote there in the moment before ours is found as well where the look after ours does not come, because Jira has too much of it,
+/// also when the server is started again before the next one.
+#[tokio::test]
+async fn a_text_that_ours_took_the_place_of_is_found_by_a_later_look() {
+    for name in ["texts-later", "texts-again"] {
+        let mut space = Space::writes(name).await;
+        let theirs = json!({"description": of("Use blue."), "summary": "The blue rail"});
+        space.at.with(|there| there.writes_before = Some(theirs));
+        for number in [5, 6] {
+            space.says(number, "The red rail", "Use red.").await;
+        }
+        let busy = || Said::json(429, &json!({})).with("Retry-After", "0");
+        let is_too_much = async {
+            space
+                .at
+                .with(|there| there.refuses = vec![busy(), busy(), busy()])
+        };
+        space
+            .looks_while("1004105 description summary", is_too_much)
+            .await;
+        assert!(!space.stands().await["held"].is_null());
+        assert_eq!(space.at.fields(0, "QUAY-5")["summary"], "The red rail");
+        if name == "texts-again" {
+            space.follower = Arc::default();
+            space.with.trello = Arc::new(Jira::new(setting(&space.at)));
+            space.with.disk = Arc::new(Disk::of::<Jira>(&space.rig.data, [7; 32]).unwrap());
+            space.with.arrivals.knows(&space.with.disk);
+        }
+        let both = ["The blue rail", "The red rail", "Use blue.", "Use red."];
+        for minutes in [1, 1, 61] {
+            space.after(minutes).await;
+            assert_eq!(space.texts(5).await, both, "{name}");
+        }
+        assert_eq!(space.texts(6).await, ["The red rail", "", "Use red.", ""]);
+        assert_eq!(space.at.fields(0, "QUAY-6")["summary"], "The red rail");
+    }
 }
 
 /// Where the files of a space come and changes go, no file goes: not one that is added here, not one that a comment shows, and one that came

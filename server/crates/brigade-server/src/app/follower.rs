@@ -897,7 +897,7 @@ impl Follower {
             // What became of these is not known, as after a stop in the middle: they are read.
             if work.followed.writes.is_some() {
                 let went = &its.kept.went;
-                for card in went.tags.keys().chain(went.steps.keys()) {
+                for card in went.tags.keys().chain(went.steps.keys()).chain(&went.texts) {
                     goes.entry(card.clone()).or_default();
                 }
             }
@@ -1133,6 +1133,8 @@ impl Follower {
     ) -> Result<Card, Stopped> {
         let all = asks.card(goes);
         let is_put = |ask: &Ask| ask.of.contains(&Field::List) || ask.of.contains(&Field::Place);
+        let is_text = |ask: &Ask| ask.of.contains(&Field::Title) || ask.of.contains(&Field::Text);
+
         let step = { goes.step.as_ref() }.filter(|_| all.iter().any(is_put));
         self.remembers(with, work, |went| {
             if !goes.tags.is_empty() {
@@ -1140,6 +1142,16 @@ impl Follower {
             }
             if let Some(step) = step {
                 went.steps.insert(goes.card.clone(), step.clone());
+            }
+            if all.iter().any(is_text) {
+                went.texts.insert(goes.card.clone());
+            }
+            // Once the move went, nothing else says that its place is still to go.
+            if all.iter().any(|ask| ask.needs.is_some()) {
+                went.owes
+                    .entry(goes.card.clone())
+                    .or_default()
+                    .insert(Field::Place);
             }
             if let Some(off) = &goes.off {
                 went.off.insert(goes.card.clone(), off.clone());
@@ -1172,10 +1184,15 @@ impl Follower {
                 asks.did_not_move(&goes.card);
             }
         }
-        if !fields.is_empty() {
+        let has_place =
+            { all.iter().zip(&taken) }.any(|(ask, taken)| *taken && ask.of.contains(&Field::Place));
+        if !fields.is_empty() || has_place {
             self.remembers(with, work, |went| {
                 let had = went.fields.entry(goes.card.clone()).or_default();
                 had.extend(&fields);
+                if let Some(owes) = went.owes.get_mut(&goes.card).filter(|_| has_place) {
+                    owes.remove(&Field::Place);
+                }
             })
             .await;
         }
@@ -1272,6 +1289,7 @@ impl Follower {
     ) -> Result<Option<Look>, Stopped> {
         let work = &AtWork {
             releases: releases_here(with, work).await?,
+            texts: self.at(with, work, |its| its.kept.went.texts.clone()),
             ..work.clone()
         };
         let place = with.arrivals.place().await;
@@ -1382,6 +1400,7 @@ impl Follower {
         kept.left_alone
             .retain(|card| !look.is_whole && !read.contains(card.as_str()));
         kept.left_alone.extend(left_alone);
+        kept.went.texts.retain(|card| !read.contains(card.as_str()));
         // Where more cards went than one look asks for, the next minute goes on, and it is not in step before.
         let is_all = unsure == 0;
         if is_all {

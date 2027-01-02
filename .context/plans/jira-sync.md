@@ -718,6 +718,18 @@ The numbers 0.1 and "less than a second" are those of a site with some 50 issues
 | 5 | **Moves, once more**, in `CREW`, with a person's account | the bulk answer says `hasScreen` of a step and never the fields of its form. The question for one issue has them. A form marked the resolution as needed, and Jira took the step without it: 204, and the issue was finished with none. A rule in words of the company's own refuses with 400 and that one sentence, and names no field. An issue that is not there answers 404 | 6, 10.3 |
 | 2 | **The server's questions, as its own account** | the plan of the site is refused with 401, "scope does not match". The rights in a space, the space by its key and by its id, statuses, versions, rows, the bulk reading and comments answer with 200. Two issues whole are 20,385 bytes | 4.2, 5 |
 
+**Tried on 2027-01-02,** for the second half of the way back (work item 838), with a person's account:
+
+| Try | What came out | It is used in |
+| --- | --- | --- |
+| **A text, there and back** | headings, marks, links, lists within lists, a list that begins at 3, blocks of code, a quote, a rule, a table and ticks came back as they were sent. Jira refuses code with another mark than a link, and a heading or a quote within a list or a quote, each with 400. An empty paragraph comes back as an empty text | 2.3 |
+| **What a type needs** | `GET /issue/createmeta/<space>/issuetypes` has the types, and the same with a type's id has its fields. A field is needed when it says `required` and not `hasDefaultValue` | 6 |
+| **Make an issue, and find it** | 201 with its id and key. It stands in the first status of its workflow. A search for what our own account made there has the mark 0.6 seconds later. An empty search says nothing all the same (10.2, group 3) | 6, 10.2 |
+| **Who has it** | 204, and the same for nobody. Somebody whom Jira does not let have it is refused with 400, in a sentence that holds the id of their account, so that sentence is never shown. The list of those who can have it leaves out some whom Jira takes, so Brigade asks by the try itself | 6 |
+| **Labels** | each is put on and taken off by itself, and one that is not there is taken off without an error | 6 |
+| **The place** | 204, also behind itself and behind an issue of another space. Behind one that is not there: 400 | 6, 10.2 |
+| **The history by field** | `POST /changelog/bulkfetch` with the names of the fields has those alone, the newest first. Of a title it has the title from before, and of a description the older form of text | 10.2 |
+
 **Still to be tried:**
 
 | | Try | How | It decides |

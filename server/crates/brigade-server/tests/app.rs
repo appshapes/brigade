@@ -2728,9 +2728,12 @@ fn an_owner_lets_changes_go_to_a_space_of_jira() {
         (409, &json!("board_only_reads")),
         "{error}"
     );
-    jira.with(|there| there.lacks = None);
+    // Where the account may make nothing, all else goes there all the same.
+    jira.with(|there| there.lacks = Some("CREATE_ISSUES"));
     let writes = dana.ok(&world, "write-back", yes("10104", Some("10105")));
     assert_eq!(writes, json!({"writes": true}));
+    assert_eq!(ready(&mut kim, &world)["writes"].get("new_as"), None);
+    jira.with(|there| there.lacks = None);
     let first = ready(&mut kim, &world)["writes"].clone();
     assert_eq!(
         (&first["done_to"], &first["dropped_to"]),

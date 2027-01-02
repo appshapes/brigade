@@ -219,6 +219,15 @@ impl Jira {
         }
         let key = (of.team_ref.clone(), id);
         let (settled, at) = (settled(of, None), instant(now()));
+        let mut going = of.texts.clone();
+        if let What::Cards(cards, _) = &what {
+            going.extend(cards.iter().cloned());
+        }
+        let seen = Moment {
+            seconds: since.seconds + Self::OVERLAP,
+            nanos: 0,
+        };
+        let going = (&going, seen);
         let had = {
             let mut all = self.spaces();
             let its = all.its.entry(key.clone()).or_default();
@@ -232,17 +241,14 @@ impl Jira {
         let is_whole = had.is_none();
         let (space, kept, are_all) = match had {
             None => {
-                let whole = reading::whole(&self.calls, id, &settled, at, &AtomicUsize::new(0)).await?;
+                let whole =
+                    reading::whole(&self.calls, id, (&settled, at), going, &AtomicUsize::new(0)).await?;
                 let of = settled.clone();
                 let read = tokio::task::spawn_blocking(move || whole.space(&of, at));
                 let (space, kept) = read.await.map_err(|_| Trouble::Unread)??;
                 (space, kept, true)
             }
             Some(mut kept) => {
-                let seen = Moment {
-                    seconds: since.seconds + Self::OVERLAP,
-                    nanos: 0,
-                };
                 let since = Duration::from_secs(u64::try_from(at.seconds - since.seconds).unwrap_or(0));
                 // With the rows of all comes what was changed since those before, because the search can have been late with it.
                 let since = {
@@ -264,12 +270,7 @@ impl Jira {
                     (its.rows, its.nth) = (Some(Instant::now()), its.nth + 1);
                 };
                 let how = (since.as_secs() / 60 + 1, are_all, were_read);
-                let going = match &what {
-                    What::Cards(cards, _) => cards,
-                    _ => &BTreeSet::new(),
-                };
-                let read =
-                    reading::again(&self.calls, id, &mut kept, how, (going, seen), (&settled, at)).await;
+                let read = reading::again(&self.calls, id, &mut kept, how, going, (&settled, at)).await;
                 if let Err(trouble) = read
                     && trouble != Trouble::Unread
                 {

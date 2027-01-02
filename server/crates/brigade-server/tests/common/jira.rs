@@ -546,6 +546,10 @@ impl There {
                 let says = json!({"errorMessages": [format!("No project could be found with id '{id}'.")]});
                 Said::json(404, &says)
             }
+            ("GET", ["issue", "createmeta", ..]) if self.lacks == Some("CREATE_ISSUES") => {
+                let says = json!({"errorMessages": ["You cannot create work items in this space."]});
+                Said::json(400, &says)
+            }
             ("GET", ["issue", "createmeta", id, "issuetypes"]) => {
                 let types = self.space(id).unwrap().statuses.as_array().unwrap().iter();
                 let of = |one: &Value| {

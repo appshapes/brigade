@@ -72,6 +72,9 @@ pub struct Went {
     /// By the card, where ours puts it, by a way or in its list, until it was read. A tool where cards go by ways does not say who did that.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub steps: BTreeMap<String, Stepped>,
+    /// The cards that a title or a text of ours goes to, until it was read who wrote there in the moment before it.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub texts: BTreeSet<String>,
     /// By the card, whom ours takes off it, until all of that has gone: once some of it did, the card says otherwise who had it.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub off: BTreeMap<String, Off>,
@@ -707,6 +710,7 @@ impl Went {
         for (card, _) in changes.prints.iter().filter(|(_, print)| print.is_none()) {
             self.there.remove(card);
             self.tags.remove(card);
+            self.texts.remove(card);
             self.off.remove(card);
             self.along.remove(card);
             self.owes.remove(card);
@@ -1124,7 +1128,7 @@ impl One<'_> {
             Some(_) => set.list.clone(),
             None => {
                 let is_put = set.place.is_some() && self.card.ways != Ways::Anywhere;
-                Some(self.card.list.clone()).filter(|_| is_put)
+                is_put.then(|| self.card.list.clone())
             }
         };
         let (item, ours) = (self.due.item, &self.due.item.ours);
@@ -1136,7 +1140,6 @@ impl One<'_> {
     }
 
     /// What a field changes of the card, or why it does not go. None where that is not known before the next reading.
-
     fn set(&self, field: Field, (set, tags): (&mut Set, &mut BTreeSet<u64>)) -> Result<(), Option<Stays>> {
         let item = self.due.item;
         let takes = self.back.tool.takes;
