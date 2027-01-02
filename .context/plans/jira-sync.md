@@ -289,7 +289,6 @@ It also asks which statuses end work as done and which as dropped (section 2.5).
 **What Jira does not show can be counted only as "up to so many".** The space's total has every issue, also those that our account cannot open. A search gives only those that it can open. The difference was 1 where one issue was hidden [tried].
 
 - **It can be too high for a long time.** After an issue was moved to another space, the total of the old space still had it. That changed only with the next change of an issue there [tried]. In a quiet space this can take days, so a second reading does not help.
-  The time of the space's last change stays as well [tried], so an issue that left later than that is still in the total. The team's board knows which ones left, and the page takes them off (work item 839). It knows when it saw that, not when it was: a change in the space between the two makes the number too low until the next change.
 - **It is too low for about a second at most,** right after an issue was made [tried].
 - **The search is for everything in the space,** before we leave anything out: finished issues, epics and sub-tasks too. Otherwise what we choose not to bring would count as hidden.
 - So the page says "up to" when the two differ, and says nothing of it when they are equal. The total is read before the search and after it. When something changed between, both are read again.

@@ -10,7 +10,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use brigade_board::Board;
 use brigade_board::elsewhere::{STANDS_DONE, WHY_DAYS, WHY_EPIC, WHY_VERSION};
 use brigade_board::text::{line, same_without_case};
 use brigade_board::time::Instant;
@@ -194,21 +193,6 @@ pub struct Settled {
     pub here: ReleasesHere,
 }
 
-/// How many issues a team's board knows to have left a space later than `counted`, when something in the space was changed last.
-///
-/// Until the next change there Jira counts an issue that was moved away, so those are among the ones that it seems to hide, and they are not
-/// there. When one went is known by when it was seen here, which can be later: a change between the two makes the number on the page too low
-/// until the next one. That line is an "up to".
-#[must_use]
-pub fn went_since(board: &Board, space: &str, counted: Instant) -> usize {
-    let went = board.items().filter(|item| {
-        let is_jiras = item.elsewhere.as_ref().is_some_and(|from| from.tool == JIRA.key);
-        let mut left = item.said.left.iter();
-        is_jiras && item.said.on.1 != space && left.any(|(had, at)| had == space && *at > counted)
-    });
-    went.count()
-}
-
 /// How a status begins that ends work which is not going to be done. It is a proposal: the owner sees it before the space comes.
 const DROPS: [&str; 16] = [
     "reject",
@@ -235,7 +219,7 @@ fn looks_dropped(name: &str) -> bool {
 }
 
 members!(Project { id: String, key: String, name: String, style: String, private = "isPrivate": bool, insight: Insight });
-members!(Insight { total = "totalIssueCount": usize, changed = "lastIssueUpdateTime": String });
+members!(Insight { total = "totalIssueCount": usize });
 members!(Type { id: String, name: String, level = "hierarchyLevel": i64, statuses: Vec<Status> });
 members!(Status { id: String, name: String, group = "statusCategory": Group });
 members!(Group { key: String });
@@ -1506,7 +1490,6 @@ impl Kept {
             more_fields,
             stays,
             behind: behind.map(|(_, one)| one).collect(),
-            counted: instant(&space.insight.changed),
             releases: Some(releases),
             releases_are: Some(out),
             could_be_versions: out == ReleasesAre::Epics && has_versions,
