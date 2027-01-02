@@ -313,21 +313,32 @@ const ACTS: Record<string, string> = {
   created: "added it", retitled: "changed the title", "description changed": "changed the description", unassigned: "took the assignment off", "tags removed": "took the tags off",
   "is open again": "opened it again", reopened: "opened it again", "comment changed": "changed a comment", "comment deleted": "deleted a comment", closed: "ended it",
 };
+/** A new key, as the history has it once the tool's name is off it or still in it. */
+const KEYED = /^is ([A-Z][A-Z0-9_]*-\d+)(?: in Jira)? now$/;
+const isAway = (words: string): boolean => words.startsWith("moved to the space ");
 /** What somebody did there, after their name: "commented", "moved it to Review and archived it". */
 export function cameSaid({ what, theirs }: Pick<CameIn, "what" | "theirs">): string {
   const all = wordsThere(what, theirs, "somebody").split("; ");
+  // A move to another space gives a new key and the project of that space, and is one thing that somebody did.
+  const space = all.find(isAway), key = all.map((one) => KEYED.exec(one)?.[1]).find(Boolean);
+  const moved = space && key ? [`${space} (now ${key})`, ...all.filter((one) => one !== space && !KEYED.test(one) && one !== "put in a project")] : all;
   // The card's end there and the work item's here are one thing that happened.
-  const some = all.filter((one) => !(all.length > 1 && (one === "closed" || one.startsWith("ended: ")) && all.some((other) => other === "archived" || other === "deleted")));
-  const words = some.map((one) => (one === "changed" ? `changed the ${tellsOf(theirs).card}` : ACTS[one]) ?? one.replace(/^created in /, "added it to ").replace(/^ended: .*/, "ended it").replace(/^moved to /, "moved it to ").replace(/^assigned to /, "assigned it to ").replace(/^tagged /, "tagged it ").replace(/^placed in .*/, "gave it another place").replace(/^(archived|deleted)$/, "$1 it").replace(/^followed no more$/, "let go of it"));
+  const some = moved.filter((one) => !(all.length > 1 && (one === "closed" || one.startsWith("ended: ")) && all.some((other) => other === "archived" || other === "deleted")));
+  const words = some.map((one) => (one === "changed" ? `changed the ${tellsOf(theirs).card}` : ACTS[one]) ?? one.replace(/^created in /, "added it to ").replace(/^ended: .*/, "ended it").replace(/^moved to /, "moved it to ").replace(/^assigned to /, "assigned it to ").replace(/^tagged /, "tagged it ").replace(/^put in a project$/, "put it in a project").replace(/^taken out of its project$/, "took it out of its project").replace(/^placed in .*/, "gave it another place").replace(/^(archived|deleted)$/, "$1 it").replace(/^followed no more$/, "let go of it"));
   // Two words of the board can be one thing that somebody did, and that a text is settled is the board's own affair.
   return listed([...new Set(words)].filter((one, _, all) => all.length === 1 || !/^(title|description) settled$/.test(one)));
 }
 
 /** What is said of work that nobody is named for, where the change does not say why either. */
 const ALONE: Record<string, string> = { reopened: "It is on the lists again", "ended: done": "It ended here, as done", "ended: dropped": "It ended here, as dropped" };
+/** The line of work that has another key because its space has one: nobody touched it, so the tool stands before it. */
+function rekeyed({ what, theirs }: Pick<CameIn, "what" | "theirs">): string | undefined {
+  const all = wordsThere(what, theirs, "somebody").split("; "), key = all.map((one) => KEYED.exec(one)?.[1]).find(Boolean);
+  return key && !all.some(isAway) ? [`${startInTool(theirs.tool)}: its key is ${key} now`, ...all.filter((one) => !KEYED.test(one))].join("; ") : undefined;
+}
 /** The whole line of it, by whoever `name` is. What the tool alone did stands before no name, and work that ends or comes back with what it is part of there was ended and opened by nobody, and placed by nobody. */
 export const cameLine = (one: Pick<CameIn, "what" | "theirs">, name: string | undefined): string =>
-  toolSaid({ what: one.what, theirs: one.theirs, ...(name && { by: name }) }) ?? ((!name && ALONE[one.what.split("; ").filter((words) => !isPlace(words)).join("; ")]) || `${name || "Somebody"} ${cameSaid(one)}`);
+  toolSaid({ what: one.what, theirs: one.theirs, ...(name && { by: name }) }) ?? rekeyed(one) ?? ((!name && ALONE[one.what.split("; ").filter((words) => !isPlace(words)).join("; ")]) || `${name || "Somebody"} ${cameSaid(one)}`);
 
 const more = (n: number, one: string, many = `${one}s`): string => `${count(n)} more ${n === 1 ? one : many}`;
 /** What is said of one card, where its reason is one of a card's own. */
