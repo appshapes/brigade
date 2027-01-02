@@ -366,7 +366,7 @@ why.* Brigade never goes through a status that nobody chose, because people get 
 | --- | --- |
 | Title, comments, assignee, place in the list | the same as at Trello. The assignee has to be somebody whom Jira lets be assigned there [read] |
 | Description | goes when the text from Jira came here whole, and stays otherwise. Markdown becomes Jira's form of text |
-| A tag | goes when it is a label that the site has already. No label is made, as at Trello. The tag of the type never goes |
+| A tag | goes when it is a label that the space has already, on an issue that came here. Jira has one list of labels for the whole site, and a label of another space is not known here. No label is made, as at Trello. The tag of the type never goes |
 | Another list | a transition |
 | Ended as done | nothing, when the issue is in a status that is "done here" already. Otherwise one transition to the one status that the yes names for finished work |
 | Dropped | one transition to the one status that the yes names for dropped work, also from a status that is "done here". The owner can also choose "stays as it is there", and the work item then says why |

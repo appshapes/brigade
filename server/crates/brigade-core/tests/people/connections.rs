@@ -412,7 +412,35 @@ fn what_ends_goes_where_the_owner_of_a_space_says() {
             .unwrap();
         assert!(followed.writes.is_some() && followed.gives.is_none());
     }
+    // The type that new work gets there is proposed with the first word and chosen by itself. To choose one turns nothing on, or off.
+    let new_work = |rig: &mut Rig, is_on: Option<bool>, new_as: Option<&str>| {
+        let (now, team) = (rig.now(), rig.team.clone());
+        let of = (team.as_str(), "jira", "10041");
+        let who = is("dana");
+        let outcome = connections::new_work(&mut rig.state, Some(&who), of, (is_on, new_as), now)?;
+        rig.took(outcome);
+        let followed = rig.state.teams[&rig.team]
+            .follows(&space.connection, "10041")
+            .unwrap();
+        let new_as = followed.space.clone().unwrap().new_as;
+        Ok::<_, Error>((followed.new_work.is_some(), new_as))
+    };
+    for (is_on, new_as, then) in [
+        (None, Some("10004"), (false, "10004")),
+        (Some(true), None, (true, "10004")),
+        (None, Some("10002"), (true, "10002")),
+        (Some(false), None, (false, "10002")),
+    ] {
+        let now = new_work(&mut rig, is_on, new_as).unwrap();
+        assert_eq!(now, (then.0, to(then.1)), "{is_on:?} {new_as:?}");
+    }
+    // Where else finished work goes is another word, and leaves the type as it is.
+    writes(&mut rig, true, Some(&ends("10104", None))).unwrap();
+    assert_eq!(new_work(&mut rig, None, None).unwrap(), (false, to("10002")));
     assert_eq!(writes(&mut rig, false, None).unwrap().0, None);
+    let refused = new_work(&mut rig, None, Some("10004")).unwrap_err();
+    assert_eq!(refused.details["reason"], "not_written");
+
     rig.done();
 }
 
