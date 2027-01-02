@@ -31,7 +31,7 @@ const STAYS: [Parameters<typeof staysSaid>[0], string][] = [
   [{ why: "kind_lacks_it", field: "state", from: "Someday", to: "Rejected", kind: "Bug" }, "It is still in “Someday” there, because a Bug has no “Rejected” in Jira."],
   [{ why: "kind_lacks_it", field: "state", from: "Someday", to: "Rejected", kind: "Epic" }, "It is still in “Someday” there, because an Epic has no “Rejected” in Jira."],
   [{ why: "no_list", field: "list" }, "No status in Ferry app goes with “Doing”."],
-    [{ why: "too_long" }, "A comment on it is too long for Jira."],
+  [{ why: "too_long" }, "A comment on it is too long for Jira."],
   [{ why: "too_long", field: "text" }, "Its description is too long for Jira."],
   [{ why: "password" }, "A comment on it has what looks like a password, which stays here."],
   [{ why: "password", field: "title" }, "Its title has what looks like a password, which stays here."],
@@ -43,11 +43,10 @@ const STAYS: [Parameters<typeof staysSaid>[0], string][] = [
   [{ why: "refused", kind: "Task", says: "Nobody can add work now" }, "Jira did not make a new Task of it, and says: “Nobody can add work now”. It is tried again within the hour."],
   [{ why: "waits" }, "Jira has not answered yet. It is there after that, mostly within a few minutes."],
   [{ why: "unread" }, "It cannot go to Jira now: Brigade’s server cannot read its own list of the work items it asked for. Please tell whoever runs the server. The reason is in its log. Once that is put right, this goes on by itself."],
-  [{ why: "unclear", on: "Quays" }, "Jira’s answer was lost, so it is not known whether this is in Quays. Look there first: a work item that is there comes here as one of its own. If there is none, put this there."],
-  [{ why: "not_made" }, "It is not in Ferry app yet, and Brigade does not know why. Look there first: a work item that is there comes here as one of its own. If there is none, put this there."],
-  [{ why: "no_card" }, "It does not go to Ferry app, because the type of work that was chosen for new work is not there any more. An owner of the team can choose another one on the page Jira."],
-  [{ why: "full" }, "It can take no more changes, so it does not go to Jira."],
-
+  [{ why: "unclear", on: "Quays" }, "Jira’s answer was lost, so it is not known whether this is in Quays. Look there first: if it is there, it comes here as a work item of its own. If it is not, put this one there."],
+  [{ why: "not_made" }, "It is not in Ferry app yet, and Brigade does not know why. Look there first: if it is there, it comes here as a work item of its own. If it is not, put this one there."],
+  [{ why: "no_card" }, "The type that was chosen for new work is not in Ferry app any more. An owner of the team can choose another one on the page Jira."],
+  [{ why: "full" }, "It can take no more changes."],
   [{ why: "of tomorrow" }, "It is another in Jira."],
 ];
 const has = (again_hours: number, who: { who: string | undefined; isYou: boolean } = { who: "Sam Okafor", isYou: false }) => ({ board: "Ferry app", list: "Doing", ...who, jira: { again_hours } });
@@ -105,7 +104,7 @@ test("why a change stays here is said in the words for Jira, with the time until
   const nobody = has(1, { who: undefined, isYou: false });
   assert.equal(allStays([{ why: "nobody_there", field: "person" }], nobody), "");
   assert.match(staysSaid({ why: "refused", field: "person" }, nobody), /^Jira did not take the change\. /);
-
+  assert.equal(waitSaid(3, tellsOf(space())), "3 work items are on their way to Jira, which has not answered yet. They are there after that, mostly within a few minutes.");
 });
 
 test("how work ends there is what was chosen, or else the first status of each kind, and what a type lacks is said", () => {
@@ -143,7 +142,6 @@ test("who reads what goes to a space is said before it goes, and what it becomes
   assert.deepEqual([of(0, 0), of(2, 0), of(2, 1)], [says, `${says} Its comments so far stay here.`, `${says} Its file stays here, and its comments so far.`]);
   assert.deepEqual([needsSaid([]), needsSaid(["Severity"]), needsSaid(["Severity", "Team"]), needsSaid(["Severity", "Team", "Area"])], [undefined, "needs “Severity”", "needs “Severity” and “Team”", "needs “Severity” and 2 others"]);
 });
-
 
 // Why Brigade cannot open it nobody knows, and the page lays it at nobody's door. It waits for an owner, because whoever closed it may have meant it.
 test("a space that Brigade cannot open any more, or can again, says so and what an owner can do", () => {
@@ -499,6 +497,7 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       switches.stands = { space, writes: yes };
       await on.open("jira");
       await part.getByText("Nobody has chosen yet what it becomes there.").waitFor();
+      await becomes.getByText("not chosen yet", { exact: true }).waitFor();
       assert.equal(await isOff(), true);
       await becomes.click();
       await page.getByRole("option", { name: "Task" }).waitFor();
@@ -541,7 +540,6 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       switches.stands = { ...switches.stands, writes: { ...yes, new_as: { id: "10002", name: "Story" } }, new_work };
       await on.open("jira");
       await part.getByText("a Story", { exact: true }).waitFor();
-
 
       // Whoever adds something reads who reads it, and what it becomes.
       await on.open("board");

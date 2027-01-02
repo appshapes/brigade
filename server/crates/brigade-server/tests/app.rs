@@ -2720,7 +2720,11 @@ fn an_owner_lets_changes_go_to_a_space_of_jira() {
     let writes = dana.ok(&world, "write-back", yes("10104", Some("10105")));
     assert_eq!(writes, json!({"writes": true}));
     assert_eq!(ready(&mut kim, &world)["writes"].get("new_as"), None);
-    jira.with(|there| there.lacks = None);
+    // Nor does an owner get a type that wants what nobody here fills in.
+    jira.with(|there| (there.lacks, there.wants) = (None, Some("Severity")));
+    dana.ok(&world, "write-back", yes("10104", Some("10105")));
+    assert_eq!(ready(&mut kim, &world)["writes"].get("new_as"), None);
+    jira.with(|there| there.wants = None);
     let first = ready(&mut kim, &world)["writes"].clone();
     assert_eq!(
         (&first["done_to"], &first["dropped_to"]),
