@@ -646,7 +646,7 @@ async fn new_work_goes_there_no_more_when_the_file_was_lost() {
     let mut site = Site::with_new_work("ways-no-more").await;
     let (item, _) = site.lost("Paint the gate").await;
     site.owner(|browser, team, tool, board| {
-        ConnectionAsk::NewWork(browser, team, tool, board, (false, None))
+        ConnectionAsk::NewWork(browser, team, tool, board, (Some(false), None))
     })
     .await;
     site.loses_its_file().await;
@@ -694,8 +694,10 @@ async fn its_board_was_brought_again_meanwhile() {
         ConnectionAsk::WriteBack(browser, team, tool, board, (true, false), None)
     })
     .await;
-    site.owner(|browser, team, tool, board| ConnectionAsk::NewWork(browser, team, tool, board, (true, None)))
-        .await;
+    site.owner(|browser, team, tool, board| {
+        ConnectionAsk::NewWork(browser, team, tool, board, (Some(true), None))
+    })
+    .await;
     site.looks(true).await;
     site.settles_down().await;
     assert!(

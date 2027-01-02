@@ -165,13 +165,13 @@ pub enum ConnectionAsk {
     ),
     /// Have what is changed here go to a space of Jira, and work that ends here to these statuses of it: as for letting go of one.
     WriteBackTo(Option<String>, String, &'static str, String, EndsGoTo),
-    /// Have new work go to one too, or no more, and get that type there from now on: as for letting go of one.
+    /// Have new work go to one too, or no more, or as it does now, and get that type there from now on: as for letting go of one.
     NewWork(
         Option<String>,
         String,
         &'static str,
         String,
-        (bool, Option<String>),
+        (Option<bool>, Option<String>),
     ),
     /// Take one back that the server's account was added to again, and when that was; and since when it is in the workspace, where the whole
     /// of it is the team's.

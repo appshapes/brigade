@@ -1919,6 +1919,14 @@ export interface Switch {
   whole?: true;
   /** Of files: the boards at another tool to which those go that are added here, or will once it is on. */
   goes_to?: { id: string; name: string }[];
+  /** Of a tool: the boards there that what is changed here goes to, and waits to go to while it is off. */
+  sends_to?: SendsTo[];
+}
+/** `went`: how many files hang on its cards that were put there from here. */
+export interface SendsTo {
+  id: string;
+  name: string;
+  went?: number;
 }
 
 /** The picture that an owner of the team chose for it: `url`, a `data:` address, where the page asked for it and did not have it. */
@@ -2246,8 +2254,8 @@ export interface Requests {
   /** Whether that can be, of a space of Jira that is here. */
   "may-write": { asks: OfBoard; answers: MayWriteAnswer };
   /** Whether what is made here goes there too, which it does only while what changes here goes there. Another board that had it gives it up. */
-    /** `new_as`: in a space the type of work that it becomes there, which can be chosen before new work goes there. */
-  "new-work": { asks: OfBoard & { is_on: boolean; new_as?: string }; answers: { new_work: boolean } };
+    /** `new_as`: in a space the type of work that it becomes there, which can be chosen before new work goes there. Alone it leaves `is_on` as it is. */
+  "new-work": { asks: OfBoard & { is_on?: boolean; new_as?: string }; answers: { new_work: boolean } };
   /** The types of work that somebody can make in a space that is here, each with the fields that a new one needs and that Brigade has nothing for. */
   "new-work-there": { asks: OfBoard; answers: { types: TypeThere[] } };
   star: { asks: StarAsk; answers: StarAnswer };

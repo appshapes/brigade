@@ -531,6 +531,18 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       await part.getByText("a Story", { exact: true }).waitFor();
       assert.equal(switches.stands.new_work?.since, since);
 
+      // Nor does it turn on again what another owner stopped since this page was read.
+      const { new_work, ...stopped } = switches.stands;
+      switches.stands = stopped;
+      await becomes.click();
+      await page.getByRole("option", { name: "Task" }).click();
+      await part.getByText("a Task", { exact: true }).waitFor();
+      assert.equal(switches.stands.new_work, undefined);
+      switches.stands = { ...switches.stands, writes: { ...yes, new_as: { id: "10002", name: "Story" } }, new_work };
+      await on.open("jira");
+      await part.getByText("a Story", { exact: true }).waitFor();
+
+
       // Whoever adds something reads who reads it, and what it becomes.
       await on.open("board");
       await page.keyboard.press("c");

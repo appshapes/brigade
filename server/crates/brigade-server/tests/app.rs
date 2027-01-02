@@ -2286,10 +2286,15 @@ fn with_trello(world: World, trello: &Trello, more: &Value) -> World {
 }
 
 /// Turns a tool on, from the server's next start on.
-fn with_tool(mut world: World, tool: &str, is: Value) -> World {
+fn with_tool(world: World, tool: &str, is: Value) -> World {
+    configured(world, |config| config[tool] = is)
+}
+
+/// Starts the server once more with this changed in the app's file.
+fn configured(mut world: World, does: impl FnOnce(&mut Value)) -> World {
     let path = world.scratch.join("app.json");
     let mut config: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    config[tool] = is;
+    does(&mut config);
     std::fs::write(&path, config.to_string()).unwrap();
     world.server.stop();
     world.server = Server::start(&world.scratch, &world.arguments);
@@ -2686,7 +2691,7 @@ fn an_owner_lets_changes_go_to_a_space_of_jira() {
     }
 
     is["write_back"] = json!(true);
-    let world = with_tool(world, "jira", is);
+    let world = with_tool(world, "jira", is.clone());
     let one = ready(&mut dana, &world);
     assert_eq!(
         one["space"]["ends"][1],
@@ -2749,9 +2754,11 @@ fn an_owner_lets_changes_go_to_a_space_of_jira() {
     let types = dana.ok(&world, "new-work-there", of.clone());
     let task = json!({"id": "10001", "name": "Task", "wants": []});
     assert!(types["types"].as_array().unwrap().contains(&task), "{types}");
-    let new = |is_on: bool, new_as: Option<&str>| {
+    let new = |is_on: Option<bool>, new_as: Option<&str>| {
         let mut new = of.clone();
-        new["is_on"] = json!(is_on);
+        if let Some(is_on) = is_on {
+            new["is_on"] = json!(is_on);
+        }
         if let Some(new_as) = new_as {
             new["new_as"] = json!(new_as);
         }
@@ -2759,7 +2766,7 @@ fn an_owner_lets_changes_go_to_a_space_of_jira() {
     };
     jira.with(|there| there.wants = Some("Severity"));
     for wrong in ["10001", "1", "x"] {
-        let (status, error) = dana.ask(&world, "new-work", new(true, Some(wrong)));
+        let (status, error) = dana.ask(&world, "new-work", new(Some(true), Some(wrong)));
         assert_eq!(
             (status, &error["details"]["field"]),
             (400, &json!("new_as")),
@@ -2768,10 +2775,20 @@ fn an_owner_lets_changes_go_to_a_space_of_jira() {
     }
     jira.with(|there| there.wants = None);
     assert_eq!(ready(&mut kim, &world).get("new_work"), None);
-    dana.ok(&world, "new-work", new(true, Some("10001")));
-    assert!(ready(&mut kim, &world)["new_work"]["since"].is_string());
-    dana.ok(&world, "new-work", new(false, None));
+    dana.ok(&world, "new-work", new(Some(true), Some("10001")));
+    let said = ready(&mut kim, &world)["new_work"].clone();
+    assert!(said["since"].is_string());
+    // A type alone says nothing of whether it goes there: an owner who has an old page open turns nothing on that another one stopped.
+    let type_alone = dana.ok(&world, "new-work", new(None, Some("10001")));
+    assert_eq!(
+        (type_alone, &ready(&mut kim, &world)["new_work"]),
+        (json!({"new_work": true}), &said)
+    );
+    dana.ok(&world, "new-work", new(Some(false), None));
+    let type_alone = dana.ok(&world, "new-work", new(None, Some("10001")));
+    assert_eq!(type_alone, json!({"new_work": false}));
     assert_eq!(ready(&mut kim, &world).get("new_work"), None);
+    assert_eq!(dana.ask(&world, "new-work", new(None, None)).0, 400);
 
     let board = kim.ok(&world, "board", json!({"team_ref": world.team}));
     let item = { board["items"].as_array().unwrap().iter() }.find(|item| item["key"] == "QUAY-4");
@@ -2783,9 +2800,39 @@ fn an_owner_lets_changes_go_to_a_space_of_jira() {
         assert!(since.elapsed() < Duration::from_secs(60));
         std::thread::sleep(Duration::from_millis(50));
     }
-    let mut no = of;
+
+    // With Jira off for the team an owner ends it all the same, and nothing else is there.
+    let turns = |is: &str| json!({"team_ref": world.team, "name": "jira", "is": is});
+    let sends = |switches: &Value| {
+        let mut all = switches["trials"].as_array().unwrap().iter();
+        all.find(|one| one["name"] == "jira").unwrap()["sends_to"].clone()
+    };
+    let off = dana.ok(&world, "trial", turns("off"));
+    assert_eq!(
+        (&sends(&off)[0]["id"], sends(&off).as_array().unwrap().len()),
+        (&json!(space), 1)
+    );
+    let mut no = of.clone();
     no["is_on"] = json!(false);
+    assert_eq!(kim.ask(&world, "write-back", no.clone()).0, 403);
+    assert_eq!(Browser::default().ask(&world, "write-back", no.clone()).0, 401);
+    assert_eq!(dana.ask(&world, "write-back", yes("10104", Some("10105"))).0, 404);
+    assert_eq!(
+        dana.ok(&world, "write-back", no.clone()),
+        json!({"writes": false})
+    );
+    assert_eq!(sends(&dana.ok(&world, "trial", turns("everybody"))), Value::Null);
+    assert_eq!(ready(&mut kim, &world).get("writes"), None);
+
+    // The same while the whole server is without Jira, where the yes stands on.
+    dana.ok(&world, "write-back", yes("10104", None));
+    let world = configured(world, |config| {
+        drop(config.as_object_mut().unwrap().remove("jira"))
+    });
+    assert_eq!(kim.ask(&world, "write-back", no.clone()).0, 403);
+    assert_eq!(dana.ask(&world, "write-back", yes("10104", None)).0, 404);
     assert_eq!(dana.ok(&world, "write-back", no), json!({"writes": false}));
+    let world = with_tool(world, "jira", is);
     assert_eq!(ready(&mut kim, &world).get("writes"), None);
 }
 
@@ -3122,11 +3169,10 @@ fn a_space_of_jira_is_brought_and_let_go_of() {
     let whole = rows(&mut kim, &world).0;
     assert_eq!(whole.len(), shown.len() + 3);
 
-    // Nothing goes to Jira, a file neither, also where its id and its account may both write. To turn it off is refused by that alone, where a
-    // yes would also need an answer of Trello's today.
+    // Nothing goes to Jira, a file neither, also where its id and its account may both write. That nothing goes an owner can always
+    // say, as they do below.
     for (name, more) in [
         ("write-back", json!({"is_on": true})),
-        ("write-back", json!({"is_on": false})),
         ("new-work", json!({"is_on": true})),
         ("files-come", json!({"says": "both"})),
         ("files-come", json!({"says": "go"})),
@@ -3141,6 +3187,8 @@ fn a_space_of_jira_is_brought_and_let_go_of() {
     dana.ok(&world, "bring", press(&again));
     followed(&mut dana, &world);
     assert_eq!(kim.ok(&world, "board", asked.clone())["cursor"], before);
+    let no = with(json!({"is_on": false}));
+    assert_eq!(dana.ok(&world, "write-back", no), json!({"writes": false}));
 
     // Brigade is put out of the space and let in again: it goes on once an owner has put a new code there, and by nothing else. Whoever goes on
     // after a pause has it looked at, here in the place of the minute.
@@ -3710,12 +3758,28 @@ fn a_board_that_is_here_follows_trello_and_can_wait() {
     until(&mut kim, "new work goes there", &|one| {
         one["new_work"]["by"].is_string()
     });
+    // While Trello is off for the team its owner ends that too, and can have nothing go there. The switch says where it goes until then.
+    let turns = |owner: &mut Browser, is: &str| {
+        let asks = json!({"team_ref": world.team, "name": "trello", "is": is});
+        let all = owner.ok(&world, "trial", asks)["trials"].clone();
+        let all = all.as_array().unwrap();
+        all.iter().find(|one| one["name"] == "trello").unwrap()["sends_to"].clone()
+    };
+    let named = turns(&mut dana, "off");
+    assert_eq!(named, json!([{"id": board, "name": is["boards"][0]["name"]}]));
+    assert_eq!(kim.ask(&world, "write-back", writes(false)).0, 403);
+    assert_eq!(Browser::default().ask(&world, "write-back", writes(false)).0, 401);
+    for name in ["write-back", "new-work"] {
+        let (status, error) = dana.ask(&world, name, writes(true));
+        assert_eq!((status, &error["details"]["reason"]), (404, &json!("not_on")));
+    }
     assert_eq!(
         dana.ok(&world, "write-back", writes(false)),
         json!({"writes": false})
     );
+    assert_eq!(turns(&mut dana, "everybody"), Value::Null);
     until(&mut kim, "it writes there no more", &|one| {
-        one["writes"].is_null()
+        one["id"] == board && one["writes"].is_null()
     });
 
     // The files on its cards come on an owner's word alone, where the team has files on.
@@ -4970,5 +5034,23 @@ fn a_file_with_a_date_ahead_of_an_owners_yes_stays_here() {
         let mut hang = hang();
         hang.sort();
         assert_eq!(hang, went, "round {nth}");
+    }
+
+    // With Trello off its page is not there, and the owner reads at the switch how many of them stay there.
+    dana.ok(&world, "trial", trial("trello", "off"));
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        let all = dana.ok(&world, "trials", json!({"team_ref": world.team}));
+        let all = all["trials"].as_array().unwrap();
+        let sends = &all.iter().find(|one| one["name"] == "trello").unwrap()["sends_to"];
+        assert_eq!(
+            (&sends[0]["id"], sends.as_array().unwrap().len()),
+            (&json!(board), 1)
+        );
+        if sends[0]["went"] == 3 {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{sends}");
+        std::thread::sleep(Duration::from_millis(50));
     }
 }

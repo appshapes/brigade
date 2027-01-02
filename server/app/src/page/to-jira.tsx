@@ -21,8 +21,8 @@ const lets = (team_ref: string, board: BoardFollowed, { done, dropped }: GoesTo)
   ask("write-back", { ...askOf(team_ref, board), is_on: true, done_to: done, ...(dropped !== undefined && { dropped_to: dropped }) }, AbortSignal.timeout(LOADS));
 
 /** Has new work go there or not, and become that type of work. */
-const newWork = (team_ref: string, board: BoardFollowed, is_on: boolean, new_as?: string) =>
-  ask("new-work", { ...askOf(team_ref, board), is_on, ...(new_as !== undefined && { new_as }) }, AbortSignal.timeout(LOADS));
+const newWork = (team_ref: string, board: BoardFollowed, is: { is_on?: boolean; new_as?: string }) =>
+  ask("new-work", { ...askOf(team_ref, board), ...is }, AbortSignal.timeout(LOADS));
 
 /** What is chosen there: the one that was sent, until the server says so. Another choice waits for that: it would take the first back. */
 function useChoice<T>(said: T, key: (one: T) => string, sends: (to: T) => Promise<unknown>) {
@@ -114,7 +114,7 @@ function NewWork({ board, isYours }: { board: BoardFollowed; isYours: boolean })
   const [asks, setAsks] = useState(false);
   const row = useRef<HTMLInputElement>(null);
   const stops = useAct(() => undefined);
-  const { is: type, ...chooses } = useChoice<NewAs | undefined>(writes?.new_as, (one) => one?.id ?? "", (to) => newWork(team_ref, board, new_work !== undefined, to!.id));
+  const { is: type, ...chooses } = useChoice<NewAs | undefined>(writes?.new_as, (one) => one?.id ?? "", (to) => newWork(team_ref, board, { new_as: to!.id }));
   const may = !writes?.lacks?.includes("make");
   const says = !may ? `Brigade may not make work items in ${name}. An admin of the space can let it.` : new_work ? "Whoever adds something can still keep it here." : type ? "Whoever adds something can still put it there." : "Nobody has chosen yet what it becomes there.";
   const becomes = may && <Becomes board={board} type={type} waits={chooses.waits} pick={isYours ? chooses.pick : undefined} />;
@@ -126,7 +126,7 @@ function NewWork({ board, isYours }: { board: BoardFollowed; isYours: boolean })
   // What goes there by now can always be stopped.
   const isOff = new_work ? stops.isSent : !may || !type || chooses.waits;
   // Turned on it asks first, because others read it then. To stop needs no question: what is there stays there.
-  const press = () => !isOff && (new_work ? void stops.run(() => newWork(team_ref, board, false)) : setAsks(true));
+  const press = () => !isOff && (new_work ? void stops.run(() => newWork(team_ref, board, { is_on: false })) : setAsks(true));
   const failed = stops.failed ?? chooses.failed;
   return (
     <>
@@ -181,7 +181,7 @@ function LetsNewWorkGo({ board, type: had, close }: { board: BoardFollowed; type
       {failed && <p role="alert">{failed}</p>}
       <div className="acts">
         <button type="button" autoFocus onClick={close}>Not now</button>
-        <button type="button" className="first" aria-disabled={isSent} onClick={() => void run(() => newWork(team_ref, board, true, type.id))}>Let it go there</button>
+        <button type="button" className="first" aria-disabled={isSent} onClick={() => void run(() => newWork(team_ref, board, { is_on: true, new_as: type.id }))}>Let it go there</button>
       </div>
     </Dialog>
   );

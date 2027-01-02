@@ -286,6 +286,15 @@ impl Followed {
         then
     }
 
+    /// Whether what is changed here goes there, or waits to go: an owner's yes stands. One that was cut off, but for a board that is only
+    /// closed there, asks for a new yes once it is back.
+    #[must_use]
+    pub fn goes_there(&self) -> bool {
+        let is_over = { self.cut.as_ref() }.is_some_and(|cut| cut.is.is_for_the_owner());
+        self.is == Stage::Here && self.writes.is_some() && !is_over
+    }
+
+    /// Whether a file that is added here can go there: something is written to it, and its files do not stay where they are.
     /// Whether a file that is added here can go there: something is written to it, and its files do not stay where they are. None goes to a
     /// space of Jira.
     #[must_use]
@@ -1058,9 +1067,13 @@ pub(crate) fn give_to(team: &Team, boards: &BTreeSet<String>, by: &str, now: Tim
 /// board by now, where the tool says: taken off after that, the yes ends. A space of Jira needs `ends`, and another choice of them alone
 /// leaves the yes as it is.
 ///
+/// That no more goes there an owner says also while the tool is off for the team, or for the whole server: what is changed here waits then
+/// under the yes, and would go once it is on again.
+///
 /// # Errors
-/// `not_member`, `not_owner` or `not_on` for whoever may not; `conflict` for a board that is not here, and where another team of
-/// this server writes to it; `invalid_input` for a space without an end, or with one that is not what the owner said it is.
+/// `not_member` or `not_owner` for whoever may not, and `not_on` to have it go where the tool is off; `conflict` for a board that is not
+/// here, and where another team of this server writes to it; `invalid_input` for a space without an end, or with one that is not what the
+/// owner said it is.
 pub fn write_back(
     state: &mut State,
     browser: Option<&str>,
@@ -1068,7 +1081,12 @@ pub fn write_back(
     ((is_on, with_files), stands, ends): ((bool, bool), Option<&str>, Option<&EndsGoTo>),
     now: Timestamp,
 ) -> Result<Outcome, Error> {
-    let (team, by) = owner(state, browser, (team_ref, tool), now)?;
+    let (team, by) = if is_on {
+        owner(state, browser, (team_ref, tool), now)?
+    } else {
+        let person_id = crate::access::owner(state, browser, team_ref, now)?;
+        (&state.teams[team_ref], person_id)
+    };
     let had = team.connected(tool).and_then(|(connection, had)| {
         let followed = had.boards.get(board).filter(|board| board.is == Stage::Here)?;
         Some((connection, followed))
@@ -1125,8 +1143,10 @@ pub fn write_back(
     Ok(crate::access::outcome(state, events, result, now))
 }
 
-/// An owner of the team has new work go to a board there too, or no more. Of one that stands so already it changes nothing. `new_as`: the id of
-/// the type that it gets from now on, also where somebody puts it there by itself, in a tool that has several.
+/// An owner of the team has new work go to a board there too, or no more; with neither said it stays as it is, whoever said it meanwhile. Of
+/// one that stands so already it changes nothing. `new_as`: the id of the type that it gets from now on, also where somebody puts it there by
+/// itself, in a tool that has several.
+
 ///
 /// # Errors
 /// `not_member`, `not_owner` or `not_on` for whoever may not; `conflict` for a board that is not here, for one that nothing that is
@@ -1135,7 +1155,7 @@ pub fn new_work(
     state: &mut State,
     browser: Option<&str>,
     (team_ref, tool, board): (&str, &str, &str),
-    (is_on, new_as): (bool, Option<&str>),
+    (is_on, new_as): (Option<bool>, Option<&str>),
     now: Timestamp,
 ) -> Result<Outcome, Error> {
     let (team, by) = owner(state, browser, (team_ref, tool), now)?;
@@ -1149,6 +1169,7 @@ pub fn new_work(
             "not_followed",
         ));
     };
+    let is_on = is_on.unwrap_or(followed.new_work.is_some());
     if (is_on || new_as.is_some()) && followed.writes.is_none() {
         return Err(Error::conflict(
             "Nothing that is changed here goes to that board. Turn that on first.",

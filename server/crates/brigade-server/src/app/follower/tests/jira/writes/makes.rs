@@ -6,7 +6,7 @@ impl Space {
     /// What is made here goes there too. What was made in the very second of the yes does not go, so this ends in the next.
     async fn new_work_goes(&self) {
         self.owner(|browser, team, tool, space| {
-            ConnectionAsk::NewWork(browser, team, tool, space, (true, None))
+            ConnectionAsk::NewWork(browser, team, tool, space, (Some(true), None))
         })
         .await;
         in_the_next_second().await;

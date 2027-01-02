@@ -478,10 +478,19 @@ fn a_place_goes_between_the_same_two() {
     way.is_in_step();
 }
 
-/// Between what goes and what is read of it somebody here changes the same again. The answer of the first takes nothing back.
+/// Between what goes and what is read of it somebody here changes the same again. The answer of the first takes nothing back, also of a card
+/// that is marked as complete on an open list.
 #[test]
 fn what_is_changed_here_again_meanwhile_is_not_undone() {
+    for is_complete in [false, true] {
+        changed_here_again_meanwhile(is_complete);
+    }
+}
+
+fn changed_here_again_meanwhile(is_complete: bool) {
     let mut way = Ways::new();
+    way.both.card(6).complete(is_complete);
+    way.both.looks();
     let (doing, done) = (way.both.goes["Doing"].clone(), way.both.goes["Done"].clone());
     let set = |list: &str, title: &str| Fields {
         title: Some(title.to_owned()),

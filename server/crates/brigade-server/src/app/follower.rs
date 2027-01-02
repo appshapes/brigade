@@ -971,7 +971,7 @@ impl Follower {
             let (Some(look), Some(work)) = (look, may_go(with, work).await?) else {
                 return Ok(None);
             };
-            let ways = self.ways(with, &work, &look).await?;
+            let ways = self.ways(with, &work, &look).await?.of(&some);
             // A tool gives no way either where the account may move nothing. That is the board's, and no card's.
             let has_no_way = ways.stays.iter().any(|one| one.why == Stays::NoWay);
             if has_no_way {
@@ -1133,13 +1133,13 @@ impl Follower {
     ) -> Result<Card, Stopped> {
         let all = asks.card(goes);
         let is_put = |ask: &Ask| ask.of.contains(&Field::List) || ask.of.contains(&Field::Place);
-        let stands_in = { goes.set.stands_in.as_ref() }.filter(|_| all.iter().any(is_put));
+        let step = { goes.step.as_ref() }.filter(|_| all.iter().any(is_put));
         self.remembers(with, work, |went| {
             if !goes.tags.is_empty() {
                 went.tags.entry(goes.card.clone()).or_default().extend(&goes.tags);
             }
-            if let Some(list) = stands_in {
-                went.steps.insert(goes.card.clone(), list.clone());
+            if let Some(step) = step {
+                went.steps.insert(goes.card.clone(), step.clone());
             }
             if let Some(off) = &goes.off {
                 went.off.insert(goes.card.clone(), off.clone());
@@ -1314,7 +1314,7 @@ impl Follower {
         if !kept.went.steps.is_empty()
             && let Some(board) = Arc::make_mut(&mut look.source).boards.first_mut()
         {
-            kept.went.says_whose(board, begun);
+            kept.went.says_whose(board);
         }
         self.meets(with, work, &look.source).await?;
 

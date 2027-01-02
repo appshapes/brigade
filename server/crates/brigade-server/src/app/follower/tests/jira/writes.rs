@@ -510,6 +510,39 @@ async fn nothing_goes_without_a_yes() {
     assert_eq!(space.told(), ["1004104 comment"]);
 }
 
+/// An owner takes the yes back while Jira is off for the team. What was done meanwhile never goes: not once it is on again, and not by a new
+/// yes, after which what is done goes.
+#[tokio::test]
+async fn what_waited_while_jira_was_off_never_goes() {
+    let space = Space::writes("off-and-over").await;
+    space.turns(None).await;
+    space
+        .at
+        .opens(0, "QUAY-4", &[("21", "10103", NO_FORM), ("31", "10101", NO_FORM)]);
+    space.moves(4, "In review").await;
+    space
+        .does(4, json!({"do": "comment", "text": "While it is off."}))
+        .await;
+    space.after(61).await;
+    space
+        .owner(|browser, team, tool, space| {
+            ConnectionAsk::WriteBack(browser, team, tool, space, (false, false), None)
+        })
+        .await;
+    space.turns(Some(For::Everybody)).await;
+    space.after(61).await;
+    assert!(space.stands().await.get("writes").is_none());
+    assert_eq!(space.told().len(), 0);
+    space.ends_go_to(None).await;
+    space.after(61).await;
+    assert_eq!(space.told().len(), 0);
+    space
+        .does(4, json!({"do": "comment", "text": "From after."}))
+        .await;
+    space.after(1).await;
+    assert_eq!(space.told(), ["1004104 comment"]);
+}
+
 /// While the server's operator lets nothing go to Jira, nothing goes, whatever an owner said before, and the page has nothing of it. That yes
 /// is over. Once they let it again an owner is asked anew, and what was said meanwhile stays here.
 #[tokio::test]
@@ -712,6 +745,122 @@ async fn what_was_too_much_goes_a_little_later() {
     let had = count();
     space.after(61).await;
     assert_eq!((space.told().len(), count()), (3, had));
+}
+
+/// What was done here and went there comes back as ours: nothing says that somebody in Jira did it, and the page has none of it under what is
+/// another here than there.
+#[tokio::test]
+async fn what_comes_back_from_there_is_ours() {
+    let space = Space::writes("echo").await;
+    let news = async || {
+        let stands = space.stands().await;
+        let item = space.item(4).await;
+        let all = item["history"].as_array().unwrap().iter();
+        let theirs = all.filter(|one| one["theirs"].is_object() && one["theirs"]["old"] != true);
+        let mut apart = stands["apart"][0]["what"].as_array().cloned().unwrap_or_default();
+        // What is dropped here leaves its release here, and Jira has it in that one still.
+        apart.retain(|what| what != "no_release");
+        (apart, theirs.cloned().collect::<Vec<_>>())
+    };
+    let steps = [
+        (
+            json!({"do": "move", "list": "in-review"}),
+            ("21", "10103"),
+            "In review",
+        ),
+        (json!({"do": "state", "is": "done"}), ("31", "10104"), "Shipped"),
+        (
+            json!({"do": "move", "list": "in-review"}),
+            ("41", "10103"),
+            "In review",
+        ),
+        (
+            json!({"do": "state", "is": "dropped"}),
+            ("51", "10105"),
+            "Not going to happen",
+        ),
+        (
+            json!({"do": "move", "list": "in-review"}),
+            ("41", "10103"),
+            "In review",
+        ),
+    ];
+    let nothing = (Vec::new(), Vec::new());
+    for (act, (step, to), there) in steps {
+        if act["do"] == "move" {
+            space.does(4, json!({"do": "state", "is": "open"})).await;
+        }
+        space.at.opens(0, "QUAY-4", &[(step, to, NO_FORM)]);
+        space.does(4, act.clone()).await;
+        space.looks().await;
+        assert_eq!(space.status("QUAY-4"), there, "{act}");
+        for minutes in [0, 1, 61] {
+            space.after(minutes).await;
+            assert_eq!(news().await, nothing, "{act} {minutes}");
+        }
+    }
+}
+
+/// What somebody here or there does while an end is on its way: a move here stands and goes next, and another end there is Jira's.
+#[tokio::test]
+async fn what_is_done_while_an_end_is_on_its_way_is_whose_it_is() {
+    let space = Space::writes("end").await;
+    let (ends, goes_on) = (("31", "10104", NO_FORM), ("41", "10102", NO_FORM));
+    space.at.opens(0, "QUAY-5", &[ends.clone(), goes_on]);
+    space.does(5, json!({"do": "state", "is": "done"})).await;
+    let goes_on = async {
+        space.does(5, json!({"do": "state", "is": "open"})).await;
+        space.moves(5, "Doing").await;
+    };
+    space.looks_while("1004105 31", goes_on).await;
+    let item = space.item(5).await;
+    let is = (item["state"].as_str(), item["list"].as_str());
+    assert_eq!(is, (Some("open"), Some("doing")), "{item}");
+    space.after(1).await;
+    assert_eq!(
+        (space.status("QUAY-5").as_str(), &space.item(5).await["list"]),
+        ("Under way", &json!("doing"))
+    );
+
+    space.at.opens(0, "QUAY-4", &[ends]);
+    space.does(4, json!({"do": "state", "is": "done"})).await;
+    let drops = async { space.at.moves(0, "QUAY-4", "Not going to happen") };
+    space.looks_while("1004104 31", drops).await;
+    let item = space.item(4).await;
+
+    let last = item["history"].as_array().unwrap().last().unwrap();
+    assert!(
+        last["theirs"].is_object() && last["theirs"]["old"] != true,
+        "{last}"
+    );
+}
+
+/// Why work that was opened again stays as it is there is said for as long as it is so, also while something else goes.
+#[tokio::test]
+async fn a_reason_stays_while_something_else_goes() {
+    let space = Space::writes("reason").await;
+    space.at.opens(0, "QUAY-4", &[("31", "10104", NO_FORM)]);
+    space.does(4, json!({"do": "state", "is": "done"})).await;
+    space.looks().await;
+    space.at.opens(0, "QUAY-4", &[]);
+    space.does(4, json!({"do": "state", "is": "open"})).await;
+    space.looks().await;
+    space.moves(4, "In review").await;
+    space.looks().await;
+    let stays =
+        json!([{"number": 4, "why": "no_way", "field": "list", "from": "Shipped", "to": "In review"}]);
+    assert_eq!(space.stays().await, stays);
+    space.does(5, json!({"do": "comment", "text": "It holds."})).await;
+    for minutes in [0, 1, 61] {
+        space.after(minutes).await;
+        assert_eq!(space.stays().await, stays, "{minutes}");
+    }
+    space.at.opens(0, "QUAY-4", &[("41", "10103", NO_FORM)]);
+    space.after(61).await;
+    assert_eq!(
+        (space.status("QUAY-4").as_str(), space.stays().await),
+        ("In review", Value::Null)
+    );
 }
 
 /// Work that ended both here and there can still be commented on, and it is opened again there by a move here.

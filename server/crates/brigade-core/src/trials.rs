@@ -140,6 +140,16 @@ impl Team {
             if trial.is_whole {
                 one["whole"] = json!(true);
             }
+            // Where what is changed here goes, and waits to go while it is off.
+            if let Some((_, had)) = self.connected(trial.name) {
+                let boards = had.boards.iter().filter(|(_, board)| board.goes_there());
+                let sends_to: Vec<Value> = boards
+                    .map(|(id, board)| json!({"id": id, "name": board.name}))
+                    .collect();
+                if !sends_to.is_empty() {
+                    one["sends_to"] = json!(sends_to);
+                }
+            }
             // Where files that are added here go, or will once they can be.
             if trial.name == FILES.name {
                 let boards = { self.connections.values() }.flat_map(|one| &one.boards);

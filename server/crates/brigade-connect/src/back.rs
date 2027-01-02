@@ -69,10 +69,9 @@ pub struct Went {
     /// By the card, the tags that ours put on it or took off it there, until it was read with them.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub tags: BTreeMap<String, BTreeSet<u64>>,
-    /// By the card, the open list that a way of ours leads to, or that it got a place of ours in, until the card was read. A tool where cards go
-    /// by ways does not say who moved one.
+    /// By the card, where ours puts it, by a way or in its list, until it was read. A tool where cards go by ways does not say who did that.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub steps: BTreeMap<String, String>,
+    pub steps: BTreeMap<String, Stepped>,
     /// By the card, whom ours takes off it, until all of that has gone: once some of it did, the card says otherwise who had it.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub off: BTreeMap<String, Off>,
@@ -85,6 +84,32 @@ pub struct Went {
     /// By the card that was made for a work item here, what of that it was not made with and does not have yet: it goes whenever it was set.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub owes: BTreeMap<String, BTreeSet<Field>>,
+}
+
+/// Where a change of ours puts a card at a tool that does not say who did it.
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Stepped {
+    /// The open list that it stands in then. None where it has ended.
+
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub list: Option<String>,
+    /// Whether the work is not going to be done then.
+    pub is_dropped: bool,
+    /// When somebody here last said what it carries: what they say later is not undone by it, and goes next.
+    pub at: Instant,
+}
+
+impl Stepped {
+    /// Whether a card that was read stands where it leads.
+    fn is_there(&self, card: &SourceCard) -> bool {
+        match &self.list {
+            Some(list) => *list == card.list,
+            None if self.is_dropped => card.stands == Stands::Dropped,
+            None => is_done(card),
+        }
+    }
 }
 
 /// What of a work item from before its card was made goes onto it.
@@ -303,8 +328,7 @@ pub struct Set {
     pub between: Option<Between>,
     /// Where it stands in that list, or in the one that it is in.
     pub place: Option<InList>,
-    /// The open list that it stands in then, where the tool does not say who put it there.
-    pub stands_in: Option<String>,
+
     pub people: Turns,
     /// Everybody who is on it then, in place of `people`, where somebody stays on it: the first there is whom it is given to.
     pub everybody: Option<Vec<String>>,
@@ -324,6 +348,8 @@ pub struct Goes {
     /// What is remembered, before it goes, of the tags that it puts on or takes off, and of whom it takes off.
     pub tags: BTreeSet<u64>,
     pub off: Option<Off>,
+    /// The same of where it puts it, at a tool that has ways.
+    pub step: Option<Stepped>,
     /// The comments, the oldest first, each with what is remembered of it.
     pub notes: Vec<(String, u64)>,
 }
@@ -340,6 +366,21 @@ pub struct Way {
     pub untold: BTreeSet<String>,
     /// All that was to go when this was said, by the cards: what is written later is not judged by it.
     pub judged: BTreeMap<String, Marks>,
+}
+
+impl Way {
+    /// Leaves only what is of these cards. A tool can give more than it was asked for, and does not say of those where they can go: what
+    /// stays of them, and why, is as it was said last.
+    #[must_use]
+    pub fn of(mut self, cards: &BTreeSet<String>) -> Self {
+        let judged = self.judged.iter().filter(|(card, _)| cards.contains(*card));
+        let numbers: BTreeSet<i64> = judged.map(|(_, marks)| marks.number).collect();
+        self.goes.retain(|goes| cards.contains(&goes.card));
+        self.stays.retain(|one| numbers.contains(&one.number));
+        self.read.retain(|number| numbers.contains(number));
+        self.untold.retain(|card| cards.contains(card));
+        self
+    }
 }
 
 /// What of one card's work is to go: what tells it from another, and none of its words.
@@ -611,23 +652,30 @@ impl Went {
         self.along.contains_key(card) || self.making.values().any(is_made)
     }
 
-    /// Has the tool say of the cards that were read and stand where a way of ours led that it was ours. Then what somebody did here meanwhile
-    /// stands, and goes next. A way to an end is not among them: what ended there goes into the list for finished work here, whoever did it.
-    pub fn says_whose(&mut self, board: &mut SourceBoard, at: Instant) {
+    /// Has the tool say of the cards that were read and stand where a way of ours led that it was ours: to another list, to an end, or back
+    /// from one. Then it is nobody's news, and what somebody did here meanwhile stands, and goes next.
+    pub fn says_whose(&mut self, board: &mut SourceBoard) {
         for card in &board.cards {
-            if self.steps.remove(&card.id).is_none_or(|list| list != card.list) {
+            let step = self.steps.remove(&card.id);
+            let Some(Stepped { list, at, .. }) = step.filter(|step| step.is_there(card)) else {
                 continue;
-            }
-            board.deeds.push(Deed {
+            };
+            let ends = if list.is_some() {
+                Does::Opens
+            } else {
+                Does::Archives
+            };
+            let all = [Does::Moves, ends];
+            board.deeds.extend(all.map(|does| Deed {
                 card: card.id.clone(),
-                does: Does::Moves,
+                does,
                 list: card.list.clone(),
                 by: SourcePerson::default(),
                 is_own: true,
                 at,
                 was: None,
                 off: None,
-            });
+            }));
         }
     }
 
@@ -975,6 +1023,11 @@ pub(crate) fn is_person(board: &Board, back: &Back<'_>, id: &str, person: &str) 
     people.is_there(&theirs) == Some(person) || of.is_some_and(|one| one.elsewhere.iter().any(is_known))
 }
 
+/// Whether the work was done there, on its board's lists or off them.
+fn is_done(card: &SourceCard) -> bool {
+    card.stands == Stands::Done || card.says_done && card.stands.is_open()
+}
+
 /// How a card goes at a tool that has ways.
 #[derive(Default)]
 struct Step {
@@ -1051,6 +1104,8 @@ impl One<'_> {
             all.goes.push(Goes {
                 card: self.card.id.clone(),
                 number: item.number,
+                step: self.puts(&set),
+
                 set,
                 off: { self.due.fields.get(&Field::Person) }
                     .filter(|_| fields.contains_key(&Field::Person))
@@ -1063,7 +1118,25 @@ impl One<'_> {
         all
     }
 
+    /// What is remembered of where this puts the card.
+    fn puts(&self, set: &Set) -> Option<Stepped> {
+        let list = match &set.way {
+            Some(_) => set.list.clone(),
+            None => {
+                let is_put = set.place.is_some() && self.card.ways != Ways::Anywhere;
+                Some(self.card.list.clone()).filter(|_| is_put)
+            }
+        };
+        let (item, ours) = (self.due.item, &self.due.item.ours);
+        (set.way.is_some() || list.is_some()).then(|| Stepped {
+            list,
+            is_dropped: !goes_on(&item.state) && item.state != DONE,
+            at: ours.list.max(ours.state).max(ours.place).unwrap_or_default(),
+        })
+    }
+
     /// What a field changes of the card, or why it does not go. None where that is not known before the next reading.
+
     fn set(&self, field: Field, (set, tags): (&mut Set, &mut BTreeSet<u64>)) -> Result<(), Option<Stays>> {
         let item = self.due.item;
         let takes = self.back.tool.takes;
@@ -1101,7 +1174,7 @@ impl One<'_> {
                 // What has ended stands in no row there.
                 if step.way.is_none() || step.list.is_some() {
                     let list = step.list.as_ref().unwrap_or(&self.card.list);
-                    (set.place, set.stands_in) = (Some(self.place(list)), Some(list.clone()));
+                    set.place = Some(self.place(list));
                 }
                 (set.way, set.list, set.between) = (step.way, step.list, step.between);
             }
@@ -1112,11 +1185,8 @@ impl One<'_> {
                 }
                 set.place = Some(self.place(list));
             }
-            Field::Place => {
-                let list = &self.card.list;
-                set.place = Some(self.place(list));
-                set.stands_in = (self.card.ways != Ways::Anywhere).then(|| list.clone());
-            }
+            Field::Place => set.place = Some(self.place(&self.card.list)),
+
             Field::Person => (set.people, set.everybody) = self.people()?,
             Field::Tags => (set.labels, *tags) = self.labels(),
             Field::State => {
@@ -1130,7 +1200,7 @@ impl One<'_> {
                 } else {
                     let step = self.step()?;
                     set.stands = step.way.is_some().then_some(stands);
-                    set.stands_in.clone_from(&step.list);
+
                     (set.way, set.list, set.between) = (step.way, step.list, step.between);
                 }
             }
@@ -1180,8 +1250,7 @@ impl One<'_> {
         let is_open = goes_on(&item.state);
         let finished = self.board.finished_list().map(|list| list.key.as_str());
         if item.state == DONE || is_open && finished == Some(item.list.as_str()) {
-            let is_done = card.stands == Stands::Done || card.says_done && card.stands.is_open();
-            return Some((!is_done).then(|| vec![To::Done]));
+            return Some((!is_done(card)).then(|| vec![To::Done]));
         }
         if !is_open {
             return Some((card.stands != Stands::Dropped).then(|| vec![To::Dropped]));

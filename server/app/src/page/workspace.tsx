@@ -24,7 +24,7 @@ import { useWhere } from "./ui.tsx";
 import { WhoIsWho } from "./who-is.tsx";
 
 /** Asks the same for each board. Each is asked for, also when the server refuses it for one of them. */
-async function forEach(boards: readonly string[], asks: (board: string) => Promise<unknown>): Promise<void> {
+export async function forEach(boards: readonly string[], asks: (board: string) => Promise<unknown>): Promise<void> {
   const all = await Promise.allSettled(boards.map(asks));
   const failed = all.find((one) => one.status === "rejected");
   if (failed) throw failed.reason;
@@ -219,7 +219,7 @@ function NewWork({ boards, isYours }: { boards: readonly BoardFollowed[]; isYour
 }
 
 /** A box for each board in a window, with what is said of it. */
-function Ticks({ rows, first }: { rows: readonly { id: string; name: string; says: string; isTicked: boolean; /** It cannot be ticked now. */ isLocked?: boolean; tick: () => void }[]; first: RefObject<HTMLInputElement | null> }) {
+export function Ticks({ rows, first }: { rows: readonly { id: string; name: string; says: string; isTicked: boolean; /** It cannot be ticked now. */ isLocked?: boolean; tick: () => void }[]; first: RefObject<HTMLInputElement | null> }) {
   const at = rows.findIndex(({ isLocked }) => !isLocked);
   return (
     <ul className="its-rows">

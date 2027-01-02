@@ -135,7 +135,7 @@ impl Run {
         })
         .await;
         self.owner_of(board, |browser, team, tool, board| {
-            ConnectionAsk::NewWork(browser, team, tool, board, (true, None))
+            ConnectionAsk::NewWork(browser, team, tool, board, (Some(true), None))
         })
         .await;
     }

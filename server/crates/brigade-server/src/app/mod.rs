@@ -20,7 +20,7 @@ pub mod provider;
 mod right;
 mod words;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
@@ -1164,7 +1164,12 @@ impl App {
         let answered = match asked {
             Ok(asked) if of_a_board(name) => self.of_board(engine, stopping, name, &asked, &headers).await,
             Ok(asked) => {
-                let carried = self.carried(engine, name, &asked, &headers, &mut kept).await;
+                let mut carried = self.carried(engine, name, &asked, &headers, &mut kept).await;
+                if matches!(name, "trials" | "trial")
+                    && let Ok(switches) = &mut carried
+                {
+                    self.with_went(engine, browser(&headers), switches).await;
+                }
                 carried.map(|mut result| {
                     if self.trello.is_none() {
                         leave_out(&mut result, &TRELLO);
@@ -1267,8 +1272,8 @@ impl App {
         })
     }
 
-    /// Whether what is changed here can go to a space of Jira by now, which an open window asks again and again; or has it go there or no more, with
-    /// the statuses that an owner named for work that ends here. While the operator lets nothing go there, neither is there.
+    /// Whether what is changed here can go to a space of Jira by now, which an open window asks again and again; or has it go there, with the
+    /// statuses that an owner named for work that ends here. While the operator lets nothing go there, neither is there.
     async fn changes_go_to_jira(
         &self,
         engine: &Client,
@@ -1300,9 +1305,14 @@ impl App {
             return Ok(jira.new_work(&space).await.map_err(trouble)?.to_string());
         }
         let browser = browser(headers);
-        let is_on = asked.0.required_shape::<bool>("is_on", "true or false")?;
         if name == "new-work" {
             let new_as = asked.0.named_text("new_as")?;
+            // Whoever chooses a type alone says nothing of whether new work goes there: another owner can have stopped that meanwhile.
+            let is_on = match new_as.is_some() && !asked.0.present("is_on") {
+                true => None,
+                false => Some(asked.0.required_shape("is_on", "true or false")?),
+            };
+
             if let Some(new_as) = &new_as {
                 let all = jira.new_work(&space).await.map_err(trouble)?;
                 let mut types = all["types"].as_array().into_iter().flatten();
@@ -1319,27 +1329,23 @@ impl App {
             self.look();
             return Ok(stands.to_string());
         }
-        let of = if is_on {
-            let ends = EndsGoTo {
-                done: asked.must("done_to")?,
-                dropped: asked.0.named_text("dropped_to")?,
-                new_as: jira.proposes(&space).await.map_err(trouble)?,
-            };
-            let its = self.stand(&team_ref).remove(&space).unwrap_or_default();
-            let is_there = |id: &String| its.ends.iter().any(|end| end.id == *id);
-            if !([&ends.done].into_iter().chain(&ends.dropped)).all(is_there) {
-                return Err(Error::refused_value(
-                    "done_to",
-                    "a status that ends work in this space",
-                ));
-            }
-            if let Some(bar) = There::bars(jira.as_ref(), &space).await.map_err(trouble)? {
-                return Err(bar.error(AT_JIRA));
-            }
-            ConnectionAsk::WriteBackTo(browser, team_ref, tool.key, space, ends)
-        } else {
-            ConnectionAsk::WriteBack(browser, team_ref, tool.key, space, (false, false), None)
+        let ends = EndsGoTo {
+            done: asked.must("done_to")?,
+            dropped: asked.0.named_text("dropped_to")?,
+            new_as: jira.proposes(&space).await.map_err(trouble)?,
         };
+        let its = self.stand(&team_ref).remove(&space).unwrap_or_default();
+        let is_there = |id: &String| its.ends.iter().any(|end| end.id == *id);
+        if !([&ends.done].into_iter().chain(&ends.dropped)).all(is_there) {
+            return Err(Error::refused_value(
+                "done_to",
+                "a status that ends work in this space",
+            ));
+        }
+        if let Some(bar) = There::bars(jira.as_ref(), &space).await.map_err(trouble)? {
+            return Err(bar.error(AT_JIRA));
+        }
+        let of = ConnectionAsk::WriteBackTo(browser, team_ref, tool.key, space, ends);
         let stands = engine.connection(of).await?;
         self.look();
         Ok(stands.to_string())
@@ -1467,6 +1473,31 @@ impl App {
         }
     }
 
+    /// Says at the owner's switches of each board that what is changed here goes to, how many files hang there that were put there from here:
+    /// whoever ends it while the tool is off reads that they stay. Where the team's board cannot be read, nothing is said of them.
+    async fn with_went(&self, engine: &Client, browser: Option<String>, switches: &mut Value) {
+        let Some(team_ref) = switches["team_ref"].as_str().map(str::to_owned) else {
+            return;
+        };
+        let all = switches["trials"].as_array_mut().into_iter().flatten();
+        let mut boards: Vec<&mut Value> = { all.filter_map(|one| one.get_mut("sends_to")?.as_array_mut()) }
+            .flatten()
+            .collect();
+        if boards.is_empty() {
+            return;
+        }
+        let question = Question::Went(self.stand(&team_ref));
+        let said = self.folds.answer(engine, browser, &team_ref, question).await;
+        let went: BTreeMap<String, usize> = { said.ok() }
+            .and_then(|said| serde_json::from_str(&said).ok())
+            .unwrap_or_default();
+        for board in &mut boards {
+            if let Some(went) = board["id"].as_str().and_then(|id| went.get(id)) {
+                board["went"] = json!(went);
+            }
+        }
+    }
+
     /// Answers a request about what a team's board says.
     async fn of_board(
         &self,
@@ -1513,8 +1544,10 @@ impl App {
         if is_jira && (name == "leave-there" || name == "files-come" && is_to_go()) {
             return Err(Error::not_on());
         }
+        // That no more goes there is said in one way for every tool, and also while it is off.
+        let is_yes = || asked.0.required_shape::<bool>("is_on", "true or false");
         if matches!(name, "may-write" | "new-work-there")
-            || (is_jira && matches!(name, "write-back" | "new-work"))
+            || (is_jira && (name == "new-work" || name == "write-back" && is_yes()?))
         {
             return self
                 .changes_go_to_jira(engine, name, (team_ref, tool), asked, headers)
@@ -1684,7 +1717,7 @@ impl App {
         }
         if name == "new-work" {
             let is_on = asked.0.required_shape::<bool>("is_on", "true or false")?;
-            let is = (is_on, None);
+            let is = (Some(is_on), None);
             let of = ConnectionAsk::NewWork(browser, team_ref, tool.key, asked.must("board")?, is);
             let stands = engine.connection(of).await?;
             self.look();
