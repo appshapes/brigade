@@ -88,14 +88,14 @@ const leavesItToThePage = (): boolean => !!document.activeElement?.closest("dial
 /** `isOnPage`: what they pressed leaves the focus with the page itself. */
 type Move = { from?: Near | undefined; to: () => HTMLElement | null | undefined; isBehind: boolean; isOnPage?: boolean };
 let moves: Move[] = [];
+// Whoever clicks on the empty page after a press gives it the focus themselves.
+addEventListener("pointerdown", () => moves.forEach((move) => (move.isOnPage = false)), { capture: true });
 /**
  * Gives the focus on once the page is drawn, when nothing has it. Before a late frame several can ask: what the person did last
  * decides. What went behind a window (`isBehind`) counts only when nobody else knows a place, because whoever closed that window did something
  * else since. Of several of those it is the first: others had them go, and nobody here went from one to the next.
  */
 function whenDrawn(move: Move): void {
-  // Whoever clicks on the empty page after that gives it the focus themselves.
-  if (move.isOnPage) addEventListener("pointerdown", () => (move.isOnPage = false), { once: true, capture: true });
   if (moves.push(move) > 1) return;
   requestAnimationFrame(() => {
     const all = moves;
