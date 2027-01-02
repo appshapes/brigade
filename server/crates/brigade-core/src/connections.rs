@@ -1147,7 +1147,6 @@ pub fn write_back(
 /// one that stands so already it changes nothing. `new_as`: the id of the type that it gets from now on, also where somebody puts it there by
 /// itself, in a tool that has several.
 ///
-
 /// # Errors
 /// `not_member`, `not_owner` or `not_on` for whoever may not; `conflict` for a board that is not here, for one that nothing that is
 /// changed here goes to.
