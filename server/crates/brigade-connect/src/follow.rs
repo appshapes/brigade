@@ -924,7 +924,9 @@ impl<'a> Look<'a> {
             if let Some((_, making)) = self.made.get(&card.id) {
                 card.is = Is::Work;
                 card.list = self.list_of(making, &card.list).to_owned();
-                card.people.clone_from(&making.people);
+                if !making.owes.contains(&Field::Person) {
+                    card.people.clone_from(&making.people);
+                }
             }
         }
         let its: BTreeSet<&str> = opened.cards.iter().map(|card| card.list.as_str()).collect();

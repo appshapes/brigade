@@ -1,4 +1,4 @@
-//! Who changed the title and the text of an issue, and what stood there before. By it the server knows its own changes again, and what
+//! Who changed the title and the text of an issue and who has it, and what stood there before. By it the server knows its own changes again, and what
 //! somebody wrote in the moment before one of ours took its place.
 
 use std::collections::BTreeMap;
@@ -16,7 +16,7 @@ members!(Change { author: Account, created: i64, items: Vec<Item> });
 members!(Item { field = "fieldId": String, was = "fromString": Option<String> });
 
 /// The fields of which it is asked for. Never the comments or the files: Jira keeps in it what a comment said that somebody deleted.
-pub const OF: [&str; 2] = ["summary", "description"];
+pub const OF: [&str; 3] = ["summary", "description", "assignee"];
 
 /// What was changed of these issues, each one's last change last. `seen`: what stood there then was read here.
 ///
@@ -42,6 +42,7 @@ pub(super) fn deeds(pages: &[&str], account: &str, seen: Instant) -> Result<Vec<
                 let was = item.was.unwrap_or_default();
                 let (does, was) = match item.field.as_str() {
                     "summary" => (Does::Titles, Some(was)),
+                    "assignee" => (Does::Gives, None),
                     "description" => {
                         // It is in Jira's older form, so no text from here is found in it: only the time says whether it was read.
                         // shortcut: it is kept in that form, such as `*this*` for bold; read it once somebody is troubled by it.
@@ -89,6 +90,7 @@ mod tests {
                 change("us", 60, "description", &json!("h2. Theirs")),
                 change("kim", 50, "description", &json!("Read.")),
                 change("us", 40, "summary", &json!("The door")),
+                change("kim", 35, "assignee", &json!("Kim")),
             ]),
             of(&[
                 change("us", 30, "description", &json!("Read too.")),
@@ -110,6 +112,7 @@ mod tests {
             [
                 (20, Does::Describes, false, None),
                 (30, Does::Describes, true, None),
+                (35, Does::Gives, false, None),
                 (40, Does::Titles, true, Some("The door")),
                 (50, Does::Describes, false, None),
                 (60, Does::Describes, true, Some("h2. Theirs")),

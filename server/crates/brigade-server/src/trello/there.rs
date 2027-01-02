@@ -89,15 +89,15 @@ impl There for Trello {
         Ok(self.writes(write).await?)
     }
 
-    async fn makes(&self, write: &Write) -> Result<Option<Made>, Trouble> {
-        self.makes(write).await
+    async fn makes(&self, write: &Write) -> Result<Option<Made>, NotDone> {
+        Ok(self.makes(write).await?)
     }
 
     fn mark(&self, _: &str) -> Option<String> {
         None
     }
 
-    async fn marked(&self, _: &str, _: &str) -> Result<Option<Made>, Trouble> {
+    async fn marked(&self, _: (&str, Moment), _: &str) -> Result<Option<Made>, Trouble> {
         Ok(None)
     }
 

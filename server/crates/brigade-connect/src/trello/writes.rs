@@ -25,9 +25,10 @@ pub fn card(goes: &Goes, number: Option<f64>) -> Vec<(BTreeSet<Field>, Write)> {
         everybody,
         labels,
         stands,
-        // Its cards can go anywhere.
+        // Its cards can go anywhere, and it says who moved one.
         way: _,
         between: _,
+        stands_in: _,
     } = &goes.set;
     let mut body = Map::new();
     let mut set = |name: &str, value: Option<Value>| {

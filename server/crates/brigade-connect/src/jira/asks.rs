@@ -4,6 +4,9 @@
 //! those that have a body. The history is asked for by field, and never for the comments or the files: Jira keeps in it what a comment said
 //! that somebody deleted.
 
+use std::collections::BTreeMap;
+
+use brigade_board::text::line;
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 use serde_json::value::RawValue;
@@ -15,6 +18,9 @@ use crate::trello::or_none;
 
 /// The id of a space or of an issue: a number, so that nothing else gets into a question.
 pub type Id = u64;
+
+/// The property of an issue that was made for work here: by what it says the issue is found when the answer was lost.
+pub const MARK: &str = "brigade";
 
 /// The most issues that are given whole at once.
 pub const MOST_ISSUES: usize = 100;
@@ -56,11 +62,11 @@ pub fn named(named: &Named) -> Ask {
     ))
 }
 
-/// Whether the account has the rights of an admin in that space, and those that it takes to change work in it.
+/// Whether the account has the rights of an admin in that space, those that it takes to change work in it, and those to put it in an order, to give it and to make some.
 #[must_use]
 pub fn rights(space: Id) -> Ask {
     get(format!(
-        "/rest/api/3/mypermissions?permissions=ADMINISTER_PROJECTS,EDIT_ISSUES,ADD_COMMENTS,TRANSITION_ISSUES&projectId={space}"
+        "/rest/api/3/mypermissions?permissions=ADMINISTER_PROJECTS,EDIT_ISSUES,ADD_COMMENTS,TRANSITION_ISSUES,SCHEDULE_ISSUES,ASSIGN_ISSUES,CREATE_ISSUES&projectId={space}"
     ))
 }
 
@@ -113,12 +119,39 @@ pub fn changed(space: Id, minutes: u64, next: Option<&str>) -> Ask {
     search(&format!("project = {space} AND updated >= -{minutes}m"), next)
 }
 
+/// What the server's own account made there in the last so many minutes, each with its [`MARK`].
+#[must_use]
+pub fn made(space: Id, minutes: u64, next: Option<&str>) -> Ask {
+    let of = format!("project = {space} AND creator = currentUser() AND created >= -{minutes}m");
+    searched(
+        &of,
+        json!({"fields": ["created"], "properties": [MARK], "maxResults": 100}),
+        next,
+    )
+}
+
+/// The types that an issue of the space can have, from the nth on.
+#[must_use]
+pub fn types(space: Id, from: usize) -> Ask {
+    get(format!(
+        "/rest/api/3/issue/createmeta/{space}/issuetypes?maxResults=50&startAt={from}"
+    ))
+}
+
+/// The fields of a new issue of a type, from the nth on.
+#[must_use]
+pub fn fields(space: Id, of: Id, from: usize) -> Ask {
+    get(format!(
+        "/rest/api/3/issue/createmeta/{space}/issuetypes/{of}?maxResults=50&startAt={from}"
+    ))
+}
+
 fn search(of: &str, next: Option<&str>) -> Ask {
-    let mut body = json!({
-        "jql": format!("{of} ORDER BY created DESC"),
-        "fields": ROW,
-        "maxResults": 5000,
-    });
+    searched(of, json!({"fields": ROW, "maxResults": 5000}), next)
+}
+
+fn searched(of: &str, mut body: Value, next: Option<&str>) -> Ask {
+    body["jql"] = format!("{of} ORDER BY created DESC").into();
     if let Some(next) = next {
         body["nextPageToken"] = next.into();
     }
@@ -361,6 +394,53 @@ pub fn of_going(text: &str, space: Id) -> Option<Vec<(Id, bool)>> {
     { of.issues.iter().filter(is_ours) }
         .map(|one| Some((one.id.parse().ok()?, has_form(one))))
         .collect()
+}
+
+members!(Marked { issues: Vec<HasMark>, next = "nextPageToken": Option<String> });
+members!(HasMark { id: String, key: String, properties: BTreeMap<String, Value> });
+
+/// The id and the key of an issue.
+pub type Issue = (String, String);
+
+/// The issue with that mark among those of [`made`], and what the next page is asked for with.
+#[must_use]
+pub fn of_made(text: &str, mark: &str) -> Option<(Option<Issue>, Option<String>)> {
+    let of: Marked = serde_json::from_str(text).ok()?;
+    let has = |one: &HasMark| one.properties.get(MARK).is_some_and(|its| its["mark"] == mark);
+    let found = of.issues.into_iter().find(has);
+    Some((found.map(|one| (one.id, one.key)), of.next))
+}
+
+members!(Types { types = "issueTypes": Vec<Kind>, total: usize });
+members!(Kind { id: String, name: String, level = "hierarchyLevel": i64, is_sub = "subtask": bool });
+
+/// How many are on a page and how many there are, and those of them that count.
+pub type OnPage<T> = (usize, usize, Vec<T>);
+
+/// The types that work from here can get, each with its id: no epic and no sub-task.
+#[must_use]
+pub fn of_types(text: &str) -> Option<OnPage<(Id, String)>> {
+    let of: Types = serde_json::from_str(text).ok()?;
+    let count = of.types.len();
+    let fits = of.types.into_iter().filter(|one| one.level == 0 && !one.is_sub);
+    let fits = fits.map(|one| Some((one.id.parse().ok()?, line(&one.name))));
+    Some((count, of.total, fits.collect::<Option<_>>()?))
+}
+
+members!(Fields { fields: Vec<Wanted>, total: usize });
+members!(Wanted { id = "fieldId": String, name: String, is_required = "required": bool, has_default = "hasDefaultValue": bool });
+
+/// What a new issue always says, whatever it is.
+const SAID: [&str; 4] = ["project", "issuetype", "summary", "description"];
+
+/// The names of the fields that somebody has to fill in and that we have nothing for.
+#[must_use]
+pub fn of_fields(text: &str) -> Option<OnPage<String>> {
+    let of: Fields = serde_json::from_str(text).ok()?;
+    let count = of.fields.len();
+    let wants = |one: &Wanted| one.is_required && !one.has_default && !SAID.contains(&one.id.as_str());
+    let names = of.fields.into_iter().filter(wants).map(|one| line(&one.name));
+    Some((count, of.total, names.collect()))
 }
 
 /// A page of comments.

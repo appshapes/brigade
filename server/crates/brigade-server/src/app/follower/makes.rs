@@ -33,9 +33,9 @@ use super::{
 };
 use crate::engine::{AtWork, Client};
 use crate::note::now;
-use crate::tool::There;
+use crate::tool::{NotDone, There};
 use crate::trello::looks::What;
-use crate::trello::{TRIES, Trello, Trouble};
+use crate::trello::{TRIES, Trouble};
 
 /// The board there with its lists and people as they are now, and all its labels with their ids.
 type AsRead = (Arc<Source>, Arc<Vec<(String, Label)>>);
@@ -108,16 +108,7 @@ impl Settles {
 /// The cards that were made on a board that is let go of. What came of a request there that was not answered is asked once. Where the tool does not
 /// say it now, or the server has no account there any more, the board goes all the same: the request stays open for everybody else, and its work
 /// item is told nothing of the card.
-pub async fn asked(disk: &Arc<Disk>, trello: Option<&Trello>, work: &AtWork) -> Result<Unsettled, Held> {
-    came_of(disk, trello, work).await
-}
-
-/// The same, of any tool.
-pub(super) async fn came_of<T: There>(
-    disk: &Arc<Disk>,
-    trello: Option<&T>,
-    work: &AtWork,
-) -> Result<Unsettled, Held> {
+pub async fn asked<T: There>(disk: &Arc<Disk>, trello: Option<&T>, work: &AtWork) -> Result<Unsettled, Held> {
     let key = disk.key;
     // Nothing more is asked for there by now, but for one card that can be on its way: whoever asks for that has the turn.
     let until = Instant::now() + LEAVES_WITHIN;
@@ -690,6 +681,7 @@ impl Follower {
             of.anothers.append(&mut unread.anothers);
             of.forms.append(&mut unread.forms);
             of.along.append(&mut unread.along);
+            of.owes.append(&mut unread.owes);
             Ok(Coming {
                 files,
                 goes: BTreeMap::new(),
@@ -888,7 +880,11 @@ impl Follower {
                     return is_not.map(|came| came.unwrap_or(Came::Stopped));
                 }
             }
-            let trouble = match with.trello.makes(&write).await {
+            let NotDone {
+                why: trouble,
+                says,
+                wants,
+            } = match with.trello.makes(&write).await {
                 Ok(Some(made)) => {
                     let id = made.id.clone();
                     let its = Making { card: made, ..making };
@@ -909,8 +905,8 @@ impl Follower {
                     return Ok(Came::Made(id));
                 }
                 // It says nothing that could be read of the card.
-                Ok(None) => Trouble::Unread,
-                Err(trouble) => trouble,
+                Ok(None) => Trouble::Unread.into(),
+                Err(not) => not,
             };
             if !matches!(
                 trouble,
@@ -927,7 +923,20 @@ impl Follower {
                 Trouble::Busy => return Err(Stopped::Held(Held::By(trouble))),
                 _ if self.is_barred(with, &work).await => return Ok(Came::Stopped),
                 Trouble::Refused => return Err(Stopped::Held(Held::By(trouble))),
-                _ => return Ok(stays(Stays::Refused, None)),
+                _ => {
+                    let why = if wants.is_empty() {
+                        Stays::Refused
+                    } else {
+                        Stays::Wants
+                    };
+                    let kind = { source.boards.first() }.and_then(|there| Some(there.makes.clone()?.1));
+                    return Ok(Came::Stays(Stayed {
+                        asks: wants,
+                        kind,
+                        says,
+                        ..Stayed::new(new.number, why, None)
+                    }));
+                }
             }
         }
         Ok(Came::Stopped)

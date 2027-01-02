@@ -213,7 +213,7 @@ impl Reads for WithoutTrello {
     }
 
     async fn asked(&self, of: &AtWork) -> Result<Unsettled, Held> {
-        super::super::super::makes::asked(&self.0, None, of).await
+        super::super::super::makes::asked(&self.0, None::<&Trello>, of).await
     }
 }
 
@@ -645,8 +645,10 @@ async fn it_is_meant_for_a_board_that_nothing_went_to() {
 async fn new_work_goes_there_no_more_when_the_file_was_lost() {
     let mut site = Site::with_new_work("ways-no-more").await;
     let (item, _) = site.lost("Paint the gate").await;
-    site.owner(|browser, team, tool, board| ConnectionAsk::NewWork(browser, team, tool, board, false))
-        .await;
+    site.owner(|browser, team, tool, board| {
+        ConnectionAsk::NewWork(browser, team, tool, board, (false, None))
+    })
+    .await;
     site.loses_its_file().await;
     site.settles_down().await;
     let board = json!({"id": site.board, "name": "Ferry app"});
@@ -692,7 +694,7 @@ async fn its_board_was_brought_again_meanwhile() {
         ConnectionAsk::WriteBack(browser, team, tool, board, (true, false), None)
     })
     .await;
-    site.owner(|browser, team, tool, board| ConnectionAsk::NewWork(browser, team, tool, board, true))
+    site.owner(|browser, team, tool, board| ConnectionAsk::NewWork(browser, team, tool, board, (true, None)))
         .await;
     site.looks(true).await;
     site.settles_down().await;

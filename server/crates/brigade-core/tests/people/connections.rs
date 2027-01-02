@@ -371,6 +371,7 @@ fn what_ends_goes_where_the_owner_of_a_space_says() {
     let ends = |done: &str, dropped: Option<&str>| EndsGoTo {
         done: done.to_owned(),
         dropped: dropped.map(str::to_owned),
+        new_as: Some("10001".to_owned()),
     };
     let writes = |rig: &mut Rig, is_on: bool, ends: Option<&EndsGoTo>| {
         let (now, team) = (rig.now(), rig.team.clone());
@@ -689,7 +690,7 @@ impl Rig {
     fn new_work(&mut self, account: &str, board: &str, is_on: bool) -> Result<(), Error> {
         let (now, team) = (self.now(), self.team.clone());
         let of = (team.as_str(), TRELLO.name, board);
-        let outcome = connections::new_work(&mut self.state, Some(&is(account)), of, is_on, now)?;
+        let outcome = connections::new_work(&mut self.state, Some(&is(account)), of, (is_on, None), now)?;
         self.took(outcome);
         Ok(())
     }

@@ -68,6 +68,8 @@ pub enum Given {
 pub struct Takes {
     /// The fields that go there. None of the others is ever due.
     pub fields: &'static [Field],
+    /// Those of them that a new card is made with. The others that its work item has go to it once it is there, like any other change.
+    pub made_with: &'static [Field],
     /// The longest title.
     pub title: usize,
     /// The longest text of a card.
@@ -176,6 +178,8 @@ pub struct SourceBoard {
     pub releases_are: Option<ReleasesAre>,
     /// Whether it has versions though its epics are the releases.
     pub could_be_versions: bool,
+    /// What a card that is made there for work from here is, where the tool has several kinds of them: the kind's id and its name.
+    pub makes: Option<(String, String)>,
     /// Those that will not come out any more, by their ids. One that is merely missing is none of them, and one that is handed over again
     /// is there again.
     pub releases_gone: Vec<String>,

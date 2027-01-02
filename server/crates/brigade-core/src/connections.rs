@@ -188,6 +188,9 @@ pub struct Space {
     pub done_to: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dropped_to: Option<String>,
+    /// The id of the type that new work from here gets there, as the owner said last. None: no new work goes there yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_as: Option<String>,
     /// The ids of the issues whose copies here have another title and are theirs, as the owner said when it was brought.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub same: BTreeSet<String>,
@@ -199,6 +202,8 @@ pub struct EndsGoTo {
     pub done: String,
     /// None: what is dropped stays as it is there.
     pub dropped: Option<String>,
+    /// The id of the type that new work gets there, where the owner said none yet.
+    pub new_as: Option<String>,
 }
 
 /// How many of those a board has at most.
@@ -1090,6 +1095,7 @@ pub fn write_back(
         let ends =
             ends.ok_or_else(|| Error::refused_value("done_to", "a status that ends work in this space"))?;
         (space.done_to, space.dropped_to) = (Some(ends.done.clone()), ends.dropped.clone());
+        space.new_as = space.new_as.take().or_else(|| ends.new_as.clone());
     }
     let mut events = Vec::new();
     if followed.writes.is_some() && is_on && followed.space != space {
@@ -1119,7 +1125,8 @@ pub fn write_back(
     Ok(crate::access::outcome(state, events, result, now))
 }
 
-/// An owner of the team has new work go to a board there too, or no more. Of one that stands so already it changes nothing.
+/// An owner of the team has new work go to a board there too, or no more. Of one that stands so already it changes nothing. `new_as`: the id of
+/// the type that it gets from now on, also where somebody puts it there by itself, in a tool that has several.
 ///
 /// # Errors
 /// `not_member`, `not_owner` or `not_on` for whoever may not; `conflict` for a board that is not here, for one that nothing that is
@@ -1128,7 +1135,7 @@ pub fn new_work(
     state: &mut State,
     browser: Option<&str>,
     (team_ref, tool, board): (&str, &str, &str),
-    is_on: bool,
+    (is_on, new_as): (bool, Option<&str>),
     now: Timestamp,
 ) -> Result<Outcome, Error> {
     let (team, by) = owner(state, browser, (team_ref, tool), now)?;
@@ -1142,7 +1149,7 @@ pub fn new_work(
             "not_followed",
         ));
     };
-    if is_on && followed.writes.is_none() {
+    if (is_on || new_as.is_some()) && followed.writes.is_none() {
         return Err(Error::conflict(
             "Nothing that is changed here goes to that board. Turn that on first.",
             "not_written",
@@ -1160,11 +1167,14 @@ pub fn new_work(
         };
         events.extend(team.says(connection, id, Some(then), None));
     }
+    let mut then = followed.clone();
     if followed.new_work.is_some() != is_on {
-        let then = Followed {
-            new_work: is_on.then_some(Since { is: by, since: now }),
-            ..followed.clone()
-        };
+        then.new_work = is_on.then_some(Since { is: by, since: now });
+    }
+    if let Some((space, new_as)) = then.space.as_mut().zip(new_as) {
+        space.new_as = Some(new_as.to_owned());
+    }
+    if then != *followed {
         events.extend(team.says(connection, board, Some(then), None));
     }
     let result = json!({"new_work": is_on});

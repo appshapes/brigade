@@ -165,8 +165,14 @@ pub enum ConnectionAsk {
     ),
     /// Have what is changed here go to a space of Jira, and work that ends here to these statuses of it: as for letting go of one.
     WriteBackTo(Option<String>, String, &'static str, String, EndsGoTo),
-    /// Have new work go to one too, or no more: as for letting go of one.
-    NewWork(Option<String>, String, &'static str, String, bool),
+    /// Have new work go to one too, or no more, and get that type there from now on: as for letting go of one.
+    NewWork(
+        Option<String>,
+        String,
+        &'static str,
+        String,
+        (bool, Option<String>),
+    ),
     /// Take one back that the server's account was added to again, and when that was; and since when it is in the workspace, where the whole
     /// of it is the team's.
     TakeAgain(
@@ -1352,9 +1358,9 @@ impl Engine {
                 let how = ((true, false), None, Some(ends));
                 connections::write_back(state, browser.as_deref(), of, how, now)
             }
-            ConnectionAsk::NewWork(browser, team_ref, tool, board, is_on) => {
+            ConnectionAsk::NewWork(browser, team_ref, tool, board, (is_on, new_as)) => {
                 let of = (team_ref.as_str(), *tool, board.as_str());
-                connections::new_work(state, browser.as_deref(), of, *is_on, now)
+                connections::new_work(state, browser.as_deref(), of, (*is_on, new_as.as_deref()), now)
             }
             ConnectionAsk::Past(browser, team_ref, tool, board, cards) => {
                 let of = (team_ref.as_str(), *tool, board.as_str());

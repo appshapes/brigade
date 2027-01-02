@@ -1059,8 +1059,9 @@ impl Follower {
                     told.failed.insert(goes.card.clone());
                     let times = self.at(with, work, |its| its.waits_for(&goes.card));
                     if times >= FAILS_UNTIL_SAID {
-                        told.not_taken
-                            .push(refused(goes, goes.set.between.as_ref(), None));
+                        let between = goes.set.between.as_ref();
+                        let field = between.map(|_| &Field::List).or(goes.fields.keys().next());
+                        told.not_taken.push(refused(goes, (field, between), None));
                     }
                     // One card can be the trouble by itself, and two one after the other are the tool's.
                     if in_a_row == FAILS_IN_A_ROW {
@@ -1107,7 +1108,7 @@ impl Follower {
             }
             return match with.trello.writes(write).await {
                 Ok(()) => Ok(One::Taken),
-                Err(NotDone { why, says }) => match why {
+                Err(NotDone { why, says, .. }) => match why {
                     Trouble::Busy if tries < TRIES => continue,
                     Trouble::NotTaken | Trouble::Gone => Ok(One::NotTaken(says)),
                     // A key that may only read is told so in more than one way.
@@ -1128,11 +1129,14 @@ impl Follower {
         goes: &Goes,
         asks: &mut T::Requests<'_>,
     ) -> Result<Card, Stopped> {
+        let all = asks.card(goes);
+        let is_put = |ask: &Ask| ask.of.contains(&Field::List) || ask.of.contains(&Field::Place);
+        let stands_in = { goes.set.stands_in.as_ref() }.filter(|_| all.iter().any(is_put));
         self.remembers(with, work, |went| {
             if !goes.tags.is_empty() {
                 went.tags.entry(goes.card.clone()).or_default().extend(&goes.tags);
             }
-            if let (Some(list), Some(_)) = (&goes.set.list, &goes.set.way) {
+            if let Some(list) = stands_in {
                 went.steps.insert(goes.card.clone(), list.clone());
             }
             if let Some(off) = &goes.off {
@@ -1143,7 +1147,6 @@ impl Follower {
         let (mut stayed, mut has_taken) = (None, false);
         let mut fields = goes.fields.clone();
         let mut over = None;
-        let all = asks.card(goes);
         let mut taken = vec![false; all.len()];
         for (nth, Ask { of, write, needs }) in all.iter().enumerate() {
             if over.is_none() && needs.is_none_or(|first| taken[first]) {
@@ -1154,7 +1157,7 @@ impl Follower {
                     }
                     Ok(One::NotTaken(says)) => {
                         let between = goes.set.between.as_ref().filter(|_| of.contains(&Field::List));
-                        stayed = Some(refused(goes, between, says));
+                        stayed = Some(refused(goes, (of.first(), between), says));
                     }
                     Ok(One::Failed(why)) => over = Some(Ok(Card::Failed(why))),
                     Ok(One::Stopped) => over = Some(Ok(Card::Stopped)),
@@ -1188,7 +1191,7 @@ impl Follower {
                 }
                 // Where it did not go either, that is what is said.
                 One::NotTaken(says) => {
-                    stayed.get_or_insert_with(|| refused(goes, None, says));
+                    stayed.get_or_insert_with(|| refused(goes, (None, None), says));
                 }
                 One::Failed(why) => return Ok(Card::Failed(why)),
                 One::Stopped => return Ok(Card::Stopped),
@@ -1564,11 +1567,11 @@ async fn releases_here<T: There>(with: &With<T>, work: &AtWork) -> Result<Releas
 }
 
 /// What the tool did not take of a card, with its own words: the way that it was to go, or else something of it.
-fn refused(goes: &Goes, way: Option<&Between>, says: Option<String>) -> Stayed {
+fn refused(goes: &Goes, (field, way): (Option<&Field>, Option<&Between>), says: Option<String>) -> Stayed {
     Stayed {
         way: way.cloned(),
         says,
-        ..Stayed::new(goes.number, Stays::Refused, way.map(|_| Field::List))
+        ..Stayed::new(goes.number, Stays::Refused, field.copied())
     }
 }
 

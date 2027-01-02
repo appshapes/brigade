@@ -221,7 +221,7 @@ impl Space {
 
     /// How the space stands, as the page has it.
     async fn stands(&self) -> Value {
-        let stands = self.follower.stand(self.team(), None);
+        let stands = self.follower.stand(self.team(), Some(&self.with.disk.asking));
         let now = crate::trello::workspaces::ThereNow::default();
         let all = self.with.arrivals.stand(self.team());
         let of_page = Question::Followed(all, stands, now, self.with.trello.there_now());

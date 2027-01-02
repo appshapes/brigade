@@ -19,7 +19,7 @@ impl<T: AtTool> Reads for Remembered<T> {
     }
 
     async fn asked(&self, of: &AtWork) -> Result<Unsettled, Held> {
-        super::super::makes::came_of(&self.0, Some(&*self.1), of).await
+        super::super::makes::asked(&self.0, Some(&*self.1), of).await
     }
 
     async fn awaited(&self, engine: &Client, of: &AtWork) -> Result<brigade_connect::Awaited, Stopped> {
@@ -92,8 +92,10 @@ impl<T: AtTool> Site<T> {
 
     /// Dana lets new work go there too. What was made in the very second of the yes does not go, so this ends in the next.
     pub(super) async fn new_work_goes(&self, is_on: bool) {
-        self.owner(|browser, team, tool, board| ConnectionAsk::NewWork(browser, team, tool, board, is_on))
-            .await;
+        self.owner(|browser, team, tool, board| {
+            ConnectionAsk::NewWork(browser, team, tool, board, (is_on, None))
+        })
+        .await;
         in_the_next_second().await;
     }
 
@@ -584,7 +586,7 @@ async fn a_word_that_is_taken_back_stops_what_is_on_its_way() {
             site.adds(&format!("Lifebelt {nth}"), json!({})).await;
         }
         let stops = site.owner(|browser, team, tool, board| match is_switch {
-            true => ConnectionAsk::NewWork(browser, team, tool, board, false),
+            true => ConnectionAsk::NewWork(browser, team, tool, board, (false, None)),
             false => ConnectionAsk::WriteBack(browser, team, tool, board, (false, false), None),
         });
         site.looks_while(|| site.asked_for() > 0, stops).await;

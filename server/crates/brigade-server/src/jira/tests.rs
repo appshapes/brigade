@@ -209,7 +209,7 @@ async fn jira_is_left_alone_for_as_long_as_it_wants() {
 async fn what_jira_is_told_goes_once() {
     let (at, calls) = started(&["versions"]);
     at.with(|there| there.writes = true);
-    let note = Asks.comment("1004104", "It is ready.").unwrap();
+    let note = Asks::default().comment("1004104", "It is ready.").unwrap();
     let told = |at: &StandIn| at.count("issue/1004104/comment");
     let busy = Said::json(429, &json!({})).with("Retry-After", "1");
     let cannot = json!({"errorMessages": [], "errors": {"comment": "Not  now."}});
@@ -234,6 +234,7 @@ async fn what_jira_is_told_goes_once() {
         let is = is.map_err(|(why, says)| NotDone {
             why,
             says: says.map(str::to_owned),
+            ..NotDone::from(why)
         });
         assert_eq!(calls.tells(&note).await, is);
         assert_eq!(told(&at) - before, times, "{is:?}");

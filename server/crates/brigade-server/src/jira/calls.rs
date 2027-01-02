@@ -302,6 +302,12 @@ impl Calls {
         })
     }
 
+    /// When it last answered.
+    pub fn answered(&self) -> Option<Instant> {
+        let said = *self.there.lock().unwrap_or_else(PoisonError::into_inner);
+        Some(said?.1)
+    }
+
     /// Nothing is asked for as long as that answer wants.
     fn holds(&self, reply: &Reply) {
         let said = reply
@@ -408,6 +414,11 @@ impl Calls {
     /// # Errors
     /// `NotTaken` where Jira refuses this one thing, with its words.
     pub async fn tells(&self, write: &Write) -> Result<(), NotDone> {
+        self.says_to(write).await.map(drop)
+    }
+
+    /// The same, with what Jira answers.
+    pub async fn says_to(&self, write: &Write) -> Result<String, NotDone> {
         if self.held().is_some_and(|until| until > Instant::now()) {
             return Err(Trouble::Busy.into());
         }
@@ -420,7 +431,8 @@ impl Calls {
                 Lost::TooLong | Lost::Broken => Trouble::Down,
             })?;
             match reply.status {
-                200..300 => return Ok(()),
+                // Of several issues some got their rank, and one alone is named here.
+                200..300 if reply.status != 207 => return Ok(reply.body),
                 401 if !is_new => {
                     signed = self.signed(Some(&signed)).await?;
                     is_new = true;
@@ -429,12 +441,13 @@ impl Calls {
                     self.holds(&reply);
                     return Err(Trouble::Busy.into());
                 }
-                status @ 400..500 => {
+                status @ (207 | 400..500) => {
                     self.log(&refusal(&write.path, status));
                     let says = apart(|| writes::says(&reply.body)).unwrap_or_default();
                     return Err(NotDone {
                         why: Trouble::NotTaken,
                         says: Some(says).filter(|says| !says.is_empty()),
+                        wants: Vec::new(),
                     });
                 }
                 _ => return Err(Trouble::Down.into()),

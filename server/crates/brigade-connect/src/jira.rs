@@ -42,6 +42,7 @@ pub mod differs;
 mod files;
 pub mod history;
 pub mod names;
+pub mod places;
 pub mod text;
 mod tree;
 pub mod way;
@@ -53,8 +54,17 @@ pub const JIRA: Tool = Tool {
     key: "jira",
     name: "Jira",
     takes: Takes {
-        // The rest is work item 838.
-        fields: &[Of::Title, Of::Text, Of::List, Of::State],
+        fields: &[
+            Of::Title,
+            Of::Text,
+            Of::Person,
+            Of::Tags,
+            Of::List,
+            Of::Place,
+            Of::State,
+        ],
+        // One starts where its workflow does, and whom Jira does not let have it would keep it from being made.
+        made_with: &[Of::Title, Of::Text],
         title: 255,
         text: 32_767,
         comment: Some(32_767),
@@ -171,6 +181,8 @@ pub struct Settled {
     /// The id of the one status that work goes to there when it ends here as done, and of the one when it ends as dropped. None: to none.
     pub to_done: Option<String>,
     pub to_dropped: Option<String>,
+    /// The id of the type that work from here gets there.
+    pub makes: Option<String>,
     /// Instead of what comes with the space, what was finished by then: all of it in part, and these whole, by their ids.
     pub past: Option<BTreeSet<String>>,
     /// The keys at the front of what is here ([`crate::copies::keys_here`]).
@@ -1463,6 +1475,10 @@ impl Kept {
             releases: Some(releases),
             releases_are: Some(out),
             could_be_versions: out == ReleasesAre::Epics && has_versions,
+            makes: settled
+                .makes
+                .as_ref()
+                .map(|id| (id.clone(), called(&self.types, id))),
             releases_gone,
             ends: lists.ends,
             done_as: done_as.map(str::to_owned),
@@ -1486,6 +1502,12 @@ fn chosen<'a>(types: &'a [Type], id: Option<&String>) -> Option<&'a str> {
     let mut all = types.iter().flat_map(|one| &one.statuses);
     let status = all.find(|status| Some(&status.id) == id && status.is_done());
     status.map(|status| status.name.as_str())
+}
+
+/// What a type is called there; nothing for one that the space does not have any more.
+fn called(types: &[Type], id: &str) -> String {
+    let its = types.iter().find(|one| one.id == id);
+    its.map(|one| one.name.clone()).unwrap_or_default()
 }
 
 /// Where a step to a status leads here. One that ends work counts only where it was chosen for that, and by its name, because each type can

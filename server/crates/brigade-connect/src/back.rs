@@ -18,6 +18,7 @@ use brigade_board::elsewhere::{
     ARCHIVED, Elsewhere, PersonElsewhere, STANDS_DONE, STANDS_OPEN, SaidText, Theirs,
 };
 use brigade_board::item::{Comment, Item};
+use brigade_board::people::Person;
 use brigade_board::stands::{DONE, LATER, OPEN};
 use brigade_board::text::same_without_case;
 use brigade_board::time::Instant;
@@ -29,7 +30,9 @@ use crate::arrive::{come_whole, known_cards, tags_each};
 use crate::follow::goes_on;
 use crate::made::Making;
 use crate::right::KnownAs;
-use crate::source::{Deed, Does, Label, SourceBoard, SourceCard, SourcePerson, Stands, To, Tool, Ways, When};
+use crate::source::{
+    Deed, Does, Given, Label, SourceBoard, SourceCard, SourcePerson, Stands, To, Tool, Ways, When,
+};
 use crate::withheld::{clean, has_password};
 
 /// A field of a work item that goes there.
@@ -66,7 +69,8 @@ pub struct Went {
     /// By the card, the tags that ours put on it or took off it there, until it was read with them.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub tags: BTreeMap<String, BTreeSet<u64>>,
-    /// By the card, the open list that a way of ours leads to, until the card was read. A tool where cards go by ways does not say who moved one.
+    /// By the card, the open list that a way of ours leads to, or that it got a place of ours in, until the card was read. A tool where cards go
+    /// by ways does not say who moved one.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub steps: BTreeMap<String, String>,
     /// By the card, whom ours takes off it, until all of that has gone: once some of it did, the card says otherwise who had it.
@@ -78,6 +82,9 @@ pub struct Went {
     /// By the card that was made for a work item here while files went there: those that it had by then go too.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub along: BTreeMap<String, Along>,
+    /// By the card that was made for a work item here, what of that it was not made with and does not have yet: it goes whenever it was set.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub owes: BTreeMap<String, BTreeSet<Field>>,
 }
 
 /// What of a work item from before its card was made goes onto it.
@@ -194,6 +201,8 @@ pub enum Stays {
     NotNamed,
     /// It was dropped here, and a card of its kind has nothing of that name there.
     KindLacksIt,
+    /// A new card of that kind wants something filled in there that nobody here can know.
+    Wants,
 }
 
 impl Stays {
@@ -202,7 +211,7 @@ impl Stays {
     pub fn is_of_none(self) -> bool {
         matches!(
             self,
-            Self::NoCard | Self::Waits | Self::Unclear | Self::Unread | Self::NotMade
+            Self::NoCard | Self::Waits | Self::Unclear | Self::Unread | Self::NotMade | Self::Wants
         )
     }
 }
@@ -294,6 +303,8 @@ pub struct Set {
     pub between: Option<Between>,
     /// Where it stands in that list, or in the one that it is in.
     pub place: Option<InList>,
+    /// The open list that it stands in then, where the tool does not say who put it there.
+    pub stands_in: Option<String>,
     pub people: Turns,
     /// Everybody who is on it then, in place of `people`, where somebody stays on it: the first there is whom it is given to.
     pub everybody: Option<Vec<String>>,
@@ -424,11 +435,11 @@ impl Marker {
 }
 
 /// Which fields of a work item somebody here set last, and are others there. `is_there`: whether a text of ours is what stands there,
-/// where that is another than the tool said last.
+/// where that is another than the tool said last. `owes`: what goes also where it was set before.
 fn others(
     item: &Item,
     from: &Elsewhere,
-    since: Instant,
+    (since, owes): (Instant, Option<&BTreeSet<Field>>),
     is_there: impl Fn(Field, &str) -> Option<bool>,
 ) -> Vec<Field> {
     let (ours, said) = (&item.ours, &item.said);
@@ -475,9 +486,9 @@ fn others(
         (Field::Tags, ours.tags, !same_tags),
         (Field::State, ours.state, is_ended),
     ];
-    let all = all
-        .into_iter()
-        .filter(|(_, at, is_other)| *is_other && is_new(*at));
+    let all = all.into_iter().filter(|(field, at, is_other)| {
+        *is_other && (is_new(*at) || owes.is_some_and(|owes| owes.contains(field)))
+    });
     all.map(|(field, ..)| field).collect()
 }
 
@@ -504,7 +515,7 @@ pub fn due<'a>(board: &'a Board, back: &Back<'_>) -> Vec<Due<'a>> {
             let there = there.and_then(|there| there.get(&field))?;
             Some(*there == marks.there(card, field, text))
         };
-        let mut others = others(item, from, since, is_there);
+        let mut others = others(item, from, (since, back.went.owes.get(card)), is_there);
         if !others.contains(&Field::Text) && shows_more(back, (item, from, card)) {
             others.push(Field::Text);
         }
@@ -588,6 +599,7 @@ impl Went {
         Self {
             there: self.there.clone(),
             along: self.along.clone(),
+            owes: self.owes.clone(),
             ..Self::default()
         }
     }
@@ -649,6 +661,7 @@ impl Went {
             self.tags.remove(card);
             self.off.remove(card);
             self.along.remove(card);
+            self.owes.remove(card);
         }
         for item in &changes.bound {
             let Some(making) = self.making.remove(item) else {
@@ -656,6 +669,9 @@ impl Went {
             };
             // One that left the board before anybody read it takes none.
             let card = making.card.id;
+            if !making.owes.is_empty() && changes.seen.contains_key(&card) {
+                self.owes.insert(card.clone(), making.owes);
+            }
             if let Some((since, seen)) = making.files.zip(changes.seen.get(&card)) {
                 let text = seen.there.get(&Field::Text).copied().flatten();
                 self.along.insert(card, Along { since, text });
@@ -670,6 +686,11 @@ impl Went {
             let still = due.get(card);
             fields.retain(|field, _| still.is_some_and(|due| due.fields.contains_key(field)));
             !fields.is_empty()
+        });
+        self.owes.retain(|card, owes| {
+            let still = due.get(card);
+            owes.retain(|field| still.is_some_and(|due| due.fields.contains_key(field)));
+            !owes.is_empty()
         });
         let still = |card: &String| due.get(card)?.fields.get(&Field::Person);
         self.off.retain(|card, off| still(card) == Some(&off.of));
@@ -1077,8 +1098,11 @@ impl One<'_> {
             }
             Field::List if self.card.ways != Ways::Anywhere => {
                 let step = self.step()?;
-                let list = step.list.as_ref().unwrap_or(&self.card.list);
-                set.place = Some(self.place(list));
+                // What has ended stands in no row there.
+                if step.way.is_none() || step.list.is_some() {
+                    let list = step.list.as_ref().unwrap_or(&self.card.list);
+                    (set.place, set.stands_in) = (Some(self.place(list)), Some(list.clone()));
+                }
                 (set.way, set.list, set.between) = (step.way, step.list, step.between);
             }
             Field::List => {
@@ -1088,7 +1112,11 @@ impl One<'_> {
                 }
                 set.place = Some(self.place(list));
             }
-            Field::Place => set.place = Some(self.place(&self.card.list)),
+            Field::Place => {
+                let list = &self.card.list;
+                set.place = Some(self.place(list));
+                set.stands_in = (self.card.ways != Ways::Anywhere).then(|| list.clone());
+            }
             Field::Person => (set.people, set.everybody) = self.people()?,
             Field::Tags => (set.labels, *tags) = self.labels(),
             Field::State => {
@@ -1102,6 +1130,7 @@ impl One<'_> {
                 } else {
                     let step = self.step()?;
                     set.stands = step.way.is_some().then_some(stands);
+                    set.stands_in.clone_from(&step.list);
                     (set.way, set.list, set.between) = (step.way, step.list, step.between);
                 }
             }
@@ -1252,6 +1281,23 @@ impl One<'_> {
         Off { of, who }
     }
 
+    /// Who somebody is at a tool that does not say who is on its board: what is known of its people is whom its cards name. Whether it lets
+    /// them have a card it says to the request.
+    fn account<'b>(&'b self, who: &'b Person) -> Option<&'b str> {
+        if self.back.tool.takes.people != Given::One {
+            return None;
+        }
+        let tool = self.back.tool.key;
+        let is_who = |person: &str| self.board.people.now(person).is_some_and(|one| one.id == who.id);
+        let mut known = self.back.known.into_iter().flatten();
+        let said = known.find(|((of, _), person)| of == tool && is_who(person));
+        let mut its = who.elsewhere.iter().filter(|one| one.tool == tool);
+        said.map(|((_, id), _)| id.as_str()).or_else(|| {
+            its.find(|one| self.is(&one.id, &who.id))
+                .map(|one| one.id.as_str())
+        })
+    }
+
     /// Whoever it is given to here comes onto it, and whoever it was given to before goes off it.
     fn people(&self) -> Result<(Turns, Option<Vec<String>>), Stays> {
         let item = self.due.item;
@@ -1260,13 +1306,14 @@ impl One<'_> {
         let mut stays = None;
         if !item.unassigned() {
             let who = people.now(&item.assignee_id).ok_or(Stays::NobodyThere)?;
-            let mut on_board = self.there.people.iter();
+            let mut on_board = self.there.people.iter().map(|one| one.id.as_str());
             let who = on_board
-                .find(|one| self.is(&one.id, &who.id))
+                .find(|id| self.is(id, &who.id))
+                .or_else(|| self.account(who))
                 .ok_or(Stays::NobodyThere)?;
-            stays = Some(who.id.as_str());
-            if !self.card.people.contains(&who.id) {
-                then.on.push(who.id.clone());
+            stays = Some(who);
+            if !self.card.people.iter().any(|id| id == who) {
+                then.on.push(who.to_owned());
             }
         }
         let off = { self.card.people.iter() }.filter(|id| self.goes_off(id));
