@@ -59,10 +59,12 @@ pub async fn check(setting: &Setting) -> Result<String, String> {
     let site = &setting.site;
     let signed = sign_in(&Outbound::new(), setting).await;
     let signed = signed.map_err(|none| says(&none, site))?;
-    let may = if signed.pass.may(WRITES_WORK) {
-        "They may read and write. This version of Brigade only reads."
-    } else {
-        "They may only read. That is enough to bring a space here."
+    let may = match (signed.pass.may(WRITES_WORK), setting.writes_back) {
+        (false, _) => "They may only read. That is enough to bring a space here.",
+        (true, false) => "They may read and write. This server only reads.",
+        (true, true) => {
+            "They may read and write. Brigade writes in a space once an owner of a team allows it."
+        }
     };
     Ok(format!(
         "Jira takes the id and the secret. They are of the account {}, for the Jira at {site}.\n{may}\n\

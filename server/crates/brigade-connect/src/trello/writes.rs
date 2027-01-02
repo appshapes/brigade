@@ -187,6 +187,7 @@ mod tests {
             fields: BTreeMap::new(),
             tags: BTreeSet::new(),
             off: None,
+            step: None,
             notes: Vec::new(),
         }
     }

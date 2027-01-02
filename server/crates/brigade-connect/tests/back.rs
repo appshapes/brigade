@@ -14,8 +14,8 @@ use brigade_board::versions::Over;
 use brigade_connect::back::{
     Back, Field, Goes, Set, Stayed, Stays, Turns, Way, Went, due, marks, way, with_files,
 };
-use brigade_connect::follow::came_in;
-use brigade_connect::source::{Deed, Does, Label, SourceNote, Takes, Tool};
+use brigade_connect::follow::{came_in, with_others};
+use brigade_connect::source::{Deed, Does, Label, SourceNote, SourcePerson, Takes, Tool};
 use brigade_connect::trello::TRELLO;
 use brigade_connect::trello::asks::with_names;
 use brigade_connect::trello::places::numbers;
@@ -478,10 +478,19 @@ fn a_place_goes_between_the_same_two() {
     way.is_in_step();
 }
 
-/// Between what goes and what is read of it somebody here changes the same again. The answer of the first takes nothing back.
+/// Between what goes and what is read of it somebody here changes the same again. The answer of the first takes nothing back, also of a card
+/// that is marked as complete on an open list.
 #[test]
 fn what_is_changed_here_again_meanwhile_is_not_undone() {
+    for is_complete in [false, true] {
+        changed_here_again_meanwhile(is_complete);
+    }
+}
+
+fn changed_here_again_meanwhile(is_complete: bool) {
     let mut way = Ways::new();
+    way.both.card(6).complete(is_complete);
+    way.both.looks();
     let (doing, done) = (way.both.goes["Doing"].clone(), way.both.goes["Done"].clone());
     let set = |list: &str, title: &str| Fields {
         title: Some(title.to_owned()),
@@ -997,7 +1006,29 @@ fn what_went_there_for_another_team_is_news_here() {
     other.is_in_step();
 }
 
+/// Another team wrote there until a moment ago. What the account did then was theirs, and a step that the server remembers as its own is not.
+#[test]
+fn a_step_that_the_server_remembers_was_for_no_other_team() {
+    let mut both = Both::new();
+    both.there.deeds = [person(OWN, "Brigade (sync)"), SourcePerson::default()]
+        .map(|by| Deed {
+            card: "card6".to_owned(),
+            does: Does::Moves,
+            list: String::new(),
+            by,
+            is_own: true,
+            at: at(5),
+            was: None,
+            off: None,
+        })
+        .into();
+    let source = with_others(&both.source(), &[(at(0), Some(at(5)))]).unwrap();
+    let is_own: Vec<bool> = source.boards[0].deeds.iter().map(|deed| deed.is_own).collect();
+    assert_eq!(is_own, [false, true]);
+}
+
 /// A comment that is deleted there is gone here too, on a card that has comments of ours.
+
 #[test]
 fn a_comment_that_is_deleted_there_is_missed_beside_ours() {
     let mut way = Ways::new();
