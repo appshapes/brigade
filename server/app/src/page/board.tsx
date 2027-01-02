@@ -1,6 +1,6 @@
 // The board: its lists as columns or one under the other, with what the filters leave.
 
-import { defaultRangeExtractor, measureElement, useVirtualizer, type Range } from "@tanstack/react-virtual";
+import { defaultRangeExtractor, measureElement, useVirtualizer, type Range, type Virtualizer } from "@tanstack/react-virtual";
 import {
   memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode,
 } from "react";
@@ -352,6 +352,18 @@ export function useLong(root: React.RefObject<HTMLElement | null>, names: string
   }, [root, names, asList]);
 }
 
+/**
+ * Brings one of a list in sight, from where the list stands now: what it last heard of its own scrolling can be a step behind,
+ * and it would go back there. While somebody scrolls in Safari what is drawn stands off its place by what was measured above it
+ * meanwhile, which the list makes good once they stop: that counts as well, or it would jump by as much.
+ */
+function bring(virtual: Virtualizer<HTMLDivElement, Element>, at: number): void {
+  const box = virtual.scrollElement;
+  const first = virtual.getVirtualItems()[0];
+  if (box && first) virtual.scrollOffset = box.scrollTop + virtual.measurementsCache[first.index]!.start - first.start;
+  virtual.scrollToIndex(at, { align: "auto" });
+}
+
 /** Brings the wanted card on the page, and gives it the focus once it is there. */
 function useWanted(want: string | undefined, index: number, scroll: (index: number) => void, box: React.RefObject<HTMLElement | null>): void {
   const to = useRef(scroll);
@@ -425,7 +437,7 @@ function ColumnOf({ column, ...common }: Common & { column: Column }) {
     scrollPaddingEnd: underBar(common),
     rangeExtractor: withOne(stop),
   });
-  const scroll = (at: number) => virtual.scrollToIndex(at, { align: "auto" });
+  const scroll = (at: number) => bring(virtual, at);
   useWanted(common.want, items.findIndex(({ id }) => id === common.want), scroll, box);
   useNewest(items, scroll);
   useFollowed(shown, items, scroll);
@@ -582,7 +594,7 @@ function OneList({ all, ...common }: Common & { all: Column[] }) {
     rangeExtractor: withOne(stop),
   });
   const wanted = rows.findIndex(({ item }) => item !== undefined && item.id === common.want);
-  const scroll = (at: number) => virtual.scrollToIndex(at, { align: "auto" });
+  const scroll = (at: number) => bring(virtual, at);
   useWanted(common.want, wanted, scroll, box);
   const items = useMemo(() => rows.map(({ item }) => item), [rows]);
   useNewest(items, scroll);
