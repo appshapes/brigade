@@ -163,7 +163,7 @@ read and write down decisions on the board, on a work item, a project or a requi
 | --- | --- |
 | `--by <value>` | with --to: the date an answer is needed by, YYYY-MM-DD; list: only what this `member` decided |
 | `--by-this-session` | record and answer: this session decided it, and no person said it |
-| `--card <value>` | the work item the question belongs to: the question is written on it, for every teammate, and the work item waits for the answer (default `0`) |
+| `--card <value>` | the work item the question belongs to, by its number, or by its key if it is from Jira: the question is written on it, for every teammate, and the work item waits for the answer |
 | `--close <value>` | close the decision with this id; the outcome travels on stdin |
 | `--default <value>` | the option taken when the person says nothing (one of --options) |
 | `--default-taken` | --close: nobody answered, and what was to be done then was done |

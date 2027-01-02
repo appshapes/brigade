@@ -80,7 +80,9 @@ type roadmapResult struct {
 	// ToAnswer is the requirements the verb left with a question.
 	ToAnswer   []toAnswer            `json:"to_answer,omitzero"`
 	Renumbered []workitem.Renumbered `json:"renumbered,omitzero"`
-	Note       string                `json:"note"`
+	// Formerly is the work that was named by a key from before it was moved.
+	Formerly []workItemFormerly `json:"formerly,omitzero"`
+	Note     string             `json:"note"`
 }
 
 // roadmapRef names a roadmap item: its number and its title.
@@ -167,6 +169,8 @@ func Roadmap(inv Invocation, opts RoadmapOptions) error {
 	if err != nil {
 		return server.missing(err)
 	}
+	res.Formerly = movedKeys(board, append([]workItemRef{ask.number, ask.under}, ask.numbers...)...)
+	c.notes = append(c.notes, workItemFormerlyLines(res.Formerly, 0)...)
 	if res.Changed {
 		asked, said, err := inv.asksAfter(store, before)
 		if err != nil {

@@ -4,10 +4,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/appshapes/brigade/internal/harness/state"
 	"github.com/appshapes/brigade/internal/harness/workitem"
 	"github.com/appshapes/brigade/internal/protocol"
 )
@@ -146,12 +148,43 @@ func TestWorkFromAToolWithKeys(t *testing.T) {
 	put("items", second, 7, moved+`"moved"}}`)
 	hasAll(t, f.workItem(t, WorkItemOptions{}, "", "show", "42"), "PIER-7 of Pier desk, moved there to a space that is not followed", "moved to a space that is not followed in Jira")
 	put("items", second, 8, moved+`"open"}}`)
-	namedByKey(t, f)
+	namedByKey(t, f, folder)
+}
+
+// askedByKey (work item 933): a question is put to a person on the work item
+// that a key names, and the ask keeps that one's number.
+func (f *fixture) askedByKey(t *testing.T, folder, was string) {
+	t.Helper()
+	shared := f.withStateFolder(t)
+	m := f.byPID()
+	m.SyncAdapter, m.SyncRoot, m.LabelOption = "syncthing", filepath.Join(f.dirs.Root, "checkout"), "alice@example.com"
+	m.StateFolder, m.BoardFolder = shared, folder
+	f.writeMap(t, m)
+	f.rec.on("session list", okAnswer(rosterWith(false, false)))
+	for key, number := range map[string]int{"QUAY-41": 10041, "ferry-42": 42} {
+		out := f.decision(t, DecisionOptions{To: "dana@example.com", CardKey: key}, "Is the lamp to be mended?\n")
+		id := regexp.MustCompile(`recorded: decision (\S+)`).FindStringSubmatch(out)
+		if len(id) != 2 {
+			t.Fatalf("the ask on %s prints\n%s", key, out)
+		}
+		if d, err := state.ReadDecision(shared, id[1]); err != nil || d.Card != number {
+			t.Errorf("the ask on %s keeps %+v (%v)", key, d, err)
+		}
+		hasAll(t, out, "on the board: "+itoa(number)+" ")
+		if strings.Contains(out, was) != (key == "ferry-42") {
+			t.Errorf("the ask on %s prints\n%s", key, out)
+		}
+	}
+	for key, reason := range map[string]string{"QUAY-99": ReasonNoSuchWorkItem, "lamp": ReasonNotANumber} {
+		if err := Decision(f.inv(f.sessionEnv(), "Is it?\n"), DecisionOptions{To: "dana@example.com", CardKey: key}); err == nil || !isReason(err, reason) {
+			t.Errorf("an ask on %s is refused with %v", key, err)
+		}
+	}
 }
 
 // namedByKey (work item 933): a session names work by its key in Jira, in
 // either case, or by one that it had before it was moved there.
-func namedByKey(t *testing.T, f *fixture) {
+func namedByKey(t *testing.T, f *fixture, folder string) {
 	t.Helper()
 	do := func(stdin string, args ...string) string {
 		t.Helper()
@@ -178,6 +211,15 @@ func namedByKey(t *testing.T, f *fixture) {
 	hasAll(t, do("", "move", "QUAY-41", "doing"), `moved: 10041 "The quay has no light" to Doing`)
 	hasAll(t, do("", "waits", "QUAY-41", "FERRY-42", "FERRY-41"), "42", "41")
 	hasAll(t, do("", "place", "QUAY-41", "before", "FERRY-41"), "directly before FERRY-41 in Doing")
+	// Every command says the key of now, wherever the old one was named.
+	if said := do("", "waits", "41", "FERRY-42"); !strings.Contains(said, was) {
+		t.Errorf("waits on an old key prints\n%s", said)
+	}
+	if said := f.roadmap(t, RoadmapOptions{}, "", "put", "FERRY-42", "10042"); !strings.HasPrefix(said, was) {
+		t.Errorf("roadmap put with an old key prints\n%s", said)
+	}
+	hasAll(t, f.decision(t, DecisionOptions{BySession: true}, "question: Which lamp?\nchosen: The new one\nnext: FERRY-42\n", "record", "QUAY-41"), was)
+	f.askedByKey(t, folder, was)
 	hasAll(t, f.workItem(t, WorkItemOptions{Mine: true}, "", "assign", "QUAY-41", "PIER-7"), "10041", "42")
 	hasAll(t, do("", "close", "QUAY-41", "done"), "10041")
 	hasAll(t, f.workItem(t, WorkItemOptions{Closed: true}, "", "list"), "NUMBER  KEY", "ENDED", "QUAY-41")

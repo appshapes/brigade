@@ -297,7 +297,7 @@ func (c *boardCall) spot(words []string) (*decisionSpot, error) {
 		words = []string{strings.TrimSpace(words[0])}
 		ref, err := workItemNamed(words[0])
 		// A project can be called like a key that no work has.
-		if err == nil && (ref.key == "" || c.board.Keyed(ref.key) != nil || len(c.board.ProjectsNamed(workitem.Line(words[0]))) == 0) {
+		if err == nil && ref.isWork(c.board) {
 			it, err := workItemOf(c.board, ref)
 			if err != nil {
 				return nil, err
@@ -849,8 +849,8 @@ func (c *boardCall) nextOf(f *decisionForm, at *decisionSpot) (*[]workitem.Wait,
 	for _, n := range f.next {
 		w := workitem.Wait{For: workitem.Line(n.why)}
 		ref, err := workItemNamed(n.who)
-		// With words behind it, a member can be called like a key that no work has.
-		isWork := err == nil && (ref.key == "" || n.why == "" || c.board.Keyed(ref.key) != nil)
+		// A member can be called like a key that is of no space here.
+		isWork := err == nil && ref.isWork(c.board)
 		switch {
 		case isWork && n.why != "":
 			return nil, formRefused(n.line, formNext, ReasonDecisionForm, "a work item is waited on by its number alone, until it is done")
@@ -859,6 +859,7 @@ func (c *boardCall) nextOf(f *decisionForm, at *decisionSpot) (*[]workitem.Wait,
 			if err != nil {
 				return nil, err
 			}
+			c.notes = append(c.notes, workItemFormerlyLines(movedKeys(c.board, ref), 0)...)
 			if at.item != nil && c.board.WaitsOnItself(at.item, on) {
 				return nil, formRefused(n.line, formNext, ReasonWaitsOnItself, itoa(on.Number)+" is "+at.name+" or waits on it, so neither would ever be done")
 			}

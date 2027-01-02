@@ -1054,6 +1054,7 @@ func (c *boardCall) carried(ask *projectAsk, r *workitem.Release) ([]string, err
 		if err != nil {
 			return nil, err
 		}
+		c.notes = append(c.notes, workItemFormerlyLines(movedKeys(c.board, n), 0)...)
 		in := c.board.InRelease(it, r.ID)
 		if ask.opts.Not {
 			if in == workitem.InWithout || slices.Contains(set.Without, it.ID) {

@@ -528,6 +528,10 @@ func WorkItem(inv Invocation, opts WorkItemOptions) error {
 			inv.logger().Warn("work-item: a work item that carried a number an older one carries has another now", "from", r.From, "to", r.To)
 		}
 		for _, f := range res.Formerly {
+			if f.HadKey != "" {
+				inv.logger().Warn("work-item: the key named is one from before the work was moved", "now", f.Number)
+				continue
+			}
 			inv.logger().Warn("work-item: another work item carried the number named and has another now", "had", f.Had, "now", f.Number)
 		}
 		return writeLines(inv.Out, lines...)
@@ -654,7 +658,11 @@ func workItemFormerlyLines(formerly []workItemFormerly, more int) []string {
 	out := make([]string, 0, len(formerly)+1)
 	for _, f := range formerly {
 		if f.HadKey != "" {
-			out = append(out, "was "+f.HadKey+": "+strconv.Quote(workItemText(f.Title))+" is "+numberThere(f.Key, f.Number, f.Tool)+" now, and "+itoa(f.Number)+" here")
+			now := ""
+			if f.Key != "" {
+				now = numberThere(f.Key, 0, f.Tool) + " now, and "
+			}
+			out = append(out, "was "+f.HadKey+": "+strconv.Quote(workItemText(f.Title))+" is "+now+itoa(f.Number)+" here")
 			continue
 		}
 		if f.Tool != "" {
@@ -665,11 +673,14 @@ func workItemFormerlyLines(formerly []workItemFormerly, more int) []string {
 		out = append(out, "was "+itoa(f.Had)+": "+strconv.Quote(workItemText(f.Title))+" had the number "+itoa(f.Had)+" too, and is "+itoa(f.Number)+" now; "+
 			itoa(f.Had)+" is "+strconv.Quote(workItemText(f.Holder)))
 	}
+	// Those that are left out had the number that the ones shown had.
+	had := slices.IndexFunc(formerly, func(f workItemFormerly) bool { return f.Tool == "" && f.HadKey == "" })
 	switch {
+	case had < 0:
 	case more == 1:
-		out = append(out, "was "+itoa(formerly[0].Had)+": and one more work item had the number "+itoa(formerly[0].Had)+" too")
+		out = append(out, "was "+itoa(formerly[had].Had)+": and one more work item had the number "+itoa(formerly[had].Had)+" too")
 	case more > 1:
-		out = append(out, "was "+itoa(formerly[0].Had)+": and "+itoa(more)+" more work items had the number "+itoa(formerly[0].Had)+" too")
+		out = append(out, "was "+itoa(formerly[had].Had)+": and "+itoa(more)+" more work items had the number "+itoa(formerly[had].Had)+" too")
 	}
 	return out
 }
@@ -804,6 +815,7 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 		return nil, err
 	}
 	res.Formerly, res.FormerlyMore = workItemCalled(board, ask.number, it, res.Renumbered)
+	res.Formerly = append(res.Formerly, movedKeys(board, append(slices.Clone(ask.on), ask.beside)...)...)
 	name := itoa(it.Number) + " " + strconv.Quote(workItemText(it.Title))
 	var (
 		set     *workitem.Fields
@@ -926,7 +938,7 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 		}
 		where := map[string]string{"top": "at the top of ", "bottom": "at the bottom of ", "none": "by its number in "}[ask.where]
 		if !ask.beside.isNone() {
-			where = "directly " + ask.where + " " + ask.beside.String() + " in "
+			where = "directly " + ask.where + " " + refSaid(board, ask.beside) + " in "
 		}
 		where += workItemText(it.ListShown())
 		done, same = "placed: "+name+" "+where, "unchanged: "+name+" is already "+where

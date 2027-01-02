@@ -3,6 +3,7 @@ package cli
 import (
 	"flag"
 	"io"
+	"strconv"
 
 	harnesscmd "github.com/appshapes/brigade/internal/harness/commands"
 	"github.com/appshapes/brigade/internal/syncadapters/syncthing"
@@ -133,7 +134,7 @@ func init() {
 				fs.String("options", "", "the answers offered, separated by |")
 				fs.String("default", "", "the option taken when the person says nothing (one of --options)")
 				fs.String("by", "", "with --to: the date an answer is needed by, YYYY-MM-DD; list: only what this `member` decided")
-				fs.Int("card", 0, "the work item the question belongs to: the question is written on it, for every teammate, and the work item waits for the answer")
+				fs.String("card", "", "the work item the question belongs to, by its number, or by its key if it is from Jira: the question is written on it, for every teammate, and the work item waits for the answer")
 				fs.String("close", "", "close the decision with this id; the outcome travels on stdin")
 				fs.String("given-by", "", "record, answer and --close: the `member` who said it (me is this session's own)")
 				fs.Bool("by-this-session", false, "record and answer: this session decided it, and no person said it")
@@ -495,6 +496,14 @@ func runNote(cx *Context, args []string) error {
 	return harnesscmd.Note(invocation(cx, args))
 }
 
+// notANumber is the word where it is no plain number, and nothing otherwise.
+func notANumber(word string) string {
+	if _, err := strconv.Atoi(word); err == nil {
+		return ""
+	}
+	return word
+}
+
 // runDecision is the table's Run for `decision` (card 162).
 func runDecision(cx *Context, args []string) error {
 	return harnesscmd.Decision(invocation(cx, args), harnesscmd.DecisionOptions{
@@ -503,6 +512,7 @@ func runDecision(cx *Context, args []string) error {
 		Default: stringFlag(cx, "default"),
 		By:      stringFlag(cx, "by"),
 		Card:    cx.Int("card"),
+		CardKey: notANumber(stringFlag(cx, "card")),
 		Close:   stringFlag(cx, "close"),
 
 		GivenBy:      stringFlag(cx, "given-by"),

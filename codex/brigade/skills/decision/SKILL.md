@@ -29,7 +29,7 @@ where your PATH has it.
 
 ## The commands
 
-One `brigade` command per call. A `<place>` is a work item's number, a project's name, or a project's name and a requirement's label.
+One `brigade` command per call. A `<place>` is a work item's number, or its key if it is from Jira (`QUAY-41`), a project's name, or a project's name and a requirement's label.
 
 ```bash
 brigade decision list 41                          # those on work item 41; without a place, all of the board
