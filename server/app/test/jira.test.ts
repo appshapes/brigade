@@ -62,7 +62,7 @@ test("no sentence about a space of Jira speaks of Trello, of a card or of an arc
     ...held.flatMap((why) => [Object.values(stopsBy(space({ is: "arriving", held: why })) ?? {}), standsOf(space({ held: why, read: "2027-01-01T11:00:00Z" }), { now: NOW }, at).says]),
     ...[{}, { read: NOW }, { read: NOW, back: { at: NOW, cards: 3 } }, { read: "2027-01-01T11:59:00Z", went_on: NOW }, { paused: { by: "", since: NOW } }].map((is) => standsOf(space(is), { now: NOW }, at).says),
     barSaid(space({ cut: { is: "of tomorrow", since: NOW } }), at),
-    ...["taken_off", "added_again"].flatMap((is) => [true, false].map((isYours) => [barSaid(space({ cut: { is, since: NOW } }), at), Object.values(standsOf(space({ cut: { is, since: NOW } }), { now: NOW }, at, undefined, isYours))])),
+    ...["taken_off", "added_again", "way_lost"].flatMap((is) => [true, false].map((isYours) => [barSaid(space({ cut: { is, since: NOW } }), at), Object.values(standsOf(space({ cut: { is, since: NOW } }), { now: NOW }, at, undefined, isYours))])),
     ...finished.flatMap((archived) => [Object.values(archivedSaid(space({ archived }), true)), Object.values(archivedSaid(space({ archived }), false)), Object.values(archivedAsked(space({ archived }), "harbour")), ofArchived(space({ archived }))]),
     ...[0, 1, 12].map((n) => arrived(space(), n)), howFar(space({ of: 30 })), ...["came", "came_again", "archived", "let_go"].map((is) => happened({ is, items: 3, tool: "jira" })),
     apartName([apart(["list"])], t), apartName([apart(["text"])], t), apartSaid(apart(["list"]), t), apartSaid(apart(["ended"], { there: "" }), t), apartSaid(apart(["release", "no_release"]), t),
@@ -121,6 +121,11 @@ test("a space that Brigade cannot open any more, or can again, says so and what 
   const bar = (is: string) => barSaid(space({ cut: { is, since: "2027-01-01T11:10:00Z" } }), at).join(" ").replace(/\d+:\d\d.[AP]M/, "2:10 AM");
   assert.equal(bar("taken_off"), "Brigade cannot open Ferry app in Jira any more since 2:10 AM. Bring it back, or let go of the space here.");
   assert.equal(bar("added_again"), "Brigade can open Ferry app in Jira again. Bring it back, or let go of the space here.");
+  // The server lost how it is read. No code brings that back, so there is no button for it.
+  const lost = "This server went back to an older version for a while, and lost how to read this space.";
+  assert.deepEqual(of("way_lost", true), ["Ferry app is not read any more", `${lost} ${asItWas} Let go of the space, then bring it again from this page. Its work is recognised, and nothing comes twice. In the look you say once more where each list goes, and what is done and what is dropped in Jira.`, undefined]);
+  assert.deepEqual(of("way_lost", false), ["Ferry app is not read any more", `${lost} ${asItWas} An owner of your team can see to it.`, undefined]);
+  assert.equal(bar("way_lost"), "Ferry app is not read from Jira any more. Let go of the space here, and bring it again.");
   // A space is asked for in a pause too, so the page says it then as well: it does not go on by the press that ends the pause.
   const paused = space({ cut: { is: "added_again", since: "2027-01-01T11:10:00Z" }, paused: { by: "c1", since: "2027-01-01T11:00:00Z" } });
   assert.deepEqual([standsOf(paused, { now: NOW }, at).title, isCut(paused)], ["Brigade can open Ferry app again", true]);
@@ -425,6 +430,23 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       await part.getByRole("heading", { name: "Changes made here stay here" }).waitFor();
       await lets.waitFor();
       assert.doesNotMatch(await its.innerText(), /Trello|\bcards?\b/);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("a space that the server cannot read any more is let go of, and the page offers to bring it again", async () => {
+    const { on, page, its } = await start();
+    try {
+      await page.getByRole("button", { name: "Bring it here" }).click();
+      await page.locator(".told").getByText("Ferry app is here").waitFor();
+      on.server.switches.stands = { cut: { is: "way_lost", since: "2027-01-01T11:10:00Z" } };
+      await on.open("jira");
+      await its.getByRole("heading", { name: "Ferry app is not read any more" }).waitFor();
+      assert.equal(await its.getByRole("button", { name: "Bring it back…" }).count(), 0);
+      await its.getByRole("button", { name: "Let go of it…" }).first().click();
+      await page.getByRole("dialog").getByRole("button", { name: /^Let go of/ }).click();
+      await page.getByRole("button", { name: "Bring it from Jira" }).waitFor();
     } finally {
       await on.end();
     }

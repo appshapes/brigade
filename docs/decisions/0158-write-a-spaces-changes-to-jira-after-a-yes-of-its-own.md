@@ -1,4 +1,4 @@
-# 0157. Write a space's changes to Jira after a yes of its own
+# 0158. Write a space's changes to Jira after a yes of its own
 
 - **Status:** Accepted
 - **Date:** 2027-01-01

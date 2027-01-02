@@ -164,7 +164,8 @@ agent follows are in [documentation.md](../agent/repository/documentation.md) an
 - [0154. Wait for an owner once a space of Jira could not be opened](0154-wait-for-an-owner-once-a-space-of-jira-could-not-be-opened.md)
 - [0155. Delete a file that is gone in Jira, and do not offer it back](0155-delete-a-file-that-is-gone-in-jira-and-do-not-offer-it-back.md)
 - [0156. Tie a copy from before a space of Jira by the key at the front of its title](0156-tie-a-copy-from-before-a-space-of-jira-by-the-key-at-the-front-of-its-title.md)
-- [0157. Write a space's changes to Jira after a yes of its own](0157-write-a-spaces-changes-to-jira-after-a-yes-of-its-own.md)
+- [0157. Do not read a space of Jira once the server lost how](0157-do-not-read-a-space-of-jira-once-the-server-lost-how.md)
+- [0158. Write a space's changes to Jira after a yes of its own](0158-write-a-spaces-changes-to-jira-after-a-yes-of-its-own.md)
 
 ## Record a decision
 
