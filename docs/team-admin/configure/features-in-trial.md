@@ -221,7 +221,7 @@ What was read is kept in the server's memory for a quarter of an hour after your
 | A version | A release, with its work. An epic's name is then a tag on its work. The release's text says from which version it is, and for which day that is planned in Jira |
 | An epic, in a space with no versions | A release, with its work, in the same way |
 | A work item above the epics, such as an initiative | It stays in Jira |
-| A work item or a comment that only some may read | It stays in Jira, and the page says how many there are |
+| A work item or a comment that only some may read | It stays in Jira, and the page says how many there are. Where it says "up to", it can be fewer work items: for a while, Jira also counts those that were moved to another space |
 | A comment by a program or by a closed account | It stays in Jira, and the page says how many there are |
 | Colours, panels and layouts in a text | The text comes without them |
 | What looks like a password in a text | It stays in Jira, and the page names the work item |

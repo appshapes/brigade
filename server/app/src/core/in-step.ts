@@ -431,5 +431,5 @@ export function stayed(left: readonly LeftThere[], files?: FilesCome, board: Pic
   const reasons = [...new Set(others.map(({ why }) => why))].filter((why) => !(closed && why === "comments_for_some") && !(nobodys && why === "comments_no_person"));
   const rest = reasons.flatMap((why) => differences({ tool: t.tool, boards: [], left: others.filter((one) => one.why === why) }).map(({ what, then }) => ({ key: what, title: what.replace(/[.,:]$/, ""), says: words[why] ?? sentenceOf(then) })));
   if (nobodys) rest.push({ key: nobodys.what, title: nobodys.what, says: `They ${nobodys.then}`.replace(/^They stays/, "It stays") });
-  return [...[...cards.values()].sort((a, b) => a.card - b.card), ...rest, ...(closed ? [{ key: closed.what, title: closed.what, says: `${t.tool} shows ${closed.is === 1 ? "it only to some people, so it does not come" : "them only to some people, so none of them comes"} here.` }] : [])];
+  return [...[...cards.values()].sort((a, b) => a.card - b.card), ...rest, ...(closed ? [{ key: closed.what, title: closed.what, says: `${t.tool} shows ${closed.is === 1 ? "it only to some people, so it does not come" : "them only to some people, so none of them comes"} here.${closed.moved}` }] : [])];
 }

@@ -27,7 +27,7 @@ test("each line on a space is the one on the designer's sheet", () => {
     "What is finished stands in Done for 14 days, or until its epic is out, and then ends here. 20 work items would have ended here by now, and stay in Jira. Once the space is here, you can bring them too.",
     "One work item with a password. “Test shop login” comes, and what looks like a password in it stays in Jira.",
     "6 texts with colours, panels or layouts come as plain text. In Jira they stay as they are, and a change made here does not go there.",
-    "9 comments and up to 4 work items that only some may read stay in Jira. There can also be comments that Jira does not show to Brigade, and we cannot count those.",
+    "9 comments and up to 4 work items that only some may read stay in Jira. It can be fewer work items: for a while, Jira also counts those that were moved to another space. There can also be comments that Jira does not show to Brigade, and we cannot count those.",
     "12 comments by programs and closed accounts stay in Jira. A comment comes here when it is by a person with an active account.",
     "Due dates, priorities, links to other work items and reporters stand small under the text.",
     "With no place here: sprints, estimates, components, web links and 6 more fields. All of that stays in Jira.",
@@ -43,7 +43,7 @@ test("where versions are the releases, the lines say so, and one of each reads a
     "The type, such as Task, is a tag here.",
     "What is finished stands in Done until its version is out, and for 14 days where there is no version to wait for. Then it ends here. One work item would have ended here by now, and stays in Jira. Once the space is here, you can bring it too.",
     "One text with colours, panels or layouts comes as plain text. In Jira it stays as it is, and a change made here does not go there.",
-    "Up to 1 work item that only some may read stays in Jira. There can also be comments that Jira does not show to Brigade, and we cannot count those.",
+    "Up to 1 work item that only some may read stays in Jira. It can be fewer work items: for a while, Jira also counts those that were moved to another space. There can also be comments that Jira does not show to Brigade, and we cannot count those.",
     "One comment by a program or a closed account stays in Jira. A comment comes here when it is by a person with an active account.",
     "Priorities stand small under the text.",
     "With no place here: 1 more field. All of that stays in Jira.",
@@ -101,7 +101,7 @@ test("a space with finished work, epics and a subtask says nothing of hidden wor
 
 test("a space with one hidden issue says up to 1, and one with both says both", async () => {
   const hides = (said: string[]) => said.filter((line) => line.includes("only some may read"));
-  const rest = " There can also be comments that Jira does not show to Brigade, and we cannot count those.";
+  const rest = " It can be fewer work items: for a while, Jira also counts those that were moved to another space. There can also be comments that Jira does not show to Brigade, and we cannot count those.";
   assert.deepEqual(hides(await ofServer("one-hidden")), [`Up to 1 work item that only some may read stays in Jira.${rest}`]);
   assert.match(hides(await ofServer("versions")).join(), /up to 5 work items that only some may read stay in Jira\./i);
 });

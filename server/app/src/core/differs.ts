@@ -13,15 +13,18 @@ export interface FilesStaying {
   noPerson: number;
   forSome: number;
 }
+/** Jira's count of a space less what it shows us has both in it, those that only some may read and those that were moved away since, and nothing tells them apart. */
+const mayBeMoved = (hidden: number): string => (hidden === 0 ? "" : " It can be fewer work items: for a while, Jira also counts those that were moved to another space.");
 /** What stays there because only some may read it, the comments, the files and the work items in one line; nothing where there is none of them. `files`: none where no file comes. */
-export function forSome(left: readonly LeftThere[], { for_some, hidden }: Pick<SpaceThere, "for_some" | "hidden">, files?: FilesStaying): Said & { is: number } | undefined {
+export function forSome(left: readonly LeftThere[], { for_some, hidden }: Pick<SpaceThere, "for_some" | "hidden">, files?: FilesStaying): Said & { is: number; moved: string } | undefined {
   const notes = left.reduce((n, one) => (one.why === "comments_for_some" ? n + one.count : n), 0);
   const those = for_some + hidden;
   const hung = files?.forSome ?? 0;
   const is = notes + hung + those;
   if (is === 0) return undefined;
   const what = [...(notes > 0 ? [`${count(notes)} comment${notes === 1 ? "" : "s"}`] : []), ...(hung > 0 ? [`${count(hung)} file${hung === 1 ? "" : "s"}`] : []), ...(those > 0 ? [`${hidden > 0 ? "up to " : ""}${items(those)}`] : [])];
-  return { is, what: `${capital(listed(what))} that only some may read`, then: `${is === 1 ? "stays" : "stay"} in Jira. There can also be comments${files ? " and files" : ""} that Jira does not show to Brigade, and we cannot count those.` };
+  const moved = mayBeMoved(hidden);
+  return { is, moved, what: `${capital(listed(what))} that only some may read`, then: `${is === 1 ? "stays" : "stay"} in Jira.${moved} There can also be comments${files ? " and files" : ""} that Jira does not show to Brigade, and we cannot count those.` };
 }
 
 /** How a space comes that is not the first one here. `others`: those that are. */
