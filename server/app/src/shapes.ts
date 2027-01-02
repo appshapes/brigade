@@ -1465,8 +1465,9 @@ export interface BoardFollowed {
   /** Who of the team's owners lets what changes here go there too, and since when. Without it nothing is written there. */
   /** `bar`: why nothing can go there all the same, though the board is read. */
   /** `to`: the names of the lists there that new work goes to, by its list here, and of the first, which takes what has none. */
-  /** Of a space: `done_to` and `dropped_to` are the ids of the statuses that what ends here goes to, and dropped work stays as it is there without one; `again_hours` is within how many hours what Jira did not take is tried again. */
-  writes?: { by: PersonId; since: Time; bar?: "key_only_reads" | "board_only_reads"; to?: { first: string; lists: Record<ListKey, string> }; done_to?: string | null; dropped_to?: string | null; again_hours?: number };
+    /** Of a space: `done_to` and `dropped_to` are the ids of the statuses that what ends here goes to, and dropped work stays as it is there without one; `again_hours` is within how many hours what Jira did not take is tried again. */
+  /** `new_as`: the type of work that new work becomes there, with its name once the space was read; `lacks`: what Brigade may not do there, though it may change work items. */
+  writes?: { by: PersonId; since: Time; bar?: "key_only_reads" | "board_only_reads"; to?: { first: string; lists: Record<ListKey, string> }; done_to?: string | null; dropped_to?: string | null; again_hours?: number; new_as?: { id: string; name?: string }; lacks?: ("assign" | "make" | Unknown)[] };
   /** Who of the owners has what is made here go there too, and since when. */
   new_work?: { by: PersonId; since: Time };
   /** What of it does not go there, and why. `field` is absent for a comment. */
@@ -1569,11 +1570,17 @@ export interface MayWriteAnswer {
   /** How long ago Jira said so. */
   seen_seconds: number;
 }
+/** `wants`: the names of the fields that somebody has to fill in on a new one. With any of them nothing that is made here can become that. */
+export interface TypeThere {
+  id: string;
+  name: string;
+  wants: string[];
+}
 /** A change of one work item that does not go to its card. */
 export interface StaysHere {
   number: number;
-  why: "no_list" | "nobody_there" | "not_whole" | "too_long" | "password" | "refused" | "full" | "no_card" | "waits" | "unread" | "unclear" | "not_made" | "no_way" | "asks_first" | "asks_during" | "not_named" | "kind_lacks_it" | Unknown;
-  /** Of a move in Jira: the names of the statuses that it is in there and that it was to go to, and where that is the reason of the fields that are to be filled in and of its type. */
+  why: "no_list" | "nobody_there" | "not_whole" | "too_long" | "password" | "refused" | "full" | "no_card" | "waits" | "unread" | "unclear" | "not_made" | "wants" | "no_way" | "asks_first" | "asks_during" | "not_named" | "kind_lacks_it" | Unknown;
+  /** Of a move in Jira: the names of the statuses that it is in there and that it was to go to, and where that is the reason of the fields that are to be filled in and of its type. Of new work that Jira did not make: the type that it was to become, and the fields that a new one needs. */
   from?: string;
   to?: string;
   asks?: string[];
@@ -2239,7 +2246,10 @@ export interface Requests {
   /** Whether that can be, of a space of Jira that is here. */
   "may-write": { asks: OfBoard; answers: MayWriteAnswer };
   /** Whether what is made here goes there too, which it does only while what changes here goes there. Another board that had it gives it up. */
-  "new-work": { asks: { team_ref: string; board: string; is_on: boolean }; answers: { new_work: boolean } };
+    /** `new_as`: in a space the type of work that it becomes there, which can be chosen before new work goes there. */
+  "new-work": { asks: OfBoard & { is_on: boolean; new_as?: string }; answers: { new_work: boolean } };
+  /** The types of work that somebody can make in a space that is here, each with the fields that a new one needs and that Brigade has nothing for. */
+  "new-work-there": { asks: OfBoard; answers: { types: TypeThere[] } };
   star: { asks: StarAsk; answers: StarAnswer };
   "put-away": { asks: PutAwayAsk; answers: PutAwayAnswer };
   "note-away": { asks: NoteAwayAsk; answers: NoteAwayAnswer };
