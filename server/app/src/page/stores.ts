@@ -177,16 +177,21 @@ onTaken(() => {
 /** Lets go of everything this person did and wrote and has not sent, here and in every other tab. */
 export function leaveNothing(): void {
   elsewhere.postMessage(writerNow());
-  letGo();
+  letGo(true);
 }
-const letGo = (): void => {
+/** `isAll`: what other tabs of theirs have in the browser's storage too. */
+const letGo = (isAll: boolean): void => {
   for (const store of stores.values()) store.drop();
-  forgetDrafts();
+  forgetDrafts(isAll);
   tell({ done: undefined, toSay: [], refused: [], conflicts: [] });
 };
 const elsewhere = new BroadcastChannel("brigade-signed-out");
-// Somebody else who signs out takes nothing of this person's with them.
-const isOutNow = (id: string): void => void (id === writerNow() && letGo());
+// Somebody else who signs out takes nothing of this person's with them. What is stored of other tabs is for whoever said it, and for `rest`.
+const isOutNow = (id: string, rest?: () => void): void => {
+  const isOurs = id === writerNow();
+  rest?.();
+  if (isOurs) letGo(false);
+};
 elsewhere.onmessage = ({ data }) => isOutNow(data);
 onGone(isOutNow);
 

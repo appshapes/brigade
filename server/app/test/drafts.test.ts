@@ -17,7 +17,7 @@ class Stored {
 }
 let kept: Stored | undefined;
 beforeEach(() => {
-  if (kept) forgetDrafts();
+  if (kept) forgetDrafts(true);
   kept = new Stored();
   Object.defineProperty(globalThis, "localStorage", { configurable: true, value: kept });
   writes("nobody");
@@ -84,7 +84,7 @@ test("nobody gets what somebody else wrote, and it is there when that one is bac
   assert.deepEqual(entries().map(({ writer }) => writer), ["kim"]);
   putDraft(key, { text: "Oto's", of: "" });
   assert.deepEqual(entries().map(({ writer }) => writer).toSorted(), ["kim", "oto"], "neither writes over the other");
-  forgetDrafts();
+  forgetDrafts(true);
   assert.deepEqual(entries().map(({ writer }) => writer), ["kim"], "whoever signs out takes their own");
   writes("kim");
   await taken();

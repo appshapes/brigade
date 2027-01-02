@@ -1297,6 +1297,33 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await until(() => keeps(page, "Anew"), "the new text is kept");
   });
 
+  test("what somebody writes once they are signed in again stays, also when another tab hears only then that they had signed out", async () => {
+    const item = on.some(({ list }) => list === "todo");
+    const page = await on.open(`board/${item.id}`);
+    const second = await on.open(`board/${item.id}`, TEAMS.ours, await on.context.newPage());
+    await panel(second).getByPlaceholder("Comment").fill(WORDS);
+    await until(() => keeps(second, WORDS), "the text is kept");
+    // It stands still, as one does that the browser has put to sleep.
+    await second.evaluate(() => void setTimeout(() => {
+      for (const end = Date.now() + 5000; Date.now() < end; );
+    }));
+    await press(page);
+    await page.getByRole("heading", { name: "You are signed out" }).waitFor();
+    on.server.switches.signedOut = false;
+    await page.goto(`${on.server.address}/app/${TEAMS.ours}/board/${item.id}`);
+    await panel(page).getByPlaceholder("Comment").fill("Anew");
+    await until(() => keeps(page, "Anew"), "the new text is kept");
+    // It answers once it has come to itself, and has heard all of it a moment later.
+    await second.evaluate(() => 0);
+    await until(async () => (await second.locator(".kept-card").count()) === 0 && !(await second.getByPlaceholder("Comment").evaluateAll((all) => all.some((one) => (one as HTMLTextAreaElement).value !== ""))), "the old text is gone");
+    await second.waitForTimeout(500);
+    assert.equal(await panel(page).getByPlaceholder("Comment").inputValue(), "Anew");
+    assert.ok(await keeps(page, "Anew"));
+    assert.equal(await keeps(page, WORDS), false);
+    await page.reload();
+    await until(async () => (await panel(page).getByPlaceholder("Comment").inputValue()) === "Anew", "the new text is there after a reload");
+  });
+
   for (const isTold of [true, false]) test(`what was written stays when signing out came to nothing, ${isTold ? "and its person was told so" : "and nobody knew it at first"}, also when the sign-in runs out some day after that`, async () => {
     const item = on.some(({ list }) => list === "todo");
     const page = await on.open(`board/${item.id}`);

@@ -177,12 +177,12 @@ export function takeLeft(): string[] {
 /** Whose texts these are. A tab that was loaded while nobody was signed in has them in the browser's storage alone. */
 export const writerNow = (): string | undefined => writer ?? own.writerBefore;
 
-/** Lets go of everything: the person signs out. */
-export function forgetDrafts(): void {
+/** Lets go of everything that this page has, and with `isAll` of what their other pages have stored: the person signs out. */
+export function forgetDrafts(isAll: boolean): void {
   const who = writerNow();
   clear();
   own.forget();
-  if (who !== undefined) letGoOf(who);
+  if (isAll && who !== undefined) letGoOf(who);
   changed();
 }
 
