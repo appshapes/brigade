@@ -379,6 +379,24 @@ fn an_update_that_reads_a_text_otherwise_changes_no_card() {
     assert_eq!((item.title.as_str(), item.title_beside.len()), ("Quay 2", 2));
 }
 
+/// The order there changes often, and where nobody is known to have changed it there is nothing to tell of it; the history has it all the same.
+#[test]
+fn another_place_alone_is_no_news() {
+    let mut both = Both::new();
+    both.moves(6, "Next up", 2);
+    both.looks();
+    let said = both.item(6).history.last().unwrap().clone();
+    assert!(
+        said.what.starts_with("placed in ") && said.by.is_empty(),
+        "{said:?}"
+    );
+    assert_eq!(came_in(&both.here, TRELLO.key, 9), []);
+    "Another".clone_into(&mut both.card(6).title);
+    both.moves(6, "Next up", 0);
+    both.looks();
+    assert_eq!(came_in(&both.here, TRELLO.key, 9).len(), 1);
+}
+
 #[test]
 fn a_comment_comes_changes_and_goes() {
     let mut both = Both::new();

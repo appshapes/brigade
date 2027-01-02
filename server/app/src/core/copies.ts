@@ -20,8 +20,8 @@ export function copiesSaid(of: CopiesHere, releasesAre: "epics" | "versions" | u
   const ends = done + dropped;
   if (ends > 0) {
     const as = (n: number) => (n === 1 ? "one" : count(n));
-    const how = done > 0 && dropped > 0 ? `: ${as(done)} as done and ${as(dropped)} as dropped` : ` as ${done > 0 ? "done" : "dropped"}`;
-    all(ends === 1 ? "One of them was finished long ago," : `${count(ends)} of them were finished long ago,`, `and ${ends === 1 ? "ends" : "end"} here${how}.`);
+    const how = done > 0 && dropped > 0 ? `: ${as(done)} as done and ${as(dropped)} as dropped` : `, as ${done > 0 ? "done" : "dropped"}`;
+    says(ends === 1, ["One of them was finished in Jira,", `and ends here at once${how}. Only its title becomes Jira’s, and its text stays as it is here.`], [`${count(ends)} of them were finished in Jira,`, `and end here at once${how}. Only their titles become Jira’s, and their texts stay as they are here.`]);
   }
   if (opened > 0) says(opened === 1, ["One of them has ended here,", "but goes on in Jira. It is open again then."], [`${count(opened)} of them have ended here,`, "but go on in Jira. They are open again then."]);
   if (roadmap > 0) {

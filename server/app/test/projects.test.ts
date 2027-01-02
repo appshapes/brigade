@@ -1958,6 +1958,51 @@ for (const browser of BROWSERS) {
     await line.waitFor();
   });
 
+  each("a release that came out in another tool is one line on Home, with the work that it alone changed", async (session, page) => {
+    const { held, projects } = session.board();
+    const at = new Date().toISOString();
+    const open = [...held.values()].map(({ whole }) => whole).filter(({ kind, state }) => !kind && !hasEnded({ state }));
+    const [work, left, moved] = open as [ItemWhole, ItemWhole, ItemWhole];
+    for (const [one, what] of [[work, "ended: done; its version is out in Jira"], [left, "said that it is for no release now"], [moved, "retitled; ended: done; its version is out in Jira"]] as const) {
+      one.updated_at = at;
+      one.history.push({ at, by: "", what, theirs: { tool: "jira" } });
+    }
+    const one = (projects as unknown as { all: Map<string, { project: Project }> }).all.get(LANTERN)!;
+    one.project.releases.push({ id: "00000000000000f5", name: "4.1 Quay", published: at.slice(0, 10) });
+    projects.out.set("00000000000000f5", { at, by: "", theirs: { tool: "jira" }, went: 2, left: 1, with_it: [work.id, left.id] });
+    await session.open("home");
+    const part = page.getByRole("region", { name: "What changed", exact: true });
+    const line = part.getByRole("link", { name: /4\.1 Quay came out/ });
+    await line.getByText("Out in Jira · 2 work items went out with it, and 1 did not", { exact: true }).waitFor();
+    // What was changed in another way too keeps its line, which says why it ended.
+    await part.locator(`[data-id="${moved.id}"]`).getByText("In Jira: retitled; its version is out; done here").waitFor();
+    assert.deepEqual([await part.locator(`[data-id="${work.id}"]`).count(), await part.locator(`[data-id="${left.id}"]`).count()], [0, 0]);
+    await line.click();
+    await panel(page).getByRole("heading", { name: "4.1 Quay" }).waitFor();
+  });
+
+  each("a release that somebody took back here stands on Home under their name, and as new to everybody else", async (session, page) => {
+    await session.open("home");
+    const part = page.getByRole("region", { name: "What changed", exact: true });
+    await part.locator(".lines li").first().waitFor();
+    // Another page, and back to Home: what happens between the two is new there.
+    await session.open("board");
+    const { projects, people } = session.board();
+    const at = new Date().toISOString();
+    const one = (projects as unknown as { all: Map<string, { project: Project }> }).all.get(LANTERN)!;
+    for (const [id, name, who] of [["00000000000000f6", "4.2 Quay", people[1]!], ["00000000000000f7", "4.3 Quay", people[0]!]] as const) {
+      one.project.releases.push({ id, name });
+      projects.back.set(id, { at, by: who.name, by_id: who.id });
+    }
+    await session.open("home");
+    const other = part.getByRole("link", { name: /4\.2 Quay is not out any more/ });
+    await other.getByText(/^dana$/).waitFor();
+    assert.equal(await other.evaluate((a) => a.classList.contains("fresh")), true);
+    const yours = part.getByRole("link", { name: /4\.3 Quay is not out any more/ });
+    await yours.waitFor();
+    assert.equal(await yours.evaluate((a) => a.classList.contains("fresh")), false);
+  });
+
   inEachZone(each, "what changed since a day is on the project's page, and the day is in its address", async (session, page) => {
     const one = (session.board().projects as unknown as { all: Map<string, { project: Project; requirements: Requirement[] }> }).all.get(LANTERN)!;
     for (const need of one.requirements) delete need.doubt;

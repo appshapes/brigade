@@ -93,7 +93,7 @@ export function changedWords(project: Project, change: Told): { says: string; ti
     case "ended": return { says: `${number} ${ENDED[item?.stands ?? ""] ?? "ended"}${leaves}`, title };
     case "put_off": return { says: `${number} was put off${leaves}`, title };
     case "slipped": return { says: out?.published ? `${number} did not go out in ${name}` : `${number} is not to go out in ${name} any more`, title };
-    case "published": return { says: `${name} came out`, title: "" };
+    case "published": return { says: cameOut(name), title: "" };
     case "not_out": return { says: notOut(name), title: "" };
     case "broken": return { says: `${number} breaks ${label}`, title };
     case "commented": return { says: change.count ? `${label} has ${change.count} new comments` : `${label} has a new comment`, title };
@@ -105,6 +105,14 @@ export function changedWords(project: Project, change: Told): { says: string; ti
 
 /** A release that is not out after all, whose line leads to it. */
 export const notOut = (name: string): string => `${name} is not out any more`;
+
+export const cameOut = (name: string): string => `${name} came out`;
+/** What of its work a release that came out has with it, and what not. */
+export function outWords({ went, left }: { went: number; left: number }): string {
+  const of = (n: number) => (n === 1 ? "1 work item" : `${n} work items`);
+  if (went === 0) return left === 0 ? "" : `${of(left)} did not go out with it`;
+  return `${of(went)} went out with it${left > 0 ? `, and ${left} did not` : ""}`;
+}
 
 /** What became of the work of a release that was taken back: what nobody had closed waits for it in the list for finished work again, unless it went out in another one since. */
 export function backWords({ byId, lists, finished_list }: Pick<Shown, "byId" | "lists" | "finished_list">, { had_carried = [] }: Pick<Release, "had_carried">): string {

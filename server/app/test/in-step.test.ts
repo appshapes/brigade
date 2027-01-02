@@ -6,7 +6,7 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { cardWords, isNobodys, lastOf } from "../src/core/elsewhere.ts";
 import { coloursOf, heardFollowed, isNews, nextIn } from "../src/core/followed.ts";
-import { allStays, allThere, alsoThere, apartName, apartSaid, askedSaid, barSaid, cameLine, cameSaid, isBehind, isCut, isUnclear, numberSaid, numbersSaid, standsOf, stayed, staysSaid, waitSaid, wordsThere } from "../src/core/in-step.ts";
+import { allStays, allThere, alsoThere, apartName, apartSaid, askedSaid, barSaid, cameLine, cameSaid, isBehind, isCut, isUnclear, numberSaid, numbersSaid, standsOf, stayed, staysSaid, toolSaid, waitSaid, wordsThere } from "../src/core/in-step.ts";
 import { hueOf } from "../src/core/look.ts";
 import type { ApartFrom, BoardFollowed, FollowedAnswer, LeftThere } from "../src/shapes.ts";
 import { TEAMS, THERE } from "../standin/server.ts";
@@ -209,8 +209,32 @@ test("what came is said as somebody says it", () => {
     cameLine({ what: "reopened", theirs: jira }, "Kim Ortiz"),
     cameLine({ what: "commented", theirs: jira }, undefined),
   ], ["In Jira: cannot be read any more; closed here", "In Jira: shown only to some people; closed here", "It is on the lists again", "It is on the lists again", "Somebody moved it to Doing and opened it again", "Kim Ortiz opened it again", "Somebody commented"]);
+  // Work that ends or is back with what it is part of there says why, where that is known.
+  const line = (what: string, name?: string) => cameLine({ what, theirs: jira }, name);
+  for (const [what, said] of [
+    ["reopened; its version is not out now in Jira", "In Jira: its version is not out now; reopened here"],
+    ["placed in Done; reopened; its version is not out now in Jira", "In Jira: its version is not out now; reopened here"],
+    ["reopened; its epic is not done now in Jira", "In Jira: its epic is not done now; reopened here"],
+    ["ended: done; its version is out in Jira", "In Jira: its version is out; done here"],
+    ["ended: done; its epic is done in Jira", "In Jira: its epic is done; done here"],
+    ["ended: done; finished for 14 days in Jira", "In Jira: finished for 14 days; done here"],
+    // It had been opened here before.
+    ["its version is not out now in Jira", "In Jira: its version is not out now"],
+    ["ended: done", "It ended here, as done"],
+    ["placed in Done; ended: done", "It ended here, as done"],
+    ["ended: dropped", "It ended here, as dropped"],
+    ["said that it is for no release now", "In Jira: it is for no release now"],
+    ["said which release it is for", "In Jira: it is for a release now"],
+  ] as const) assert.equal(line(what), said);
+  // The same in the work item's history and on Home; with a name it stays what somebody said, and what came with the space is no news.
+  const what = "said that it is for no release now";
+  assert.equal(toolSaid({ what, theirs: jira }), "In Jira: it is for no release now");
+  assert.deepEqual([toolSaid({ what, by: "Kim Ortiz", theirs: jira }), toolSaid({ what, theirs: { ...jira, old: true } }), toolSaid({ what: "created in Doing; said which release it is for", theirs: jira })], [undefined, undefined, undefined]);
+  assert.deepEqual([line(what, "Kim Ortiz"), wordsThere(what, jira, "Kim Ortiz")], [`Kim Ortiz ${what}`, what]);
+  assert.equal(line("ended: done", "Kim Ortiz"), "Kim Ortiz ended it");
+  assert.equal(line("placed in Done", "Kim Ortiz"), "Kim Ortiz gave it another place");
   // Beside a name that says where that was, it is not said twice.
-  assert.equal(wordsThere("moved to Done; archived on Trello", theirs), "moved to Done; archived");
+  assert.equal(wordsThere("moved to Done; archived on Trello", theirs, "Kim"), "moved to Done; archived");
 });
 
 test("what stayed there stands card by card, and the rest by its reason", () => {
