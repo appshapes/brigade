@@ -3163,15 +3163,14 @@ fn a_space_of_jira_is_brought_and_let_go_of() {
     let whole = rows(&mut kim, &world).0;
     assert_eq!(whole.len(), shown.len() + 3);
 
-    // Nothing goes to Jira, a file neither, also where its id and its account may both write. That nothing goes an owner can always
-    // say, as they do below.
-    for (name, more) in [
-        ("write-back", json!({"is_on": true})),
-        ("new-work", json!({"is_on": true})),
-        ("files-come", json!({"says": "both"})),
-        ("files-come", json!({"says": "go"})),
+    // Without an owner's yes, and the status that ends work there, nothing goes to Jira, and a file never does.
+    for (name, more, code) in [
+        ("write-back", json!({"is_on": true}), 400),
+        ("new-work", json!({"is_on": true}), 409),
+        ("files-come", json!({"says": "both"}), 404),
+        ("files-come", json!({"says": "go"}), 404),
     ] {
-        assert_eq!(dana.ask(&world, name, with(more)).0, 404, "{name}");
+        assert_eq!(dana.ask(&world, name, with(more)).0, code, "{name}");
     }
 
     // The same space once more changes nothing.
