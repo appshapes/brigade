@@ -574,6 +574,7 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       // Where its answer was lost somebody says what is to be done.
       const asked = new Date().toISOString();
       switches.stands = { ...switches.stands, stays: [{ number: added.number, why: "unclear", on: "Ferry app", asked_at: asked, goes_to_at: asked }] };
+
       
       await on.open("jira");
       await its.getByText("Jira’s answer was lost, so it is not known whether this is there. Open it to look, and to put it there.").waitFor();
@@ -586,6 +587,12 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       await on.open("jira");
       await goes.click();
       await until(() => switches.stands.new_work === undefined, "new work stays here");
+
+      // At the switch of Jira stands where changes go, and how they end.
+      await on.open("people");
+      await page.locator('[data-trial="jira"]').getByText("Changes made here go to Ferry app. Turned off, they wait, and go there once Jira is on again. To end that, first press “Stop sending changes…” on the page Jira.").waitFor();
+      await on.open("jira");
+
       assert.doesNotMatch(await its.innerText(), /Trello|\bcards?\b/);
     } finally {
       await on.end();

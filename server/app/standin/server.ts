@@ -187,8 +187,10 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
         const left = Array.isArray(on) ? on.filter((id) => !removed.has(`${board.ref} ${id}`)) : [];
         const { writes, files } = switches.stands;
         const goes = trial.name === "files" && writes && files?.is !== "no" && (on !== "everybody" || files?.goes?.since) && isFollowed(board).boards.some(({ is }) => is === "here");
-        const sends = trial.name === "trello" && writes && (switches.sends ?? isFollowed(board).boards.filter(({ is }) => is === "here")).length > 0;
-        return { ...trial, ...(sends && { sends_to: switches.sends ?? [{ id: THERE.id, name: THERE.name, ...(switches.stands.went && { went: switches.stands.went }) }] }), ...(goes && { goes_to: [{ id: THERE.id, name: THERE.name }] }), ...(on === "everybody" ? { is: on } : left.length ? { is: "some", people: left } : { is: "off" }) };
+        const there = thereOf(board);
+        const sends = trial.name === there.tool && writes && (switches.sends ?? isFollowed(board).boards.filter(({ is }) => is === "here")).length > 0;
+
+        return { ...trial, ...(sends && { sends_to: switches.sends ?? [{ id: there.id, name: there.name, ...(switches.stands.went && { went: switches.stands.went }) }] }), ...(goes && { goes_to: [{ id: THERE.id, name: THERE.name }] }), ...(on === "everybody" ? { is: on } : left.length ? { is: "some", people: left } : { is: "off" }) };
       }),
     };
   };
