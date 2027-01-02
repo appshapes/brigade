@@ -228,8 +228,12 @@ impl Reads {
             let mark = mark(nth, entry);
             let text = self.blocks(&entry.content, "\n");
             let begins = entry.content.first();
-            // Only words can stand on the line of the mark: a list or a code there would be read as words.
-            let is_words = begins.is_none_or(|first| first.is_among_words() || first.is == "paragraph");
+            // Only words can stand on the line of the mark: a list or a code there would be read as words. Jira has a list begin with no words in
+            // a paragraph of its own.
+            let has_words = |first: &Node| {
+                first.is == "paragraph" && (!first.content.is_empty() || entry.content.len() == 1)
+            };
+            let is_words = begins.is_none_or(|first| first.is_among_words() || has_words(first));
             let width = mark.find(' ').unwrap_or(mark.len()) + 1;
             let text = within(&text, width);
             out.push(match is_words {

@@ -41,6 +41,7 @@ pub mod differs;
 mod files;
 pub mod names;
 pub mod text;
+mod tree;
 pub mod way;
 pub mod writes;
 

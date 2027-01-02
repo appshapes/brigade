@@ -12,6 +12,7 @@ use serde_json::{Map, Value, json};
 
 use super::asks::Id;
 use super::text;
+use super::tree::tree;
 use crate::back::{Field, Goes};
 use crate::made::NewCard;
 use crate::tells::{Ask, Requests, Write};
@@ -29,26 +30,10 @@ fn post(issue: &str, what: &str, body: &Value) -> Option<Write> {
     })
 }
 
-/// Words as Jira has them: each block of lines is a paragraph. A text of Jira's can tell somebody of itself, or show what stands behind a
-/// link, by a node of its own. Here are words alone, so that none of ours does.
-///
-/// shortcut: the signs of Markdown stand there as they are written here, until a description goes there too and has a form (838).
-fn document(text: &str) -> Value {
-    let lines: Vec<&str> = text.lines().collect();
-    // Jira takes no text that is empty.
-    let blocks = { lines.split(|line| line.trim().is_empty()) }.filter(|block| !block.is_empty());
-    let blocks = blocks.map(|block| {
-        let words = block.iter().map(|line| json!({"type": "text", "text": line}));
-        let all = words.flat_map(|words| [json!({"type": "hardBreak"}), words]);
-        json!({"type": "paragraph", "content": all.skip(1).collect::<Vec<_>>()})
-    });
-    json!({"type": "doc", "version": 1, "content": blocks.collect::<Vec<_>>()})
-}
-
 /// A text of ours as Jira gives it back and [`text::markdown`] reads it.
 #[must_use]
 pub fn comes_back(text: &str) -> String {
-    text::markdown(&document(text).to_string()).text
+    text::markdown(&tree(text).to_string()).text
 }
 
 /// What Jira says to a request that it did not take, as one line with no password in it. Empty where it says nothing that can be read.
@@ -86,7 +71,7 @@ impl Requests for Asks {
     }
 
     fn comment(&self, card: &str, text: &str) -> Option<Write> {
-        post(card, "comment", &json!({"body": document(text)}))
+        post(card, "comment", &json!({"body": tree(text)}))
     }
 
     fn makes(&mut self, _: &NewCard, _: Option<&str>) -> Option<Write> {
@@ -102,10 +87,11 @@ impl Requests for Asks {
 mod tests {
     use super::*;
 
-    /// What goes there is words in paragraphs and nothing that Jira would read as more, and what comes back is known as ours.
+    /// What goes there has the form that it has here, calls nobody, and is known as ours when it comes back.
     #[test]
-    fn a_comment_is_words_in_paragraphs() {
-        let text = "Kim, in a coding session:\n\nThe **gate** is @sam's:\n- see https://quay.example/3\n\n\n# 4 [x](y) \\ `z`\n";
+    fn a_comment_goes_in_its_form() {
+        let text =
+            "Kim, in a coding session:\n\nThe **gate** is @sam's:\n- see https://quay.example/3\n- or ask";
         let write = Asks.comment("10107", text).unwrap();
         assert_eq!(
             (write.method, write.path.as_str()),
@@ -113,23 +99,26 @@ mod tests {
         );
         let body: Value = serde_json::from_str(&write.body).unwrap();
         let words = |text: &str| json!({"type": "text", "text": text});
+        let paragraph = |content: Value| json!({"type": "paragraph", "content": content});
+        let link = json!([{"type": "link", "attrs": {"href": "https://quay.example/3"}}]);
         let is = json!({"type": "doc", "version": 1, "content": [
-            {"type": "paragraph", "content": [words("Kim, in a coding session:")]},
-            {"type": "paragraph", "content": [
-                words("The **gate** is @sam's:"),
-                {"type": "hardBreak"},
-                words("- see https://quay.example/3"),
+            paragraph(json!([words("Kim, in a coding session:")])),
+            paragraph(json!([
+                words("The "),
+                {"type": "text", "text": "gate", "marks": [{"type": "strong"}]},
+                words(" is @sam's:"),
+            ])),
+            {"type": "bulletList", "content": [
+                {"type": "listItem", "content": [paragraph(json!([
+                    words("see "),
+                    {"type": "text", "text": "https://quay.example/3", "marks": link},
+                ]))]},
+                {"type": "listItem", "content": [paragraph(json!([words("or ask")]))]},
             ]},
-            {"type": "paragraph", "content": [words("# 4 [x](y) \\ `z`")]},
         ]});
         assert_eq!(body["body"], is);
-        // The signs are Markdown by now, so it reads here as it was written.
-        let back = comes_back(text);
-        assert_ne!(back, text);
-        assert!(
-            back.contains("\\*\\*gate\\*\\*") && back.contains("\\# 4"),
-            "{back}"
-        );
+        // Jira's page has a blank line before each list, and that is no change of anybody's.
+        assert_eq!(comes_back(text), text.replace("sam's:\n", "sam's:\n\n"));
         assert!(Asks.comment("10107/../7", text).is_none());
     }
 
