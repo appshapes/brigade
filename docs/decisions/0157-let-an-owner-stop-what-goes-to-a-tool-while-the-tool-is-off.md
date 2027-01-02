@@ -30,6 +30,10 @@ between the two presses. Whoever turns a tool off in a hurry is the one who need
   waiting. The line says what is so, and the button is there for whoever wants it, also later.
 - **A button for each board.** A team can have 100 boards, and a column of buttons under one switch would bury the other switches.
 
+- **Letting an owner let go of the board then too**, which also ends the yes. It stays refused, as before: it marks every work item of the board
+  as followed no more, and that is work of the server, which waits while the tool is off. With the yes ended nothing goes, and with the tool off
+  nothing comes, so there is no need for it here.
+
 ## Evidence
 
 Tests on the stand-ins of Trello and of the made-up second tool: a title, a comment, a file and new work are written while the tool is off, and the
