@@ -217,15 +217,21 @@ export const isUnclear = ({ why, goes_to_at: then }: Pick<StaysHere, "why" | "go
   // What was said in this tab a moment ago has no time yet.
   isAsked({ why }) && !(goes_to && goes_to_at === undefined) && (goes_to_at === undefined || (then !== undefined && Date.parse(goes_to_at) <= Date.parse(then)));
 
-/** What the page says once for all that wait for Trello's answer. */
-export const waitSaid = (n: number): string => `${count(n)} work items wait for their cards. Trello has not answered yet. They come after that, mostly within a few minutes.`;
-const UNREAD = "Brigade’s server cannot read its own list of the cards it asked for. Please tell whoever runs the server. The reason is in its log.";
+/** What the page says once for all that wait for the tool's answer. */
+export const waitSaid = (n: number, t = TRELLO): string =>
+  `${count(n)} work items ${t === TRELLO ? "wait for their cards. Trello has not answered yet. They come" : "are on their way to Jira, which has not answered yet. They are there"} after that, mostly within a few minutes.`;
+const unread = (t: Tells): string => `Brigade’s server cannot read its own list of the ${t.card}s it asked for. Please tell whoever runs the server. The reason is in its log.`;
 /** What it says once for all that get no card because of a fault of the server's own. */
-export const unreadSaid = (n: number): string => `${n === 1 ? "1 work item waits for its card" : `${count(n)} work items wait for their cards`}: ${UNREAD} Once that is put right, this goes on by itself.`;
+export const unreadSaid = (n: number, t = TRELLO): string => {
+  const waits = t === TRELLO ? (n === 1 ? "1 work item waits for its card" : `${count(n)} work items wait for their cards`) : n === 1 ? "1 work item cannot go to Jira now" : `${count(n)} work items cannot go to Jira now`;
+  return `${waits}: ${unread(t)} Once that is put right, this goes on by itself.`;
+};
 const NOT_MADE = "It has no card yet, and Brigade does not know why.";
 /** What it says of one of which somebody has to say what is to be done. */
-export const askedSaid = ({ why }: Pick<StaysHere, "why">): string =>
-  `${why === "not_made" ? NOT_MADE : "Trello’s answer was lost, so it is not known whether this has a card."} Open it to look, and to make one.`;
+export const askedSaid = ({ why }: Pick<StaysHere, "why">, t = TRELLO): string =>
+  t === TRELLO ? `${why === "not_made" ? NOT_MADE : "Trello’s answer was lost, so it is not known whether this has a card."} Open it to look, and to make one.`
+  : `${why === "not_made" ? "It is not in Jira yet, and Brigade does not know why." : "Jira’s answer was lost, so it is not known whether this is there."} Open it to look, and to put it there.`;
+
 
 /** Why a change of a work item did not go to its card, though what changes here goes there. */
 export function staysSaid(stay: Stay, has: Has): string {
@@ -240,7 +246,7 @@ export function staysSaid(stay: Stay, has: Has): string {
     case "too_long": return `${field ? `Its ${what}` : "A comment on it"} is too long for Trello.`;
     case "password": return `${field ? `Its ${what}` : "A comment on it"} has what looks like a password, which stays here.`;
     case "waits": return "Trello has not answered yet. Its card comes after that, mostly within a few minutes.";
-    case "unread": return `It cannot get a card now: ${UNREAD} Once that is put right, this goes on by itself.`;
+    case "unread": return `It cannot get a card now: ${unread(TRELLO)} Once that is put right, this goes on by itself.`;
     case "unclear": return `Trello’s answer was lost, so it is not known whether this has a card on ${on || board}. Look there first: a card that is there comes here as a work item of its own. If there is none, make one.`;
     case "not_made": return `${NOT_MADE} Look on ${on || board} first: a card that is there comes here as a work item of its own. If there is none, make one.`;
     case "no_card": return "Its title is only a line or a link, and Trello makes something else of that than a card. With another title it gets one.";
@@ -257,9 +263,12 @@ export const isMeant = ({ why }: Pick<StaysHere, "why">): boolean => why === "no
 export const aKind = (name: string): string => `${/^[aeio]/i.test(name) ? "an" : "a"} ${name}`;
 
 /** The same of a work item in Jira, which goes from one status to another by the steps that its company made. */
-function staysInJira({ why, field, from, to, asks = [], kind, says }: Stay, { board, list }: Has, hours: number): string {
+function staysInJira({ why, field, from, to, asks = [], kind, says, on }: Stay, { board, list, who, isYou }: Has, hours: number): string {
   const isIn = `It is still in ${quoted(from)} there`;
-  const again = `It is tried again within ${hours > 1 ? `${count(hours)} hours` : "the hour"}, and sooner when somebody changes it there.`;
+  const within = `It is tried again within ${hours > 1 ? `${count(hours)} hours` : "the hour"}`;
+  const again = `${within}, and sooner when somebody changes it there.`;
+  const what = field && `Its ${field === "title" ? "title" : "description"}`;
+  const look = "Look there first: if it is there, it comes here as a work item of its own. If it is not, put this one there.";
   const said = says ? `, and says: ${quoted(says)}` : "";
   switch (why) {
     case "no_way": return `${isIn}, and Jira has no step from there to ${quoted(to)}. Somebody can move it on step by step in Jira, or back here.`;
@@ -267,10 +276,22 @@ function staysInJira({ why, field, from, to, asks = [], kind, says }: Stay, { bo
     case "asks_during": return `${isIn}. The step to ${quoted(to)} asks for ${listed(asks.map(quoted))}, which a person has to choose. Somebody can take that step in Jira.`;
     case "not_named": return `${isIn}, because no status is chosen for dropped work.`;
     case "kind_lacks_it": return `${isIn}, because ${aKind(kind ?? "")} has no ${quoted(to)} in Jira.`;
-    case "refused": return from && to ? `${isIn}. Jira did not take the step to ${quoted(to)}${said}. ${again}` : `Jira did not take ${field ? "the change" : "a comment on it"}${said}. ${again}`;
+    // Of new work, which is in no status there yet.
+    case "refused": if (kind) return `Jira did not make a new ${kind} of it${said}. ${within}.`;
+      if (field === "person" && who !== undefined) return `Jira does not let ${isYou ? "you" : who} have work in ${board}.`;
+      return from && to ? `${isIn}. Jira did not take the step to ${quoted(to)}${said}. ${again}` : `Jira did not take ${field ? "the change" : "a comment on it"}${said}. ${again}`;
     case "no_list": return `No status in ${board} goes with ${list ? quoted(list) : "the list it is in here"}.`;
-    case "too_long": return "A comment on it is too long for Jira.";
-    case "password": return "A comment on it has what looks like a password, which stays here.";
+    case "nobody_there": return `We do not know who ${isYou ? "you are" : `${who} is`} in Jira. An owner of the team can say so on the page Jira, under “Who is who”.`;
+    case "not_whole": return `${what} is not whole here, so the one in Jira is left as it is.`;
+    case "too_long": return `${what ?? "A comment on it"} is too long for Jira.`;
+    case "password": return `${what ?? "A comment on it"} has what looks like a password, which stays here.`;
+    case "wants": return `A new ${kind ?? "work item"} in ${board} needs ${listed(asks.map(quoted))} filled in, and Brigade does not know what to put there. Somebody can make it in Jira. It comes here then as a work item of its own.`;
+    case "waits": return "Jira has not answered yet. It is there after that, mostly within a few minutes.";
+    case "unread": return `It cannot go to Jira now: ${unread(tellsOf({ tool: "jira" }))} Once that is put right, this goes on by itself.`;
+    case "unclear": return `Jira’s answer was lost, so it is not known whether this is in ${on || board}. ${look}`;
+    case "not_made": return `It is not in ${on || board} yet, and Brigade does not know why. ${look}`;
+    case "no_card": return `The type that was chosen for new work is not in ${board} any more. An owner of the team can choose another one on the page Jira.`;
+    case "full": return "It can take no more changes.";
     default: return "It is another in Jira.";
   }
 }
@@ -313,21 +334,32 @@ const ACTS: Record<string, string> = {
   created: "added it", retitled: "changed the title", "description changed": "changed the description", unassigned: "took the assignment off", "tags removed": "took the tags off",
   "is open again": "opened it again", reopened: "opened it again", "comment changed": "changed a comment", "comment deleted": "deleted a comment", closed: "ended it",
 };
+/** A new key, as the history has it once the tool's name is off it or still in it. */
+const KEYED = /^is ([A-Z][A-Z0-9_]*-\d+)(?: in Jira)? now$/;
+const isAway = (words: string): boolean => words.startsWith("moved to the space ");
 /** What somebody did there, after their name: "commented", "moved it to Review and archived it". */
 export function cameSaid({ what, theirs }: Pick<CameIn, "what" | "theirs">): string {
   const all = wordsThere(what, theirs, "somebody").split("; ");
+  // A move to another space gives a new key and the project of that space, and is one thing that somebody did.
+  const space = all.find(isAway), key = all.map((one) => KEYED.exec(one)?.[1]).find(Boolean);
+  const moved = space && key ? [`${space} (now ${key})`, ...all.filter((one) => one !== space && !KEYED.test(one) && one !== "put in a project")] : all;
   // The card's end there and the work item's here are one thing that happened.
-  const some = all.filter((one) => !(all.length > 1 && (one === "closed" || one.startsWith("ended: ")) && all.some((other) => other === "archived" || other === "deleted")));
-  const words = some.map((one) => (one === "changed" ? `changed the ${tellsOf(theirs).card}` : ACTS[one]) ?? one.replace(/^created in /, "added it to ").replace(/^ended: .*/, "ended it").replace(/^moved to /, "moved it to ").replace(/^assigned to /, "assigned it to ").replace(/^tagged /, "tagged it ").replace(/^placed in .*/, "gave it another place").replace(/^(archived|deleted)$/, "$1 it").replace(/^followed no more$/, "let go of it"));
+  const some = moved.filter((one) => !(all.length > 1 && (one === "closed" || one.startsWith("ended: ")) && all.some((other) => other === "archived" || other === "deleted")));
+  const words = some.map((one) => (one === "changed" ? `changed the ${tellsOf(theirs).card}` : ACTS[one]) ?? one.replace(/^created in /, "added it to ").replace(/^ended: .*/, "ended it").replace(/^moved to /, "moved it to ").replace(/^assigned to /, "assigned it to ").replace(/^tagged /, "tagged it ").replace(/^put in a project$/, "put it in a project").replace(/^taken out of its project$/, "took it out of its project").replace(/^placed in .*/, "gave it another place").replace(/^(archived|deleted)$/, "$1 it").replace(/^followed no more$/, "let go of it"));
   // Two words of the board can be one thing that somebody did, and that a text is settled is the board's own affair.
   return listed([...new Set(words)].filter((one, _, all) => all.length === 1 || !/^(title|description) settled$/.test(one)));
 }
 
 /** What is said of work that nobody is named for, where the change does not say why either. */
 const ALONE: Record<string, string> = { reopened: "It is on the lists again", "ended: done": "It ended here, as done", "ended: dropped": "It ended here, as dropped" };
+/** The line of work that has another key because its space has one: nobody touched it, so the tool stands before it. */
+function rekeyed({ what, theirs }: Pick<CameIn, "what" | "theirs">): string | undefined {
+  const all = wordsThere(what, theirs, "somebody").split("; "), key = all.map((one) => KEYED.exec(one)?.[1]).find(Boolean);
+  return key && !all.some(isAway) ? [`${startInTool(theirs.tool)}: its key is ${key} now`, ...all.filter((one) => !KEYED.test(one))].join("; ") : undefined;
+}
 /** The whole line of it, by whoever `name` is. What the tool alone did stands before no name, and work that ends or comes back with what it is part of there was ended and opened by nobody, and placed by nobody. */
 export const cameLine = (one: Pick<CameIn, "what" | "theirs">, name: string | undefined): string =>
-  toolSaid({ what: one.what, theirs: one.theirs, ...(name && { by: name }) }) ?? ((!name && ALONE[one.what.split("; ").filter((words) => !isPlace(words)).join("; ")]) || `${name || "Somebody"} ${cameSaid(one)}`);
+  toolSaid({ what: one.what, theirs: one.theirs, ...(name && { by: name }) }) ?? rekeyed(one) ?? ((!name && ALONE[one.what.split("; ").filter((words) => !isPlace(words)).join("; ")]) || `${name || "Somebody"} ${cameSaid(one)}`);
 
 const more = (n: number, one: string, many = `${one}s`): string => `${count(n)} more ${n === 1 ? one : many}`;
 /** What is said of one card, where its reason is one of a card's own. */

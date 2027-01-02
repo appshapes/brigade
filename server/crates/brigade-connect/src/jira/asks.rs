@@ -1,8 +1,12 @@
 //! What Jira is asked of a space, and what of an answer says how the asking goes on.
 //!
 //! Each question names the space or the issues that it is about, and never all that the account can open. All of them only read, also
-//! those that have a body. None asks for the history: Jira keeps in it what a comment said that somebody deleted.
+//! those that have a body. The history is asked for by field, and never for the comments or the files: Jira keeps in it what a comment said
+//! that somebody deleted.
 
+use std::collections::BTreeMap;
+
+use brigade_board::text::line;
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 use serde_json::value::RawValue;
@@ -11,9 +15,13 @@ use serde_json::{Value, json};
 use super::way::{Named, name};
 use super::{EPIC, ROW};
 use crate::trello::or_none;
+use crate::withheld::clean;
 
 /// The id of a space or of an issue: a number, so that nothing else gets into a question.
 pub type Id = u64;
+
+/// The property of an issue that was made for work here: by what it says the issue is found when the answer was lost.
+pub const MARK: &str = "brigade";
 
 /// The most issues that are given whole at once.
 pub const MOST_ISSUES: usize = 100;
@@ -55,11 +63,11 @@ pub fn named(named: &Named) -> Ask {
     ))
 }
 
-/// Whether the account has the rights of an admin in that space, and those that it takes to change work in it.
+/// Whether the account has the rights of an admin in that space, those that it takes to change work in it, and those to put it in an order, to give it and to make some.
 #[must_use]
 pub fn rights(space: Id) -> Ask {
     get(format!(
-        "/rest/api/3/mypermissions?permissions=ADMINISTER_PROJECTS,EDIT_ISSUES,ADD_COMMENTS,TRANSITION_ISSUES&projectId={space}"
+        "/rest/api/3/mypermissions?permissions=ADMINISTER_PROJECTS,EDIT_ISSUES,ADD_COMMENTS,TRANSITION_ISSUES,SCHEDULE_ISSUES,ASSIGN_ISSUES,CREATE_ISSUES&projectId={space}"
     ))
 }
 
@@ -112,12 +120,39 @@ pub fn changed(space: Id, minutes: u64, next: Option<&str>) -> Ask {
     search(&format!("project = {space} AND updated >= -{minutes}m"), next)
 }
 
+/// What the server's own account made there in the last so many minutes, each with its [`MARK`].
+#[must_use]
+pub fn made(space: Id, minutes: u64, next: Option<&str>) -> Ask {
+    let of = format!("project = {space} AND creator = currentUser() AND created >= -{minutes}m");
+    searched(
+        &of,
+        json!({"fields": ["created"], "properties": [MARK], "maxResults": 100}),
+        next,
+    )
+}
+
+/// The types that an issue of the space can have, from the nth on.
+#[must_use]
+pub fn types(space: Id, from: usize) -> Ask {
+    get(format!(
+        "/rest/api/3/issue/createmeta/{space}/issuetypes?maxResults=50&startAt={from}"
+    ))
+}
+
+/// The fields of a new issue of a type, from the nth on.
+#[must_use]
+pub fn fields(space: Id, of: Id, from: usize) -> Ask {
+    get(format!(
+        "/rest/api/3/issue/createmeta/{space}/issuetypes/{of}?maxResults=50&startAt={from}"
+    ))
+}
+
 fn search(of: &str, next: Option<&str>) -> Ask {
-    let mut body = json!({
-        "jql": format!("{of} ORDER BY created DESC"),
-        "fields": ROW,
-        "maxResults": 5000,
-    });
+    searched(of, json!({"fields": ROW, "maxResults": 5000}), next)
+}
+
+fn searched(of: &str, mut body: Value, next: Option<&str>) -> Ask {
+    body["jql"] = format!("{of} ORDER BY created DESC").into();
     if let Some(next) = next {
         body["nextPageToken"] = next.into();
     }
@@ -149,6 +184,17 @@ pub fn going(ids: &[Id]) -> Ask {
     let mut body = these(ids, &WHOLE);
     body["expand"] = json!(["transitions"]);
     post("/rest/api/3/issue/bulkfetch", &body)
+}
+
+/// Who changed what those issues say, and what they said before.
+#[must_use]
+pub fn history(ids: &[Id], next: Option<&str>) -> Ask {
+    let ids: Vec<String> = ids.iter().map(Id::to_string).collect();
+    let mut body = json!({"issueIdsOrKeys": ids, "fieldIds": super::history::OF, "maxResults": 1000});
+    if let Some(next) = next {
+        body["nextPageToken"] = next.into();
+    }
+    post("/rest/api/3/changelog/bulkfetch", &body)
 }
 
 /// The steps of one issue with what the form of each asks for, what the issue has of that by now, and what can be filled in on it as it is. Jira
@@ -226,6 +272,7 @@ members!(Beats {
 members!(Insight { total = "totalIssueCount": usize, changed = "lastIssueUpdateTime": String });
 members!(Versions { values: Vec<IgnoredAny>, is_last = "isLast": bool });
 members!(Rows { issues: Vec<IgnoredAny>, next = "nextPageToken": Option<String>, is_last = "isLast": bool });
+members!(History { issues = "issueChangeLogs": Option<Vec<IgnoredAny>>, next = "nextPageToken": Option<String> });
 members!(Whole { issues: Vec<Of>, errors = "issueErrors": Vec<IgnoredAny> });
 members!(Of {
     id: String,
@@ -308,6 +355,13 @@ pub fn of_rows(text: &str) -> Option<(usize, Option<String>)> {
     Some((of.issues.len(), of.next.filter(|_| !of.is_last)))
 }
 
+/// What the next page of a history is asked for with.
+#[must_use]
+pub fn of_history(text: &str) -> Option<Option<String>> {
+    let of: History = serde_json::from_str(text).ok()?;
+    of.issues.map(|_| of.next)
+}
+
 /// The issues that came, and how many Jira says it cannot give now. Of one that is not there it says nothing.
 #[must_use]
 pub fn of_issues(text: &str) -> Option<(Vec<Came>, usize)> {
@@ -331,16 +385,67 @@ members!(In { id: String });
 members!(Stands { space = "project": In, level = "security": Option<serde::de::IgnoredAny> });
 members!(Step { has_form = "hasScreen": Option<bool> });
 
-/// The issues of which a step has a form, or can have one. With the form comes the whole text, so one that only some may read by now, or
-/// that is in another space, is not among them.
+/// The issues of which more may be asked, each with whether a step of it has a form, or can have one. With the form and with the history comes
+/// the whole text, so one that only some may read by now, or that is in another space, is not among them.
 #[must_use]
-pub fn of_going(text: &str, space: Id) -> Option<Vec<Id>> {
+pub fn of_going(text: &str, space: Id) -> Option<Vec<(Id, bool)>> {
     let of: Going = serde_json::from_str(text).ok()?;
     let is_ours = |one: &&Goes| one.fields.level.is_none() && one.fields.space.id.parse() == Ok(space);
-    let has_form = |one: &&Goes| one.steps.iter().any(|step| step.has_form != Some(false));
-    { of.issues.iter().filter(is_ours).filter(has_form) }
-        .map(|one| one.id.parse().ok())
+    let has_form = |one: &Goes| one.steps.iter().any(|step| step.has_form != Some(false));
+    { of.issues.iter().filter(is_ours) }
+        .map(|one| Some((one.id.parse().ok()?, has_form(one))))
         .collect()
+}
+
+members!(Marked { issues: Vec<HasMark>, next = "nextPageToken": Option<String> });
+members!(HasMark { id: String, key: String, properties: BTreeMap<String, Value> });
+
+/// The id and the key of an issue.
+pub type Issue = (String, String);
+
+/// The issue with that mark among those of [`made`], and what the next page is asked for with.
+#[must_use]
+pub fn of_made(text: &str, mark: &str) -> Option<(Option<Issue>, Option<String>)> {
+    let of: Marked = serde_json::from_str(text).ok()?;
+    let has = |one: &HasMark| one.properties.get(MARK).is_some_and(|its| its["mark"] == mark);
+    let found = of.issues.into_iter().find(has);
+    Some((found.map(|one| (one.id, one.key)), of.next))
+}
+
+members!(Types { types = "issueTypes": Vec<Kind>, total: usize });
+members!(Kind { id: String, name: String, level = "hierarchyLevel": i64, is_sub = "subtask": bool });
+
+/// How many are on a page and how many there are, and those of them that count.
+pub type OnPage<T> = (usize, usize, Vec<T>);
+
+/// The types that work from here can get, each with its id: no epic and no sub-task.
+#[must_use]
+pub fn of_types(text: &str) -> Option<OnPage<(Id, String)>> {
+    let of: Types = serde_json::from_str(text).ok()?;
+    let count = of.types.len();
+    let fits = of.types.into_iter().filter(|one| one.level == 0 && !one.is_sub);
+    let fits = fits.map(|one| Some((one.id.parse().ok()?, clean(&line(&one.name)).text)));
+    Some((count, of.total, fits.collect::<Option<_>>()?))
+}
+
+members!(Fields { fields: Vec<Wanted>, total: usize });
+members!(Wanted { id = "fieldId": String, name: String, is_required = "required": bool, has_default = "hasDefaultValue": bool });
+
+/// What a new issue always says, whatever it is.
+const SAID: [&str; 4] = ["project", "issuetype", "summary", "description"];
+
+/// The names of the fields that somebody has to fill in and that we have nothing for.
+#[must_use]
+pub fn of_fields(text: &str) -> Option<OnPage<String>> {
+    let of: Fields = serde_json::from_str(text).ok()?;
+    let count = of.fields.len();
+    let wants = |one: &Wanted| one.is_required && !one.has_default && !SAID.contains(&one.id.as_str());
+    let names = of
+        .fields
+        .into_iter()
+        .filter(wants)
+        .map(|one| clean(&line(&one.name)).text);
+    Some((count, of.total, names.collect()))
 }
 
 /// A page of comments.
@@ -400,9 +505,9 @@ mod tests {
         assert_eq!(of_spaces("no answer of Jira's"), None);
     }
 
-    /// With a form comes the whole text. Jira can also leave out whether a step has one.
+    /// With a form and with the history comes the whole text. Jira can also leave out whether a step has a form.
     #[test]
-    fn a_form_is_asked_for_only_of_an_issue_that_everybody_may_read_here() {
+    fn more_is_asked_for_only_of_an_issue_that_everybody_may_read_here() {
         let one = |id: &str, space: &str, level: Value, step: Value| json!({"id": id, "fields": {"project": {"id": space}, "security": level}, "transitions": [step]});
         let (form, none) = (json!({"hasScreen": true}), Value::Null);
         let all = json!({"issues": [
@@ -415,7 +520,8 @@ mod tests {
             {"id": "7", "transitions": [form]},
             {"id": "8", "fields": {"project": {"id": "10001"}}},
         ]});
-        assert_eq!(of_going(&all.to_string(), 10_001), Some(vec![1, 3, 4]));
+        let is = [(1, true), (2, false), (3, true), (4, true), (8, false)];
+        assert_eq!(of_going(&all.to_string(), 10_001).as_deref(), Some(&is[..]));
     }
 
     #[test]

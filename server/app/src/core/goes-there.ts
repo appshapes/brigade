@@ -3,12 +3,12 @@
 
 import type { BoardFollowed, Item, ItemWhole, ListKey } from "../shapes.ts";
 import { goingOf } from "./files-go.ts";
-import { barOf } from "./in-step.ts";
+import { aKind, barOf } from "./in-step.ts";
 import { count } from "./look.ts";
 import { listed } from "./project.ts";
 
-/** Whether new work can go to a board. While the board waits, so does the work. No new work goes to a space of Jira yet. */
-export const takesNew = ({ tool, is, writes, cut }: BoardFollowed): boolean => tool !== "jira" && is === "here" && writes !== undefined && (cut === undefined || cut.is === "closed");
+/** Whether new work can go to a board. While the board waits, so does the work. In a space of Jira it becomes a work item of one type, which Brigade may make there. */
+export const takesNew = ({ tool, is, writes, cut }: BoardFollowed): boolean => is === "here" && writes !== undefined && (cut === undefined || cut.is === "closed") && (tool !== "jira" || (writes.new_as !== undefined && !writes.lacks?.includes("make")));
 
 /** The board that new work goes to where nobody says another thing. */
 export const usualOf = (boards: readonly BoardFollowed[]): BoardFollowed | undefined => boards.find((board) => board.new_work !== undefined && takesNew(board));
@@ -32,20 +32,31 @@ export function goingTo({ created_at }: Pick<Item, "created_at">, { goes_to: sai
   return { board, waits: !!(board.paused || board.cut || barOf(board)) };
 }
 /** Who reads what goes there, and where on that board it goes when no list there stands for its own. */
-export const readBy = (board: BoardFollowed, list: ListKey): string => `Everybody who can read ${board.name} on Trello reads it too.${toOther(board, list)}`;
+export const readBy = (board: BoardFollowed, list: ListKey): string =>
+  board.tool === "jira" ? `Everybody who can read ${board.name} in Jira reads it too, and that can be your whole company.${asWhat(board)}` : `Everybody who can read ${board.name} on Trello reads it too.${toOther(board, list)}`;
+/** The same where it can go to several of them. */
+export const readByAny = (tool: BoardFollowed["tool"]): string =>
+  tool === "jira" ? "Everybody who can read a space in Jira reads what goes there, and that can be your whole company." : "Everybody who can read a board on Trello reads what goes there.";
+/** What it becomes in a space, where the server has read what that is called. */
+const asWhat = ({ writes }: BoardFollowed): string => (writes?.new_as?.name ? ` It becomes ${aKind(writes.new_as.name)} there.` : "");
 const toOther = (board: BoardFollowed, list: ListKey): string => {
   const other = otherList(board, list);
   return other ? ` It goes to ${other} there.` : "";
 };
 
+/** The choice that has it go there, beside "Only here". */
+export const thereToo = ({ tool, name }: Pick<BoardFollowed, "tool" | "name">): string => `${tool === "jira" ? "In" : "On"} ${name} too`;
+
 /** What becomes of a work item that is here already once it goes on one of these boards: who reads it then, its list there, its number, its comments and its files. `hasFiles`: the team has files on. */
 export function becomes({ list, number, comments, files }: Pick<Item, "list" | "number" | "comments" | "files">, boards: readonly BoardFollowed[], hasFiles = true): string {
   const [only, ...others] = boards;
   if (!only) return "";
-  const reads = others.length > 0 ? "Everybody who can read a board on Trello reads what goes there." : `On ${only.name}, everybody who can read that board reads it too.${toOther(only, list)}`;
+  const isJira = only.tool === "jira";
+  const reads = others.length > 0 ? readByAny(only.tool) : isJira ? `In ${only.name}, everybody who can read that space reads it too, and that can be your whole company.${asWhat(only)}` : `On ${only.name}, everybody who can read that board reads it too.${toOther(only, list)}`;
   // The cards of a board that came beside another have numbers of their own here, and so has this one.
-  const changes = number && boards.some(({ anew }) => !anew) ? ` It gets the number of its card then. ${number} goes on finding it.` : "";
-  const its = files ? takesAlong(files, boards, hasFiles) : undefined;
+    const changes = number && boards.some(({ anew }) => !anew) ? ` It gets ${isJira ? "its key from Jira" : "the number of its card"} then. ${number} goes on finding it.` : "";
+  // No file goes to Jira.
+  const its = files ? takesAlong(files, boards, hasFiles && !isJira) : undefined;
   const stay = its?.stay ? `${its.says}${comments ? ", and its comments so far" : ""}.` : (its?.says ?? "") + (comments ? " Its comments so far stay here." : "");
   return reads + changes + stay;
 }

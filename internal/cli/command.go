@@ -3,6 +3,7 @@ package cli
 import (
 	"flag"
 	"io"
+	"strconv"
 
 	harnesscmd "github.com/appshapes/brigade/internal/harness/commands"
 	"github.com/appshapes/brigade/internal/syncadapters/syncthing"
@@ -133,7 +134,7 @@ func init() {
 				fs.String("options", "", "the answers offered, separated by |")
 				fs.String("default", "", "the option taken when the person says nothing (one of --options)")
 				fs.String("by", "", "with --to: the date an answer is needed by, YYYY-MM-DD; list: only what this `member` decided")
-				fs.Int("card", 0, "the work item the question belongs to: the question is written on it, for every teammate, and the work item waits for the answer")
+				fs.String("card", "", "the work item the question belongs to, by its number, or by its key if it is from Jira: the question is written on it, for every teammate, and the work item waits for the answer")
 				fs.String("close", "", "close the decision with this id; the outcome travels on stdin")
 				fs.String("given-by", "", "record, answer and --close: the `member` who said it (me is this session's own)")
 				fs.Bool("by-this-session", false, "record and answer: this session decided it, and no person said it")
@@ -165,7 +166,7 @@ func init() {
 		{
 			Name:    "work-item",
 			Args:    "list [--list <list>] [--to <label> | --mine | --nobody] [--tag <tag>] [--onto <board> | none] [--urgent] [--closed | --later | --waiting] [--all] | show <number> [--description | --earlier <n> | --beside] | add [--list <list>] [--to <label> | --mine] [--tag <a,b>] [--project <project>] [--onto <board> | none] | edit <number> [--no-description] [--over <version> | --settle <versions>] | move <number> <list> | place <number> top | bottom | before <number> | after <number> | none | assign <number>… --to <label> | --mine | --nobody | tag <number> [<tag>…] | urgent <number> [--not] | onto <number> <board> | none | comment <number> [--for <member> | me] [--answers] | close <number> done | dropped [--comment] [--decided '<place> <version>'] | later <number> [--comment] [--decided '<place> <version>'] | reopen <number> | waits <number> <number>… [--to <label>]… [--release <release>]… | none | project <number> <project> | none | serves <number> <project> <label>… [--not] | breaks <number> <project> <label>… [--not] | release <number> <project> <release>… [--not] | file add <number> <path> | file show | get | remove | restore <number> <file> | lists | set-lists <name>… [--drop <list>]… | rename-list <list> <new name> | hide-list <list> | unhide-list <list> | page [--out <file>] [--no-open]",
-			Summary: "read and change the Brigade Board, the team's board of work items, which is shared with every teammate's machine: list them, show one (--description: its title and description alone, the form edit reads; --earlier <n>: a description it had before), add one (title, a blank line and the description on stdin), edit one (the same on stdin; a title alone keeps the description), move, assign, tag or comment on one, mark one as urgent or take the mark off (urgent: --not), say that one goes on a board in another tool too, such as a Trello board that the team brought here, or that it stays here alone (onto: the board, or none), say how one ended (close: done or dropped), put one off (later) or reopen one, say what one waits on (waits: other work items, a release, a member with what for on stdin, or none), put one in a project and say which of its requirements it serves or breaks and which releases it is to go out in, put a file on one or read one of its files (file add: a file of the checkout or the scratch folder, for the whole team; show prints a text, get writes any file to a folder of Brigade's and prints where, remove takes one off and restore puts it back; a file is named by its name or its id), place one within its list, whose order list and page keep (at the top, at the bottom, before or after another, or none: by its number again), show the board's lists (lists), replace them all by the ones named, for the whole team (set-lists), rename one, or hide one from the listing (a list is named by its key or its name; a listing leaves a hidden list out unless --all or --list asks for it); page writes the whole board as one read-only HTML page and opens it in the default browser, in a session or in a terminal in the team's checkout",
+			Summary: "read and change the Brigade Board, the team's board of work items, which is shared with every teammate's machine: list them, show one (--description: its title and description alone, the form edit reads; --earlier <n>: a description it had before), add one (title, a blank line and the description on stdin), edit one (the same on stdin; a title alone keeps the description), move, assign, tag or comment on one, mark one as urgent or take the mark off (urgent: --not), say that one goes on a board in another tool too, such as a Trello board that the team brought here, or that it stays here alone (onto: the board, or none), say how one ended (close: done or dropped), put one off (later) or reopen one, say what one waits on (waits: other work items, a release, a member with what for on stdin, or none), put one in a project and say which of its requirements it serves or breaks and which releases it is to go out in, put a file on one or read one of its files (file add: a file of the checkout or the scratch folder, for the whole team; show prints a text, get writes any file to a folder of Brigade's and prints where, remove takes one off and restore puts it back; a file is named by its name or its id), place one within its list, whose order list and page keep (at the top, at the bottom, before or after another, or none: by its number again), show the board's lists (lists), replace them all by the ones named, for the whole team (set-lists), rename one, or hide one from the listing (a list is named by its key or its name, and a work item by its number, or by its key if it is from Jira, such as QUAY-41; a listing leaves a hidden list out unless --all or --list asks for it); page writes the whole board as one read-only HTML page and opens it in the default browser, in a session or in a terminal in the team's checkout",
 			Flags: func(fs *flag.FlagSet) {
 				fs.String("list", "", "one of the board's lists, by its key or its name. add: the list the new work item goes into (the board's first shown list when unset); list: only the work items in this list, a hidden one too")
 				fs.Var(&eachValue{}, "to", "a `member`, by their label as the roster shows it. add: the new work item's assignee; assign: the work item's; list: only the work items assigned to them; waits: the member the work item waits on, once for each of several")
@@ -495,6 +496,14 @@ func runNote(cx *Context, args []string) error {
 	return harnesscmd.Note(invocation(cx, args))
 }
 
+// notANumber is the word where it is no plain number, and nothing otherwise.
+func notANumber(word string) string {
+	if _, err := strconv.Atoi(word); err == nil {
+		return ""
+	}
+	return word
+}
+
 // runDecision is the table's Run for `decision` (card 162).
 func runDecision(cx *Context, args []string) error {
 	return harnesscmd.Decision(invocation(cx, args), harnesscmd.DecisionOptions{
@@ -503,6 +512,7 @@ func runDecision(cx *Context, args []string) error {
 		Default: stringFlag(cx, "default"),
 		By:      stringFlag(cx, "by"),
 		Card:    cx.Int("card"),
+		CardKey: notANumber(stringFlag(cx, "card")),
 		Close:   stringFlag(cx, "close"),
 
 		GivenBy:      stringFlag(cx, "given-by"),

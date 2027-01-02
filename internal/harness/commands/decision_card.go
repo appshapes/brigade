@@ -59,6 +59,29 @@ func (inv Invocation) cardCall(m *sessionmap.ByPID, ask *state.Decision) (*board
 	return c, at, server, err
 }
 
+// cardKeyed is the number of the work item that `--card` names by its key,
+// and the line that says the key of now where it was an old one. The ask
+// keeps the number, which stays what it is when the work is moved in Jira.
+func (inv Invocation) cardKeyed(m *sessionmap.ByPID, ref workItemRef) (workItemRef, []string, error) {
+	if m.BoardFolder == "" {
+		return ref, nil, &protocol.Error{Code: protocol.CodeConfig, Message: "this team has no board, so --card names nothing by a key", Details: map[string]string{"reason": ReasonNoBoard}}
+	}
+	server, err := inv.boardServerOf(m)
+	if err != nil {
+		return ref, nil, err
+	}
+	c, err := inv.boardCall(m, inv.workItemAuthor(m), server)
+	if err != nil {
+		return ref, nil, server.missing(err)
+	}
+	defer server.send()
+	it, err := workItemOf(c.board, ref)
+	if err != nil {
+		return ref, nil, err
+	}
+	return workItemRef{number: it.Number}, workItemFormerlyLines(movedKeys(c.board, ref), 0), nil
+}
+
 // askOnBoard writes the question of an ask on the work item it names. What
 // keeps it from there keeps nothing else: the ask goes out as it does without
 // a board, and a line says so.

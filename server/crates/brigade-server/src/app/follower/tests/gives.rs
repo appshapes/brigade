@@ -1471,7 +1471,7 @@ async fn what_was_not_taken_goes_once_somebody_changes_its_card<T: AtTool>() {
         .await;
     site.looks(false).await;
     assert_eq!((moves(), site.own_notes(&card).len()), (1, 1));
-    let refused = json!([{"number": 41, "why": "refused"}]);
+    let refused = json!([{"number": 41, "why": "refused", "field": "list"}]);
     assert_eq!(site.stands().await["stays"], refused);
     // Its call for our comment has the card read.
     site.follower.heard(&site.board, Some(&card));

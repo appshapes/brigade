@@ -3,7 +3,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useContext, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { andOf, cameWith, cardWords, dueWords, hasWayThere, inTool, markedThere, numbered, rowsOf, toolName } from "../core/elsewhere.ts";
-import { becomes, goingTo, readBy, takesNew } from "../core/goes-there.ts";
+import { becomes, goingTo, readBy, readByAny, takesNew, thereToo } from "../core/goes-there.ts";
 import { allStays, isAsked, isUnclear, staysSaid, type Has } from "../core/in-step.ts";
 import { tellsOf } from "../core/look.ts";
 import type { Shown } from "../core/store.ts";
@@ -135,10 +135,11 @@ function TwoWays({ item, whole, of, then }: { item: Item; whole: ItemWhole; of: 
   const boards = useBoards();
   const to = goingTo(item, whole, boards)?.board;
   const link = boards.find(({ name }) => name === of.on)?.link;
+  const isJira = toolHere(boards) === "Jira";
   return (
     <>
-      {link && <a className="button" href={link} target="_blank" rel="noopener noreferrer">Look on {of.on} <Icon is="out" /></a>}
-      {to && <button type="button" onClick={(event) => (then(event), act({ do: "onto", id: item.id, board: { id: to.id, name: to.name }, ...(of.asked_at && { unclear: of.asked_at }) }))}>Make a card</button>}
+      {link && <a className="button" href={link} target="_blank" rel="noopener noreferrer">Look {isJira ? "in" : "on"} {of.on} <Icon is="out" /></a>}
+      {to && <button type="button" onClick={(event) => (then(event), act({ do: "onto", id: item.id, board: { id: to.id, name: to.name }, ...(of.asked_at && { unclear: of.asked_at }) }))}>{isJira ? "Put it there" : "Make a card"}</button>}
     </>
   );
 }
@@ -150,29 +151,32 @@ export function useBoards(): readonly BoardFollowed[] {
   return (isOn && followed?.boards) || NO_BOARDS;
 }
 const NO_BOARDS: readonly BoardFollowed[] = [];
+/** The name of the tool whose boards these are: a team follows one tool. */
+export const toolHere = (boards: readonly BoardFollowed[]): string => tellsOf(boards[0] ?? {}).tool;
 
 /** Whether an open work item that has no card goes on a board there too, in the words of its line; nothing where there is nothing to say. */
 export function whetherItGoes(item: Item, whole: ItemWhole, boards: readonly BoardFollowed[]): string | undefined {
   if (item.kind || item.state !== "open" || whole.elsewhere) return undefined;
   const to = goingTo(item, whole, boards);
   if (!to) return boards.some(takesNew) ? "Only here" : undefined;
-  const { board: { name, stays = [] }, waits } = to;
+  const { board: { name, tool, stays = [] }, waits } = to;
   // Why stands under it.
-  if (stays.some((one) => one.number === item.number && (!isAsked(one) || isUnclear(one, whole)))) return `Not on ${name} yet`;
+  if (stays.some((one) => one.number === item.number && (!isAsked(one) || isUnclear(one, whole)))) return `Not ${tool === "jira" ? "in" : "on"} ${name} yet`;
   return waits ? `Waits to go to ${name}` : `On its way to ${name}`;
 }
 
 const HERE = "here";
 /** Whether a work item goes on a board there too, and on which. `chosen` is a board's id, "" for none, and `item` one that is here already. */
 export function PickBoard({ label, about, list, chosen, item, over, at, close, pick }: { label: string; /** What is to be said before it can go on any. */ over?: ReactNode; about?: string; list: string; chosen: string; item?: Item; at?: At | undefined; close: () => void; pick: (board: BoardFollowed | undefined) => void }) {
-  const boards = useBoards().filter(takesNew);
+  const all = useBoards();
+  const boards = all.filter(takesNew);
   const hasFiles = useTrial("files") !== undefined;
   const [only] = boards;
-  const options: Option[] = [{ key: HERE, name: "Only here", mark: <Icon is="home" /> }, ...boards.map(({ id, name }): Option => ({ key: id, name: `On ${name} too`, mark: <Icon is="board" />, isOff: !!over }))];
+  const options: Option[] = [{ key: HERE, name: "Only here", mark: <Icon is="home" /> }, ...boards.map((board): Option => ({ key: board.id, name: thereToo(board), mark: <Icon is="board" />, isOff: !!over }))];
   return (
     <Pick
       label={label} about={about} hint="Where does it go?" at={at} close={close} digits options={options} chosen={chosen || HERE} over={over}
-      under={boards.length === 0 ? "No board on Trello takes new work now." : item ? becomes(item, boards, hasFiles) : boards.length === 1 ? readBy(only!, list) : "Everybody who can read a board on Trello reads what goes there."}
+      under={boards.length === 0 ? `No ${tellsOf(all[0] ?? {}).board} ${tellsOf(all[0] ?? {}).at} takes new work now.` : item ? becomes(item, boards, hasFiles) : boards.length === 1 ? readBy(only!, list) : readByAny(only!.tool)}
       pick={(key) => key !== (chosen || HERE) && pick(boards.find(({ id }) => id === key))}
     />
   );
@@ -187,7 +191,7 @@ export function Onto({ item, at, close }: { item: Item; at?: At | undefined; clo
   const unclear = boards.flatMap(({ stays = [] }) => stays).find((one) => one.number === item.number && isUnclear(one, whole));
   const over = unclear && (
     <div className="lost" role="note">
-      <p>First say whether it has a card on {unclear.on} already.</p>
+      <p>{toolHere(boards) === "Jira" ? `First say whether it is in ${unclear.on} already.` : `First say whether it has a card on ${unclear.on} already.`}</p>
       <TwoWays item={item} whole={whole} of={unclear} then={close} />
     </div>
   );

@@ -295,12 +295,17 @@ func (c *boardCall) giver(label string) (workitem.Member, error) {
 func (c *boardCall) spot(words []string) (*decisionSpot, error) {
 	if len(words) == 1 {
 		words = []string{strings.TrimSpace(words[0])}
-		if n, err := workItemNumber(words[0]); err == nil {
-			it, err := workItemByNumber(c.board, n)
-			if err != nil {
+		ref, err := workItemNamed(words[0])
+		var it *workitem.Item
+		if err == nil {
+			it, err = workItemOf(c.board, ref)
+			// A project can be called like a key, and a board without Jira has no keys.
+			if err != nil && (ref.key == "" || hasKeys(c.board) && len(c.board.ProjectsNamed(workitem.Line(words[0]))) == 0) {
 				return nil, err
 			}
-			held, more := workItemFormerlyOf(c.board, it, c.res.Renumbered)
+		}
+		if it != nil {
+			held, more := workItemCalled(c.board, ref, it, c.res.Renumbered)
 			c.notes = append(c.notes, workItemFormerlyLines(held, more)...)
 			return c.spotAt(workitem.ItemsDir + "/" + it.ID), nil
 		}
@@ -846,15 +851,18 @@ func (c *boardCall) nextOf(f *decisionForm, at *decisionSpot) (*[]workitem.Wait,
 	next := []workitem.Wait{}
 	for _, n := range f.next {
 		w := workitem.Wait{For: workitem.Line(n.why)}
-		number, err := workItemNumber(n.who)
+		ref, err := workItemNamed(n.who)
+		// A member can be called like a key that is of no space here.
+		isWork := err == nil && ref.isWork(c.board)
 		switch {
-		case err == nil && n.why != "":
+		case isWork && n.why != "":
 			return nil, formRefused(n.line, formNext, ReasonDecisionForm, "a work item is waited on by its number alone, until it is done")
-		case err == nil:
-			on, err := workItemByNumber(c.board, number)
+		case isWork:
+			on, err := workItemOf(c.board, ref)
 			if err != nil {
 				return nil, err
 			}
+			c.notes = append(c.notes, workItemFormerlyLines(movedKeys(c.board, ref), 0)...)
 			if at.item != nil && c.board.WaitsOnItself(at.item, on) {
 				return nil, formRefused(n.line, formNext, ReasonWaitsOnItself, itoa(on.Number)+" is "+at.name+" or waits on it, so neither would ever be done")
 			}

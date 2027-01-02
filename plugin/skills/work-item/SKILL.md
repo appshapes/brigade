@@ -248,8 +248,11 @@ what to do with it. Never guess a number.
 - **A `card <number> on Trello:` line** before the output means that a card has that number there and another one
   here: `card 12 on Trello: "Fix the timetable" is 10004 here; 12 is "Fix the login redirect"`. The command acted on
   12. Whoever speaks of the card means the other one: tell them apart by the titles, as with the next line. Work from Jira stands
-  there by its whole key: `QUAY-13 in Jira: "Mend the lamp" is 10013 here; 13 is "Fix the timetable"`. When your user names a key,
-  `brigade work-item show` with the number in it shows which work item it is.
+  there by its whole key: `QUAY-13 in Jira: "Mend the lamp" is 10013 here; 13 is "Fix the timetable"`. `show QUAY-13` is that one.
+- **Work from Jira has a key**, such as `QUAY-13`, and every command here takes it where it takes a number, in small letters too:
+  `brigade work-item show QUAY-13`. `list` prints it in the column KEY. **To your user, name such work by its key** and not by its
+  number: in Jira and in the app they see the key alone. Work that was made here has a number and no key. A `was FERRY-12:` line before
+  the output means that the work was moved in Jira and has another key now: say the new one.
 - **A `was <number>:` line** before the output is what every session gets from then on, each time a command
   names the number the two had: `was 43: "Add a board" had the number 43 too, and is 44 now; 43 is "Fix the
   login redirect"`. The command acted on the work item that has the number now. A number you already used may

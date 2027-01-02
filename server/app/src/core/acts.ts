@@ -535,7 +535,7 @@ export function undo(act: Act, before: Seen, now: Seen, id: string | undefined, 
       return { acts: [{ do: "waits", id: act.id, on: was.waits_on ?? [] }] };
     case "onto":
       // Once it is there it is read there, so nothing puts it there but whoever says so.
-      return act.board ? { acts: [{ do: "onto", id: act.id, board: null }] } : { not: "Say at the work item’s line Trello that it goes there." };
+      return act.board ? { acts: [{ do: "onto", id: act.id, board: null }] } : { not: "Say on the work item itself that it goes there." };
     case "releases":
       if (act.remove.length > 0 && (is?.stands === "later" || is?.stands === "dropped")) return { not: "What is put off or dropped goes out in no release." };
       return { acts: [{ ...act, add: act.remove, remove: act.add }] };

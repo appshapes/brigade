@@ -935,7 +935,9 @@ impl<'a> Look<'a> {
             if let Some((_, making)) = self.made.get(&card.id) {
                 card.is = Is::Work;
                 card.list = self.list_of(making, &card.list).to_owned();
-                card.people.clone_from(&making.people);
+                if !making.owes.contains(&Field::Person) {
+                    card.people.clone_from(&making.people);
+                }
             }
         }
         let its: BTreeSet<&str> = opened.cards.iter().map(|card| card.list.as_str()).collect();
@@ -1531,9 +1533,12 @@ impl<'a> Look<'a> {
         let is_elsewhere = had.is_none_or(|had| had.of(Part::Order) != now.of(Part::Order));
         let is_finished = is_moved && self.keeps_finished();
         if is_own(Does::Moves) && is_elsewhere && !is_finished && was.board_id == from.board_id {
-            // It is where it stands here, unless it was moved here again since.
+            // It is where it stands here, unless it was moved here again since, or got no place there yet.
+            let owes = self.following.went.owes.get(&raw.id);
+            let has_place = owes.is_none_or(|owes| !owes.contains(&Field::Place));
+            let is_there = item.list == to && item.place != said.place;
             let set = Fields {
-                place: { item.place.clone() }.filter(|_| item.list == to && item.place != said.place),
+                place: { item.place.clone() }.filter(|_| is_there && has_place),
                 ..Fields::default()
             };
             step(&[Does::Moves], set, &[From::List]);
@@ -1684,8 +1689,10 @@ impl<'a> Look<'a> {
             if step.set == Fields::default() {
                 continue;
             }
-            let (by, by_id) = step.by.map_or((String::new(), String::new()), |deed| {
-                (signed(&deed.by, self.source.tool), deed.by.id.clone())
+            // A tool can say when it was done and not who did it.
+            let by = step.by.map(|deed| &deed.by).filter(|by| !by.id.is_empty());
+            let (by, by_id) = by.map_or((String::new(), String::new()), |by| {
+                (signed(by, self.source.tool), by.id.clone())
             });
             let (at, more) = (at(&step), files.len());
             let id = format!("{}:{}", from.id, extent(item) + more);

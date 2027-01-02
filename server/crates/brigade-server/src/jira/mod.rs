@@ -22,9 +22,9 @@ use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use brigade_connect::jira::asks::{self, Id};
+use brigade_connect::jira::asks::{self, Ask, Id};
 use brigade_connect::jira::differs::differs;
-use brigade_connect::jira::way::{self, Named, Own, Shown};
+use brigade_connect::jira::way::{self, May, Named, Own, Shown};
 use brigade_connect::jira::{JIRA, Settled};
 use brigade_connect::source::{ReleasesAre, Source, SourceBoard};
 use brigade_connect::withheld::looked_through;
@@ -139,6 +139,8 @@ struct State {
     ways: BTreeMap<String, Way>,
     /// What kept the server from changing anything in a space when that was asked for its owner last.
     bars: BTreeMap<Id, (Instant, Option<Bar>)>,
+    /// What the account may do in a space, as Jira said last.
+    may: BTreeMap<Id, BTreeSet<May>>,
 }
 
 /// Jira, on a server whose operator set it up.
@@ -166,6 +168,7 @@ fn settled(of: &AtWork, past: Option<BTreeSet<String>>) -> Settled {
         dropped: Some(its.dropped),
         to_done: its.done_to,
         to_dropped: its.dropped_to,
+        makes: its.new_as,
         past,
         here: of.releases.clone(),
         ..Settled::default()
@@ -203,6 +206,8 @@ pub struct SpacesNow {
     pub only_reads: bool,
     /// Within how many hours what Jira did not take is tried again, though nobody changed it there.
     pub again_hours: u64,
+    /// By the space, what the account may not do there beside what has nothing go there at all, as far as Jira said.
+    pub lacks: BTreeMap<String, Vec<&'static str>>,
 }
 
 /// What a team is told when a space is not there for it, whether there is one or not.
@@ -336,28 +341,103 @@ impl Jira {
         let Some(space) = self.calls.of_typed(&asks::named(named), with_code).await? else {
             return Ok(None);
         };
-        let (administers, bar) = self.rights(space.id).await?;
+        let (may, bar) = self.rights(space.id).await?;
         Ok(Some(Found {
             space,
-            administers,
+            administers: may.contains(&May::Administer),
             only_reads: bar.is_some(),
         }))
     }
 
-    /// Whether the account has the rights of an admin in a space, and what keeps the server from changing anything there. Its id comes first:
+    /// What the account may do in a space, and what keeps the server from changing anything there. Its id comes first:
     /// Jira says what the account may do whatever the id may, and the other way round.
-    async fn rights(&self, space: Id) -> Result<(bool, Option<Bar>), Trouble> {
-        let (administers, changes) = self.calls.read(&asks::rights(space), way::rights).await?.1;
+    async fn rights(&self, space: Id) -> Result<(BTreeSet<May>, Option<Bar>), Trouble> {
+        let may = self.calls.read(&asks::rights(space), way::rights).await?.1;
+        self.state().may.insert(space, may.clone());
         let bar = match self.calls.writes().await? {
             false => Some(Bar::Key),
-            true => (!changes).then_some(Bar::Board),
+            true => (!may.contains(&May::Change)).then_some(Bar::Board),
         };
-        Ok((administers, bar))
+        Ok((may, bar))
+    }
+
+    /// The types that work from here can get in a space, each with its id and with what somebody would have to fill in on a new one, by
+    /// Jira's names: those with any of that can only be made there.
+    ///
+    /// # Errors
+    /// Why Jira did not say.
+    pub async fn types(&self, space: Id) -> Result<Vec<(Id, String, Vec<String>)>, Trouble> {
+        let all = self
+            .pages(|from| asks::types(space, from), asks::of_types)
+            .await?;
+        let mut types = Vec::new();
+        for (id, name) in all {
+            types.push((id, name, self.wants(space, id).await?));
+        }
+        Ok(types)
+    }
+
+    /// The type that new work gets in a space until an owner says another: a task, where somebody from here can make one with nothing but what
+    /// stands here. An owner chooses elsewhere.
+    ///
+    /// # Errors
+    /// Why Jira did not say.
+    pub async fn proposes(&self, space: &str) -> Result<Option<String>, Trouble> {
+        let types = self.types(space.parse().map_err(|_| Trouble::Gone)?).await?;
+        let task = { types.iter() }.find(|(_, name, wants)| wants.is_empty() && name == "Task");
+        Ok(task.map(|(id, ..)| id.to_string()))
+    }
+
+    /// What new work can become in a space, for the page where an owner says it. What the account may do there is asked beside it, because an admin
+    /// can have let it since.
+    ///
+    /// # Errors
+    /// Why Jira did not say.
+    pub async fn new_work(&self, space: &str) -> Result<Value, Trouble> {
+        let space = space.parse().map_err(|_| Trouble::Gone)?;
+        let (types, rights) = tokio::join!(self.types(space), self.rights(space));
+        rights?;
+        let types = types?;
+        let types = { types.iter() }
+            .map(|(id, name, wants)| json!({"id": id.to_string(), "name": name, "wants": wants}));
+        Ok(json!({"types": types.collect::<Vec<_>>()}))
+    }
+
+    /// What somebody has to fill in on a new issue of a type that we have nothing for, by Jira's names.
+    async fn wants(&self, space: Id, of: Id) -> Result<Vec<String>, Trouble> {
+        self.pages(|from| asks::fields(space, of, from), asks::of_fields)
+            .await
+    }
+
+    /// All of what comes in pages, each of which says how many it has and how many there are.
+    async fn pages<T>(
+        &self,
+        ask: impl Fn(usize) -> Ask,
+        read: fn(&str) -> Option<asks::OnPage<T>>,
+    ) -> Result<Vec<T>, Trouble> {
+        let (mut all, mut from) = (Vec::new(), 0);
+        loop {
+            let (_, (count, total, some)) = self.calls.read(&ask(from), read).await?;
+            all.extend(some);
+            from += count;
+            if count == 0 || from >= total {
+                return Ok(all);
+            }
+        }
     }
 
     /// What a page is told of the spaces here beside what the team's own record says.
     pub fn there_now(&self) -> SpacesNow {
+        let lacks = |may: &BTreeSet<May>| {
+            let all = [(May::Assign, "assign"), (May::Make, "make")];
+            let lacks = all.into_iter().filter(|(what, _)| !may.contains(what));
+            lacks.map(|(_, name)| name).collect::<Vec<_>>()
+        };
+        let may = self.state().may.clone();
+        let lacks = { may.iter() }.map(|(space, may)| (space.to_string(), lacks(may)));
+        let lacks = lacks.filter(|(_, lacks)| !lacks.is_empty()).collect();
         SpacesNow {
+            lacks,
             writes_back: self.writes_back,
             only_reads: self.calls.only_reads(),
             again_hours: self.spaces().again_hours(),
@@ -496,7 +576,14 @@ impl Jira {
         cards: &AtomicUsize,
     ) -> Result<Arc<Reading>, Trouble> {
         let read_at = instant(now());
-        let whole = reading::whole(&self.calls, id, &settled, read_at, cards).await?;
+        let whole = reading::whole(
+            &self.calls,
+            id,
+            (&settled, read_at),
+            (&BTreeSet::new(), read_at),
+            cards,
+        )
+        .await?;
         let space =
             tokio::task::spawn_blocking(move || whole.space(&settled, read_at).map(|(space, _)| space));
         let space = SourceBoard {

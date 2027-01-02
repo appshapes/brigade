@@ -212,7 +212,59 @@
     }
   },
   {
-    "shows": "Changes go there, and these five moves do not.",
+    "shows": "What new work can become there. Nothing can become a Bug, because a new one needs a field that Brigade has nothing for.",
+    "request": "new-work-there",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "tool": "jira",
+      "board": "10041"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "types": [
+          {
+            "id": "10001",
+            "name": "Task",
+            "wants": []
+          },
+          {
+            "id": "10002",
+            "name": "Story",
+            "wants": []
+          },
+          {
+            "id": "10003",
+            "name": "Bug",
+            "wants": [
+              "Severity"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "shows": "An owner has new work go there too, as a type of work that it has there.",
+    "request": "new-work",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "tool": "jira",
+      "board": "10041",
+      "is_on": true,
+      "new_as": "10001"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "new_work": true
+      }
+    }
+  },
+  {
+    "shows": "Changes and new work go there, and these do not. Brigade may not assign work in that space.",
     "request": "followed",
     "asks": {
       "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
@@ -260,7 +312,18 @@
               "since": "2027-01-01T10:00:00Z",
               "done_to": "10104",
               "dropped_to": "10105",
-              "again_hours": 1
+              "again_hours": 1,
+              "new_as": {
+                "id": "10001",
+                "name": "Task"
+              },
+              "lacks": [
+                "assign"
+              ]
+            },
+            "new_work": {
+              "by": "3f9a2c41d7e8",
+              "since": "2027-01-01T10:30:00Z"
             },
             "stays": [
               {
@@ -306,6 +369,34 @@
                 "from": "Someday",
                 "to": "Rejected",
                 "kind": "Bug"
+              },
+              {
+                "number": 46,
+                "why": "not_whole",
+                "field": "text"
+              },
+              {
+                "number": 47,
+                "why": "nobody_there",
+                "field": "person"
+              },
+              {
+                "number": 48,
+                "why": "refused",
+                "field": "person"
+              },
+              {
+                "number": 49,
+                "why": "wants",
+                "asks": [
+                  "Team"
+                ],
+                "kind": "Task"
+              },
+              {
+                "number": 50,
+                "why": "refused",
+                "kind": "Task"
               }
             ]
           }

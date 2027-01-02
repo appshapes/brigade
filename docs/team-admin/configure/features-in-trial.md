@@ -262,7 +262,7 @@ A team can have ten spaces here, all of the one Jira that your server works with
 - **The page Jira has a line for each,** with what did not come, its finished work, and **Bring it back…** where Brigade cannot open it any more. The others go on meanwhile. Whether files come you say for each.
 - **Pause** stops all of them, and each can go on by itself. **Let go of Jira…** asks which ones.
 
-**A work item that is moved to another of these spaces in Jira** stays the same work item here, with its comments. It gets its new key and goes into that space's project, and you find it by the old key too. Moved to a space that is not here, it ends, and says that it was moved, and not where to.
+**A work item that is moved to another of these spaces in Jira** stays the same work item here, with its comments. It gets its new key and goes into that space's project, and you find it by the old key too, in the app and from a session. Moved to a space that is not here, it ends, and says that it was moved, and not where to.
 
 ### Its files
 

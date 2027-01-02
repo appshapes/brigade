@@ -1,5 +1,7 @@
 //! The way in: where the server's account gets a pass, whose it is, and what it may do.
 
+use std::collections::BTreeSet;
+
 use brigade_board::text::line;
 use serde::Deserialize;
 
@@ -122,6 +124,9 @@ members!(Permissions {
     edits = "EDIT_ISSUES": Right,
     comments = "ADD_COMMENTS": Right,
     moves = "TRANSITION_ISSUES": Right,
+    ranks = "SCHEDULE_ISSUES": Right,
+    assigns = "ASSIGN_ISSUES": Right,
+    makes = "CREATE_ISSUES": Right,
 });
 members!(Right { has = "havePermission": bool });
 
@@ -220,15 +225,36 @@ pub fn with_code(text: &str, named: &Named, code: &str) -> Option<Option<Shown>>
     }))
 }
 
-/// Whether the account has the rights of an admin in a space, and whether it may change work in it: that is all of it or nothing, because a
-/// role can allow comments alone, and nobody is asked for a role twice.
+/// What the account may do in a space.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum May {
+    /// It has the rights of an admin.
+    Administer,
+    /// It may change work there: that is all of it or nothing, because a role can allow comments alone, and nobody is asked for a role twice.
+    Change,
+    /// It may put it in an order, and say who has it. Without these the rest goes all the same.
+    Rank,
+    Assign,
+    /// It may make new work.
+    Make,
+}
+
 #[must_use]
-pub fn rights(text: &str) -> Option<(bool, bool)> {
+pub fn rights(text: &str) -> Option<BTreeSet<May>> {
     let Rights { permissions: may } = serde_json::from_str(text).ok()?;
-    Some((
-        may.administers.has,
-        may.edits.has && may.comments.has && may.moves.has,
-    ))
+    let all = [
+        (May::Administer, may.administers.has),
+        (May::Change, may.edits.has && may.comments.has && may.moves.has),
+        (May::Rank, may.ranks.has),
+        (May::Assign, may.assigns.has),
+        (May::Make, may.makes.has),
+    ];
+    Some(
+        { all.into_iter() }
+            .filter(|(_, has)| *has)
+            .map(|(may, _)| may)
+            .collect(),
+    )
 }
 
 #[cfg(test)]

@@ -209,6 +209,16 @@ test("what came is said as somebody says it", () => {
     cameLine({ what: "reopened", theirs: jira }, "Kim Ortiz"),
     cameLine({ what: "commented", theirs: jira }, undefined),
   ], ["In Jira: cannot be read any more; closed here", "In Jira: shown only to some people; closed here", "It is on the lists again", "It is on the lists again", "Somebody moved it to Doing and opened it again", "Kim Ortiz opened it again", "Somebody commented"]);
+  // A move to another space is one thing that somebody did, and not three.
+  for (const [what, said] of [
+    ["put in a project; moved to the space Quay app in Jira; is QUAY-21 in Jira now", "Somebody moved it to the space Quay app (now QUAY-21)"],
+    ["moved to To Do; put in a project; moved to the space Quay app in Jira; is QUAY-21 in Jira now", "Somebody moved it to the space Quay app (now QUAY-21) and moved it to To Do"],
+    ["is WHARF-7 in Jira now", "In Jira: its key is WHARF-7 now"],
+    ["moved to To Do; is WHARF-7 in Jira now", "In Jira: its key is WHARF-7 now; moved to To Do"],
+    ["put in a project", "Somebody put it in a project"],
+    ["taken out of its project", "Somebody took it out of its project"],
+    ["closed; moved to a space that is not followed in Jira", "Somebody ended it and moved it to a space that is not followed"],
+  ] as const) assert.equal(cameLine({ what, theirs: jira }, undefined), said);
   // Work that ends or is back with what it is part of there says why, where that is known.
   const line = (what: string, name?: string) => cameLine({ what, theirs: jira }, name);
   for (const [what, said] of [

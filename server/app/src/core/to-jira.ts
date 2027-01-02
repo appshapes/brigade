@@ -1,7 +1,7 @@
-// How work that ends here ends in a space of Jira, once an owner of the team lets what is changed here go there, in trial (work item 837). The server
-// says which statuses end work there and which types of work item have none of them; the sentences are made here.
+// How work that ends here ends in a space of Jira, and what new work becomes there, once an owner of the team lets what is changed here go there, in
+// trial (work items 837 and 838). The server says which statuses and types of work there are; the sentences are made here.
 
-import type { BoardFollowed, EndsThere } from "../shapes.ts";
+import type { BoardFollowed, EndsThere, TypeThere } from "../shapes.ts";
 import { aKind } from "./in-step.ts";
 import { count, quoted } from "./look.ts";
 import { listed } from "./project.ts";
@@ -34,3 +34,7 @@ export function lacksSaid(ends: readonly EndsThere[], { done, dropped }: GoesTo)
       : `${some(lacks)} have no ${quoted(name)} in Jira. Work of these types that is ${how} here stays as it is there.`];
   });
 }
+
+/** Why nothing that is made here can become a work item of a type: what somebody has to fill in on a new one. */
+export const needsSaid = ([one, ...others]: TypeThere["wants"]): string | undefined =>
+  one === undefined ? undefined : `needs ${others.length > 1 ? `${quoted(one)} and ${count(others.length)} others` : listed([one, ...others].map(quoted))}`;
