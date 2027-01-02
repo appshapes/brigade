@@ -28,7 +28,7 @@ use crate::back::{
 pub use crate::follow::CLOCKS;
 use crate::right::KnownAs;
 use crate::source::{Label, SourceBoard};
-use crate::withheld::{clean, clean_under};
+use crate::withheld::{clean, has_password};
 
 /// How long after a request that was not answered the card can still come to be there, in seconds.
 pub const MADE_WITHIN: i64 = 60;
@@ -75,6 +75,9 @@ pub struct Making {
     /// Since when files went to its board, where they did when it was asked for: all that the work item has go onto it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub files: Option<Instant>,
+    /// What its work item has that it was not made with: that goes to it once it is there, whenever it was set here.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub owes: BTreeSet<Field>,
 }
 
 /// Every field that a work item can have changed since.
@@ -132,7 +135,10 @@ impl Making {
             title: said(Field::Title, &item.title, item.title_beside.is_empty()),
             description: said(Field::Text, &item.description, item.description_beside.is_empty()),
             list: (is_its_list && is_as_read(Field::List)).then(|| item.list.clone()),
-            place: (is_as_read(Field::List) && is_as_read(Field::Place)).then(|| item.stands_at()),
+            place: (is_as_read(Field::List)
+                && is_as_read(Field::Place)
+                && !self.owes.contains(&Field::Place))
+            .then(|| item.stands_at()),
             elsewhere: Some(from),
             ..Fields::default()
         }
@@ -425,11 +431,7 @@ pub fn new_card(
     let is_too_long = |text: &str, most: usize| text.chars().count() > most;
     let stays = [
         (clean(&item.title).is_held, Stays::Password, Field::Title),
-        (
-            clean_under(&item.title, &ours).is_held,
-            Stays::Password,
-            Field::Text,
-        ),
+        (has_password(&item.title, &ours), Stays::Password, Field::Text),
         (
             is_too_long(&item.title, takes.title),
             Stays::TooLong,
@@ -469,10 +471,33 @@ pub fn new_card(
         people: person.map(|person| person.id.clone()).into_iter().collect(),
         labels: tagged.iter().map(|(id, ..)| id.clone()).collect(),
     };
+    let is_made_with = |field: Field| takes.made_with.contains(&field);
+    let has = [
+        (Field::List, true),
+        (Field::Place, item.place.is_some()),
+        (Field::Person, !item.unassigned()),
+        (Field::Tags, !item.tags.is_empty()),
+    ];
+    let owes = has
+        .into_iter()
+        .filter(|(field, has)| *has && !is_made_with(*field));
     let making = Making {
-        list: card.list.clone(),
-        people: card.people.clone(),
-        tags: tagged.iter().map(|(_, _, tag)| marks.tag("", tag)).collect(),
+        // Empty: only the card says it, once it is there.
+        list: if is_made_with(Field::List) {
+            card.list.clone()
+        } else {
+            String::new()
+        },
+        people: if is_made_with(Field::Person) {
+            card.people.clone()
+        } else {
+            Vec::new()
+        },
+        tags: { tagged.iter() }
+            .filter(|_| is_made_with(Field::Tags))
+            .map(|(_, _, tag)| marks.tag("", tag))
+            .collect(),
+        owes: owes.map(|(field, _)| field).collect(),
         forms: vec![
             marks.there("", Field::Title, &card.title),
             marks.there("", Field::Text, &card.text),
@@ -496,11 +521,16 @@ pub struct Learned {
     pub forms: BTreeMap<String, Vec<u64>>,
     /// By the card, that the files of its work item go onto it.
     pub along: BTreeMap<String, Along>,
+    /// By the card, what it was not made with.
+    pub owes: BTreeMap<String, BTreeSet<Field>>,
 }
 
 impl Learned {
     /// Nobody read the card with this: what stands in it is learned with the next look.
     fn goes_along(&mut self, making: &Making) {
+        if !making.owes.is_empty() {
+            self.owes.insert(making.card.id.clone(), making.owes.clone());
+        }
         if let Some(since) = making.files {
             self.along
                 .insert(making.card.id.clone(), Along { since, text: None });
@@ -514,6 +544,7 @@ impl Learned {
         for (card, forms) in self.forms {
             went.forms.entry(card).or_default().splice(0..0, forms);
         }
+        went.owes.extend(self.owes);
         for (card, along) in self.along {
             // A look can have been faster.
             let text = went.there.get(&card).and_then(|there| there.get(&Field::Text));

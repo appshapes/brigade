@@ -25,7 +25,7 @@ pub fn card(goes: &Goes, number: Option<f64>) -> Vec<(BTreeSet<Field>, Write)> {
         everybody,
         labels,
         stands,
-        // Its cards can go anywhere.
+        // Its cards can go anywhere, and it says who moved one.
         way: _,
         between: _,
     } = &goes.set;

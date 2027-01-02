@@ -233,7 +233,7 @@ export class WholeThere {
         const one = isOn(id);
         for (const other of this.followed) if (is_on || other === one) delete other.new_work;
         if (is_on) one.new_work = act(board);
-        return { new_work: is_on };
+        return { new_work: !!is_on };
       }),
       ...owned("files-come", ({ board: id, says }, board) => {
         const { files } = isOn(id);

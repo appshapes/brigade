@@ -126,6 +126,8 @@ pub struct Standing {
     pub closed: Option<(usize, usize)>,
     /// What ends work there, where each has a name of its own, as the board was read last.
     pub ends: Vec<End>,
+    /// What new work becomes there, where a board has several types: its id, and its name as the board was read last.
+    pub new_as: Option<(String, String)>,
     /// The issues of such a space that stay there because their copies here are not clear.
     pub copies: Arc<Vec<Issue>>,
 }
@@ -895,7 +897,7 @@ impl Follower {
             // What became of these is not known, as after a stop in the middle: they are read.
             if work.followed.writes.is_some() {
                 let went = &its.kept.went;
-                for card in went.tags.keys().chain(went.steps.keys()) {
+                for card in went.tags.keys().chain(went.steps.keys()).chain(&went.texts) {
                     goes.entry(card.clone()).or_default();
                 }
             }
@@ -1059,8 +1061,9 @@ impl Follower {
                     told.failed.insert(goes.card.clone());
                     let times = self.at(with, work, |its| its.waits_for(&goes.card));
                     if times >= FAILS_UNTIL_SAID {
-                        told.not_taken
-                            .push(refused(goes, goes.set.between.as_ref(), None));
+                        let between = goes.set.between.as_ref();
+                        let field = between.map(|_| &Field::List).or(goes.fields.keys().next());
+                        told.not_taken.push(refused(goes, (field, between), None));
                     }
                     // One card can be the trouble by itself, and two one after the other are the tool's.
                     if in_a_row == FAILS_IN_A_ROW {
@@ -1107,7 +1110,7 @@ impl Follower {
             }
             return match with.trello.writes(write).await {
                 Ok(()) => Ok(One::Taken),
-                Err(NotDone { why, says }) => match why {
+                Err(NotDone { why, says, .. }) => match why {
                     Trouble::Busy if tries < TRIES => continue,
                     Trouble::NotTaken | Trouble::Gone => Ok(One::NotTaken(says)),
                     // A key that may only read is told so in more than one way.
@@ -1128,12 +1131,27 @@ impl Follower {
         goes: &Goes,
         asks: &mut T::Requests<'_>,
     ) -> Result<Card, Stopped> {
+        let all = asks.card(goes);
+        let is_put = |ask: &Ask| ask.of.contains(&Field::List) || ask.of.contains(&Field::Place);
+        let is_text = |ask: &Ask| ask.of.contains(&Field::Title) || ask.of.contains(&Field::Text);
+
+        let step = { goes.step.as_ref() }.filter(|_| all.iter().any(is_put));
         self.remembers(with, work, |went| {
             if !goes.tags.is_empty() {
                 went.tags.entry(goes.card.clone()).or_default().extend(&goes.tags);
             }
-            if let Some(step) = &goes.step {
+            if let Some(step) = step {
                 went.steps.insert(goes.card.clone(), step.clone());
+            }
+            if all.iter().any(is_text) {
+                went.texts.insert(goes.card.clone());
+            }
+            // Once the move went, nothing else says that its place is still to go.
+            if all.iter().any(|ask| ask.needs.is_some()) {
+                went.owes
+                    .entry(goes.card.clone())
+                    .or_default()
+                    .insert(Field::Place);
             }
             if let Some(off) = &goes.off {
                 went.off.insert(goes.card.clone(), off.clone());
@@ -1141,9 +1159,9 @@ impl Follower {
         })
         .await;
         let (mut stayed, mut has_taken) = (None, false);
-        let mut fields = goes.fields.clone();
+        let (mut fields, may_not) = (goes.fields.clone(), asks.may_not());
+        fields.retain(|field, _| !may_not.contains(field));
         let mut over = None;
-        let all = asks.card(goes);
         let mut taken = vec![false; all.len()];
         for (nth, Ask { of, write, needs }) in all.iter().enumerate() {
             if over.is_none() && needs.is_none_or(|first| taken[first]) {
@@ -1154,7 +1172,7 @@ impl Follower {
                     }
                     Ok(One::NotTaken(says)) => {
                         let between = goes.set.between.as_ref().filter(|_| of.contains(&Field::List));
-                        stayed = Some(refused(goes, between, says));
+                        stayed = Some(refused(goes, (of.first(), between), says));
                     }
                     Ok(One::Failed(why)) => over = Some(Ok(Card::Failed(why))),
                     Ok(One::Stopped) => over = Some(Ok(Card::Stopped)),
@@ -1166,10 +1184,15 @@ impl Follower {
                 asks.did_not_move(&goes.card);
             }
         }
-        if !fields.is_empty() {
+        let has_place =
+            { all.iter().zip(&taken) }.any(|(ask, taken)| *taken && ask.of.contains(&Field::Place));
+        if !fields.is_empty() || has_place {
             self.remembers(with, work, |went| {
                 let had = went.fields.entry(goes.card.clone()).or_default();
                 had.extend(&fields);
+                if let Some(owes) = went.owes.get_mut(&goes.card).filter(|_| has_place) {
+                    owes.remove(&Field::Place);
+                }
             })
             .await;
         }
@@ -1188,7 +1211,7 @@ impl Follower {
                 }
                 // Where it did not go either, that is what is said.
                 One::NotTaken(says) => {
-                    stayed.get_or_insert_with(|| refused(goes, None, says));
+                    stayed.get_or_insert_with(|| refused(goes, (None, None), says));
                 }
                 One::Failed(why) => return Ok(Card::Failed(why)),
                 One::Stopped => return Ok(Card::Stopped),
@@ -1266,6 +1289,7 @@ impl Follower {
     ) -> Result<Option<Look>, Stopped> {
         let work = &AtWork {
             releases: releases_here(with, work).await?,
+            texts: self.at(with, work, |its| its.kept.went.texts.clone()),
             ..work.clone()
         };
         let alone = with.trello.alone(work, &what).await;
@@ -1378,6 +1402,8 @@ impl Follower {
         kept.left_alone
             .retain(|card| !look.is_whole && !read.contains(card.as_str()));
         kept.left_alone.extend(left_alone);
+        // shortcut: of an ended one the first reading after a start has no history, so a text that ours replaced there stays unseen; read it if that is ever met.
+        kept.went.texts.retain(|card| !read.contains(card.as_str()));
         // Where more cards went than one look asks for, the next minute goes on, and it is not in step before.
         let is_all = unsure == 0;
         if is_all {
@@ -1428,6 +1454,7 @@ impl Follower {
             let open = lists.into_iter().flatten().filter(|list| !list.is_archived);
             its.stands.lists = open.map(|list| (list.id.clone(), list.name.clone())).collect();
             its.stands.ends = look.source.boards.first().map(ends_of).unwrap_or_default();
+            its.stands.new_as = { look.source.boards.first() }.and_then(|board| board.makes.clone());
             if is_all {
                 // Its lists can have been changed since that was asked, or by what a call told of, and no time says so: then the
                 // next minute looks again.
@@ -1567,11 +1594,11 @@ async fn releases_here<T: There>(with: &With<T>, work: &AtWork) -> Result<Releas
 }
 
 /// What the tool did not take of a card, with its own words: the way that it was to go, or else something of it.
-fn refused(goes: &Goes, way: Option<&Between>, says: Option<String>) -> Stayed {
+fn refused(goes: &Goes, (field, way): (Option<&Field>, Option<&Between>), says: Option<String>) -> Stayed {
     Stayed {
         way: way.cloned(),
         says,
-        ..Stayed::new(goes.number, Stays::Refused, way.map(|_| Field::List))
+        ..Stayed::new(goes.number, Stays::Refused, field.copied())
     }
 }
 

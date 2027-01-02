@@ -33,9 +33,9 @@ use super::{
 };
 use crate::engine::{AtWork, Client};
 use crate::note::now;
-use crate::tool::There;
+use crate::tool::{NotDone, There};
 use crate::trello::looks::What;
-use crate::trello::{TRIES, Trello, Trouble};
+use crate::trello::{TRIES, Trouble};
 
 /// The board there with its lists and people as they are now, and all its labels with their ids.
 type AsRead = (Arc<Source>, Arc<Vec<(String, Label)>>);
@@ -108,16 +108,7 @@ impl Settles {
 /// The cards that were made on a board that is let go of. What came of a request there that was not answered is asked once. Where the tool does not
 /// say it now, or the server has no account there any more, the board goes all the same: the request stays open for everybody else, and its work
 /// item is told nothing of the card.
-pub async fn asked(disk: &Arc<Disk>, trello: Option<&Trello>, work: &AtWork) -> Result<Unsettled, Held> {
-    came_of(disk, trello, work).await
-}
-
-/// The same, of any tool.
-pub(super) async fn came_of<T: There>(
-    disk: &Arc<Disk>,
-    trello: Option<&T>,
-    work: &AtWork,
-) -> Result<Unsettled, Held> {
+pub async fn asked<T: There>(disk: &Arc<Disk>, trello: Option<&T>, work: &AtWork) -> Result<Unsettled, Held> {
     let key = disk.key;
     // Nothing more is asked for there by now, but for one card that can be on its way: whoever asks for that has the turn.
     let until = Instant::now() + LEAVES_WITHIN;
@@ -690,6 +681,7 @@ impl Follower {
             of.anothers.append(&mut unread.anothers);
             of.forms.append(&mut unread.forms);
             of.along.append(&mut unread.along);
+            of.owes.append(&mut unread.owes);
             Ok(Coming {
                 files,
                 goes: BTreeMap::new(),
@@ -888,7 +880,11 @@ impl Follower {
                     return is_not.map(|came| came.unwrap_or(Came::Stopped));
                 }
             }
-            let trouble = match with.trello.makes(&write).await {
+            let NotDone {
+                why: trouble,
+                says,
+                wants,
+            } = match with.trello.makes(&write).await {
                 Ok(Some(made)) => {
                     let id = made.id.clone();
                     let its = Making { card: made, ..making };
@@ -909,8 +905,8 @@ impl Follower {
                     return Ok(Came::Made(id));
                 }
                 // It says nothing that could be read of the card.
-                Ok(None) => Trouble::Unread,
-                Err(trouble) => trouble,
+                Ok(None) => Trouble::Unread.into(),
+                Err(not) => not,
             };
             if !matches!(
                 trouble,
@@ -927,7 +923,19 @@ impl Follower {
                 Trouble::Busy => return Err(Stopped::Held(Held::By(trouble))),
                 _ if self.is_barred(with, &work).await => return Ok(Came::Stopped),
                 Trouble::Refused => return Err(Stopped::Held(Held::By(trouble))),
-                _ => return Ok(stays(Stays::Refused, None)),
+                _ => {
+                    let why = if wants.is_empty() {
+                        Stays::Refused
+                    } else {
+                        Stays::Wants
+                    };
+                    let stays = self.at(with, &work, |its| its.gets_none(new.number, why));
+                    return Ok(Came::Stays(Stayed {
+                        asks: wants,
+                        says,
+                        ..stays
+                    }));
+                }
             }
         }
         Ok(Came::Stopped)
@@ -968,7 +976,7 @@ impl Follower {
                     let why = if is_unread { Stays::Unread } else { Stays::Waits };
                     its.stays_here(stays(why));
                 } else if failed >= FAILS_UNTIL_SAID {
-                    its.stays_here(stays(Stays::Refused));
+                    its.stays_here(its.gets_none(new.number, Stays::Refused));
                 } else {
                     let is_over = |one: &Stayed| {
                         one.number == new.number
@@ -1040,6 +1048,14 @@ impl Its {
         all.sort();
     }
 
+    /// That it was asked for and the tool made none. What it was to become there tells that from a comment of a card that is there.
+    fn gets_none(&self, number: i64, why: Stays) -> Stayed {
+        Stayed {
+            kind: { self.stands.new_as.as_ref() }.map(|(_, name)| name.clone()),
+            ..Stayed::new(number, why, None)
+        }
+    }
+
     /// No answer came for a card. It is left alone for longer each time, and its work item says so once that is no chance any more.
     fn fails_for(&mut self, new: &New) {
         let had = self.failing.get(&new.id).map_or(0, |(times, _)| *times);
@@ -1047,8 +1063,7 @@ impl Its {
         let until = Instant::now() + wait.min(LEFT_AT_MOST);
         self.failing.insert(new.id.clone(), (had + 1, until));
         if had + 1 >= FAILS_UNTIL_SAID {
-            let (number, why, field) = (new.number, Stays::Refused, None);
-            self.stays_here(Stayed::new(number, why, field));
+            self.stays_here(self.gets_none(new.number, Stays::Refused));
         }
     }
 }

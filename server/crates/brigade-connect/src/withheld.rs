@@ -209,6 +209,14 @@ pub fn clean_under(heading: &str, text: &str) -> Cleaned {
     without(text, cuts)
 }
 
+/// Whether something in a text that goes to a tool is to be held back: as it is written, or as people read it there, where a sign that stands
+/// for itself has no stroke before it any more.
+#[must_use]
+pub fn has_password(heading: &str, text: &str) -> bool {
+    clean_under(heading, text).is_held
+        || text.contains('\\') && clean_under(heading, &text.replace('\\', "")).is_held
+}
+
 /// Where a text has what is found to be a password or a key.
 fn cuts_of(text: &str) -> Vec<Range<usize>> {
     let mut cuts = private_keys(text);
@@ -1310,6 +1318,21 @@ pub(crate) mod tests {
 
     /// What a text has in it that is to be a fault, in the tests of what happens then.
     pub(crate) const A_FAULT: &str = "a fault, please";
+
+    /// A tool shows `\_` as `_`, so that what was no key here would be one there.
+    #[test]
+    fn a_key_goes_nowhere_with_a_stroke_in_it() {
+        let key = format!("ghp_{}", "a1B2".repeat(9));
+        let with_strokes = key.replace('_', "\\_");
+        assert!(!clean(&with_strokes).is_held);
+        for text in [key, with_strokes] {
+            assert!(
+                has_password("The door", &format!("Take {text} for it.")),
+                "{text}"
+            );
+        }
+        assert!(!has_password("The door", "Use \\*red\\* on C:\\quay\\rail."));
+    }
 
     /// Every value here is made up, and none has a real key's whole shape.
     #[test]

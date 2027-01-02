@@ -14,7 +14,7 @@ use brigade_board::stands::{DONE, DROPPED, OPEN};
 use brigade_board::write::File;
 use brigade_connect::arrive::{Arrival, Here, Numbered, Why};
 use brigade_connect::attached::{By, Hangs, Stays, came, files, hang, to_do};
-use brigade_connect::back::{Back, Between, Field, Stays as Stay, way};
+use brigade_connect::back::{Back, Between, Field, Stays as Stay, Turns, way};
 use brigade_connect::follow::board_then;
 use brigade_connect::jira::JIRA;
 use brigade_connect::jira::writes::comes_back;
@@ -731,9 +731,9 @@ fn what_stays_says_which_way_it_did_not_go() {
     assert_eq!(of(&both), (Stay::KindLacksIt, between(Some("Shipped")), bug));
 }
 
-/// Jira takes where a work item is and how it ended, and a comment. Nothing else is ever on its way there.
+/// Jira takes a title, a text, tags, where a work item is and how it ended, and a comment. A tag that is no label of the space yet stays here.
 #[test]
-fn nothing_but_a_step_and_a_comment_goes_to_jira() {
+fn what_goes_to_jira() {
     let mut both = Both::of(JIRA, |_| (), |text| text);
     let list = both.goes["Next up"].clone();
     let card = both.card(11);
@@ -755,11 +755,11 @@ fn nothing_but_a_step_and_a_comment_goes_to_jira() {
     let [one] = &all.goes[..] else {
         panic!("{:?}", all.goes)
     };
-    assert_eq!(one.fields.keys().collect::<Vec<_>>(), [&Field::List]);
-    assert_eq!(
-        (&one.set.title, &one.set.text, &one.set.way),
-        (&None, &None, &Some("41".to_owned()))
-    );
+    let fields: Vec<_> = one.fields.keys().collect();
+    assert_eq!(fields, [&Field::Title, &Field::Text, &Field::List, &Field::Tags]);
+    assert_eq!(one.set.labels, Turns::default());
+    let set = [&one.set.title, &one.set.text, &one.set.way].map(|one| one.as_deref());
+    assert_eq!(set, [Some("Another title"), Some("Another text."), Some("41")]);
     let [(said, _)] = &one.notes[..] else {
         panic!("{:?}", one.notes)
     };

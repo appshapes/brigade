@@ -91,7 +91,7 @@ pub async fn hides<T: There>(
     let said = async {
         let board = &request.open.board;
         let all = if let Some(mark) = &request.open.mark {
-            let made = trello.marked(board, mark).await?;
+            let made = trello.marked((board, there), mark).await?;
             let told = made.map(|card| Told {
                 card,
                 ..Told::default()

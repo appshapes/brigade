@@ -336,7 +336,7 @@ impl There for Slate {
         There::writes(&*self.trello, write).await
     }
 
-    async fn makes(&self, write: &Write) -> Result<Option<Made>, Trouble> {
+    async fn makes(&self, write: &Write) -> Result<Option<Made>, NotDone> {
         There::makes(&*self.trello, write).await
     }
 
@@ -347,7 +347,7 @@ impl There for Slate {
         Some(mark)
     }
 
-    async fn marked(&self, _: &str, mark: &str) -> Result<Option<Made>, Trouble> {
+    async fn marked(&self, _: (&str, Moment), mark: &str) -> Result<Option<Made>, Trouble> {
         self.says().looked_for.push(mark.to_owned());
         let read = |text: &str| match text {
             "null" => Some(None),

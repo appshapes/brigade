@@ -22,24 +22,26 @@ use crate::source::{
 /// The longest text that a card or a comment takes, in characters.
 const MOST: usize = 16_384;
 
+const FIELDS: &[Field] = &[
+    Field::Title,
+    Field::Text,
+    Field::List,
+    Field::Place,
+    Field::Person,
+    Field::Tags,
+    Field::State,
+];
+
 pub const TRELLO: Tool = Tool {
     key: "trello",
     name: "Trello",
     takes: Takes {
-        fields: &[
-            Field::Title,
-            Field::Text,
-            Field::List,
-            Field::Place,
-            Field::Person,
-            Field::Tags,
-            Field::State,
-        ],
+        fields: FIELDS,
+        made_with: FIELDS,
         title: MOST,
         text: MOST,
         comment: Some(MOST),
         // Its texts are the Markdown that comes here.
-        is_text_ours_to_write: true,
         people: Given::Several,
         shows: asks::shows,
         with_names: asks::with_names,
