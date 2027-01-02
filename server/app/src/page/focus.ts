@@ -57,8 +57,9 @@ export function goTo(to: HTMLElement | null | undefined, from?: Near): void {
     // Letters act on it from now on, so it is seen which one it is, also by whoever pressed with the mouse.
     show(to);
   }
-  // Once they go on, what became of what they were on is no news any more.
-  to.addEventListener("blur", () => takes(undefined), { once: true });
+  // Once they go on, what became of what they were on is no news any more. When this goes too, Chrome says so only after the next is known.
+  const was = taken;
+  to.addEventListener("blur", () => taken === was && takes(undefined), { once: true });
   if (from?.line?.contains(to)) return;
   const at = performance.now();
   const onKey = (event: KeyboardEvent) => {
@@ -93,6 +94,8 @@ let moves: Move[] = [];
  * else since. Of several of those it is the first: others had them go, and nobody here went from one to the next.
  */
 function whenDrawn(move: Move): void {
+  // Whoever clicks on the empty page after that gives it the focus themselves.
+  if (move.isOnPage) addEventListener("pointerdown", () => (move.isOnPage = false), { once: true, capture: true });
   if (moves.push(move) > 1) return;
   requestAnimationFrame(() => {
     const all = moves;

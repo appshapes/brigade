@@ -460,13 +460,9 @@ for (const browser of BROWSERS) {
     await until(() => page.evaluate(() => document.activeElement?.tagName === "A" && !!document.activeElement.closest("li")), "the focus with the line");
   });
 
-  each("the focus goes to the line of the last answer, also when the page is drawn late", async (session, page, id) => {
-    const version = asks(session, `items/${id}`);
-    await session.open("home");
-    const waits = page.getByRole("region", { name: "Waiting on you" });
-    const open = waits.getByRole("button", { name: `Answer: ${QUESTION}` });
-    await open.waitFor();
-    await page.evaluate(() => {
+  /** Each frame comes 400 milliseconds later than it would. */
+  const drawsLate = (page: Page) =>
+    page.evaluate(() => {
       const [asks, ends] = [window.requestAnimationFrame.bind(window), window.cancelAnimationFrame.bind(window)];
       const late = new Map<number, number>();
       // A number of a wait is not one of a frame, and either can be ended.
@@ -476,6 +472,14 @@ for (const browser of BROWSERS) {
       };
       window.cancelAnimationFrame = (wait) => (clearTimeout(wait), ends(late.get(wait) ?? 0));
     });
+
+  each("the focus goes to the line of the last answer, also when the page is drawn late", async (session, page, id) => {
+    const version = asks(session, `items/${id}`);
+    await session.open("home");
+    const waits = page.getByRole("region", { name: "Waiting on you" });
+    const open = waits.getByRole("button", { name: `Answer: ${QUESTION}` });
+    await open.waitFor();
+    await drawsLate(page);
     session.server.switches.refuse = { code: "invalid_input", message: "That looks like a password or a key.", retryable: false, details: { reason: "secret_in_payload" } };
     await open.click();
     await dialog(page).getByText("At noon").click();
@@ -486,6 +490,21 @@ for (const browser of BROWSERS) {
     await waits.getByText("asks you no longer").waitFor();
     await until(() => page.evaluate(() => document.activeElement !== document.body), "the focus somewhere");
     assert.equal(await page.evaluate(() => document.activeElement?.tagName === "A" && !!document.activeElement.closest("li")), true, "with the line");
+  });
+
+  each("whoever clicks on the empty page right after an answer keeps the focus there, also when the page is drawn late", async (session, page, id) => {
+    for (const question of [QUESTION, "And in winter?"]) asks(session, `items/${id}`, { question });
+    await session.open("home");
+    const waits = page.getByRole("region", { name: "Waiting on you" });
+    await waits.getByRole("button", { name: `Answer: ${QUESTION}` }).click();
+    await dialog(page).getByText("At noon").click();
+    await drawsLate(page);
+    await dialog(page).getByRole("button", { name: /^Answer/ }).click();
+    await dialog(page).waitFor({ state: "detached" });
+    await page.locator(".page.home").click({ position: { x: 2, y: 2 } });
+    assert.equal(await page.evaluate(() => document.activeElement?.id), "main");
+    await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))));
+    assert.equal(await page.evaluate(() => document.activeElement?.id), "main");
   });
 
   /** What has the focus: its tag and the beginning of what it says. */
@@ -622,7 +641,10 @@ for (const browser of BROWSERS) {
     await session.open(`board/${other}`);
     const goes = (to: string) => page.evaluate((path) => (history.pushState({}, "", path), dispatchEvent(new PopStateEvent("popstate"))), page.url().replace(/board.*/, `board/${to}`));
     await goes(id);
+    // The panel takes the focus when it opens, and that can come a moment after the question is there.
+    await until(async () => /beside/.test((await focus(page)) ?? ""), "the focus with the panel");
     await asked(page).getByRole("radio").first().focus();
+    assert.ok((await has(page)).startsWith("input"));
     await panel(page).evaluate((panel) => (panel.dataset.same = ""));
     await page.goBack();
     await asked(page).waitFor({ state: "detached" });
@@ -649,6 +671,18 @@ for (const browser of BROWSERS) {
     await asked(page).waitFor({ state: "detached" });
     await until(async () => /beside/.test((await focus(page)) ?? ""), "the focus with the work item");
     assert.ok(there(session, id).some(({ version }) => version === second));
+  });
+
+  each("whoever hears the page is told of the second question too, when the focus had only just come to that", async (session, page, id) => {
+    const [first, second] = [asks(session, `items/${id}`), asks(session, `items/${id}`, { question: WINTER })];
+    await session.open(`board/${id}`);
+    await asked(page).nth(1).waitFor();
+    await asked(page).first().getByRole("radio").first().focus();
+    answers(session, id, first, "At midnight", NOOR.name);
+    await until(async () => (await has(page)) === `h2: ${WINTER}` && (await heard(page)).includes(NOOR.name), "the next question, and who it was");
+    answers(session, id, second, "At midnight", SAM.name);
+    await until(async () => /beside/.test((await focus(page)) ?? ""), "the focus with the work item");
+    await until(async () => (await heard(page)).endsWith("answered this question.") && !(await heard(page)).includes(NOOR.name), "who it was this time");
   });
 
   each("a key goes to the first of two questions, and to one's own words where those were begun", async (session, page, id) => {
