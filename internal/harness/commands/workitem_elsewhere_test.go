@@ -219,6 +219,15 @@ func namedByKey(t *testing.T, f *fixture, folder string) {
 		t.Errorf("roadmap put with an old key prints\n%s", said)
 	}
 	hasAll(t, f.decision(t, DecisionOptions{BySession: true}, "question: Which lamp?\nchosen: The new one\nnext: FERRY-42\n", "record", "QUAY-41"), was)
+	// A key that is not here reads like a number that is not, whatever its space.
+	for _, key := range []string{"QUAY-99", "TIDE-4"} {
+		for _, args := range [][]string{{"list", key}, {"record", key}} {
+			err := Decision(f.inv(f.sessionEnv(), "question: Which?\nchosen: This\n", args...), DecisionOptions{BySession: args[0] == "record"})
+			if err == nil || !isReason(err, ReasonNoSuchWorkItem) || !strings.Contains(err.Error(), "the board has no work item "+key+": ") {
+				t.Errorf("%v is refused with %v", args, err)
+			}
+		}
+	}
 	f.askedByKey(t, folder, was)
 	hasAll(t, f.workItem(t, WorkItemOptions{Mine: true}, "", "assign", "QUAY-41", "PIER-7"), "10041", "42")
 	hasAll(t, do("", "close", "QUAY-41", "done"), "10041")

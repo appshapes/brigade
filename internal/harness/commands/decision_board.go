@@ -296,12 +296,15 @@ func (c *boardCall) spot(words []string) (*decisionSpot, error) {
 	if len(words) == 1 {
 		words = []string{strings.TrimSpace(words[0])}
 		ref, err := workItemNamed(words[0])
-		// A project can be called like a key that no work has.
-		if err == nil && ref.isWork(c.board) {
-			it, err := workItemOf(c.board, ref)
-			if err != nil {
+		var it *workitem.Item
+		if err == nil {
+			it, err = workItemOf(c.board, ref)
+			// A project can be called like a key, and a board without Jira has no keys.
+			if err != nil && (ref.key == "" || hasKeys(c.board) && len(c.board.ProjectsNamed(workitem.Line(words[0]))) == 0) {
 				return nil, err
 			}
+		}
+		if it != nil {
 			held, more := workItemCalled(c.board, ref, it, c.res.Renumbered)
 			c.notes = append(c.notes, workItemFormerlyLines(held, more)...)
 			return c.spotAt(workitem.ItemsDir + "/" + it.ID), nil

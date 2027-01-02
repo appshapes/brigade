@@ -80,10 +80,15 @@ func workItemOf(board *workitem.Board, ref workItemRef) (*workitem.Item, error) 
 			Message: itoa(len(found)) + " work items have the key " + ref.key + ". Name the one you mean by its number: " + strings.Join(names, ", "),
 			Details: map[string]string{"reason": ReasonKeyOfSeveral},
 		}
-	case !slices.ContainsFunc(board.Items, func(it *workitem.Item) bool { return keyOf(it) != "" }):
+	case !hasKeys(board):
 		return nil, notNamed()
 	}
 	return nil, noSuchWorkItem("the board has no work item " + ref.key + ": " + workItemListHint)
+}
+
+// hasKeys is whether work on the board is called by a key in another tool.
+func hasKeys(board *workitem.Board) bool {
+	return slices.ContainsFunc(board.Items, func(it *workitem.Item) bool { return keyOf(it) != "" })
 }
 
 // isFollowed is whether what changes in the other tool still changes here.
