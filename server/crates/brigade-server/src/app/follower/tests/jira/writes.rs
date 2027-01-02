@@ -988,7 +988,19 @@ async fn a_status_that_is_gone_is_to_be_chosen_again() {
     for (id, by) in [("10104", ("10204", "Landed")), ("10105", ("10205", "Given up"))] {
         space.at.replaces_status(0, id, by);
     }
-    space.after(61).await;
+    // Neither is offered to an owner any more, from the next change there on, also while work that was finished before is kept with it.
+    space.at.edit(0, "QUAY-13", |fields| {
+        fields["summary"] = json!("In many versions")
+    });
+    for minutes in [1, 60] {
+        space.after(minutes).await;
+        let ends = space.stands().await["space"]["ends"].clone();
+        let (landed, given_up) = (
+            json!({"id": "10204", "name": "Landed", "is_dropped": false}),
+            json!({"id": "10205", "name": "Given up", "is_dropped": false, "lacks": ["Subtask"]}),
+        );
+        assert_eq!(ends, json!([landed, given_up]), "{minutes}");
+    }
     space.does(4, json!({"do": "state", "is": "done"})).await;
     space.does(5, json!({"do": "state", "is": "dropped"})).await;
     let (done, dropped) = (
