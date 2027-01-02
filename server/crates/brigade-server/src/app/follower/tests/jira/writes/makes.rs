@@ -72,6 +72,10 @@ async fn new_work_gets_its_issue_there_once() {
     space
         .acts(json!({"do": "comment", "id": item["id"], "text": "From before it had one."}))
         .await;
+    // Jira's search does not know it yet, and it is here with its key all the same.
+    space.looks().await;
+    let then = space.titled("Paint the gate").await;
+    assert_eq!(then["former_numbers"], json!([item["number"]]), "{then}");
     for _ in 0..3 {
         space.looks().await;
     }
@@ -93,6 +97,16 @@ async fn new_work_gets_its_issue_there_once() {
     assert_eq!(then["former_numbers"], json!([item["number"]]), "{then}");
     assert_eq!(then["list"], item["list"]);
     assert_eq!(then["tags"], json!(["Harbour", "of ours alone", "Task"]));
+    // Nobody there gave it the tag of its type.
+    let tagged = { then["history"].as_array().unwrap().iter() }
+        .filter(|one| one["what"].as_str().unwrap().contains("Task"));
+    for one in tagged {
+        assert_eq!(
+            (&one["theirs"]["old"], one.get("by")),
+            (&json!(true), None),
+            "{one}"
+        );
+    }
     assert_eq!(space.stays().await, Value::Null);
     let writes = space.stands().await["writes"].clone();
     assert_eq!(writes["new_as"], json!({"id": "10001", "name": "Task"}));

@@ -796,9 +796,20 @@ impl There {
         let minutes: Option<u64> = jql
             .split_once("updated >= -")
             .map(|(_, rest)| rest.split_once('m').unwrap().0.parse().unwrap());
+        // The search learns late of what was just made, but for those that it is told of.
+        let told_of = asked["reconcileIssues"].as_array().cloned().unwrap_or_default();
+        assert!(told_of.len() <= 50, "Jira refuses more of them");
+        let is_late = |id: &str| {
+            let made = space.made.iter().find(|(made, ..)| made == id);
+            made.is_some_and(|(.., at)| at.elapsed().as_secs() < 2)
+                && !told_of.contains(&json!(id.parse::<u64>().unwrap()))
+        };
         let is_asked_for = |issue: &&Value| {
-            let changed = space.changed.get(issue["id"].as_str().unwrap());
-            minutes.is_none_or(|minutes| changed.is_some_and(|at| at.elapsed().as_secs() <= minutes * 60))
+            let id = issue["id"].as_str().unwrap();
+            let changed = space.changed.get(id);
+            !is_late(id)
+                && minutes
+                    .is_none_or(|minutes| changed.is_some_and(|at| at.elapsed().as_secs() <= minutes * 60))
         };
         let issues: Vec<&Value> = space.issues.iter().filter(is_asked_for).collect();
         let from = asked["nextPageToken"]

@@ -378,7 +378,12 @@ impl Reads<'_> {
         let (mut whole, _) = self.begun().await?;
         whole.seen = seen;
         let space = self.space;
-        whole.rows = self.rows(|next| asks::changed(space, minutes, next)).await?;
+        // Those that the server made right before are not known yet.
+        let made = going_there.iter().filter(|issue| !kept.has(issue));
+        let made: Vec<Id> = made.filter_map(|issue| issue.parse().ok()).collect();
+        whole.rows = self
+            .rows(|next| asks::changed(space, minutes, &made, next))
+            .await?;
         whole.read(|answered| kept.takes(answered, false).ok())?;
         // One that came in the same minute is counted, and one that is no more is known still.
         let are_all = are_all(kept.misses());

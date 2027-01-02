@@ -114,11 +114,20 @@ pub fn rows(space: Id, next: Option<&str>) -> Ask {
     search(&format!("project = {space}"), next)
 }
 
-/// The same of those that were changed in the last so many minutes. A time of day would be read in the time zone of the account.
+/// The same of those that were changed in the last so many minutes. A time of day would be read in the time zone of the account. The search
+/// learns some seconds late of what was made, but for `made`, [`MOST_MADE`] of them at the most.
 #[must_use]
-pub fn changed(space: Id, minutes: u64, next: Option<&str>) -> Ask {
-    search(&format!("project = {space} AND updated >= -{minutes}m"), next)
+pub fn changed(space: Id, minutes: u64, made: &[Id], next: Option<&str>) -> Ask {
+    let of = format!("project = {space} AND updated >= -{minutes}m");
+    let mut body = json!({"fields": ROW, "maxResults": 5000});
+    if !made.is_empty() {
+        body["reconcileIssues"] = json!(made.iter().take(MOST_MADE).collect::<Vec<_>>());
+    }
+    searched(&of, body, next)
 }
+
+/// More of them Jira refuses.
+const MOST_MADE: usize = 50;
 
 /// What the server's own account made there in the last so many minutes, each with its [`MARK`].
 #[must_use]
@@ -527,14 +536,19 @@ mod tests {
     #[test]
     fn what_changed_is_asked_for_by_minutes_in_one_space() {
         let body = |ask: Ask| serde_json::from_str::<Value>(&ask.body.unwrap()).unwrap();
-        let first = body(changed(10_001, 12, None));
+        let first = body(changed(10_001, 12, &[], None));
         assert_eq!(
             first["jql"],
             "project = 10001 AND updated >= -12m ORDER BY created DESC"
         );
         assert_eq!(first["fields"], json!(ROW));
         assert_eq!(first.get("nextPageToken"), None);
-        assert_eq!(body(changed(10_001, 12, Some("more")))["nextPageToken"], "more");
+        assert_eq!(first.get("reconcileIssues"), None);
+        // What was just made is asked for on every page, and Jira refuses more than 50 of them.
+        let made: Vec<Id> = (1..=51).collect();
+        let next = body(changed(10_001, 12, &made, Some("more")));
+        assert_eq!(next["nextPageToken"], "more");
+        assert_eq!(next["reconcileIssues"], json!(made[..50]));
         assert_eq!(
             body(rows(10_001, None))["jql"],
             "project = 10001 ORDER BY created DESC"
