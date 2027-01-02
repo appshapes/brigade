@@ -227,7 +227,7 @@ export function boardsWait({ others = [] }: Pick<FollowedAnswer, "others">): { i
 }
 
 /** The names of some boards in a button or a sentence: one by its name, and of more how many they are. */
-export const namesOf = (boards: readonly { name: string }[], board = "board"): string => (boards.length === 1 ? boards[0]!.name : `${count(boards.length)} ${board}s`);
+export const namesOf = (boards: readonly { name: string }[], word = "board"): string => (boards.length === 1 ? boards[0]!.name : `${count(boards.length)} ${word}s`);
 
 /** Who reads what goes to a board, as its line in the question says it. */
 export function readersSaid(readers: "anybody" | "workspace" | { workspace: number } | { board: number } | undefined, workspace: string): string {

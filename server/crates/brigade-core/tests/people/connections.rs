@@ -1310,3 +1310,75 @@ fn a_file_goes_there_by_an_act_of_an_owner_that_named_the_board() {
     assert!(rig.says_of_files(FilesSay::Go).is_some());
     assert_eq!(rig.its().files, files);
 }
+
+/// The yes of an owner ends by their word also while the tool is off for the team, at Trello and at Jira alike. What waited under it is from
+/// before any yes that is given later. Nothing else can be done with the tool meanwhile.
+#[test]
+fn an_owner_takes_a_yes_back_while_the_tool_is_off() {
+    for trial in [&TRELLO, &JIRA] {
+        let (mut rig, _, sam) = Rig::with_trello();
+        rig.lets_in(&sam, "sam");
+        rig.turn_of(&TRELLO, false);
+        rig.turn_of(trial, true);
+        let bringing = Bringing {
+            tool: trial.name,
+            ..rig.bringing(BOARD, Vec::new())
+        };
+        rig.brings("dana", &bringing).unwrap();
+        rig.is_done(BOARD, Stage::Arriving, goes("next"));
+        let says = |rig: &mut Rig, account: &str, is_on: bool| {
+            let (now, team) = (rig.now(), rig.team.clone());
+            let of = (team.as_str(), trial.name, BOARD);
+            let yes = ((is_on, false), None, None);
+            let said = connections::write_back(&mut rig.state, Some(&is(account)), of, yes, now)?;
+            rig.took(said);
+            Ok::<_, Error>(())
+        };
+        let named = |rig: &mut Rig| {
+            let act = Act::Trials(rig.team.clone());
+            let switches = rig.act("dana", &act).unwrap();
+            let all = switches["trials"].as_array().unwrap();
+            let sends = all.iter().filter(|one| one.get("sends_to").is_some());
+            let sends: Vec<Value> = sends.map(|one| json!([one["name"], one["sends_to"]])).collect();
+            sends
+        };
+        assert_eq!(named(&mut rig), [Value::Null; 0]);
+        says(&mut rig, "dana", true).unwrap();
+        let since = rig.its().writes.clone().unwrap().since;
+        let stands = [json!([trial.name, [{"id": BOARD, "name": rig.its().name}]])];
+        assert_eq!(named(&mut rig), stands);
+
+        rig.turn_of(trial, false);
+        assert_eq!(named(&mut rig), stands);
+        let entries = rig.log.len();
+        let refused = says(&mut rig, "sam", false).unwrap_err();
+        assert_eq!(refused.details["reason"], "not_owner", "{}", trial.name);
+        // A yes that stands is not given again, and none is given.
+        let refused = says(&mut rig, "dana", true).unwrap_err();
+        assert_eq!(refused.details["reason"], "not_on", "{}", trial.name);
+        assert_eq!(rig.log.len(), entries);
+
+        rig.clock += 60;
+        says(&mut rig, "dana", false).unwrap();
+        assert_eq!((&rig.its().writes, rig.its().wrote.len()), (&None, 1));
+        assert_eq!(named(&mut rig), [Value::Null; 0]);
+        let entries = rig.log.len();
+        says(&mut rig, "dana", false).unwrap();
+        assert_eq!(rig.log.len(), entries, "it stands so already");
+        let refused = says(&mut rig, "dana", true).unwrap_err();
+        assert_eq!(refused.details["reason"], "not_on", "{}", trial.name);
+
+        // On again nothing goes there, and a new yes is from then on.
+        rig.turn_of(trial, true);
+        assert_eq!(rig.its().writes, None);
+        rig.clock += 60;
+        says(&mut rig, "dana", true).unwrap();
+        assert!(rig.its().writes.clone().unwrap().since > since);
+        // One that the account was taken off asks for a new yes, so nothing waits to go there.
+        rig.finds(&cut(Some(Cut::Closed)));
+        assert_eq!(named(&mut rig), stands);
+        rig.finds(&cut(Some(Cut::TakenOff)));
+        assert_eq!(named(&mut rig), [Value::Null; 0]);
+        rig.done();
+    }
+}

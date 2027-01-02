@@ -200,6 +200,39 @@ async fn nothing_goes_without_a_yes() {
     assert_eq!(space.told(), ["1004104 comment"]);
 }
 
+/// An owner takes the yes back while Jira is off for the team. What was done meanwhile never goes: not once it is on again, and not by a new
+/// yes, after which what is done goes.
+#[tokio::test]
+async fn what_waited_while_jira_was_off_never_goes() {
+    let space = Space::writes("off-and-over").await;
+    space.turns(None).await;
+    space
+        .at
+        .opens(0, "QUAY-4", &[("21", "10103", NO_FORM), ("31", "10101", NO_FORM)]);
+    space.moves(4, "In review").await;
+    space
+        .does(4, json!({"do": "comment", "text": "While it is off."}))
+        .await;
+    space.after(61).await;
+    space
+        .owner(|browser, team, tool, space| {
+            ConnectionAsk::WriteBack(browser, team, tool, space, (false, false), None)
+        })
+        .await;
+    space.turns(Some(For::Everybody)).await;
+    space.after(61).await;
+    assert!(space.stands().await.get("writes").is_none());
+    assert_eq!(space.told().len(), 0);
+    space.ends_go_to(None).await;
+    space.after(61).await;
+    assert_eq!(space.told().len(), 0);
+    space
+        .does(4, json!({"do": "comment", "text": "From after."}))
+        .await;
+    space.after(1).await;
+    assert_eq!(space.told(), ["1004104 comment"]);
+}
+
 /// While the server's operator lets nothing go to Jira, nothing goes, whatever an owner said before, and the page has nothing of it. That yes
 /// is over. Once they let it again an owner is asked anew, and what was said meanwhile stays here.
 #[tokio::test]

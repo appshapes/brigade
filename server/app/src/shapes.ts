@@ -1920,6 +1920,14 @@ export interface Switch {
   whole?: true;
   /** Of files: the boards at another tool to which those go that are added here, or will once it is on. */
   goes_to?: { id: string; name: string }[];
+  /** Of a tool: the boards there that what is changed here goes to, and waits to go to while it is off. */
+  sends_to?: SendsTo[];
+}
+/** `went`: how many files hang on its cards that were put there from here. */
+export interface SendsTo {
+  id: string;
+  name: string;
+  went?: number;
 }
 
 /** The picture that an owner of the team chose for it: `url`, a `data:` address, where the page asked for it and did not have it. */
