@@ -15,8 +15,8 @@ import { forEach, Ticks } from "./workspace.tsx";
 /** What is said at the switch. `stops` asks whether it is to end, which is for an owner with the tool off alone. */
 export function SendsThere({ tool, boards, isOn, stops }: { tool: TrialName; boards: readonly SendsTo[]; isOn: boolean; stops: () => void }) {
   const followed = useFollowed();
-  // The page of a team that follows several boards, or a whole workspace, has one button for all of them.
-  const isOne = !followed?.is_whole && (followed?.boards.length ?? 1) < 2;
+  // The page of a team that follows several boards, or a whole workspace, has one button for all of them. That of Jira has one for each space.
+  const isOne = tool === "jira" || !followed?.is_whole && (followed?.boards.length ?? 1) < 2;
   const says = sendsSaid(boards, isOn, ofSwitch(tool), isOne ? "Stop sending changes…" : "Choose the boards…");
   if (!says) return null;
   return <><span className="small">{says}</span>{!isOn && <button type="button" data-stops aria-haspopup="dialog" onClick={stops}>Stop sending changes…</button>}</>;

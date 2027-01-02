@@ -78,6 +78,10 @@ impl From<Trouble> for NotDone {
     }
 }
 
+/// The turn to read something large whole, which one alone has in the whole server, as long as it is kept. It is waited for before one of the
+/// places at which boards are worked on ([`crate::app::arrivals::Arrivals::place`]) and never at one: a team that waits keeps no other from its.
+pub type Alone<'a> = tokio::sync::MutexGuard<'a, ()>;
+
 /// A tool whose boards are followed. No call lets it list what nobody named: each has the boards, the board or the card that it is about. The
 /// one exception is [`There::later`], and it says what allows it.
 pub trait There: Send + Sync + 'static {
@@ -116,6 +120,11 @@ pub trait There: Send + Sync + 'static {
         workspace: &str,
         added: &str,
     ) -> impl Future<Output = Result<Option<Vec<Named>>, Trouble>> + Send;
+
+    /// Waits until the look that comes next may begin, where it is to read more than two at once may. It decides that with it.
+    fn alone(&self, _: &AtWork, _: &What) -> impl Future<Output = Option<Alone<'_>>> + Send {
+        std::future::ready(None)
+    }
 
     /// Looks at a board that is here, for the team that it is here for. What was done there is asked for from `since` on. None, with nothing of
     /// the board read, when the account was let in anew. What it saw has that board, also where only some cards were read.

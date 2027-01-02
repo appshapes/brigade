@@ -5,7 +5,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { onOwn, seenOf } from "../core/own.ts";
 import { starsOf } from "../core/stars.ts";
 import {
-  columns, inOrder, asStar, isFiltered, NOBODY, NONE, parsed, personNow, unfiltered, viewOf, written, type Many, type Sort, type View,
+  boardThere, columns, inOrder, asStar, isFiltered, NOBODY, NONE, parsed, personNow, unfiltered, viewOf, written, type Many, type Sort, type View,
 } from "../core/view.ts";
 import type { Item } from "../shapes.ts";
 import { nameOfProject } from "../core/project.ts";
@@ -166,8 +166,10 @@ export const BY: Record<Many, { name: string; icon: IconName }> = {
   tag: { name: "Tag", icon: "tag" },
   list: { name: "List", icon: "lists" },
   roadmap: { name: "Roadmap item", icon: "goal" },
-  board: { name: "Trello board", icon: "link" },
+  board: { name: "Board or space", icon: "link" },
 };
+/** What a filter is called on this board. */
+export const nameBy = (shown: Pick<Shown, "items">, by: Many): string => (by === "board" ? boardThere(shown).one : BY[by].name);
 const EACH = Object.keys(BY) as Many[];
 
 function namesOf(shown: Shown, view: View, by: Many): string[] {
@@ -268,12 +270,12 @@ export function Pills({ found }: { found: number }) {
           const names = namesOf(shown, view, by);
           return (
             <span key={by} className="pill">
-              <span className="kind" title={BY[by].name}><Icon is={BY[by].icon} /><span className="folds-first">{BY[by].name}</span></span>
+              <span className="kind" title={nameBy(shown, by)}><Icon is={BY[by].icon} /><span className="folds-first">{nameBy(shown, by)}</span></span>
               <button type="button" aria-haspopup="dialog" onClick={(event) => ui.setOver({ is: "filter", by, at: atOf(event) })}>
-                <span className="said">{BY[by].name}: </span><b>{names.length > 2 ? `${names.length} of them` : names.join(" or ")}</b>
+                <span className="said">{nameBy(shown, by)}: </span><b>{names.length > 2 ? `${names.length} of them` : names.join(" or ")}</b>
               </button>
               <button
-                type="button" aria-label={`Take off the filter: ${BY[by].name} ${names.join(", ")}`}
+                type="button" aria-label={`Take off the filter: ${nameBy(shown, by)} ${names.join(", ")}`}
                 onClick={() => {
                   const { [by]: _, ...others } = view;
                   set(others);

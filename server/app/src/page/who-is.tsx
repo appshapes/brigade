@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ask, LOADS, sentence } from "../core/ask.ts";
 import { allThere, goesSaid, type OneThere } from "../core/in-step.ts";
 import { count, tellsOf, type Tells } from "../core/look.ts";
-import type { PersonId, SpaceLooked } from "../shapes.ts";
+import type { BoardFollowed, PersonId, SpaceLooked } from "../shapes.ts";
 import { Choose, Dialog, Pick } from "./dialog.tsx";
 import { Invites } from "./elsewhere.tsx";
 import { Its, useAct } from "./in-step.tsx";
@@ -17,6 +17,12 @@ const NOBODY = "";
 /** The place of somebody there on the page, which an address can lead to. */
 export const placeOfThere = (member: string): string => `there-${member}`;
 
+/** What each of them has in all of these spaces together. */
+export function hasOf(spaces: readonly Pick<BoardFollowed, "space">[]): SpaceLooked["has"] {
+  const all: SpaceLooked["has"] = {};
+  for (const { space } of spaces) for (const [id, { key, cards }] of Object.entries(space?.has ?? {})) all[id] = { key: all[id]?.key || key, cards: (all[id]?.cards ?? 0) + cards };
+  return all;
+}
 /** What somebody has who shares their name with another there: it tells the two apart. */
 export const HasWork = ({ of }: { of: SpaceLooked["has"][string] | undefined }) => (
   <span className="its-work quiet small">has {of?.cards ? `${of.key}${of.cards > 1 ? ` and ${count(of.cards - 1)} more` : ""}` : "no work item here"}</span>

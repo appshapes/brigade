@@ -71,11 +71,11 @@ use self::right::Rights;
 use crate::engine::{self, AppAsk, AtWork, Client, ConnectionAsk};
 use crate::gateway::refusals::Refusals;
 use crate::http::{body_of, response};
-use crate::jira::Jira;
+use crate::jira::{Here, Jira};
 use crate::note::{note, now};
 use crate::outbound::Outbound;
 use crate::store::Store;
-use crate::tool::{self, There};
+use crate::tool::{self, Alone, There};
 use crate::trello::hooks;
 use crate::trello::{Asking, Follows, Looked, Reading, Together, Trello, Trouble, not_seen};
 
@@ -189,6 +189,17 @@ fn of_a_board(name: &str) -> bool {
             | "who-is"
             | "act"
             | "file"
+    )
+}
+
+/// The spaces of Jira that a team follows, and how many it can, as [`App::way_in`] has them.
+fn spaces_here(of: &Value) -> (Vec<Here>, usize) {
+    let here = Vec::deserialize(&of["here"]).unwrap_or_default();
+    (
+        here,
+        of["most"]
+            .as_u64()
+            .map_or(0, |most| usize::try_from(most).unwrap_or(0)),
     )
 }
 
@@ -315,6 +326,10 @@ impl App {
 
 /// A board that a team follows is read with nobody at a page: that it is the team's was shown when it was brought.
 impl Reads for App {
+    async fn alone(&self, of: &AtWork) -> Option<Alone<'_>> {
+        Some(self.jira_for(of)?.alone().await)
+    }
+
     async fn read(&self, of: &AtWork, copied: BTreeSet<String>) -> Result<Arc<Reading>, Held> {
         if let Some(jira) = self.jira_for(of) {
             return jira.read_on(of, copied).await.map_err(Held::By);
@@ -1928,15 +1943,32 @@ impl App {
                 let of = self.way_in(engine, &JIRA, &team_ref, headers).await?;
                 let (key, is_another) = (asked.text("key")?, asked.says("another")?);
                 // One that is here and is brought back is known by its id.
-                let named = match asked.text("space")? {
+                let back = asked.text("space")?;
+                let team_name = of["team_name"].as_str().unwrap_or_default();
+                let (here, most) = spaces_here(&of);
+                let is_here = |key: &str| {
+                    Jira::typed(key).is_some_and(|named| {
+                        here.iter()
+                            .any(|one| matches!(&named, Named::Key(key) if one.has_key(key)))
+                    })
+                };
+                let named = match &back {
                     Some(id) => Some(id.parse().ok().map(Named::Space)),
                     None => key.as_deref().map(Jira::typed),
                 };
-                let team_name = of["team_name"].as_str().unwrap_or_default();
-                jira.look_for(&team_ref, team_name, named, is_another).await?;
+                let is_full = here.len() >= most;
+                // Nothing is asked of Jira for one that cannot come.
+                if back.is_some() || !is_full && !key.as_deref().is_some_and(is_here) {
+                    let how = (is_another, &here[..]);
+                    jira.look_for(&team_ref, team_name, named, how).await?;
+                }
                 // As above.
-                self.way_in(engine, &JIRA, &team_ref, headers).await?;
-                return Ok(jira.said(&team_ref));
+                let of = self.way_in(engine, &JIRA, &team_ref, headers).await?;
+                if back.is_some() {
+                    return Ok(jira.said(&team_ref));
+                }
+                let (here, most) = spaces_here(&of);
+                return Ok(jira.said_beside(&team_ref, key.as_deref(), (&here, most)));
             }
             "trials" => Act::Trials(asked.must("team_ref")?),
             "trial" => {

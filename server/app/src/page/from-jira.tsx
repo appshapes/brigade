@@ -4,21 +4,31 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { ask, LOADS } from "../core/ask.ts";
-import { askOf } from "../core/followed.ts";
+import { askOf, canCome } from "../core/followed.ts";
 import { isKey, noCodeYet } from "../core/from-jira.ts";
 import { troubleSaid } from "../core/from-trello.ts";
 import type { BoardFollowed, FromJiraAnswer } from "../shapes.ts";
 import { Dialog } from "./dialog.tsx";
-import { Given, useAsked, useNow } from "./from-trello.tsx";
+import { Given, useAsked, useFollowed, useNow } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
 import { useAct } from "./in-step.tsx";
 import { useShown, useTeam } from "./team.tsx";
-import { useWhere } from "./ui.tsx";
+import { useUi, useWhere } from "./ui.tsx";
 
 /** So long after the last letter the key is asked for. */
 const TYPED = 400;
 /** So long after it somebody is told that what stands there can be no key. */
 const RESTED = 2000;
+
+/** For an owner whose team has a space here: the way to the next one. `inRow`: it stands beside the other buttons of the one space. */
+export function BringAnother({ inRow = false }: { inRow?: boolean }) {
+  const ui = useUi();
+  const answer = useFollowed();
+  if (!answer) return null;
+  if (!canCome("jira", answer)) return <p className="quiet small another">A team can have {answer.most} spaces here at most.</p>;
+  const button = <button type="button" aria-haspopup="dialog" onClick={() => ui.setOver({ is: "from-jira" })}>Bring another space…</button>;
+  return inRow ? button : <p className="another">{button}</p>;
+}
 
 interface Seen {
   answer?: FromJiraAnswer;
@@ -27,13 +37,15 @@ interface Seen {
   failed?: string;
   /** Whether the code is another than the one before it, which ended after its hour or with a restart of the server. */
   isNew?: boolean;
+  /** The code and the address that were told last: for a key that is here already neither is told, and both stay where they stand. */
+  told?: Pick<FromJiraAnswer, "account" | "code"> | undefined;
 }
 
 export function FromJira({ close, back }: { close: () => void; /** The one that is here and comes back. */ back?: Pick<BoardFollowed, "id" | "name" | "paused"> | undefined }) {
   const { store: { team_ref } } = useTeam();
   const { team_name } = useShown();
   const now = useNow();
-  const [{ answer, at, failed, isNew }, setSeen] = useState<Seen>({ at: 0 });
+  const [{ answer, at, failed, isNew, told }, setSeen] = useState<Seen>({ at: 0 });
   // What somebody typed here, and what of it is asked for. Until then the key is the server's.
   const [typed, setTyped] = useState<string>();
   const [key, setKey] = useState<string>();
@@ -57,7 +69,7 @@ export function FromJira({ close, back }: { close: () => void; /** The one that 
       const isOther = had.current !== undefined && had.current !== answer.code;
       if (answer.code) had.current = answer.code;
       wants.current = false;
-      setSeen(({ isNew }) => ({ answer, at: Date.now(), isNew: !!answer.code && (isOther || !!isNew) }));
+      setSeen(({ isNew, told }) => ({ answer, at: Date.now(), isNew: answer.here ? !!isNew : !!answer.code && (isOther || !!isNew), told: answer.here ? told : answer }));
     },
     (failed) => setSeen((was) => ({ ...was, failed })));
   const another = () => {
@@ -67,7 +79,8 @@ export function FromJira({ close, back }: { close: () => void; /** The one that 
     setKey(undefined);
     setMore((was) => was + 1);
   };
-  const { account, code, space } = answer ?? {};
+  const { space } = answer ?? {};
+  const { account, code } = told ?? {};
   const { team } = useWhere();
   const navigate = useNavigate();
   const take = (board: string) => {
@@ -81,19 +94,22 @@ export function FromJira({ close, back }: { close: () => void; /** The one that 
   const of = back?.name ?? answer?.key;
   const looks = trouble || (of && answer?.for_seconds !== undefined && noCodeYet(of, seconds, (answer.for_seconds + since) * 1000, !!back));
   const changed = isNew ? ["The code has changed.", "If the one from before is in Jira already, put this one in its place."] : undefined;
-  const label = back ? `Bring ${back.name} back` : "Bring a Jira space here";
+  const isNext = !back && !!useFollowed()?.boards.length;
+  const taken = answer?.here;
+  const label = back ? `Bring ${back.name} back` : isNext ? "Bring another Jira space here" : "Bring a Jira space here";
   return (
     <Dialog label={label} close={close}>
       <h2>{label}</h2>
       {!answer && !failed && <p className="quiet">Asking Jira…</p>}
-      {answer && !space && (
+      {answer?.most !== undefined && <p>Your team has {answer.most} spaces here, and there is no room for another. Let go of one on the page Jira first.</p>}
+      {answer && !space && answer.most === undefined && (
         <>
           <p className="quiet its-site">This server works with the Jira at {answer.site}.</p>
           <ol className="to-do">
             {!back && <li>
               <p><label htmlFor="jira-key"><b>Say which space it is.</b> Its key in Jira, the letters in front of each number:</label></p>
               <input id="jira-key" className="its-key" type="text" autoFocus={!matchMedia("(hover: none), (max-width: 760px)").matches /* A phone's keyboard would stand over the steps. */} autoComplete="off" autoCapitalize="characters" spellCheck={false} value={typed ?? answer.key ?? ""} onChange={({ target }) => setTyped(target.value)} onBlur={() => setTold(isNone)} />
-              <p className="quiet small" role="status">{isNone && isTold && <><b>That cannot be a key.</b> In FERRY-41, the key is FERRY.</>}</p>
+              <p className="quiet small" role="status">{isNone && isTold ? <><b>That cannot be a key.</b> In FERRY-41, the key is FERRY.</> : taken && <><b>{taken.name} is here already.</b> Type the key of another space.</>}</p>
             </li>}
             <li>
               <p><b>Let Brigade into it in Jira,</b> as you would a colleague: Space settings, then Access or People. A role that can only read is enough. If everybody on your Jira can open the space, there is nothing to do here.{account && " Its address there:"}</p>

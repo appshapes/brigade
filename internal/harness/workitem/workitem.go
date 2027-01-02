@@ -269,8 +269,11 @@ type Item struct {
 	// first: after two machines took one number, the item that was given
 	// another keeps the one it had here (work item 391). People, commits
 	// and plans that named it by that number name the other item now.
-	Former []int  `json:"former_numbers,omitzero"`
-	Title  string `json:"title"`
+	Former []int `json:"former_numbers,omitzero"`
+	// FormerKeys is the keys that another tool called it by before the one it
+	// has there, oldest first: that tool gives no other work one of them.
+	FormerKeys []string `json:"former_keys,omitzero"`
+	Title      string   `json:"title"`
 	// lifted is the highest round number the item had for a moment, by a
 	// change of the server for another tool (roundNumbers).
 	lifted int

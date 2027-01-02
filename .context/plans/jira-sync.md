@@ -63,7 +63,7 @@ The same three parts, the same kind of connection, the same switch for a feature
 | The statuses of the group "done" | **one list, the last one**, because our board has one list for finished work (`finished_list` in `board.rs`). Jira's own status stands as a line beside the text |
 | A status that the owner calls "dropped here" | no list. The work item has ended as dropped (section 2.5) |
 | An issue | a work item, with its own time and whoever created it |
-| The key, such as `KEY-41` | with one space the work item is 41 here and shows `KEY-41`. With several spaces they are numbered anew, as several Trello boards are. Work made here is numbered far above the highest key (ADR 0130). So the server asks for that key too, because finished issues stay behind and are not read |
+| The key, such as `KEY-41` | with one space the work item is 41 here and shows `KEY-41`. With several spaces the first keeps its numbers, and the next ones get new ones, as several Trello boards do. Work made here is numbered far above the highest key (ADR 0130). So the server asks for that key too, because finished issues stay behind and are not read |
 | An issue that moved to another space | its key changes and its id does not [read]. When the other space is on this board too, the work item keeps its number and shows the new key. When it is not, nothing more of the issue comes. The work item says that it moved, without the name of the other space |
 | Type (bug, task, story) | a tag. Taking the tag off here does not change the type there |
 | Labels | tags, after the type and the epic, up to our 12. The server knows for each tag which of the three it is, also when a label has the same word |
@@ -668,7 +668,7 @@ Each is a work item that ends with something to look at. All of it is behind the
 | 7 | **Copies that are here already**: a team that copied its space by script has the key at the start of each title and no `elsewhere`. The look finds them by that key and shows how many, and the owner's press ties them, by the issue's id from then on. Where two work items have one key, or a title was changed, the look names them and ties none, and the issue stays in Jira. The owner ticks those with another title that are the same work, in the look or later on the page Jira. Once tied, Jira's title, text, list and assignee hold; a comment that is here already does not come again; a copy whose issue was finished long ago ends here. Such scripts made roadmap items of epics. Those stay, the look says how many there are, and the team ends them (work item 836, ADR 0154) | such a board, brought without one issue twice | 5 |
 | 8 | **The way back, first half**: comments, moves, ended, opened again | a move that Jira allows, and one that it does not, with its reason | 6 |
 | 9 | **The way back, second half**: title, description, labels, assignee, place, new issues | both texts side by side, settled on both sides | 8 |
-| 10 | **Several spaces** | two spaces with equal numbers on one board | 6 |
+| 10 | **Several spaces** (work item 839, ADR 0162): ten a team at most, each with its own code, look and press | two spaces with equal numbers on one board | 6 |
 | 11 | **Files** | as for Trello. An issue has an open file and one inside a comment for some only, which Brigade can read: the first is here, and the second is counted | 6 |
 
 One way is finished with step 6. From step 5 on each step has a stand-in for Jira on the machine's own address, and is tried at the made-up site as well.

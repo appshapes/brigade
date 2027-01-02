@@ -21,12 +21,17 @@ use crate::jira::{Jira, Setting};
 use crate::trello::looks::Rows;
 
 mod copies;
+mod several;
 mod writes;
 
 /// A space is read for its arrival as the server reads it.
 struct Served(Arc<Jira>);
 
 impl Reads for Served {
+    async fn alone(&self, _: &AtWork) -> Option<crate::tool::Alone<'_>> {
+        Some(self.0.alone().await)
+    }
+
     async fn read(&self, of: &AtWork, copied: BTreeSet<String>) -> Result<Arc<Reading>, Held> {
         self.0.read_on(of, copied).await.map_err(Held::By)
     }
@@ -141,27 +146,32 @@ impl Space {
 
     /// Somebody puts the code of the team's owner into the space, and the server finds it there.
     async fn is_shown(&self) {
-        let said = page(&self.with.trello, self.team(), self.key).await;
-        self.at.describe(0, code(&said));
-        let said = page(&self.with.trello, self.team(), self.key).await;
-        assert_eq!(said["space"]["id"], json!(self.id), "{said}");
+        self.shows(0, self.key).await;
+    }
+
+    /// The same of the nth space there, which has this key.
+    async fn shows(&self, nth: usize, key: &str) {
+        let said = page(&self.with.trello, self.team(), key).await;
+        self.at.describe(nth, code(&said));
+        let said = page(&self.with.trello, self.team(), key).await;
+        assert_eq!(said["space"]["id"], json!(self.at.id(nth).to_string()), "{said}");
     }
 
     /// The owner presses for it as the look has it, but for what they answer.
     async fn brings(&self, answers: Answers) {
-        let reading = self.looked_at().await;
+        let reading = self.looked_at(&self.id).await;
         self.rig.brings_of(reading, answers, None).await.unwrap();
     }
 
-    /// The owner looks at it.
-    async fn looked_at(&self) -> Arc<Reading> {
+    /// The owner looks at a space that was found.
+    async fn looked_at(&self, space: &str) -> Arc<Reading> {
         let (folds, engine) = (&self.with.folds, &self.with.engine);
         let settled = Settled {
             copied: folds.copied(engine, self.team(), Jira::TOOL).await.unwrap(),
             ..Settled::default()
         };
         let wait = Duration::from_secs(60);
-        let looked = self.with.trello.look(self.team(), &self.id, settled, wait);
+        let looked = self.with.trello.look(self.team(), space, settled, wait);
         match looked.await {
             Ok(Looked::Read(reading)) => reading,
             _ => panic!("it is read within a moment"),

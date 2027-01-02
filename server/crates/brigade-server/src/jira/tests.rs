@@ -314,7 +314,7 @@ pub fn time_passes(jira: &Jira, time: Duration) {
 /// What the page of a team says that has this key on it, once Jira may be asked again.
 pub async fn page(jira: &Arc<Jira>, team: &str, key: &str) -> Value {
     time_passes(jira, ASKED_EVERY);
-    jira.look_for(team, team, Some(Jira::typed(key)), false)
+    jira.look_for(team, team, Some(Jira::typed(key)), (false, &[]))
         .await
         .unwrap();
     jira.said(team)
@@ -357,7 +357,7 @@ async fn until_the_code_is_there_the_page_says_the_same_of_every_key_and_names_n
     at.with(|there| there.closed = None);
     page(&jira, "ferry", "QUAY").await;
     // Somebody closed the page, and opens it again before they typed anything.
-    jira.look_for("ferry", "ferry", None, false).await.unwrap();
+    jira.look_for("ferry", "ferry", None, (false, &[])).await.unwrap();
     assert_eq!(jira.said("ferry")["key"], "QUAY");
     // What can be no key is no question.
     let asked = at.stand_in.asked().len();
@@ -408,7 +408,7 @@ async fn a_space_is_there_once_its_description_has_the_code_and_nothing_in_it_is
     let second = code(&other).to_owned();
     at.describe(1, &second);
     assert_eq!(page(&jira, "ferry", "PIER").await["space"]["key"], "PIER");
-    jira.look_for("ferry", "ferry", None, true).await.unwrap();
+    jira.look_for("ferry", "ferry", None, (true, &[])).await.unwrap();
     assert!(![word, second].iter().any(|had| had == code(&jira.said("ferry"))));
 }
 
@@ -471,7 +471,7 @@ async fn a_space_is_read_for_the_team_whose_code_it_had_and_for_no_other() {
     assert_eq!(other.source.boards[0].cards.len(), 8);
     assert!(!ended(&jira.there("ferry", &other).unwrap())[1].1);
     // Somebody asked for another code: the page that is open still has the space of the one before no more.
-    jira.look_for("ferry", "ferry", None, true).await.unwrap();
+    jira.look_for("ferry", "ferry", None, (true, &[])).await.unwrap();
     assert!(jira.together("ferry", &ids).is_none());
 }
 
@@ -606,7 +606,7 @@ async fn a_code_is_good_for_an_hour_and_jira_is_not_asked_more_often_for_another
     let given = code(&page(&jira, "ferry", "QUAY").await).to_owned();
     let asked = at.count("project/search");
     for key in ["PIER", "QUAY", "PIER"] {
-        jira.look_for("ferry", "ferry", Some(Jira::typed(key)), key == "QUAY")
+        jira.look_for("ferry", "ferry", Some(Jira::typed(key)), (key == "QUAY", &[]))
             .await
             .unwrap();
     }

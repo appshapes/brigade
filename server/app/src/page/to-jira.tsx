@@ -5,11 +5,13 @@ import { useEffect, useRef, useState } from "react";
 import { ask, LOADS, sentence } from "../core/ask.ts";
 import { askOf } from "../core/followed.ts";
 import { ago } from "../core/from-trello.ts";
+import { usualOf } from "../core/goes-there.ts";
 import { aKind, barOf } from "../core/in-step.ts";
 import { dayOf } from "../core/project.ts";
 import { goesTo, lacksSaid, needsSaid, type GoesTo } from "../core/to-jira.ts";
 import type { BoardFollowed, EndsThere, MayWriteAnswer, TypeThere } from "../shapes.ts";
 import { Choose, Dialog, Pick, type At } from "./dialog.tsx";
+import { useBoards } from "./elsewhere.tsx";
 import { Given, useAsked, useNow } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
 import { LetsThemGo, useAct } from "./in-step.tsx";
@@ -40,8 +42,8 @@ function useChoice<T>(said: T, key: (one: T) => string, sends: (to: T) => Promis
   return { is: waits ? sent.to : said, waits: isSent || waits, failed, pick };
 }
 
-
-export function ToJira({ board, isYours }: { board: BoardFollowed; isYours: boolean }) {
+/** `isOfMany`: it is one of several, and a row among them. */
+export function ToJira({ board, isYours, isOfMany = false }: { board: BoardFollowed; isYours: boolean; isOfMany?: boolean }) {
   const shown = useShown();
   const { store: { team_ref } } = useTeam();
   const [asks, setAsks] = useState<"to go" | "to stop">();
@@ -52,27 +54,48 @@ export function ToJira({ board, isYours }: { board: BoardFollowed; isYours: bool
   const goes = writes && !cut;
   // Both statuses go together.
   const { is: to, ...chooses } = useChoice(goesTo(board), (one) => (one ? `${one.done} ${one.dropped}` : ""), (to) => lets(team_ref, board, to!));
-
   const who = writes?.by === shown.you ? "You" : called(shown, shown.people.find(({ id }) => id === writes?.by)?.name) ?? "An owner of the team";
   const close = () => {
     setAsks(undefined);
     // The button is another one by then, in the same place, or there is none.
     requestAnimationFrame(() => (button.current ?? heading.current)?.focus());
   };
+  const canAsk = isYours && (goes || (!cut && !only_reads && to));
+  const its = goes && !waits && (
+    <>
+      {writes.lacks?.includes("assign") && <p>Brigade may not assign work in {name}, so who has it stays here. An admin of the space can let it.</p>}
+      {to && <HowItEnds ends={space?.ends ?? []} to={to} waits={chooses.waits} pick={isYours ? chooses.pick : undefined} />}
+      <NewWork board={board} isYours={isYours} />
+    </>
+  );
+  const window = asks === "to go" ? <LetsGo board={board} close={close} />
+    : asks === "to stop" && <LetsThemGo board={board} isToGo={false} waits={Boolean(waits || board.held)} isRead={!paused && !cut} close={close} />;
+  if (isOfMany) return (
+    <li aria-label={`Changes to ${name}`}>
+      <div className="room its-board">
+        <span className="change">
+          <span ref={heading} tabIndex={-1} className="title">{name}</span>
+          <span className="quiet small">{waits || (goes ? `Changes go there too. ${who} allowed it on ${dayOf(writes.since)}.`
+            : writes ? "Nothing goes there while Brigade cannot open it, and what is changed here meanwhile stays here. Once it is back, an owner of the team can let changes go there again."
+            : `Changes stay here.${only_reads && isYours ? " This server may only read there. Whoever runs it can change that." : ""}`)}</span>
+          {chooses.failed && <span role="alert" className="small">{chooses.failed}</span>}
+        </span>
+        {canAsk && <span className="acts"><button ref={button} type="button" aria-haspopup="dialog" aria-label={`${writes ? "Stop sending changes" : "Let them go to Jira"}: ${name}`} onClick={() => setAsks(writes ? "to stop" : "to go")}>{writes ? "Stop sending changes…" : "Let them go there…"}</button></span>}
+      </div>
+      {its && <div className="its-ends">{its}</div>}
+      {window}
+    </li>
+  );
   return (
     <section aria-label="Changes made here">
       <h3 ref={heading} tabIndex={-1}>{waits ? "Changes made here wait" : goes ? `Changes made here go to ${name}` : "Changes made here stay here"}</h3>
       <p className="quiet">{waits || (goes ? `What is moved, written, assigned or ended here changes its work item there too, and everybody who can read that space there reads it. ${who} allowed it on ${dayOf(writes.since)}.`
         : writes ? `Nothing goes to Jira while ${name} is cut off, and what is changed here meanwhile stays here. Once the space is back, an owner of the team can let changes go there again.`
         : `A work item that is moved or commented on here keeps its place in Jira.${only_reads && isYours ? " This server may only read there. Before changes can go to Jira too, whoever runs it has to change that." : ""}`)}</p>
-      {goes && !waits && writes.lacks?.includes("assign") && <p>Brigade may not assign work in {name}, so who has it stays here. An admin of the space can let it.</p>}
-      {goes && !waits && to && <HowItEnds ends={space?.ends ?? []} to={to} waits={chooses.waits} pick={isYours ? chooses.pick : undefined} />}
+{its}
       {chooses.failed && <p role="alert">{chooses.failed}</p>}
-      {goes && !waits && <NewWork board={board} isYours={isYours} />}
-
-      {isYours && (goes || (!cut && !only_reads && to)) && <p><button ref={button} type="button" aria-haspopup="dialog" onClick={() => setAsks(writes ? "to stop" : "to go")}>{writes ? "Stop sending changes…" : "Let them go to Jira…"}</button></p>}
-      {asks === "to go" && <LetsGo board={board} close={close} />}
-      {asks === "to stop" && <LetsThemGo board={board} isToGo={false} waits={Boolean(waits || board.held)} isRead={!paused && !cut} close={close} />}
+      {canAsk && <p><button ref={button} type="button" aria-haspopup="dialog" onClick={() => setAsks(writes ? "to stop" : "to go")}>{writes ? "Stop sending changes…" : "Let them go to Jira…"}</button></p>}
+      {window}
     </section>
   );
 }
@@ -115,9 +138,12 @@ function NewWork({ board, isYours }: { board: BoardFollowed; isYours: boolean })
   const stops = useAct(() => undefined);
   const { is: type, ...chooses } = useChoice<NewAs | undefined>(writes?.new_as, (one) => one?.id ?? "", (to) => newWork(team_ref, board, { new_as: to!.id }));
   const may = !writes?.lacks?.includes("make");
-  const says = !may ? `Brigade may not make work items in ${name}. An admin of the space can let it.` : new_work ? "Whoever adds something can still keep it here." : type ? "Whoever adds something can still put it there." : "Nobody has chosen yet what it becomes there.";
+  // A work item has one place in Jira, so the space that has new work now gives it up.
+  const usual = usualOf(useBoards());
+  const from = usual && usual.id !== board.id ? usual.name : undefined;
+  const says = !may ? `Brigade may not make work items in ${name}. An admin of the space can let it.` : new_work ? "Whoever adds something can still keep it here." : !type ? "Nobody has chosen yet what it becomes there." : from && isYours ? `New work goes to ${from} now. Turn this on, and it goes to ${name} instead.` : "Whoever adds something can still put it there.";
   const becomes = may && <Becomes board={board} type={type} waits={chooses.waits} pick={isYours ? chooses.pick : undefined} />;
-  if (!isYours) return <><p className="quiet">New work {new_work ? "goes there too" : "stays here"}. {says}</p>{becomes}</>;
+  if (!isYours) return <><p className="quiet">New work {new_work ? "goes there too" : from ? `goes to ${from}` : "stays here"}. {says}</p>{becomes}</>;
   const close = () => {
     setAsks(false);
     requestAnimationFrame(() => row.current?.focus());
@@ -132,7 +158,7 @@ function NewWork({ board, isYours }: { board: BoardFollowed; isYours: boolean })
       <label className="switch-row new-work"><span>New work goes there too<span className="quiet small">{says}</span></span><input ref={row} type="checkbox" role="switch" aria-haspopup={new_work ? undefined : "dialog"} aria-disabled={isOff} checked={new_work !== undefined} onChange={press} /></label>
       {becomes}
       {failed && <p role="alert">{failed}</p>}
-      {asks && type && <LetsNewWorkGo board={board} type={type} close={close} />}
+      {asks && type && <LetsNewWorkGo board={board} type={type} from={from} close={close} />}
     </>
   );
 }
@@ -163,18 +189,19 @@ function Types({ board, chosen, at, close, pick }: { board: BoardFollowed; chose
   return <Pick label="What new work becomes" hint="Find a type…" at={at} close={close} chosen={chosen} options={options} {...(!types && { none: failed ?? "Asking Jira…" })} pick={(id) => pick({ id, name: types!.find((one) => one.id === id)!.name })} />;
 }
 
-function LetsNewWorkGo({ board, type: had, close }: { board: BoardFollowed; type: NewAs; close: () => void }) {
+function LetsNewWorkGo({ board, type: had, from: other, close }: { board: BoardFollowed; type: NewAs; from: string | undefined; close: () => void }) {
   const { store: { team_ref } } = useTeam();
   const { team_name } = useShown();
   // What is read here stays what it was asked.
   const [{ name }] = useState(board);
+  const [from] = useState(other);
   const [type, setType] = useState(had);
   const { isSent, failed, run } = useAct((failed) => failed || close());
   const label = `Let new work go to ${name} too?`;
   return (
     <Dialog label={label} close={close}>
       <h2>{label}</h2>
-      <p>Whatever somebody in {team_name} or their coding session adds from now on gets a work item there, unless they keep it here. Everybody who can read {name} in Jira reads it, and that can be your whole company. They also read what is written on it later.</p>
+      <p>Whatever somebody in {team_name} or their coding session adds from now on gets a work item there, unless they keep it here. Everybody who can read {name} in Jira reads it, and that can be your whole company. They also read what is written on it later.{from && ` It no longer goes to ${from}.`}</p>
       <Becomes board={board} type={type} waits={isSent} pick={setType} />
       <p className="quiet small">Jira can mail people about it, and rules can start, as with each change. What is here already stays here, and can be put there one by one.</p>
       {failed && <p role="alert">{failed}</p>}
