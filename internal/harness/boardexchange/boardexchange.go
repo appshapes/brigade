@@ -618,7 +618,8 @@ func (b *batch) add(rel, content string) {
 // push is one `board push`. Where the server has other content under a
 // path, its copy is written over the folder's: one name has one content,
 // the first the server got. answered is the paths the answer names; any
-// other did not fit in it and is pushed again.
+// other did not fit in it, or the server cannot tell of it yet, and is pushed
+// again.
 func push(ctx context.Context, client Client, folder string, changes []protocol.BoardChange, log *slog.Logger) (answered map[string]bool, err error) {
 	res, err := client.BoardPush(ctx, &protocol.BoardPush{Changes: changes})
 	if err != nil {

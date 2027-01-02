@@ -668,6 +668,7 @@ fn run(options: &Options) -> Result<(), String> {
         times: http::Times::SERVED,
         long_bodies: tokio::sync::Semaphore::new(http::LONG_BODIES),
         gateways,
+        had_files: store::Store::had_any(&options.data),
         app,
     });
     let served = runtime.block_on(async {

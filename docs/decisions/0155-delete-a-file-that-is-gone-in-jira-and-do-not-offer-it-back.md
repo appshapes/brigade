@@ -3,12 +3,13 @@
 - **Status:** Accepted
 - **Date:** 2027-01-01
 - **Supersedes:** none
+- **Corrected:** 2027-01-02: the Context said that a file is missing from Jira's list wherever Brigade's account may not read the comment. That holds for a file that was put into the comment itself. The ADR says now what Jira does with one that the comment only names, and has the four files of the try.
 
 ## Context
 
 The files of a team's Trello board come onto the work items here (ADR 0133). One that is taken off its card there is removed here too, and anybody in the team can put it back for 30 days. The files of a space in Jira are to come in the same way (work item 840).
 
-Jira has a thing that Trello does not: a comment can be for some people only, and so can the file that hangs on it. Jira does not tell Brigade which files those are. Where Brigade's account may not read the comment, the file is missing from the list. Where it may, the file is in the list with no mark, and only the text of the comment names it.
+Jira has a thing that Trello does not: a comment can be for some people only, and so can the file that hangs on it. Jira does not tell Brigade which files those are. Where Brigade's account may not read the comment, a file that was put into the comment itself is missing from the list. One that was on the issue first, and that such a comment only names, is in the list like any other. Where the account may read the comment, the file is in the list with no mark, and only the text of the comment names it.
 
 So when a file that is here is no longer in the list, either somebody deleted it, or its comment is for some people now. Jira's answer is the same for both.
 
@@ -36,6 +37,16 @@ So when a file that is here is no longer in the list, either somebody deleted it
 ## Evidence
 
 - At a real site of Jira on 2026-12-31, on a made-up space: what the list of files and the comments answer for a file on a comment for some, with an account that may read it and with one that may not ([`.context/plans/jira-sync.md`](../../.context/plans/jira-sync.md), section 12).
+- The same site on 2027-01-01, against the development server, with Brigade's account as a plain viewer of the space:
+
+  | How the file got to the comment | Who may read the comment | Jira's list for Brigade's account |
+  | --- | --- | --- |
+  | It was attached to the issue by itself, and a comment made a second later names it | administrators | has it, so it came |
+  | It was put into the comment, which was limited 5 s later | administrators | does not have it |
+  | The same, and the comment was limited after the file had come | administrators | had it, then did not: it was gone here within a minute |
+  | It was put into the comment, which was limited 5 s later | viewers, Brigade's account among them | has it, and the rule on the name kept it out |
+
+  That Jira shows a file which a comment only names rests on one try, and that it hides one which was put into the comment rests on two, and on the try of the day before.
 - Tests against a stand-in hold both ways in which a file can be gone, that nobody can put it back, that its bytes are deleted, and that nothing goes while a comment cannot be read (`brigade-server/src/app/follower/tests/jira.rs`, `brigade-connect/src/jira/files.rs`). The Go side and the server read the mark alike (`files-gone-for-good.json`).
 
 ## Consequences

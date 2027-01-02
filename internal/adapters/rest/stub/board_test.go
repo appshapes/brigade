@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/appshapes/brigade/internal/protocol"
 	"github.com/appshapes/brigade/internal/testutil"
 )
 
@@ -354,6 +355,30 @@ func boardsRequests(t *testing.T, url string) {
 	// A member that left is answered no more, whatever it was waiting for.
 	c.ok(bob, "/v1/team/leave", object{"team_ref": ref})
 	wants("a member that left", c.ask(bob, "/v1/board/changes", object{"team_ref": ref}).Error.Code, "unauthorized")
+}
+
+// TestOnlyTheServerSaysThatAFileIsGoneForGood: a pushed change that says so of
+// a file that is here is refused, and the rest of the push is taken. Of one
+// that is not here it is taken: another server said it, before a move.
+func TestOnlyTheServerSaysThatAFileIsGoneForGood(t *testing.T) {
+	t.Parallel()
+	c := caller{t: t, url: newHarness(t, Options{}).srv.URL}
+	made := c.ok("", "/v1/team/create", object{"team_name": "ops", "human_label": "alice"})
+	alice, ref := made["credential"].(string), made["team_ref"]
+	here := c.ok(alice, "/v1/file/push", object{"team_ref": ref, "upload": "6f1d2c3b-4a59-4687-9786-aaaaaaaaaaaa",
+		"size": 2, "print": printOf([]byte("hi")), "at": 0, "bytes": "aGk="})["file"].(map[string]any)["id"].(string)
+	marks := func(n int, id string) change {
+		return file("items/00000000000000a1", n, `{"files":[{"id":"`+id+`","gone":true,"for_good":true}]}`)
+	}
+	removes := file("items/00000000000000a1", 2, `{"files":[{"id":"`+here+`","gone":true}]}`)
+	first, other := marks(1, here), marks(3, "00000000000000bb")
+	got := c.ok(alice, "/v1/board/push", object{"team_ref": ref, "changes": []change{first, removes, other}})
+	if want := paths(removes, other); !reflect.DeepEqual(got["accepted"], want) {
+		t.Errorf("accepted %v, want %v", got["accepted"], want)
+	}
+	if want := []any{map[string]any{"path": first.Path, "reason": protocol.BoardRefusedNotYours}}; !reflect.DeepEqual(got["refused"], want) {
+		t.Errorf("refused %v, want %v", got["refused"], want)
+	}
 }
 
 // TestAServerWithoutBoards holds what a server that leaves section 3d out

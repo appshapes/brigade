@@ -197,9 +197,30 @@ func (s *Server) fileMissing(c *call) (any, *protocol.Error) {
 	return res, nil
 }
 
+// marksOneThatIsHere says whether a pushed change marks a file as gone for
+// good that the server has: that is the server's to say. s.mu is held.
+func (s *Server) marksOneThatIsHere(team string, one change) bool {
+	var says struct {
+		Files []struct {
+			ID      string `json:"id"`
+			Gone    bool   `json:"gone"`
+			ForGood bool   `json:"for_good"`
+		} `json:"files"`
+	}
+	if !strings.HasPrefix(one.Path, "items/") || protocol.Unmarshal([]byte(one.Content), &says) != nil {
+		return false
+	}
+	for _, file := range says.Files {
+		if here := s.files[team][file.ID]; file.Gone && file.ForGood && here != nil && here.isWhole() {
+			return true
+		}
+	}
+	return false
+}
+
 // files is the fingerprints of each file that a work item has, by the board's
-// changes: one, unless work items differ in it. This is the one thing the
-// stub reads a change for, and it reads no more of it: in each work item, a
+// changes: one, unless work items differ in it. For this and for
+// the mark above the stub reads a change, and it reads no more of it: in each work item, a
 // file is what its first change said, and there or not as the last one did.
 func (b *board) files() map[string][]string {
 	type said struct{ first, last, print, id string }

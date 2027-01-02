@@ -37,11 +37,13 @@ const (
 // board command at a server that keeps no boards (4.4.11).
 const ReasonServerLacksBoard = "server_lacks_board_exchange"
 
-// The reasons a change is refused for in a push's result.
+// The reasons a change is refused for in a push's result. A reader takes one
+// it does not know as refused all the same.
 const (
-	BoardRefusedPath    = "path"
-	BoardRefusedTooLong = "too_long"
-	BoardRefusedNotJSON = "not_json"
+	BoardRefusedPath     = "path"
+	BoardRefusedTooLong  = "too_long"
+	BoardRefusedNotJSON  = "not_json"
+	BoardRefusedNotYours = "not_yours" // says of a file what the server alone says
 )
 
 // boardPath is the one form of a change file's path, and boardDevice the
@@ -103,8 +105,8 @@ type BoardRefused struct {
 }
 
 // BoardPushResult is the result of `board push`. Every list is always
-// there. A path in none of them did not fit in the answer: it is pushed
-// again.
+// there. A path in none of them did not fit in the answer, or the backend
+// cannot tell yet whether it takes the change: it is pushed again.
 type BoardPushResult struct {
 	Accepted []string       `json:"accepted"`
 	Known    []string       `json:"known"`

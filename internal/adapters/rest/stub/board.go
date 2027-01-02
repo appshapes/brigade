@@ -173,6 +173,8 @@ func (s *Server) boardPush(c *call) (any, *protocol.Error) {
 		}
 		at, has := b.at[one.Path]
 		switch {
+		case !has && s.marksOneThatIsHere(team, one):
+			out.Refused = append(out.Refused, refusedChange{Path: one.Path, Reason: protocol.BoardRefusedNotYours})
 		case !has:
 			b.add(one)
 			out.Accepted = append(out.Accepted, one.Path)
