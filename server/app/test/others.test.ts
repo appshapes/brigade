@@ -1194,6 +1194,7 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await second.locator(".side .account").click();
     await second.getByRole("button", { name: "Sign out", exact: true }).click();
     await page.getByRole("heading", { name: "You are signed out" }).waitFor();
+    await page.locator(".kept-card").waitFor({ state: "detached" });
     answer();
     await page.waitForTimeout(400);
     assert.equal(await page.locator(".kept-card").count(), 0);

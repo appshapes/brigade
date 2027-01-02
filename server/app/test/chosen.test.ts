@@ -195,28 +195,25 @@ describe("choosing", () => {
     await chosen(page, 0);
   });
 
-  // Firefox makes no phone of a window: it knows of no finger there.
-  if (BROWSERS[0] !== "firefox") {
-    withEachLetters(test, "a finger has every box at rest, with more room to press it that does not reach the face", async () => {
-      const page = await on.another({ viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true });
-      await on.open("board", TEAMS.ours, page);
-      const [id] = await idsIn(page, "todo") as [string];
-      assert.equal(await opacity(box(page, id)), "1");
-      const [area, face] = [(await box(page, id).boundingBox())!, (await card(page, id).locator(".who").boundingBox())!];
-      assert.ok(area.width >= 36 && area.height >= 36 && area.x + area.width <= face.x);
-      await box(page, id).tap();
-      await chosen(page, 1);
-      await box(page, id).tap();
-      await chosen(page, 0);
-      const all = page.getByRole("checkbox", { name: /^Choose all \d+ in Todo$/ });
-      assert.equal(await opacity(all), "1");
-      const count = Number((await all.getAttribute("aria-label"))!.match(/\d+/)![0]);
-      await all.tap();
-      await chosen(page, count);
-      await box(page, id).tap();
-      await chosen(page, count - 1);
-    });
-  }
+  withEachLetters(test, "a finger has every box at rest, with more room to press it that does not reach the face", async () => {
+    const page = await on.another({ viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true });
+    await on.open("board", TEAMS.ours, page);
+    const [id] = await idsIn(page, "todo") as [string];
+    assert.equal(await opacity(box(page, id)), "1");
+    const [area, face] = [(await box(page, id).boundingBox())!, (await card(page, id).locator(".who").boundingBox())!];
+    assert.ok(area.width >= 36 && area.height >= 36 && area.x + area.width <= face.x);
+    await box(page, id).tap();
+    await chosen(page, 1);
+    await box(page, id).tap();
+    await chosen(page, 0);
+    const all = page.getByRole("checkbox", { name: /^Choose all \d+ in Todo$/ });
+    assert.equal(await opacity(all), "1");
+    const count = Number((await all.getAttribute("aria-label"))!.match(/\d+/)![0]);
+    await all.tap();
+    await chosen(page, count);
+    await box(page, id).tap();
+    await chosen(page, count - 1);
+  });
 });
 
 describe("what is done to all that are chosen", () => {
