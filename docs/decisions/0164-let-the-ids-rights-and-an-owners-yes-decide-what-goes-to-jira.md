@@ -35,11 +35,12 @@ That the order takes a right of its own is read in Atlassian's description of it
 ## Consequences
 
 - Whoever gave the server an id that may write, against the page, now lets owners of teams use it. The changelog says so to them before the update.
+- After a hold all that waited goes at once, of every team whose yes still stands, and Jira mails each change. The page for whoever runs the server says so, and that an owner of each team ends it instead.
 - There is no switch for one team alone. An owner of that team says yes or does not, and takes it back.
 - Another id is needed to change one's mind, because the rights of one cannot be changed later.
 
 ## References
 
-- Work items 754, 837 and 838, decision `754 079f0f71`.
+- Work items 754, 837 and 838, decisions `754 079f0f71` and, on the yes that waits, `838 841576db`.
 - ADRs 0159 and 0163.
 - `server/crates/brigade-server/src/app/config.rs`, `server/crates/brigade-server/src/jira/check.rs`; [Jira, for whoever runs the server](../project-owner/server/jira.md#let-changes-go-to-jira); [Security, section 23](../security.md#23-the-board-in-a-browser).

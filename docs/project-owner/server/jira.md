@@ -92,7 +92,10 @@ An owner of a team can let what is changed here go to their space, each space by
 - **an id that may write**, with `write:jira-work`, and with `write:issue:jira-software` for the order of work items in a list. Without the second the order alone stays as it is in Jira. `--check-jira` says what yours may do. Where it may not, [give the server another one](#give-it-another-id-and-secret);
 - **a role in the space** with which the account may comment on work items, move them and edit them. An admin of the space gives it. To give somebody work, to put work in another place and to make work items are rights of their own there, and without one of them that part stays here.
 
-**To hold it back for every team,** give the server an id that may only read. A yes that an owner gave before waits then. What is changed here meanwhile goes to Jira once the server has an id that may write again, unless the owner takes the yes back first.
+**To hold it back for every team,** give the server an id that may only read. A yes that an owner gave before waits then, and does not end.
+
+- **Once the server has an id that may write again, all that waited goes to Jira at once:** of every team whose owner's yes still stands, and with Jira's mail for each change.
+- **To end it instead,** ask an owner of each such team to press **Stop sending changes…** on the page **Jira**. They can while it waits too. Then what was changed here meanwhile does not go, also not after a later yes.
 
 Everything in Jira then stands under the account's name, and a comment begins with the name of whoever wrote it. So call the account by a name that people know.
 
