@@ -1274,7 +1274,6 @@ impl App {
 
     /// Whether what is changed here can go to a space of Jira by now, which an open window asks again and again; or has it go there, with the
     /// statuses that an owner named for work that ends here.
-
     async fn changes_go_to_jira(
         &self,
         engine: &Client,
@@ -1331,7 +1330,8 @@ impl App {
         let ends = EndsGoTo {
             done: asked.must("done_to")?,
             dropped: asked.0.named_text("dropped_to")?,
-            new_as: jira.proposes(&space).await.map_err(trouble)?,
+            // Where Jira does not say, as of an account that may make nothing there, the owner chooses later.
+            new_as: jira.proposes(&space).await.unwrap_or_default(),
         };
         let its = self.stand(&team_ref).remove(&space).unwrap_or_default();
         let is_there = |id: &String| its.ends.iter().any(|end| end.id == *id);

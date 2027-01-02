@@ -78,7 +78,14 @@ pub fn of_files(name: &str) -> SourceBoard {
 
 async fn of_jira(at: &StandIn, calls: &Calls) -> Result<SourceBoard, Trouble> {
     let (settled, count) = (Settled::default(), AtomicUsize::new(0));
-    let whole = whole(calls, at.id(0), &settled, read_at(), &count).await?;
+    let whole = whole(
+        calls,
+        at.id(0),
+        (&settled, read_at()),
+        (&BTreeSet::new(), read_at()),
+        &count,
+    )
+    .await?;
     let (space, _) = whole.space(&settled, read_at())?;
     assert!(count.load(Ordering::Relaxed) >= space.cards.len());
     Ok(space)
@@ -264,7 +271,14 @@ async fn whoever_waits_while_the_server_is_not_let_in_has_the_same_answer() {
 async fn a_space_that_the_account_cannot_open_is_not_there() {
     let (at, calls) = started(&["one-hidden"]);
     let count = AtomicUsize::new(0);
-    let read = whole(&calls, 99, &Settled::default(), read_at(), &count).await;
+    let read = whole(
+        &calls,
+        99,
+        (&Settled::default(), read_at()),
+        (&BTreeSet::new(), read_at()),
+        &count,
+    )
+    .await;
     assert_eq!(read.err(), Some(Trouble::Gone));
     assert_eq!((at.count("search/jql"), at.count("bulkfetch")), (0, 0));
 }

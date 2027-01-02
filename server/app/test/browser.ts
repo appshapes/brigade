@@ -199,6 +199,10 @@ export async function waiting(page: Page, text: string | RegExp): Promise<Locato
   return line;
 }
 
+/** Home has kept when it was looked at, a moment after it is drawn: to whoever leaves it before that, nothing is new the next time. */
+export const looked = (page: Page): Promise<void> =>
+  until(() => page.evaluate(() => Object.keys(localStorage).some((key) => key.startsWith("brigade-looked "))), "the time of the look kept");
+
 /** Writes a text of the open work item, and leaves the cursor at its end. */
 export async function edit(page: Page, text: string, field: "Title" | "Description" = "Description"): Promise<Locator> {
   if (field === "Title") await panel(page).getByRole("heading", { level: 1 }).click();

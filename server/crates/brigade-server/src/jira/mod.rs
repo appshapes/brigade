@@ -529,7 +529,14 @@ impl Jira {
         cards: &AtomicUsize,
     ) -> Result<Arc<Reading>, Trouble> {
         let read_at = instant(now());
-        let whole = reading::whole(&self.calls, id, &settled, read_at, cards).await?;
+        let whole = reading::whole(
+            &self.calls,
+            id,
+            (&settled, read_at),
+            (&BTreeSet::new(), read_at),
+            cards,
+        )
+        .await?;
         let space =
             tokio::task::spawn_blocking(move || whole.space(&settled, read_at).map(|(space, _)| space));
         let space = SourceBoard {

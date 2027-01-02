@@ -245,6 +245,8 @@ pub struct AtWork {
     pub for_others: Vec<(Timestamp, Option<Timestamp>)>,
     /// What came of its releases on the team's board, which the engine does not read: a look does, before it begins.
     pub releases: ReleasesHere,
+    /// The cards of which a look asks who wrote in them, whether they were changed or not. The follower knows them, and the engine does not.
+    pub texts: BTreeSet<String>,
 }
 
 impl AtWork {
@@ -1543,6 +1545,7 @@ impl Engine {
                                 board,
                             ),
                             releases: ReleasesHere::default(),
+                            texts: BTreeSet::new(),
                         });
                     }
                 }

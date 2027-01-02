@@ -303,8 +303,14 @@ impl Reads<'_> {
         }
     }
 
-    async fn whole(&mut self, settled: &Settled, at: Moment, count: &AtomicUsize) -> Result<Whole, Trouble> {
+    async fn whole(
+        &mut self,
+        (settled, at): (&Settled, Moment),
+        (going, seen): (&BTreeSet<String>, Moment),
+        count: &AtomicUsize,
+    ) -> Result<Whole, Trouble> {
         let (mut whole, count_of) = self.begun().await?;
+        whole.seen = seen;
         let mut before = (std::mem::take(&mut whole.space), count_of);
         let space = self.space;
         // What Jira counts and what it shows are compared, so neither may have changed in between.
@@ -321,7 +327,7 @@ impl Reads<'_> {
         }
         whole.space = before.0;
         let wanted = whole.read(|answered| Some(Kept::of(answered).ok()?.wanted(settled, at)))?;
-        self.wanted(&wanted, &mut whole, count).await?;
+        self.wanted(wanted, going, &mut whole, count).await?;
         Ok(whole)
     }
 
@@ -342,9 +348,11 @@ impl Reads<'_> {
         Ok((whole, count))
     }
 
+    /// Those that are `going` somewhere come with their ways and their history.
     async fn wanted(
         &mut self,
-        wanted: &Wanted,
+        wanted: Wanted,
+        going: &BTreeSet<String>,
         whole: &mut Whole,
         count: &AtomicUsize,
     ) -> Result<(), Trouble> {
@@ -353,7 +361,10 @@ impl Reads<'_> {
         }
         self.issues(&wanted.epics, asks::epics, whole, count).await?;
         self.issues(&wanted.aside, asks::titles, whole, count).await?;
-        self.issues(&wanted.cards, asks::cards, whole, count).await
+        let is_going = |issue: &String| going.contains(issue);
+        let (going, cards): (Vec<String>, Vec<String>) = wanted.cards.into_iter().partition(is_going);
+        self.issues(&cards, asks::cards, whole, count).await?;
+        self.going(&going, whole).await
     }
 
     /// See [`again`].
@@ -394,12 +405,9 @@ impl Reads<'_> {
             self.counted().await?;
         }
         kept.reads_again(going_there);
-        let mut wanted = kept.wanted(settled, at);
-        let is_going = |issue: &String| going_there.contains(issue);
-        let (going, cards): (Vec<String>, _) = wanted.cards.into_iter().partition(is_going);
-        wanted.cards = cards;
-        self.wanted(&wanted, &mut whole, &AtomicUsize::new(0)).await?;
-        self.going(&going, &mut whole).await?;
+        let wanted = kept.wanted(settled, at);
+        self.wanted(wanted, going_there, &mut whole, &AtomicUsize::new(0))
+            .await?;
         let mut space = whole.read(|answered| kept.read(answered, &whole.account, settled, at).ok())?;
         // What is finished there has left the lists, and can be commented on here and go on all the same.
         let is_there = |issue: &&String| space.cards.iter().any(|card| card.id == **issue);
@@ -605,18 +613,18 @@ pub async fn versions(calls: &Calls, space: Id) -> Result<String, Trouble> {
 }
 
 /// Reads a space. `count` goes up with each issue that was read whole. `at` is now, and what is asked for turns on it: read the answer with
-/// the same.
+/// the same. Those that are `going` somewhere are read as [`again`] does.
 pub async fn whole(
     calls: &Calls,
     space: Id,
-    settled: &Settled,
-    at: Moment,
+    (settled, at): (&Settled, Moment),
+    going: (&BTreeSet<String>, Moment),
     count: &AtomicUsize,
 ) -> Result<Whole, Trouble> {
     let mut reads = reads(calls, space);
     if settled.past.is_some() {
         reads.names_until = None;
     }
-    let read = tokio::time::timeout(MOST_TIME, reads.whole(settled, at, count));
+    let read = tokio::time::timeout(MOST_TIME, reads.whole((settled, at), going, count));
     read.await.unwrap_or(Err(Trouble::Late))
 }

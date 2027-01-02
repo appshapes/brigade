@@ -1533,9 +1533,12 @@ impl<'a> Look<'a> {
         let is_elsewhere = had.is_none_or(|had| had.of(Part::Order) != now.of(Part::Order));
         let is_finished = is_moved && self.keeps_finished();
         if is_own(Does::Moves) && is_elsewhere && !is_finished && was.board_id == from.board_id {
-            // It is where it stands here, unless it was moved here again since.
+            // It is where it stands here, unless it was moved here again since, or got no place there yet.
+            let owes = self.following.went.owes.get(&raw.id);
+            let has_place = owes.is_none_or(|owes| !owes.contains(&Field::Place));
+            let is_there = item.list == to && item.place != said.place;
             let set = Fields {
-                place: { item.place.clone() }.filter(|_| item.list == to && item.place != said.place),
+                place: { item.place.clone() }.filter(|_| is_there && has_place),
                 ..Fields::default()
             };
             step(&[Does::Moves], set, &[From::List]);
