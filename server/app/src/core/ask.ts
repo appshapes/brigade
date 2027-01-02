@@ -1,6 +1,7 @@
 // One request to the server.
 
-import type { DoorRequests, Envelope, Refusal, Requests } from "../shapes.ts";
+import type { DoorRequests, Envelope, MeAnswer, Refusal, Requests } from "../shapes.ts";
+import { isGone, isHere, isRefused, leaves } from "./leaving.ts";
 
 /** A request that was not done: the server's refusal, or no answer at all. */
 export class Failed extends Error {
@@ -73,6 +74,7 @@ export async function ask<Name extends keyof All>(
   keepalive = false,
 ): Promise<All[Name]["answers"]> {
   let answer: Envelope<All[Name]["answers"]>;
+  const [asked, by] = [Date.now(), account];
   try {
     const response = await fetch(`/app/api/${name}`, {
       method: "POST",
@@ -90,10 +92,35 @@ export async function ask<Name extends keyof All>(
     await ownTask();
   }
   if (!answer.ok) {
-    if (answer.error.code === "unauthenticated" && name !== "me") for (const heard of refusals) heard();
+    if (answer.error.code === "unauthenticated") {
+      if (name === "me") isHere(undefined, asked);
+      else {
+        if (by !== undefined) isRefused(by);
+        for (const heard of refusals) heard();
+      }
+    }
     throw new Failed(answer.error);
   }
+  if (name === "me") isHere((answer.result as MeAnswer).account.id, asked);
+  else if (by !== undefined && name !== "sign-out") isHere(by, asked);
   return answer.result;
+}
+
+/**
+ * Signs this page's person out, and lets go of what they wrote here and did not send, in every tab. It comes back once they are signed
+ * out, also when the answer that says so was lost, and throws when they are not or nobody knows.
+ */
+export async function signsOut(everywhere: boolean): Promise<void> {
+  const id = account;
+  if (id !== undefined) leaves(id);
+  try {
+    // Whoever closes the tab right after the press is signed out all the same.
+    await ask("sign-out", { everywhere }, undefined, true);
+  } catch (error) {
+    const isOver = (error: unknown) => error instanceof Failed && error.code === "unauthenticated";
+    if (!isOver(error) && !(await ask("me", {}, AbortSignal.timeout(20_000)).then((me) => me.account.id !== id, isOver))) throw error;
+  }
+  if (id !== undefined) isGone(id);
 }
 
 /**

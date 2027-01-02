@@ -1184,6 +1184,88 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     assert.equal(on.there(two.id).title, "Theirs");
   });
 
+  const WORDS = "Nobody else's";
+  /** Whether the texts are in the browser's storage, and whether a press is that nobody has the answer to. */
+  const keeps = (page: Page, what: string) => page.evaluate((what) => Object.entries(localStorage).some(([name, kept]) => name.startsWith(what) || String(kept).includes(what)), what);
+  const PRESS = "brigade-leaving";
+  /** Has a page's "Sign out" reach the server, or not, and its answer not reach the page. */
+  const losesIt = async (page: Page, { isReached = true, after = async () => {} } = {}) => {
+    await page.route("**/app/api/sign-out", async (route) => {
+      if (isReached) await route.fetch();
+      await after();
+      await route.abort().catch(() => {});
+    });
+  };
+  const press = async (page: Page) => {
+    await page.locator(".side .account").click();
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  };
+
+  test("what was written goes with its person who signs out, also when the answer that says so is lost", async () => {
+    const [one, two] = [on.some(({ list }) => list === "todo"), on.some(({ list }) => list === "doing")];
+    const page = await on.open(`board/${one.id}`);
+    const second = await on.open(`board/${two.id}`, TEAMS.ours, await on.context.newPage());
+    for (const tab of [page, second]) await panel(tab).getByPlaceholder("Comment").fill(WORDS);
+    await losesIt(page);
+    await press(page);
+    for (const tab of [page, second]) {
+      await tab.getByRole("heading", { name: "You are signed out" }).waitFor();
+      await until(async () => !(await keeps(tab, WORDS).catch(() => true)), "no text is kept");
+      await tab.locator(".kept-card").waitFor({ state: "detached" });
+      assert.equal(await keeps(tab, PRESS), false);
+    }
+    // It is not there for the same person either.
+    on.server.switches.signedOut = false;
+    await second.evaluate(() => dispatchEvent(new Event("focus")));
+    await panel(second).waitFor();
+    assert.equal(await panel(second).getByPlaceholder("Comment").inputValue(), "");
+  });
+
+  for (const isAlone of [true, false]) test(`what was written goes with its person who closes the tab right after they signed out${isAlone ? ", when the app is opened again" : ", in another tab"}`, async () => {
+    const item = on.some(({ list }) => list === "todo");
+    const page = await on.open(`board/${item.id}`);
+    await panel(page).getByPlaceholder("Comment").fill(WORDS);
+    await until(() => keeps(page, WORDS), "the text is kept");
+    const second = await on.open(`board/${item.id}`, TEAMS.ours, await on.context.newPage());
+    await panel(second).getByPlaceholder("Comment").fill(`${WORDS} either`);
+    if (isAlone) await second.close();
+    // The tab is gone before the server has it: the browser sends it all the same.
+    const out = page.context().waitForEvent("request", (request) => request.url().endsWith("/sign-out"));
+    await press(page);
+    await out;
+    await page.close();
+    await until(() => on.server.switches.signedOut, "signed out");
+    const later = isAlone ? await on.context.newPage() : second;
+    if (isAlone) await later.goto(`${on.server.address}/app/`);
+    await later.getByRole("heading", { name: "You are signed out" }).waitFor();
+    await until(async () => !(await keeps(later, WORDS)), "no text is kept");
+    await later.locator(".kept-card").waitFor({ state: "detached" });
+    assert.equal(await keeps(later, PRESS), false);
+  });
+
+  test("what was written stays when signing out came to nothing, also when the sign-in runs out some day after that", async () => {
+    const item = on.some(({ list }) => list === "todo");
+    const page = await on.open(`board/${item.id}`);
+    await panel(page).getByPlaceholder("Comment").fill(WORDS);
+    await losesIt(page, { isReached: false });
+    await press(page);
+    await page.getByRole("alert").filter({ hasText: "The server could not be reached." }).waitFor();
+    await page.keyboard.press("Escape");
+    assert.equal(await panel(page).getByPlaceholder("Comment").inputValue(), WORDS);
+    // A minute later the server answers them something, so they are signed in still.
+    await page.evaluate((name) => localStorage.setItem(name, localStorage.getItem(name)!.replace(/^\d+/, (at) => String(Number(at) - 60_000))), PRESS);
+    await page.evaluate(() => dispatchEvent(new Event("online")));
+    elsewhere(on.board(), { do: "edit", id: item.id, title: { was: item.title, is: "Theirs" } });
+    await panel(page).getByRole("heading", { name: "Theirs" }).waitFor();
+    elsewhere(on.board(), { do: "edit", id: item.id, title: { was: "Theirs", is: "Theirs again" } });
+    await until(async () => !(await keeps(page, PRESS)), "the press is forgotten");
+    on.server.switches.signedOut = true;
+    on.board().wake();
+    await page.getByRole("heading", { name: "You are signed out" }).waitFor();
+    await page.locator(".kept-card").getByText(WORDS).waitFor();
+    assert.ok(await keeps(page, WORDS));
+  });
+
   test("an act that is refused after its person signed out leaves no text", async () => {
     const page = await on.open(`board/${on.some(() => true).id}`);
     const second = await on.open("board", TEAMS.ours, await on.context.newPage());

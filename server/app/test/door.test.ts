@@ -6,7 +6,8 @@ import { createRequire } from "node:module";
 import { after, before, beforeEach, describe, test } from "node:test";
 import type { Page } from "playwright-core";
 import type { Refusal } from "../src/shapes.ts";
-import { BROWSERS, KINDS, Session } from "./browser.ts";
+import { TEAMS } from "../standin/server.ts";
+import { BROWSERS, KINDS, Session, until } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
 
 const ends_at = "2027-01-01T17:00:00Z";
@@ -279,6 +280,20 @@ for (const name of BROWSERS) {
       const [request] = await Promise.all([page.waitForRequest(/api\/sign-in$/), page.getByRole("button", { name: "Sign in with Google" }).click()]);
       assert.equal(request.headers()["brigade-account"], undefined, "it is not asked as the one who left");
       await page.getByRole("heading", { name: "The provider" }).waitFor();
+    });
+
+    test("whoever signs out here is signed out when the answer is lost, and what they wrote on the board is gone", async () => {
+      const page = await on.another();
+      on.server.switches.signedOut = false;
+      await on.open(`board/${on.some(({ list }) => list === "todo").id}`, TEAMS.ours, page);
+      await page.locator(".beside").getByPlaceholder("Comment").fill("Half a thought");
+      const keeps = () => page.evaluate(() => Object.values(localStorage).some((kept) => String(kept).includes("Half a thought")));
+      await until(keeps, "the text is kept");
+      await go(page, "sign-in");
+      await page.route("**/app/api/sign-out", async (route) => (await route.fetch(), await route.abort()));
+      await page.getByRole("button", { name: "Sign out", exact: true }).click();
+      await page.getByRole("heading", { name: "Sign in to your team’s board" }).waitFor();
+      assert.equal(await keeps(), false);
     });
 
     test("whoever chose the dark in the app has these pages dark as well", async () => {
