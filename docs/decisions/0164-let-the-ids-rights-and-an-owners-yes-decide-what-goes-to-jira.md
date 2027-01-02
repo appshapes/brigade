@@ -30,7 +30,9 @@ The server's id at Jira says by itself whether it may write. Its rights are chos
 
 Tests with a stand-in for Jira: a server whose file has no such line takes an owner's yes, and writes after it. The yes is refused where the id may only read, and after one that stands no request with a change is sent then. What waited goes once the id may write. A file with the line is read, whatever the line says, and the server notes it. The check tells an id that may only read, one that may write and one that lacks the right for the order apart.
 
-That the order takes a right of its own is read in Atlassian's description of its interface. An id without it was not tried.
+At a made-up site of Jira's own, on 2027-01-02, with an id that has both rights and with the line still in the file, ten tries, each read in Jira's own history afterwards. An owner said yes for one space. A title and a description that were changed here were there within seconds, the text with its heading, its link, its list and its code. So were the label of a tag, a place in a list, and that nobody has a work item any more. Where two people had changed one title at the same moment, both stood side by side here, and Jira changed once somebody here had chosen. A description with a made-up password did not go, nor a tag that had no label there. Five new work items got their issue, once each, and the two that were not to go did not. Then another team took the space over: what it changed before its own yes did not go, what it changed after it did, and nothing of the first team's went again.
+
+What an id that may only read does was tried with the stand-in alone. That the order takes a right of its own is read in Atlassian's description of its interface, and an id without it was not tried.
 
 ## Consequences
 
