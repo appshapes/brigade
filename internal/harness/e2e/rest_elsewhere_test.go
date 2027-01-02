@@ -29,6 +29,8 @@ const examples = "../../../server/app/examples/files.json"
 //     and is not waited for.
 //  4. Work and a release of a tool with whole keys (work item 832) come the
 //     same way, through a server that knows nothing of either.
+//  5. That work is moved to another space there (work item 839): it is the
+//     same work item, and the plugin of the last release reads it too.
 func TestWorkFromAnotherToolReachesBothMachines(t *testing.T) {
 	t.Parallel()
 	b := newBoardTeam(t, startRestBackend(t), map[string]any{"board": true}, true)
@@ -135,5 +137,20 @@ func TestWorkFromAnotherToolReachesBothMachines(t *testing.T) {
 	}
 	if res := b.run(b.restEnv(b.bob), "", "release", "show", "Ferry app", "The winter timetable"); !strings.Contains(res.stdout, "from Jira: the epic FERRY-15") {
 		t.Errorf("bob reads of the epic: exit %d\n%s\n%s", res.exit, res.stdout, res.stderr)
+	}
+
+	// --- 5 ---
+	moved := "items/" + work + "/000000002-1797760800000-0000000b.json"
+	text := strings.Replace(head(work), `"seq":1`, `"seq":2`, 1) + `"set":{"elsewhere":{"tool":"jira","id":"10941","number":7,"key":"PIER-7","board":"Pier desk","list":"To Do","stands":"open","board_id":"10002"}}}`
+	if err := os.WriteFile(filepath.Join(from, filepath.FromSlash(moved)), []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Await(t, waitLong, pollEvery, "the move on bob's machine", func() bool {
+		_, err := os.Stat(filepath.Join(to, filepath.FromSlash(moved)))
+		return err == nil
+	}, b.boardState)
+	shown = said(b.bob, "", "show", "941").stdout
+	if !strings.Contains(shown, "from Jira: PIER-7 of Pier desk") || !strings.Contains(shown, "Pier desk in Jira") || strings.Contains(shown, "FERRY-941 of") {
+		t.Errorf("bob reads of work that was moved to another space:\n%s", shown)
 	}
 }

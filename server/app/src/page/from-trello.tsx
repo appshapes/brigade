@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { useNavigate } from "@tanstack/react-router";
 import { ask, Failed, isNotLetIn, sentence } from "../core/ask.ts";
 import { ago, noBoardYet, seesBoards, thereIs, troubleSaid } from "../core/from-trello.ts";
-import { followedOf, onFollowed, toolOf } from "../core/followed.ts";
+import { canCome, followedOf, onFollowed, toolOf } from "../core/followed.ts";
 import { trialEnded } from "../core/trials.ts";
 import type { BoardAtTrello, FollowedAnswer, FromTrelloAnswer } from "../shapes.ts";
 import { Copy } from "./beside.tsx";
@@ -34,11 +34,10 @@ export function useFollowed(): FollowedAnswer | undefined {
   return useSyncExternalStore(onFollowed, () => followedOf(team_ref));
 }
 
-/** Whether something of that tool can come: a team follows one tool, and one space of Jira. None where it is not for whoever looks. */
+/** Whether something more of that tool can come. None where it is not for whoever looks. */
 export function useCanCome(tool: "trello" | "jira"): boolean | undefined {
   const answer = useFollowed();
-  const isFree = !answer?.boards.length || (tool === "trello" && toolOf(answer) === "trello");
-  return useFrom(tool) ? isFree : undefined;
+  return useFrom(tool) ? canCome(tool, answer) : undefined;
 }
 
 /** The question, on Home while the board is empty and on the page of the lists, for whom it is for. `of` says where the work is now, and `isWhole` is where it is said why only one of the tools is asked about. */

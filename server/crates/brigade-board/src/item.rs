@@ -97,6 +97,9 @@ pub struct Item {
     /// The numbers it carried before, oldest first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub former_numbers: Vec<i64>,
+    /// The keys that another tool called it by before the one it has there, oldest first: that tool gives no other work one of them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub former_keys: Vec<String>,
     /// The round numbers it had for a moment, by a change of the server for another tool ([`ROUND_NUMBERS`]).
     #[serde(skip)]
     pub ranges: Vec<i64>,

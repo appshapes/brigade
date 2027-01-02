@@ -22,7 +22,8 @@ const lets = (team_ref: string, board: BoardFollowed, { done, dropped }: GoesTo)
 
 const isSame = (one: GoesTo, other: GoesTo) => one.done === other.done && one.dropped === other.dropped;
 
-export function ToJira({ board, isYours }: { board: BoardFollowed; isYours: boolean }) {
+/** `isOfMany`: it is one of several, and a row among them. */
+export function ToJira({ board, isYours, isOfMany = false }: { board: BoardFollowed; isYours: boolean; isOfMany?: boolean }) {
   const shown = useShown();
   const { store: { team_ref } } = useTeam();
   const [asks, setAsks] = useState<"to go" | "to stop">();
@@ -50,17 +51,36 @@ export function ToJira({ board, isYours }: { board: BoardFollowed; isYours: bool
     // The button is another one by then, in the same place, or there is none.
     requestAnimationFrame(() => (button.current ?? heading.current)?.focus());
   };
+  const canAsk = isYours && (goes || (!cut && !only_reads && to));
+  const ends = goes && !waits && to && <HowItEnds ends={space?.ends ?? []} to={to} waits={chooses.isSent || tells !== undefined} pick={isYours ? pick : undefined} />;
+  const window = asks === "to go" ? <LetsGo board={board} close={close} />
+    : asks === "to stop" && <LetsThemGo board={board} isToGo={false} waits={Boolean(waits || board.held)} isRead={!paused && !cut} close={close} />;
+  if (isOfMany) return (
+    <li aria-label={`Changes to ${name}`}>
+      <div className="room its-board">
+        <span className="change">
+          <span ref={heading} tabIndex={-1} className="title">{name}</span>
+          <span className="quiet small">{waits || (goes ? `Changes go there too. ${who} allowed it on ${dayOf(writes.since)}.`
+            : writes ? "Nothing goes there while Brigade cannot open it, and what is changed here meanwhile stays here. Once it is back, an owner of the team can let changes go there again."
+            : `Changes stay here.${only_reads && isYours ? " This server may only read there. Whoever runs it can change that." : ""}`)}</span>
+          {chooses.failed && <span role="alert" className="small">{chooses.failed}</span>}
+        </span>
+        {canAsk && <span className="acts"><button ref={button} type="button" aria-haspopup="dialog" aria-label={`${writes ? "Stop sending changes" : "Let them go to Jira"}: ${name}`} onClick={() => setAsks(writes ? "to stop" : "to go")}>{writes ? "Stop sending changes…" : "Let them go there…"}</button></span>}
+      </div>
+      {ends && <div className="its-ends">{ends}</div>}
+      {window}
+    </li>
+  );
   return (
     <section aria-label="Changes made here">
       <h3 ref={heading} tabIndex={-1}>{waits ? "Changes made here wait" : goes ? `Changes made here go to ${name}` : "Changes made here stay here"}</h3>
       <p className="quiet">{waits || (goes ? `What is moved, commented on, ended or opened again here changes its work item there too, and everybody who can read that space there reads it. ${who} allowed it on ${dayOf(writes.since)}.`
         : writes ? `Nothing goes to Jira while ${name} is cut off, and what is changed here meanwhile stays here. Once the space is back, an owner of the team can let changes go there again.`
         : `A work item that is moved or commented on here keeps its place in Jira.${only_reads && isYours ? " This server may only read there. Before changes can go to Jira too, whoever runs it has to change that." : ""}`)}</p>
-      {goes && !waits && to && <HowItEnds ends={space?.ends ?? []} to={to} waits={chooses.isSent || tells !== undefined} pick={isYours ? pick : undefined} />}
+      {ends}
       {chooses.failed && <p role="alert">{chooses.failed}</p>}
-      {isYours && (goes || (!cut && !only_reads && to)) && <p><button ref={button} type="button" aria-haspopup="dialog" onClick={() => setAsks(writes ? "to stop" : "to go")}>{writes ? "Stop sending changes…" : "Let them go to Jira…"}</button></p>}
-      {asks === "to go" && <LetsGo board={board} close={close} />}
-      {asks === "to stop" && <LetsThemGo board={board} isToGo={false} waits={Boolean(waits || board.held)} isRead={!paused && !cut} close={close} />}
+      {canAsk && <p><button ref={button} type="button" aria-haspopup="dialog" onClick={() => setAsks(writes ? "to stop" : "to go")}>{writes ? "Stop sending changes…" : "Let them go to Jira…"}</button></p>}
+      {window}
     </section>
   );
 }

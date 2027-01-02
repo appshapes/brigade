@@ -1,6 +1,6 @@
 # Let teams bring their space from Jira
 
-A team that works in Jira can have its space on the Brigade Board. A *space* is what Jira called a project before. For that your server gets an
+A team that works in Jira can have its space on the Brigade Board, or up to ten of them. A *space* is what Jira called a project before. For that your server gets an
 account of its own at Jira, one for the whole server and for one Jira site. You set it up once. It needs the board's app with its sign-in ([Let people sign in to the board](sign-in.md)).
 
 This is in trial. Nothing goes back to Jira yet.
@@ -75,6 +75,8 @@ All teams use the one account, and it can open spaces that nobody gave it. So an
 Until then the app says of every key the same, whether there is no such space, it is of another kind than software or business, Brigade may not open it or the code is missing. So nobody can learn from it which spaces your company has.
 
 Once a space is here, the server asks Jira each minute what was changed in it. About once an hour it asks where each issue stands, less often when the spaces together are very large, and once a day it reads a space whole. For that it keeps in its memory where each issue stands, and the title and the text of each epic. Under `jira/` in the data directory it has numbers that tell whether an issue changed, and no text.
+
+**How much memory that takes:** about 2.5 kB for each issue, a finished one too, so 25 MB for 10,000 issues. While a space is read whole it takes more, up to 250 MB for a space of 10,000. The server reads one at a time, so after a start the page of a team with many large spaces can say for some minutes that one is not read yet.
 
 **When the server could not open a space any more,** the space waits, also once the server can open it again. An owner of the team brings it back in the app with a new code: one from before does not count.
 

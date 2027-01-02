@@ -758,20 +758,32 @@ impl Kept {
     }
 
     /// Where those of `asked` went that the space does not have, by what [`asks::rows_of`] answered of them. One that it has all the same is
-    /// taken in, and is there for the next look.
+    /// taken in, and is there for the next look. `others` has the names of the team's other spaces by their ids: of no other one is it said that
+    /// an issue is there now.
     ///
     /// # Errors
     /// For an answer that is none of Jira's.
-    pub fn went(&mut self, asked: &[String], answered: &str) -> Result<Vec<Gone>, Unreadable> {
+    pub fn went(
+        &mut self,
+        asked: &[String],
+        answered: &str,
+        others: &BTreeMap<String, String>,
+    ) -> Result<Vec<Gone>, Unreadable> {
         let rows = page::<IssuePage>(answered, Part::Issues(0))?.issues;
         let rows: BTreeMap<String, Issue> = rows.into_iter().map(|one| (one.id.clone(), one.row())).collect();
         let mut gone = Vec::new();
         for id in asked {
+            let mut to = None;
             let how = match rows.get(id) {
                 // Jira does not say whether it was deleted.
                 None => How::Unreadable,
-                // The name of another space is not ours to tell.
-                Some(row) if !self.space.has(row) => How::Moved,
+                Some(row) if !self.space.has(row) => {
+                    // It goes on there as work that everybody may read. The name of a space that gave no code is not ours to tell.
+                    let is_work = row.fields.level.is_none() && row.fields.is.level < 1;
+                    let space = others.get_key_value(&row.fields.project.id);
+                    to = { space.filter(|_| is_work) }.map(|(space, name)| (space.clone(), name.clone()));
+                    How::Moved
+                }
                 Some(row) if row.fields.level.is_some() => How::ForSome,
                 // It is no work any more, but something that work belongs to.
                 Some(row) if row.fields.is.level > 0 => How::Moved,
@@ -783,7 +795,7 @@ impl Kept {
             };
             gone.push(Gone {
                 card: id.clone(),
-                to: None,
+                to,
                 how,
             });
         }

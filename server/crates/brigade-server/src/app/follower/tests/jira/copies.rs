@@ -33,7 +33,7 @@ impl Space {
             space.rig.pushes(adds).await;
         }
         space.is_shown().await;
-        let reading = space.looked_at().await;
+        let reading = space.looked_at(&space.id).await;
         (space, reading)
     }
 

@@ -7,7 +7,7 @@ import type { Browser, Page } from "playwright-core";
 import { happened, toldInOne } from "../src/core/followed.ts";
 import type { Shown } from "../src/core/store.ts";
 import { rowsOf } from "../src/core/look.ts";
-import { boardsThere, filtersOf, seenIn, tally } from "../src/core/view.ts";
+import { boardThere, boardsThere, filtersOf, seenIn, tally } from "../src/core/view.ts";
 import { allStand, boardsWait, dotOf, namesOf, readersSaid } from "../src/core/workspace.ts";
 import type { BoardFollowed, BoardThere, BoardTold, FollowedAnswer, Item, UnreadThere } from "../src/shapes.ts";
 import { TEAMS } from "../standin/server.ts";
@@ -158,11 +158,13 @@ test("the board can be filtered by the Trello board once work of two is here, an
   assert.ok(filtersOf(one, { board: ["Shop"] }).includes("board"), "one that is on can be changed and taken off");
   assert.deepEqual(seenIn(two, { board: ["Shop", "none"] }).map(({ id }) => id), ["a", "d"]);
   assert.deepEqual([...tally(two, {}, "board")], [["Shop", 1], ["Crew rota", 2], ["none", 1]]);
-  // A space of Jira is no Trello board, also where the work of a board that was let go of stands beside it.
-  const jiras = { ...item("e", "Quay app"), key: "FERRY-41" };
-  assert.ok(!filtersOf(shown(item("a", "Shop"), jiras), {}).includes("board"));
-  const three = shown(item("a", "Shop"), item("b", "Crew rota"), jiras);
-  assert.deepEqual([boardsThere(three), seenIn(three, { board: ["none"] }).map(({ id }) => id)], [["Crew rota", "Shop"], ["e"]]);
+  // Spaces of Jira are told apart the same way, also beside the work of a board that was let go of, and each is called what it is.
+  const ferry = { ...item("e", "Ferry app"), key: "FERRY-41" };
+  const quay = { ...item("f", "Quay app"), key: "QUAY-41" };
+  assert.ok(!filtersOf(shown(ferry, item("d")), {}).includes("board"));
+  const spaces = shown(ferry, quay, item("d"));
+  assert.deepEqual([boardsThere(spaces), seenIn(spaces, { board: ["Quay app"] }).map(({ id }) => id), seenIn(spaces, { board: ["none"] }).map(({ id }) => id)], [["Ferry app", "Quay app"], ["f"], ["d"]]);
+  assert.deepEqual([two, spaces, shown(item("a", "Shop"), ferry)].map((one) => boardThere(one).one), ["Trello board", "Jira space", "Board or space"]);
 });
 
 for (const name of BROWSERS) describe(`a workspace at Trello, in ${name}`, () => {

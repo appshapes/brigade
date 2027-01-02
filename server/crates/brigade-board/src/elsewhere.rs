@@ -409,6 +409,14 @@ pub fn in_tool(tool: &str) -> String {
     format!("{word} {}", tool_name(tool))
 }
 
+/// How many keys that it had there a work item keeps.
+const MAX_FORMER_KEYS: usize = 20;
+
+/// What a tool calls that which its work is on.
+fn board_in(tool: &str) -> &'static str {
+    if tool == "jira" { "space" } else { "board" }
+}
+
 /// Whether a text can be another tool's id of something.
 #[must_use]
 pub fn valid_elsewhere_id(id: &str) -> bool {
@@ -899,7 +907,10 @@ impl Item {
                 // What had ended by what it is part of there can come back by that too, and is then finished there as before.
                 (STANDS_OPEN, _) if is_said && was.stands == STANDS_DONE => {}
                 (STANDS_OPEN, _) => what.push(format!("is open again {on}")),
-                (MOVED, _) => what.push(format!("moved to a board that is not followed {on}")),
+                (MOVED, _) => what.push(format!(
+                    "moved to a {} that is not followed {on}",
+                    board_in(&now.tool)
+                )),
                 (_, FOR_SOME) => what.push(format!("is shown only to some people {on}")),
                 (STANDS_DONE, _) if is_said => {}
                 (STANDS_DONE, _) => what.push(format!("finished {on}")),
@@ -908,7 +919,15 @@ impl Item {
             }
         }
         if was.board_id != now.board_id && !now.board.is_empty() && now.stands == STANDS_OPEN {
-            what.push(format!("moved to the board {} {on}", now.board));
+            what.push(format!("moved to the {} {} {on}", board_in(&now.tool), now.board));
+        }
+        if was.key != now.key && ![&was.key, &now.key].iter().any(|key| key.is_empty()) {
+            what.push(format!("is {} {on} now", now.key));
+            self.former_keys
+                .retain(|had| ![&now.key, &was.key].contains(&had));
+            self.former_keys.push(was.key.clone());
+            let over = self.former_keys.len().saturating_sub(MAX_FORMER_KEYS);
+            self.former_keys.drain(..over);
         }
         if was.is_complete() != now.is_complete() {
             let no_longer = if now.is_complete() { "" } else { "no longer " };
@@ -949,6 +968,10 @@ impl Item {
         }
         had.text.clone_from(&change.comment);
         had.changed_at = Some(change.at);
+        // Jira answers for both as if there were none.
+        if theirs.deleted && theirs.tool == "jira" {
+            return Some("deleted a comment, or let only some read it".to_owned());
+        }
         let done = if theirs.deleted { "deleted" } else { "changed" };
         Some(format!("comment {done} {}", in_tool(&theirs.tool)))
     }

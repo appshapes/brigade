@@ -17,7 +17,7 @@ A page that somebody has open follows when it is loaded again, or when they come
 | --- | --- |
 | Timeline, from 0.75.0 on | A page that shows which work items were written on along a day, and who wrote what when you point at a mark ([The timeline](../../team-member/use/board-in-a-browser.md#the-timeline-in-trial)). |
 | Trello, from 0.76.0 on | You bring a board of yours on Trello here, or a whole workspace from 0.78.0 on, with its cards, comments, people and files, and see before how it will look ([below](#a-board-from-trello)). It is there when whoever runs the server has given it an account at Trello, and only an owner of the team can look and bring. |
-| Jira, from 0.78.0 on | You bring a space of yours in Jira here, with its work items, comments and people, and see before how it will look ([below](#a-space-from-jira)). It is there when whoever runs the server has given it an account at Jira, and only an owner of the team can look and bring. A team follows Trello or Jira, and not both. |
+| Jira, from 0.78.0 on | You bring a space of yours in Jira here, or several, with their work items, comments and people, and see before how it will look ([below](#a-space-from-jira)). It is there when whoever runs the server has given it an account at Jira, and only an owner of the team can look and bring. A team follows Trello or Jira, and not both. |
 | Files, from 0.77.0 on | Pictures and other files stand on a work item, and everybody in the team can add, open and remove them ([Files](../../team-member/use/board-in-a-browser.md#files-in-trial)). It has **Everybody** alone, and is there unless whoever runs the server turned files off. Have the members [update their plugin](../../team-member/update/README.md) to 0.77.0 first: a session on an older one sees no files, and may say that nothing was attached. |
 
 The timeline shows what every member can read on the board already, in a new form. That form makes it easy to see at which hours something was written, so tell your team before you turn it on.
@@ -251,6 +251,18 @@ You can settle both later as well: the page **Jira** has them under **What did n
 **A space that is very large is refused:** "This space is larger than Brigade can read in one go. Finished work counts too."
 
 When the page says that Jira does not let Brigade in, or does not answer, it goes on asking by itself. Ask whoever runs your server when it stays so ([When something is wrong](../../project-owner/server/jira.md#when-something-is-wrong)).
+
+### Several spaces
+
+A team can have ten spaces here, all of the one Jira that your server works with. Each comes by itself: press **Bring another space…** on the page **Jira**, and do as for the first. Each needs a code of its own, and the one that you used before does not count.
+
+- **All work is on one board.** Lists of one name are one. Each space is a project of its own.
+- **The key says which work item is which.** Each space counts from 1, so there can be a FERRY-13 and a QUAY-13. The first space's work items keep their numbers here, and those of the next ones get others, which you see only where a work item is called by its number.
+- **The board can be filtered by space,** once work of two is here.
+- **The page Jira has a line for each,** with what did not come, its finished work, and **Bring it back…** where Brigade cannot open it any more. The others go on meanwhile. Whether files come you say for each.
+- **Pause** stops all of them, and each can go on by itself. **Let go of Jira…** asks which ones.
+
+**A work item that is moved to another of these spaces in Jira** stays the same work item here, with its comments. It gets its new key and goes into that space's project, and you find it by the old key too. Moved to a space that is not here, it ends, unless somebody worked on it here. The work item says that it was moved, and not where to.
 
 ### Its files
 

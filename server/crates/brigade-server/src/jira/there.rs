@@ -212,7 +212,7 @@ impl Jira {
             return Err(Trouble::Gone);
         }
         let key = (of.team_ref.clone(), id);
-        let (settled, at) = (settled(of, None), instant(now()));
+        let (settled, mut at) = (settled(of, None), instant(now()));
         let had = {
             let mut all = self.spaces();
             let its = all.its.entry(key.clone()).or_default();
@@ -226,6 +226,9 @@ impl Jira {
         let is_whole = had.is_none();
         let (space, kept, are_all) = match had {
             None => {
+                let _one = self.whole.lock().await;
+                // It can have waited for others.
+                at = instant(now());
                 let whole = reading::whole(&self.calls, id, &settled, at, &AtomicUsize::new(0)).await?;
                 let of = settled.clone();
                 let read = tokio::task::spawn_blocking(move || whole.space(&of, at));
@@ -347,7 +350,7 @@ impl There for Jira {
         let some = &cards[..cards.len().min(MOST_ISSUES)];
         let settled = settled(of, None);
         let how = (&settled, instant(now()));
-        let read = reading::finished(&self.calls, id, &mut kept, some, how).await;
+        let read = reading::finished(&self.calls, id, &mut kept, some, &of.others, how).await;
         if !matches!(read, Err(Trouble::Unread)) {
             self.spaces().its.entry(key).or_default().kept = Some(kept);
         }

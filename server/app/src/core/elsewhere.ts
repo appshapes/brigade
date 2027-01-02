@@ -72,7 +72,7 @@ export function cardWords(of: Elsewhere, list: string | undefined, history: read
       return `deleted there${at ? ` on ${dayOf(at, "short")}` : ""}`;
     }
     case "archived": return ["archived there", counted].filter(Boolean).join(", ");
-    case "moved": return "moved there to a board that is not followed";
+    case "moved": return `moved there to a ${tool === "jira" ? "space" : "board"} that is not followed`;
     case "let go": return "no longer followed";
     case "done": return [as ? `as “${as}” there` : isDropped ? "finished there" : "done there", counted].filter(Boolean).join(", ");
     default: return [as ? `as “${as}” there` : "", added?.complete ? "marked complete there" : "", still ? `still in ${still}` : there && !as && there !== list ? `in ${there} there` : "", counted].filter(Boolean).join(", ");
@@ -121,8 +121,8 @@ export function isTheTools({ what, by, theirs }: Pick<Event, "what" | "by" | "th
   const isNews = !by && !theirs.old && !all.some((one) => one.startsWith("created in "));
   return all.some((one) => Object.hasOwn(ofTheTool(theirs.tool), one) || (isNews && Object.hasOwn(FOR_A_RELEASE, one)) || LET_ONLY_SOME.test(one));
 }
-/** A file is gone there or is for some now: which of the two, and who did it, the tool does not say. */
-const LET_ONLY_SOME = /^deleted (a file|\d+ files), or let only some read (it|them)$/;
+/** A file or a comment is gone there or is for some now: which of the two, and who did it, the tool does not say. */
+const LET_ONLY_SOME = /^deleted (a file|a comment|\d+ files), or let only some read (it|them)$/;
 
 /** What happened last to a work item, but for a match that was put right and for what the server did in the other tool, which are no news. */
 export const lastOf = (history: readonly Event[] = []): Event | undefined =>

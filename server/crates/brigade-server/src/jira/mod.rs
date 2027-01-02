@@ -31,6 +31,7 @@ use brigade_connect::withheld::looked_through;
 use brigade_core::Error;
 use brigade_core::people::instant;
 use ring::rand::{SecureRandom, SystemRandom};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
@@ -73,6 +74,25 @@ struct Found {
     administers: bool,
     /// Whether nothing can be changed in that space, by what the account may do there or by what the server's id may.
     only_reads: bool,
+}
+
+/// A space that the team follows already.
+#[derive(Deserialize)]
+pub struct Here {
+    id: String,
+    name: String,
+    link: String,
+}
+
+impl Here {
+    fn is(&self, space: Id) -> bool {
+        self.id == space.to_string()
+    }
+
+    /// Whether that was its key when it came.
+    pub fn has_key(&self, key: &str) -> bool {
+        self.link.rsplit_once('/').is_some_and(|(_, its)| its == key)
+    }
 }
 
 /// What a team was given, and what was seen of it.
@@ -129,6 +149,9 @@ pub struct Jira {
     readings: Arc<Readings>,
     /// What is known of the spaces that are followed.
     spaces: Mutex<there::Spaces>,
+    /// Held while a followed space is read whole and taken apart, so that no two are in memory at once, of whatever teams. Nobody waits at a
+    /// page for that: what is read for one has [`Readings`]' own places.
+    whole: tokio::sync::Mutex<()>,
 }
 
 /// How a team's owner settled a space that the team follows.
@@ -198,6 +221,7 @@ impl Jira {
             state: Mutex::default(),
             readings: Arc::default(),
             spaces: Mutex::default(),
+            whole: tokio::sync::Mutex::default(),
         }
     }
 
@@ -209,7 +233,7 @@ impl Jira {
     /// done lately. It waits for the answer only a moment.
     ///
     /// `typed` is what somebody typed as the key ([`Self::typed`]) or the space here that they bring back, and none while nobody did: then the one from before stays. The code stays while the key is put right. Once it was found it is used up:
-    /// then another space gets another code, as `is_another` does. Before that nobody gets one: whoever could ask for as many as they like
+    /// then another space gets another code, as `is_another` does, and as whoever comes back gets one once the space is `here`. Before that nobody gets one: whoever could ask for as many as they like
     /// would have, sooner or later, the one that stands in the space of somebody else.
     ///
     /// # Errors
@@ -219,7 +243,7 @@ impl Jira {
         team_ref: &str,
         team_name: &str,
         typed: Option<Option<Named>>,
-        is_another: bool,
+        (is_another, here): (bool, &[Here]),
     ) -> Result<(), Error> {
         let ask = {
             let (mut state, now) = (self.state(), Instant::now());
@@ -230,9 +254,9 @@ impl Jira {
                     Some(Some(Named::Space(id))) => *id != found.space.id,
                     _ => false,
                 };
-                way.found
-                    .as_ref()
-                    .is_some_and(|found| is_another || is_other(found))
+                let is_here =
+                    |found: &Found| typed.is_none() && here.iter().any(|one| one.is(found.space.id));
+                { way.found.as_ref() }.is_some_and(|found| is_another || is_other(found) || is_here(found))
             };
             if state.ways.get(team_ref).is_none_or(is_over) {
                 let mut way = Way::new(team_name)?;
@@ -367,6 +391,24 @@ impl Jira {
         Ok(said)
     }
 
+    /// What a page is told of a team that follows spaces already: the one of that key, or the one that was found, where it is here, and how many
+    /// it can follow when it follows as many.
+    #[must_use]
+    pub fn said_beside(&self, team_ref: &str, key: Option<&str>, (here, most): (&[Here], usize)) -> Value {
+        let mut said = self.said(team_ref);
+        let typed = key.and_then(way::key);
+        let named = typed.and_then(|key| here.iter().find(|one| one.has_key(&key)));
+        let found = || here.iter().find(|one| said["space"]["id"] == one.id);
+        if let Some(one) = named.or_else(found) {
+            let its = json!({"id": one.id, "name": one.name});
+            said = json!({"site": said["site"], "here": its});
+        }
+        if here.len() >= most {
+            said = json!({"site": said["site"], "most": most});
+        }
+        said
+    }
+
     /// What somebody typed as the key of a space.
     #[must_use]
     pub fn typed(key: &str) -> Option<Named> {
@@ -487,6 +529,7 @@ impl Jira {
     /// # Errors
     /// What Jira did not answer, and a space that is not there any more, or not on the site it was brought from.
     pub async fn read_on(&self, of: &AtWork, copied: BTreeSet<String>) -> Result<Arc<Reading>, Trouble> {
+        let _one = self.whole.lock().await;
         self.read_as_settled(of, None, copied).await
     }
 
@@ -515,6 +558,7 @@ impl Jira {
     /// # Errors
     /// As above.
     pub async fn archive(&self, of: &AtWork, issues: Option<&[String]>) -> Result<Source, Trouble> {
+        let _one = self.whole.lock().await;
         let whole = issues.unwrap_or_default().iter().cloned().collect();
         let reading = self.read_as_settled(of, Some(whole), BTreeSet::new()).await?;
         let mut source = Source::clone(&reading.source);

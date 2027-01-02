@@ -116,6 +116,8 @@ pub struct Row<'a> {
     pub number: i64,
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pub former_numbers: &'a [i64],
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub former_keys: &'a [String],
     /// The number of its card in another tool, where it has another here.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub number_there: Option<i64>,
@@ -881,6 +883,7 @@ impl Board {
             id: &item.id,
             number: item.number,
             former_numbers: &item.former_numbers,
+            former_keys: &item.former_keys,
             number_there: { item.elsewhere.as_ref() }
                 .map(|from| from.number)
                 .filter(|number| *number > 0 && *number != item.number),

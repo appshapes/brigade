@@ -8,8 +8,8 @@ import { oneLine, TEXTS, without, type Act, type ActOn } from "../core/acts.ts";
 import { readBy, takesNew, usualOf } from "../core/goes-there.ts";
 import { ofProject, ofRequirement, onProject } from "../core/named.ts";
 import { releaseName, standingOf, underHeadings } from "../core/project.ts";
-import { above, boardsThere, canGoOut, chosenOf, filtersOf, hasEnded, hasWords, isAsked, isByItsList, isOff, isUrgent, isWork, marked, NOBODY, NONE, onBoard, personNow, releaseOf, tally, toCome, waitsOf, withWait, type Many } from "../core/view.ts";
-import { BY, Display } from "./bar.tsx";
+import { above, boardThere, boardsThere, canGoOut, chosenOf, filtersOf, hasEnded, hasWords, isAsked, isByItsList, isOff, isUrgent, isWork, marked, NOBODY, NONE, onBoard, personNow, releaseOf, tally, toCome, waitsOf, withWait, type Many } from "../core/view.ts";
+import { BY, Display, nameBy } from "./bar.tsx";
 import { BesideDialog, EarlierTexts } from "./beside.tsx";
 import { Keys, type Command } from "./commands.tsx";
 import { AnswerDialog, AskDialog, DecideDialog, WithdrawDialog } from "./decision.tsx";
@@ -350,12 +350,12 @@ function Filters({ at, close }: { at?: At | undefined; close: () => void }) {
     const mine: Option = { key: "mine", name: "Mine", also: "me my assigned to", mark: <Icon is="mine" />, hint: tally(shown, unchosen, "assignee").get(shown.you) ?? 0 };
     const urgent: Option = { key: "urgent", name: "Urgent", mark: <Icon is="urgent" />, hint: onBoard(shown, { ...view, urgent: true }).length };
     const all = filtersOf(shown, view);
-    const kinds = all.map((by): Option => ({ key: `by ${by}`, name: BY[by].name, mark: <Icon is={BY[by].icon} />, hint: <Icon is="next" /> }));
+    const kinds = all.map((by): Option => ({ key: `by ${by}`, name: nameBy(shown, by), mark: <Icon is={BY[by].icon} />, hint: <Icon is="next" /> }));
     if (!typed) return [mine, urgent, ...kinds, { key: "title", name: "Words in the title", mark: <Icon is="search" /> }];
     const title: Option = {
       key: "title", name: `Title has “${typed}”`, also: typed, mark: <Icon is="search" />, hint: onBoard(shown, { ...view, words: typed }).length,
     };
-    return [title, mine, urgent, ...kinds, ...all.flatMap((by) => values(by).map((one): Option => ({ ...one, key: `${by} ${one.key}`, group: BY[by].name })))];
+    return [title, mine, urgent, ...kinds, ...all.flatMap((by) => values(by).map((one): Option => ({ ...one, key: `${by} ${one.key}`, group: nameBy(shown, by) })))];
   }, [typed, shown, view, values]);
   return (
     <Pick
@@ -406,10 +406,10 @@ function Filter({ by, at, close }: { by: Many; at?: At | undefined; close: () =>
   const [ticked, setTicked] = useState(chosen);
   const options = useMemo(() => values(by, ticked), [values, by, ticked]);
   const set = useSetView();
-  const label = { list: "Lists", assignee: "Assigned to", tag: "Tags", roadmap: "Under a roadmap item", board: "Trello boards" }[by];
+  const label = { list: "Lists", assignee: "Assigned to", tag: "Tags", roadmap: "Under a roadmap item", board: boardThere(shown).many }[by];
   return (
     <PickSome
-      label={label} hint={`${BY[by].name}…`} at={at} close={close} options={options} chosen={chosen} ticked={setTicked} digits={by === "list" || by === "assignee"}
+      label={label} hint={`${nameBy(shown, by)}…`} at={at} close={close} options={options} chosen={chosen} ticked={setTicked} digits={by === "list" || by === "assignee"}
       pick={(keys) => {
         const { [by]: _, ...rest } = view;
         set(keys.length > 0 ? { ...rest, [by]: keys } : rest);

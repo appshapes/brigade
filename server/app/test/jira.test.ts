@@ -248,7 +248,7 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       await page.waitForURL(/\/jira$/);
       await on.open("lists");
       await page.getByText("Trello cannot come here as well. A team can follow only one tool, and yours follows Jira.").waitFor();
-      assert.equal(await page.getByRole("button", { name: /^Bring it from/ }).count(), 0);
+      assert.deepEqual(await page.getByRole("button", { name: /^Bring it from/ }).allInnerTexts(), ["Bring it from Jira"], "another space of Jira can come");
 
       await on.open("jira");
       await its.getByRole("button", { name: "Let go of it…" }).click();
@@ -315,6 +315,99 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       await over.getByRole("button", { name: "Bring it back" }).click();
       await its.getByRole("heading", { name: "Ferry app is paused" }).waitFor();
       await its.getByRole("button", { name: "Go on" }).waitFor();
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("a second space comes onto the same board, and each has its own row, its own yes and its own way out", async () => {
+    const { on, page, its } = await start();
+    try {
+      const { switches } = on.server;
+      await page.getByRole("button", { name: "Bring it here" }).click();
+      await page.locator(".told").getByText("Ferry app is here").waitFor();
+      switches.stands = { space: { key: "FERRY-41", for_some: 0, hidden: 0, ends: ENDS } };
+      await on.open("jira");
+
+      // One that is here already is said so, and nothing is asked of Jira for it.
+      await its.getByRole("button", { name: "Bring another space…" }).click();
+      const over = page.getByRole("dialog", { name: "Bring another Jira space here" });
+      switches.jira = { key: "FERRY" };
+      await over.getByRole("textbox").fill("ferry");
+      await over.getByText("Ferry app is here already. Type the key of another space.").waitFor();
+      assert.equal(await over.getByText(/^No code in /).count(), 0);
+      switches.jira = { code: "ferry-4M7X" };
+      await over.getByRole("textbox").fill("PIER");
+      await over.getByText("No code in PIER yet, seen 4 seconds ago.").waitFor();
+      assert.equal(await over.getByText("is here already").count(), 0);
+      switches.jira = { key: "PIER", space: { id: "10042", key: "PIER", name: "Pier desk" } };
+      await over.getByRole("button", { name: "See how it looks here: Pier desk" }).click();
+      const look = page.locator(".look");
+      await look.getByText("This space of strait-ferries.example comes onto the same board as Ferry app. It follows Jira after that: what changes there changes here. Nothing goes back to Pier desk unless you allow it later.", { exact: true }).waitFor();
+      await look.getByText(/is called that here too\. Each space counts from 1, so there can be FERRY-\d+ as well, and the key says which is which\.$/).waitFor();
+      await page.getByRole("button", { name: "Bring it here" }).click();
+      await until(() => switches.others?.length === 1, "it came");
+
+      switches.others![0]!.space!.ends = ENDS;
+      await on.open("jira");
+      await its.getByRole("heading", { name: "Both spaces are in step" }).waitFor();
+      const line = (name: string) => its.getByRole("region", { name: "Spaces", exact: true }).getByRole("listitem").filter({ hasText: name });
+      await line("Pier desk").getByText("4 work items", { exact: true }).waitFor();
+      assert.doesNotMatch((await its.innerText()).replaceAll("Somebody on Jira", ""), /Trello|\bcards?\b|\bboards?\b|on Jira/i);
+
+      // The yes is one space's alone.
+      const part = its.getByRole("region", { name: "Changes made here" });
+      await part.getByRole("button", { name: "Let them go to Jira: Pier desk" }).click();
+      await page.getByRole("dialog", { name: "Let changes go to Pier desk?" }).getByRole("button", { name: "Let them go there" }).click();
+      await part.getByRole("heading", { name: "Changes made here go to Pier desk" }).waitFor();
+      assert.deepEqual([switches.others![0]!.writes?.done_to, switches.stands.writes], ["4", undefined]);
+      await part.getByRole("listitem", { name: "Changes to Ferry app" }).getByText("Changes stay here.", { exact: true }).waitFor();
+      await line("Pier desk").getByText("4 work items. Changes made here go there too.", { exact: true }).waitFor();
+      await line("Ferry app").getByText("7 work items. Changes made here stay here.", { exact: true }).waitFor();
+
+      // One that cannot be opened stands first, and the other goes on.
+      const since = new Date(Date.now() - 5 * 60_000).toISOString();
+      switches.others![0]!.cut = { is: "taken_off", since };
+      await on.open("jira");
+      await its.getByRole("heading", { name: "Pier desk is not in step" }).waitFor();
+      await its.getByText(/^The other space is\./).waitFor();
+      assert.match(await line("Pier desk").innerText(), /Brigade cannot open it any more since .+\. We see only that, and not why\. Its work stays here as it was then\./);
+      await part.getByText("Nothing goes there while Brigade cannot open it, and what is changed here meanwhile stays here. Once it is back, an owner of the team can let changes go there again.").waitFor();
+      await line("Pier desk").getByRole("button", { name: "Bring it back: Pier desk" }).click();
+      await page.getByRole("dialog", { name: "Bring Pier desk back" }).getByRole("button", { name: "Close" }).click();
+
+      // It alone is let go of.
+      await line("Pier desk").getByRole("button", { name: "Let go of it: Pier desk" }).click();
+      await dialog(page).getByText("Brigade reads nothing more in Pier desk. It can still open it, until somebody takes that away in Jira. The other space goes on as before.").waitFor();
+      await dialog(page).getByRole("button", { name: "Let go of Pier desk" }).click();
+      await its.getByRole("heading", { name: "Ferry app is in step" }).waitFor();
+      await its.getByRole("button", { name: "Bring another space…" }).waitFor();
+      assert.deepEqual(switches.others, []);
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("where the team has as many spaces as it can, the page and the window say so", async () => {
+    const { on, page, its } = await start();
+    try {
+      const { switches } = on.server;
+      await page.getByRole("button", { name: "Bring it here" }).click();
+      await page.locator(".told").getByText("Ferry app is here").waitFor();
+      switches.others = Array.from({ length: 8 }, (_, nth) => space({ id: `2${nth}`, name: `Pier ${nth}`, read: new Date().toISOString(), space: { key: `PIER${nth}-1`, for_some: 0, hidden: 0 } }));
+      await on.open("jira");
+      // Another owner brings the tenth while the window is open.
+      await its.getByRole("button", { name: "Bring another space…" }).click();
+      switches.jira = {};
+      switches.others.push(space({ id: "29", name: "Pier 9" }));
+      const over = page.getByRole("dialog", { name: "Bring another Jira space here" });
+      await over.getByText("Your team has 10 spaces here, and there is no room for another. Let go of one on the page Jira first.").waitFor();
+      assert.equal(await over.getByRole("textbox").count(), 0);
+      await over.getByRole("button", { name: "Close" }).click();
+      await on.open("jira");
+      await its.getByRole("heading", { name: "All 10 spaces are in step" }).waitFor();
+      await its.getByText("A team can have 10 spaces here at most.").waitFor();
+      assert.equal(await its.getByRole("button", { name: "Bring another space…" }).count(), 0);
     } finally {
       await on.end();
     }

@@ -44,7 +44,9 @@ use brigade_connect::trello::TRELLO;
 use brigade_connect::{Answers, Shown, arrive, connection_of, numbers};
 use brigade_core::access::Reader;
 use brigade_core::board::Change;
-use brigade_core::connections::{Bringing, Brought, Connection, Followed, Space, Stage, Told, Whole};
+use brigade_core::connections::{
+    Bringing, Brought, Connection, Followed, MOST_SPACES, Space, Stage, Told, Whole,
+};
 use brigade_core::limits::{MAX_BOARD_CHANGES, MAX_CHANGE_BYTES};
 use brigade_core::people::{Carries, Known, gateway_of, instant};
 use brigade_core::state::Sentence;
@@ -1046,6 +1048,9 @@ impl Fold {
         });
         if let_go(JIRA) > 0 {
             all["let_go_jira"] = json!(let_go(JIRA));
+        }
+        if tool == JIRA {
+            all["most"] = json!(MOST_SPACES);
         }
         if !came.is_empty() {
             all["came"] = json!(came);
