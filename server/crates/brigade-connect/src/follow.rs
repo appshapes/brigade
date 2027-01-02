@@ -569,6 +569,10 @@ struct Step<'a> {
     set: Fields,
     /// What it changes of where the work item comes from, in this order.
     from: Vec<From>,
+    /// Why the work stands as it does there now, where nobody did that: [`Theirs::why`].
+    ///
+    /// [`Theirs::why`]: brigade_board::elsewhere::Theirs::why
+    why: &'static str,
 }
 
 /// One of the things that are told together of where a work item comes from.
@@ -1436,14 +1440,6 @@ impl<'a> Look<'a> {
         let was = item.elsewhere.clone().unwrap_or_default();
         let mut steps: Vec<Step<'_>> = Vec::new();
         let is_own = |does: Does| self.is_own(&raw.id, &[does]);
-        let mut step = |does: &[Does], set: Fields, from: &[From]| {
-            steps.push(Step {
-                by: self.deed(&raw.id, does).filter(|deed| !deed.is_own),
-                is_ours: self.is_own(&raw.id, does),
-                set,
-                from: from.to_vec(),
-            });
-        };
 
         // It is open there, whatever was said of it here since. When its board was let go of between, nothing but the work item itself says
         // that it had ended there.
@@ -1470,8 +1466,20 @@ impl<'a> Look<'a> {
                 state,
                 ..Fields::default()
             };
-            step(&[Does::Opens], set, &[From::Stands]);
+            let mut step = self.step(&raw.id, &[Does::Opens], set, &[From::Stands]);
+            // What it is part of there is the reason only for one that was finished before it ended, and has been so since.
+            let is_still_finished = was.stands == self.source.tool.ended && said.state != DROPPED && {
+                raw.stands_since.zip(said.state_at)
+            }
+            .is_none_or(|(since, ended)| since <= ended);
+            if is_still_finished && self.deed(&raw.id, &[Does::Opens]).is_none() {
+                step.why = raw.because;
+            }
+            steps.push(step);
         }
+        let mut step = |does: &[Does], set: Fields, from: &[From]| {
+            steps.push(self.step(&raw.id, does, set, from));
+        };
         let title = fields.title.as_deref().unwrap_or_default();
         let mut seen = Seen::default();
         let title_over = self.written_over(item, raw, Does::Titles);
@@ -1594,6 +1602,7 @@ impl<'a> Look<'a> {
                 ..Fields::default()
             },
             from: Vec::new(),
+            why: "",
         }));
         steps.extend(text_over.map(|(by, text)| Step {
             by,
@@ -1603,6 +1612,7 @@ impl<'a> Look<'a> {
                 ..Fields::default()
             },
             from: Vec::new(),
+            why: "",
         }));
         let mut files = self.write_steps(arrival, item, steps, from)?;
         if had.is_none_or(|had| had.of(Part::Notes) != now.of(Part::Notes)) {
@@ -1610,6 +1620,17 @@ impl<'a> Look<'a> {
             files.extend(self.notes_then(arrival, item, (card, raw), more)?);
         }
         Ok((files, seen))
+    }
+
+    /// What was done to a card, by whoever did it there, or by nobody who is known.
+    fn step(&self, card: &str, does: &[Does], set: Fields, from: &[From]) -> Step<'a> {
+        Step {
+            by: self.deed(card, does).filter(|deed| !deed.is_own),
+            is_ours: self.is_own(card, does),
+            set,
+            from: from.to_vec(),
+            why: "",
+        }
     }
 
     /// One change for each person who did something, in the order in which they did it.
@@ -1632,6 +1653,7 @@ impl<'a> Look<'a> {
             while let Some(next) = steps.next_if(|next| who(next) == who(&step)) {
                 step.by = next.by;
                 step.set = both(step.set, next.set);
+                step.why = if next.why.is_empty() { step.why } else { next.why };
                 step.from.extend(next.from);
             }
             let mut then = from.clone();
@@ -1654,6 +1676,7 @@ impl<'a> Look<'a> {
             let file = arrival.write((&by, ""), at, ("change", &id), |who| {
                 let mut theirs = arrival.theirs("", &by_id, at);
                 theirs.old |= step.is_ours;
+                step.why.clone_into(&mut theirs.why);
                 who.change_there(item, more, step.set, theirs)
             });
             files.push(file?);
@@ -1859,11 +1882,13 @@ impl<'a> Look<'a> {
                 () if goes_on_here || self.is_later_here(item.ours.state, by) => Fields::default(),
                 () => set,
             };
+            let why = card.filter(|_| by.is_none() && how == Some(Stands::Done));
             let step = Step {
                 by: by.filter(|by| !by.is_own),
                 is_ours,
                 set,
                 from: vec![From::Stands, From::List],
+                why: why.map_or("", |card| card.because),
             };
             let files = self.write_steps(arrival, item, vec![step], &now);
             if let Some(files) = or_full(files)? {
@@ -2091,6 +2116,12 @@ pub fn came_in<'a>(board: &'a Board, tool: &str, most: usize) -> Vec<CameIn<'a>>
         // A comment is in the history as well.
         all.extend(item.history.iter().filter_map(|event| {
             let theirs = event.theirs.as_ref().filter(is_news)?;
+            // The order there changes often, and where nobody is known to have changed it there is nothing to say.
+            let is_order_alone =
+                event.by.is_empty() && event.what.starts_with("placed in ") && !event.what.contains("; ");
+            if is_order_alone {
+                return None;
+            }
             Some(one(event.at, &event.by, theirs, &event.what))
         }));
     }

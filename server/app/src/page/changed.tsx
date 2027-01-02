@@ -132,8 +132,9 @@ function Row({ project, one }: { project: Project; one: Told }) {
   const back = !("says" in one) && one.what === "not_out" ? project.releases.find(({ id }) => id === one.release) : undefined;
   const title = back ? backWords(shown, back) : about;
   const all = ("says" in one ? undefined : one.all_by) ?? [one];
-  // Of a version Jira does not say who took it back.
-  const who = back && !one.by && !("says" in one) && one.theirs ? `Taken back ${inTool(one.theirs.tool)}` : everybody(shown, all);
+  // Of a version Jira does not say who released it or took it back.
+  const there = !("says" in one) && !one.by && one.theirs ? (back ? "Taken back" : one.what === "published" ? "Out" : undefined) : undefined;
+  const who = there && !("says" in one) ? `${there} ${inTool(one.theirs!.tool)}` : everybody(shown, all);
   // Whose word a decision is, which is not always whoever wrote it down.
   const line = "says" in one ? undefined : one.line;
   const word = line && !["withdrawn", "ended", "taken_back"].includes(line.kind) && lineWords(line, (name, id) => whose(shown, name, id) ?? "somebody");

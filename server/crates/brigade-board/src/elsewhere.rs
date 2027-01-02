@@ -34,6 +34,11 @@ pub const STANDS_DONE: &str = "done";
 /// or it cannot be read any more and the tool does not say why.
 pub const FOR_SOME: &str = "for some";
 pub const UNREADABLE: &str = "unreadable";
+/// Why work that is finished in the other tool ended here, or is back: what it is part of there, a version or an epic, came out or is not
+/// out now, or it has been finished for as many days as such work stays on the lists.
+pub const WHY_VERSION: &str = "version";
+pub const WHY_EPIC: &str = "epic";
+pub const WHY_DAYS: &str = "days";
 
 /// What a release can be in another tool.
 pub const VERSION: &str = "version";
@@ -238,7 +243,8 @@ pub struct Tick {
 
 /// That a change was made in another tool: by whom, by their id there, and which comment there it writes, changes or takes
 /// away. Two comments of one work item with one tool and id are one, the later text of which is shown. An old one was there
-/// before the board there was followed, and is no news to anybody.
+/// before the board there was followed, and is no news to anybody. `why` is there where nobody there did it, and a reader that does not
+/// know a word there says what was done without it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Theirs {
     pub tool: String,
@@ -250,6 +256,8 @@ pub struct Theirs {
     pub deleted: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub old: bool,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub why: String,
 }
 
 /// What the other tool said last of a work item, field by field: what its changes set, whatever was changed here since. Where
@@ -665,6 +673,28 @@ impl Added {
     }
 }
 
+/// The words for a `why`, by how the work stands there now; empty where the two do not go together.
+fn why_it_stands(stands: &str, why: &str) -> &'static str {
+    match (stands, why) {
+        (STANDS_OPEN, WHY_VERSION) => "its version is not out now",
+        (STANDS_OPEN, WHY_EPIC) => "its epic is not done now",
+        (STANDS_DONE, WHY_VERSION) => "its version is out",
+        (STANDS_DONE, WHY_EPIC) => "its epic is done",
+        (STANDS_DONE, WHY_DAYS) => "finished for 14 days",
+        _ => "",
+    }
+}
+
+/// Whether words of the history are a `why` that is the work of a release there.
+pub(crate) fn is_by_its_release(words: &str) -> bool {
+    let of = |stands, why| {
+        words
+            .strip_prefix(why_it_stands(stands, why))
+            .is_some_and(|on| on.starts_with(" in ") || on.starts_with(" on "))
+    };
+    { [STANDS_OPEN, STANDS_DONE].iter() }.any(|stands| of(stands, WHY_VERSION) || of(stands, WHY_EPIC))
+}
+
 impl Theirs {
     pub(crate) fn read(members: &Members<'_>) -> Result<Self, Malformed> {
         Ok(Self {
@@ -673,6 +703,7 @@ impl Theirs {
             by: members.text("by")?,
             deleted: members.get("deleted")?.unwrap_or_default(),
             old: members.get("old")?.unwrap_or_default(),
+            why: members.text("why")?,
         })
     }
 }
@@ -721,6 +752,9 @@ impl Change {
         let Some(theirs) = &mut self.theirs else { return };
         id_or_none(&mut theirs.id, valid_elsewhere_id);
         id_or_none(&mut theirs.by, valid_elsewhere_id);
+        id_or_none(&mut theirs.why, |why| {
+            [WHY_VERSION, WHY_EPIC, WHY_DAYS].contains(&why)
+        });
         // Every reader leaves out "(name not confirmed)" for that ending, so no file is without it.
         let on = format!(", on {}", tool_name(&theirs.tool));
         if !self.by.is_empty() && !self.by.ends_with(&on) {
@@ -842,8 +876,9 @@ impl Item {
         now.people.iter().filter_map(of).collect()
     }
 
-    /// Sets what the item is in another tool, and says what that changed. `is_said`: whether the change says by itself how the work stands now.
-    pub(crate) fn set_elsewhere(&mut self, now: &Elsewhere, is_said: bool) -> Vec<String> {
+    /// Sets what the item is in another tool, and says what that changed. `is_said`: whether the change says by itself how the work stands now,
+    /// and `why`: what the tool says of that.
+    pub(crate) fn set_elsewhere(&mut self, now: &Elsewhere, is_said: bool, why: &str) -> Vec<String> {
         let on = in_tool(&now.tool);
         let Some(was) = self.elsewhere.replace(now.clone()) else {
             return vec![format!("joined to its card {on}")];
@@ -857,7 +892,9 @@ impl Item {
             if is_back {
                 what.push(format!("comes from {} again", tool_name(&now.tool)));
             }
+            let reason = why_it_stands(&now.stands, why);
             match (now.stands.as_str(), now.gone.as_str()) {
+                _ if !reason.is_empty() => what.push(format!("{reason} {on}")),
                 (STANDS_OPEN, _) if is_back => {}
                 // What had ended by what it is part of there can come back by that too, and is then finished there as before.
                 (STANDS_OPEN, _) if is_said && was.stands == STANDS_DONE => {}

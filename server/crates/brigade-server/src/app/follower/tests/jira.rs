@@ -490,7 +490,8 @@ async fn what_ends_there_ends_here() {
     assert_eq!(space.item(5).await["state"], "open", "nobody was told of it");
     space.after(61).await;
     let five = space.item(5).await;
-    assert_eq!(how(&five), (json!("done"), json!("done"), json!("ended: done")));
+    let days = json!("ended: done; finished for 14 days in Jira");
+    assert_eq!(how(&five), (json!("done"), json!("done"), days));
     let still = space.cursor().await;
     space.after(61).await;
     assert_eq!(space.cursor().await, still);
@@ -905,6 +906,30 @@ async fn a_version_comes_out_here_as_it_does_there() {
     let board = space.board().await;
     let open = board.items().find(|item| item.number == 4).unwrap();
     assert!(open.releases.is_empty(), "{:?}", open.releases);
+    // Home has one line for it, and for the work that it changed and nobody else did.
+    let (ended, unfinished) = (space.item(7).await, space.item(4).await);
+    let said = ended["history"].as_array().unwrap().last().unwrap();
+    assert_eq!(said["what"], "ended: done; its version is out in Jira", "{said}");
+    let board = space.asks(Question::Board).await;
+    let releases = board["projects"][0]["releases"].as_array().unwrap().iter();
+    let out: Vec<&Value> = releases.filter_map(|one| one.get("came_out")).collect();
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert_eq!(
+        (&out[0]["went"], &out[0]["left"]),
+        (&json!(2), &json!(1)),
+        "{out:?}"
+    );
+    assert_eq!(
+        (&out[0]["at"], &out[0]["theirs"]["tool"]),
+        (&ended["updated_at"], &json!("jira")),
+        "{out:?}"
+    );
+    let with_it: BTreeSet<&str> = { out[0]["with_it"].as_array().unwrap().iter() }
+        .filter_map(Value::as_str)
+        .collect();
+    let long_ago = space.item(6).await;
+    let all = [&ended, &unfinished, &long_ago].map(|one| one["id"].as_str().unwrap());
+    assert_eq!(with_it, BTreeSet::from(all), "{out:?}");
     let after = space.cursor().await;
     space.after(1).await;
     space.after(61).await;
@@ -919,7 +944,10 @@ async fn a_version_comes_out_here_as_it_does_there() {
     // It is finished there as before. Home has one line for the release and its work, which were changed in one moment.
     let item = space.item(7).await;
     let said = item["history"].as_array().unwrap().last().unwrap();
-    assert_eq!(said["what"], "reopened", "{said}");
+    assert_eq!(
+        said["what"], "reopened; its version is not out now in Jira",
+        "{said}"
+    );
     let board = space.asks(Question::Board).await;
     let releases = board["projects"][0]["releases"].as_array().unwrap().iter();
     let back: Vec<&Value> = releases.filter_map(|one| one.get("taken_back")).collect();
@@ -928,7 +956,12 @@ async fn a_version_comes_out_here_as_it_does_there() {
     assert_eq!(back[0]["at"], item["updated_at"], "{back:?}");
     let had = back[0]["had_carried"].as_array().unwrap();
     assert!(had.contains(&item["id"]), "{back:?}");
-    assert_eq!(back[0]["with_it"], json!([item["id"]]), "{back:?}");
+    // Also of what was not finished, left it when it came out, and is in it again; and of the one that stays ended, which has nothing newer to say
+    // than that its version is out.
+    let with_it: BTreeSet<&str> = { back[0]["with_it"].as_array().unwrap().iter() }
+        .filter_map(Value::as_str)
+        .collect();
+    assert_eq!(with_it, BTreeSet::from(all), "{back:?}");
     let after = space.cursor().await;
     space.after(61).await;
     assert_eq!(space.cursor().await, after);
@@ -970,7 +1003,162 @@ async fn a_version_comes_out_here_as_it_does_there() {
         back["had_carried"].as_array().unwrap().contains(&item["id"]),
         "{back}"
     );
-    assert_eq!(back.get("with_it"), None, "{back}");
+    // The one that was not finished did.
+    let with_it = back["with_it"].as_array().unwrap();
+    assert!(with_it.contains(&space.item(4).await["id"]), "{back}");
+    assert!(!with_it.contains(&item["id"]), "{back}");
+}
+
+/// The line that Home has for a release whose version came out there, or was taken back.
+async fn line_of(space: &Space, which: &str) -> Value {
+    let board = space.asks(Question::Board).await;
+    let mut releases = board["projects"][0]["releases"].as_array().unwrap().iter();
+    releases
+        .find_map(|one| one.get(which))
+        .cloned()
+        .unwrap_or_default()
+}
+
+fn last_said(item: &Value) -> &str {
+    item["history"].as_array().unwrap().last().unwrap()["what"]
+        .as_str()
+        .unwrap()
+}
+
+/// What is said of work that is back, or that ends, in whatever order things happen here and there, and for how long the release's line
+/// stands for it.
+#[tokio::test]
+async fn work_says_why_it_ends_and_why_it_is_back() {
+    let space = Space::new("why").await;
+    space.looks().await;
+    space.at.moves(0, "QUAY-4", "Shipped");
+    let of = json!([{"id": "10080", "name": "1.8", "released": false, "archived": false}]);
+    space.at.edit(0, "QUAY-7", |fields| fields["fixVersions"] = of);
+    space.after(1).await;
+    let is_out = |is_out: bool| move |version: &mut Value| version["released"] = json!(is_out);
+    space.at.version(0, "1.8", is_out(true));
+    space.after(1).await;
+    let long_ago = space.item(6).await;
+    let (four, seven) = (space.item(4).await, space.item(7).await);
+    for item in [&four, &seven, &long_ago] {
+        assert_eq!(
+            last_said(item),
+            "ended: done; its version is out in Jira",
+            "{item}"
+        );
+    }
+    let out = line_of(&space, "came_out").await;
+    assert_eq!((&out["went"], &out["left"]), (&json!(3), &json!(0)), "{out}");
+    assert_eq!(out["with_it"].as_array().unwrap().len(), 3, "{out}");
+
+    // Somebody opens one of them here, which has a line of its own from then on, and its version is taken back after. It is finished there
+    // as before, so it is not open again there.
+    space
+        .acts(json!({"do": "state", "id": four["id"], "is": "open"}))
+        .await;
+    let out = line_of(&space, "came_out").await;
+    assert_eq!(out["with_it"].as_array().unwrap().len(), 2, "{out}");
+    assert!(!out["with_it"].as_array().unwrap().contains(&four["id"]), "{out}");
+    space.at.version(0, "1.8", is_out(false));
+    space.after(1).await;
+    let (opened, back) = (space.item(4).await, space.item(7).await);
+    assert_eq!(
+        last_said(&opened),
+        "its version is not out now in Jira",
+        "{opened}"
+    );
+    assert_eq!(
+        last_said(&back),
+        "reopened; its version is not out now in Jira",
+        "{back}"
+    );
+    assert_eq!(line_of(&space, "came_out").await, Value::Null);
+    let line = line_of(&space, "taken_back").await;
+    assert_eq!(line["with_it"].as_array().unwrap().len(), 3, "{line}");
+
+    // The version is deleted there after. The release is dropped, and the line says the same as before, for the same work.
+    space.at.deletes_version(0, "1.8");
+    space.after(1).await;
+    space.after(61).await;
+    assert!(space.release("10080").await.0.dropped);
+    assert_eq!(line_of(&space, "taken_back").await, line);
+
+    // What somebody does with one of them later is news of its own.
+    space
+        .acts(json!({"do": "comment", "id": back["id"], "text": "Is this one still wanted?"}))
+        .await;
+    let line = line_of(&space, "taken_back").await;
+    let with_it = line["with_it"].as_array().unwrap();
+    assert_eq!(with_it.len(), 2, "{line}");
+    assert!(!with_it.contains(&back["id"]), "{line}");
+}
+
+/// A version that is taken back and archived in one minute was taken back all the same: Home has that line, and no work is
+/// left saying that it is out.
+#[tokio::test]
+async fn what_is_taken_back_and_gone_in_one_look_was_taken_back() {
+    let space = Space::new("back-and-gone").await;
+    space.looks().await;
+    space
+        .at
+        .version(0, "1.8", |version| version["released"] = json!(true));
+    space.after(1).await;
+    let out = line_of(&space, "came_out").await;
+    assert!(out["went"].as_i64() > Some(0), "{out}");
+    space.at.version(0, "1.8", |version| {
+        version["released"] = json!(false);
+        version["archived"] = json!(true);
+    });
+    space.after(1).await;
+    let release = space.release("10080").await.0;
+    assert_eq!((release.dropped, release.is_out()), (true, false));
+    let line = line_of(&space, "taken_back").await;
+    assert_eq!(line["with_it"], out["with_it"], "{line}");
+    // That its work names it no more comes with the next reading of all, and changes nothing of that.
+    space.after(61).await;
+    assert_eq!(line_of(&space, "taken_back").await, line);
+    let after = space.cursor().await;
+    space.after(61).await;
+    assert_eq!(space.cursor().await, after);
+    // It is released again, and is here as before.
+    space.at.version(0, "1.8", |version| {
+        version["released"] = json!(true);
+        version["archived"] = json!(false);
+    });
+    space.after(1).await;
+    let release = space.release("10080").await.0;
+    assert_eq!((release.dropped, release.is_out()), (false, true));
+}
+
+/// Work that was taken up and finished again there since it ended is back for that, and its version's being taken back in the same minute is not
+/// said to be why. What was dropped there before does not count as work that the version came out without.
+#[tokio::test]
+async fn no_reason_is_said_that_may_be_another() {
+    let space = Space::new("other-why").await;
+    space.looks().await;
+    let of = json!([{"id": "10080", "name": "1.8", "released": false, "archived": false}]);
+    space.at.edit(0, "QUAY-7", |fields| fields["fixVersions"] = of);
+    space.at.moves(0, "QUAY-4", "Not going to happen");
+    space.after(1).await;
+    assert_eq!(space.item(4).await["state"], "dropped");
+    let is_out = |is_out: bool| move |version: &mut Value| version["released"] = json!(is_out);
+    space.at.version(0, "1.8", is_out(true));
+    space.after(1).await;
+    assert_eq!(
+        last_said(&space.item(7).await),
+        "ended: done; its version is out in Jira"
+    );
+    let line = line_of(&space, "came_out").await;
+    assert_eq!((&line["went"], &line["left"]), (&json!(2), &json!(0)), "{line}");
+
+    tokio::time::sleep(Duration::from_millis(1_100)).await;
+    space.at.moves(0, "QUAY-7", "In review");
+    space.at.moves(0, "QUAY-7", "Shipped");
+    space.at.version(0, "1.8", is_out(false));
+    space.after(1).await;
+    let seven = space.item(7).await;
+    assert_eq!(seven["state"], "open", "{seven}");
+    assert!(!last_said(&seven).contains("its version"), "{seven}");
 }
 
 /// Work that somebody here put into another release than it has there, or into none, is said on the page until both have it in the same one.
@@ -1116,6 +1304,12 @@ async fn an_epic_comes_out_here_once_it_is_done_there() {
         !numbers.iter().any(|number| [6, 7, 8].contains(number)),
         "{numbers:?}"
     );
+    let ended = space.item(6).await;
+    assert_eq!(
+        last_said(&ended),
+        "ended: done; its epic is done in Jira",
+        "{ended}"
+    );
     let after = space.cursor().await;
     space.after(61).await;
     assert_eq!(space.cursor().await, after);
@@ -1123,6 +1317,12 @@ async fn an_epic_comes_out_here_once_it_is_done_there() {
     space.at.moves(0, "PIER-1", "In Progress");
     space.after(1).await;
     assert!(!space.release(id).await.0.is_out());
+    let back = space.item(6).await;
+    assert_eq!(
+        last_said(&back),
+        "reopened; its epic is not done now in Jira",
+        "{back}"
+    );
     let numbers = space.numbers().await;
     assert!(
         [6, 7, 8].iter().all(|number| numbers.contains(number)),
