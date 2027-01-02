@@ -928,7 +928,8 @@ impl Fold {
                 };
                 // Where finished work stays on the lists for a while, what is done here and stands in the last list there is the same in both.
                 // shortcut: a board where such work goes into another list than its last has it on the page still; when a team asks, keep with
-                // each space the list that its finished work goes to.
+                // each space the list that its finished work goes to. What is open there in a list that goes to the last one here is not told then.
+
                 let is_finished = item.state == DONE && finished == Some(item.said.list.as_str());
                 apart.what.retain(|what| *what != Differs::Ended || !is_finished);
                 if !apart.what.is_empty() {

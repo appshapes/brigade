@@ -14,8 +14,8 @@ use brigade_board::versions::Over;
 use brigade_connect::back::{
     Back, Field, Goes, Set, Stayed, Stays, Turns, Way, Went, due, marks, way, with_files,
 };
-use brigade_connect::follow::came_in;
-use brigade_connect::source::{Deed, Does, Label, SourceNote, Takes, Tool};
+use brigade_connect::follow::{came_in, with_others};
+use brigade_connect::source::{Deed, Does, Label, SourceNote, SourcePerson, Takes, Tool};
 use brigade_connect::trello::TRELLO;
 use brigade_connect::trello::asks::with_names;
 use brigade_connect::trello::places::numbers;
@@ -1006,7 +1006,29 @@ fn what_went_there_for_another_team_is_news_here() {
     other.is_in_step();
 }
 
+/// Another team wrote there until a moment ago. What the account did then was theirs, and a step that the server remembers as its own is not.
+#[test]
+fn a_step_that_the_server_remembers_was_for_no_other_team() {
+    let mut both = Both::new();
+    both.there.deeds = [person(OWN, "Brigade (sync)"), SourcePerson::default()]
+        .map(|by| Deed {
+            card: "card6".to_owned(),
+            does: Does::Moves,
+            list: String::new(),
+            by,
+            is_own: true,
+            at: at(5),
+            was: None,
+            off: None,
+        })
+        .into();
+    let source = with_others(&both.source(), &[(at(0), Some(at(5)))]).unwrap();
+    let is_own: Vec<bool> = source.boards[0].deeds.iter().map(|deed| deed.is_own).collect();
+    assert_eq!(is_own, [false, true]);
+}
+
 /// A comment that is deleted there is gone here too, on a card that has comments of ours.
+
 #[test]
 fn a_comment_that_is_deleted_there_is_missed_beside_ours() {
     let mut way = Ways::new();

@@ -169,8 +169,11 @@ pub fn is_for_others(at: Instant, times: &[(Instant, Option<Instant>)]) -> bool 
 #[must_use]
 pub fn with_others(source: &Source, times: &[(Instant, Option<Instant>)]) -> Option<Source> {
     let is_others = |at: Instant| is_for_others(at, times);
+    // What the server remembers of its own steps has nobody's name on it, and was for this team.
+    let is_theirs = |deed: &Deed| !deed.by.id.is_empty() && is_others(deed.at);
     let [board] = &source.boards[..] else { return None };
-    let deeds = board.deeds.iter().any(|deed| deed.is_own && is_others(deed.at));
+    let deeds = { board.deeds.iter() }.any(|deed| deed.is_own && is_theirs(deed));
+
     let cards = { board.cards.iter() }.any(|card| card.is_own && is_others(card.made_at));
     let files = { board.cards.iter() }
         .flat_map(|card| &card.attached)
@@ -180,9 +183,10 @@ pub fn with_others(source: &Source, times: &[(Instant, Option<Instant>)]) -> Opt
     }
     let mut source = source.clone();
     let board = &mut source.boards[0];
-    for deed in board.deeds.iter_mut().filter(|deed| is_others(deed.at)) {
-        deed.is_own = false;
+    for deed in &mut board.deeds {
+        deed.is_own &= !is_theirs(deed);
     }
+
     for card in board.cards.iter_mut().filter(|card| is_others(card.made_at)) {
         card.is_own = false;
     }
@@ -808,6 +812,11 @@ impl<'a> Look<'a> {
         stay.chain(more).cloned().collect()
     }
 
+    /// Whether work that is finished there stays on its board's lists for a while.
+    fn keeps_finished(&self) -> bool {
+        self.source.tool.ended == STANDS_DONE
+    }
+
     /// Whether somebody here changed something later than it was changed there; never where the tool does not say when that was.
     fn is_later_here(&self, ours: Option<Instant>, deed: Option<&Deed>) -> bool {
         ours.zip(deed).is_some_and(|(ours, deed)| ours > deed.at)
@@ -1324,8 +1333,8 @@ impl<'a> Look<'a> {
         }
         let mut moved = self.board.deeds.iter().rev();
         let moved = moved.find(|deed| deed.card == id && deed.does == Does::Moves && deed.list == raw.list);
-        // Where finished work stays on the lists, one of ours that is finished there by now goes into the list for it here.
-        let is_finished = raw.says_done && self.source.tool.ended == STANDS_DONE;
+        // One of ours that is finished there by now goes into the list for it here.
+        let is_finished = raw.says_done && self.keeps_finished();
         let is_ours = moved.is_some_and(|moved| moved.is_own) && !is_finished;
         let is_later = is_ours || self.is_later_here(item.ours.list, moved);
         (to, if is_later { Goes::IsLaterHere } else { Goes::Moves })
@@ -1520,7 +1529,8 @@ impl<'a> Look<'a> {
         let (to, goes) = self.list_then(card);
         let is_moved = goes == Goes::Moves && !(said.list == to && item.list == to);
         let is_elsewhere = had.is_none_or(|had| had.of(Part::Order) != now.of(Part::Order));
-        if is_own(Does::Moves) && is_elsewhere && !is_moved && was.board_id == from.board_id {
+        let is_finished = is_moved && self.keeps_finished();
+        if is_own(Does::Moves) && is_elsewhere && !is_finished && was.board_id == from.board_id {
             // It is where it stands here, unless it was moved here again since.
             let set = Fields {
                 place: { item.place.clone() }.filter(|_| item.list == to && item.place != said.place),
