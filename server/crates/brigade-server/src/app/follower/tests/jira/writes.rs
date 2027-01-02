@@ -490,6 +490,40 @@ async fn what_comes_back_from_there_is_ours() {
     }
 }
 
+/// What somebody here or there does while an end is on its way: a move here stands and goes next, and another end there is Jira's.
+#[tokio::test]
+async fn what_is_done_while_an_end_is_on_its_way_is_whose_it_is() {
+    let space = Space::writes("end").await;
+    let (ends, goes_on) = (("31", "10104", NO_FORM), ("41", "10102", NO_FORM));
+    space.at.opens(0, "QUAY-5", &[ends.clone(), goes_on]);
+    space.does(5, json!({"do": "state", "is": "done"})).await;
+    let goes_on = async {
+        space.does(5, json!({"do": "state", "is": "open"})).await;
+        space.moves(5, "Doing").await;
+    };
+    space.looks_while("1004105 31", goes_on).await;
+    let item = space.item(5).await;
+    let is = (item["state"].as_str(), item["list"].as_str());
+    assert_eq!(is, (Some("open"), Some("doing")), "{item}");
+    space.after(1).await;
+    assert_eq!(
+        (space.status("QUAY-5").as_str(), &space.item(5).await["list"]),
+        ("Under way", &json!("doing"))
+    );
+
+    space.at.opens(0, "QUAY-4", &[ends]);
+    space.does(4, json!({"do": "state", "is": "done"})).await;
+    let drops = async { space.at.moves(0, "QUAY-4", "Not going to happen") };
+    space.looks_while("1004104 31", drops).await;
+    let item = space.item(4).await;
+    
+    let last = item["history"].as_array().unwrap().last().unwrap();
+    assert!(
+        last["theirs"].is_object() && last["theirs"]["old"] != true,
+        "{last}"
+    );
+}
+
 /// Why work that was opened again stays as it is there is said for as long as it is so, also while something else goes.
 #[tokio::test]
 async fn a_reason_stays_while_something_else_goes() {

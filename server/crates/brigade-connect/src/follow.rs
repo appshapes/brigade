@@ -15,7 +15,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use brigade_board::Board;
 use brigade_board::board::TextOf;
 use brigade_board::change::{Fields, MAX_ITEMS, MAX_LISTS, MAX_TAGS};
-use brigade_board::elsewhere::{Added, DELETED, Elsewhere, FOR_SOME, LET_GO, MOVED, STANDS_OPEN, UNREADABLE};
+use brigade_board::elsewhere::{
+    Added, DELETED, Elsewhere, FOR_SOME, LET_GO, MOVED, STANDS_DONE, STANDS_OPEN, UNREADABLE,
+};
 use brigade_board::item::Item;
 use brigade_board::lists::List;
 use brigade_board::place::Place;
@@ -1322,8 +1324,9 @@ impl<'a> Look<'a> {
         }
         let mut moved = self.board.deeds.iter().rev();
         let moved = moved.find(|deed| deed.card == id && deed.does == Does::Moves && deed.list == raw.list);
-        // What is finished there goes into the list for finished work here, whoever did it.
-        let is_ours = moved.is_some_and(|moved| moved.is_own) && !raw.says_done;
+        // Where finished work stays on the lists, one of ours that is finished there by now goes into the list for it here.
+        let is_finished = raw.says_done && self.source.tool.ended == STANDS_DONE;
+        let is_ours = moved.is_some_and(|moved| moved.is_own) && !is_finished;
         let is_later = is_ours || self.is_later_here(item.ours.list, moved);
         (to, if is_later { Goes::IsLaterHere } else { Goes::Moves })
     }

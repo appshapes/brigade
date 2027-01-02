@@ -1132,9 +1132,8 @@ impl Follower {
             if !goes.tags.is_empty() {
                 went.tags.entry(goes.card.clone()).or_default().extend(&goes.tags);
             }
-            if goes.set.way.is_some() {
-                let list = goes.set.list.clone().unwrap_or_default();
-                went.steps.insert(goes.card.clone(), list);
+            if let Some(step) = &goes.step {
+                went.steps.insert(goes.card.clone(), step.clone());
             }
             if let Some(off) = &goes.off {
                 went.off.insert(goes.card.clone(), off.clone());
@@ -1309,7 +1308,7 @@ impl Follower {
         if !kept.went.steps.is_empty()
             && let Some(board) = Arc::make_mut(&mut look.source).boards.first_mut()
         {
-            kept.went.says_whose(board, begun);
+            kept.went.says_whose(board);
         }
         self.meets(with, work, &look.source).await?;
 
