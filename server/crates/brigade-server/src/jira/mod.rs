@@ -54,8 +54,6 @@ const PAGE_WAITS: Duration = Duration::from_secs(if cfg!(test) { 60 } else { 3 }
 
 /// What the operator set up.
 pub struct Setting {
-    /// Whether an owner can let what is changed here go there.
-    pub writes_back: bool,
     /// Where people open it, such as `strait-ferries.atlassian.net`.
     pub site: String,
     pub client_id: String,
@@ -125,7 +123,7 @@ struct State {
 /// Jira, on a server whose operator set it up.
 pub struct Jira {
     site: String,
-    writes_back: bool,
+
     calls: Calls,
     state: Mutex<State>,
     readings: Arc<Readings>,
@@ -176,8 +174,6 @@ pub fn there(space: &SourceBoard, site: &str, (administers, only_reads): (bool, 
 /// What a page is told of the spaces here beside what the team's own record says.
 #[derive(Clone, Default)]
 pub struct SpacesNow {
-    /// Whether an owner can let what is changed here go there.
-    pub writes_back: bool,
     /// Whether the server's id may only read, as far as Jira said.
     pub only_reads: bool,
     /// Within how many hours what Jira did not take is tried again, though nobody changed it there.
@@ -198,7 +194,7 @@ impl Jira {
     pub fn new(setting: Setting) -> Self {
         Self {
             site: setting.site.clone(),
-            writes_back: setting.writes_back,
+
             calls: Calls::new(setting),
             state: Mutex::default(),
             readings: Arc::default(),
@@ -413,7 +409,7 @@ impl Jira {
         let lacks = lacks.filter(|(_, lacks)| !lacks.is_empty()).collect();
         SpacesNow {
             lacks,
-            writes_back: self.writes_back,
+
             only_reads: self.calls.only_reads(),
             again_hours: self.spaces().again_hours(),
         }

@@ -35,10 +35,6 @@ fn there(rights: &str) -> There {
 
 /// Runs the check, and gives back whether it went well, all that it wrote, and what was asked.
 fn checked(name: &str, there: There) -> (bool, String, Vec<Asked>) {
-    checked_with(name, there, false)
-}
-
-fn checked_with(name: &str, there: There, writes_back: bool) -> (bool, String, Vec<Asked>) {
     let at = StandIn::start(move |asked| {
         let own = format!("GET /ex/jira/{SITE}/rest/api/3/myself");
         let questions = ["GET /_edge/tenant_info", "POST /oauth/token", own.as_str()];
@@ -46,11 +42,11 @@ fn checked_with(name: &str, there: There, writes_back: bool) -> (bool, String, V
         let (status, body) = &there[which.expect("this is not to be asked")];
         Said::json(*status, body)
     });
-    let (is_right, wrote) = run(name, &at.url, writes_back);
+    let (is_right, wrote) = run(name, &at.url);
     (is_right, wrote, at.asked())
 }
 
-fn run(name: &str, at: &str, writes_back: bool) -> (bool, String) {
+fn run(name: &str, at: &str) -> (bool, String) {
     let scratch = Scratch::new(&format!("check-jira-{name}"));
     let (secret, file) = (scratch.join("secret"), scratch.join("app.json"));
     std::fs::write(&secret, format!("{SECRET}\n")).unwrap();
@@ -59,7 +55,7 @@ fn run(name: &str, at: &str, writes_back: bool) -> (bool, String) {
         "providers": [{"name": "google", "client_id": "a", "client_secret_file": secret}],
         // As somebody copies it from a browser.
         "jira": {"site": "https://Strait-Ferries.example/jira/projects?page=1", "client_id": "an id",
-            "client_secret_file": secret, "stand_in": at, "write_back": writes_back},
+            "client_secret_file": secret, "stand_in": at},
     });
     std::fs::write(&file, config.to_string()).unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_brigade-server"))
@@ -97,17 +93,10 @@ fn the_operator_is_told_which_site_it_is_whose_the_id_is_and_what_it_may_do() {
         assert_eq!(whole.contains(PASS), at == 2);
     }
 
-    for (writes_back, may) in [
-        (false, "\nThey may read and write. This server only reads.\n"),
-        (
-            true,
-            "\nThey may read and write. Brigade writes in a space once an owner of a team allows it.\n",
-        ),
-    ] {
-        let there = there("read:jira-work write:jira-work read:jira-user");
-        let (is_right, wrote, _) = checked_with("writes", there, writes_back);
-        assert!(is_right && wrote.contains(may), "{wrote}");
-    }
+    let there = there("read:jira-work write:jira-work read:jira-user");
+    let (is_right, wrote, _) = checked("writes", there);
+    let may = "\nThey may read and write. Brigade writes in a space once an owner of a team allows it.\n";
+    assert!(is_right && wrote.contains(may), "{wrote}");
 }
 
 #[test]
@@ -180,7 +169,7 @@ fn the_operator_is_told_what_is_wrong_and_whom_to_ask() {
         assert!(!is_right && wrote.contains(&says), "{says}: {wrote}");
         assert_eq!(asked.len(), questions, "{says}");
     }
-    let (is_right, wrote) = run("down", "http://127.0.0.1:1", false);
+    let (is_right, wrote) = run("down", "http://127.0.0.1:1");
     let says = "strait-ferries.example does not answer. This server has to reach it on port 443.";
     assert!(!is_right && wrote.contains(says), "{wrote}");
 }

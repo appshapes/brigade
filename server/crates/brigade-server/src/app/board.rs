@@ -952,14 +952,9 @@ impl Fold {
                 if tool == JIRA {
                     one["tool"] = json!(tool.key);
                 }
-                let writes_back = tool != JIRA || spaces.writes_back;
-                // While the operator lets nothing go there, what an owner said of it says nothing.
-                let board = &Followed {
-                    writes: board.writes.clone().filter(|_| writes_back),
-                    ..board.clone()
-                };
+
                 let only_reads = match tool == JIRA {
-                    true => spaces.writes_back && spaces.only_reads,
+                    true => spaces.only_reads,
                     false => there.only_reads.contains(id),
                 };
                 if only_reads {
@@ -998,15 +993,14 @@ impl Fold {
                     }
                     if tool == JIRA {
                         one["space"] = space_here(&self.board, id, its.closed.unwrap_or_default());
-                        if writes_back {
-                            one["space"]["ends"] = its.ends.iter().map(end_there).collect();
-                            if one.get("writes").is_some() {
-                                one["writes"]["again_hours"] = json!(spaces.again_hours);
-                                if let Some(lacks) = spaces.lacks.get(id) {
-                                    one["writes"]["lacks"] = json!(lacks);
-                                }
+                        one["space"]["ends"] = its.ends.iter().map(end_there).collect();
+                        if one.get("writes").is_some() {
+                            one["writes"]["again_hours"] = json!(spaces.again_hours);
+                            if let Some(lacks) = spaces.lacks.get(id) {
+                                one["writes"]["lacks"] = json!(lacks);
                             }
                         }
+
                         let copied = copies::were(&self.board, id);
                         if copied > 0 {
                             one["space"]["copied"] = json!(copied);

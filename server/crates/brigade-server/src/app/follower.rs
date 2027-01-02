@@ -259,25 +259,10 @@ impl<T> Clone for With<T> {
 }
 
 impl<T: There> With<T> {
-    /// The boards of this tool that are here, of every team. Where the operator lets nothing go there, each owner's yes ends: what is changed
-    /// here meanwhile would go once they let it again, and the page says that it stays here.
+    /// The boards of this tool that are here, of every team.
     async fn here(&self) -> Result<Vec<AtWork>, brigade_core::Error> {
         let mut all = self.engine.here().await?;
         all.retain(|work| work.tool == T::TOOL);
-        if !self.trello.writes_back() {
-            for work in all.iter_mut().filter(|work| work.followed.writes.is_some()) {
-                let found = Found {
-                    lets_none_go: true,
-                    ..Found::default()
-                };
-                let (team, connection, board) =
-                    (work.team_ref.clone(), work.connection.clone(), work.board.clone());
-                self.engine
-                    .connection(ConnectionAsk::Found(team, connection, board, found))
-                    .await?;
-                work.followed.writes = None;
-            }
-        }
         Ok(all)
     }
 

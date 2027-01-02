@@ -1273,7 +1273,8 @@ impl App {
     }
 
     /// Whether what is changed here can go to a space of Jira by now, which an open window asks again and again; or has it go there, with the
-    /// statuses that an owner named for work that ends here. While the operator lets nothing go there, neither is there.
+    /// statuses that an owner named for work that ends here.
+
     async fn changes_go_to_jira(
         &self,
         engine: &Client,
@@ -1282,10 +1283,8 @@ impl App {
         asked: &Asked,
         headers: &HeaderMap,
     ) -> Result<String, Error> {
-        let jira = self
-            .jira
-            .as_ref()
-            .filter(|jira| tool == AT_JIRA && jira.writes_back());
+        let jira = self.jira.as_ref().filter(|_| tool == AT_JIRA);
+
         let jira = jira.ok_or_else(Error::not_on)?;
         self.way_in(engine, &JIRA, &team_ref, headers).await?;
         let space = asked.must("board")?;

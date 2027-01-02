@@ -2639,15 +2639,14 @@ fn with_their_code(owner: &mut Browser, world: &World, jira: &Jira) -> String {
     }
 }
 
-/// What is changed here goes to a space of Jira once its team's owner let it, and only on a server whose operator lets them. The space itself
-/// has to be here, and work that ends here goes to a status that ends work there.
+/// What is changed here goes to a space of Jira once its team's owner let it. The space itself has to be here, and work that ends here goes to a status that ends work there.
 #[test]
 fn an_owner_lets_changes_go_to_a_space_of_jira() {
     let jira = Jira::start(&["versions"]);
     jira.with(|there| there.writes = true);
     let world = World::new("app-writes-jira");
     let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
-    let mut is = jira.configured(&world.scratch.join(""));
+    let is = jira.configured(&world.scratch.join(""));
     let world = with_tool(world, "jira", is.clone());
     dana.ok(
         &world,
@@ -2679,19 +2678,7 @@ fn an_owner_lets_changes_go_to_a_space_of_jira() {
             std::thread::sleep(Duration::from_millis(20));
         }
     };
-    // As every server is, whose operator said nothing of it.
-    assert_eq!(ready(&mut dana, &world)["space"].get("ends"), None);
-    for (name, asks) in [
-        ("may-write", of.clone()),
-        ("write-back", yes("10104", Some("10105"))),
-        ("new-work-there", of.clone()),
-        ("new-work", yes("", None)),
-    ] {
-        assert_eq!(dana.ask(&world, name, asks).0, 404, "{name}");
-    }
 
-    is["write_back"] = json!(true);
-    let world = with_tool(world, "jira", is.clone());
     let one = ready(&mut dana, &world);
     assert_eq!(
         one["space"]["ends"][1],

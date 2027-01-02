@@ -26,7 +26,6 @@ use crate::trello::{Looked, Trouble};
 
 pub fn setting(at: &StandIn) -> Setting {
     Setting {
-        writes_back: true,
         site: "quay.example".to_owned(),
         client_id: "an-id".to_owned(),
         client_secret: Secret::of(SECRET),

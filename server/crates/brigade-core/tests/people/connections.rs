@@ -986,7 +986,6 @@ fn whoever_is_new_there_is_known_as_nobody_of_the_team() {
         name: Some("Ferries".to_owned()),
         goes: Some(goes("doing")),
         cut: None,
-        lets_none_go: false,
     });
     assert_eq!(
         (rig.its().name.as_str(), &rig.its().goes),

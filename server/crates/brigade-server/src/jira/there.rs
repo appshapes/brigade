@@ -453,10 +453,6 @@ impl There for Jira {
         all.into_iter().map(|label| (label.name.clone(), label)).collect()
     }
 
-    fn writes_back(&self) -> bool {
-        self.writes_back
-    }
-
     async fn bars(&self, space: &str) -> Result<Option<Bar>, Trouble> {
         let space = space.parse().map_err(|_| Trouble::Gone)?;
         Ok(self.rights(space).await?.1)
