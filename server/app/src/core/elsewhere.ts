@@ -104,15 +104,23 @@ const SAID = "an owner of the team said that ";
 /** Whether a line says only that the other tool has now what was changed here: the server did it there, and whoever changed it here is in the line before. */
 export const isEcho = ({ what, by, theirs }: Pick<Event, "what" | "by" | "theirs">): boolean => !!theirs?.old && !by && !theirs.by && !what.startsWith("renumbered from ");
 
-/** What becomes of a card in the other tool and is nobody's act here: some people alone see it, nobody can read it any more, or it is followed again. Each with its words behind the tool's name. */
+/** What becomes of a card in the other tool and is nobody's act here: some people alone see it, nobody can read it any more, or it is followed again; and why work that nobody touched there has ended here or is back. Each with its words behind the tool's name. */
 export const ofTheTool = (tool: string): Record<string, string> => ({
   [`is shown only to some people ${inTool(tool)}`]: "shown only to some people",
   [`cannot be read ${inTool(tool)} any more`]: "cannot be read any more",
   [`comes from ${toolName(tool)} again`]: "followed again",
+  ...Object.fromEntries(WHY.map((why) => [`${why} ${inTool(tool)}`, why])),
 });
-/** Whether the tool stands before a line of the history and no name, also where one is known. */
-export const isTheTools = ({ what, theirs }: Pick<Event, "what" | "theirs">): boolean =>
-  !!theirs && what.split("; ").some((one) => Object.hasOwn(ofTheTool(theirs.tool), one) || LET_ONLY_SOME.test(one));
+const WHY = ["its version is out", "its version is not out now", "its epic is done", "its epic is not done now", "finished for 14 days"];
+/** What a version that comes out there, or is taken back, does to work that is not finished: nobody's act where no name is known. It gives no reason, because somebody may have taken the version off the work itself. */
+export const FOR_A_RELEASE: Record<string, string> = { "said that it is for no release now": "it is for no release now", "said which release it is for": "it is for a release now" };
+/** Whether the tool stands before a line of the history and no name: of `ofTheTool` also where one is known. */
+export function isTheTools({ what, by, theirs }: Pick<Event, "what" | "by" | "theirs">): boolean {
+  if (!theirs) return false;
+  const all = what.split("; ");
+  const isNews = !by && !theirs.old && !all.some((one) => one.startsWith("created in "));
+  return all.some((one) => Object.hasOwn(ofTheTool(theirs.tool), one) || (isNews && Object.hasOwn(FOR_A_RELEASE, one)) || LET_ONLY_SOME.test(one));
+}
 /** A file is gone there or is for some now: which of the two, and who did it, the tool does not say. */
 const LET_ONLY_SOME = /^deleted (a file|\d+ files), or let only some read (it|them)$/;
 

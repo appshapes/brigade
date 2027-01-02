@@ -661,6 +661,7 @@ fn board_of(mut of: Board, mut actions: Vec<Action>, account: &str) -> SourceBoa
         checklists: checklists.remove(&card.id).unwrap_or_default(),
         due: Instant::parse(&card.due),
         says_done: card.complete,
+        because: "",
         files: match card.attached.is_empty() {
             true => card.badges.attachments,
             false => card.attached.iter().filter(|one| one.is_file).count(),

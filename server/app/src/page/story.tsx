@@ -134,11 +134,11 @@ function Changes({ events, byOf, on, had, sought }: { events: Event[]; byOf: (ev
 }
 
 /** What a change did. The words that say it wrote a text, or settled which one stands, lead to that text among those there were. */
-function What({ what, at, theirs, on, had = {} }: Pick<Event, "what" | "at" | "theirs"> & { on: string; had: Texts["had"] }) {
+function What({ what, at, by, theirs, on, had = {} }: Pick<Event, "what" | "at" | "by" | "theirs"> & { on: string; had: Texts["had"] }) {
   const ui = useUi();
   // The name before it says already where that was.
   const isOwn = isNobodys({ what, ...(theirs && { theirs }) });
-  const all = (theirs && !isOwn ? wordsThere(what, theirs) : isOwn ? `${what[0]!.toUpperCase()}${what.slice(1)}` : what).split("; ");
+  const all = (theirs && !isOwn ? wordsThere(what, theirs, by) : isOwn ? `${what[0]!.toUpperCase()}${what.slice(1)}` : what).split("; ");
   return all.map((words, nth) => {
     const field = fieldIn(on, words);
     // Both lead to one window, and one of them is enough.

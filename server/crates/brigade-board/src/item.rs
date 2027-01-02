@@ -289,7 +289,7 @@ impl Item {
                     let settled = set.over.as_ref().map_or(&[][..], |over| &over.next);
                     item.ask(waits, settled, &giving);
                 }
-                item.apply(set, lists, to, waits, &giving, change.theirs.is_some())
+                item.apply(set, lists, to, waits, &giving, change.theirs.as_ref())
             });
             let (put_right, mut is_given) = (right.len(), false);
             if put_right > 0 {
@@ -439,8 +439,10 @@ impl Item {
         to: Option<Who>,
         waits: Option<Vec<Wait>>,
         giving: &Giving,
-        is_theirs: bool,
+        theirs: Option<&Theirs>,
     ) -> Vec<String> {
+        let is_theirs = theirs.is_some();
+        let why = theirs.map_or("", |theirs| &theirs.why);
         let mut what = Vec::new();
         let was = self.number;
         if replace(&mut self.number, set.number.as_ref()) && was != 0 {
@@ -590,7 +592,7 @@ impl Item {
             }
         }
         if let Some(elsewhere) = &set.elsewhere {
-            what.extend(self.set_elsewhere(elsewhere, set.state.is_some()));
+            what.extend(self.set_elsewhere(elsewhere, set.state.is_some(), why));
         }
         what
     }

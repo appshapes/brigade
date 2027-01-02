@@ -2180,6 +2180,7 @@ impl Arrival {
             by: by.to_owned(),
             deleted: false,
             old: self.since.is_none_or(|since| at < since),
+            why: String::new(),
         }
     }
 
