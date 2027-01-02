@@ -1,6 +1,6 @@
 Pier desk (https://quay.example/browse/PIER)
 The highest key is 13.
-What ends work there: [End { id: "10512", name: "Done", is_dropped: false, lacks: Some([]) }]
+What ends work there: [End { id: "10512", also: [], name: "Done", is_dropped: false, lacks: Some([]) }]
 
 == To Do (Some(New))
 

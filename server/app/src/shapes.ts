@@ -1565,6 +1565,8 @@ export interface NamedThere {
 /** A status that ends work in a space of Jira. */
 export interface EndsThere {
   id: string;
+  /** The ids of the others of that name, where a type has one of its own. Any of them can be the one that was chosen. */
+  also?: string[];
   name: string;
   is_dropped: boolean;
   /** The types of work item that have no such status, by their names there. */

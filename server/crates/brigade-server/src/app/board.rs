@@ -1261,6 +1261,9 @@ fn end_there(end: &End) -> Value {
     if let Some(lacks) = end.lacks.as_ref().filter(|lacks| !lacks.is_empty()) {
         one["lacks"] = json!(lacks);
     }
+    if !end.also.is_empty() {
+        one["also"] = json!(end.also);
+    }
     one
 }
 

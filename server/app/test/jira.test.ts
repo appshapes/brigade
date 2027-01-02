@@ -587,8 +587,8 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       const part = its.getByRole("region", { name: "Changes made here" });
       const row = (name: string) => part.getByRole("button", { name: `What is ${name}` });
       const values = async () => (await part.locator(".who-is-who").first().getByRole("listitem").allInnerTexts()).map((text) => text.split("\n").at(-1));
-      const has = async (done_to: string | null, dropped_to: string | null, by = on.board().people[0]!.id) => {
-        switches.stands = { space: { key: "FERRY-41", for_some: 0, hidden: 0, ends: ENDS }, writes: { by, since: "2026-12-31T12:00:00Z", again_hours: 1, done_to, dropped_to } };
+      const has = async (done_to: string | null, dropped_to: string | null, ends = ENDS) => {
+        switches.stands = { space: { key: "FERRY-41", for_some: 0, hidden: 0, ends }, writes: { by: on.board().people[0]!.id, since: "2026-12-31T12:00:00Z", again_hours: 1, done_to, dropped_to } };
         await on.open("jira");
         await part.getByText("Done here", { exact: true }).waitFor();
       };
@@ -616,6 +616,17 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
         await until(() => switches.stands.writes?.dropped_to === null, "the second choice went");
         assert.equal(switches.stands.writes?.done_to, "4");
       }
+      // One whose type has it under an id of its own is no other.
+      const own = ENDS.map((end) => (end.id === "4" ? { ...end, also: ["41"] } : end));
+      await has("41", null, own);
+      assert.deepEqual(await values(), ["goes to Done", "stays as it is there"]);
+      await row("done here").click();
+      assert.deepEqual(await page.getByRole("option").allInnerTexts(), ["Done\nnow", "Released"]);
+      await page.keyboard.press("Escape");
+      // Before the statuses are read, nobody is asked to choose one.
+      await has(null, null, []);
+      assert.deepEqual(await values(), ["waits for a status", "waits for a status"]);
+      assert.equal(await part.getByText("Then it goes there by itself.").count(), 0);
       await has("98", null);
       assert.deepEqual(await values(), ["waits for a status", "stays as it is there"]);
       await part.getByText("What is done here stays as it is there until you choose a status for it again. Then it goes there by itself.").waitFor();

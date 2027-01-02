@@ -8,7 +8,7 @@ import { ago } from "../core/from-trello.ts";
 import { usualOf } from "../core/goes-there.ts";
 import { aKind, barOf } from "../core/in-step.ts";
 import { dayOf } from "../core/project.ts";
-import { goesTo, isLost, lacksSaid, lostSaid, needsSaid, type GoesTo } from "../core/to-jira.ts";
+import { endOf, goesTo, isLost, lacksSaid, lostSaid, needsSaid, type GoesTo } from "../core/to-jira.ts";
 import type { BoardFollowed, EndsThere, MayWriteAnswer, TypeThere } from "../shapes.ts";
 import { Choose, Dialog, Pick, type At } from "./dialog.tsx";
 import { useBoards } from "./elsewhere.tsx";
@@ -103,19 +103,20 @@ export function ToJira({ board, isYours, isOfMany = false }: { board: BoardFollo
 const STAYS = "";
 /** To which status there what ends here goes. Only an owner can `pick` another one. */
 function HowItEnds({ ends, to, waits, pick }: { ends: readonly EndsThere[]; to: GoesTo; waits: boolean; pick: ((to: GoesTo) => void) | undefined }) {
-  const nameOf = (id: string | undefined) => ends.find((end) => end.id === id)?.name;
   // After a start the server has not read yet which statuses there are.
   const isKnown = ends.length > 0;
   const lost = lostSaid(ends, to, pick !== undefined);
   // The server takes none for dropped work without one for done work.
   const areBoth = isLost(ends, to.done) && isLost(ends, to.dropped);
   const row = (what: string, chosen: string | undefined, options: { key: string; name: string }[], picked: ((id: string) => void) | undefined) => {
-    const is = isLost(ends, chosen) ? "waits for a status" : nameOf(chosen) !== undefined ? `goes to ${nameOf(chosen)}` : chosen === undefined ? "stays as it is there" : "goes to the status that was chosen";
+    const end = endOf(ends, chosen);
+    const is = isLost(ends, chosen) ? "waits for a status" : end ? `goes to ${end.name}` : chosen === undefined ? "stays as it is there" : "goes to the status that was chosen";
     const label = `What is ${what.toLowerCase()}`;
+    const ticked = isLost(ends, chosen) ? undefined : end?.id ?? STAYS;
     return (
       <li>
         <span className="cut">{what}</span>
-        {picked && isKnown ? <Choose name={label} is={<span className="cut">{is}</span>} waits={waits}>{(at, close) => <Pick label={label} hint="Find a status…" at={at} close={close} chosen={isLost(ends, chosen) ? undefined : chosen ?? STAYS} options={options} pick={picked} />}</Choose> : <span className="cut">{is}</span>}
+        {picked && isKnown ? <Choose name={label} is={<span className="cut">{is}</span>} waits={waits}>{(at, close) => <Pick label={label} hint="Find a status…" at={at} close={close} chosen={ticked} options={options} pick={picked} />}</Choose> : <span className="cut">{is}</span>}
       </li>
     );
   };

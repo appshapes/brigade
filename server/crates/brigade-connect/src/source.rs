@@ -288,6 +288,8 @@ pub struct SourceRelease {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct End {
     pub id: String,
+    /// The ids of the others of that name: each kind of card can have one of its own.
+    pub also: Vec<String>,
     pub name: String,
     /// Whether the work is not going to be done then.
     pub is_dropped: bool,

@@ -1360,7 +1360,8 @@ impl App {
             done => [done, had.dropped_to],
         });
         let is_had = |id: &String| had.iter().flatten().flatten().any(|had| had == id);
-        let is_there = |id: &String| its.ends.iter().any(|end| end.id == *id) || is_had(id);
+        let is_there =
+            |id: &String| its.ends.iter().any(|end| end.id == *id || end.also.contains(id)) || is_had(id);
         if !([&ends.done].into_iter().chain(&ends.dropped)).all(is_there) {
             return Err(Error::refused_value(
                 "done_to",

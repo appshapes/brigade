@@ -1128,7 +1128,9 @@ pub fn write_back(
         let ends =
             ends.ok_or_else(|| Error::refused_value("done_to", "a status that ends work in this space"))?;
         (space.done_to, space.dropped_to) = (Some(ends.done.clone()), ends.dropped.clone());
-        space.new_as = space.new_as.take().or_else(|| ends.new_as.clone());
+        // Where new work goes there already and nobody knows as what any more, its owner says that by itself.
+        let proposed = ends.new_as.clone().filter(|_| followed.new_work.is_none());
+        space.new_as = space.new_as.take().or(proposed);
     }
     let mut events = Vec::new();
     if followed.writes.is_some() && is_on && followed.space != space {

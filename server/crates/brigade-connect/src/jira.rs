@@ -506,6 +506,7 @@ fn lists(types: &[Type], issues: &[&Issue], settled: &Settled, out: ReleasesAre)
             Some(end) => end.is_dropped |= is_dropped,
             None => lists.ends.push(End {
                 id: status.id.clone(),
+                also: Vec::new(),
                 name: status.name.clone(),
                 is_dropped,
                 lacks: None,
@@ -518,6 +519,16 @@ fn lists(types: &[Type], issues: &[&Issue], settled: &Settled, out: ReleasesAre)
         .filter(|one| !above.contains(one.id.as_str()))
         .collect();
     for end in &mut lists.ends {
+        // Of every type, as whoever chose one may have had it from any.
+        let same = types
+            .iter()
+            .flat_map(|one| &one.statuses)
+            .filter(|status| ends_as(status, &end.name));
+        let also: BTreeSet<&String> = same
+            .map(|status| &status.id)
+            .filter(|id| **id != end.id)
+            .collect();
+        end.also = also.into_iter().cloned().collect();
         let has = |one: &&&Type| one.statuses.iter().any(|status| ends_as(status, &end.name));
         let lacks = of_cards
             .iter()

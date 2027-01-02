@@ -707,6 +707,32 @@ fn what_is_dropped_is_proposed_by_the_name_of_its_status() {
     assert!(ends.len() == 2 && ends.iter().all(|end| !end.is_dropped));
 }
 
+/// A type can have a status of its own under a name that another has. Whoever chose the one is told of both as one.
+#[test]
+fn a_status_is_told_with_each_id_that_its_name_has() {
+    let mut texts = Texts::of("versions");
+    let also = |texts: &Texts| {
+        let ends = texts.read().unwrap().ends.into_iter();
+        ends.map(|end| (end.id, end.also)).collect::<Vec<_>>()
+    };
+    let one = |id: &str, also: &[&str]| (id.to_owned(), also.iter().map(|id| (*id).to_owned()).collect());
+    assert_eq!(also(&texts), [one("10104", &[]), one("10105", &[])]);
+    let mut types: Vec<Value> = serde_json::from_str(&texts.statuses).unwrap();
+    let mut own = { types.iter() }
+        .find(|one| one["name"] == "Task")
+        .unwrap()
+        .clone();
+    (own["id"], own["name"]) = (json!("10099"), json!("Story"));
+    for status in own["statuses"].as_array_mut().unwrap() {
+        if status["id"] == "10104" {
+            status["id"] = json!("910104");
+        }
+    }
+    types.insert(0, own);
+    texts.statuses = json!(types).to_string();
+    assert_eq!(also(&texts), [one("910104", &["10104"]), one("10105", &[])]);
+}
+
 /// Each type of work item can have statuses of its own. What ends work there is told with the types that no such status is for, and as nothing that
 /// a work item could go to where only an epic ends by it.
 #[test]
