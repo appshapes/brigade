@@ -518,7 +518,7 @@ function Beside({ failed, isAsking, isRead, isSent = false, bring, again, whole,
       <div className="body" aria-busy={isAsking}>
         <h2 className="its-title">Bring {name} here?</h2>
         {there && others.length > 0 ? <p>{besideSaid(there.site, name, others)}</p>
-          : there ? <p>Only this space of {there.site} comes here. It follows Jira after that: what changes there changes here. Nothing goes back to Jira yet.</p>
+          : there ? <p>Only this space of {there.site} comes here. It follows Jira after that: what changes there changes here. Nothing goes back to Jira unless you allow it later.</p>
           : whole ? <p>Its boards come here as one board. It follows {tool} after that. What changes there changes here, and Brigade changes nothing on {tool} unless you allow it later.</p> : <p>{from?.workspace ? `Only this board of the workspace ${from.workspace} comes here.` : "Only this board comes here."} It follows {tool} after that: what changes there changes here, and Brigade changes nothing on {tool}.</p>}
         {known > 0 && <p>{known === cards ? (known === 1 ? `Its one ${card} is` : `All ${count(known)} of its ${card}s are`) : known === 1 ? `One of its ${card}s is` : `${count(known)} of its ${card}s are`} here already, and {known === 1 ? "stays" : "stay"} as {known === 1 ? "it is" : "they are"}.</p>}
         {failed && <p ref={alert} role="alert">{failed.first && <><b>{failed.first}</b> </>}{failed.says}{failed.isRefusal && " Nothing was changed."}</p>}

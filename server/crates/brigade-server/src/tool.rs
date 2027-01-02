@@ -174,11 +174,6 @@ pub trait There: Send + Sync + 'static {
     /// All labels of the board that was looked at, with their ids.
     fn labels(look: &Look) -> Vec<(String, Label)>;
 
-    /// Whether the operator lets anything go there at all.
-    fn writes_back(&self) -> bool {
-        true
-    }
-
     /// Why nothing may be written on a board there, where that is so.
     fn bars(&self, board: &str) -> impl Future<Output = Result<Option<Bar>, Trouble>> + Send;
 

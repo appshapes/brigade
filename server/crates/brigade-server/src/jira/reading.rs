@@ -9,7 +9,7 @@ use brigade_connect::apart::apart;
 use brigade_connect::attached::Hangs;
 use brigade_connect::jira::asks::{self, Ask, Came, Id, MOST_ISSUES};
 use brigade_connect::jira::{Answered, Kept, Settled, Wanted};
-use brigade_connect::source::{Gone, SourceBoard};
+use brigade_connect::source::{Gone, How, SourceBoard};
 
 use tokio::time::Instant;
 
@@ -27,6 +27,15 @@ const MOST_BYTES: usize = 64 << 20;
 
 /// More issues that would come than a board takes: nothing of such a space is read whole.
 const MOST_CARDS: usize = 11_000;
+
+/// For so many seconds an issue that the server made and that Jira does not give is not taken for one that was deleted.
+const IS_NEW: i64 = 60;
+
+/// The issues that something goes to, and when the space was read before.
+type Going<'a> = (&'a BTreeSet<String>, Moment);
+
+/// The issues that the server made and that no work item knows yet, each with since when; and the team's other spaces, by their ids.
+type New<'a> = (&'a BTreeMap<String, Moment>, &'a BTreeMap<String, String>);
 
 /// How often the rows are read where the number of issues is another afterwards.
 const TRIES: usize = 3;
@@ -372,7 +381,7 @@ impl Reads<'_> {
         &mut self,
         kept: &mut Kept,
         (minutes, are_all, were_read): (u64, impl FnOnce(bool) -> bool, impl FnOnce()),
-        (going_there, seen): (&BTreeSet<String>, Moment),
+        ((going_there, seen), (made, others)): (Going<'_>, New<'_>),
         (settled, at): (&Settled, Moment),
     ) -> Result<(SourceBoard, bool), Trouble> {
         let (mut whole, _) = self.begun().await?;
@@ -387,8 +396,14 @@ impl Reads<'_> {
             whole.read(|answered| kept.takes(answered, true).ok())?;
             were_read();
         }
+        // The search learns some seconds late of what the server made right before, and that can have left the space already. Jira does not say
+        // that one was deleted, and can have a new one a moment later.
+        let unknown = made.keys().filter(|issue| !kept.has(issue));
+        let unknown: Vec<String> = unknown.cloned().collect();
+        let mut gone = self.went(kept, &unknown, others).await?;
+        gone.retain(|one| one.how != How::Unreadable || made[&one.card].seconds < at.seconds - IS_NEW);
         let missing = kept.epics_missing(settled);
-        let mut is_gone = false;
+        let mut is_gone = !gone.is_empty();
         for some in missing.chunks(MOST_ISSUES) {
             let ids: Result<Vec<Id>, _> = some.iter().map(|id| id.parse()).collect();
             let ask = asks::rows_of(&ids.map_err(|_| Trouble::Unread)?);
@@ -400,7 +415,7 @@ impl Reads<'_> {
                 .flatten()
                 .ok_or(Trouble::Unread)?;
         }
-        // When the account was put out of the space meanwhile, every epic of it seems to be gone.
+        // When the account was put out of the space meanwhile, every issue of it seems to be gone.
         if is_gone {
             self.counted().await?;
         }
@@ -409,6 +424,7 @@ impl Reads<'_> {
         self.wanted(wanted, going_there, &mut whole, &AtomicUsize::new(0))
             .await?;
         let mut space = whole.read(|answered| kept.read(answered, &whole.account, settled, at).ok())?;
+        space.gone.append(&mut gone);
         // What is finished there has left the lists, and can be commented on here and go on all the same.
         let is_there = |issue: &&String| space.cards.iter().any(|card| card.id == **issue);
         let ended: Vec<String> = { going_there.iter() }
@@ -523,8 +539,8 @@ fn reads(calls: &Calls, space: Id) -> Reads<'_> {
 
 /// Reads of a space what was changed in the last so many minutes. The rows of all its issues are read as well where `are_all` says so, which is
 /// told whether Jira counts fewer issues than before; `were_read` is called once they are. Those that are `going` somewhere are read whether
-/// they were changed or not, with their ways and their history, and the space was read before at the time beside them. Beside the space, whether
-/// all rows were read.
+/// they were changed or not, with their ways and their history, and the space was read before at the time beside them. Those that are `new` were
+/// made by the server, and are read or are known to be gone. Beside the space, whether all rows were read.
 ///
 /// # Errors
 /// What Jira did not answer. What was changed is read by the next look then. After `Unread`, `kept` is not to be used any more.
@@ -533,11 +549,11 @@ pub async fn again(
     space: Id,
     kept: &mut Kept,
     how: (u64, impl FnOnce(bool) -> bool, impl FnOnce()),
-    going: (&BTreeSet<String>, Moment),
+    (going, new): (Going<'_>, New<'_>),
     (settled, at): (&Settled, Moment),
 ) -> Result<(SourceBoard, bool), Trouble> {
     let mut reads = reads(calls, space);
-    let read = reads.again(kept, how, going, (settled, at));
+    let read = reads.again(kept, how, (going, new), (settled, at));
     tokio::time::timeout(MOST_TIME, read)
         .await
         .unwrap_or(Err(Trouble::Late))

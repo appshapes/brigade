@@ -284,9 +284,9 @@ impl Calls {
         self.only_reads.load(Ordering::Acquire)
     }
 
-    /// Whether the server's id may write there at all, whatever its account may do in a space.
-    pub async fn writes(&self) -> Result<bool, Trouble> {
-        Ok(self.signed(None).await?.pass.may(WRITES_WORK))
+    /// Whether the server's id has a right at all, whatever its account may do in a space.
+    pub async fn may(&self, right: &str) -> Result<bool, Trouble> {
+        Ok(self.signed(None).await?.pass.may(right))
     }
 
     fn held(&self) -> Option<Instant> {
@@ -425,6 +425,10 @@ impl Calls {
         let mut signed = self.signed(None).await?;
         let mut is_new = false;
         loop {
+            // Jira would refuse it, and no word of it is to leave the server then.
+            if !signed.pass.may(WRITES_WORK) {
+                return Err(Trouble::NotTaken.into());
+            }
             let asked = (write.method, write.path.as_str(), Some(&write.body));
             let reply = self.sent(asked, &signed).await.map_err(|lost| match lost {
                 Lost::Late => Trouble::Late,
