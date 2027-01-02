@@ -18,6 +18,8 @@ use super::{ASKED_EVERY, ASKED_EVERY_WHEN_REFUSED, Jira, LASTS, Setting};
 use crate::gateway::config::Secret;
 use crate::gateway::jira::{ACCOUNT, Jira as StandIn, SECRET};
 use crate::gateway::standin::Said;
+use crate::tool::There;
+use crate::trello::looks::Bar;
 use crate::trello::{Looked, Trouble};
 
 pub fn setting(at: &StandIn) -> Setting {
@@ -64,6 +66,7 @@ pub fn of_files(name: &str) -> SourceBoard {
         rows: &texts(&issues),
         issues: &texts(&issues),
         comments: &of_4,
+        forms: &[],
         named: &named,
         now: None,
     };
@@ -163,6 +166,7 @@ fn the_log_says_what_jira_refuses() {
     );
     assert_eq!(says(asks::versions(10041, 50)), "project/…/version");
     assert_eq!(says(asks::cards(&[20007])), "issue/bulkfetch");
+    assert_eq!(says(asks::form(20007)), "issue/…");
 }
 
 /// The issue was deleted after it was read.
@@ -429,14 +433,51 @@ async fn the_page_says_where_brigade_has_the_rights_of_an_admin() {
 
 #[tokio::test]
 async fn brigade_only_reads_where_its_account_or_its_id_may_do_no_more() {
-    for (edits, writes) in [(true, true), (true, false), (false, true)] {
+    let all = [
+        None,
+        Some("EDIT_ISSUES"),
+        Some("ADD_COMMENTS"),
+        Some("TRANSITION_ISSUES"),
+    ];
+    for (lacks, writes) in all.into_iter().flat_map(|lacks| [(lacks, true), (lacks, false)]) {
         let (at, jira) = way_in();
-        at.with(|there| (there.edits, there.writes) = (edits, writes));
+        at.with(|there| (there.lacks, there.writes) = (lacks, writes));
         at.describe(0, code(&page(&jira, "ferry", "QUAY").await));
         page(&jira, "ferry", "QUAY").await;
-        let found = jira.theirs("ferry", &at.id(0).to_string()).unwrap();
-        assert_eq!(found.only_reads, !(edits && writes));
+        let quay = at.id(0).to_string();
+        let bar = match (lacks, writes) {
+            (None, true) => None,
+            (Some(_), true) => Some(Bar::Board),
+            // Whoever runs the server comes first: a role alone would change nothing.
+            (_, false) => Some(Bar::Key),
+        };
+        assert_eq!(jira.bars(&quay).await, Ok(bar), "{lacks:?}");
+        assert_eq!(jira.theirs("ferry", &quay).unwrap().only_reads, bar.is_some());
+        // That Jira does not say it is no answer.
+        at.with(|there| there.closed = Some("mypermissions"));
+        assert_eq!(jira.bars(&quay).await, Err(Trouble::Refused));
     }
+}
+
+/// A service space has customers in it. It cannot be brought, and looks like one that is not there, whatever code it has. One that is here from
+/// before is read no more.
+#[tokio::test]
+async fn a_service_space_is_not_there() {
+    let (at, jira) = way_in();
+    let (quay, wait) = (at.id(0).to_string(), Duration::from_secs(20));
+    let word = code(&page(&jira, "ferry", "QUAY").await).to_owned();
+    at.describe(0, &word);
+    at.is_a(0, "service_desk");
+    let said = page(&jira, "ferry", "QUAY").await;
+    assert_eq!((code(&said), &said["space"]), (word.as_str(), &Value::Null));
+    at.is_a(0, "business");
+    assert_eq!(page(&jira, "ferry", "QUAY").await["space"]["key"], "QUAY");
+    assert!(jira.look("ferry", &quay, Settled::default(), wait).await.is_ok());
+
+    let is_on = async || jira.is_on(&quay).await;
+    assert_eq!(is_on().await, Ok(true));
+    at.is_a(0, "service_desk");
+    assert_eq!(is_on().await, Ok(false));
 }
 
 /// Whoever shut it can have meant that, also where nobody has brought it yet.

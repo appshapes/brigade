@@ -117,7 +117,12 @@ members!(OfSpace { id: String, key: String, name: String, text = "description": 
 members!(Rights {
     permissions: Permissions
 });
-members!(Permissions { administers = "ADMINISTER_PROJECTS": Right, edits = "EDIT_ISSUES": Right });
+members!(Permissions {
+    administers = "ADMINISTER_PROJECTS": Right,
+    edits = "EDIT_ISSUES": Right,
+    comments = "ADD_COMMENTS": Right,
+    moves = "TRANSITION_ISSUES": Right,
+});
 members!(Right { has = "havePermission": bool });
 
 /// A space that has the code that a team was given, in its description or in its name.
@@ -215,11 +220,15 @@ pub fn with_code(text: &str, named: &Named, code: &str) -> Option<Option<Shown>>
     }))
 }
 
-/// Whether the account has the rights of an admin in a space, and whether it may change work in it.
+/// Whether the account has the rights of an admin in a space, and whether it may change work in it: that is all of it or nothing, because a
+/// role can allow comments alone, and nobody is asked for a role twice.
 #[must_use]
 pub fn rights(text: &str) -> Option<(bool, bool)> {
-    let of: Rights = serde_json::from_str(text).ok()?;
-    Some((of.permissions.administers.has, of.permissions.edits.has))
+    let Rights { permissions: may } = serde_json::from_str(text).ok()?;
+    Some((
+        may.administers.has,
+        may.edits.has && may.comments.has && may.moves.has,
+    ))
 }
 
 #[cfg(test)]

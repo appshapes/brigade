@@ -3,7 +3,7 @@
 use brigade_board::Board;
 use brigade_board::releases::Release;
 use brigade_connect::jira::Settled;
-use brigade_connect::source::{Attached, NotHere};
+use brigade_connect::source::{Attached, NotHere, To, Wants, Way, Ways, When};
 use brigade_core::access::Act;
 use brigade_core::connections::FilesSay;
 use brigade_core::trials::{FILES, For, JIRA as TRIAL};
@@ -18,6 +18,7 @@ use crate::gateway::jira::Jira as StandIn;
 use crate::gateway::standin::{Asked, Said};
 use crate::jira::Jira;
 use crate::jira::tests::{code, page, setting, time_passes as there};
+use crate::trello::looks::Rows;
 
 mod copies;
 
@@ -345,6 +346,80 @@ async fn what_changes_there_changes_here_within_a_minute() {
     let asked = space.at.count("search/jql");
     space.after(1).await;
     assert_eq!(space.at.count("search/jql"), asked);
+}
+
+/// An issue that something is about to go to is read with its ways, though nobody changed it. That writes nothing here, and no other issue is
+/// read for it.
+#[tokio::test]
+async fn an_issue_that_something_goes_to_is_read_with_its_ways() {
+    let space = Space::new("ways").await;
+    space.looks().await;
+    space.after(61).await;
+    let none = json!({});
+    let form = json!({
+        "duedate": {"name": "Due date", "required": true},
+        "resolution": {"name": "Resolution", "required": true},
+    });
+    space.at.opens(
+        0,
+        "QUAY-4",
+        &[("11", "10101", none.clone()), ("21", "10104", none)],
+    );
+    space.at.opens(0, "QUAY-5", &[("31", "10102", form)]);
+    space
+        .at
+        .edit(0, "QUAY-5", |fields| fields["duedate"] = Value::Null);
+    space.after(1).await;
+    let before = space.cursor().await;
+    let rows = space.at.count("search/jql");
+    let work = space.with.followed().await.unwrap().remove(0);
+    let looks = async || {
+        let cards = ["1004104", "1004105"].map(str::to_owned);
+        let what = What::Cards(BTreeSet::from(cards), Rows::new());
+        let look = space
+            .follower
+            .looks(&space.with, &work, what, (None, false))
+            .await;
+        let look = look.ok().flatten().unwrap();
+        let cards = look.source.boards[0].cards.iter();
+        let ways: BTreeMap<i64, Ways> = cards.map(|card| (card.number, card.ways.clone())).collect();
+        (ways, look.rows.len())
+    };
+    let way = |id: &str, to: &str, wants: &[(&str, When)]| Way {
+        id: id.to_owned(),
+        to: To::List(to.to_owned()),
+        wants: { wants.iter() }
+            .map(|(field, when)| Wants {
+                field: (*field).to_owned(),
+                when: *when,
+            })
+            .collect(),
+    };
+    let (ways, rows_now) = looks().await;
+    // No status was chosen for what ends here.
+    let quay_4 = Ways::These(vec![way("11", "10101", &[])]);
+    let wants = [("Due date", When::Before), ("Resolution", When::OnlyDuring)];
+    let quay_5 = Ways::These(vec![way("31", "10102", &wants)]);
+    assert_eq!(ways, BTreeMap::from([(4, quay_4.clone()), (5, quay_5)]));
+    assert_eq!(rows_now, 7, "where the others stand is known still");
+    let asked = space.at.stand_in.asked();
+    let by_itself = |id: &str| { asked.iter() }.filter(|one| one.named().ends_with(id)).count();
+    assert_eq!((by_itself("/issue/1004104"), by_itself("/issue/1004105")), (0, 1));
+    assert_eq!(space.at.count("search/jql"), rows + 1);
+    // It went meanwhile, and the other one does not wait for that.
+    space.at.with(|there| there.missing = Some("issue/1004105"));
+    assert_eq!(looks().await.0, BTreeMap::from([(4, quay_4), (5, Ways::Unknown)]));
+    space.at.with(|there| there.missing = None);
+    assert_eq!(space.cursor().await, before);
+
+    // An ordinary look asks for none.
+    space.at.edit(0, "QUAY-5", |fields| {
+        fields["summary"] = json!("Say when the pass was read")
+    });
+    space.after(1).await;
+    let asked = space.at.stand_in.asked();
+    let mut bodies = { asked.iter() }.filter(|one| one.named().contains("bulkfetch"));
+    assert!(!bodies.next_back().unwrap().body().contains("transitions"));
 }
 
 /// The rows of all were read and what they showed could not be: the next look asks for that again, and not in an hour.

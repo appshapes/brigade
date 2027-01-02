@@ -2826,6 +2826,8 @@ fn copies_of_a_space_follow_it_as_the_look_says() {
 #[test]
 fn a_space_of_jira_is_brought_and_let_go_of() {
     let jira = Jira::start(&["versions"]);
+    // Its id and its account may both write there, and nothing does.
+    jira.with(|there| there.writes = true);
     let world = World::new("app-bring-jira");
     let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
     let is = jira.configured(&world.scratch.join(""));
@@ -2965,9 +2967,11 @@ fn a_space_of_jira_is_brought_and_let_go_of() {
     let whole = rows(&mut kim, &world).0;
     assert_eq!(whole.len(), shown.len() + 3);
 
-    // Nothing goes to Jira, a file neither.
+    // Nothing goes to Jira, a file neither, also where its id and its account may both write. To turn it off is refused by that alone, where a
+    // yes would also need an answer of Trello's today.
     for (name, more) in [
         ("write-back", json!({"is_on": true})),
+        ("write-back", json!({"is_on": false})),
         ("new-work", json!({"is_on": true})),
         ("files-come", json!({"says": "both"})),
         ("files-come", json!({"says": "go"})),

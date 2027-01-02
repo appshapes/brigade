@@ -406,6 +406,15 @@ impl Its {
         self.stands.held = Some(why);
     }
 
+    /// A card is left alone for a while, twice as long each time. How often in a row it was.
+    fn waits_for(&mut self, card: &str) -> u32 {
+        let had = self.failing.get(card).map_or(0, |(times, _)| *times);
+        let wait = LEFT_FIRST.saturating_mul(2_u32.saturating_pow(had));
+        let until = Instant::now() + wait.min(LEFT_AT_MOST);
+        self.failing.insert(card.to_owned(), (had + 1, until));
+        had + 1
+    }
+
     /// This board could not be looked at, though the tool answered for all of them. It is left alone, twice as long each time.
     fn fails(&mut self, why: Held) {
         self.stopped(why);
@@ -933,10 +942,23 @@ impl Follower {
                 return Ok(None);
             };
             let ways = self.ways(with, &work, &look).await?;
-            let told = {
+            // A tool gives no way either where the account may move nothing. That is the board's, and no card's.
+            let has_no_way = ways.stays.iter().any(|one| one.why == Stays::NoWay);
+            if has_no_way {
+                let is_barred = self.bars(with, &work).await;
+                if is_barred.map_err(|trouble| Stopped::Held(Held::By(trouble)))? {
+                    return Ok(None);
+                }
+            }
+            let mut told = {
                 let mut asks = with.trello.requests(&look, &ways.goes);
                 self.tells(with, &work, &ways, &mut asks).await?
             };
+            // They are asked for again in a while, and not only once something is another.
+            for card in &ways.untold {
+                self.at(with, &work, |its| its.waits_for(card));
+                told.failed.insert(card.clone());
+            }
             let Some(rows) = self.at(with, &work, |its| its.rows.clone()) else {
                 return Ok(None);
             };
@@ -1007,13 +1029,7 @@ impl Follower {
                 Card::Failed(why) => {
                     in_a_row += 1;
                     told.failed.insert(goes.card.clone());
-                    let times = self.at(with, work, |its| {
-                        let had = its.failing.get(&goes.card).map_or(0, |(times, _)| *times);
-                        let wait = LEFT_FIRST.saturating_mul(2_u32.saturating_pow(had));
-                        let until = Instant::now() + wait.min(LEFT_AT_MOST);
-                        its.failing.insert(goes.card.clone(), (had + 1, until));
-                        had + 1
-                    });
+                    let times = self.at(with, work, |its| its.waits_for(&goes.card));
                     if times >= FAILS_UNTIL_SAID {
                         told.not_taken.push(goes.number);
                     }
@@ -1033,15 +1049,18 @@ impl Follower {
 
     /// Whether the server may only read at that board, as the tool says now. Nothing is known where it says nothing.
     async fn is_barred<T: There>(&self, with: &With<T>, work: &AtWork) -> bool {
-        let Ok(bar) = with.trello.bars(&work.board).await else {
-            return false;
-        };
+        self.bars(with, work).await.unwrap_or(false)
+    }
+
+    /// The same for whoever has to know it, or else why the tool did not say.
+    async fn bars<T: There>(&self, with: &With<T>, work: &AtWork) -> Result<bool, Trouble> {
+        let bar = with.trello.bars(&work.board).await?;
         let yes = work.followed.writes.as_ref().map(|writes| writes.since);
         self.at(with, work, |its| {
             its.stands.bar = bar;
             its.barred = bar.and(yes).map(|yes| (Instant::now() + BARRED_FOR, yes));
         });
-        bar.is_some()
+        Ok(bar.is_some())
     }
 
     /// Has one thing be done there, at its turn. The owner can take the yes back, or have it wait, while many are on their way: it is

@@ -44,6 +44,7 @@ pub struct Whole {
     issues: Vec<String>,
     /// Beside the id of the issue that they are of.
     comments: Vec<(String, String)>,
+    forms: Vec<String>,
     /// The same in the older form, of the issues that have a file and a comment for some only.
     named: Vec<(String, String)>,
     /// What time it was there, once its first answers were here.
@@ -70,6 +71,7 @@ impl Whole {
             comments: &beside(&self.comments),
             named: &beside(&self.named),
             now: self.now,
+            forms: &texts(&self.forms),
         };
         apart(|| read(&answered)).flatten().ok_or(Trouble::Unread)
     }
@@ -208,6 +210,27 @@ impl Reads<'_> {
         Ok(())
     }
 
+    /// Those issues whole, each with the steps that are open from where it stands.
+    async fn going(&mut self, ids: &[String], whole: &mut Whole) -> Result<(), Trouble> {
+        let before = whole.issues.len();
+        self.issues(ids, asks::going, whole, &AtomicUsize::new(0)).await?;
+        let mut with_forms = Vec::new();
+        for text in &whole.issues[before..] {
+            let of = apart(|| asks::of_going(text, self.space)).flatten();
+            with_forms.extend(of.ok_or(Trouble::Unread)?);
+        }
+        for issue in with_forms {
+            let form = asks::form(issue);
+            // It can have gone since: then nothing is known of its steps, and the other issues do not wait for it.
+            let text = self.calls.of_typed(&form, |text| Some(Some(text.to_owned())));
+            if let Some(text) = text.await? {
+                self.takes(&text)?;
+                whole.forms.push(text);
+            }
+        }
+        Ok(())
+    }
+
     /// The comments of an issue that did not come with it, and whether one of them is for some only. None where it had another number of them
     /// meanwhile: one that was deleted moves the next page, and the one that is passed over can be for some only.
     async fn comments(&mut self, one: Came, whole: &mut Whole) -> Result<Option<bool>, Trouble> {
@@ -305,6 +328,7 @@ impl Reads<'_> {
         &mut self,
         kept: &mut Kept,
         (minutes, are_all, were_read): (u64, impl FnOnce(bool) -> bool, impl FnOnce()),
+        going: &BTreeSet<String>,
         (settled, at): (&Settled, Moment),
     ) -> Result<(SourceBoard, bool), Trouble> {
         let (mut whole, _) = self.begun().await?;
@@ -335,8 +359,12 @@ impl Reads<'_> {
         if is_gone {
             self.counted().await?;
         }
-        let wanted = kept.wanted(settled, at);
+        kept.reads_again(going);
+        let mut wanted = kept.wanted(settled, at);
+        let (going, cards) = wanted.cards.into_iter().partition(|issue| going.contains(issue));
+        wanted.cards = cards;
         self.wanted(&wanted, &mut whole, &AtomicUsize::new(0)).await?;
+        self.going(&going, &mut whole).await?;
         let space = whole.read(|answered| kept.read(answered, &whole.account, settled, at).ok())?;
         Ok((space, are_all))
     }
@@ -404,7 +432,8 @@ fn reads(calls: &Calls, space: Id) -> Reads<'_> {
 }
 
 /// Reads of a space what was changed in the last so many minutes. The rows of all its issues are read as well where `are_all` says so, which is
-/// told whether Jira counts fewer issues than before; `were_read` is called once they are. Beside the space, whether they were.
+/// told whether Jira counts fewer issues than before; `were_read` is called once they are. Those that are `going` somewhere are read whether
+/// they were changed or not, with their ways. Beside the space, whether all rows were read.
 ///
 /// # Errors
 /// What Jira did not answer. What was changed is read by the next look then. After `Unread`, `kept` is not to be used any more.
@@ -413,10 +442,11 @@ pub async fn again(
     space: Id,
     kept: &mut Kept,
     how: (u64, impl FnOnce(bool) -> bool, impl FnOnce()),
+    going: &BTreeSet<String>,
     (settled, at): (&Settled, Moment),
 ) -> Result<(SourceBoard, bool), Trouble> {
     let mut reads = reads(calls, space);
-    let read = reads.again(kept, how, (settled, at));
+    let read = reads.again(kept, how, going, (settled, at));
     tokio::time::timeout(MOST_TIME, read)
         .await
         .unwrap_or(Err(Trouble::Late))

@@ -39,6 +39,10 @@ fn post(path: &str, body: &Value) -> Ask {
     }
 }
 
+/// The kinds of space that come, as each question for one names them. In a service space a company's customers write, so it does not come, and looks
+/// like a space that is not there.
+const KINDS: &str = "typeKey=software,business";
+
 /// The space that was named with its name and its description, where the account can open it. Jira finds none for a key in small letters.
 #[must_use]
 pub fn named(named: &Named) -> Ask {
@@ -46,28 +50,32 @@ pub fn named(named: &Named) -> Ask {
         Named::Key(key) => format!("keys={key}"),
         Named::Space(id) => format!("id={id}"),
     };
-    get(format!("/rest/api/3/project/search?{one}&expand=description"))
+    get(format!(
+        "/rest/api/3/project/search?{one}&{KINDS}&expand=description"
+    ))
 }
 
-/// Whether the account has the rights of an admin in that space, and whether it may change work in it.
+/// Whether the account has the rights of an admin in that space, and those that it takes to change work in it.
 #[must_use]
 pub fn rights(space: Id) -> Ask {
     get(format!(
-        "/rest/api/3/mypermissions?permissions=ADMINISTER_PROJECTS,EDIT_ISSUES&projectId={space}"
+        "/rest/api/3/mypermissions?permissions=ADMINISTER_PROJECTS,EDIT_ISSUES,ADD_COMMENTS,TRANSITION_ISSUES&projectId={space}"
     ))
 }
 
 /// The space with the number of its issues, where the account can open it.
 #[must_use]
 pub fn space(id: Id) -> Ask {
-    get(format!("/rest/api/3/project/search?id={id}&expand=insight"))
+    get(format!(
+        "/rest/api/3/project/search?id={id}&{KINDS}&expand=insight"
+    ))
 }
 
 /// These spaces, [`MOST_SPACES`] of them at the most, as [`space`] asks for one: those of them that the account can open.
 #[must_use]
 pub fn spaces(ids: &[Id]) -> Ask {
     let ids: String = ids.iter().map(|id| format!("id={id}&")).collect();
-    get(format!("/rest/api/3/project/search?{ids}expand=insight"))
+    get(format!("/rest/api/3/project/search?{ids}{KINDS}&expand=insight"))
 }
 
 /// The statuses that each of its types can have.
@@ -117,18 +125,39 @@ fn search(of: &str, next: Option<&str>) -> Ask {
 }
 
 fn of(ids: &[Id], fields: &[&str]) -> Ask {
+    post("/rest/api/3/issue/bulkfetch", &these(ids, fields))
+}
+
+fn these(ids: &[Id], fields: &[&str]) -> Value {
     let ids: Vec<String> = ids.iter().map(Id::to_string).collect();
-    post(
-        "/rest/api/3/issue/bulkfetch",
-        &json!({"issueIdsOrKeys": ids, "fields": fields}),
-    )
+    json!({"issueIdsOrKeys": ids, "fields": fields})
 }
 
 /// So many issues with all that they have, [`MOST_ISSUES`] of them at the most, each with its newest 20 comments. The rank and the sprint are
 /// under names of that Jira's own, and the page says how many other fields stay there.
 #[must_use]
 pub fn cards(ids: &[Id]) -> Ask {
-    of(ids, &["*all", "-worklog"])
+    of(ids, &WHOLE)
+}
+
+const WHOLE: [&str; 2] = ["*all", "-worklog"];
+
+/// The same with the steps that are open from where each stands. Of a step that has a form it is said that it has one, and never what the form
+/// asks for, whatever is asked.
+#[must_use]
+pub fn going(ids: &[Id]) -> Ask {
+    let mut body = these(ids, &WHOLE);
+    body["expand"] = json!(["transitions"]);
+    post("/rest/api/3/issue/bulkfetch", &body)
+}
+
+/// The steps of one issue with what the form of each asks for, what the issue has of that by now, and what can be filled in on it as it is. Jira
+/// says the last of the fields alone that are asked for.
+#[must_use]
+pub fn form(issue: Id) -> Ask {
+    get(format!(
+        "/rest/api/3/issue/{issue}?fields=*all,-comment,-worklog&expand=transitions.fields,editmeta"
+    ))
 }
 
 /// The same for epics, with what is used of one.
@@ -296,6 +325,24 @@ pub fn of_issues(text: &str) -> Option<(Vec<Came>, usize)> {
     Some((of.issues.iter().map(one).collect::<Option<_>>()?, of.errors.len()))
 }
 
+members!(Going { issues: Vec<Goes> });
+members!(Goes { id: String, fields: Stands, steps = "transitions": Vec<Step> });
+members!(In { id: String });
+members!(Stands { space = "project": In, level = "security": Option<serde::de::IgnoredAny> });
+members!(Step { has_form = "hasScreen": Option<bool> });
+
+/// The issues of which a step has a form, or can have one. With the form comes the whole text, so one that only some may read by now, or
+/// that is in another space, is not among them.
+#[must_use]
+pub fn of_going(text: &str, space: Id) -> Option<Vec<Id>> {
+    let of: Going = serde_json::from_str(text).ok()?;
+    let is_ours = |one: &&Goes| one.fields.level.is_none() && one.fields.space.id.parse() == Ok(space);
+    let has_form = |one: &&Goes| one.steps.iter().any(|step| step.has_form != Some(false));
+    { of.issues.iter().filter(is_ours).filter(has_form) }
+        .map(|one| one.id.parse().ok())
+        .collect()
+}
+
 /// A page of comments.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Comments {
@@ -326,7 +373,7 @@ mod tests {
         assert_eq!(
             (ask.path.as_str(), ask.body),
             (
-                "/rest/api/3/project/search?id=10001&id=10002&expand=insight",
+                "/rest/api/3/project/search?id=10001&id=10002&typeKey=software,business&expand=insight",
                 None
             )
         );
@@ -351,6 +398,24 @@ mod tests {
         assert_eq!(of_spaces(text).as_deref(), Some(&all[..]));
         assert_eq!(of_spaces(r#"{"values": [{"id": "none"}]}"#), None);
         assert_eq!(of_spaces("no answer of Jira's"), None);
+    }
+
+    /// With a form comes the whole text. Jira can also leave out whether a step has one.
+    #[test]
+    fn a_form_is_asked_for_only_of_an_issue_that_everybody_may_read_here() {
+        let one = |id: &str, space: &str, level: Value, step: Value| json!({"id": id, "fields": {"project": {"id": space}, "security": level}, "transitions": [step]});
+        let (form, none) = (json!({"hasScreen": true}), Value::Null);
+        let all = json!({"issues": [
+            one("1", "10001", none.clone(), form.clone()),
+            one("2", "10001", none.clone(), json!({"hasScreen": false})),
+            one("3", "10001", none.clone(), json!({})),
+            one("4", "10001", none.clone(), json!({"hasScreen": null})),
+            one("5", "10001", json!({"id": "7"}), form.clone()),
+            one("6", "10002", none, form.clone()),
+            {"id": "7", "transitions": [form]},
+            {"id": "8", "fields": {"project": {"id": "10001"}}},
+        ]});
+        assert_eq!(of_going(&all.to_string(), 10_001), Some(vec![1, 3, 4]));
     }
 
     #[test]

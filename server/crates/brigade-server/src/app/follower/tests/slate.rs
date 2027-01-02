@@ -150,6 +150,85 @@ async fn a_card_goes_by_a_way_that_is_open() {
     assert_eq!((&stands["stays"], &item["list"]), (&Value::Null, &json!("todo")));
 }
 
+/// A tool gives no way also where the account may move nothing. Then the board says what Brigade may do, and no card says that it has no way.
+#[tokio::test]
+async fn no_way_at_all_can_be_a_right_that_is_missing() {
+    let site = Site::<Slate>::at("ways-barred").await;
+    site.looks(true).await;
+    site.writes_back().await;
+    let card = site.there(|there, board| {
+        there.writes = false;
+        there.numbered(board, 41)
+    });
+    site.with.trello.says().ways.insert(card, Ways::These(Vec::new()));
+    let item = site.item(41).await;
+    site.acts(json!({"do": "move", "id": item["id"], "list": "todo"}))
+        .await;
+    site.looks(false).await;
+    let stands = site.stands().await;
+    assert_eq!(
+        (&stands["writes"]["bar"], &stands["stays"]),
+        (&json!("key_only_reads"), &Value::Null)
+    );
+    assert_eq!(site.written().len(), 0);
+
+    // With the right the card says it, because then it is so.
+    site.there(|there, _| there.writes = true);
+    site.after(61).await;
+    site.after(1).await;
+    let stands = site.stands().await;
+    assert_eq!(stands["writes"]["bar"], Value::Null);
+    assert_eq!(
+        stands["stays"],
+        json!([{"number": 41, "why": "no_way", "field": "list"}])
+    );
+}
+
+/// Where the tool does not say whether the account may move anything, no card says that it has no way. It is asked again.
+#[tokio::test]
+async fn a_right_that_was_not_told_is_said_of_no_card() {
+    let site = Site::<Slate>::at("ways-right-untold").await;
+    site.looks(true).await;
+    site.writes_back().await;
+    let card = site.there(|there, board| {
+        there.mood.fails = Some("permissions,dateExpires".to_owned());
+        there.numbered(board, 41)
+    });
+    site.with.trello.says().ways.insert(card, Ways::These(Vec::new()));
+    let item = site.item(41).await;
+    site.acts(json!({"do": "move", "id": item["id"], "list": "todo"}))
+        .await;
+    site.looks(false).await;
+    assert_eq!(site.stands().await["stays"], Value::Null);
+    site.there(|there, _| there.mood.fails = None);
+    site.after(61).await;
+    let stands = site.stands().await;
+    assert_eq!(
+        stands["stays"],
+        json!([{"number": 41, "why": "no_way", "field": "list"}])
+    );
+}
+
+/// Where the tool does not say where a card can go, nothing is said of it, and it is asked again though nobody changed anything.
+#[tokio::test]
+async fn a_card_whose_ways_were_not_told_is_asked_about_again() {
+    let site = Site::<Slate>::at("ways-untold").await;
+    site.looks(true).await;
+    site.writes_back().await;
+    let card = site.there(|there, board| there.numbered(board, 41));
+    site.with.trello.says().ways.insert(card.clone(), Ways::Unknown);
+    let item = site.item(41).await;
+    site.acts(json!({"do": "move", "id": item["id"], "list": "todo"}))
+        .await;
+    site.looks(false).await;
+    let stands = site.stands().await;
+    assert_eq!((&stands["stays"], site.written().len()), (&Value::Null, 0));
+    site.with.trello.says().ways.remove(&card);
+    site.after(61).await;
+    let list = site.there(|there, board| there.list_named(board, "Next up"));
+    assert_eq!(site.card(&card)["idList"], json!(list));
+}
+
 /// A card whose answer was lost is found by the mark that it was asked for with, whoever did what there meanwhile.
 #[tokio::test]
 async fn a_lost_card_is_found_by_its_mark() {

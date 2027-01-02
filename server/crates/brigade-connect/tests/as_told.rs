@@ -570,6 +570,12 @@ fn a_card_goes_by_a_way_that_it_has() {
         stays(Stay::AsksDuring, &["Resolution"])
     );
     assert_eq!(with(Ways::Unknown), (vec![], vec![]));
+    // What a field is called there is shown here, and nobody looked through it.
+    let named = ("Gate code, password: Quay-7-gate!", When::Before);
+    assert_eq!(
+        with(Ways::These(vec![leads("31", list("Next up"), &[named])])),
+        stays(Stay::AsksFirst, &["Gate code, password: [password left out]"])
+    );
 }
 
 /// Where several lists there are one here, the first that the card has a way to is taken.
