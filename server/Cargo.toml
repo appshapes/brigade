@@ -11,7 +11,7 @@ members = ["crates/*"]
 [workspace.package]
 # The version of Brigade's last release (ADR 0110), as in VERSION beside this file; `make release` writes both and the
 # lock file, and a test holds the two equal.
-version = "0.78.0"
+version = "0.79.0"
 edition = "2024"
 # 1.89 is what Cavalry needs (its log directory's lock); edition 2024 needs 1.85.
 rust-version = "1.89"
