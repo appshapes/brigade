@@ -969,7 +969,7 @@ impl Follower {
             let (Some(look), Some(work)) = (look, may_go(with, work).await?) else {
                 return Ok(None);
             };
-            let ways = self.ways(with, &work, &look).await?;
+            let ways = self.ways(with, &work, &look).await?.of(&some);
             // A tool gives no way either where the account may move nothing. That is the board's, and no card's.
             let has_no_way = ways.stays.iter().any(|one| one.why == Stays::NoWay);
             if has_no_way {
@@ -1132,8 +1132,8 @@ impl Follower {
             if !goes.tags.is_empty() {
                 went.tags.entry(goes.card.clone()).or_default().extend(&goes.tags);
             }
-            if let (Some(list), Some(_)) = (&goes.set.list, &goes.set.way) {
-                went.steps.insert(goes.card.clone(), list.clone());
+            if let Some(step) = &goes.step {
+                went.steps.insert(goes.card.clone(), step.clone());
             }
             if let Some(off) = &goes.off {
                 went.off.insert(goes.card.clone(), off.clone());
@@ -1307,16 +1307,17 @@ impl Follower {
         if !look.is_whole {
             look.has_labels(self.at(with, work, |its| its.labels.clone()));
         }
-        if !kept.went.steps.is_empty()
-            && let Some(board) = Arc::make_mut(&mut look.source).boards.first_mut()
-        {
-            kept.went.says_whose(board, begun);
-        }
         self.meets(with, work, &look.source).await?;
 
         let (mut place, mut cards, mut told, mut unsure) = (Some(place), 0, None, 0);
         let (mut left_alone, mut copied) = (Vec::new(), Those::default());
         for round in 1..=ROUNDS {
+            // In each of them, because one that is on no list any more comes only once it was asked for by itself.
+            if !kept.went.steps.is_empty()
+                && let Some(board) = Arc::make_mut(&mut look.source).boards.first_mut()
+            {
+                kept.went.says_whose(board);
+            }
             let came = write(self, with, work, (&look, begun), &kept, place.take().flatten()).await?;
             let Came {
                 changes,
