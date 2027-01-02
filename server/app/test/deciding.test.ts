@@ -512,13 +512,22 @@ for (const browser of BROWSERS) {
     const order = (await waits.locator("li .the-asked").allInnerTexts()).map((line) => [QUESTION, WINTER, SPRING].find((question) => line.includes(question))!);
     assert.equal(order.filter(Boolean).length, 3);
     // The next one, and not its button.
+    // The clock stands still from the press on, so that the second one is within its time on a slow machine too.
+    await page.evaluate(() => {
+      const [now, at] = [performance.now.bind(performance), performance.now()];
+      let more = 0;
+      performance.now = () => at + more;
+      Object.assign(window, { later: () => (more = 1000), goesOn: () => (performance.now = now) });
+    });
     await answer(order[1]!);
     await until(async () => (await has(page)).startsWith("a: ") && (await has(page)).includes(order[2]!), "the line after it");
     await page.keyboard.press("Enter");
     assert.ok(page.url().endsWith("/home"), "the second press opens nothing");
-    await page.waitForTimeout(450);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle), "solid", "it is seen which one letters act on");
+    await page.evaluate("later()");
     await page.keyboard.press("Enter");
     await panel(page).waitFor();
+    await page.evaluate("goesOn()");
     await page.keyboard.press("Escape");
     await panel(page).waitFor({ state: "detached" });
     // The one before, where none is after it.
@@ -545,6 +554,62 @@ for (const browser of BROWSERS) {
     answers(session, id, other, "At midnight", NOOR.name);
     await waits.getByText("asks you no longer").waitFor();
     assert.ok((await has(page)).startsWith("a: "));
+    // What was said of the first one is not said again: nothing was said since.
+    assert.equal(await heard(page), `A session of ${NOOR.name} answered this question.`);
+  });
+
+  each("whoever presses with the mouse sees which line has the focus then, also where a button takes none", async (session, page, id) => {
+    for (const question of [QUESTION, WINTER]) asks(session, `items/${id}`, { question });
+    await session.open("home");
+    const waits = page.getByRole("region", { name: "Waiting on you" });
+    await waits.getByRole("button", { name: `Answer: ${QUESTION}` }).click();
+    await dialog(page).getByText("At noon").click();
+    await dialog(page).getByRole("button", { name: /^Answer/ }).click();
+    await until(async () => (await has(page)).startsWith("a: ") && (await has(page)).includes(WINTER), "the other line");
+    const isSeen = () => page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle === "solid");
+    assert.ok(await isSeen());
+    asks(session, `items/${id}`, { question: SPRING });
+    const late = page.getByRole("button", { name: "Something new for you" });
+    await late.waitFor();
+    // Safari gives the page the focus and not the button.
+    await late.evaluate((button) => (document.getElementById("main")!.focus(), (button as HTMLElement).click()));
+    await until(async () => (await has(page)).startsWith("a: ") && (await has(page)).includes(SPRING), "the line that came");
+    assert.ok(await isSeen());
+  });
+
+  each("whoever hears the page is told when what they were on goes with its work item, and not when they leave the page", async (session, page, id) => {
+    asks(session, `items/${id}`);
+    await session.open(`board/${id}`);
+    await asked(page).getByRole("radio").first().focus();
+    elsewhere(session.board(), { do: "state", id, is: "done" });
+    await asked(page).waitFor({ state: "detached" });
+    await until(async () => (await heard(page)) === "What you were on is gone.", "that it is gone");
+    // The same one a second time, and then once more when they leave.
+    const again = async () => {
+      elsewhere(session.board(), { do: "state", id, is: "open" });
+      await asked(page).getByRole("radio").first().focus();
+    };
+    await again();
+    elsewhere(session.board(), { do: "state", id, is: "done" });
+    await asked(page).waitFor({ state: "detached" });
+    await until(() => page.evaluate(() => document.activeElement?.className === "beside"), "the focus with the work item");
+    await until(async () => (await heard(page)) === "What you were on is gone.", "that it is gone again");
+    await again();
+    await page.evaluate(() => {
+      // The first sentence stands there still: what counts is what comes after it.
+      const now = () => [...document.querySelectorAll("p.said[role=status]")].map(({ textContent }) => textContent).join("");
+      const all = [now()];
+      new MutationObserver(() => void (now() !== all.at(-1) && all.push(now()))).observe(document.body, { childList: true, characterData: true, subtree: true });
+      Object.assign(window, { allSaid: all });
+    });
+    await page.evaluate((path) => (history.pushState({}, "", path), dispatchEvent(new PopStateEvent("popstate"))), page.url().replace(/board.*/, "timeline"));
+    await asked(page).waitFor({ state: "detached" });
+    elsewhere(session.board(), { do: "state", id, is: "done" });
+    // The page has heard of it by the time that it has what came after it.
+    elsewhere(session.board(), { do: "comment", id, text: "Done since noon." });
+    await page.goBack();
+    await panel(page).getByText("Done since noon.").waitFor();
+    assert.deepEqual(await page.evaluate("allSaid.slice(1).filter((said) => said.includes('gone'))"), []);
   });
 
   each("a question on a work item that somebody else answers gives the focus to the next one, and then to the work item", async (session, page, id) => {
@@ -555,6 +620,7 @@ for (const browser of BROWSERS) {
     await asked(page).first().getByRole("radio").first().focus();
     answers(session, id, first, "At midnight", NOOR.name);
     await until(async () => (await has(page)) === `h2: ${WINTER}`, "the next question");
+    assert.equal(await page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle), "solid");
     await until(async () => (await heard(page)) === `A session of ${NOOR.name} answered this question.`, "who it was");
     await asked(page).getByRole("radio").first().focus();
     await page.keyboard.press("1");

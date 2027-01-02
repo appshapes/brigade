@@ -6,6 +6,7 @@ import type { Comment, Decision as Said, DecisionOption, Wait } from "../shapes.
 import { isSaidOf, type ActOn } from "../core/acts.ts";
 import { byVersion, isDecision, isOpen, outcomeOf, settling, type Decided } from "../core/decisions.ts";
 import { ofProject, onProject } from "../core/named.ts";
+import { hasEnded } from "../core/view.ts";
 import { dayOf, labelOf, requirementOf } from "../core/project.ts";
 import type { Shown } from "../core/store.ts";
 import { isOnePerson, personNow } from "../core/view.ts";
@@ -13,7 +14,7 @@ import { useRefusedHere } from "./again.tsx";
 import { Keys } from "./commands.tsx";
 import { atOf, Dialog, focused, isSend, Pick, type At } from "./dialog.tsx";
 import { draftOf, onDraft, putDraft, useChoice, useDraft } from "./drafts.ts";
-import { nearOf, says, staysNear, useStaysNear, type Near } from "./focus.ts";
+import { nearOf, staysNear, takes, useStaysNear, useTaken, type Near, type Taken } from "./focus.ts";
 import { Grows } from "./grows.tsx";
 import { notAsked } from "./elsewhere.tsx";
 import { Icon } from "./icons.tsx";
@@ -405,10 +406,9 @@ function OneAsked({ one, all, on }: { one: Decided; all: readonly Comment[]; on:
     card.current.querySelector<HTMLElement>("[data-first]")?.focus();
     ui.write(undefined);
   }, [isWanted, isThere, ui]);
-  const [isTaken, setTaken] = useState(false);
-  if (!isThere) return isTaken && <SaysWho on={on} version={version} said={() => setTaken(false)} />;
+  if (!isThere) return null;
   return (
-    <Card at={card} took={() => setTaken(true)}>
+    <Card at={card} took={(place) => takes({ on, version, place })}>
       <By one={one} does="asks" whom="you" />
       <h2>{question}</h2>
       {isOpen(one.decision) && <Needed by={by} />}
@@ -418,24 +418,40 @@ function OneAsked({ one, all, on }: { one: Decided; all: readonly Comment[]; on:
 }
 
 /** A component of its own, because it has to know where it stood before it is taken away. */
-function Card({ at, took, children }: { at: RefObject<HTMLElement | null>; took: () => void; children: ReactNode }) {
+function Card({ at, took, children }: { at: RefObject<HTMLElement | null>; took: (place: HTMLElement | null) => void; children: ReactNode }) {
   return <section ref={useStaysNear(took, at)} className="asks-you" aria-label="A question for you">{children}</section>;
 }
 
-/** What had the focus went because somebody else answered: whoever hears the page is told who. Of what they did themselves they hear nothing. */
-export function SaysWho({ on, version, said }: { on: string; version: string; said: () => void }) {
+/** What had the focus went because of somebody else: whoever hears the page is told who it was. Of what they did themselves they hear nothing. */
+export function SaysWho() {
+  const taken = useTaken();
+  const [said, say] = useState<{ of: Taken; words: string }>();
+  return (
+    <>
+      <p className="said" role="status">{said && said.of === taken ? said.words : ""}</p>
+      {taken && <WhoTook key={taken.nth} {...taken} say={(words) => say({ of: taken, words })} />}
+    </>
+  );
+}
+
+function WhoTook({ on, version, place, say }: Taken & { say: (words: string) => void }) {
   const shown = useShown();
+  const { store } = useTeam();
   const all = useCommentsOf(on);
   const question = all && byVersion(all, version)?.decision;
   const last = question && settling(question, all).at(-1);
-  const words = !all || (question && !last && question.reads !== "withdrawn") ? undefined
-    : !last ? "What you were on is gone."
-      : isYou(shown, last.by_id) ? "" : `${last.session ? "A session of " : ""}${last.by ? signed(shown, last.by, last.by_id, called(shown, last.by), last.theirs) : "Somebody"} answered this question.`;
+  const item = onProject(on) ? undefined : shown.byId.get(on);
+  const isOver = question?.reads === "withdrawn" || (!!all && !question) || (!onProject(on) && (!item || hasEnded(item)));
+  const words = last ? (isYou(shown, last.by_id) ? "" : `${last.session ? "A session of " : ""}${last.by ? signed(shown, last.by, last.by_id, called(shown, last.by), last.theirs) : "Somebody"} answered this question.`)
+    : isOver ? "What you were on is gone." : undefined;
+  // What they do themselves, and a page or a panel that they left, is no news to them.
+  const isTheirs = store.isSending(on);
+  const isOut = useRef(false);
   useEffect(() => {
-    if (words === undefined) return;
-    if (words) says(words);
-    said();
-  }, [words]);
+    isOut.current ||= isTheirs || !place?.isConnected;
+    if (words && !isOut.current) say(words);
+    isOut.current ||= words !== undefined;
+  }, [words, isTheirs]);
   return null;
 }
 

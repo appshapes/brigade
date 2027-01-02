@@ -6,8 +6,8 @@ import { inShort } from "../core/marks.ts";
 import type { Comment, Given, Item, ItemWhole, AnsweredQuestion, OpenQuestion, OwnerTold, ReleaseName } from "../shapes.ts";
 import { questions, useAsks } from "./asks.ts";
 import { useFocusBack } from "./back.ts";
-import { goesToWhatComes, useStaysNear } from "./focus.ts";
-import { asksYou, SaysWho } from "./decision.tsx";
+import { goesToWhatComes, takes, useStaysNear } from "./focus.ts";
+import { asksYou } from "./decision.tsx";
 import { follow, linesOf, takenIn, type AskedLine } from "../core/asked.ts";
 import { textOf } from "../core/decided.ts";
 import { backWords, cameOut, notOut, outWords } from "../core/changed.ts";
@@ -255,7 +255,7 @@ function Waited({ shown, line: { id, words, is }, fresh }: { shown: Shown; line:
 }
 
 /** It goes when somebody else answers, and leaves the focus to its line. */
-function Answer({ words, open, took }: { words: string; open: () => void; took: () => void }) {
+function Answer({ words, open, took }: { words: string; open: () => void; took: (place: HTMLElement | null) => void }) {
   return <button ref={useStaysNear<HTMLButtonElement>(took)} type="button" className="end" aria-haspopup="dialog" aria-label={`Answer: ${words}`} onClick={open}>Answer</button>;
 }
 
@@ -276,10 +276,8 @@ function Question({ shown, line: { id: place, words, is }, version, fresh }: { s
   // What a requirement is called is read with its project, for as long as the line is there.
   useEffect(() => (project ? store.opened(ofProject(project)) : undefined), [store, project]);
   const one = id !== undefined && requirement ? requirementOf(shown.pages, id)?.one : undefined;
-  const [isTaken, setTaken] = useState(false);
   const says = (
     <>
-      {isTaken && id !== undefined && <SaysWho on={id} version={version} said={() => setTaken(false)} />}
       <Writer shown={shown} name={asked?.by} id={asked?.by_id} />
       <span className="change">
         {item ? <Title item={item}><span className="number">{numbered(item)}</span> {item.title}</Title> : <span className="title">{one ? <><span className="number">{labelOf(one)}</span> {one.title.text}</> : project ? shown.projects?.find((one) => one.id === project)?.name : "A requirement"}</span>}
@@ -290,7 +288,7 @@ function Question({ shown, line: { id: place, words, is }, version, fresh }: { s
       {fresh && <New />}
     </>
   );
-  const answer = is === "waits" && id !== undefined && <Answer words={words} took={() => setTaken(true)} open={() => (opened(whose, keptBy(place), [version]), ui.setOver({ is: "answer", id, version }))} />;
+  const answer = is === "waits" && id !== undefined && <Answer words={words} took={(place) => takes({ on: id, version, place })} open={() => (opened(whose, keptBy(place), [version]), ui.setOver({ is: "answer", id, version }))} />;
   if (item) return <Row item={item} act={answer} fresh={fresh}>{says}</Row>;
   if (!project) return <li><div className="room">{says}</div></li>;
   const address = `projects/${project}${requirement ? `#${requirement}` : ""}`;

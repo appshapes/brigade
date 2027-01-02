@@ -13,7 +13,7 @@ import { isDone, labelOf, nameOfProject, releaseName, requirementOf } from "../c
 import { settledBy } from "../core/texts.ts";
 import { inOrder } from "../core/view.ts";
 import { formOf } from "./again.tsx";
-import { useSaid } from "./focus.ts";
+import { SaysWho } from "./decision.tsx";
 import { Follows } from "./followed.tsx";
 import { asked, inSight, useAsks } from "./asks.ts";
 import { PAGES, TopBar, useWhose } from "./bar.tsx";
@@ -393,7 +393,7 @@ function Told() {
         )}
       </div>
       <Hints />
-      <p className="said" role="status">{useSaid()}</p>
+      <SaysWho />
     </div>
   );
 }

@@ -1,8 +1,11 @@
 // Where the keyboard's focus goes when what had it goes away: as near to where it was as it can. That is the same line, also when it
 // reads otherwise now, else the next one of its list, the one before, the list's heading, what it stands in, and the top of the page.
 // In a line it goes to the title and never to a button, so that a key which is pressed twice does nothing to a line that nobody has read.
+// One thing is not so: when a teammate takes away a whole card or line that letters act on, the focus stays on nothing, and letters do
+// nothing until the person goes on. The next card must not get a letter that was meant for the one that is gone.
 
 import { useLayoutEffect, useRef, useSyncExternalStore, type RefObject } from "react";
+import { show } from "./ui.tsx";
 
 /** What stands around something, from when it was there. */
 export interface Near {
@@ -28,7 +31,7 @@ export function nearOf(at: Element): Near {
   const nth = line ? all.indexOf(line) : 0;
   const holds: HTMLElement[] = [];
   for (let one = at.closest<HTMLElement>(HOLDS); one; one = one.parentElement?.closest<HTMLElement>(HOLDS) ?? null) holds.push(one);
-  return { line, others: [...all.slice(nth + 1), ...all.slice(0, nth).reverse()], part: line?.parentElement?.closest("section") ?? null, holds };
+  return { line, others: [...all.slice(nth + 1), ...all.slice(0, nth).reverse()], part: (line ? line.parentElement : at)?.closest("section") ?? null, holds };
 }
 
 /** What a line is called by. A comment has no title, and is read from its beginning. */
@@ -49,27 +52,35 @@ export function goTo(to: HTMLElement | null | undefined, from?: Near): void {
   // A heading or a line takes the focus only when it is said of it.
   if (to.tabIndex < 0 && !to.hasAttribute("tabindex")) to.tabIndex = -1;
   to.focus({ preventScroll: true });
-  if (to !== theMain() && !to.matches(HOLDS)) to.scrollIntoView({ block: "nearest" });
+  if (to !== theMain() && !to.matches(HOLDS)) {
+    to.scrollIntoView({ block: "nearest" });
+    // Letters act on it from now on, so it is seen which one it is, also by whoever pressed with the mouse.
+    show(to);
+  }
   if (from?.line?.contains(to)) return;
   const at = performance.now();
   const onKey = (event: KeyboardEvent) => {
     if (event.key === "Enter" && (event.repeat || performance.now() - at < TWICE)) event.preventDefault();
-    else to.removeEventListener("keydown", onKey);
   };
   to.addEventListener("keydown", onKey);
   to.addEventListener("blur", () => to.removeEventListener("keydown", onKey), { once: true });
 }
 
-let said = "";
+/** A question that had the focus and went with it: what it stands on, its version, and the page or the panel that it was in. */
+export interface Taken { on: string; version: string; place: HTMLElement | null }
+let taken: (Taken & { nth: number }) | undefined;
+let times = 0;
 const hearing = new Set<() => void>();
-/** For whoever hears the page and does not see it: one sentence, when somebody else took away what had the focus. */
-export function says(words: string): void {
-  said = words;
+export function takes(is: Taken | undefined): void {
+  if (!is && !taken) return;
+  // The same one can go a second time.
+  taken = is && { ...is, nth: ++times };
   for (const hears of hearing) hears();
 }
-export const useSaid = (): string => useSyncExternalStore((hears) => (hearing.add(hears), () => hearing.delete(hears)), () => said);
+export const useTaken = (): (Taken & { nth: number }) | undefined => useSyncExternalStore((hears) => (hearing.add(hears), () => hearing.delete(hears)), () => taken);
 
-type Move = { from?: Near | undefined; to: () => HTMLElement | null | undefined; isBehind: boolean };
+/** `isOnPage`: the page itself had the focus when they pressed, as in Safari, which gives a button none. */
+type Move = { from?: Near | undefined; to: () => HTMLElement | null | undefined; isBehind: boolean; isOnPage?: boolean };
 let moves: Move[] = [];
 /**
  * Gives the focus on once the page is drawn, when nothing has it. Before a late frame several can ask: what the person did last
@@ -81,7 +92,8 @@ function whenDrawn(move: Move): void {
   requestAnimationFrame(() => {
     const all = moves;
     moves = [];
-    if (document.activeElement && document.activeElement !== document.body) return;
+    const at = document.activeElement;
+    if (at && at !== document.body && !(at === theMain() && all.at(-1)!.isOnPage)) return;
     const own = all.filter(({ isBehind }) => !isBehind).reverse();
     for (const { from, to } of own.length > 0 ? own : all) {
       const place = to();
@@ -94,9 +106,9 @@ function whenDrawn(move: Move): void {
 /** For an act that takes away what it was pressed on: the focus stays near that. */
 export function staysNear(near: Near | undefined): void {
   // It may stand among others by now.
-  says("");
+  takes(undefined);
   const from = near?.line?.isConnected ? { ...nearOf(near.line), holds: near.holds } : near;
-  whenDrawn({ from, to: () => from && nearest(from), isBehind: false });
+  whenDrawn({ from, to: () => from && nearest(from), isBehind: false, isOnPage: document.activeElement === theMain() });
 }
 
 /** For a button that brings something and goes: the focus goes to the first line that was not there before. */
@@ -109,11 +121,12 @@ export function goesToWhatComes(): void {
       return first && titleOf(first);
     },
     isBehind: false,
+    isOnPage: document.activeElement === theMain(),
   });
 }
 
-/** For what can go while it has the focus: that stays near it. `took` hears that it went with the focus in it. */
-export function useStaysNear<T extends HTMLElement>(took?: () => void, at?: RefObject<T | null>): RefObject<T | null> {
+/** For what can go while it has the focus: that stays near it. `took` hears that it went with the focus in it, and from where. */
+export function useStaysNear<T extends HTMLElement>(took?: (place: HTMLElement | null) => void, at?: RefObject<T | null>): RefObject<T | null> {
   const own = useRef<T>(null);
   const its = at ?? own;
   const hears = useRef(took);
@@ -125,11 +138,11 @@ export function useStaysNear<T extends HTMLElement>(took?: () => void, at?: RefO
       const over = document.activeElement?.closest("dialog");
       const isIn = it.contains(document.activeElement);
       if (!isIn && !over) return;
-      says("");
+      takes(undefined);
       const from = nearOf(it);
       const back = () => whenDrawn({ from, to: () => nearest(from), isBehind: !isIn });
       back();
-      if (isIn) hears.current?.();
+      if (isIn) hears.current?.(it.closest<HTMLElement>(".beside, .page"));
       else over?.addEventListener("close", back, { once: true });
     };
   }, []);
