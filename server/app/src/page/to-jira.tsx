@@ -47,7 +47,6 @@ export function ToJira({ board, isYours }: { board: BoardFollowed; isYours: bool
   const [asks, setAsks] = useState<"to go" | "to stop">();
   const button = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  
   const { name, writes, paused, cut, only_reads, space } = board;
   const waits = writes && !cut && (paused ? `While ${name} is paused nothing goes there. What is changed here meanwhile goes once it goes on.` : barOf(board) && `They go to ${name} once Brigade may change work items there again.`);
   const goes = writes && !cut;
