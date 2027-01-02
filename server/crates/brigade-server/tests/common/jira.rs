@@ -41,6 +41,9 @@ const TAKES: [&str; 5] = ["summary", "description", "duedate", "fixVersions", "a
 /// What can be asked of the history here: it has more, such as what a comment said that somebody deleted.
 const HISTORY: [&str; 3] = ["summary", "description", "assignee"];
 
+/// The right of an id to change the order of issues, which is one of its own.
+pub const RANKS: &str = "write:issue:jira-software";
+
 /// The field that the made-up spaces have the rank in.
 const RANK: &str = "customfield_10019";
 
@@ -121,7 +124,7 @@ pub struct There {
     pub is_refused: bool,
     /// Whether the account has the rights of an admin in every space.
     pub administers: bool,
-    /// The one right to change work that the account does not have, in every space.
+    /// The one right to change work that the account does not have, in every space, or [`RANKS`] that the id does not have.
     pub lacks: Option<&'static str>,
     /// The account of somebody whom it lets have no work.
     pub lets_not: Option<&'static str>,
@@ -432,10 +435,12 @@ impl There {
             "POST /oauth/token" => {
                 assert!(asked.body().ends_with(&format!("client_secret={SECRET}")));
                 self.passes += 1;
-                let rights = format!(
-                    "read:jira-work read:jira-user{}",
-                    if self.writes { " write:jira-work" } else { "" }
-                );
+                let mut rights = vec!["read:jira-work", "read:jira-user"];
+                if self.writes {
+                    rights.extend(["write:jira-work", RANKS]);
+                }
+                rights.retain(|right| self.lacks != Some(right));
+                let rights = rights.join(" ");
                 return Said::json(
                     200,
                     &json!({"access_token": self.pass(), "expires_in": self.lasts, "scope": rights}),
@@ -632,7 +637,7 @@ impl There {
 
     /// What it is told to do to an issue.
     fn told(&mut self, id: &str, what: &str, asked: &Value) -> Said {
-        if !self.writes {
+        if !self.writes || (what == "rank" && self.lacks == Some(RANKS)) {
             return Said::json(
                 401,
                 &json!({"code": 401, "message": "Unauthorized; scope does not match"}),

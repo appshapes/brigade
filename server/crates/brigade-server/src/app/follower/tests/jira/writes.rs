@@ -17,6 +17,8 @@ impl Space {
         // What the server may do stands in its pass, and the next one says so.
         space.at.with(|there| there.writes = true);
         space.after(61).await;
+        // The app asks this right before it takes an owner's yes.
+        assert_eq!(space.with.trello.bars(&space.id).await, Ok(None));
         space.ends_go_to(Some("10105")).await;
         space
     }
@@ -1006,23 +1008,31 @@ async fn what_the_account_may_not_say_there_stays_here() {
 
     let to_do = space.at.fields(0, "QUAY-5")["status"].clone();
     space.at.edit(0, "QUAY-13", |fields| fields["status"] = to_do);
-    space.at.with(|there| there.lacks = Some("SCHEDULE_ISSUES"));
-    space.after(61).await;
-    let other = space.order("To do").await[0];
-    space.puts(other, "To do", "bottom").await;
-    for minutes in [1, 61] {
-        space.after(minutes).await;
+    // The order takes a right of the account in the space, and one of the id beside the right to write.
+    for (so_far, lacks) in (2..).zip(["SCHEDULE_ISSUES", RANKS]) {
+        space.at.with(|there| there.lacks = Some(lacks));
+        space.after(61).await;
+        let other = space.order("To do").await[0];
+        space.puts(other, "To do", "bottom").await;
+        for minutes in [1, 61] {
+            space.after(minutes).await;
+        }
+        let told = (space.told().len(), space.stays().await);
+        assert_eq!(told, (so_far, Value::Null), "{lacks}");
+        assert_eq!(space.order("To do").await.last(), Some(&other));
+        space.at.with(|there| there.lacks = None);
+        for minutes in [61, 1] {
+            space.after(minutes).await;
+        }
+        assert_eq!(
+            space.told()[so_far..],
+            [format!("10041{other:02} rank")],
+            "{lacks}"
+        );
     }
-    assert_eq!((space.told().len(), space.stays().await), (2, Value::Null));
-    assert_eq!(space.order("To do").await.last(), Some(&other));
-    space.at.with(|there| there.lacks = None);
-    for minutes in [61, 1] {
-        space.after(minutes).await;
-    }
-    assert_eq!(space.told()[2..], [format!("10041{other:02} rank")]);
 }
 
-/// An account that may not change the issues any more stops all of it, says so once, and nothing is lost: it goes when the account may again.
+/// An id that may only read by now stops all of it, and no word of it leaves the server. Nothing is lost: it goes when the id may write again.
 #[tokio::test]
 async fn what_waits_for_a_right_goes_once_it_is_there() {
     let space = Space::writes("rights").await;
@@ -1041,6 +1051,12 @@ async fn what_waits_for_a_right_goes_once_it_is_there() {
     let told = space.told().len();
     space.after(1).await;
     assert_eq!(space.told().len(), told);
+    let sent = |id: &str| {
+        space
+            .at
+            .count(&format!("POST /ex/jira/{SITE}/rest/api/3/issue/{id}/comment"))
+    };
+    assert_eq!((sent("1004104"), sent("1004105")), (0, 0));
     space.at.with(|there| there.writes = true);
     space.after(61).await;
     assert_eq!(space.told()[told..], ["1004104 comment", "1004105 comment"]);

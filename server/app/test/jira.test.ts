@@ -114,7 +114,7 @@ test("how work ends there is what was chosen, or else the first status of each k
   assert.deepEqual(goesTo(ends(ENDS.slice(0, 2))), { done: "4", dropped: undefined }, "nothing there ends dropped work");
   assert.deepEqual(goesTo({ ...ends(ENDS), writes }), { done: "5", dropped: undefined }, "it was chosen that it stays");
   assert.equal(goesTo(ends([])), undefined, "the space was not read yet");
-  assert.equal(goesTo({}), undefined, "the operator does not let it");
+  assert.equal(goesTo({}), undefined, "nothing is known of it");
   assert.deepEqual(lacksSaid(ENDS, { done: "4", dropped: "6" }), ["A Bug has no “Rejected” in Jira. One that is dropped here stays as it is there."]);
   assert.deepEqual([lacksSaid(ENDS, { done: "4", dropped: "7" }), lacksSaid(ENDS, { done: "4", dropped: undefined })], [[], []]);
   const many = [{ ...ENDS[0]!, lacks: ["Bug", "Story", "Spike", "Improvement"] }];
@@ -467,13 +467,13 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       const lets = part.getByRole("button", { name: "Let them go to Jira…" });
       const stays = "A work item that is moved or commented on here keeps its place in Jira.";
 
-      // A server whose operator does not let it says nothing more.
-      switches.stands = { space: { key: "FERRY-41", for_some: 0, hidden: 0 } };
+      // Until the server has read how work ends there, nothing can be pressed.
+      switches.stands = { space: { key: "FERRY-41", for_some: 0, hidden: 0, ends: [] } };
       await on.open("jira");
       await part.getByText(stays, { exact: true }).waitFor();
       assert.equal(await part.getByRole("button").count(), 0);
 
-      // One that lets it and has an id that only reads says whose it is to change that.
+      // A server with an id that only reads says whose it is to change that.
       const space = { key: "FERRY-41", for_some: 0, hidden: 0, ends: ENDS };
       switches.stands = { space, only_reads: true };
       await on.open("jira");

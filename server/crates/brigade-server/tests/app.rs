@@ -2788,11 +2788,12 @@ fn an_owner_lets_changes_go_to_a_space_of_jira() {
         }
         yes
     };
+    // How work ends there is not in the record: after a start it is read again.
     let ready = |browser: &mut Browser, world: &World| {
         let deadline = Instant::now() + Duration::from_secs(120);
         loop {
             let one = browser.ok(world, "followed", json!({"team_ref": world.team}))["boards"][0].clone();
-            if one["read"].is_string() {
+            if one["read"].is_string() && one["space"]["ends"][0].is_object() {
                 return one;
             }
             assert!(Instant::now() < deadline, "{one}");
@@ -2947,8 +2948,29 @@ fn an_owner_lets_changes_go_to_a_space_of_jira() {
     assert_eq!(kim.ask(&world, "write-back", no.clone()).0, 403);
     assert_eq!(dana.ask(&world, "write-back", yes("10104", None)).0, 404);
     assert_eq!(dana.ok(&world, "write-back", no), json!({"writes": false}));
-    let world = with_tool(world, "jira", is);
+    let world = with_tool(world, "jira", is.clone());
     assert_eq!(ready(&mut kim, &world).get("writes"), None);
+    let wrote = |world: &World| std::fs::read_to_string(&world.server.stderr).unwrap();
+    let does_nothing = "jira.write_back in the app's configuration does nothing, and can be taken out";
+    assert!(!wrote(&world).contains(does_nothing));
+
+    // An id that may only read holds it back for every team, and a line from before the first release with this changes nothing.
+    jira.with(|there| there.writes = false);
+    let mut with_the_line = is;
+    with_the_line["write_back"] = json!(true);
+    let world = with_tool(world, "jira", with_the_line);
+    assert_eq!(ready(&mut dana, &world)["only_reads"], json!(true));
+    assert!(wrote(&world).contains(does_nothing));
+    assert_eq!(
+        dana.ok(&world, "may-write", of.clone())["bar"],
+        json!("key_only_reads")
+    );
+    let (status, error) = dana.ask(&world, "write-back", yes("10104", None));
+    assert_eq!(
+        (status, &error["details"]["reason"]),
+        (409, &json!("key_only_reads")),
+        "{error}"
+    );
 }
 
 /// Work that somebody copied from a space by a script before it came is tied to it by the owner's press, and the look says before which, and

@@ -14,7 +14,7 @@ use super::files::{names, picture, store_of};
 use super::*;
 use crate::app::arrivals::{Arrivals, is_cut};
 use crate::engine::AppAsk;
-use crate::gateway::jira::Jira as StandIn;
+use crate::gateway::jira::{Jira as StandIn, RANKS, SITE};
 use crate::gateway::standin::{Asked, Said};
 use crate::jira::Jira;
 use crate::jira::tests::{code, page, setting, time_passes as there};

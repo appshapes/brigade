@@ -76,7 +76,7 @@ fn the_operator_is_told_which_site_it_is_whose_the_id_is_and_what_it_may_do() {
     assert_eq!(
         wrote,
         "Jira takes the id and the secret. They are of the account Brigade, for the Jira at strait-ferries.example.\n\
-         They may only read. That is enough to bring a space here.\n\
+         They may only read. That is enough to bring a space here, and nothing that changes here goes to Jira.\n\
          Somebody lets Brigade into a private space by this address: brigade-4k2m9x7qpd@serviceaccount.example\n"
     );
     assert_eq!(asked.len(), 3);
@@ -93,11 +93,15 @@ fn the_operator_is_told_which_site_it_is_whose_the_id_is_and_what_it_may_do() {
         assert_eq!(whole.contains(PASS), at == 2);
     }
 
-    let there = there("read:jira-work write:jira-work read:jira-user");
-    let (is_right, wrote, _) = checked("writes", there);
-    let may = "\nThey may read and write. Brigade writes in a space once an owner of a team allows it.\n\
-               If no team is to change anything in this Jira, give the server an id that may only read.\n";
-    assert!(is_right && wrote.contains(may), "{wrote}");
+    let all = "read:jira-work write:jira-work read:jira-user write:issue:jira-software";
+    for (rights, lacks) in [(all, false), (all.rsplit_once(' ').unwrap().0, true)] {
+        let (is_right, wrote, _) = checked("writes", there(rights));
+        let may = "\nThey may read and write. Brigade writes in a space once an owner of a team allows it.\n\
+                   If no team is to change anything in this Jira, give the server an id that may only read.\n";
+        assert!(is_right && wrote.contains(may), "{wrote}");
+        let order = "\nThe order of work items stays as it is in Jira: that takes the right write:issue:jira-software too, and another id.\n";
+        assert_eq!(wrote.contains(order), lacks, "{wrote}");
+    }
 }
 
 #[test]

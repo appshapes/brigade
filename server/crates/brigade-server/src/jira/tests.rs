@@ -18,7 +18,7 @@ use super::calls::{Calls, refusal};
 use super::reading::whole;
 use super::{ASKED_EVERY, ASKED_EVERY_WHEN_REFUSED, Jira, LASTS, Setting};
 use crate::gateway::config::Secret;
-use crate::gateway::jira::{ACCOUNT, Jira as StandIn, SECRET};
+use crate::gateway::jira::{ACCOUNT, Jira as StandIn, RANKS, SECRET};
 use crate::gateway::standin::Said;
 use crate::tool::{NotDone, There};
 use crate::trello::looks::Bar;
@@ -527,6 +527,7 @@ async fn brigade_only_reads_where_its_account_or_its_id_may_do_no_more() {
         ("ASSIGN_ISSUES", Some(vec!["assign"])),
         ("CREATE_ISSUES", Some(vec!["make"])),
         ("SCHEDULE_ISSUES", None),
+        (RANKS, None),
     ] {
         let (at, jira) = way_in();
         at.with(|there| (there.lacks, there.writes) = (Some(lacks), true));

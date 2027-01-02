@@ -22,6 +22,8 @@ pub const PASS: &str = "/oauth/token";
 pub const READS_WORK: &str = "read:jira-work";
 pub const READS_PEOPLE: &str = "read:jira-user";
 pub const WRITES_WORK: &str = "write:jira-work";
+/// The order of work is in another part of Jira, which takes a right of its own beside that one.
+pub const RANKS_WORK: &str = "write:issue:jira-software";
 
 members!(Site { id = "cloudId": String });
 members!(Given { pass = "access_token": String, may = "scope": String, lasts = "expires_in": u64 });

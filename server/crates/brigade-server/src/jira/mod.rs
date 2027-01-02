@@ -24,7 +24,7 @@ use std::time::Duration;
 
 use brigade_connect::jira::asks::{self, Ask, Id};
 use brigade_connect::jira::differs::differs;
-use brigade_connect::jira::way::{self, May, Named, Own, Shown};
+use brigade_connect::jira::way::{self, May, Named, Own, RANKS_WORK, Shown, WRITES_WORK};
 use brigade_connect::jira::{JIRA, Settled};
 use brigade_connect::source::{ReleasesAre, Source, SourceBoard};
 use brigade_connect::withheld::looked_through;
@@ -348,9 +348,12 @@ impl Jira {
     /// What the account may do in a space, and what keeps the server from changing anything there. Its id comes first:
     /// Jira says what the account may do whatever the id may, and the other way round.
     async fn rights(&self, space: Id) -> Result<(BTreeSet<May>, Option<Bar>), Trouble> {
-        let may = self.calls.read(&asks::rights(space), way::rights).await?.1;
+        let mut may = self.calls.read(&asks::rights(space), way::rights).await?.1;
+        if !self.calls.may(RANKS_WORK).await? {
+            may.remove(&May::Rank);
+        }
         self.state().may.insert(space, may.clone());
-        let bar = match self.calls.writes().await? {
+        let bar = match self.calls.may(WRITES_WORK).await? {
             false => Some(Bar::Key),
             true => (!may.contains(&May::Change)).then_some(Bar::Board),
         };

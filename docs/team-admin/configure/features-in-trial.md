@@ -316,7 +316,7 @@ The page **Jira**, under **The team**, tells everybody in the team how many work
 
 ### Let changes go to Jira
 
-On the page **Jira**, under **Changes made here stay here**, an owner of the team presses **Let them go to Jira…**. The window first looks whether Brigade may change work items in the space. Until it may, it gives you its address, for an admin of the space to let it, and goes on by itself. Then you read what your yes means, and say how work ends there. From then on:
+On the page **Jira**, under **Changes made here stay here**, an owner of the team presses **Let them go to Jira…**. Where the team has several spaces, each has its own line there, with **Let them go there…**. The window first looks whether Brigade may change work items in the space. Until it may, it gives you its address, for an admin of the space to let it, and goes on by itself. Then you read what your yes means, and say how work ends there. From then on:
 
 | Here | In Jira |
 | --- | --- |
@@ -353,7 +353,7 @@ Once changes go to a space, work that is made here can get a work item there:
 
 - The server makes it within seconds, with the title and the description. Who has it, its tags and its status follow. Comments from before stay here, and so do its files.
 - **It gets its key from Jira then,** and is found by the number that it had as well.
-- **When Jira's answer is lost,** the server finds out what became of it. Now and then nothing tells. Then the work item says so, and nothing more is made before somebody looked: one that is there comes here as a work item of its own, and you say **Only here** at this one. If there is none, press **Put it there**.
+- **When Jira's answer is lost,** the server finds out what became of it. Now and then nothing tells. Then the work item says so, and no second one is made for it before somebody looked: one that is there comes here as a work item of its own, and you say **Only here** at this one. If there is none, press **Put it there**.
 - **Once it is there, it stays there.** Turning the switch off, or **Only here**, does not take it back.
 
 

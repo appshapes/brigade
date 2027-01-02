@@ -1,7 +1,7 @@
 //! What the operator is told of the server's account at Jira. Who runs this server need not be who runs the Jira, so a sentence says whom
 //! to ask where only the other can mend it.
 
-use brigade_connect::jira::way::{READS_PEOPLE, READS_WORK, WRITES_WORK, Wrong};
+use brigade_connect::jira::way::{RANKS_WORK, READS_PEOPLE, READS_WORK, WRITES_WORK, Wrong};
 
 use super::Setting;
 use super::calls::{NoWay, sign_in};
@@ -63,10 +63,16 @@ pub async fn check(setting: &Setting) -> Result<String, String> {
         "They may read and write. Brigade writes in a space once an owner of a team allows it.\n\
          If no team is to change anything in this Jira, give the server an id that may only read."
     } else {
-        "They may only read. That is enough to bring a space here."
+        "They may only read. That is enough to bring a space here, and nothing that changes here goes to Jira."
+    };
+    let order = match signed.pass.may(WRITES_WORK) && !signed.pass.may(RANKS_WORK) {
+        true => format!(
+            "The order of work items stays as it is in Jira: that takes the right {RANKS_WORK} too, and another id.\n"
+        ),
+        false => String::new(),
     };
     Ok(format!(
-        "Jira takes the id and the secret. They are of the account {}, for the Jira at {site}.\n{may}\n\
+        "Jira takes the id and the secret. They are of the account {}, for the Jira at {site}.\n{may}\n{order}\
          Somebody lets Brigade into a private space by this address: {}",
         signed.own.name, signed.own.address
     ))

@@ -461,9 +461,11 @@ mod tests {
             assert!(said.contains(why) && said.is_empty() == why.is_empty(), "{said}");
         }
         let jira = |site: &str, id: &str, file: &str| json!({"site": site, "client_id": id, "client_secret_file": format!("DIR/{file}")});
-        let mut from_the_tries = jira("quay.example", "a", "secret");
-        from_the_tries["write_back"] = json!(true);
-
+        let from_the_tries = |says: Value| {
+            let mut is = jira("quay.example", "a", "secret");
+            is["write_back"] = says;
+            is
+        };
         for (of_jira, why) in [
             (jira(" https://Quay.Example/jira?a", "a", "secret"), ""),
             (
@@ -471,7 +473,10 @@ mod tests {
                 "jira.site is",
             ),
             (jira("MUST-NOT-LEAK", "a", "secret"), "jira.site is"),
-            (from_the_tries, ""),
+            (from_the_tries(json!(true)), ""),
+            (from_the_tries(json!(false)), ""),
+            (from_the_tries(json!(null)), ""),
+            (from_the_tries(json!(["MUST-NOT-LEAK"])), ""),
             (jira("quay.example", " ", "secret"), "jira.client_id is empty"),
             (
                 jira("quay.example", "a", "MUST-NOT-LEAK"),

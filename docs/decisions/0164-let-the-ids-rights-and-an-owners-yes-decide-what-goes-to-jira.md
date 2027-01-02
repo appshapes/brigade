@@ -13,22 +13,24 @@ The server's id at Jira says by itself whether it may write. Its rights are chos
 ## Decision
 
 - **The line `write_back` does nothing any more.** A file that still has it is read, whatever it says. The server starts, and notes that the line can be taken out.
-- **On every server an owner of a team is offered the yes for each space,** once Jira is on for the team under "In trial". Nothing goes by an update: it goes after that yes.
-- **Two people still have to act.** Whoever runs the server gives it an id that may write, and an owner says yes for one space.
-- **With an id that may only read nothing goes,** for every team on the server, whatever an owner says. That is how whoever runs the server holds it back. `brigade-server --check-jira` says which of the two the id is, and what follows.
+- **Two people still have to act.** Whoever runs the server gives it an id that may write, and an owner of a team says yes for one space. On every server with such an id the owner is offered that yes, once Jira is on for the team under "In trial". Nothing goes by an update: it goes after that yes.
+- **With an id that may only read nothing of it leaves the server,** for every team, whatever an owner says. That is how whoever runs the server holds it back. `brigade-server --check-jira` says which of the two the id is, and what follows.
+- **A yes that was given waits then, and does not end.** By ADR 0159 the operator's line ended it. What is changed meanwhile goes once an id that may write is back, as it does after a pause, and as it always did where the account's role in a space was taken away. Home says to everybody in the team that changes wait, and an owner can take the yes back meanwhile.
+- **The order of work items takes a right of its own beside the right to write,** `write:issue:jira-software`. With an id that lacks it the order alone stays as it is in Jira, and the check says so.
 - All else that ADR 0159 says holds on.
 
 ## Alternatives considered
 
 - **Keep the line, off where it is absent.** Lost: it says a second time what the rights of the id say. An owner of a team would read that it is off and could not see why, with an id that may write.
 - **Keep the line, on where it is absent.** Lost: it would be one more way to say what an id that may only read says, and that one holds at Jira too.
+- **End every yes where the id may only read.** Lost: an id that was made with a right too few, and put right an hour later, would have every owner on the server asked anew, and what was changed in that hour would never go.
 - **Refuse a file that still has the line.** Lost: the server would not start, for a line that changes nothing.
 
 ## Evidence
 
-Tests with a stand-in for Jira: a server whose file has no such line offers the yes, and writes after it. An owner's yes is refused where the id may only read. A file that has the line is taken. The check tells the two kinds of id apart.
+Tests with a stand-in for Jira: a server whose file has no such line takes an owner's yes, and writes after it. The yes is refused where the id may only read, and after one that stands no request with a change is sent then. What waited goes once the id may write. A file with the line is read, whatever the line says, and the server notes it. The check tells an id that may only read, one that may write and one that lacks the right for the order apart.
 
-None measured on a release: none has had the line.
+That the order takes a right of its own is read in Atlassian's description of its interface. An id without it was not tried.
 
 ## Consequences
 
