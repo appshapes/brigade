@@ -255,12 +255,18 @@ for (const name of BROWSERS) describe(`the files on a work item, in ${name}`, ()
       await page.keyboard.press("Escape");
       assert.deepEqual(asked.filter((url) => !url.includes(here!.id)), []);
       // It can be removed as every other can.
+      const isRead = (one: { url(): string }) => one.url().endsWith("/app/api/item");
+      const removed = page.waitForResponse(isRead);
       await files(page).getByRole("button", { name: "Remove row.png" }).click();
       await files(page).getByText("row.png").waitFor({ state: "detached" });
-      // The copy goes on: what arrives is there by itself.
+      await (await removed).finished();
+      // The copy goes on: what arrives is there by itself, with the next look, and nothing else reads it.
       for (const one of [bytes[0]!, bytes[2]!]) board.files.put(one);
-      // It looks every half minute, but not while it still reads what the removal changed.
-      await until(async () => (await page.clock.runFor(31_000), await files(page).getByRole("link", { name: /note\.txt/ }).isVisible()), "the file that came");
+      let looks = 0;
+      page.on("request", (one) => void (isRead(one) && looks++));
+      // One is every half minute, but none while it still takes in what the removal changed.
+      await until(async () => looks > 0 || (await page.clock.runFor(31_000), looks > 0), "the next look");
+      await files(page).getByRole("link", { name: /note\.txt/ }).waitFor();
       await panel(page).locator(".text.description .in-text img").waitFor();
     } finally {
       await on.end();
