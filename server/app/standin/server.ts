@@ -10,7 +10,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
-import type { Act, ActAnswer, BoardAtTrello, BoardFollowed, BoardTold, CameIn, CopiesHere, DoorRequests, FilesCome, FollowedAnswer, FromJiraAnswer, FromTrelloAnswer, HangsThere, Held, Invitation, LinkAnswer, LookAnswer, LookAnswers, MeAnswer, Once, OwnerSince, OwnerTold, OwnerWaits, PeopleAnswer, Person, Refusal, Requests, ShownLists, StayThere, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
+import type { Act, ActAnswer, BoardAtTrello, BoardFollowed, BoardTold, CameIn, CopiesHere, DoorRequests, FilesCome, FollowedAnswer, FromJiraAnswer, FromTrelloAnswer, HangsThere, Held, Invitation, LinkAnswer, LookAnswer, LookAnswers, MeAnswer, Once, OwnerSince, OwnerTold, OwnerWaits, PeopleAnswer, Person, Refusal, Requests, SendsTo, ShownLists, StayThere, Switch, TeamPicture, Trials, TrialsAnswer } from "../src/shapes.ts";
 import { build, type Built } from "../build.ts";
 import { Board, checked, oneLine, Refused, refuse } from "./board.ts";
 import { berths } from "./berths.ts";
@@ -31,6 +31,10 @@ const POLICY =
 
 /** What the next requests meet, and what the tests ask after. */
 interface Switches {
+  /** The boards that the switch of Trello says changes go to, in the place of the one that is followed. */
+  sends?: SendsTo[];
+  /** A yes for each of these is refused its end. */
+  sendsOn?: Set<string>;
   /** Refuses the next act. */
   refuse?: Refusal | undefined;
   /** Refuses every request of a name, for as long as it is here. */
@@ -181,7 +185,8 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
         const left = Array.isArray(on) ? on.filter((id) => !removed.has(`${board.ref} ${id}`)) : [];
         const { writes, files } = switches.stands;
         const goes = trial.name === "files" && writes && files?.is !== "no" && (on !== "everybody" || files?.goes?.since) && isFollowed(board).boards.some(({ is }) => is === "here");
-        return { ...trial, ...(goes && { goes_to: [{ id: THERE.id, name: THERE.name }] }), ...(on === "everybody" ? { is: on } : left.length ? { is: "some", people: left } : { is: "off" }) };
+        const sends = trial.name === "trello" && writes && (switches.sends ?? isFollowed(board).boards.filter(({ is }) => is === "here")).length > 0;
+        return { ...trial, ...(sends && { sends_to: switches.sends ?? [{ id: THERE.id, name: THERE.name, ...(switches.stands.went && { went: switches.stands.went }) }] }), ...(goes && { goes_to: [{ id: THERE.id, name: THERE.name }] }), ...(on === "everybody" ? { is: on } : left.length ? { is: "some", people: left } : { is: "off" }) };
       }),
     };
   };
@@ -390,8 +395,15 @@ export async function standIn(options: Options = {}): Promise<StandIn> {
       }
       return { board: thereOf(board).id };
     },
-    "write-back": ({ is_on, with_files }, board) => {
-      ownersTrello(board);
+    "write-back": ({ board: id, is_on, with_files }, board) => {
+      // That it ends an owner says also while Trello is off.
+      if (is_on) ownersTrello(board);
+      else switchesOf(board);
+      if (!is_on && switches.sendsOn?.has(id)) refuse("conflict", "not_followed", "This team does not follow that board any more. Bring it again.");
+      if (!is_on && switches.sends) {
+        switches.sends = switches.sends.filter((one) => one.id !== id);
+        if (switches.sends.length > 0) return { writes: false };
+      }
       if (is_on && switches.noWrite) refuse("conflict", switches.noWrite, NO_WRITE[switches.noWrite]);
       const { writes: _, new_work: __, files, ...others } = switches.stands;
       const act = { by: you(board).id, since: new Date().toISOString() };

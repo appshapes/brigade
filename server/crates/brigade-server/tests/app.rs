@@ -3555,12 +3555,28 @@ fn a_board_that_is_here_follows_trello_and_can_wait() {
     until(&mut kim, "new work goes there", &|one| {
         one["new_work"]["by"].is_string()
     });
+    // While Trello is off for the team its owner ends that too, and can have nothing go there. The switch says where it goes until then.
+    let turns = |owner: &mut Browser, is: &str| {
+        let asks = json!({"team_ref": world.team, "name": "trello", "is": is});
+        let all = owner.ok(&world, "trial", asks)["trials"].clone();
+        let all = all.as_array().unwrap();
+        all.iter().find(|one| one["name"] == "trello").unwrap()["sends_to"].clone()
+    };
+    let named = turns(&mut dana, "off");
+    assert_eq!(named, json!([{"id": board, "name": is["boards"][0]["name"]}]));
+    assert_eq!(kim.ask(&world, "write-back", writes(false)).0, 403);
+    assert_eq!(Browser::default().ask(&world, "write-back", writes(false)).0, 401);
+    for name in ["write-back", "new-work"] {
+        let (status, error) = dana.ask(&world, name, writes(true));
+        assert_eq!((status, &error["details"]["reason"]), (404, &json!("not_on")));
+    }
     assert_eq!(
         dana.ok(&world, "write-back", writes(false)),
         json!({"writes": false})
     );
+    assert_eq!(turns(&mut dana, "everybody"), Value::Null);
     until(&mut kim, "it writes there no more", &|one| {
-        one["writes"].is_null()
+        one["id"] == board && one["writes"].is_null()
     });
 
     // The files on its cards come on an owner's word alone, where the team has files on.

@@ -268,6 +268,14 @@ impl Followed {
         then
     }
 
+    /// Whether what is changed here goes there, or waits to go: an owner's yes stands. One that was cut off, but for a board that is only
+    /// closed there, asks for a new yes once it is back.
+    #[must_use]
+    pub fn goes_there(&self) -> bool {
+        let is_over = { self.cut.as_ref() }.is_some_and(|cut| cut.is.is_for_the_owner());
+        self.is == Stage::Here && self.writes.is_some() && !is_over
+    }
+
     /// Whether a file that is added here can go there: something is written to it, and its files do not stay where they are.
     #[must_use]
     pub fn may_give(&self) -> bool {
@@ -1015,9 +1023,12 @@ pub(crate) fn give_to(team: &Team, boards: &BTreeSet<String>, by: &str, now: Tim
 /// files that are added here go too where the owner was told so: `with_files`. `stands` is since when the server's account is on that
 /// board by now, where the tool says: taken off after that, the yes ends.
 ///
+/// That no more goes there an owner says also while the tool is off for the team, or for the whole server: what is changed here waits then
+/// under the yes, and would go once it is on again.
+///
 /// # Errors
-/// `not_member`, `not_owner` or `not_on` for whoever may not; `conflict` for a board that is not here, and where another team of
-/// this server writes to it.
+/// `not_member` or `not_owner` for whoever may not, and `not_on` to have it go where the tool is off; `conflict` for a board that is not
+/// here, and where another team of this server writes to it.
 pub fn write_back(
     state: &mut State,
     browser: Option<&str>,
@@ -1025,7 +1036,12 @@ pub fn write_back(
     ((is_on, with_files), stands): ((bool, bool), Option<&str>),
     now: Timestamp,
 ) -> Result<Outcome, Error> {
-    let (team, by) = owner(state, browser, (team_ref, tool), now)?;
+    let (team, by) = if is_on {
+        owner(state, browser, (team_ref, tool), now)?
+    } else {
+        let person_id = crate::access::owner(state, browser, team_ref, now)?;
+        (&state.teams[team_ref], person_id)
+    };
     let had = team.connected(tool).and_then(|(connection, had)| {
         let followed = had.boards.get(board).filter(|board| board.is == Stage::Here)?;
         Some((connection, followed))

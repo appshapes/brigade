@@ -20,7 +20,7 @@ pub mod provider;
 mod right;
 mod words;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
@@ -1148,7 +1148,12 @@ impl App {
         let answered = match asked {
             Ok(asked) if of_a_board(name) => self.of_board(engine, stopping, name, &asked, &headers).await,
             Ok(asked) => {
-                let carried = self.carried(engine, name, &asked, &headers, &mut kept).await;
+                let mut carried = self.carried(engine, name, &asked, &headers, &mut kept).await;
+                if matches!(name, "trials" | "trial")
+                    && let Ok(switches) = &mut carried
+                {
+                    self.with_went(engine, browser(&headers), switches).await;
+                }
                 carried.map(|mut result| {
                     if self.trello.is_none() {
                         leave_out(&mut result, &TRELLO);
@@ -1370,6 +1375,31 @@ impl App {
             Err(Stopped::NotFollowed) => Err(Error::not_on()),
             Err(Stopped::Held(Held::By(trouble))) => Err(trouble.error(AT_JIRA)),
             Err(Stopped::Held(_)) => Err(busy()),
+        }
+    }
+
+    /// Says at the owner's switches of each board that what is changed here goes to, how many files hang there that were put there from here:
+    /// whoever ends it while the tool is off reads that they stay. Where the team's board cannot be read, nothing is said of them.
+    async fn with_went(&self, engine: &Client, browser: Option<String>, switches: &mut Value) {
+        let Some(team_ref) = switches["team_ref"].as_str().map(str::to_owned) else {
+            return;
+        };
+        let all = switches["trials"].as_array_mut().into_iter().flatten();
+        let mut boards: Vec<&mut Value> = { all.filter_map(|one| one.get_mut("sends_to")?.as_array_mut()) }
+            .flatten()
+            .collect();
+        if boards.is_empty() {
+            return;
+        }
+        let question = Question::Went(self.stand(&team_ref));
+        let said = self.folds.answer(engine, browser, &team_ref, question).await;
+        let went: BTreeMap<String, usize> = { said.ok() }
+            .and_then(|said| serde_json::from_str(&said).ok())
+            .unwrap_or_default();
+        for board in &mut boards {
+            if let Some(went) = board["id"].as_str().and_then(|id| went.get(id)) {
+                board["went"] = json!(went);
+            }
         }
     }
 

@@ -35,6 +35,8 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
 
 - **The files of a space in Jira come too** (work item 840, [ADR 0155](docs/decisions/0155-delete-a-file-that-is-gone-in-jira-and-do-not-offer-it-back.md)), where a team has **Files** on. They stand on their work items a day after an owner saw the notice, or at once with **Bring them now**. A file that only some may read in Jira stays there, and so does one that a program or a closed account attached; the page and the work item say how many. When a file is deleted in Jira, or only some may read it now, it goes from here too and nobody can put it back: Brigade cannot tell which of the two it was. So do all files of a work item that is deleted there or that only some may read now
   ([Its files](docs/team-admin/configure/features-in-trial.md#its-files)). The files of finished work that has left the board's lists stay.
+- **An owner can stop sending changes to Trello while Trello is turned off for the team** (work item 911, [ADR 0157](docs/decisions/0157-let-an-owner-stop-what-goes-to-a-tool-while-the-tool-is-off.md)). What is changed here waits then, and goes once Trello is on again. The switch **Trello** on the page **People** now says so and names the boards, and **Stop sending changes…** there ends it: what waited stays here. Before, Trello had to be turned on first, and what waited could go in that moment
+  ([Let changes go to Trello](docs/team-admin/configure/features-in-trial.md#let-changes-go-to-trello)).
 
 #### Changed
 

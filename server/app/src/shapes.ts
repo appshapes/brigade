@@ -1887,6 +1887,14 @@ export interface Switch {
   whole?: true;
   /** Of files: the boards at another tool to which those go that are added here, or will once it is on. */
   goes_to?: { id: string; name: string }[];
+  /** Of a tool: the boards there that what is changed here goes to, and waits to go to while it is off. */
+  sends_to?: SendsTo[];
+}
+/** `went`: how many files hang on its cards that were put there from here. */
+export interface SendsTo {
+  id: string;
+  name: string;
+  went?: number;
 }
 
 /** The picture that an owner of the team chose for it: `url`, a `data:` address, where the page asked for it and did not have it. */
@@ -2209,7 +2217,7 @@ export interface Requests {
   "take-back": { asks: OfBoard; answers: { is: "here" } };
   /** Whether what changes here goes there. */
   "files-come": { asks: FilesComeAsk; answers: { board: string } };
-  "write-back": { asks: { team_ref: string; board: string; is_on: boolean; /** That the owner had it in front of them that files go there too. */ with_files?: boolean }; answers: { writes: boolean } };
+  "write-back": { asks: OfBoard & { is_on: boolean; /** That the owner had it in front of them that files go there too. */ with_files?: boolean }; answers: { writes: boolean } };
   /** Whether what is made here goes there too, which it does only while what changes here goes there. Another board that had it gives it up. */
   "new-work": { asks: { team_ref: string; board: string; is_on: boolean }; answers: { new_work: boolean } };
   star: { asks: StarAsk; answers: StarAnswer };

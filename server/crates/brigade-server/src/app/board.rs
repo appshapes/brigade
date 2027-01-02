@@ -851,6 +851,20 @@ impl Fold {
         ))
     }
 
+    /// How many files hang on the cards of each board that were put there from here, for the window that ends what goes there.
+    fn went(&self, follow: &HashMap<String, Standing>) -> Result<String, Error> {
+        let mut went = BTreeMap::<&str, usize>::new();
+        for item in self.board.items() {
+            let from = item.elsewhere.as_ref().filter(|from| from.stands != LET_GO);
+            if let Some(from) = from {
+                let there = still_there(item, follow.get(from.board_id.as_str()));
+                *went.entry(from.board_id.as_str()).or_default() += there;
+            }
+        }
+        went.retain(|_, went| *went > 0);
+        text(&went)
+    }
+
     /// The boards of another tool that the team follows, each with how many of its cards are here, and beside them how many
     /// work items are here from boards that it let go of.
     fn followed(
@@ -882,15 +896,8 @@ impl Fold {
                 *stayed.entry(from.board_id.as_str()).or_default() += 1;
             } else {
                 *here.entry(from.board_id.as_str()).or_default() += 1;
-                let files = item.files.iter().chain(&item.files_gone);
                 let given = { follow.get(from.board_id.as_str()) }.and_then(|its| its.given.as_ref());
-                let off = given
-                    .and_then(|given| given.items.get(&item.number))
-                    .map(|at| &at.off);
-                let is_there = |file: &&brigade_board::files::File| {
-                    !file.went.is_empty() && off.is_none_or(|off| !off.contains(&file.id))
-                };
-                match files.filter(is_there).count() {
+                match still_there(item, follow.get(from.board_id.as_str())) {
                     0 => {}
                     some => *went.entry(from.board_id.as_str()).or_default() += some,
                 }
@@ -1107,6 +1114,16 @@ impl Fold {
     fn found(&self, query: &str) -> Result<String, Error> {
         text(&self.board.search(query, MOST_FOUND))
     }
+}
+
+/// How many files of a work item were put on its card from here and hang there still, as far as its board's standing says.
+fn still_there(item: &Item, its: Option<&Standing>) -> usize {
+    let given = its.and_then(|its| its.given.as_ref());
+    let off = { given.and_then(|given| given.items.get(&item.number)) }.map(|at| &at.off);
+    let files = item.files.iter().chain(&item.files_gone);
+    files
+        .filter(|file| !file.went.is_empty() && off.is_none_or(|off| !off.contains(&file.id)))
+        .count()
 }
 
 /// How a board stands that is here, for the page of the tool: when it was in step last, why it is not now, what is another here
@@ -1768,6 +1785,8 @@ pub enum Question {
     /// Which boards of another tool the team follows, with how far those are that the server is at work on.
     /// How those stand that are here is beside it.
     Followed(HashMap<String, Stands>, HashMap<String, Standing>, ThereNow),
+    /// How many files hang on the cards of each board that were put there from here, by how those boards stand.
+    Went(HashMap<String, Standing>),
     /// What was written on work items from a moment on and before another, for whom the timeline is on.
     Written(Moment, Moment),
     /// The texts that one field of `in` has had: those before the version named last, or all.
@@ -1954,6 +1973,7 @@ impl Folds {
                 }
                 fold.followed((asked.connected.as_ref(), &asked.told), (&stand, &follow, &there))
             }
+            Question::Went(follow) => fold.went(&follow),
             Question::Texts { r#in, field, before } => fold.texts(&r#in, &field, before.as_deref()),
             Question::Changes(_, heard) => {
                 let said = (heard.as_deref(), Beside::of(asked));

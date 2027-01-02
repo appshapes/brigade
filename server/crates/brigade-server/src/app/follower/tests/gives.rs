@@ -1,10 +1,13 @@
 //! The files that somebody adds here, on the cards of a board there that they go to.
 
+use brigade_core::access::Act;
 use brigade_core::connections::FilesSay;
+use brigade_core::trials::{For, TRELLO as ITS_SWITCH};
 
 use super::files::{files_at, names, picture, with_files};
 use super::*;
 use crate::app::follower::gives::AtItem;
+use crate::engine::AppAsk;
 use crate::gateway::trello::ACCOUNT;
 use crate::store::{Came, Piece, Sender};
 
@@ -41,6 +44,7 @@ at_both!(
     a_new_card_takes_the_files_along,
     one_that_is_known_while_its_board_waits_takes_them_along,
     what_was_not_taken_goes_once_somebody_changes_its_card,
+    what_waited_while_it_was_off_never_goes,
 );
 
 impl<T: AtTool> Site<T> {
@@ -1495,4 +1499,70 @@ async fn what_was_not_taken_goes_once_somebody_changes_its_card<T: AtTool>() {
     site.looks(false).await;
     assert_eq!(site.card(&card)["idList"], json!(list));
     assert_eq!(site.stands().await["stays"], Value::Null);
+}
+
+/// The tool is off for the team, a text, a comment, a file and new work wait under a yes that stands, and an owner takes it back. Nothing of it
+/// goes: not when the tool is on again, and not under a new yes.
+async fn what_waited_while_it_was_off_never_goes<T: AtTool>() {
+    let site = gives_at::<T>("gives-off").await;
+    site.new_work_goes(true).await;
+    let turns = async |is_on: bool| {
+        let (team, name) = (site.rig.team_ref.clone(), ITS_SWITCH.name.to_owned());
+        let act = Act::Trial(team, name, is_on.then_some(For::Everybody), BTreeSet::new());
+        let browser = Some(DANA.to_owned());
+        site.engine().app(AppAsk::Act { browser, act }).await.unwrap();
+    };
+    let went = || (site.written().len(), site.asked_for());
+    let writes = async |title: &str, number: i64| {
+        let item = site.item(number).await;
+        let (item, was) = (&item["id"], &item["title"]);
+        let text = format!("{title}: look at it.");
+        site.acts(json!({"do": "comment", "id": item, "text": text}))
+            .await;
+        site.acts(json!({"do": "edit", "id": item, "title": {"was": was, "is": title}}))
+            .await;
+        site.adds_a_file(number, &format!("{title}.png"), &picture(20))
+            .await;
+        site.adds(&format!("New: {title}"), json!({})).await;
+    };
+    let is_there = |title: &str, number: i64| {
+        let card = site.there(|there, board| there.numbered(board, number));
+        let text = format!("{title}: look at it.");
+        (
+            site.own_notes(&card).iter().any(|note| note.contains(&text)),
+            site.card(&card)["name"] == title,
+            !site.hang(number).is_empty(),
+            site.cards_titled(&format!("New: {title}")).len(),
+        )
+    };
+
+    turns(false).await;
+    let before = went();
+    writes("Waited", 41).await;
+    site.after(1).await;
+    assert_eq!(went(), before, "nothing goes while it is off");
+    site.owner(|browser, team, tool, board| {
+        ConnectionAsk::WriteBack(browser, team, tool, board, (false, false), None)
+    })
+    .await;
+    turns(true).await;
+    site.after(1).await;
+    site.after(6).await;
+    assert_eq!(went(), before, "on again, with no yes");
+    site.owner(|browser, team, tool, board| {
+        ConnectionAsk::WriteBack(browser, team, tool, board, (true, true), None)
+    })
+    .await;
+    site.new_work_goes(true).await;
+    site.after(1).await;
+    site.after(6).await;
+    assert_eq!(went(), before, "with a new yes");
+    assert_eq!(is_there("Waited", 41), (false, false, false, 0));
+
+    // All of the four go that are from after it.
+    writes("Later", 12).await;
+    site.after(1).await;
+    site.after(1).await;
+    assert_eq!(is_there("Later", 12), (true, true, true, 1));
+    assert_eq!(is_there("Waited", 41), (false, false, false, 0));
 }
