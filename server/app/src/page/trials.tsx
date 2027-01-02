@@ -4,9 +4,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ask, Failed, sentence } from "../core/ask.ts";
 import { trialGoes } from "../core/files-go.ts";
 import { heardTrials, IN_TRIAL } from "../core/trials.ts";
-import type { PeopleAnswer, Switch, TrialsAnswer } from "../shapes.ts";
+import type { PeopleAnswer, SendsTo, Switch, TrialsAnswer } from "../shapes.ts";
 import { atOf, PickSome, type At } from "./dialog.tsx";
 import { Face } from "./looks.tsx";
+import { EndsIt, SendsThere } from "./sends.tsx";
 import { useShown, wasAnOwners } from "./team.tsx";
 import { useWhere } from "./ui.tsx";
 
@@ -27,6 +28,8 @@ export function TrialSwitches({ people, nameOf, again }: { people: PeopleAnswer[
   const [error, setError] = useState("");
   const [isSending, setSending] = useState(false);
   const [picks, setPicks] = useState<{ name: Switch["name"]; at: At }>();
+  /** Where changes go of which the owner is asked whether that is to end, as it stood then. */
+  const [stops, setStops] = useState<{ name: Switch["name"]; boards: readonly SendsTo[] }>();
   // What is asked has a number, and an answer says nothing any more once a later one was heard. One that fails takes nothing from those before it.
   const asked = useRef(0);
   const heard = useRef<{ nth: number; answer?: TrialsAnswer }>({ nth: 0 });
@@ -58,6 +61,16 @@ export function TrialSwitches({ people, nameOf, again }: { people: PeopleAnswer[
         await new Promise((over) => setTimeout(over, error.wait ?? wait));
       }
     }
+  };
+
+  /** Nothing goes to these boards any more: the page says so at once, and then what the server says. */
+  const ended = (ids: readonly string[]) => {
+    const answer = heard.current.answer;
+    if (answer) hear(++asked.current, { ...answer, trials: answer.trials.map(({ sends_to, ...one }) => {
+      const left = sends_to?.filter(({ id }) => !ids.includes(id)) ?? [];
+      return { ...one, ...(left.length > 0 && { sends_to: left }) };
+    }) });
+    void readsAgain();
   };
 
   const sets = async (name: Switch["name"], to: ({ is: "off" | "everybody" } | { is: "some"; people: string[] }) & { goes_to?: string[] }) => {
@@ -108,6 +121,12 @@ export function TrialSwitches({ people, nameOf, again }: { people: PeopleAnswer[
     title.current?.scrollIntoView({ block: "start" });
     title.current?.focus({ preventScroll: true });
   }, [isThere]);
+  /** The focus goes back to the button, or where it went with the last board, to the part of the switch that is pressed. */
+  const closes = () => {
+    const row = `[data-trial="${stops?.name}"]`;
+    setStops(undefined);
+    requestAnimationFrame(() => (list.current?.querySelector<HTMLElement>(`${row} [data-stops]`) ?? list.current?.querySelector<HTMLElement>(`${row} [aria-pressed="true"]`))?.focus());
+  };
   const isYou = (id: string) => id === you;
   const youFirst = (a: string, b: string) => Number(isYou(b)) - Number(isYou(a));
   // Whom the server takes: somebody who is there by an account or a computer.
@@ -122,12 +141,12 @@ export function TrialSwitches({ people, nameOf, again }: { people: PeopleAnswer[
       <p className="quiet">New parts of the app that you can try before everybody gets them. Only owners see these switches.</p>
       {error && <p role="alert" className="warn">{error}</p>}
       <ul ref={list} className="switches">
-        {trials.map(({ name, title, says, is, people = [], whole, goes_to = [] }) => {
+        {trials.map(({ name, title, says, is, people = [], whole, goes_to = [], sends_to = [] }) => {
           const ids = people.toSorted(youFirst);
           const first = ids.slice(0, ids.length > FEW ? 3 : FEW);
           return (
             <li key={name} data-trial={name}>
-              <span className="its-words"><b>{title}</b><span className="small quiet">{says}</span>{goes_to.length > 0 && <span className="small">{trialGoes(goes_to.map(({ name }) => name))}</span>}</span>
+              <span className="its-words"><b>{title}</b><span className="small quiet">{says}</span>{goes_to.length > 0 && <span className="small">{trialGoes(goes_to.map(({ name }) => name))}</span>}<SendsThere tool={name} boards={sends_to} isOn={is !== "off"} stops={() => setStops({ name, boards: sends_to })} /></span>
               <span className="either" role="group" aria-label={`${title} is on for`}>
                 {NAMES.filter(([key]) => !whole || key !== "some").map(([key, says]) => (
                   <button
@@ -149,6 +168,7 @@ export function TrialSwitches({ people, nameOf, again }: { people: PeopleAnswer[
           );
         })}
       </ul>
+      {stops && <EndsIt tool={stops.name} boards={stops.boards} ended={ended} again={() => void readsAgain()} close={closes} />}
       {picks && picked && (
         <PickSome
           label={`Who has ${picked.title}`} hint="Who is to have it?" at={picks.at} close={() => setPicks(undefined)} chosen={chosen}
