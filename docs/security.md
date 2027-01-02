@@ -2042,7 +2042,7 @@ request and no command that lets anyone in, and one page, which says that the bo
   only be one of the app's own addresses. The browser also keeps what its person is writing and has not sent, with whose it
   is, so that a closed tab takes nothing, and a crash of the whole browser at most the last seconds: until it is sent or put away, they sign out in that browser, or 30 days have passed.
   Nobody else who signs in in that browser is shown it, and it is sent in nobody else's name; whoever can read the browser's own files can read it.
-  When the answer to that sign-out never arrives, or the tab is closed before it, the text goes as soon as a page of the app there learns that they are signed out, at the latest when the app is opened there again. Where a page learns first that they are signed in still, it stays, and so it does when the storage was full and the tab is closed before the answer.
+  When the answer to that sign-out never arrives, or the tab is closed before it, the text goes as soon as a page of the app there learns that they are signed out, at the latest when the app is opened there again. Where a page learns first that they are signed in still, it stays, and so it does when the storage was full and no answer came.
   For that the browser keeps from the press on that somebody signs out: the account's id, by which the text is kept too, and the time. It goes once a page has learned either.
   The browser also keeps for
   each person and team which comments they have seen, when they last looked and whether questions waited for the
