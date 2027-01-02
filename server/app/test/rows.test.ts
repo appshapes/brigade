@@ -252,6 +252,15 @@ for (const browser of BROWSERS) {
         assert.deepEqual([await box.evaluate((box) => box.scrollTop), (await row.boundingBox())!.y], [at, before], "where it stands, and one of it");
       });
     }
+    // It did so once in 24 when a key came right after a scroll, which "the focus goes with those that are moved" found (`chosen.test.ts`).
+    each(`${name} is never shifted by the browser itself`, async (session) => {
+      const { page } = session;
+      await session.open(address);
+      const box = page.locator(list).first();
+      await box.waitFor();
+      if (!(await page.evaluate(() => CSS.supports("overflow-anchor", "none")))) return; // A browser that never does.
+      assert.equal(await box.evaluate((box) => getComputedStyle(box).getPropertyValue("overflow-anchor")), "none");
+    });
     // In Safari the lists put off what they measure above the window for as long as the wheel turns, and for 150 ms after it.
     withEachLetters(each, `${name} does not jump when an arrow is pressed while the wheel still turns`, async (session, todo) => {
       const { page } = session;
