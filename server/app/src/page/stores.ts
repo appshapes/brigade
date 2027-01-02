@@ -186,12 +186,9 @@ const letGo = (isAll: boolean): void => {
   tell({ done: undefined, toSay: [], refused: [], conflicts: [] });
 };
 const elsewhere = new BroadcastChannel("brigade-signed-out");
-// Somebody else who signs out takes nothing of this person's with them. What is stored of other tabs is for whoever said it, and for `rest`.
-const isOutNow = (id: string, rest?: () => void): void => {
-  const isOurs = id === writerNow();
-  rest?.();
-  if (isOurs) letGo(false);
-};
+// Somebody else who signs out takes nothing of this person's with them. Nor does this tab touch what the others have stored: one that slept can
+// hear of it only when they are signed in again and write. For what the tab that said so did not come to there is the mark.
+const isOutNow = (id: string): void => void (id === writerNow() && letGo(false));
 elsewhere.onmessage = ({ data }) => isOutNow(data);
 onGone(isOutNow);
 

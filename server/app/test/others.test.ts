@@ -1245,11 +1245,32 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await later.getByRole("heading", { name: "You are signed out" }).waitFor();
     await until(async () => !(await keeps(later, WORDS)), "no text is kept");
     await later.locator(".kept-card").waitFor({ state: "detached" });
-    assert.equal(await keeps(later, PRESS), false);
+    await until(async () => !(await keeps(later, PRESS)), "nor the mark of the press");
   });
 
   // What a page does to the storage and what it tells the others go two ways, and the browser may do only the first of it when the page is closed right then.
-  for (const steps of [1, 2, 3, 9]) test(`what was written goes with its person who signs out, when their tab is closed after ${steps === 9 ? "all but the word to the others" : `${steps} of what it does then`}`, async () => {
+  const stopsAfter = (page: Page, steps: number) => page.evaluate((steps) => {
+    const says = BroadcastChannel.prototype.postMessage;
+    BroadcastChannel.prototype.postMessage = function (word) {
+      if (this.name !== "brigade-signed-out") says.call(this, word);
+    };
+    const { setItem, removeItem } = Storage.prototype;
+    // The mark of the press is before these. Nothing of the page's goes on after the last.
+    let left = steps + 1;
+    const counts = () => {
+      if (left-- <= 0) throw new Error("The page is closed.");
+    };
+    Storage.prototype.setItem = function (name, value) {
+      counts();
+      setItem.call(this, name, value);
+    };
+    Storage.prototype.removeItem = function (name) {
+      counts();
+      removeItem.call(this, name);
+    };
+  }, steps);
+  const ALL = 9;
+  for (const isAlone of [false, true]) for (const steps of isAlone ? [1, 2] : [1, 2, 3, ALL]) test(`what was written goes with its person who signs out, when their tab is closed after ${steps === ALL ? "all but the word to the others" : `${steps} of what it does then`}${isAlone ? ", and the app is opened again" : ""}`, async () => {
     const item = on.some(({ list }) => list === "todo");
     const page = await on.open(`board/${item.id}`);
     await panel(page).getByPlaceholder("Comment").fill(WORDS);
@@ -1258,27 +1279,38 @@ describe("what somebody else does, or this person did a moment ago, is not lost"
     await panel(second).getByPlaceholder("Comment").fill(`${WORDS} either`);
     await until(() => keeps(second, `${WORDS} either`), "the other text is kept");
     await second.evaluate(() => localStorage.setItem("brigade-drafts robin", JSON.stringify({ writer: "robin", drafts: [["some", { text: "Robin's", of: "" }, Date.now()]] })));
-    await page.route("**/app/sign-in", (route) => route.abort());
-    await page.evaluate((steps) => {
-      const says = BroadcastChannel.prototype.postMessage;
-      BroadcastChannel.prototype.postMessage = function (word) {
-        if (this.name !== "brigade-signed-out") says.call(this, word);
-      };
-      const { setItem, removeItem } = Storage.prototype;
-      // The mark of the press is before these.
-      let left = steps + 1;
-      Storage.prototype.setItem = function (name, value) {
-        if (left-- > 0) setItem.call(this, name, value);
-      };
-      Storage.prototype.removeItem = function (name) {
-        if (left-- > 0) removeItem.call(this, name);
-      };
-    }, steps);
+    if (isAlone) await second.close();
+    await stopsAfter(page, steps);
     await press(page);
+    if (steps === ALL) await page.getByRole("heading", { name: "You are signed out" }).waitFor();
+    else {
+      await page.waitForFunction(() => !/^[1-9]/.test(localStorage.getItem("brigade-leaving") ?? ""));
+      await page.close();
+    }
+    const later = isAlone ? await on.context.newPage() : second;
+    if (isAlone) await later.goto(`${on.server.address}/app/`);
+    await later.getByRole("heading", { name: "You are signed out" }).waitFor();
+    await later.locator(".kept-card").waitFor({ state: "detached" });
+    for (const what of [WORDS, PRESS]) await until(async () => !(await keeps(later, what)), `${what} is gone`);
+    assert.ok(await keeps(later, "Robin's"), "what somebody else wrote stays");
+    on.faults.splice(0, Infinity, ...on.faults.filter((fault) => !fault.includes("The page is closed.")));
+  });
+
+  test("a tab that is signed out already does what one that was closed did not come to", async () => {
+    const item = on.some(({ list }) => list === "todo");
+    const page = await on.open(`board/${item.id}`);
+    const second = await on.open(`board/${item.id}`, TEAMS.ours, await on.context.newPage());
+    await press(page);
+    for (const tab of [page, second]) await tab.getByRole("heading", { name: "You are signed out" }).waitFor();
+    await until(async () => !(await keeps(second, PRESS)), "all of it is done");
+    // Loaded anew, it does not know whose it was, and asks for nothing by itself.
+    await second.reload();
     await second.getByRole("heading", { name: "You are signed out" }).waitFor();
-    await second.locator(".kept-card").waitFor({ state: "detached" });
+    await page.evaluate((text) => {
+      localStorage.setItem("brigade-drafts late", JSON.stringify({ writer: "a1", drafts: [["some", { text, of: "" }, Date.now()]] }));
+      localStorage.setItem("brigade-leaving", "0 a1");
+    }, WORDS);
     for (const what of [WORDS, PRESS]) await until(async () => !(await keeps(second, what)), `${what} is gone`);
-    assert.ok(await keeps(second, "Robin's"), "what somebody else wrote stays");
   });
 
   test("what was written goes with its person who signed out, also when no tab was left to do it and they signed in again", async () => {

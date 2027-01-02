@@ -59,20 +59,11 @@ export function isGone(id: string): void {
   isSettled(id);
 }
 
-/**
- * Hears in the storage that somebody is signed out. `rest` does what the page that said so did not come to. Once the mark is gone that is
- * nothing: a tab that slept can hear of it only when they are signed in again, and what they have written since then is theirs to keep.
- */
-export const onGone = (hears: (id: string, rest: () => void) => void): void =>
+/** Hears in the storage that somebody is signed out. */
+export const onGone = (hears: (id: string) => void): void =>
   addEventListener("storage", ({ key, newValue }) => {
     const left = key === KEY ? parsed(newValue) : undefined;
-    if (left?.at !== IS_OUT) return;
-    hears(left.id, () => {
-      const now = read();
-      if (now?.id !== left.id || now.at !== IS_OUT) return;
-      letGoOf(left.id);
-      isSettled(left.id);
-    });
+    if (left?.at === IS_OUT) hears(left.id);
   });
 
 /** The server said who is signed in here: `undefined` for nobody. `asked` is when it was asked. */
