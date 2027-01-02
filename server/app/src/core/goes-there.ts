@@ -34,6 +34,9 @@ export function goingTo({ created_at }: Pick<Item, "created_at">, { goes_to: sai
 /** Who reads what goes there, and where on that board it goes when no list there stands for its own. */
 export const readBy = (board: BoardFollowed, list: ListKey): string =>
   board.tool === "jira" ? `Everybody who can read ${board.name} in Jira reads it too, and that can be your whole company.${asWhat(board)}` : `Everybody who can read ${board.name} on Trello reads it too.${toOther(board, list)}`;
+/** The same where it can go to several of them. */
+export const readByAny = (tool: BoardFollowed["tool"]): string =>
+  tool === "jira" ? "Everybody who can read a space in Jira reads what goes there, and that can be your whole company." : "Everybody who can read a board on Trello reads what goes there.";
 /** What it becomes in a space, where the server has read what that is called. */
 const asWhat = ({ writes }: BoardFollowed): string => (writes?.new_as?.name ? ` It becomes ${aKind(writes.new_as.name)} there.` : "");
 const toOther = (board: BoardFollowed, list: ListKey): string => {
@@ -49,7 +52,7 @@ export function becomes({ list, number, comments, files }: Pick<Item, "list" | "
   const [only, ...others] = boards;
   if (!only) return "";
   const isJira = only.tool === "jira";
-  const reads = isJira ? `In ${only.name}, everybody who can read that space reads it too, and that can be your whole company.${asWhat(only)}` : others.length > 0 ? "Everybody who can read a board on Trello reads what goes there." : `On ${only.name}, everybody who can read that board reads it too.${toOther(only, list)}`;
+  const reads = others.length > 0 ? readByAny(only.tool) : isJira ? `In ${only.name}, everybody who can read that space reads it too, and that can be your whole company.${asWhat(only)}` : `On ${only.name}, everybody who can read that board reads it too.${toOther(only, list)}`;
   // The cards of a board that came beside another have numbers of their own here, and so has this one.
     const changes = number && boards.some(({ anew }) => !anew) ? ` It gets ${isJira ? "its key from Jira" : "the number of its card"} then. ${number} goes on finding it.` : "";
   // No file goes to Jira.

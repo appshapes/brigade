@@ -218,6 +218,8 @@ function LetsGo({ board, close }: { board: BoardFollowed; close: () => void }) {
   const { store: { team_ref } } = useTeam();
   // What is read here stays what it was asked.
   const [{ name, space }] = useState(board);
+  const boards = useBoards();
+  const [from] = useState(() => usualOf(boards)?.name);
   const [to, setTo] = useState(() => goesTo(board)!);
   const [may, setMay] = useState(false);
   const { isSent, failed, run } = useAct((failed) => failed || close());
@@ -233,7 +235,7 @@ function LetsGo({ board, close }: { board: BoardFollowed; close: () => void }) {
           <h3>How work ends there</h3>
           <HowItEnds ends={space?.ends ?? []} to={to} waits={isSent} pick={setTo} />
           <p><b>Jira can forbid a change,</b> or ask for something first. Then it stays here, and the work item says why.</p>
-          <p className="quiet small">What was changed here before now does not go there, and files that are added here stay here. So does new work, unless whoever adds it puts it there. You can stop it at any time.</p>
+          <p className="quiet small">What was changed here before now does not go there, and files that are added here stay here. {from ? `New work goes to ${from} as before, unless whoever adds it puts it into ${name}.` : "So does new work, unless whoever adds it puts it there."} You can stop it at any time.</p>
         </>
       )}
       {failed && <p role="alert">{failed}</p>}

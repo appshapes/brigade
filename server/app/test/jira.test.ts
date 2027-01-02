@@ -138,6 +138,7 @@ test("who reads what goes to a space is said before it goes, and what it becomes
   const reads = "Everybody who can read Ferry app in Jira reads it too, and that can be your whole company.";
   assert.deepEqual([readBy(one, "todo"), readBy(unnamed, "todo")], [`${reads} It becomes a Task there.`, reads]);
   const of = (comments: number, files: number) => becomes({ list: "todo", number: 10_001, comments, files }, [one]);
+  assert.match(becomes({ list: "todo", number: 10_001, comments: 0, files: 0 }, [one, { ...one, name: "Pier desk" }]), /^Everybody who can read a space in Jira reads what goes there, and that can be your whole company\. It gets its key from Jira then\./);
   const says = "In Ferry app, everybody who can read that space reads it too, and that can be your whole company. It becomes a Task there. It gets its key from Jira then. 10001 goes on finding it.";
   assert.deepEqual([of(0, 0), of(2, 0), of(2, 1)], [says, `${says} Its comments so far stay here.`, `${says} Its file stays here, and its comments so far.`]);
   assert.deepEqual([needsSaid([]), needsSaid(["Severity"]), needsSaid(["Severity", "Team"]), needsSaid(["Severity", "Team", "Area"])], [undefined, "needs “Severity”", "needs “Severity” and “Team”", "needs “Severity” and 2 others"]);
@@ -705,9 +706,16 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       const its_space = (key: string) => ({ key, for_some: 0, hidden: 0, ends: ENDS });
       const yes = { by: on.board().people[0]!.id, since: "2026-12-31T12:00:00Z", done_to: "4", dropped_to: null, again_hours: 1, new_as: { id: "10001", name: "Task" } };
       switches.stands = { space: its_space("FERRY-41"), writes: yes, new_work: { by: yes.by, since: yes.since } };
-      switches.others = [space({ id: "10042", name: "Pier desk", space: its_space("PIER-13"), writes: { ...yes, lacks: ["assign"] } })];
+      const second = space({ id: "10042", name: "Pier desk", space: its_space("PIER-13") });
+      switches.others = [second];
       await on.open("jira");
       const part = its.getByRole("region", { name: "Changes made here" });
+      await part.getByRole("button", { name: "Let them go to Jira: Pier desk" }).click();
+      await page.getByText("files that are added here stay here. New work goes to Ferry app as before, unless whoever adds it puts it into Pier desk. You can stop it at any time.").waitFor();
+      await page.getByRole("button", { name: "Not now" }).click();
+
+      switches.others = [{ ...second, writes: { ...yes, lacks: ["assign"] } }];
+      await on.open("jira");
       const [ferry, pier] = ["Ferry app", "Pier desk"].map((name) => part.getByRole("listitem", { name: `Changes to ${name}` })) as [Locator, Locator];
       const goes = (one: Locator) => one.getByRole("switch", { name: /^New work goes there too/ });
       await ferry.getByText("Whoever adds something can still keep it here.").waitFor();
@@ -715,6 +723,19 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       await pier.getByText("Brigade may not assign work in Pier desk, so who has it stays here. An admin of the space can let it.").waitFor();
       assert.equal(await ferry.getByText("may not assign").count(), 0);
       assert.deepEqual([await goes(part).count(), await part.locator(".new-work").count()], [2, 2], "no row for both beside those of each");
+
+      // Whoever says where something goes reads of both, and not of the first alone.
+      const reads = "Everybody who can read a space in Jira reads what goes there, and that can be your whole company.";
+      await on.open("board");
+      await page.keyboard.press("c");
+      const adds = page.getByRole("dialog");
+      await adds.getByRole("textbox", { name: "Title" }).fill("Paint the quay");
+      await adds.getByRole("button", { name: /^Jira/ }).click();
+      await page.getByRole("option", { name: "In Pier desk too" }).waitFor();
+      await page.getByText(reads, { exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await on.open("jira");
 
       // The type is that space's alone.
       await pier.getByRole("button", { name: "What new work becomes" }).click();

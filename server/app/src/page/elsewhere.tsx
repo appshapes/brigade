@@ -3,7 +3,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useContext, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { andOf, cameWith, cardWords, dueWords, hasWayThere, inTool, markedThere, numbered, rowsOf, toolName } from "../core/elsewhere.ts";
-import { becomes, goingTo, readBy, takesNew, thereToo } from "../core/goes-there.ts";
+import { becomes, goingTo, readBy, readByAny, takesNew, thereToo } from "../core/goes-there.ts";
 import { allStays, isAsked, isUnclear, staysSaid, type Has } from "../core/in-step.ts";
 import { tellsOf } from "../core/look.ts";
 import type { Shown } from "../core/store.ts";
@@ -176,7 +176,7 @@ export function PickBoard({ label, about, list, chosen, item, over, at, close, p
   return (
     <Pick
       label={label} about={about} hint="Where does it go?" at={at} close={close} digits options={options} chosen={chosen || HERE} over={over}
-      under={boards.length === 0 ? `No ${tellsOf(all[0] ?? {}).board} ${tellsOf(all[0] ?? {}).at} takes new work now.` : item ? becomes(item, boards, hasFiles) : boards.length === 1 ? readBy(only!, list) : "Everybody who can read a board on Trello reads what goes there."}
+      under={boards.length === 0 ? `No ${tellsOf(all[0] ?? {}).board} ${tellsOf(all[0] ?? {}).at} takes new work now.` : item ? becomes(item, boards, hasFiles) : boards.length === 1 ? readBy(only!, list) : readByAny(only!.tool)}
       pick={(key) => key !== (chosen || HERE) && pick(boards.find(({ id }) => id === key))}
     />
   );
