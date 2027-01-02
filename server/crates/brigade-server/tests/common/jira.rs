@@ -41,6 +41,9 @@ const TAKES: [&str; 5] = ["summary", "description", "duedate", "fixVersions", "a
 /// What can be asked of the history here: it has more, such as what a comment said that somebody deleted.
 const HISTORY: [&str; 3] = ["summary", "description", "assignee"];
 
+/// The right of an id to change the order of issues, which is one of its own.
+pub const RANKS: &str = "write:issue:jira-software";
+
 /// The field that the made-up spaces have the rank in.
 const RANK: &str = "customfield_10019";
 
@@ -121,7 +124,7 @@ pub struct There {
     pub is_refused: bool,
     /// Whether the account has the rights of an admin in every space.
     pub administers: bool,
-    /// The one right to change work that the account does not have, in every space.
+    /// The one right to change work that the account does not have, in every space, or [`RANKS`] that the id does not have.
     pub lacks: Option<&'static str>,
     /// The account of somebody whom it lets have no work.
     pub lets_not: Option<&'static str>,
@@ -134,6 +137,8 @@ pub struct There {
     /// What a new issue wants filled in beside its title, by its name, and whom it is given to when nobody says it.
     pub wants: Option<&'static str>,
     pub gives_to: Option<&'static str>,
+    /// Where the next issues are that the account makes, once it has the answer: in that space by now, or in none. The first one first.
+    pub leaves: Vec<Option<usize>>,
     /// So many more searches do not find what the account made.
     pub finds_late: usize,
     /// What somebody writes into an issue in the moment before the next title or text from here is taken, one after the other.
@@ -432,10 +437,12 @@ impl There {
             "POST /oauth/token" => {
                 assert!(asked.body().ends_with(&format!("client_secret={SECRET}")));
                 self.passes += 1;
-                let rights = format!(
-                    "read:jira-work read:jira-user{}",
-                    if self.writes { " write:jira-work" } else { "" }
-                );
+                let mut rights = vec!["read:jira-work", "read:jira-user"];
+                if self.writes {
+                    rights.extend(["write:jira-work", RANKS]);
+                }
+                rights.retain(|right| self.lacks != Some(right));
+                let rights = rights.join(" ");
                 return Said::json(
                     200,
                     &json!({"access_token": self.pass(), "expires_in": self.lasts, "scope": rights}),
@@ -632,7 +639,7 @@ impl There {
 
     /// What it is told to do to an issue.
     fn told(&mut self, id: &str, what: &str, asked: &Value) -> Said {
-        if !self.writes {
+        if !self.writes || (what == "rank" && self.lacks == Some(RANKS)) {
             return Said::json(
                 401,
                 &json!({"code": 401, "message": "Unauthorized; scope does not match"}),
@@ -791,9 +798,17 @@ impl There {
         let minutes: Option<u64> = jql
             .split_once("updated >= -")
             .map(|(_, rest)| rest.split_once('m').unwrap().0.parse().unwrap());
+        // The search learns late of what was just made.
+        let is_late = |id: &str| {
+            let made = space.made.iter().find(|(made, ..)| made == id);
+            made.is_some_and(|(.., at)| at.elapsed().as_secs() < 2)
+        };
         let is_asked_for = |issue: &&Value| {
-            let changed = space.changed.get(issue["id"].as_str().unwrap());
-            minutes.is_none_or(|minutes| changed.is_some_and(|at| at.elapsed().as_secs() <= minutes * 60))
+            let id = issue["id"].as_str().unwrap();
+            let changed = space.changed.get(id);
+            !is_late(id)
+                && minutes
+                    .is_none_or(|minutes| changed.is_some_and(|at| at.elapsed().as_secs() <= minutes * 60))
         };
         let issues: Vec<&Value> = space.issues.iter().filter(is_asked_for).collect();
         let from = asked["nextPageToken"]
@@ -862,13 +877,14 @@ impl There {
         let of =
             { space.statuses.as_array().unwrap().iter() }.find(|one| one["id"] == fields["issuetype"]["id"]);
         let of = of.unwrap().clone();
-        let mut ids =
-            { space.issues.iter() }.map(|issue| issue["id"].as_str().unwrap().parse::<u64>().unwrap());
-        let id = (ids.by_ref().max().unwrap() + 1).to_string();
+        // An id is never another issue's, also once its own is gone.
+        let ids = { space.issues.iter() }.map(|issue| issue["id"].as_str().unwrap());
+        let ids = ids.chain(space.made.iter().map(|(made, ..)| made.as_str()));
+        let id = (ids.map(|id| id.parse::<u64>().unwrap()).max().unwrap() + 1).to_string();
         let key = format!(
             "{}-{}",
             space.about["key"].as_str().unwrap(),
-            500 + space.issues.len()
+            500 + space.issues.len() + space.made.len()
         );
         let last = space.issues.iter().map(rank_of).max().unwrap();
         // It has all the fields that the others have, and nothing in them.
@@ -907,6 +923,16 @@ impl There {
             .made
             .push((id.clone(), property["value"].clone(), Instant::now()));
         space.has_changed(1);
+        if !self.leaves.is_empty() {
+            let mut issue = space.issues.remove(0);
+            space.has_changed(-1);
+            if let Some(to) = self.leaves.remove(0) {
+                let about = &self.spaces[to].about;
+                issue["fields"]["project"] =
+                    json!({"id": about["id"], "key": about["key"], "name": about["name"]});
+                self.spaces[to].issues.insert(0, issue);
+            }
+        }
         if self.loses > 0 {
             self.loses -= 1;
             return Said::lost();

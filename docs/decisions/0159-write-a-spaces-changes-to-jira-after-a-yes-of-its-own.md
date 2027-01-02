@@ -1,6 +1,6 @@
 # 0159. Write a space's changes to Jira after a yes of its own
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by 0164
 - **Date:** 2027-01-01
 - **Supersedes:** none
 

@@ -267,7 +267,9 @@ impl Jira {
                     (its.rows, its.nth) = (Some(Instant::now()), its.nth + 1);
                 };
                 let how = (since.as_secs() / 60 + 1, are_all, were_read);
-                let read = reading::again(&self.calls, id, &mut kept, how, going, (&settled, at)).await;
+                let new = (&of.made, &of.others);
+                let read =
+                    reading::again(&self.calls, id, &mut kept, how, (going, new), (&settled, at)).await;
                 if let Err(trouble) = read
                     && trouble != Trouble::Unread
                 {
@@ -471,10 +473,6 @@ impl There for Jira {
     fn labels(look: &Look) -> Vec<(String, Label)> {
         let all = { look.source.boards.first() }.map(labels_of).unwrap_or_default();
         all.into_iter().map(|label| (label.name.clone(), label)).collect()
-    }
-
-    fn writes_back(&self) -> bool {
-        self.writes_back
     }
 
     async fn bars(&self, space: &str) -> Result<Option<Bar>, Trouble> {

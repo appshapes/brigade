@@ -49,7 +49,7 @@ pub const TRELLO: Trial = Trial {
 pub const JIRA: Trial = Trial {
     name: "jira",
     title: "Jira",
-    says: "A space of yours in Jira comes here with its work items, comments and people. You see how it will look before anything changes. Begin on Home while the board is empty, or on the page Lists. After that, what changes there changes here too. Nothing goes back to Jira yet.",
+    says: "A space of yours in Jira comes here with its work items, comments and people. You see how it will look before anything changes. Begin on Home while the board is empty, or on the page Lists. After that, what changes there changes here too. Nothing goes back to Jira until you allow it for a space.",
     is_whole: true,
 };
 

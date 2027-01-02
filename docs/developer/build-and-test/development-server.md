@@ -82,7 +82,7 @@ admin of the board.
 ## Its account at Jira
 
 `jira` in `app.json` names a made-up Jira site, and the id of this server's account there; the secret is in a file beside the others. The account is there for the tries of the Jira sync alone (roadmap item 754, work item 834).
-It may only read, and it is on no site of a real team. So nothing goes to Jira from here. For the tries of that (work item 837) it needs an id that has the right `write:jira-work` too, and `"write_back": true` beside it in `jira`. That setting is for the tries on this server until work item 838 is there, and no team is to be offered the yes with it. So no page for operators names it.
+It may write, and it is on no site of a real team. `"write_back"` beside it is from the tries of work item 837: it does nothing any more, and can be taken out.
 Every team on this server can find **Jira** under **In trial**, and a space comes to a team once its code stands in the space, where [the operator's page](../../project-owner/server/jira.md) says.
 
 `brigade-server --check-jira --app-config /etc/brigade-server/app.json`, as the server's user, says whether Jira takes the id and the secret.

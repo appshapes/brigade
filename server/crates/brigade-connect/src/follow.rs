@@ -1147,11 +1147,20 @@ impl<'a> Look<'a> {
             return Ok(Vec::new());
         };
         let as_of = making.as_of(item, &self.marks);
+        // The tag of its kind comes with the card, and nobody there put it on.
+        let kind = &self.judged[card.elsewhere.id.as_str()].0.kind;
+        let of_kind = { card.elsewhere.tags.iter() }.filter(|tag| same_without_case(tag, kind));
+        let of_kind: Vec<String> = of_kind.cloned().collect();
+        let tags = making.tags(self.here.board, &self.marks, &card.elsewhere.tags);
         let from = Elsewhere {
-            tags: making.tags(self.here.board, &self.marks, &card.elsewhere.tags),
+            tags: tags_then(&tags, &[], &of_kind),
             ..card.elsewhere.clone()
         };
-        let set = making.says(item, &self.marks, from);
+        let then = tags_then(&item.tags, &[], &of_kind);
+        let set = Fields {
+            tags: (then != item.tags).then_some(then),
+            ..making.says(item, &self.marks, from)
+        };
         let of = ("made", card.elsewhere.id.as_str());
         let said = arrival.write(("", ""), as_of, of, |who| {
             who.change_there(item, 0, set, arrival.theirs("", "", Instant::default()))

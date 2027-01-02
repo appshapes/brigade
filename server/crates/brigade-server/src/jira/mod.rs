@@ -24,7 +24,7 @@ use std::time::Duration;
 
 use brigade_connect::jira::asks::{self, Ask, Id};
 use brigade_connect::jira::differs::differs;
-use brigade_connect::jira::way::{self, May, Named, Own, Shown};
+use brigade_connect::jira::way::{self, May, Named, Own, RANKS_WORK, Shown, WRITES_WORK};
 use brigade_connect::jira::{JIRA, Settled};
 use brigade_connect::source::{ReleasesAre, Source, SourceBoard};
 use brigade_connect::withheld::looked_through;
@@ -56,8 +56,6 @@ const PAGE_WAITS: Duration = Duration::from_secs(if cfg!(test) { 60 } else { 3 }
 
 /// What the operator set up.
 pub struct Setting {
-    /// Whether an owner can let what is changed here go there.
-    pub writes_back: bool,
     /// Where people open it, such as `strait-ferries.atlassian.net`.
     pub site: String,
     pub client_id: String,
@@ -146,7 +144,7 @@ struct State {
 /// Jira, on a server whose operator set it up.
 pub struct Jira {
     site: String,
-    writes_back: bool,
+
     calls: Calls,
     state: Mutex<State>,
     readings: Arc<Readings>,
@@ -200,8 +198,6 @@ pub fn there(space: &SourceBoard, site: &str, (administers, only_reads): (bool, 
 /// What a page is told of the spaces here beside what the team's own record says.
 #[derive(Clone, Default)]
 pub struct SpacesNow {
-    /// Whether an owner can let what is changed here go there.
-    pub writes_back: bool,
     /// Whether the server's id may only read, as far as Jira said.
     pub only_reads: bool,
     /// Within how many hours what Jira did not take is tried again, though nobody changed it there.
@@ -222,7 +218,7 @@ impl Jira {
     pub fn new(setting: Setting) -> Self {
         Self {
             site: setting.site.clone(),
-            writes_back: setting.writes_back,
+
             calls: Calls::new(setting),
             state: Mutex::default(),
             readings: Arc::default(),
@@ -352,9 +348,12 @@ impl Jira {
     /// What the account may do in a space, and what keeps the server from changing anything there. Its id comes first:
     /// Jira says what the account may do whatever the id may, and the other way round.
     async fn rights(&self, space: Id) -> Result<(BTreeSet<May>, Option<Bar>), Trouble> {
-        let may = self.calls.read(&asks::rights(space), way::rights).await?.1;
+        let mut may = self.calls.read(&asks::rights(space), way::rights).await?.1;
+        if !self.calls.may(RANKS_WORK).await? {
+            may.remove(&May::Rank);
+        }
         self.state().may.insert(space, may.clone());
-        let bar = match self.calls.writes().await? {
+        let bar = match self.calls.may(WRITES_WORK).await? {
             false => Some(Bar::Key),
             true => (!may.contains(&May::Change)).then_some(Bar::Board),
         };
@@ -438,7 +437,7 @@ impl Jira {
         let lacks = lacks.filter(|(_, lacks)| !lacks.is_empty()).collect();
         SpacesNow {
             lacks,
-            writes_back: self.writes_back,
+
             only_reads: self.calls.only_reads(),
             again_hours: self.spaces().again_hours(),
         }

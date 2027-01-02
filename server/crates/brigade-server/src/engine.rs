@@ -249,6 +249,8 @@ pub struct AtWork {
     pub releases: ReleasesHere,
     /// The cards of which a look asks who wrote in them, whether they were changed or not. The follower knows them, and the engine does not.
     pub texts: BTreeSet<String>,
+    /// The cards that the server made there and that no work item knows yet, each with since when. They are the follower's as well.
+    pub made: BTreeMap<String, brigade_board::time::Instant>,
 }
 
 impl AtWork {
@@ -1552,6 +1554,7 @@ impl Engine {
                             ),
                             releases: ReleasesHere::default(),
                             texts: BTreeSet::new(),
+                            made: BTreeMap::new(),
                         });
                     }
                 }

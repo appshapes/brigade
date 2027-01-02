@@ -72,6 +72,10 @@ async fn new_work_gets_its_issue_there_once() {
     space
         .acts(json!({"do": "comment", "id": item["id"], "text": "From before it had one."}))
         .await;
+    // Jira's search does not know it yet, and it is here with its key all the same.
+    space.looks().await;
+    let then = space.titled("Paint the gate").await;
+    assert_eq!(then["former_numbers"], json!([item["number"]]), "{then}");
     for _ in 0..3 {
         space.looks().await;
     }
@@ -93,6 +97,16 @@ async fn new_work_gets_its_issue_there_once() {
     assert_eq!(then["former_numbers"], json!([item["number"]]), "{then}");
     assert_eq!(then["list"], item["list"]);
     assert_eq!(then["tags"], json!(["Harbour", "of ours alone", "Task"]));
+    // Nobody there gave it the tag of its type.
+    let tagged = { then["history"].as_array().unwrap().iter() }
+        .filter(|one| one["what"].as_str().unwrap().contains("Task"));
+    for one in tagged {
+        assert_eq!(
+            (&one["theirs"]["old"], one.get("by")),
+            (&json!(true), None),
+            "{one}"
+        );
+    }
     assert_eq!(space.stays().await, Value::Null);
     let writes = space.stands().await["writes"].clone();
     assert_eq!(writes["new_as"], json!({"id": "10001", "name": "Task"}));
@@ -104,6 +118,50 @@ async fn new_work_gets_its_issue_there_once() {
     }
     assert_eq!((space.told(), space.cursor().await), (told.clone(), before));
     assert_eq!(told.iter().filter(|one| *one == "makes one").count(), 1);
+}
+
+/// A new issue is deleted, or moved to a space that is not here, before anything of it was read: its work item says so, and the next new work
+/// goes there all the same. Jira can be late with a new one, so that it is deleted is believed a minute later.
+#[tokio::test]
+async fn an_issue_that_leaves_at_once_keeps_no_other_from_being_made() {
+    let space = Space::writes("makes-leaves").await;
+    space.new_work_goes().await;
+    space.at.with(|there| there.leaves = vec![None, Some(1)]);
+    let stands = async |title: &str| {
+        let from = space.titled(title).await["elsewhere"].clone();
+        from["stands"].as_str().unwrap_or_default().to_owned()
+    };
+    space.adds("Paint the gate", "To do", json!({})).await;
+    space.after(1).await;
+    space.adds("Mend the gate", "To do", json!({})).await;
+    space.after(1).await;
+    assert_eq!(
+        (stands("Paint the gate").await, space.told().len()),
+        (String::new(), 1)
+    );
+    for its in held(&space.follower.its).values_mut() {
+        its.kept
+            .went
+            .making
+            .values_mut()
+            .for_each(|one| one.at.seconds -= 61);
+    }
+    for _ in 0..2 {
+        space.after(1).await;
+    }
+    space.adds("Oil the gate", "To do", json!({})).await;
+    for _ in 0..2 {
+        space.after(1).await;
+    }
+    let is = [
+        stands("Paint the gate").await,
+        stands("Mend the gate").await,
+        stands("Oil the gate").await,
+    ];
+    assert_eq!(is, ["deleted", "moved", "open"]);
+    assert_eq!(space.there("Oil the gate")[1], "To do");
+    let asked = space.told().iter().filter(|one| *one == "makes one").count();
+    assert_eq!((asked, space.stays().await), (3, Value::Null));
 }
 
 /// The answer to what makes an issue is lost, and Jira does not find it at once: it is looked for by what it has on it, and nobody asks for a
