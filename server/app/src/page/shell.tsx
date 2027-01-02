@@ -157,6 +157,7 @@ function Frame({ over }: { over: Open | undefined }) {
           <div className={(item ?? release) !== undefined || ((page === "trello" || page === "jira") && looks) ? "stage has-beside" : "stage"}><Outlet /></div>
         </main>
         <Told />
+        <SaysWho />
         <Seeing />
         <Over commands={commands} />
         <Conflicts />
@@ -393,7 +394,6 @@ function Told() {
         )}
       </div>
       <Hints />
-      <SaysWho />
     </div>
   );
 }
