@@ -281,6 +281,8 @@ From 0.78.0, too: a team can bring a whole Trello workspace ([A whole workspace]
 
 From 0.79.0: the files of a space in Jira come too ([Its files](../../team-admin/configure/features-in-trial.md#its-files)). 0.78.0 keeps those that are here, and brings no new ones. **While 0.78.0 runs, a file that is deleted in Jira, or that only some may read there now, stays open here to the whole team,** and the names of those that went before are shown again. Nobody can open or put back one of these. After the next update the names are gone again, and so is each file that was closed in Jira meanwhile.
 
+From 0.79.0 too: what is changed here can go to a space in Jira ([Let changes go to Jira](jira.md#let-changes-go-to-jira)), and a team can have several spaces. 0.78.0 reads all of them, keeps each owner's yes, and sends nothing to Jira. After the next update what was changed meanwhile goes there, and what had gone before does not go again. **Two choices of an owner are lost:** to which status ended work goes in a space, and what new work becomes there. Until an owner of the team chooses them again on the page **Jira**, work that ends here stays as it is there, and new work stays here. Everything else goes.
+
 ## Update it with the script
 
 `scripts/server-update.sh`, in a clone of the repository, does the update above and goes back by itself when the new
@@ -402,6 +404,10 @@ Only what asks something of somebody is here. The [changelog](https://github.com
 | 0.78.0 | a team's owner, where the server has a mail, Slack or Microsoft Teams gateway | Open **People** once after the update, and say for each gateway whether the old one in the list was it ([The gateways in the list](../../team-admin/members/people.md#the-gateways-in-the-list)) |
 | 0.78.0 | a team's owner who lets files go to a board on Trello | A work item that gets its card there takes all its files along, also those from before. To keep a file here, remove it before, or keep the work item here ([Put new work on Trello](../../team-admin/configure/features-in-trial.md#put-new-work-on-trello)) |
 | 0.78.0 | a team's owner, where a roadmap item names a release | The work under it is in that release from then on, and its finished work leaves the lists when the release is published. To keep a work item out of it, give it a release of its own ([Keep its releases](../../team-member/use/projects.md#keep-its-releases)) |
+| 0.79.0 | you, where the app's file has a part `jira` | If no team is to change anything in your Jira, see before the update that the server's id may only read: `brigade-server --check-jira` says it ([Let changes go to Jira](jira.md#let-changes-go-to-jira)). If you go back to 0.78.0 later, each team that lets changes go to Jira chooses two things again after the next update ([Update it](#update-it)) |
+| 0.79.0 | a team's owner, with a space from Jira and **Files** on | The space's files come a day after an owner saw the notice on Home. Have the members update their plugin before, and press **Leave them in Jira** there if the files are to stay ([Its files](../../team-admin/configure/features-in-trial.md#its-files)) |
+| 0.79.0 | a team's owner who brought a service space or a product discovery space with 0.78.0 | Let go of it on the page **Jira**: nothing more comes from it. What came stays ([A space from Jira](../../team-admin/configure/features-in-trial.md#a-space-from-jira)) |
+| 0.79.0 | a team's owner, with a space from Jira | Agree with the other owners whether changes go to Jira: from then on each of them can let it, where the server's id may write ([Let changes go to Jira](../../team-admin/configure/features-in-trial.md#let-changes-go-to-jira)) |
 
 | If a member's plugin is older than | In | What |
 | --- | --- | --- |
@@ -415,6 +421,7 @@ Only what asks something of somebody is here. The [changelog](https://github.com
 | 0.69.0 | Muse Code | The same, with [its own option](../../team-member/configure/muse-code.md). Approve the plugin again, `muse plugins approve brigade`: it has a fourth hook |
 | 0.74.0 | every harness | Everybody updates: what is mended about lost messages holds only in sessions that have it. Muse Code, Grok Build and Antigravity CLI do not update by themselves, and Codex CLI asks once to trust Brigade's hooks |
 | 0.77.0 | every harness, where the team has files on its work items | Update before an owner turns **Files** on: an older session sees no files, and may say that nothing was attached |
+| 0.79.0 | every harness, where the team has a space from Jira and **Files** on | Update before the space's files come: an older session still shows the name of a file that is gone in Jira |
 
 ### Rehearse it on a copy
 

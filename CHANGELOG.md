@@ -10,7 +10,7 @@ conforming adapter would fail is a new protocol major, not a Brigade release.
 From 0.74.0 on a release is the plugin, the Brigade server and the board's app under one number, and its section has a part for the plugin and one for the server and its app. The
 server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGELOG.md).
 
-## [Unreleased]
+## [0.79.0] — 2027-01-02
 
 **Who must act**
 
@@ -23,7 +23,7 @@ server's own releases up to 0.19.0 are in [`server/CHANGELOG.md`](server/CHANGEL
   ([Let changes go to Jira](https://github.com/appshapes/brigade/blob/master/docs/team-admin/configure/features-in-trial.md#let-changes-go-to-jira)).
 - **Project Owner:** if no team is to change anything in your Jira, see before the update that the server's id may only read: `brigade-server --check-jira` says it, that of 0.78.0 too. With one that may write, an owner of a team can let changes go to their space from the update on. If you change to one that may only read later, an owner's yes waits and does not end: once an id that may write is back, all that waited goes to Jira at once, of every such team and with Jira's mail for each change. To end it, an owner of each team stops it on the page **Jira**
   ([Let changes go to Jira](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/jira.md#let-changes-go-to-jira)).
-  If you went back from 0.78.0 to 0.77.0 and waited for this release, you can update now, and put the part `jira` back into the app's file. Each team whose space comes from Jira then lets go of it once and brings it again. If you go back to 0.78.0 later: while it runs, a file that is deleted in Jira, or closed to some there, stays open here to the whole team, and the names of files that went before are shown again. The next update puts both right
+  If you went back from 0.78.0 to 0.77.0 and waited for this release, you can update now, and put the part `jira` back into the app's file. Each team whose space comes from Jira then lets go of it once and brings it again. If you go back to 0.78.0 later: while it runs, a file that is deleted in Jira, or closed to some there, stays open here to the whole team, and the names of files that went before are shown again. The next update puts both right. After it, each team that lets changes go to Jira chooses again, on the page **Jira**, to which status ended work goes and what new work becomes there: 0.78.0 forgets both, and until then those two wait
   ([Update it](https://github.com/appshapes/brigade/blob/master/docs/project-owner/server/keep-the-server.md#update-it)).
 
 ### Plugin
