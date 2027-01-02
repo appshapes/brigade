@@ -77,7 +77,7 @@ func (inv Invocation) workItemFiles(opts WorkItemOptions) error {
 		return usage(WorkItemFileUsage)
 	}
 	verb, named := args[0], args[2]
-	number, err := workItemNumber(args[1])
+	ref, err := workItemNamed(args[1])
 	if err != nil {
 		return err
 	}
@@ -99,8 +99,8 @@ func (inv Invocation) workItemFiles(opts WorkItemOptions) error {
 	f := &fileCall{inv: inv, m: m, server: server, store: store, board: board, who: who}
 	res := &workItemResult{SelfSessionID: m.BrigadeSessionID, Verb: workItemFile + " " + verb, Renumbered: renumbered, Note: inv.boardNote(m, workItemNote(m))}
 	var lines []string
-	if f.it, err = workItemByNumber(board, number); err == nil {
-		res.Formerly, res.FormerlyMore = workItemFormerlyOf(board, f.it, renumbered)
+	if f.it, err = workItemOf(board, ref); err == nil {
+		res.Formerly, res.FormerlyMore = workItemCalled(board, ref, f.it, renumbered)
 		lines, err = f.run(verb, named, res)
 	}
 	server.send()

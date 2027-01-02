@@ -358,6 +358,26 @@ func (b *Board) Keyed(key string) *Item {
 	return nil
 }
 
+// AllKeyed is every work item that another tool calls by that key, or where
+// none is called so now, every one that it called so before. There is one,
+// unless a space was let go of and another took its key there.
+func (b *Board) AllKeyed(key string) []*Item {
+	var now, before []*Item
+	for _, it := range b.Items {
+		switch {
+		case key == "":
+		case it.Elsewhere != nil && strings.EqualFold(it.Elsewhere.Key, key):
+			now = append(now, it)
+		case slices.ContainsFunc(it.FormerKeys, func(had string) bool { return strings.EqualFold(had, key) }):
+			before = append(before, it)
+		}
+	}
+	if len(now) > 0 {
+		return now
+	}
+	return before
+}
+
 // LinkedTo is the work item whose card the link leads to: nil for any other
 // page.
 func (c Cards) LinkedTo(link string) *Item { return c[leadsTo(link)] }

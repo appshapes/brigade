@@ -338,24 +338,21 @@ for (const browser of BROWSERS) {
     assert.equal(await dialog(page).getByRole("list", { name: "What makes it quick" }).getByRole("listitem").count(), 3);
   });
 
-  // Firefox makes no phone of a window: it knows of no finger there.
-  if (browser !== "firefox") {
-    withEachLetters(inZones(each), "a phone is told of no keys and of no dragging", async (session, page) => {
-      await session.open("board");
-      await page.evaluate(() => {
-        const key = "brigade-once a1";
-        const day = new Date().toLocaleDateString("sv");
-        localStorage.setItem(key, JSON.stringify({ times: { menu: 3, keys: 3 }, said: { menu: { what: "menu", day }, keys: { what: "keys", day } } }));
-      });
-      const doing = session.board();
-      for (const { whole } of doing.held.values()) if (whole.list === "doing") whole.list = "todo";
-      await session.open("board?as=board");
-      await page.getByText("Open a card to move it here").filter({ visible: true }).first().waitFor();
-      assert.equal(await page.getByText("Drag a card here").filter({ visible: true }).count(), 0);
-      await noHint(page);
-      await session.open("home");
-      await welcome(page).waitFor();
-      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "nothing past the side");
-    }, PHONE);
-  }
+  withEachLetters(inZones(each), "a phone is told of no keys and of no dragging", async (session, page) => {
+    await session.open("board");
+    await page.evaluate(() => {
+      const key = "brigade-once a1";
+      const day = new Date().toLocaleDateString("sv");
+      localStorage.setItem(key, JSON.stringify({ times: { menu: 3, keys: 3 }, said: { menu: { what: "menu", day }, keys: { what: "keys", day } } }));
+    });
+    const doing = session.board();
+    for (const { whole } of doing.held.values()) if (whole.list === "doing") whole.list = "todo";
+    await session.open("board?as=board");
+    await page.getByText("Open a card to move it here").filter({ visible: true }).first().waitFor();
+    assert.equal(await page.getByText("Drag a card here").filter({ visible: true }).count(), 0);
+    await noHint(page);
+    await session.open("home");
+    await welcome(page).waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "nothing past the side");
+  }, PHONE);
 }

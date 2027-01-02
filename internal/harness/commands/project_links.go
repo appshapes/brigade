@@ -41,7 +41,7 @@ func (inv Invocation) workItemLinks(opts WorkItemOptions) error {
 	if len(args) < least || verb == workItemProject && (len(args) > 2 || opts.Not) || bareFlags(opts) {
 		return usage(WorkItemLinksUsage)
 	}
-	number, err := workItemNumber(args[0])
+	ref, err := workItemNamed(args[0])
 	if err != nil {
 		return err
 	}
@@ -59,7 +59,7 @@ func (inv Invocation) workItemLinks(opts WorkItemOptions) error {
 	}
 	res := workItemResult{SelfSessionID: m.BrigadeSessionID, Verb: verb, Renumbered: c.res.Renumbered, Note: inv.boardNote(m, workItemNote(m))}
 	before := c.board.Questions()
-	line, err := c.link(verb, number, args[1:], opts.Not, &res)
+	line, err := c.link(verb, ref, args[1:], opts.Not, &res)
 	server.send()
 	if err != nil {
 		return server.missing(err)
@@ -84,13 +84,13 @@ func bareFlags(o WorkItemOptions) bool {
 		len(o.Releases) > 0 || o.NoDescription || o.Over != nil || o.Settle != nil || o.Beside || o.Description || o.Earlier != nil
 }
 
-func (c *boardCall) link(verb string, number int, args []string, not bool, res *workItemResult) (string, error) {
-	it, err := workItemByNumber(c.board, number)
+func (c *boardCall) link(verb string, ref workItemRef, args []string, not bool, res *workItemResult) (string, error) {
+	it, err := workItemOf(c.board, ref)
 	if err != nil {
 		return "", err
 	}
 	res.Item, res.Stands = it, c.board.Stands(it)
-	res.Formerly, res.FormerlyMore = workItemFormerlyOf(c.board, it, res.Renumbered)
+	res.Formerly, res.FormerlyMore = workItemCalled(c.board, ref, it, res.Renumbered)
 	name := itoa(it.Number) + " " + strconv.Quote(workItemText(it.Title))
 	set, line := &workitem.Fields{}, ""
 	if verb == workItemProject {

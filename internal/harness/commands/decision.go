@@ -32,6 +32,8 @@ type DecisionOptions struct {
 	Default string
 	By      string
 	Card    int
+	// CardKey is --card as it was written, where that is no plain number: a key of Jira.
+	CardKey string
 	// Close is the id of a decision to close, with the outcome on stdin.
 	Close string
 	// The flags of the verbs on the board (decision_board.go), of which --close
@@ -57,7 +59,7 @@ func (o DecisionOptions) given() []struct {
 		name string
 		on   bool
 	}{
-		{"to", o.To != ""}, {"options", o.Options != ""}, {"default", o.Default != ""}, {"by", o.By != ""}, {"card", o.Card != 0}, {"close", o.Close != ""},
+		{"to", o.To != ""}, {"options", o.Options != ""}, {"default", o.Default != ""}, {"by", o.By != ""}, {"card", o.Card != 0 || o.CardKey != ""}, {"close", o.Close != ""},
 		{"given-by", o.GivenBy != ""}, {"by-this-session", o.BySession}, {"given", o.Given != ""}, {"over", o.Over != ""}, {"replaces", len(o.Replaces) > 0},
 		{"open", o.Open}, {"since", o.Since != ""}, {"default-taken", o.DefaultTaken}, {"not-needed", o.NotNeeded},
 	}
@@ -169,6 +171,12 @@ func Decision(inv Invocation, opts DecisionOptions) error {
 	if opts.Card < 0 {
 		return &protocol.Error{Code: protocol.CodeInvalidInput, Message: "--card must be a card number", Details: map[string]string{"field": "card", "reason": ReasonCardNegative}}
 	}
+	card := workItemRef{number: opts.Card}
+	if opts.CardKey != "" {
+		if card, err = workItemNamed(opts.CardKey); err != nil {
+			return err
+		}
+	}
 	raw, err := inv.readLine("question", state.MaxQuestionChars)
 	if err != nil {
 		return err
@@ -197,6 +205,12 @@ func Decision(inv Invocation, opts DecisionOptions) error {
 	if to, err = inv.askedOf(m, to); err != nil {
 		return err
 	}
+	var moved []string
+	if card.key != "" {
+		if card, moved, err = inv.cardKeyed(m, card); err != nil {
+			return err
+		}
+	}
 	var sub *state.Subscriber
 	if reports != nil {
 		sub = reports.Subscriber(to)
@@ -207,7 +221,7 @@ func Decision(inv Invocation, opts DecisionOptions) error {
 		return &protocol.Error{Code: protocol.CodeInternal, Message: "a decision id could not be made"}
 	}
 	d := &state.Decision{
-		Version: state.Version, ID: id, Question: question, To: to, Options: options, Default: def, By: by, Card: opts.Card,
+		Version: state.Version, ID: id, Question: question, To: to, Options: options, Default: def, By: by, Card: card.number,
 		SessionName: m.SessionName, SessionID: m.BrigadeSessionID, Repository: m.SyncScope,
 		CreatedAt: now, UpdatedAt: now,
 	}
@@ -243,6 +257,7 @@ func Decision(inv Invocation, opts DecisionOptions) error {
 		return &protocol.Error{Code: protocol.CodeInternal, Message: "the decision could not be written to the state folder"}
 	}
 	on, boardLines, notOn := inv.askOnBoard(m, d)
+	boardLines = append(moved, boardLines...)
 	if wait > 0 {
 		inv.logger().Debug("decision held for the session's own user")
 		if inv.JSON {
