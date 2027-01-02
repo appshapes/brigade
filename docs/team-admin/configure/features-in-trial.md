@@ -257,9 +257,9 @@ They come where your team has **Files** on, under **In trial**, as **Jira** is. 
 **These stay in Jira,** and the page and the work item say how many:
 
 - a file that a program or a closed account attached;
-- a file that a comment names which only some may read. Jira does not say of a file who may read it, so Brigade goes by its name. Where two files of a work item have that name, both stay.
+- a file that a comment names which only some may read, when Brigade can read that comment. Jira does not say of a file who may read it, so Brigade goes by its name. Where two files of a work item have that name, both stay.
 
-There can also be files that Jira does not show to Brigade, and nobody here can count those. Jira does not say of a file whether it is harmful, and Brigade does not check it.
+Of a comment that Brigade cannot read it knows nothing. A file that was put into such a comment Jira does not show to Brigade, and nobody here can count it. **A file that was on the work item first, and that such a comment only names, comes:** everybody who can see the space in Jira can open it there too. Jira does not say of a file whether it is harmful, and Brigade does not check it.
 
 A new file comes some minutes after it was attached.
 
