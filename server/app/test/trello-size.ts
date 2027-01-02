@@ -228,13 +228,13 @@ fill();
 const at = await trello();
 // A board is there from the first change of it on.
 const real = await Real.start((await example()).files.slice(0, 1), undefined, { trello: at.config }, "feed");
-const browser = await KINDS.chromium.launch();
+const browser = await KINDS.chromium.launch({ args: await real.trusted() });
 const watched = memory(real);
 const isKilled = process.env.KILLS === "1";
 const pictures = process.env.PICTURES;
 if (pictures) await mkdir(pictures, { recursive: true });
 try {
-  const context = await newContext(browser, { ignoreHTTPSErrors: true, viewport: { width: 1280, height: 900 } }, true);
+  const context = await newContext(browser, { viewport: { width: 1280, height: 900 } }, true);
   context.setDefaultTimeout(60_000);
   const page = await context.newPage();
   const faults: string[] = [];

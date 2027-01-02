@@ -5,11 +5,9 @@
 //
 // It is no test and holds nothing: the network is simulated, and the times are this machine's.
 
-import { createHash, X509Certificate } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import { connect, createServer, type AddressInfo, type Socket } from "node:net";
 import { join, relative } from "node:path";
-import { connect as connectTls } from "node:tls";
 import { parseArgs } from "node:util";
 import type { BrowserContext, Page } from "playwright-core";
 import { KINDS } from "./browser.ts";
@@ -70,16 +68,8 @@ async function open(page: Page): Promise<number> {
   return page.evaluate(() => (window as never as { seen: Promise<number> }).seen);
 }
 
-// Chromium keeps nothing of a server whose certificate it only puts up with, so this one's key is one it trusts.
-const key = await new Promise<string>((found) => {
-  const socket = connectTls({ host: "localhost", port: Number(new URL(real.address).port), rejectUnauthorized: false }, () => {
-    const certificate = new X509Certificate(socket.getPeerCertificate().raw);
-    found(createHash("sha256").update(certificate.publicKey.export({ type: "spki", format: "der" })).digest("base64"));
-    socket.destroy();
-  });
-});
-const launch = () => kind.launch(values.browser === "chromium" ? { args: [`--ignore-certificate-errors-spki-list=${key}`] } : {});
-const context = { ignoreHTTPSErrors: true, viewport: { width: 1440, height: 900 } };
+const launch = async () => kind.launch(values.browser === "chromium" ? { args: await real.trusted() } : {});
+const context = { ignoreHTTPSErrors: values.browser !== "chromium", viewport: { width: 1440, height: 900 } };
 let signedIn: Awaited<ReturnType<BrowserContext["storageState"]>>;
 {
   const browser = await launch();

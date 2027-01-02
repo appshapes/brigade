@@ -3,8 +3,8 @@
 
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
-import { createHash, createPrivateKey, createPublicKey, sign } from "node:crypto";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createHash, createPrivateKey, createPublicKey, sign, X509Certificate } from "node:crypto";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { Agent, request } from "node:https";
 import { createServer as listener, type AddressInfo } from "node:net";
@@ -13,6 +13,9 @@ import { join, resolve } from "node:path";
 
 export const BINARY = process.env.BRIGADE_SERVER;
 const SECRET = "a-client-secret-for-tests";
+
+/** The certificate that the first server of this run made for itself, and its key: the later ones have the same, so that a browser trusts them all. */
+let certificate: { its: Buffer; key: Buffer } | undefined;
 
 export interface File {
   path: string;
@@ -127,7 +130,14 @@ export class Real {
     const provider = { name: "google", client_id: "us-at-google", client_secret_file: join(scratch, "secret"), stand_in: url };
     await writeFile(join(scratch, "app.json"), JSON.stringify({ address: this.address, providers: [provider], ...more }));
     this.#port = port;
+    const tls = join(this.data, "tls");
+    if (certificate) {
+      await mkdir(tls, { recursive: true, mode: 0o700 });
+      await writeFile(join(tls, "certificate.pem"), certificate.its);
+      await writeFile(join(tls, "key.pem"), certificate.key, { mode: 0o600 });
+    }
     await this.runs();
+    certificate ??= { its: await readFile(join(tls, "certificate.pem")), key: await readFile(join(tls, "key.pem")) };
     const made = await this.#ask("/v1/team/create", { team_name: "harbour", human_label: "dana@example.com" });
     this.#owner = made.credential as string;
     this.team = made.team_ref as string;
@@ -167,6 +177,18 @@ export class Real {
 
   get pid(): number {
     return this.#process!.pid!;
+  }
+
+  /**
+   * What has Chromium trust the certificate of this run's servers, and no other. Where it only puts up with one
+   * (`ignoreHTTPSErrors`), each new connection is refused first and its request starts over. A page that is opened while others wait for
+   * a connection is handed theirs, which are refused too, and after 32 starts Chromium gives up: `ERR_TOO_MANY_RETRIES` (work item 827).
+   * It also keeps no file of such a server.
+   */
+  async trusted(): Promise<string[]> {
+    const { publicKey } = new X509Certificate(await readFile(join(this.data, "tls/certificate.pem")));
+    const key = createHash("sha256").update(publicKey.export({ type: "spki", format: "der" })).digest("base64");
+    return [`--ignore-certificate-errors-spki-list=${key}`];
   }
 
   get data(): string {
