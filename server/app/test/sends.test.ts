@@ -136,7 +136,8 @@ for (const name of BROWSERS) describe(`changes that wait while Trello is off, in
       }
       switches.sendsOn = new Set([QUAY.id]);
       await does("Stop sending them to 2 boards").click();
-      await asks.getByRole("alert").waitFor();
+      // Each window has an empty alert of its own beside it.
+      await asks.getByRole("alert").filter({ hasText: "This team does not follow that board any more." }).waitFor();
       assert.deepEqual(switches.sends, [QUAY, CREW]);
       switches.sendsOn.clear();
       await does("Stop sending them to 2 boards").click();
@@ -158,7 +159,7 @@ for (const name of BROWSERS) describe(`changes that wait while Trello is off, in
         await route.abort();
       });
       await dialog(page).getByRole("button", { name: "Stop sending them" }).click();
-      await dialog(page).getByRole("alert").waitFor();
+      await dialog(page).getByRole("alert").filter({ hasText: /./ }).waitFor();
       assert.equal(switches.stands.writes, undefined);
       await row(page).getByText("What is changed here waits").waitFor({ state: "detached" });
       await dialog(page).getByRole("button", { name: "Leave it as it is" }).click();
