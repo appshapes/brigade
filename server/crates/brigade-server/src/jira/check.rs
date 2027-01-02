@@ -60,11 +60,11 @@ pub async fn check(setting: &Setting) -> Result<String, String> {
     let signed = sign_in(&Outbound::new(), setting).await;
     let signed = signed.map_err(|none| says(&none, site))?;
     let may = if signed.pass.may(WRITES_WORK) {
-        "They may read and write. Brigade writes in a space once an owner of a team allows it."
+        "They may read and write. Brigade writes in a space once an owner of a team allows it.\n\
+         If no team is to change anything in this Jira, give the server an id that may only read."
     } else {
         "They may only read. That is enough to bring a space here."
     };
-
     Ok(format!(
         "Jira takes the id and the secret. They are of the account {}, for the Jira at {site}.\n{may}\n\
          Somebody lets Brigade into a private space by this address: {}",

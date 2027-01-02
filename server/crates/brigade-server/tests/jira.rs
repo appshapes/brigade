@@ -95,7 +95,8 @@ fn the_operator_is_told_which_site_it_is_whose_the_id_is_and_what_it_may_do() {
 
     let there = there("read:jira-work write:jira-work read:jira-user");
     let (is_right, wrote, _) = checked("writes", there);
-    let may = "\nThey may read and write. Brigade writes in a space once an owner of a team allows it.\n";
+    let may = "\nThey may read and write. Brigade writes in a space once an owner of a team allows it.\n\
+               If no team is to change anything in this Jira, give the server an id that may only read.\n";
     assert!(is_right && wrote.contains(may), "{wrote}");
 }
 
