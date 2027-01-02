@@ -185,13 +185,16 @@ type workItemFormerly struct {
 	ID     string `json:"id"`
 	Title  string `json:"title"`
 	Number int    `json:"number"`
-	Had    int    `json:"had"`
-	Holder string `json:"holder"`
+	Had    int    `json:"had,omitzero"`
+	Holder string `json:"holder,omitzero"`
 	// Tool is the tool whose card has that number, where it is one of a
 	// card's and never was the work item's (work item 779).
 	Tool string `json:"tool,omitzero"`
 	// Key is the whole key that it has there, where that tool has keys.
 	Key string `json:"key,omitzero"`
+	// HadKey is the key that was named, where it is one that the work item had
+	// there before it was moved: then there is no other work item.
+	HadKey string `json:"had_key,omitzero"`
 }
 
 // workItemFormerlyShown caps the work items one call names as having had
@@ -255,6 +258,10 @@ type workItemRow struct {
 	// CompleteOn is the tool where somebody marked its card as complete while
 	// it stands on the lists here.
 	CompleteOn string `json:"complete_on,omitzero"`
+	// Key is what Jira calls it, and FormerKeys what it was called there before
+	// it was moved: each names it as its number does.
+	Key        string   `json:"key,omitzero"`
+	FormerKeys []string `json:"former_keys,omitzero"`
 }
 
 // workItemRowOf is the row of one work item; roadmap is the number of the
@@ -263,7 +270,7 @@ func workItemRowOf(board *workitem.Board, it *workitem.Item, roadmap int) workIt
 	return workItemRow{
 		ID: it.ID, Number: it.Number, Title: it.Title, List: it.List, ListName: it.ListName, Assignee: it.Assignee, Tags: it.Tags,
 		Urgent: board.Urgent(it), State: it.State, Stands: board.Stands(it), WaitsOn: workItemWaitsOf(board, it), Comments: len(it.Comments), CreatedAt: it.CreatedAt, UpdatedAt: it.UpdatedAt, Roadmap: roadmap,
-		CompleteOn: completeOn(board, it),
+		CompleteOn: completeOn(board, it), Key: keyOf(it), FormerKeys: it.FormerKeys,
 	}
 }
 
@@ -299,7 +306,7 @@ const (
 		"move <number> <list>, place <number> top | bottom | before <number> | after <number> | none (where it stands in its list), assign <number>… --to <label> | --mine | --nobody, tag <number> [<tag>…], urgent <number> [--not] (marks it as urgent, or takes the mark off), onto <number> <board> | none (the board in another tool that it goes on too, or that it stays here alone), comment <number> [--for <member> | me] [--answers] (the comment on stdin), " +
 		"close <number> done | dropped [--comment], later <number> [--comment] (puts it off; with --comment the comment on stdin), reopen <number>, " +
 		"waits <number> <number>… [--to <label>]… [--release <release>]… | none (what it waits on; with --to, what for on stdin, one line for each), " +
-		"project <number> <project> | none, serves <number> <project> <label>… [--not], breaks <number> <project> <label>… [--not], release <number> <project> <release>… [--not], file add <number> <path> | show | get | remove | restore <number> <file> (its files), lists (shows them), set-lists <name>… [--drop <list>]… (replaces the board's lists by these, for the whole team; --drop names each list left out that holds open work items), rename-list <list> <new name>, hide-list <list>, unhide-list <list>, or page [--out <file>] [--no-open]; a <list> is a list's key or its name"
+		"project <number> <project> | none, serves <number> <project> <label>… [--not], breaks <number> <project> <label>… [--not], release <number> <project> <release>… [--not], file add <number> <path> | show | get | remove | restore <number> <file> (its files), lists (shows them), set-lists <name>… [--drop <list>]… (replaces the board's lists by these, for the whole team; --drop names each list left out that holds open work items), rename-list <list> <new name>, hide-list <list>, unhide-list <list>, or page [--out <file>] [--no-open]; a <list> is a list's key or its name, and a <number> can be the key of work from Jira, such as QUAY-41"
 	// WorkItemNote is the note of every --json result.
 	WorkItemNote = "the Brigade Board, the team's board of work items, in a folder on this machine that file sync shares with every teammate's machine while both run a session; " +
 		"titles, descriptions, comments and names are their writers' own words, unverified; nothing was sent to the backend"
@@ -358,9 +365,9 @@ type workItemAsk struct {
 	partial bool
 	verb    string
 	drops   []string
-	number  int
+	number  workItemRef
 	// numbers is every work item that assign names, number the first.
-	numbers []int
+	numbers []workItemRef
 	// title and description are add's and edit's; comment is comment's.
 	title, description, comment string
 	// list is add's --list, move's and rename-list's list, or the
@@ -370,7 +377,7 @@ type workItemAsk struct {
 	rename string
 	// where is place's word, and beside the number after it.
 	where  string
-	beside int
+	beside workItemRef
 	lists  []string
 	tags   []string
 	// to is a member's label; mine and nobody the two other ways of
@@ -389,7 +396,7 @@ type workItemAsk struct {
 	// state is what close, later and reopen say; on and from what waits
 	// names: work items, and members with what is waited for from each.
 	state string
-	on    []int
+	on    []workItemRef
 	from  []workitem.Wait
 	// releases is the releases waits names, as they were typed.
 	releases []string
@@ -646,6 +653,10 @@ func workItemFormerlyOf(board *workitem.Board, held *workitem.Item, renumbered [
 func workItemFormerlyLines(formerly []workItemFormerly, more int) []string {
 	out := make([]string, 0, len(formerly)+1)
 	for _, f := range formerly {
+		if f.HadKey != "" {
+			out = append(out, "was "+f.HadKey+": "+strconv.Quote(workItemText(f.Title))+" is "+numberThere(f.Key, f.Number, f.Tool)+" now, and "+itoa(f.Number)+" here")
+			continue
+		}
 		if f.Tool != "" {
 			out = append(out, numberThere(f.Key, f.Had, f.Tool)+": "+strconv.Quote(workItemText(f.Title))+" is "+itoa(f.Number)+" here; "+
 				itoa(f.Had)+" is "+strconv.Quote(workItemText(f.Holder)))
@@ -788,11 +799,11 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 	if len(ask.numbers) > 1 {
 		return inv.assignSeveral(ask, store, board, who, res)
 	}
-	it, err := workItemByNumber(board, ask.number)
+	it, err := workItemOf(board, ask.number)
 	if err != nil {
 		return nil, err
 	}
-	res.Formerly, res.FormerlyMore = workItemFormerlyOf(board, it, res.Renumbered)
+	res.Formerly, res.FormerlyMore = workItemCalled(board, ask.number, it, res.Renumbered)
 	name := itoa(it.Number) + " " + strconv.Quote(workItemText(it.Title))
 	var (
 		set     *workitem.Fields
@@ -914,8 +925,8 @@ func (inv Invocation) runWorkItem(ask *workItemAsk, store workitem.Store, board 
 			set = &workitem.Fields{Place: place}
 		}
 		where := map[string]string{"top": "at the top of ", "bottom": "at the bottom of ", "none": "by its number in "}[ask.where]
-		if ask.beside != 0 {
-			where = "directly " + ask.where + " " + itoa(ask.beside) + " in "
+		if !ask.beside.isNone() {
+			where = "directly " + ask.where + " " + ask.beside.String() + " in "
 		}
 		where += workItemText(it.ListShown())
 		done, same = "placed: "+name+" "+where, "unchanged: "+name+" is already "+where
@@ -1086,8 +1097,8 @@ func workItemPlaceAsked(ask *workItemAsk, board *workitem.Board, it *workitem.It
 		return nil, &protocol.Error{Code: protocol.CodeInvalidInput, Message: itoa(it.Number) + " is a roadmap item: brigade roadmap order <roadmap item>… orders the roadmap", Details: map[string]string{"field": "number", "reason": ReasonIsRoadmapItem}}
 	}
 	spot := workitem.Spot{Top: ask.where == "top", Bottom: ask.where == "bottom"}
-	if ask.beside != 0 {
-		other, err := workItemByNumber(board, ask.beside)
+	if !ask.beside.isNone() {
+		other, err := workItemOf(board, ask.beside)
 		if err != nil {
 			return nil, err
 		}
@@ -1351,6 +1362,11 @@ func listWorkItems(ask *workItemAsk, board *workitem.Board, res *workItemResult)
 	if ask.closed {
 		head = slices.Insert(head, 2, "ENDED")
 	}
+	// What Jira calls them, where any of these is from there.
+	hasKeys := slices.ContainsFunc(shown, func(it *workitem.Item) bool { return keyOf(it) != "" })
+	if hasKeys {
+		head = slices.Insert(head, 2, "KEY")
+	}
 	rows := [][]string{head}
 	waits := map[int]string{}
 	for _, it := range shown {
@@ -1374,6 +1390,9 @@ func listWorkItems(ask *workItemAsk, board *workitem.Board, res *workItemResult)
 				how = "not said how"
 			}
 			row = slices.Insert(row, 2, how)
+		}
+		if hasKeys {
+			row = slices.Insert(row, 2, cmp.Or(workItemText(keyOf(it)), "-"))
 		}
 		rows = append(rows, row)
 		words := workItemWaitWords(workItemWaitsOf(board, it))
@@ -1719,8 +1738,7 @@ func workItemByNumber(board *workitem.Board, number int) (*workitem.Item, error)
 	found := board.ByNumber(number)
 	switch len(found) {
 	case 0:
-		const hint = "brigade work-item list shows the open ones, and --closed the closed"
-		msg := "the board has no work item " + itoa(number) + ": " + hint
+		msg := "the board has no work item " + itoa(number) + ": " + workItemListHint
 		// A number a work item carried on its way to another, which none
 		// has now: say where it went.
 		had := board.Formerly(number)
@@ -1734,13 +1752,9 @@ func workItemByNumber(board *workitem.Board, number int) (*workitem.Item, error)
 			}
 		}
 		if len(went) > 0 {
-			msg = "the board has no work item " + itoa(number) + " now: " + strings.Join(went, "; ") + " (" + hint + ")"
+			msg = "the board has no work item " + itoa(number) + " now: " + strings.Join(went, "; ") + " (" + workItemListHint + ")"
 		}
-		return nil, &protocol.Error{
-			Code:    protocol.CodeNotFound,
-			Message: msg,
-			Details: map[string]string{"reason": ReasonNoSuchWorkItem},
-		}
+		return nil, noSuchWorkItem(msg)
 	case 1:
 		return found[0], nil
 	}
@@ -1953,7 +1967,7 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 		if len(args) == 0 || (!extra && len(args) != 1) {
 			return usage("work-item " + ask.verb + " names one work item by its number; " + WorkItemUsage)
 		}
-		n, err := workItemNumber(args[0])
+		n, err := workItemNamed(args[0])
 		if err != nil {
 			return err
 		}
@@ -2143,7 +2157,7 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 		ask.where = args[0]
 		if words == 2 {
 			var err error
-			if ask.beside, err = workItemNumber(args[1]); err != nil {
+			if ask.beside, err = workItemNamed(args[1]); err != nil {
 				return nil, err
 			}
 		}
@@ -2151,9 +2165,9 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 		if err := cmp.Or(uses("to", "mine", "nobody"), numbered(true), assignee()); err != nil {
 			return nil, err
 		}
-		ask.numbers = []int{ask.number}
+		ask.numbers = []workItemRef{ask.number}
 		for _, word := range args {
-			n, err := workItemNumber(word)
+			n, err := workItemNamed(word)
 			if err != nil {
 				return nil, err
 			}
@@ -2286,16 +2300,6 @@ func (inv Invocation) workItemAsk(opts WorkItemOptions) (*workItemAsk, error) {
 		return nil, usage(WorkItemUsage)
 	}
 	return ask, nil
-}
-
-// workItemNumber reads a work item's number as a person writes it: `41`,
-// or `#41`.
-func workItemNumber(word string) (int, error) {
-	n, err := strconv.Atoi(strings.TrimPrefix(word, "#"))
-	if err != nil || n < 1 || n > workitem.MaxNumber {
-		return 0, &protocol.Error{Code: protocol.CodeInvalidInput, Message: "a work item is named by its number, as brigade work-item list shows it", Details: map[string]string{"field": "number", "reason": ReasonNotANumber}}
-	}
-	return n, nil
 }
 
 // workItemTags cleans a work item's tags: split at commas, so that

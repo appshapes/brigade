@@ -295,12 +295,14 @@ func (c *boardCall) giver(label string) (workitem.Member, error) {
 func (c *boardCall) spot(words []string) (*decisionSpot, error) {
 	if len(words) == 1 {
 		words = []string{strings.TrimSpace(words[0])}
-		if n, err := workItemNumber(words[0]); err == nil {
-			it, err := workItemByNumber(c.board, n)
+		ref, err := workItemNamed(words[0])
+		// A project can be called like a key that no work has.
+		if err == nil && (ref.key == "" || c.board.Keyed(ref.key) != nil || len(c.board.ProjectsNamed(workitem.Line(words[0]))) == 0) {
+			it, err := workItemOf(c.board, ref)
 			if err != nil {
 				return nil, err
 			}
-			held, more := workItemFormerlyOf(c.board, it, c.res.Renumbered)
+			held, more := workItemCalled(c.board, ref, it, c.res.Renumbered)
 			c.notes = append(c.notes, workItemFormerlyLines(held, more)...)
 			return c.spotAt(workitem.ItemsDir + "/" + it.ID), nil
 		}
@@ -846,12 +848,14 @@ func (c *boardCall) nextOf(f *decisionForm, at *decisionSpot) (*[]workitem.Wait,
 	next := []workitem.Wait{}
 	for _, n := range f.next {
 		w := workitem.Wait{For: workitem.Line(n.why)}
-		number, err := workItemNumber(n.who)
+		ref, err := workItemNamed(n.who)
+		// With words behind it, a member can be called like a key that no work has.
+		isWork := err == nil && (ref.key == "" || n.why == "" || c.board.Keyed(ref.key) != nil)
 		switch {
-		case err == nil && n.why != "":
+		case isWork && n.why != "":
 			return nil, formRefused(n.line, formNext, ReasonDecisionForm, "a work item is waited on by its number alone, until it is done")
-		case err == nil:
-			on, err := workItemByNumber(c.board, number)
+		case isWork:
+			on, err := workItemOf(c.board, ref)
 			if err != nil {
 				return nil, err
 			}

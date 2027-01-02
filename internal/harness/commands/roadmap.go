@@ -120,9 +120,9 @@ type roadmapAsk struct {
 	// title and description are add's.
 	title, description string
 	// number is put's work item; under its roadmap item, 0 for none.
-	number, under int
+	number, under workItemRef
 	// numbers are order's.
-	numbers []int
+	numbers []workItemRef
 }
 
 // Roadmap implements `brigade roadmap` (work item 404, ADR 0027): the
@@ -224,13 +224,13 @@ func (inv Invocation) roadmapAsk(opts RoadmapOptions) (*roadmapAsk, error) {
 		if len(args) != 2 {
 			return nil, usage("roadmap put names a work item and the roadmap item it goes under, or none; " + RoadmapUsage)
 		}
-		n, err := workItemNumber(args[0])
+		n, err := workItemNamed(args[0])
 		if err != nil {
 			return nil, err
 		}
 		ask.number = n
 		if !strings.EqualFold(args[1], roadmapNone) {
-			if ask.under, err = workItemNumber(args[1]); err != nil {
+			if ask.under, err = workItemNamed(args[1]); err != nil {
 				return nil, err
 			}
 		}
@@ -239,12 +239,12 @@ func (inv Invocation) roadmapAsk(opts RoadmapOptions) (*roadmapAsk, error) {
 			return nil, usage("roadmap order names the roadmap items in order, each by its number; " + RoadmapUsage)
 		}
 		for _, w := range args {
-			n, err := workItemNumber(w)
+			n, err := workItemNamed(w)
 			if err != nil {
 				return nil, err
 			}
 			if slices.Contains(ask.numbers, n) {
-				return nil, &protocol.Error{Code: protocol.CodeInvalidInput, Message: "roadmap item " + itoa(n) + " is named twice: an order names each roadmap item once", Details: map[string]string{"field": "order", "reason": ReasonDuplicate}}
+				return nil, roadmapTwice(n)
 			}
 			ask.numbers = append(ask.numbers, n)
 		}
@@ -252,6 +252,12 @@ func (inv Invocation) roadmapAsk(opts RoadmapOptions) (*roadmapAsk, error) {
 		return nil, usage(RoadmapUsage)
 	}
 	return ask, nil
+}
+
+// roadmapTwice is the refusal of an order that names one roadmap item twice,
+// which a number and a key can do as well.
+func roadmapTwice(named workItemRef) *protocol.Error {
+	return &protocol.Error{Code: protocol.CodeInvalidInput, Message: "roadmap item " + named.String() + " is named twice: an order names each roadmap item once", Details: map[string]string{"field": "order", "reason": ReasonDuplicate}}
 }
 
 // roadmapNoList is the refusal of a list for a roadmap item, with what to do
@@ -265,10 +271,10 @@ func roadmapNoList(what, number string) *protocol.Error {
 	}
 }
 
-// roadmapItemByNumber is the board's open roadmap item with that number,
-// or the refusal that says what the number names instead.
-func roadmapItemByNumber(board *workitem.Board, number int) (*workitem.Item, error) {
-	it, err := workItemByNumber(board, number)
+// roadmapItemOf is the board's open roadmap item that is named, or the
+// refusal that says what was named instead.
+func roadmapItemOf(board *workitem.Board, ref workItemRef) (*workitem.Item, error) {
+	it, err := workItemOf(board, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -351,7 +357,7 @@ func (c *boardCall) addRoadmapItem(ask *roadmapAsk, res *roadmapResult) ([]strin
 // none. A work item is under one at most, so a put takes it off the one
 // it was under; a roadmap item goes under none, because they do not nest.
 func putOnRoadmap(ask *roadmapAsk, store workitem.Store, board *workitem.Board, who workitem.Author, res *roadmapResult) ([]string, error) {
-	it, err := workItemByNumber(board, ask.number)
+	it, err := workItemOf(board, ask.number)
 	if err != nil {
 		return nil, err
 	}
@@ -365,7 +371,7 @@ func putOnRoadmap(ask *roadmapAsk, store workitem.Store, board *workitem.Board, 
 	}
 	was, before := board.RoadmapOf(it), workItemStandings(board)
 	res.Item = it
-	if ask.under == 0 {
+	if ask.under.isNone() {
 		if it.Roadmap == "" {
 			return []string{"unchanged: " + name + " is under no roadmap item"}, nil
 		}
@@ -383,7 +389,7 @@ func putOnRoadmap(ask *roadmapAsk, store workitem.Store, board *workitem.Board, 
 		}
 		return append([]string{line}, roadmapPutAfter(board, res.Item, nil, before)...), nil
 	}
-	under, err := roadmapItemByNumber(board, ask.under)
+	under, err := roadmapItemOf(board, ask.under)
 	if err != nil {
 		return nil, err
 	}
@@ -438,9 +444,12 @@ func orderRoadmap(ask *roadmapAsk, store workitem.Store, board *workitem.Board, 
 	now := board.RoadmapItems()
 	next := make([]*workitem.Item, 0, len(now))
 	for _, n := range ask.numbers {
-		it, err := roadmapItemByNumber(board, n)
+		it, err := roadmapItemOf(board, n)
 		if err != nil {
 			return nil, err
+		}
+		if slices.Contains(next, it) {
+			return nil, roadmapTwice(n)
 		}
 		next = append(next, it)
 	}

@@ -145,6 +145,66 @@ func TestWorkFromAToolWithKeys(t *testing.T) {
 	hasAll(t, f.workItem(t, WorkItemOptions{}, "", "show", "41"), "FERRY-42")
 	put("items", second, 7, moved+`"moved"}}`)
 	hasAll(t, f.workItem(t, WorkItemOptions{}, "", "show", "42"), "PIER-7 of Pier desk, moved there to a space that is not followed", "moved to a space that is not followed in Jira")
+	put("items", second, 8, moved+`"open"}}`)
+	namedByKey(t, f)
+}
+
+// namedByKey (work item 933): a session names work by its key in Jira, in
+// either case, or by one that it had before it was moved there.
+func namedByKey(t *testing.T, f *fixture) {
+	t.Helper()
+	do := func(stdin string, args ...string) string {
+		t.Helper()
+		return f.workItem(t, WorkItemOptions{}, stdin, args...)
+	}
+	list := do("", "list")
+	hasAll(t, list, "LIST", "NUMBER  KEY", "10041   QUAY-41", "41      FERRY-41", "1       -  ")
+	if got, want := do("", "show", "QUAY-41"), do("", "show", "10041"); got != want {
+		t.Errorf("show QUAY-41 prints\n%s\nand show 10041\n%s", got, want)
+	}
+	hasAll(t, do("", "show", "quay-41"), "from Jira: QUAY-41 of Quay app")
+	const was = `was FERRY-42: "The timetable aloud" is PIER-7 in Jira now, and 42 here` + "\n"
+	if said := do("", "show", "FERRY-42"); !strings.HasPrefix(said, was) || !strings.Contains(said, "was FERRY-42 in Jira before\n") {
+		t.Errorf("show of an old key prints\n%s", said)
+	}
+	if said := do("", "show", "PIER-7"); strings.HasPrefix(said, "was ") {
+		t.Errorf("show of the key that it has prints\n%s", said)
+	}
+	hasAll(t, do("It is the old lamp.", "comment", "QUAY-41"), "10041")
+	// The other commands that take a work item's number take its key as well.
+	hasAll(t, f.decision(t, DecisionOptions{}, "", "list", "quay-41"), "10041")
+	hasAll(t, f.roadmap(t, RoadmapOptions{}, "A quay at night", "add"), "10042")
+	hasAll(t, f.roadmap(t, RoadmapOptions{}, "", "put", "QUAY-41", "10042"), "10041", "10042")
+	hasAll(t, do("", "move", "QUAY-41", "doing"), `moved: 10041 "The quay has no light" to Doing`)
+	hasAll(t, do("", "waits", "QUAY-41", "FERRY-42", "FERRY-41"), "42", "41")
+	hasAll(t, do("", "place", "QUAY-41", "before", "FERRY-41"), "directly before FERRY-41 in Doing")
+	hasAll(t, f.workItem(t, WorkItemOptions{Mine: true}, "", "assign", "QUAY-41", "PIER-7"), "10041", "42")
+	hasAll(t, do("", "close", "QUAY-41", "done"), "10041")
+	hasAll(t, f.workItem(t, WorkItemOptions{Closed: true}, "", "list"), "NUMBER  KEY", "ENDED", "QUAY-41")
+
+	if got, want := andOf([]string{"FERRY-42", "QUAY-3", "PIER-9"}), "FERRY-42, QUAY-3 and PIER-9"; got != want {
+		t.Errorf("several old keys read %q, not %q", got, want)
+	}
+	// Neither a list nor a tag is taken for a key, and a key is no number.
+	for word, isKey := range map[string]bool{"QUAY-41": true, "q-1": true, "A_B2-7": true, "QUAY-0": false, "QUAY-": false, "-41": false, "4-1": false, "41": false, "#41": false} {
+		if ref, err := workItemNamed(word); (err == nil && ref.key != "") != isKey {
+			t.Errorf("%q is read as %+v, %v", word, ref, err)
+		}
+	}
+
+	// One that no work here has is refused as a number is, and nothing says whether Jira has it.
+	refused := func(word string) string {
+		t.Helper()
+		err := WorkItem(f.inv(f.sessionEnv(), "", "show", word), WorkItemOptions{})
+		var said *protocol.Error
+		if !errors.As(err, &said) || said.Code != protocol.CodeNotFound || said.Details["reason"] != ReasonNoSuchWorkItem {
+			t.Fatalf("show %s is refused with %v", word, err)
+		}
+		return strings.ReplaceAll(said.Message, word, "<it>")
+	}
+	if key, number := refused("QUAY-999"), refused("999"); key != number {
+		t.Errorf("a key is refused with %q, and a number with %q", key, number)
+	}
 }
 
 // TestWorkItemNumberedThere (work item 779): a card whose number work here has is

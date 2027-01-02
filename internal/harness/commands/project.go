@@ -203,7 +203,7 @@ type projectAsk struct {
 	// labels and numbers are the requirements and the work items that release
 	// names, whose label is the release.
 	labels  []string
-	numbers []int
+	numbers []workItemRef
 	// title and text are what stdin had; sent says that text is meant,
 	// where an empty one removes what is there.
 	title, text string
