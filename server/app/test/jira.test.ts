@@ -189,7 +189,9 @@ test("a board with no tool is one of Trello, and so is a team that follows nothi
 test("what only some may read stands in one line, also where it is work items alone", () => {
   const of = (for_some: number, hidden: number, notes: number) => stayed(notes > 0 ? [left("comments_for_some", { count: notes })] : [], undefined, space({ space: { key: "FERRY-41", for_some, hidden } })).map(({ title, says }) => `${title}. ${says}`);
   assert.deepEqual(of(0, 0, 0), []);
-  assert.deepEqual(of(1, 3, 9), ["9 comments and up to 4 work items that only some may read. Jira shows them only to some people, so none of them comes here."]);
+  assert.deepEqual(of(1, 3, 9), ["9 comments and up to 4 work items that only some may read. Jira shows them only to some people, so none of them comes here. It can be fewer work items: for a while, Jira also counts those that were moved to another space."]);
+  // Jira counts one that it does not show, and that can be one that was moved away: where nothing but that is known, the line says it as well.
+  assert.deepEqual(of(0, 2, 0), ["Up to 2 work items that only some may read. Jira shows them only to some people, so none of them comes here. It can be fewer work items: for a while, Jira also counts those that were moved to another space."]);
   assert.deepEqual(of(1, 0, 0), ["1 work item that only some may read. Jira shows it only to some people, so it does not come here."]);
   assert.equal(of(0, 0, 2).length, 1);
 });
@@ -242,6 +244,7 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       await its.getByText(/^Read from Jira (just now|\d+ seconds ago)\. Nothing has changed there since it came\.$/).waitFor();
       await its.getByText(/^You brought it here on .+, from strait-ferries\.example\. 7 work items are from it\. Work made here is numbered from 10001 on, and what came from Jira keeps its key\.$/).waitFor();
       await its.getByText("9 comments and up to 4 work items that only some may read").waitFor();
+      await its.getByText("It can be fewer work items: for a while, Jira also counts those that were moved to another space.").waitFor();
       await its.getByText("Comments that Jira does not show to Brigade do not come here either, and we cannot count them.").waitFor();
       await its.getByText("A work item that is moved or commented on here keeps its place in Jira.").waitFor();
       // Of two people of one name each has the line that tells them apart, and nobody else has one.
@@ -827,7 +830,7 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       assert.ok(await look.getByRole("switch", { name: /^Files come too/ }).isChecked());
       for (const line of [
         "3 comments and 2 files by programs and closed accounts stay in Jira. A comment or a file comes here when it is by a person with an active account.",
-        "4 comments, 2 files and up to 5 work items that only some may read stay in Jira. There can also be comments and files that Jira does not show to Brigade, and we cannot count those.",
+        "4 comments, 2 files and up to 5 work items that only some may read stay in Jira. It can be fewer work items: for a while, Jira also counts those that were moved to another space. There can also be comments and files that Jira does not show to Brigade, and we cannot count those.",
         "Pictures in a text stand there by their names, and are among the files of the work item.",
       ]) await page.getByRole("listitem").filter({ hasText: line }).waitFor();
       await page.getByText("one that is deleted there, or whose comment only some may read later, goes from here too and cannot be put back. On finished work that has left your lists, it stays here.").waitFor();
