@@ -31,7 +31,6 @@ between the two presses. Whoever turns a tool off in a hurry is the one who need
 - **A question at the switch, whether changes are to wait or to end.** Everybody who turns the tool off would be asked, and most have nothing
   waiting. The line says what is so, and the button is there for whoever wants it, also later.
 - **A button for each board.** A team can have 100 boards, and a column of buttons under one switch would bury the other switches.
-
 - **Letting an owner let go of the board then too**, which also ends the yes. It stays refused, as before: it marks every work item of the board
   as followed no more, and that is work of the server, which waits while the tool is off. With the yes ended nothing goes, and with the tool off
   nothing comes, so there is no need for it here.
@@ -40,15 +39,17 @@ between the two presses. Whoever turns a tool off in a hurry is the one who need
 
 Tests on the stand-ins of Trello and of the made-up second tool: a title, a comment, a file and new work are written while the tool is off, and the
 yes is taken back. Nothing of it goes with the tool on again, and nothing under a new yes, while the same four written after that yes go
-(`what_waited_while_it_was_off_never_goes`). The rule itself is held for Trello and for Jira (`an_owner_takes_a_yes_back_while_the_tool_is_off`).
+(`what_waited_while_it_was_off_never_goes`). The same is held for Jira with a move and a comment (`what_waited_while_jira_was_off_never_goes`), and
+the rule itself for both (`an_owner_takes_a_yes_back_while_the_tool_is_off`). That the whole server takes the end, also without the tool in the app's
+file, is in `an_owner_lets_changes_go_to_a_space_of_jira`.
 
 ## Consequences
 
-Where the operator has taken the tool off the whole server, the owner's page has no switch for it and so no button. The server takes the request
+Where the operator lets nothing go to a tool that the server still has, each yes ends by itself (ADR 0159). Where they have taken the tool off the whole server, the yes stands, and the owner's page has no switch for it and so no button. The server takes the request
 all the same. Nothing goes while it is so, and the switch is back with the tool.
 An act that only makes less go may be asked for with the tool off. Another one that does (the switch for new work, or for files) is not taken, because
 the end of the yes ends both.
 
 ## References
 
-Work item 911, with the leading session's ruling of 2027-01-02 and the designer's words. ADR 0131. `docs/security.md`, "What goes there".
+Work item 911, with the leading session's ruling of 2027-01-02 and the designer's words. ADRs 0131 and 0159. `docs/security.md`, "What goes there".

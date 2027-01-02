@@ -696,6 +696,7 @@ for (const name of BROWSERS) describe(`a Trello board that is here, in ${name}`,
       const its_ = [...held.values()].filter(({ whole }) => whole.assignee_id === dana.id && whole.elsewhere).map(({ whole }) => whole.id);
       assert.ok(its_.length > 1, "she has work from there");
       await on.open("trello");
+      await row(page, "Dana Whitfield").waitFor();
       const before = await its(page).locator(".who-is-who li").evaluateAll((all) => all.map(({ id }) => id));
       await choose(page, "Dana Whitfield", "pat");
       await dialog(page).getByRole("heading", { name: "Change who Dana Whitfield on Trello is?" }).waitFor();

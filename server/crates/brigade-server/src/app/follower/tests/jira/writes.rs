@@ -1,0 +1,529 @@
+//! What is done here goes to Jira: a comment, and one step for a move, an end and an opening again.
+
+use brigade_core::connections::EndsGoTo;
+
+use super::*;
+
+const NO_FORM: Value = Value::Null;
+
+impl Space {
+    /// The same, where the owner has let changes go there: what ends here as done is "Shipped" there, and what is dropped is "Not going to
+    /// happen".
+    async fn writes(name: &str) -> Self {
+        let space = Self::new(name).await;
+        space.looks().await;
+        // What the server may do stands in its pass, and the next one says so.
+        space.at.with(|there| there.writes = true);
+        space.after(61).await;
+        space.ends_go_to(Some("10105")).await;
+        space
+    }
+
+    async fn ends_go_to(&self, dropped: Option<&str>) {
+        let ends = EndsGoTo {
+            done: "10104".to_owned(),
+            dropped: dropped.map(str::to_owned),
+        };
+        self.owner(|browser, team, tool, space| ConnectionAsk::WriteBackTo(browser, team, tool, space, ends))
+            .await;
+    }
+
+    async fn does(&self, number: i64, mut act: Value) {
+        act["id"] = self.item(number).await["id"].clone();
+        self.acts(act).await;
+    }
+
+    /// Somebody moves a work item here to the list that has this name.
+    async fn moves(&self, number: i64, list: &str) {
+        let board = self.asks(Question::Board).await;
+        let mut lists = board["lists"].as_array().unwrap().iter();
+        let key = lists.find(|one| one["name"] == list).unwrap()["key"].clone();
+        self.does(number, json!({"do": "move", "list": key})).await;
+    }
+
+    /// What Jira was told, each without its comment's text.
+    fn told(&self) -> Vec<String> {
+        let asked = self.at.stand_in.asked();
+        let told = asked.iter().filter_map(|one| {
+            let of = one.named();
+            let path = of.split_once("/issue/")?.1.to_owned();
+            let (issue, what) = path.split_once('/').filter(|_| of.starts_with("POST"))?;
+            let step = one.json()["transition"]["id"].as_str().map(str::to_owned);
+            Some(format!("{issue} {}", step.unwrap_or_else(|| what.to_owned())))
+        });
+        told.collect()
+    }
+
+    /// It looks, and while this step is at Jira and has no answer yet, something is done here.
+    async fn looks_while<D>(&self, step: &str, does: impl Future<Output = D>) {
+        let holds = |is| self.at.with(|there| there.holds = is);
+        let had = self.told().len();
+        holds(true);
+        let does = async {
+            until(|| self.told().len() > had).await;
+            assert_eq!(self.told().last().unwrap(), step);
+            does.await;
+            holds(false);
+        };
+        tokio::join!(self.looks(), does);
+    }
+
+    async fn stays(&self) -> Value {
+        self.stands().await["stays"].clone()
+    }
+
+    fn status(&self, key: &str) -> String {
+        self.at.fields(0, key)["status"]["name"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+}
+
+/// Of an issue that only some may read Brigade asks for no text, and it writes nothing there either, also what was said here before it knew.
+#[tokio::test]
+async fn nothing_goes_to_what_only_some_may_read() {
+    let space = Space::writes("writes-to-some").await;
+    let says =
+        async |number: i64, text: &str| space.does(number, json!({"do": "comment", "text": text})).await;
+    says(4, "The gate sticks.").await;
+    space.at.edit(0, "QUAY-4", |fields| {
+        fields["security"] = json!({"id": "7", "name": "Some"});
+    });
+    space.looks().await;
+    says(4, "It sticks still.").await;
+    says(5, "This one is for everybody.").await;
+    for minutes in [1, 61] {
+        space.after(minutes).await;
+    }
+    assert_eq!(space.told(), ["1004105 comment"]);
+}
+
+/// A comment, a move, an end and an opening again that are made here are at Jira, each once, and nothing else is told there. Work that is
+/// opened again stands in the list for finished work until somebody moves it, as it does there. Afterwards a look writes nothing.
+#[tokio::test]
+async fn what_is_done_here_is_done_there_once() {
+    let space = Space::writes("writes").await;
+    let opens = |steps: &[(&str, &str, Value)]| space.at.opens(0, "QUAY-4", steps);
+    opens(&[("21", "10103", NO_FORM), ("31", "10104", NO_FORM)]);
+    space.moves(4, "In review").await;
+    let text = "**Ready** to look at:\n- the door\n\nAsk @kim.";
+    space.does(4, json!({"do": "comment", "text": text})).await;
+    space.looks().await;
+    assert_eq!(space.told(), ["1004104 21", "1004104 comment"]);
+    assert_eq!(space.status("QUAY-4"), "In review");
+
+    space.does(4, json!({"do": "state", "is": "done"})).await;
+    space.looks().await;
+    assert_eq!(space.status("QUAY-4"), "Shipped");
+    opens(&[("41", "10103", NO_FORM)]);
+    space.does(4, json!({"do": "state", "is": "open"})).await;
+    space.looks().await;
+    assert_eq!(space.status("QUAY-4"), "Shipped");
+    space.moves(4, "In review").await;
+    space.looks().await;
+    assert_eq!(space.status("QUAY-4"), "In review");
+    let told = ["1004104 21", "1004104 comment", "1004104 31", "1004104 41"];
+    assert_eq!(space.told(), told);
+
+    let item = space.item(4).await;
+    let is = (&item["state"], &item["list"], &item["elsewhere"]["list"]);
+    assert_eq!(
+        is,
+        (&json!("open"), &json!("in-review"), &json!("In review")),
+        "{item}"
+    );
+    let ours = { item["comments"].as_array().unwrap().iter() }.filter(|one| one["text"] == text);
+    assert_eq!(ours.count(), 1, "{item}");
+    let (before, stays) = (space.cursor().await, space.stays().await);
+    assert_eq!(stays, Value::Null);
+    for minutes in [1, 5, 61] {
+        space.after(minutes).await;
+    }
+    assert_eq!((space.cursor().await, space.told().len()), (before, 4));
+}
+
+/// Where the files of a space come and changes go, no file goes: not one that is added here, not one that a comment shows, and one that came
+/// from there is there still once it was removed here.
+#[tokio::test]
+async fn no_file_goes_there_where_files_come_and_changes_go() {
+    let mut space = Space::writes("writes-with-files").await;
+    space.has_files_come().await;
+    let store = space.with.store.clone().unwrap();
+    let sends = |name: &str| super::super::gives::sent_to(&store, space.team(), name, &picture(50));
+    let (quay, pier) = (sends("quay.png"), sends("pier.png"));
+    let came = space.file("1").await.unwrap();
+    let hung = space.at.fields(0, "QUAY-4")["attachment"].clone();
+    let add = json!([{"id": quay, "name": "quay.png"}]);
+    space.does(4, json!({"do": "files", "add": add})).await;
+    space.does(4, json!({"do": "files", "remove": [came]})).await;
+    let (text, files) = (
+        format!("Look:\n\n![pier.png](file:{pier})"),
+        json!([{"id": pier, "name": "pier.png"}]),
+    );
+    space
+        .does(4, json!({"do": "comment", "text": text, "files": files}))
+        .await;
+    for minutes in [1, 5, 61] {
+        space.after(minutes).await;
+    }
+    assert_eq!(space.told(), ["1004104 comment"]);
+    let asked = space.at.stand_in.asked();
+    let mut of_files = { asked.iter().map(|one| one.named()) }.filter(|one| one.contains("attachment"));
+    assert!(of_files.all(|one| one.starts_with("GET")), "a file is only read");
+    assert_eq!(space.at.fields(0, "QUAY-4")["attachment"], hung);
+    assert!(space.file("1").await.is_none(), "it does not come again");
+}
+
+/// Nothing goes without the yes of the board's owner, and nothing of what was done before it.
+#[tokio::test]
+async fn nothing_goes_without_a_yes() {
+    let space = Space::new("no-yes").await;
+    space.looks().await;
+    space.at.with(|there| there.writes = true);
+    space
+        .at
+        .opens(0, "QUAY-4", &[("21", "10103", NO_FORM), ("31", "10101", NO_FORM)]);
+    space.moves(4, "In review").await;
+    space
+        .does(4, json!({"do": "comment", "text": "From before."}))
+        .await;
+    space.after(61).await;
+    assert_eq!(space.told().len(), 0);
+    space.ends_go_to(Some("10105")).await;
+    space.after(61).await;
+    assert_eq!(space.told().len(), 0);
+    space
+        .does(4, json!({"do": "comment", "text": "From after."}))
+        .await;
+    space.after(1).await;
+    assert_eq!(space.told(), ["1004104 comment"]);
+}
+
+/// An owner takes the yes back while Jira is off for the team. What was done meanwhile never goes: not once it is on again, and not by a new
+/// yes, after which what is done goes.
+#[tokio::test]
+async fn what_waited_while_jira_was_off_never_goes() {
+    let space = Space::writes("off-and-over").await;
+    space.turns(None).await;
+    space
+        .at
+        .opens(0, "QUAY-4", &[("21", "10103", NO_FORM), ("31", "10101", NO_FORM)]);
+    space.moves(4, "In review").await;
+    space
+        .does(4, json!({"do": "comment", "text": "While it is off."}))
+        .await;
+    space.after(61).await;
+    space
+        .owner(|browser, team, tool, space| {
+            ConnectionAsk::WriteBack(browser, team, tool, space, (false, false), None)
+        })
+        .await;
+    space.turns(Some(For::Everybody)).await;
+    space.after(61).await;
+    assert!(space.stands().await.get("writes").is_none());
+    assert_eq!(space.told().len(), 0);
+    space.ends_go_to(None).await;
+    space.after(61).await;
+    assert_eq!(space.told().len(), 0);
+    space
+        .does(4, json!({"do": "comment", "text": "From after."}))
+        .await;
+    space.after(1).await;
+    assert_eq!(space.told(), ["1004104 comment"]);
+}
+
+/// While the server's operator lets nothing go to Jira, nothing goes, whatever an owner said before, and the page has nothing of it. That yes
+/// is over. Once they let it again an owner is asked anew, and what was said meanwhile stays here.
+#[tokio::test]
+async fn nothing_goes_while_the_operator_does_not_let_it() {
+    let mut space = Space::writes("switched-off").await;
+    let stands = space.stands().await;
+    let ends = json!([
+        {"id": "10104", "name": "Shipped", "is_dropped": false},
+        {"id": "10105", "name": "Not going to happen", "is_dropped": true, "lacks": ["Subtask"]}
+    ]);
+    assert_eq!(stands["space"]["ends"], ends);
+    let writes = &stands["writes"];
+    assert_eq!(
+        (&writes["done_to"], &writes["dropped_to"]),
+        (&json!("10104"), &json!("10105"))
+    );
+    let is_on = |writes_back: bool| {
+        let setting = Setting {
+            writes_back,
+            ..setting(&space.at)
+        };
+        Arc::new(Jira::new(setting))
+    };
+    let (off, on) = (is_on(false), is_on(true));
+    space.with.trello = off;
+    space
+        .does(4, json!({"do": "comment", "text": "While it is off."}))
+        .await;
+    space.after(61).await;
+    assert_eq!(space.told().len(), 0);
+    let off = space.stands().await;
+    assert!(
+        off.get("writes").is_none() && off["space"].get("ends").is_none(),
+        "{off}"
+    );
+    space.with.trello = on;
+    space.after(1).await;
+    assert!(space.stands().await.get("writes").is_none());
+    space.ends_go_to(None).await;
+    space
+        .does(5, json!({"do": "comment", "text": "It is on again."}))
+        .await;
+    space.after(1).await;
+    assert_eq!(space.told(), ["1004105 comment"]);
+}
+
+/// A step that Jira refuses stays here, with the step and Jira's own words. It is tried again once somebody changes the issue there, and when
+/// all of the space is asked for.
+#[tokio::test]
+async fn a_step_that_jira_refuses_stays_here_with_its_words() {
+    let space = Space::writes("refuses").await;
+    space.at.opens(0, "QUAY-4", &[("21", "10103", NO_FORM)]);
+    let refuses = || {
+        let says = json!({"errorMessages": ["Somebody has to have\nit first."], "errors": {}});
+        space.at.with(|there| there.refuses.push(Said::json(400, &says)));
+    };
+    refuses();
+    space.moves(4, "In review").await;
+    space
+        .does(4, json!({"do": "comment", "text": "It is ready."}))
+        .await;
+    space.looks().await;
+    let stays = json!([{"number": 4, "why": "refused", "field": "list", "from": "Under way", "to": "In review",
+        "says": "Somebody has to have it first."}]);
+    assert_eq!(space.stays().await, stays);
+    assert_eq!(space.told(), ["1004104 21", "1004104 comment"]);
+    assert_eq!(space.item(4).await["list"], "in-review");
+    for _ in 0..3 {
+        space.after(1).await;
+    }
+    assert_eq!((space.told().len(), space.stays().await), (2, stays.clone()));
+
+    refuses();
+    space
+        .at
+        .edit(0, "QUAY-4", |fields| fields["duedate"] = json!("2027-03-01"));
+    // One look sees it, and the next one tries.
+    space.after(1).await;
+    space.after(1).await;
+    assert_eq!((space.told().len(), space.stays().await), (3, stays));
+    space.after(61).await;
+    space.after(1).await;
+    assert_eq!(space.told().len(), 4);
+    assert_eq!(
+        (space.status("QUAY-4").as_str(), space.stays().await),
+        ("In review", Value::Null)
+    );
+
+    refuses();
+    space
+        .does(4, json!({"do": "comment", "text": "Look at it."}))
+        .await;
+    space.looks().await;
+    let stays = json!([{"number": 4, "why": "refused", "says": "Somebody has to have it first."}]);
+    assert_eq!(space.stays().await, stays);
+}
+
+/// Jira did what it was told and no answer came: what is there by now is looked for first, and nothing goes twice.
+#[tokio::test]
+async fn what_was_done_without_an_answer_goes_once() {
+    let space = Space::writes("loses").await;
+    space.at.opens(0, "QUAY-4", &[("21", "10103", NO_FORM)]);
+    let text = "Ready:\n\n\n  one  \ttab\r\ntwo\n\n";
+    space.does(4, json!({"do": "comment", "text": text})).await;
+    space.at.with(|there| there.loses = 1);
+    space.looks().await;
+    for _ in 0..3 {
+        space.after(5).await;
+    }
+    assert_eq!(space.told(), ["1004104 comment"]);
+    space.at.with(|there| there.loses = 1);
+    space.moves(4, "In review").await;
+    space.looks().await;
+    for _ in 0..3 {
+        space.after(5).await;
+    }
+    assert_eq!(space.told(), ["1004104 comment", "1004104 21"]);
+    let item = space.item(4).await;
+    let ours = { item["comments"].as_array().unwrap().iter() }.filter(|one| one["theirs"].is_null());
+    assert_eq!((ours.count(), space.stays().await), (1, Value::Null), "{item}");
+}
+
+/// Jira does not say who moved an issue. What somebody does here while the step before is on its way is not undone by that step, and goes next.
+#[tokio::test]
+async fn what_is_done_here_while_a_step_is_on_its_way_stands() {
+    let space = Space::writes("meanwhile").await;
+    let all = [
+        ("11", "10102", NO_FORM),
+        ("21", "10103", NO_FORM),
+        ("31", "10104", NO_FORM),
+    ];
+    space.at.opens(0, "QUAY-5", &all);
+    let is = async || {
+        let item = space.item(5).await;
+        (
+            item["state"].clone(),
+            item["list"].clone(),
+            space.status("QUAY-5"),
+        )
+    };
+    space.moves(5, "In review").await;
+    space.looks_while("1004105 21", space.moves(5, "Doing")).await;
+    assert_eq!(
+        is().await,
+        (json!("open"), json!("doing"), "In review".to_owned())
+    );
+    space.after(1).await;
+    assert_eq!(
+        is().await,
+        (json!("open"), json!("doing"), "Under way".to_owned())
+    );
+
+    // Since when work is finished there Jira says to the second.
+    in_the_next_second().await;
+    space.does(5, json!({"do": "state", "is": "done"})).await;
+    let opens = space.does(5, json!({"do": "state", "is": "open"}));
+    space.looks_while("1004105 31", opens).await;
+    // As any work that is opened again here while it is finished there.
+    assert_eq!(is().await, (json!("open"), json!("done"), "Shipped".to_owned()));
+    space.after(61).await;
+    assert_eq!(is().await.0, "open");
+
+    space.moves(5, "In review").await;
+    let ends = space.does(5, json!({"do": "state", "is": "done"}));
+    space.looks_while("1004105 21", ends).await;
+    assert_eq!(
+        (is().await.0, is().await.2),
+        (json!("done"), "In review".to_owned())
+    );
+    space.after(1).await;
+    assert_eq!(
+        (is().await.0, is().await.2),
+        (json!("done"), "Shipped".to_owned())
+    );
+    let (before, told) = (space.cursor().await, space.told().len());
+    space.after(61).await;
+    assert_eq!((space.cursor().await, space.told().len(), told), (before, 5, 5));
+}
+
+/// Jira says that it was too much: what was to go waits for as long as Jira wants, and goes then, once.
+#[tokio::test]
+async fn what_was_too_much_goes_a_little_later() {
+    let space = Space::writes("busy").await;
+    let busy = |seconds: &str| Said::json(429, &json!({})).with("Retry-After", seconds);
+    space.at.with(|there| there.refuses = vec![busy("0"), busy("1")]);
+    space
+        .does(4, json!({"do": "comment", "text": "It is ready."}))
+        .await;
+    let before = std::time::Instant::now();
+    space.looks().await;
+    assert!(before.elapsed() >= Duration::from_secs(1));
+    assert_eq!(space.told(), ["1004104 comment"; 3]);
+    let count = || {
+        space.at.fields(0, "QUAY-4")["comment"]["comments"]
+            .as_array()
+            .unwrap()
+            .len()
+    };
+    let had = count();
+    space.after(61).await;
+    assert_eq!((space.told().len(), count()), (3, had));
+}
+
+/// Work that ended both here and there can still be commented on, and it is opened again there by a move here.
+#[tokio::test]
+async fn finished_work_is_written_to_still() {
+    let space = Space::writes("finished").await;
+    space.at.moves(0, "QUAY-5", "Shipped");
+    space.after(1).await;
+    space.at.is_finished_since(0, "QUAY-5", 15);
+    space.after(61).await;
+    let item = space.item(5).await;
+    assert_eq!(
+        (&item["state"], &item["elsewhere"]["stands"]),
+        (&json!("done"), &json!("done"))
+    );
+    space.does(5, json!({"do": "comment", "text": "It holds."})).await;
+    space.after(1).await;
+    assert_eq!(space.told(), ["1004105 comment"]);
+    assert_eq!(space.item(5).await["state"], "done");
+    space.at.opens(0, "QUAY-5", &[("41", "10103", NO_FORM)]);
+    space.does(5, json!({"do": "state", "is": "open"})).await;
+    space.after(1).await;
+    assert_eq!(space.told().len(), 1);
+    space.moves(5, "In review").await;
+    space.after(1).await;
+    assert_eq!(space.told(), ["1004105 comment", "1004105 41"]);
+    space.after(61).await;
+    let item = space.item(5).await;
+    let is = (
+        &item["state"],
+        &item["elsewhere"]["stands"],
+        space.status("QUAY-5"),
+    );
+    assert_eq!(
+        is,
+        (&json!("open"), &json!("open"), "In review".to_owned()),
+        "{item}"
+    );
+}
+
+/// Dropped work goes to the status that the owner chose for it, also from one for finished work. Where none was chosen, or the issue's type
+/// has none of that name, it stays as it is there, and the work item says why. Another choice is tried at once.
+#[tokio::test]
+async fn dropped_work_goes_where_the_owner_said() {
+    let space = Space::writes("dropped").await;
+    space.ends_go_to(None).await;
+    space.at.opens(0, "QUAY-4", &[("51", "10105", NO_FORM)]);
+    space.at.opens(0, "QUAY-5", &[("51", "10104", NO_FORM)]);
+    for number in [4, 5] {
+        space.does(number, json!({"do": "state", "is": "dropped"})).await;
+    }
+    space.looks().await;
+    let stays = json!([
+        {"number": 4, "why": "not_named", "field": "state", "from": "Under way"},
+        {"number": 5, "why": "not_named", "field": "state", "from": "To do"},
+    ]);
+    assert_eq!((space.stays().await, space.told().len()), (stays, 0));
+    let yes = space.stands().await["writes"]["since"].clone();
+
+    space.ends_go_to(Some("10105")).await;
+    space.looks().await;
+    assert_eq!(space.told(), ["1004104 51"]);
+    assert_eq!(space.status("QUAY-4"), "Not going to happen");
+    let stays = json!([{"number": 5, "why": "kind_lacks_it", "field": "state", "kind": "Subtask", "from": "To do",
+        "to": "Not going to happen"}]);
+    assert_eq!(space.stays().await, stays);
+    assert_eq!(space.stands().await["writes"]["since"], yes, "it is the same yes");
+}
+
+/// An account that may not change the issues any more stops all of it, says so once, and nothing is lost: it goes when the account may again.
+#[tokio::test]
+async fn what_waits_for_a_right_goes_once_it_is_there() {
+    let space = Space::writes("rights").await;
+    space.at.with(|there| there.writes = false);
+    space.after(61).await;
+    space
+        .does(4, json!({"do": "comment", "text": "It is ready."}))
+        .await;
+    space
+        .does(5, json!({"do": "comment", "text": "So is this."}))
+        .await;
+    space.looks().await;
+    let stands = space.stands().await;
+    assert_eq!(stands["writes"]["bar"], "key_only_reads", "{stands}");
+    assert_eq!(stands["stays"], Value::Null, "{stands}");
+    let told = space.told().len();
+    space.after(1).await;
+    assert_eq!(space.told().len(), told);
+    space.at.with(|there| there.writes = true);
+    space.after(61).await;
+    assert_eq!(space.told()[told..], ["1004104 comment", "1004105 comment"]);
+    assert_eq!(space.stands().await["writes"]["bar"], Value::Null);
+}

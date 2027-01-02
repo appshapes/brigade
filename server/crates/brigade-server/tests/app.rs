@@ -2286,10 +2286,15 @@ fn with_trello(world: World, trello: &Trello, more: &Value) -> World {
 }
 
 /// Turns a tool on, from the server's next start on.
-fn with_tool(mut world: World, tool: &str, is: Value) -> World {
+fn with_tool(world: World, tool: &str, is: Value) -> World {
+    configured(world, |config| config[tool] = is)
+}
+
+/// Starts the server once more with this changed in the app's file.
+fn configured(mut world: World, does: impl FnOnce(&mut Value)) -> World {
     let path = world.scratch.join("app.json");
     let mut config: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    config[tool] = is;
+    does(&mut config);
     std::fs::write(&path, config.to_string()).unwrap();
     world.server.stop();
     world.server = Server::start(&world.scratch, &world.arguments);
@@ -2634,6 +2639,153 @@ fn with_their_code(owner: &mut Browser, world: &World, jira: &Jira) -> String {
     }
 }
 
+/// What is changed here goes to a space of Jira once its team's owner let it, and only on a server whose operator lets them. The space itself
+/// has to be here, and work that ends here goes to a status that ends work there.
+#[test]
+fn an_owner_lets_changes_go_to_a_space_of_jira() {
+    let jira = Jira::start(&["versions"]);
+    jira.with(|there| there.writes = true);
+    let world = World::new("app-writes-jira");
+    let (mut dana, mut kim) = (world.owner_in(), world.invited("kim"));
+    let mut is = jira.configured(&world.scratch.join(""));
+    let world = with_tool(world, "jira", is.clone());
+    dana.ok(
+        &world,
+        "trial",
+        json!({"team_ref": world.team, "name": "jira", "is": "everybody"}),
+    );
+    let space = with_their_code(&mut dana, &world, &jira);
+    let of = json!({"team_ref": world.team, "tool": "jira", "board": space, "boards": [space]});
+    let look = dana.ok(&world, "look", of.clone());
+    let press = json!({"team_ref": world.team, "tool": "jira", "readings": look["readings"]});
+    dana.ok(&world, "bring", press);
+    followed(&mut dana, &world);
+    let yes = |done: &str, dropped: Option<&str>| {
+        let mut yes = of.clone();
+        (yes["is_on"], yes["done_to"]) = (json!(true), json!(done));
+        if let Some(dropped) = dropped {
+            yes["dropped_to"] = json!(dropped);
+        }
+        yes
+    };
+    let ready = |browser: &mut Browser, world: &World| {
+        let deadline = Instant::now() + Duration::from_secs(120);
+        loop {
+            let one = browser.ok(world, "followed", json!({"team_ref": world.team}))["boards"][0].clone();
+            if one["read"].is_string() {
+                return one;
+            }
+            assert!(Instant::now() < deadline, "{one}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    // As every server is, whose operator said nothing of it.
+    assert_eq!(ready(&mut dana, &world)["space"].get("ends"), None);
+    for (name, asks) in [
+        ("may-write", of.clone()),
+        ("write-back", yes("10104", Some("10105"))),
+    ] {
+        assert_eq!(dana.ask(&world, name, asks).0, 404, "{name}");
+    }
+
+    is["write_back"] = json!(true);
+    let world = with_tool(world, "jira", is.clone());
+    let one = ready(&mut dana, &world);
+    assert_eq!(
+        one["space"]["ends"][1],
+        json!({"id": "10105", "name": "Not going to happen", "is_dropped": true, "lacks": ["Subtask"]})
+    );
+    assert_eq!((one.get("writes"), one.get("only_reads")), (None, None));
+    let other = json!({"team_ref": world.team, "tool": "jira", "board": jira.id(0) + 1});
+    assert_eq!(dana.ask(&world, "may-write", other.clone()).0, 400);
+    let other = json!({"team_ref": world.team, "tool": "jira", "board": (jira.id(0) + 1).to_string()});
+    assert_eq!(dana.ask(&world, "may-write", other).0, 409);
+    for (name, asks) in [
+        ("may-write", of.clone()),
+        ("write-back", yes("10104", Some("10105"))),
+    ] {
+        assert_eq!(kim.ask(&world, name, asks.clone()).0, 403, "{name}");
+        assert_eq!(Browser::default().ask(&world, name, asks).0, 401, "{name}");
+    }
+    assert_eq!(dana.ok(&world, "may-write", of.clone()).get("bar"), None);
+    // One that ends no work, one that is not there, and the two the wrong way round.
+    for wrong in [
+        yes("10101", None),
+        yes("1", None),
+        yes("10105", None),
+        yes("10104", Some("10104")),
+    ] {
+        assert_eq!(dana.ask(&world, "write-back", wrong).0, 400);
+    }
+    jira.with(|there| there.lacks = Some("ADD_COMMENTS"));
+    let (status, error) = dana.ask(&world, "write-back", yes("10104", None));
+    assert_eq!(
+        (status, &error["details"]["reason"]),
+        (409, &json!("board_only_reads")),
+        "{error}"
+    );
+    jira.with(|there| there.lacks = None);
+    let writes = dana.ok(&world, "write-back", yes("10104", Some("10105")));
+    assert_eq!(writes, json!({"writes": true}));
+    let first = ready(&mut kim, &world)["writes"].clone();
+    assert_eq!(
+        (&first["done_to"], &first["dropped_to"]),
+        (&json!("10104"), &json!("10105"))
+    );
+    // Another choice alone leaves the yes as it is.
+    dana.ok(&world, "write-back", yes("10104", None));
+    let then = ready(&mut kim, &world)["writes"].clone();
+    assert_eq!(
+        (&then["since"], &then["dropped_to"]),
+        (&first["since"], &Value::Null)
+    );
+
+    let board = kim.ok(&world, "board", json!({"team_ref": world.team}));
+    let item = { board["items"].as_array().unwrap().iter() }.find(|item| item["key"] == "QUAY-4");
+    let id = item.unwrap_or_else(|| panic!("{board}"))["id"].clone();
+    let says = json!({"do": "comment", "id": id, "text": "It opens on a train now."});
+    kim.ok(&world, "act", act(&world, 1, says));
+    let since = Instant::now();
+    while jira.count("/comment") == 0 {
+        assert!(since.elapsed() < Duration::from_secs(60));
+        std::thread::sleep(Duration::from_millis(50));
+    }
+
+    // With Jira off for the team an owner ends it all the same, and nothing else is there.
+    let turns = |is: &str| json!({"team_ref": world.team, "name": "jira", "is": is});
+    let sends = |switches: &Value| {
+        let mut all = switches["trials"].as_array().unwrap().iter();
+        all.find(|one| one["name"] == "jira").unwrap()["sends_to"].clone()
+    };
+    let off = dana.ok(&world, "trial", turns("off"));
+    assert_eq!(
+        (&sends(&off)[0]["id"], sends(&off).as_array().unwrap().len()),
+        (&json!(space), 1)
+    );
+    let mut no = of.clone();
+    no["is_on"] = json!(false);
+    assert_eq!(kim.ask(&world, "write-back", no.clone()).0, 403);
+    assert_eq!(Browser::default().ask(&world, "write-back", no.clone()).0, 401);
+    assert_eq!(dana.ask(&world, "write-back", yes("10104", Some("10105"))).0, 404);
+    assert_eq!(
+        dana.ok(&world, "write-back", no.clone()),
+        json!({"writes": false})
+    );
+    assert_eq!(sends(&dana.ok(&world, "trial", turns("everybody"))), Value::Null);
+    assert_eq!(ready(&mut kim, &world).get("writes"), None);
+
+    // The same while the whole server is without Jira, where the yes stands on.
+    dana.ok(&world, "write-back", yes("10104", None));
+    let world = configured(world, |config| {
+        drop(config.as_object_mut().unwrap().remove("jira"))
+    });
+    assert_eq!(kim.ask(&world, "write-back", no.clone()).0, 403);
+    assert_eq!(dana.ask(&world, "write-back", yes("10104", None)).0, 404);
+    assert_eq!(dana.ok(&world, "write-back", no), json!({"writes": false}));
+    let world = with_tool(world, "jira", is);
+    assert_eq!(ready(&mut kim, &world).get("writes"), None);
+}
+
 /// Work that somebody copied from a space by a script before it came is tied to it by the owner's press, and the look says before which, and
 /// which not. What stays there for that an owner lets follow on the space's own page, one at a time. A tick holds for the title that they saw.
 #[test]
@@ -2967,11 +3119,10 @@ fn a_space_of_jira_is_brought_and_let_go_of() {
     let whole = rows(&mut kim, &world).0;
     assert_eq!(whole.len(), shown.len() + 3);
 
-    // Nothing goes to Jira, a file neither, also where its id and its account may both write. To turn it off is refused by that alone, where a
-    // yes would also need an answer of Trello's today.
+    // Nothing goes to Jira, a file neither, also where its id and its account may both write. That nothing goes an owner can always
+    // say, as they do below.
     for (name, more) in [
         ("write-back", json!({"is_on": true})),
-        ("write-back", json!({"is_on": false})),
         ("new-work", json!({"is_on": true})),
         ("files-come", json!({"says": "both"})),
         ("files-come", json!({"says": "go"})),
@@ -2986,6 +3137,8 @@ fn a_space_of_jira_is_brought_and_let_go_of() {
     dana.ok(&world, "bring", press(&again));
     followed(&mut dana, &world);
     assert_eq!(kim.ok(&world, "board", asked.clone())["cursor"], before);
+    let no = with(json!({"is_on": false}));
+    assert_eq!(dana.ok(&world, "write-back", no), json!({"writes": false}));
 
     // Brigade is put out of the space and let in again: it goes on once an owner has put a new code there, and by nothing else. Whoever goes on
     // after a pause has it looked at, here in the place of the minute.

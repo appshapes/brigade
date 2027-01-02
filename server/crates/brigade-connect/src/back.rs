@@ -14,7 +14,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use brigade_board::Board;
-use brigade_board::elsewhere::{ARCHIVED, Elsewhere, PersonElsewhere, STANDS_OPEN, SaidText, Theirs};
+use brigade_board::elsewhere::{
+    ARCHIVED, Elsewhere, PersonElsewhere, STANDS_DONE, STANDS_OPEN, SaidText, Theirs,
+};
 use brigade_board::item::{Comment, Item};
 use brigade_board::stands::{DONE, LATER, OPEN};
 use brigade_board::text::same_without_case;
@@ -27,7 +29,7 @@ use crate::arrive::{come_whole, known_cards, tags_each};
 use crate::follow::goes_on;
 use crate::made::Making;
 use crate::right::KnownAs;
-use crate::source::{Label, SourceBoard, SourceCard, Stands, To, Tool, Ways, When};
+use crate::source::{Deed, Does, Label, SourceBoard, SourceCard, SourcePerson, Stands, To, Tool, Ways, When};
 use crate::withheld::{clean, clean_under};
 
 /// A field of a work item that goes there.
@@ -64,6 +66,9 @@ pub struct Went {
     /// By the card, the tags that ours put on it or took off it there, until it was read with them.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub tags: BTreeMap<String, BTreeSet<u64>>,
+    /// By the card, the open list that a way of ours leads to, until the card was read. A tool where cards go by ways does not say who moved one.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub steps: BTreeMap<String, String>,
     /// By the card, whom ours takes off it, until all of that has gone: once some of it did, the card says otherwise who had it.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub off: BTreeMap<String, Off>,
@@ -185,6 +190,10 @@ pub enum Stays {
     AsksFirst,
     /// Something is to be filled in while it goes, which only somebody there can do.
     AsksDuring,
+    /// It was dropped here, and the board's owner named nothing that dropped work goes to there.
+    NotNamed,
+    /// It was dropped here, and a card of its kind has nothing of that name there.
+    KindLacksIt,
 }
 
 impl Stays {
@@ -217,6 +226,24 @@ pub struct Stayed {
     /// What is to be filled in there, by the tool's names.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub asks: Vec<String>,
+    /// Of a card that goes by ways, the way that it did not go.
+    #[serde(flatten)]
+    pub way: Option<Between>,
+    /// What the tool calls a card of its kind, where that is why.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// The tool's own words, where it did not take it and said why.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub says: Option<String>,
+}
+
+/// From where to where a card was to go, by the tool's names.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub struct Between {
+    pub from: String,
+    /// None where the tool has no name for it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
 }
 
 impl Stayed {
@@ -230,6 +257,9 @@ impl Stayed {
             asked_at: None,
             goes_to_at: None,
             asks: Vec::new(),
+            way: None,
+            kind: None,
+            says: None,
         }
     }
 }
@@ -260,6 +290,8 @@ pub struct Set {
     pub list: Option<String>,
     /// The way by which it goes there, or to how it stands then, by the tool's id for it: one for both. None where it can go anywhere.
     pub way: Option<String>,
+    /// The same in the tool's words, for when it is not taken.
+    pub between: Option<Between>,
     /// Where it stands in that list, or in the one that it is in.
     pub place: Option<InList>,
     pub people: Turns,
@@ -409,7 +441,8 @@ fn others(
             false => Vec::new(),
         };
     }
-    let is_ended = !is_open && item.state != LATER;
+    // One that is finished there is on its board still, and goes on there when it does here.
+    let is_ended = !is_open && item.state != LATER || is_open && from.stands == STANDS_DONE;
     // Somebody who is known by a label alone is nobody that the tool can have named.
     let is_given = said.assignee_id != item.assignee_id || item.assignee_id.is_empty() && !item.unassigned();
     let same_tags = item.tags.len() == from.tags.len() && { item.tags.iter() }
@@ -460,7 +493,7 @@ pub fn due<'a>(board: &'a Board, back: &Back<'_>) -> Vec<Due<'a>> {
         else {
             continue;
         };
-        if ![STANDS_OPEN, ARCHIVED].contains(&from.stands.as_str()) {
+        if ![STANDS_OPEN, ARCHIVED, STANDS_DONE].contains(&from.stands.as_str()) {
             continue;
         }
         // What was written before the card came onto this board was not written for whoever reads it.
@@ -476,6 +509,7 @@ pub fn due<'a>(board: &'a Board, back: &Back<'_>) -> Vec<Due<'a>> {
             others.push(Field::Text);
         }
         let fields = { others.into_iter() }
+            .filter(|field| back.tool.takes.fields.contains(field))
             .map(|field| (field, marks.field(card, item, field)))
             .filter(|(field, mark)| went.and_then(|went| went.get(field)) != Some(mark))
             .filter(|(field, _)| *field != Field::Text || !back.is_waiting(&item.description))
@@ -563,6 +597,26 @@ impl Went {
     pub fn goes_along(&self, card: &str) -> bool {
         let is_made = |making: &Making| making.files.is_some() && making.card.id == card;
         self.along.contains_key(card) || self.making.values().any(is_made)
+    }
+
+    /// Has the tool say of the cards that were read and stand where a way of ours led that it was ours. Then what somebody did here meanwhile
+    /// stands, and goes next. A way to an end is not among them: what ended there goes into the list for finished work here, whoever did it.
+    pub fn says_whose(&mut self, board: &mut SourceBoard, at: Instant) {
+        for card in &board.cards {
+            if self.steps.remove(&card.id).is_none_or(|list| list != card.list) {
+                continue;
+            }
+            board.deeds.push(Deed {
+                card: card.id.clone(),
+                does: Does::Moves,
+                list: card.list.clone(),
+                by: SourcePerson::default(),
+                is_own: true,
+                at,
+                was: None,
+                off: None,
+            });
+        }
     }
 
     /// Takes in what a look saw, and forgets the cards that are open there no more, but for the forms of their texts: one that is opened
@@ -662,6 +716,7 @@ impl Forms {
             .iter()
             .any(|form| form.trim() == text.trim())
             || names(&self.names) == names(text)
+            || (tool.takes.comes_back)(&self.names).trim() == text.trim()
     }
 
     /// The one that goes: that with the names where the other is too long.
@@ -904,6 +959,7 @@ pub(crate) fn is_person(board: &Board, back: &Back<'_>, id: &str, person: &str) 
 struct Step {
     way: Option<String>,
     list: Option<String>,
+    between: Option<Between>,
 }
 
 struct One<'a> {
@@ -929,6 +985,8 @@ impl One<'_> {
                 Ok(()) => drop(fields.insert(*field, *mark)),
                 Err(Some(why)) => all.stays.push(Stayed {
                     asks: self.asks(why),
+                    way: self.between(why),
+                    kind: (why == Stays::KindLacksIt).then(|| clean(&self.card.kind).text),
                     ..Stayed::new(item.number, why, Some(*field))
                 }),
                 Err(None) => drop(all.untold.insert(self.card.id.clone())),
@@ -1021,7 +1079,7 @@ impl One<'_> {
                 let step = self.step()?;
                 let list = step.list.as_ref().unwrap_or(&self.card.list);
                 set.place = Some(self.place(list));
-                (set.way, set.list) = (step.way, step.list);
+                (set.way, set.list, set.between) = (step.way, step.list, step.between);
             }
             Field::List => {
                 let list = self.list().ok_or(Stays::NoList)?;
@@ -1044,7 +1102,7 @@ impl One<'_> {
                 } else {
                     let step = self.step()?;
                     set.stands = step.way.is_some().then_some(stands);
-                    (set.way, set.list) = (step.way, step.list);
+                    (set.way, set.list, set.between) = (step.way, step.list, step.between);
                 }
             }
         }
@@ -1070,9 +1128,14 @@ impl One<'_> {
                     To::List(list) => Some(list.clone()),
                     To::Done | To::Dropped => None,
                 },
+                between: Some(self.to(&way.to)),
             });
         }
-        let first = all.next().ok_or(Stays::NoWay)?;
+        let first = all.next().ok_or_else(|| match () {
+            () if to == [To::Dropped] && self.there.dropped_as.is_none() => Stays::NotNamed,
+            () if to.iter().all(|to| self.card.kind_lacks.contains(to)) => Stays::KindLacksIt,
+            () => Stays::NoWay,
+        })?;
         let is_during = first.wants.iter().any(|one| one.when == When::OnlyDuring);
         Err(Some(if is_during {
             Stays::AsksDuring
@@ -1100,6 +1163,32 @@ impl One<'_> {
         }
         let is_there = card.stands.is_open() && lists.contains(&card.list.as_str());
         Some((!is_there).then(|| lists.into_iter().map(|list| To::List(list.to_owned())).collect()))
+    }
+
+    /// From where the card stands to there, in the tool's words.
+    fn to(&self, to: &To) -> Between {
+        let named = |id: &String| {
+            let list = { self.there.lists.iter() }.find(|list| list.id == *id);
+            list.map(|list| &list.name)
+        };
+        let stands = Some(&self.card.stands_as).filter(|word| !word.is_empty());
+        let to = match to {
+            To::List(list) => named(list),
+            To::Done => self.there.done_as.as_ref(),
+            To::Dropped => self.there.dropped_as.as_ref(),
+        };
+        let clean = |name: &String| clean(name).text;
+        Between {
+            from: { stands.or_else(|| named(&self.card.list)) }.map_or_else(String::new, clean),
+            to: to.map(clean),
+        }
+    }
+
+    /// The same for a card that stays, where it is its way that does not go.
+    fn between(&self, why: Stays) -> Option<Between> {
+        use Stays::{AsksDuring, AsksFirst, KindLacksIt, NoWay, NotNamed};
+        let is_way = matches!(why, NoWay | AsksFirst | AsksDuring | NotNamed | KindLacksIt);
+        is_way.then_some(self.to(self.leads_to()??.first()?))
     }
 
     /// What is to be filled in there before the card can go, or while it does.

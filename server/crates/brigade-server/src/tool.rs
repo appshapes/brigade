@@ -59,6 +59,19 @@ pub fn is_on(team: &Team, key: &str) -> bool {
     all.any(|(tool, trial)| tool.key == key && team.trials.contains_key(trial.name))
 }
 
+/// Why something was not done there, and the tool's own words where it did not take it and said why: one line, looked through.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NotDone {
+    pub why: Trouble,
+    pub says: Option<String>,
+}
+
+impl From<Trouble> for NotDone {
+    fn from(why: Trouble) -> Self {
+        Self { why, says: None }
+    }
+}
+
 /// A tool whose boards are followed. No call lets it list what nobody named: each has the boards, the board or the card that it is about. The
 /// one exception is [`There::later`], and it says what allows it.
 pub trait There: Send + Sync + 'static {
@@ -146,6 +159,11 @@ pub trait There: Send + Sync + 'static {
     /// All labels of the board that was looked at, with their ids.
     fn labels(look: &Look) -> Vec<(String, Label)>;
 
+    /// Whether the operator lets anything go there at all.
+    fn writes_back(&self) -> bool {
+        true
+    }
+
     /// Why nothing may be written on a board there, where that is so.
     fn bars(&self, board: &str) -> impl Future<Output = Result<Option<Bar>, Trouble>> + Send;
 
@@ -157,7 +175,7 @@ pub trait There: Send + Sync + 'static {
     fn requests<'a>(&'a self, look: &'a Look, goes: &[Goes]) -> Self::Requests<'a>;
 
     /// Sends one of them, once, for whoever has waited for its turn.
-    fn writes(&self, write: &Write) -> impl Future<Output = Result<(), Trouble>> + Send;
+    fn writes(&self, write: &Write) -> impl Future<Output = Result<(), NotDone>> + Send;
 
     /// Makes a card, once. None where the answer says nothing that can be read of it.
     ///

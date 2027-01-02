@@ -42,6 +42,7 @@ mod files;
 pub mod names;
 pub mod text;
 pub mod way;
+pub mod writes;
 
 use names::has_address;
 
@@ -49,6 +50,8 @@ pub const JIRA: Tool = Tool {
     key: "jira",
     name: "Jira",
     takes: Takes {
+        // The rest is work item 838.
+        fields: &[crate::back::Field::List, crate::back::Field::State],
         title: 255,
         text: 32_767,
         comment: Some(32_767),
@@ -57,6 +60,7 @@ pub const JIRA: Tool = Tool {
         people: Given::One,
         shows: |_, _, _| None,
         with_names: |_, text| text.to_owned(),
+        comes_back: writes::comes_back,
     },
     writers: Writers::AsTold,
     // Its history has the whole text, in Jira's older form of one.
@@ -484,13 +488,24 @@ fn lists(types: &[Type], issues: &[&Issue], settled: &Settled, out: ReleasesAre)
                 id: status.id.clone(),
                 name: status.name.clone(),
                 is_dropped,
+                lacks: None,
             }),
         }
     }
-    let of_cards = |end: &&End| {
-        { all.iter() }.any(|status| status.is_done() && same_without_case(&status.name, &end.name))
-    };
-    let mut named = lists.ends.iter().filter(of_cards);
+    let ends_as = |status: &Status, name: &str| status.is_done() && same_without_case(&status.name, name);
+    let of_cards: Vec<&Type> = types
+        .iter()
+        .filter(|one| !above.contains(one.id.as_str()))
+        .collect();
+    for end in &mut lists.ends {
+        let has = |one: &&&Type| one.statuses.iter().any(|status| ends_as(status, &end.name));
+        let lacks = of_cards
+            .iter()
+            .filter(|one| !has(one))
+            .map(|one| one.name.clone());
+        end.lacks = { all.iter().any(|status| ends_as(status, &end.name)) }.then(|| lacks.collect());
+    }
+    let mut named = lists.ends.iter().filter(|end| end.lacks.is_some());
     let first = named.clone().next();
     if let Some(name) = { named.find(|end| !end.is_dropped) }
         .or(first)
@@ -1148,6 +1163,22 @@ impl Kept {
             .collect();
         let more_fields = more_fields.len();
 
+        let done_as = chosen(types, settled.to_done.as_ref());
+        let dropped_as = chosen(types, settled.to_dropped.as_ref());
+        // A type of work item that Jira did not tell of lacks nothing that is known.
+        let lacks = |issue: &Issue| {
+            let is = &issue.fields.is;
+            let Some(its) = types.iter().find(|one| one.id == is.id) else {
+                return Vec::new();
+            };
+            let has = |name: &str| {
+                let mut ends = its.statuses.iter().filter(|status| status.is_done());
+                ends.any(|status| same_without_case(&status.name, name))
+            };
+            let named = [(To::Done, done_as), (To::Dropped, dropped_as)].into_iter();
+            let lacks = named.filter(|(_, name)| name.is_some_and(|name| !has(name)));
+            lacks.map(|(to, _)| to).collect()
+        };
         let here = settled.here.that_are(out);
         let (releases, mut releases_gone) = releases(
             space,
@@ -1382,6 +1413,8 @@ impl Kept {
                     ways: ways(issue, forms.get(&issue.id), |to| {
                         leads_to(to, &self.types, &lists, settled)
                     }),
+                    kind: issue.fields.is.name.clone(),
+                    kind_lacks: lacks(issue),
                 }
             })
             .collect();
@@ -1425,6 +1458,8 @@ impl Kept {
             could_be_versions: out == ReleasesAre::Epics && has_versions,
             releases_gone,
             ends: lists.ends,
+            done_as: done_as.map(str::to_owned),
+            dropped_as: dropped_as.map(str::to_owned),
             highest,
             key: space.key.clone(),
             epics: epic_keys,
@@ -1439,15 +1474,21 @@ impl Kept {
     }
 }
 
+/// The name of a status that was chosen for work that ends here, while it is there and ends work.
+fn chosen<'a>(types: &'a [Type], id: Option<&String>) -> Option<&'a str> {
+    let mut all = types.iter().flat_map(|one| &one.statuses);
+    let status = all.find(|status| Some(&status.id) == id && status.is_done());
+    status.map(|status| status.name.as_str())
+}
+
 /// Where a step to a status leads here. One that ends work counts only where it was chosen for that, and by its name, because each type can
 /// have a status of its own under one name.
 fn leads_to(to: &Status, types: &[Type], lists: &Lists, settled: &Settled) -> Option<To> {
     if !to.is_done() {
         return lists.goes.get(&to.id).cloned().map(To::List);
     }
-    let is_it = |chosen: &Option<String>| {
-        let mut all = types.iter().flat_map(|one| &one.statuses);
-        all.any(|one| Some(&one.id) == chosen.as_ref() && same_without_case(&one.name, &to.name))
+    let is_it = |id: &Option<String>| {
+        chosen(types, id.as_ref()).is_some_and(|name| same_without_case(name, &to.name))
     };
     if is_it(&settled.to_done) {
         return Some(To::Done);

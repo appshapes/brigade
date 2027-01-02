@@ -4,6 +4,8 @@ use std::collections::BTreeSet;
 
 use brigade_board::time::Instant;
 
+use crate::back::Field;
+
 /// The tool: what a change calls it, what a person does, and what it takes of what is written here.
 #[derive(Clone, Copy, Debug)]
 pub struct Tool {
@@ -64,6 +66,8 @@ pub enum Given {
 /// What a tool takes of what is written here. Each length is in characters.
 #[derive(Clone, Copy, Debug)]
 pub struct Takes {
+    /// The fields that go there. None of the others is ever due.
+    pub fields: &'static [Field],
     /// The longest title.
     pub title: usize,
     /// The longest text of a card.
@@ -78,6 +82,8 @@ pub struct Takes {
     pub shows: fn(&str, &str, &str) -> Option<String>,
     /// A text of a card with the name alone of each file that it shows so.
     pub with_names: fn(&str, &str) -> String,
+    /// A text of ours as the tool gives it back, where it has another form of it: by that a comment of ours is known there.
+    pub comes_back: fn(&str) -> String,
 }
 
 /// What was read, of one board or of several.
@@ -178,6 +184,9 @@ pub struct SourceBoard {
     pub releases_gone: Vec<String>,
     /// What ends work there, each by itself, though all of them can be one list in `lists`.
     pub ends: Vec<End>,
+    /// What its owner named for work that ends here, by its name there: as done, and as dropped. Each is none where nothing is named.
+    pub done_as: Option<String>,
+    pub dropped_as: Option<String>,
     /// The highest number that a card there has, also of those that are not handed over; 0 where the cards say it.
     pub highest: i64,
     /// The keys of its epics, whatever becomes of them.
@@ -278,6 +287,8 @@ pub struct End {
     pub name: String,
     /// Whether the work is not going to be done then.
     pub is_dropped: bool,
+    /// The kinds of card that cannot come to it, by their names there; none where no card can, because only a release ends so.
+    pub lacks: Option<Vec<String>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -407,6 +418,9 @@ pub struct SourceCard {
     pub stands_as: String,
     pub ended_as: String,
     pub ways: Ways,
+    /// What the tool calls a card of its kind, and the ends, of those that the owner named, for which that kind has nothing of that name.
+    pub kind: String,
+    pub kind_lacks: Vec<To>,
 }
 
 /// A word of a card that is a tag here.

@@ -18,6 +18,7 @@ import { Dialog } from "./dialog.tsx";
 import { FilesThere } from "./files-come.tsx";
 import { AsksToBring, useFollowed, useFrom } from "./from-trello.tsx";
 import { Icon } from "./icons.tsx";
+import { ToJira } from "./to-jira.tsx";
 import { Changes, ItsState, ItsWork, Pauses } from "./in-step.tsx";
 import { WhoIsWho } from "./who-is.tsx";
 import { Several } from "./workspace.tsx";
@@ -218,7 +219,7 @@ function Here({ board, answer, lets, end, isLast }: { board: BoardFollowed; /** 
       <ItsWork boards={[board]} came={answer.came} isYours={isYours} isOne={answer.boards.filter(({ is }) => is === "here").length === 1} />
       {isLast && <WhoIsWho tool={toolOf(answer)} has={board.space?.has} isYours={isYours} canChange={isYours && answer.boards.every(({ is }) => is === "here")} />}
       <FilesThere board={board} isYours={isYours} />
-      {board.tool === "jira" ? <StaysHere at={t.at} /> : <Changes board={board} isYours={isYours} others={answer.boards.filter((one) => one !== board)} />}
+      {board.tool === "jira" ? <ToJira board={board} isYours={isYours} /> : <Changes board={board} isYours={isYours} others={answer.boards.filter((one) => one !== board)} />}
       <p className="quiet small">{end}{numbers && <> {numbers}</>}</p>
       {isYours && !isWaiting && <p className="acts">{!board.paused && <Pauses board={board} />}{lets}</p>}
     </section>

@@ -14,8 +14,10 @@ use brigade_board::stands::{DONE, DROPPED, OPEN};
 use brigade_board::write::File;
 use brigade_connect::arrive::{Arrival, Here, Numbered, Why};
 use brigade_connect::attached::{By, Hangs, Stays, came, files, hang, to_do};
-use brigade_connect::back::{Back, Field, Stays as Stay, way};
+use brigade_connect::back::{Back, Between, Field, Stays as Stay, way};
 use brigade_connect::follow::board_then;
+use brigade_connect::jira::JIRA;
+use brigade_connect::jira::writes::comes_back;
 use brigade_connect::source::{
     Attached, Behind, End, GoneFiles, Kept, Line, Means, NotHere, Other, Piece, Source, SourceBoard,
     SourceList, SourceNote, SourcePerson, SourceRelease, SourceTag, Stands, StaysThere, To, Tool, Wants, Was,
@@ -496,8 +498,19 @@ type Goes = (Option<String>, Option<String>, Option<Stands>);
 type Stayed = (Stay, Field, Vec<String>);
 
 fn goes(both: &Both) -> (Vec<Goes>, Vec<Stayed>) {
+    let all = way_of(both);
+    let goes = all.goes.into_iter().map(|goes| goes.set);
+    (
+        goes.map(|set| (set.way, set.list, set.stands)).collect(),
+        { all.stays.into_iter() }
+            .map(|one| (one.why, one.field.unwrap(), one.asks))
+            .collect(),
+    )
+}
+
+fn way_of(both: &Both) -> brigade_connect::back::Way {
     let back = Back {
-        tool: SLATE,
+        tool: both.tool,
         connection: CONNECTION,
         board: "ferry",
         goes: &both.goes,
@@ -508,14 +521,7 @@ fn goes(both: &Both) -> (Vec<Goes>, Vec<Stayed>) {
         key: b"a key",
         waits: &BTreeSet::new(),
     };
-    let all = way(&both.here, &back, &both.there, &[]);
-    let goes = all.goes.into_iter().map(|goes| goes.set);
-    (
-        goes.map(|set| (set.way, set.list, set.stands)).collect(),
-        { all.stays.into_iter() }
-            .map(|one| (one.why, one.field.unwrap(), one.asks))
-            .collect(),
-    )
+    way(&both.here, &back, &both.there, &[])
 }
 
 /// A card goes only by a way that it has from where it is, the first that asks for nothing. Where it has none, or each asks for something, it
@@ -669,6 +675,142 @@ fn an_end_is_one_step_to_what_was_named_for_it() {
     assert_eq!(goes(&both), (vec![back], vec![]));
 }
 
+/// What stays says from where to where its card was to go, in the tool's words, and of dropped work whether nothing was named for it there
+/// or its kind has nothing of that name.
+#[test]
+fn what_stays_says_which_way_it_did_not_go() {
+    let mut both = slate(|_| ());
+    both.sets(
+        11,
+        Fields {
+            state: Some(DROPPED.to_owned()),
+            ..Fields::default()
+        },
+    );
+    both.card(11).ways = Ways::These(vec![leads("61", To::Done, &[])]);
+    let between = |to: Option<&str>| {
+        let from = "Doing".to_owned();
+        let to = to.map(str::to_owned);
+        Some(Between { from, to })
+    };
+    let of = |both: &Both| {
+        let mut all = way_of(both).stays.into_iter();
+        let one = all.next().unwrap();
+        assert!(all.next().is_none());
+        (one.why, one.way, one.kind)
+    };
+    assert_eq!(of(&both), (Stay::NotNamed, between(None), None));
+    both.there.dropped_as = Some("Rejected".to_owned());
+    assert_eq!(of(&both), (Stay::NoWay, between(Some("Rejected")), None));
+    both.card(11).kind = "Bug".to_owned();
+    both.card(11).kind_lacks = vec![To::Dropped];
+    let bug = Some("Bug".to_owned());
+    assert_eq!(of(&both), (Stay::KindLacksIt, between(Some("Rejected")), bug));
+    both.card(11).ways = Ways::These(vec![leads("71", To::Dropped, &[("Reason", When::Before)])]);
+    assert_eq!(of(&both), (Stay::AsksFirst, between(Some("Rejected")), None));
+
+    // The word for how it stands goes before the name of its list, and neither brings a password here.
+    both.card(11).stands_as = "Waits, password: Quay-7-gate!".to_owned();
+    let from = "Waits, password: [password left out]".to_owned();
+    let to = Some("Rejected".to_owned());
+    assert_eq!(of(&both).1, Some(Between { from, to }));
+
+    // The same of done work. A type that lacks the status for the other end is no reason.
+    both.sets(
+        11,
+        Fields {
+            state: Some(DONE.to_owned()),
+            ..Fields::default()
+        },
+    );
+    both.there.done_as = Some("Shipped".to_owned());
+    both.card(11).stands_as = String::new();
+    assert_eq!(of(&both), (Stay::NoWay, between(Some("Shipped")), None));
+    both.card(11).kind_lacks = vec![To::Done];
+    let bug = Some("Bug".to_owned());
+    assert_eq!(of(&both), (Stay::KindLacksIt, between(Some("Shipped")), bug));
+}
+
+/// Jira takes where a work item is and how it ended, and a comment. Nothing else is ever on its way there.
+#[test]
+fn nothing_but_a_step_and_a_comment_goes_to_jira() {
+    let mut both = Both::of(JIRA, |_| (), |text| text);
+    let list = both.goes["Next up"].clone();
+    let card = both.card(11);
+    card.ways = Ways::These(vec![leads("41", To::List("Next up".to_owned()), &[])]);
+    both.sets(
+        11,
+        Fields {
+            title: Some("Another title".to_owned()),
+            description: Some("Another text.".to_owned()),
+            tags: Some(vec!["gate".to_owned()]),
+            list: Some(list),
+            ..Fields::default()
+        },
+    );
+    let item = both.item(11).clone();
+    both.here(|who, _| who.change(&item, None, "**Done**, but for #4."));
+    let all = way_of(&both);
+    assert_eq!(all.stays, []);
+    let [one] = &all.goes[..] else {
+        panic!("{:?}", all.goes)
+    };
+    assert_eq!(one.fields.keys().collect::<Vec<_>>(), [&Field::List]);
+    assert_eq!(
+        (&one.set.title, &one.set.text, &one.set.way),
+        (&None, &None, &Some("41".to_owned()))
+    );
+    let [(said, _)] = &one.notes[..] else {
+        panic!("{:?}", one.notes)
+    };
+    assert!(said.ends_with(":\n\n**Done**, but for #4."), "{said}");
+
+    // Jira gives it back in its own form, and it is known there by that: so it does not go once more when the answer was lost.
+    both.there.notes.push(SourceNote {
+        is_own: true,
+        text: comes_back(said),
+        ..note("7", "card11", "us")
+    });
+    let all = way_of(&both);
+    assert_eq!((all.goes[0].notes.len(), all.are_there.len()), (0, 1));
+}
+
+/// Work that is finished there has left the lists and is there still: a comment goes to it, and when it goes on here it is opened there.
+#[test]
+fn work_that_is_finished_there_is_written_to_still() {
+    let mut both = Both::of(JIRA, |_| (), |text| text);
+    both.card(11).stands = Stands::Done;
+    both.looks();
+    assert_eq!(both.item(11).state, DONE);
+    both.card(11).ways = Ways::These(vec![leads("81", To::List("Doing".to_owned()), &[])]);
+    assert_eq!(way_of(&both).goes, []);
+    let item = both.item(11).clone();
+    both.here(|who, _| who.change(&item, None, "The paint is dry."));
+    let all = way_of(&both);
+    assert_eq!(
+        (all.goes.len(), all.goes[0].notes.len(), &all.goes[0].set.way),
+        (1, 1, &None)
+    );
+    both.sets(
+        11,
+        Fields {
+            state: Some(OPEN.to_owned()),
+            ..Fields::default()
+        },
+    );
+    let all = way_of(&both);
+    assert_eq!(all.goes[0].set.way.as_deref(), Some("81"));
+    // Nothing that was looked at meanwhile ends it here again.
+    both.looks();
+    assert_eq!(both.item(11).state, OPEN);
+    both.card(11).stands = Stands::Open;
+    both.looks();
+    assert_eq!(
+        (both.item(11).state.as_str(), &way_of(&both).goes[0].set.way),
+        (OPEN, &None)
+    );
+}
+
 /// Whatever a tool hands over is looked through for what signs somebody in, also what no list, card or comment has.
 #[test]
 fn nothing_that_is_handed_over_has_a_password_in_it() {
@@ -696,6 +838,7 @@ fn nothing_that_is_handed_over_has_a_password_in_it() {
     };
     let end = End {
         name: has(),
+        lacks: Some(vec![has()]),
         ..End::default()
     };
     let above = Behind::AboveEpics {
@@ -712,11 +855,11 @@ fn nothing_that_is_handed_over_has_a_password_in_it() {
             ..SourceBoard::default()
         }],
     };
-    assert_eq!(format!("{source:?}").matches(HAS).count(), 11);
+    assert_eq!(format!("{source:?}").matches(HAS).count(), 12);
     let looked = looked_through(&source).unwrap();
     let says = format!("{looked:?}");
     assert!(!says.contains("Quay-7"), "{says}");
-    assert_eq!(says.matches(HELD).count(), 11);
+    assert_eq!(says.matches(HELD).count(), 12);
     // Once more changes nothing.
     assert!(looked_through(&looked).unwrap() == looked);
     // Trello says none of this, and nothing of a board of its is copied.

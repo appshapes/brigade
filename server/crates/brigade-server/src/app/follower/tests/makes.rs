@@ -163,6 +163,7 @@ impl<T: AtTool> Site<T> {
                 HashMap::new(),
                 stands,
                 crate::trello::workspaces::ThereNow::default(),
+                crate::jira::SpacesNow::default(),
             ))
             .await;
         all["boards"].as_array().unwrap().clone()

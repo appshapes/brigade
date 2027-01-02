@@ -783,9 +783,9 @@ impl Follower {
         match told {
             super::One::Taken => {}
             super::One::Stopped => return Ok(One::Stopped),
-            super::One::NotTaken if self.is_barred(with, work).await => return Ok(One::Stopped),
+            super::One::NotTaken(_) if self.is_barred(with, work).await => return Ok(One::Stopped),
             // Where somebody there was faster, the card says so the next time.
-            super::One::NotTaken | super::One::Failed(_) => {
+            super::One::NotTaken(_) | super::One::Failed(_) => {
                 return Ok(self.fails(with, work, id, Trouble::Down));
             }
         }

@@ -183,9 +183,22 @@ pub struct Space {
     /// The ids of the statuses that end work which is not going to be done.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub dropped: BTreeSet<String>,
+    /// The ids of the statuses that work goes to there when it ends here, as done and as dropped. None: it stays as it is there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done_to: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dropped_to: Option<String>,
     /// The ids of the issues whose copies here have another title and are theirs, as the owner said when it was brought.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub same: BTreeSet<String>,
+}
+
+/// Where work that ends here goes in a space of Jira, by the ids of its statuses.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EndsGoTo {
+    pub done: String,
+    /// None: what is dropped stays as it is there.
+    pub dropped: Option<String>,
 }
 
 /// How many of those a board has at most.
@@ -277,9 +290,12 @@ impl Followed {
     }
 
     /// Whether a file that is added here can go there: something is written to it, and its files do not stay where they are.
+    /// Whether a file that is added here can go there: something is written to it, and its files do not stay where they are. None goes to a
+    /// space of Jira.
     #[must_use]
     pub fn may_give(&self) -> bool {
-        self.is == Stage::Here && self.writes.is_some() && !matches!(self.files, FilesCome::No(_))
+        let takes_files = self.space.is_none() && !matches!(self.files, FilesCome::No(_));
+        self.is == Stage::Here && self.writes.is_some() && takes_files
     }
 
     /// Whether nobody knows any more how its owner had this space of Jira read: a server from before spaces could come wrote the state down
@@ -340,6 +356,8 @@ pub struct Found {
     pub goes: Option<BTreeMap<String, String>>,
     /// Whether it cannot be read any more, or can again.
     pub cut: Option<Option<Cut>>,
+    /// That the operator lets nothing go there. So an owner's yes is over, and is asked for anew.
+    pub lets_none_go: bool,
 }
 
 /// What happened to a board there last.
@@ -1041,19 +1059,21 @@ pub(crate) fn give_to(team: &Team, boards: &BTreeSet<String>, by: &str, now: Tim
 
 /// A team's owner has what is changed here go to a board there too, or no more. Of one that stands so already it changes nothing. The
 /// files that are added here go too where the owner was told so: `with_files`. `stands` is since when the server's account is on that
-/// board by now, where the tool says: taken off after that, the yes ends.
+/// board by now, where the tool says: taken off after that, the yes ends. A space of Jira needs `ends`, and another choice of them alone
+/// leaves the yes as it is.
 ///
 /// That no more goes there an owner says also while the tool is off for the team, or for the whole server: what is changed here waits then
 /// under the yes, and would go once it is on again.
 ///
 /// # Errors
 /// `not_member` or `not_owner` for whoever may not, and `not_on` to have it go where the tool is off; `conflict` for a board that is not
-/// here, and where another team of this server writes to it.
+/// here, and where another team of this server writes to it; `invalid_input` for a space without an end, or with one that is not what the
+/// owner said it is.
 pub fn write_back(
     state: &mut State,
     browser: Option<&str>,
     (team_ref, tool, board): (&str, &str, &str),
-    ((is_on, with_files), stands): ((bool, bool), Option<&str>),
+    ((is_on, with_files), stands, ends): ((bool, bool), Option<&str>, Option<&EndsGoTo>),
     now: Timestamp,
 ) -> Result<Outcome, Error> {
     let (team, by) = if is_on {
@@ -1078,9 +1098,27 @@ pub fn write_back(
             "another_team_writes",
         ));
     }
+    let mut space = followed.space.clone();
+    if let Some(space) = space.as_mut().filter(|_| is_on) {
+        let is_so = |ends: &&EndsGoTo| {
+            let is_dropped = |id: &String| space.dropped.contains(id);
+            !is_dropped(&ends.done) && ends.dropped.as_ref().is_none_or(is_dropped)
+        };
+        let ends = ends.filter(is_so);
+        let ends =
+            ends.ok_or_else(|| Error::refused_value("done_to", "a status that ends work in this space"))?;
+        (space.done_to, space.dropped_to) = (Some(ends.done.clone()), ends.dropped.clone());
+    }
     let mut events = Vec::new();
-    if followed.writes.is_some() != is_on {
+    if followed.writes.is_some() && is_on && followed.space != space {
+        let then = Followed {
+            space,
+            ..followed.clone()
+        };
+        events.extend(team.says(connection, board, Some(then), None));
+    } else if followed.writes.is_some() != is_on {
         let mut then = followed.clone().writes_no_more(now);
+        then.space = space;
         let said = Since { is: by, since: now };
         then.writes = is_on.then(|| said.clone());
         if let Some(stands) = stands.filter(|stands| is_on && !stands.is_empty()) {
@@ -1490,6 +1528,9 @@ pub fn found(
             if cut.is_none() {
                 then.went_on = Some(now);
             }
+        }
+        if found.lets_none_go && then.writes.is_some() {
+            then = then.writes_no_more(now);
         }
         team.says(connection, board, Some(then), None)
     });

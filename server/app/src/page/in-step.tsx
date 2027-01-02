@@ -7,7 +7,7 @@ import { askOf, clockOf, toolOf } from "../core/followed.ts";
 import { takesNew } from "../core/goes-there.ts";
 import { useTrial } from "./timeline.tsx";
 import { filesGo, goingOf, largeAt, TAKES_ALONG, wentStays } from "../core/files-go.ts";
-import { allStays, apartName, apartSaid, askedSaid, barOf, cameLine, isAsked, standsOf, stayed, unreadSaid, waitSaid } from "../core/in-step.ts";
+import { allStays, apartName, apartSaid, askedSaid, barOf, cameLine, isAsked, isMeant, standsOf, stayed, unreadSaid, waitSaid } from "../core/in-step.ts";
 import { count, tellsOf } from "../core/look.ts";
 import { copiesRow } from "../core/copies.ts";
 import { nameThere, numbered } from "../core/elsewhere.ts";
@@ -184,8 +184,9 @@ export function LetsNewGo({ name: called, files: goes, from: had, sends, close }
   );
 }
 
-function LetsThemGo({ board: { id, name: called, files, went }, isToGo: now, waits, isRead, close }: { board: BoardFollowed; isToGo: boolean; /** That something can wait here to go there. */ waits: boolean; isRead: boolean; close: () => void }) {
+export function LetsThemGo({ board, isToGo: now, waits, isRead, close }: { board: BoardFollowed; isToGo: boolean; /** That something can wait here to go there. */ waits: boolean; isRead: boolean; close: () => void }) {
   const { store: { team_ref } } = useTeam();
+  const { name: called, files, went } = board;
   const hasFiles = files !== undefined && files.is !== "no";
   // Another owner may press it meanwhile, and what is read here stays what it was asked.
   const [isToGo] = useState(now);
@@ -203,11 +204,11 @@ function LetsThemGo({ board: { id, name: called, files, went }, isToGo: now, wai
           <p><b>What ends here is archived there.</b> A release that ends many work items archives as many cards.</p>
           <p className="quiet small">What was changed here before now does not go there, and new work stays here.{withFiles && ` ${TAKES_ALONG}`} You can stop it at any time.</p>
         </>
-      ) : <><p>What changes here stays here from now on. What went to Trello stays there{isRead && ", and what changes there goes on coming here"}.</p>{stays && <p>{stays}</p>}{waits && <p>What waits here does not go there any more.</p>}</>}
+      ) : <><p>What changes here stays here from now on. What went to {tellsOf(board).tool} stays there{isRead && ", and what changes there goes on coming here"}.</p>{stays && <p>{stays}</p>}{waits && <p>What waits here does not go there any more.</p>}</>}
       {failed && <p role="alert">{failed}</p>}
       <div className="acts">
         <button type="button" autoFocus onClick={close}>{isToGo ? "Not now" : "Go on sending them"}</button>
-        <button type="button" className="first" aria-disabled={isSent} onClick={() => void run(() => ask("write-back", { team_ref, board: id, is_on: isToGo, ...(isToGo && withFiles && { with_files: true }) }, AbortSignal.timeout(LOADS)))}>{isToGo ? "Let them go there" : "Stop sending them"}</button>
+        <button type="button" className="first" aria-disabled={isSent} onClick={() => void run(() => ask("write-back", { ...askOf(team_ref, board), is_on: isToGo, ...(isToGo && withFiles && { with_files: true }) }, AbortSignal.timeout(LOADS)))}>{isToGo ? "Let them go there" : "Stop sending them"}</button>
       </div>
     </Dialog>
   );
@@ -289,10 +290,10 @@ export function ItsWork({ boards, came: all = [], isYours, isOne }: { boards: re
     return [...new Set([...kept, ...larges].map(({ number }) => number))].flatMap((number) => {
       const item = byNumber.get(number);
       if (!item) return [];
-      const why = kept.filter((one) => one.number === number);
+      const why = kept.filter((one) => one.number === number && !isMeant(one));
       const asked = why.find(isAsked);
       const large = larges.find((one) => one.number === number);
-      const says = [asked ? askedSaid(asked) : allStays(why, hasHere(shown, item, its.name)), large && largeAt(large, files?.goes?.limit)].filter(Boolean).join(" ");
+      const says = [asked ? askedSaid(asked) : allStays(why, hasHere(shown, item, its)), large && largeAt(large, files?.goes?.limit)].filter(Boolean).join(" ");
       return says ? [{ item, board: its.id, says, waits: why.some((one) => one.why === "waits"), isUnread: why.some((one) => one.why === "unread") }] : [];
     });
   });
@@ -313,7 +314,7 @@ export function ItsWork({ boards, came: all = [], isYours, isOne }: { boards: re
       {waiting > 1 && <p className="quiet small">{waitSaid(waiting)}</p>}
       {unread > 0 && <div className="lost" role="note"><p>{unreadSaid(unread)}</p></div>}
       {here.length > 0 && (
-        <Its name="Does not go to Trello" count={here.length}>
+        <Its name={`Does not go to ${t.tool}`} count={here.length}>
           <Some of={here}>{({ item, board, says }) => <Row key={`${board} ${item.id}`} id={item.id} number={numbered(item)} title={item.title} says={`${on(board)}${says}`} mark={<ListMark shown={shown} list={item.list} />} />}</Some>
         </Its>
       )}

@@ -10,6 +10,7 @@ use std::sync::atomic::AtomicUsize;
 
 use brigade_board::time::Instant as Moment;
 use brigade_connect::apart::apart;
+use brigade_connect::jira::JIRA;
 use brigade_connect::made::{Made, Told};
 use brigade_connect::past::all_archived;
 use brigade_connect::source::{Attached, Gone, Label, Row, Smaller, Source, SourceBoard, SourceTag, Tool};
@@ -64,8 +65,17 @@ impl Bar {
     }
 
     /// What the owner is told who would let changes go there.
-    pub fn error(self, Tool { name, .. }: Tool) -> Error {
+    pub fn error(self, tool: Tool) -> Error {
+        let name = tool.name;
         match self {
+            Self::Key if tool == JIRA => Error::conflict(
+                "This server may only read there, and whoever runs it can change that.",
+                "key_only_reads",
+            ),
+            Self::Board if tool == JIRA => Error::conflict(
+                "Brigade may not change work items there yet. An admin of the space can give it a role that may comment on them, move them and edit them.",
+                "board_only_reads",
+            ),
             Self::Key => Error::conflict(
                 &format!(
                     "This server's key may only read at {name}. Whoever runs this server can give it one that writes."
@@ -110,6 +120,8 @@ pub struct Look {
     pub source: Arc<Source>,
     pub rows: Rows,
     pub is_whole: bool,
+    /// Whether it asked where each card stands, whatever the tool says was changed.
+    pub are_all: bool,
     /// All cards that are archived there, by their ids, where this look has them.
     pub archived: Option<Vec<String>>,
     /// The board's name and its lists, as [`way::lists_in`] has them of a pulse.
@@ -503,6 +515,7 @@ impl Trello {
             source: Arc::new(source),
             rows,
             is_whole: false,
+            are_all: false,
             archived: None,
             lists: lists_of(&of_board).await?,
             board: of_board,
@@ -577,6 +590,7 @@ impl Trello {
             source: Arc::new(source),
             rows,
             is_whole: true,
+            are_all: true,
             lists: lists_of(&of_board).await?,
             board: of_board,
             until: None,

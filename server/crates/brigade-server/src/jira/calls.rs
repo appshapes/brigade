@@ -1,5 +1,6 @@
 //! The sign-in at Atlassian, and one question to Jira with its answer.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
@@ -7,6 +8,8 @@ use brigade_board::time::Instant as Moment;
 use brigade_connect::apart::apart;
 use brigade_connect::jira::asks::{Ask, Id};
 use brigade_connect::jira::way::{self, Own, Pass, READS_PEOPLE, READS_WORK, WRITES_WORK, Wrong};
+use brigade_connect::jira::writes;
+use brigade_connect::tells::Write;
 use brigade_gateway::HttpRequest;
 use tokio::sync::Mutex;
 use tokio::time::Instant;
@@ -16,6 +19,7 @@ use crate::app::provider::form;
 use crate::gateway::refusals::Refusals;
 use crate::note::{note, now};
 use crate::outbound::{Lost, Outbound, Reply, Takes};
+use crate::tool::NotDone;
 use crate::trello::Trouble;
 
 /// The most of one answer that is read, in bytes.
@@ -29,10 +33,18 @@ const TRIES: usize = 3;
 const HELD: Duration = Duration::from_secs(10);
 const MOST_HELD: Duration = Duration::from_secs(60);
 
+/// How long there is between two things that Jira is told. It takes some twenty of one issue in two seconds, and then says "too often" with no
+/// word of when it is enough.
+const TOLD_EVERY: Duration = Duration::from_millis(if cfg!(test) { 1 } else { 500 });
+
 /// How long before its end a pass is not used any more.
 const SPARE: Duration = Duration::from_secs(60);
 /// The longest time that an answer can name, in seconds: a clock takes no number that is large enough.
 const MOST_SAID: u64 = 24 * 60 * 60;
+
+fn held<T>(of: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    of.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 
 /// Why there is no pass that opens the site.
 #[derive(Debug, PartialEq, Eq)]
@@ -148,9 +160,9 @@ pub async fn sign_in(outbound: &Outbound, setting: &Setting) -> Result<Signed, N
     })
 }
 
-/// The line of the log for a question that Jira did not take: which one, with no key and no id in it, and what it answered.
-pub fn refusal(ask: &Ask, status: u16) -> String {
-    let path = ask.path.split('?').next().unwrap_or_default();
+/// The line of the log for what Jira did not take: which question, with no key and no id in it, and what it answered.
+pub fn refusal(path: &str, status: u16) -> String {
+    let path = path.split('?').next().unwrap_or_default();
     let path = path.trim_start_matches("/rest/api/");
     let parts = path
         .trim_start_matches(['2', '3'])
@@ -185,12 +197,16 @@ pub struct Calls {
     signed: Mutex<Signing>,
     /// Until when nothing is asked, because Jira said that it was too much.
     held: std::sync::Mutex<Option<Instant>>,
+    /// From when on Jira may be told something again.
+    tells: std::sync::Mutex<Option<Instant>>,
     /// What time it was there by the last answer that said so, and when that came.
     there: std::sync::Mutex<Option<(Moment, Instant)>>,
     /// The most of one answer that is read, in bytes.
     pub most: usize,
     /// Keeps the log from filling with one line.
     refusals: Refusals,
+    /// Whether the last pass may only read.
+    only_reads: AtomicBool,
 }
 
 impl Calls {
@@ -200,9 +216,11 @@ impl Calls {
             setting,
             signed: Mutex::default(),
             held: std::sync::Mutex::default(),
+            tells: std::sync::Mutex::default(),
             there: std::sync::Mutex::default(),
             most: MOST_BYTES,
             refusals: Refusals::default(),
+            only_reads: AtomicBool::default(),
         }
     }
 
@@ -243,6 +261,8 @@ impl Calls {
         }
         signed.failed = new.as_ref().err().map(|trouble| (Instant::now(), *trouble));
         let new = Arc::new(new?);
+        self.only_reads
+            .store(!new.pass.may(WRITES_WORK), Ordering::Release);
         signed.one = Some(Arc::clone(&new));
         Ok(new)
     }
@@ -252,9 +272,25 @@ impl Calls {
         Ok(self.signed(None).await?.own.clone())
     }
 
+    /// As if time had gone by: a pass does not last for ever.
+    #[cfg(test)]
+    pub fn goes_by(&self, time: Duration) {
+        let mut signed = self.signed.try_lock().unwrap();
+        signed.one.take_if(|one| one.until < Instant::now() + time);
+    }
+
+    /// Whether the server's id may only read, as far as Jira said yet.
+    pub fn only_reads(&self) -> bool {
+        self.only_reads.load(Ordering::Acquire)
+    }
+
     /// Whether the server's id may write there at all, whatever its account may do in a space.
     pub async fn writes(&self) -> Result<bool, Trouble> {
         Ok(self.signed(None).await?.pass.may(WRITES_WORK))
+    }
+
+    fn held(&self) -> Option<Instant> {
+        *held(&self.held)
     }
 
     /// What time it is there, once an answer said it.
@@ -272,13 +308,12 @@ impl Calls {
             .header("retry-after")
             .and_then(|text| text.trim().parse().ok());
         let said = said.map_or(HELD, |said: u64| Duration::from_secs(said.min(MOST_SAID)));
-        *self.held.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now() + said);
+        *held(&self.held) = Some(Instant::now() + said);
     }
 
     /// Waits for as long as Jira wants, but not for longer than somebody would.
     async fn turn(&self) -> Result<(), Trouble> {
-        let held = *self.held.lock().unwrap_or_else(PoisonError::into_inner);
-        match held {
+        match self.held() {
             Some(until) if until > Instant::now() + MOST_HELD => Err(Trouble::Busy),
             Some(until) => {
                 tokio::time::sleep_until(until).await;
@@ -288,17 +323,21 @@ impl Calls {
         }
     }
 
-    async fn sent(&self, ask: &Ask, with: &Signed) -> Result<Reply, Lost> {
-        let path = format!("{}{}", way::at(&with.site), ask.path);
+    async fn sent(
+        &self,
+        (method, path, body): (&'static str, &str, Option<&String>),
+        with: &Signed,
+    ) -> Result<Reply, Lost> {
+        let path = format!("{}{path}", way::at(&with.site));
         let mut headers = vec![accepts(), ("Authorization", format!("Bearer {}", with.pass.pass))];
-        if ask.body.is_some() {
+        if body.is_some() {
             headers.push(("Content-Type", "application/json".to_owned()));
         }
         let request = HttpRequest {
-            method: if ask.body.is_some() { "POST" } else { "GET" },
+            method,
             url: at(&self.setting, way::AT, &path),
             headers,
-            body: ask.body.clone(),
+            body: body.cloned(),
         };
         let reply = self.outbound.request_up_to(&request, self.most).await;
         let reply = reply.map_err(|none| none.lost)?;
@@ -314,9 +353,10 @@ impl Calls {
         let (mut tries, mut is_lost) = (0, false);
         let mut signed = self.signed(None).await?;
         let mut is_new = false;
+        let method = if ask.body.is_some() { "POST" } else { "GET" };
         loop {
             self.turn().await?;
-            let reply = match self.sent(ask, &signed).await {
+            let reply = match self.sent((method, &ask.path, ask.body.as_ref()), &signed).await {
                 Ok(reply) => reply,
                 Err(Lost::TooLong) => return Ok(None),
                 Err(Lost::Late) => return Err(Trouble::Late),
@@ -341,10 +381,63 @@ impl Calls {
                     }
                 }
                 status @ 400..500 => {
-                    self.log(&refusal(ask, status));
+                    self.log(&refusal(&ask.path, status));
                     return Err(Trouble::NotTaken);
                 }
                 _ => return Err(Trouble::Down),
+            }
+        }
+    }
+
+    /// Waits until Jira may be told something, by the pace that it takes that at and by the pause that it wants. One that is longer than
+    /// somebody waits is not waited for: then [`Self::tells`] says so.
+    pub async fn turn_to_tell(&self) {
+        let at = {
+            let (mut next, now) = (held(&self.tells), Instant::now());
+            let at = next.unwrap_or(now).max(now);
+            *next = Some(at + TOLD_EVERY);
+            at
+        };
+        tokio::time::sleep_until(at).await;
+        let _ = self.turn().await;
+    }
+
+    /// Tells Jira to do something, at once and once: whoever asks has waited for [`Self::turn_to_tell`]. It can have been done where the answer
+    /// was lost, so it goes a second time only where the pass was not taken: then nothing was.
+    ///
+    /// # Errors
+    /// `NotTaken` where Jira refuses this one thing, with its words.
+    pub async fn tells(&self, write: &Write) -> Result<(), NotDone> {
+        if self.held().is_some_and(|until| until > Instant::now()) {
+            return Err(Trouble::Busy.into());
+        }
+        let mut signed = self.signed(None).await?;
+        let mut is_new = false;
+        loop {
+            let asked = (write.method, write.path.as_str(), Some(&write.body));
+            let reply = self.sent(asked, &signed).await.map_err(|lost| match lost {
+                Lost::Late => Trouble::Late,
+                Lost::TooLong | Lost::Broken => Trouble::Down,
+            })?;
+            match reply.status {
+                200..300 => return Ok(()),
+                401 if !is_new => {
+                    signed = self.signed(Some(&signed)).await?;
+                    is_new = true;
+                }
+                429 => {
+                    self.holds(&reply);
+                    return Err(Trouble::Busy.into());
+                }
+                status @ 400..500 => {
+                    self.log(&refusal(&write.path, status));
+                    let says = apart(|| writes::says(&reply.body)).unwrap_or_default();
+                    return Err(NotDone {
+                        why: Trouble::NotTaken,
+                        says: Some(says).filter(|says| !says.is_empty()),
+                    });
+                }
+                _ => return Err(Trouble::Down.into()),
             }
         }
     }
@@ -389,11 +482,7 @@ impl Calls {
                     return Err(Trouble::Busy);
                 }
                 status @ 300..500 => {
-                    let ask = Ask {
-                        path: path.to_owned(),
-                        body: None,
-                    };
-                    self.log(&refusal(&ask, status));
+                    self.log(&refusal(path, status));
                     return Err(Trouble::NotTaken);
                 }
                 _ => return Err(Trouble::Down),

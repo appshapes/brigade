@@ -7,8 +7,8 @@ import { barOf } from "./in-step.ts";
 import { count } from "./look.ts";
 import { listed } from "./project.ts";
 
-/** Whether new work can go to a board. While the board waits, so does the work. */
-export const takesNew = ({ is, writes, cut }: BoardFollowed): boolean => is === "here" && writes !== undefined && (cut === undefined || cut.is === "closed");
+/** Whether new work can go to a board. While the board waits, so does the work. No new work goes to a space of Jira yet. */
+export const takesNew = ({ tool, is, writes, cut }: BoardFollowed): boolean => tool !== "jira" && is === "here" && writes !== undefined && (cut === undefined || cut.is === "closed");
 
 /** The board that new work goes to where nobody says another thing. */
 export const usualOf = (boards: readonly BoardFollowed[]): BoardFollowed | undefined => boards.find((board) => board.new_work !== undefined && takesNew(board));

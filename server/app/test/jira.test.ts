@@ -5,15 +5,37 @@ import { after, before, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { archivedAsked, archivedSaid, ofArchived } from "../src/core/archived.ts";
 import { arrived, happened, howFar, stopsBy, toolOf } from "../src/core/followed.ts";
-import { apartName, apartSaid, barSaid, cameSaid, goesSaid, isCut, numbersSaid, standsOf, stayed } from "../src/core/in-step.ts";
+import { goingOf } from "../src/core/files-go.ts";
+import { takesNew } from "../src/core/goes-there.ts";
+import { apartName, apartSaid, barSaid, cameSaid, goesSaid, isCut, numbersSaid, standsOf, stayed, staysSaid } from "../src/core/in-step.ts";
 import { differences, tellsOf } from "../src/core/look.ts";
-import type { ApartFrom, BoardFollowed, LeftThere } from "../src/shapes.ts";
+import { goesTo, lacksSaid } from "../src/core/to-jira.ts";
+import type { ApartFrom, BoardFollowed, EndsThere, FilesCome, LeftThere } from "../src/shapes.ts";
 import { TEAMS } from "../standin/server.ts";
-import { BROWSERS, dialog, KINDS, Session } from "./browser.ts";
+import { BROWSERS, dialog, KINDS, Session, until } from "./browser.ts";
 import { withEachLetters } from "./letters.ts";
 
 const NOW = "2027-01-01T12:00:00Z";
 const space = (is: Partial<BoardFollowed> = {}): BoardFollowed => ({ tool: "jira", id: "10041", name: "Ferry app", link: "", by: "", since: NOW, is: "here", cards: 22, space: { key: "FERRY-41", for_some: 0, hidden: 0 }, ...is });
+const ENDS: EndsThere[] = [{ id: "4", name: "Done", is_dropped: false }, { id: "5", name: "Released", is_dropped: false }, { id: "6", name: "Rejected", is_dropped: true, lacks: ["Bug"] }, { id: "7", name: "Won’t do", is_dropped: true }];
+/** Every reason for which something that was changed here stays here, with the designer's words for it. */
+const STAYS: [Parameters<typeof staysSaid>[0], string][] = [
+  [{ why: "no_way", field: "list", from: "In progress", to: "Done" }, "It is still in “In progress” there, and Jira has no step from there to “Done”. Somebody can move it on step by step in Jira, or back here."],
+  [{ why: "asks_first", field: "list", from: "To do", to: "Done", asks: ["Fix version", "Due date"] }, "It stays in “To do” there until “Fix version” and “Due date” are filled in. After that it goes by itself."],
+  [{ why: "asks_first", field: "list", from: "To do", to: "Done", asks: ["Due date"] }, "It stays in “To do” there until “Due date” is filled in. After that it goes by itself."],
+  [{ why: "asks_during", field: "state", from: "In progress", to: "Done", asks: ["Resolution"] }, "It is still in “In progress” there. The step to “Done” asks for “Resolution”, which a person has to choose. Somebody can take that step in Jira."],
+  [{ why: "refused", field: "list", from: "To do", to: "Waiting for review", says: "Somebody has to have it first" }, "It is still in “To do” there. Jira did not take the step to “Waiting for review”, and says: “Somebody has to have it first”. It is tried again within the hour, and sooner when somebody changes it there."],
+  [{ why: "refused", field: "list", from: "To do", to: "Done" }, "It is still in “To do” there. Jira did not take the step to “Done”. It is tried again within the hour, and sooner when somebody changes it there."],
+  [{ why: "refused" }, "Jira did not take a comment on it. It is tried again within the hour, and sooner when somebody changes it there."],
+  [{ why: "not_named", field: "state", from: "Someday" }, "It is still in “Someday” there, because no status is chosen for dropped work."],
+  [{ why: "kind_lacks_it", field: "state", from: "Someday", to: "Rejected", kind: "Bug" }, "It is still in “Someday” there, because a Bug has no “Rejected” in Jira."],
+  [{ why: "kind_lacks_it", field: "state", from: "Someday", to: "Rejected", kind: "Epic" }, "It is still in “Someday” there, because an Epic has no “Rejected” in Jira."],
+  [{ why: "no_list", field: "list" }, "No status in Ferry app goes with “Doing”."],
+  [{ why: "too_long" }, "A comment on it is too long for Jira."],
+  [{ why: "password" }, "A comment on it has what looks like a password, which stays here."],
+  [{ why: "of tomorrow" }, "It is another in Jira."],
+];
+const has = (again_hours: number) => ({ board: "Ferry app", list: "Doing", who: undefined, isYou: false, jira: { again_hours } });
 const left = (why: LeftThere["why"], is: Partial<LeftThere> = {}): LeftThere => ({ why, board: "Ferry app", count: 2, ...is });
 
 test("what does not come whole is named by its key in Jira, also where a copy has a number of its own here", () => {
@@ -46,6 +68,7 @@ test("no sentence about a space of Jira speaks of Trello, of a card or of an arc
     apartName([apart(["list"])], t), apartName([apart(["text"])], t), apartSaid(apart(["list"]), t), apartSaid(apart(["ended"], { there: "" }), t), apartSaid(apart(["release", "no_release"]), t),
     goesSaid(3, "Mira Lund", "Sam", undefined, false, false, t), goesSaid(3, "Mira Lund", "Sam", "Dana", false, false, t),
     ...["changed in Jira", "created in To do", "moved to Review", "commented", "ended: done"].map((what) => cameSaid({ what, theirs: { tool: "jira" } })),
+    ...STAYS.map(([, says]) => says), ...(["key_only_reads", "board_only_reads"] as const).map((bar) => Object.values(standsOf(space({ writes: { by: "", since: NOW, bar } }), { now: NOW }, at))), ...ENDS.flatMap(({ id }) => lacksSaid(ENDS, { done: "4", dropped: id })),
     numbersSaid([10_001], true, t), numbersSaid([10_001], false, t), numbersSaid([10_001, 20_001], true, t),
     ...[...reasons.map((why) => left(why, { card: 41, title: "Show the departures", name: "Kim Ortiz" })), ...ofAll.map((why) => left(why, { name: "Kim Ortiz" }))].map((one) => stayed([one], undefined, space()).map(({ title, says }) => [title, says])),
     ...[...reasons, "too_many_cards", "too_many_links", "long_title", "too_many_on_card", "unread"].map((why) => differences({ tool: "Jira", boards: [], left: [left(why as LeftThere["why"], { card: 41, title: "Show the departures", name: "Kim Ortiz" })], key: "FERRY-41" }).map((one) => Object.values(one))),
@@ -54,6 +77,33 @@ test("no sentence about a space of Jira speaks of Trello, of a card or of an arc
   for (const one of said) assert.doesNotMatch(one, /Trello|\bcards?\b|archive|on Jira|undefined/i);
   assert.ok(said.includes("Ferry app has more work items than there is room for here."));
   assert.ok(said.includes("on a work item that has more than 50. A work item takes up to 50, so they stay in Jira."));
+});
+
+test("why a change stays here is said in the words for Jira, with the time until it is tried again", () => {
+  for (const [stay, says] of STAYS) assert.equal(staysSaid(stay, has(1)), says);
+  assert.match(staysSaid({ why: "refused", field: "list", from: "To do", to: "Done" }, has(3)), / It is tried again within 3 hours, and sooner when somebody changes it there\.$/);
+});
+
+test("how work ends there is what was chosen, or else the first status of each kind, and what a type lacks is said", () => {
+  const ends = (of: EndsThere[]) => ({ space: { key: "", for_some: 0, hidden: 0, ends: of } });
+  const writes = { by: "", since: NOW, done_to: "5", dropped_to: null };
+  assert.deepEqual(goesTo(ends(ENDS)), { done: "4", dropped: "6" });
+  assert.deepEqual(goesTo(ends(ENDS.slice(0, 2))), { done: "4", dropped: undefined }, "nothing there ends dropped work");
+  assert.deepEqual(goesTo({ ...ends(ENDS), writes }), { done: "5", dropped: undefined }, "it was chosen that it stays");
+  assert.equal(goesTo(ends([])), undefined, "the space was not read yet");
+  assert.equal(goesTo({}), undefined, "the operator does not let it");
+  assert.deepEqual(lacksSaid(ENDS, { done: "4", dropped: "6" }), ["A Bug has no “Rejected” in Jira. One that is dropped here stays as it is there."]);
+  assert.deepEqual([lacksSaid(ENDS, { done: "4", dropped: "7" }), lacksSaid(ENDS, { done: "4", dropped: undefined })], [[], []]);
+  const many = [{ ...ENDS[0]!, lacks: ["Bug", "Story", "Spike", "Improvement"] }];
+  assert.deepEqual(lacksSaid(many, { done: "4", dropped: undefined }), ["Bug, Story and 2 other types have no “Done” in Jira. Work of these types that is done here stays as it is there."]);
+  const of = (kind: string) => lacksSaid([{ ...ENDS[0]!, lacks: [kind] }], { done: "4", dropped: undefined })[0]!.split(" has")[0];
+  assert.deepEqual(["Improvement", "User story"].map(of), ["An Improvement", "A User story"]);
+});
+
+test("neither new work nor a file goes to a space whose changes go there", () => {
+  const writes = { by: "", since: NOW };
+  const files = { is: "yes", goes: {} } as FilesCome;
+  assert.deepEqual([takesNew(space({ writes, new_work: { by: "", since: NOW } })), goingOf(space({ writes, files }))], [false, undefined]);
 });
 
 // Why Brigade cannot open it nobody knows, and the page lays it at nobody's door. It waits for an owner, because whoever closed it may have meant it.
@@ -265,6 +315,121 @@ for (const name of BROWSERS) describe(`the page Jira, in ${name}`, () => {
       await over.getByRole("button", { name: "Bring it back" }).click();
       await its.getByRole("heading", { name: "Ferry app is paused" }).waitFor();
       await its.getByRole("button", { name: "Go on" }).waitFor();
+    } finally {
+      await on.end();
+    }
+  });
+
+  test("an owner lets changes go there once Brigade may make them, chooses how work ends there, and stops it", async () => {
+    const { on, page, its } = await start();
+    try {
+      const { switches } = on.server;
+      await page.getByRole("button", { name: "Bring it here" }).click();
+      await page.locator(".told").getByText("Ferry app is here").waitFor();
+      const part = its.getByRole("region", { name: "Changes made here" });
+      const lets = part.getByRole("button", { name: "Let them go to Jira…" });
+      const stays = "A work item that is moved or commented on here keeps its place in Jira.";
+
+      // A server whose operator does not let it says nothing more.
+      switches.stands = { space: { key: "FERRY-41", for_some: 0, hidden: 0 } };
+      await on.open("jira");
+      await part.getByText(stays, { exact: true }).waitFor();
+      assert.equal(await part.getByRole("button").count(), 0);
+
+      // One that lets it and has an id that only reads says whose it is to change that.
+      const space = { key: "FERRY-41", for_some: 0, hidden: 0, ends: ENDS };
+      switches.stands = { space, only_reads: true };
+      await on.open("jira");
+      await part.getByText(`${stays} This server may only read there. Before changes can go to Jira too, whoever runs it has to change that.`, { exact: true }).waitFor();
+      assert.equal(await part.getByRole("button").count(), 0);
+
+      // The account may not yet: the window says who can let it, and goes on by itself.
+      switches.stands = { space };
+      switches.jira!.may_write = "board_only_reads";
+      await on.open("jira");
+      await lets.click();
+      const asks = page.getByRole("dialog", { name: "Let changes go to Ferry app?" });
+      await asks.getByText("Brigade may not change work items there yet. An admin of the space can give it a role that may comment on them, move them and edit them: Space settings, then Access or People. Its address there:").waitFor();
+      await asks.getByText("brigade-4k2m9x7qpd@serviceaccount.example", { exact: true }).waitFor();
+      await asks.getByText("It may not yet, seen 4 seconds ago. This page goes on by itself, mostly within a minute.").waitFor();
+      assert.equal(await asks.getByRole("button", { name: "Let them go there" }).count(), 0);
+      delete switches.jira!.may_write;
+      await asks.getByText("Jira mails whoever watches a work item, reported it or has it, at each change and each comment.").waitFor();
+      assert.equal(on.server.asked.get("write-back") ?? 0, 0, "nothing was asked for");
+
+      // Both are proposed, and another one can be chosen.
+      const row = (name: string) => asks.getByRole("button", { name: `What is ${name}` });
+      assert.deepEqual([await row("done here").innerText(), await row("dropped here").innerText()], ["What is done here:\ngoes to Done", "What is dropped here:\ngoes to Rejected"]);
+      await asks.getByText("A Bug has no “Rejected” in Jira. One that is dropped here stays as it is there.").waitFor();
+      await row("dropped here").click();
+      assert.deepEqual(await page.getByRole("option").allInnerTexts(), ["Rejected\nnow", "Won’t do", "Stays as it is there"]);
+      await page.getByRole("option", { name: "Stays as it is there" }).click();
+      await asks.getByText("stays as it is there", { exact: true }).waitFor();
+      assert.equal(await asks.getByText("A Bug has no").count(), 0);
+      await asks.getByRole("button", { name: "Let them go there" }).click();
+      await asks.waitFor({ state: "detached" });
+      await part.getByRole("heading", { name: "Changes made here go to Ferry app" }).waitFor();
+      await part.getByText(/^What is moved, commented on, ended or opened again here changes its work item there too, and everybody who can read that space there reads it\. You allowed it on .+\.$/).waitFor();
+      assert.deepEqual([switches.stands.writes?.done_to, switches.stands.writes?.dropped_to], ["4", null]);
+      await until(() => part.getByRole("button", { name: "Stop sending changes…" }).evaluate((one) => one === document.activeElement), "the focus where it was");
+
+      // The choice can be changed there, and the yes stays the one that it was.
+      const { since } = switches.stands.writes!;
+      await part.getByRole("button", { name: "What is done here" }).click();
+      // A second choice right after it does not take it back, also where the server's word takes a while.
+      await page.route("**/followed", (route) => new Promise((over) => setTimeout(over, 300)).then(() => route.continue()).catch(() => undefined));
+      await page.getByRole("option", { name: "Released" }).click();
+      await part.getByRole("button", { name: "What is dropped here" }).click();
+      await page.getByRole("option", { name: "Won’t do" }).click();
+      await until(() => switches.stands.writes?.dropped_to === "7", "the second choice went");
+      await page.unroute("**/followed");
+      await part.getByText("goes to Released", { exact: true }).waitFor();
+      await part.getByText("goes to Won’t do", { exact: true }).waitFor();
+      assert.deepEqual([switches.stands.writes?.done_to, switches.stands.writes?.since], ["5", since]);
+      // Once the server's word is here, another owner chooses again what stood there before, and the page says that.
+      await until(() => part.getByRole("button", { name: "What is dropped here" }).evaluate((one) => one.getAttribute("aria-disabled") !== "true"), "the choice is open again");
+      const chosen = switches.stands;
+      switches.stands = { ...chosen, writes: { ...chosen.writes!, dropped_to: null } };
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await part.getByText("stays as it is there", { exact: true }).waitFor();
+      switches.stands = chosen;
+
+      // After a start the server does not know yet which statuses there are, and says nothing of them that is not so.
+      const { ends: _, ...unread } = space;
+      const before = switches.stands;
+      switches.stands = { ...before, space: unread };
+      await on.open("jira");
+      await until(async () => (await part.getByText("goes to the status that was chosen", { exact: true }).count()) === 2, "both are said so");
+      assert.equal(await part.getByRole("button", { name: "What is done here" }).count(), 0);
+      switches.stands = before;
+
+      // What does not go is on the work item and on the page, but for what somebody chose so.
+      const [one, other] = [...on.board().held.values()].map(({ whole }) => whole).filter(({ elsewhere }) => elsewhere?.tool === "jira");
+      switches.stands = { ...switches.stands, stays: [{ number: one!.number, ...STAYS[0]![0] }, { number: other!.number, ...STAYS[7]![0] }] };
+      await on.open("jira");
+      const list = its.getByRole("region", { name: "Does not go to Jira" });
+      await list.getByText(STAYS[0]![1]).waitFor();
+      assert.equal(await list.getByRole("listitem").count(), 1);
+      for (const [item, says] of [[one, STAYS[0]![1]], [other, STAYS[7]![1]]] as const) {
+        await on.open(`board/${item!.id}`);
+        await page.locator(".beside").getByText(`Does not go to Jira: ${says}`).waitFor();
+      }
+
+      // It is lost later.
+      switches.stands = { ...switches.stands, writes: { ...switches.stands.writes!, bar: "board_only_reads" } };
+      await on.open("jira");
+      await its.getByRole("heading", { name: "Brigade may not change Ferry app now" }).waitFor();
+      await its.getByText("What changes in Jira comes here. What is changed here waits. An admin of the space can let Brigade change work items there.").waitFor();
+      await part.getByRole("heading", { name: "Changes made here wait" }).waitFor();
+      await part.getByText("They go to Ferry app once Brigade may change work items there again.").waitFor();
+
+      await part.getByRole("button", { name: "Stop sending changes…" }).click();
+      await dialog(page).getByText("What changes here stays here from now on. What went to Jira stays there, and what changes there goes on coming here.").waitFor();
+      await dialog(page).getByText("What waits here does not go there any more.").waitFor();
+      await dialog(page).getByRole("button", { name: "Stop sending them" }).click();
+      await part.getByRole("heading", { name: "Changes made here stay here" }).waitFor();
+      await lets.waitFor();
+      assert.doesNotMatch(await its.innerText(), /Trello|\bcards?\b/);
     } finally {
       await on.end();
     }

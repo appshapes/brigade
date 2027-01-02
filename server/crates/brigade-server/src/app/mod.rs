@@ -35,7 +35,7 @@ use brigade_connect::source::{Source, Tool};
 use brigade_connect::trello::TRELLO as AT_TRELLO;
 use brigade_connect::{Answers, Awaited};
 use brigade_core::access::{Act, BROWSER_SECONDS, Invitation, Pictures, SignIn};
-use brigade_core::connections::{FilesSay, MOST_BOARDS};
+use brigade_core::connections::{EndsGoTo, FilesSay, MOST_BOARDS};
 use brigade_core::error::PROTOCOL_VERSION;
 use brigade_core::hash::sha256_hex;
 use brigade_core::json::Document;
@@ -182,6 +182,7 @@ fn of_a_board(name: &str) -> bool {
             | "pause"
             | "take-back"
             | "write-back"
+            | "may-write"
             | "new-work"
             | "files-come"
             | "who-is"
@@ -1256,6 +1257,56 @@ impl App {
         })
     }
 
+    /// Whether what is changed here can go to a space of Jira by now, which an open window asks again and again; or has it go there, with the
+    /// statuses that an owner named for work that ends here. While the operator lets nothing go there, neither is there.
+    async fn changes_go_to_jira(
+        &self,
+        engine: &Client,
+        name: &str,
+        (team_ref, tool): (String, Tool),
+        asked: &Asked,
+        headers: &HeaderMap,
+    ) -> Result<String, Error> {
+        let jira = self
+            .jira
+            .as_ref()
+            .filter(|jira| tool == AT_JIRA && jira.writes_back());
+        let jira = jira.ok_or_else(Error::not_on)?;
+        self.way_in(engine, &JIRA, &team_ref, headers).await?;
+        let space = asked.must("board")?;
+        // Nobody finds out what the account may do in a space that is not here.
+        let all = engine.here().await?;
+        if !{ all.iter() }.any(|work| work.team_ref == team_ref && work.tool == tool && work.board == space) {
+            return Err(Error::conflict(
+                "This team does not follow that space any more. Bring it again.",
+                "not_followed",
+            ));
+        }
+        let trouble = |trouble: Trouble| Error::unavailable(&trouble.message(AT_JIRA));
+        if name == "may-write" {
+            return Ok(jira.may_write(&space).await.map_err(trouble)?.to_string());
+        }
+        let ends = EndsGoTo {
+            done: asked.must("done_to")?,
+            dropped: asked.0.named_text("dropped_to")?,
+        };
+        let its = self.stand(&team_ref).remove(&space).unwrap_or_default();
+        let is_there = |id: &String| its.ends.iter().any(|end| end.id == *id);
+        if !([&ends.done].into_iter().chain(&ends.dropped)).all(is_there) {
+            return Err(Error::refused_value(
+                "done_to",
+                "a status that ends work in this space",
+            ));
+        }
+        if let Some(bar) = There::bars(jira.as_ref(), &space).await.map_err(trouble)? {
+            return Err(bar.error(AT_JIRA));
+        }
+        let of = ConnectionAsk::WriteBackTo(browser(headers), team_ref, tool.key, space, ends);
+        let stands = engine.connection(of).await?;
+        self.look();
+        Ok(stands.to_string())
+    }
+
     /// How a space of Jira would look on the team's board. What ends work there is `dropped` where its owner says so, and until they do as the
     /// names say.
     async fn look_at_a_space(
@@ -1438,13 +1489,17 @@ impl App {
         // Trello's is the one that is not named.
         let tool = asked.tool()?;
         let is_jira = tool == AT_JIRA;
-        // Nothing goes there yet.
+        // No new work and no file goes there yet.
         let is_to_go = || matches!(asked.text("says").ok().flatten().as_deref(), Some("both" | "go"));
-        if is_jira
-            && (matches!(name, "write-back" | "new-work" | "leave-there")
-                || name == "files-come" && is_to_go())
-        {
+        if is_jira && (matches!(name, "new-work" | "leave-there") || name == "files-come" && is_to_go()) {
             return Err(Error::not_on());
+        }
+        // That no more goes there is said in one way for every tool, and also while it is off.
+        let is_yes = || asked.0.required_shape::<bool>("is_on", "true or false");
+        if name == "may-write" || (name == "write-back" && is_jira && is_yes()?) {
+            return self
+                .changes_go_to_jira(engine, name, (team_ref, tool), asked, headers)
+                .await;
         }
         if name == "look" && is_jira {
             return self.look_at_a_space(engine, team_ref, asked, headers).await;
@@ -1696,6 +1751,9 @@ impl App {
                 self.stand(&team_ref),
                 { self.trello.as_ref() }
                     .map(|trello| trello.there_now())
+                    .unwrap_or_default(),
+                { self.jira.as_ref() }
+                    .map(|jira| jira.there_now())
                     .unwrap_or_default(),
             ),
             "written" => stretch(&asked.must("from")?, &asked.must("until")?)?,

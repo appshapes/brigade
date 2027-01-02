@@ -150,5 +150,167 @@
         "trouble": "late"
       }
     }
+  },
+  {
+    "shows": "The space is here. Before changes can go there, its account needs another role in it.",
+    "request": "may-write",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "tool": "jira",
+      "board": "10041"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "bar": "board_only_reads",
+        "account": {
+          "name": "Brigade",
+          "address": "brigade@serviceaccount.example"
+        },
+        "seen_seconds": 4
+      }
+    }
+  },
+  {
+    "shows": "It has that by now.",
+    "request": "may-write",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "tool": "jira",
+      "board": "10041"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "account": {
+          "name": "Brigade",
+          "address": "brigade@serviceaccount.example"
+        },
+        "seen_seconds": 0
+      }
+    }
+  },
+  {
+    "shows": "An owner lets changes go there, and says to which statuses there what ends here goes.",
+    "request": "write-back",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10",
+      "tool": "jira",
+      "board": "10041",
+      "is_on": true,
+      "done_to": "10104",
+      "dropped_to": "10105"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "writes": true
+      }
+    }
+  },
+  {
+    "shows": "Changes go there, and these five moves do not.",
+    "request": "followed",
+    "asks": {
+      "team_ref": "7c1d1c1e-0b7f-4d0e-9a34-3f0a2f7f5a10"
+    },
+    "answers": {
+      "ok": true,
+      "protocol_version": "1",
+      "result": {
+        "workspace": "strait-ferries.example",
+        "now": "2027-01-01T12:00:00Z",
+        "let_go": 0,
+        "boards": [
+          {
+            "tool": "jira",
+            "id": "10041",
+            "name": "Ferry app",
+            "link": "https://strait-ferries.example/browse/FERRY",
+            "by": "3f9a2c41d7e8",
+            "since": "2027-01-01T09:00:00Z",
+            "is": "here",
+            "cards": 22,
+            "read": "2027-01-01T11:59:40Z",
+            "space": {
+              "key": "FERRY-41",
+              "for_some": 0,
+              "hidden": 0,
+              "ends": [
+                {
+                  "id": "10104",
+                  "name": "Done",
+                  "is_dropped": false
+                },
+                {
+                  "id": "10105",
+                  "name": "Rejected",
+                  "is_dropped": true,
+                  "lacks": [
+                    "Bug"
+                  ]
+                }
+              ]
+            },
+            "writes": {
+              "by": "3f9a2c41d7e8",
+              "since": "2027-01-01T10:00:00Z",
+              "done_to": "10104",
+              "dropped_to": "10105",
+              "again_hours": 1
+            },
+            "stays": [
+              {
+                "number": 41,
+                "why": "no_way",
+                "field": "list",
+                "from": "In progress",
+                "to": "Done"
+              },
+              {
+                "number": 42,
+                "why": "asks_first",
+                "field": "list",
+                "from": "To do",
+                "to": "Done",
+                "asks": [
+                  "Fix version",
+                  "Due date"
+                ]
+              },
+              {
+                "number": 43,
+                "why": "asks_during",
+                "field": "list",
+                "from": "In progress",
+                "to": "Done",
+                "asks": [
+                  "Resolution"
+                ]
+              },
+              {
+                "number": 44,
+                "why": "refused",
+                "field": "list",
+                "from": "To do",
+                "to": "Waiting for review",
+                "says": "Somebody has to have it first"
+              },
+              {
+                "number": 45,
+                "why": "kind_lacks_it",
+                "field": "list",
+                "from": "Someday",
+                "to": "Rejected",
+                "kind": "Bug"
+              }
+            ]
+          }
+        ]
+      }
+    }
   }
 ]

@@ -6,14 +6,14 @@ import { inBytes } from "./files.ts";
 import { filesOf } from "./files-come.ts";
 import { count } from "./look.ts";
 
-/** Whether what changes here goes there, so that there is something to say of what is added here. */
-const writes = ({ writes, cut }: Pick<BoardFollowed, "writes" | "cut">): boolean => writes !== undefined && (cut === undefined || cut.is === "closed");
+/** Whether what changes here goes there, so that there is something to say of what is added here. No file goes to Jira. */
+const writes = ({ tool, writes, cut }: Pick<BoardFollowed, "tool" | "writes" | "cut">): boolean => tool !== "jira" && writes !== undefined && (cut === undefined || cut.is === "closed");
 
 /**
  * How it is with the files that are added here. `goes`: they go there too. `asks`: they do once an owner says so, because the yes that lets
  * changes go there is from before files could. `off`: an owner has files stay on both sides. None where nothing goes there at all.
  */
-export function goingOf(board: Pick<BoardFollowed, "writes" | "cut" | "files">): "goes" | "asks" | "off" | undefined {
+export function goingOf(board: Pick<BoardFollowed, "tool" | "writes" | "cut" | "files">): "goes" | "asks" | "off" | undefined {
   if (!writes(board) || !board.files) return undefined;
   return board.files.is === "no" ? "off" : board.files.goes?.since ? "goes" : "asks";
 }

@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use brigade_board::people::PersonElsewhere;
 use brigade_core::access::Act;
 use brigade_core::connections::{
-    self, BETWEEN_TWO, Bringing, Brought, Cut, FilesCome, FilesSay, Followed, Found, Happened, Named, Since,
-    Stage, bring, done, let_go,
+    self, BETWEEN_TWO, Bringing, Brought, Cut, EndsGoTo, FilesCome, FilesSay, Followed, Found, Happened,
+    Named, Since, Stage, bring, done, let_go,
 };
 use brigade_core::people::Known;
 use brigade_core::trials::{FILES, For, JIRA, TRELLO, Trial};
@@ -305,6 +305,7 @@ fn a_team_follows_one_tool_and_each_has_its_own_switch() {
         versions: true,
         dropped: ["10105".to_owned()].into(),
         same: ["10041".to_owned()].into(),
+        ..connections::Space::default()
     };
     let space = Bringing {
         tool: "jira",
@@ -342,6 +343,75 @@ fn a_team_follows_one_tool_and_each_has_its_own_switch() {
     rig.turn_of(&JIRA, false);
     let refused = rig.let_go_of("dana", ("jira", "10041")).unwrap_err();
     assert_eq!(reason(&refused), "not_on");
+    rig.done();
+}
+
+/// A space of Jira is written to once its owner has said where work goes there when it ends here, and that is so as they said it is. Another
+/// choice is the same yes: what was written here before it goes as it would have.
+#[test]
+fn what_ends_goes_where_the_owner_of_a_space_says() {
+    let (mut rig, ..) = Rig::with_trello();
+    rig.turn_of(&JIRA, true);
+    let space = Bringing {
+        tool: "jira",
+        boards: vec![Brought {
+            space: Some(connections::Space {
+                dropped: ["10105".to_owned()].into(),
+                ..connections::Space::default()
+            }),
+            ..brought("10041")
+        }],
+        ..rig.bringing("10041", Vec::new())
+    };
+    rig.brings("dana", &space).unwrap();
+    let of = (space.team_ref.as_str(), space.connection.as_str(), "10041");
+    let (now, went) = (rig.now(), (BTreeMap::new(), 0));
+    let outcome = done(&mut rig.state, of, Stage::Arriving, went, now);
+    rig.took(outcome);
+    let ends = |done: &str, dropped: Option<&str>| EndsGoTo {
+        done: done.to_owned(),
+        dropped: dropped.map(str::to_owned),
+    };
+    let writes = |rig: &mut Rig, is_on: bool, ends: Option<&EndsGoTo>| {
+        let (now, team) = (rig.now(), rig.team.clone());
+        let of = (team.as_str(), "jira", "10041");
+        let who = is("dana");
+        let outcome =
+            connections::write_back(&mut rig.state, Some(&who), of, ((is_on, false), None, ends), now)?;
+        rig.took(outcome);
+        let followed = rig.state.teams[&rig.team]
+            .follows(&space.connection, "10041")
+            .unwrap();
+        let its = followed.space.clone().unwrap();
+        Ok::<_, Error>((
+            followed.writes.as_ref().map(|writes| writes.since),
+            its.done_to,
+            its.dropped_to,
+        ))
+    };
+    for wrong in [
+        None,
+        Some(ends("10105", None)),
+        Some(ends("10104", Some("10104"))),
+    ] {
+        let refused = writes(&mut rig, true, wrong.as_ref()).unwrap_err();
+        assert_eq!(refused.code.as_str(), "invalid_input");
+    }
+    let to = |id: &str| Some(id.to_owned());
+    let (since, done, dropped) = writes(&mut rig, true, Some(&ends("10104", Some("10105")))).unwrap();
+    assert!(since.is_some());
+    assert_eq!((done, dropped), (to("10104"), to("10105")));
+    let other = writes(&mut rig, true, Some(&ends("10109", None))).unwrap();
+    assert_eq!(other, (since, to("10109"), None));
+    // The switch for the files speaks of Trello alone, and is no yes to files for a space.
+    for is_on in [false, true] {
+        assert_eq!(rig.has_files(is_on, &["10041"])["goes_to"], Value::Null);
+        let followed = rig.state.teams[&rig.team]
+            .follows(&space.connection, "10041")
+            .unwrap();
+        assert!(followed.writes.is_some() && followed.gives.is_none());
+    }
+    assert_eq!(writes(&mut rig, false, None).unwrap().0, None);
     rig.done();
 }
 
@@ -476,7 +546,7 @@ fn a_yes_stands_on_how_the_account_is_on_the_board_then() {
             &mut rig.state,
             Some(&is("dana")),
             of,
-            ((is_on, false), stands),
+            ((is_on, false), stands, None),
             now,
         );
         rig.took(said.unwrap());
@@ -609,7 +679,7 @@ impl Rig {
             &mut self.state,
             Some(&is(account)),
             of,
-            ((is_on, true), None),
+            ((is_on, true), None, None),
             now,
         )?;
         self.took(outcome);
@@ -886,6 +956,7 @@ fn whoever_is_new_there_is_known_as_nobody_of_the_team() {
         name: Some("Ferries".to_owned()),
         goes: Some(goes("doing")),
         cut: None,
+        lets_none_go: false,
     });
     assert_eq!(
         (rig.its().name.as_str(), &rig.its().goes),
@@ -1224,7 +1295,7 @@ fn an_owner_takes_a_yes_back_while_the_tool_is_off() {
         let says = |rig: &mut Rig, account: &str, is_on: bool| {
             let (now, team) = (rig.now(), rig.team.clone());
             let of = (team.as_str(), trial.name, BOARD);
-            let yes = ((is_on, false), None);
+            let yes = ((is_on, false), None, None);
             let said = connections::write_back(&mut rig.state, Some(&is(account)), of, yes, now)?;
             rig.took(said);
             Ok::<_, Error>(())

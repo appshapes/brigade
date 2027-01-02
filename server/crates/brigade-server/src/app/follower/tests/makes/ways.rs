@@ -1013,6 +1013,7 @@ async fn trello_comes_and_goes() {
                 HashMap::new(),
                 stands,
                 crate::trello::workspaces::ThereNow::default(),
+                crate::jira::SpacesNow::default(),
             ))
             .await;
         let mut stays = all["boards"][0]["stays"].as_array().into_iter().flatten();

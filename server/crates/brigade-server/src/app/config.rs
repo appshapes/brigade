@@ -36,7 +36,8 @@
 //!
 //! `trello` is the server's own account at Trello, for a server whose teams may bring a board from there. On a
 //! server with more than one team each has to show which board is its own, and nothing in this file changes that.
-//! `jira` is the same at the one Jira that the server works with.
+//! `jira` is the same at the one Jira that the server works with. With `"write_back": true` in it an owner of a team can let what is changed here go
+//! to their space there. Without that nobody is asked, and nothing goes there, whatever somebody said before.
 //!
 //! What is said of a file that is refused names the member that is wrong and never repeats a value.
 
@@ -90,6 +91,10 @@ struct JiraFile {
     site: String,
     client_id: String,
     client_secret_file: PathBuf,
+    /// Whether an owner of a team can let what is changed here go there. It is for tries while titles, descriptions, tags, people and new work do
+    /// not go there yet: no release says that it is there.
+    #[serde(default)]
+    write_back: bool,
     /// Where a stand-in for Jira is, on this machine: for a test.
     stand_in: Option<String>,
 }
@@ -209,6 +214,7 @@ fn jira(of: JiraFile) -> Result<jira::Setting, String> {
     }
     let at = of.stand_in.as_deref();
     Ok(jira::Setting {
+        writes_back: of.write_back,
         site: site.to_owned(),
         client_id,
         client_secret: secret(&of.client_secret_file, "jira.client_secret_file", "client secret")?,
@@ -453,6 +459,11 @@ mod tests {
             assert!(said.contains(why) && said.is_empty() == why.is_empty(), "{said}");
         }
         let jira = |site: &str, id: &str, file: &str| json!({"site": site, "client_id": id, "client_secret_file": format!("DIR/{file}")});
+        let on = |write_back: Value| {
+            let mut of_jira = jira("quay.example", "a", "secret");
+            of_jira["write_back"] = write_back;
+            of_jira
+        };
         for (of_jira, why) in [
             (jira(" https://Quay.Example/jira?a", "a", "secret"), ""),
             (
@@ -460,6 +471,8 @@ mod tests {
                 "jira.site is",
             ),
             (jira("MUST-NOT-LEAK", "a", "secret"), "jira.site is"),
+            (on(json!(true)), ""),
+            (on(json!("MUST-NOT-LEAK")), "does not read"),
             (jira("quay.example", " ", "secret"), "jira.client_id is empty"),
             (
                 jira("quay.example", "a", "MUST-NOT-LEAK"),

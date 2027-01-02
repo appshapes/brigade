@@ -706,6 +706,48 @@ fn what_is_dropped_is_proposed_by_the_name_of_its_status() {
     assert!(ends.len() == 2 && ends.iter().all(|end| !end.is_dropped));
 }
 
+/// Each type of work item can have statuses of its own. What ends work there is told with the types that no such status is for, and as nothing that
+/// a work item could go to where only an epic ends by it.
+#[test]
+fn a_status_that_a_type_lacks_is_told_with_that_type() {
+    let mut texts = Texts::of("versions");
+    let lacks = |texts: &Texts| {
+        let ends = texts.read().unwrap().ends.into_iter();
+        ends.map(|end| (end.name, end.lacks.unwrap().join(", ")))
+            .collect::<BTreeMap<_, _>>()
+    };
+    let told = |shipped: &str, dropped: &str| {
+        BTreeMap::from(
+            [("Shipped", shipped), ("Not going to happen", dropped)]
+                .map(|(name, lacks)| (name.to_owned(), lacks.to_owned())),
+        )
+    };
+    assert_eq!(lacks(&texts), told("", "Subtask"));
+    let mut types: Vec<Value> = serde_json::from_str(&texts.statuses).unwrap();
+    for of_type in types.iter_mut().filter(|one| one["name"] == "Task") {
+        let its = of_type["statuses"].as_array_mut().unwrap();
+        its.retain(|status| status["name"] != "Shipped");
+    }
+    texts.statuses = json!(types).to_string();
+    assert_eq!(lacks(&texts), told("Task", "Subtask"));
+
+    // Each work item says it of its own type, for the ends that the owner named and for no other.
+    let its = |texts: &Texts| {
+        let cards = texts.read().unwrap().cards.into_iter();
+        cards
+            .filter(|card| !card.kind_lacks.is_empty())
+            .map(|card| (card.kind, card.kind_lacks))
+            .collect::<BTreeMap<_, _>>()
+    };
+    assert_eq!(its(&texts), BTreeMap::new());
+    texts.settled.to_done = Some("10104".to_owned());
+    let of_task = ("Task".to_owned(), vec![To::Done]);
+    assert_eq!(its(&texts), BTreeMap::from([of_task.clone()]));
+    texts.settled.to_dropped = Some("10105".to_owned());
+    let of_subtask = ("Subtask".to_owned(), vec![To::Dropped]);
+    assert_eq!(its(&texts), BTreeMap::from([of_task, of_subtask]));
+}
+
 /// A company can give its epics a status of their own. The owner is asked about it where an epic is a release, and it is the name of no list.
 #[test]
 fn an_epic_ends_in_a_status_that_no_card_has() {
@@ -725,6 +767,7 @@ fn an_epic_ends_in_a_status_that_no_card_has() {
         said(&space),
         [("Done".to_owned(), false), ("Abandoned".to_owned(), true)]
     );
+    assert_eq!(space.ends[1].lacks, None);
     assert_eq!(space.releases_gone, ["1005104"]);
     assert!(!releases(&space).iter().any(|one| one.id == "1005104"));
     assert!(!space.lists.iter().any(|list| list.name == "Abandoned"));

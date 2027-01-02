@@ -29,7 +29,9 @@ use brigade_connect::right::KnownAs;
 use brigade_connect::source::Tool;
 use brigade_core::access::{self, Act, Reader, SignIn};
 use brigade_core::board::{BoardRequest, Change};
-use brigade_core::connections::{self, Bringing, Connection, FilesSay, Followed, Found, Named, Stage, Told};
+use brigade_core::connections::{
+    self, Bringing, Connection, EndsGoTo, FilesSay, Followed, Found, Named, Stage, Told,
+};
 use brigade_core::hash::hex;
 use brigade_core::people::{self, Carries, Gateways, Known, Seen};
 use brigade_core::record::LONGEST_ENCODED_BYTES;
@@ -161,6 +163,8 @@ pub enum ConnectionAsk {
         (bool, bool),
         Option<String>,
     ),
+    /// Have what is changed here go to a space of Jira, and work that ends here to these statuses of it: as for letting go of one.
+    WriteBackTo(Option<String>, String, &'static str, String, EndsGoTo),
     /// Have new work go to one too, or no more: as for letting go of one.
     NewWork(Option<String>, String, &'static str, String, bool),
     /// Take one back that the server's account was added to again, and when that was; and since when it is in the workspace, where the whole
@@ -1389,7 +1393,13 @@ impl Engine {
             }
             ConnectionAsk::WriteBack(browser, team_ref, tool, board, is_on, stands) => {
                 let of = (team_ref.as_str(), *tool, board.as_str());
-                connections::write_back(state, browser.as_deref(), of, (*is_on, stands.as_deref()), now)
+                let how = (*is_on, stands.as_deref(), None);
+                connections::write_back(state, browser.as_deref(), of, how, now)
+            }
+            ConnectionAsk::WriteBackTo(browser, team_ref, tool, board, ends) => {
+                let of = (team_ref.as_str(), *tool, board.as_str());
+                let how = ((true, false), None, Some(ends));
+                connections::write_back(state, browser.as_deref(), of, how, now)
             }
             ConnectionAsk::NewWork(browser, team_ref, tool, board, is_on) => {
                 let of = (team_ref.as_str(), *tool, board.as_str());
